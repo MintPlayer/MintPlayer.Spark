@@ -175,6 +175,9 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         using var session = Store.OpenSession();
         var person = new ConfPerson();
         await session.StoreAsync(person);
+        // Stored and not committed yet: its collection is the one the commit writes, so a reference check of the same
+        // request accepts it as a target (#777, ReferenceTargetCollectionTests).
+        session.GetStoredCollectionName(person).Should().Be("ConfPeople");
         await session.SaveChangesAsync();
 
         person.Id.Should().NotBeNull();
@@ -462,6 +465,29 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         }
         using var verify = Store.OpenSession();
         (await verify.LoadAsync<ConfDoc>("ConfDocs/occ-put"))!.Count.Should().Be(42);
+    }
+
+    /// <summary>
+    /// #777: a loaded document stored again with the version it was loaded at, and nothing changed, is not written: its
+    /// version stays, so nobody else's edit of it conflicts. Spark's save path stores every edited entity so (contributions
+    /// F7), and a save that changes only satellite documents must leave the entity alone (contributions R3).
+    /// </summary>
+    [SkippableFact]
+    public async Task A_loaded_document_stored_with_its_version_and_unchanged_is_not_written()
+    {
+        await StoreAsync(Sample("ConfDocs/untouched"));
+
+        string before;
+        using (var session = Store.OpenSession())
+        {
+            var loaded = (await session.LoadAsync<ConfDoc>("ConfDocs/untouched"))!;
+            before = session.GetVersion(loaded)!;
+            await session.StoreAsync(loaded, before, "ConfDocs/untouched");
+            await session.SaveChangesAsync();
+        }
+
+        using var verify = Store.OpenSession();
+        (await verify.GetVersionsAsync(typeof(ConfDoc), ["ConfDocs/untouched"]))["ConfDocs/untouched"].Should().Be(before);
     }
 
     [SkippableFact]

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -25,8 +26,8 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// Pins <c>GET /spark/auth/capabilities</c> — the channel that stops the server's auth
 /// configuration and the client's from silently disagreeing.
 /// </summary>
-public class AuthCapabilitiesTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class AuthCapabilitiesTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private async Task<IHost> StartAsync(
         SparkLocalCredentials mode,
@@ -39,18 +40,15 @@ public class AuthCapabilitiesTests(RavenSparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
-                    services.Configure<SparkAuthenticationOptions>(o =>
+                    // The module reads its options when it is added (which routes to map), so they go in here.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(o =>
                     {
                         o.LocalCredentials = mode;
                         o.EmailChange = emailChange;
                         o.ExternalLoginLinking = linking;
                         if (identifiers is { } value)
                             o.SignInIdentifiers = value;
-                    });
+                    }));
                     services.AddTestMailSink(); // #460 D6: registration needs a mail sender
 
                     // Two providers a human can click, plus one machine-only scheme that must not
@@ -70,7 +68,7 @@ public class AuthCapabilitiesTests(RavenSparkSharedDatabase database)
                     app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
     }
 
     private static async Task<JsonElement> GetCapabilitiesAsync(IHost host)
@@ -199,11 +197,8 @@ public class AuthCapabilitiesTests(RavenSparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
-                    services.Configure<SparkAuthenticationOptions>(o => o.LocalCredentials = SparkLocalCredentials.Disabled);
+                    // The module reads its options when it is added (which routes to map), so they go in here.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(o => o.LocalCredentials = SparkLocalCredentials.Disabled));
                     services.AddTestMailSink();
                     TestSparkAuth.Builder(services, configuration).AddExternalProviders(configuration);
                     services.AddAuthorization();
@@ -216,7 +211,7 @@ public class AuthCapabilitiesTests(RavenSparkSharedDatabase database)
                     app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         var body = await GetCapabilitiesAsync(host);
         var providers = body.GetProperty("externalProviders")

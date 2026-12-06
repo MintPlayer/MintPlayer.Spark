@@ -19,7 +19,7 @@ public class Issue467RefusalCostTests(ITestOutputHelper output) : RavenSparkTest
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _host = await I467Host.StartAsync(Store);
+        _host = await I467Host.StartAsync(Store.AsSparkTestDatabase());
     }
 
     public override async Task DisposeAsync()

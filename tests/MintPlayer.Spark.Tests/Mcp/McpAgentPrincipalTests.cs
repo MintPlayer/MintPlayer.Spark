@@ -25,8 +25,8 @@ namespace MintPlayer.Spark.Tests.Mcp;
 /// Fleet administrator's agent saw only the administrator's own cars (2026-10-12). A removed role is gone on the next
 /// call (S4), while the cookie keeps its claims until Identity revalidates it.
 /// </remarks>
-public class McpAgentPrincipalTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class McpAgentPrincipalTests(McpSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<McpSharedDatabase>
 {
     private const string Reviewers = "Reviewers";
 
@@ -38,7 +38,7 @@ public class McpAgentPrincipalTests(RavenSparkSharedDatabase database)
     [Fact]
     public async Task A_personal_access_token()
     {
-        await using var factory = McpAccountHost.Create(Store, mcp => mcp.AddTools<ClaimsProbeTools>());
+        await using var factory = McpAccountHost.Create(Database, mcp => mcp.AddTools<ClaimsProbeTools>());
         var user = await McpAccountHost.CreateUserAsync(factory, Name("pat"));
         var browser = await McpBrowser.SignInAsync(factory.CreateClient(), Name("pat"));
         var (token, _) = await browser.CreateTokenAsync("probe");
@@ -51,7 +51,7 @@ public class McpAgentPrincipalTests(RavenSparkSharedDatabase database)
     {
         var clientId = $"https://agent.example/{Scope}/probe.json";
         var documents = new McpEmbeddedHost.DocumentServer().Serve(clientId, McpEmbeddedHost.Document(clientId));
-        await using var factory = McpEmbeddedHost.Create(Store, documents, mcp => mcp.AddTools<ClaimsProbeTools>());
+        await using var factory = McpEmbeddedHost.Create(Database, documents, mcp => mcp.AddTools<ClaimsProbeTools>());
         var user = await McpAccountHost.CreateUserAsync(factory, Name("embedded"));
         var agent = new McpAgentClient(factory.CreateClient(), clientId, "http://127.0.0.1:53682/callback");
         var tokens = await agent.SignInAndRedeemAsync(user.Email!);
@@ -63,9 +63,9 @@ public class McpAgentPrincipalTests(RavenSparkSharedDatabase database)
     public async Task An_external_servers_token_carries_the_local_id_never_the_external_subject()
     {
         var issuer = new TestIssuer();
-        await using var factory = McpExternalHost.Create(Store, issuer, configureMcp: mcp => mcp.AddTools<ClaimsProbeTools>());
+        await using var factory = McpExternalHost.Create(Database, issuer, configureMcp: mcp => mcp.AddTools<ClaimsProbeTools>());
         var user = await McpAccountHost.CreateUserAsync(factory, Name("external"));
-        await McpExternalHost.LinkAsync(factory, Store, user.Id!, McpExternalHost.Provider, "corp-" + Name("external"));
+        await McpExternalHost.LinkAsync(factory, user.Id!, McpExternalHost.Provider, "corp-" + Name("external"));
 
         var reply = await NameIdAsync(factory.CreateClient(), issuer.Token("corp-" + Name("external")));
 
@@ -76,7 +76,7 @@ public class McpAgentPrincipalTests(RavenSparkSharedDatabase database)
     [Fact]
     public async Task A_personal_access_token_carries_the_cookies_roles_and_loses_a_removed_one_on_the_next_call()
     {
-        await using var factory = McpAccountHost.Create(Store, mcp => mcp.AddTools<ClaimsProbeTools>());
+        await using var factory = McpAccountHost.Create(Database, mcp => mcp.AddTools<ClaimsProbeTools>());
         var user = await CreateUserWithRoleAndGroupAsync(factory, Name("pat-roles"));
         var browser = await McpBrowser.SignInAsync(factory.CreateClient(), Name("pat-roles"));
         var (token, _) = await browser.CreateTokenAsync("probe");
@@ -89,7 +89,7 @@ public class McpAgentPrincipalTests(RavenSparkSharedDatabase database)
     {
         var clientId = $"https://agent.example/{Scope}/roles.json";
         var documents = new McpEmbeddedHost.DocumentServer().Serve(clientId, McpEmbeddedHost.Document(clientId));
-        await using var factory = McpEmbeddedHost.Create(Store, documents, mcp => mcp.AddTools<ClaimsProbeTools>());
+        await using var factory = McpEmbeddedHost.Create(Database, documents, mcp => mcp.AddTools<ClaimsProbeTools>());
         var user = await CreateUserWithRoleAndGroupAsync(factory, Name("embedded-roles"));
         var agent = new McpAgentClient(factory.CreateClient(), clientId, "http://127.0.0.1:53682/callback");
         var tokens = await agent.SignInAndRedeemAsync(user.Email!);
@@ -106,10 +106,10 @@ public class McpAgentPrincipalTests(RavenSparkSharedDatabase database)
     public async Task An_external_servers_token_carries_the_cookies_roles_and_none_of_the_users_other_claims()
     {
         var issuer = new TestIssuer();
-        await using var factory = McpExternalHost.Create(Store, issuer, configureMcp: mcp => mcp.AddTools<ClaimsProbeTools>());
+        await using var factory = McpExternalHost.Create(Database, issuer, configureMcp: mcp => mcp.AddTools<ClaimsProbeTools>());
         var user = await CreateUserWithRoleAndGroupAsync(factory, Name("external-roles"));
         await McpAccountHost.ChangeUserAsync(factory, user.Id!, (users, u) => users.AddClaimAsync(u, new Claim("scope", "mcp:write")));
-        await McpExternalHost.LinkAsync(factory, Store, user.Id!, McpExternalHost.Provider, "corp-" + Name("external-roles"));
+        await McpExternalHost.LinkAsync(factory, user.Id!, McpExternalHost.Provider, "corp-" + Name("external-roles"));
         var token = issuer.Token("corp-" + Name("external-roles"));
 
         var scope = await CallAsync(factory.CreateClient(), "acme_scope", new { }, McpAgentClient.Bearer(token));

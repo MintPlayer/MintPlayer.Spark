@@ -334,3 +334,125 @@ every test. M4 re-reads each class as it moves it, and a class that turns out to
 - UNDECIDED: 6 classes, 52 tests
 - Needs no store at all (driver only as base): 4 (Messaging/MessageRecipientRegistryTests.cs, Messaging/MessageTypeAllowListTests.cs, Services/RegCarLocalZoneFilterTests.cs, _Infrastructure/SharedSparkHost.cs)
 - Needs only a database handle, no seeded data (by grep): 26
+
+## Part C: what the moves found (M4, 2026-12-06)
+
+The sort was an estimate (above). Running each moved class on PostgreSQL, RavenDB and InMemory changed these rows, and
+found these defects. Each batch ran its classes with a `FullyQualifiedName~` filter on the three stores; the logs stayed
+in the session's scratch folder.
+
+### Rows that changed
+
+- **Moved whole, not split:** `ReferenceAddNewEndpointTests`, `UserStorePasskeyTests`, `MessageClaimsTests`,
+  `MessageQueueRouterTests`, `RowLevelRedactionTests`, `RowPolicyBreadcrumbTests`, and `DatabaseAccessIntegrationTests`,
+  whose fixture index no test queried.
+- **Split, with a different count:** `HistoryTests` moves 11 and keeps 4; `QueryExecutorIntegrationTests` keeps 1;
+  `LiveSpikeTests` keeps 2.
+- **`ViewlessDefaultIndexTests` keeps 3, not 1.** The executor cases bind `VlBooks_ByTitle`, a native RavenDB index, and
+  a store without native indexes refuses to register one ("Declare it as a SparkView"). A viewless default is RavenDB's.
+- **`UserSecretsAtRestTests`' backfill case stays.** `SparkUserBackfill` runs on RavenDB only by design (#536: the
+  documents it rewrites predate every other store), and elsewhere a pass reports `Skipped`. The class's other cases move,
+  with a key directory of their own.
+- **`SoftDeleteTests`' raw-session delete stays.** The refusal of a raw delete is RavenDB's guard.
+- **`DashboardHistoryTests` stays whole.**
+- **`MaterializeInterceptorTests` keeps 1** (the raw document read as another type), and its hydrating interceptor now
+  reads and writes the side documents through the request's `ISparkSession`.
+- **`ContributionsRuntimeTests` keeps 1** (the request count), and the race writes through the host's `ISparkStore`. The
+  prefix sweep streams every collection the prefix can match (`StreamStartingWithAsync<object>`).
+- **`QueryExecutorAdvancedIntegrationTests` keeps its RavenDB half** (nested `OnRavenDB`): a native index bound with a
+  `[FromIndex]` projection, which a store without native indexes refuses, and a custom query typed `IRavenQueryable`.
+- **`SparkSearchTests` moves whole**, not split: its search, fuzzy and hidden-row cases pass on every store.
+  `RavenSearchProviderTests` stays, and seeds its own mixed-case ids (below).
+- **`RegCarLocalZoneFilterTests` stays.** Its fixture is `RegCarQuerySortFilterTests.SeededRegCars`, a `SharedSparkHost`
+  over the hand-written `RegCars_Overview` index, so it cannot move without its sibling, which stays.
+- **`SharedSparkHost` stays on RavenDB**, not MOVES: all seven classes on it stay (emitted RQL, hand-written indexes).
+- **`MessageSubscriptionWorkerE2ETests` moves** (it was undecided, leaning STAYS unless the neutral driver supplied
+  `ISparkSubscriptions`). `MessagingTestDriver` does, and every store implements them: RavenDB's data subscriptions, and
+  the cursor subscriptions of InMemory and the relational stores (#536 D39). `MessageReclaimDeadLetterTests`,
+  `MessagingLeaseManagerTests`, `QueuePriorityTests` and `RetryAfterTests` moved onto the same driver.
+- **`CredentialSchemeTests` and `AntiforgerySecurityTests` move.** The sort missed them: they sat on the pinned driver,
+  and boot only a host on the database.
+- **`SparkIdConformanceTests` needs no move.** The abstract suite has no driver base, and each store has its own
+  binding (RavenDB, InMemory), as the other conformance providers do.
+- **The Files host moves, with a file-system store off RavenDB.** `AddFiles()` defaults to RavenDB's attachments and
+  refuses another store, so `FilesTestHost` gives the other stores a `FileSystemFileStore` in a folder per case, and
+  reads and writes the files through `IFileStore` keys instead of attachments. `RavenEraseTests` skips off RavenDB: a
+  revision keeps its attachments on RavenDB only.
+- **The Organizations host moves, with every class on it** (the Apps, Live, Sharing, Notifications, Logging and Boards
+  classes). Three RavenDB mechanisms skip off RavenDB:
+  - `OrganizationFilterSpikeTests`: a bulk insert, and the cost of RQL's load and in-clause;
+  - `LiveSocketTests`' two Changes API cases: another process's write, and the echo of this one's that the hub drops;
+  - `WebhookChainRetryTests` (4): the race runs inside a save, through RavenDB's store-wide `OnBeforeStore`. A neutral
+    session raises `BeforeStore` per session only, and the sessions that race are the product's own.
+
+### What a moved test needed
+
+- **Its stored types declared:** a relational store maps a table only for a type the model or a declaration names. A
+  test that seeds or reads a type no model holds declares it (`ConfigureServices => services.AddSparkStoredType<T>()`), or
+  seeds and reads through the host it started (`factory.SeedAsync`, `factory.OpenSession()`).
+- **An executor built by hand takes one scope of the driver's container:** its `ISparkSession`, its
+  `ISparkQueryProvider` and the projector on that session.
+- **Etags from the session:** `session.GetVersion(entity)` and `StoredEtag.OfAsync<T>(ISparkStore, id)`, not a change
+  vector. `StoredEtag`'s untyped overload takes at least one type, because a relational store finds a row by its table.
+- **The stores' differences, asserted as differences:**
+  - ids are lower case on every store (#536 D7; the owner, 2026-12-06: "ids are always lowercased in order to work
+    consistently across all database systems"). A moved class seeds and expects lower-case ids, in its constants and
+    its seed JSON's `@id`, and never compares ignoring case; the first batches' ignore-case asserts were reverted. A
+    RavenDB class whose point is a legacy mixed-case id keeps one: `RavenSearchProviderTests` seeds
+    `srch-songs-legacy.json`, because no migration lowers an existing RavenDB id (typed_ids O15);
+  - PostgreSQL keeps timestamps to the microsecond, so a timestamp compares within 1 ms (`RetryAfterTests`: 1 µs);
+  - EF Core cannot translate a cast to `PersistentObject` in a query, so `DatabaseAccessIntegrationTests` accepts that
+    refusal on the relational stores;
+  - a relational store has no foreign collection to collide with, so `CrossCollectionBindingTests`' save under a foreign
+    id is a create there, and a refusal elsewhere; the foreign document stays untouched either way;
+  - a schema store runs the contributions' shape check in the background (#536 D41), so `ContributionsRuntimeTests`
+    waits for its marker before it asserts the rebuild;
+  - InMemory has no expiration capability: `ExpirationTests` skips through `Store.Capabilities`, and
+    `NotificationTests` expects the 90-day stamp only where the store has it (no stamper is installed otherwise);
+  - relational stores key a `[Reference]` column, so a dangling reference cannot be stored (`ReferenceTargetCollectionTests`
+    skips that case there);
+  - a relational row's version counts from 1 per row (`HistoryTests` edits the other row twice);
+  - only RavenDB batches a preload's loads (`ReferenceAddNewEndpointTests`' round-trip count).
+
+### Defects the moves found, fixed in the product
+
+- **`EntityMapper.TryWriteId`** rewrote an id that differed only in case.
+- **`EditorSnapshotService`** compared ids case-sensitively.
+- **`AddSearch`** registered RavenDB's search provider without a factory.
+- **`InMemorySparkSession.GetStoredCollectionName`** returned null for a stored row not yet saved; a conformance assert
+  now covers it.
+- **The relational test database dropped an earlier container's tables.** The driver's container is built on its first
+  use, which can come after a host started on the same database, and the migration from the host's model to the
+  driver's dropped the host's outbox (and the reverse). Every later container now only adds: no drop, and nothing an
+  earlier model created (table, column, index, key, sequence, view, stamp trigger) is created again.
+  `HostFreeStoreTests.A_host_keeps_its_tables_when_the_drivers_store_is_readied_after_it` covers it. The first version
+  skipped only whole tables; it re-added an existing table's columns (`42701`, 142 failures on PostgreSQL in one batch),
+  so it now diffs columns, indexes and keys too.
+- **`SparkStoredTypes` took a runtime value object for a stored type.** A type registered as a keyed value object at run
+  time (`SparkValueObjects.IsKeyed`) has a writable `Id` too, so the relational model mapped it and refused its Guid
+  id ("Id must be a string or Id<>", `RetryProbeLine`). It is excluded, as an attributed value object already was.
+- **An unchanged document stored again was written on the relational stores and InMemory.** Loading a document and
+  storing it with the version it was loaded at, without a change, still wrote it, so its version moved and a client
+  holding that version conflicted (R3). RavenDB writes nothing. Both sessions now skip it.
+  `SparkStoreConformanceTests.A_loaded_document_stored_with_its_version_and_unchanged_is_not_written` covers it, on
+  all three stores.
+- **A filtered context property returned every row under a view binding (fail-open).** `RerootOntoIndexQuery` replays a
+  context property's operators onto the index query. On a store that serves the binding from a `SparkView`, the rows
+  are the view's type, not the entity's, and the replay dropped the predicate. `ScopedContextPropertyTests` counted 3
+  rows where the property allows 2, on PostgreSQL and InMemory. A rebinder now moves the operators onto the row type:
+  the root (a constant on InMemory, EF Core's query root on the relational stores), the lambdas' parameters, the members
+  by name, and the generic operators. A member the view does not carry throws, naming the view, instead of returning
+  rows the property excludes.
+- **No webhook could be created on SQL Server or PostgreSQL.** The Apps package keyed an owner's registry
+  `webhookowners/{token}`, and a relational store keys a type's ids under its collection's name (`webhookownerregistries/`,
+  #536 D7), so it refused every one: 47 of the Apps classes' cases failed on PostgreSQL. The prefix is the collection's
+  now, and a RavenDB migration in the Apps package (`M_202612062000_WebhookOwnerRegistriesUnderTheirCollection`) moves
+  the registries CodeCoverage holds in production, merging one into a registry already under the new id.
+  `WebhookOwnerRegistryMigrationTests` covers it. A scan of every `IdPrefix` constant in `libs` and `apps` found no other
+  type whose prefix is not its collection's.
+- **The relational stores did not advertise expiration.** They register `RelationalExpiration` (the stamper and the
+  sweep) since #536, but neither `RelationalSparkStore.Capabilities` nor the providers' `[SparkStoreProvider]` named
+  `Expiration`. `NotificationTests`, conditioned on the capability, failed on PostgreSQL because the notification was
+  stamped after all, and `ExpirationTests`' nine store-expiry cases skipped there. Both now name it.
+  `ExpirationTests.The_store_advertises_expiration_exactly_when_it_stamps` covers it; the nine cases pass on PostgreSQL
+  and SQL Server.

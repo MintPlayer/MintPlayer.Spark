@@ -22,7 +22,7 @@ public class WebhookReceiverUnknownEventTests : AppsTestHost
     private readonly UnknownRecorder unknown = new();
     private Exception? secondRegistration;
 
-    protected override void ConfigureSpark(ISparkBuilder spark)
+    protected override void ConfigureHostSpark(ISparkBuilder spark)
     {
         spark.AddWebhookReceiver(ReceiverPath, Generated.ShopWebhooksProcessor.EventTypes, o => o.Secrets.Add(Secret));
         try

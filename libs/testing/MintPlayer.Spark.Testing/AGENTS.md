@@ -16,14 +16,17 @@ Spark is **not** Vidyano. If you have written tests for the originating framewor
 
 ## Hard rules (read first)
 
-- **Pick the right driver.** `RavenSparkTestDriver` gives a **fresh database per test case**;
-  `RavenSparkSharedDatabase` + `RavenSparkSharedTestDriver` give **one per test class**. The shared one is
-  faster; the per-case one is what you need the moment a test asserts on an unscoped count, uses
+- **Pick the right driver.** `SparkTestDriver<TContext>` gives a **fresh database per test case**;
+  `SparkSharedDatabase<TContext>` + `SparkSharedTestDriver<TContext>` give **one per test class**. The shared
+  one is faster; the per-case one is what you need the moment a test asserts on an unscoped count, uses
   a fixed id, or does anything database-wide. [Details](#choosing-a-driver).
-- **The `Raven*` drivers are RavenDB-only** (package `MintPlayer.Spark.Testing.RavenDB`). A test that
-  should hold on every database derives from the neutral `SparkTestDriver` / `SparkSharedDatabase`,
-  passes `Database` to `SparkEndpointFactory` and seeds through `factory.SeedAsync`, with no
-  `IDocumentStore` in sight. The provider package the project references (`.RavenDB`, `.SqlServer`,
+- **Every test is store-neutral unless it tests RavenDB itself.** The neutral drivers hold the store
+  (`Store`, `OpenSession()`, `SeedAsync`, `WaitForConsistencyAsync`), readied with the app's context, model and
+  views, with no `IDocumentStore` in sight: an integration test seeds and asserts and starts no host. An HTTP
+  test passes `Database` to `SparkEndpointFactory` or `SparkAppRouteHost`. Only a test of RavenDB itself (an
+  index definition, a migration's RQL, attachments, the request cap) derives from the pinned
+  `RavenSparkTestDriver` (package `MintPlayer.Spark.Testing.RavenDB`). Seed and expect **lower-case ids**: every
+  store keeps them so. The provider package the project references (`.RavenDB`, `.SqlServer`,
   `.PostgreSql`) adds its database line on build, `[assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>]`,
   so the project writes none. Only InMemory, or a provider of the project's own, is written by hand (with
   `<ImplicitSparkTestDatabase>false</ImplicitSparkTestDatabase>` beside a provider package). There is no default:
@@ -58,25 +61,27 @@ Spark is **not** Vidyano. If you have written tests for the originating framewor
 
 Both ship. Neither replaces the other.
 
-| | `RavenSparkTestDriver` | `RavenSparkSharedDatabase` + `RavenSparkSharedTestDriver` |
+| | `SparkTestDriver<TContext>` | `SparkSharedDatabase<TContext>` + `SparkSharedTestDriver<TContext>` |
 |---|---|---|
 | Database | per test **case** | per test **class** |
 | Isolation | total | class-local — tests see each other's documents |
-| Cost | one create/delete per case; a host cannot be reused | one per class |
+| Cost | one create/delete per case (a PostgreSQL clone of the model's template); a host cannot be reused | one per class |
 | Use when | the test needs an empty or exclusive database | everything else |
+
+The RavenDB-pinned twins (`RavenSparkTestDriver`, `RavenSparkSharedDatabase`) follow the same split.
 
 Per-case (the conservative default):
 
 ```csharp
-public class CarTests : RavenSparkTestDriver
+public class CarTests : SparkTestDriver<FleetContext>
 {
     [Fact]
     public async Task Reads_back_what_it_wrote()
     {
         await SeedAsync(s => s.StoreAsync(new Car { Plate = "ABC" }, "cars/1"));
 
-        using var session = Store.OpenAsyncSession();
-        (await session.LoadAsync<Car>("cars/1")).Plate.Should().Be("ABC");
+        using var session = OpenSession();
+        (await session.LoadAsync<Car>("cars/1"))!.Plate.Should().Be("ABC");
     }
 }
 ```
@@ -84,14 +89,14 @@ public class CarTests : RavenSparkTestDriver
 Per-class — note the fixture owns the database *and* anything expensive built on it:
 
 ```csharp
-public sealed class CarHost : RavenSparkSharedDatabase
+public sealed class CarHost : SparkSharedDatabase<FleetContext>
 {
     public SparkEndpointFactory<FleetContext> Factory { get; private set; } = null!;
 
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        Factory = new SparkEndpointFactory<FleetContext>(Store, [FleetModels.Car(CarTypeId)]);
+        Factory = new SparkEndpointFactory<FleetContext>(Database, [FleetModels.Car(CarTypeId)]);
     }
 
     public override async Task DisposeAsync()
@@ -102,13 +107,13 @@ public sealed class CarHost : RavenSparkSharedDatabase
 }
 
 public class CarQueryTests(CarHost host)
-    : RavenSparkSharedTestDriver(host), IClassFixture<CarHost>
+    : SparkSharedTestDriver<FleetContext>(host), IClassFixture<CarHost>
 {
     [Fact]
     public async Task Lists_the_car_it_seeded()
     {
-        await SeedAsync(s => s.StoreAsync(new Car { Plate = "ABC" }, Id("cars/1")));
-        // Id("cars/1") -> "t3f9a1c02/cars/1", unique to this test case
+        // The class's cases share the database: each seeds ids of its own, in the type's collection.
+        await SeedAsync(s => s.StoreAsync(new Car { Plate = "ABC" }, "cars/lists-the-car"));
     }
 }
 ```

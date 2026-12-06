@@ -24,7 +24,7 @@ public class SparkAppManagementTests : AppsTestHost
 
     protected override void ConfigureAppsBuilder(AppsBuilder apps) => apps.EnableApps().MapPermission("orders:read", "OrderReaders");
 
-    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddIdentityProvider(o =>
+    protected override void ConfigureHostSpark(ISparkBuilder spark) => spark.AddIdentityProvider(o =>
     {
         o.Issuer = "https://idp.example.com";
         o.SigningKeyPath = OidcTestHost.CopyOfSharedSigningKey();
@@ -165,7 +165,7 @@ public class SparkAppManagementTests : AppsTestHost
         (await SendAsync("/spark/apps/apps/update", new { slug = "BOT", name = "x" }, ann.Id)).Status
             .Should().Be(HttpStatusCode.NotFound, "a malformed slug names nothing");
 
-        using var session = Store.OpenAsyncSession();
+        using var session = Factory.OpenSession();
         var app = (await session.LoadAsync<SparkApp>(SparkApp.IdFor("bot").Value))!;
         app.Name.Should().Be("Shipping bot", "no refused edit was stored");
         app.HomepageUrl.Should().Be("https://bot.example.com");
@@ -187,8 +187,8 @@ public class SparkAppManagementTests : AppsTestHost
         clearedApp.GetProperty("webhookEndpointId").ValueKind.Should().Be(JsonValueKind.Null, "the App has no webhook any more");
         clearedApp.GetProperty("description").ValueKind.Should().Be(JsonValueKind.Null, "an empty description clears it");
         clearedBody.GetProperty("webhookSecret").ValueKind.Should().Be(JsonValueKind.Null);
-        using (var session = Store.OpenAsyncSession())
-            (await session.Advanced.ExistsAsync(WebhookEndpoint.IdPrefix + firstHook)).Should().BeFalse("the App's webhook is deleted with its URL");
+        using (var session = Factory.OpenSession())
+            (await session.ExistsAsync(typeof(WebhookEndpoint), WebhookEndpoint.IdPrefix + firstHook)).Should().BeFalse("the App's webhook is deleted with its URL");
 
         var (added, addedBody) = await SendAsync("/spark/apps/apps/update", new { slug = "bot", webhookUrl = "  https://hooks.example.com/again  " }, ann.Id);
 
@@ -313,7 +313,7 @@ public class SparkAppManagementTests : AppsTestHost
         (await SendAsync("/spark/apps/apps/update", new { slug = "bot", permissions = new[] { "orders:read" } }, ann.Id)).Status
             .Should().Be(HttpStatusCode.OK);
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             var installation = (await session.LoadAsync<AppInstallation>(AppInstallation.IdPrefix + installationId))!;
             installation.Permissions.Should().Equal(["orders:read"], "what the App no longer asks for is withdrawn at once");
@@ -323,8 +323,8 @@ public class SparkAppManagementTests : AppsTestHost
             .Should().Be(HttpStatusCode.NotFound, "an installer does not manage the App");
         (await SendAsync("/spark/apps/apps/delete", new { slug = "bot" }, ann.Id)).Status.Should().Be(HttpStatusCode.NoContent);
 
-        using (var session = Store.OpenAsyncSession())
-            (await session.Advanced.ExistsAsync(AppInstallation.IdPrefix + installationId)).Should().BeFalse("the installation goes with the App");
+        using (var session = Factory.OpenSession())
+            (await session.ExistsAsync(typeof(AppInstallation), AppInstallation.IdPrefix + installationId)).Should().BeFalse("the installation goes with the App");
         var (_, bobs) = await GetAsync($"/spark/apps/installations?targetKind={WebhookOwner.UserKind}&targetKey={Uri.EscapeDataString(bob.Id!)}", bob.Id);
         bobs.GetArrayLength().Should().Be(0, "bob's account no longer lists it");
         (await GetAsync("/spark/apps/installations/new?slug=bot", bob.Id)).Status.Should().Be(HttpStatusCode.NotFound, "the App is gone");

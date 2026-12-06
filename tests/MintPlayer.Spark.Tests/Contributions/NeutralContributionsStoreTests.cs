@@ -47,7 +47,7 @@ public class NeutralContributionsStoreTests : SparkTestDriver
                 s.AddScoped<ISparkCurrentPrincipal, CoCurrentUser>();
             },
             configureSpark: spark => spark.AddContributions(typeof(CoSong).Assembly));
-        using (var session = Store.OpenSession())
+        using (var session = HostStore.OpenSession())
         {
             await session.StoreAsync(new CoSong { Title = "Gangnam Style" }, SongId);
             await session.SaveChangesAsync();
@@ -56,11 +56,11 @@ public class NeutralContributionsStoreTests : SparkTestDriver
         return client;
     }
 
-    private ISparkStore Store => factory!.GetService<ISparkStore>();
+    private ISparkStore HostStore => factory!.GetService<ISparkStore>();
 
     private async Task<T?> ReadAsync<T>(string id) where T : class
     {
-        using var session = Store.OpenSession();
+        using var session = HostStore.OpenSession();
         return await session.LoadAsync<T>(id);
     }
 
@@ -128,7 +128,7 @@ public class NeutralContributionsStoreTests : SparkTestDriver
     {
         var client = await StartAsync();
         await AliceThenBobAsync(client);
-        using (var session = Store.OpenSession())
+        using (var session = HostStore.OpenSession())
         {
             var current = await session.LoadAsync<CoSongLyricsCurrent>(CurrentId("en", "Latn"));
             current!.Text = "corrupted";
@@ -143,7 +143,7 @@ public class NeutralContributionsStoreTests : SparkTestDriver
         (await ReadAsync<CoSongLyricsCurrent>(CurrentId("fr", "Latn"))).Should().BeNull("no contribution backs it");
 
         // A stale marker: the shape check finds the target by streaming the collections and rebuilds it.
-        using (var session = Store.OpenSession())
+        using (var session = HostStore.OpenSession())
         {
             var current = await session.LoadAsync<CoSongLyricsCurrent>(CurrentId("en", "Latn"));
             current!.Text = "stale";

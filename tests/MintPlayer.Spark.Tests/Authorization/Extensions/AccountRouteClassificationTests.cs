@@ -12,8 +12,8 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// than derived from the code, and <b>every</b> <c>/spark/auth/manage/*</c> route in the route table
 /// must appear in it — a new manage route nobody classified fails here.
 /// </summary>
-public class AccountRouteClassificationTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class AccountRouteClassificationTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private const string Full = "F", SignInOnly = "S", Disabled = "D";
 
@@ -52,7 +52,7 @@ public class AccountRouteClassificationTests(RavenSparkSharedDatabase database)
     [InlineData(SparkLocalCredentials.Disabled)]
     public async Task Each_mode_maps_exactly_its_account_routes_and_stamps_every_mutating_one(SparkLocalCredentials mode)
     {
-        await using var host = await AccountTestHost.StartAsync(Store, mode);
+        await using var host = await AccountTestHost.StartAsync(Database, mode);
 
         var endpoints = host.Host.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -30,7 +31,7 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// silent: Identity does it without complaint, and the person finds out at their next sign-in, by
 /// which point there is no self-service way back.
 /// </remarks>
-public class ExternalLoginManagementTests : RavenSparkTestDriver
+public class ExternalLoginManagementTests : SparkTestDriver
 {
     private const string TestScheme = "TestCookie";
 
@@ -75,10 +76,7 @@ public class ExternalLoginManagementTests : RavenSparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     services.AddTestMailSink(); // #460 D6: registration needs a mail sender
                     services.AddRouting();
                     // ⚠️ LocalCredentials is configured here, not only passed to MapSparkIdentityApi.
@@ -124,7 +122,7 @@ public class ExternalLoginManagementTests : RavenSparkTestDriver
                     app.UseEndpoints(endpoints =>
                         endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         return host.GetTestServer();
     }

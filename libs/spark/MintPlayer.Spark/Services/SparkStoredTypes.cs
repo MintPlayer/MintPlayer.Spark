@@ -49,8 +49,10 @@ internal sealed partial class SparkStoredTypes : ISparkStoredTypes
         var fromModel = modelLoader.GetEntityTypes()
             .Select(definition => typeResolver.Resolve(definition.ClrType))
             .OfType<Type>()
-            // A [ValueObject] has a generated row Id but no document of its own: it lives inside its owner.
+            // A [ValueObject] has a generated row Id but no document of its own: it lives inside its owner. So does a type
+            // registered as one at runtime (SparkValueObjects, as DatabaseAccess treats it), whose key may be a Guid (#777).
             .Where(t => t.IsClass && !t.IsAbstract && t.GetCustomAttribute<global::MintPlayer.Spark.Abstractions.ValueObjectAttribute>() is null
+                && !global::MintPlayer.Spark.Abstractions.Model.SparkValueObjects.IsKeyed(t)
                 && t.GetProperty("Id", BindingFlags.Public | BindingFlags.Instance) is { CanWrite: true });
         // Core's own documents. The dynamic lookups' values table is declared whether or not the app has a dynamic lookup:
         // discovery scans the loaded assemblies, and the schema must not depend on which ones happen to be loaded.

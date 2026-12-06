@@ -309,6 +309,12 @@ public class SparkEndpointFactory<TContext> : IAsyncDisposable
     }
 
     /// <summary>
+    /// A session on the host's store, to read or change what the host wrote. Dispose it. Unlike <see cref="GetService{T}"/>
+    /// on <c>ISparkSession</c>, every call is a session of its own.
+    /// </summary>
+    public ISparkSession OpenSession() => GetService<ISparkStore>().OpenSession();
+
+    /// <summary>
     /// Seeds the host's store from JSON fixture files in RavenDB's query-result format, then waits until every query
     /// sees them (#756 A7). The same files seed every store: see <see cref="SparkJsonFixtures"/>.
     /// </summary>

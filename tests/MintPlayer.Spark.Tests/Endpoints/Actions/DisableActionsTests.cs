@@ -30,8 +30,11 @@ using Po = Abstractions.PersistentObject;
 /// The fixture's names start with <c>DisProbe</c> for the reason given on <c>RetryFromEveryHookTests</c>:
 /// <c>ActionsResolver</c> matches actions classes by simple name across the whole assembly.
 /// </remarks>
-public class DisableActionsTests : RavenSparkTestDriver
+public class DisableActionsTests : SparkTestDriver
 {
+    /// <summary>The test's model, so the driver's own store (the helpers' seeds and reads) knows its types.</summary>
+    protected override IEnumerable<EntityTypeFile>? Models => [ProbeModel()];
+
     private static readonly Guid ProbeTypeId = Guid.Parse("d13d0000-0000-4000-8000-d13d00000001");
     private static readonly Guid ProbesQueryId = Guid.Parse("d13d0000-0000-4000-8000-d13d00000002");
     private static readonly Guid FrozenQueryId = Guid.Parse("d13d0000-0000-4000-8000-d13d00000003");
@@ -199,7 +202,7 @@ public class DisableActionsTests : RavenSparkTestDriver
         Action<MintPlayer.Spark.Abstractions.Builder.ISparkBuilder>? configureSpark = null,
         SparkTestSecurity? security = null)
         => new(
-            Store.AsSparkTestDatabase(),
+            Database,
             [ProbeModel()],
             configureServices: services =>
             {
@@ -731,7 +734,7 @@ public class DisableActionsTests : RavenSparkTestDriver
         },
     }, id);
 
-    private Task<string> EtagAsync(string id) => StoredEtag.OfAsync(Store, id);
+    private Task<string> EtagAsync(string id) => StoredEtag.OfAsync<DisProbe>(Store, id);
 
     private Task<(HttpStatusCode Status, JsonElement Body)> SendAsync(string url, object payload)
         => SendAsync(_client, _cookieHeader, _xsrfToken, url, payload);
@@ -753,7 +756,7 @@ public class DisableActionsTests : RavenSparkTestDriver
     private async Task<DisProbe> SeedAsync(string reference, string state)
     {
         var probe = new DisProbe { Reference = reference, State = state };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         await session.StoreAsync(probe);
         await session.SaveChangesAsync();
         return probe;
@@ -761,15 +764,15 @@ public class DisableActionsTests : RavenSparkTestDriver
 
     private async Task<DisProbe?> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         return await session.LoadAsync<DisProbe>(id);
     }
 
     private async Task<int> CountAsync()
     {
-        using var session = Store.OpenAsyncSession();
-        return await Raven.Client.Documents.LinqExtensions.CountAsync(
-            session.Query<DisProbe>().Customize(c => c.WaitForNonStaleResults()));
+        await WaitForConsistencyAsync();
+        using var session = OpenSession();
+        return await session.CountAsync(session.Query<DisProbe>());
     }
 
     private sealed class StubActionResolver(IReadOnlyDictionary<string, ICustomAction> actions) : ICustomActionResolver

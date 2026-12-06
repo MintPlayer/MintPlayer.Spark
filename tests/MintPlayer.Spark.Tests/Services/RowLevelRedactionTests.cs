@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using MintPlayer.Spark.Abstractions;
@@ -17,8 +19,11 @@ namespace MintPlayer.Spark.Tests.Services;
 /// and reaches into AsDetail children via dotted names — the one place a row filter can't.
 /// The motivating case is Coverage's <c>Repository.BadgeToken</c>: readable row, secret field.
 /// </summary>
-public class RowLevelRedactionTests : RavenSparkTestDriver
+public class RowLevelRedactionTests : SparkTestDriver
 {
+    /// <summary>The documents the tests store, so a relational store maps their tables (#777).</summary>
+    protected override void ConfigureServices(IServiceCollection services) => services.AddSparkStoredType<Repo>();
+
     private static readonly Guid RepoTypeId = Guid.Parse("e9e9e9e9-9999-9999-9999-e9e9e9e9e9e9");
 
     public class Repo
@@ -97,9 +102,9 @@ public class RowLevelRedactionTests : RavenSparkTestDriver
         var minePo = mapper.AsSystem().ToPersistentObject(mine, RepoTypeId);
         var foreignPo = mapper.AsSystem().ToPersistentObject(foreign, RepoTypeId);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         await rowSecurity.RedactAsync(
-            session.AsSparkSession(), [(minePo, mine), (foreignPo, foreign)], typeof(Repo), typeof(Repo), "Query");
+            session, [(minePo, mine), (foreignPo, foreign)], typeof(Repo), typeof(Repo), "Query");
 
         minePo["BadgeToken"].Value.Should().Be("tok-1", "the caller manages this row");
         foreignPo["BadgeToken"].Value.Should().BeNull("redaction is per row, per caller");
@@ -112,7 +117,7 @@ public class RowLevelRedactionTests : RavenSparkTestDriver
     public async Task Projection_rows_are_judged_against_their_base_documents()
     {
         string mineId, foreignId;
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
             var mine = new Repo { Name = "mine", Owner = "alice", BadgeToken = "tok-1" };
             var foreign = new Repo { Name = "public", Owner = "bob", BadgeToken = "tok-2" };
@@ -129,16 +134,16 @@ public class RowLevelRedactionTests : RavenSparkTestDriver
         var mineRow = new VRepo { Id = mineId, BadgeToken = "tok-1" };
         var foreignRow = new VRepo { Id = foreignId, BadgeToken = "tok-2" };
 
-        using var redactSession = Store.OpenAsyncSession();
+        using var redactSession = OpenSession();
         await rowSecurity.RedactAsync(
-            redactSession.AsSparkSession(),
+            redactSession,
             [(minePo, mineRow), (foreignPo, foreignRow)],
             typeof(Repo), typeof(VRepo), "Query");
 
         minePo["BadgeToken"].Value.Should().Be("tok-1");
         foreignPo["BadgeToken"].Value.Should().BeNull(
             "the projection carries the token, but the rule is asked against the base document");
-        redactSession.Advanced.NumberOfRequests.Should().Be(1, "base documents load in one batch");
+        redactSession.NumberOfRequests.Should().Be(1, "base documents load in one batch");
     }
 
     [Fact]
@@ -148,8 +153,8 @@ public class RowLevelRedactionTests : RavenSparkTestDriver
         var po = ProjectionPo("repos/gone", "tok-x");
         var row = new VRepo { Id = "repos/gone", BadgeToken = "tok-x" };
 
-        using var session = Store.OpenAsyncSession();
-        await rowSecurity.RedactAsync(session.AsSparkSession(), [(po, row)], typeof(Repo), typeof(VRepo), "Query");
+        using var session = OpenSession();
+        await rowSecurity.RedactAsync(session, [(po, row)], typeof(Repo), typeof(VRepo), "Query");
 
         po.Attributes.Should().OnlyContain(a => a.Value == null,
             "the rule can't be asked without the document — unverifiable is not shown");
@@ -168,11 +173,11 @@ public class RowLevelRedactionTests : RavenSparkTestDriver
         var repo = new Repo { Id = "repos/1", Name = "n", Owner = "bob", BadgeToken = "tok" };
         var po = mapper.AsSystem().ToPersistentObject(repo, RepoTypeId);
 
-        using var session = Store.OpenAsyncSession();
-        await rowSecurity.RedactAsync(session.AsSparkSession(), [(po, repo)], typeof(Repo), typeof(Repo), "Query");
+        using var session = OpenSession();
+        await rowSecurity.RedactAsync(session, [(po, repo)], typeof(Repo), typeof(Repo), "Query");
 
         po["BadgeToken"].Value.Should().Be("tok");
-        session.Advanced.NumberOfRequests.Should().Be(0, "no hook, no work");
+        session.NumberOfRequests.Should().Be(0, "no hook, no work");
     }
 
     [Fact]
@@ -208,8 +213,8 @@ public class RowLevelRedactionTests : RavenSparkTestDriver
         };
 
         var repo = new Repo { Id = "repos/1", Owner = "bob" };
-        using var session = Store.OpenAsyncSession();
-        await rowSecurity.RedactAsync(session.AsSparkSession(), [(po, repo)], typeof(Repo), typeof(Repo), "Query");
+        using var session = OpenSession();
+        await rowSecurity.RedactAsync(session, [(po, repo)], typeof(Repo), typeof(Repo), "Query");
 
         child["Salary"].Value.Should().BeNull(
             "embedded rows aren't rows — the row filter can't reach them, redaction must");
@@ -231,8 +236,8 @@ public class RowLevelRedactionTests : RavenSparkTestDriver
         var foreign = new Repo { Id = "repos/2", Name = "public", Owner = "bob", BadgeToken = "tok-2" };
         var po = mapper.AsSystem().ToPersistentObject(foreign, RepoTypeId);
 
-        using var session = Store.OpenAsyncSession();
-        await rowSecurity.RedactAsync(session.AsSparkSession(), [(po, foreign)], typeof(Repo), typeof(Repo), "Query");
+        using var session = OpenSession();
+        await rowSecurity.RedactAsync(session, [(po, foreign)], typeof(Repo), typeof(Repo), "Query");
 
         po["BadgeToken"].Value.Should().Be("tok-2", "sync must replicate full values");
     }

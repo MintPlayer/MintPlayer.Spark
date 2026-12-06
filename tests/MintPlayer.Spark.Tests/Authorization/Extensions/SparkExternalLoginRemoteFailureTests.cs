@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Facebook;
@@ -25,8 +26,8 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// #490 M1, D4 — a failure at the provider hop (the user cancels, the correlation fails) is reported
 /// the way every other outcome is, instead of as an unhandled exception inside the popup.
 /// </summary>
-public class SparkExternalLoginRemoteFailureTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class SparkExternalLoginRemoteFailureTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private const string ValidNonce = "AbCdEfGhIjKlMnOpQrStUvWxYz012-_9";
     private const string AccessDeniedMessage = "Access was denied by the resource owner or by the remote server.";
@@ -228,10 +229,7 @@ public class SparkExternalLoginRemoteFailureTests(RavenSparkSharedDatabase datab
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     TestSparkAuth.Builder(services).AddGitHub(o =>
                     {
                         o.ClientId = "test-client-id";
@@ -247,7 +245,7 @@ public class SparkExternalLoginRemoteFailureTests(RavenSparkSharedDatabase datab
                     app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
     /// <summary>Starts a GitHub challenge and returns its OAuth state and correlation cookie.</summary>
     private static async Task<(string State, string CorrelationCookie)> ChallengeAsync(HttpClient client, string query)

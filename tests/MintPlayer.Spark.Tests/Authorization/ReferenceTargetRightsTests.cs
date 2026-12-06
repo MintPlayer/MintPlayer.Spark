@@ -59,7 +59,7 @@ public class RtContext : SparkContext
 /// Before: <c>BreadcrumbResolver</c> rendered the placeholder, but the attribute and the target id were
 /// still sent (<c>EntityMapper</c> kept <c>Value</c>, <c>QueryResultProjector</c> sent Value/ObjectId).
 /// </remarks>
-public class ReferenceTargetRightsTests : RavenSparkTestDriver
+public class ReferenceTargetRightsTests : SparkTestDriver
 {
     private static readonly Guid CarTypeId = Guid.Parse("a77c0000-0000-4000-8000-00000000d001");
     private static readonly Guid DriverTypeId = Guid.Parse("a77c0000-0000-4000-8000-00000000d002");
@@ -83,7 +83,7 @@ public class ReferenceTargetRightsTests : RavenSparkTestDriver
     private async Task<(SparkClient Client, HttpClient Http)> StartAsync(string[] grants)
     {
         var factory = new SparkEndpointFactory<RtContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [CarModel(), DriverModel()],
             configureServices: services =>
             {
@@ -97,7 +97,7 @@ public class ReferenceTargetRightsTests : RavenSparkTestDriver
         disposables.Add(client);
         disposables.Add(http);
 
-        await SeedAsync(async session =>
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new RtDriver { Name = "Dora" }, "rtdrivers/1");
             await session.StoreAsync(new RtDriver { Name = "Zeno" }, "rtdrivers/2");
@@ -290,7 +290,7 @@ public class ReferenceTargetRightsTests : RavenSparkTestDriver
 
     private async Task<RtCar> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = factories.OfType<SparkEndpointFactory<RtContext>>().Last().OpenSession();
         return (await session.LoadAsync<RtCar>(id))!;
     }
 

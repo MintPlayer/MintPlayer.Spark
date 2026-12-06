@@ -23,14 +23,14 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// #460 D7 — per-provider verified-email trust and display-name user names — and spike SP-C, measured
 /// against the handlers' own option defaults and claim actions (no live provider is contacted).
 /// </summary>
-public class ExternalProviderPolicyTests(ITestOutputHelper output) : RavenSparkTestDriver
+public class ExternalProviderPolicyTests(ITestOutputHelper output) : SparkTestDriver
 {
     private const string Stub = "StubProvider";
 
     #region Callback behaviour
 
     private async Task<AccountTestHost> StartAsync(SparkExternalProviderPolicy? policy, bool requireConfirmed = false)
-        => await AccountTestHost.StartAsync(Store, SparkLocalCredentials.Disabled,
+        => await AccountTestHost.StartAsync(Database, SparkLocalCredentials.Disabled,
             configure: o =>
             {
                 if (policy is not null)
@@ -105,9 +105,9 @@ public class ExternalProviderPolicyTests(ITestOutputHelper output) : RavenSparkT
         await using var host = await StartAsync(policy: null);
 
         await SignUpAsync(host, "first@example.com", "Jane Doe", verified: true);
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
         await SignUpAsync(host, "second@example.com", "Jane  DOE!", verified: true);
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
         await SignUpAsync(host, "local-part@example.com", name: null, verified: true);
 
         (await host.FindByEmailAsync("first@example.com"))!.UserName.Should().Be("jane-doe");
@@ -135,7 +135,7 @@ public class ExternalProviderPolicyTests(ITestOutputHelper output) : RavenSparkT
             UserName = SparkUserNameSource.ProviderHandle,
         });
         await host.CreateUserAsync("octocat", "local-octocat@example.com");
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
 
         await SignUpAsync(host, "fresh@example.com", "monalisa", verified: true);
         await SignUpAsync(host, "clash@example.com", "octocat", verified: true);

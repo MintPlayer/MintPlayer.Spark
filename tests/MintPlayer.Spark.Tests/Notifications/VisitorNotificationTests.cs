@@ -82,7 +82,7 @@ public class VisitorNotificationTests : OrganizationsTestHost
     }
 
     [Theory]
-    [InlineData("SparkUsers/ann")]
+    [InlineData("sparkusers/ann")]
     [InlineData("0123456789abcdef0123456789abcdef")]
     public async Task A_visitor_id_without_its_prefix_addresses_nobody(string id)
     {

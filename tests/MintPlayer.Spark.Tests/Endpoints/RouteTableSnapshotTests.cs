@@ -35,8 +35,8 @@ namespace MintPlayer.Spark.Tests.Endpoints;
 /// (<c>apps/{App}/{App}.Tests</c>, one test project per application).
 /// </para>
 /// </remarks>
-public class RouteTableSnapshotTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class RouteTableSnapshotTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private const string FixtureDirectory = "tests/MintPlayer.Spark.Tests/Endpoints/RouteSnapshots";
 
@@ -73,7 +73,9 @@ public class RouteTableSnapshotTests(RavenSparkSharedDatabase database)
             spark.AddOpenSearchDescription(o => o.ShortName = "RouteSnapshot");
         },
         // #700: the upload steps, each antiforgery-protected; the upload route carries its request size limit.
-        ["files"] = spark => MintPlayer.Spark.Files.SparkFilesExtensions.AddFiles(spark),
+        // A file store of its own: attachments, the default, exist on RavenDB alone. Nothing is written; only routes are read.
+        ["files"] = spark => MintPlayer.Spark.Files.SparkFilesExtensions.AddFiles(spark, files =>
+            MintPlayer.Spark.Files.FileSystem.FileSystemFilesExtensions.UseFileSystem(files, Path.Combine(Path.GetTempPath(), "spark-route-snapshot-files"))),
         // D34 of docs/mercator_PRD.md: the upload sessions alone, each step antiforgery-protected; the parts route carries
         // its request size limit, and none of the file attributes' routes is mapped.
         ["files-sessions"] = spark => MintPlayer.Spark.Files.Sessions.SparkUploadSessionsExtensions.AddUploadSessions(spark),
@@ -130,7 +132,7 @@ public class RouteTableSnapshotTests(RavenSparkSharedDatabase database)
     {
         // Development: the identity provider generates its own signing key only there.
         await using var factory = new SparkEndpointFactory<TestSparkContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             models: [],
             configureSpark: Compositions[configuration],
             environment: "Development");

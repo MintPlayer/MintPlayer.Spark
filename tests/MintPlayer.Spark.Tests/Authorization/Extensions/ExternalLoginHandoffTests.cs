@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -23,8 +24,8 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// The page's script itself runs in a browser and is exercised by the Fleet E2E suite; what is
 /// pinned here is everything the server decides — what reaches the page, and how it is encoded.
 /// </remarks>
-public class ExternalLoginHandoffTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class ExternalLoginHandoffTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private const string TestScheme = "TestExternal";
     private const string ValidNonce = "AbCdEfGhIjKlMnOpQrStUvWxYz012-_9";
@@ -36,11 +37,8 @@ public class ExternalLoginHandoffTests(RavenSparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
-                    services.Configure<SparkAuthenticationOptions>(o => o.LocalCredentials = SparkLocalCredentials.Full);
+                    // The module reads its options when it is added (which routes to map), so they go in here.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(o => o.LocalCredentials = SparkLocalCredentials.Full));
                     services.AddTestMailSink();
                     // A cookie scheme stands in for a provider: its challenge is a 302 to LoginPath
                     // carrying the callback URL, which is exactly the part under test.
@@ -64,7 +62,7 @@ public class ExternalLoginHandoffTests(RavenSparkSharedDatabase database)
                     app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         return host.GetTestServer();
     }

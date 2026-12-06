@@ -4,31 +4,33 @@ using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Logging;
 using MintPlayer.Spark.Logging.Models;
-using MintPlayer.Spark.Storage.InMemory;
-using MintPlayer.Spark.Storage.Raven;
 using MintPlayer.Spark.Testing;
 
 namespace MintPlayer.Spark.Tests.Logging;
 
 /// <summary>
 /// MintPlayer.Spark.Logging's scopes (#660 G7–G10, <c>docs/code-coverage/command-reactions-PRD.md</c>): what an
-/// <see cref="ILogger"/> logs inside a scope lands in one <see cref="Log"/> document, on every store.
+/// <see cref="ILogger"/> logs inside a scope lands in one <see cref="Log"/> document, on every store: the one the
+/// assembly names (#777).
 /// </summary>
-public abstract class LogScopeTests : IAsyncLifetime
+public class LogScopeTests : SparkTestDriver
 {
     private ServiceProvider services = null!;
 
-    protected ISparkStore Store { get; private set; } = null!;
+    /// <summary>The log documents, so a relational store has their table.</summary>
+    protected override void ConfigureServices(IServiceCollection collection) => collection.AddSparkStoredType<Log>();
 
-    protected abstract Task<ISparkStore> CreateStoreAsync();
-
-    public virtual async Task InitializeAsync()
+    public override async Task InitializeAsync()
     {
-        Store = await CreateStoreAsync();
+        await base.InitializeAsync();
         services = Build(Store, new Dictionary<string, string?> { ["Logging:Document:LogLevel:Default"] = "Information" });
     }
 
-    public virtual async Task DisposeAsync() => await services.DisposeAsync();
+    public override async Task DisposeAsync()
+    {
+        await services.DisposeAsync();
+        await base.DisposeAsync();
+    }
 
     private static ServiceProvider Build(ISparkStore store, Dictionary<string, string?> settings)
     {
@@ -185,62 +187,8 @@ public abstract class LogScopeTests : IAsyncLifetime
     }
 }
 
-public sealed class RavenLogScopeTests : LogScopeTests
-{
-    private readonly Driver driver = new();
-
-    protected override async Task<ISparkStore> CreateStoreAsync()
-    {
-        await driver.InitializeAsync();
-        return new RavenSparkStore(driver.DocumentStore);
-    }
-
-    public override async Task DisposeAsync()
-    {
-        await base.DisposeAsync();
-        await driver.DisposeAsync();
-    }
-
-    private sealed class Driver : RavenSparkTestDriver
-    {
-        public Raven.Client.Documents.IDocumentStore DocumentStore => Store;
-    }
-}
-
+/// <summary>The same cases on the in-memory store, whichever store the assembly names: CI has no in-memory leg.</summary>
 public sealed class InMemoryLogScopeTests : LogScopeTests
 {
-    protected override Task<ISparkStore> CreateStoreAsync()
-        => Task.FromResult<ISparkStore>(new InMemorySparkStore(new InMemoryDatabase()));
-}
-
-public class LogIdsTests
-{
-    [Theory]
-    [InlineData("commands/github/123/456")]
-    [InlineData("merge-queue/MergeQueueEntries/1-A")]
-    [InlineData("a/b")]
-    [InlineData("runs/v1.2:3")]
-    public void A_feature_prefix_and_an_id_is_a_key(string key)
-        => LogIds.ForKey(key).Value.Should().Be("logs/" + key.ToLowerInvariant(), "every id is lower case (#536 D7)");
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("no-prefix")]
-    [InlineData("/leading")]
-    [InlineData("trailing/")]
-    [InlineData("double//slash")]
-    [InlineData("a/../b")]
-    [InlineData("a/./b")]
-    [InlineData("a/b c")]
-    [InlineData("a/b'c")]
-    [InlineData("a/b\nc")]
-    public void Anything_else_is_refused(string key)
-        => ((Action)(() => LogIds.ForKey(key))).Should().Throw<ArgumentException>();
-
-    [Fact]
-    public void A_key_is_at_most_200_characters()
-    {
-        LogIds.ForKey("a/" + new string('b', 198)).IsEmpty.Should().BeFalse();
-        ((Action)(() => LogIds.ForKey("a/" + new string('b', 199)))).Should().Throw<ArgumentException>();
-    }
+    protected override ISparkTestDatabaseProvider Provider => new InMemorySparkTestDatabaseProvider();
 }

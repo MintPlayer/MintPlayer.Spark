@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,7 +8,6 @@ using MintPlayer.Spark.Client;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
-using Raven.Client.Documents;
 
 using PO = MintPlayer.Spark.Abstractions.PersistentObject;
 
@@ -32,7 +32,7 @@ namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 /// expected change vector and maps RavenDB's <c>ConcurrencyException</c> to the 409 envelope.
 /// </para>
 /// </remarks>
-public class ConcurrentWriteRaceTests : RavenSparkTestDriver
+public class ConcurrentWriteRaceTests : SparkTestDriver
 {
     private static readonly Guid PersonTypeId = Guid.Parse("c0cc2222-eeee-eeee-eeee-c0cc2222eeee");
     private const string Id = "people/1";
@@ -47,9 +47,9 @@ public class ConcurrentWriteRaceTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _race = new RaceSwitch(Store);
+        _race = new RaceSwitch();
         _factory = new SparkEndpointFactory(
-            Store.AsSparkTestDatabase(),
+            Database,
             [TestModels.Person(PersonTypeId)],
             configureServices: services => services.AddSingleton(_race),
             configureSpark: spark => spark.AddInterceptor<ConcurrentWriterInterceptor>());
@@ -65,7 +65,7 @@ public class ConcurrentWriteRaceTests : RavenSparkTestDriver
 
     private async Task<PO> SeedAndLoadAsync()
     {
-        await SeedAsync(session => session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, Id));
+        await _factory.SeedAsync(session => session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, Id));
         return await _client.GetPersistentObjectAsync(PersonTypeId, Id)
             ?? throw new InvalidOperationException($"Seeded document '{Id}' was not visible over HTTP.");
     }
@@ -79,9 +79,9 @@ public class ConcurrentWriteRaceTests : RavenSparkTestDriver
 
     private async Task<(Person Stored, string ChangeVector)> ReadStoredAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var stored = await session.LoadAsync<Person>(Id);
-        return (stored, session.Advanced.GetChangeVectorFor(stored));
+        return (stored!, session.GetVersion(stored!)!);
     }
 
     private async Task AssertConflictAsync(SparkClientException ex)
@@ -93,7 +93,7 @@ public class ConcurrentWriteRaceTests : RavenSparkTestDriver
         stored.LastName.Should().Be("Concurrent", "the concurrent writer's change must survive the refused save");
         stored.FirstName.Should().Be("Alice", "the refused save must write nothing");
 
-        // R2-M1: RavenDB's own ConcurrencyException message carries change vectors; none may reach the client.
+        // R2-M1: a store's own concurrency exception names versions (RavenDB's, change vectors); none may reach the client.
         ex.ResponseBody.Should().NotContain(changeVector);
         ChangeVectorPattern.IsMatch(ex.ResponseBody ?? string.Empty).Should().BeFalse("the 409 body must not leak a change vector");
     }
@@ -187,12 +187,11 @@ public class ConcurrentWriteRaceTests : RavenSparkTestDriver
         stored.FirstName.Should().Be("[deleted]", "the replacement was written");
     }
 
-    public sealed class RaceSwitch(IDocumentStore store)
+    public sealed class RaceSwitch
     {
         private bool saveArmed;
         private bool deleteArmed;
 
-        public IDocumentStore Store { get; } = store;
         public bool Fired { get; private set; }
         public bool ReplaceDeletes { get; set; }
 
@@ -222,30 +221,30 @@ public class ConcurrentWriteRaceTests : RavenSparkTestDriver
         }
 
         /// <summary>The other user's save: a separate session, committed before the request writes.</summary>
-        public async Task WriteConcurrentlyAsync(string id)
+        public async Task WriteConcurrentlyAsync(ISparkStore store, string id)
         {
-            using var session = Store.OpenAsyncSession();
+            using var session = store.OpenSession();
             var person = await session.LoadAsync<Person>(id);
-            person.LastName = "Concurrent";
+            person!.LastName = "Concurrent";
             await session.SaveChangesAsync();
             Fired = true;
         }
     }
 
-    public sealed class ConcurrentWriterInterceptor(RaceSwitch race) : IBeforeSave, IBeforeDelete, IDeleteReplacement
+    public sealed class ConcurrentWriterInterceptor(RaceSwitch race, ISparkStore store) : IBeforeSave, IBeforeDelete, IDeleteReplacement
     {
         public bool AppliesTo(Type entityType) => entityType == typeof(Person);
 
         public async ValueTask OnBeforeSaveAsync(SaveContext context)
         {
             if (race.TakeSave())
-                await race.WriteConcurrentlyAsync(context.PersistentObject.Id!);
+                await race.WriteConcurrentlyAsync(store, context.PersistentObject.Id!);
         }
 
         public async ValueTask OnBeforeDeleteAsync(DeleteContext context)
         {
             if (race.TakeDelete())
-                await race.WriteConcurrentlyAsync(context.Id);
+                await race.WriteConcurrentlyAsync(store, context.Id);
         }
 
         public ValueTask<bool> ReplaceAsync(DeleteContext context)

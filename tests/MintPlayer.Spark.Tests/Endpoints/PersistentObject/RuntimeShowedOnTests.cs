@@ -13,7 +13,7 @@ namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 /// <see cref="PersistentObjectAttribute.ShowedOn"/> an action sets on load and on new — Vidyano's
 /// <c>Visibility</c> pattern. Both must reach the wire unchanged: the client draws from them on its first render.
 /// </summary>
-public class RuntimeShowedOnTests : RavenSparkTestDriver
+public class RuntimeShowedOnTests : SparkTestDriver
 {
     private static readonly Guid CarTypeId = Guid.Parse("7e5f0000-0000-4000-8000-000000000264");
 
@@ -23,7 +23,7 @@ public class RuntimeShowedOnTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<ShowedOnProbeContext>(Store.AsSparkTestDatabase(), [ShowedOnProbeModels.Car(CarTypeId)]);
+        _factory = new SparkEndpointFactory<ShowedOnProbeContext>(Database, [ShowedOnProbeModels.Car(CarTypeId)]);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
     }
 
@@ -39,7 +39,7 @@ public class RuntimeShowedOnTests : RavenSparkTestDriver
     [Fact]
     public async Task An_attribute_shown_nowhere_still_ships_on_the_object_with_its_value()
     {
-        await SeedAsync(s => s.StoreAsync(
+        await _factory.SeedAsync(s => s.StoreAsync(
             new ShowedOnProbeCar { Status = "InUse", PoliceReport = "PV-1" }, "showedonprobecars/1"));
 
         var po = await _client.GetPersistentObjectAsync(CarTypeId, "showedonprobecars/1");
@@ -52,7 +52,7 @@ public class RuntimeShowedOnTests : RavenSparkTestDriver
     [Fact]
     public async Task A_runtime_ShowedOn_set_in_OnLoad_reaches_the_response()
     {
-        await SeedAsync(s => s.StoreAsync(
+        await _factory.SeedAsync(s => s.StoreAsync(
             new ShowedOnProbeCar { Status = "Stolen", PoliceReport = "PV-2" }, "showedonprobecars/2"));
 
         var po = await _client.GetPersistentObjectAsync(CarTypeId, "showedonprobecars/2");
@@ -85,7 +85,7 @@ public class RuntimeShowedOnTests : RavenSparkTestDriver
             ],
         });
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         (await session.LoadAsync<ShowedOnProbeCar>(created.Id!)).PoliceReport.Should().Be("PV-3");
     }
 }

@@ -10,7 +10,6 @@ using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
 using NSubstitute;
-using Raven.Client.Documents.Linq;
 using System.Text.Json;
 
 namespace MintPlayer.Spark.Tests.Authorization;
@@ -60,7 +59,7 @@ public class CanaryVaultEntry
 /// </para>
 /// </remarks>
 public class ConstructionRightsTests(ConstructionRightsTests.Host host)
-    : RavenSparkSharedTestDriver(host), IClassFixture<ConstructionRightsTests.Host>, IDisposable
+    : SparkSharedTestDriver(host), IClassFixture<ConstructionRightsTests.Host>, IDisposable
 {
     private static readonly Guid VaultTypeId = Guid.Parse("c4a40000-0000-4000-8000-00000000c001");
     private static readonly Guid VaultsQueryId = Guid.Parse("c4a40000-0000-4000-8000-00000000c002");
@@ -139,21 +138,21 @@ public class ConstructionRightsTests(ConstructionRightsTests.Host host)
         }
     }
 
-    public sealed class Host : SharedSparkHost<CanaryContext>
+    public sealed class Host : SparkSharedHost<CanaryContext>
     {
         public override async Task InitializeAsync()
         {
             await base.InitializeAsync();
 
-            using var session = Store.OpenAsyncSession();
-            session.Advanced.WaitForIndexesAfterSaveChanges(RavenIndexingExtensions.DefaultTimeout, throwOnTimeout: true);
-            await session.StoreAsync(new CanaryVault { Name = "Anna", ZqxCanaryAttr = CanaryValue, Note = "first" }, "canaryvaults/1");
-            await session.StoreAsync(new CanaryVault { Name = "Bert", ZqxCanaryAttr = CanaryValue + "-b", Note = "second" }, "canaryvaults/2");
-            await session.SaveChangesAsync();
+            await Factory.SeedAsync(async session =>
+            {
+                await session.StoreAsync(new CanaryVault { Name = "Anna", ZqxCanaryAttr = CanaryValue, Note = "first" }, "canaryvaults/1");
+                await session.StoreAsync(new CanaryVault { Name = "Bert", ZqxCanaryAttr = CanaryValue + "-b", Note = "second" }, "canaryvaults/2");
+            });
         }
 
         protected override SparkEndpointFactory<CanaryContext> CreateFactory() => new(
-            Store.AsSparkTestDatabase(),
+            Database,
             [VaultModel(), EntryModel()],
             configureServices: services =>
             {
@@ -654,7 +653,7 @@ public class ConstructionRightsTests(ConstructionRightsTests.Host host)
 
     private async Task<T?> LoadAsync<T>(string id) where T : class
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         return await session.LoadAsync<T>(id);
     }
 

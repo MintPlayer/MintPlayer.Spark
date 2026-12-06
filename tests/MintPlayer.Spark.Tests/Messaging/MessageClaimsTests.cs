@@ -1,8 +1,8 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Messaging.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.Messaging;
 
@@ -11,7 +11,7 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// Another owner is simulated by writing its id onto the message — the same data another host
 /// would leave behind.
 /// </summary>
-public class MessageClaimsTests : MessagingRavenTestDriver
+public class MessageClaimsTests : MessagingTestDriver
 {
     private const string Us = "this-node/0001";
     private const string Them = "other-node/0002";
@@ -34,7 +34,7 @@ public class MessageClaimsTests : MessagingRavenTestDriver
 
     private async Task<SparkMessage> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         return await session.LoadAsync<SparkMessage>(id);
     }
 
@@ -44,7 +44,7 @@ public class MessageClaimsTests : MessagingRavenTestDriver
         var id = await SeedMessageAsync(Us);
         var before = (await LoadAsync(id)).ClaimExpiresAtUtc;
 
-        (await MessageClaims.TryRenewAsync(Store.SparkStore(), id, Us, TimeSpan.FromMinutes(5), CancellationToken.None)).Should().BeTrue();
+        (await MessageClaims.TryRenewAsync(Store, id, Us, TimeSpan.FromMinutes(5), CancellationToken.None)).Should().BeTrue();
 
         (await LoadAsync(id)).ClaimExpiresAtUtc!.Value.Should().BeAfter(before!.Value);
     }
@@ -64,7 +64,7 @@ public class MessageClaimsTests : MessagingRavenTestDriver
     {
         var id = await SeedMessageAsync(owner, status);
 
-        (await MessageClaims.WasReclaimedAsync(Store.SparkStore(), id, Us, CancellationToken.None)).Should().Be(reclaimed);
+        (await MessageClaims.WasReclaimedAsync(Store, id, Us, CancellationToken.None)).Should().Be(reclaimed);
     }
 
     [Theory]
@@ -76,14 +76,14 @@ public class MessageClaimsTests : MessagingRavenTestDriver
         var id = await SeedMessageAsync(owner, status);
         var before = (await LoadAsync(id)).ClaimExpiresAtUtc;
 
-        (await MessageClaims.TryRenewAsync(Store.SparkStore(), id, Us, TimeSpan.FromMinutes(5), CancellationToken.None)).Should().BeFalse();
+        (await MessageClaims.TryRenewAsync(Store, id, Us, TimeSpan.FromMinutes(5), CancellationToken.None)).Should().BeFalse();
 
         ((await LoadAsync(id)).ClaimExpiresAtUtc == before).Should().BeTrue("nothing was written");
     }
 
     [Fact]
     public async Task Renewing_a_deleted_message_reports_the_claim_lost()
-        => (await MessageClaims.TryRenewAsync(Store.SparkStore(), "SparkMessages/gone", Us, TimeSpan.FromMinutes(5), CancellationToken.None))
+        => (await MessageClaims.TryRenewAsync(Store, "SparkMessages/gone", Us, TimeSpan.FromMinutes(5), CancellationToken.None))
             .Should().BeFalse();
 
     [Fact]
@@ -91,7 +91,7 @@ public class MessageClaimsTests : MessagingRavenTestDriver
     {
         var id = await SeedMessageAsync(Us, attempts: 2);
 
-        await MessageClaims.ReleaseUnstartedAsync(Store.SparkStore(), id, Us, CancellationToken.None);
+        await MessageClaims.ReleaseUnstartedAsync(Store, id, Us, CancellationToken.None);
 
         var message = await LoadAsync(id);
         message.Status.Should().Be(EMessageStatus.Pending);
@@ -106,7 +106,7 @@ public class MessageClaimsTests : MessagingRavenTestDriver
     {
         var id = await SeedMessageAsync(Us, attempts: 0);
 
-        await MessageClaims.ReleaseUnstartedAsync(Store.SparkStore(), id, Us, CancellationToken.None);
+        await MessageClaims.ReleaseUnstartedAsync(Store, id, Us, CancellationToken.None);
 
         (await LoadAsync(id)).AttemptCount.Should().Be(0);
     }
@@ -116,8 +116,8 @@ public class MessageClaimsTests : MessagingRavenTestDriver
     {
         var id = await SeedMessageAsync(Them);
 
-        await MessageClaims.ReleaseUnstartedAsync(Store.SparkStore(), id, Us, CancellationToken.None);
-        await MessageClaims.ReleaseUnstartedAsync(Store.SparkStore(), "SparkMessages/gone", Us, CancellationToken.None);
+        await MessageClaims.ReleaseUnstartedAsync(Store, id, Us, CancellationToken.None);
+        await MessageClaims.ReleaseUnstartedAsync(Store, "SparkMessages/gone", Us, CancellationToken.None);
 
         var message = await LoadAsync(id);
         message.OwnerId.Should().Be(Them);
@@ -129,15 +129,15 @@ public class MessageClaimsTests : MessagingRavenTestDriver
     {
         var id = await SeedMessageAsync(owner: null, status: EMessageStatus.Pending, attempts: 0);
 
-        using var first = Store.OpenAsyncSession();
-        using var second = Store.OpenAsyncSession();
-        first.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
-        second.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        using var first = OpenSession();
+        using var second = OpenSession();
+        first.OptimisticConcurrency = true;
+        second.OptimisticConcurrency = true;
         var a = await first.LoadAsync<SparkMessage>(id);
         var b = await second.LoadAsync<SparkMessage>(id);
 
-        var won = await MessageClaims.TryClaimAsync(first.AsSparkSession(), a, Us, TimeSpan.FromMinutes(1), CancellationToken.None);
-        var lost = await MessageClaims.TryClaimAsync(second.AsSparkSession(), b, Them, TimeSpan.FromMinutes(1), CancellationToken.None);
+        var won = await MessageClaims.TryClaimAsync(first, a, Us, TimeSpan.FromMinutes(1), CancellationToken.None);
+        var lost = await MessageClaims.TryClaimAsync(second, b, Them, TimeSpan.FromMinutes(1), CancellationToken.None);
 
         won.Should().BeTrue();
         lost.Should().BeFalse("the second writer read a version the first has already replaced");
@@ -150,12 +150,12 @@ public class MessageClaimsTests : MessagingRavenTestDriver
         var id = await SeedMessageAsync(Us, attempts: 2);
         var slot = DateTime.UtcNow.AddMinutes(3);
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
             var message = await session.LoadAsync<SparkMessage>(id);
             message.WakeUp = true;
-            (await MessageClaims.DeferUnstartedAsync(session.AsSparkSession(), message, slot, CancellationToken.None)).Should().BeTrue();
-            session.Advanced.NumberOfRequests.Should().Be(2, "one load, one write");
+            (await MessageClaims.DeferUnstartedAsync(session, message, slot, CancellationToken.None)).Should().BeTrue();
+            session.NumberOfRequests.Should().Be(2, "one load, one write");
         }
 
         var parked = await LoadAsync(id);
@@ -163,9 +163,10 @@ public class MessageClaimsTests : MessagingRavenTestDriver
         parked.OwnerId.Should().BeNull();
         parked.ClaimExpiresAtUtc.Should().NotHaveValue();
         parked.WakeUp.Should().BeFalse("true would redeliver it at once, in a tight loop");
-        parked.NextAttemptAtUtc.Should().Be(slot);
+        // PostgreSQL keeps a timestamp to the microsecond, .NET to the tick (#777).
+        parked.NextAttemptAtUtc!.Value.Should().BeCloseTo(slot, TimeSpan.FromMilliseconds(1));
         parked.AttemptCount.Should().Be(1, "the pickup that did not start is not an attempt");
-        (await MessageClaims.WasReclaimedAsync(Store.SparkStore(), id, Us, CancellationToken.None))
+        (await MessageClaims.WasReclaimedAsync(Store, id, Us, CancellationToken.None))
             .Should().BeFalse("the owner deferred it itself; that is not a lost claim");
     }
 
@@ -174,15 +175,15 @@ public class MessageClaimsTests : MessagingRavenTestDriver
     {
         var id = await SeedMessageAsync(Us);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var message = await session.LoadAsync<SparkMessage>(id);
-        using (var sweeper = Store.OpenAsyncSession())
+        using (var sweeper = OpenSession())
         {
             (await sweeper.LoadAsync<SparkMessage>(id)).OwnerId = Them;
             await sweeper.SaveChangesAsync();
         }
 
-        (await MessageClaims.DeferUnstartedAsync(session.AsSparkSession(), message, DateTime.UtcNow.AddMinutes(1), CancellationToken.None))
+        (await MessageClaims.DeferUnstartedAsync(session, message, DateTime.UtcNow.AddMinutes(1), CancellationToken.None))
             .Should().BeFalse();
         (await LoadAsync(id)).OwnerId.Should().Be(Them, "the reclaim wins");
     }

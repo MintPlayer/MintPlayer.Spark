@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
@@ -33,7 +34,7 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// redirect branch gets its own test below since it used to drop the outcome entirely.
 /// </para>
 /// </remarks>
-public class ExternalLoginLinkingTests : RavenSparkTestDriver
+public class ExternalLoginLinkingTests : SparkTestDriver
 {
     private SignInManager<SparkUser> _signInManager = null!;
     private UserManager<SparkUser> _userManager = null!;
@@ -88,10 +89,7 @@ public class ExternalLoginLinkingTests : RavenSparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     services.AddTestMailSink(); // #460 D6: registration needs a mail sender
                     services.AddAuthorization();
                     services.AddRouting();
@@ -112,7 +110,7 @@ public class ExternalLoginLinkingTests : RavenSparkTestDriver
                     app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         return host.GetTestServer();
     }

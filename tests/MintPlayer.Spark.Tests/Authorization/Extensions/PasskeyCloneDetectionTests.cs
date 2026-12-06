@@ -17,7 +17,7 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// <c>/passkeys/sign-in</c> with a software authenticator: an ES256 key, a hand-built authenticator-data
 /// block and a DER signature — nothing mocked on the server side.
 /// </summary>
-public class PasskeyCloneDetectionTests : RavenSparkTestDriver
+public class PasskeyCloneDetectionTests : SparkTestDriver
 {
     private sealed class SoftwareAuthenticator
     {
@@ -75,7 +75,7 @@ public class PasskeyCloneDetectionTests : RavenSparkTestDriver
 
     private async Task<(AccountTestHost Host, SoftwareAuthenticator Authenticator, string UserId)> StartAsync(uint storedCount)
     {
-        var host = await AccountTestHost.StartAsync(Store, SparkLocalCredentials.Disabled,
+        var host = await AccountTestHost.StartAsync(Database, SparkLocalCredentials.Disabled,
             configure: o => o.Passkeys = SparkPasskeys.Enabled,
             services: s => s.Configure<IdentityPasskeyOptions>(o =>
             {

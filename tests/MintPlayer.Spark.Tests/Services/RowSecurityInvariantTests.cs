@@ -28,7 +28,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// These tests fail if Spark ever grows that shape.
 /// </para>
 /// </remarks>
-public class RowSecurityInvariantTests : RavenSparkTestDriver
+public class RowSecurityInvariantTests : SparkTestDriver
 {
     private static readonly Guid DocTypeId = Guid.Parse("5c1d77bb-77bb-77bb-77bb-5c1d77bb77bb");
 
@@ -38,7 +38,7 @@ public class RowSecurityInvariantTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<GuardedContext>(Store.AsSparkTestDatabase(), [FilteredDocModel.For(DocTypeId)]);
+        _factory = new SparkEndpointFactory<GuardedContext>(Database, [FilteredDocModel.For(DocTypeId)]);
         _dbAccess = _factory.GetService<IDatabaseAccess>();
     }
 
@@ -49,7 +49,7 @@ public class RowSecurityInvariantTests : RavenSparkTestDriver
     }
 
     /// <summary>Two rows: one the filter keeps (alice owns it), one it hides.</summary>
-    private Task SeedBothAsync() => SeedAsync(async session =>
+    private Task SeedBothAsync() => _factory.SeedAsync(async session =>
     {
         await session.StoreAsync(new FilteredDoc { Id = "FilteredDocs/alice-1", Name = "Alice's", Owner = "alice" });
         await session.StoreAsync(new FilteredDoc { Id = "FilteredDocs/bob-1", Name = "Bob's", Owner = "bob" });
@@ -109,6 +109,7 @@ public class RowSecurityInvariantTests : RavenSparkTestDriver
             DocTypeId, ["FilteredDocs/alice-1", "FilteredDocs/bob-1"]);
 
         // An id the filter hides is omitted from a batch exactly as it is refused singly.
-        batched.Select(po => po.Id).Should().BeEquivalentTo(["FilteredDocs/alice-1"]);
+        // Ids compare ignoring case: a relational store keeps them lower case (#536 D7).
+        batched.Select(po => po.Id!.ToLowerInvariant()).Should().BeEquivalentTo(["filtereddocs/alice-1"]);
     }
 }

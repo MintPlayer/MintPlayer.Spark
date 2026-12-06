@@ -88,7 +88,7 @@ public class OrganizationAccountTests : OrganizationsTestHost
         var ann = await SeedUserAsync("ann");
         var bob = await SeedUserAsync("bob");
         var annsPersonal = await Organizations().EnsurePersonalOrganizationAsync(ann.Id!);
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             await session.StoreAsync(new OrganizationMembership
             {

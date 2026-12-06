@@ -55,11 +55,11 @@ public class NeutralHistoryStoreTests : SparkTestDriver
         return client;
     }
 
-    private ISparkStore Store => factory!.GetService<ISparkStore>();
+    private ISparkStore HostStore => factory!.GetService<ISparkStore>();
 
     private async Task<HnNote?> ReadAsync(string id)
     {
-        using var session = Store.OpenSession();
+        using var session = HostStore.OpenSession();
         return await session.LoadAsync<HnNote>(id);
     }
 

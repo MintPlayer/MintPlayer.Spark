@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -31,8 +32,8 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// <c>EmailSenderRegistrationTests</c>, which measured it.
 /// </para>
 /// </remarks>
-public class ConfirmByEmailStartupGuardTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class ConfirmByEmailStartupGuardTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private sealed class RecordingLinkConfirmationSender : ISparkLinkConfirmationSender<SparkUser>
     {
@@ -84,7 +85,7 @@ public class ConfirmByEmailStartupGuardTests(RavenSparkSharedDatabase database)
     public async Task Identitys_mail_still_resolves_to_a_no_op_when_no_transport_is_registered()
     {
         using var host = BuildHost(SparkExternalLoginLinking.Disabled, registerTransport: false);
-        await host.StartAsync();
+        await host.StartReadiedAsync();
 
         var sender = host.Services.GetRequiredService<Microsoft.AspNetCore.Identity.UI.Services.IEmailSender>();
 
@@ -99,7 +100,7 @@ public class ConfirmByEmailStartupGuardTests(RavenSparkSharedDatabase database)
     private async Task StartAsync(SparkExternalLoginLinking linking, bool registerTransport)
     {
         using var host = BuildHost(linking, registerTransport);
-        await host.StartAsync();
+        await host.StartReadiedAsync();
         await host.StopAsync();
     }
 
@@ -109,10 +110,7 @@ public class ConfirmByEmailStartupGuardTests(RavenSparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     services.AddTestMailSink(); // #460 D6: registration needs a mail sender
                     services.AddAuthorization();
                     services.AddRouting();

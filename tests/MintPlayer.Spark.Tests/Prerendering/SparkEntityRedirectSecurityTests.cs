@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,9 +10,6 @@ using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Prerendering;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.Prerendering;
 
@@ -45,14 +43,14 @@ public class ErContext : SparkContext
 /// <c>/r/{name}</c>, looked up with NO authorization of its own: a raw session query that finds private repositories
 /// too, as CodeCoverage's <c>AccountVanityRedirect</c> does. What protects a private repository is Spark's load.
 /// </summary>
-public sealed class ErRepoRedirect(IAsyncDocumentSession session) : ISparkEntityRedirect
+public sealed class ErRepoRedirect(ISparkSession session) : ISparkEntityRedirect
 {
     public string Pattern => "r/{name}";
 
     public async Task<SparkEntityTarget?> ResolveAsync(IReadOnlyDictionary<string, string> values, CancellationToken cancellationToken)
     {
         var name = values["name"];
-        var repo = await session.Query<ErRepo>().Where(r => r.Name == name).FirstOrDefaultAsync(cancellationToken);
+        var repo = (await session.ToListAsync(session.Query<ErRepo>().Where(r => r.Name == name).Take(1), cancellationToken)).FirstOrDefault();
         return repo?.Id is { } id ? new SparkEntityTarget("errepo", id) : null;
     }
 }
@@ -63,7 +61,7 @@ public sealed class ErRepoRedirect(IAsyncDocumentSession session) : ISparkEntity
 /// answers exactly as a missing one does, with no <c>Location</c> and nothing of the repository in the page, while a
 /// public one is a 301 to its page.
 /// </summary>
-public class SparkEntityRedirectSecurityTests : RavenSparkTestDriver
+public class SparkEntityRedirectSecurityTests : SparkTestDriver
 {
     private static readonly Guid RepoTypeId = Guid.Parse("e7e00000-0000-4000-8000-00000000e001");
 
@@ -74,7 +72,7 @@ public class SparkEntityRedirectSecurityTests : RavenSparkTestDriver
     {
         await base.InitializeAsync();
         factory = new SparkEndpointFactory<ErContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [RepoModel()],
             configureServices: services => services.AddScoped<ErRepoActions>(),
             configureSpark: spark => spark.AddPrerendering().AddEntityRedirect<ErRepoRedirect>(),
@@ -83,7 +81,7 @@ public class SparkEntityRedirectSecurityTests : RavenSparkTestDriver
         dispatcher = factory.GetService<SparkPrerenderDispatcher>();
         dispatcher.Attach(new ApplicationBuilder(factory.GetService<IServiceProvider>()));
 
-        await SeedAsync(async session =>
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new ErRepo { Name = "open-source" }, "errepos/1");
             await session.StoreAsync(new ErRepo { Name = "top-secret", IsPrivate = true }, "errepos/2");

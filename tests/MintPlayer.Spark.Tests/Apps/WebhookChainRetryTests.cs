@@ -22,9 +22,10 @@ public class WebhookChainRetryTests : AppsTestHost
 
     protected override void ConfigureApps(SparkAppsOptions options) => options.Ordering = WebhookOrdering.PerDestination;
 
-    [Fact]
+    [SkippableFact]
     public async Task A_fan_out_that_loses_the_chain_to_a_concurrent_write_reads_it_again_and_schedules_once()
     {
+        Skip.IfNot(OnRavenDb, "The race runs inside a save through RavenDB's store-wide OnBeforeStore event.");
         var ann = await SeedUserAsync("ann");
         var owner = WebhookOwner.User(ann.Id!);
         var (endpointId, _) = await CreateEndpointAsync(ann.Id!, owner);
@@ -57,9 +58,10 @@ public class WebhookChainRetryTests : AppsTestHost
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task A_completion_that_loses_the_chain_to_a_concurrent_write_reads_it_again_and_starts_the_next()
     {
+        Skip.IfNot(OnRavenDb, "The race runs inside a save through RavenDB's store-wide OnBeforeStore event.");
         var ann = await SeedUserAsync("ann");
         var (endpointId, _) = await CreateEndpointAsync(ann.Id!, WebhookOwner.User(ann.Id!));
         var release = HoldDeliveries();
@@ -68,7 +70,7 @@ public class WebhookChainRetryTests : AppsTestHost
             var created = DateTime.UtcNow;
             var first = Delivery(endpointId, created, "msg_first");
             var second = Delivery(endpointId, created.AddSeconds(1), "msg_second");
-            using (var seed = Store.OpenAsyncSession())
+            using (var seed = Store.AsRavenStore().OpenAsyncSession())
             {
                 await seed.StoreAsync(first, first.Id.Value);
                 await seed.StoreAsync(second, second.Id.Value);
@@ -99,9 +101,10 @@ public class WebhookChainRetryTests : AppsTestHost
     /// attempts share one count (<c>Clear()</c> keeps it), so eight lost races (nine attempts of about five requests) must not
     /// end the fan-out on the request budget.
     /// </summary>
-    [Fact]
+    [SkippableFact]
     public async Task A_fan_out_that_loses_the_chain_eight_times_is_not_stopped_by_the_session_request_budget()
     {
+        Skip.IfNot(OnRavenDb, "The race runs inside a save through RavenDB's store-wide OnBeforeStore event.");
         var ann = await SeedUserAsync("ann");
         var owner = WebhookOwner.User(ann.Id!);
         var (endpointId, _) = await CreateEndpointAsync(ann.Id!, owner);
@@ -140,9 +143,10 @@ public class WebhookChainRetryTests : AppsTestHost
     /// A chain change can run late in its scope: <see cref="WebhookEndpointManager.EnableAsync"/> resumes the chain in the
     /// request's session, after its own reads and write. A retry must not end on the requests that session has left.
     /// </summary>
-    [Fact]
+    [SkippableFact]
     public async Task A_completion_retried_late_in_its_scope_is_not_stopped_by_the_session_request_budget()
     {
+        Skip.IfNot(OnRavenDb, "The race runs inside a save through RavenDB's store-wide OnBeforeStore event.");
         var ann = await SeedUserAsync("ann");
         var (endpointId, _) = await CreateEndpointAsync(ann.Id!, WebhookOwner.User(ann.Id!));
         var release = HoldDeliveries();
@@ -151,7 +155,7 @@ public class WebhookChainRetryTests : AppsTestHost
             var created = DateTime.UtcNow;
             var first = Delivery(endpointId, created, "msg_first");
             var second = Delivery(endpointId, created.AddSeconds(1), "msg_second");
-            using (var seed = Store.OpenAsyncSession())
+            using (var seed = Store.AsRavenStore().OpenAsyncSession())
             {
                 await seed.StoreAsync(first, first.Id.Value);
                 await seed.StoreAsync(second, second.Id.Value);
@@ -220,7 +224,7 @@ public class WebhookChainRetryTests : AppsTestHost
             {
                 Task.Run(async () =>
                 {
-                    using var other = Store.OpenAsyncSession();
+                    using var other = Store.AsRavenStore().OpenAsyncSession();
                     var chain = await other.LoadAsync<WebhookChain>(chainId);
                     if (chain is null)
                     {
@@ -238,21 +242,21 @@ public class WebhookChainRetryTests : AppsTestHost
             }
         }
 
-        Store.OnBeforeStore += Interleave;
+        Store.AsRavenStore().OnBeforeStore += Interleave;
         try
         {
             await act();
         }
         finally
         {
-            Store.OnBeforeStore -= Interleave;
+            Store.AsRavenStore().OnBeforeStore -= Interleave;
         }
         return raced;
     }
 
     private async Task<WebhookChain> ChainAsync(string endpointId)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.AsRavenStore().OpenAsyncSession();
         return (await session.LoadAsync<WebhookChain>(WebhookChain.IdFor(endpointId).Value))!;
     }
 

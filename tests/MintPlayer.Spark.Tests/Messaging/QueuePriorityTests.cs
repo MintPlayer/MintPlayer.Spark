@@ -20,7 +20,7 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// batch that delivered it (the no-starvation argument), the admission decision taken before the
 /// claim, and configuration beating code for <c>Priority</c>.
 /// </summary>
-public class QueuePriorityTests(ITestOutputHelper output) : MessagingRavenTestDriver
+public class QueuePriorityTests(ITestOutputHelper output) : MessagingTestDriver
 {
     private static readonly DateTime T0 = new(2026, 9, 29, 12, 0, 0, DateTimeKind.Utc);
 
@@ -179,8 +179,7 @@ public class QueuePriorityTests(ITestOutputHelper output) : MessagingRavenTestDr
     {
         var services = new ServiceCollection();
         services.AddLogging(b => b.AddProvider(new TestOutputLoggerProvider(output)));
-        services.AddSingleton(Store);
-        services.AddRavenDbSessions(); // #536 D40: messaging runs on ISparkStore/ISparkSubscriptions/ISparkAtomicValues
+        AddStore(services); // #536 D40: messaging runs on ISparkStore/ISparkSubscriptions/ISparkAtomicValues, the case's (#777)
         services.AddSingleton(seen);
         services.AddSparkMessaging(o =>
         {
@@ -210,7 +209,7 @@ public class QueuePriorityTests(ITestOutputHelper output) : MessagingRavenTestDr
                 await bus.BroadcastAsync(new LowWork(i));
             await bus.BroadcastAsync(new HighWork(1));
         }
-        await WaitForIndexesAsync();
+        await WaitForConsistencyAsync();
 
         var routed = new ConcurrentQueue<string>();
         provider.GetRequiredService<MessageQueueRouter>().Routed += (queue, _) => routed.Enqueue(queue);

@@ -17,12 +17,12 @@ namespace MintPlayer.Spark.Tests.IdentityProvider;
 /// serving a password form on <c>/connect/login</c> — which is worse than having no flag at all,
 /// because the flag would be believed.
 /// </remarks>
-public class OidcLocalCredentialModeTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class OidcLocalCredentialModeTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private SparkEndpointFactory<OidcTestContext> CreateFactory(SparkLocalCredentials mode) =>
         new(
-            Store.AsSparkTestDatabase(),
+            Database,
             models: [],
             configureSpark: spark =>
             {
@@ -57,7 +57,7 @@ public class OidcLocalCredentialModeTests(RavenSparkSharedDatabase database)
         var start = async () =>
         {
             await using var factory = new SparkEndpointFactory<OidcTestContext>(
-                Store.AsSparkTestDatabase(),
+                Database,
                 models: [],
                 configureSpark: spark => spark.AddIdentityProvider(options =>
                 {

@@ -16,8 +16,7 @@ using MintPlayer.Spark.MailManager;
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Organizations.Models;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
+using MintPlayer.Spark.Tests._Infrastructure;
 
 namespace MintPlayer.Spark.Tests.Organizations;
 
@@ -28,7 +27,7 @@ namespace MintPlayer.Spark.Tests.Organizations;
 /// <c>X-Og-User</c> header (a signed-in user id without a cookie). Fixture names start with <c>Og</c>:
 /// <c>ActionsResolver</c> matches actions classes by simple name.
 /// </summary>
-public abstract class OrganizationsTestHost : RavenSparkTestDriver
+public abstract class OrganizationsTestHost : SparkTestDriver
 {
     internal static readonly Guid NoteTypeId = Guid.Parse("0a6e0000-0000-4000-8000-000000000001");
     internal static readonly Guid NotesQueryId = Guid.Parse("0a6e0000-0000-4000-8000-000000000011");
@@ -50,6 +49,17 @@ public abstract class OrganizationsTestHost : RavenSparkTestDriver
             await f.DisposeAsync();
         await base.DisposeAsync();
     }
+
+    /// <summary>Whether the case runs on RavenDB, for the cases that pin a RavenDB mechanism (#777).</summary>
+    internal bool OnRavenDb => Database.ProviderName == SparkStoreProviders.RavenDb;
+
+    /// <summary>
+    /// The stored etag of <paramref name="id"/>, an update or delete posts it: a note, membership, organization or
+    /// invitation, or one of <paramref name="more"/> (a relational store finds a row by its table).
+    /// </summary>
+    internal Task<string> EtagAsync(string id, params Type[] more)
+        => StoredEtag.OfAsync(Factory.GetService<ISparkStore>(), id, typeof(OgNote),
+            [typeof(OrganizationMembership), typeof(Organization), typeof(OrganizationInvitation), .. more]);
 
     /// <summary>The host, booted on first use.</summary>
     internal SparkEndpointFactory<OgContext> Factory => factory ??= CreateFactory();
@@ -86,7 +96,7 @@ public abstract class OrganizationsTestHost : RavenSparkTestDriver
     private SparkEndpointFactory<OgContext> CreateFactory()
     {
         var created = new SparkEndpointFactory<OgContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [NoteModel(), .. ExtraModels],
             configureServices: services =>
             {
@@ -176,7 +186,7 @@ public abstract class OrganizationsTestHost : RavenSparkTestDriver
         var sparkStore = Factory.GetService<ISparkStore>();
         var user = new SparkUser
         {
-            Id = "SparkUsers/" + name,
+            Id = "sparkusers/" + name,
             UserName = name,
             NormalizedUserName = name.ToUpperInvariant(),
             Email = name + "@test.local",
@@ -184,9 +194,7 @@ public abstract class OrganizationsTestHost : RavenSparkTestDriver
             EmailConfirmed = emailConfirmed,
             SecurityStamp = Guid.NewGuid().ToString("N"),
         };
-        using var session = Store.OpenAsyncSession();
-        await session.StoreAsync(user, user.Id);
-        await session.SaveChangesAsync();
+        await Factory.SeedAsync(session => session.StoreAsync(user, user.Id));
         (await SparkUserReservations.ClaimAsync(sparkStore, user.Id, user)).Should().BeEmpty();
         return user;
     }
@@ -195,55 +203,50 @@ public abstract class OrganizationsTestHost : RavenSparkTestDriver
     internal async Task<Organization> SeedOrganizationAsync(string name, SparkUser owner, params (SparkUser User, OrganizationRole Role)[] members)
     {
         var organization = await Organizations().CreateAsync(name, owner.Id!);
-        using var session = Store.OpenAsyncSession();
-        foreach (var (user, role) in members)
-            await session.StoreAsync(new OrganizationMembership
-            {
-                Id = OrganizationMembership.IdFor(user.Id!, organization.Id!),
-                OrganizationId = organization.Id.Value,
-                UserId = user.Id,
-                UserName = user.UserName,
-                Role = role,
-                JoinedAtUtc = DateTime.UtcNow,
-            });
-        await session.SaveChangesAsync();
+        await Factory.SeedAsync(async session =>
+        {
+            foreach (var (user, role) in members)
+                await session.StoreAsync(new OrganizationMembership
+                {
+                    Id = OrganizationMembership.IdFor(user.Id!, organization.Id!),
+                    OrganizationId = organization.Id.Value,
+                    UserId = user.Id,
+                    UserName = user.UserName,
+                    Role = role,
+                    JoinedAtUtc = DateTime.UtcNow,
+                });
+        });
         return organization;
     }
 
     internal async Task<OgNote> SeedNoteAsync(string title, string? organizationId, DateTime? expiresAtUtc = null)
     {
         var note = new OgNote { Title = title, OrganizationId = organizationId, ExpiresAtUtc = expiresAtUtc };
-        using var session = Store.OpenAsyncSession();
-        await session.StoreAsync(note);
-        await session.SaveChangesAsync();
+        await Factory.SeedAsync(session => session.StoreAsync(note));
         return note;
     }
 
     /// <summary>A fresh service scope's <see cref="ISparkOrganizations"/> (a new request's cache).</summary>
     internal ISparkOrganizations Organizations() => Factory.CreateScope().ServiceProvider.GetRequiredService<ISparkOrganizations>();
 
-    internal async Task<T?> LoadAsync<T>(string id)
+    internal async Task<T?> LoadAsync<T>(string id) where T : class
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Factory.OpenSession();
         return await session.LoadAsync<T>(id);
     }
 
     internal async Task<List<OrganizationMembership>> MembersAsync(string organizationId)
     {
-        using var session = Store.OpenAsyncSession();
-        return await session.Query<OrganizationMembership>()
-            .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(30)))
-            .Where(m => m.OrganizationId == organizationId)
-            .ToListAsync();
+        using var session = Factory.OpenSession();
+        return await session.ToListAsync(session.Query<OrganizationMembership>(TimeSpan.FromSeconds(30))
+            .Where(m => m.OrganizationId == organizationId));
     }
 
     internal async Task<List<OrganizationInvitation>> InvitationsAsync(string organizationId)
     {
-        using var session = Store.OpenAsyncSession();
-        return await session.Query<OrganizationInvitation>()
-            .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(30)))
-            .Where(i => i.OrganizationId == organizationId)
-            .ToListAsync();
+        using var session = Factory.OpenSession();
+        return await session.ToListAsync(session.Query<OrganizationInvitation>(TimeSpan.FromSeconds(30))
+            .Where(i => i.OrganizationId == organizationId));
     }
 
     /// <summary>The token and invitation id of the last mail to <paramref name="to"/>, read back from its link.</summary>

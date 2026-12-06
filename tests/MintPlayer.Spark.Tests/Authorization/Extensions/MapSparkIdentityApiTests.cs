@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
@@ -22,8 +23,8 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// (Succeeded vs. first-time create) need a real OAuth round-trip and are covered
 /// by the Fleet E2E suite.
 /// </summary>
-public class MapSparkIdentityApiTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class MapSparkIdentityApiTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private async Task<TestServer> StartHostAsync()
     {
@@ -36,10 +37,7 @@ public class MapSparkIdentityApiTests(RavenSparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     // The mode MapSparkIdentityApi's former parameter defaulted to.
                     services.Configure<MintPlayer.Spark.Authorization.Configuration.SparkAuthenticationOptions>(
                         o => o.LocalCredentials = MintPlayer.Spark.Authorization.Configuration.SparkLocalCredentials.Full);
@@ -65,7 +63,7 @@ public class MapSparkIdentityApiTests(RavenSparkSharedDatabase database)
                         endpoints.MapSparkIdentityApi<SparkUser>();
                     });
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         return host.GetTestServer();
     }

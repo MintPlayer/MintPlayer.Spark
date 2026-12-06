@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Interceptors;
@@ -7,8 +8,6 @@ using MintPlayer.Spark.Exceptions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -17,7 +16,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// commit, delivered later with the payload (never the entity). A refused or cancelled write commits
 /// none. Delivery here is <see cref="TestAfterCommitOutbox"/>, which stores exactly as Messaging does.
 /// </summary>
-public class DurableAfterCommitInterceptorTests : RavenSparkTestDriver
+public class DurableAfterCommitInterceptorTests : SparkTestDriver
 {
     private static readonly Guid NoteTypeId = Guid.Parse("46a1c7e0-4600-4600-4600-46a1c7e04682");
 
@@ -29,7 +28,7 @@ public class DurableAfterCommitInterceptorTests : RavenSparkTestDriver
     {
         await base.InitializeAsync();
         factory = new SparkEndpointFactory<DurableContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [InterceptedNoteModel.For(NoteTypeId), DurableNoteModel()],
             configureServices: services =>
             {
@@ -186,7 +185,7 @@ public class DurableAfterCommitInterceptorTests : RavenSparkTestDriver
         var act = async () =>
         {
             await using var bare = new SparkEndpointFactory<DurableContext>(
-                Store.AsSparkTestDatabase(),
+                Database,
                 [InterceptedNoteModel.For(NoteTypeId), DurableNoteModel()],
                 configureServices: services => services.AddSingleton(log).AddSingleton(committed),
                 configureSpark: spark => spark.AddInterceptor<RecordingCommittedInterceptor>());
@@ -217,7 +216,7 @@ public class DurableAfterCommitInterceptorTests : RavenSparkTestDriver
     {
         // The startup check sees registered interceptors only; an Actions class is found per type, at the write.
         await using var bare = new SparkEndpointFactory<DurableContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [InterceptedNoteModel.For(NoteTypeId), DurableNoteModel()],
             configureServices: services => services.AddSingleton(log).AddSingleton(committed));
 
@@ -227,8 +226,8 @@ public class DurableAfterCommitInterceptorTests : RavenSparkTestDriver
         var act = () => scope.ServiceProvider.GetRequiredService<IDatabaseAccess>().SavePersistentObjectAsync(po);
 
         (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("spark.AddMessaging()");
-        using var verify = Store.OpenAsyncSession();
-        (await verify.Query<DurableNote>().Customize(c => c.WaitForNonStaleResults()).CountAsync()).Should().Be(0, "nothing commits without its follow-up");
+        using var verify = factory.OpenSession();
+        (await verify.CountAsync(verify.Query<DurableNote>(SparkSeeding.DefaultTimeout))).Should().Be(0, "nothing commits without its follow-up");
     }
 
     // ---- guards ---------------------------------------------------------------------------------------

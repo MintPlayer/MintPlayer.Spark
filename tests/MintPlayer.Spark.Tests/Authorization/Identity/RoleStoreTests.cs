@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Authorization.Extensions;
+using MintPlayer.Spark.Abstractions.Builder;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using MintPlayer.Spark.Authorization.Identity;
@@ -12,9 +14,12 @@ namespace MintPlayer.Spark.Tests.Authorization.Identity;
 /// derives role document IDs deterministically from the role name, so a regression in the
 /// ID convention silently breaks <c>FindByName</c> across the entire authorization stack.
 /// </summary>
-public class RoleStoreTests : RavenSparkTestDriver
+public class RoleStoreTests : SparkTestDriver
 {
-    private RoleStore CreateStore() => new(Store.AsSparkStore());
+    /// <summary>The users' and roles' documents, so a relational store has their tables.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddAuthentication<SparkUser>();
+
+    private RoleStore CreateStore() => new(Store);
 
     [Fact]
     public async Task CreateAsync_assigns_deterministic_id_derived_from_name()
@@ -213,10 +218,12 @@ public class RoleStoreTests : RavenSparkTestDriver
         await creating.CreateAsync(new SparkRole { Name = "B" }, CancellationToken.None);
         creating.Dispose();
 
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
         using var reading = CreateStore();
-        var roles = await reading.Roles.ToListAsync();
+        // Listed through a session of the same store: Identity's queryable is the store's own (#777).
+        using var listing = OpenSession();
+        var roles = await listing.ToListAsync(reading.Roles);
         var names = roles.Select(r => r.Name).ToList();
 
         names.Should().BeEquivalentTo(["A", "B"]);

@@ -71,7 +71,7 @@ public class NotificationTests : OrganizationsTestHost
         var ann = await SeedUserAsync("ann");
         var bob = await SeedUserAsync("bob");
 
-        var receipt = await NotifyAsync(new SparkNotification { UserIds = [ann.Id!, bob.Id!, "SparkUsers/nobody"], Title = "Score dropped", Body = "From 91 to 74.", Url = "/runs/42" });
+        var receipt = await NotifyAsync(new SparkNotification { UserIds = [ann.Id!, bob.Id!, "sparkusers/nobody"], Title = "Score dropped", Body = "From 91 to 74.", Url = "/runs/42" });
 
         receipt.NotificationIds.Count.Should().Be(2, "one per known user; an unknown id is skipped");
         var annsId = (await NotificationsOfAsync(ann.Id!)).Single();
@@ -83,7 +83,9 @@ public class NotificationTests : OrganizationsTestHost
         (await SendAsync("/spark/po/load", Wire.Typed(NotificationTypeId, id: annsId), null)).Status.Should().Be(HttpStatusCode.Unauthorized); // anonymous: the framework's 401
         var stored = await LoadAsync<Notification>(annsId);
         stored!.UserId.Should().Be(ann.Id);
-        stored.ExpiresAtUtc.HasValue.Should().BeTrue("the library model's expiresAfter (90 days) stamps it, X1");
+        // A store without the expiration capability (InMemory) installs no stamper; it only hides expired rows (#777).
+        var expires = Factory.GetService<ISparkStore>().Capabilities.HasFlag(SparkStoreCapabilities.Expiration);
+        stored.ExpiresAtUtc.HasValue.Should().Be(expires, "the library model's expiresAfter (90 days) stamps it where the store can expire it, X1");
     }
 
     [Fact]
@@ -91,18 +93,18 @@ public class NotificationTests : OrganizationsTestHost
     {
         var ann = await SeedUserAsync("ann");
         await SubscribeAsync(ann.Id!, "https://fcm.googleapis.com/fcm/send/ann-1");
-        await StoreAsync(new NotificationPreference { Id = NotificationPreference.IdFor(ann.Id!, "Organizations/acme"), UserId = ann.Id, OrganizationId = "Organizations/acme", InApp = false, Email = true, Push = false });
+        await StoreAsync(new NotificationPreference { Id = NotificationPreference.IdFor(ann.Id!, "organizations/acme"), UserId = ann.Id, OrganizationId = "organizations/acme", InApp = false, Email = true, Push = false });
         await StoreAsync(new NotificationPreference { Id = NotificationPreference.IdFor(ann.Id!, null), UserId = ann.Id, InApp = true, Email = false, Push = false });
 
-        var acme = await NotifyAsync(new SparkNotification { UserIds = [ann.Id!], Title = "acme", OrganizationId = "Organizations/acme" });
-        var other = await NotifyAsync(new SparkNotification { UserIds = [ann.Id!], Title = "other", OrganizationId = "Organizations/other" });
+        var acme = await NotifyAsync(new SparkNotification { UserIds = [ann.Id!], Title = "acme", OrganizationId = "organizations/acme" });
+        var other = await NotifyAsync(new SparkNotification { UserIds = [ann.Id!], Title = "other", OrganizationId = "organizations/other" });
 
         (acme.NotificationIds.Count, acme.Mails, acme.Pushes).Should().Be((0, 1, 0));
         (other.NotificationIds.Count, other.Mails, other.Pushes).Should().Be((1, 0, 0), "no row for 'other': the default row applies");
 
         var bob = await SeedUserAsync("bob");
         await SubscribeAsync(bob.Id!, "https://updates.push.services.mozilla.com/wpush/v2/bob");
-        var none = await NotifyAsync(new SparkNotification { UserIds = [bob.Id!], Title = "defaults", OrganizationId = "Organizations/acme" });
+        var none = await NotifyAsync(new SparkNotification { UserIds = [bob.Id!], Title = "defaults", OrganizationId = "organizations/acme" });
         (none.NotificationIds.Count, none.Mails, none.Pushes).Should().Be((1, 1, 1), "no rows at all: Spark:Notifications:Defaults, all on");
         await AsyncWait.UntilAsync(() => MailsTo(bob.Email!).Count >= 1, "bob's mail, queued by the fan-out", TimeSpan.FromSeconds(30));
         MailsTo(bob.Email!).Should().ContainSingle().Which.Template.Should().Be(SparkNotificationMailTemplates.Notification);
@@ -134,7 +136,7 @@ public class NotificationTests : OrganizationsTestHost
     [InlineData("https://github.com@evil.example/")]
     public async Task A_url_a_browser_would_read_as_another_host_or_scheme_is_refused(string url)
     {
-        var act = () => NotifyAsync(new SparkNotification { UserIds = ["SparkUsers/ann"], Title = "Score dropped", Url = url });
+        var act = () => NotifyAsync(new SparkNotification { UserIds = ["sparkusers/ann"], Title = "Score dropped", Url = url });
 
         (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("an app path ('/runs/42') or an absolute http(s) URL");
     }
@@ -358,7 +360,7 @@ public class NotificationTests : OrganizationsTestHost
 
     private async Task StoreAsync(NotificationPreference preference)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Factory.OpenSession();
         await session.StoreAsync(preference, preference.Id.Value);
         await session.SaveChangesAsync();
     }
@@ -368,8 +370,8 @@ public class NotificationTests : OrganizationsTestHost
 
     private async Task<List<string>> DevicesOfAsync(string userId)
     {
-        using var session = Store.OpenAsyncSession();
-        return (await session.Advanced.LoadStartingWithAsync<PushSubscription>(PushSubscription.PrefixFor(userId), pageSize: 1024)).Select(d => d.Id.Value).ToList();
+        using var session = Factory.OpenSession();
+        return (await session.LoadStartingWithAsync<PushSubscription>(PushSubscription.PrefixFor(userId), pageSize: 1024)).Select(d => d.Id.Value).ToList();
     }
 
     /// <summary>Reads frames of <paramref name="sub"/> until one carries a total, and returns it.</summary>

@@ -15,7 +15,7 @@ namespace MintPlayer.Spark.Tests.Client;
 /// dedicated <c>MintPlayer.Spark.Client.Tests</c> project (Phase 3) where the harness also
 /// boots Spark.Authorization.
 /// </summary>
-public class SparkClientAliasAndActionTests : RavenSparkTestDriver
+public class SparkClientAliasAndActionTests : SparkTestDriver
 {
     private static readonly Guid PersonTypeId = Guid.Parse("7aaaa111-0000-0000-0000-7aaaa1110000");
 
@@ -25,7 +25,7 @@ public class SparkClientAliasAndActionTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory(Store.AsSparkTestDatabase(), [TestModels.Person(PersonTypeId)]);
+        _factory = new SparkEndpointFactory(Database, [TestModels.Person(PersonTypeId)]);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
     }
 
@@ -39,7 +39,7 @@ public class SparkClientAliasAndActionTests : RavenSparkTestDriver
     [Fact]
     public async Task Alias_overload_returns_same_result_as_guid_overload()
     {
-        await SeedAsync(session => session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1"));
+        await _factory.SeedAsync(session => session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1"));
 
         var byGuid = await _client.GetPersistentObjectAsync(PersonTypeId, "people/1");
         var byAlias = await _client.GetPersistentObjectAsync("person", "people/1");

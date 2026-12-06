@@ -9,7 +9,7 @@ using POA = MintPlayer.Spark.Abstractions.PersistentObjectAttribute;
 
 namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 
-public class CreateEndpointTests : RavenSparkTestDriver
+public class CreateEndpointTests : SparkTestDriver
 {
     private static readonly Guid PersonTypeId = Guid.Parse("33333333-cccc-cccc-cccc-333333333333");
 
@@ -19,7 +19,7 @@ public class CreateEndpointTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory(Store.AsSparkTestDatabase(), [TestModels.Person(PersonTypeId)]);
+        _factory = new SparkEndpointFactory(Database, [TestModels.Person(PersonTypeId)]);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
     }
 
@@ -63,9 +63,9 @@ public class CreateEndpointTests : RavenSparkTestDriver
         var created = await _client.CreatePersistentObjectAsync(NewPerson(PersonTypeId, "Alice", "Smith"));
         created.Id.Should().NotBeNullOrEmpty();
 
-        await Store.WaitForIndexingAsync();
-        using var session = Store.OpenAsyncSession();
-        var stored = await session.Query<Person>().ToListAsync();
+        await _factory.WaitForConsistencyAsync();
+        using var session = _factory.OpenSession();
+        var stored = await session.ToListAsync(session.Query<Person>());
         stored.Should().ContainSingle().Which.FirstName.Should().Be("Alice");
     }
 
@@ -92,7 +92,7 @@ public class CreateEndpointTests : RavenSparkTestDriver
     {
         // Required LastName missing — validation rejects before persisting.
         var typeWithRequired = TestModels.PersonWithRequiredLastName(Guid.Parse("44444444-cccc-cccc-cccc-444444444444"));
-        await using var factory = new SparkEndpointFactory(Store.AsSparkTestDatabase(), [typeWithRequired]);
+        await using var factory = new SparkEndpointFactory(Database, [typeWithRequired]);
         using var client = new SparkClient(factory.CreateClient(), ownsClient: true);
 
         var ex = (await new Func<Task>(() => client.CreatePersistentObjectAsync(new PO

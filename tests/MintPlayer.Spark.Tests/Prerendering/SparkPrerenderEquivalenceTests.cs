@@ -9,7 +9,6 @@ using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Prerendering;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Prerendering;
 
@@ -52,7 +51,7 @@ public class PeContext : SparkContext
 /// because it runs the same endpoints, authorization and serializer. Anything a visitor may not read is therefore
 /// absent from the page, `ng-state` included, as it is from the API.
 /// </summary>
-public class SparkPrerenderEquivalenceTests : RavenSparkTestDriver
+public class SparkPrerenderEquivalenceTests : SparkTestDriver
 {
     private static readonly Guid CarTypeId = Guid.Parse("a77e0000-0000-4000-8000-00000000e001");
     private static readonly Guid DriverTypeId = Guid.Parse("a77e0000-0000-4000-8000-00000000e002");
@@ -69,7 +68,7 @@ public class SparkPrerenderEquivalenceTests : RavenSparkTestDriver
     {
         await base.InitializeAsync();
         factory = new SparkEndpointFactory<PeContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [CarModel(), DriverModel()],
             configureServices: services =>
             {
@@ -84,7 +83,7 @@ public class SparkPrerenderEquivalenceTests : RavenSparkTestDriver
         dispatcher = factory.GetService<SparkPrerenderDispatcher>();
         dispatcher.Attach(new ApplicationBuilder(services));
 
-        await SeedAsync(async session =>
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new PeDriver { Name = "Zeno" }, "pedrivers/1");
             await session.StoreAsync(new PeCar { Name = "Alpha", Driver = "pedrivers/1" }, "pecars/1");
@@ -154,8 +153,8 @@ public class SparkPrerenderEquivalenceTests : RavenSparkTestDriver
 
         response.Status.Should().Be(StatusCodes.Status404NotFound);
         (await context.ResponsesAsync()).Should().BeEmpty();
-        using var session = Store.OpenAsyncSession();
-        (await Raven.Client.Documents.LinqExtensions.CountAsync(session.Query<PeCar>())).Should().Be(1);
+        using var session = factory.OpenSession();
+        (await session.CountAsync(session.Query<PeCar>())).Should().Be(1);
     }
 
     private SparkPrerenderContext NewPage()

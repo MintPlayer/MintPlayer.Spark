@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Builder;
@@ -29,7 +30,7 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// SP3 asks which store methods the handler reaches for, and therefore whether
 /// <c>IUserPasskeyStore</c> sits on the sign-in hot path.
 /// </summary>
-public class PasskeyCeremonyStateTests : RavenSparkTestDriver
+public class PasskeyCeremonyStateTests : SparkTestDriver
 {
     private const string NoCeremonyMarker = "no passkey attestation is underway";
 
@@ -40,10 +41,7 @@ public class PasskeyCeremonyStateTests : RavenSparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
 
                     // Disabled keeps the MapIdentityApi surface minimal; the ceremony helpers are
                     // called directly below, so no local-credential route is involved.
@@ -98,7 +96,7 @@ public class PasskeyCeremonyStateTests : RavenSparkTestDriver
                         });
                     });
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
     }
 
     private static async Task<(HttpResponseMessage Response, string Body)> PostAsync(

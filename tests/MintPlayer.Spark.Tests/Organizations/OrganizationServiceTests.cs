@@ -93,14 +93,14 @@ public class OrganizationServiceTests : OrganizationsTestHost
         var (invitationId, token, _) = LastLink("bob@test.local");
 
         var forged = await Organizations().AcceptAsync(invitationId, token + "x", bob.Id!);
-        var wrongId = await Organizations().AcceptAsync("OrganizationInvitations/nope", token, bob.Id!);
+        var wrongId = await Organizations().AcceptAsync("organizationinvitations/nope", token, bob.Id!);
         var otherCollection = await Organizations().AcceptAsync(acme.Id.Value, token, bob.Id!);
         (await Organizations().AcceptAsync(invitationId, token, bob.Id!)).Accepted.Should().BeTrue();
         var used = await Organizations().AcceptAsync(invitationId, token, eve.Id!);
 
         await Organizations().InviteAsync(acme.Id.Value, "eve@test.local", OrganizationRole.Viewer, ann.Id!);
         var (expiringId, expiringToken, _) = LastLink("eve@test.local");
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             (await session.LoadAsync<OrganizationInvitation>(expiringId)).ExpiresAtUtc = DateTime.UtcNow.AddMinutes(-1);
             await session.SaveChangesAsync();
@@ -304,7 +304,7 @@ public class OrganizationServiceTests : OrganizationsTestHost
 
     private async Task ConfirmEmailAsync(string userId)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Factory.OpenSession();
         (await session.LoadAsync<MintPlayer.Spark.Authorization.Identity.SparkUser>(userId)).EmailConfirmed = true;
         await session.SaveChangesAsync();
     }

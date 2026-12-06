@@ -624,6 +624,7 @@ public sealed partial class RelationalSparkSession : ISparkSession
     private async Task ResolveExistingRowsAsync(CancellationToken cancellationToken)
     {
         var added = Roots().Where(e => e.State == EntityState.Added).ToList();
+        var puts = new HashSet<object>(ReferenceEqualityComparer.Instance);
         foreach (var group in added.GroupBy(e => Model.RequireTable(e.Entity.GetType())))
         {
             var ids = group.Select(e => GetId(e.Entity)!).ToList();
@@ -651,6 +652,7 @@ public sealed partial class RelationalSparkSession : ISparkSession
                 CopyOnto(incoming, loaded);
                 db.Entry(loaded).Property(SparkDbContext.ExpiresProperty).CurrentValue = expiry;
                 aliases[incoming] = loaded;
+                puts.Add(loaded);
                 var version = db.Entry(loaded).Property(SparkDbContext.VersionProperty);
                 version.OriginalValue = expected is { Length: > 0 } ? ParseVersion(expected) : stored;
                 if (expected is not null)
@@ -661,11 +663,17 @@ public sealed partial class RelationalSparkSession : ISparkSession
             }
         }
 
-        // A loaded row stored with a version: the UPDATE checks that version, not the one it was loaded at.
+        // A loaded row stored with a version: the UPDATE checks that version, not the one it was loaded at. A row this
+        // session loaded and nothing changed, stored with the version it was loaded at, is not written, as on RavenDB: a
+        // child or join row that changed still moves its version (MoveVersions), and a stale version is still a write that
+        // fails. A re-stored instance (a PUT, above) is always written (#777: contributions' R3).
         foreach (var (entity, expected) in expectations.Where(e => e.Value.Length > 0).ToList())
             if (db.Entry(entity) is { State: EntityState.Unchanged or EntityState.Modified } entry)
             {
-                entry.Property(SparkDbContext.VersionProperty).OriginalValue = ParseVersion(expected);
+                var version = entry.Property(SparkDbContext.VersionProperty);
+                if (entry.State == EntityState.Unchanged && !puts.Contains(entity) && Equals(version.OriginalValue, ParseVersion(expected)))
+                    continue;
+                version.OriginalValue = ParseVersion(expected);
                 entry.State = EntityState.Modified;
             }
     }

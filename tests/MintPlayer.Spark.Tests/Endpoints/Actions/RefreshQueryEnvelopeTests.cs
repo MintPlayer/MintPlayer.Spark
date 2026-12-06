@@ -22,7 +22,7 @@ namespace MintPlayer.Spark.Tests.Endpoints.Actions;
 /// The fixture's names start with <c>RefProbe</c> for the reason given on <c>RetryFromEveryHookTests</c>:
 /// <c>ActionsResolver</c> matches actions classes by simple name across the whole assembly.
 /// </remarks>
-public class RefreshQueryEnvelopeTests : RavenSparkTestDriver
+public class RefreshQueryEnvelopeTests : SparkTestDriver
 {
     private static readonly Guid ProbeTypeId = Guid.Parse("31900000-0000-4000-8000-319000000001");
     private const string ProbesQueryIdText = "3190abcd-0000-4000-8000-3190000000ef";
@@ -66,7 +66,7 @@ public class RefreshQueryEnvelopeTests : RavenSparkTestDriver
     {
         await base.InitializeAsync();
         _factory = new(
-            Store.AsSparkTestDatabase(),
+            Database,
             [ProbeModel()],
             configureServices: services =>
             {
@@ -158,7 +158,7 @@ public class RefreshQueryEnvelopeTests : RavenSparkTestDriver
     private async Task<RefProbe> SeedAsync(string reference)
     {
         var probe = new RefProbe { Reference = reference };
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         await session.StoreAsync(probe);
         await session.SaveChangesAsync();
         return probe;

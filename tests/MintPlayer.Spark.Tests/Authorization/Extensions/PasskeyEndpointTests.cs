@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -21,8 +23,11 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// careful <em>not</em> to say. The endpoints that matter here are anonymous, so their failure
 /// shapes are the security-relevant part.
 /// </summary>
-public class PasskeyEndpointTests : RavenSparkTestDriver
+public class PasskeyEndpointTests : SparkTestDriver
 {
+    /// <summary>The users' and roles' documents, so a relational store has their tables.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddAuthentication<SparkUser>();
+
     private async Task<IHost> StartAsync(
         SparkPasskeys passkeys,
         SparkLocalCredentials localCredentials = SparkLocalCredentials.Disabled)
@@ -32,10 +37,7 @@ public class PasskeyEndpointTests : RavenSparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     services.AddTestMailSink(); // #460 D6: registration needs a mail sender
                     services.Configure<SparkAuthenticationOptions>(o =>
                     {
@@ -53,7 +55,7 @@ public class PasskeyEndpointTests : RavenSparkTestDriver
                     app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
     }
 
     private static HashSet<string> MappedRoutes(IHost host) =>
@@ -164,7 +166,7 @@ public class PasskeyEndpointTests : RavenSparkTestDriver
     {
         using var host = await StartAsync(SparkPasskeys.Enabled);
 
-        using (var store = new UserStore<SparkUser>(Store.AsSparkStore()))
+        using (var store = new UserStore<SparkUser>(Store))
         {
             var user = new SparkUser { UserName = "known@example.com", Email = "known@example.com", NormalizedEmail = "KNOWN@EXAMPLE.COM" };
             (await store.CreateAsync(user, CancellationToken.None)).Succeeded.Should().BeTrue();

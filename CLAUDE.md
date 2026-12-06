@@ -147,6 +147,13 @@ leg replays the RavenDB run's result from the Nx cache. A neutral class that tak
 or a `SparkSharedHost<>` without a driver base declares the trait itself; `ProviderNeutralTraitTests` fails otherwise.
 The run is at the 20-job limit with them: a new matrix entry joins an existing job.
 
+**A new test is store-neutral unless it tests RavenDB itself** (#777 D8). It derives from `SparkTestDriver<TContext>`
+(or the shared twin), which readies the app's store with no host: it seeds through `SeedAsync` and asserts through
+`OpenSession()`, with lower-case ids. Only a test of RavenDB itself (an index definition, a migration's RQL,
+attachments, the request cap) goes on the pinned `RavenSparkTestDriver`; a case that tests a RavenDB mechanism inside
+a neutral class skips elsewhere (`[SkippableFact]`, `Skip.IfNot(... == SparkStoreProviders.RavenDb, ...)`). How the
+existing classes were sorted: `docs/store_neutral_test_driver_S6.md`.
+
 ### The local sweep: `npm run test:affected`
 
 One script runs every **affected** test project, unit and E2E together (`tools/test-local.mjs`;

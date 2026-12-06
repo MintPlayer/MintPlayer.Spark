@@ -24,7 +24,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// row security and then delegates, so testing the actions class directly tests the half that never
 /// had the guard. That asymmetry is easy to walk into and worth stating here.
 /// </remarks>
-public class RowFilterWritePathTests : RavenSparkTestDriver
+public class RowFilterWritePathTests : SparkTestDriver
 {
     private static readonly Guid DocTypeId = Guid.Parse("5c1d77bb-77bb-77bb-77bb-5c1d77bb77bb");
 
@@ -34,7 +34,7 @@ public class RowFilterWritePathTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<GuardedContext>(Store.AsSparkTestDatabase(), new[] { FilteredDocModel.For(DocTypeId) });
+        _factory = new SparkEndpointFactory<GuardedContext>(Database, new[] { FilteredDocModel.For(DocTypeId) });
         _dbAccess = _factory.GetService<IDatabaseAccess>();
     }
 
@@ -44,7 +44,7 @@ public class RowFilterWritePathTests : RavenSparkTestDriver
         await base.DisposeAsync();
     }
 
-    private Task SeedBobsDocAsync() => SeedAsync(async session =>
+    private Task SeedBobsDocAsync() => _factory.SeedAsync(async session =>
         await session.StoreAsync(new FilteredDoc { Id = "FilteredDocs/bob-1", Name = "Bob's doc", Owner = "bob" }));
 
     /// <summary>
@@ -76,7 +76,7 @@ public class RowFilterWritePathTests : RavenSparkTestDriver
         await act.Should().ThrowAsync<SparkRowLevelAccessDeniedException>(
             "a row the caller cannot see must not be deletable by id");
 
-        using var verify = Store.OpenAsyncSession();
+        using var verify = _factory.OpenSession();
         (await verify.LoadAsync<FilteredDoc>("FilteredDocs/bob-1"))
             .Should().NotBeNull("the refusal must happen before the delete, not after it");
     }

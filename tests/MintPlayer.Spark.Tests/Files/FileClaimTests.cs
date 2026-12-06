@@ -223,7 +223,7 @@ public class FileClaimTests : FilesTestHost
         var id = await CreateCarWithAsync(Alice, "Document", "scan.pdf");
         var fileId = (await LoadCarAsync(id)).Document!.FileId;
 
-        var (status, _) = await PostJsonAsync("/spark/po/delete", MintPlayer.Spark.Testing.Wire.Typed(CarTypeId, id: id, etag: await MintPlayer.Spark.Tests._Infrastructure.StoredEtag.OfAsync(Store, id)), Alice);
+        var (status, _) = await PostJsonAsync("/spark/po/delete", MintPlayer.Spark.Testing.Wire.Typed(CarTypeId, id: id, etag: await CarEtagAsync(id)), Alice);
 
         status.Should().BeOneOf(HttpStatusCode.OK, HttpStatusCode.NoContent);
         (await CarAttachmentBytesAsync(id, fileId)).Should().BeNull();

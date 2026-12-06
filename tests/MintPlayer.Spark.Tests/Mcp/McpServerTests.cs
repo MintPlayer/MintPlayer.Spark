@@ -16,27 +16,25 @@ namespace MintPlayer.Spark.Tests.Mcp;
 /// who the caller is (bearer only, cookies ignored), the uniform refusals, the Origin check, redaction parity
 /// with the web endpoint, and the call limits.
 /// </summary>
-public class McpServerTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class McpServerTests(McpSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<McpSharedDatabase>
 {
-    private const string VisibleDocId = "GuardedDocs/mcp-visible";
+    private const string VisibleDocId = "guardeddocs/mcp-visible";
     private const string FilteredDocId = "FilteredDocs/mcp-alice";
 
-    private async Task SeedAsync()
+    private Task SeedAsync() => SeedAsync(async session =>
     {
-        using var session = Store.OpenAsyncSession();
         await session.StoreAsync(new GuardedDoc { Name = "alpha", IsVisible = true }, VisibleDocId);
         await session.StoreAsync(new FilteredDoc { Name = "beta", Owner = "alice" }, FilteredDocId);
-        await session.SaveChangesAsync();
-    }
+    });
 
     // ── tools/list: permission and prefix ────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task Tools_are_prefixed_and_a_write_tool_is_listed_only_with_Write()
     {
-        await using var readOnly = McpTestHost.Create(Store, SparkTestSecurity.Permissive, mcp => mcp.AgentPermissions = _ => EAgentPermission.Read);
-        await using var readWrite = McpTestHost.Create(Store, SparkTestSecurity.Permissive);
+        await using var readOnly = McpTestHost.Create(Database, SparkTestSecurity.Permissive, mcp => mcp.AgentPermissions = _ => EAgentPermission.Read);
+        await using var readWrite = McpTestHost.Create(Database, SparkTestSecurity.Permissive);
 
         var read = await ListToolsAsync(readOnly.CreateClient(), Bearer("alice"));
         var write = await ListToolsAsync(readWrite.CreateClient(), Bearer("alice"));
@@ -49,7 +47,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     [Fact]
     public async Task An_anonymous_caller_is_read_only_whatever_AgentPermissions_returns()
     {
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive); // app: Read | Write for everyone
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive); // app: Read | Write for everyone
 
         var reply = await ListToolsAsync(factory.CreateClient());
 
@@ -59,7 +57,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     [Fact]
     public async Task A_tool_the_agent_may_not_use_answers_exactly_like_an_unknown_tool()
     {
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive);
         var client = factory.CreateClient();
 
         var hidden = await CallAsync(client, "acme_touch", new { });
@@ -76,7 +74,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     [Fact]
     public async Task A_cookie_only_request_is_anonymous()
     {
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive);
 
         var reply = await CallAsync(factory.CreateClient(), "acme_whoami", new { }, Cookie("alice"));
 
@@ -87,7 +85,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     [Fact]
     public async Task A_bearer_caller_is_the_token_user_even_with_a_cookie_and_has_its_sub_as_user_id()
     {
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive);
         var client = factory.CreateClient();
 
         var bearer = await CallAsync(client, "acme_whoami", new { }, Bearer("alice"));
@@ -101,7 +99,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     [Fact]
     public async Task A_token_nobody_accepts_is_a_401_never_anonymous()
     {
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive);
 
         var reply = await ListToolsAsync(factory.CreateClient(), r => r.Headers.Authorization = new("Bearer", "covt_not-an-agent-token"));
 
@@ -112,11 +110,11 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     [Fact]
     public async Task RequireSignIn_401s_an_unauthenticated_initialize()
     {
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive, mcp => mcp.RequireSignIn = true);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive, mcp => mcp.RequireSignIn = true);
         var client = factory.CreateClient();
 
-        var anonymous = await InitializeAsync(client);
-        var signedIn = await InitializeAsync(client, Bearer("alice"));
+        var anonymous = await McpWire.InitializeAsync(client);
+        var signedIn = await McpWire.InitializeAsync(client, Bearer("alice"));
 
         anonymous.Status.Should().Be(HttpStatusCode.Unauthorized, "with RequireSignIn every client signs in at connect (D17, S11)");
         anonymous.Response.Headers.WwwAuthenticate.Should().NotBeEmpty();
@@ -132,7 +130,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     [InlineData("https://acme.example", HttpStatusCode.OK)]
     public async Task Only_the_canonical_origin_may_call_from_a_browser(string origin, HttpStatusCode expected)
     {
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive);
 
         var reply = await ListToolsAsync(factory.CreateClient(), Origin(origin));
 
@@ -142,7 +140,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     [Fact]
     public async Task A_request_without_Origin_is_allowed()
     {
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive);
 
         var reply = await ListToolsAsync(factory.CreateClient());
 
@@ -155,13 +153,13 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     public async Task Anonymous_refusals_are_one_uniform_401_for_exposed_unexposed_and_unknown_targets()
     {
         await SeedAsync();
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Empty);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Empty);
         var client = factory.CreateClient();
 
         var answers = new[]
         {
             await CallAsync(client, "acme_get", new { type = "GuardedDoc", id = VisibleDocId }),
-            await CallAsync(client, "acme_get", new { type = "GuardedDoc", id = "GuardedDocs/missing" }),
+            await CallAsync(client, "acme_get", new { type = "GuardedDoc", id = "guardeddocs/missing" }),
             await CallAsync(client, "acme_get", new { type = "FilteredDoc", id = FilteredDocId }),
             await CallAsync(client, "acme_get", new { type = "NoSuchType", id = "x/1" }),
             await CallAsync(client, "acme_describe", new { type = "GuardedDoc" }),
@@ -181,7 +179,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     {
         await SeedAsync();
         // FilteredDoc: the user may read it on the web, but the type is not exposed to agents.
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Empty.Granting("Query/FilteredDoc", "Read/FilteredDoc"));
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Empty.Granting("Query/FilteredDoc", "Read/FilteredDoc"));
         var client = factory.CreateClient();
 
         var answers = new[]
@@ -200,7 +198,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     [Fact]
     public async Task Discover_lists_only_types_exposed_to_agents_and_allowed_by_rights()
     {
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive);
 
         var reply = await CallAsync(factory.CreateClient(), "acme_discover", new { }, Bearer("alice"));
 
@@ -216,7 +214,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     {
         await SeedAsync();
         var security = SparkTestSecurity.Empty.Granting("Query/GuardedDoc", "Read/GuardedDoc").Denying("QueryRead/GuardedDoc/Name");
-        await using var factory = McpTestHost.Create(Store, security);
+        await using var factory = McpTestHost.Create(Database, security);
         var client = factory.CreateClient();
 
         using var web = await client.PostAsJsonAsync("/spark/po/load", new { objectTypeId = "GuardedDoc", id = VisibleDocId });
@@ -237,29 +235,25 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     public async Task Query_returns_a_compact_page_of_the_rows_the_caller_may_see()
     {
         await SeedAsync();
-        using (var session = Store.OpenAsyncSession())
-        {
-            await session.StoreAsync(new GuardedDoc { Name = "hidden-row", IsVisible = false }, "GuardedDocs/mcp-hidden");
-            await session.SaveChangesAsync();
-        }
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive);
+        await SeedAsync(session => session.StoreAsync(new GuardedDoc { Name = "hidden-row", IsVisible = false }, "guardeddocs/mcp-hidden"));
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive);
         var client = factory.CreateClient();
 
         await CallAsync(client, "acme_query", new { query = "alldocs" }, Bearer("alice")); // creates the auto index
-        await WaitForIndexesAsync();
+        await WaitForConsistencyAsync();
         var reply = await CallAsync(client, "acme_query", new { query = "alldocs", take = 100 }, Bearer("alice"));
 
         reply.IsToolError.Should().BeFalse(reply.ToolText);
         var page = Unfence(reply.ToolText);
         page["rows"]!.AsArray().Select(r => r!["id"]!.GetValue<string>()).Should().Contain(VisibleDocId)
-            .And.NotContain("GuardedDocs/mcp-hidden", "row security applies through the shared query read path");
+            .And.NotContain("guardeddocs/mcp-hidden", "row security applies through the shared query read path");
         page["columns"]!.AsArray().Count.Should().BeGreaterThan(0);
     }
 
     [Fact]
     public async Task Paging_arguments_out_of_range_are_refused()
     {
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive);
 
         var reply = await CallAsync(factory.CreateClient(), "acme_query", new { query = "alldocs", take = 5000 }, Bearer("alice"));
 
@@ -271,7 +265,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     public async Task Results_are_fenced_as_untrusted_data_in_a_tag_that_differs_per_call()
     {
         await SeedAsync();
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive);
         var client = factory.CreateClient();
 
         var first = await CallAsync(client, "acme_get", new { type = "GuardedDoc", id = VisibleDocId });
@@ -286,7 +280,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     [Fact]
     public async Task Anonymous_calls_are_limited_per_address()
     {
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Permissive, mcp => mcp.Quota.AnonymousPerMinute = 2);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Permissive, mcp => mcp.Quota.AnonymousPerMinute = 2);
         var client = factory.CreateClient();
 
         (await ListToolsAsync(client)).Status.Should().Be(HttpStatusCode.OK);
@@ -302,7 +296,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     [Fact]
     public void An_explicit_setup_that_is_not_wired_refuses_startup()
     {
-        var act = () => McpTestHost.Create(Store, SparkTestSecurity.Permissive, mcp => mcp.Authentication = EAgentAuthentication.EmbeddedAuthorizationServer);
+        var act = () => McpTestHost.Create(Database, SparkTestSecurity.Permissive, mcp => mcp.Authentication = EAgentAuthentication.EmbeddedAuthorizationServer);
 
         act.Should().Throw<Exception>().Which.ToString().Should().Contain("EmbeddedAuthorizationServer");
     }
@@ -346,7 +340,7 @@ public class McpServerTests(RavenSparkSharedDatabase database)
     [Fact]
     public void A_path_another_endpoint_answers_refuses_startup()
     {
-        var act = () => McpTestHost.Create(Store, SparkTestSecurity.Permissive,
+        var act = () => McpTestHost.Create(Database, SparkTestSecurity.Permissive,
             configureSpark: spark => spark.Registry.AddEndpoints(e => Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapGet(e, "/mcp", () => "mine")));
 
         act.Should().Throw<Exception>().Which.ToString().Should().Contain("already mapped");

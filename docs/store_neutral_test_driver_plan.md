@@ -5,7 +5,7 @@ findings, design and open questions are in [`store_neutral_test_driver_PRD.md`](
 
 ## 1. Status (2026-12-06)
 
-**Investigated and grilled; nothing built yet.** The PRD records:
+**M1–M3 built; M4 (the framework's tests) under way** (§5, and S6 Part C for what each move found). The PRD records:
 - the old driver and where its parts went (§2.1);
 - how a store becomes ready (§2.2);
 - how a test project picks its database (§2.3);
@@ -17,9 +17,10 @@ Grilling round 1 (§3) decided every open question (PRD §7) into D2–D11. No o
 **Resume here:**
 - **Branch:** `feat/777-store-neutral-test-driver`, from master `25e6b73ae`, which holds #756 (PR #773). Rebase it when
   master moves on; never merge master into it.
-- **Next:** M1's last test (`PrepareAsync` against `UseSpark`), then M2 (its design details are in §4). Every spike is
-  done (PRD §9); S1 built most of M1, and S4 built M3's line. The owner asked for everything in one go: implement every
-  milestone, open the pull request, and make it fully green (2026-12-06).
+- **Next:** the rest of M4 (the classes still on the old drivers that S6 marks as moving), then M5–M9. M4 runs each
+  batch of moved classes on PostgreSQL, RavenDB and InMemory with a `FullyQualifiedName~` filter, and fixes what fails
+  before the next batch. The owner asked for everything in one go: implement every milestone, open the pull request,
+  and make it fully green (2026-12-06).
 - **Running one class locally** (no sweeps: CI is the sweep):
   - `SPARK_TEST_DATABASE` set to `RavenDB`, `InMemory`, `SqlServer` or `PostgreSql`;
   - `RAVENDB_LICENSE='C:\Repos\MintPlayer.Spark\.secrets\raven-license.log'`;
@@ -277,3 +278,18 @@ at the end of the milestone.
   - **The neutral `SparkSharedHost<TContext>` derives from the shared twin**, so a class that borrows it is a
     `SparkSharedTestDriver`, as with the RavenDB `SharedSparkHost`. `OidcSharedHost`'s own hook became
     `ConfigureHostServices`, so it does not hide the twin's `ConfigureServices`.
+- **2026-12-06: M4 done.** Spark.Tests' classes moved in nine batches, each run with a `FullyQualifiedName~` filter on
+  PostgreSQL, RavenDB and InMemory, its failures fixed before the next. S6 Part C records each row that changed, what a
+  moved test needed, and the defects. What decided the shape:
+  - **A host's helpers seed and read through the host** (`Factory.SeedAsync`, `Factory.OpenSession()`): the host's
+    container declares the libraries' stored types, which a relational store needs for their tables. The Organizations,
+    Apps and Files hosts work that way.
+  - **A RavenDB mechanism skips off RavenDB** (`[SkippableFact]`, `Skip.IfNot(OnRavenDb, …)`) when the case tests that
+    mechanism, as `ReferenceAddNewEndpointTests` already did; a class whose every case does stays on the pinned driver.
+  - **Ids are lower case on every store** (owner, mid-M4): the moved fixtures seed and expect lower-case ids, and the
+    ignore-case asserts of the first batches were reverted.
+  - **Ten defects** surfaced, nine in the product and one in the relational test database, each fixed with a test (S6
+    Part C). The largest: the executor dropped a context
+    property's predicate under a view binding (fail-open); an unchanged re-store was written on the relational stores
+    and InMemory; and the Apps package keyed owner registries outside their collection, so no webhook could be created
+    on SQL, which needs a RavenDB migration for CodeCoverage's production data.

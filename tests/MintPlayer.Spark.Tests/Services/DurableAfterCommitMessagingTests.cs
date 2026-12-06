@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Interceptors;
@@ -5,8 +6,6 @@ using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -16,7 +15,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// the recipient, the framework's dispatcher, and the payload surviving serialization. Every other test
 /// of durable interceptors uses <c>TestAfterCommitOutbox</c>, which cannot catch a wiring break here.
 /// </summary>
-public class DurableAfterCommitMessagingTests : RavenSparkTestDriver
+public class DurableAfterCommitMessagingTests : SparkTestDriver
 {
     private static readonly Guid NoteTypeId = Guid.Parse("46a1c7e0-4600-4600-4600-46a1c7e04684");
 
@@ -27,7 +26,7 @@ public class DurableAfterCommitMessagingTests : RavenSparkTestDriver
     public async Task A_committed_save_reaches_its_durable_interceptor_through_Messaging_with_its_facts()
     {
         await using var factory = new SparkEndpointFactory<DurableContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [InterceptedNoteModel.For(NoteTypeId), DurableAfterCommitInterceptorTests.DurableNoteModel()],
             configureServices: services => services.AddSingleton(log).AddSingleton(committed),
             configureSpark: spark => spark
@@ -50,13 +49,13 @@ public class DurableAfterCommitMessagingTests : RavenSparkTestDriver
         change.Operation.Should().Be(PersistentObjectOperation.New);
         change.Facts["Title"].Should().Be("delivered", "the facts survived the message payload");
 
-        using var session = Store.OpenAsyncSession();
-        var message = await session.Query<SparkMessage>().Customize(c => c.WaitForNonStaleResults()).SingleAsync();
+        using var session = factory.OpenSession();
+        var message = (await session.ToListAsync(session.Query<SparkMessage>(SparkSeeding.DefaultTimeout))).Single();
         message.MessageType.Should().Contain(nameof(MintPlayer.Spark.Abstractions.Interceptors.SparkAfterCommitWork));
         await AsyncWait.ForAsync(
             async () =>
             {
-                using var read = Store.OpenAsyncSession();
+                using var read = factory.OpenSession();
                 return await read.LoadAsync<SparkMessage>(message.Id);
             },
             m => m.Status == EMessageStatus.Completed,
@@ -69,7 +68,7 @@ public class DurableAfterCommitMessagingTests : RavenSparkTestDriver
     public async Task A_refused_save_publishes_no_message()
     {
         await using var factory = new SparkEndpointFactory<DurableContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [InterceptedNoteModel.For(NoteTypeId), DurableAfterCommitInterceptorTests.DurableNoteModel()],
             configureServices: services => services.AddSingleton(log).AddSingleton(committed),
             configureSpark: spark => spark
@@ -85,8 +84,8 @@ public class DurableAfterCommitMessagingTests : RavenSparkTestDriver
             await act.Should().ThrowAsync<SparkValidationException>();
         }
 
-        using var session = Store.OpenAsyncSession();
-        (await session.Query<SparkMessage>().Customize(c => c.WaitForNonStaleResults()).CountAsync()).Should().Be(0);
+        using var session = factory.OpenSession();
+        (await session.CountAsync(session.Query<SparkMessage>(SparkSeeding.DefaultTimeout))).Should().Be(0);
         committed.Changes.Should().BeEmpty();
     }
 }

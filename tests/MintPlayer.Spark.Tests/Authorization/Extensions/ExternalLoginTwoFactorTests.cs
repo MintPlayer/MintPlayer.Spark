@@ -23,7 +23,7 @@ using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests.IdentityProvider;
 using NSubstitute;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Tests._Infrastructure;
 using SignInResult = Microsoft.AspNetCore.Identity.SignInResult;
 
 namespace MintPlayer.Spark.Tests.Authorization.Extensions;
@@ -69,7 +69,7 @@ internal sealed class ExternalTwoFactorTestHost
     /// <param name="codeOptions">The code options (<see cref="SparkAuthenticationOptions.ExternalLoginTwoFactor"/>).</param>
     /// <param name="realAntiforgery">The framework's antiforgery instead of a permissive stub.</param>
     public async Task<TestServer> StartAsync(
-        IDocumentStore store,
+        ISparkTestDatabase database,
         IDictionary<string, string?>? configuration = null,
         Action<SparkExternalLoginTwoFactorOptions>? codeOptions = null,
         bool realAntiforgery = false)
@@ -80,14 +80,12 @@ internal sealed class ExternalTwoFactorTestHost
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton(store);
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
-                    services.Configure<SparkAuthenticationOptions>(o =>
+                    // The module reads its options when it is added (which routes to map), so they go in here.
+                    services.AddSparkOn(database, spark => spark.AddAuthentication<SparkUser>(o =>
                     {
                         o.LocalCredentials = SparkLocalCredentials.Full;
                         codeOptions?.Invoke(o.ExternalLoginTwoFactor);
-                    });
+                    }));
                     services.AddTestMailSink();
                     services.AddHttpContextAccessor();
                     services.AddRouting();
@@ -114,7 +112,7 @@ internal sealed class ExternalTwoFactorTestHost
                     app.UseAntiforgery();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         return host.GetTestServer();
     }
@@ -174,8 +172,8 @@ internal sealed class ExternalTwoFactorTestHost
 /// what <see cref="SignInManager{TUser}"/> reads, and the stubs answer for them. What is pinned is
 /// everything the endpoints decide from those answers. The full popup round trip in a browser is E2E.
 /// </remarks>
-public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class ExternalLoginTwoFactorTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private const string ValidNonce = "AbCdEfGhIjKlMnOpQrStUvWxYz012-_9";
     private const string PagePath = "/spark/auth/external-login/two-factor";
@@ -213,7 +211,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     public async Task A_two_factor_account_is_sent_to_the_page_carrying_popup_nonce_and_returnUrl()
     {
         ArrangeCallback(TwoFactorUser(), SignInResult.TwoFactorRequired);
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
 
         var response = await server.CreateClient().GetAsync(
             $"/spark/auth/external-login-callback?returnUrl=%2Fhome&popup=1&nonce={ValidNonce}&ngsw-bypass=true");
@@ -235,7 +233,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     public async Task The_redirect_to_the_page_carries_a_sanitized_returnUrl_and_drops_a_malformed_nonce()
     {
         ArrangeCallback(TwoFactorUser(), SignInResult.TwoFactorRequired);
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
 
         var response = await server.CreateClient().GetAsync(
             $"/spark/auth/external-login-callback?returnUrl={Uri.EscapeDataString("https://evil.example/x")}&nonce=%3Cscript%3E");
@@ -251,7 +249,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     public async Task With_the_step_switched_off_in_configuration_the_external_sign_in_alone_suffices()
     {
         ArrangeCallback(TwoFactorUser(), whenNotBypassed: SignInResult.TwoFactorRequired, whenBypassed: SignInResult.Success);
-        using var server = await host.StartAsync(Store,
+        using var server = await host.StartAsync(Database,
             configuration: new Dictionary<string, string?> { ["Spark:Auth:ExternalLogin:TwoFactor:Enabled"] = "false" });
 
         var response = await server.CreateClient().GetAsync("/spark/auth/external-login-callback?returnUrl=%2Fhome");
@@ -268,7 +266,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     public async Task A_users_bypass_is_honoured_only_when_AllowUserBypass_is_on(bool allowUserBypass, string expectedPath)
     {
         ArrangeCallback(TwoFactorUser(bypass: true), whenNotBypassed: SignInResult.TwoFactorRequired, whenBypassed: SignInResult.Success);
-        using var server = await host.StartAsync(Store, codeOptions: o => o.AllowUserBypass = allowUserBypass);
+        using var server = await host.StartAsync(Database, codeOptions: o => o.AllowUserBypass = allowUserBypass);
 
         var response = await server.CreateClient().GetAsync("/spark/auth/external-login-callback?returnUrl=%2Fhome");
 
@@ -283,7 +281,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     public async Task The_page_without_the_two_factor_cookie_ends_the_popup_flow_with_requires_two_factor()
     {
         Sim.GetTwoFactorAuthenticationUserAsync().Returns(Task.FromResult<SparkUser?>(null));
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
 
         var response = await server.CreateClient().GetAsync($"{PagePath}?returnUrl=%2Fhome&popup=true&nonce={ValidNonce}");
 
@@ -298,7 +296,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     public async Task The_page_without_the_two_factor_cookie_redirects_with_requires_two_factor_outside_a_popup()
     {
         Sim.GetTwoFactorAuthenticationUserAsync().Returns(Task.FromResult<SparkUser?>(null));
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
 
         var response = await server.CreateClient().GetAsync($"{PagePath}?returnUrl=%2Fhome");
 
@@ -310,7 +308,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     public async Task The_page_renders_a_code_form_with_an_antiforgery_token_and_the_hand_off_flags()
     {
         Sim.GetTwoFactorAuthenticationUserAsync().Returns(TwoFactorUser());
-        using var server = await host.StartAsync(Store, realAntiforgery: true);
+        using var server = await host.StartAsync(Database, realAntiforgery: true);
 
         var response = await server.CreateClient().GetAsync($"{PagePath}?returnUrl=%2Fhome&popup=true&nonce={ValidNonce}");
 
@@ -334,7 +332,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     public async Task The_page_switches_to_a_recovery_code_field()
     {
         Sim.GetTwoFactorAuthenticationUserAsync().Returns(TwoFactorUser());
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
 
         var html = await (await server.CreateClient().GetAsync($"{PagePath}?returnUrl=%2Fhome&recovery=true")).Content.ReadAsStringAsync();
 
@@ -347,7 +345,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     public async Task The_page_shows_a_fixed_message_for_a_known_error_and_never_echoes_the_query()
     {
         Sim.GetTwoFactorAuthenticationUserAsync().Returns(TwoFactorUser());
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
         var client = server.CreateClient();
 
         var known = await (await client.GetAsync($"{PagePath}?returnUrl=%2Fhome&error=invalid_code")).Content.ReadAsStringAsync();
@@ -363,7 +361,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     public async Task The_page_honours_the_spark_lang_cookie_when_it_is_a_culture_name()
     {
         Sim.GetTwoFactorAuthenticationUserAsync().Returns(TwoFactorUser());
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
 
         var request = new HttpRequestMessage(HttpMethod.Get, $"{PagePath}?returnUrl=%2Fhome");
         request.Headers.Add("Cookie", "spark-lang=nl");
@@ -385,7 +383,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
         Sim.GetTwoFactorAuthenticationUserAsync().Returns(user);
         Sim.TwoFactorAuthenticatorSignInAsync("123456", true, false).Returns(SignInResult.Success);
         Sim.GetExternalLoginInfoAsync().Returns(info);
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
 
         var response = await server.CreateClient().PostAsync(PagePath, Form(
             ("code", "123 456"), ("returnUrl", "/home"), ("popup", "true"), ("nonce", ValidNonce)));
@@ -407,7 +405,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
         Sim.GetTwoFactorAuthenticationUserAsync().Returns(TwoFactorUser());
         Sim.TwoFactorAuthenticatorSignInAsync("123456", true, true).Returns(SignInResult.Success);
         Sim.GetExternalLoginInfoAsync().Returns(Task.FromResult<ExternalLoginInfo?>(null));
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
 
         var response = await server.CreateClient().PostAsync(PagePath, Form(
             ("code", "123456"), ("returnUrl", "/home"), ("rememberBrowser", "true")));
@@ -422,7 +420,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     {
         Sim.GetTwoFactorAuthenticationUserAsync().Returns(TwoFactorUser());
         Sim.TwoFactorAuthenticatorSignInAsync(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>()).Returns(SignInResult.Failed);
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
 
         var response = await server.CreateClient().PostAsync(PagePath, Form(
             ("code", "000000"), ("returnUrl", "/home"), ("popup", "true"), ("nonce", ValidNonce)));
@@ -442,7 +440,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     public async Task An_empty_code_goes_back_with_missing_code_without_asking_Identity()
     {
         Sim.GetTwoFactorAuthenticationUserAsync().Returns(TwoFactorUser());
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
 
         var response = await server.CreateClient().PostAsync(PagePath, Form(("code", "  "), ("returnUrl", "/home")));
 
@@ -458,7 +456,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
         Sim.TwoFactorRecoveryCodeSignInAsync(Arg.Any<string>()).Returns(SignInResult.Failed);
         Sim.TwoFactorRecoveryCodeSignInAsync("abcd1234").Returns(SignInResult.Success);
         Sim.GetExternalLoginInfoAsync().Returns(Task.FromResult<ExternalLoginInfo?>(null));
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
         var client = server.CreateClient();
 
         var ok = await client.PostAsync(PagePath, Form(
@@ -479,7 +477,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     {
         Sim.GetTwoFactorAuthenticationUserAsync().Returns(TwoFactorUser());
         Sim.TwoFactorAuthenticatorSignInAsync(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>()).Returns(SignInResult.LockedOut);
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
 
         var response = await server.CreateClient().PostAsync(PagePath, Form(("code", "000000"), ("returnUrl", "/home")));
 
@@ -491,7 +489,7 @@ public class ExternalLoginTwoFactorTests(RavenSparkSharedDatabase database)
     public async Task A_post_without_the_two_factor_cookie_ends_with_requires_two_factor_and_never_checks_the_code()
     {
         Sim.GetTwoFactorAuthenticationUserAsync().Returns(Task.FromResult<SparkUser?>(null));
-        using var server = await host.StartAsync(Store);
+        using var server = await host.StartAsync(Database);
 
         var response = await server.CreateClient().PostAsync(PagePath, Form(
             ("code", "123456"), ("returnUrl", "/home"), ("popup", "true"), ("nonce", ValidNonce)));

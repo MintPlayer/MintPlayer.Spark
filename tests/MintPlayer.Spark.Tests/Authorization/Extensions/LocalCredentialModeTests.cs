@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -29,8 +30,8 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// route table. A status-code assertion would pass just as happily against shadowing middleware,
 /// which is the design this feature exists to avoid.
 /// </remarks>
-public class LocalCredentialModeTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class LocalCredentialModeTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private const string StubProvider = "StubProvider";
 
@@ -75,11 +76,8 @@ public class LocalCredentialModeTests(RavenSparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
-                    services.Configure<SparkAuthenticationOptions>(o => o.LocalCredentials = mode);
+                    // The module reads its options when it is added (which routes to map), so they go in here.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(o => o.LocalCredentials = mode));
                     services.AddTestMailSink(); // #460 D6: registration needs a mail sender
 
                     if (withExternalProvider)
@@ -124,7 +122,7 @@ public class LocalCredentialModeTests(RavenSparkSharedDatabase database)
                         });
                     });
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
     }
 
     /// <summary>Route patterns paired with their HTTP methods — /manage/info needs the method to be distinguishable.</summary>

@@ -184,6 +184,12 @@ switching stores is switching that package. Only InMemory, which has no package,
 Each test database is created on the server and dropped afterwards. In this repository, a provider-neutral test class
 carries the trait `SparkDatabase=Any`, and CI runs those classes again on SQL Server 2025 and PostgreSQL 18.
 
+An integration test boots nothing: `SparkTestDriver<TContext>` readies the app's store on the test's database, from the
+app's `App_Data` in the test output and its context, as `UseSpark` would (#777). The test seeds through `SeedAsync` and
+reads back through `OpenSession()`. Whatever `Program` adds that the test needs, such as Files' store or a library's
+stored types, the class adds in `ConfigureSpark` or `ConfigureServices`: a relational store creates a table only for a
+type the driver's own container declares. Mercator's `MercatorTest` is an example.
+
 An E2E host runs a PostgreSQL app the same way: `SparkAppDescriptor.Store = SparkAppStore.PostgreSql` gives the app
 an empty database, and the app applies its own migrations at startup (`SqlDemoTestHost`).
 

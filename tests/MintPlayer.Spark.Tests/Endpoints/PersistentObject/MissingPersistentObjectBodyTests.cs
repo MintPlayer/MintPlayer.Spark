@@ -13,7 +13,7 @@ namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 /// matters beyond tidiness, because the throw came before the permission check, so a 500 set against
 /// a refusal told an unauthorized caller the type exists.
 /// </summary>
-public class MissingPersistentObjectBodyTests : RavenSparkTestDriver
+public class MissingPersistentObjectBodyTests : SparkTestDriver
 {
     private static readonly Guid PersonTypeId = Guid.Parse("55555555-eeee-eeee-eeee-555555555555");
 
@@ -23,10 +23,10 @@ public class MissingPersistentObjectBodyTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory(Store.AsSparkTestDatabase(), [TestModels.Person(PersonTypeId)]);
+        _factory = new SparkEndpointFactory(Database, [TestModels.Person(PersonTypeId)]);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         await session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1");
         await session.SaveChangesAsync();
     }

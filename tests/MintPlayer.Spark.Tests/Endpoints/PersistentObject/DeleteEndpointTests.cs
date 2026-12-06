@@ -6,7 +6,7 @@ using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 
-public class DeleteEndpointTests : RavenSparkTestDriver
+public class DeleteEndpointTests : SparkTestDriver
 {
     private static readonly Guid PersonTypeId = Guid.Parse("66666666-eeee-eeee-eeee-666666666666");
 
@@ -16,7 +16,7 @@ public class DeleteEndpointTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory(Store.AsSparkTestDatabase(), [TestModels.Person(PersonTypeId)]);
+        _factory = new SparkEndpointFactory(Database, [TestModels.Person(PersonTypeId)]);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
     }
 
@@ -46,7 +46,7 @@ public class DeleteEndpointTests : RavenSparkTestDriver
     [Fact]
     public async Task Delete_removes_the_document()
     {
-        using (var session = Store.OpenAsyncSession())
+        using (var session = _factory.OpenSession())
         {
             await session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1");
             await session.SaveChangesAsync();
@@ -54,8 +54,8 @@ public class DeleteEndpointTests : RavenSparkTestDriver
 
         await _client.DeleteAsLoadedAsync(PersonTypeId, "people/1");
 
-        await Store.WaitForIndexingAsync();
-        using var verify = Store.OpenAsyncSession();
+        await _factory.WaitForConsistencyAsync();
+        using var verify = _factory.OpenSession();
         var stored = await verify.LoadAsync<Person>("people/1");
         stored.Should().BeNull();
     }

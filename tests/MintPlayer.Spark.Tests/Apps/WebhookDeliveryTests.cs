@@ -336,7 +336,7 @@ public class WebhookDeliveryTests : AppsTestHost
         var ann = await SeedUserAsync("ann");
         Receiver.Respond = (_, _) => new HttpResponseMessage(HttpStatusCode.InternalServerError);
         var (endpointId, _) = await CreateEndpointAsync(ann.Id!, WebhookOwner.User(ann.Id!));
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             var endpoint = await session.LoadAsync<WebhookEndpoint>(WebhookEndpoint.IdPrefix + endpointId);
             endpoint!.FailingSinceUtc = DateTime.UtcNow.AddDays(-6);
@@ -363,7 +363,7 @@ public class WebhookDeliveryTests : AppsTestHost
     {
         var ann = await SeedUserAsync("ann");
         var (endpointId, _) = await CreateEndpointAsync(ann.Id!, WebhookOwner.User(ann.Id!));
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             var endpoint = await session.LoadAsync<WebhookEndpoint>(WebhookEndpoint.IdPrefix + endpointId);
             endpoint!.ConsecutiveFailures = 3;
@@ -427,9 +427,9 @@ public class WebhookDeliveryTests : AppsTestHost
         Receiver.Respond = (_, _) =>
         {
             // Disabled between the first attempt and its retry.
-            using var session = Store.OpenSession();
-            session.Load<WebhookEndpoint>(WebhookEndpoint.IdPrefix + endpointId)!.Enabled = false;
-            session.SaveChanges();
+            using var session = Factory.OpenSession();
+            session.LoadAsync<WebhookEndpoint>(WebhookEndpoint.IdPrefix + endpointId).GetAwaiter().GetResult()!.Enabled = false;
+            session.SaveChangesAsync().GetAwaiter().GetResult();
             return new HttpResponseMessage(HttpStatusCode.InternalServerError);
         };
 

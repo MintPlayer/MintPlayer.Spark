@@ -21,7 +21,7 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// the first pickup, the message still at <c>Processing</c> on a claim that has lapsed.
 /// </para>
 /// </summary>
-public class MessageReclaimDeadLetterTests : MessagingRavenTestDriver
+public class MessageReclaimDeadLetterTests : MessagingTestDriver
 {
     private const string Owner = "this-node/0001";
 
@@ -56,7 +56,7 @@ public class MessageReclaimDeadLetterTests : MessagingRavenTestDriver
         public bool IsAllowedHandlerType(string? assemblyQualifiedName) => true;
     }
 
-    private static ServiceProvider Services<TRecipient>(TRecipient recipient) where TRecipient : class, IRecipient<Crash>
+    private static ServiceProvider Container<TRecipient>(TRecipient recipient) where TRecipient : class, IRecipient<Crash>
     {
         var services = new ServiceCollection();
         services.AddSingleton<IMessageTypeAllowList>(new AllowAll());
@@ -65,14 +65,14 @@ public class MessageReclaimDeadLetterTests : MessagingRavenTestDriver
     }
 
     private MessageProcessor NewProcessor(IServiceProvider services)
-        => new(services, Store.SparkStore(), Options.Create(new SparkMessagingOptions()), NullLogger<MessageProcessor>.Instance);
+        => new(services, Store, Options.Create(new SparkMessagingOptions()), NullLogger<MessageProcessor>.Instance);
 
     private MessageRetrySweeper NewSweeper()
         => new(
-            Store.SparkStore(),
+            Store,
             Options.Create(new SparkMessagingOptions()),
             NullLogger<MessageRetrySweeper>.Instance,
-            Store.HeldLease());
+            HeldLease());
 
     private async Task<string> SeedAsync<TRecipient>(int maxAttempts)
     {
@@ -90,7 +90,7 @@ public class MessageReclaimDeadLetterTests : MessagingRavenTestDriver
                 new HandlerExecution { HandlerType = typeof(TRecipient).AssemblyQualifiedName!, Status = EHandlerStatus.Pending },
             ],
         };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         await session.StoreAsync(message);
         await session.SaveChangesAsync();
         return message.Id!;
@@ -99,8 +99,8 @@ public class MessageReclaimDeadLetterTests : MessagingRavenTestDriver
     /// <summary>Claims the message as the feeder does, with a claim that may already have lapsed.</summary>
     private async Task ClaimAsync(string id, DateTime claimExpiresAtUtc)
     {
-        using var session = Store.OpenAsyncSession();
-        var message = await session.LoadAsync<SparkMessage>(id);
+        using var session = OpenSession();
+        var message = (await session.LoadAsync<SparkMessage>(id))!;
         message.Status = EMessageStatus.Processing;
         message.OwnerId = Owner;
         message.ClaimExpiresAtUtc = claimExpiresAtUtc;
@@ -113,21 +113,21 @@ public class MessageReclaimDeadLetterTests : MessagingRavenTestDriver
     private async Task CrashAndReclaimAsync(string id)
     {
         await ClaimAsync(id, DateTime.UtcNow.AddMinutes(-1));
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
         (await NewSweeper().ReclaimAbandonedAsync(CancellationToken.None)).Should().Be(1);
     }
 
     private async Task<SparkMessage> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
-        return await session.LoadAsync<SparkMessage>(id);
+        using var session = OpenSession();
+        return (await session.LoadAsync<SparkMessage>(id))!;
     }
 
     [Fact]
     public async Task A_message_that_kills_its_host_MaxAttempts_times_is_dead_lettered_instead_of_run_again()
     {
         var recipient = new CrashRecipient();
-        using var services = Services(recipient);
+        using var services = Container(recipient);
         var id = await SeedAsync<CrashRecipient>(maxAttempts: 3);
 
         for (var crash = 0; crash < 3; crash++)
@@ -147,7 +147,7 @@ public class MessageReclaimDeadLetterTests : MessagingRavenTestDriver
     public async Task A_message_reclaimed_fewer_than_MaxAttempts_times_still_runs()
     {
         var recipient = new CrashRecipient();
-        using var services = Services(recipient);
+        using var services = Container(recipient);
         var id = await SeedAsync<CrashRecipient>(maxAttempts: 3);
 
         for (var crash = 0; crash < 2; crash++)
@@ -164,7 +164,7 @@ public class MessageReclaimDeadLetterTests : MessagingRavenTestDriver
     public async Task Reclaims_and_genuine_failures_share_one_budget()
     {
         var recipient = new FailingRecipient();
-        using var services = Services(recipient);
+        using var services = Container(recipient);
         var id = await SeedAsync<FailingRecipient>(maxAttempts: 3);
 
         await CrashAndReclaimAsync(id);

@@ -25,7 +25,9 @@ public class RavenSearchProviderTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        await SeedFromJsonAsync("Search/Data/srch-songs.json");
+        // Mixed-case ids, as RavenDB documents written before the lowercase rule keep them: no migration lowers a
+        // document id (typed_ids_PRD.md O15), so the read path still meets them. The neutral suite seeds lower case.
+        await SeedFromJsonAsync("Search/Data/srch-songs-legacy.json");
         await GeneratedIndex().ExecuteAsync(Store);
         WaitForIndexing(Store);
 

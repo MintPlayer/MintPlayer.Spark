@@ -1854,8 +1854,12 @@ internal sealed record DatabasePage(int TotalItems);
         if (composed.Expression is ConstantExpression)
             return indexQueryable;
 
+        // A store whose index is a view (relational, in-memory) yields the view's rows, not the entity: the property's
+        // operators move onto the row type by member name. Returning the bare index query here dropped the predicate and
+        // returned every row on those stores (#777); a member the rows lack now fails the query instead.
         if (composed.ElementType != indexed.ElementType)
-            return indexQueryable;
+            return indexed.Provider.CreateQuery(
+                new RowTypeRebinder(composed.ElementType, indexed.ElementType, indexed.Expression).Visit(composed.Expression));
 
         return indexed.Provider.CreateQuery(new QueryRootSwapper(indexed.Expression).Visit(composed.Expression));
     }
@@ -1865,6 +1869,61 @@ internal sealed record DatabasePage(int TotalItems);
     {
         protected override Expression VisitConstant(ConstantExpression node)
             => typeof(IQueryable).IsAssignableFrom(node.Type) ? replacement : node;
+    }
+
+    /// <summary>
+    /// Moves a context property's operators from its entity onto an index's row type: the root becomes the index query, each
+    /// lambda's entity parameter a row parameter, each member read on it the row's member of the same name, and each generic
+    /// operator is made over the row type. A member the rows do not carry throws: the query would otherwise return rows the
+    /// property excludes.
+    /// </summary>
+    private sealed class RowTypeRebinder(Type entityType, Type rowType, Expression root) : ExpressionVisitor
+    {
+        private readonly Dictionary<ParameterExpression, ParameterExpression> rows = [];
+        private readonly Type entityRows = typeof(IQueryable<>).MakeGenericType(entityType);
+
+        /// <summary>
+        /// The property's root becomes the index query. A store names its root its own way: InMemory a constant, EF Core an
+        /// extension node (<c>EntityQueryRootExpression</c>), so any node over the entity's rows but an operator call is it.
+        /// </summary>
+        [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+            => node is not null and not MethodCallExpression && entityRows.IsAssignableFrom(node.Type)
+                ? root
+                : base.Visit(node);
+
+        protected override Expression VisitLambda<T>(Expression<T> node)
+        {
+            var parameters = node.Parameters
+                .Select(p => p.Type == entityType ? rows[p] = Expression.Parameter(rowType, p.Name) : p)
+                .ToList();
+            return Expression.Lambda(Visit(node.Body), parameters);
+        }
+
+        protected override Expression VisitParameter(ParameterExpression node)
+            => rows.TryGetValue(node, out var row) ? row : node;
+
+        protected override Expression VisitMember(MemberExpression node)
+        {
+            if (node.Expression is not ParameterExpression parameter || !rows.TryGetValue(parameter, out var row))
+                return base.VisitMember(node);
+            MemberInfo member = (MemberInfo?)rowType.GetProperty(node.Member.Name) ?? rowType.GetField(node.Member.Name)
+                ?? throw new InvalidOperationException(
+                    $"The context property filters on {entityType.Name}.{node.Member.Name}, which the rows of its index " +
+                    $"({rowType.Name}) do not carry. Add the member to the view, so the query keeps the property's filter.");
+            return Expression.MakeMemberAccess(row, member);
+        }
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            var instance = Visit(node.Object);
+            var arguments = node.Arguments.Select(Visit).ToList();
+            var method = node.Method;
+            if (method.IsGenericMethod)
+                method = method.GetGenericMethodDefinition()
+                    .MakeGenericMethod([.. method.GetGenericArguments().Select(t => t == entityType ? rowType : t)]);
+            return Expression.Call(instance, method, arguments!);
+        }
     }
 
     /// <summary>

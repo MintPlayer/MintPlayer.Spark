@@ -17,8 +17,8 @@ namespace MintPlayer.Spark.Tests.Services;
 /// code read them, while the save replaced the collection wholesale. Anyone who could edit the parent
 /// could add, alter and remove rows of a type they had no rights to.
 /// </remarks>
-public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class AsDetailRowRightsTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private static readonly Guid ParentTypeId = Guid.Parse("d0da1100-0000-0000-0000-d0da11000001");
 
@@ -126,10 +126,10 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
     public async Task Adding_a_row_without_New_is_refused()
     {
         var parent = new Parent { Phones = [new PhoneNumber { Id = "a", Number = "111" }] };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         var act = () => Mapper(Permissions("New"))
-            .PopulateObjectValuesAsync(Po(Row("a", "111"), Row("b", "222")), parent, session.AsSparkSession());
+            .PopulateObjectValuesAsync(Po(Row("a", "111"), Row("b", "222")), parent, session);
 
         await act.Should().ThrowAsync<UnauthorizedAccessException>(
             "a key absent from the stored set is a creation of the row type, whatever right the "
@@ -140,10 +140,10 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
     public async Task Adding_a_row_with_New_is_allowed()
     {
         var parent = new Parent { Phones = [new PhoneNumber { Id = "a", Number = "111" }] };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         await Mapper(Permissions())
-            .PopulateObjectValuesAsync(Po(Row("a", "111"), Row("b", "222")), parent, session.AsSparkSession());
+            .PopulateObjectValuesAsync(Po(Row("a", "111"), Row("b", "222")), parent, session);
 
         parent.Phones.Should().HaveCount(2);
     }
@@ -155,10 +155,10 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
         {
             Phones = [new PhoneNumber { Id = "a", Number = "111" }, new PhoneNumber { Id = "b", Number = "222" }],
         };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         var act = () => Mapper(Permissions("Delete"))
-            .PopulateObjectValuesAsync(Po(Row("a", "111")), parent, session.AsSparkSession());
+            .PopulateObjectValuesAsync(Po(Row("a", "111")), parent, session);
 
         await act.Should().ThrowAsync<UnauthorizedAccessException>(
             "a stored key absent from the incoming collection is a deletion of the row type");
@@ -171,9 +171,9 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
         {
             Phones = [new PhoneNumber { Id = "a", Number = "111" }, new PhoneNumber { Id = "b", Number = "222" }],
         };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
-        await Mapper(Permissions()).PopulateObjectValuesAsync(Po(Row("a", "111")), parent, session.AsSparkSession());
+        await Mapper(Permissions()).PopulateObjectValuesAsync(Po(Row("a", "111")), parent, session);
 
         parent.Phones.Should().ContainSingle().Which.Id.Should().Be("a");
     }
@@ -187,10 +187,10 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
     public async Task Editing_a_row_without_Edit_restores_the_stored_content()
     {
         var parent = new Parent { Phones = [new PhoneNumber { Id = "a", Number = "111" }] };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         await Mapper(Permissions("Edit"))
-            .PopulateObjectValuesAsync(Po(Row("a", "666")), parent, session.AsSparkSession());
+            .PopulateObjectValuesAsync(Po(Row("a", "666")), parent, session);
 
         parent.Phones.Should().ContainSingle().Which.Number.Should().Be("111",
             "the row is restored from storage rather than the save being refused");
@@ -200,9 +200,9 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
     public async Task Editing_a_row_with_Edit_is_applied()
     {
         var parent = new Parent { Phones = [new PhoneNumber { Id = "a", Number = "111" }] };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
-        await Mapper(Permissions()).PopulateObjectValuesAsync(Po(Row("a", "666")), parent, session.AsSparkSession());
+        await Mapper(Permissions()).PopulateObjectValuesAsync(Po(Row("a", "666")), parent, session);
 
         parent.Phones.Should().ContainSingle().Which.Number.Should().Be("666");
     }
@@ -214,9 +214,9 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
     public async Task An_empty_stored_collection_needs_only_New()
     {
         var parent = new Parent();
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
-        var act = () => Mapper(Permissions("New")).PopulateObjectValuesAsync(Po(Row("a", "111")), parent, session.AsSparkSession());
+        var act = () => Mapper(Permissions("New")).PopulateObjectValuesAsync(Po(Row("a", "111")), parent, session);
 
         await act.Should().ThrowAsync<UnauthorizedAccessException>();
     }
@@ -229,10 +229,10 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
     public async Task An_unchanged_collection_needs_no_row_right()
     {
         var parent = new Parent { Phones = [new PhoneNumber { Id = "a", Number = "111" }] };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         await Mapper(Permissions("New", "Edit", "Delete"))
-            .PopulateObjectValuesAsync(Po(Row("a", "111")), parent, session.AsSparkSession());
+            .PopulateObjectValuesAsync(Po(Row("a", "111")), parent, session);
 
         parent.Phones.Should().ContainSingle().Which.Number.Should().Be("111");
     }
@@ -246,14 +246,14 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
     {
         var client = Substitute.For<MintPlayer.Spark.Abstractions.ClientOperations.IClientAccessor>();
         var parent = new Parent { Phones = [new PhoneNumber { Id = "a", Number = "111" }] };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         var mapper = new EntityMapper(
             ModelLoader(typeof(PhoneNumber), "PhoneNumber"),
             permissionService: Permissions("Edit"),
             clientAccessor: client);
 
-        await mapper.PopulateObjectValuesAsync(Po(Row("a", "666")), parent, session.AsSparkSession());
+        await mapper.PopulateObjectValuesAsync(Po(Row("a", "666")), parent, session);
 
         client.Received(1).Notify(
             Arg.Is<string>(m => m.Contains("PhoneNumber")),
@@ -276,9 +276,9 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
         {
             Phones = [new PhoneNumber { Id = "a", Number = "111" }, new PhoneNumber { Id = "b", Number = "222" }],
         };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
-        await MapperWith(client, "Edit").PopulateObjectValuesAsync(Po(Row("b", "222"), Row("a", "111")), parent, session.AsSparkSession());
+        await MapperWith(client, "Edit").PopulateObjectValuesAsync(Po(Row("b", "222"), Row("a", "111")), parent, session);
 
         parent.Phones.Select(p => p.Id).Should().Equal(["b", "a"]);
         client.DidNotReceiveWithAnyArgs().Notify(default(string)!, default, default);
@@ -290,9 +290,9 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
     {
         var client = Substitute.For<MintPlayer.Spark.Abstractions.ClientOperations.IClientAccessor>();
         var parent = new Parent { Phones = [new PhoneNumber { Id = "a", Number = "111" }] };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
-        await MapperWith(client, "Edit").PopulateObjectValuesAsync(Po(Row("a", "111")), parent, session.AsSparkSession());
+        await MapperWith(client, "Edit").PopulateObjectValuesAsync(Po(Row("a", "111")), parent, session);
 
         client.DidNotReceiveWithAnyArgs().Notify(default(string)!, default, default);
     }
@@ -311,10 +311,10 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
                 new PhoneNumber { Id = "c", Number = "333" },
             ],
         };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         await MapperWith(client, "Edit").PopulateObjectValuesAsync(
-            Po(Row("c", "333"), Row("a", "666"), Row("b", "222")), parent, session.AsSparkSession());
+            Po(Row("c", "333"), Row("a", "666"), Row("b", "222")), parent, session);
 
         parent.Phones.Select(p => p.Number).Should().Equal(["333", "111", "222"], "the edit is restored, the order kept");
         client.Received(1).Notify(
@@ -343,10 +343,10 @@ public class AsDetailRowRightsTests(RavenSparkSharedDatabase database)
     {
         // A stored row whose key the client never saw: it arrives unmatched.
         var parent = new Parent { Phones = [new PhoneNumber { Id = "stored-key", Number = "111" }] };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         var act = () => Mapper(Permissions("Delete"))
-            .PopulateObjectValuesAsync(Po(Row("different-key", "111")), parent, session.AsSparkSession());
+            .PopulateObjectValuesAsync(Po(Row("different-key", "111")), parent, session);
 
         await act.Should().ThrowAsync<UnauthorizedAccessException>(
             "an unmatched stored key is a deletion as far as the save can tell, which is exactly why "

@@ -1,11 +1,10 @@
+using System.Linq.Expressions;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Views;
 using MintPlayer.Spark.Queries;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Indexes;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -23,7 +22,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// precisely the cardinality oracle this codebase already refused once on an author-supplied total.
 /// </para>
 /// </remarks>
-public class PagingPushdownParityTests : RavenSparkTestDriver
+public class PagingPushdownParityTests : SparkTestDriver
 {
     private static readonly Guid PagedLedgerTypeId = Guid.Parse("bbbb2222-bbbb-bbbb-bbbb-bbbb22222222");
 
@@ -34,13 +33,19 @@ public class PagingPushdownParityTests : RavenSparkTestDriver
         public int Sequence { get; set; }
     }
 
-    public class PagedLedgers_Overview : AbstractIndexCreationTask<PagedLedger>
+    /// <summary>A row of <see cref="PagedLedgers_Overview"/>.</summary>
+    public class PagedLedgerRow
     {
-        public PagedLedgers_Overview()
-        {
-            Map = ledgers => from l in ledgers select new { l.Label, l.Sequence };
-            StoreAllFields(FieldStorage.Yes);
-        }
+        public string? Id { get; set; }
+        public string Label { get; set; } = string.Empty;
+        public int Sequence { get; set; }
+    }
+
+    /// <summary>The overview the query reads: a view, which every store serves (#777; a RavenDB index before).</summary>
+    public sealed class PagedLedgers_Overview : SparkView<PagedLedgerRow>
+    {
+        public override Expression<Func<ISparkViewSource, IQueryable<PagedLedgerRow>>> Map => s =>
+            s.Set<PagedLedger>().Select(l => new PagedLedgerRow { Id = l.Id, Label = l.Label, Sequence = l.Sequence });
     }
 
     public class TestContext : SparkContext
@@ -66,34 +71,28 @@ public class PagingPushdownParityTests : RavenSparkTestDriver
 
     private SparkEndpointFactory<TestContext>? _factory;
 
-    public override async Task InitializeAsync()
-    {
-        await base.InitializeAsync();
-        await new PagedLedgers_Overview().ExecuteAsync(Store);
-
-        await SeedAsync(async session =>
-        {
-            for (var i = 0; i < 25; i++)
-                await session.StoreAsync(new PagedLedger { Label = $"row-{i:D2}", Sequence = i });
-        });
-        await Store.WaitForIndexingAsync();
-    }
-
     public override async Task DisposeAsync()
     {
         if (_factory is not null) await _factory.DisposeAsync();
         await base.DisposeAsync();
     }
 
-    private IQueryExecutor Executor(IRowSecurity? rowSecurity = null)
+    private async Task<IQueryExecutor> ExecutorAsync(IRowSecurity? rowSecurity = null)
     {
         _factory = new SparkEndpointFactory<TestContext>(
-            Store.AsSparkTestDatabase(), [PagedLedgerModel()],
+            Database, [PagedLedgerModel()],
             configureServices: rowSecurity is null
                 ? null
                 : services => services.AddSingleton(rowSecurity),
             configureIndexCatalog: catalog => catalog.RegisterIndex(typeof(PagedLedgers_Overview)));
 
+        // Through the host, whose model maps the ledger on every store. Fixed ids: a test's second host rewrites the same
+        // 25 rows (#777).
+        await _factory.SeedAsync(async session =>
+        {
+            for (var i = 0; i < 25; i++)
+                await session.StoreAsync(new PagedLedger { Label = $"row-{i:D2}", Sequence = i }, $"PagedLedgers/{i}");
+        });
         return _factory.GetService<IQueryExecutor>();
     }
 
@@ -109,7 +108,7 @@ public class PagingPushdownParityTests : RavenSparkTestDriver
     public async Task A_page_is_the_same_page_whichever_path_produced_it()
     {
         // PermissiveRowSecurity reports NoRule with no per-row refinement, so paging pushes down.
-        var pushdown = await Executor(new _Infrastructure.PermissiveRowSecurity())
+        var pushdown = await (await ExecutorAsync(new _Infrastructure.PermissiveRowSecurity()))
             .ExecuteQueryAsync(Query(), skip: 10, take: 5);
 
         await _factory!.DisposeAsync();
@@ -118,7 +117,7 @@ public class PagingPushdownParityTests : RavenSparkTestDriver
         // DenyAllRowSecurity would return nothing, so the in-memory path needs a rule that keeps
         // rows while still refusing pushdown — the real executor's own default does exactly that
         // when no double is injected.
-        var inMemory = await Executor().ExecuteQueryAsync(Query(), skip: 10, take: 5);
+        var inMemory = await (await ExecutorAsync()).ExecuteQueryAsync(Query(), skip: 10, take: 5);
 
         pushdown.Items.Select(i => i.Id).Should().Equal(
             inMemory.Items.Select(i => i.Id),
@@ -130,7 +129,7 @@ public class PagingPushdownParityTests : RavenSparkTestDriver
     [Fact]
     public async Task The_total_counts_matches_not_the_page()
     {
-        var result = await Executor(new _Infrastructure.PermissiveRowSecurity())
+        var result = await (await ExecutorAsync(new _Infrastructure.PermissiveRowSecurity()))
             .ExecuteQueryAsync(Query(), skip: 0, take: 5);
 
         result.Items.Should().HaveCount(5, "the page is what was asked for");
@@ -142,7 +141,7 @@ public class PagingPushdownParityTests : RavenSparkTestDriver
     [Fact]
     public async Task Paging_past_the_end_yields_an_empty_page_and_an_intact_total()
     {
-        var result = await Executor(new _Infrastructure.PermissiveRowSecurity())
+        var result = await (await ExecutorAsync(new _Infrastructure.PermissiveRowSecurity()))
             .ExecuteQueryAsync(Query(), skip: 100, take: 5);
 
         result.Items.Should().BeEmpty();
@@ -154,7 +153,7 @@ public class PagingPushdownParityTests : RavenSparkTestDriver
     {
         // The rows are gone by the time the caller sees them either way; what this pins is that the
         // count is not taken from the database on a path where rows disappear afterwards.
-        var result = await Executor(new _Infrastructure.DenyAllRowSecurity())
+        var result = await (await ExecutorAsync(new _Infrastructure.DenyAllRowSecurity()))
             .ExecuteQueryAsync(Query(), skip: 0, take: 5);
 
         result.Items.Should().BeEmpty();

@@ -23,7 +23,7 @@ namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 /// </para>
 /// </summary>
 public class RefreshEndpointTests(RefreshEndpointTests.Host host)
-    : RavenSparkSharedTestDriver(host), IClassFixture<RefreshEndpointTests.Host>, IDisposable
+    : SparkSharedTestDriver(host), IClassFixture<RefreshEndpointTests.Host>, IDisposable
 {
     private static readonly Guid CarTypeId = Guid.Parse("7e5f0000-0000-4000-8000-000000000001");
 
@@ -31,10 +31,10 @@ public class RefreshEndpointTests(RefreshEndpointTests.Host host)
     /// One host for the class (M8 item 5). A refresh writes nothing; the save cases create cars
     /// under server-assigned ids and nothing here queries the collection.
     /// </summary>
-    public sealed class Host : SharedSparkHost<RefreshTestContext>
+    public sealed class Host : SparkSharedHost<RefreshTestContext>
     {
         protected override SparkEndpointFactory<RefreshTestContext> CreateFactory()
-            => new(Store.AsSparkTestDatabase(), [RefreshTestModels.Car(CarTypeId)]);
+            => new(Database, [RefreshTestModels.Car(CarTypeId)]);
     }
 
     private readonly SparkEndpointFactory<RefreshTestContext> _factory = host.Factory;

@@ -29,9 +29,12 @@ namespace MintPlayer.Spark.Tests.Mail;
 /// default), payload protection, suppression, the SMTP failure classification, VERP, List-Unsubscribe,
 /// campaign fan-out, bounces and the startup refusals. Every type used here is local to this file.
 /// </summary>
-public class MailManagerTests : RavenSparkTestDriver
+public class MailManagerTests : SparkTestDriver
 {
     private string contentRoot = null!;
+
+    /// <summary>The mail documents' schema: each test's container below shares the driver's store.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddMailManager();
 
     public override async Task InitializeAsync()
     {
@@ -68,8 +71,7 @@ public class MailManagerTests : RavenSparkTestDriver
         collection.AddLogging();
         collection.AddSingleton<IConfiguration>(configuration);
         collection.AddSingleton<IHostEnvironment>(new TestHostEnvironment(contentRoot) { EnvironmentName = environment });
-        collection.AddSingleton<Raven.Client.Documents.IDocumentStore>(Store);
-        collection.AddSingleton(MintPlayer.Spark.RavenSparkSessionExtensions.AsSparkStore(Store));
+        collection.AddSingleton(Store);
         collection.AddDataProtection().UseEphemeralDataProtectionProvider();
         collection.AddSingleton<RecordingBus>();
         collection.AddSingleton<IMessageBus>(sp => sp.GetRequiredService<RecordingBus>());
@@ -691,7 +693,7 @@ public class MailManagerTests : RavenSparkTestDriver
         status.Should().Be(204);
         reports.Single().FeedbackType.Should().Be("abuse");
         (await sp.GetRequiredService<ISparkMailSuppressions>().IsSuppressedAsync("ann@app.example", "news")).Should().BeTrue();
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         (await session.LoadAsync<SparkMailSuppression>(SparkMailSuppression.IdFor("ann@app.example").Value))!.Reason.Should().Be(SparkMailSuppressionReason.Complaint);
         var delivery = (await sp.GetRequiredService<SparkMailDeliveryStore>().LoadAsync(deliveryId, default))!;
         delivery.Status.Should().Be(SparkMailDeliveryStatus.Complained);

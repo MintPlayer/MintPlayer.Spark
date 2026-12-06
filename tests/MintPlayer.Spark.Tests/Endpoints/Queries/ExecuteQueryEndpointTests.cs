@@ -8,7 +8,7 @@ using TestModels = MintPlayer.Spark.Tests.Endpoints.PersistentObject.TestModels;
 
 namespace MintPlayer.Spark.Tests.Endpoints.Queries;
 
-public class ExecuteQueryEndpointTests : RavenSparkTestDriver
+public class ExecuteQueryEndpointTests : SparkTestDriver
 {
     private static readonly Guid PersonTypeId = Guid.Parse("aaaa3333-3333-3333-3333-aaaaaaaaaaaa");
     private static readonly Guid AllPeopleQueryId = Guid.Parse("bbbb3333-3333-3333-3333-bbbbbbbbbbbb");
@@ -31,7 +31,7 @@ public class ExecuteQueryEndpointTests : RavenSparkTestDriver
             },
         ];
 
-        _factory = new SparkEndpointFactory(Store.AsSparkTestDatabase(), [personType]);
+        _factory = new SparkEndpointFactory(Database, [personType]);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
     }
 
@@ -43,7 +43,7 @@ public class ExecuteQueryEndpointTests : RavenSparkTestDriver
     }
 
     private Task SeedAsync(params (string id, string first, string last)[] people)
-        => base.SeedAsync(async session =>
+        => _factory.SeedAsync(async session =>
         {
             foreach (var (id, first, last) in people)
                 await session.StoreAsync(new Person { FirstName = first, LastName = last }, id);

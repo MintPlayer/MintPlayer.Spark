@@ -31,7 +31,7 @@ using Po = Abstractions.PersistentObject;
 /// row X" must not be a way to discover which rows, collections or parents are there.
 /// </para>
 /// </remarks>
-public class RowLifecycleEndpointTests : RavenSparkTestDriver
+public class RowLifecycleEndpointTests : SparkTestDriver
 {
     private static readonly Guid InvoiceTypeId = Guid.Parse("9a1c0000-0000-4000-8000-9a1c00000001");
     private static readonly Guid LineTypeId = Guid.Parse("9a1c0000-0000-4000-8000-9a1c00000002");
@@ -173,7 +173,7 @@ public class RowLifecycleEndpointTests : RavenSparkTestDriver
         }
 
         _factory = new SparkEndpointFactory<InvoiceContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [InvoiceModel(), LineModel()],
             configureServices: services =>
             {
@@ -221,7 +221,7 @@ public class RowLifecycleEndpointTests : RavenSparkTestDriver
             ],
         };
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         await session.StoreAsync(invoice);
         await session.SaveChangesAsync();
         return invoice;
@@ -383,7 +383,7 @@ public class RowLifecycleEndpointTests : RavenSparkTestDriver
 
         await PostAsync("/spark/po/delete-row", Wire.Typed(LineTypeId, DeleteBody(invoice.Id!, openKey)));
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var stored = await session.LoadAsync<Invoice>(invoice.Id!);
 
         // Consultation, not deletion. The row leaves the database when the PARENT is saved; an

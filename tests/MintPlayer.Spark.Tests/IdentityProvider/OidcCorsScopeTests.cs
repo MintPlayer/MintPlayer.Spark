@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -6,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Authorization.Extensions;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.IdentityProvider.Extensions;
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.Testing;
 
@@ -38,8 +40,12 @@ namespace MintPlayer.Spark.Tests.IdentityProvider;
 /// <c>docs/leftovers.md</c>.
 /// </para>
 /// </remarks>
-public class OidcCorsScopeTests : RavenSparkTestDriver
+public class OidcCorsScopeTests : SparkTestDriver
 {
+    /// <summary>The applications are seeded before the host starts (it reads them once, at startup), so the driver's
+    /// store declares them: a relational store then has their table.</summary>
+    protected override void ConfigureServices(IServiceCollection services) => services.AddSparkStoredType<OidcApplication>();
+
     /// <summary>An origin no <c>OidcApplication</c> registers.</summary>
     private const string HostileOrigin = "https://evil.test";
 
@@ -50,6 +56,8 @@ public class OidcCorsScopeTests : RavenSparkTestDriver
     {
         await SeedAsync(session => session.StoreAsync(new OidcApplication
         {
+            // A natural id, as the provider sets it (#536 D49): no store assigns one.
+            Id = Id<OidcApplication>.FromTrusted("oidcapplications/" + Guid.NewGuid().ToString("N")),
             ClientId = clientId,
             DisplayName = clientId,
             Enabled = enabled,
@@ -62,12 +70,12 @@ public class OidcCorsScopeTests : RavenSparkTestDriver
         // The host loads its origin snapshot once, at startup, so the seed has to be queryable
         // before the factory is built — a stale read here would not fail, it would quietly allow
         // fewer origins than the test registered.
-        await WaitForIndexesAsync();
+        await WaitForConsistencyAsync();
     }
 
     private SparkEndpointFactory<OidcTestContext> CreateFactory(bool enableCors) =>
         new(
-            Store.AsSparkTestDatabase(),
+            Database,
             models: [],
             configureSpark: spark =>
             {
@@ -210,7 +218,7 @@ public class OidcCorsScopeTests : RavenSparkTestDriver
     public async Task Sparks_own_policy_beats_an_applications_default_on_spark_paths()
     {
         await using var factory = new SparkEndpointFactory<OidcTestContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             models: [],
             configureServices: services => services.AddCors(
                 cors => cors.AddDefaultPolicy(policy => policy.WithOrigins(HostileOrigin))),
@@ -232,7 +240,7 @@ public class OidcCorsScopeTests : RavenSparkTestDriver
     public async Task An_applications_default_still_governs_its_own_endpoints()
     {
         await using var factory = new SparkEndpointFactory<OidcTestContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             models: [],
             configureServices: services => services.AddCors(
                 cors => cors.AddDefaultPolicy(policy => policy.WithOrigins(HostileOrigin))),

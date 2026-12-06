@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Authorization.Extensions;
+using MintPlayer.Spark.Abstractions.Builder;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using MintPlayer.Spark.Abstractions.Authorization;
@@ -14,14 +16,17 @@ namespace MintPlayer.Spark.Tests.Authorization.Identity;
 /// cluster-safe email uniqueness — a regression in the email-reservation flow silently breaks
 /// registration across the entire authentication stack.
 /// </summary>
-public class UserStoreTests : RavenSparkTestDriver
+public class UserStoreTests : SparkTestDriver
 {
+    /// <summary>The users' and roles' documents, so a relational store has their tables.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddAuthentication<SparkUser>();
+
     // #460 D5: the store protects the authenticator key and tokens, so it needs a key ring. One
     // ephemeral ring per test class instance, shared by every store the test creates.
     private readonly Microsoft.AspNetCore.DataProtection.IDataProtectionProvider dataProtection =
         new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider();
 
-    private UserStore<SparkUser> CreateStore() => new(Store.AsSparkStore(), dataProtection);
+    private UserStore<SparkUser> CreateStore() => new(Store, dataProtection);
 
     private static SparkUser NewUser(string? userName = "alice", string? email = null)
     {
@@ -179,9 +184,9 @@ public class UserStoreTests : RavenSparkTestDriver
         await creating.CreateAsync(user, CancellationToken.None);
         creating.Dispose();
 
-        using (var raw = Store.OpenAsyncSession())
+        using (var raw = OpenSession())
         {
-            raw.Delete(user.Id!);
+            raw.Delete(typeof(SparkUser), user.Id!);
             await raw.SaveChangesAsync();
         }
 
@@ -232,7 +237,7 @@ public class UserStoreTests : RavenSparkTestDriver
 
         // A user document that claims alice's address without holding its reservation.
         var impostor = NewUser("mallory", "alice@example.com");
-        using (var raw = Store.OpenAsyncSession())
+        using (var raw = OpenSession())
         {
             await raw.StoreAsync(impostor);
             await raw.SaveChangesAsync();
@@ -260,7 +265,7 @@ public class UserStoreTests : RavenSparkTestDriver
         await creating.CreateAsync(user, CancellationToken.None);
         creating.Dispose();
 
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
         using var reading = CreateStore();
         var found = await reading.FindByNameAsync("ALICE", CancellationToken.None);
@@ -402,7 +407,7 @@ public class UserStoreTests : RavenSparkTestDriver
                 ["a1b2c3d4-0000-0000-0000-000000000002"] = "Fleet managers",
             },
         });
-        using var store = new UserStore<SparkUser>(Store.AsSparkStore(), dataProtection, securityConfiguration: loader);
+        using var store = new UserStore<SparkUser>(Store, dataProtection, securityConfiguration: loader);
         var user = new SparkUser { Roles = ["fleet MANAGERS", "Fleet managers"] };
 
         await store.AddToRoleAsync(user, "ADMINISTRATORS", CancellationToken.None);
@@ -426,7 +431,7 @@ public class UserStoreTests : RavenSparkTestDriver
         await creating.CreateAsync(bob, CancellationToken.None);
         creating.Dispose();
 
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
         using var reading = CreateStore();
         var users = await reading.GetUsersInRoleAsync("Admins", CancellationToken.None);
@@ -474,7 +479,7 @@ public class UserStoreTests : RavenSparkTestDriver
         await creating.CreateAsync(bob, CancellationToken.None);
         creating.Dispose();
 
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
         using var reading = CreateStore();
         var users = await reading.GetUsersForClaimAsync(new Claim("scope", "admin"), CancellationToken.None);
@@ -581,7 +586,7 @@ public class UserStoreTests : RavenSparkTestDriver
         await creating.CreateAsync(bob, CancellationToken.None);
         creating.Dispose();
 
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
         using var reading = CreateStore();
         var found = await reading.FindByLoginAsync("github", "12345", CancellationToken.None);
@@ -641,10 +646,12 @@ public class UserStoreTests : RavenSparkTestDriver
         await creating.CreateAsync(NewUser("bob"), CancellationToken.None);
         creating.Dispose();
 
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
         using var reading = CreateStore();
-        var users = await reading.Users.ToListAsync();
+        // Listed through a session of the same store: Identity's queryable is the store's own (#777).
+        using var listing = OpenSession();
+        var users = await listing.ToListAsync(reading.Users);
 
         users.Select(u => u.UserName).Should().BeEquivalentTo(["alice", "bob"]);
     }

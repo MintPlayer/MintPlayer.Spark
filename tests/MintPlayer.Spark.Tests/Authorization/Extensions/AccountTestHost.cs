@@ -21,7 +21,8 @@ using MintPlayer.Spark.Authorization.Configuration;
 using MintPlayer.Spark.Authorization.Extensions;
 using MintPlayer.Spark.Authorization.Identity;
 using NSubstitute;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Testing;
+using MintPlayer.Spark.Tests._Infrastructure;
 
 namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 
@@ -75,15 +76,25 @@ internal sealed class AccountTestHost : IAsyncDisposable
     public TestServer Server { get; }
     public CapturingEmailSender Mail { get; }
 
-    private AccountTestHost(IHost host, CapturingEmailSender mail)
+    private readonly ISparkTestDatabase database;
+
+    private AccountTestHost(IHost host, CapturingEmailSender mail, ISparkTestDatabase database)
     {
         Host = host;
         Server = host.GetTestServer();
         Mail = mail;
+        this.database = database;
     }
 
+    /// <summary>A session on the host's store, to read or change what the host wrote. Dispose it.</summary>
+    public global::MintPlayer.Spark.Abstractions.Storage.ISparkSession OpenSession()
+        => Host.Services.GetRequiredService<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>().OpenSession();
+
+    /// <summary>Returns once what the host wrote is visible to every query (RavenDB's indexes).</summary>
+    public Task WaitForConsistencyAsync() => database.WaitForConsistencyAsync(Host.Services);
+
     public static async Task<AccountTestHost> StartAsync(
-        IDocumentStore store,
+        ISparkTestDatabase database,
         SparkLocalCredentials mode = SparkLocalCredentials.Full,
         Action<SparkAuthenticationOptions>? configure = null,
         Action<IServiceCollection>? services = null,
@@ -100,15 +111,13 @@ internal sealed class AccountTestHost : IAsyncDisposable
                 .UseTestServer()
                 .ConfigureServices(s =>
                 {
-                    s.AddSingleton(store);
-                    s.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(store.AsSparkStore());
-                    s.AddSparkAuthentication<SparkUser>();
-                    s.Configure<SparkAuthenticationOptions>(o =>
+                    // The module reads its options when it is added (which routes to map), so they go in here.
+                    s.AddSparkOn(database, spark => spark.AddAuthentication<SparkUser>(o =>
                     {
                         o.LocalCredentials = mode;
                         o.BackfillUsersOnStartup = false;
                         configure?.Invoke(o);
-                    });
+                    }));
                     s.Configure<IdentityOptions>(o =>
                     {
                         var options = new SparkAuthenticationOptions();
@@ -136,9 +145,9 @@ internal sealed class AccountTestHost : IAsyncDisposable
                         endpoints?.Invoke(e);
                     });
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
-        return new AccountTestHost(host, mail);
+        return new AccountTestHost(host, mail, database);
     }
 
     public HttpClient Client() => Server.CreateClient();

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,8 +16,11 @@ namespace MintPlayer.Spark.Tests.Settings;
 /// value never throws; the snapshot is refreshed after the cache duration (a fake clock) and at once on
 /// the instance that invalidates it; the seeder is idempotent and never writes <c>Value</c>.
 /// </summary>
-public class SparkSettingsTests : RavenSparkTestDriver
+public class SparkSettingsTests : SparkTestDriver
 {
+    /// <summary>The settings' documents, so a relational store has their table.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddSettings(typeof(StSettings));
+
     public static class StSettings
     {
         public static readonly SparkSetting<int> MaxPages = new("Seo:Limits:Unverified:MaxPages", 5, "Pages per audit of an unverified site.");
@@ -51,7 +55,7 @@ public class SparkSettingsTests : RavenSparkTestDriver
 
     private SparkSettings Service(Dictionary<string, string?>? configuration = null, TimeProvider? clock = null, ILogger<SparkSettings>? logger = null)
         => new(
-            Store.AsSparkStore(),
+            Store,
             Catalog(),
             Options.Create(new SparkSettingsOptions()),
             logger ?? NullLogger<SparkSettings>.Instance,
@@ -60,7 +64,7 @@ public class SparkSettingsTests : RavenSparkTestDriver
 
     private async Task StoreValueAsync(string key, string? value)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var setting = await session.LoadAsync<Setting>(Setting.IdFor(key).Value) ?? new Setting { Id = Setting.IdFor(key), Key = key };
         setting.Value = value;
         await session.StoreAsync(setting, setting.Id.Value);
@@ -92,9 +96,9 @@ public class SparkSettingsTests : RavenSparkTestDriver
     public async Task Deleting_the_stored_value_falls_back_to_configuration()
     {
         await StoreValueAsync(StSettings.MaxPages.Key, "25");
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
-            session.Delete(Setting.IdFor(StSettings.MaxPages.Key).Value);
+            session.Delete(typeof(Setting), Setting.IdFor(StSettings.MaxPages.Key).Value);
             await session.SaveChangesAsync();
         }
 
@@ -187,11 +191,11 @@ public class SparkSettingsTests : RavenSparkTestDriver
     public async Task The_seeder_writes_one_document_per_key_is_idempotent_and_never_touches_Value()
     {
         var catalog = Catalog();
-        var seeder = new SettingsSeeder(Store.AsSparkStore(), catalog, Service(), NullLogger<SettingsSeeder>.Instance);
+        var seeder = new SettingsSeeder(Store, catalog, Service(), NullLogger<SettingsSeeder>.Instance);
 
         (await seeder.SeedAsync(CancellationToken.None)).Should().Be(3);
         await StoreValueAsync(StSettings.MaxPages.Key, "25");
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
             // A stale description from an older build, which the next seed refreshes.
             var stale = await session.LoadAsync<Setting>(Setting.IdFor(StSettings.CoolDown.Key).Value);
@@ -203,8 +207,8 @@ public class SparkSettingsTests : RavenSparkTestDriver
         (await seeder.SeedAsync(CancellationToken.None)).Should().Be(1, "only the stale description is rewritten");
         (await seeder.SeedAsync(CancellationToken.None)).Should().Be(0, "a second run changes nothing");
 
-        using var check = Store.OpenAsyncSession();
-        var all = await check.Advanced.LoadStartingWithAsync<Setting>("Settings/");
+        using var check = OpenSession();
+        var all = await check.LoadStartingWithAsync<Setting>("Settings/");
         all.Select(s => s.Id).Should().BeEquivalentTo(
             [Setting.IdFor(StSettings.MaxPages.Key), Setting.IdFor(StSettings.CoolDown.Key), Setting.IdFor(StSettings.IntrusiveProbes.Key)]);
         var maxPages = all.Single(s => s.Key == StSettings.MaxPages.Key);

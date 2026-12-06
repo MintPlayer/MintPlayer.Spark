@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Services;
@@ -5,7 +7,6 @@ using MintPlayer.Spark.Services.Breadcrumb;
 using MintPlayer.Spark.Tests._Infrastructure;
 using MintPlayer.Spark.Testing;
 using NSubstitute;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -20,8 +21,18 @@ namespace MintPlayer.Spark.Tests.Services;
 // A real (empty) database: every query page now reads its rows' etags from document metadata
 // (#467, D30a), which a substituted session cannot answer. The rows here are never stored, so they
 // carry no etag; the shape is what is under test.
-public class QueryExecutorRowShapeTests : RavenSparkTestDriver
+public class QueryExecutorRowShapeTests : SparkTestDriver
 {
+    /// <summary>The scopes the executors run in, each one request's worth; disposed with the test.</summary>
+    private readonly List<AsyncServiceScope> scopes = [];
+
+    public override async Task DisposeAsync()
+    {
+        foreach (var scope in scopes)
+            await scope.DisposeAsync();
+        await base.DisposeAsync();
+    }
+
     private readonly IEntityMapper _entityMapper = Substitute.For<IEntityMapper>();
     private readonly IModelLoader _modelLoader = Substitute.For<IModelLoader>();
     private readonly ISparkContextResolver _contextResolver = Substitute.For<ISparkContextResolver>();
@@ -33,15 +44,17 @@ public class QueryExecutorRowShapeTests : RavenSparkTestDriver
 
     private QueryExecutor CreateExecutor()
     {
-        var session = Store.OpenAsyncSession().AsSparkSession();
+        // A scope that lives as long as the executor, as a request's does: the store's session and its query provider (#777).
+        var scope = Services.CreateAsyncScope();
+        scopes.Add(scope);
+        var session = scope.ServiceProvider.GetRequiredService<ISparkSession>();
         return new(
             session, _entityMapper, _modelLoader, _contextResolver,
             _indexCatalog, _permissionService, _actionsResolver, _referenceResolver, _breadcrumbResolver,
             new PermissiveRowSecurity(),
             TestRowSecurityGate.For(new PermissiveRowSecurity(), _entityMapper),
-            // Its etag read uses only the store's request executor, so another session of the same store serves.
-            TestQueryResultProjector.For(Store.OpenAsyncSession(), _modelLoader),
-            queryProvider: TestQueryProvider.For(session, _indexCatalog));
+            TestQueryResultProjector.For(session, _modelLoader),
+            queryProvider: scope.ServiceProvider.GetRequiredService<ISparkQueryProvider>());
     }
 
     private const string TypeName = "RowShapeEntity";

@@ -356,7 +356,10 @@ internal sealed class InMemorySparkSession : ISparkSession
                     writes.Add(new InMemoryDatabase.Remove(id, Expected(row)));
                 continue;
             }
-            if (row.Snapshot is not null && row.ExpectedVersion is null && !row.ExpiryChanged && SparkDocumentJson.Serialize(row.Entity) == row.Snapshot)
+            // A loaded document nothing changed is not written, as on RavenDB, also when it was stored with the version it
+            // was loaded at; a stale version is still a write that fails (#777: contributions' R3).
+            if (row.Snapshot is not null && (row.ExpectedVersion is null || row.ExpectedVersion == row.Version)
+                && !row.ExpiryChanged && SparkDocumentJson.Serialize(row.Entity) == row.Snapshot)
                 continue;
 
             // Like RavenDB's OnBeforeStore: the hook may still change the entity, so it serializes afterwards.
@@ -558,8 +561,17 @@ internal sealed class InMemorySparkSession : ISparkSession
 
     public string GetCollectionName(Type type) => InMemoryConventions.GetCollectionName(type);
 
+    /// <remarks>
+    /// A row this session stored and has not committed yet is in the collection its commit writes, as RavenDB's session
+    /// metadata holds it from the store on. Without it, a reference to a row the same request created was refused as a
+    /// missing target (#777, <c>ReferenceTargetCollectionTests</c>).
+    /// </remarks>
     public string? GetStoredCollectionName(object entity)
-        => ids.TryGetValue(entity, out var id) && database.Get(id) is { } entry ? entry.Collection : null;
+    {
+        if (!ids.TryGetValue(entity, out var id))
+            return null;
+        return database.Get(id) is { } entry ? entry.Collection : GetCollectionName(entity.GetType());
+    }
 
     public bool IsLoaded(string id) => tracked.ContainsKey(id);
 

@@ -21,7 +21,7 @@ namespace MintPlayer.Spark.Tests.Moderation;
 /// #460 M12 spike S-MOD-C: how long a suspended (locked-out, security stamp refreshed) user's cookie
 /// and bearer token keep working. Measured on a controllable clock, never by waiting.
 /// </summary>
-public class ModerationSuspensionSpikeTests(ITestOutputHelper output) : MintPlayer.Spark.Testing.RavenSparkTestDriver
+public class ModerationSuspensionSpikeTests(ITestOutputHelper output) : MintPlayer.Spark.Testing.SparkTestDriver
 {
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(30);
 
@@ -29,7 +29,7 @@ public class ModerationSuspensionSpikeTests(ITestOutputHelper output) : MintPlay
     public async Task S_MOD_C_a_cookie_survives_until_the_next_stamp_validation_and_a_bearer_token_until_it_expires()
     {
         var clock = new MoClock { Now = DateTimeOffset.UtcNow };
-        await using var host = await AccountTestHost.StartAsync(Store,
+        await using var host = await AccountTestHost.StartAsync(Database,
             services: s =>
             {
                 s.RemoveAll<TimeProvider>();

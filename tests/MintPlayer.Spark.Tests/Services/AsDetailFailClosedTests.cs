@@ -16,7 +16,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// safely: the mapper now refuses it.
 /// </para>
 /// </summary>
-public class AsDetailFailClosedTests : RavenSparkTestDriver
+public class AsDetailFailClosedTests : SparkTestDriver
 {
     private static readonly Guid ParentTypeId = Guid.Parse("d0da1100-0000-0000-0000-d0da11000000");
 
@@ -84,8 +84,8 @@ public class AsDetailFailClosedTests : RavenSparkTestDriver
         };
 
         var parent = new Parent();
-        using var session = Store.OpenAsyncSession();
-        var act = () => mapper.PopulateObjectValuesAsync(po, parent, session.AsSparkSession());
+        using var session = OpenSession();
+        var act = () => mapper.PopulateObjectValuesAsync(po, parent, session);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*no registered model*",

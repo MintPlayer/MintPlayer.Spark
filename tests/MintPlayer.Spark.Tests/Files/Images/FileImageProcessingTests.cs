@@ -158,18 +158,15 @@ public class FileImageProcessingTests : FilesTestHost
         (await regenerator.RunAsync(force: false, CancellationToken.None)).Should().Be(new ImageVariantRegeneration(1, 0, 0));
 
         // As if stored before a processor was registered, plus a variant the configuration no longer names.
-        string fileId;
-        using (var session = Store.OpenAsyncSession())
+        var fileId = (await LoadCarAsync(id)).Photos.Single().FileId;
+        await Factory.SeedAsync(async session =>
         {
-            var car = (await session.LoadAsync<FiCar>(id))!;
-            var photo = car.Photos.Single();
-            fileId = photo.FileId;
+            var photo = (await session.LoadAsync<FiCar>(id))!.Photos.Single();
             photo.Variants.Clear();
             photo.Variants["old"] = new SparkImageVariant { FileId = fileId + ".old", ContentType = "image/webp", Width = 1, Height = 1, Length = 1 };
-            session.Advanced.Attachments.Delete(id, fileId + ".thumb");
-            session.Advanced.Attachments.Store(id, fileId + ".old", new MemoryStream([1]), "image/webp");
-            await session.SaveChangesAsync();
-        }
+        });
+        await FileStore.DeleteAsync(FileStore.EntityKey(id, fileId + ".thumb"), CancellationToken.None);
+        await FileStore.WriteAsync(FileStore.EntityKey(id, fileId + ".old"), new MemoryStream([1]), "image/webp", CancellationToken.None);
 
         (await regenerator.RunAsync(force: false, CancellationToken.None)).Should().Be(new ImageVariantRegeneration(1, 1, 0));
 
@@ -204,12 +201,11 @@ public class FileImageProcessingTests : FilesTestHost
 
     private async Task<byte[]?> StagedBytesAsync(string token)
     {
-        using var session = Store.OpenAsyncSession();
-        using var attachment = await session.Advanced.Attachments.GetAsync(SparkFileUpload.IdFor(token).Value, "original");
-        if (attachment is null)
+        await using var stream = await FileStore.OpenReadAsync(FileStore.StagingKey(token), CancellationToken.None);
+        if (stream is null)
             return null;
         using var buffer = new MemoryStream();
-        await attachment.Stream.CopyToAsync(buffer);
+        await stream.CopyToAsync(buffer);
         return buffer.ToArray();
     }
 

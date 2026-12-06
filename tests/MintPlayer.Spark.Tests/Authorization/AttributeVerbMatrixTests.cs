@@ -78,7 +78,7 @@ public class VmContext : SparkContext
 /// important. Each case observes the four verbs on <c>VmItem.Code</c>: the query column, the GET
 /// attribute, whether an update writes it, whether a create writes it.
 /// </remarks>
-public class AttributeVerbMatrixTests : RavenSparkTestDriver
+public class AttributeVerbMatrixTests : SparkTestDriver
 {
     private static readonly Guid ItemTypeId = Guid.Parse("a77c0000-0000-4000-8000-00000000c001");
     private static readonly Guid SongTypeId = Guid.Parse("a77c0000-0000-4000-8000-00000000c002");
@@ -103,7 +103,7 @@ public class AttributeVerbMatrixTests : RavenSparkTestDriver
     private async Task<SparkClient> StartAsync(params string[] rules)
     {
         factory = new SparkEndpointFactory<VmContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [ItemModel(), SongModel(), LyricModel()],
             configureServices: services =>
             {
@@ -117,7 +117,7 @@ public class AttributeVerbMatrixTests : RavenSparkTestDriver
             security: SparkTestSecurity.FromJson(Security(rules)));
         client = new SparkClient(factory.CreateClient(), ownsClient: true);
 
-        await SeedAsync(async session =>
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new VmItem { Name = "a", Code = "k0" }, "vmitems/1");
             await session.StoreAsync(new VmSong
@@ -276,7 +276,7 @@ public class AttributeVerbMatrixTests : RavenSparkTestDriver
 
     private async Task<T?> LoadOrNullAsync<T>(string id) where T : class
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = factory!.OpenSession();
         return await session.LoadAsync<T>(id);
     }
 

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -8,7 +9,6 @@ using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Messaging.Services;
 using MintPlayer.Spark.Testing;
 using Newtonsoft.Json;
-using Raven.Client;
 
 namespace MintPlayer.Spark.Tests.Messaging;
 
@@ -18,7 +18,7 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// only ever deliver well-formed messages to registered handlers, so every dead-letter path here was
 /// untested — and they are the paths an attacker who can write into <c>SparkMessages</c> exercises.
 /// </summary>
-public class MessageProcessorTests : MessagingRavenTestDriver
+public class MessageProcessorTests : MessagingTestDriver
 {
     private const string Owner = "this-node/0001";
 
@@ -84,9 +84,9 @@ public class MessageProcessorTests : MessagingRavenTestDriver
         => NewProcessor(services, new SparkMessagingOptions { RetentionDays = retentionDays });
 
     private MessageProcessor NewProcessor(IServiceProvider services, SparkMessagingOptions options)
-        => new(services, Store.SparkStore(), Options.Create(options), NullLogger<MessageProcessor>.Instance);
+        => new(services, Store, Options.Create(options), NullLogger<MessageProcessor>.Instance);
 
-    private static ServiceProvider Services(IMessageTypeAllowList allowList, Action<IServiceCollection>? configure = null)
+    private static ServiceProvider Container(IMessageTypeAllowList allowList, Action<IServiceCollection>? configure = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton(allowList);
@@ -138,10 +138,9 @@ public class MessageProcessorTests : MessagingRavenTestDriver
 
     private async Task<(SparkMessage Message, bool HasExpiry)> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var message = await session.LoadAsync<SparkMessage>(id);
-        var metadata = session.Advanced.GetMetadataFor(message);
-        return (message, metadata.ContainsKey(Constants.Documents.Metadata.Expires));
+        return (message!, session.GetExpiry(message!) is not null);
     }
 
     private static HandlerExecution Handler<T>(string? checkpoint = null)
@@ -150,7 +149,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task A_message_that_no_longer_exists_is_skipped()
     {
-        using var services = Services(Everything);
+        using var services = Container(Everything);
 
         var act = () => NewProcessor(services).ProcessAsync("SparkMessages/gone", Owner, CancellationToken.None);
 
@@ -161,7 +160,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     public async Task A_message_reclaimed_by_another_owner_is_left_alone()
     {
         var recipient = new PingRecipient();
-        using var services = Services(Everything, s => s.AddSingleton<IRecipient<Ping>>(recipient));
+        using var services = Container(Everything, s => s.AddSingleton<IRecipient<Ping>>(recipient));
         var id = await SeedMessageAsync(owner: "other-node/0002");
 
         await NewProcessor(services).ProcessAsync(id, Owner, CancellationToken.None);
@@ -176,7 +175,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task A_message_type_outside_the_allow_list_is_dead_lettered_without_being_resolved()
     {
-        using var services = Services(new AllowList(_ => false, _ => true));
+        using var services = Container(new AllowList(_ => false, _ => true));
         var id = await SeedMessageAsync(messageType: "System.Diagnostics.Process, System.Diagnostics.Process");
 
         await NewProcessor(services).ProcessAsync(id, Owner, CancellationToken.None);
@@ -192,7 +191,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task An_allowed_but_unresolvable_type_is_dead_lettered()
     {
-        using var services = Services(Everything);
+        using var services = Container(Everything);
         var id = await SeedMessageAsync(messageType: "No.Such.Type, No.Such.Assembly");
 
         await NewProcessor(services, retentionDays: 0).ProcessAsync(id, Owner, CancellationToken.None);
@@ -205,7 +204,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task A_null_payload_is_dead_lettered()
     {
-        using var services = Services(Everything);
+        using var services = Container(Everything);
         var id = await SeedMessageAsync(payloadJson: "null");
 
         await NewProcessor(services).ProcessAsync(id, Owner, CancellationToken.None);
@@ -216,7 +215,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task A_malformed_payload_parks_the_message_for_a_retry()
     {
-        using var services = Services(Everything);
+        using var services = Container(Everything);
         var id = await SeedMessageAsync(payloadJson: "{ not json");
 
         await NewProcessor(services).ProcessAsync(id, Owner, CancellationToken.None);
@@ -233,7 +232,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     {
         var recipient = new PingRecipient();
         var allowed = typeof(PingRecipient).AssemblyQualifiedName;
-        using var services = Services(
+        using var services = Container(
             new AllowList(_ => true, h => h == allowed),
             s => s.AddSingleton<IRecipient<Ping>>(recipient));
         var id = await SeedMessageAsync(handlers:
@@ -255,7 +254,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task Unresolvable_and_unregistered_handlers_are_dead_lettered_and_so_is_the_message()
     {
-        using var services = Services(Everything);
+        using var services = Container(Everything);
         var id = await SeedMessageAsync(handlers:
         [
             new HandlerExecution { HandlerType = "No.Such.Handler, No.Such.Assembly", Status = EHandlerStatus.Pending },
@@ -276,7 +275,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     public async Task A_checkpointed_handler_resumes_from_its_checkpoint()
     {
         var recipient = new ResumingRecipient();
-        using var services = Services(Everything, s => s.AddSingleton<IRecipient<Ping>>(recipient));
+        using var services = Container(Everything, s => s.AddSingleton<IRecipient<Ping>>(recipient));
         var id = await SeedMessageAsync(handlers: [Handler<ResumingRecipient>(checkpoint: "step-2")]);
 
         await NewProcessor(services).ProcessAsync(id, Owner, CancellationToken.None);
@@ -289,7 +288,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task Non_retryable_exceptions_dead_letter_the_handler_whether_wrapped_or_not()
     {
-        using var services = Services(Everything, s =>
+        using var services = Container(Everything, s =>
         {
             s.AddScoped<IRecipient<Ping>, SyncNonRetryableRecipient>();
             s.AddScoped<IRecipient<Ping>, AsyncNonRetryableRecipient>();
@@ -309,7 +308,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task No_registered_recipients_completes_the_message()
     {
-        using var services = Services(Everything);
+        using var services = Container(Everything);
         var id = await SeedMessageAsync();
 
         await NewProcessor(services).ProcessAsync(id, Owner, CancellationToken.None);
@@ -387,15 +386,15 @@ public class MessageProcessorTests : MessagingRavenTestDriver
 
         async Task<DateTime?> StoredExpiryAsync()
         {
-            using var session = Store.OpenAsyncSession();
+            using var session = OpenSession();
             return (await session.LoadAsync<SparkMessage>(id)).ClaimExpiresAtUtc;
         }
 
-        using var services = Services(Everything, s =>
+        using var services = Container(Everything, s =>
         {
             s.AddSingleton<IRecipient<Ping>>(new RenewingRecipient(async () =>
             {
-                (await MessageClaims.TryRenewAsync(Store.SparkStore(), id, Owner, options.ClaimTtl, CancellationToken.None))
+                (await MessageClaims.TryRenewAsync(Store, id, Owner, options.ClaimTtl, CancellationToken.None))
                     .Should().BeTrue("the claim is ours");
                 return await StoredExpiryAsync();
             }, renewed));
@@ -423,7 +422,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
 
     private async Task ReclaimAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var message = await session.LoadAsync<SparkMessage>(id);
         message.Status = EMessageStatus.Processing;
         message.OwnerId = Owner;
@@ -436,7 +435,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     public async Task A_message_past_its_expiry_is_dead_lettered_as_Expired_without_running()
     {
         var recipient = new PingRecipient();
-        using var services = Services(Everything, s => s.AddSingleton<IRecipient<Ping>>(recipient));
+        using var services = Container(Everything, s => s.AddSingleton<IRecipient<Ping>>(recipient));
         var id = await SeedMessageAsync(m => m.ExpiresAtUtc = DateTime.UtcNow.AddMinutes(-1));
 
         await NewProcessor(services).ProcessAsync(id, Owner, CancellationToken.None);
@@ -452,15 +451,15 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task Dead_letter_reasons_say_which_road_led_there()
     {
-        using var failing = Services(Everything, s => s.AddScoped<IRecipient<Ping>, FailingRecipient>());
+        using var failing = Container(Everything, s => s.AddScoped<IRecipient<Ping>, FailingRecipient>());
         var exhausted = await SeedMessageAsync(m => m.MaxAttempts = 1);
         await NewProcessor(failing).ProcessAsync(exhausted, Owner, CancellationToken.None);
 
-        using var refusing = Services(new AllowList(_ => false, _ => true));
+        using var refusing = Container(new AllowList(_ => false, _ => true));
         var poison = await SeedMessageAsync(m => { });
         await NewProcessor(refusing).ProcessAsync(poison, Owner, CancellationToken.None);
 
-        using var nonRetryable = Services(Everything, s => s.AddScoped<IRecipient<Ping>, SyncNonRetryableRecipient>());
+        using var nonRetryable = Container(Everything, s => s.AddScoped<IRecipient<Ping>, SyncNonRetryableRecipient>());
         var refused = await SeedMessageAsync(m => { });
         await NewProcessor(nonRetryable).ProcessAsync(refused, Owner, CancellationToken.None);
 
@@ -472,7 +471,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task A_completed_message_carries_no_dead_letter_reason()
     {
-        using var services = Services(Everything, s => s.AddSingleton<IRecipient<Ping>>(new PingRecipient()));
+        using var services = Container(Everything, s => s.AddSingleton<IRecipient<Ping>>(new PingRecipient()));
         var id = await SeedMessageAsync(m => { });
 
         await NewProcessor(services).ProcessAsync(id, Owner, CancellationToken.None);
@@ -486,7 +485,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     public async Task A_throttled_message_is_deferred_once_to_its_slot_and_admitted_when_it_returns()
     {
         var recipient = new PingRecipient();
-        using var services = Services(Everything, s => s.AddSingleton<IRecipient<Ping>>(recipient));
+        using var services = Container(Everything, s => s.AddSingleton<IRecipient<Ping>>(recipient));
         var processor = NewProcessor(services, WithQueue(new SparkQueueOptions { MaxPerInterval = 1, Interval = TimeSpan.FromSeconds(1) }));
         var first = await SeedMessageAsync(m => { });
         var second = await SeedMessageAsync(m => { });
@@ -519,7 +518,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task A_throttle_slot_after_the_expiry_dead_letters_the_message_as_Expired()
     {
-        using var services = Services(Everything, s => s.AddSingleton<IRecipient<Ping>>(new PingRecipient()));
+        using var services = Container(Everything, s => s.AddSingleton<IRecipient<Ping>>(new PingRecipient()));
         var processor = NewProcessor(services, WithQueue(new SparkQueueOptions { MaxPerInterval = 1, Interval = TimeSpan.FromHours(1) }));
         var first = await SeedMessageAsync(m => { });
         var resetMail = await SeedMessageAsync(m => m.ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10));
@@ -536,7 +535,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task A_retry_that_would_run_after_the_expiry_dead_letters_the_message_as_Expired()
     {
-        using var services = Services(Everything, s => s.AddScoped<IRecipient<Ping>, FailingRecipient>());
+        using var services = Container(Everything, s => s.AddScoped<IRecipient<Ping>, FailingRecipient>());
         // First backoff is 5 s by default; the message expires sooner.
         var id = await SeedMessageAsync(m => m.ExpiresAtUtc = DateTime.UtcNow.AddSeconds(2));
 
@@ -551,7 +550,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task A_queue_backoff_replaces_the_global_schedule_for_that_queue()
     {
-        using var services = Services(Everything, s => s.AddScoped<IRecipient<Ping>, FailingRecipient>());
+        using var services = Container(Everything, s => s.AddScoped<IRecipient<Ping>, FailingRecipient>());
         var id = await SeedMessageAsync(m => { });
 
         await NewProcessor(services, WithQueue(new SparkQueueOptions { Backoff = [TimeSpan.FromMinutes(20)] }))
@@ -565,7 +564,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     [Fact]
     public async Task A_scrubbed_message_loses_its_payload_once_terminal()
     {
-        using var services = Services(Everything, s => s.AddSingleton<IRecipient<Ping>>(new PingRecipient()));
+        using var services = Container(Everything, s => s.AddSingleton<IRecipient<Ping>>(new PingRecipient()));
         var scrubbed = await SeedMessageAsync(m => m.ScrubPayloadOnTerminal = true);
         var kept = await SeedMessageAsync(m => { });
 
@@ -580,7 +579,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     public async Task A_handler_sees_the_current_message_through_IMessageContext()
     {
         var seen = new List<string>();
-        using var services = Services(Everything,
+        using var services = Container(Everything,
             s => s.AddScoped<IRecipient<Ping>>(sp => new ContextRecipient(sp.GetRequiredService<IMessageContext>(), seen)));
         var expires = new DateTime(2099, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var id = await SeedMessageAsync(m => m.ExpiresAtUtc = expires);
@@ -595,7 +594,7 @@ public class MessageProcessorTests : MessagingRavenTestDriver
     {
         FanOutRecipient.Attempts = 0;
         var sent = new List<string>();
-        using var services = Services(Everything,
+        using var services = Container(Everything,
             s => s.AddScoped<IRecipient<Ping>>(sp => new FanOutRecipient(sp.GetRequiredService<IMessageProgress>(), sent)));
         var id = await SeedMessageAsync(m => { });
 
@@ -610,12 +609,11 @@ public class MessageProcessorTests : MessagingRavenTestDriver
         message.Status.Should().Be(EMessageStatus.Completed);
         message.Handlers[0].HasProgress.Should().BeTrue();
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var progress = await session.LoadAsync<SparkMessageProgress>(SparkMessageProgress.IdFor(id, 0));
         progress.Steps.Should().Equal("a", "b", "c");
         progress.MessageId.Should().Be(id);
-        var metadata = session.Advanced.GetMetadataFor(progress);
-        metadata[Constants.Documents.Metadata.Collection].Should().Be("SparkMessageProgresses");
-        metadata.ContainsKey(Constants.Documents.Metadata.Expires).Should().BeTrue("a sidecar expires with its message");
+        session.GetStoredCollectionName(progress!).Should().Be("SparkMessageProgresses");
+        session.GetExpiry(progress!).HasValue.Should().BeTrue("a sidecar expires with its message");
     }
 }

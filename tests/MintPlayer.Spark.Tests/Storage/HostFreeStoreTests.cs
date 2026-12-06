@@ -119,6 +119,28 @@ public class HostFreeStoreTests : SparkTestDriver
     }
 
     /// <summary>
+    /// #777 M4: the containers of one test take turns on its database in any order. A host whose model has a table the
+    /// driver's lacks starts first, and the driver's store is readied after it, on its first use. The host still writes
+    /// that table: a relational test database used to bring itself to the later model, and so dropped the host's table.
+    /// </summary>
+    [Fact]
+    public async Task A_host_keeps_its_tables_when_the_drivers_store_is_readied_after_it()
+    {
+        await using var host = new SparkEndpointFactory<HostFreeContext>(
+            Database,
+            [],
+            configureServices: services => services.AddSparkStoredType<HfBook>());
+        var hostStore = host.GetService<ISparkStore>();
+
+        // The driver's store, readied now: its model has no HfBook.
+        Store.Should().NotBeNull();
+
+        await host.SeedAsync(StoreBooksAsync);
+        using var read = hostStore.OpenSession();
+        (await read.LoadAsync<HfBook>("HfBooks/orlando"))!.Title.Should().Be("Orlando");
+    }
+
+    /// <summary>
     /// What a store holds after it is readied: RavenDB's index names, or the relational tables', views' and columns'
     /// names. InMemory keeps nothing outside the process, so it has none.
     /// </summary>

@@ -10,7 +10,7 @@ using MintPlayer.Spark.Services;
 using MintPlayer.Spark.SoftDelete;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
-using Raven.Client.Documents.Linq;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 
@@ -23,8 +23,11 @@ namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 /// Fixture names start with <c>Bq</c>: <c>ActionsResolver</c> matches actions classes by simple name
 /// across the whole assembly, and these types must not meet another fixture's.
 /// </remarks>
-public class SubQueryActionsTests : RavenSparkTestDriver
+public class SubQueryActionsTests : SparkTestDriver
 {
+    /// <summary>The test's model, so the driver's own store (the helpers' seeds and reads) knows its types.</summary>
+    protected override IEnumerable<EntityTypeFile>? Models => TestModels();
+
     private static readonly Guid ParentTypeId = Guid.Parse("46150000-0000-4000-8000-000000000001");
     private static readonly Guid ChildTypeId = Guid.Parse("46150000-0000-4000-8000-000000000002");
     private static readonly Guid TwoRefTypeId = Guid.Parse("46150000-0000-4000-8000-000000000003");
@@ -46,8 +49,8 @@ public class SubQueryActionsTests : RavenSparkTestDriver
     private async Task<Host> StartAsync(SparkTestSecurity? security = null)
     {
         var factory = new SparkEndpointFactory<BqContext>(
-            Store.AsSparkTestDatabase(),
-            Models(),
+            Database,
+            TestModels(),
             configureServices: s => s.AddSingleton<BqRecorder>(),
             configureSpark: spark => spark.AddSoftDelete(),
             security: security ?? SparkTestSecurity.Permissive);
@@ -65,13 +68,13 @@ public class SubQueryActionsTests : RavenSparkTestDriver
 
     private async Task<bool> ExistsAsync<T>(string id) where T : class
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         return await session.LoadAsync<T>(id) is not null;
     }
 
     // D16 (#467): every row names the version it deletes.
     private async Task<object> DeleteMany(params string[] ids)
-        => Wire.Typed(ChildTypeId, new { items = await StoredEtag.ItemsAsync(Store, ids), queryId = ChildrenQueryId.ToString(), parentId = "BqParents/1", parentType = "BqParent" });
+        => Wire.Typed(ChildTypeId, new { items = await StoredEtag.ItemsAsync<BqChild>(Store, ids), queryId = ChildrenQueryId.ToString(), parentId = "BqParents/1", parentType = "BqParent" });
 
     // ---- D18: default actions in the catalogue ---------------------------------------------------
 
@@ -233,7 +236,8 @@ public class SubQueryActionsTests : RavenSparkTestDriver
 
         await host.SendAsync("/spark/po/delete-many", await DeleteMany("BqChildren/a"));
 
-        host.Recorder.QueryTargets.Should().Equal("bq-children|BqParents/1|BqParent");
+        // Ids compare ignoring case: a relational store keeps them lower case (#536 D7).
+        host.Recorder.QueryTargets.Select(t => t.ToLowerInvariant()).Should().Equal("bq-children|bqparents/1|bqparent");
     }
 
     [Fact]
@@ -258,10 +262,10 @@ public class SubQueryActionsTests : RavenSparkTestDriver
             await session.StoreAsync(new BqSoft { Id = "BqSofts/2", Title = "two" });
         });
 
-        var (status, _) = await host.SendAsync("/spark/po/delete-many", Wire.Typed(SoftTypeId, new { items = await StoredEtag.ItemsAsync(Store, ["BqSofts/1", "BqSofts/2"]), queryId = "bq-softs" }));
+        var (status, _) = await host.SendAsync("/spark/po/delete-many", Wire.Typed(SoftTypeId, new { items = await StoredEtag.ItemsAsync<BqSoft>(Store, ["BqSofts/1", "BqSofts/2"]), queryId = "bq-softs" }));
 
         status.Should().Be(HttpStatusCode.NoContent);
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var rows = await session.LoadAsync<BqSoft>(["BqSofts/1", "BqSofts/2"]);
         rows.Values.Should().AllSatisfy(row =>
         {
@@ -292,7 +296,8 @@ public class SubQueryActionsTests : RavenSparkTestDriver
 
         await NewAsync(host, ChildTypeId, "bq-children");
 
-        host.Recorder.NewCalls.Should().Equal("BqParents/1|BqParent|bq-children");
+        // Ids compare ignoring case: a relational store keeps them lower case (#536 D7).
+        host.Recorder.NewCalls.Select(c => c.ToLowerInvariant()).Should().Equal("bqparents/1|bqparent|bq-children");
     }
 
     [Fact]
@@ -303,7 +308,7 @@ public class SubQueryActionsTests : RavenSparkTestDriver
 
         var attributes = await NewAsync(host, ChildTypeId, "bq-children");
 
-        Text(attributes["ParentId"]).Should().Be("BqParents/1");
+        Text(attributes["ParentId"])!.ToLowerInvariant().Should().Be("bqparents/1");
     }
 
     [Fact]
@@ -337,7 +342,7 @@ public class SubQueryActionsTests : RavenSparkTestDriver
 
         var attributes = await NewAsync(host, TwoRefTypeId, "bq-tworefs-named");
 
-        Text(attributes["SecondParentId"]).Should().Be("BqParents/1");
+        Text(attributes["SecondParentId"])!.ToLowerInvariant().Should().Be("bqparents/1");
         Text(attributes["FirstParentId"]).Should().BeNull();
     }
 
@@ -360,7 +365,7 @@ public class SubQueryActionsTests : RavenSparkTestDriver
 
         var attributes = await NewAsync(host, HelperTypeId, "bq-helper");
 
-        Text(attributes["ParentId"]).Should().Be("BqParents/1");
+        Text(attributes["ParentId"])!.ToLowerInvariant().Should().Be("bqparents/1");
     }
 
     [Fact]
@@ -430,7 +435,7 @@ public class SubQueryActionsTests : RavenSparkTestDriver
         Queries = queries,
     };
 
-    private static IEnumerable<EntityTypeFile> Models()
+    private static IEnumerable<EntityTypeFile> TestModels()
     {
         var parent = Model<BqParent>(ParentTypeId, [Str("Name")]);
         parent.PersistentObject.Queries =
@@ -527,12 +532,12 @@ public class BqSoft : ISoftDeletable
 }
 
 /// <summary>Refuses "boom" mid-batch, withholds Delete on "frozen", records the New and the query target.</summary>
-public class BqChildActions(IEntityMapper entityMapper, BqRecorder recorder, Raven.Client.Documents.Session.IAsyncDocumentSession session)
+public class BqChildActions(IEntityMapper entityMapper, BqRecorder recorder, ISparkSession session)
     : DefaultPersistentObjectActions<BqChild>(entityMapper),
     MintPlayer.Spark.Abstractions.Interceptors.IBeforeDelete<BqChild>
 {
     /// <summary>The sub-query's rows, scoped to its parent: delete-many re-runs it (#467, D12).</summary>
-    public IRavenQueryable<BqChild> ChildrenOfParent(MintPlayer.Spark.Queries.CustomQueryArgs args)
+    public IQueryable<BqChild> ChildrenOfParent(MintPlayer.Spark.Queries.CustomQueryArgs args)
     {
         ArgumentNullException.ThrowIfNull(args.Parent);
         return session.Query<BqChild>().Where(c => c.ParentId == args.Parent!.Id);
