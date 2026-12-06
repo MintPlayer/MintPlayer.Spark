@@ -21,34 +21,37 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
 - **Every spike is done** (PRD §9): A1–A5 and A7–A10. No owner question is open.
 
 **Resume here:**
-- **Branch:** `feat/756-apps-store-agnostic`, pushed, with no pull request yet. O2 makes it one pull request for all
-  of #756, opened when the work is finished. Rebase it onto master first; never merge master into it.
+- **Branch:** `feat/756-apps-store-agnostic`, rebased onto master `e96db9d1f`. O2 makes it one pull request for all of
+  #756. Rebase it again when master moves on; never merge master into it.
 - **Commits so far:**
-  - `c0dff9772`: the PRD and plan.
-  - `456693bbf` and `fb1d02303`: grilling rounds 1 and 2.
-  - `854a24105`: A1.
-  - `f6e15eedf`: A2.
-  - `0cc81e735`: A3.
-  - `f5ba5d24c`: A7.
-  - `570357b56`: A8.
-  - `c0c67d7b9`: A7's fix (the override replaces the application's builder only).
-  - `8decbe4a2`: A10.
-  - `6d9d13fdb`: A9.
-  - `e4eabeebc`: A4.
-  - `55de7cf28`: A5.
-  - `6201f4393`: M1, the wait for a new view's build.
-  - `f09e2c4b5`: M1, `Length` in Files' listing.
-  - `5760ecc7f`: M1, `ISparkEntityFiles`.
-  - `4d0a64970`: the porting guide, which closes M1.
-  - `f41d440cb`: M2 (SparkId, DemoApp, QnA).
-  - `25e814681`: M2b (`apps/Readings`, SqlDemo as the owner, the refused-delete acceptance test).
-  - `ede61c73e`: M3 (HR, Fleet, the view-claim and twin-query fixes).
-  - `25ba50eaf`: M4 (the template, the CLI, three template defects).
-  - `37709c496`: M5 (MintPlayer, the twin's default claim).
-  - `4364fc650`: M6 (SeoTester, Files without uploads needs no scanner).
-  - `5fca87d30`: M7's framework part (Files' objects off RavenDB change only on a commit).
-  - `5c70823c9`: M7 (Mercator).
-  - The M8 and M9 commit (CodeCoverage, the close-out), right after it.
+  - `e2f4a152e`: the PRD and plan.
+  - `572094b3a` and `a6976e802`: grilling rounds 1 and 2.
+  - `d55f96e74`: A1.
+  - `febe9d435`: A2.
+  - `aba24592c`: A3.
+  - `3e148433a`: A7.
+  - `4648bc78c`: A8.
+  - `335d45467`: A7's fix (the override replaces the application's builder only).
+  - `9eb52401e`: A10.
+  - `c2d688efa`: A9.
+  - `df7116533`: A4.
+  - `8ce4f8991`: A5.
+  - `94837902e`: M1, the wait for a new view's build.
+  - `09af5100d`: M1, `Length` in Files' listing.
+  - `9e4866de1`: M1, `ISparkEntityFiles`.
+  - `f7ab18d5b`: the porting guide, which closes M1.
+  - `e62e8cd36`: M2 (SparkId, DemoApp, QnA).
+  - `327f54a39`: M2b (`apps/Readings`, SqlDemo as the owner, the refused-delete acceptance test).
+  - `f1c5650dc`: M3 (HR, Fleet, the view-claim and twin-query fixes).
+  - `d742a27ef`: M4 (the template, the CLI, three template defects).
+  - `39cedb748`: M5 (MintPlayer, the twin's default claim).
+  - `5540ce70b`: M6 (SeoTester, Files without uploads needs no scanner).
+  - `1cc083607`: M7's framework part (Files' objects off RavenDB change only on a commit).
+  - `1cfdb395f`: M7 (Mercator).
+  - `62c428c2d`: M8 and M9 (CodeCoverage, the close-out, D14).
+  - `15d743aa0`: Mercator's `translations.json` in the synchronize's key order, after the rebase onto master
+    `e96db9d1f` (#765).
+  - Every hash above is the one after that rebase.
 - **Next:** rebase onto master and open the pull request. The owner reviews it before it is queued (2026-12-06). CI is
   the sweep: its PostgreSQL job now runs the apps' neutral classes.
 - **Watch the PostgreSQL job's duration on the pull request's first run.** `MergeQueueEngineTests` (170 tests in one
