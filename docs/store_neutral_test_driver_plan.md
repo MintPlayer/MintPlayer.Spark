@@ -466,6 +466,13 @@ at the end of the milestone.
       first case waited for every other class's build, and Spark.Tests has a model per class or so. On LocalDB the two
       classes took 137 s with their cases adding up to 104 s; side by side, the builds took 111 s. A model's build is
       now a task its cases share, and different models build side by side (PRD D14).
+- **2026-12-07: the fourth run, 47732787071, by cause** (D13).
+  - **PostgreSQL 2/4, 3/4 and 4/4 failed before their tests:** "No such container: postgres17" for 60 s. Run 3's fix
+    started PostgreSQL 17 only beside the relational suite, but the "Run tests" step still waited for it in every
+    PostgreSQL job. The wait now has the same condition.
 - **2026-12-07: per-database shard weights are not needed.** Run 3's PostgreSQL shards, split by RavenDB's weights,
   ended within a minute of each other: Spark.Tests 8 and 9 min, CodeCoverage.Tests 16 and 17 min (12.5 min of tests
-  each). SQL Server's outlier was the 3-second drops and the serialised builds, above.
+  each). SQL Server's outlier was the 3-second drops and the serialised builds, above. With those fixed (run 4),
+  Spark.Tests' two SQL Server shards took 9 min 44 s and 13 min, the second beside the relational suite. Its "Run
+  tests" step took 16.4 of its 20 minutes. PostgreSQL's matching shard took 5 min 50 s. SQL Server-measured weights
+  would even out the 3 minutes between the two shards; they are the lever if the second one nears its bound.
