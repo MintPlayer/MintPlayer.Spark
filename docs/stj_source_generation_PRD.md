@@ -4,8 +4,13 @@ Issue: none yet (Q6). Branch: `perf/stj-source-generation`. Companion plan:
 [`stj_source_generation_plan.md`](stj_source_generation_plan.md). **One pull request** for all of it.
 
 **Status (2026-12-07):** investigation done; nothing measured yet. It reopens #701's D6 in full
-([`reflection_source_generators_PRD.md`](reflection_source_generators_PRD.md), D6), at the owner's request (D1). The
-questions Q1–Q6 are open. The plan's M0, the measurement harness, can start once Q5 (local benchmark time) is answered.
+([`reflection_source_generators_PRD.md`](reflection_source_generators_PRD.md), D6), at the owner's request (D1).
+- The owner corrected F5: the wire payload is a closed set of framework types (D4).
+- Q5 is decided as a single benchmark pass (D5), so M0 can start.
+- Q2 is withdrawn. Q1, Q3, Q4 and Q6 are open; none of them blocks M0.
+
+> *Superseded status, kept for the record:* "investigation done; nothing measured yet. […] The questions Q1–Q6 are
+> open. The plan's M0, the measurement harness, can start once Q5 (local benchmark time) is answered."
 
 ---
 
@@ -24,12 +29,19 @@ So a hot spot or allocation the benchmarks expose is in scope even when it has n
 The same rule applies to all of it: measured before and after, recorded here with its numbers, and shipped only past
 the gate (Q1).
 
-**The investigation's short answer: worth measuring again, but not for the reason the request gives.**
-- The premise holds for the **envelope**. The DTOs the endpoints accept and return are the same in every app.
-- It does not hold for the **payload**. An attribute's `Value` holds the app's own CLR values, and #701 measured those
-  as about three quarters of a page's serialization time (Spike C, F10).
-- #701 measured only one direction (writing) and only steady state. Deserialization, the first request and the
+**The investigation's short answer: the premise holds for the whole wire graph, but #701 already took much of what a
+context would save. So it is worth measuring again, starting with what #701 never measured.**
+- **The premise holds.** Every object on the wire is a framework type: the envelope DTOs, the two attribute classes,
+  and a closed set of scalar types inside `Value` (F5, corrected by the owner, D4).
+- **What a context can save is smaller than the premise suggests.**
+  - After warm-up, reflection-mode metadata is cached.
+  - The attributes, the bulk of a payload, are written by Spark's hand-written converter, which #701 item 15 already
+    made fast.
+- **#701 measured only one direction (writing) and only steady state.** Deserialization, the first request and the
   allocations of the read and save paths were never measured. Those are the gaps this PRD measures first.
+
+> *Superseded (2026-12-07, wrong; see D4):* "It does not hold for the **payload**. An attribute's `Value` holds the
+> app's own CLR values, and #701 measured those as about three quarters of a page's serialization time (Spike C, F10)."
 
 ---
 
@@ -42,6 +54,8 @@ the gate (Q1).
   ±613.5 µs error interval.
 - The values were three quarters of a page's serialization time. They are `object?`, or attributes written by Spark's
   own converter, and "a context does not reach either".
+  - The first half does not hold: `Value`'s types are a closed set of framework types a context can list (F5, D4).
+  - The second half stands: the attribute is written by Spark's hand-written converter.
 - The converter was the cost. Item 15 fixed it without a generator: B4 single object 33.9 → 18.6 µs (−45 %), page
   545.3 → 403.2 µs (−26 %).
 
@@ -71,20 +85,61 @@ a pointer to the new decision here.
   - The trace report folds System.Text.Json into a two-segment `System.Text` owner (`TraceProfile.cs`:148-160).
   - It charges CPU samples only to Spark frames (:264-266).
   - So the metadata System.Text.Json builds by reflection on first use (contracts, emitted accessors) has no number.
-- **F5 — "A context does not reach the values" is literally true only for app-defined types.**
-  - `Value` is written through `NestedField<object?>`, whose `JsonTypeInfo<object>` comes from
-    `options.GetTypeInfo(typeof(object))` (`PersistentObjectAttributeJsonConverter.cs`:285-295).
-  - System.Text.Json's `object` converter then resolves the value's run-time type through the same options' resolver.
-    A context in that resolver chain is consulted for every run-time type it lists. This is my reading of the
-    serializer, not a measurement; S1 verifies it.
-  - What `Value` holds on the way out (`EntityMapper.ConvertValueForWire`, :619-638):
-    - enums, ids and colours, already turned into strings or `List<string>`;
-    - primitives, `DateTimeOffset`/`DateTime`/`DateOnly`, `Guid` and `TranslatedString`;
-    - arrays and lists;
-    - app-defined complex types (the fixture's `Address`).
-  - A framework context can list all but the last group. The last needs per-app metadata (S5).
-  - For primitives the gain is probably nil, because their converters use no reflection. It is the complex types that
-    build reflection metadata.
+- **F5 — The payload is a closed set of framework types, so a framework context can reach all of it.**
+  - **Corrected by the owner (2026-12-07):** "It's supposed to be always one of these types: PersistentObjectAttribute,
+    PersistentObjectAttributeWithReference, PersistentObjectAttributeAsDetail (which in turn just contains its own
+    nested dictionary-like structure)". The code confirms it.
+  - **The attribute objects** are `PersistentObjectAttribute` or `PersistentObjectAttributeAsDetail`
+    (`PersistentObject.cs`:255, :446).
+    - Spark has no separate reference class. A reference is a `PersistentObjectAttribute` with
+      `DataType == "Reference"` and a `Query` (`EntityMapper.cs`:606-608).
+    - Its `Value` is the id as a string (:629-632).
+  - **An AsDetail attribute carries nested `PersistentObject`s, never the entity** (`EntityMapper.cs`:387-391,
+    `PopulateAsDetail` :432). The app's own classes reach the wire only that way. The fixture's address is one of them.
+  - **Every other attribute's `Value`** is the property's value after `ConvertValueForWire` (:619-638). Enums, ids and
+    colours become strings or `List<string>`, and the rest passes through.
+  - **The models put only scalar data types there.** Counted over every app's and the benchmark's `App_Data/Model`
+    (2026-12-07):
+
+    | Data type | Attributes |
+    |---|---:|
+    | string | 401 |
+    | number | 112 |
+    | datetime | 90 |
+    | boolean | 67 |
+    | Reference | 61 |
+    | decimal | 49 |
+    | AsDetail | 33 |
+    | color | 10 |
+    | date | 9 |
+    | MultiLineString | 7 |
+    | Image | 3 |
+    | BinaryFile | 2 |
+    | TranslatedString | 1 |
+
+  - **So `Value` holds framework or BCL types a framework context can list:**
+    - primitives and `decimal`;
+    - `DateTimeOffset`, `DateTime` and `DateOnly`;
+    - strings and `List<string>`;
+    - `TranslatedString`;
+    - the file types (`SparkFile`, `SparkImageVariant`).
+  - **How a context would serve `Value`.**
+    - `Value` is written through `NestedField<object?>`, whose `JsonTypeInfo<object>` comes from
+      `options.GetTypeInfo(typeof(object))` (`PersistentObjectAttributeJsonConverter.cs`:285-295).
+    - System.Text.Json's `object` converter then resolves the value's run-time type through the same options'
+      resolver, so a context in that chain is consulted for every type it lists.
+    - This is my reading of the serializer, not a measurement; S1 verifies it.
+  - **The reflection resolver stays behind the context, for two things:**
+    - a property bound to a non-AsDetail attribute whose type is an app class. That is a model mistake, but it
+      serializes today and must keep doing so;
+    - the ~30 anonymous `Results.Json(new { error … })` bodies (F8), which no context can list.
+  - **The gain on the values is still small.** The primitives' converters use no reflection, and the attribute itself
+    is written by Spark's hand-written converter.
+
+> *Superseded (2026-12-07, wrong; see D4):* "**F5 — "A context does not reach the values" is literally true only for
+> app-defined types.** […] app-defined complex types (the fixture's `Address`). A framework context can list all but
+> the last group. The last needs per-app metadata (S5)." The fixture's address is an AsDetail attribute, so it travels
+> as a nested `PersistentObject`.
 - **F6 — The other nested fields can come from a context.** `TranslatedString`, `Breadcrumbs`, `Rules`,
   `RendererOptions`, `Options` and `ShowedOn` are resolved through `options.GetTypeInfo` once per options instance
   (:231-237). Those are closed framework types.
@@ -125,9 +180,9 @@ a pointer to the new decision here.
     `SparkPresentation.cs`:56 and `WebhookJson.cs`:29.
   - Spark's own Roslyn generators see the app's entity types and its `App_Data` model files
     (`GenerateIndexGenerator.cs`:134, `SecurityConfigurationAnalyzer.cs`:131).
-  - The System.Text.Json generator does not read `[JsonSerializable]` attributes emitted by another generator. A Spark
-    generator would have to emit `JsonMetadataServices` code itself, or something outside the compilation would have
-    to write the context (S5).
+  - The System.Text.Json generator does not read `[JsonSerializable]` attributes emitted by another generator. That
+    would matter only for per-app metadata, which D4 makes unnecessary: the framework context is ordinary source in a
+    Spark library.
 - **F11 — The wire shape is pinned for the attribute and nothing else.**
   - `PersistentObjectAttributeJsonConverterTests.Writes_every_field_exactly_as_before` (:105) pins the converter's whole
     output under camelCase and under no policy: property order, the nulls written, and the fields omitted when unset.
@@ -233,13 +288,13 @@ Each is a spike or a plain fix in the plan. None ships unless it passes the gate
 
 | # | Technique | Reaches | Expected gain (unmeasured) |
 |---|---|---|---|
-| T1 | A framework `JsonSerializerContext` (`SparkJsonContext`), metadata mode, first in the resolver chain | Envelope, nested fields (F6), the framework value types (F5) | First request (F4); steady state small |
+| T1 | A framework `JsonSerializerContext` (`SparkJsonContext`), metadata mode, first in the resolver chain | The whole wire graph: envelope, nested fields (F6), every `Value` type (F5) | First request (F4); steady state small |
 | T1f | T1 in serialization-optimization (fast-path) mode | Writing types without a custom converter | Steady-state writes, if the modifiers allow it (F7) |
 | T2 | Read the attribute without `JsonDocument`: a reader copy to peek at `dataType`, bind from the reader, `JsonElement.ParseValue` for `Value` | Every request with a body (F2) | Fewer allocations per attribute, one parse instead of two |
 | T3 | No JSON round-trips in the save mapping: deserialize from the incoming element, never re-serialize it | Save (F3) | Allocations and time on B2b and B5 save |
 | T4 | `Span<T>`-based fixes where M0's allocation profile points: `stackalloc` + `TryFormat`, `ArrayPool<T>`, `string.Create`, UTF-8 writes through `Utf8JsonWriter`, `SearchValues<T>`, no LINQ in per-row loops | Wherever M0 finds allocations | Allocations, per site |
 | T5 | Write `Queries/Get.cs` without building a `JsonNode` tree | Query-definition responses (F8) | Allocations on that endpoint |
-| T6 | Per-app metadata for app-defined value types (S5): an app-written context, or one a build target writes | `Value`'s app types (F5) | Only if S1 shows the context pays its way and M0 shows those types cost time |
+| T6 | *Withdrawn (2026-12-07, D4).* Per-app metadata for app-defined value types. No app type reaches `Value` (F5) | — | — |
 | T7 | Stop writing null cell fields (`objectId`, `breadcrumb`, `breadcrumbs`, `typeHints`). About 50 KB of a page, estimated, not measured (#701 :329-331) | Query responses | Bytes on the wire, and their write time. Changes the wire contract (Q3) |
 
 ---
@@ -275,6 +330,29 @@ cross-commit numbers carried machine drift: `process_to_main` was 103, 64 and 71
 - CI runs, which #701 Q1 rules out;
 - separate commits for each micro-benchmark A/B, which carry that drift.
 
+### D4 — The wire payload is a closed set of framework types
+
+**Decision (owner's correction, 2026-12-07):** an attribute is a `PersistentObjectAttribute` or its AsDetail subclass,
+and an AsDetail attribute "just contains its own nested dictionary-like structure". No entity or app class travels as a
+`Value`.
+**Evidence:**
+- `EntityMapper.cs`:387-394: AsDetail populates nested `PersistentObject`s, and everything else goes through
+  `ConvertValueForWire`.
+- The data-type count over every model (F5): scalar types, files and `TranslatedString` only.
+**Consequences:**
+- one framework context covers every app;
+- T6, S5 and Q2 are withdrawn;
+- the reflection resolver stays behind the context only for the two leftovers F5 names.
+
+### D5 — The benchmarks run once, for this pull request
+
+**Decision (owner, 2026-12-07):** Q5 is accepted as a single pass: "If we only need to do that one single time, I'll
+accept it. Not acceptable if we have to run it daily".
+**Consequences:**
+- the runs are M0's baseline, each spike's own A/B and the final numbers;
+- nothing recurring, no scheduled job, and the harness stays out of CI (#701 Q1);
+- a spike that needs reruns beyond the plan's list asks first.
+
 ---
 
 ## Open questions for the owner
@@ -285,13 +363,12 @@ cross-commit numbers carried machine drift: `process_to_main` was 103, 64 and 71
   - **Proposal:** a change that only cuts allocations ships when it lowers its whole request's allocated bytes by ≥ 5 %.
   - Time changes keep #701's gate.
   - Your "any reduction of heap allocations is welcome" may mean no threshold at all; please say which.
-- **Q2 — App-defined value types (only if S5 runs).** An app's own complex types (`Address`) need metadata the framework
-  cannot generate (F10). Options:
-  - (a) the app writes a `JsonSerializerContext` and passes it in one line of `Program.cs`;
-  - (b) a `build/` target in the Spark package writes that context from `App_Data/Model` before compiling, with no
-    line in the app (your preference for package targets over downstream lines);
-  - (c) Spark's generator emits `JsonMetadataServices` code itself.
-  - **Proposal:** decide after S1. Q2 is moot if S1 shows the framework context does not pay its way.
+- **Q2 — Withdrawn (2026-12-07, D4).** It asked how app-defined value types would get their metadata. No app type
+  reaches `Value` (F5), so a framework context covers every app with no line in the app.
+  > *Superseded text, kept for the record:* "**Q2 — App-defined value types (only if S5 runs).** An app's own complex
+  > types (`Address`) need metadata the framework cannot generate (F10). Options: (a) the app writes a
+  > `JsonSerializerContext` […]; (b) a `build/` target […]; (c) Spark's generator emits `JsonMetadataServices` code
+  > itself."
 - **Q3 — May the response's shape change?** Omitting null fields (T7) saves an estimated ~50 KB per page. It changes the
   wire contract: absent instead of `null`, so ng-spark would change in the same pull request. Every other technique
   here keeps the bytes identical.
@@ -299,7 +376,9 @@ cross-commit numbers carried machine drift: `process_to_main` was 103, 64 and 71
 - **Q4 — MVC's JSON options (F8).** If M0 confirms that controller-hosting apps bind bodies through MVC's `JsonOptions`,
   which Spark does not configure, Spark should configure them identically, so that a context or converter change reaches
   every app. That is a fix found along the way, so it lands in this pull request. **Proposal:** yes.
-- **Q5 — Local benchmark time.**
+- **Q5 — Local benchmark time.** ✅ **Decided (owner, 2026-12-07):** "If we only need to do that one single time, I'll
+  accept it. Not acceptable if we have to run it daily". It is a single pass, within this pull request (D5). The
+  question as it was put:
   - M0 needs about 6 filtered runs:
     - B4 and B9 with both options instances (`--job short`, about 1–2 min each);
     - B2b;

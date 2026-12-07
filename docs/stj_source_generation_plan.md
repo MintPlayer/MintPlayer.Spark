@@ -4,8 +4,15 @@ Companion to [`stj_source_generation_PRD.md`](stj_source_generation_PRD.md).
 Branch: `perf/stj-source-generation`. **One pull request:** the harness additions, the guards, and every spike and fix
 that passes its gate land together.
 
-**Status (2026-12-07):** not started. The PRD's investigation is done, and Q1–Q6 await the owner. M0 starts once Q5
-(local benchmark time) is answered. Next: M0.
+**Status (2026-12-07):** not started. The PRD's investigation is done.
+- The owner corrected F5: no app type reaches the wire (PRD D4), so S5 is withdrawn.
+- Q5 is decided: the benchmarks run as a single pass (PRD D5).
+- Q1, Q3, Q4 and Q6 are open; none blocks M0.
+
+Next: M0.
+
+> *Superseded status, kept for the record:* "not started. The PRD's investigation is done, and Q1–Q6 await the owner.
+> M0 starts once Q5 (local benchmark time) is answered. Next: M0."
 
 ---
 
@@ -15,7 +22,7 @@ that passes its gate land together.
   - M0 measures and diagnoses;
   - M1 is the owner's question, the framework context (S1);
   - M2 holds the plain fixes M0 points to (S2, S3 and the allocation sites);
-  - M3 holds the conditional work (S5, T7);
+  - M3 holds the conditional work (T7);
   - M4 closes the pull request.
 - **A spike is a question with an exit.** It records its numbers and a go or no-go in the PRD, as a new D-entry. A
   no-go spike's code is reverted on the branch before the next milestone starts, and its result stays in the PRD.
@@ -29,6 +36,13 @@ that passes its gate land together.
   - no stress runs and no CPU burners;
   - never a local CodeCoverage host;
   - the benchmarks never run in CI (#701 Q1).
+- **The benchmark budget is one pass (PRD D5).** It covers:
+  - M0's baseline;
+  - each spike's own A/B;
+  - one whole-request run per milestone;
+  - the final numbers.
+
+  Nothing recurring. A rerun beyond that list is asked for first.
 - **Test rules:**
   - tests run once, at the end, through the pull request's CI (repository rule 6, "CI is the test run");
   - in between: build, and the single test classes TDD needs;
@@ -79,7 +93,8 @@ that passes its gate land together.
      - `QueryResult` and its items;
      - `ClientOperationEnvelope` and the derived operations;
      - the nested field types (F6);
-     - the framework value types `Value` can hold (F5);
+     - every type `Value` can hold (F5): the primitives and `decimal`, `DateTimeOffset`, `DateTime`, `DateOnly`,
+       `string`, `List<string>`, `TranslatedString`, `SparkFile` and `SparkImageVariant`;
      - the startup model types (F12).
    - The five enums move to `JsonStringEnumConverter<T>` (F9).
 2. **Installation.** The context goes first in the HTTP options' `TypeInfoResolverChain`, with
@@ -118,8 +133,8 @@ is measured once for the milestone.
 
 ## M3 — Conditional work
 
-1. **S5, app-defined value types**, only if S1 was a go and M0 showed app types' metadata to be measurable. Build the
-   route the owner chose in Q2, and measure it with the fixture's `Address` on B4 and B6.
+1. *Withdrawn (2026-12-07, PRD D4):* "S5, app-defined value types". No app type reaches `Value`, so the framework
+   context of M1 covers every app.
 2. **T7, null cell fields**, only if the owner allows it in Q3. ng-spark reads an absent field as `null` in the same
    pull request, and the wire guard's golden is regenerated in the same commit.
 
