@@ -2,14 +2,33 @@ import { ATLAS_SIZE, CELL, CELL_ORIGIN, CELLS_PER_ROW, type GlyphAtlas } from '.
 import { LAYER_TEXTURE_WIDTH, layerStatePixels, type LayerState } from './layers';
 import { LinetypeTable } from './linetypes';
 import { DEFAULT_POINT_SIZE, DOT, type PointSymbol } from './points';
+import {
+  packSymbolGeometry,
+  resolveSymbolDisplay,
+  SYMBOL_INSTANCE_BYTES,
+  SYMBOL_VERTEX_FLOATS,
+  symbolAngle,
+  symbolExtent,
+  symbolWorldPerMm,
+  type PackedSymbolInstances,
+  type SymbolDisplayOverride,
+  type SymbolGeometry,
+  type SymbolStyle,
+} from './symbols';
+import { boxTouchesView, viewMatrix, viewRotation } from './view-math';
 import { ARC_FLOATS, GLYPH_FLOATS, HATCH_FLOATS, POINT_FLOATS, PRIMITIVE_BYTES, SEGMENT_FLOATS, type Scene, type Tile } from './scene';
-import { ARC_FS, ARC_VS, GLYPH_FS, GLYPH_VS, HATCH_FS, HATCH_VS, IMPOSTOR_FS, IMPOSTOR_VS, POINT_FS, POINT_VS, RASTER_FS, SEGMENT_FS, SEGMENT_VS } from './shaders';
+import { ARC_FS, ARC_VS, GLYPH_FS, GLYPH_VS, HATCH_FS, HATCH_VS, IMPOSTOR_FS, IMPOSTOR_VS, POINT_FS, POINT_VS, RASTER_FS, SEGMENT_FS, SEGMENT_VS, SYMBOL_FS, SYMBOL_VS } from './shaders';
 
-/** What the view shows: its centre in drawing metres (Float64) and the metres per device pixel. */
+/**
+ * What the view shows: its centre in drawing metres (Float64), the metres per device pixel, and its rotation
+ * (radians; the world direction at that angle points to the screen's right, so Plan view of a coordinate system at
+ * angle α is `rotation: α`; absent is 0; styles PRD D9, `view-math.ts`).
+ */
 export interface View {
   x: number;
   y: number;
   pixel: number;
+  rotation?: number;
 }
 
 /**
@@ -31,6 +50,8 @@ export interface RendererOptions {
    * unset, as a raster is drawn.
    */
   pointSize?: number;
+  /** Device pixels per CSS pixel: a fixed-size symbol is millimetres at 96 dpi on screen (D31). Default 1. */
+  devicePixelRatio?: number;
   /** Linetype scale: metres per linetype unit. */
   linetypeScale?: number;
   /**
@@ -146,6 +167,21 @@ interface TileSet {
   account: GpuAccount;
 }
 
+/** A symbol on the GPU (styles PRD D31): its geometry, and its instances when it has some. */
+interface GpuSymbol {
+  vao: WebGLVertexArrayObject;
+  geometryBuffer: WebGLBuffer;
+  instanceBuffer: WebGLBuffer;
+  fillVertices: number;
+  lineVertices: number;
+  extentMm: number;
+  style: SymbolStyle;
+  /** The instances' origin, in Float64, and how many there are. */
+  origin: readonly [number, number];
+  count: number;
+  bytes: number;
+}
+
 interface RasterTexture {
   texture: WebGLTexture;
   /** Its layer image (§5.21), when given: without one, the raster shows as drawn. */
@@ -168,6 +204,9 @@ interface Pass {
   uniform(name: string): WebGLUniformLocation | null;
 }
 
+/** A selected symbol's colour, as GL colour: the viewer's selection blue. */
+const SELECTION_COLOR = [0.2, 0.6, 1] as const;
+
 /** The background a frame clears to, per theme, as GL colour (0 to 1). */
 export const BACKGROUND = {
   dark: [0.118, 0.118, 0.118],
@@ -187,6 +226,11 @@ export class Renderer {
   private readonly pointPass: Pass;
   private readonly glyphPass: Pass;
   private readonly hatchPass: Pass;
+  private readonly symbolPass: Pass;
+  private readonly symbols = new Map<string, GpuSymbol>();
+  private symbolBytes = 0;
+  private drawingScale = 500;
+  private symbolOverride: SymbolDisplayOverride = 'item';
   private readonly atlasTexture: WebGLTexture;
   private readonly sceneAccount: GpuAccount = { buffers: [], bytes: 0 };
   /** Where `buffer` records what it uploads: the scene's account, or a tile set's while it is uploaded. */
@@ -248,6 +292,7 @@ export class Renderer {
     this.pointPass = pass(gl, POINT_VS, POINT_FS);
     this.glyphPass = pass(gl, GLYPH_VS, GLYPH_FS);
     this.hatchPass = pass(gl, HATCH_VS, HATCH_FS);
+    this.symbolPass = pass(gl, SYMBOL_VS, SYMBOL_FS);
     this.impostorPass = pass(gl, IMPOSTOR_VS, IMPOSTOR_FS);
     this.rasterPass = pass(gl, IMPOSTOR_VS, RASTER_FS);
     this.framebuffer = gl.createFramebuffer()!;
@@ -385,7 +430,9 @@ export class Renderer {
   renderTiles(frame: TiledFrame, pass?: TiledPass): FrameStats {
     const started = performance.now();
     const gl = this.gl;
-    const { x, y, pixel } = pass?.view ?? this.view;
+    const view = pass?.view ?? this.view;
+    const { x, y, pixel } = view;
+    const rotation = viewRotation(view);
     const width = gl.drawingBufferWidth;
     const height = gl.drawingBufferHeight;
     const stats: FrameStats = { tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 };
@@ -413,7 +460,7 @@ export class Renderer {
     };
     const quads = (): void => {
       gl.useProgram(p.program);
-      gl.uniform2f(p.uniform('u_scale'), 2 / (width * pixel), 2 / (height * pixel));
+      gl.uniformMatrix2fv(p.uniform('u_view'), false, viewMatrix(view, width, height));
       gl.uniform1i(p.uniform('u_image'), 1);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindVertexArray(this.emptyVao);
@@ -431,9 +478,9 @@ export class Renderer {
       gl.colorMask(true, true, true, true);
       gl.stencilFunc(gl.EQUAL, 1, 0xff);
       gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-      const visible = this.visibleTiles(sets, x, y, pixel, width, height);
+      const visible = this.visibleTiles(sets, view, width, height);
       stats.tiles = visible.length;
-      if (visible.length > 0) this.drawTiles(visible, x, y, pixel, width, height, stats);
+      if (visible.length > 0) this.drawTiles(visible, x, y, pixel, rotation, width, height, stats);
       gl.disable(gl.STENCIL_TEST);
     }
 
@@ -442,7 +489,7 @@ export class Renderer {
       const r = this.rasterPass;
       const layered = this.applyLayers && this.layerTexture !== null;
       gl.useProgram(r.program);
-      gl.uniform2f(r.uniform('u_scale'), 2 / (width * pixel), 2 / (height * pixel));
+      gl.uniformMatrix2fv(r.uniform('u_view'), false, viewMatrix(view, width, height));
       gl.uniform1i(r.uniform('u_image'), 1);
       gl.uniform1i(r.uniform('u_rasterLayer'), 2);
       gl.uniform1i(r.uniform('u_layers'), LAYER_STATE_UNIT);
@@ -473,10 +520,12 @@ export class Renderer {
 
     // The edit layer over everything, with no stencil: a raster drawn before the edit does not hold it (§5.33).
     if (frame.overlay !== undefined && frame.overlay.length > 0) {
-      const visible = this.visibleTiles(frame.overlay, x, y, pixel, width, height);
+      const visible = this.visibleTiles(frame.overlay, view, width, height);
       stats.tiles += visible.length;
-      if (visible.length > 0) this.drawTiles(visible, x, y, pixel, width, height, stats);
+      if (visible.length > 0) this.drawTiles(visible, x, y, pixel, rotation, width, height, stats);
     }
+    // The symbols belong to the model's view, not to a layout's viewports (§5.23).
+    if (pass === undefined) this.drawSymbols(width, height, stats);
     gl.bindVertexArray(null);
     gl.disable(gl.SCISSOR_TEST);
     stats.cpuMs = performance.now() - started;
@@ -503,11 +552,25 @@ export class Renderer {
     return { ...this.view };
   }
 
+  /**
+   * Turns the view about its centre (styles PRD D9): the world direction at `angle` radians points to the screen's right,
+   * so Plan view of a coordinate system at angle α is `setViewRotation(α)`. Zero is the unturned view.
+   */
+  setViewRotation(angle: number): void {
+    const { rotation: _, ...view } = this.view;
+    this.view = angle === 0 ? view : { ...view, rotation: angle };
+  }
+
+  getViewRotation(): number {
+    return viewRotation(this.view);
+  }
+
   /** Draws the current scene at the current view into the drawing buffer. */
   render(): FrameStats {
     const started = performance.now();
     const gl = this.gl;
     const { x, y, pixel } = this.view;
+    const rotation = viewRotation(this.view);
     const width = gl.drawingBufferWidth;
     const height = gl.drawingBufferHeight;
     const stats: FrameStats = { tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 };
@@ -527,22 +590,18 @@ export class Renderer {
     }
 
     const margin = ((this.options.lineWidth ?? 1) + this.pointSize) * pixel;
-    const halfW = (width * pixel) / 2 + margin;
-    const halfH = (height * pixel) / 2 + margin;
-    const visible = this.tiles.filter((t) => {
-      const b = t.tile.bounds;
-      return b[0] <= x + halfW && b[2] >= x - halfW && b[1] <= y + halfH && b[3] >= y - halfH;
-    });
+    const visible = this.tiles.filter((t) => boxTouchesView(this.view, width, height, t.tile.bounds, margin));
     stats.tiles = visible.length;
     if (visible.length && this.scene) {
       this.frame++;
       if (this.impostorsEnabled && pixel >= IMPOSTOR_PIXEL) {
         const vector = this.drawImpostors(visible, stats);
-        if (vector.length) this.drawTiles(vector, x, y, pixel, width, height, stats);
+        if (vector.length) this.drawTiles(vector, x, y, pixel, rotation, width, height, stats);
       } else {
-        this.drawTiles(visible, x, y, pixel, width, height, stats);
+        this.drawTiles(visible, x, y, pixel, rotation, width, height, stats);
       }
     }
+    if (!this.layerPass) this.drawSymbols(width, height, stats);
     gl.bindVertexArray(null);
     stats.cpuMs = performance.now() - started;
     return stats;
@@ -574,12 +633,12 @@ export class Renderer {
       if (impostor) impostor.used = this.frame;
     }
     if (inBudget() && this.impostorBytes < IMPOSTOR_BUDGET_BYTES / 2) {
-      const halfW = gl.drawingBufferWidth * pixel;
-      const halfH = gl.drawingBufferHeight * pixel;
-      const ring = this.tiles.filter((t) => {
-        const b = t.tile.bounds;
-        return b[0] <= x + halfW && b[2] >= x - halfW && b[1] <= y + halfH && b[3] >= y - halfH && !this.impostors.has(impostorKey(t, lod));
-      });
+      // The ring around the view, twice its size, which a pan or a zoom out shows next.
+      const ring = this.tiles.filter(
+        (t) =>
+          boxTouchesView({ ...this.view, pixel: pixel * 2 }, gl.drawingBufferWidth, gl.drawingBufferHeight, t.tile.bounds) &&
+          !this.impostors.has(impostorKey(t, lod)),
+      );
       for (const t of ring.sort(byDistance)) {
         if (!inBudget()) break;
         this.renderImpostor(t, lod, stats).used = this.frame;
@@ -589,7 +648,7 @@ export class Renderer {
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     const p = this.impostorPass;
     gl.useProgram(p.program);
-    gl.uniform2f(p.uniform('u_scale'), 2 / (gl.drawingBufferWidth * pixel), 2 / (gl.drawingBufferHeight * pixel));
+    gl.uniformMatrix2fv(p.uniform('u_view'), false, viewMatrix(this.view, gl.drawingBufferWidth, gl.drawingBufferHeight));
     gl.uniform1i(p.uniform('u_image'), 1);
     gl.uniform4f(p.uniform('u_crop'), 0, 0, 1, 1);
     gl.activeTexture(gl.TEXTURE1);
@@ -639,7 +698,8 @@ export class Renderer {
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    this.drawTiles([t], impostor.x0 + (width * lod) / 2, impostor.y0 + (height * lod) / 2, lod, width, height, stats);
+    // A raster is always drawn unturned: the quad that shows it is turned with the view.
+    this.drawTiles([t], impostor.x0 + (width * lod) / 2, impostor.y0 + (height * lod) / 2, lod, 0, width, height, stats);
     stats.impostorsRendered++;
     return impostor;
   }
@@ -676,26 +736,26 @@ export class Renderer {
   }
 
   /** The tiles of these sets that reach into the view, with a margin for the widest line and point. */
-  private visibleTiles(sets: readonly string[], x: number, y: number, pixel: number, width: number, height: number): GpuTile[] {
-    const margin = ((this.options.lineWidth ?? 1) + this.pointSize) * pixel;
-    const halfW = (width * pixel) / 2 + margin;
-    const halfH = (height * pixel) / 2 + margin;
+  private visibleTiles(sets: readonly string[], view: View, width: number, height: number): GpuTile[] {
+    const margin = ((this.options.lineWidth ?? 1) + this.pointSize) * view.pixel;
     const visible: GpuTile[] = [];
     for (const key of sets) {
       for (const t of this.sets.get(key)?.tiles ?? []) {
-        const b = t.tile.bounds;
-        if (b[0] <= x + halfW && b[2] >= x - halfW && b[1] <= y + halfH && b[3] >= y - halfH) visible.push(t);
+        if (boxTouchesView(view, width, height, t.tile.bounds, margin)) visible.push(t);
       }
     }
     return visible;
   }
 
-  /** Draws tiles as vectors into the bound framebuffer, `width` × `height` pixels, centred on (x, y). */
-  private drawTiles(visible: GpuTile[], x: number, y: number, pixel: number, width: number, height: number, stats: FrameStats): void {
+  /**
+   * Draws tiles as vectors into the bound framebuffer, `width` × `height` pixels, centred on (x, y) and turned by
+   * `rotation` (styles PRD D9).
+   */
+  private drawTiles(visible: GpuTile[], x: number, y: number, pixel: number, rotation: number, width: number, height: number, stats: FrameStats): void {
     const gl = this.gl;
     const lineWidth = this.options.lineWidth ?? 1;
-    const scaleX = 2 / (width * pixel);
-    const scaleY = 2 / (height * pixel);
+    // The one matrix every pass transforms with, and a device pixel in clip space for what stays upright on screen.
+    const matrix = viewMatrix({ x, y, pixel, rotation }, width, height);
     // The layer state (§5.21), on its own texture unit: applied unless this is a raster's pass, or there is none.
     const layered = this.applyLayers && !this.layerPass && this.layerTexture !== null;
     if (layered) {
@@ -705,7 +765,8 @@ export class Renderer {
     }
     const view = (p: Pass): void => {
       gl.useProgram(p.program);
-      gl.uniform2f(p.uniform('u_scale'), scaleX, scaleY);
+      gl.uniformMatrix2fv(p.uniform('u_view'), false, matrix);
+      gl.uniform2f(p.uniform('u_ndcPixel'), 2 / width, 2 / height);
       gl.uniform1f(p.uniform('u_pixel'), pixel);
       gl.uniform1f(p.uniform('u_width'), lineWidth);
       gl.uniform1f(p.uniform('u_hard'), this.layerPass ? 1 : 0);
@@ -791,6 +852,149 @@ export class Renderer {
     }
   }
 
+  /**
+   * Sets a print-size symbol's geometry once (styles PRD D31): millimetres around its hotspot at 0, 0. It replaces the
+   * symbol of the same id, instances and all; `setSymbolInstances` then places it.
+   */
+  setSymbol(id: string, geometry: SymbolGeometry, style: SymbolStyle): void {
+    const gl = this.gl;
+    this.removeSymbol(id);
+    const packed = packSymbolGeometry(geometry);
+    const vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao);
+    const geometryBuffer = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, geometryBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, packed.vertices, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, SYMBOL_VERTEX_FLOATS * 4, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, SYMBOL_VERTEX_FLOATS * 4, 16);
+    const instanceBuffer = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, SYMBOL_INSTANCE_BYTES, 0);
+    gl.vertexAttribDivisor(2, 1);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, SYMBOL_INSTANCE_BYTES, 16);
+    gl.vertexAttribDivisor(3, 1);
+    // The layers (§5.21) and the flags, as integers.
+    gl.enableVertexAttribArray(4);
+    gl.vertexAttribIPointer(4, 4, gl.UNSIGNED_BYTE, SYMBOL_INSTANCE_BYTES, 20);
+    gl.vertexAttribDivisor(4, 1);
+    gl.enableVertexAttribArray(5);
+    gl.vertexAttribIPointer(5, 4, gl.UNSIGNED_BYTE, SYMBOL_INSTANCE_BYTES, 24);
+    gl.vertexAttribDivisor(5, 1);
+    gl.bindVertexArray(null);
+    const bytes = packed.vertices.byteLength;
+    this.symbols.set(id, {
+      vao,
+      geometryBuffer,
+      instanceBuffer,
+      fillVertices: packed.fillVertices,
+      lineVertices: packed.lineVertices,
+      extentMm: symbolExtent(geometry),
+      style: { ...style },
+      origin: [0, 0],
+      count: 0,
+      bytes,
+    });
+    this.symbolBytes += bytes;
+  }
+
+  /** Places a symbol (`setSymbol`): its instances, packed by `packSymbolInstances`. One upload, whatever the count. */
+  setSymbolInstances(id: string, instances: PackedSymbolInstances): void {
+    const symbol = this.symbols.get(id);
+    if (symbol === undefined) throw new Error(`No symbol ${id}: set its geometry first.`);
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, symbol.instanceBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, instances.data, gl.DYNAMIC_DRAW);
+    const bytes = symbol.bytes - this.instanceBytesOf(symbol) + instances.data.byteLength;
+    this.symbolBytes += bytes - symbol.bytes;
+    symbol.bytes = bytes;
+    symbol.origin = instances.origin;
+    symbol.count = instances.count;
+  }
+
+  /** Changes how a symbol is sized and turned (a layer's properties, §5.7 of the styles PRD), keeping its instances. */
+  setSymbolStyle(id: string, style: SymbolStyle): void {
+    const symbol = this.symbols.get(id);
+    if (symbol !== undefined) symbol.style = { ...style };
+  }
+
+  removeSymbol(id: string): void {
+    const symbol = this.symbols.get(id);
+    if (symbol === undefined) return;
+    this.gl.deleteVertexArray(symbol.vao);
+    this.gl.deleteBuffer(symbol.geometryBuffer);
+    this.gl.deleteBuffer(symbol.instanceBuffer);
+    this.symbolBytes -= symbol.bytes;
+    this.symbols.delete(id);
+  }
+
+  /** The drawing's scale as the `n` of 1:n (D29): print-size symbols are n ÷ 1000 world units a millimetre. */
+  setDrawingScale(n: number): void {
+    this.drawingScale = n;
+  }
+
+  /** The Navigate toggle (D30): one mode for every symbol, or "item" for each symbol's own. */
+  setSymbolDisplay(override: SymbolDisplayOverride): void {
+    this.symbolOverride = override;
+  }
+
+  private instanceBytesOf(symbol: GpuSymbol): number {
+    return symbol.count * SYMBOL_INSTANCE_BYTES;
+  }
+
+  /**
+   * Draws the symbols' instances over the frame (D31): two draw calls a symbol, its filled triangles and its lines,
+   * each instanced over all its instances.
+   */
+  private drawSymbols(width: number, height: number, stats: FrameStats): void {
+    const live = [...this.symbols.values()].filter((symbol) => symbol.count > 0);
+    if (!live.length || !this.passes.point) return;
+    const gl = this.gl;
+    const { x, y, pixel } = this.view;
+    const rotation = viewRotation(this.view);
+    const p = this.symbolPass;
+    const layered = this.applyLayers && !this.layerPass && this.layerTexture !== null;
+    if (layered) {
+      gl.activeTexture(gl.TEXTURE0 + LAYER_STATE_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, this.layerTexture);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    gl.useProgram(p.program);
+    gl.uniformMatrix2fv(p.uniform('u_view'), false, viewMatrix(this.view, width, height));
+    gl.uniform2f(p.uniform('u_ndcPixel'), 2 / width, 2 / height);
+    gl.uniform1f(p.uniform('u_pixel'), pixel);
+    gl.uniform1f(p.uniform('u_width'), this.options.lineWidth ?? 1);
+    gl.uniform1f(p.uniform('u_hard'), 0);
+    gl.uniform1i(p.uniform('u_layerState'), layered ? 1 : 0);
+    gl.uniform1i(p.uniform('u_layers'), LAYER_STATE_UNIT);
+    gl.uniform3f(p.uniform('u_selectColor'), SELECTION_COLOR[0], SELECTION_COLOR[1], SELECTION_COLOR[2]);
+    const devicePixelRatio = this.options.devicePixelRatio ?? 1;
+    for (const symbol of live) {
+      const display = resolveSymbolDisplay(symbol.style.display, this.symbolOverride);
+      const worldPerMm = symbolWorldPerMm(display, symbol.extentMm, { drawingScale: this.drawingScale, pixel, devicePixelRatio });
+      gl.uniform1f(p.uniform('u_mmWorld'), worldPerMm);
+      gl.uniform1f(p.uniform('u_extentMm'), symbol.extentMm);
+      // An own angle is the instance's; otherwise one angle for all of them: upright on screen, or north.
+      const own = symbol.style.rotatable && !symbol.style.north;
+      gl.uniform1f(p.uniform('u_ownAngle'), own ? 1 : 0);
+      gl.uniform1f(p.uniform('u_angle'), symbolAngle(symbol.style, 0, rotation));
+      gl.uniform2f(p.uniform('u_origin'), symbol.origin[0] - x, symbol.origin[1] - y);
+      gl.bindVertexArray(symbol.vao);
+      if (symbol.fillVertices > 0) {
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, symbol.fillVertices, symbol.count);
+        stats.drawCalls++;
+      }
+      if (symbol.lineVertices > 0) {
+        gl.drawArraysInstanced(gl.TRIANGLES, symbol.fillVertices, symbol.lineVertices, symbol.count);
+        stats.drawCalls++;
+      }
+      stats.instances += symbol.count;
+    }
+  }
+
   /** Blocks until the GPU has finished the frame: a one-pixel read cannot return before it has. */
   sync(): void {
     this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4));
@@ -831,7 +1035,7 @@ export class Renderer {
     return {
       vendor: String(debug ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR)),
       renderer: String(debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)),
-      gpuBytes: this.sceneAccount.bytes + this.setBytes + this.rasterBytes + this.atlasBytes + this.impostorBytes,
+      gpuBytes: this.sceneAccount.bytes + this.setBytes + this.rasterBytes + this.atlasBytes + this.impostorBytes + this.symbolBytes,
       maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
     };
   }
@@ -841,10 +1045,11 @@ export class Renderer {
     this.releaseTiles();
     for (const key of [...this.sets.keys()]) this.deleteTileSet(key);
     for (const key of [...this.rasters.keys()]) this.deleteRaster(key);
+    for (const id of [...this.symbols.keys()]) this.removeSymbol(id);
     gl.deleteTexture(this.atlasTexture);
     gl.deleteFramebuffer(this.framebuffer);
     gl.deleteVertexArray(this.emptyVao);
-    for (const p of [this.segmentPass, this.arcPass, this.pointPass, this.glyphPass, this.hatchPass, this.impostorPass]) gl.deleteProgram(p.program);
+    for (const p of [this.segmentPass, this.arcPass, this.pointPass, this.glyphPass, this.hatchPass, this.impostorPass, this.symbolPass]) gl.deleteProgram(p.program);
   }
 
   private bindAtlas(): void {

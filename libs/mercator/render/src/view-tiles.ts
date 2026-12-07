@@ -1,5 +1,6 @@
 import { cellBounds, cellKey, FLOOR_LEVEL, ROOT_LEVEL, type CellNode } from './cells';
 import { RASTER_SIZE, reaches, topNode, type RasterCell } from './rasters';
+import { boxTouchesView, viewWorldBox } from './view-math';
 
 /**
  * The tiles of a view (D33, PRD §5.17, S17). A view draws the nodes of one level: the one whose raster pixel spans one
@@ -37,11 +38,15 @@ export function viewIndexOf(cells: readonly RasterCell[], rasters: Iterable<stri
   return { cells, rasters: new Set(rasters), top: topNode(cells), extent };
 }
 
-/** What a view shows: its centre, the units per device pixel, and its size in device pixels. */
+/**
+ * What a view shows: its centre, the units per device pixel, its rotation (`View.rotation`) and its size in device
+ * pixels.
+ */
 export interface ViewRect {
   x: number;
   y: number;
   pixel: number;
+  rotation?: number;
   width: number;
   height: number;
 }
@@ -84,12 +89,12 @@ export function planView(index: ViewIndex, view: ViewRect, margin = 0): ViewPlan
   const side = 2 ** level;
   const pad = (margin * side) / RASTER_SIZE;
   // The view cut to where anything is drawn, so a view far above the drawing walks only the nodes that hold it.
-  const halfW = (view.width * view.pixel) / 2;
-  const halfH = (view.height * view.pixel) / 2;
-  const x0 = Math.max(view.x - halfW, extent[0] - pad);
-  const y0 = Math.max(view.y - halfH, extent[1] - pad);
-  const x1 = Math.min(view.x + halfW, extent[2] + pad);
-  const y1 = Math.min(view.y + halfH, extent[3] + pad);
+  // A turned view is cut to its bounding box here, and each node is tested against the turned rectangle below.
+  const seen = viewWorldBox(view, view.width, view.height);
+  const x0 = Math.max(seen[0], extent[0] - pad);
+  const y0 = Math.max(seen[1], extent[1] - pad);
+  const x1 = Math.min(seen[2], extent[2] + pad);
+  const y1 = Math.min(seen[3], extent[3] + pad);
   if (!(x0 < x1 && y0 < y1)) return { level, tiles: [], cells: [] };
   // A node only touching the view's edge is not in it.
   const ix0 = Math.floor((x0 + SHIFT) / side);
@@ -103,6 +108,7 @@ export function planView(index: ViewIndex, view: ViewRect, margin = 0): ViewPlan
     for (let ix = ix0; ix <= ix1; ix++) {
       const node: CellNode = { level, ix, iy };
       const square = cellBounds(node);
+      if (!boxTouchesView(view, view.width, view.height, square)) continue;
       const distance = Math.hypot((square[0] + square[2]) / 2 - view.x, (square[1] + square[3]) / 2 - view.y);
       if (index.rasters.has(cellKey(node))) {
         tiles.push({ node, raster: true, cells: [], primitives: 0, distance });

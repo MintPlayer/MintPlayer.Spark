@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { attachViewGestures, cssAt, HOLD_MS, loupeBox, worldAt, type GestureCanvas, type GestureOptions, type PickedPoint } from './gestures';
+import { attachViewGestures, attachZoomWindow, cssAt, HOLD_MS, loupeBox, worldAt, type GestureCanvas, type GestureOptions, type PickedPoint } from './gestures';
 import type { View } from './renderer';
 
 interface FakeEvent {
@@ -30,9 +30,9 @@ function fakeCanvas() {
 }
 
 /** The gestures on a fake canvas, with a view they move and every callback recorded. */
-function attach(options: GestureOptions = {}) {
+function attach(options: GestureOptions = {}, initial: View = { x: 1000, y: 2000, pixel: 0.5 }) {
   const { canvas, listeners, count } = fakeCanvas();
-  let view: View = { x: 1000, y: 2000, pixel: 0.5 };
+  let view: View = initial;
   const picks: PickedPoint[] = [];
   const hovers: (PickedPoint | null)[] = [];
   const aims: (PickedPoint | null)[] = [];
@@ -351,5 +351,79 @@ describe('the loupe\'s place (PRD §5.29)', () => {
     expect(loupeBox([100, 100], [400, 600])).toEqual({ left: 130, top: 40 });
     expect(loupeBox([350, 100], [400, 600])).toEqual({ left: 200, top: 40 });
     expect(loupeBox([350, 20], [400, 600])).toEqual({ left: 200, top: 0 });
+  });
+});
+
+describe('the gestures under a turned view (styles PRD D9, S5)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const quarter: View = { x: 1000, y: 2000, pixel: 0.5, rotation: Math.PI / 2 };
+  const near = (a: readonly number[], b: readonly number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 9));
+
+  it('turns CSS pixels into the world and back', () => {
+    const { canvas } = fakeCanvas();
+    // A quarter turn: the world +Y axis is the screen's right. 20 pixels right of the centre is 10 units north.
+    near(worldAt(quarter, canvas, [120, 50]), [1000, 2010]);
+    // And 20 pixels below the centre is 10 units east.
+    near(worldAt(quarter, canvas, [100, 70]), [1010, 2000]);
+    near(cssAt(quarter, canvas, [1000, 2010]), [120, 50]);
+    near(cssAt(quarter, canvas, [1010, 2000]), [100, 70]);
+  });
+
+  it('pans the world with the finger: dragging right moves the drawing right on screen', () => {
+    const g = attach({}, quarter);
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    g.fire('pointerdown', 2, 110, 70, 'touch');
+    g.fire('pointermove', 1, 80, 70, 'touch');
+    g.fire('pointermove', 2, 130, 70, 'touch');
+    // 20 pixels to the right is 10 units of the world's +Y axis: the view's centre moves the other way, to the south.
+    near([g.view().x, g.view().y], [1000, 1990]);
+    expect(g.view().rotation).toBe(Math.PI / 2);
+    expect(g.view().pixel).toBe(0.5);
+  });
+
+  it('zooms about the cursor and keeps its rotation', () => {
+    const g = attach({}, quarter);
+    const before = worldAt(g.view(), { width: 200, height: 100 }, [30, 20]);
+    for (const l of g.listeners.get('wheel') ?? []) l({ clientX: 40, clientY: 40, deltaY: -200, preventDefault: () => undefined } as never);
+    expect(g.view().pixel).toBeLessThan(0.5);
+    expect(g.view().rotation).toBe(Math.PI / 2);
+    near(worldAt(g.view(), { width: 200, height: 100 }, [30, 20]), before);
+  });
+
+  it('keeps the point under the pinch midpoint through a pinch', () => {
+    const g = attach({}, quarter);
+    const canvas = { width: 200, height: 100 };
+    const under = worldAt(g.view(), canvas, [75, 50]);
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    g.fire('pointerdown', 2, 110, 70, 'touch');
+    g.fire('pointermove', 2, 210, 70, 'touch');
+    near(worldAt(g.view(), canvas, [125, 50]), under);
+    expect(g.view().rotation).toBe(Math.PI / 2);
+  });
+
+  it('picks the world point under a click', () => {
+    const g = attach({}, quarter);
+    g.fire('pointerdown', 1, 130, 70);
+    g.fire('pointerup', 1, 130, 70);
+    // CSS (120, 50): 20 pixels right of the centre.
+    near(g.picks[0].world, [1000, 2010]);
+  });
+
+  it('fits the zoom window as the rectangle it is on the turned screen', () => {
+    const { canvas, listeners } = fakeCanvas();
+    let view: View = { ...quarter };
+    attachZoomWindow(canvas, { getView: () => view, setView: (v) => (view = v) }, { rectangle: () => undefined, done: () => undefined });
+    const fire = (type: string, x: number, y: number) => {
+      for (const l of listeners.get(type) ?? []) l({ pointerId: 1, clientX: x + 10, clientY: y + 20 } as never);
+    };
+    // A window of 100 × 50 CSS pixels around the canvas's centre.
+    fire('pointerdown', 50, 25);
+    fire('pointerup', 150, 75);
+    expect(view.rotation).toBe(Math.PI / 2);
+    near([view.x, view.y], [1000, 2000]);
+    // Half the canvas each way, 5 % to spare.
+    expect(view.pixel).toBeCloseTo(0.5 * 0.5 * 1.05, 9);
   });
 });
