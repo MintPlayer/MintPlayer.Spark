@@ -215,7 +215,7 @@ internal sealed partial class AppInstallationManager
             installation.Permissions = kept;
             narrowed.Add(installation.GrantId);
         }
-        // Their grants loaded at once (#775): one load per installation spent the session's 30 requests.
+        // Their grants loaded at once (#794): one load per installation spent the session's 30 requests.
         await OidcMachineClients.WithdrawGrantsAsync(session, narrowed, revoke: false, cancellationToken);
     }
 
@@ -224,7 +224,7 @@ internal sealed partial class AppInstallationManager
     {
         if (app.InstallationIds.Count == 0)
             return;
-        // Each list loaded at once (#775): a grant and a registry loaded per installation spent the session's 30
+        // Each list loaded at once (#794): a grant and a registry loaded per installation spent the session's 30
         // requests at about 15 installations.
         var installations = (await session.LoadAsync<AppInstallation>(app.InstallationIds.ToList(), cancellationToken)).Values
             .OfType<AppInstallation>()

@@ -331,7 +331,7 @@ public class SparkAppManagementTests : AppsTestHost
     }
 
     /// <summary>
-    /// #775: narrowing and deleting load every installation's grant (and, deleting, its owner's registry) in the request
+    /// #794: narrowing and deleting load every installation's grant (and, deleting, its owner's registry) in the request
     /// session. One load per installation spent the session's 30 requests, and an App installed on about 15 accounts
     /// could be neither narrowed nor deleted.
     /// </summary>

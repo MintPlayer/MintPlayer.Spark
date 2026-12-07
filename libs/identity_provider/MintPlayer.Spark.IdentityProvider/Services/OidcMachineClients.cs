@@ -67,7 +67,7 @@ public static class OidcMachineClients
 
     /// <summary>
     /// <see cref="WithdrawGrantAsync"/> for many grants, loaded at once: one of the session's requests, however many
-    /// there are (#775).
+    /// there are (#794).
     /// </summary>
     public static async Task WithdrawGrantsAsync(ISparkSession session, IReadOnlyCollection<string> grantIds, bool revoke, CancellationToken ct = default)
     {
