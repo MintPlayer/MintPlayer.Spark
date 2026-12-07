@@ -1,4 +1,5 @@
 import type { Vec2 } from './geometry';
+import { fromUcs, vectorFromUcs, WORLD_UCS, type Ucs } from './ucs';
 
 // The command registry (D30, PRD §5.34): one list of commands, shown as the toolbar, the command line and the palette.
 // It knows ids, groups and aliases; the page gives the localized names, so it knows no language.
@@ -103,6 +104,11 @@ export interface PointEntryContext {
   cursor: Vec2 | null;
   /** Reads a typed angle into radians, counter-clockwise from +x; null when it is no angle. */
   angle: (text: string) => number | null;
+  /**
+   * The active user coordinate system (D37): typed coordinates and angles are its, and the result is the world's.
+   * `last` and `cursor` stay in the world. World without it.
+   */
+  ucs?: Ucs;
 }
 
 const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
@@ -127,13 +133,20 @@ export function parsePointEntry(text: string, context: PointEntryContext): Vec2 
   if (relative) t = t.slice(1).trim();
   const base: Vec2 | null = relative ? context.last : [0, 0];
   if (base === null || t === '') return null;
+  // Every typed coordinate is the active system's (D37): an absolute point is read in it, a relative one turns with it.
+  const ucs = context.ucs ?? WORLD_UCS;
+  const place = (local: Vec2): Vec2 => {
+    if (!relative) return fromUcs(ucs, local);
+    const delta = vectorFromUcs(ucs, local);
+    return [base[0] + delta[0], base[1] + delta[1]];
+  };
 
   const polar = t.indexOf('<');
   if (polar >= 0) {
     const distance = numberOf(t.slice(0, polar), false);
     const angle = context.angle(t.slice(polar + 1));
     if (distance === null || angle === null || t.slice(0, polar).includes(',')) return null;
-    return [base[0] + distance * Math.cos(angle), base[1] + distance * Math.sin(angle)];
+    return place([distance * Math.cos(angle), distance * Math.sin(angle)]);
   }
 
   const comma = t.includes(';');
@@ -141,7 +154,7 @@ export function parsePointEntry(text: string, context: PointEntryContext): Vec2 
   if (parts.length === 2) {
     const x = numberOf(parts[0], comma);
     const y = numberOf(parts[1], comma);
-    return x === null || y === null ? null : [base[0] + x, base[1] + y];
+    return x === null || y === null ? null : place([x, y]);
   }
 
   // Direct distance entry: a lone distance, from the last point.

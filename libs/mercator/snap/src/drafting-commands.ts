@@ -17,17 +17,19 @@ import {
   midpoint,
   normalize,
   normalizeAngle,
-  perp,
   polar,
   polygonFromEdge,
-  projectOnLine,
-  rectangle,
+  fromUcs,
+  rectangleAlong,
   regularPolygon,
   sub,
   tangentArc,
+  toUcs,
+  WORLD_UCS,
   type Circle,
   type CommandInfo,
   type DirectedArc,
+  type Ucs,
   type Vec2,
 } from '@mintplayer/mercator-core';
 import {
@@ -39,8 +41,11 @@ import {
   type CommandOption,
   type CommandRun,
   type DraftEnd,
+  type InPlaceEdit,
   type PickedObject,
+  type TextJustify,
 } from './command-session';
+import { heldLine } from './stations';
 
 // The drafting commands (D30, PRD §5.34, §5.35): each awaits its input through the session and draws drafts, one
 // undoable step at a time, as AutoCAD's prompts and options go. The constructions are `mercator-core`'s.
@@ -195,13 +200,23 @@ const polyline: CommandRun = async (io) => {
   done(false);
 };
 
-/** RECTANG (REC): two opposite corners, so a typed `@dx,dy` gives the size; a closed polyline. */
+/** The active user coordinate system (D37); World for a page without one. */
+const ucsOf = (io: CommandIo): Ucs => io.ucs?.() ?? WORLD_UCS;
+
+/**
+ * RECTANG (REC): two opposite corners, so a typed `@dx,dy` gives the size; a closed polyline. Its sides run along the
+ * active system's axes (D37).
+ */
 const rectangleRun: CommandRun = async (io) => {
+  const ucs = ucsOf(io);
   const a = await io.point({ prompt: 'firstCorner' });
   if (!isPoint(a)) return;
-  const b = await io.point({ prompt: 'otherCorner', from: a, preview: (to) => [closedPolyline(rectangle(a, to))] });
-  if (!isPoint(b) || Math.abs(b[0] - a[0]) <= GEOMETRY_TOLERANCE || Math.abs(b[1] - a[1]) <= GEOMETRY_TOLERANCE) return;
-  io.draw('rectangle', [closedPolyline(rectangle(a, b))]);
+  const b = await io.point({ prompt: 'otherCorner', from: a, preview: (to) => [closedPolyline(rectangleAlong(a, to, ucs))] });
+  if (!isPoint(b)) return;
+  const [ax, ay] = toUcs(ucs, a);
+  const [bx, by] = toUcs(ucs, b);
+  if (Math.abs(bx - ax) <= GEOMETRY_TOLERANCE || Math.abs(by - ay) <= GEOMETRY_TOLERANCE) return;
+  io.draw('rectangle', [closedPolyline(rectangleAlong(a, b, ucs))]);
 };
 
 /**
@@ -368,10 +383,46 @@ function throughLines(kind: 'xline' | 'ray', prompt: string): CommandRun {
 }
 
 /**
- * PARALLEL (PAR): a line picked, a point the parallel goes through, then its end, held to it; a typed length runs
- * towards the cursor along it.
+ * PAR and PERP, Pythagoras' way (D40, D12): the reference is picked (PAR on an arc or a circle draws a tangent, PERP a
+ * radius); then the start, an existing point, a point on a line or coordinates, and on a line the three station fields
+ * (the perpendicular distance first); then the end, which follows the mouse held to the direction, takes the first curve
+ * it meets (the snap's marker shows it), or a typed length along it.
  */
-const parallel: CommandRun = async (io) => {
+function heldLineRun(mode: 'parallel' | 'perpendicular'): CommandRun {
+  return async (io) => {
+    const picked = await io.object({ prompt: 'selectObject' });
+    if (!isPicked(picked)) return;
+    const reference = picked.curve;
+    // The start's preview: the line it would be held to; a tangent has two, so none until the end is chosen.
+    const through = (to: Vec2): Draft[] => {
+      const held = reference.kind === 'circle' && mode === 'parallel' ? null : heldLine(reference, to, to, mode);
+      return held === null ? [] : [{ kind: 'xline', through: to, direction: held.direction }];
+    };
+    const start = await io.point({ prompt: 'startPoint', stations: { reference }, preview: through });
+    if (!isPoint(start)) return;
+    if (heldLine(reference, start, start, mode) === null) {
+      io.say('noHeldLine');
+      return;
+    }
+    const end = await io.point({
+      prompt: 'endPoint',
+      from: start,
+      hold: (cursor) => heldLine(reference, start, cursor, mode),
+      meets: true,
+      preview: rubber(start),
+    });
+    if (isPoint(end) && !same(end, start)) io.draw(mode, [{ kind: 'line', from: start, to: end }]);
+  };
+}
+
+const parallel = heldLineRun('parallel');
+const perpendicular = heldLineRun('perpendicular');
+
+/**
+ * DRAWPARALLEL (D41): a line picked, then LINE or PLINE (Line by default), every point after the first held to that
+ * line's direction, as ortho along any axis, until the command ends.
+ */
+const drawParallel: CommandRun = async (io) => {
   let direction: Vec2 | null = null;
   while (direction === null) {
     const picked = await io.object({ prompt: 'selectLine' });
@@ -379,37 +430,108 @@ const parallel: CommandRun = async (io) => {
     if (picked.curve.kind === 'line') direction = normalize(sub(picked.curve.b, picked.curve.a));
     else io.say('notALine');
   }
-  const along = direction;
-  const through = await io.point({ prompt: 'throughPoint', preview: (to) => [{ kind: 'xline', through: to, direction: along }] });
-  if (!isPoint(through)) return;
-  const end = await io.point({ prompt: 'endPoint', from: through, constrain: (p) => projectOnLine(p, through, add(through, along)), preview: rubber(through) });
-  if (isPoint(end) && !same(end, through)) io.draw('parallel', [{ kind: 'line', from: through, to: end }]);
+  io.lock?.(direction);
+  try {
+    const what = await io.choice({ prompt: 'drawParallelWhat', options: [LINE, option('polyline', 'PL')], default: 'line' });
+    if (what === 'line') await line(io);
+    else if (what === 'polyline') await polyline(io);
+  } finally {
+    io.lock?.(null);
+  }
+};
+
+const JUSTIFY = option('justify', 'J');
+const STYLE = option('style', 'S');
+/** TEXT's justifications with AutoCAD's aliases (D39). */
+const JUSTIFICATIONS: readonly (CommandOption & { readonly key: TextJustify })[] = [
+  { key: 'left', alias: 'L' },
+  { key: 'center', alias: 'C' },
+  { key: 'right', alias: 'R' },
+  { key: 'aligned', alias: 'A' },
+  { key: 'middle', alias: 'M' },
+  { key: 'fit', alias: 'F' },
+  { key: 'topLeft', alias: 'TL' },
+  { key: 'topCenter', alias: 'TC' },
+  { key: 'topRight', alias: 'TR' },
+  { key: 'middleLeft', alias: 'ML' },
+  { key: 'middleCenter', alias: 'MC' },
+  { key: 'middleRight', alias: 'MR' },
+  { key: 'bottomLeft', alias: 'BL' },
+  { key: 'bottomCenter', alias: 'BC' },
+  { key: 'bottomRight', alias: 'BR' },
+];
+
+/** Hands the page a text for the drawing, or says it cannot. */
+function place(io: CommandIo, op: Parameters<NonNullable<CommandIo['apply']>>[0]): void {
+  if (io.apply === undefined) io.say('noText');
+  else io.apply(op);
+}
+
+/**
+ * TEXT (T, DT, D39): a start point with [Justify] and [Style], the height, the rotation (the active system's X axis by
+ * default), then the text itself, typed or written in place. Aligned and Fit take a second point for the baseline, Aligned
+ * has no height (the text's width sets it) and Fit asks for one. Empty text draws nothing.
+ */
+const text: CommandRun = async (io) => {
+  const ucs = ucsOf(io);
+  let justify: TextJustify = 'left';
+  let style: string | null = null;
+  let at: Vec2 | null = null;
+  while (at === null) {
+    const answer = await io.point({ prompt: 'textStart', options: [JUSTIFY, STYLE] });
+    if (isOption(answer, 'justify')) {
+      const chosen = await io.choice({ prompt: 'textJustify', options: JUSTIFICATIONS, default: justify });
+      if (chosen === null) return;
+      justify = chosen as TextJustify;
+    } else if (isOption(answer, 'style')) {
+      const name = await io.text({ prompt: 'textStyle' });
+      style = name === '' ? null : name;
+    } else if (isPoint(answer)) at = answer;
+    else return;
+  }
+  const start = at;
+  let end: Vec2 | null = null;
+  let rotation = ucs.angle;
+  let height: number | null = null;
+  if (justify === 'aligned' || justify === 'fit') {
+    const second = await io.point({ prompt: 'textEnd', from: start, preview: rubber(start) });
+    if (!isPoint(second) || same(second, start)) return;
+    end = second;
+    rotation = angleOf(sub(second, start));
+  }
+  if (justify !== 'aligned') {
+    const size = await io.distance({ prompt: 'textHeight', from: start, preview: rubber(start) });
+    if (typeof size !== 'number' || !(size > GEOMETRY_TOLERANCE)) return;
+    height = size;
+  }
+  if (end === null) {
+    const turned = await io.angle({ prompt: 'textRotation', from: start, turn: true, default: ucs.angle, preview: rubber(start) });
+    if (typeof turned !== 'number') return;
+    rotation = turned;
+  }
+  const inPlace: InPlaceEdit = { kind: 'text', at: start, height: height ?? 0, rotation, justify, style };
+  const value = await io.text({ prompt: 'textValue', inPlace });
+  if (value !== '') place(io, { kind: 'text', at: start, end, height, rotation, justify, style, value });
 };
 
 /**
- * PERPENDICULAR (PERP): a line or a curve picked, a start, then the end held perpendicular to the curve at the start's
- * foot (a circle's radius through the start). Snapping the end onto the curve drops the perpendicular.
+ * MTEXT (MT, D39): the box's two corners, along the active system's axes, then the text written in the page's in-place
+ * editor, as MTEXT codes (`mtext-codes.ts`); typed on the command line, `\P` is a paragraph. Empty text draws nothing.
  */
-const perpendicular: CommandRun = async (io) => {
-  const picked = await io.object({ prompt: 'selectObject' });
-  if (!isPicked(picked)) return;
-  const curve = picked.curve;
-  const normalAt = (p: Vec2): Vec2 | null => {
-    const n = curve.kind === 'line' ? perp(normalize(sub(curve.b, curve.a))) : normalize(sub(p, curve.center));
-    return n[0] === 0 && n[1] === 0 ? null : n;
-  };
-  const start = await io.point({
-    prompt: 'startPoint',
-    preview: (to) => {
-      const n = normalAt(to);
-      return n === null ? [] : [{ kind: 'xline', through: to, direction: n }];
-    },
-  });
-  if (!isPoint(start)) return;
-  const n = normalAt(start);
-  if (n === null) return;
-  const end = await io.point({ prompt: 'endPoint', from: start, constrain: (p) => projectOnLine(p, start, add(start, n)), preview: rubber(start) });
-  if (isPoint(end) && !same(end, start)) io.draw('perpendicular', [{ kind: 'line', from: start, to: end }]);
+const mtext: CommandRun = async (io) => {
+  const ucs = ucsOf(io);
+  const first = await io.point({ prompt: 'mtextFirst' });
+  if (!isPoint(first)) return;
+  const second = await io.point({ prompt: 'mtextOpposite', from: first, preview: (to) => [closedPolyline(rectangleAlong(first, to, ucs))] });
+  if (!isPoint(second)) return;
+  const [ax, ay] = toUcs(ucs, first);
+  const [bx, by] = toUcs(ucs, second);
+  const width = Math.abs(bx - ax);
+  const boxHeight = Math.abs(by - ay);
+  if (width <= GEOMETRY_TOLERANCE || boxHeight <= GEOMETRY_TOLERANCE) return;
+  const at = fromUcs(ucs, [Math.min(ax, bx), Math.max(ay, by)]);
+  const value = await io.text({ prompt: 'mtextValue', inPlace: { kind: 'mtext', at, width, boxHeight, rotation: ucs.angle, style: null } });
+  if (value !== '') place(io, { kind: 'mtext', at, width, rotation: ucs.angle, style: null, value });
 };
 
 /** BISECTOR (BIS): the angle's vertex, then a point on each leg; a construction line halving it. */
@@ -567,4 +689,8 @@ export const DRAFTING_COMMANDS: readonly DraftingCommand[] = [
   { id: 'perpendicular', group: 'draw', aliases: ['PERP'], run: perpendicular },
   { id: 'bisector', group: 'draw', aliases: ['BIS'], run: bisectorRun },
   { id: 'point', group: 'draw', aliases: ['PO'], run: point },
+  // Styles PRD D39, D41: the text commands and Draw parallel.
+  { id: 'drawParallel', group: 'draw', aliases: ['DPAR'], run: drawParallel },
+  { id: 'text', group: 'annotate', aliases: ['T', 'DT'], run: text },
+  { id: 'mtext', group: 'annotate', aliases: ['MT'], run: mtext },
 ];

@@ -1,4 +1,4 @@
-import { add, angleOf, distance, dot, fromRadians, length, lineIntersection, normalizeAngle, polar, scale, sub, toRadians, type Vec2 } from '@mintplayer/mercator-core';
+import { add, angleOf, distance, dot, fromRadians, fromUcs, length, lineIntersection, normalizeAngle, polar, scale, sub, toRadians, toUcs, WORLD_UCS, type Ucs, type Vec2 } from '@mintplayer/mercator-core';
 import type { AngleUnit } from '@mintplayer/mercator-core';
 import type { Primitive } from './primitives';
 import type { SnapKind, SnapResult } from './snap-index';
@@ -39,10 +39,10 @@ export interface Acquired {
 
 /** A guide the overlay draws: dotted lines from a point to the cursor, and what the tooltip says. */
 export interface Guide {
-  kind: 'ortho' | 'polar' | 'tracking' | 'extension' | 'parallel' | 'grid';
+  kind: 'ortho' | 'polar' | 'tracking' | 'extension' | 'parallel' | 'grid' | 'lock';
   /** Each line from its start to where it ends at the cursor. */
   lines: [Vec2, Vec2][];
-  /** The distance from `from` along a polar or ortho line, and its angle from +x. */
+  /** The distance from `from` along a polar, ortho or locked line, and its angle from the active system's X axis (+x in World). */
   distance?: number;
   angle?: number;
 }
@@ -61,25 +61,41 @@ function onLine(origin: Vec2, angle: number, cursor: Vec2): { point: Vec2; off: 
   return { point, off: distance(cursor, point), along };
 }
 
-/** ORTHO: the cursor on the horizontal or vertical line through `from`, whichever is nearer. */
-export function orthoPoint(from: Vec2, cursor: Vec2): Vec2 {
-  const dx = cursor[0] - from[0];
-  const dy = cursor[1] - from[1];
-  return Math.abs(dx) >= Math.abs(dy) ? [cursor[0], from[1]] : [from[0], cursor[1]];
+/** An angle as a turn within (-π, π]. */
+const wrapTurn = (a: number): number => {
+  if (a > -Math.PI && a <= Math.PI) return a;
+  const n = normalizeAngle(a);
+  return n > Math.PI ? n - 2 * Math.PI : n;
+};
+
+/**
+ * ORTHO: the cursor on the line through `from` along the system's X axis or its Y axis, whichever is nearer. `angle` is
+ * the X axis' angle from world X (D37); 0 is the world's horizontal and vertical.
+ */
+export function orthoPoint(from: Vec2, cursor: Vec2, angle = 0): Vec2 {
+  if (angle === 0) {
+    const dx = cursor[0] - from[0];
+    const dy = cursor[1] - from[1];
+    return Math.abs(dx) >= Math.abs(dy) ? [cursor[0], from[1]] : [from[0], cursor[1]];
+  }
+  const frame: Ucs = { name: null, origin: from, angle };
+  const [x, y] = toUcs(frame, cursor);
+  return fromUcs(frame, Math.abs(x) >= Math.abs(y) ? [x, 0] : [0, y]);
 }
 
 /**
  * POLAR: the ray from `from` at a multiple of `increment` (radians), taken when the cursor is within eight pixels of
- * it, with the cursor projected on it. A direct distance typed then goes along this ray (§5.34).
+ * it, with the cursor projected on it. A direct distance typed then goes along this ray (§5.34). The multiples count from
+ * `base`, the system's X axis (D37), and the guide's angle is relative to it too.
  */
-export function polarTrack(from: Vec2, cursor: Vec2, increment: number, pixels: number): Tracked | null {
+export function polarTrack(from: Vec2, cursor: Vec2, increment: number, pixels: number, base = 0): Tracked | null {
   if (!(increment > 0)) return null;
   const d = distance(from, cursor);
   if (d === 0) return null;
-  const angle = Math.round(angleOf(sub(cursor, from)) / increment) * increment;
-  const { point, off, along } = onLine(from, angle, cursor);
+  const relative = Math.round(wrapTurn(angleOf(sub(cursor, from)) - base) / increment) * increment;
+  const { point, off, along } = onLine(from, base + relative, cursor);
   if (along <= 0 || off > TRACK_PIXELS * pixels) return null;
-  return { point, guide: { kind: 'polar', lines: [[from, point]], distance: along, angle: normalizeAngle(angle) } };
+  return { point, guide: { kind: 'polar', lines: [[from, point]], distance: along, angle: normalizeAngle(relative) } };
 }
 
 /**
@@ -129,14 +145,14 @@ export function parallelSnap(acquired: readonly Acquired[], from: Vec2, cursor: 
  * OTRACK: from each acquired point, the horizontal and vertical lines (or every multiple of `increment` when polar
  * tracking is on). The cursor near one projects onto it; near two it takes their intersection.
  */
-export function trackingPoint(acquired: readonly Acquired[], cursor: Vec2, increment: number | null, pixels: number): Tracked | null {
+export function trackingPoint(acquired: readonly Acquired[], cursor: Vec2, increment: number | null, pixels: number, base = 0): Tracked | null {
   const step = increment !== null && increment > 0 ? increment : Math.PI / 2;
   const reach = TRACK_PIXELS * pixels;
   const hits: { origin: Vec2; angle: number; off: number; point: Vec2 }[] = [];
   for (const a of acquired.slice(0, MAX_ACQUIRED)) {
     if (distance(a.point, cursor) === 0) continue;
     // A line runs both ways, so the nearest multiple of the step modulo a half turn is the one.
-    const angle = Math.round(angleOf(sub(cursor, a.point)) / step) * step;
+    const angle = base + Math.round(wrapTurn(angleOf(sub(cursor, a.point)) - base) / step) * step;
     const { point, off } = onLine(a.point, angle, cursor);
     if (off <= reach) hits.push({ origin: a.point, angle, off, point });
   }
@@ -158,17 +174,26 @@ export function trackingPoint(acquired: readonly Acquired[], cursor: Vec2, incre
 export interface GridLines {
   /** The spacing the lines have, in drawing units. */
   spacing: number;
+  /** The lines' positions along the system's X axis and Y axis (D37): in the world's without a system. */
   xs: number[];
   ys: number[];
+  /** The system the positions are in: the page draws the x lines parallel to its Y axis, turned by its angle. */
+  ucs: Ucs;
 }
 
 /**
- * GRID: the lines of `spacing` over the box `min`..`max`. When they would be closer than twelve pixels the spacing grows
- * by `factor` (10 as AutoCAD thins it, or 5 in feet) until they are not. Null when even that would draw too many lines
- * to be useful, or there is no spacing.
+ * GRID: the lines of `spacing` over the box `min`..`max` (a world box). When they would be closer than twelve pixels the
+ * spacing grows by `factor` (10 as AutoCAD thins it, or 5 in feet) until they are not. Null when even that would draw too
+ * many lines to be useful, or there is no spacing. Under a system the lines are its own, and the box is bounded by its
+ * four corners in the system, so a turned grid still covers the view.
  */
-export function gridPoints(min: Vec2, max: Vec2, spacing: number, pixels: number, factor = 10): GridLines | null {
+export function gridPoints(min: Vec2, max: Vec2, spacing: number, pixels: number, factor = 10, ucs: Ucs = WORLD_UCS): GridLines | null {
   if (!(spacing > 0) || !(pixels > 0) || !(factor > 1)) return null;
+  if (ucs.angle !== 0 || ucs.origin[0] !== 0 || ucs.origin[1] !== 0) {
+    const corners = [min, [max[0], min[1]], max, [min[0], max[1]]].map((c) => toUcs(ucs, c as Vec2));
+    min = [Math.min(...corners.map((c) => c[0])), Math.min(...corners.map((c) => c[1]))];
+    max = [Math.max(...corners.map((c) => c[0])), Math.max(...corners.map((c) => c[1]))];
+  }
   let step = spacing;
   for (let i = 0; step < GRID_MIN_PIXELS * pixels && i < 64; i++) step *= factor;
   const lines = (lo: number, hi: number): number[] => {
@@ -178,13 +203,16 @@ export function gridPoints(min: Vec2, max: Vec2, spacing: number, pixels: number
   };
   const xs = lines(min[0], max[0]);
   const ys = lines(min[1], max[1]);
-  return { spacing: step, xs, ys };
+  return { spacing: step, xs, ys, ucs };
 }
 
-/** SNAP: the cursor rounded to the nearest grid point of `spacing`, counted from `base`. */
-export function gridSnap(cursor: Vec2, spacing: number, base: Vec2 = [0, 0]): Vec2 {
+/** SNAP: the cursor rounded to the nearest grid point of `spacing`, counted from `base` along axes turned by `angle` (D37). */
+export function gridSnap(cursor: Vec2, spacing: number, base: Vec2 = [0, 0], angle = 0): Vec2 {
   if (!(spacing > 0)) return cursor;
-  return [base[0] + Math.round((cursor[0] - base[0]) / spacing) * spacing, base[1] + Math.round((cursor[1] - base[1]) / spacing) * spacing];
+  if (angle === 0) return [base[0] + Math.round((cursor[0] - base[0]) / spacing) * spacing, base[1] + Math.round((cursor[1] - base[1]) / spacing) * spacing];
+  const frame: Ucs = { name: null, origin: base, angle };
+  const [x, y] = toUcs(frame, cursor);
+  return fromUcs(frame, [Math.round(x / spacing) * spacing, Math.round(y / spacing) * spacing]);
 }
 
 /**
@@ -240,7 +268,18 @@ export interface InputSettings {
   /** SNAP: round the cursor to the grid. */
   gridSnap: boolean;
   snapSpacing: number;
+  /** The grid's base point, in the active system's coordinates (the world's in World). */
   gridBase: Vec2;
+  /**
+   * The active user coordinate system (D8, D37): ortho, polar, tracking lines and the grid run along its axes. The session
+   * overrides it with its own, which the page sets.
+   */
+  ucs: Ucs;
+  /**
+   * Draw parallel (D41): a unit direction the point is held to from the previous point, the line through it both ways,
+   * as ortho along any axis. It beats ortho and polar; null for none.
+   */
+  lock: Vec2 | null;
 }
 
 export const DEFAULT_INPUT: InputSettings = {
@@ -253,6 +292,8 @@ export const DEFAULT_INPUT: InputSettings = {
   gridSnap: false,
   snapSpacing: 10,
   gridBase: [0, 0],
+  ucs: WORLD_UCS,
+  lock: null,
 };
 
 export interface ResolveInput {
@@ -283,6 +324,12 @@ export const guideSnapKind = (guide: Guide): SnapKind | null => (guide.kind === 
 export function resolveCursor(input: ResolveInput): ResolvedCursor {
   const { cursor, from, snap, settings, acquired, pixels } = input;
   if (snap !== null) return { point: snap.point, snap, guide: null };
+  const { ucs } = settings;
+  // Draw parallel (D41): the line it holds to outranks every other aid but a snap, as the point must stay on it.
+  if (settings.lock !== null && from !== undefined) {
+    const { point, along } = onLine(from, angleOf(settings.lock), cursor);
+    return { point, snap: null, guide: { kind: 'lock', lines: [[from, point]], distance: Math.abs(along), angle: normalizeAngle(angleOf(sub(point, from)) - ucs.angle) } };
+  }
   const tracked: Tracked[] = [];
   if (settings.extension) {
     const found = extensionSnap(acquired, cursor, pixels);
@@ -293,7 +340,7 @@ export function resolveCursor(input: ResolveInput): ResolvedCursor {
     if (found !== null) tracked.push(found);
   }
   if (settings.otrack) {
-    const found = trackingPoint(acquired, cursor, settings.polar ? settings.increment : null, pixels);
+    const found = trackingPoint(acquired, cursor, settings.polar ? settings.increment : null, pixels, ucs.angle);
     if (found !== null) tracked.push(found);
   }
   if (tracked.length > 0) {
@@ -302,16 +349,16 @@ export function resolveCursor(input: ResolveInput): ResolvedCursor {
   }
   if (from !== undefined) {
     if (settings.ortho) {
-      const point = orthoPoint(from, cursor);
+      const point = orthoPoint(from, cursor, ucs.angle);
       const d = distance(from, point);
-      return { point, snap: null, guide: { kind: 'ortho', lines: [[from, point]], distance: d, angle: normalizeAngle(angleOf(sub(point, from))) } };
+      return { point, snap: null, guide: { kind: 'ortho', lines: [[from, point]], distance: d, angle: normalizeAngle(angleOf(sub(point, from)) - ucs.angle) } };
     }
     if (settings.polar) {
-      const found = polarTrack(from, cursor, settings.increment, pixels);
+      const found = polarTrack(from, cursor, settings.increment, pixels, ucs.angle);
       if (found !== null) return { point: found.point, snap: null, guide: found.guide };
     }
   }
-  if (settings.gridSnap) return { point: gridSnap(cursor, settings.snapSpacing, settings.gridBase), snap: null, guide: null };
+  if (settings.gridSnap) return { point: gridSnap(cursor, settings.snapSpacing, fromUcs(settings.ucs, settings.gridBase), settings.ucs.angle), snap: null, guide: null };
   return { point: cursor, snap: null, guide: null };
 }
 

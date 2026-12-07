@@ -1,5 +1,5 @@
 import type { Draft, Similarity } from '@mintplayer/mercator-cad';
-import { angleOf, distance, ellipseOutline, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, splineOutline, sub, type Segment, type TangentCurve, type Vec2 } from '@mintplayer/mercator-core';
+import { angleOf, distance, ellipseOutline, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, projectOnLine, splineOutline, sub, WORLD_UCS, type Segment, type TangentCurve, type Ucs, type Vec2 } from '@mintplayer/mercator-core';
 import type { GripMove } from './grips';
 import type { KernelOp } from './kernel-edits';
 import type { MeasureContext, MeasureCursor } from './measure-tool';
@@ -8,7 +8,8 @@ import type { OrganiseChange } from './order-groups';
 import type { PropertyChange, QuickSelectQuery } from './properties';
 import type { StyleChanges } from './styles';
 import type { SelectedEntity, SelectionMode, SelectionSet } from './selection';
-import type { SnapKind, SnapOptions } from './snap-index';
+import type { SnapKind, SnapOptions, SnapResult } from './snap-index';
+import { meetsCurve, STATION_FIELDS, stationPoint, type StationField, type StationLine } from './stations';
 import { resolveCursor, snapOverride, type ResolvedCursor } from './tracking';
 
 // Drafting commands (D30, PRD §5.34): a command is an async function that awaits its points from the page, through a
@@ -47,6 +48,25 @@ export interface PointRequest {
    * typed direct distance runs along it.
    */
   readonly constrain?: (point: Vec2) => Vec2;
+  /**
+   * Holds the point to the line the function gives for the cursor (PAR and PERP, D40): as `constrain`, but the line may
+   * depend on the cursor (a tangent to a circle is one of two), and with `meets` the point takes the first curve the line
+   * meets near the cursor, with an intersection snap for the page's marker.
+   */
+  readonly hold?: (cursor: Vec2) => HeldLine | null;
+  readonly meets?: boolean;
+  /**
+   * A start that may lie on a line (D40): while the cursor is snapped on a line, the page offers the three station fields
+   * (`stationFields`), each typed through `typeStation`, or Tab through them. `reference` is what the perpendicular
+   * distance is measured from.
+   */
+  readonly stations?: { readonly reference: TangentCurve };
+}
+
+/** A line through `point` along the unit `direction`. */
+export interface HeldLine {
+  readonly point: Vec2;
+  readonly direction: Vec2;
 }
 
 /** A command's request for a length or a direction from a base point (§5.35): the radius, the angle. */
@@ -84,7 +104,66 @@ export interface ChoiceRequest {
 /** A command's request for a line of text, typed only (a group's name, §5.41): Enter answers the empty string. */
 export interface TextRequest {
   readonly prompt: string;
+  /**
+   * The text is placed in the drawing (TEXT, MTEXT, D39): a page with an in-place editor opens it there instead of
+   * waiting for the command line, and answers through `type` with what was written, MTEXT codes for `mtext`.
+   */
+  readonly inPlace?: InPlaceEdit;
 }
+
+/** Where and how an in-place text editor opens (D39): the text's start or box in the world, its turn and size. */
+export type InPlaceEdit =
+  | { readonly kind: 'text'; readonly at: Vec2; readonly height: number; readonly rotation: number; readonly justify: TextJustify; readonly style: string | null }
+  // `at` is the box's top-left corner as the rotation sees it, `width` and `boxHeight` the box.
+  | { readonly kind: 'mtext'; readonly at: Vec2; readonly width: number; readonly boxHeight: number; readonly rotation: number; readonly style: string | null };
+
+/** TEXT's justifications (AutoCAD's); `aligned` and `fit` run between two points. */
+export type TextJustify =
+  | 'left' | 'center' | 'right' | 'aligned' | 'middle' | 'fit'
+  | 'topLeft' | 'topCenter' | 'topRight' | 'middleLeft' | 'middleCenter' | 'middleRight' | 'bottomLeft' | 'bottomCenter' | 'bottomRight';
+
+/** What the drafting commands ask the page to put in the drawing besides drafts and modifications (D39, D37). */
+export type CommandOp =
+  | {
+      readonly kind: 'text';
+      readonly at: Vec2;
+      /** The second point of `aligned` and `fit`, which fix the baseline; null for the others. */
+      readonly end: Vec2 | null;
+      /** Null for `aligned`: the width of the text sets the height. */
+      readonly height: number | null;
+      /** Radians from world X: the system's angle by default. */
+      readonly rotation: number;
+      readonly justify: TextJustify;
+      /** A text style's name; null for the drawing's current one. */
+      readonly style: string | null;
+      readonly value: string;
+    }
+  | {
+      readonly kind: 'mtext';
+      /** The box's top-left corner as the rotation sees it. */
+      readonly at: Vec2;
+      readonly width: number;
+      readonly rotation: number;
+      readonly style: string | null;
+      /** MTEXT codes (`mtext-codes.ts`). */
+      readonly value: string;
+    }
+  | UcsOp;
+
+/**
+ * What the UCS commands ask of the page (D37), which keeps the table and the active system: it applies the op, and
+ * says on the command line when it cannot (an unknown name).
+ */
+export type UcsOp =
+  /** Makes `ucs` the active system. A `temporary` one is never saved, not in the table and not in the header. */
+  | { readonly kind: 'ucs'; readonly ucs: Ucs; readonly temporary: boolean }
+  /** Saves the active system under a name in the table, replacing one of that name. */
+  | { readonly kind: 'ucsSave'; readonly name: string }
+  | { readonly kind: 'ucsRestore'; readonly name: string }
+  | { readonly kind: 'ucsDelete'; readonly name: string }
+  | { readonly kind: 'ucsWorld' }
+  /** The system active before the last change. */
+  | { readonly kind: 'ucsPrevious' };
 
 /** A command's request for a line, an arc or a circle under the cursor (TTR, PARALLEL). */
 export interface ObjectRequest {
@@ -167,11 +246,16 @@ export interface CommandRequest {
   readonly max?: number;
   readonly preview?: (cursor: Vec2) => readonly Draft[];
   readonly constrain?: (point: Vec2) => Vec2;
+  readonly hold?: (cursor: Vec2) => HeldLine | null;
+  readonly meets?: boolean;
+  readonly stations?: { readonly reference: TangentCurve };
   readonly turn?: boolean;
   /** A select prompt: see {@link SelectRequest}. */
   readonly single?: boolean;
   /** A dialog prompt: the form's name. */
   readonly dialog?: string;
+  /** A text prompt: see {@link TextRequest.inPlace}. */
+  readonly inPlace?: InPlaceEdit;
 }
 
 /** A point (picked at the snap, or typed), an option chosen, or null for Enter. */
@@ -240,6 +324,15 @@ export interface CommandIo {
   last(): DraftEnd | null;
   /** A message on the command line, by its key ("No circle fits."). */
   say(message: string): void;
+  /** Hands the page an op it applies as one undoable step where it changes the drawing (D39, D37); it says so when it cannot. */
+  apply?(op: CommandOp): void;
+  /** The active user coordinate system (D37): what a command's defaults (TEXT's rotation, RECTANG's axes) follow. World without a page. */
+  ucs?(): Ucs;
+  /**
+   * Holds every point to the line through the previous one along `direction` (a unit vector, both ways) until released
+   * with null (DRAWPARALLEL, D41). The session ends it with the command.
+   */
+  lock?(direction: Vec2 | null): void;
 }
 
 export type CommandRun = (io: CommandIo) => Promise<void>;
@@ -282,6 +375,8 @@ export interface CommandHost {
   last: DraftEnd | null;
   readonly selection: SelectionSet;
   say?(message: string): void;
+  /** The ops of `CommandIo.apply`: none without it. */
+  apply?(op: CommandOp): void;
 }
 
 /** Where a draft ends, and the direction it runs there; null for a point, a circle, a ray or a construction line. */
@@ -324,6 +419,15 @@ export class CommandSession {
   /** The one-off object snap for the next point (§5.39), typed or chosen; cleared when a point is answered. */
   once: SnapKind | 'none' | null = null;
   cursor: MeasureCursor | null = null;
+  /**
+   * The active user coordinate system (D37), which the page sets. Typed coordinates and turns are read in it, and ortho,
+   * polar, tracking and the grid snap run along its axes.
+   */
+  ucs: Ucs = WORLD_UCS;
+  /** Draw parallel's direction (D41): every point is held to the line through the previous one along it. */
+  private lockDirection: Vec2 | null = null;
+  /** The line the cursor is snapped on at a prompt with `stations` (D40); null elsewhere. */
+  private stationLine: StationLine | null = null;
   /** The prompt awaiting an answer; null between prompts and once ended. */
   request: CommandRequest | null = null;
   /** The curve an object prompt would pick at the cursor, to highlight. */
@@ -385,6 +489,11 @@ export class CommandSession {
       undo: () => host.undo(),
       last: () => host.last,
       say: (message) => host.say?.(message),
+      apply: (op) => host.apply?.(op),
+      ucs: () => this.ucs,
+      lock: (direction) => {
+        this.lockDirection = direction;
+      },
     };
     // Started in a microtask, so the caller holds the session before its first prompt.
     this.ended = Promise.resolve()
@@ -403,6 +512,7 @@ export class CommandSession {
     this.highlight = null;
     if (world === null || request === null) {
       this.cursor = null;
+      this.stationLine = null;
       return;
     }
     if (request.kind === 'object') {
@@ -580,13 +690,26 @@ export class CommandSession {
         const a = angle(t);
         if (a !== null) {
           // A bearing b is read as π/2 − b from +x; a turn typed as b is b counter-clockwise, which is π/2 − that.
-          this.respond(request.turn === true ? Math.PI / 2 - a : a);
+          // Every typed angle is read in the system (D37): a turn from its X axis, a bearing from its Y axis.
+          this.respond((request.turn === true ? Math.PI / 2 - a : a) + this.ucs.angle);
           return true;
         }
         break;
       }
     }
-    const point = parsePointEntry(t, { last: request.from ?? null, cursor: this.cursor?.point ?? null, angle });
+    // A length typed at a held end runs along the held line (D40), towards the cursor, or the other way when negative.
+    const length = request.kind === 'point' && request.hold !== undefined && request.from !== undefined && !t.includes(',') ? typedNumber(t) : null;
+    if (length !== null && request.from !== undefined && request.hold !== undefined) {
+      const held = request.hold(this.cursor?.point ?? request.from);
+      if (held !== null) {
+        const toward = this.cursor === null ? 1 : Math.sign((this.cursor.point[0] - request.from[0]) * held.direction[0] + (this.cursor.point[1] - request.from[1]) * held.direction[1]) || 1;
+        this.respond([request.from[0] + toward * length * held.direction[0], request.from[1] + toward * length * held.direction[1]]);
+        return true;
+      }
+    }
+    // A lone number at a start on a line is its first station field, the perpendicular distance (D40).
+    if (request.kind === 'point' && this.stationLine !== null && !t.includes(',') && typedNumber(t) !== null) return this.typeStation('perpendicular', t);
+    const point = parsePointEntry(t, { last: request.from ?? null, cursor: this.cursor?.point ?? null, angle, ucs: this.ucs });
     if (point === null) return false;
     this.respondPoint(request, point);
     return true;
@@ -623,14 +746,51 @@ export class CommandSession {
     this.cancel = null;
     this.request = null;
     this.highlight = null;
+    this.stationLine = null;
     // A one-off snap serves the one point (§5.39); an option or an Enter answer is no point, but ends it too.
     this.once = null;
     answer(value);
   }
 
+  /**
+   * The fields a start on a line offers (D40): the page shows them while the cursor is snapped on a line, the perpendicular
+   * distance first, and Tab moves between them. None elsewhere.
+   */
+  stationFields(): readonly StationField[] {
+    return this.request?.stations !== undefined && this.stationLine !== null ? STATION_FIELDS : [];
+  }
+
+  /**
+   * A station field typed (D40): the start on the line it was snapped on, at that distance from the reference, or from the
+   * line's nearer or other end. False when there are no fields, the text is no distance, or the field gives no point.
+   */
+  typeStation(field: StationField, text: string): boolean {
+    const request = this.request;
+    const line = this.stationLine;
+    const stations = request?.stations;
+    if (request === null || stations === undefined || line === null) return false;
+    const value = typedNumber(text.trim());
+    if (value === null) return false;
+    const near = this.cursor?.point ?? line.a;
+    const point = stationPoint(stations.reference, line, field, value, near);
+    if (point === null) return false;
+    this.respondPoint(request, point);
+    return true;
+  }
+
+  /** A request's line: its `constrain`, or the line `hold` gives for the point. */
+  private constrainOf(request: CommandRequest): ((point: Vec2) => Vec2) | undefined {
+    const hold = request.hold;
+    if (hold === undefined) return request.constrain;
+    return (point) => {
+      const line = hold(point);
+      return line === null ? point : projectOnLine(point, line.point, [line.point[0] + line.direction[0], line.point[1] + line.direction[1]]);
+    };
+  }
+
   /** A point given: itself (held to the request's line), or its distance or direction from the base. */
   private respondPoint(request: CommandRequest, given: Vec2): void {
-    const point = request.constrain?.(given) ?? given;
+    const point = this.constrainOf(request)?.(given) ?? given;
     const from = request.from;
     if (request.kind === 'distance' && from !== undefined) this.respond(distance(from, point));
     else if (request.kind === 'angle' && from !== undefined) this.respond(angleOf(sub(point, from)));
@@ -669,6 +829,9 @@ export class CommandSession {
           extension: once === 'extension' || (once === null && this.snapping && settings.extension),
           parallel: once === 'parallel' || (once === null && this.snapping && settings.parallel),
           otrack: once === null && settings.otrack,
+          // The session knows the system and the lock (D37, D41); the page's settings carry World and none.
+          ucs: this.ucs,
+          lock: this.lockDirection ?? settings.lock,
         },
         acquired: context.input.acquired,
         pixels: context.input.pixels,
@@ -676,11 +839,39 @@ export class CommandSession {
       point = resolved.point;
     }
     const guide = resolved?.guide ?? null;
-    const constrain = this.request?.constrain;
+    const request = this.request;
+    this.stationLine = request?.stations === undefined ? null : this.lineAt(point, context);
+    const constrain = request === null ? undefined : this.constrainOf(request);
     if (constrain === undefined) return { point, snap, closes: false, guide };
     // Held to its line, the point keeps its snap only where the snap lies on the line.
     const held = constrain(point);
-    return { point: held, snap: distance(held, point) <= GEOMETRY_TOLERANCE ? snap : null, closes: false, guide };
+    const keeps = distance(held, point) <= GEOMETRY_TOLERANCE ? snap : null;
+    if (request?.meets === true && request.hold !== undefined) {
+      // A snap elsewhere on the line (an end, say) is the user's choice; one at the meeting is the meeting.
+      const meeting = this.meeting(request.hold(point), held, request.from, context);
+      if (meeting !== null && (keeps === null || distance(meeting.point, keeps.point) <= GEOMETRY_TOLERANCE)) return { point: meeting.point, snap: meeting, closes: false, guide };
+    }
+    return { point: held, snap: keeps, closes: false, guide };
+  }
+
+  /** The segment under a point, within the aperture: the line a start lies on (D40). */
+  private lineAt(point: Vec2, context: MeasureContext): StationLine | null {
+    const picked = context.snaps.pickObject(point, context.radius, context.drawn, context.hidden, context.edits);
+    return picked !== null && picked.primitive.k === 'segment' ? { a: picked.primitive.a, b: picked.primitive.b } : null;
+  }
+
+  /**
+   * Where a held line meets the curve nearest to where the cursor holds it (D40): an intersection snap the page marks, or
+   * null when no curve is near, the line misses it, or it meets it only at its own start.
+   */
+  private meeting(line: HeldLine | null, held: Vec2, start: Vec2 | undefined, context: MeasureContext): SnapResult | null {
+    if (line === null) return null;
+    const picked = context.snaps.pickObject(held, context.radius, context.drawn, context.hidden, context.edits);
+    if (picked === null) return null;
+    const hit = meetsCurve(line.point, line.direction, picked.primitive, held);
+    if (hit === null || distance(hit, held) > 2 * context.radius) return null;
+    if (start !== undefined && distance(hit, start) <= GEOMETRY_TOLERANCE) return null;
+    return { kind: 'intersection', point: hit, ids: [picked.id], distance: distance(hit, held) };
   }
 
   /**
