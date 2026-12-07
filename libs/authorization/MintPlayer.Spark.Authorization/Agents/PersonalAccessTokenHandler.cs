@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 
 namespace MintPlayer.Spark.Authorization.Agents;
@@ -20,16 +21,15 @@ namespace MintPlayer.Spark.Authorization.Agents;
 /// else: groups and roles come from the store per request (§4.6), never the token.
 /// A refusal never says which check failed, and nothing here logs the token.
 /// </remarks>
-internal sealed partial class PersonalAccessTokenHandler(
-    IOptionsMonitor<AuthenticationSchemeOptions> options,
-    ILoggerFactory loggerFactory,
-    UrlEncoder encoder,
-    AgentGrantStore grants,
-    AgentRequestUser users,
-    IAgentRoleClaimsProvider roleClaims,
-    TimeProvider time)
-    : AuthenticationHandler<AuthenticationSchemeOptions>(options, loggerFactory, encoder)
+internal sealed partial class PersonalAccessTokenHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
+    // The generator forwards AuthenticationHandler's current constructor (options, logger, encoder), never the
+    // obsolete one taking ISystemClock (MintPlayer.SourceGenerators 14, Dotnet.Tools#222).
+    [Inject] private readonly AgentGrantStore grants;
+    [Inject] private readonly AgentRequestUser users;
+    [Inject] private readonly IAgentRoleClaimsProvider roleClaims;
+    [Inject] private readonly TimeProvider time;
+
     private const string BearerPrefix = "Bearer ";
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()

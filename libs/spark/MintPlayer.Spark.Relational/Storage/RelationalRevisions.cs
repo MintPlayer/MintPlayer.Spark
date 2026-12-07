@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Relational.Model;
 using MintPlayer.Spark.Storage;
@@ -76,8 +77,10 @@ internal static class RelationalRevisions
 /// A revision's version is the document's version (D3). Versions restart at 1 when a deleted document is stored again, so
 /// a version can name a revision of each of its lives; <see cref="GetAsync"/> answers with the newest.
 /// </remarks>
-internal sealed class RelationalSparkRevisions(RelationalSparkStore store) : ISparkRevisions
+internal sealed partial class RelationalSparkRevisions : ISparkRevisions
 {
+    [Inject] private readonly RelationalSparkStore store;
+
     public Task<IReadOnlyList<string>> ConfigureAsync(IReadOnlyList<SparkRevisionCollection> collections, CancellationToken cancellationToken = default)
     {
         var changed = new List<string>();

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using CodeCoverage.Git;
 using CodeCoverage.GitMirror.Mirror;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.GitMirror.Graph;
 
@@ -41,8 +42,12 @@ public abstract record GraphOutcome
 }
 
 /// <summary>Serves graph pages from the snapshot of the mirror's current refs (PRD §4.3, D21).</summary>
-public sealed partial class GraphService(GitRunner git, MirrorPaths paths, SnapshotCache cache)
+public sealed partial class GraphService
 {
+    [Inject] private readonly GitRunner git;
+    [Inject] private readonly MirrorPaths paths;
+    [Inject] private readonly SnapshotCache cache;
+
     public const int MaxCount = 200;
 
     [GeneratedRegex("^[0-9a-f]{7,40}$", RegexOptions.CultureInvariant)]

@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Authorization.Agents;
 using MintPlayer.Spark.IdentityProvider.Models;
@@ -11,8 +12,12 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// agent grant is the source of truth for what the agent may do; the <c>OidcGrant</c> keeps the OAuth bookkeeping
 /// (scopes, token chain).
 /// </summary>
-internal sealed class OidcAgentGrants(AgentGrantStore grants, ISparkStore store, IServiceProvider services) : IAgentGrantLink
+internal sealed partial class OidcAgentGrants : IAgentGrantLink
 {
+    [Inject] private readonly AgentGrantStore grants;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IServiceProvider services;
+
     /// <summary>Writes (or replaces) the user's grant for this agent client with what they chose on the consent screen.</summary>
     public async Task<AgentGrant> GrantAsync(
         string userId, string? securityStamp, OidcApplication app, string oidcGrantId,

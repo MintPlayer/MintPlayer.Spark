@@ -22,15 +22,10 @@ internal interface IReplicationHttpClientProvider
     HttpClient GetClient(string targetModule);
 }
 
-internal sealed class ReplicationHttpClientProvider : IReplicationHttpClientProvider, IDisposable
+internal sealed partial class ReplicationHttpClientProvider : IReplicationHttpClientProvider, IDisposable
 {
-    private readonly IOptions<SparkReplicationOptions> _optionsAccessor;
+    [Inject] private readonly IOptions<SparkReplicationOptions> _optionsAccessor;
     private readonly ConcurrentDictionary<string, HttpClient> _byTarget = new(StringComparer.OrdinalIgnoreCase);
-
-    public ReplicationHttpClientProvider(IOptions<SparkReplicationOptions> optionsAccessor)
-    {
-        _optionsAccessor = optionsAccessor;
-    }
 
     public HttpClient GetClient(string targetModule)
     {

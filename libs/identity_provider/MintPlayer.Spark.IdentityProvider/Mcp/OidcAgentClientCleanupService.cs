@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Indexes;
 using MintPlayer.Spark.IdentityProvider.Models;
@@ -18,13 +19,14 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// (<c>OidcExpiry</c>). A metadata-document client is not pruned: it is re-created from its document on its next
 /// sign-in anyway, and it is only stored, never trusted, between fetches.
 /// </remarks>
-internal sealed partial class OidcAgentClientCleanupService(
-    ISparkStore store,
-    SparkIdentityProviderOptions options,
-    OidcAgentGrants agentGrants,
-    OidcAudit audit,
-    ILogger<OidcAgentClientCleanupService> logger) : BackgroundService
+internal sealed partial class OidcAgentClientCleanupService : BackgroundService
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+    [Inject] private readonly OidcAgentGrants agentGrants;
+    [Inject] private readonly OidcAudit audit;
+    [Inject] private readonly ILogger<OidcAgentClientCleanupService> logger;
+
     private static readonly TimeSpan Every = TimeSpan.FromHours(6);
     private static readonly TimeSpan IndexWait = TimeSpan.FromSeconds(30);
 

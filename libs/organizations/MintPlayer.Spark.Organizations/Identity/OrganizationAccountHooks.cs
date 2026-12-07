@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -8,8 +9,11 @@ using MintPlayer.Spark.Organizations.Services;
 namespace MintPlayer.Spark.Organizations.Identity;
 
 /// <summary>Creates the user's personal organization on sign-in (D21): one load by id when it exists.</summary>
-internal sealed class PersonalOrganizationOnSignIn(ISparkOrganizations organizations, IOptions<SparkOrganizationsOptions> options) : ISparkSignedInHandler
+internal sealed partial class PersonalOrganizationOnSignIn : ISparkSignedInHandler
 {
+    [Inject] private readonly ISparkOrganizations organizations;
+    [Inject] private readonly IOptions<SparkOrganizationsOptions> options;
+
     public async Task OnSignedInAsync(ISparkAccount user, CancellationToken cancellationToken)
     {
         if (options.Value.CreatePersonalOrganizationOnSignIn && user.Id is { Length: > 0 } id)
@@ -23,8 +27,12 @@ internal sealed class PersonalOrganizationOnSignIn(ISparkOrganizations organizat
 /// deletion stops with the account intact until ownership is transferred: an organization needs an Owner.
 /// </summary>
 /// <remarks>Checks everything before deleting anything, so a refusal leaves no half-deleted state; idempotent for the retry.</remarks>
-internal sealed class OrganizationAccountDeletion(ISparkStore store, SparkOrganizations organizations, OrganizationMembershipReader reader) : ISparkAccountDeletionHandler
+internal sealed partial class OrganizationAccountDeletion : ISparkAccountDeletionHandler
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkOrganizations organizations;
+    [Inject] private readonly OrganizationMembershipReader reader;
+
     public async Task OnDeletingAccountAsync(ISparkAccount user, CancellationToken cancellationToken)
     {
         if (user.Id is not { Length: > 0 } userId)
@@ -80,8 +88,11 @@ internal sealed class OrganizationAccountDeletion(ISparkStore store, SparkOrgani
 /// The <c>organizations</c> section of the personal-data export (D26): each membership, and for every
 /// organization the user owns, what each <see cref="IOrganizationDataHandler"/> exports.
 /// </summary>
-internal sealed class OrganizationPersonalData(ISparkStore store, IEnumerable<IOrganizationDataHandler> dataHandlers) : ISparkPersonalDataContributor
+internal sealed partial class OrganizationPersonalData : ISparkPersonalDataContributor
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IEnumerable<IOrganizationDataHandler> dataHandlers;
+
     public string Name => "organizations";
 
     public async Task<object?> GetPersonalDataAsync(ISparkAccount user, CancellationToken cancellationToken)

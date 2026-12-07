@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 
 namespace MintPlayer.Spark.Dashboards.Services;
@@ -38,8 +39,10 @@ internal sealed record DashboardSamplerLeaseValue(string NodeId, DateTime Acquir
 /// <c>M_202611251400_DashboardsSamplerLeaseRetired</c> deletes it (#536 D46).
 /// </para>
 /// </remarks>
-internal sealed class DashboardSamplerLease(ISparkAtomicValues values)
+internal sealed partial class DashboardSamplerLease
 {
+    [Inject] private readonly ISparkAtomicValues values;
+
     public const string Key = "dashboards/sampler";
 
     /// <summary>This instance's identity.</summary>

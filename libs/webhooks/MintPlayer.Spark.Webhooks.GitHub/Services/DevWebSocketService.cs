@@ -1,24 +1,20 @@
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Webhooks.GitHub.Configuration;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 
 namespace MintPlayer.Spark.Webhooks.GitHub.Services;
 
-internal class DevWebSocketService : IDevWebSocketService
+internal partial class DevWebSocketService : IDevWebSocketService
 {
     // R2-M8: bare List<T> was mutated from concurrent Add/Remove (one task per
     // inbound WS) and iterated from SendToClients — racy. Switched to
     // ConcurrentDictionary keyed by reference so add/remove are lock-free and
     // iteration produces a stable snapshot.
     private readonly ConcurrentDictionary<SocketClient, byte> _clients = new();
-    private readonly IOptions<GitHubWebhooksOptions> _options;
-
-    public DevWebSocketService(IOptions<GitHubWebhooksOptions> options)
-    {
-        _options = options;
-    }
+    [Inject] private readonly IOptions<GitHubWebhooksOptions> _options;
 
     public async Task NewSocketClient(SocketClient client)
     {

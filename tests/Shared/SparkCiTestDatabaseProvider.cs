@@ -15,8 +15,10 @@ namespace MintPlayer.Spark.Tests.Shared;
 /// own test project gets its line from the testing package it references instead.
 /// </para>
 /// <para>
-/// ⚠️ Never a default (#536 O16): without the variable it fails. A SQL Server leg that silently ran RavenDB would pass.
-/// CI sets the variable per leg; set it yourself for a local run.
+/// ⚠️ Never a default on CI (#536 O16): without the variable a CI run fails, because a SQL Server leg that silently ran
+/// RavenDB would pass. CI sets the variable per leg. A local run without it takes <see cref="LocalDefault"/>, the store
+/// CI's default leg and <c>test:affected</c> set (owner, 2026-12-07, #776): a single-class <c>dotnet test</c> no longer
+/// fails before it starts. A run counts as CI when the <c>CI</c> variable is set, as GitHub Actions does.
 /// </para>
 /// <para>
 /// The providers are loaded by name, so a project references only the testing packages of the stores it runs on. A
@@ -36,7 +38,10 @@ public sealed class SparkCiTestDatabaseProvider : ISparkTestDatabaseProvider
         ("SqlServer", "MintPlayer.Spark.Testing.SqlServerSparkTestDatabaseProvider, MintPlayer.Spark.Testing.SqlServer", "MintPlayer.Spark.Testing.SqlServer"),
     ];
 
-    private readonly Lazy<ISparkTestDatabaseProvider> chosen = new(() => Choose(Environment.GetEnvironmentVariable(Variable), Load));
+    /// <summary>The store of a local run without <see cref="Variable"/>: the one CI's default leg and <c>test:affected</c> set.</summary>
+    public const string LocalDefault = "RavenDB";
+
+    private readonly Lazy<ISparkTestDatabaseProvider> chosen = new(() => Choose(Environment.GetEnvironmentVariable(Variable), OnCi(), Load));
 
     /// <summary>The chosen provider's name: messages and the provider checks read it.</summary>
     public string Name => chosen.Value.Name;
@@ -47,14 +52,24 @@ public sealed class SparkCiTestDatabaseProvider : ISparkTestDatabaseProvider
     /// <summary>The provider type, or <see langword="null"/> when its package is not in the test output.</summary>
     internal static Type? Load(string assemblyQualifiedName) => Type.GetType(assemblyQualifiedName, throwOnError: false);
 
+    /// <summary>Whether this is a CI run: the <c>CI</c> variable is set (GitHub Actions sets <c>CI=true</c>), and not to false.</summary>
+    internal static bool OnCi()
+        => Environment.GetEnvironmentVariable("CI") is { Length: > 0 } ci
+            && !string.Equals(ci, "false", StringComparison.OrdinalIgnoreCase)
+            && ci != "0";
+
     /// <summary>The rule, apart from the environment and the loader.</summary>
-    internal static ISparkTestDatabaseProvider Choose(string? variable, Func<string, Type?> load)
+    internal static ISparkTestDatabaseProvider Choose(string? variable, bool onCi, Func<string, Type?> load)
     {
         var names = string.Join(", ", Stores.Select(s => s.Name));
         if (string.IsNullOrWhiteSpace(variable))
-            throw new InvalidOperationException(
-                $"Set {Variable} to the store this run tests: {names}. There is no default: a leg that silently ran another "
-                + "store would pass.");
+        {
+            if (onCi)
+                throw new InvalidOperationException(
+                    $"Set {Variable} to the store this leg tests: {names}. CI has no default: a leg that silently ran "
+                    + "another store would pass.");
+            variable = LocalDefault;
+        }
 
         var store = Stores.FirstOrDefault(s => string.Equals(s.Name, variable.Trim(), StringComparison.OrdinalIgnoreCase));
         if (store.Name is null)

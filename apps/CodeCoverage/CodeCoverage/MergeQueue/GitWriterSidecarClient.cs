@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using CodeCoverage.CommitGraph;
 using CodeCoverage.Entities;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.MergeQueue;
 
@@ -160,8 +161,11 @@ public interface IGitWriterSidecar
 }
 
 /// <summary>A typed <see cref="HttpClient"/> over the writer's contract.</summary>
-public sealed class GitWriterSidecarClient(HttpClient http, IOptions<MergeQueueOptions> options) : IGitWriterSidecar
+public sealed partial class GitWriterSidecarClient : IGitWriterSidecar
 {
+    [Inject] private readonly HttpClient http;
+    [Inject] private readonly IOptions<MergeQueueOptions> options;
+
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
 
     public bool IsConfigured => http.BaseAddress is not null;

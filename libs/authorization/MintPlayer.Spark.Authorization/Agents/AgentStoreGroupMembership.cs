@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
 
@@ -23,9 +24,13 @@ namespace MintPlayer.Spark.Authorization.Agents;
 /// that tests <c>User.IsInRole</c>), made from the user the scheme read for its token check.
 /// </para>
 /// </remarks>
-internal sealed class AgentStoreGroupMembership(IHttpContextAccessor accessor, ISparkCurrentPrincipal currentUser, AgentRequestUser users)
+internal sealed partial class AgentStoreGroupMembership
     : IGroupMembershipProvider
 {
+    [Inject] private readonly IHttpContextAccessor accessor;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
+    [Inject] private readonly AgentRequestUser users;
+
     /// <summary>The claim types core's <c>ClaimsGroupMembershipProvider</c> reads groups from (and <see cref="IAgentRoleClaimsProvider"/> copies).</summary>
     internal static readonly string[] GroupClaimTypes =
     [

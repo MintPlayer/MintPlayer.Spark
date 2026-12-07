@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using System.Text.Json;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -27,8 +28,11 @@ internal sealed record OidcResolvedRequest(
 /// </list>
 /// A request object can itself be pushed: PAR validates it at push time.
 /// </summary>
-internal sealed class OidcRequestObjects(ISparkStore store, OidcClientKeys clientKeys)
+internal sealed partial class OidcRequestObjects
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OidcClientKeys clientKeys;
+
     /// <summary>How long a pushed request can be redeemed (RFC 9126 recommends a short lifetime).</summary>
     public static readonly TimeSpan PushedRequestLifetime = TimeSpan.FromSeconds(90);
 

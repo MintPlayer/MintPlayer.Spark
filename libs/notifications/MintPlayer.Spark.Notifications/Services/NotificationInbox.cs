@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Notifications.Actions;
 using MintPlayer.Spark.Notifications.Models;
@@ -7,8 +8,12 @@ using MintPlayer.Spark.WebPush;
 namespace MintPlayer.Spark.Notifications.Services;
 
 /// <summary>What a caller does with their own notifications (user or visitor) and devices (users only): the <c>/spark/notifications</c> endpoints.</summary>
-internal sealed class NotificationInbox(ISparkStore store, IOptions<SparkNotificationsOptions> options, TimeProvider timeProvider)
+internal sealed partial class NotificationInbox
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IOptions<SparkNotificationsOptions> options;
+    [Inject] private readonly TimeProvider timeProvider;
+
     internal const int MarkAllLimit = 1024;
 
     /// <summary>Marks <paramref name="ids"/> (or every unread one) of <paramref name="owner"/> read. Anyone else's ids are ignored.</summary>

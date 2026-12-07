@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
@@ -33,8 +34,10 @@ internal sealed record OidcMcpEndpoint(string Audience, string ResourceId, strin
 /// request's <c>Host</c> is the token-passthrough hole the MCP spec forbids, so startup refuses without it. Another
 /// application's URL is configured here, and checked at startup.
 /// </remarks>
-internal sealed class OidcMcpResources(SparkIdentityProviderOptions options)
+internal sealed partial class OidcMcpResources
 {
+    [Inject] private readonly SparkIdentityProviderOptions options;
+
     /// <summary>The endpoints, this application's first. Empty without <c>ForMcp()</c>/<c>ForMcpResource()</c>.</summary>
     public IReadOnlyList<OidcMcpEndpoint> Endpoints { get; private set; } = [];
 

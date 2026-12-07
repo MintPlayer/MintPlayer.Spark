@@ -32,8 +32,9 @@ public class ApiTokenAuthenticationHandlerTests : CoverageTest
         ISparkSession session, string? authorizationHeader)
     {
         var options = new Mock<AuthenticationSchemeOptions>();
+        // The generated constructor takes the handler's own dependencies first, then the base's.
         var handler = new ApiTokenAuthenticationHandler(
-            options, NullLoggerFactory.Instance, UrlEncoder.Default, session);
+            session, options, NullLoggerFactory.Instance, UrlEncoder.Default);
 
         var context = new DefaultHttpContext();
         if (authorizationHeader is not null)

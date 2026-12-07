@@ -1,5 +1,6 @@
 using DnsClient;
 using DnsClient.Protocol;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace SeoTester.Dns;
 
@@ -36,8 +37,10 @@ public interface ISeoDns
 }
 
 /// <summary>The system resolvers through DnsClient: short timeouts, one retry, no cache (TTLs matter for re-checks).</summary>
-internal sealed class DnsClientSeoDns(ILogger<DnsClientSeoDns> logger) : ISeoDns
+internal sealed partial class DnsClientSeoDns : ISeoDns
 {
+    [Inject] private readonly ILogger<DnsClientSeoDns> logger;
+
     /// <summary>Most records read per answer.</summary>
     private const int MaxRecords = 100;
 

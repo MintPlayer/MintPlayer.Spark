@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -38,8 +39,11 @@ internal sealed partial class ContributionShapeMarker
 /// <see cref="SparkContributions.MaxAttempts"/> attempts; the host's start-up cancellation stops it, and
 /// the marker is written only after the whole rebuild, so an interrupted one runs again.
 /// </remarks>
-internal sealed class ContributionShapeCheck(IServiceProvider services, ILogger<ContributionShapeCheck> logger) : IHostedService
+internal sealed partial class ContributionShapeCheck : IHostedService
 {
+    [Inject] private readonly IServiceProvider services;
+    [Inject] private readonly ILogger<ContributionShapeCheck> logger;
+
     internal const int BatchSize = 64;
 
     private readonly CancellationTokenSource stopping = new();

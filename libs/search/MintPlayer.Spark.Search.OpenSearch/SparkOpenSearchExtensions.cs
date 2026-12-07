@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Abstractions.Storage;
 
@@ -50,8 +51,11 @@ public interface ISparkSearchReindex
     Task ReindexAsync(CancellationToken cancellationToken = default);
 }
 
-internal sealed class OpenSearchReindex(OpenSearchEngine engine, OpenSearchSync sync) : ISparkSearchReindex
+internal sealed partial class OpenSearchReindex : ISparkSearchReindex
 {
+    [Inject] private readonly OpenSearchEngine engine;
+    [Inject] private readonly OpenSearchSync sync;
+
     public async Task ReindexAsync(CancellationToken cancellationToken = default)
     {
         await engine.DropAsync(cancellationToken);

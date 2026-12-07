@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace MintPlayer.Spark.Dashboards.Services;
 
@@ -12,13 +13,14 @@ internal sealed record DashboardSnapshot(IReadOnlyDictionary<string, object?> Va
 /// Runs a dashboard's providers. A viewer's reading is shared for <see cref="SparkDashboardsOptions.CacheDuration"/>, so
 /// concurrent viewers and the live hub's re-reads cost one run; the sampler's reading is never cached.
 /// </summary>
-internal sealed class DashboardReader(
-    IServiceScopeFactory scopes,
-    IDashboardHistory storage,
-    IOptions<SparkDashboardsOptions> options,
-    TimeProvider time,
-    ILogger<DashboardReader> logger)
+internal sealed partial class DashboardReader
 {
+    [Inject] private readonly IServiceScopeFactory scopes;
+    [Inject] private readonly IDashboardHistory storage;
+    [Inject] private readonly IOptions<SparkDashboardsOptions> options;
+    [Inject] private readonly TimeProvider time;
+    [Inject] private readonly ILogger<DashboardReader> logger;
+
     private readonly ConcurrentDictionary<string, Lazy<Task<DashboardSnapshot>>> cache = new(StringComparer.Ordinal);
 
     /// <summary>The values a viewer sees, history included; shared for the cache duration.</summary>

@@ -2,6 +2,7 @@ using System.Text;
 using CodeCoverage.Git;
 using CodeCoverage.Versioning.Git;
 using CodeCoverage.Versioning.Releases;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.GitWriter.Jobs;
 
@@ -19,8 +20,10 @@ public sealed record TagsJob(string Repo, Uri CloneUrl, GitCredential Credential
 /// action's local host makes; this job only supplies the repository: an empty bare one into which the allowed branches
 /// are fetched blob-less, so a commit on none of them is not even present and is refused as unreachable.
 /// </summary>
-public sealed class TagService(JobRunner jobs)
+public sealed partial class TagService
 {
+    [Inject] private readonly JobRunner jobs;
+
     public Task<TagsResponse> WriteAsync(TagsJob job) => jobs.RunAsync("tags", job.Repo, async context =>
     {
         await context.RequireAsync(["init", "--bare", "--quiet", "--template=", context.GitDirectory], inRepository: false);

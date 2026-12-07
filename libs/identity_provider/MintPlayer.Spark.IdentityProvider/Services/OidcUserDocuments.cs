@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Authorization.Identity;
 
@@ -9,8 +10,10 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// store's email reservation (#536 D47). No query: on RavenDB a query on the users' collection builds an auto index (D42),
 /// and the reservation is consistent where an index is not.
 /// </summary>
-internal sealed class OidcUserDocuments(SparkModuleRegistry registry)
+internal sealed partial class OidcUserDocuments
 {
+    [Inject] private readonly SparkModuleRegistry registry;
+
     /// <summary>The application's user type.</summary>
     public Type UserType => registry.IdentityUserType ?? throw new InvalidOperationException(
         "The identity provider needs the application's user type. Call AddAuthentication<TUser>() on the Spark builder.");

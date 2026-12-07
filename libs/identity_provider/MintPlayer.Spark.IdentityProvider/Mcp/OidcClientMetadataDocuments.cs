@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using System.Net;
 using System.Text.Json;
@@ -28,14 +29,15 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// <see cref="SparkIdentityProviderMcpOptions.MetadataDocumentCacheFor"/>.
 /// </para>
 /// </remarks>
-internal sealed partial class OidcClientMetadataDocuments(
-    ISparkStore store,
-    IHttpClientFactory httpClients,
-    SparkIdentityProviderOptions options,
-    OidcAgentRegistrationLimiter limiter,
-    OidcAudit audit,
-    ILogger<OidcClientMetadataDocuments> logger)
+internal sealed partial class OidcClientMetadataDocuments
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IHttpClientFactory httpClients;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+    [Inject] private readonly OidcAgentRegistrationLimiter limiter;
+    [Inject] private readonly OidcAudit audit;
+    [Inject] private readonly ILogger<OidcClientMetadataDocuments> logger;
+
     /// <summary>The SSRF-safe named client that fetches metadata documents.</summary>
     public const string HttpClientName = "Spark.IdentityProvider.ClientMetadataDocument";
 

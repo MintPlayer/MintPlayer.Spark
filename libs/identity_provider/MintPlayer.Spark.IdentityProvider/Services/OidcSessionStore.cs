@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using System.Security.Claims;
 using Microsoft.Extensions.Logging;
@@ -21,8 +22,13 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// cookies can stop it from reaching the client's session.</item>
 /// </list>
 /// </summary>
-internal sealed class OidcSessionStore(ISparkStore store, OidcKeyRing keys, IHttpClientFactory httpClientFactory, ILogger<OidcSessionStore> logger)
+internal sealed partial class OidcSessionStore
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OidcKeyRing keys;
+    [Inject] private readonly IHttpClientFactory httpClientFactory;
+    [Inject] private readonly ILogger<OidcSessionStore> logger;
+
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(30);
     private const string BackChannelEvent = "http://schemas.openid.net/event/backchannel-logout";
 

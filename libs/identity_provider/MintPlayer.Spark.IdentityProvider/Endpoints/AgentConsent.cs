@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Authorization.Agents;
 using MintPlayer.Spark.IdentityProvider.Configuration;
@@ -36,10 +37,15 @@ namespace MintPlayer.Spark.IdentityProvider.Endpoints;
 /// <see cref="IAgentExposure"/> is optional, present only with <c>spark.AddMcp</c>.
 /// </para>
 /// </remarks>
-internal sealed class AgentConsent(
-    AgentRequestUser users, OidcMcpResources resources, OidcAgentGrants grants, OidcSurface surface, ISparkStore store,
-    IAgentExposure? exposure = null)
+internal sealed partial class AgentConsent
 {
+    [Inject] private readonly AgentRequestUser users;
+    [Inject] private readonly OidcMcpResources resources;
+    [Inject] private readonly OidcAgentGrants grants;
+    [Inject] private readonly OidcSurface surface;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IAgentExposure? exposure;
+
     /// <summary>Whether the stored authorization request is an agent's request for an MCP endpoint.</summary>
     public static bool Applies(OidcToken request) => request.Properties.ContainsKey(OidcAgentClients.RequestProperty);
 

@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Http;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.ResourceServer;
 using MintPlayer.Spark.IdentityProvider.Models;
 
@@ -27,8 +28,11 @@ internal sealed record OidcPossession(IReadOnlyDictionary<string, object>? Confi
 /// certificate (<c>cnf.x5t#S256</c>).</item>
 /// </list>
 /// </summary>
-internal sealed class OidcProofOfPossession(ISparkStore store, OidcIssuer issuer)
+internal sealed partial class OidcProofOfPossession
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OidcIssuer issuer;
+
     public const string DpopHeader = SparkDpopProof.Header;
     public static readonly string[] DpopAlgorithms = SparkDpopProof.Algorithms;
 

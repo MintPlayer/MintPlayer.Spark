@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Models;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
@@ -12,8 +13,12 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// <c>openid</c> (or nothing) is a withdrawal of the whole grant.
 /// </para>
 /// </summary>
-internal sealed class OidcGrantWithdrawal(ISparkStore store, OidcAudit audit, IServiceProvider? services = null)
+internal sealed partial class OidcGrantWithdrawal
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OidcAudit audit;
+    [Inject] private readonly IServiceProvider? services;
+
     /// <summary>
     /// Withdraws <paramref name="scopes"/> (or the whole grant when null) that <paramref name="userId"/> gave
     /// <paramref name="applicationId"/>. Returns false only when the write kept losing a race.

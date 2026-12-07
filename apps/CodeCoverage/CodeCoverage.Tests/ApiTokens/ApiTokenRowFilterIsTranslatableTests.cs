@@ -67,8 +67,7 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageTest
             {
                 if (p.ParameterType == typeof(ISparkVisibility)) return visibility;
                 if (p.ParameterType == typeof(ISparkSession)) return session;
-                try { return Substitute.For([p.ParameterType], null); }
-                catch { return null; }
+                return StandIn.For(p.ParameterType);
             })
             .ToArray();
 

@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Configuration;
 using MintPlayer.Spark.MailManager;
 using MintPlayer.Spark.Organizations.Models;
@@ -39,16 +40,17 @@ public static class OrganizationMailTemplates
 /// account mails are.
 /// </para>
 /// </remarks>
-internal sealed class OrganizationMail(
-    IServiceProvider services,
-    IOptions<SparkAuthenticationOptions> authOptions,
-    IOptions<SparkOrganizationsOptions> options,
-    TimeProvider timeProvider,
-    ILogger<OrganizationMail> logger,
-    IHttpContextAccessor? httpContextAccessor = null,
-    IConfiguration? configuration = null,
-    IHostEnvironment? environment = null)
+internal sealed partial class OrganizationMail
 {
+    [Inject] private readonly IServiceProvider services;
+    [Inject] private readonly IOptions<SparkAuthenticationOptions> authOptions;
+    [Inject] private readonly IOptions<SparkOrganizationsOptions> options;
+    [Inject] private readonly TimeProvider timeProvider;
+    [Inject] private readonly ILogger<OrganizationMail> logger;
+    [Inject] private readonly IHttpContextAccessor? httpContextAccessor;
+    [Inject] private readonly IConfiguration? configuration;
+    [Inject] private readonly IHostEnvironment? environment;
+
     /// <summary>Queues <paramref name="template"/> to <paramref name="to"/> with the link for <paramref name="invitation"/>.</summary>
     public async Task SendAsync(string template, string to, string? toName, string? culture, OrganizationInvitation invitation, string token, object data, CancellationToken cancellationToken)
     {

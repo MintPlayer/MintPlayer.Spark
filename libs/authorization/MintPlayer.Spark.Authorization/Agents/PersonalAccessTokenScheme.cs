@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 
 namespace MintPlayer.Spark.Authorization.Agents;
@@ -8,8 +9,10 @@ namespace MintPlayer.Spark.Authorization.Agents;
 /// application that also adds the Mcp package accepts them on <c>/mcp</c> unless <c>mcp.Authentication</c> leaves
 /// the flag out. The token's <c>sub</c> is the local user id.
 /// </summary>
-internal sealed class PersonalAccessTokenScheme(AgentGrantStore grants) : IAgentCredentialScheme
+internal sealed partial class PersonalAccessTokenScheme : IAgentCredentialScheme
 {
+    [Inject] private readonly AgentGrantStore grants;
+
     public EAgentAuthentication Setup => EAgentAuthentication.PersonalAccessToken;
 
     public string Scheme => PersonalAccessTokens.Scheme;

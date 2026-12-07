@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace Mercator.Services;
 
@@ -11,8 +12,10 @@ public sealed record LeaseState(bool Held, DateTimeOffset Expires);
 /// <see cref="Duration"/> after the last renewal, or when it lets it go. In memory, beside the live channel
 /// (<see cref="DrawingChannels"/>): Mercator runs as one instance.
 /// </summary>
-public sealed class DrawingLeases(TimeProvider time)
+public sealed partial class DrawingLeases
 {
+    [Inject] private readonly TimeProvider time;
+
     public static readonly TimeSpan Duration = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan Renewal = TimeSpan.FromSeconds(30);
 

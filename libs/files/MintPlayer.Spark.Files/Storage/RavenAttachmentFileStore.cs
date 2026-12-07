@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using MintPlayer.SourceGenerators.Attributes;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Attachments;
 using Raven.Client.Documents.Operations.Attachments;
@@ -14,8 +15,10 @@ namespace MintPlayer.Spark.Files.Storage;
 /// off their <c>SparkFileUploads/</c> document (and expire with it), stored bytes off the entity's own document (and are
 /// deleted with it). Bytes are proxied through Spark, so there is no direct upload target.
 /// </summary>
-public sealed partial class RavenAttachmentFileStore(IDocumentStore store) : ISessionFileStore
+public sealed partial class RavenAttachmentFileStore : ISessionFileStore
 {
+    [Inject] private readonly IDocumentStore store;
+
     private const string OriginalName = "original";
 
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")]

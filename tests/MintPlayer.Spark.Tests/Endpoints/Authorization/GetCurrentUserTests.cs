@@ -1,9 +1,13 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Authorization.Endpoints;
 using MintPlayer.Spark.Authorization.Identity;
+using NSubstitute;
 
 namespace MintPlayer.Spark.Tests.Endpoints.Authorization;
 
@@ -17,8 +21,18 @@ namespace MintPlayer.Spark.Tests.Endpoints.Authorization;
 /// </remarks>
 public class GetCurrentUserTests
 {
-    // The anonymous branch never touches the store, so no UserManager is needed to reach it.
-    private static GetCurrentUser<SparkUser> Endpoint() => new(null!);
+    // The anonymous branch never touches the store. The generated constructor refuses null
+    // (MintPlayer.SourceGenerators 14), so it gets a stub it never calls.
+    private static GetCurrentUser<SparkUser> Endpoint() => new(Substitute.For<UserManager<SparkUser>>(
+        Substitute.For<IUserStore<SparkUser>>(),
+        Options.Create(new IdentityOptions()),
+        Substitute.For<IPasswordHasher<SparkUser>>(),
+        Array.Empty<IUserValidator<SparkUser>>(),
+        Array.Empty<IPasswordValidator<SparkUser>>(),
+        Substitute.For<ILookupNormalizer>(),
+        new IdentityErrorDescriber(),
+        Substitute.For<IServiceProvider>(),
+        Substitute.For<ILogger<UserManager<SparkUser>>>()));
 
     [Fact]
     public async Task Returns_isAuthenticated_false_when_identity_is_missing()

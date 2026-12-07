@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.MailManager.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 
@@ -25,14 +26,15 @@ internal sealed class SparkMailPayloadProtector(IDataProtectionProvider provider
 }
 
 /// <inheritdoc />
-internal sealed class SparkMailer(
-    IMessageBus bus,
-    ISparkMailSuppressions suppressions,
-    IEnumerable<ISparkMailRecipientCulture> recipientCultures,
-    SparkMailPayloadProtector protector,
-    IOptions<SparkMailOptions> options,
-    ILogger<SparkMailer> logger) : ISparkMailer
+internal sealed partial class SparkMailer : ISparkMailer
 {
+    [Inject] private readonly IMessageBus bus;
+    [Inject] private readonly ISparkMailSuppressions suppressions;
+    [Inject] private readonly IEnumerable<ISparkMailRecipientCulture> recipientCultures;
+    [Inject] private readonly SparkMailPayloadProtector protector;
+    [Inject] private readonly IOptions<SparkMailOptions> options;
+    [Inject] private readonly ILogger<SparkMailer> logger;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public async Task<SparkMailReceipt> SendAsync(SparkMailRequest request, CancellationToken cancellationToken = default)

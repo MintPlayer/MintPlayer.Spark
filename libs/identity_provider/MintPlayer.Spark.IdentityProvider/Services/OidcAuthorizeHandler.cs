@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
@@ -21,15 +22,16 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// Errors that cannot be trusted to a redirect URI (unknown client, unregistered redirect) are answered
 /// here; every other error goes back to the client.
 /// </summary>
-internal sealed class OidcAuthorizeHandler(
-    ISparkStore store,
-    SparkIdentityProviderOptions options,
-    OidcIssuer oidcIssuer,
-    OidcRequestObjects requestObjects,
-    OidcKeyRing signingKeys,
-    Mcp.OidcMcpResources mcpResources,
-    Mcp.OidcClientMetadataDocuments metadataDocuments)
+internal sealed partial class OidcAuthorizeHandler
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+    [Inject] private readonly OidcIssuer oidcIssuer;
+    [Inject] private readonly OidcRequestObjects requestObjects;
+    [Inject] private readonly OidcKeyRing signingKeys;
+    [Inject] private readonly Mcp.OidcMcpResources mcpResources;
+    [Inject] private readonly Mcp.OidcClientMetadataDocuments metadataDocuments;
+
     /// <summary>The external-login outcome code the Authorization package appends on a refused sign-in (#490 M6).</summary>
     internal const string ExternalLoginQueryParameter = "sparkExternalLogin";
 

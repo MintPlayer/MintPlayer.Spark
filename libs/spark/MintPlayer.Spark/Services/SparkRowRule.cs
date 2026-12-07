@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
 
@@ -20,11 +21,12 @@ namespace MintPlayer.Spark.Services;
 /// would compile, resolve, and null-reference on first use. Registered explicitly in
 /// <c>AddSparkCore</c> for the same reason.
 /// </remarks>
-internal sealed class SparkRowRule<T>(
-    IRowSecurity rowSecurity,
-    IActionsResolver actionsResolver,
-    ISparkSession session) : ISparkRowRule<T> where T : class
+internal sealed partial class SparkRowRule<T> : ISparkRowRule<T> where T : class
 {
+    [Inject] private readonly IRowSecurity rowSecurity;
+    [Inject] private readonly IActionsResolver actionsResolver;
+    [Inject] private readonly ISparkSession session;
+
     public Task<IReadOnlyList<T>> ApplyAsync(
         IQueryable<T> query, string action, CancellationToken cancellationToken = default)
         => ApplyAsync<T>(query, action, cancellationToken);

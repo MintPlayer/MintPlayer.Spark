@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using CodeCoverage.Entities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.ApiTokens;
@@ -13,7 +14,7 @@ namespace CodeCoverage.ApiTokens;
 /// the presented value and point-loading ApiTokens/{hash}. Returns NoResult for
 /// anything that doesn't look like our token so cookie/bearer schemes can try.
 /// </summary>
-public class ApiTokenAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
+public partial class ApiTokenAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
     public const string SchemeName = "ApiToken";
 
@@ -27,17 +28,9 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
     public const string RepositoryClaim = "covt:repoid";
     public const string TokenHashClaim = "covt:hash";
 
-    private readonly ISparkSession session;
-
-    public ApiTokenAuthenticationHandler(
-        IOptionsMonitor<AuthenticationSchemeOptions> options,
-        ILoggerFactory logger,
-        UrlEncoder encoder,
-        ISparkSession session)
-        : base(options, logger, encoder)
-    {
-        this.session = session;
-    }
+    // The generator forwards AuthenticationHandler's current constructor (options, logger, encoder), never the
+    // obsolete one taking ISystemClock (MintPlayer.SourceGenerators 14, Dotnet.Tools#222).
+    [Inject] private readonly ISparkSession session;
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Live;
 
 namespace MintPlayer.Spark.Dashboards.Services;
@@ -9,12 +10,13 @@ namespace MintPlayer.Spark.Dashboards.Services;
 /// has no document whose change the live hub could see, so this is its change source. A notification is only a dirty
 /// bit; each subscriber re-reads under its own rights, and a viewer without them gets no frame.
 /// </summary>
-internal sealed class DashboardNotifier(
-    DashboardCatalog catalog,
-    ISparkLiveNotifier notifier,
-    IOptions<SparkDashboardsOptions> options,
-    TimeProvider time) : BackgroundService
+internal sealed partial class DashboardNotifier : BackgroundService
 {
+    [Inject] private readonly DashboardCatalog catalog;
+    [Inject] private readonly ISparkLiveNotifier notifier;
+    [Inject] private readonly IOptions<SparkDashboardsOptions> options;
+    [Inject] private readonly TimeProvider time;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var ids = catalog.All.Select(d => d.ObjectId).Distinct(StringComparer.Ordinal).ToArray();

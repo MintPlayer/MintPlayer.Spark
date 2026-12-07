@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Services;
@@ -39,8 +40,11 @@ namespace MintPlayer.Spark.Mcp;
 /// <c>security.json</c> or row security.
 /// </para>
 /// </remarks>
-internal sealed class McpAgentRestriction(IHttpContextAccessor httpContextAccessor, IModelLoader modelLoader) : IAgentRequestRestriction
+internal sealed partial class McpAgentRestriction : IAgentRequestRestriction
 {
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly IModelLoader modelLoader;
+
     public ValueTask<bool> AllowsAsync(string action, string target, CancellationToken cancellationToken = default)
     {
         var state = McpRequestState.Of(httpContextAccessor.HttpContext);

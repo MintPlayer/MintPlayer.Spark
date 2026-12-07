@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 
 namespace MintPlayer.Spark.Contributions;
@@ -7,8 +8,12 @@ namespace MintPlayer.Spark.Contributions;
 /// <see cref="IContributions"/>: repairs the current-document cache from the contributions. Each run uses
 /// its own session (never the request's), and a concurrent write is retried with fresh reads.
 /// </summary>
-internal sealed class SparkContributions(ISparkStore store, ContributionCatalog catalog, ILogger<SparkContributions> logger) : IContributions
+internal sealed partial class SparkContributions : IContributions
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ContributionCatalog catalog;
+    [Inject] private readonly ILogger<SparkContributions> logger;
+
     /// <summary>Attempts per unit of work when a concurrent write moves a current document (S-C4).</summary>
     internal const int MaxAttempts = 3;
 

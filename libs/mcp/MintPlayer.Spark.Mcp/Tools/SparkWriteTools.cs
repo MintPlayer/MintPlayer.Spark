@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Mcp.Plans;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -12,8 +13,11 @@ namespace MintPlayer.Spark.Mcp.Tools;
 /// permission lacks it does not see them; anonymous callers never do (D17).
 /// </summary>
 [McpServerToolType]
-internal sealed class SparkWriteTools(McpPlanner planner, SparkMcpOptions options)
+internal sealed partial class SparkWriteTools
 {
+    [Inject] private readonly McpPlanner planner;
+    [Inject] private readonly SparkMcpOptions options;
+
     [McpServerTool(Name = "propose_changes", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description("Validates a set of changes (create, update, delete, custom action) as this user, exactly as the application's own pages would, and stores them as a plan. Changes nothing. Returns planId and the readable changes; to run them, call apply_changes with both, the changes exactly as returned. At most 50 operations; a plan expires after 10 minutes and runs once.")]
     public async Task<CallToolResult> ProposeChangesAsync(

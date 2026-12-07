@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -9,8 +10,11 @@ namespace MintPlayer.Spark.Authorization.Agents;
 /// lockout) and the store-backed groups (PRD §4.6) share the read. Scoped, so nothing outlives the request:
 /// a role removal or a stamp change applies to the next call.
 /// </summary>
-internal sealed class AgentRequestUser(ISparkStore store, SparkModuleRegistry registry)
+internal sealed partial class AgentRequestUser
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkModuleRegistry registry;
+
     private (string Id, Task<SparkUser?> User)? loaded;
 
     public Task<SparkUser?> GetAsync(string userId, CancellationToken cancellationToken = default)

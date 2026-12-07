@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Settings;
 using SeoTester.Entities;
@@ -10,8 +11,12 @@ namespace SeoTester.Audits;
 /// after <see cref="SeoSettings.AuditLogRetention"/>. Its own session and commit, so a refusal is logged even though the
 /// request then fails.
 /// </summary>
-public sealed class AuditLog(ISparkStore store, ISparkSettings settings, TimeProvider time)
+public sealed partial class AuditLog
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly TimeProvider time;
+
     public async Task WriteAsync(string kind, string? userId, Site site, string? runId, string? detail, CancellationToken cancellationToken)
     {
         using var session = store.OpenSession();

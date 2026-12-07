@@ -27,6 +27,11 @@
 	<ItemGroup>
 		<!-- DNS: verification's TXT records and the crawl's domain checks (CAA, SPF, DMARC, NS, DS, MX, SOA). -->
 		<PackageReference Include="DnsClient" Version="1.8.0" />
+		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.0.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="13.1.2" />
 	</ItemGroup>
 
 	<ItemGroup>

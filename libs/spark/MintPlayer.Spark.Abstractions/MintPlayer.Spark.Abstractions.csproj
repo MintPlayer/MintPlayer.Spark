@@ -29,11 +29,27 @@
 		-->
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
 		<NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+		<!--
+		  MintPlayer.SourceGenerators (#776) brings its analyzers along. INTF001 flags public members outside an
+		  implemented interface: noise on the models here, as in Organizations. MP001 (an unused using) reports only
+		  where the documentation file is generated, so this is the one project it would speak in; it stays as quiet
+		  as before the generator came.
+		-->
+		<NoWarn>$(NoWarn);INTF001;MP001</NoWarn>
 	</PropertyGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\attributes\MintPlayer.Spark.Attributes\MintPlayer.Spark.Attributes.csproj" />
 		<ProjectReference Include="..\..\model\MintPlayer.Spark.Model\MintPlayer.Spark.Model.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- [Inject] on readonly fields: the generator writes the constructor (#776). -->
+		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.0.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="13.1.2" />
 	</ItemGroup>
 
 	<ItemGroup>

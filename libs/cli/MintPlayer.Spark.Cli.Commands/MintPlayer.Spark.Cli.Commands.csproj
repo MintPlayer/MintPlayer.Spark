@@ -18,7 +18,7 @@
 		<PackageReference Include="MintPlayer.CliGenerator" Version="13.1.1" PrivateAssets="all"
 		                  IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
 		<PackageReference Include="MintPlayer.CliGenerator.Attributes" Version="13.0.2" />
-		<PackageReference Include="MintPlayer.SourceGenerators" Version="13.1.2" PrivateAssets="all"
+		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.0.0" PrivateAssets="all"
 		                  IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
 		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="13.1.2" />
 		<PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />

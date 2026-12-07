@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace MintPlayer.Spark.Mcp.Http;
 
@@ -21,8 +22,10 @@ namespace MintPlayer.Spark.Mcp.Http;
 /// says so).
 /// </para>
 /// </remarks>
-internal sealed class McpPathCollisionCheck(SparkMcpOptions options) : IStartupFilter
+internal sealed partial class McpPathCollisionCheck : IStartupFilter
 {
+    [Inject] private readonly SparkMcpOptions options;
+
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
         next(app);

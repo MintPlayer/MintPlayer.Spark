@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 
 namespace MintPlayer.Spark.Authorization.Agents;
@@ -17,14 +18,15 @@ namespace MintPlayer.Spark.Authorization.Agents;
 /// not silently trimmed, so what the page shows is what was stored. The call still intersects every layer again
 /// (D6): the grant only ever narrows.
 /// </remarks>
-internal sealed partial class AgentGrantsAccount(
-    AgentGrantStore grants,
-    AgentRequestUser users,
-    IServiceProvider services,
-    IEnumerable<ISparkConnectedApplicationSource> sources,
-    TimeProvider time,
-    ILogger<AgentGrantsAccount> logger)
+internal sealed partial class AgentGrantsAccount
 {
+    [Inject] private readonly AgentGrantStore grants;
+    [Inject] private readonly AgentRequestUser users;
+    [Inject] private readonly IServiceProvider services;
+    [Inject] private readonly IEnumerable<ISparkConnectedApplicationSource> sources;
+    [Inject] private readonly TimeProvider time;
+    [Inject] private readonly ILogger<AgentGrantsAccount> logger;
+
     private const int MaxNameLength = 100;
 
     /// <summary>Whether the page has anything to show: the Mcp package (agents) or a contributing package.</summary>

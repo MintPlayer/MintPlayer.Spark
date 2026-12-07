@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Checks;
@@ -12,8 +13,13 @@ namespace SeoTester.Crawler;
 /// Spike S4 decided: RDAP through the bootstrap only, no WHOIS, no hard-coded endpoints; a registry without RDAP or
 /// without an expiry is "not published", never an error.
 /// </summary>
-public sealed class ExternalLookups(ISparkStore store, ISeoFetcher fetcher, TimeProvider time, IConfiguration configuration)
+public sealed partial class ExternalLookups
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISeoFetcher fetcher;
+    [Inject] private readonly TimeProvider time;
+    [Inject] private readonly IConfiguration configuration;
+
     /// <summary>Most bytes of a lookup answer read and cached.</summary>
     private const int MaxAnswerBytes = 512 * 1024;
 

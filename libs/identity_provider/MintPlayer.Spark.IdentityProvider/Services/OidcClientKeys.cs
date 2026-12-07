@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Extensions;
 using MintPlayer.Spark.IdentityProvider.Models;
 
@@ -12,8 +13,12 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// cached for five minutes. Used to verify <c>private_key_jwt</c> client assertions and signed
 /// request objects (JAR), and to encrypt id_tokens and userinfo responses for the client.
 /// </summary>
-internal sealed class OidcClientKeys(IHttpClientFactory httpClientFactory, IMemoryCache cache, ILogger<OidcClientKeys> logger)
+internal sealed partial class OidcClientKeys
 {
+    [Inject] private readonly IHttpClientFactory httpClientFactory;
+    [Inject] private readonly IMemoryCache cache;
+    [Inject] private readonly ILogger<OidcClientKeys> logger;
+
     private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(5);
 
     /// <summary>The client's JWKS, or null when it registered none or it cannot be read.</summary>

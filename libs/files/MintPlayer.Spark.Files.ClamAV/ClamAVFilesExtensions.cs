@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Files.Scanning;
 
 namespace MintPlayer.Spark.Files.ClamAV;
@@ -36,11 +37,9 @@ public static class ClamAVFilesExtensions
 }
 
 /// <summary>Healthy only when clamd detects EICAR: a clamd without signatures still answers PING (SP4).</summary>
-internal sealed class ClamAVHealthCheck : IHealthCheck
+internal sealed partial class ClamAVHealthCheck : IHealthCheck
 {
-    private readonly ClamAVScanner scanner;
-
-    public ClamAVHealthCheck(ClamAVScanner scanner) => this.scanner = scanner;
+    [Inject] private readonly ClamAVScanner scanner;
 
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {

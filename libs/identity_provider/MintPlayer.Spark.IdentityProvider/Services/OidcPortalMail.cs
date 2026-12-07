@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.MailManager;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
@@ -18,8 +19,13 @@ public static class OidcPortalMailTemplates
 /// Sends the portal's mails through MailManager when the application registered it, and logs that a
 /// mail was discarded otherwise, the way the account mails do (<c>SparkMailEmailSender</c>).
 /// </summary>
-internal sealed class OidcPortalMail(IServiceProvider services, ISparkStore store, OidcUserDocuments users, ILogger<OidcPortalMail> logger)
+internal sealed partial class OidcPortalMail
 {
+    [Inject] private readonly IServiceProvider services;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OidcUserDocuments users;
+    [Inject] private readonly ILogger<OidcPortalMail> logger;
+
     /// <summary>Mails a user by id: their address and language are read from their document.</summary>
     public async Task SendToUserAsync(string userId, string template, object data, CancellationToken ct = default)
     {

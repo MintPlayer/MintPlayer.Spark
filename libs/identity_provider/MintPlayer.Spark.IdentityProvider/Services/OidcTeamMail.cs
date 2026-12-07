@@ -1,20 +1,22 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
 /// <summary>The team mails: the invitation link (D3).</summary>
-internal sealed class OidcTeamMail(
-    OidcPortalMail mail,
-    OidcPortalLinks links,
-    IHttpContextAccessor httpContextAccessor,
-    ISparkStore store,
-    OidcUserDocuments users,
-    SparkIdentityProviderOptions options,
-    ILogger<OidcTeamMail> logger)
+internal sealed partial class OidcTeamMail
 {
+    [Inject] private readonly OidcPortalMail mail;
+    [Inject] private readonly OidcPortalLinks links;
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OidcUserDocuments users;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+    [Inject] private readonly ILogger<OidcTeamMail> logger;
+
     public async Task SendInvitationAsync(OidcApplication app, string email, string role, string token, CancellationToken ct)
     {
         if (httpContextAccessor.HttpContext is not { } http)

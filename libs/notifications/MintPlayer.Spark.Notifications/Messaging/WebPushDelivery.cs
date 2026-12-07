@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Notifications.Models;
 using MintPlayer.Spark.Notifications.Services;
@@ -42,11 +43,12 @@ public sealed class WebPushDeliveryMessage
 /// subscription; 429/5xx throws, so Messaging retries with the queue's backoff; any other refusal is a
 /// configuration problem (VAPID keys, payload) and parks the message as failed.
 /// </summary>
-internal sealed class WebPushDeliveryHandler(
-    ISparkStore store,
-    SparkWebPushSender sender,
-    ILogger<WebPushDeliveryHandler> logger) : IRecipient<WebPushDeliveryMessage>
+internal sealed partial class WebPushDeliveryHandler : IRecipient<WebPushDeliveryMessage>
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkWebPushSender sender;
+    [Inject] private readonly ILogger<WebPushDeliveryHandler> logger;
+
     public async Task HandleAsync(WebPushDeliveryMessage message, CancellationToken cancellationToken = default)
     {
         if (sender.Client is not { } client)

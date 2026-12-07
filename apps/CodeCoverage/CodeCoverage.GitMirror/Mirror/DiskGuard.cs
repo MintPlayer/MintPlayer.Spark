@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.GitMirror.Mirror;
 
@@ -7,8 +8,11 @@ namespace CodeCoverage.GitMirror.Mirror;
 /// and the app's job (D20), because a clone's size is unknown until it finishes.
 /// The volume is a named Docker volume on the root disk, so the numbers are the host's (statfs through DriveInfo, §9.2).
 /// </summary>
-public sealed class DiskGuard(IOptions<GitMirrorOptions> options, MirrorPaths paths)
+public sealed partial class DiskGuard
 {
+    [Inject] private readonly IOptions<GitMirrorOptions> options;
+    [Inject] private readonly MirrorPaths paths;
+
     public long MinFreeBytes => options.Value.MinFreeBytes;
 
     public long FreeBytes => Drive().AvailableFreeSpace;

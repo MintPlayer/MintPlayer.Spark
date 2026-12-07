@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Dashboards.Services;
 using MintPlayer.Spark.Services;
@@ -9,7 +10,8 @@ namespace MintPlayer.Spark.Dashboards;
 /// The actions class of a dashboard's virtual type (D12). Spark finds a virtual type's actions by name, so each
 /// dashboard declares one line:
 /// <code>public sealed class OperatorDashboardActions(IServiceProvider services) : SparkDashboardActions(services);</code>
-/// The dashboard's name is the class name without <c>Actions</c>, which is also how Spark matched it to the type.
+/// With <c>MintPlayer.SourceGenerators</c>, <c>public sealed partial class OperatorDashboardActions : SparkDashboardActions;</c>
+/// does the same. The dashboard's name is the class name without <c>Actions</c>, which is also how Spark matched it to the type.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,8 +25,10 @@ namespace MintPlayer.Spark.Dashboards;
 /// <c>@mintplayer/ng-spark/dashboards</c> recognises it and draws the tiles.
 /// </para>
 /// </remarks>
-public abstract class SparkDashboardActions(IServiceProvider services)
+public abstract partial class SparkDashboardActions
 {
+    [Inject] private readonly IServiceProvider services;
+
     /// <summary>The key of the page's <see cref="PersistentObject.Metadata"/> entry.</summary>
     public const string MetadataKey = "dashboard";
 

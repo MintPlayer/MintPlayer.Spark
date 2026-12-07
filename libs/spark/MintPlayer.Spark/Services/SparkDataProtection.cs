@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Configuration;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -20,7 +21,7 @@ namespace MintPlayer.Spark.Services;
 /// keys is <see cref="Validate"/>, called from <c>UseSpark()</c> so it fails at startup instead of
 /// on the first request that touches a cookie.
 /// </remarks>
-internal static class SparkDataProtection
+internal static partial class SparkDataProtection
 {
     public static IServiceCollection AddSparkDataProtection(this IServiceCollection services)
     {
@@ -74,8 +75,10 @@ internal static class SparkDataProtection
         return Path.Combine(root, "MintPlayer.Spark", "DataProtection-Keys", safeName);
     }
 
-    private sealed class ConfigureApplicationName(IOptions<SparkDataProtectionOptions> spark) : IConfigureOptions<DataProtectionOptions>
+    private sealed partial class ConfigureApplicationName : IConfigureOptions<DataProtectionOptions>
     {
+        [Inject] private readonly IOptions<SparkDataProtectionOptions> spark;
+
         public void Configure(DataProtectionOptions options)
             => options.ApplicationDiscriminator = ResolveApplicationName(spark.Value);
     }
@@ -87,11 +90,12 @@ internal static class SparkDataProtection
     /// Chooses the repository. The document store is resolved here, when the key manager first
     /// asks for its options — never at registration time, which is before the store exists.
     /// </summary>
-    private sealed class ConfigureKeyRing(
-        IOptions<SparkDataProtectionOptions> spark,
-        ILoggerFactory loggerFactory,
-        IServiceProvider services) : IConfigureOptions<KeyManagementOptions>
+    private sealed partial class ConfigureKeyRing : IConfigureOptions<KeyManagementOptions>
     {
+        [Inject] private readonly IOptions<SparkDataProtectionOptions> spark;
+        [Inject] private readonly ILoggerFactory loggerFactory;
+        [Inject] private readonly IServiceProvider services;
+
         public void Configure(KeyManagementOptions options)
         {
             var value = spark.Value;

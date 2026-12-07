@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -30,8 +31,14 @@ public interface ISparkQuotas
             : "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
 }
 
-internal sealed class SparkQuotas(ISparkStore store, ISparkSettings settings, SparkQuotaCatalog catalog, TimeProvider timeProvider, ILogger<SparkQuotas> logger) : ISparkQuotas
+internal sealed partial class SparkQuotas : ISparkQuotas
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly SparkQuotaCatalog catalog;
+    [Inject] private readonly TimeProvider timeProvider;
+    [Inject] private readonly ILogger<SparkQuotas> logger;
+
     private const int Attempts = 8;
 
     public async Task<SparkQuotaDecision> TryConsumeAsync(SparkQuota quota, string key, CancellationToken cancellationToken = default)
@@ -155,8 +162,11 @@ internal sealed class SparkQuotaCatalog
 }
 
 /// <summary>Applies <see cref="SparkQuotaAttribute"/> to custom actions, after every authorization gate.</summary>
-internal sealed class SparkQuotaGate(ISparkQuotas quotas, SparkQuotaCatalog catalog) : ISparkCustomActionGate
+internal sealed partial class SparkQuotaGate : ISparkCustomActionGate
 {
+    [Inject] private readonly ISparkQuotas quotas;
+    [Inject] private readonly SparkQuotaCatalog catalog;
+
     public async ValueTask BeforeExecuteAsync(SparkCustomActionGateContext context, CancellationToken cancellationToken)
     {
         foreach (var attribute in context.ActionType.GetCustomAttributes(typeof(SparkQuotaAttribute), inherit: true).Cast<SparkQuotaAttribute>())

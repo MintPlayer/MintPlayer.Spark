@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Authorization.Identity;
@@ -16,16 +17,17 @@ namespace MintPlayer.Spark.Organizations.Services;
 /// Each public operation is a unit of work of its own, in a session it opens and saves: on the request session it would
 /// also commit whatever its caller has pending. Only <see cref="DeleteDependentsAsync"/> writes into the caller's.
 /// </remarks>
-internal sealed class SparkOrganizations(
-    ISparkStore store,
-    OrganizationMembershipReader reader,
-    CurrentOrganization current,
-    OrganizationMail mail,
-    IEnumerable<IOrganizationDataHandler> dataHandlers,
-    IModelLoader modelLoader,
-    TimeProvider timeProvider,
-    ILogger<SparkOrganizations> logger) : ISparkOrganizations
+internal sealed partial class SparkOrganizations : ISparkOrganizations
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OrganizationMembershipReader reader;
+    [Inject] private readonly CurrentOrganization current;
+    [Inject] private readonly OrganizationMail mail;
+    [Inject] private readonly IEnumerable<IOrganizationDataHandler> dataHandlers;
+    [Inject] private readonly IModelLoader modelLoader;
+    [Inject] private readonly TimeProvider timeProvider;
+    [Inject] private readonly ILogger<SparkOrganizations> logger;
+
     /// <summary>The invitation lifetime when the model states no <c>expiresAfter</c> (D18: 14 days).</summary>
     internal static readonly TimeSpan DefaultInvitationLifetime = TimeSpan.FromDays(14);
 

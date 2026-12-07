@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Organizations.Models;
@@ -10,8 +11,10 @@ namespace SeoTester.Audits;
 /// sites and runs. The abuse log stays (D28, administrators', expiring after a year), and so do the per-host cool-downs
 /// (they belong to the target, not to an organization).
 /// </summary>
-internal sealed class SeoOrganizationData(ISparkStore store) : IOrganizationDataHandler
+internal sealed partial class SeoOrganizationData : IOrganizationDataHandler
 {
+    [Inject] private readonly ISparkStore store;
+
     public string Name => "seotester";
 
     public async Task<object?> ExportAsync(Organization organization, CancellationToken cancellationToken)

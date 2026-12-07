@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Configuration;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
@@ -13,11 +14,12 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// a refusal. A link built from the Host header of an invitation request would let its sender point
 /// the invitee anywhere.
 /// </summary>
-internal sealed class OidcPortalLinks(
-    IOptions<SparkAuthenticationOptions> authOptions,
-    IConfiguration? configuration = null,
-    IHostEnvironment? environment = null)
+internal sealed partial class OidcPortalLinks
 {
+    [Inject] private readonly IOptions<SparkAuthenticationOptions> authOptions;
+    [Inject] private readonly IConfiguration? configuration;
+    [Inject] private readonly IHostEnvironment? environment;
+
     /// <summary>The developer portal's home (<c>/developers</c>).</summary>
     public string Portal(HttpContext context) => BaseUrl(context) + "/developers";
 
