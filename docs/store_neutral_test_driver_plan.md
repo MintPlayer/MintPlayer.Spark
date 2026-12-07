@@ -18,12 +18,17 @@ Grilling round 1 (§3) decided every open question (PRD §7) into D2–D11. No o
 **Resume here:**
 - **Branch:** `feat/777-store-neutral-test-driver`, from master `25e6b73ae`, which holds #756 (PR #773). Rebase it when
   master moves on; never merge master into it.
-- **Next:** the owner's review of PR #779, which is queued only on the owner's word. Runs 1–4's causes are fixed
-  (§5): run 3's were the PostgreSQL 17 step in jobs without the relational suite, sessions that asked again for a
-  missing id, and on SQL Server a 3-second drop per case and serialised template builds; run 4's was the wait for
-  PostgreSQL 17 in those same jobs. A later red leg: read its log, fix by cause, push once (D13). Per-database shard
-  weights proved unneeded (§5). M9's docs are done (§4). A re-review of the whole diff found two defects, both fixed
-  (§5, 2026-12-07): a deleted test class, and a seed that saves itself going unwaited.
+- **Next:** the owner's review of PR #779, which is queued only on the owner's word. The causes of runs 1–4 and 6 are
+  fixed (§5):
+  - run 3's: the PostgreSQL 17 step in jobs without the relational suite, sessions that asked again for a missing id,
+    and on SQL Server a 3-second drop per case and serialised template builds;
+  - run 4's: the wait for PostgreSQL 17 in those same jobs;
+  - run 6's: a SQL Server drop that a late login beat. It now runs again; who logged in is not known yet.
+
+  A later red leg: read its log, fix by cause, push once (D13). Per-database shard weights proved unneeded (§5). M9's
+  docs are done (§4). A re-review of the whole diff found two defects, both fixed (§5, 2026-12-07): a deleted test class,
+  and a seed that saves itself going unwaited. The product defects the moves found have issues, #780–#792, which the
+  pull request closes.
 - **Open for the owner:** CodeCoverage's id helpers (`Repository.DocumentId` and the others) build `Repositories/…`, and
   a relational store gives references back lower case. `DeleteRepositoryDataRecipient` now filters without case, as its
   query matches. Lower-casing the helpers would touch production's stored references, so it is the owner's call. The owner asked for everything in one go: implement every milestone, open the pull
