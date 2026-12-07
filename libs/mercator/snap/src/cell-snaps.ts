@@ -406,6 +406,25 @@ export class SnapCellSet {
     return found;
   }
 
+  /**
+   * The primitives of each of `handles`, in the order its items hold them, with what `hidden` hides left out: the curves a
+   * plane's boundary is found among (styles PRD D33). One pass over the items, whatever the number of handles.
+   */
+  primitivesByEntity(handles: ReadonlySet<string>, drawn: Iterable<number>, edits?: string, hidden?: LayerFilter): Map<string, Primitive[]> {
+    const found = new Map<string, Primitive[]>();
+    for (const cell of this.among(drawn, edits)) {
+      const { ids, itemEntity, starts, data } = cell.packed;
+      for (let i = 0; i < itemEntity.length; i++) {
+        const handle = ids[itemEntity[i]];
+        if (!handles.has(handle)) continue;
+        let list = found.get(handle);
+        if (list === undefined) found.set(handle, (list = []));
+        for (const p of decode(data, starts[i], starts[i + 1], hidden)) list.push(p);
+      }
+    }
+    return found;
+  }
+
   /** The primitives of a selection, to draw it highlighted. */
   primitivesOf(handles: ReadonlySet<string>, drawn: Iterable<number>, edits?: string, hidden?: LayerFilter): Primitive[] {
     const primitives: Primitive[] = [];

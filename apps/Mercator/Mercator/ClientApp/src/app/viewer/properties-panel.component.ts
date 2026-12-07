@@ -30,6 +30,8 @@ export class PropertiesPanelComponent {
   readonly layers = input<readonly string[]>([]);
   readonly linetypes = input<readonly string[]>([]);
   readonly angleUnit = input<string>('deg');
+  /** Styles PRD D43: the layers that take no new shapes, marked in the Layer field. */
+  readonly closedLayers = input<ReadonlySet<string>>(new Set());
   /** Adds a layer to the drawing: the Layer field's Add new (D13). */
   readonly addLayer = input<(name: string) => Promise<LayerRefusal | null>>(() => Promise.resolve('readOnly'));
   readonly edited = output<PropertyChange>();
@@ -45,6 +47,7 @@ export class PropertiesPanelComponent {
     rows: this.rows(),
     layers: this.layers(),
     linetypes: this.linetypes(),
+    closedLayers: this.closedLayers(),
     angleUnit: this.angleUnit() === 'gon' ? 'gon' : 'deg',
     edit: (change) => this.edited.emit(change),
     addLayer: this.addLayer(),

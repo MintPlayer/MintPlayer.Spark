@@ -39,6 +39,11 @@
   white-space: nowrap;
 }
 
+.mode {
+  flex: none;
+  width: 8rem;
+}
+
 .picker {
   display: flex;
   justify-content: center;

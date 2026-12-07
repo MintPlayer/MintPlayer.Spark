@@ -75,6 +75,9 @@ const DRAW_ICONS: Readonly<Record<string, string>> = {
   parallel: icon(ref('M2 11L10 3') + dashed('M6 7L9.5 10.5') + path('M6 14L14 6')),
   perpendicular: icon(ref('M2 13H14M8 10.5H10.5V13') + path('M8 13V3')),
   bisector: icon(ref('M3 13H14M3 13L11 4') + path('M3 13L13 8.5')),
+  // Styles PRD D7, D33: a plane is a boundary filled with hatching; Draw parallel (D41) holds a line along a picked one.
+  plane: icon(`<path d="M2.5 12L4 3.5L13 5L13.5 12Z" fill="${ACCENT}" fill-opacity="0.2"/>` + path('M2.5 12L4 3.5L13 5L13.5 12Z') + ref('M5 11L9 6M8 11.5L11.5 7')),
+  drawParallel: icon(ref('M2 12L10 4') + dashed('M6 8L9 11') + path('M6 14L14 6') + dot(6, 14)),
   point: icon(ref('M8 2.5V13.5M2.5 8H13.5') + '<circle cx="8" cy="8" r="2"/>'),
   // Styles PRD D23: a style drawing's hotspot (a ring with its cross-hairs) and snap point (a diamond).
   hotspot: icon('<circle cx="8" cy="8" r="3.2"/>' + ref('M8 1.5V4.8M8 11.2V14.5M1.5 8H4.8M11.2 8H14.5') + dot(8, 8)),
@@ -116,6 +119,12 @@ const MODIFY_ICONS: Readonly<Record<string, string>> = {
   chamfer: icon(dashed('M3 9V13H7') + path('M3 2V9L7 13H14')),
   stretch: icon(dashed('M9 3.5V12.5') + path('M2 5H14V11H2Z') + dot(14, 5) + dot(14, 11)),
   lengthen: icon(path('M2 8H10') + dashed('M10 8H14', 'currentColor') + ref('M14 6V10')),
+  // Pythagoras' commands (styles PRD D15, D44): lengthen a line by its end, extend or trim the selection to a boundary, and
+  // connect two objects at their meeting.
+  lengthenLine: icon(path('M2 11H8') + dashed('M8 11H14', 'currentColor') + dot(8, 11) + ref('M5 4H12M12 4L10 2.5M12 4L10 5.5')),
+  extendSelected: icon(ref('M13 2V14') + path('M2 5H8M2 8H8M2 11H8') + dashed('M8 5H13M8 8H13M8 11H13', 'currentColor')),
+  trimSelected: icon(ref('M9 2V14') + path('M2 5H9M2 8H9M2 11H9') + dashed('M9 5H14M9 8H14M9 11H14', 'currentColor')),
+  connectTrim: icon(ref('M2 13H10M13 2V10') + path('M2 13H13V10') + dashed('M10 13H13M13 10V2', 'currentColor') + dot(13, 13)),
   reverse: icon(ref('M3 5.5H13M13 5.5L10.5 3.5M13 5.5L10.5 7.5') + path('M13 10.5H3M3 10.5L5.5 8.5M3 10.5L5.5 12.5')),
   align: icon(ref('M2 13.5H14') + path('M3 6H7V13.5H3ZM9 9H13.5V13.5H9Z')),
   divide: icon(path('M2 8H14') + dot(2, 8) + dot(6, 8) + dot(10, 8) + dot(14, 8)),
@@ -134,7 +143,7 @@ const ORGANISE_ICONS: Readonly<Record<string, string>> = {
   ),
   groupedit: icon(dashed('M1.5 1.5H14.5V9M9 14.5H1.5Z') + '<circle cx="5.5" cy="5.5" r="2.5"/>' + path('M8.5 14.5L9 12.5L13 8.5L14.5 10L10.5 14Z')),
   quickSelect: funnel,
-  connect: icon(path('M2 13L8 8L14 12M8 8V2') + `<circle cx="8" cy="8" r="1.8" fill="${ACCENT}" stroke="none"/>`),
+  linkVertices: icon(path('M2 13L8 8L14 12M8 8V2') + `<circle cx="8" cy="8" r="1.8" fill="${ACCENT}" stroke="none"/>`),
   detach: icon(path('M2 13L6.5 9.2M9.5 8.2L14 12') + `<circle cx="8" cy="8.7" r="1.8" stroke="${ACCENT}"/>`),
   detachAll: icon(path('M2 13L6 9.6M10 9.4L14 12M8 6.5V2') + `<circle cx="8" cy="8.7" r="1.8" stroke="${ACCENT}"/>`),
   checkNodes: icon(path('M2 12L6 8L10 11') + `<circle cx="6" cy="8" r="1.8" fill="${ACCENT}" stroke="none"/>` + ref('M9.5 4.5L11.5 6.5L14.5 2.5')),

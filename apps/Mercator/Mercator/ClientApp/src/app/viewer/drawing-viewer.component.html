@@ -20,6 +20,7 @@
           {{ action.label | resolveTranslation }}<span class="alias">{{ shapeActionAlias(action.name) }}</span>
         </bs-dropdown-item>
       }
+      <bs-dropdown-item value="comment" data-shape-menu="comment">{{ 'app.cmdComment' | t }}</bs-dropdown-item>
       <bs-dropdown-item value="properties" data-shape-menu="properties">{{ 'app.properties' | t }}</bs-dropdown-item>
     </bs-dropdown-menu>
   </ng-template>
@@ -168,8 +169,14 @@
     [relative]="d.relative"
     [liveDistance]="d.distance"
     [liveAngle]="d.angle"
+    [stations]="d.stations"
     (submitted)="submitCommand($event)"
+    (stationTyped)="submitStation($event)"
   />
+}
+@if (commentTip(); as tip) {
+  <!-- Styles PRD D42: a shape's comment on hover (desktop). -->
+  <div class="comment-tip" [style.left.px]="tip.x + 14" [style.top.px]="tip.y + 22" role="tooltip" data-viewer-comment-tip>{{ tip.text }}</div>
 }
 @if (snapMenu(); as m) {
   <!-- Shift + right click (§5.39): the object snap for the next point only. -->
@@ -611,6 +618,7 @@
   [selected]="propertySelected()"
   [layers]="propertyLayers()"
   [linetypes]="propertyLinetypes()"
+  [closedLayers]="closedLayers()"
   [angleUnit]="angleUnit()"
   [addLayer]="addLayer"
   [drawingScale]="stylesPage.scale()"
@@ -620,4 +628,5 @@
 />
 <!-- Styles PRD D25, D27, D28: the symbol picker and the update from library list. -->
 <app-styles-dialogs [page]="stylesPage" />
+<app-comment-dialog [open]="commentOpen()" (submitted)="setComment($event)" (dismissed)="commentOpen.set(false)" />
 <app-quick-select [open]="dialog() === quickSelectDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />

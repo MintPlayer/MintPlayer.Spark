@@ -1,11 +1,13 @@
 import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, SkippedShapes } from '@mintplayer/mercator-cad';
-import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
+import type { LayerState, LayerStateMode, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type {
   Grip,
   HiddenState,
   Modification,
   OrganiseChange,
   PackedSnaps,
+  PlaneDraft,
+  PlaneFill,
   PropertyChange,
   PropertyRow,
   QuickSelectQuery,
@@ -116,11 +118,17 @@ export type ViewRequest =
    * LINK toggle is. Answered by `layerAdded` with the same `seq`.
    */
   | { type: 'addLayer'; seq: number; name: string; command: string }
+  /** Styles PRD D33: a plane, the associative hatch of a boundary the page found, in the fill style `fill` at `1:printScale`. */
+  | { type: 'plane'; owner: string; name: string; draft: PlaneDraft; fill: PlaneFill; printScale: number; current?: PropertyChange[] }
+  /** Styles PRD D43: a layer's state (the layer by its name) as an undoable, saved command of the head. */
+  | { type: 'layerMode'; name: string; layer: string; mode: LayerStateMode }
   /**
    * The linked vertices of the cells the page holds as vectors (their numbers in the worker's list) and of the layout
    * `owner`'s edit layer, which the overlay marks while a command or grips are active (§5.42).
    */
   | { type: 'linkMarks'; seq: number; owner: string; cells: number[] }
+  /** Styles PRD D42: the comment of one shape, for the tooltip on hover. */
+  | { type: 'commentOf'; seq: number; entity: SelectedEntity }
   /**
    * The shape clipboard's copy (docs/mercator_shortcuts_PRD.md D29-D34): the worker reads the entities' records and the head
    * rows they name, writes the payload to IndexedDB itself and answers `shapesCopied` with the metadata only. With `cut` it
@@ -292,6 +300,7 @@ export type ViewResponse =
   | { type: 'linetypes'; linetypes: Float32Array }
   /** The linked vertices asked for by `seq`, as points of the drawing (§5.42). */
   | { type: 'linkMarks'; seq: number; points: [number, number][] }
+  | { type: 'commentOf'; seq: number; text: string }
   /** What the session hides after HIDEOBJECTS, ISOLATEOBJECTS or UNISOLATEOBJECTS (§5.41). */
   | { type: 'hidden'; state: HiddenState }
   /** A command that could do nothing, by its message's key: the command line says why (§5.41). */
