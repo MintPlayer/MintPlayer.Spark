@@ -7,15 +7,24 @@ import { Arc, Circle, Line, Point } from './generated/entities/line';
 import { LwPolyline, LwPolylineVertex } from './generated/entities/lwpolyline';
 import { XY, XYZ } from './generated/math/points';
 import { Layer } from './generated/tables/layer';
-import { PartEncoder, PartialDocument, referenceKey, type RecordObject } from './records';
+import { PartEncoder, PartialDocument, referenceKey, type RecordObject, type RecordValue } from './records';
 
 // Editing (D12, PRD §5.33): a command is a list of operations on records, with their inverses, so one command is one
 // undoable step. The same operations are what a save sends (M4).
 
-/** An edit of one record: put it (new, or in place of the one there), or remove it. */
+/**
+ * An edit of one record: put it (new, or in place of the one there), or remove it. A header edit changes members of the
+ * document's header, which has no handle (styles PRD D37: the active coordinate system): `set` holds the members' new
+ * values as the head stores them, `unset` the members that go back to their default.
+ */
 export type Operation =
   | { readonly op: 'put'; readonly handle: string; readonly record: RecordObject }
-  | { readonly op: 'remove'; readonly handle: string };
+  | { readonly op: 'remove'; readonly handle: string }
+  // `handle` is never set: it lets code that reads an operation's handle (a log, a test) compile over the union.
+  | { readonly op: 'header'; readonly handle?: undefined; readonly set: { readonly [member: string]: RecordValue }; readonly unset: readonly string[] };
+
+/** The header operation of `Operation`. */
+export type HeaderOperation = Extract<Operation, { op: 'header' }>;
 
 /** One undoable step: its name, its operations, and the operations that undo them. */
 export interface Command {
@@ -45,6 +54,11 @@ export function applyOperations(partial: PartialDocument, operations: readonly O
     puts = [];
   };
   for (const operation of operations) {
+    if (operation.op === 'header') {
+      flush();
+      partial.setHeader(operation.set, operation.unset);
+      continue;
+    }
     if (operation.op === 'remove') {
       flush();
       partial.remove([operation.handle]);
@@ -247,6 +261,33 @@ export function currentLayer(document: CadDocument): Layer | null {
  */
 export function entityRecordHandles(entity: Entity): string[] {
   return new PartEncoder().entity(entity, 0).map(([handle]) => handle);
+}
+
+/**
+ * The command that changes members of the header (styles PRD D37): `header` is the head's header record as it stands (a
+ * default header may have none: pass `undefined`), `set` the new values, `unset` the members that return to their
+ * default. Its inverses restore what the header held, member by member.
+ */
+export function headerCommand(name: string, header: RecordObject | undefined, set: { readonly [member: string]: RecordValue }, unset: readonly string[]): Command {
+  const before = header ?? { $t: 'CadHeader' };
+  const restore: { [member: string]: RecordValue } = {};
+  const forget: string[] = [];
+  for (const member of [...Object.keys(set), ...unset]) {
+    if (member in before) restore[member] = before[member];
+    else forget.push(member);
+  }
+  return {
+    name,
+    operations: [{ op: 'header', set, unset }],
+    inverses: [{ op: 'header', set: restore, unset: forget }],
+  };
+}
+
+/** The head's document record with a header operation applied: what the next save sends, and what an export reads. */
+export function headerWith(document: RecordObject, operation: HeaderOperation): RecordObject {
+  const header: RecordObject = { ...((document['header'] as RecordObject | undefined) ?? { $t: 'CadHeader' }), ...operation.set };
+  for (const member of operation.unset) delete header[member];
+  return { ...document, header };
 }
 
 /**

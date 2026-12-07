@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildClipboardPayload, headTargetsOf, missingHeads, remapHeadReferences, skipUnsupported, withoutPlacement, type ClipboardShape, type HeadTargets } from './clipboard';
+import { blocksInCreationOrder, buildClipboardPayload, headTargetsOf, missingHeads, remapHeadReferences, skipUnsupported, withoutPlacement, type ClipboardShape, type HeadTargets } from './clipboard';
 import type { Command, Operation } from './edits';
 import type { RecordObject } from './records';
 import { layerCopyCommand, lineTypeAddCommand, textStyleAddCommand } from './table-add';
@@ -36,7 +36,7 @@ describe('the clipboard payload', () => {
     expect(p.heads.lineTypes.map((row) => row.name)).toEqual(['Dashed']);
     expect(p.heads.textStyles.map((row) => row.name)).toEqual(['Standard']);
     expect(p.heads.dimStyles.map((row) => row.name)).toEqual(['ISO-25']);
-    expect(p.heads.blocks).toEqual([{ handle: '40', name: 'Tree' }]);
+    expect(p.heads.blocks).toEqual([{ handle: '40', name: 'Tree', base: [0, 0], entities: null }]);
     expect(p.heads.layers.find((row) => row.name === 'Survey')!.record).toBe(heads.get('10'));
   });
 
@@ -59,7 +59,7 @@ describe('the clipboard payload', () => {
     expect(missing.blocks).toEqual([]);
     const none = missingHeads(payload().heads, { layers: ['0'], lineTypes: [], textStyles: [], dimStyles: [], blocks: [] });
     expect(none.layers.map((row) => row.name)).toEqual(['Survey']);
-    expect(none.blocks).toEqual([{ handle: '40', name: 'Tree' }]);
+    expect(none.blocks).toEqual([{ handle: '40', name: 'Tree', base: [0, 0], entities: null }]);
   });
 });
 
@@ -134,9 +134,44 @@ const table = (): [string, RecordObject] => ['3', { $t: 'Table', byName: { $m: [
 const apply = (records: Map<string, RecordObject>, operations: readonly Operation[]): void => {
   for (const operation of operations) {
     if (operation.op === 'put') records.set(operation.handle, operation.record);
-    else records.delete(operation.handle);
+    else if (operation.op === 'remove') records.delete(operation.handle);
   }
 };
+
+describe('block definitions travel (D45)', () => {
+  // Tree holds a line on layer Survey and an insert of Branch, which holds a line on layer 0.
+  const withBlocks = new Map(heads);
+  withBlocks.set('42', { $t: 'BlockRecord', name: 'Branch' });
+  const treeLine: ClipboardShape = [['T0', { $t: 'Line', layer: { $h: '10' }, owner: { $h: '40' } }]];
+  const treeInsert: ClipboardShape = [['T1', { $t: 'Insert', layer: { $h: '11' }, block: { $h: '42' }, owner: { $h: '40' } }]];
+  const branchLine: ClipboardShape = [['B0', { $t: 'Line', layer: { $h: '11' }, owner: { $h: '42' } }]];
+  const definitions: Record<string, { base: [number, number]; entities: ClipboardShape[] }> = {
+    '40': { base: [1, 2], entities: [treeLine, treeInsert] },
+    '42': { base: [0, 0], entities: [branchLine] },
+  };
+  const build = () => buildClipboardPayload('c2', { drawingKey: 'd1', crs: 'x' }, null, [insert], withBlocks, (handle) => definitions[handle]);
+
+  it('holds the definition, its base point, the nested block, and the rows the definition\'s entities name', () => {
+    const p = build();
+    const tree = p.heads.blocks.find((block) => block.name === 'Tree')!;
+    expect(tree.base).toEqual([1, 2]);
+    expect(tree.entities).toEqual([treeLine, treeInsert]);
+    expect(p.heads.blocks.map((block) => block.name).sort()).toEqual(['Branch', 'Tree']);
+    expect(p.heads.layers.map((row) => row.name).sort()).toEqual(['0', 'Survey']);
+    expect(JSON.parse(JSON.stringify(p))).toEqual(p);
+  });
+
+  it('keeps an insert of a block the target lacks when the payload holds the definition, and skips it otherwise', () => {
+    expect(skipUnsupported(build(), []).shapes).toHaveLength(1);
+    expect(skipUnsupported(payload(), []).shapes.map((shape) => shape[0][1].$t)).toEqual(['Line', 'TextEntity', 'DimensionLinear']);
+  });
+
+  it('orders the blocks to create with a nested block before the block that inserts it', () => {
+    const p = build();
+    expect(blocksInCreationOrder(p.heads.blocks).map((block) => block.name)).toEqual(['Branch', 'Tree']);
+    expect(blocksInCreationOrder(payload().heads.blocks)).toEqual([]);
+  });
+});
 
 describe('the table-add commands', () => {
   const survey = heads.get('10')!;

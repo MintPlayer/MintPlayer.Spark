@@ -38,6 +38,7 @@ import { Block, BlockEnd, BlockRecord } from './generated/blocks/blockrecord';
 import { CadObject, type TableEntry } from './generated/cadobject';
 import { Table } from './generated/tables/table';
 import { CadDocument } from './generated/document';
+import { CadHeader } from './generated/header/cadheader';
 import { Entity } from './generated/entities/entity';
 import { SortEntitiesTable, Sorter, sortEntitiesTableEntryName } from './generated/objects/smallobjects';
 
@@ -448,6 +449,18 @@ export class PartialDocument {
     const decoding = new Decoding(lookup, new Set());
     for (const [object, record] of objects) decoding.fill(object, record, true);
     return objects.map(([object]) => object);
+  }
+
+  /**
+   * A header edit (styles PRD D37): the header's members `set` take the values the head stores them as, and the ones in
+   * `unset` return to their defaults.
+   */
+  setHeader(set: { readonly [member: string]: RecordValue }, unset: readonly string[]): void {
+    const header = this.document.header as unknown as Record<string, unknown>;
+    const decoded = this.decoding.decode({ $t: 'CadHeader', ...set }) as Record<string, unknown>;
+    for (const member of Object.keys(set)) header[member] = decoded[member];
+    const defaults = new CadHeader() as unknown as Record<string, unknown>;
+    for (const member of unset) header[member] = defaults[member];
   }
 
   /** Whether the handle's record has loaded. */

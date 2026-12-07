@@ -10,6 +10,7 @@ import {
   RecordObject,
   exportDrawing,
   exportVersions,
+  mercatorDxfConfiguration,
   fromRecords,
   readDwg,
   readDxf,
@@ -129,7 +130,7 @@ describe('exportDrawing', () => {
     const all = new Map(parts.source.head.records);
     for (const [key, record] of parts.source.blocks) all.set(key, record);
     for (const names of parts.source.layouts.values()) for (const name of names) for (const [key, record] of await parts.source.cell(name)) all.set(key, record);
-    const expected = writeDxf(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all })).data;
+    const expected = writeDxf(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all }), false, mercatorDxfConfiguration()).data;
     expect(same(out.bytes(), expected)).toBeNull();
     expect(out.chunks.length).toBeGreaterThan(2);
   });
@@ -143,7 +144,7 @@ describe('exportDrawing', () => {
     const all = new Map(parts.source.head.records);
     for (const [key, record] of parts.source.blocks) all.set(key, record);
     for (const names of parts.source.layouts.values()) for (const name of names) for (const [key, record] of await parts.source.cell(name)) all.set(key, record);
-    const expected = writeDxf(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all }), true).data;
+    const expected = writeDxf(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all }), true, mercatorDxfConfiguration()).data;
     expect(same(out.bytes(), expected)).toBeNull();
     const back = readDxf(out.bytes()).document;
     expect(back.modelSpace()!.entities.length).toBe(document.modelSpace()!.entities.length);
@@ -166,7 +167,7 @@ describe('exportDrawing', () => {
     const all = new Map(parts.source.head.records);
     for (const [key, record] of parts.source.blocks) all.set(key, record);
     for (const names of parts.source.layouts.values()) for (const name of names) for (const [key, record] of await parts.source.cell(name)) all.set(key, record);
-    const expected = writeDxf(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all })).data;
+    const expected = writeDxf(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all }), false, mercatorDxfConfiguration()).data;
     expect(same(out.bytes(), expected)).toBeNull();
   });
 

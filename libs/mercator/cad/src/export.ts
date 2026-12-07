@@ -3,7 +3,9 @@ import { ACadVersion } from './generated/types';
 import { CadDocument } from './generated/document';
 import { Entity } from './generated/entities/entity';
 import { DwgWriterConfiguration, DxfWriterConfiguration } from './generated/io/writerconfiguration';
-import { Notification } from './generated/io/notification';
+import { Notification, NotificationType } from './generated/io/notification';
+import { explodeLineStyles } from './explode-linestyle';
+import { readKeyValues, STYLE_APP } from './mercator-xdata';
 import { DxfPartWriter } from './generated/io/dxf/dxfwriter';
 import { writeDwg } from './generated/io/dwg/dwgwriter';
 import { SortEntitiesTable, Sorter, sortEntitiesTableEntryName } from './generated/objects/smallobjects';
@@ -20,6 +22,22 @@ export interface ExportOptions {
   format: ExportFormat;
   /** The file's version; null keeps the drawing's own when the format writes it, and AutoCAD 2018 otherwise. */
   version: number | null;
+  /**
+   * Whether a complex line style's off-line geometry is written as plain entities (the default; styles PRD D24, S2). A DWG
+   * or DXF can hold such geometry only as a compiled .shx, which this library does not write; the LTYPE's dashes are
+   * written either way.
+   */
+  explodeLineStyles?: boolean;
+}
+
+/**
+ * The DXF writer's configuration for Mercator's files: the library's default header variables, and the model space's
+ * active coordinate system ($UCSNAME, $UCSORG, $UCSXDIR, $UCSYDIR), which the default set leaves out (styles PRD D37).
+ */
+export function mercatorDxfConfiguration(): DxfWriterConfiguration {
+  const configuration = new DxfWriterConfiguration();
+  for (const name of ['$UCSNAME', '$UCSORG', '$UCSXDIR', '$UCSYDIR']) configuration.addHeaderVariable(name);
+  return configuration;
 }
 
 /** Where an export reads from: what the server holds, by its names. */
@@ -100,6 +118,20 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
   if (source.handleSeed !== undefined && source.handleSeed > document.header.handleSeed) document.header.handleSeed = source.handleSeed;
   partial.load(source.blocks);
 
+  // The handles of the entities a complex line style explodes into (D24, S2): a range above the drawing's seed, reserved
+  // before the header is written, which holds the seed. A drawing with no such style reserves nothing, so its file is the
+  // writer's own.
+  const reports: Notification[] = [];
+  const exploding = options.explodeLineStyles !== false && hasComplexLineStyle(document);
+  let nextHandle = document.header.handleSeed;
+  if (exploding) document.header.handleSeed += EXPLODE_HANDLES;
+  const explode = (entities: readonly Entity[]): Entity[] => {
+    if (!exploding) return [];
+    const { added, skipped } = explodeLineStyles(partial, entities, () => nextHandle++);
+    for (const typeName of skipped) reports.push(new Notification(NotificationType.Warning, `The geometry of a line style was not written for every ${typeName} that has it.`));
+    return added;
+  };
+
   let bytes = 0;
   const emit = async (data: Uint8Array): Promise<void> => {
     for (let at = 0; at < data.length; at += PART) {
@@ -120,12 +152,13 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
     const missing = partial.stubbed();
     if (missing !== undefined) throw new Error(`Record ${missing} is referred to, but missing.`);
     check();
+    for (const record of document.blockRecords.entries()) record.entities.push(...explode([...record.entities]));
     const written = writeDwg(document, new DwgWriterConfiguration());
     await emit(written.data);
-    return { bytes, notifications: written.notifications };
+    return { bytes, notifications: [...written.notifications, ...reports] };
   }
 
-  const writer = new DxfPartWriter(document, options.format === 'dxf-binary', new DxfWriterConfiguration());
+  const writer = new DxfPartWriter(document, options.format === 'dxf-binary', mercatorDxfConfiguration());
   // The draw order of the layouts' entities, which leave memory with their cells: kept as (position, handle, class, sort
   // handle) and put back in the table before OBJECTS.
   const drawn = new Map<BlockRecord, [position: number, handle: string, className: string, sortHandle: number][]>();
@@ -139,7 +172,7 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
       partial.load(records);
       const entities = block.entities;
       block.entities = [];
-      await emit(write(entities));
+      await emit(write([...entities, ...explode(entities)]));
       for (const [handle, record] of records) {
         const order = record['$d'];
         if (Array.isArray(order) && typeof order[0] === 'number' && typeof order[1] === 'number') {
@@ -162,7 +195,7 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
     } else if (source.layouts.has(keyOf(record.handle))) {
       await stream(record, (entities) => writer.blockEntities(entities));
     } else {
-      await emit(writer.blockEntities(record.entities));
+      await emit(writer.blockEntities([...record.entities, ...explode(record.entities)]));
     }
     await emit(writer.blockEnd(record));
   }
@@ -180,7 +213,15 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
     table.sorters = [...list.map(([, handle, className, sortHandle]) => new Sorter(stubOf(className, parseInt(handle, 16)) as Entity, sortHandle)), ...table.sorters];
   }
   await emit(writer.finish());
-  return { bytes, notifications: writer.notifications };
+  return { bytes, notifications: [...writer.notifications, ...reports] };
+}
+
+/** The handles an export reserves for exploded line styles: the cap, rounded up to a power of two. */
+const EXPLODE_HANDLES = 2 ** 20;
+
+/** Whether any linetype names the block of a complex line style (MERCATOR_STYLE `shape`). */
+function hasComplexLineStyle(document: CadDocument): boolean {
+  return document.lineTypes.entries().some((lineType) => typeof readKeyValues(lineType, STYLE_APP).get('shape') === 'string');
 }
 
 /** A drawing's own version, for the dialog's default (null when the head names none this build knows). */

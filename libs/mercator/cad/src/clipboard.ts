@@ -33,10 +33,23 @@ export interface ClipboardRow {
   readonly record: RecordObject;
 }
 
-/** A block the shapes refer to: only its name travels, an insert needs the target to have a block of that name (D32). */
+/**
+ * A block the shapes refer to. Its name always travels; since D45 (docs/mercator_styles_symbols_PRD.md) its definition does
+ * too: `entities` are the records of the shapes in the block, as `builder.entityRecords` returns them (null when the copy
+ * had no way to read the definition), and `base` its base point, so a paste into a drawing without the block can create it.
+ * A block the definition's entities insert is in the payload's list as well (nested definitions).
+ */
 export interface ClipboardBlock {
   readonly handle: string;
   readonly name: string;
+  readonly base: readonly [number, number];
+  readonly entities: readonly ClipboardShape[] | null;
+}
+
+/** What a copy can tell about a block: its base point and its entities' shapes. */
+export interface BlockDefinition {
+  readonly base: readonly [number, number];
+  readonly entities: readonly ClipboardShape[];
 }
 
 /** The head rows the shapes refer to, by name. */
@@ -99,9 +112,11 @@ export function buildClipboardPayload(
   extents: ClipboardExtents | null,
   shapes: readonly ClipboardShape[],
   heads: ReadonlyMap<string, RecordObject>,
+  definitionOf?: (blockHandle: string) => BlockDefinition | undefined,
 ): ClipboardPayload {
   const taken = new Map<string, HeadKind>();
   const pending: RecordValue[] = [];
+  const definitions = new Map<string, BlockDefinition>();
   const visit = (handle: string): void => {
     if (taken.has(handle)) return;
     const record = heads.get(handle);
@@ -109,6 +124,13 @@ export function buildClipboardPayload(
     if (record === undefined || kind === undefined || typeof record['name'] !== 'string') return;
     taken.set(handle, kind);
     if (kind !== 'blocks') pending.push(record);
+    else {
+      // The definition's entities refer to layers, linetypes and nested blocks, which travel too.
+      const definition = definitionOf?.(handle);
+      if (definition === undefined) return;
+      definitions.set(handle, definition);
+      for (const shape of definition.entities) for (const [, entity] of shape) pending.push(entity);
+    }
   };
   for (const shape of shapes) for (const [, record] of shape) eachReference(record, visit);
   for (let i = 0; i < pending.length; i++) eachReference(pending[i], visit);
@@ -121,7 +143,10 @@ export function buildClipboardPayload(
   for (const [handle, kind] of taken) {
     const record = heads.get(handle)!;
     const name = record['name'] as string;
-    if (kind === 'blocks') blocks.push({ handle, name });
+    if (kind === 'blocks') {
+      const definition = definitions.get(handle);
+      blocks.push({ handle, name, base: definition?.base ?? [0, 0], entities: definition?.entities ?? null });
+    }
     else ({ layers, lineTypes, textStyles, dimStyles }[kind] as ClipboardRow[]).push({ handle, name, record });
   }
   return {
@@ -242,6 +267,31 @@ export function withoutPlacement(shape: ClipboardShape): ClipboardShape {
   });
 }
 
+/**
+ * The blocks to create in the target, in the order to create them (D45): of the `missing` blocks, those with a definition,
+ * a nested block before the block that inserts it (a cycle cannot occur in a drawing; one met anyway is broken at the second
+ * visit). Blocks without a definition are left out: they stay what `missingHeads` says, unusable.
+ */
+export function blocksInCreationOrder(missing: readonly ClipboardBlock[]): ClipboardBlock[] {
+  const byHandle = new Map(missing.filter((block) => block.entities !== null).map((block) => [block.handle, block]));
+  const ordered: ClipboardBlock[] = [];
+  const state = new Map<string, 'visiting' | 'done'>();
+  const visit = (block: ClipboardBlock): void => {
+    if (state.has(block.handle)) return;
+    state.set(block.handle, 'visiting');
+    for (const shape of block.entities ?? []) {
+      const record = shape[0]?.[1];
+      const reference = record?.$t === 'Insert' ? record['block'] : undefined;
+      const nested = isObject(reference) && typeof reference['$h'] === 'string' ? byHandle.get(reference['$h']) : undefined;
+      if (nested !== undefined) visit(nested);
+    }
+    state.set(block.handle, 'done');
+    ordered.push(block);
+  };
+  for (const block of byHandle.values()) visit(block);
+  return ordered;
+}
+
 /** How many shapes of one type a paste leaves out. */
 export interface SkippedShapes {
   readonly typeName: string;
@@ -268,7 +318,9 @@ export function skipUnsupported(payload: ClipboardPayload, blocks: Iterable<stri
     if (!skip && record.$t === 'Insert') {
       const reference = record['block'];
       const name = isObject(reference) && typeof reference['$h'] === 'string' ? names.get(reference['$h']) : undefined;
-      skip = name === undefined || !have.has(upper(name));
+      const block = payload.heads.blocks.find((candidate) => candidate.handle === (isObject(reference) ? reference['$h'] : undefined));
+      // D45: a block the target lacks is created from the payload's definition, so only a name-only block is a loss.
+      skip = name === undefined || (!have.has(upper(name)) && block?.entities == null);
     }
     if (skip) counts.set(record.$t, (counts.get(record.$t) ?? 0) + 1);
     else kept.push(shape);
