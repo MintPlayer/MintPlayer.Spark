@@ -183,6 +183,22 @@ const MEASURE_ICONS: Readonly<Record<string, string>> = {
   measurePoint: crosshair,
 };
 
+/** The text tools (styles PRD D39), the coordinate systems (D37) and import into the open drawing (D45). */
+const TEXT_UCS_ICONS: Readonly<Record<string, string>> = {
+  text: icon(path('M3 3.5H13M8 3.5V13M6 13H10')),
+  mtext: icon(path('M2.5 3.5H13.5M2.5 7H13.5M2.5 10.5H9') + ref('M12 10.5V13.5M10.5 12H13.5')),
+  // The axes of a system: X to the right, Y up, the origin marked.
+  ucs: icon(path('M3 13H13M3 13V3') + dot(3, 13)),
+  ucsObject: icon(path('M3 13H13M3 13V3') + ref('M5 5L12 9') + dot(3, 13)),
+  ucsTemporary: icon(dashed('M3 13H13M3 13V3', ACCENT) + dot(3, 13)),
+  ucsWorld: icon(path('M3 13H13M3 13V3') + '<circle cx="3" cy="13" r="2.2"/>'),
+  ucsPrevious: icon(path('M3 13H13M3 13V3') + ref('M8 6L5.5 8.5L8 11')),
+  ucsPanel: icon(path('M3 13H13M3 13V3') + ref('M6 3H13M6 6H13M6 9H10')),
+  // Plan view: the axes turned level.
+  planView: icon(path('M2.5 8H13.5M11 5.5L13.5 8L11 10.5') + ref('M4 12.5L7 9.5')),
+  importInto: icon(path('M8 2.5V9.5M5 6.8L8 9.8L11 6.8') + ref('M2.5 11V13.5H13.5V11')),
+};
+
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */
 export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...DRAW_ICONS,
@@ -191,4 +207,5 @@ export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...POINTER_ICONS,
   ...NAVIGATE_ICONS,
   ...MEASURE_ICONS,
+  ...TEXT_UCS_ICONS,
 };

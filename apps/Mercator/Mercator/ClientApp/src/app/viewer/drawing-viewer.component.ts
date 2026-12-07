@@ -82,7 +82,9 @@ import {
   selectionOfGroups,
   SNAP_GLYPHS,
   SnapCellSet,
+  type CommandOp,
   type CommandRequest,
+  type InPlaceEdit,
   type CommandRun,
   type DraftEnd,
   type HotGrip,
@@ -135,6 +137,15 @@ import { DraftingTogglesComponent } from './drafting-toggles.component';
 import { DynamicInputComponent } from './dynamic-input.component';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
 import { EXPORT_EXTENSIONS, ExportDialogComponent } from './export-dialog.component';
+import { AxisIndicatorComponent } from './axis-indicator.component';
+import { ImportDialogComponent, type ImportChoice } from './import-dialog.component';
+import { TextEditorComponent, type EditorCanvas, type TextEditorTarget } from './text-editor.component';
+import { UcsController } from './ucs-controller';
+import { UcsPanelComponent } from './ucs-panel.component';
+import { axesOverlay, arrowRotations, gridPath as ucsGridPath, isTurned, readoutPoint, windowPolygon, type AxesOverlay } from './ucs-view';
+import type { ImportIntoRequest, ImportIntoResponse } from '../import/import-into.protocol';
+import type { TextOp } from './worker/text-ops';
+import type { UcsRefusal } from './worker/ucs-protocol';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
 import { PropertiesPanelComponent } from './properties-panel.component';
 import { QuickSelectComponent } from './quick-select.component';
@@ -144,7 +155,8 @@ import { Router } from '@angular/router';
 import { KeymapService } from '../keymap/keymap.service';
 import type { PointerTool, ToolState } from '../editor/tool-modes';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
-import { AID_COMMANDS, keyOf, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
+import { AID_COMMANDS, keyOf, UCS_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
+import { printedHeight } from './text-defaults';
 import type { EditHistoryState, GripPoint, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** A layout's edit layer's tile set (§5.33), by its block record's handle. */
@@ -399,8 +411,12 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     CommandPaletteComponent,
     DraftingTogglesComponent,
     DynamicInputComponent,
+    AxisIndicatorComponent,
     ExportDialogComponent,
+    ImportDialogComponent,
     LayersPanelComponent,
+    TextEditorComponent,
+    UcsPanelComponent,
     NgTemplateOutlet,
     PropertiesPanelComponent,
     QuickSelectComponent,
@@ -771,6 +787,31 @@ export class DrawingViewerComponent {
   });
   /** Whether a paper layout is open: its coordinates are paper space's, without a CRS. */
   protected readonly inPaper = computed(() => this.layouts()[this.activeLayout()]?.model === false);
+  // Styles PRD D37, D38: the coordinate systems; D39: the in-place text editor; D45: import into the open drawing.
+  protected readonly ucs = new UcsController(
+    (request) => this.send(request),
+    (message) => this.log(this.lang.t(keyOf('message', message))),
+    () => this.editSession.editing,
+  );
+  protected readonly ucsOpen = signal(false);
+  protected readonly renameUcs = (handle: string, name: string): Promise<UcsRefusal | null> => this.ucs.rename(handle, name);
+  protected readonly axisRotations = signal({ x: 0, y: 0 });
+  protected readonly axesLines = signal<AxesOverlay | null>(null);
+  protected readonly textTarget = signal<TextEditorTarget | null>(null);
+  protected readonly editorView = signal<View | null>(null);
+  protected readonly editorCanvas = signal<EditorCanvas | null>(null);
+  protected readonly importOpen = signal(false);
+  protected readonly importRunning = signal(false);
+  protected readonly importMessage = signal<string | null>(null);
+  /** The name the readout shows with its coordinates: the active system's, none in the World system. */
+  protected readonly readoutName = computed(() => this.ucs.active().name);
+  /** Answers the in-place editor: the text written, or null for Escape. Set while the editor is open. */
+  private textAnswer: ((value: string | null) => void) | null = null;
+  private textProbe: { seq: number } | null = null;
+  private textProbeSeq = 1_000_000;
+  private importWorker: Worker | undefined;
+  private importSeq = 0;
+  private importPending: { seq: number; error: number | null } | null = null;
   private readonly fileTasks = inject(SparkFileTaskDialogService);
   private readonly uploadSessions = inject(SparkUploadSessionsService);
   private readonly notifications = inject(SparkSessionNotifications);
@@ -944,6 +985,23 @@ export class DrawingViewerComponent {
       }),
     );
     this.applyGroupSelection();
+    // The system the commands see follows the active one (D37).
+    effect(() => {
+      const active = this.ucs.active();
+      untracked(() => {
+        if (this.tool instanceof CommandSession) this.tool.ucs = active;
+        this.schedule();
+      });
+    });
+    // Plan view (D9): the view turns to the active system, once per request.
+    effect(() => {
+      const request = this.ucs.planRequest();
+      if (request === null) return;
+      untracked(() => {
+        this.renderer?.setViewRotation(request.angle);
+        this.schedule();
+      });
+    });
     // The shape menu's client custom actions (§5.55, D75), for this caller: asked again after a sign-in or sign-out.
     effect(() => {
       this.authState?.();
@@ -1281,11 +1339,18 @@ export class DrawingViewerComponent {
     if (to !== null) {
       const tool = this.tool;
       const context = this.measureContext();
+      const view = this.renderer?.getView();
+      // A turned view makes the window a turned rectangle in the drawing: a polygon (S5), crossing when it runs right to left.
+      const turned = view !== undefined && isTurned(view);
+      const polygon = turned ? windowPolygon(view, this.canvasMetrics(this.canvas().nativeElement), from.css, to.css) : null;
+      const crossing = to.css[0] < from.css[0];
       if (tool instanceof CommandSession) {
         const mode = selectionModeOf(to, this.touchSelect(), 'add');
-        tool.drag(from.world, to.world, context, mode === 'replace' ? 'add' : mode);
+        if (polygon !== null) tool.lasso(polygon, crossing, context, mode === 'replace' ? 'add' : mode);
+        else tool.drag(from.world, to.world, context, mode === 'replace' ? 'add' : mode);
       } else if (this.selectingArmed()) {
-        this.selection.drag(from.world, to.world, context, selectionModeOf(to, this.touchSelect()));
+        if (polygon !== null) this.selection.lasso(polygon, crossing, context, selectionModeOf(to, this.touchSelect()));
+        else this.selection.drag(from.world, to.world, context, selectionModeOf(to, this.touchSelect()));
       }
     }
     this.updateMeasure();
@@ -1923,7 +1988,7 @@ export class DrawingViewerComponent {
     if (!quiet) this.lastCommand = command.id;
     if (!quiet) this.log(this.commandName(command));
     // An edit needs the lease (D4, §5.36): without it the drawing is open for editing elsewhere.
-    if ((command.run !== undefined || command.group === 'edit') && !this.editSession.editing) {
+    if ((command.run !== undefined || command.group === 'edit') && !this.editSession.editing && !UCS_COMMAND_IDS.has(command.id)) {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
@@ -2060,6 +2125,16 @@ export class DrawingViewerComponent {
       case 'properties':
         this.propertiesOpen.set(true);
         return;
+      case 'ucsPanel':
+        this.ucsOpen.set(!this.ucsOpen());
+        return;
+      case 'planView':
+        this.ucs.plan();
+        return;
+      case 'importInto':
+        this.importMessage.set(null);
+        this.importOpen.set(true);
+        return;
       case 'measureDistance':
       case 'measureArea':
       case 'measureAngle':
@@ -2148,7 +2223,9 @@ export class DrawingViewerComponent {
         lastDrawn.end = end;
       },
       say: (message) => this.log(this.lang.t(keyOf('message', message))),
+      apply: (op) => this.applyOp(op),
     });
+    session.ucs = this.ucs.active();
     session.snapping = this.snapping();
     session.linkMode = this.linkMode();
     // A command drops a finger's open polygon (lasso PRD D17).
@@ -2171,6 +2248,8 @@ export class DrawingViewerComponent {
     }
     const request = session.request;
     if (request === null) return;
+    if (request.kind === 'text' && request.inPlace !== undefined) this.openInPlace(session, request.inPlace);
+    else if (this.textAnswer !== null) this.closeEditor();
     this.commandPrompt.set(this.promptOf(request));
     this.commandOptions.set(
       (request.options ?? []).map((option) => ({ value: option.alias, label: this.lang.t(keyOf('option', option.key)), hint: option.alias })),
@@ -2304,18 +2383,197 @@ export class DrawingViewerComponent {
     }
     const canvas = this.canvas().nativeElement;
     const view = renderer.getView();
-    const css = (point: Vec2) => cssAt(view, canvas, point);
-    const a = worldAt(view, canvas, [0, canvas.clientHeight]);
-    const b = worldAt(view, canvas, [canvas.clientWidth, 0]);
-    const grid = gridPoints([Math.min(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.max(a[1], b[1])], aids.gridSpacing, devicePixelRatio * view.pixel);
-    let path = '';
-    if (grid !== null) {
-      const [left, top] = css([Math.min(a[0], b[0]), Math.max(a[1], b[1])]);
-      const [right, bottom] = css([Math.max(a[0], b[0]), Math.min(a[1], b[1])]);
-      for (const x of grid.xs) path += `M${css([x, 0])[0].toFixed(1)},${top.toFixed(1)}V${bottom.toFixed(1)}`;
-      for (const y of grid.ys) path += `M${left.toFixed(1)},${css([0, y])[1].toFixed(1)}H${right.toFixed(1)}`;
-    }
+    const path = ucsGridPath(view, this.canvasMetrics(canvas), aids.gridSpacing, this.ucs.active());
     if (path !== this.gridPath()) this.gridPath.set(path);
+
+  }
+
+  /** The canvas as the coordinate systems' maths sees it. */
+  private canvasMetrics(canvas: HTMLCanvasElement): { width: number; height: number; ratio: number } {
+    return { width: canvas.width, height: canvas.height, ratio: canvas.clientWidth === 0 ? 1 : canvas.width / canvas.clientWidth };
+  }
+
+  /** The indicator's arrows, the axes drawn on the drawing and the text editor's view follow the frame (D38, D39). */
+  private updateUcsOverlays(): void {
+    const renderer = this.renderer;
+    if (!renderer || this.state() !== 'ready') return;
+    const canvas = this.canvasMetrics(this.canvas().nativeElement);
+    const view = renderer.getView();
+    const ucs = this.ucs.active();
+    const rotations = arrowRotations(view, canvas, ucs);
+    const known = this.axisRotations();
+    if (known.x !== rotations.x || known.y !== rotations.y) this.axisRotations.set(rotations);
+    if (this.ucs.axesShown()) this.axesLines.set(axesOverlay(view, canvas, ucs));
+    else if (this.axesLines() !== null) this.axesLines.set(null);
+    if (this.textTarget() !== null) {
+      this.editorView.set(view);
+      this.editorCanvas.set(canvas);
+    }
+  }
+
+  /** What a command asks beyond drafts and modifications: TEXT and MTEXT are put in the drawing, the UCS ops go to the systems (D37, D39). */
+  private applyOp(op: CommandOp): void {
+    if (op.kind === 'text' || op.kind === 'mtext') this.drawTexts('text', [op]);
+    else this.ucs.apply(op);
+  }
+
+  /** TEXT's and MTEXT's entities, in the drawing's current text style, as one command (D39). */
+  private drawTexts(name: string, texts: TextOp[]): void {
+    const layout = (this.paper ?? this.model)?.layout;
+    if (!layout || texts.length === 0) return;
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    this.send({ type: 'draw', owner: layout.owner, name, drafts: [], texts, current: this.currentStyleChanges() });
+  }
+
+  /** Opens the in-place editor for the prompt that asks for text: what is written answers it, Escape ends the command (D39). */
+  private openInPlace(session: CommandSession, edit: InPlaceEdit): void {
+    const target: TextEditorTarget =
+      edit.kind === 'text'
+        ? { kind: 'text', at: edit.at, rotation: edit.rotation, height: edit.height > 0 ? edit.height : this.defaultTextHeight(), value: '' }
+        : { kind: 'mtext', at: edit.at, rotation: edit.rotation, height: this.defaultTextHeight(), width: edit.width, value: '' };
+    this.textAnswer = (value) => {
+      this.closeEditor();
+      if (this.tool !== session) return;
+      if (value === null) this.endMeasure();
+      else if (!session.type(value, this.typedAngle)) session.enter();
+    };
+    this.updateUcsOverlays();
+    this.textTarget.set(target);
+  }
+
+  /** The height a text has before anyone sizes it: 2.5 mm printed at the drawing's scale (D29). */
+  private defaultTextHeight(): number {
+    return printedHeight();
+  }
+
+  protected textCommitted(value: string): void {
+    this.textAnswer?.(value);
+  }
+
+  protected textCancelled(): void {
+    this.textAnswer?.(null);
+  }
+
+  private closeEditor(): void {
+    this.textAnswer = null;
+    this.textTarget.set(null);
+  }
+
+  /**
+   * A double click on a TEXT or MTEXT edits it in place (D39): the worker's property rows say what the shape is and holds. True
+   * when the click was on a shape that may be a text (the answer decides), so the keymap's own double click waits.
+   */
+  private probeText(e: MouseEvent): boolean {
+    if (this.tool !== undefined || !this.editSession.editing) return false;
+    const shape = this.shapeAt(e.clientX, e.clientY);
+    if (shape === null) return false;
+    this.textProbe = { seq: ++this.textProbeSeq };
+    this.send({ type: 'properties', seq: this.textProbe.seq, entities: [shape] });
+    this.probedShape = shape;
+    this.probedEvent = e;
+    return true;
+  }
+
+  private probedShape: SelectedEntity | null = null;
+  private probedEvent: MouseEvent | null = null;
+
+  private editFound(rows: readonly PropertyRow[]): void {
+    const shape = this.probedShape;
+    this.probedShape = null;
+    const row = (key: string): PropertyRow | undefined => rows.find((r) => r.key === key);
+    const contents = row('contents');
+    const x = row('positionX')?.value;
+    const y = row('positionY')?.value;
+    if (shape === null || contents === undefined || contents.readOnly || typeof contents.value !== 'string' || typeof x !== 'number' || typeof y !== 'number') {
+      // Not a text: the double click is the keymap's own.
+      const event = this.probedEvent;
+      this.probedEvent = null;
+      if (event !== null) this.gestureClick(event);
+      return;
+    }
+    const height = row('height')?.value;
+    const rotation = row('rotation')?.value;
+    const mtext = row('rotation') === undefined;
+    const target: TextEditorTarget = {
+      kind: mtext ? 'mtext' : 'text',
+      at: [x, y],
+      rotation: typeof rotation === 'number' ? rotation : 0,
+      height: typeof height === 'number' && height > 0 ? height : this.defaultTextHeight(),
+      value: contents.value,
+    };
+    this.textAnswer = (value) => {
+      this.closeEditor();
+      if (value !== null && value !== target.value) this.modify('properties', [shape], { kind: 'properties', changes: [{ key: 'contents', value }] });
+    };
+    this.updateUcsOverlays();
+    this.textTarget.set(target);
+  }
+
+  /** Reads a file with the import worker, then asks the viewer's worker to place it (D45). */
+  protected startImport(choice: ImportChoice): void {
+    const layout = this.model?.layout;
+    if (!layout || this.importRunning()) return;
+    if (!this.editSession.editing) {
+      this.importMessage.set(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    this.importRunning.set(true);
+    this.importMessage.set(null);
+    const worker = new Worker(new URL('../import/import-into.worker', import.meta.url), { type: 'module' });
+    this.importWorker = worker;
+    const id = crypto.randomUUID();
+    worker.addEventListener('message', ({ data }: MessageEvent<ImportIntoResponse>) => {
+      worker.terminate();
+      this.importWorker = undefined;
+      if (!data.ok) {
+        this.importRunning.set(false);
+        this.importMessage.set(data.error);
+        return;
+      }
+      if (data.count === 0) {
+        this.importRunning.set(false);
+        this.importMessage.set(this.lang.t(keyOf('message', 'importEmpty')));
+        return;
+      }
+      const crs = this.crs();
+      const known = choice.options.sourceCrs !== '' && crsKnown(crs);
+      const seq = ++this.importSeq;
+      this.importPending = { seq, error: null };
+      this.send({
+        type: 'importInto',
+        seq,
+        owner: layout.owner,
+        name: 'import',
+        id: data.id,
+        placement: known ? { kind: 'crs', to: crs } : { kind: 'system', ucs: this.ucs.active() },
+        unitScale: choice.options.unitScale,
+      });
+    });
+    worker.addEventListener('error', (e) => {
+      worker.terminate();
+      this.importRunning.set(false);
+      this.importMessage.set(e.message);
+    });
+    const request: ImportIntoRequest = { file: choice.file, options: choice.options, id };
+    worker.postMessage(request);
+  }
+
+  /** How the import was placed: the worker answers `importPlaced` before its `shapesPasted`, which closes the dialog (D45). */
+  private importPlaced(message: { seq: number; error: number | null; refused: 'crs' | 'empty' | null }): void {
+    if (this.importPending?.seq !== message.seq) return;
+    if (message.refused === 'crs') {
+      this.importRunning.set(false);
+      this.importPending = null;
+      this.importMessage.set(this.lang.t(keyOf('message', 'importCrsRefused')));
+      return;
+    }
+    if (message.error !== null && message.error > 0.01) this.log(this.clipText('importPlacedApprox', message.error.toFixed(3)));
+    this.importOpen.set(false);
+    this.importRunning.set(false);
+    this.importPending = null;
   }
 
   /** Shows angles in gon, degrees or DMS (D10). */
@@ -2359,7 +2617,7 @@ export class DrawingViewerComponent {
     const crs = this.crs();
     const second = this.secondCrs();
     if (second !== null && approximate(crs, second) && this.grid() === 'none') void this.loadGrid();
-    this.coordinates.set({ own: coordinateRows(crs, point), second: second === null ? null : secondCoordinates(crs, second, point) });
+    this.coordinates.set({ own: coordinateRows(crs, readoutPoint(this.ucs.active(), point)), second: second === null ? null : secondCoordinates(crs, second, point) });
   }
 
   /** Loads NGI's grid once (D20): until it has, BD72's coordinates are approximate, and if it fails, they stay so. */
@@ -2769,7 +3027,7 @@ export class DrawingViewerComponent {
 
   private fit(box: readonly number[]): void {
     const canvas = this.canvas().nativeElement;
-    if (this.renderer) this.applyView(fitView(box, canvas.width, canvas.height));
+    if (this.renderer) this.applyView(fitView(box, canvas.width, canvas.height, this.renderer.getView().rotation ?? 0));
   }
 
   private attachGestures(): void {
@@ -2975,6 +3233,7 @@ export class DrawingViewerComponent {
         this.progress.set({ done: message.done, total: message.total });
         return;
       case 'opened': {
+        this.ucs.reset();
         this.metrics.openedMs = Math.round(performance.now() - this.started);
         this.metrics.open = message.stats;
         this.name.set(message.name);
@@ -3004,7 +3263,9 @@ export class DrawingViewerComponent {
         canvas.addEventListener('mousedown', (e) => {
           if (e.detail === 1) this.selectionBefore = this.selection.entities();
         });
-        canvas.addEventListener('dblclick', (e) => this.gestureClick(e));
+        canvas.addEventListener('dblclick', (e) => {
+          if (!this.probeText(e)) this.gestureClick(e);
+        });
         // A right click: the one-off snap menu with Shift during a prompt (§5.39), the shape's menu on a shape (§5.54). On
         // the host, in the capture phase, so the menu's own listener on the canvas only sees what it should open for.
         this.host.addEventListener('contextmenu', (e) => this.shapeMenuGate(e), { capture: true });
@@ -3133,7 +3394,22 @@ export class DrawingViewerComponent {
           this.scheduleMeasure();
         }
         return;
+      case 'ucsState':
+        this.ucs.fromState(message);
+        this.schedule();
+        return;
+      case 'ucsAck':
+        this.ucs.fromAck(message);
+        return;
+      case 'importPlaced':
+        this.importPlaced(message);
+        return;
       case 'properties':
+        if (this.textProbe !== null && message.seq === this.textProbe.seq) {
+          this.textProbe = null;
+          this.editFound(message.rows);
+          return;
+        }
         if (message.seq === this.propertySeq) {
           this.propertyRows.set(message.rows);
           this.propertySelected.set(message.selected);
@@ -3376,6 +3652,7 @@ export class DrawingViewerComponent {
     else if (this.coordinateCss !== null) this.updateCoordinates();
     // The grid follows the view (§5.39).
     if (this.aids().grid || this.gridPath() !== '') this.updateGrid();
+    this.updateUcsOverlays();
     // In the frame that drew the canvas, after the tool's snap (§5.29).
     if (this.aimCss !== null) this.drawLoupe();
     // A cell waiting to be uploaded has arrived: it is not asked for again.

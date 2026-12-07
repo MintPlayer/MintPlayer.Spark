@@ -12,6 +12,9 @@ import type {
   SelectedEntity,
   StyleRows,
 } from '@mintplayer/mercator-snap';
+import type { ImportIntoViewRequest, ImportPlacedResponse } from '../import/import-into.protocol';
+import type { TextOp } from './worker/text-ops';
+import type { UcsAckResponse, UcsRequest, UcsStateResponse } from './worker/ucs-protocol';
 
 import type { DrawingKind, StyleOp, StyleResult } from './style-protocol';
 
@@ -72,7 +75,11 @@ export type ViewRequest =
    * the points the tool snapped to a vertex in linked mode: a new vertex there shares a node (§5.42). `current` is the
    * user's current style, which the new entities take (#761 §4.4).
    */
-  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; links?: [number, number][]; current?: PropertyChange[] }
+  // Styles PRD D39: `texts` are TEXT's and MTEXT's ops, made into entities with the current text style; `scale` is the drawing's 1:n.
+  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; texts?: TextOp[]; scale?: number; links?: [number, number][]; current?: PropertyChange[] }
+  // Styles PRD D37: the coordinate systems; D45: import into the open drawing.
+  | UcsRequest
+  | ImportIntoViewRequest
   /**
    * A modify command's change to selected entities, as one undoable command (§5.37): each by its handle and the cell
    * its snaps came from (null for the edit layer's).
@@ -313,4 +320,8 @@ export type ViewResponse =
   /** The export stopped: `cancelled` when the user did it, else with the reason. */
   | { type: 'exportFailed'; message: string; cancelled: boolean }
   // Styles PRD D29, D31: the drawing's scale, the print-size symbols' instances, the stale copies.
-  | StylesResponse;
+  | StylesResponse
+  // Styles PRD D37: the drawing's coordinate systems and the active one; D45: how an import into the drawing was placed.
+  | UcsStateResponse
+  | UcsAckResponse
+  | ImportPlacedResponse;

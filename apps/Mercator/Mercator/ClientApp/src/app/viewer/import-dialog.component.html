@@ -1,0 +1,61 @@
+<bs-modal [open]="open()" (openChange)="open.set($event)">
+  <ng-container *bsModalHeader>{{ 'app.importInto' | t }}</ng-container>
+  @if (open()) {
+    <bs-form>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="import-row">
+          <span [xxs]="12" [sm]="4" class="import-heading">{{ 'app.importFile' | t }}</span>
+          <div [xxs]="12" [sm]="8">
+            <input type="file" accept=".dwg,.dxf" [disabled]="running()" (change)="pick($event)" data-import-file />
+          </div>
+        </div>
+        <div bsRow class="import-row">
+          <span [xxs]="12" [sm]="4" class="import-heading" id="import-blocks-label">{{ 'app.importBlocks' | t }}</span>
+          <div [xxs]="12" [sm]="8" role="radiogroup" aria-labelledby="import-blocks-label">
+            @for (item of blocksChoices; track item) {
+              <bs-radio name="import-blocks" [value]="item" [checked]="blocks() === item" [disabled]="running()" (checkedChange)="blocks.set(item)" [attr.data-import-blocks]="item">
+                {{ 'app.importBlocks_' + item | t }}
+              </bs-radio>
+            }
+          </div>
+        </div>
+        <div bsRow class="import-row">
+          <span [xxs]="12" [sm]="4" class="import-heading" id="import-hatches-label">{{ 'app.importHatches' | t }}</span>
+          <div [xxs]="12" [sm]="8" role="radiogroup" aria-labelledby="import-hatches-label">
+            @for (item of hatchChoices; track item) {
+              <bs-radio name="import-hatches" [value]="item" [checked]="hatches() === item" [disabled]="running()" (checkedChange)="hatches.set(item)" [attr.data-import-hatches]="item">
+                {{ 'app.importHatches_' + item | t }}
+              </bs-radio>
+            }
+          </div>
+        </div>
+        <div bsRow class="import-row">
+          <label [xxs]="12" [sm]="4" class="import-heading" for="import-text-scale">{{ 'app.importTextScale' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <input id="import-text-scale" type="number" min="0" step="any" [value]="textScale()" [disabled]="running()" (input)="textScale.set($any($event.target).value)" data-import-text-scale />
+          </div>
+        </div>
+        <div bsRow class="import-row">
+          <label [xxs]="12" [sm]="4" class="import-heading" for="import-unit-scale">{{ 'app.importUnitScale' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <input id="import-unit-scale" type="number" min="0" step="any" [value]="unitScale()" [disabled]="running()" (input)="unitScale.set($any($event.target).value)" data-import-unit-scale />
+          </div>
+        </div>
+        <div bsRow class="import-row">
+          <label [xxs]="12" [sm]="4" class="import-heading" for="import-crs">{{ 'app.importSourceCrs' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <input id="import-crs" type="text" inputmode="numeric" placeholder="EPSG" [value]="sourceCrs()" [disabled]="running()" (input)="sourceCrs.set($any($event.target).value)" data-import-crs />
+          </div>
+        </div>
+      </bs-grid>
+      <p class="import-note">{{ 'app.importNote' | t }}</p>
+      @if (message(); as text) {
+        <bs-alert color="warning" data-import-message>{{ text }}</bs-alert>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="open.set(false)">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="running() || file() === null" (click)="go()" data-import-start>{{ 'app.importStart' | t }}</button>
+  </ng-container>
+</bs-modal>

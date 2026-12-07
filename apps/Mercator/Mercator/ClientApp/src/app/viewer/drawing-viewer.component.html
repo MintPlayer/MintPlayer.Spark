@@ -26,6 +26,15 @@
 </canvas>
 <!-- Always mounted, so its modal animates (§5.54). -->
 <app-style-dialog [(open)]="styleOpen" [data]="styleDialog()" [angleUnit]="angleUnit()" [addLayer]="addLayer" (applied)="applyStyle($event)" />
+@if (axesLines(); as axes) {
+  <!-- The axes of the active system drawn on the drawing (D38), labelled X and Y. -->
+  <svg class="axes-overlay" data-viewer-axes-overlay>
+    <path class="axis-x" [attr.d]="axes.x" />
+    <path class="axis-y" [attr.d]="axes.y" />
+    <text class="axis-label axis-x" [attr.x]="axes.xLabel[0]" [attr.y]="axes.xLabel[1]">X</text>
+    <text class="axis-label axis-y" [attr.x]="axes.yLabel[0]" [attr.y]="axes.yLabel[1]">Y</text>
+  </svg>
+}
 @if (gridPath()) {
   <!-- The grid (§5.39): its lines, thinned by powers of ten until they are twelve pixels apart. -->
   <svg class="grid-overlay" data-viewer-grid>
@@ -355,6 +364,12 @@
       <button type="button" class="tool" [title]="'app.export' | t" [attr.aria-label]="'app.export' | t" (click)="exportOpen.set(true)" data-viewer-export>
         <spark-icon name="download" />
       </button>
+      @if (editable()) {
+        <button type="button" class="tool" [title]="'app.importInto' | t" [attr.aria-label]="'app.importInto' | t" (click)="runCommand('importInto')" data-viewer-import>
+          <spark-icon name="tool-importInto" />
+        </button>
+      }
+      <app-axis-indicator [ucs]="ucs.active()" [rotations]="axisRotations()" [pressed]="ucs.axesShown()" (toggled)="ucs.toggleAxes()" />
       <!-- What HIDEOBJECTS and ISOLATEOBJECTS hid shows again (§5.41); the editor's Navigate window has it. -->
       @if (hiding() && !barsOutside()) {
         <button
@@ -514,6 +529,9 @@
           }
         </span>
       }
+      @if (readoutName(); as system) {
+        <span class="coordinate" data-coordinate-system>{{ system }}</span>
+      }
       @if (coordinates(); as at) {
         @for (row of at.own; track row.label) {
           <span class="coordinate" [attr.data-coordinate]="row.label"><span class="axis">{{ row.label }}</span>{{ row.value }}</span>
@@ -557,6 +575,21 @@
 </ng-template>
 <!-- Styles PRD D5: Add layer in a style drawing asks the item's kind, size and display. -->
 <app-style-layer-dialog [host]="styles" />
+<app-text-editor [target]="textTarget()" [view]="editorView()" [canvas]="editorCanvas()" (committed)="textCommitted($event)" (cancelled)="textCancelled()" />
+<app-ucs-panel
+  [(open)]="ucsOpen"
+  [systems]="ucs.named()"
+  [active]="ucs.active()"
+  [planFollows]="ucs.planFollows()"
+  [editable]="editSession.editing"
+  [rename]="renameUcs"
+  (activated)="ucs.activate($event)"
+  (world)="runCommand('ucsWorld')"
+  (deleted)="ucs.remove($event)"
+  (plan)="ucs.plan()"
+  (planFollowsChange)="ucs.setPlanFollows($event)"
+/>
+<app-import-dialog [(open)]="importOpen" [running]="importRunning()" [message]="importMessage()" (start)="startImport($event)" />
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />
 @if (editable()) {
   <app-snapshots-dialog [(open)]="snapshotsOpen" [key]="key()" [origin]="editSession.origin" (restored)="reopenDrawing()" />

@@ -1,0 +1,69 @@
+<!-- The in-place editor (D39, S6): over the canvas, at the text's start point or the box's corner, turned as the text stands on screen. -->
+@if (placement(); as p) {
+  <div
+    class="editor"
+    data-text-editor
+    [attr.data-kind]="target()?.kind"
+    [style.left.px]="p.x"
+    [style.top.px]="p.y"
+    [style.font-size.px]="p.font"
+    [style.transform]="'rotate(' + p.degrees + 'deg) translateY(' + p.lift + 'em)'"
+    (focusout)="leaving($event)"
+  >
+    @if (target()?.kind === 'mtext') {
+      <!-- The bar turns with the text; a click on it keeps the field's selection (mousedown is not let to move the focus). -->
+      <div class="bar" (mousedown)="$event.target === $event.currentTarget && $event.preventDefault()">
+        <button type="button" class="mark bold" [attr.aria-label]="'app.textBold' | t" [title]="'app.textBold' | t" (mousedown)="$event.preventDefault()" (click)="toggle('bold')" data-text-bold>B</button>
+        <button type="button" class="mark italic" [attr.aria-label]="'app.textItalic' | t" [title]="'app.textItalic' | t" (mousedown)="$event.preventDefault()" (click)="toggle('italic')" data-text-italic>I</button>
+        <button type="button" class="mark underline" [attr.aria-label]="'app.textUnderline' | t" [title]="'app.textUnderline' | t" (mousedown)="$event.preventDefault()" (click)="toggle('underline')" data-text-underline>U</button>
+        <input type="color" class="swatch" [attr.aria-label]="'app.textColour' | t" [title]="'app.textColour' | t" (input)="colour($any($event.target).value)" data-text-colour />
+        <input
+          type="number"
+          class="height"
+          min="0"
+          step="any"
+          [attr.aria-label]="'app.textHeight' | t"
+          [title]="'app.textHeight' | t"
+          [value]="heightText()"
+          (input)="heightText.set($any($event.target).value)"
+          (keydown.enter)="$event.preventDefault(); applyHeight()"
+          data-text-height
+        />
+        <button type="button" class="mark" [title]="'app.textHeightApply' | t" [attr.aria-label]="'app.textHeightApply' | t" (mousedown)="$event.preventDefault()" (click)="applyHeight()" data-text-height-apply>H</button>
+        <button type="button" class="mark" [title]="'app.textDone' | t" [attr.aria-label]="'app.textDone' | t" (mousedown)="$event.preventDefault()" (click)="commit()" data-text-done>
+          <spark-icon name="check-lg" />
+        </button>
+        <button type="button" class="mark" [title]="'common.cancel' | t" [attr.aria-label]="'common.cancel' | t" (mousedown)="$event.preventDefault()" (click)="cancel()" data-text-cancel>
+          <spark-icon name="x-lg" />
+        </button>
+      </div>
+      <div
+        #field
+        class="field"
+        contenteditable="true"
+        role="textbox"
+        aria-multiline="true"
+        spellcheck="false"
+        [attr.aria-label]="'app.textEditor' | t"
+        [style.width.px]="p.width"
+        (keydown)="fieldKey($event)"
+        (keyup)="remember()"
+        (mouseup)="remember()"
+        data-text-field
+      ></div>
+    } @else {
+      <input
+        #line
+        type="text"
+        class="line"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        enterkeyhint="done"
+        [attr.aria-label]="'app.textEditor' | t"
+        (keydown)="lineKey($event)"
+        data-text-line
+      />
+    }
+  </div>
+}
