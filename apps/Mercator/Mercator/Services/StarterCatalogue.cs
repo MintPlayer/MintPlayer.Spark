@@ -53,7 +53,8 @@ internal static class StarterCatalogue
         // open and filled where it has both. 3 mm on paper, never smaller than about 8 px on screen.
         items.AddRange(
         [
-            Symbol("Cross", "print", "printedMin", true, 7, [Line(-1.5, 0, 1.5, 0), Line(0, -1.5, 0, 1.5)]),
+            // "Cross point", not "Cross": an item's name is its layer's, and the hatch pattern below is "Cross".
+            Symbol("Cross point", "print", "printedMin", true, 7, [Line(-1.5, 0, 1.5, 0), Line(0, -1.5, 0, 1.5)]),
             Symbol("X cross", "print", "printedMin", true, 7, [Line(-1.1, -1.1, 1.1, 1.1), Line(-1.1, 1.1, 1.1, -1.1)]),
             Symbol("Measuring point", "print", "printedMin", true, 7, [Circle(0, 0, 1.5), Line(-2.5, 0, 2.5, 0), Line(0, -2.5, 0, 2.5)]),
             Symbol("Round", "print", "printedMin", false, 7, Disc(0, 0, 1)),

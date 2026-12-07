@@ -52,6 +52,12 @@
       "isDenied": false
     },
     {
+      "key": "3e01ffff-0000-4000-8000-000000000042",
+      "resource": "NewStyleDrawing/Drawing",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
       "key": "3e01ffff-0000-4000-8000-000000000001",
       "resource": "QueryReadEdit/Drawing",
       "groupId": "3e010000-0000-4000-8000-00000000000f",
@@ -60,12 +66,6 @@
     {
       "key": "3e01ffff-0000-4000-8000-000000000014",
       "resource": "ReportFile/Drawing",
-      "groupId": "3e010000-0000-4000-8000-00000000000f",
-      "isDenied": false
-    },
-    {
-      "key": "3e01ffff-0000-4000-8000-000000000042",
-      "resource": "NewStyleDrawing/Drawing",
       "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     },

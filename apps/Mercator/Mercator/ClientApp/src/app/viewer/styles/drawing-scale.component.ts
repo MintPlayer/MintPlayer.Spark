@@ -15,7 +15,7 @@ import { scaleChoices } from './size-mode';
   template: `
     <button type="button" [color]="colors.secondary" [title]="'app.drawingScale' | t" [disabled]="!editable()" data-drawing-scale>
       1:{{ scale() }}
-      <bs-dropdown-menu *bsDropdown (itemSelect)="scaleChange.emit(+$event.value)">
+      <bs-dropdown-menu *bsDropdown (itemSelect)="choose($event.value)">
         @for (choice of choices(); track choice) {
           <bs-dropdown-item [value]="'' + choice" [attr.data-scale-choice]="choice">1:{{ choice }}</bs-dropdown-item>
         }
@@ -32,4 +32,10 @@ export class DrawingScaleComponent {
 
   protected readonly colors = Color;
   protected readonly choices = computed(() => scaleChoices(this.scale()));
+
+  /** An item's value is the scale's `n` as text. */
+  protected choose(value: unknown): void {
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) this.scaleChange.emit(n);
+  }
 }

@@ -8,6 +8,13 @@
         "nl": "Stijl kopiëren"
       }
     },
+    "NewStyleDrawing": {
+      "label": {
+        "en": "New style drawing",
+        "fr": "Nouveau dessin de styles",
+        "nl": "Nieuwe stijltekening"
+      }
+    },
     "PasteStyle": {
       "label": {
         "en": "Paste style",
@@ -115,6 +122,11 @@
       "en": "Snap spacing",
       "fr": "Pas du magnétisme",
       "nl": "Stapafstand"
+    },
+    "axesToggle": {
+      "en": "Show or hide the axes",
+      "fr": "Afficher ou masquer les axes",
+      "nl": "Assen tonen of verbergen"
     },
     "bearing": {
       "en": "Bearing",
@@ -241,10 +253,20 @@
       "fr": "Ligne de commande",
       "nl": "Opdrachtregel"
     },
+    "cmdComment": {
+      "en": "Comment…",
+      "fr": "Commentaire…",
+      "nl": "Opmerking…"
+    },
     "cmdConnect": {
       "en": "Connect coincident vertices",
       "fr": "Relier les sommets coïncidents",
       "nl": "Samenvallende hoekpunten verbinden"
+    },
+    "cmdConnectTrim": {
+      "en": "Connect",
+      "fr": "Raccorder",
+      "nl": "Verbinden"
     },
     "cmdCopy": {
       "en": "Copy",
@@ -255,6 +277,11 @@
       "en": "Copy style",
       "fr": "Copier le style",
       "nl": "Stijl kopiëren"
+    },
+    "cmdCycleSize": {
+      "en": "Cycle size mode",
+      "fr": "Changer le mode de taille",
+      "nl": "Grootte-modus wisselen"
     },
     "cmdDetach": {
       "en": "Detach vertices",
@@ -270,6 +297,11 @@
       "en": "Divide",
       "fr": "Diviser",
       "nl": "Verdelen"
+    },
+    "cmdDrawParallel": {
+      "en": "Draw parallel",
+      "fr": "Dessiner une parallèle",
+      "nl": "Parallel tekenen"
     },
     "cmdDraworder": {
       "en": "Draw order",
@@ -311,6 +343,11 @@
       "fr": "Prolonger",
       "nl": "Verlengen"
     },
+    "cmdExtendSelected": {
+      "en": "Extend to a boundary",
+      "fr": "Prolonger jusqu'à une limite",
+      "nl": "Verlengen tot een grens"
+    },
     "cmdFillet": {
       "en": "Fillet",
       "fr": "Raccord",
@@ -330,6 +367,21 @@
       "en": "Hide objects",
       "fr": "Masquer les objets",
       "nl": "Objecten verbergen"
+    },
+    "cmdHotspot": {
+      "en": "Mark hotspot",
+      "fr": "Marquer le point d'ancrage",
+      "nl": "Ankerpunt markeren"
+    },
+    "cmdImportInto": {
+      "en": "Import into this drawing",
+      "fr": "Importer dans ce dessin",
+      "nl": "Importeren in deze tekening"
+    },
+    "cmdInsertSymbol": {
+      "en": "Insert symbol",
+      "fr": "Insérer un symbole",
+      "nl": "Symbool invoegen"
     },
     "cmdIsolateobjects": {
       "en": "Isolate objects",
@@ -351,6 +403,11 @@
       "fr": "Allonger",
       "nl": "Verlengen of verkorten"
     },
+    "cmdLengthenLine": {
+      "en": "Lengthen line",
+      "fr": "Allonger la ligne",
+      "nl": "Lijn verlengen"
+    },
     "cmdLine": {
       "en": "Line",
       "fr": "Ligne",
@@ -360,6 +417,11 @@
       "en": "Link mode",
       "fr": "Mode de liaison",
       "nl": "Koppelmodus"
+    },
+    "cmdLinkVertices": {
+      "en": "Link vertices",
+      "fr": "Lier les sommets",
+      "nl": "Hoekpunten koppelen"
     },
     "cmdMatchProperties": {
       "en": "Match properties",
@@ -380,6 +442,11 @@
       "en": "Move",
       "fr": "Déplacer",
       "nl": "Verplaatsen"
+    },
+    "cmdMtext": {
+      "en": "Multiline text",
+      "fr": "Texte multiligne",
+      "nl": "Tekst met meerdere regels"
     },
     "cmdOffset": {
       "en": "Offset",
@@ -430,6 +497,16 @@
       "en": "Perpendicular",
       "fr": "Perpendiculaire",
       "nl": "Loodlijn"
+    },
+    "cmdPlanView": {
+      "en": "Plan view",
+      "fr": "Vue en plan",
+      "nl": "Plattegrond"
+    },
+    "cmdPlane": {
+      "en": "Plane",
+      "fr": "Plan",
+      "nl": "Vlak"
     },
     "cmdPoint": {
       "en": "Point",
@@ -511,6 +588,11 @@
       "fr": "Retirer de la sélection",
       "nl": "Uit de selectie halen"
     },
+    "cmdSnapPoint": {
+      "en": "Mark snap point",
+      "fr": "Marquer le point d'accrochage",
+      "nl": "Vangpunt markeren"
+    },
     "cmdSpline": {
       "en": "Spline",
       "fr": "Spline",
@@ -530,6 +612,11 @@
       "en": "Take current properties",
       "fr": "Prendre les propriétés courantes",
       "nl": "Huidige eigenschappen overnemen"
+    },
+    "cmdText": {
+      "en": "Text",
+      "fr": "Texte",
+      "nl": "Tekst"
     },
     "cmdTexttofront": {
       "en": "Text to front",
@@ -591,6 +678,41 @@
       "fr": "Ajuster",
       "nl": "Bijsnijden"
     },
+    "cmdTrimSelected": {
+      "en": "Trim to a boundary",
+      "fr": "Couper à une limite",
+      "nl": "Afknippen op een grens"
+    },
+    "cmdUcs": {
+      "en": "Coordinate system",
+      "fr": "Système de coordonnées",
+      "nl": "Coördinatensysteem"
+    },
+    "cmdUcsObject": {
+      "en": "Coordinate system by object",
+      "fr": "Système de coordonnées par objet",
+      "nl": "Coördinatensysteem op object"
+    },
+    "cmdUcsPanel": {
+      "en": "Coordinate systems panel",
+      "fr": "Panneau des systèmes de coordonnées",
+      "nl": "Paneel Coördinatensystemen"
+    },
+    "cmdUcsPrevious": {
+      "en": "Previous coordinate system",
+      "fr": "Système de coordonnées précédent",
+      "nl": "Vorig coördinatensysteem"
+    },
+    "cmdUcsTemporary": {
+      "en": "Temporary coordinate system",
+      "fr": "Système de coordonnées temporaire",
+      "nl": "Tijdelijk coördinatensysteem"
+    },
+    "cmdUcsWorld": {
+      "en": "World coordinates",
+      "fr": "Coordonnées du monde",
+      "nl": "Wereldcoördinaten"
+    },
     "cmdUndo": {
       "en": "Undo",
       "fr": "Annuler",
@@ -605,6 +727,11 @@
       "en": "Show all objects",
       "fr": "Afficher tous les objets",
       "nl": "Alle objecten tonen"
+    },
+    "cmdUpdateFromLibrary": {
+      "en": "Update from library",
+      "fr": "Mettre à jour depuis la bibliothèque",
+      "nl": "Bijwerken vanuit bibliotheek"
     },
     "cmdXline": {
       "en": "Construction line",
@@ -706,6 +833,16 @@
       "fr": "Commandes",
       "nl": "Opdrachten"
     },
+    "commentApply": {
+      "en": "Set comment",
+      "fr": "Définir le commentaire",
+      "nl": "Opmerking instellen"
+    },
+    "commentTitle": {
+      "en": "Comment",
+      "fr": "Commentaire",
+      "nl": "Opmerking"
+    },
     "coordinateApproximate": {
       "en": "Approximate: without NGI's grid, Lambert 72 is 10 to 30 cm off",
       "fr": "Approximatif : sans la grille de l'IGN, Lambert 72 s'écarte de 10 à 30 cm",
@@ -725,6 +862,11 @@
       "en": "Drawing",
       "fr": "Dessin",
       "nl": "Tekening"
+    },
+    "drawingScale": {
+      "en": "Drawing scale",
+      "fr": "Échelle du dessin",
+      "nl": "Tekenschaal"
     },
     "dynAngle": {
       "en": "Angle",
@@ -836,6 +978,11 @@
       "fr": "Prolongement",
       "nl": "Verlenging"
     },
+    "guideLock": {
+      "en": "Locked",
+      "fr": "Verrouillé",
+      "nl": "Vergrendeld"
+    },
     "guideOrtho": {
       "en": "Ortho",
       "fr": "Ortho",
@@ -866,6 +1013,26 @@
       "fr": "Un autre onglet ou appareil demande à modifier ce dessin.",
       "nl": "Een ander tabblad of toestel vraagt om deze tekening te bewerken."
     },
+    "importBlocks": {
+      "en": "Blocks",
+      "fr": "Blocs",
+      "nl": "Blokken"
+    },
+    "importBlocks_exploded": {
+      "en": "Exploded",
+      "fr": "Éclatés",
+      "nl": "Opgeblazen"
+    },
+    "importBlocks_points": {
+      "en": "As points",
+      "fr": "Comme points",
+      "nl": "Als punten"
+    },
+    "importBlocks_symbols": {
+      "en": "As symbols",
+      "fr": "Comme symboles",
+      "nl": "Als symbolen"
+    },
     "importCells": {
       "en": "Sorting the entities into cells",
       "fr": "Classement des entités en cellules",
@@ -881,15 +1048,70 @@
       "fr": "Lecture des entités",
       "nl": "De entiteiten lezen"
     },
+    "importFile": {
+      "en": "File",
+      "fr": "Fichier",
+      "nl": "Bestand"
+    },
+    "importHatches": {
+      "en": "Hatches",
+      "fr": "Hachures",
+      "nl": "Arceringen"
+    },
+    "importHatches_exploded": {
+      "en": "Exploded",
+      "fr": "Éclatées",
+      "nl": "Opgeblazen"
+    },
+    "importHatches_planes": {
+      "en": "As planes",
+      "fr": "Comme plans",
+      "nl": "Als vlakken"
+    },
+    "importHatches_skipped": {
+      "en": "Left out",
+      "fr": "Ignorées",
+      "nl": "Weglaten"
+    },
     "importHead": {
       "en": "Reading the tables and blocks",
       "fr": "Lecture des tables et des blocs",
       "nl": "De tabellen en blokken lezen"
     },
+    "importInto": {
+      "en": "Import into this drawing",
+      "fr": "Importer dans ce dessin",
+      "nl": "Importeren in deze tekening"
+    },
+    "importNote": {
+      "en": "When both coordinate systems are known, the file is converted to the drawing's; otherwise its coordinates are taken in the active system.",
+      "fr": "Quand les deux systèmes de coordonnées sont connus, le fichier est converti vers celui du dessin ; sinon ses coordonnées sont prises dans le système actif.",
+      "nl": "Als beide coördinatenstelsels bekend zijn, wordt het bestand naar dat van de tekening omgezet; anders worden de coördinaten in het actieve systeem genomen."
+    },
     "importRasters": {
       "en": "Drawing the overview",
       "fr": "Dessin de la vue d'ensemble",
       "nl": "Het overzicht tekenen"
+    },
+    "importSourceCrs": {
+      "en": "Coordinate system of the file (EPSG)",
+      "fr": "Système de coordonnées du fichier (EPSG)",
+      "nl": "Coördinatenstelsel van het bestand (EPSG)"
+    },
+    "importStart": {
+      "en": "Import",
+      "fr": "Importer",
+      "nl": "Importeren"
+    },
+    "importTextScale": {
+      "en": "Scale of texts and symbols",
+      "fr": "Échelle des textes et symboles",
+      "nl": "Schaal van teksten en symbolen"
+    },
+    "importUnitScale": {
+      "en": "Unit scale",
+      "fr": "Échelle des unités",
+      "nl": "Eenheidsschaal"
     },
     "importUpload": {
       "en": "Uploading",
@@ -931,6 +1153,31 @@
       "fr": "Verrouillé",
       "nl": "Vergrendeld"
     },
+    "layerMode": {
+      "en": "Layer state",
+      "fr": "État du calque",
+      "nl": "Status van de laag"
+    },
+    "layerModeEdit": {
+      "en": "Edit",
+      "fr": "Modifier",
+      "nl": "Bewerken"
+    },
+    "layerModeFrozen": {
+      "en": "Frozen",
+      "fr": "Gelé",
+      "nl": "Bevroren"
+    },
+    "layerModeHidden": {
+      "en": "Hidden",
+      "fr": "Masqué",
+      "nl": "Verborgen"
+    },
+    "layerModeSnap": {
+      "en": "Snap",
+      "fr": "Accrochage",
+      "nl": "Snap"
+    },
     "layerOn": {
       "en": "On",
       "fr": "Activé",
@@ -940,6 +1187,11 @@
       "en": "Layers",
       "fr": "Calques",
       "nl": "Lagen"
+    },
+    "layersMode": {
+      "en": "State",
+      "fr": "État",
+      "nl": "Status"
     },
     "layersSession": {
       "en": "Changes here last until the drawing is closed.",
@@ -955,6 +1207,81 @@
       "en": "Open-source licences",
       "fr": "Licences open source",
       "nl": "Open-sourcelicenties"
+    },
+    "linetypeDashDot": {
+      "en": "Dash-dot",
+      "fr": "Trait-point",
+      "nl": "Streep-punt"
+    },
+    "linetypeDashDotDot": {
+      "en": "Dash-dot-dot",
+      "fr": "Trait-point-point",
+      "nl": "Streep-punt-punt"
+    },
+    "linetypeDashed": {
+      "en": "Dashed",
+      "fr": "Tirets",
+      "nl": "Gestreept"
+    },
+    "linetypeDotted": {
+      "en": "Dotted",
+      "fr": "Pointillé",
+      "nl": "Gestippeld"
+    },
+    "linetypeIso03": {
+      "en": "Dashed, spaced",
+      "fr": "Tirets espacés",
+      "nl": "Gestreept, ruim"
+    },
+    "linetypeIso06": {
+      "en": "Long dash-dot-dot-dot",
+      "fr": "Long trait-point-point-point",
+      "nl": "Lange streep-punt-punt-punt"
+    },
+    "linetypeIso08": {
+      "en": "Long dash-short dash",
+      "fr": "Long trait-trait court",
+      "nl": "Lange streep-korte streep"
+    },
+    "linetypeIso09": {
+      "en": "Long dash-double short dash",
+      "fr": "Long trait-double trait court",
+      "nl": "Lange streep-twee korte strepen"
+    },
+    "linetypeIso11": {
+      "en": "Double dash-dot",
+      "fr": "Double trait-point",
+      "nl": "Dubbele streep-punt"
+    },
+    "linetypeIso13": {
+      "en": "Double dash-dot-dot",
+      "fr": "Double trait-point-point",
+      "nl": "Dubbele streep-punt-punt"
+    },
+    "linetypeIso14": {
+      "en": "Dash-dot-dot-dot",
+      "fr": "Trait-point-point-point",
+      "nl": "Streep-punt-punt-punt"
+    },
+    "linetypeIso15": {
+      "en": "Double dash-dot-dot-dot",
+      "fr": "Double trait-point-point-point",
+      "nl": "Dubbele streep-punt-punt-punt"
+    },
+    "linetypeLongDashDot": {
+      "en": "Long dash-dot",
+      "fr": "Long trait-point",
+      "nl": "Lange streep-punt"
+    },
+    "linetypeLongDashDotDot": {
+      "en": "Long dash-dot-dot",
+      "fr": "Long trait-point-point",
+      "nl": "Lange streep-punt-punt"
+    },
+    "linetypeSolid": {
+      "en": "Solid",
+      "fr": "Continu",
+      "nl": "Doorlopend"
     },
     "measure": {
       "en": "Measure",
@@ -1126,6 +1453,16 @@
       "fr": "Tout sélectionner ne copie que ce qui est dessiné.",
       "nl": "Alles selecteren kopieert alleen wat getekend is."
     },
+    "messageConnectNothing": {
+      "en": "These two do not meet there.",
+      "fr": "Ces deux objets ne se rencontrent pas.",
+      "nl": "Deze twee ontmoeten elkaar niet."
+    },
+    "messageConnectSame": {
+      "en": "Pick a different object.",
+      "fr": "Choisissez un autre objet.",
+      "nl": "Kies een ander object."
+    },
     "messageDivideNothing": {
       "en": "The object cannot be divided.",
       "fr": "L'objet ne peut pas être divisé.",
@@ -1211,6 +1548,21 @@
       "fr": "Un clic sélectionne tout le groupe.",
       "nl": "Een klik selecteert de hele groep."
     },
+    "messageImportCrsRefused": {
+      "en": "The file's coordinate system cannot be converted to the drawing's. Check its EPSG code, or leave it empty to take the coordinates as they are.",
+      "fr": "Le système de coordonnées du fichier ne peut pas être converti vers celui du dessin. Vérifiez son code EPSG, ou laissez-le vide pour garder les coordonnées telles quelles.",
+      "nl": "Het coördinatenstelsel van het bestand kan niet naar dat van de tekening omgezet worden. Controleer de EPSG-code, of laat hem leeg om de coördinaten ongewijzigd over te nemen."
+    },
+    "messageImportEmpty": {
+      "en": "The file holds nothing to import.",
+      "fr": "Le fichier ne contient rien à importer.",
+      "nl": "Het bestand bevat niets om te importeren."
+    },
+    "messageImportPlacedApprox": {
+      "en": "Placed with an error of {0} drawing units against the exact conversion.",
+      "fr": "Placé avec une erreur de {0} unités du dessin par rapport à la conversion exacte.",
+      "nl": "Geplaatst met een afwijking van {0} tekeneenheden ten opzichte van de exacte omzetting."
+    },
     "messageJoinNothing": {
       "en": "Nothing joins: the objects do not meet end to end.",
       "fr": "Rien à joindre : les objets ne se rejoignent pas bout à bout.",
@@ -1220,6 +1572,11 @@
       "en": "A closed object has no end to lengthen.",
       "fr": "Un objet fermé n'a pas d'extrémité à allonger.",
       "nl": "Een gesloten object heeft geen uiteinde om te verlengen."
+    },
+    "messageLengthenLineKind": {
+      "en": "Pick a line or an arc.",
+      "fr": "Choisissez une ligne ou un arc.",
+      "nl": "Kies een lijn of een boog."
     },
     "messageLengthenMode": {
       "en": "Choose DElta, Percent, Total or DYnamic first.",
@@ -1246,6 +1603,11 @@
       "fr": "Aucun cercle ne convient.",
       "nl": "Er past geen cirkel."
     },
+    "messageNoEditLayer": {
+      "en": "No layer is in the Edit state: set one to Edit to draw.",
+      "fr": "Aucun calque n'est en état Modifier : mettez-en un en Modifier pour dessiner.",
+      "nl": "Geen enkele laag staat op Bewerken: zet er een op Bewerken om te tekenen."
+    },
     "messageNoGroup": {
       "en": "None of these objects is in a group.",
       "fr": "Aucun de ces objets n'est dans un groupe.",
@@ -1256,6 +1618,11 @@
       "fr": "Le dessin n'a pas de dictionnaire de groupes.",
       "nl": "De tekening heeft geen groepenwoordenboek."
     },
+    "messageNoHeldLine": {
+      "en": "No line can be drawn from this point (inside the circle?).",
+      "fr": "Aucune ligne ne peut partir de ce point (à l'intérieur du cercle ?).",
+      "nl": "Vanuit dit punt kan geen lijn getekend worden (binnen de cirkel?)."
+    },
     "messageNoLinkRecord": {
       "en": "This drawing has no named object dictionary, so it cannot store the link mode.",
       "fr": "Ce dessin n'a pas de dictionnaire d'objets nommés : il ne peut pas enregistrer le mode de liaison.",
@@ -1265,6 +1632,21 @@
       "en": "No spline closes there.",
       "fr": "Aucune spline ne se ferme là.",
       "nl": "Daar sluit geen spline."
+    },
+    "messageNoSymbolChosen": {
+      "en": "Choose a symbol first.",
+      "fr": "Choisissez d'abord un symbole.",
+      "nl": "Kies eerst een symbool."
+    },
+    "messageNoText": {
+      "en": "Text cannot be placed here.",
+      "fr": "Le texte ne peut pas être placé ici.",
+      "nl": "Tekst kan hier niet geplaatst worden."
+    },
+    "messageNoUcs": {
+      "en": "No coordinate system: the points coincide.",
+      "fr": "Pas de système de coordonnées : les points coïncident.",
+      "nl": "Geen coördinatensysteem: de punten vallen samen."
     },
     "messageNodesDetachedShared": {
       "en": "Vertices shared with geometry that stays were detached.",
@@ -1331,6 +1713,26 @@
       "fr": "Aucun objet en double ou qui se chevauche.",
       "nl": "Geen dubbele of overlappende objecten gevonden."
     },
+    "messagePlaneNoArea": {
+      "en": "No enclosed area here.",
+      "fr": "Aucune zone fermée ici.",
+      "nl": "Hier is geen gesloten gebied."
+    },
+    "messagePlaneNoPick": {
+      "en": "Pick a line or an arc.",
+      "fr": "Choisissez une ligne ou un arc.",
+      "nl": "Kies een lijn of een boog."
+    },
+    "messagePlaneOpen": {
+      "en": "The picked lines do not close an area.",
+      "fr": "Les lignes choisies ne ferment pas de zone.",
+      "nl": "De gekozen lijnen sluiten geen gebied."
+    },
+    "messagePlaneUsed": {
+      "en": "That line is already in the plane.",
+      "fr": "Cette ligne fait déjà partie du plan.",
+      "nl": "Die lijn zit al in het vlak."
+    },
     "messageQuickSelectFound": {
       "en": "objects selected.",
       "fr": "objets sélectionnés.",
@@ -1340,6 +1742,11 @@
       "en": "No objects found.",
       "fr": "Aucun objet trouvé.",
       "nl": "Geen objecten gevonden."
+    },
+    "messageReachNothing": {
+      "en": "No line reaches the boundary there.",
+      "fr": "Aucune ligne n'atteint la limite.",
+      "nl": "Geen enkele lijn raakt de grenslijn."
     },
     "messageRefused": {
       "en": "Not changed, no transform for:",
@@ -1361,10 +1768,20 @@
       "fr": "Étirer demande une fenêtre d'au moins trois coins.",
       "nl": "Rekken vraagt een venster van minstens drie hoeken."
     },
+    "messageSymbolScaleInvalid": {
+      "en": "The scale must be above zero.",
+      "fr": "L'échelle doit être supérieure à zéro.",
+      "nl": "De schaal moet groter zijn dan nul."
+    },
     "messageTrimNothing": {
       "en": "Nothing to trim there: no edge cuts that stretch.",
       "fr": "Rien à ajuster ici : aucun bord ne coupe ce tronçon.",
       "nl": "Hier valt niets bij te snijden: geen rand snijdt dit stuk."
+    },
+    "messageUcsUnknown": {
+      "en": "No coordinate system has that name.",
+      "fr": "Aucun système de coordonnées n'a ce nom.",
+      "nl": "Geen coördinatensysteem heeft die naam."
     },
     "modelSpace": {
       "en": "Model",
@@ -1381,6 +1798,11 @@
       "fr": "Vues",
       "nl": "Aanzichten"
     },
+    "noSymbolChosen": {
+      "en": "No symbol chosen.",
+      "fr": "Aucun symbole choisi.",
+      "nl": "Geen symbool gekozen."
+    },
     "objectSnaps": {
       "en": "Object snaps",
       "fr": "Accrochage aux objets",
@@ -1395,6 +1817,11 @@
       "en": "Add objects",
       "fr": "Ajouter des objets",
       "nl": "Objecten toevoegen"
+    },
+    "optionAligned": {
+      "en": "Aligned",
+      "fr": "Aligné",
+      "nl": "Uitgelijnd"
     },
     "optionAll": {
       "en": "All",
@@ -1421,6 +1848,21 @@
       "fr": "Point de base",
       "nl": "Basispunt"
     },
+    "optionBottomCenter": {
+      "en": "Bottom center",
+      "fr": "Bas centre",
+      "nl": "Midden onder"
+    },
+    "optionBottomLeft": {
+      "en": "Bottom left",
+      "fr": "Bas gauche",
+      "nl": "Linksonder"
+    },
+    "optionBottomRight": {
+      "en": "Bottom right",
+      "fr": "Bas droite",
+      "nl": "Rechtsonder"
+    },
     "optionCenter": {
       "en": "Center",
       "fr": "Centre",
@@ -1440,6 +1882,16 @@
       "en": "Copy",
       "fr": "Copier",
       "nl": "Kopiëren"
+    },
+    "optionCycle": {
+      "en": "Cycle",
+      "fr": "Changer",
+      "nl": "Wisselen"
+    },
+    "optionDelete": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
     },
     "optionDelta": {
       "en": "DElta",
@@ -1496,6 +1948,11 @@
       "fr": "Premier point",
       "nl": "Eerste punt"
     },
+    "optionFit": {
+      "en": "Fit",
+      "fr": "Ajusté",
+      "nl": "Passend"
+    },
     "optionFront": {
       "en": "Front",
       "fr": "Premier plan",
@@ -1506,15 +1963,50 @@
       "fr": "Inscrit dans le cercle",
       "nl": "Ingeschreven in de cirkel"
     },
+    "optionJustify": {
+      "en": "Justify",
+      "fr": "Justification",
+      "nl": "Uitlijning"
+    },
     "optionLeaders": {
       "en": "Leaders",
       "fr": "Lignes de repère",
       "nl": "Leiders"
     },
+    "optionLeft": {
+      "en": "Left",
+      "fr": "Gauche",
+      "nl": "Links"
+    },
     "optionLine": {
       "en": "Line",
       "fr": "Ligne",
       "nl": "Lijn"
+    },
+    "optionMiddle": {
+      "en": "Middle",
+      "fr": "Milieu",
+      "nl": "Midden"
+    },
+    "optionMiddleCenter": {
+      "en": "Middle center",
+      "fr": "Milieu centre",
+      "nl": "Midden midden"
+    },
+    "optionMiddleLeft": {
+      "en": "Middle left",
+      "fr": "Milieu gauche",
+      "nl": "Midden links"
+    },
+    "optionMiddleRight": {
+      "en": "Middle right",
+      "fr": "Milieu droite",
+      "nl": "Midden rechts"
+    },
+    "optionNamed": {
+      "en": "Named",
+      "fr": "Nommé",
+      "nl": "Benoemd"
     },
     "optionNo": {
       "en": "No",
@@ -1525,6 +2017,11 @@
       "en": "No trim",
       "fr": "Sans coupe",
       "nl": "Niet afkappen"
+    },
+    "optionObject": {
+      "en": "Object",
+      "fr": "Objet",
+      "nl": "Object"
     },
     "optionPath": {
       "en": "PAth",
@@ -1545,6 +2042,11 @@
       "en": "Polyline",
       "fr": "Polyligne",
       "nl": "Polylijn"
+    },
+    "optionPrevious": {
+      "en": "Previous",
+      "fr": "Précédent",
+      "nl": "Vorige"
     },
     "optionRadius": {
       "en": "Radius",
@@ -1571,6 +2073,21 @@
       "fr": "Renommer",
       "nl": "Hernoemen"
     },
+    "optionRestore": {
+      "en": "Restore",
+      "fr": "Restaurer",
+      "nl": "Herstellen"
+    },
+    "optionRight": {
+      "en": "Right",
+      "fr": "Droite",
+      "nl": "Rechts"
+    },
+    "optionSave": {
+      "en": "Save",
+      "fr": "Enregistrer",
+      "nl": "Opslaan"
+    },
     "optionSelectable": {
       "en": "Selectable",
       "fr": "Sélectionnable",
@@ -1580,6 +2097,11 @@
       "en": "Spacing",
       "fr": "Espacement",
       "nl": "Tussenafstand"
+    },
+    "optionStyle": {
+      "en": "Style",
+      "fr": "Style",
+      "nl": "Stijl"
     },
     "optionText": {
       "en": "Text",
@@ -1595,6 +2117,21 @@
       "en": "Through",
       "fr": "Par",
       "nl": "Door"
+    },
+    "optionTopCenter": {
+      "en": "Top center",
+      "fr": "Haut centre",
+      "nl": "Midden boven"
+    },
+    "optionTopLeft": {
+      "en": "Top left",
+      "fr": "Haut gauche",
+      "nl": "Linksboven"
+    },
+    "optionTopRight": {
+      "en": "Top right",
+      "fr": "Haut droite",
+      "nl": "Rechtsboven"
     },
     "optionTotal": {
       "en": "Total",
@@ -1626,6 +2163,11 @@
       "fr": "Annuler",
       "nl": "Ongedaan maken"
     },
+    "optionWorld": {
+      "en": "World",
+      "fr": "Monde",
+      "nl": "Wereld"
+    },
     "optionYes": {
       "en": "Yes",
       "fr": "Oui",
@@ -1650,6 +2192,16 @@
       "en": "Perimeter",
       "fr": "Périmètre",
       "nl": "Omtrek"
+    },
+    "pointSymbol": {
+      "en": "Symbol",
+      "fr": "Symbole",
+      "nl": "Symbool"
+    },
+    "pointSymbolPdmode": {
+      "en": "The drawing's point symbol (PDMODE)",
+      "fr": "Le symbole de point du dessin (PDMODE)",
+      "nl": "Het puntsymbool van de tekening (PDMODE)"
     },
     "privacy": {
       "en": "Privacy policy",
@@ -1871,6 +2423,16 @@
       "fr": "Centre du cercle",
       "nl": "Middelpunt van de cirkel"
     },
+    "promptConnectFirst": {
+      "en": "Click the line to extend or trim, or <exit>",
+      "fr": "Cliquez sur la ligne à prolonger ou raccourcir, ou <quitter>",
+      "nl": "Klik op de lijn die verlengd of verkort moet worden, of <stoppen>"
+    },
+    "promptConnectSecond": {
+      "en": "Click the other object (double-click brings it to the meeting point too)",
+      "fr": "Cliquez sur l'autre objet (un double-clic l'amène aussi au point de rencontre)",
+      "nl": "Klik op het andere object (dubbelklik brengt ook dit object tot het snijpunt)"
+    },
     "promptDetachAllDrawing": {
       "en": "Detach every linked vertex in the whole drawing?",
       "fr": "Détacher tous les sommets liés de tout le dessin ?",
@@ -1910,6 +2472,11 @@
       "en": "Object to divide",
       "fr": "Objet à diviser",
       "nl": "Te verdelen object"
+    },
+    "promptDrawParallelWhat": {
+      "en": "Draw [Line/PLine] <Line>",
+      "fr": "Dessiner [Ligne/Polyligne] <Ligne>",
+      "nl": "Tekenen [Lijn/Polylijn] <Lijn>"
     },
     "promptEdgeFirst": {
       "en": "First end of edge",
@@ -2031,6 +2598,11 @@
       "fr": "Sélectionnable comme groupe",
       "nl": "Selecteerbaar als groep"
     },
+    "promptHotspotPoint": {
+      "en": "Specify hotspot",
+      "fr": "Indiquer le point d'accroche",
+      "nl": "Geef het hotspot op"
+    },
     "promptLengthenDelta": {
       "en": "Delta length (negative shortens) or [Angle]",
       "fr": "Variation de longueur (négatif raccourcit) ou [Angle]",
@@ -2050,6 +2622,16 @@
       "en": "New end point",
       "fr": "Nouvelle extrémité",
       "nl": "Nieuw eindpunt"
+    },
+    "promptLengthenLineObject": {
+      "en": "Click a line near the end to move",
+      "fr": "Cliquez sur une ligne près de l'extrémité à déplacer",
+      "nl": "Klik op een lijn bij het eindpunt dat verplaatst moet worden"
+    },
+    "promptLengthenLineTo": {
+      "en": "New end, or a length (Ctrl or Alt keeps the original)",
+      "fr": "Nouvelle extrémité, ou une longueur (Ctrl ou Alt garde l'original)",
+      "nl": "Nieuw eindpunt, of een lengte (Ctrl of Alt behoudt het origineel)"
     },
     "promptLengthenObject": {
       "en": "Object [DElta/Percent/Total/DYnamic] or <exit>",
@@ -2100,6 +2682,21 @@
       "en": "Second point of mirror line",
       "fr": "Second point de l'axe de symétrie",
       "nl": "Tweede punt van de spiegellijn"
+    },
+    "promptMtextFirst": {
+      "en": "First corner",
+      "fr": "Premier coin",
+      "nl": "Eerste hoek"
+    },
+    "promptMtextOpposite": {
+      "en": "Opposite corner",
+      "fr": "Coin opposé",
+      "nl": "Tegenoverliggende hoek"
+    },
+    "promptMtextValue": {
+      "en": "Text (\\P is a new paragraph)",
+      "fr": "Texte (\\P : nouveau paragraphe)",
+      "nl": "Tekst (\\P: nieuwe alinea)"
     },
     "promptNewAngle": {
       "en": "New angle",
@@ -2166,6 +2763,16 @@
       "fr": "Coller au point",
       "nl": "Plakken op punt"
     },
+    "promptPlaneFirst": {
+      "en": "Pick a line, arc or polyline, or click inside an area",
+      "fr": "Choisissez une ligne, un arc ou une polyligne, ou cliquez dans une zone",
+      "nl": "Kies een lijn, boog of polylijn, of klik in een gebied"
+    },
+    "promptPlaneNext": {
+      "en": "Pick the next line or arc, or the first again to close [Undo/Close]",
+      "fr": "Choisissez la ligne ou l'arc suivant, ou le premier pour fermer [Annuler/Fermer]",
+      "nl": "Kies de volgende lijn of boog, of de eerste om te sluiten [Ongedaan/Sluiten]"
+    },
     "promptPoint": {
       "en": "Point",
       "fr": "Point",
@@ -2200,6 +2807,11 @@
       "en": "Start point",
       "fr": "Point de départ",
       "nl": "Beginpunt"
+    },
+    "promptReachBoundary": {
+      "en": "Click the boundary line",
+      "fr": "Cliquez sur la ligne limite",
+      "nl": "Klik op de grenslijn"
     },
     "promptReferenceAngle": {
       "en": "Reference angle",
@@ -2281,6 +2893,11 @@
       "fr": "Sélectionnez l'objet source",
       "nl": "Selecteer het bronobject"
     },
+    "promptSnapPointPoint": {
+      "en": "Specify snap point",
+      "fr": "Indiquer le point d'accrochage",
+      "nl": "Geef het snappunt op"
+    },
     "promptSplineFirst": {
       "en": "First point of spline",
       "fr": "Premier point de la spline",
@@ -2306,6 +2923,21 @@
       "fr": "Coin opposé",
       "nl": "Tegenoverliggende hoek"
     },
+    "promptSymbolInsertion": {
+      "en": "Specify insertion point (Ctrl cycles)",
+      "fr": "Indiquer le point d'insertion (Ctrl pour changer)",
+      "nl": "Geef het invoegpunt op (Ctrl wisselt)"
+    },
+    "promptSymbolRotation": {
+      "en": "Specify rotation",
+      "fr": "Indiquer la rotation",
+      "nl": "Geef de rotatie op"
+    },
+    "promptSymbolScale": {
+      "en": "Specify scale factor",
+      "fr": "Indiquer le facteur d'échelle",
+      "nl": "Geef de schaalfactor op"
+    },
     "promptTangentFirst": {
       "en": "Object for the first tangent",
       "fr": "Objet de la première tangente",
@@ -2321,10 +2953,45 @@
       "fr": "Objet de la troisième tangente",
       "nl": "Object voor het derde raakpunt"
     },
+    "promptTextEnd": {
+      "en": "Second point of the baseline",
+      "fr": "Deuxième point de la ligne de base",
+      "nl": "Tweede punt van de basislijn"
+    },
+    "promptTextHeight": {
+      "en": "Text height",
+      "fr": "Hauteur du texte",
+      "nl": "Teksthoogte"
+    },
+    "promptTextJustify": {
+      "en": "Justification",
+      "fr": "Justification",
+      "nl": "Uitlijning"
+    },
+    "promptTextRotation": {
+      "en": "Rotation angle",
+      "fr": "Angle de rotation",
+      "nl": "Rotatiehoek"
+    },
+    "promptTextStart": {
+      "en": "Text start point or [Justify/Style]",
+      "fr": "Point de départ du texte ou [Justification/Style]",
+      "nl": "Beginpunt van de tekst of [Uitlijning/Stijl]"
+    },
+    "promptTextStyle": {
+      "en": "Text style name (Enter: current)",
+      "fr": "Nom du style de texte (Entrée : actuel)",
+      "nl": "Naam van de tekststijl (Enter: huidige)"
+    },
     "promptTextToFrontOption": {
       "en": "Bring to front",
       "fr": "Mettre au premier plan",
       "nl": "Naar voren brengen"
+    },
+    "promptTextValue": {
+      "en": "Text",
+      "fr": "Texte",
+      "nl": "Tekst"
     },
     "promptThirdPoint": {
       "en": "Third point",
@@ -2340,6 +3007,31 @@
       "en": "Object to trim (Shift extends) or <exit>",
       "fr": "Objet à ajuster (Maj prolonge) ou <quitter>",
       "nl": "Bij te snijden object (Shift verlengt) of <stoppen>"
+    },
+    "promptUcsName": {
+      "en": "Name of the system",
+      "fr": "Nom du système",
+      "nl": "Naam van het systeem"
+    },
+    "promptUcsNamed": {
+      "en": "[Save/Restore/Delete]",
+      "fr": "[Enregistrer/Restaurer/Supprimer]",
+      "nl": "[Opslaan/Herstellen/Verwijderen]"
+    },
+    "promptUcsObject": {
+      "en": "Select a line, arc or circle",
+      "fr": "Sélectionnez une ligne, un arc ou un cercle",
+      "nl": "Selecteer een lijn, boog of cirkel"
+    },
+    "promptUcsOrigin": {
+      "en": "Origin of the system or [Object/Named/Previous/World] <World>",
+      "fr": "Origine du système ou [Objet/Nommé/Précédent/Monde] <Monde>",
+      "nl": "Oorsprong van het systeem of [Object/Benoemd/Vorige/Wereld] <Wereld>"
+    },
+    "promptUcsXAxis": {
+      "en": "Point on the X axis <keep the axes>",
+      "fr": "Point sur l'axe X <garder les axes>",
+      "nl": "Punt op de X-as <assen behouden>"
     },
     "promptXlinePoint": {
       "en": "Point",
@@ -2390,6 +3082,11 @@
       "en": "Colour",
       "fr": "Couleur",
       "nl": "Kleur"
+    },
+    "propComment": {
+      "en": "Comment",
+      "fr": "Commentaire",
+      "nl": "Opmerking"
     },
     "propContents": {
       "en": "Contents",
@@ -2615,6 +3312,11 @@
       "en": "None, by type only",
       "fr": "Aucune, par type seulement",
       "nl": "Geen, alleen op type"
+    },
+    "quickSelectOpContains": {
+      "en": "Contains",
+      "fr": "Contient",
+      "nl": "Bevat"
     },
     "quickSelectOpEquals": {
       "en": "Equals",
@@ -2976,6 +3678,26 @@
       "fr": "déjà utilisé par {0}",
       "nl": "wordt al gebruikt door {0}"
     },
+    "sizeModeFixed": {
+      "en": "Size: fixed on screen",
+      "fr": "Taille : fixe à l'écran",
+      "nl": "Grootte: vast op scherm"
+    },
+    "sizeModeItem": {
+      "en": "Size: as drawn",
+      "fr": "Taille : telle que dessinée",
+      "nl": "Grootte: zoals getekend"
+    },
+    "sizeModePrinted": {
+      "en": "Size: printed",
+      "fr": "Taille : imprimée",
+      "nl": "Grootte: afgedrukt"
+    },
+    "sizeModePrintedMin": {
+      "en": "Size: printed, at least legible",
+      "fr": "Taille : imprimée, au moins lisible",
+      "nl": "Grootte: afgedrukt, minstens leesbaar"
+    },
     "snapCenter": {
       "en": "Center",
       "fr": "Centre",
@@ -3146,6 +3868,26 @@
       "fr": "Prendre un instantané",
       "nl": "Momentopname nemen"
     },
+    "stationFromFar": {
+      "en": "From the other end",
+      "fr": "Depuis l'autre extrémité",
+      "nl": "Vanaf het andere einde"
+    },
+    "stationFromNear": {
+      "en": "From the nearer end",
+      "fr": "Depuis l'extrémité proche",
+      "nl": "Vanaf het dichtste einde"
+    },
+    "stationPerpendicular": {
+      "en": "Perpendicular distance",
+      "fr": "Distance perpendiculaire",
+      "nl": "Loodrechte afstand"
+    },
+    "styleAdd": {
+      "en": "Add layer",
+      "fr": "Ajouter un calque",
+      "nl": "Laag toevoegen"
+    },
     "styleApply": {
       "en": "Apply",
       "fr": "Appliquer",
@@ -3160,6 +3902,141 @@
       "en": "Style…",
       "fr": "Style…",
       "nl": "Stijl…"
+    },
+    "styleDisplayFixed": {
+      "en": "Fixed on screen",
+      "fr": "Fixe à l'écran",
+      "nl": "Vast op het scherm"
+    },
+    "styleDisplayPrinted": {
+      "en": "Printed",
+      "fr": "Imprimé",
+      "nl": "Afgedrukt"
+    },
+    "styleDisplayPrintedMin": {
+      "en": "Printed, with a minimum",
+      "fr": "Imprimé, avec un minimum",
+      "nl": "Afgedrukt, met een minimum"
+    },
+    "styleEdit": {
+      "en": "Edit settings",
+      "fr": "Modifier les paramètres",
+      "nl": "Instellingen wijzigen"
+    },
+    "styleExportNone": {
+      "en": "There is nothing of this kind to export.",
+      "fr": "Il n'y a rien de ce type à exporter.",
+      "nl": "Er is niets van dit soort om te exporteren."
+    },
+    "styleExported": {
+      "en": "Exported",
+      "fr": "Exportés",
+      "nl": "Geëxporteerd"
+    },
+    "styleImport": {
+      "en": "Import .lin or .pat",
+      "fr": "Importer .lin ou .pat",
+      "nl": ".lin of .pat importeren"
+    },
+    "styleImportAdded": {
+      "en": "Added",
+      "fr": "Ajoutés",
+      "nl": "Toegevoegd"
+    },
+    "styleImportDropped": {
+      "en": "Parts dropped",
+      "fr": "Parties abandonnées",
+      "nl": "Onderdelen weggelaten"
+    },
+    "styleImportSkipped": {
+      "en": "Skipped",
+      "fr": "Ignorés",
+      "nl": "Overgeslagen"
+    },
+    "styleKindLineStyle": {
+      "en": "Line style",
+      "fr": "Type de ligne",
+      "nl": "Lijntype"
+    },
+    "styleKindPattern": {
+      "en": "Pattern",
+      "fr": "Motif",
+      "nl": "Patroon"
+    },
+    "styleKindSymbol": {
+      "en": "Symbol",
+      "fr": "Symbole",
+      "nl": "Symbool"
+    },
+    "styleLayerDisplay": {
+      "en": "Display",
+      "fr": "Affichage",
+      "nl": "Weergave"
+    },
+    "styleLayerEditTitle": {
+      "en": "Layer settings",
+      "fr": "Paramètres du calque",
+      "nl": "Laaginstellingen"
+    },
+    "styleLayerFlags": {
+      "en": "Symbol",
+      "fr": "Symbole",
+      "nl": "Symbool"
+    },
+    "styleLayerKind": {
+      "en": "Kind",
+      "fr": "Type",
+      "nl": "Soort"
+    },
+    "styleLayerName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "styleLayerNorth": {
+      "en": "Always north",
+      "fr": "Toujours le nord",
+      "nl": "Altijd noord"
+    },
+    "styleLayerOk": {
+      "en": "OK",
+      "fr": "OK",
+      "nl": "OK"
+    },
+    "styleLayerRefusalDuplicate": {
+      "en": "A layer with this name exists already.",
+      "fr": "Un calque portant ce nom existe déjà.",
+      "nl": "Er bestaat al een laag met deze naam."
+    },
+    "styleLayerRefusalEmpty": {
+      "en": "Give the layer a name.",
+      "fr": "Donnez un nom au calque.",
+      "nl": "Geef de laag een naam."
+    },
+    "styleLayerRefusalInvalid": {
+      "en": "This name cannot be used for a layer.",
+      "fr": "Ce nom ne peut pas être utilisé pour un calque.",
+      "nl": "Deze naam kan niet voor een laag gebruikt worden."
+    },
+    "styleLayerRefusalReadOnly": {
+      "en": "This drawing cannot be changed.",
+      "fr": "Ce dessin ne peut pas être modifié.",
+      "nl": "Deze tekening kan niet gewijzigd worden."
+    },
+    "styleLayerRotatable": {
+      "en": "Rotatable",
+      "fr": "Rotatif",
+      "nl": "Draaibaar"
+    },
+    "styleLayerSize": {
+      "en": "Size",
+      "fr": "Taille",
+      "nl": "Grootte"
+    },
+    "styleLayerTitle": {
+      "en": "Add layer",
+      "fr": "Ajouter un calque",
+      "nl": "Laag toevoegen"
     },
     "styleLine": {
       "en": "Line",
@@ -3186,6 +4063,11 @@
       "fr": "Aucun style copié : copiez d'abord le style d'une forme, depuis son menu.",
       "nl": "Nog geen stijl gekopieerd: kopieer eerst de stijl van een vorm, via haar menu."
     },
+    "styleOnlyCommand": {
+      "en": "This command is for style drawings only.",
+      "fr": "Cette commande est réservée aux dessins de styles.",
+      "nl": "Dit commando is alleen voor stijltekeningen."
+    },
     "styleOthers": {
       "en": "Shapes without a point, line or plane style (text, blocks) are left as they are",
       "fr": "Les formes sans style de point, de ligne ou de surface (textes, blocs) restent telles quelles",
@@ -3211,15 +4093,100 @@
       "fr": "Sélectionnez d'abord une forme.",
       "nl": "Selecteer eerst een vorm."
     },
+    "styleSizePrint": {
+      "en": "Print size",
+      "fr": "Taille d'impression",
+      "nl": "Afdrukgrootte"
+    },
+    "styleSizeWorld": {
+      "en": "Real-world size",
+      "fr": "Taille réelle",
+      "nl": "Werkelijke grootte"
+    },
+    "styleStarterCopy": {
+      "en": "Copy to my style drawings",
+      "fr": "Copier dans mes dessins de styles",
+      "nl": "Kopiëren naar mijn stijltekeningen"
+    },
+    "styleStarterNotice": {
+      "en": "This is the starter set, which is read-only. Copy it to change it.",
+      "fr": "Voici le jeu de départ, en lecture seule. Copiez-le pour le modifier.",
+      "nl": "Dit is de startset, die alleen-lezen is. Kopieer hem om hem te wijzigen."
+    },
     "styleTaken": {
       "en": "Current properties taken from",
       "fr": "Propriétés courantes prises de",
       "nl": "Huidige eigenschappen overgenomen van"
     },
+    "stylesEmpty": {
+      "en": "No styles yet.",
+      "fr": "Aucun style pour l'instant.",
+      "nl": "Nog geen stijlen."
+    },
+    "symbolNone": {
+      "en": "No symbol found.",
+      "fr": "Aucun symbole trouvé.",
+      "nl": "Geen symbool gevonden."
+    },
+    "symbolPickerAll": {
+      "en": "All symbols",
+      "fr": "Tous les symboles",
+      "nl": "Alle symbolen"
+    },
+    "symbolPickerRecent": {
+      "en": "Recent",
+      "fr": "Récents",
+      "nl": "Recent"
+    },
+    "symbolPickerSearch": {
+      "en": "Search symbols",
+      "fr": "Rechercher des symboles",
+      "nl": "Symbolen zoeken"
+    },
     "terms": {
       "en": "Terms of use",
       "fr": "Conditions d'utilisation",
       "nl": "Gebruiksvoorwaarden"
+    },
+    "textBold": {
+      "en": "Bold",
+      "fr": "Gras",
+      "nl": "Vet"
+    },
+    "textColour": {
+      "en": "Colour",
+      "fr": "Couleur",
+      "nl": "Kleur"
+    },
+    "textDone": {
+      "en": "Done",
+      "fr": "Terminé",
+      "nl": "Klaar"
+    },
+    "textEditor": {
+      "en": "Text",
+      "fr": "Texte",
+      "nl": "Tekst"
+    },
+    "textHeight": {
+      "en": "Text height",
+      "fr": "Hauteur du texte",
+      "nl": "Teksthoogte"
+    },
+    "textHeightApply": {
+      "en": "Apply height",
+      "fr": "Appliquer la hauteur",
+      "nl": "Hoogte toepassen"
+    },
+    "textItalic": {
+      "en": "Italic",
+      "fr": "Italique",
+      "nl": "Cursief"
+    },
+    "textUnderline": {
+      "en": "Underline",
+      "fr": "Souligné",
+      "nl": "Onderstreept"
     },
     "title": {
       "en": "Mercator",
@@ -3240,6 +4207,78 @@
       "en": "Select (rectangle)",
       "fr": "Sélectionner (rectangle)",
       "nl": "Selecteren (rechthoek)"
+    },
+    "ucsDelete": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "ucsEmpty": {
+      "en": "No saved coordinate systems.",
+      "fr": "Aucun système de coordonnées enregistré.",
+      "nl": "Geen opgeslagen coördinatensystemen."
+    },
+    "ucsPanel": {
+      "en": "Coordinate systems",
+      "fr": "Systèmes de coordonnées",
+      "nl": "Coördinatensystemen"
+    },
+    "ucsPlanFollows": {
+      "en": "Plan view follows the system",
+      "fr": "La vue en plan suit le système",
+      "nl": "Plattegrond volgt het systeem"
+    },
+    "ucsPlanView": {
+      "en": "Plan view",
+      "fr": "Vue en plan",
+      "nl": "Plattegrond"
+    },
+    "ucsRefused": {
+      "duplicate": {
+        "en": "A coordinate system with that name exists.",
+        "fr": "Un système de coordonnées porte déjà ce nom.",
+        "nl": "Er bestaat al een coördinatensysteem met die naam."
+      },
+      "empty": {
+        "en": "Enter a name.",
+        "fr": "Saisissez un nom.",
+        "nl": "Geef een naam op."
+      },
+      "invalid": {
+        "en": "That name is not allowed.",
+        "fr": "Ce nom n'est pas autorisé.",
+        "nl": "Die naam is niet toegestaan."
+      },
+      "unknown": {
+        "en": "That coordinate system no longer exists.",
+        "fr": "Ce système de coordonnées n'existe plus.",
+        "nl": "Dat coördinatensysteem bestaat niet meer."
+      }
+    },
+    "ucsRename": {
+      "en": "Rename",
+      "fr": "Renommer",
+      "nl": "Hernoemen"
+    },
+    "ucsWorld": {
+      "en": "World",
+      "fr": "Monde",
+      "nl": "Wereld"
+    },
+    "updateFromLibrary": {
+      "en": "Update from library",
+      "fr": "Mettre à jour depuis la bibliothèque",
+      "nl": "Bijwerken vanuit bibliotheek"
+    },
+    "updateFromLibraryNone": {
+      "en": "Every copy is current.",
+      "fr": "Toutes les copies sont à jour.",
+      "nl": "Alle kopieën zijn actueel."
+    },
+    "updateFromLibraryOk": {
+      "en": "Update",
+      "fr": "Mettre à jour",
+      "nl": "Bijwerken"
     },
     "uploadStorage": {
       "en": "Your drawings use",
@@ -3295,6 +4334,11 @@
       "en": "Status bar",
       "fr": "Barre d'état",
       "nl": "Statusbalk"
+    },
+    "windowStyles": {
+      "en": "Styles",
+      "fr": "Styles",
+      "nl": "Stijlen"
     },
     "windowToolbar": {
       "en": "Toolbar",
@@ -3377,6 +4421,18 @@
             "en": "Entities",
             "fr": "Entités",
             "nl": "Entiteiten"
+          }
+        },
+        "Kind": {
+          "description": {
+            "en": "A drawing or a style drawing (D23).",
+            "fr": "Un dessin ou un dessin de styles (D23).",
+            "nl": "Een tekening of een stijltekening (D23)."
+          },
+          "label": {
+            "en": "Kind",
+            "fr": "Type",
+            "nl": "Soort"
           }
         },
         "Linework": {
@@ -3528,6 +4584,13 @@
     },
     "MercatorLayer": {
       "attributes": {
+        "Mode": {
+          "label": {
+            "en": "State",
+            "fr": "État",
+            "nl": "Status"
+          }
+        },
         "Name": {
           "label": {
             "en": "Name",
@@ -3725,6 +4788,13 @@
             "nl": "Echte kleur"
           }
         },
+        "FillBackgroundColor": {
+          "label": {
+            "en": "Background colour",
+            "fr": "Couleur de fond",
+            "nl": "Achtergrondkleur"
+          }
+        },
         "FillColorIndex": {
           "label": {
             "en": "Index colour",
@@ -3737,6 +4807,27 @@
             "en": "Colour",
             "fr": "Couleur",
             "nl": "Kleur"
+          }
+        },
+        "FillFill": {
+          "label": {
+            "en": "Fill",
+            "fr": "Remplissage",
+            "nl": "Vulling"
+          }
+        },
+        "FillPattern": {
+          "label": {
+            "en": "Pattern",
+            "fr": "Motif",
+            "nl": "Patroon"
+          }
+        },
+        "FillShading": {
+          "label": {
+            "en": "Shading (%)",
+            "fr": "Grisé (%)",
+            "nl": "Arcering (%)"
           }
         },
         "FillTransparency": {
@@ -3941,6 +5032,13 @@
             "en": "Colour",
             "fr": "Couleur",
             "nl": "Kleur"
+          }
+        },
+        "Comment": {
+          "label": {
+            "en": "Comment",
+            "fr": "Commentaire",
+            "nl": "Commentaar"
           }
         },
         "Contents": {
@@ -4265,6 +5363,50 @@
         "en": "My drawings",
         "fr": "Mes dessins",
         "nl": "Mijn tekeningen"
+      }
+    }
+  },
+  "styleItem": {
+    "reason": {
+      "empty": {
+        "en": "The item draws nothing.",
+        "fr": "L'élément ne dessine rien.",
+        "nl": "Het item tekent niets."
+      },
+      "lineElements": {
+        "en": "A line style holds at most 12 dashes, gaps and dots.",
+        "fr": "Un style de ligne contient au plus 12 éléments (traits, espaces et points).",
+        "nl": "Een lijnstijl heeft hoogstens 12 streepjes, openingen en punten."
+      },
+      "lineHotspots": {
+        "en": "A line style needs exactly two hotspots.",
+        "fr": "Un style de ligne nécessite exactement deux points d'accroche.",
+        "nl": "Een lijnstijl heeft precies twee hotspots nodig."
+      },
+      "lineLength": {
+        "en": "The two hotspots are at the same place.",
+        "fr": "Les deux points d'accroche sont au même endroit.",
+        "nl": "De twee hotspots liggen op dezelfde plaats."
+      },
+      "manyHotspots": {
+        "en": "A symbol has more than one hotspot.",
+        "fr": "Un symbole a plus d'un point d'accroche.",
+        "nl": "Een symbool heeft meer dan één hotspot."
+      },
+      "noHotspot": {
+        "en": "A symbol needs one hotspot.",
+        "fr": "Un symbole nécessite un point d'accroche.",
+        "nl": "Een symbool heeft een hotspot nodig."
+      },
+      "patternHotspots": {
+        "en": "A pattern needs exactly two hotspots.",
+        "fr": "Un motif nécessite exactement deux points d'accroche.",
+        "nl": "Een patroon heeft precies twee hotspots nodig."
+      },
+      "patternSize": {
+        "en": "The hotspots must be opposite corners of a rectangle.",
+        "fr": "Les points d'accroche doivent être des coins opposés d'un rectangle.",
+        "nl": "De hotspots moeten tegenoverliggende hoeken van een rechthoek zijn."
       }
     }
   }

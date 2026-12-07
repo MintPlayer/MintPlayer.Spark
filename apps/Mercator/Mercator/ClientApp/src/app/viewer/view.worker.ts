@@ -2106,7 +2106,7 @@ function takeSave(view: Opened): void {
  */
 async function applyRemote(view: Opened, save: RemoteSave): Promise<void> {
   const started = performance.now();
-  const operations: Operation[] = [];
+  const operations: RecordOperation[] = [];
   for (const op of save.ops) {
     if (op.op === 'head') {
       const header = (op.value as { document?: { header?: { handleSeed?: unknown } } }).document?.header;
@@ -2171,7 +2171,7 @@ async function redrawAfter(view: Opened, change: SavedChange, token: string | nu
   if (owners.length === 0) return;
   const limits = { t: IMPORT_RASTERS.t, r: IMPORT_RASTERS.r, b: IMPORT_RASTERS.b, margin: rasterMargin() };
   const url = `/api/mercator/drawings/${encodeURIComponent(view.key)}/rasters/${view.generation}`;
-  const headers = token === null ? {} : { 'X-XSRF-TOKEN': token };
+  const headers: Record<string, string> = token === null ? {} : { 'X-XSRF-TOKEN': token };
   const drawer = new RasterDrawer();
   const encoder = new RasterEncoder();
   try {

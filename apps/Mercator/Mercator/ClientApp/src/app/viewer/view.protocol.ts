@@ -17,6 +17,8 @@ import type {
 import type { ImportIntoViewRequest, ImportPlacedResponse } from '../import/import-into.protocol';
 import type { TextOp } from './worker/text-ops';
 import type { UcsAckResponse, UcsRequest, UcsStateResponse } from './worker/ucs-protocol';
+import type { StyleUses } from './styles/style-uses';
+import type { StylesRequest, StylesResponse } from './styles/styles-protocol';
 
 import type { DrawingKind, StyleOp, StyleResult } from './style-protocol';
 

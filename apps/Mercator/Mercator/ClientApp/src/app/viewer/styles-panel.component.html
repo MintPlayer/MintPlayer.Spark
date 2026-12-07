@@ -29,7 +29,7 @@
     </div>
   }
   @if (host().rows().length === 0) {
-    <p class="empty" data-styles-empty>{{ 'app.styleNone' | t }}</p>
+    <p class="empty" data-styles-empty>{{ 'app.stylesEmpty' | t }}</p>
   } @else {
     <ul class="items">
       @for (row of host().rows(); track row.key) {

@@ -3,8 +3,8 @@ import type { View } from '@mintplayer/mercator-render';
 import { arrowRotations, axesOverlay, gridPath, isTurned, readoutPoint, windowPolygon } from './ucs-view';
 
 const canvas = { width: 800, height: 600, ratio: 1 };
-const view: View = { centre: [0, 0], pixel: 1, width: 800, height: 600 } as View;
-const turned: View = { ...view, rotation: Math.PI / 2 } as View;
+const view: View = { x: 0, y: 0, pixel: 1 };
+const turned: View = { ...view, rotation: Math.PI / 2 };
 
 describe('ucs-view', () => {
   it('draws the arrows as the view shows the axes', () => {
@@ -28,9 +28,14 @@ describe('ucs-view', () => {
     expect(axes.yLabel[1]).toBeGreaterThan(0);
   });
 
-  it('draws a grid, and none where its lines would be too close', () => {
-    expect(gridPath(view, canvas, 50, { name: null, origin: [0, 0], angle: 0 })).not.toBe('');
-    expect(gridPath({ ...view, pixel: 100 } as View, canvas, 0.001, { name: null, origin: [0, 0], angle: 0 })).toBe('');
+  it('draws a grid, coarser by tens where its lines would be too close, and none without a spacing', () => {
+    const world = { name: null, origin: [0, 0] as [number, number], angle: 0 };
+    expect(gridPath(view, canvas, 50, world)).not.toBe('');
+    // gridPoints (snap's tracking.ts) widens a step too fine to see rather than dropping the grid.
+    const coarse = gridPath({ ...view, pixel: 100 }, canvas, 0.001, world);
+    expect(coarse).not.toBe('');
+    expect(coarse.split('M').length - 1).toBeLessThanOrEqual(30);
+    expect(gridPath(view, canvas, 0, world)).toBe('');
   });
 
   it('reads a point in the system', () => {

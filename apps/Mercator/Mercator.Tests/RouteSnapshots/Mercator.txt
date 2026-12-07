@@ -21,6 +21,9 @@ POST /api/mercator/drawings/{key}/snapshots/{id}/restore | antiforgery=required 
 GET /api/mercator/reports/{key}/file | rate-limit=budget:mercator-content
 GET /api/mercator/settings
 PUT /api/mercator/settings | antiforgery=required
+GET /api/mercator/starter
+POST /api/mercator/starter/copy | antiforgery=required | rate-limit=policy:mercator-save
+GET /api/mercator/starter/source | rate-limit=budget:mercator-content
 * /health | allow-anonymous
 GET /licenses
 GET /privacy

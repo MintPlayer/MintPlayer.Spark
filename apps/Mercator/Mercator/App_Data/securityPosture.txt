@@ -48,6 +48,7 @@ Signed-in users | grant | CopyStyle/MercatorShape | 3e01ffff-0000-4000-8000-0000
 Signed-in users | grant | Delete/Drawing | 3e01ffff-0000-4000-8000-000000000011 | app
 Signed-in users | grant | New/Drawing | 3e01ffff-0000-4000-8000-000000000012 | app
 Signed-in users | grant | New/MercatorLayer | 3e01ffff-0000-4000-8000-000000000034 | app
+Signed-in users | grant | NewStyleDrawing/Drawing | 3e01ffff-0000-4000-8000-000000000042 | app
 Signed-in users | grant | PasteStyle/MercatorShape | 3e01ffff-0000-4000-8000-000000000041 | app
 Signed-in users | grant | QueryRead/MercatorLinetype | 3e01ffff-0000-4000-8000-000000000036 | app
 Signed-in users | grant | QueryReadEdit/Drawing | 3e01ffff-0000-4000-8000-000000000001 | app

@@ -5,9 +5,9 @@ import type { MTextColor, MTextParagraph, MTextRun } from '@mintplayer/mercator-
 // tags, a height in drawing units as `data-h` on a span, and a colour as the span's `style.color`.
 
 interface Format {
-  bold?: true;
-  italic?: true;
-  underline?: true;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
   height?: number;
   color?: MTextColor;
 }

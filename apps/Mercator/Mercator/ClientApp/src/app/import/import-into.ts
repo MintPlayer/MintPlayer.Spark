@@ -283,8 +283,15 @@ export function placementMatrix(placement: Placement, extents: readonly [number,
   const centre: Vec2 = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
   const span = Math.max(box[2] - box[0], box[3] - box[1], 1);
   const map = (p: Vec2): Vec2 => transformPoint(placement.from, placement.to, p).point;
-  const c = map(centre);
-  const east = map([centre[0] + span, centre[1]]);
+  let c: Vec2;
+  let east: Vec2;
+  try {
+    c = map(centre);
+    east = map([centre[0] + span, centre[1]]);
+  } catch {
+    // proj4 throws for a code it has no definition of: the placement is refused, as an unmappable point is.
+    return null;
+  }
   if (![c[0], c[1], east[0], east[1]].every(Number.isFinite)) return null;
   const dx = east[0] - c[0];
   const dy = east[1] - c[1];

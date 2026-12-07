@@ -6,7 +6,7 @@ describe('the symbol picker\'s search (styles PRD D27)', () => {
     const entry = { key: 'Survey$Street Lamp' };
     expect(entryMatches(entry, 'lamp')).toBe(true);
     expect(entryMatches(entry, 'SURVEY lamp')).toBe(true);
-    expect(entryMatches(entry, 'lamp tree')).toBe(false);
+    expect(entryMatches(entry, 'lamp oak')).toBe(false);
   });
 
   it('matches everything for an empty search', () => {

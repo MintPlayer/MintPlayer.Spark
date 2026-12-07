@@ -19,12 +19,12 @@ import {
 export interface ViewerCommand extends CommandInfo {
   readonly name: string;
   readonly run?: CommandRun;
-  /** The UCS commands' ids: they run without the lease, as a system the tab does not store is the page's own (D37). */
-export const UCS_COMMAND_IDS: ReadonlySet<string> = new Set(UCS_COMMANDS.map((command) => command.id));
-
-/** A palette shows it on a touch screen only (docs/mercator_lasso_select_PRD.md D11). */
+  /** A palette shows it on a touch screen only (docs/mercator_lasso_select_PRD.md D11). */
   readonly touchOnly?: boolean;
 }
+
+/** The UCS commands' ids: they run without the lease, as a system the tab does not store is the page's own (D37). */
+export const UCS_COMMAND_IDS: ReadonlySet<string> = new Set(UCS_COMMANDS.map((command) => command.id));
 
 /**
  * The libraries' keys as translation keys (§5.35): a command's name is `app.cmd<Id>`, a prompt `app.prompt<Key>`, an

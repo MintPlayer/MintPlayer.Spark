@@ -65,6 +65,7 @@ export function createBlocks(context: BlockCreation): Command | null {
     const tableOperation = made.operations[0];
     if (tableOperation.op === 'put') table = [table[0], tableOperation.record];
     const blockOperation = made.operations[1];
+    if (blockOperation.op !== 'put') continue;
     const blockHandle = blockOperation.handle;
     context.targets.blocks.set(block.name.toUpperCase(), blockHandle);
     context.loadedHead(context.table[0]);

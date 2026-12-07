@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions.Authentication;
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
@@ -391,8 +392,8 @@ public sealed class StarterStyleDrawingTests : MercatorTest
     public void The_source_endpoint_answers_the_dxf_with_its_version_as_the_etag()
     {
         var result = DrawingService.StarterSource();
-        (result is IFileHttpResult).Should().BeTrue();
-        var file = (IFileHttpResult)result;
+        (result is Microsoft.AspNetCore.Http.HttpResults.FileContentHttpResult).Should().BeTrue();
+        var file = (Microsoft.AspNetCore.Http.HttpResults.FileContentHttpResult)result;
         file.ContentType.Should().Be("image/vnd.dxf");
         file.EntityTag!.Tag.Value.Should().Be($"\"{MercatorStarter.Version}\"");
     }
