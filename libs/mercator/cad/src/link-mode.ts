@@ -77,24 +77,25 @@ export function linkModeCommand(
 }
 
 /**
- * The command that registers the application id MERCATOR in the APPID table: its record, owned by the table, and the
- * table's record with the entry. Null when the table has it already.
+ * The command that registers an application id in the APPID table (MERCATOR, the node links', unless `app` names one of the
+ * other MERCATOR_* ids of mercator-xdata.ts): its record, owned by the table, and the table's record with the entry. Null
+ * when the table has it already.
  */
-export function appIdCommand(name: string, table: readonly [string, RecordObject], handle: number): Command | null {
+export function appIdCommand(name: string, table: readonly [string, RecordObject], handle: number, app: string = LINK_RECORD): Command | null {
   const byName = table[1]['byName'];
   const pairs = byName !== null && typeof byName === 'object' && !Array.isArray(byName) && Array.isArray(byName['$m']) ? (byName['$m'] as [string, RecordValue][]) : [];
-  if (pairs.some(([key]) => typeof key === 'string' && sameName(key, LINK_RECORD))) return null;
+  if (pairs.some(([key]) => typeof key === 'string' && sameName(key, app))) return null;
   const items = Array.isArray(table[1]['items']) ? (table[1]['items'] as RecordValue[]) : [];
   const key = handle.toString(16).toUpperCase();
   const changed: RecordObject = {
     ...table[1],
-    byName: { $m: [...pairs, [LINK_RECORD, items.length]] },
+    byName: { $m: [...pairs, [app, items.length]] },
     items: [...items, { $h: key }],
   };
   return {
     name,
     operations: [
-      { op: 'put', handle: key, record: { $t: 'AppId', owner: { $h: table[0] }, name: LINK_RECORD } },
+      { op: 'put', handle: key, record: { $t: 'AppId', owner: { $h: table[0] }, name: app } },
       { op: 'put', handle: table[0], record: changed },
     ],
     inverses: [
