@@ -1,6 +1,7 @@
 export * from './bench';
 export * from './cell-snaps';
 export * from './command-session';
+export * from './comments';
 export * from './drafting-commands';
 export * from './glyphs';
 export * from './grip-commands';
@@ -16,6 +17,7 @@ export * from './order-groups';
 export * from './organise-commands';
 export * from './primitives';
 export * from './properties';
+export * from './reach';
 export * from './selection';
 export * from './selection-commands';
 export * from './snap-index';

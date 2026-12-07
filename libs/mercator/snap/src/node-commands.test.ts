@@ -74,7 +74,7 @@ describe('the node commands (§5.42)', () => {
   it('are in the Modify menu with their aliases', () => {
     expect(NODE_COMMANDS.map((c) => [c.id, c.group])).toEqual([
       ['detach', 'modify'],
-      ['connect', 'modify'],
+      ['linkVertices', 'modify'],
       ['detachAll', 'modify'],
       ['checkNodes', 'edit'],
     ]);
@@ -107,9 +107,9 @@ describe('the node commands (§5.42)', () => {
   });
 
   it('CONNECT joins coincident vertices of the selection within the tolerance', async () => {
-    const { modified } = await drive('connect', selectBoth);
+    const { modified } = await drive('linkVertices', selectBoth);
     expect(modified).toHaveLength(1);
-    expect(modified[0][2]).toMatchObject({ kind: 'node', op: { op: 'connect' } });
+    expect(modified[0][2]).toMatchObject({ kind: 'node', op: { op: 'linkVertices' } });
     expect((modified[0][2] as { op: { tolerance: number } }).op.tolerance).toBeGreaterThan(0);
   });
 

@@ -105,6 +105,8 @@ export interface PickedObject {
   readonly cell: number | null;
   /** Whether Shift was held at the pick: TRIM and EXTEND do the other when it is. */
   readonly shift: boolean;
+  /** Whether the pick was a double-click: Pythagoras' connect then brings the second object to the meeting point too (D44). */
+  readonly double?: boolean;
 }
 
 /** A command's request for the objects it changes (§5.37): picks, windows and crossings until Enter. */
@@ -228,6 +230,8 @@ export interface CommandIo {
   draw(name: string, drafts: readonly Draft[], end?: DraftEnd): void;
   /** Whether Alt was held at the point the last prompt was answered with (§5.42); false for a typed one. */
   altHeld?(): boolean;
+  /** Whether Ctrl was held at the point the last prompt was answered with (styles PRD D44); false for a typed one. */
+  ctrlHeld?(): boolean;
   /** Changes entities as one undoable command (§5.37). */
   modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
   /** The entities' outlines, as their snaps draw them: what a transform's preview moves (M5b). */
@@ -250,6 +254,10 @@ export interface PickKeys {
   readonly shift?: boolean;
   /** Alt held: the point snaps the other way round from the linework mode (§5.42). */
   readonly alt?: boolean;
+  /** Ctrl held: Verleng lijn keeps the original and draws a copy (styles PRD D44). */
+  readonly ctrl?: boolean;
+  /** The click was the second of a double-click: at an object prompt, it is the pick's `double`. */
+  readonly double?: boolean;
   /** How a select prompt takes the pick: Ctrl toggles, the touch Remove toggle takes out; it adds without. */
   readonly select?: Exclude<SelectionMode, 'replace'>;
   /** A finger's tap: at a select prompt, a tap on nothing places a rectangle's corner, and the next closes it. */
@@ -321,6 +329,8 @@ export class CommandSession {
   readonly linked: Vec2[] = [];
   /** Whether the last point was picked with Alt held: a grip's stretch detaches then (§5.42). Reset by each prompt. */
   private altAnswered = false;
+  /** Whether the last point was picked with Ctrl held (styles PRD D44: Verleng lijn keeps the original). Reset by each prompt. */
+  private ctrlAnswered = false;
   /** The one-off object snap for the next point (§5.39), typed or chosen; cleared when a point is answered. */
   once: SnapKind | 'none' | null = null;
   cursor: MeasureCursor | null = null;
@@ -347,6 +357,7 @@ export class CommandSession {
         }
         this.request = request;
         this.altAnswered = false;
+        this.ctrlAnswered = false;
         this.answer = resolve as (value: unknown) => void;
         this.cancel = reject;
         host.changed();
@@ -379,6 +390,7 @@ export class CommandSession {
         host.last = end ?? last ?? host.last;
       },
       altHeld: () => this.altAnswered,
+      ctrlHeld: () => this.ctrlAnswered,
       modify: (name, entities, change) => host.modify(name, entities, change),
       outlines: (entities) => host.outlines?.(entities) ?? [],
       edgesNear: (entity) => host.edgesNear?.(entity) ?? [],
@@ -430,7 +442,7 @@ export class CommandSession {
     switch (request.kind) {
       case 'object': {
         const picked = this.pickObject(world, context);
-        if (picked !== null) this.respond({ ...picked, shift: keys.shift === true });
+        if (picked !== null) this.respond({ ...picked, shift: keys.shift === true, double: keys.double === true });
         return;
       }
       case 'select': {
@@ -453,6 +465,7 @@ export class CommandSession {
       default: {
         const cursor = this.locate(world, context);
         this.altAnswered = alt;
+        this.ctrlAnswered = keys.ctrl === true;
         // Linked mode shares a node at a vertex snapped to; Alt does the other mode for this point (§5.42).
         if (cursor.snap !== null && VERTEX_SNAPS.has(cursor.snap.kind) && this.linkMode !== alt) this.linked.push(cursor.point);
         this.respondPoint(request, cursor.point);
@@ -654,7 +667,7 @@ export class CommandSession {
     const found = once === null ? this.snapping : once !== 'none';
     const index = once === 'extension' || once === 'parallel' || once === 'none' ? null : once !== null ? new Set<SnapKind>([once]) : (context.input?.kinds ?? null);
     const options: SnapOptions = { ...(from === undefined ? {} : { from }), ...(index === null ? {} : { kinds: index }) };
-    const snap = found && !(once === 'extension' || once === 'parallel') ? context.snaps.snap(world, context.radius, options, context.drawn, context.hidden, context.edits) : null;
+    const snap = found && !(once === 'extension' || once === 'parallel') ? context.snaps.snap(world, context.radius, options, context.drawn, context.snapHidden, context.edits) : null;
     let point = snap?.point ?? world;
     let resolved: ResolvedCursor | null = null;
     if (context.input !== undefined) {

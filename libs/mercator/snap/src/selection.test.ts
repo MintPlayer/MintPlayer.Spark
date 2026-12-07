@@ -77,7 +77,7 @@ function snaps(): SnapCellSet {
 }
 
 const states = (hidden: Partial<Record<number, Partial<LayerState>>> = {}): LayerState[] =>
-  [0, 1, 2].map((i) => ({ name: `${i}`, rgb: [255, 255, 255], on: true, frozen: false, locked: false, ...hidden[i] }));
+  [0, 1, 2].map((i) => ({ name: `${i}`, rgb: [255, 255, 255], mode: 'edit' as const, ...hidden[i] }));
 
 const box = (minX: number, minY: number, maxX: number, maxY: number): Box => [X + minX, Y + minY, X + maxX, Y + maxY];
 
@@ -99,7 +99,7 @@ describe('selection (§5.37)', () => {
     expect(pick(20, 0)).toBeNull();
     // A line on a hidden layer is not there to pick.
     expect(pick(51, 0)).toBe('6');
-    expect(pick(51, 0, layerFilter(states({ 1: { on: false } })))).toBeNull();
+    expect(pick(51, 0, layerFilter(states({ 1: { mode: 'hidden' } }), 'pick'))).toBeNull();
     // Not drawn as vectors: not picked.
     expect(set.pickEntity([X + 60.5, Y + 0.1], 0.5, [0], undefined, '1F')).toBeNull();
     // The cell by its number; the edit layer's entities have none.
@@ -129,7 +129,7 @@ describe('selection (§5.37)', () => {
 
   it('selects nothing on a hidden layer, and gives a selection\'s primitives to draw it highlighted', () => {
     expect(handles(set.select(box(49, -1, 53, 1), false, drawn))).toEqual(['6']);
-    expect(handles(set.select(box(49, -1, 53, 1), false, drawn, layerFilter(states({ 1: { on: false } }))))).toEqual([]);
+    expect(handles(set.select(box(49, -1, 53, 1), false, drawn, layerFilter(states({ 1: { mode: 'hidden' } }), 'pick')))).toEqual([]);
     const primitives = set.primitivesOf(new Set(['3', '8']), drawn, '1F');
     expect(primitives.map((p) => p.k).sort()).toEqual(['arc', 'segment']);
     expect(primitiveDrafts(primitives)).toEqual([
@@ -176,7 +176,7 @@ describe('selection (§5.37)', () => {
     expect(some.handles.has('7')).toBe(false);
     // A hidden layer's entity is not selected; Shift (remove) takes everything out again.
     const visible = new SelectionSet();
-    expect(visible.all({ ...context, hidden: layerFilter(states({ 1: { on: false } })) })).toBe(7);
+    expect(visible.all({ ...context, hidden: layerFilter(states({ 1: { mode: 'hidden' } }), 'pick') })).toBe(7);
     expect(visible.handles.has('6')).toBe(false);
     visible.all(context, true);
     expect(visible.size).toBe(0);

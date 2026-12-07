@@ -65,7 +65,7 @@ function drawing() {
 }
 
 const states = (hidden: Partial<Record<number, Partial<LayerState>>> = {}): LayerState[] =>
-  [0, 1, 2].map((i) => ({ name: `${i}`, rgb: [255, 255, 255], on: true, frozen: false, locked: false, ...hidden[i] }));
+  [0, 1, 2].map((i) => ({ name: `${i}`, rgb: [255, 255, 255], mode: 'edit' as const, ...hidden[i] }));
 
 describe('a cell\'s snaps (PRD §5.24)', () => {
   const { pairs, index, geometry } = drawing();
@@ -100,14 +100,27 @@ describe('a cell\'s snaps (PRD §5.24)', () => {
     expect([...result!.ids].sort()).toEqual(['1', '2']);
   });
 
-  it('leaves out what the session\'s layer state hides: an own layer off or frozen, a top-level layer frozen', () => {
-    expect(snapCells([cell], [X + 50.01, Y], 0.1, only('endpoint'), layerFilter(states()))?.ids).toEqual(['6']);
-    expect(snapCells([cell], [X + 50.01, Y], 0.1, only('endpoint'), layerFilter(states({ 1: { on: false } })))).toBeNull();
-    expect(snapCells([cell], [X + 50.01, Y], 0.1, only('endpoint'), layerFilter(states({ 1: { frozen: true } })))).toBeNull();
-    // The INSERT's post is on "Kadaster", under "Kader": "Kader" off leaves it, "Kader" frozen hides it, as AutoCAD (a
-    // block's layer-0 entities take the INSERT's layer, so they would go with "Kader" off as well).
-    expect(snapCells([cell], [X + 59.02, Y], 0.1, only('endpoint'), layerFilter(states({ 2: { on: false } })))?.ids).toEqual(['7']);
-    expect(snapCells([cell], [X + 59.02, Y], 0.1, only('endpoint'), layerFilter(states({ 2: { frozen: true } })))).toBeNull();
+  it('snaps on Edit and Snap layers, and not on Frozen or Hidden ones (styles PRD D43)', () => {
+    const at = (mode: LayerState['mode']) => snapCells([cell], [X + 50.01, Y], 0.1, only('endpoint'), layerFilter(states({ 1: { mode } }), 'snap'))?.ids ?? null;
+    expect(at('edit')).toEqual(['6']);
+    expect(at('snap')).toEqual(['6']);
+    expect(at('frozen')).toBeNull();
+    expect(at('hidden')).toBeNull();
+    // The INSERT's post is on "Kadaster", under "Kader": the top-level layer decides too, as AutoCAD (a block's layer-0
+    // entities take the INSERT's layer).
+    const post = (mode: LayerState['mode']) => snapCells([cell], [X + 59.02, Y], 0.1, only('endpoint'), layerFilter(states({ 2: { mode } }), 'snap'))?.ids ?? null;
+    expect(post('snap')).toEqual(['7']);
+    expect(post('frozen')).toBeNull();
+    expect(post('hidden')).toBeNull();
+  });
+
+  it('picks only on Edit layers, and draws all but Hidden ones', () => {
+    for (const mode of ['edit', 'snap', 'frozen', 'hidden'] as const) {
+      const filters = (purpose: 'draw' | 'snap' | 'pick') => layerFilter(states({ 1: { mode } }), purpose)(1, 0);
+      expect(filters('pick')).toBe(mode !== 'edit');
+      expect(filters('snap')).toBe(mode === 'frozen' || mode === 'hidden');
+      expect(filters('draw')).toBe(mode === 'hidden');
+    }
   });
 });
 

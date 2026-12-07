@@ -1,5 +1,5 @@
 import { Arc, Circle, Layer, Line, LwPolyline, LwPolylineVertex, Point, TextEntity, XY, XYZ, type Entity } from '@mintplayer/mercator-cad';
-import type { Vec2 } from '@mintplayer/mercator-core';
+import type { TangentCurve, Vec2 } from '@mintplayer/mercator-core';
 import { describe, expect, it } from 'vitest';
 import { entityPolyline, runKernel } from './kernel-edits';
 import { alignSimilarity, copyPlan, insideWindow, pathMatrices, polarMatrices, rectangularMatrices, reverseEntity, stretchEntity } from './more-modify';
@@ -234,6 +234,75 @@ describe('M5e: lengthen', () => {
     expect(out.vertices.map((v) => [v.location.x - X, v.location.y - Y])).toEqual([[0, 0], [10, 0], [10, 15]]);
     expect(lengthen(polyline([[0, 0], [1, 0], [1, 1]], true), { value: 1 }).said).toEqual(['lengthenClosed']);
     expect(lengthen(line(0, 0, 10, 0), { value: -10, pick: at(9, 0) }).said).toEqual(['lengthenNothing']);
+  });
+});
+
+describe('styles PRD D44: Pythagoras\' extend, trim and connect', () => {
+  const wall = (x: number): TangentCurve => ({ kind: 'line', a: at(x, -50), b: at(x, 50) });
+  const ends = (entity: Entity): [number, number][] => {
+    const l = entity as Line;
+    return [local(l.startPoint), local(l.endPoint)];
+  };
+
+  it('lengthenLine with Ctrl or Alt keeps the original and adds the lengthened copy', () => {
+    const out = runKernel([line(0, 0, 10, 0)], { op: 'lengthen', mode: 'dynamic', value: 0, angle: false, pick: at(9, 0), to: at(13, 4), copy: true });
+    expect(out.replaced).toEqual([]);
+    expect(ends(out.added[0])).toEqual([[0, 0], [13, 0]]);
+  });
+
+  it('extendSelected carries each short line to the boundary\'s line, extended; lines that reach it stay', () => {
+    const lines = [line(0, 0, 4, 0), line(0, 5, 4, 7), line(0, 9, 20, 9), line(0, 20, 4, 20)];
+    const out = runKernel(lines, { op: 'reach', mode: 'extend', boundary: wall(10) });
+    expect(out.replaced.map((r) => lines.indexOf(r.original as Line))).toEqual([0, 1, 3]);
+    expect(ends(out.replaced[0].pieces[0])).toEqual([[0, 0], [10, 0]]);
+    expect(ends(out.replaced[1].pieces[0])).toEqual([[0, 5], [10, 10]]);
+  });
+
+  it('extendSelected says so when nothing changed', () => {
+    expect(runKernel([line(0, 0, 20, 0)], { op: 'reach', mode: 'extend', boundary: wall(10) }).said).toEqual(['reachNothing']);
+  });
+
+  it('trimSelected cuts each line that crosses the boundary back to it', () => {
+    const out = runKernel([line(0, 0, 12, 0), line(8, 3, 30, 3), line(0, 5, 4, 5)], { op: 'reach', mode: 'trim', boundary: wall(10) });
+    expect(out.replaced).toHaveLength(2);
+    expect(ends(out.replaced[0].pieces[0])).toEqual([[0, 0], [10, 0]]);
+    expect(ends(out.replaced[1].pieces[0])).toEqual([[10, 3], [30, 3]]);
+  });
+
+  it('an arc extends to a line and trims to it', () => {
+    const extended = runKernel([arc(0, 0, 10, 0, Math.PI / 12)], { op: 'reach', mode: 'extend', boundary: { kind: 'line', a: at(-50, 5), b: at(50, 5) } });
+    expect((extended.replaced[0].pieces[0] as Arc).endAngle).toBeCloseTo(Math.asin(0.5), 6);
+    const trimmed = runKernel([arc(0, 0, 10, 0, Math.PI / 2)], { op: 'reach', mode: 'trim', boundary: { kind: 'line', a: at(-50, 5), b: at(50, 5) } });
+    expect((trimmed.replaced[0].pieces[0] as Arc).startAngle).toBeCloseTo(Math.asin(0.5), 6);
+  });
+
+  it('connectTrim brings the end of the first line, nearest its pick, to where the two lines meet, extended', () => {
+    const first = line(0, 0, 4, 0);
+    const out = runKernel([first], { op: 'connect', picks: [at(3.5, 0), at(10, 3)], boundary: { kind: 'line', a: at(10, -5), b: at(10, 5) }, both: false });
+    expect(ends(out.replaced[0].pieces[0])).toEqual([[0, 0], [10, 0]]);
+    expect(out.replaced).toHaveLength(1);
+  });
+
+  it('connectTrim shortens a line that runs past the other', () => {
+    const out = runKernel([line(0, 0, 15, 0)], { op: 'connect', picks: [at(14, 0), at(10, 3)], boundary: wall(10), both: false });
+    expect(ends(out.replaced[0].pieces[0])).toEqual([[0, 0], [10, 0]]);
+  });
+
+  it('a double-click brings the second object to the meeting point too', () => {
+    const out = runKernel([line(0, 0, 4, 0), line(10, 5, 10, 8)], {
+      op: 'connect',
+      picks: [at(3.5, 0), at(10, 5.5)],
+      boundary: { kind: 'line', a: at(10, 5), b: at(10, 8) },
+      both: true,
+    });
+    expect(out.replaced).toHaveLength(2);
+    expect(ends(out.replaced[0].pieces[0])).toEqual([[0, 0], [10, 0]]);
+    expect(ends(out.replaced[1].pieces[0])).toEqual([[10, 0], [10, 8]]);
+  });
+
+  it('connectTrim of parallel lines says so', () => {
+    const out = runKernel([line(0, 0, 4, 0)], { op: 'connect', picks: [at(3.5, 0), at(2, 3)], boundary: { kind: 'line', a: at(0, 3), b: at(4, 3) }, both: false });
+    expect(out.said).toEqual(['connectNothing']);
   });
 });
 
