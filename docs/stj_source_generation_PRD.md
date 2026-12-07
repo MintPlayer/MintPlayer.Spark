@@ -16,7 +16,8 @@ Issue: #796 (Q6). Branch: `perf/stj-source-generation`. Pull request: #795. Comp
 - **Withdrawn or not pursued:** S3/T3 (D8), T4 and T5 (D10).
 - **The owner's follow-up on S1:** `required` alone caused its read regression. Without it, the context ties with
   reflection, so D7 stands (D7, "Follow-up").
-- **Questions:** Q1, Q3, Q5 and Q6 decided (the tracking issue is #796); Q2 and Q4 withdrawn. None is open.
+- **Questions:** Q1, Q3, Q5 and Q6 decided (the tracking issue is #796); Q2 and Q4 withdrawn.
+- **Open:** Q7, whether to drop `required` anyway. The proposal is to keep it.
 
 > *Superseded status, kept for the record:* "investigation done; nothing measured yet. It reopens #701's D6 in full […]
 > Q5 is decided as a single benchmark pass (D5), so M0 can start. Q2 is withdrawn. Q1, Q3, Q4 and Q6 are open; none of
@@ -672,6 +673,14 @@ B4 in the same session, E2 against final: `Serialize_Page50` 417.17 ± 16.19 µs
     `ObjectDefaultConverter`, and reading fell back to the reflection level.
   - The generator emits C# that the compiler holds to the `required` rule, so it must build the object in one
     `new T { … }` expression, after buffering every value it reads. Reflection calls the setters after construction.
+  - **The cause is decided at compile time; the cost is paid at run time** (the owner asked which, 2026-12-07).
+    - The generator picks the construction strategy when it emits the metadata, at build time.
+    - The converter that strategy selects pays on every read: it collects all values into an argument buffer, creates
+      the object, and then copies them in.
+    - B9 measures steady state after warm-up, so the extra 60–100 µs per save body is run time.
+    - Build time was not measured.
+  - With reflection, `required` is only metadata. It is read once, when the contract is built, and checked cheaply per
+    object (next bullet).
 - **Without `required`, the context ties with reflection, and does not beat it:**
   - reading: E2 against final and E3, inside the noise (this session's errors were up to ± 40 µs);
   - writing: −3 %.
@@ -847,6 +856,17 @@ B4 in the same session, E2 against final: `Serialize_Page50` 417.17 ± 16.19 µs
   - Each spike repeats its own micro-benchmark and one whole-request run.
   - In total, roughly 30–45 minutes of local runs across the work, each run asked for first if it exceeds a few minutes.
   - Acceptable?
+- **Q7 — Drop `required` from the wire DTOs anyway?** The owner, 2026-12-07, after D7's follow-up: "I probably
+  wouldn't mind removing the 'required' modifiers".
+  - **Proposal: keep them.** The measurements say dropping them buys nothing on its own:
+    - without the context: no measurable time, and 0.56 KB of a save body (2 %, ~0.15 % of a whole save), under Q1;
+    - with the context: a tie with reflection on reading, and −3 % on writing a page, under #701's 20 %.
+  - What it would give up:
+    - the compiler's guarantee that every `PersistentObject` and attribute has a `Name`, and every PO an
+      `ObjectTypeId`;
+    - a `new PersistentObject { … }` that forgets one would compile, in Spark and in every app.
+  - **When it would pay:** only as a step towards a source-generated context for NativeAOT or trimming. #701 Q3 put
+    those out of scope; they would be a project of their own.
 - **Q6 — A tracking issue.** ✅ **Decided (owner, 2026-12-07):** "Q6: yes". Opened as #796, which the pull request
   closes. The question as it was put: the PRDs here are filed against an issue. Shall I open one ("System.Text.Json
   source generation and request-path allocations"), or does this run without one?

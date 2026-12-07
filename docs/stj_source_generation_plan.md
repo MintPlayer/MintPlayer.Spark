@@ -10,7 +10,7 @@ that passes its gate land together.
 - M3's T7 ships too, after the owner's Q3 (PRD D11).
 - The tracking issue is #796 (Q6).
 
-Next: the owner's review.
+Next: the owner's review, and Q7 (drop `required` anyway? proposal: keep it, PRD Q7).
 
 > *Superseded status, kept for the record:* "not started. The PRD's investigation is done. The owner corrected F5 […]
 > Q5 is decided […] Q1, Q3, Q4 and Q6 are open; none blocks M0. Next: M0."
@@ -107,6 +107,8 @@ Next: the owner's review.
 - Reverted. #701's D6 is marked as re-examined and confirmed.
 - **Follow-up (owner's question):** with `required` dropped, the context reads as fast as reflection, but no faster, and
   writes 3 % faster. `required` alone caused the regression (PRD D7, "Follow-up"). D7 stands.
+  - The cause is decided at compile time, when the generator picks how to build the object. The cost is paid at run
+    time, on every read.
 
 1. **`SparkJsonContext`** in `MintPlayer.Spark.Abstractions`, so the C# client can use it too (PRD F12).
    - It is `[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]`, matching the host's options.
