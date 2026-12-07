@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Vec2 } from '@mintplayer/mercator-core';
+import type { Ucs, Vec2 } from '@mintplayer/mercator-core';
 import {
   Acquisition,
   DEFAULT_INPUT,
@@ -175,8 +175,78 @@ describe('Acquisition', () => {
   });
 });
 
+describe('aids under a user coordinate system (D8, D37)', () => {
+  // X runs along world +y: a quarter turn, origin (10, 20).
+  const turned: Ucs = { name: 'Q', origin: [10, 20], angle: Math.PI / 2 };
+
+  it('ortho runs along the system\'s axes', () => {
+    // In the system the cursor is further along X (world up) than across: the point stays on the X axis through `from`.
+    close(orthoPoint([0, 0], [2, 9], Math.PI / 2), [0, 9]);
+    close(orthoPoint([0, 0], [9, 2], Math.PI / 2), [9, 0]);
+    // A system at 45 degrees: the cursor near the X axis lands on it.
+    close(orthoPoint([0, 0], [10, 9], Math.PI / 4), [9.5, 9.5]);
+  });
+
+  it('polar rays are multiples of the increment from the system\'s X axis', () => {
+    const found = polarTrack([0, 0], [-5, 10.2], Math.PI / 4, 1, Math.PI / 2)!;
+    // World angle 116 degrees is 26 degrees in the system: the nearest ray is 45 degrees in it, 135 in the world.
+    expect(found.guide.angle).toBeCloseTo(Math.PI / 4, 9);
+  });
+
+  it('tracking lines follow the system', () => {
+    const found = trackingPoint([{ point: [0, 0] }], [0.2, 10], null, 1, Math.PI / 2)!;
+    close(found.point, [0, 10]);
+    expect(trackingPoint([{ point: [0, 0] }], [30, 10], null, 1, Math.PI / 2)).toBeNull();
+  });
+
+  it('the grid snap runs in the system', () => {
+    close(gridSnap([10.1, 24.9], 5, [0, 0], 0), [10, 25]);
+    // From the system's origin, turned: its grid point (5, 5) is world (5, 25).
+    close(gridSnap([5.2, 24.8], 5, [10, 20], Math.PI / 2), [5, 25]);
+  });
+
+  it('the grid lines are the system\'s, thinned as before', () => {
+    const grid = gridPoints([10, 20], [30, 50], 10, 0.1, 10, turned)!;
+    // The view's corners in the system: x from 0 to 30 (world y 20..50), y from -20 to 0 (world x 30..10).
+    expect(grid.ucs).toBe(turned);
+    expect(grid.xs).toEqual([0, 10, 20, 30]);
+    expect(grid.ys).toEqual([-20, -10, 0]);
+  });
+
+  it('resolveCursor uses the system for ortho and the grid', () => {
+    const settings: InputSettings = { ...DEFAULT_INPUT, ortho: true, ucs: turned };
+    const found = resolveCursor({ cursor: [3, 9], from: [0, 0], snap: null, acquired: [], pixels: 1, settings });
+    close(found.point, [0, 9]);
+    expect(Math.cos(found.guide?.angle ?? 1)).toBeCloseTo(1, 9);
+    const grid = resolveCursor({ cursor: [5.2, 24.8], snap: null, acquired: [], pixels: 1, settings: { ...DEFAULT_INPUT, gridSnap: true, snapSpacing: 5, ucs: turned } });
+    close(grid.point, [5, 25]);
+  });
+});
+
+describe('the direction lock (D41)', () => {
+  const base = { from: [0, 0] as Vec2, snap: null, acquired: [] as Acquired[], pixels: 1 };
+
+  it('holds the cursor to the line through the previous point', () => {
+    const lock: Vec2 = [Math.SQRT1_2, Math.SQRT1_2];
+    const settings: InputSettings = { ...DEFAULT_INPUT, lock };
+    const found = resolveCursor({ ...base, cursor: [10, 4], settings });
+    close(found.point, [7, 7]);
+    expect(found.guide?.kind).toBe('lock');
+  });
+
+  it('beats ortho, and runs both ways', () => {
+    const settings: InputSettings = { ...DEFAULT_INPUT, ortho: true, lock: [0, 1] };
+    close(resolveCursor({ ...base, cursor: [10, -4], settings }).point, [0, -4]);
+  });
+
+  it('needs a previous point', () => {
+    const settings: InputSettings = { ...DEFAULT_INPUT, lock: [0, 1] };
+    expect(resolveCursor({ ...base, from: undefined, cursor: [10, 4], settings }).point).toEqual([10, 4]);
+  });
+});
+
 describe('resolveCursor', () => {
-  const on = (settings: Partial<InputSettings>): InputSettings => ({ ...DEFAULT_INPUT, ...settings });
+  const on =(settings: Partial<InputSettings>): InputSettings => ({ ...DEFAULT_INPUT, ...settings });
   const snap: SnapResult = { kind: 'endpoint', point: [7, 7], ids: ['a'], distance: 0 };
   const base = { cursor: [10, 3] as Vec2, from: [0, 0] as Vec2, snap: null, acquired: [] as Acquired[], pixels: 1 };
 
