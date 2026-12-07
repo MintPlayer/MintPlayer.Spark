@@ -67,7 +67,10 @@ export type ViewRequest =
    * A modify command's change to selected entities, as one undoable command (§5.37): each by its handle and the cell
    * its snaps came from (null for the edit layer's).
    */
-  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange> }
+  // Styles PRD D21, D25: `styles` are the linetypes and library items the change needs the drawing to gain, in the same command.
+  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange>; styles?: StyleUses }
+  // Styles PRD D25, D29: the drawing's scale, update from library, which copies are stale.
+  | StylesRequest
   /** The grips of the selected entities, by their handles (§5.38); the worker answers with none past 100 entities. */
   | { type: 'grips'; seq: number; entities: SelectedEntity[] }
   /**
@@ -294,4 +297,6 @@ export type ViewResponse =
   /** The export is done: its file as a Blob when the worker had no file to write to. */
   | { type: 'exported'; bytes: number; blob: Blob | null; notes: number }
   /** The export stopped: `cancelled` when the user did it, else with the reason. */
-  | { type: 'exportFailed'; message: string; cancelled: boolean };
+  | { type: 'exportFailed'; message: string; cancelled: boolean }
+  // Styles PRD D29, D31: the drawing's scale, the print-size symbols' instances, the stale copies.
+  | StylesResponse;
