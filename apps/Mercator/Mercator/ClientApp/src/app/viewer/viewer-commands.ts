@@ -5,6 +5,7 @@ import {
   NODE_COMMANDS,
   ORGANISE_COMMANDS,
   SELECTION_COMMANDS,
+  UCS_COMMANDS,
   type CommandRun,
 } from '@mintplayer/mercator-snap';
 
@@ -18,7 +19,10 @@ import {
 export interface ViewerCommand extends CommandInfo {
   readonly name: string;
   readonly run?: CommandRun;
-  /** A palette shows it on a touch screen only (docs/mercator_lasso_select_PRD.md D11). */
+  /** The UCS commands' ids: they run without the lease, as a system the tab does not store is the page's own (D37). */
+export const UCS_COMMAND_IDS: ReadonlySet<string> = new Set(UCS_COMMANDS.map((command) => command.id));
+
+/** A palette shows it on a touch screen only (docs/mercator_lasso_select_PRD.md D11). */
   readonly touchOnly?: boolean;
 }
 
@@ -38,6 +42,11 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...NODE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  // Styles PRD D37: the UCS commands, then the panel and Plan view; D45: import into the open drawing.
+  ...UCS_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  { id: 'ucsPanel', group: 'view', aliases: [], name: keyOf('cmd', 'ucsPanel') },
+  { id: 'planView', group: 'view', aliases: ['PLAN'], name: keyOf('cmd', 'planView') },
+  { id: 'importInto', group: 'edit', aliases: ['IMPORT'], name: keyOf('cmd', 'importInto') },
   { id: 'properties', group: 'view', aliases: ['PR'], name: 'app.properties' },
   { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
   { id: 'redo', group: 'edit', aliases: [], name: 'app.cmdRedo' },

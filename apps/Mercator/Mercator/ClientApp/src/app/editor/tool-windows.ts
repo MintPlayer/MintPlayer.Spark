@@ -6,7 +6,7 @@ import {
   type DockLayoutSnapshot,
   type DockPanesOptions,
 } from '@mintplayer/ng-bootstrap/dock';
-import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS } from '@mintplayer/mercator-snap';
+import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
 import { VIEWER_COMMANDS, type ViewerCommand } from '../viewer/drawing-viewer.component';
 
 /*
@@ -73,6 +73,11 @@ export const TOOL_PANES: readonly ToolPane[] = [
       'zoomExtents',
       'layers',
       'properties',
+      // Styles PRD D37: the coordinate systems and Plan view; D45: import into the open drawing.
+      ...UCS_COMMANDS.map((c) => c.id),
+      'ucsPanel',
+      'planView',
+      'importInto',
       ...ORGANISE_COMMANDS.filter((c) => c.group === 'view').map((c) => c.id),
     ]),
   },

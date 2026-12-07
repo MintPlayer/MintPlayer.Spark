@@ -14,8 +14,11 @@ import {
   translation,
   type ClipboardPayload,
   type ClipboardRow,
+  type ClipboardShape,
   type HeadTargets,
   type SkippedShapes,
+  type BlockDefinition,
+  type Similarity,
   currentLayer,
   draftEntity,
   EditHistory,
@@ -148,6 +151,11 @@ import { readClipboard, writeClipboard, type StoredClipboard } from './clipboard
 import { crsRefusal, crsUnknown, extentsOf, hexKey, mergeSkipped, pasteDelta } from './clipboard-paste';
 import type { DrawingIndex, GripPoint, OpenedLayout, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
 import { VIEW_CACHE_DIRECTORY } from './view.protocol';
+// Styles PRD D37, D39, D45: the coordinate systems, TEXT and MTEXT, and import into the open drawing have files of their own.
+import { handleImportInto } from './worker/import-into-worker';
+import { textEntities } from './worker/text-ops';
+import { handleUcs, noteUcs, openUcs, type UcsWorkerHost } from './worker/ucs-worker';
+import { blockTableRecord, createBlocks } from './worker/paste-blocks';
 
 // The viewer's worker (D33, PRD §5.17, S17): see view.protocol.ts.
 
@@ -414,6 +422,8 @@ async function open(key: string, useCache: boolean): Promise<void> {
   };
   const hiddenObjects = current.hidden;
   current.builder.hidden = (handle) => hiddenObjects.isHidden(handle);
+  // Styles PRD D37: the UCS table and the header's active system, posted after the page's `opened` (below) has reset what it holds.
+  const ucsTable = document.ucss.handle.toString(16).toUpperCase();
   atlasPosted = 0;
   post(
     {
@@ -441,6 +451,7 @@ async function open(key: string, useCache: boolean): Promise<void> {
     },
     [linetypes.buffer],
   );
+  openUcs(head, ucsTable, { post });
 }
 
 async function loadRaster(view: Opened, key: string): Promise<void> {
@@ -565,7 +576,8 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     const { document } = view.builder.entities([]);
     const owner = document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === request.owner);
     if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
-    const entities = request.drafts.map(draftEntity);
+    // Styles PRD D39: TEXT's and MTEXT's entities, in the current text style, join the drafts.
+    const entities = [...request.drafts.map(draftEntity), ...textEntities(document, request.texts ?? [], request.scale)];
     // Linked mode (§5.42): a vertex at a snapped point shares a node; the entities there change in the same command.
     const linked = await linkNewEntities(view, request.owner, entities, request.links ?? []);
     // The user's current style (#761 §4.4): its layer, colour, linetype and lineweight, else the header's current layer.
@@ -1325,6 +1337,29 @@ async function addLayer(view: Opened, request: Extract<ViewRequest, { type: 'add
   post({ type: 'layerAdded', seq: request.seq, refused: null });
 }
 
+/** Styles PRD D37: what the coordinate systems borrow of the worker: handles, the saves' head bookkeeping, and a command run. */
+function ucsHost(view: Opened): UcsWorkerHost {
+  return {
+    take: () => view.seed.take(),
+    loaded: (handle) => view.saves.loaded(handle, HEAD_PLACE),
+    placed: (handle) => view.saves.placed(handle, HEAD_PLACE),
+    run: async (command) => {
+      const started = performance.now();
+      view.history.record(command);
+      await applyEdit(view, command.operations, [], started);
+    },
+    post: (response) => post(response),
+  };
+}
+
+/** Styles PRD D45: an import's paste goes through the shape clipboard's, placed by a matrix. */
+function importHost(view: Opened): Parameters<typeof handleImportInto>[1] {
+  return {
+    paste: (payload, request, matrix) => pastePayload(view, payload, request.seq, request.owner, request.name, [0, 0], [], matrix),
+    post: (response) => post(response),
+  };
+}
+
 /**
  * The head's linetype and text style records after operations (a command, an undo, a redo, another tab's save). When a
  * linetype came or went, the page gets the dash patterns again: the cells drawn from now on index the new table.
@@ -1372,13 +1407,24 @@ async function copiedPayload(
   const found = await readShapes(view, entities, track);
   const heads = headRecordsOf(view);
   const source = { drawingKey: view.key, crs: view.crs };
-  const whole = buildClipboardPayload(id, source, null, found.map((f) => f.records), heads);
   const { document } = view.builder.entities([]);
+  // Styles PRD D45: a block the shapes insert travels with its definition.
+  const definitionOf = (blockHandle: string): BlockDefinition | undefined => {
+    const block = document.blockRecords.entries().find((record) => hexKey(record.handle) === blockHandle);
+    if (block === undefined) return undefined;
+    const entities: ClipboardShape[] = [];
+    for (const inner of block.entities) {
+      const read = view.builder.entityRecords(hexKey(inner.handle), { key: 'blocks', records: view.blockRecords });
+      if (read !== null) entities.push(read.records);
+    }
+    return { base: [block.blockEntity.basePoint.x, block.blockEntity.basePoint.y], entities };
+  };
+  const whole = buildClipboardPayload(id, source, null, found.map((f) => f.records), heads, definitionOf);
   const { shapes, skipped } = skipUnsupported(whole, document.blockRecords.entries().map((block) => block.name));
   const kept = found.filter((f) => shapes.includes(f.records));
   const context = measureContextOf(document);
   const extents = extentsOf(kept.map((f) => importMeasure(f.entity, context, new BlockBoxes(), []).box));
-  const payload = skipped.length === 0 ? whole : buildClipboardPayload(id, source, null, shapes, heads);
+  const payload = skipped.length === 0 ? whole : buildClipboardPayload(id, source, null, shapes, heads, definitionOf);
   return { payload: { ...payload, extents, base }, skipped, kept };
 }
 
@@ -1424,6 +1470,9 @@ async function pastePayload(
   name: string,
   [dx, dy]: readonly [number, number],
   copySkipped: readonly SkippedShapes[] = [],
+  // Styles PRD D45: an import into the drawing places its shapes by a matrix (the CRS transformed, or the active system), and
+  // is no paste from another drawing, so the CRS refusal does not apply.
+  placement: Similarity | null = null,
 ): Promise<void> {
   const started = performance.now();
   const answer = (handles: SelectedEntity[], skipped: SkippedShapes[], refused: 'crs' | 'empty' | null): void =>
@@ -1438,7 +1487,7 @@ async function pastePayload(
       targetCrs: view.crs,
       crsUnknown: crsUnknown(payload.source.crs, view.crs),
     });
-  if (crsRefusal(payload.source.crs, view.crs) !== null) {
+  if (placement === null && crsRefusal(payload.source.crs, view.crs) !== null) {
     answer([], [], 'crs');
     return;
   }
@@ -1494,6 +1543,25 @@ async function pastePayload(
       const lineType = lineTypeName === undefined ? null : (targets.lineTypes.get(upper(lineTypeName)) ?? null);
       add('layers', view.layersHandle, row, (table, source, handle) => layerCopyCommand(name, table, source, lineType, handle));
     }
+    // Styles PRD D45: the blocks the shapes insert, made from their definitions (the layers they use exist now).
+    const layerZero = targets.layers.get('0');
+    const blockEntries = blocks.map((block) => ({ handle: block.handle, name: block.name }));
+    const blockTable = view.head.records.get(document.blockRecords.handle.toString(16).toUpperCase());
+    if (layerZero !== undefined && blockTable !== undefined) {
+      const made = createBlocks({
+        payload,
+        missing: missing.blocks,
+        targets,
+        commandName: name,
+        table: [document.blockRecords.handle.toString(16).toUpperCase(), blockTableRecord(blockTable, blockEntries)],
+        layerZero,
+        take: () => view.seed.take(),
+        loadedHead: (handle) => view.saves.loaded(handle, HEAD_PLACE),
+        placedHead: (handle) => view.saves.placed(handle, HEAD_PLACE),
+        placedEntity: (handle, blockHandle, isEntity) => view.saves.placed(handle, { cell: view.saves.cellFor(blockHandle, null), entity: isEntity, primitives: 0, box: null }),
+      });
+      if (made !== null) command = withReplaced(command, made);
+    }
   }
   // The decoding below resolves its references against the document, so the new rows go in first.
   if (command.operations.length > 0) view.builder.apply(command.operations);
@@ -1509,7 +1577,9 @@ async function pastePayload(
       const entity = view.builder.detached(records, handles)[0] as Entity;
       entity.owner = ownerRecord;
       try {
-        if (moved) transformEntity(entity, translation(dx, dy));
+        // A placement matrix (an import, D45) or a plain move.
+        if (placement !== null) transformEntity(entity, placement);
+        else if (moved) transformEntity(entity, translation(dx, dy));
         copies.push(entity);
       } catch (error) {
         if (!(error instanceof TransformRefused)) throw error;
@@ -1677,6 +1747,7 @@ async function applyEdit(
   said: readonly string[] = [],
 ): Promise<void> {
   view.builder.apply(operations);
+  noteUcs(operations, { post });
   noteGroups(view, operations);
   noteLinks(view, operations);
   noteTables(view, operations);
@@ -2089,7 +2160,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
-  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer' || data.type === 'copyShapes' || data.type === 'pasteShapes' || data.type === 'duplicateShapes') {
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer' || data.type === 'copyShapes' || data.type === 'pasteShapes' || data.type === 'duplicateShapes' || data.type === 'ucs' || data.type === 'importInto') {
     if (current === null) return;
     const view = current;
     // In the order they came: a modify command awaits its cells, and an undo after it undoes it.
@@ -2111,7 +2182,11 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
                 ? setLinkMode(view, data)
                 : data.type === 'addLayer'
                   ? addLayer(view, data)
-                  : edit(view, data),
+                  : data.type === 'ucs'
+                    ? handleUcs(data, ucsHost(view))
+                    : data.type === 'importInto'
+                      ? handleImportInto(data, importHost(view))
+                      : edit(view, data),
       )
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
