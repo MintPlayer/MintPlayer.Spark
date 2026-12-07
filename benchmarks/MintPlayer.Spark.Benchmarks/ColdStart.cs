@@ -14,7 +14,7 @@ internal static class ColdStart
 {
     private const string Prefix = "COLDSTART ";
 
-    private static readonly string[] Phases = ["process_to_main", "host_start", "seed", "first_query", "second_query"];
+    private static readonly string[] Phases = ["process_to_main", "host_start", "seed", "first_serialize", "first_query", "second_query"];
 
     /// <summary>
     /// What each phase's line reports: its wall time, then, from <see cref="JitInfo"/>, the time the JIT spent compiling
@@ -87,6 +87,22 @@ internal static class ColdStart
         await host.SeedAsync(orders: 50);
         jit = Report("seed", clock.Elapsed, jit);
 
+        // first_serialize (docs/stj_source_generation_PRD.md F4): System.Text.Json's first use of Spark's wire graph,
+        // writing an order and reading it back with the host's options. The order is mapped before the clock starts.
+        // This moves that first use out of first_query, so first_query is not comparable with #701's numbers.
+        var order = BmModelOrder(host);
+        var json = host.JsonOptions;
+        jit = JitMark.Now();
+        clock.Restart();
+        var written = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(order, json);
+        var read = System.Text.Json.JsonSerializer.Deserialize<PersistentObject>(written, json);
+        jit = Report("first_serialize", clock.Elapsed, jit);
+        if (read?.Attributes.Count != order.Attributes.Count)
+        {
+            Console.Error.WriteLine("The first serialize did not read back the order it wrote.");
+            return 1;
+        }
+
         clock.Restart();
         var first = await host.Client.ExecuteQueryAsync(BmModel.OrdersQueryId, take: 50);
         jit = Report("first_query", clock.Elapsed, jit);
@@ -101,6 +117,12 @@ internal static class ColdStart
             return 1;
         }
         return 0;
+    }
+
+    private static PersistentObject BmModelOrder(BmHost host)
+    {
+        using var scope = host.Factory.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<IEntityMapper>().AsSystem().ToPersistentObject(BmData.Order(1), BmModel.OrderTypeId);
     }
 
     /// <summary>Prints a phase's wall time and the JIT's work since <paramref name="since"/>; returns the new mark.</summary>

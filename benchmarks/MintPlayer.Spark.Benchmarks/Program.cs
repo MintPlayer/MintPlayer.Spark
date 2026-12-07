@@ -12,6 +12,8 @@ if (args is ["--trace-profile", ..])
     return await TraceProfile.RunAsync(args);
 if (args is ["--trace-report", _, ..])
     return TraceProfile.ReportFile(args);
+if (args is ["--payload-size"])
+    return await PayloadSize.RunAsync();
 // Spark's own commands for the fixture (--spark-synchronize-model writes App_Data/Model).
 if (args.Any(arg => arg.StartsWith("--spark-", StringComparison.Ordinal)))
     return await MintPlayer.Spark.Benchmarks.Fixture.BmModelCommand.RunAsync(args);

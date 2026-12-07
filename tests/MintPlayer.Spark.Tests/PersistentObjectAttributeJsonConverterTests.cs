@@ -79,6 +79,57 @@ public class PersistentObjectAttributeJsonConverterTests
         asDetail.Objects.Should().ContainSingle().Which.Attributes.Should().ContainSingle().Which.Name.Should().Be("Qty");
     }
 
+    // The read path works on the reader since docs/stj_source_generation_PRD.md S2: the discriminator is found by reading
+    // ahead on a copy, and names are matched as characters. These pin what reading from a JsonDocument used to do.
+
+    [Fact]
+    public void The_discriminator_is_found_after_the_nested_objects()
+    {
+        const string json = """
+            {"objects":[{"name":"Line","objectTypeId":"11111111-2222-3333-4444-555555555555","attributes":[{"name":"Qty","dataType":"number","value":2}]}],
+             "name":"Lines","isArray":true,"DATATYPE":"AsDetail"}
+            """;
+
+        var asDetail = JsonSerializer.Deserialize<PersistentObjectAttribute>(json, CamelCase)
+            .Should().BeOfType<PersistentObjectAttributeAsDetail>().Which;
+
+        asDetail.Name.Should().Be("Lines");
+        asDetail.Objects.Should().ContainSingle().Which.Attributes.Should().ContainSingle()
+            .Which.Should().BeOfType<PersistentObjectAttribute>();
+    }
+
+    [Fact]
+    public void Escaped_names_bind_like_plain_ones()
+    {
+        const string json = """{"name":"Total","value":"x","dataType":"string","isRequired":true}""";
+
+        var attribute = JsonSerializer.Deserialize<PersistentObjectAttribute>(json, CamelCase)!;
+
+        attribute.Name.Should().Be("Total");
+        ((JsonElement)attribute.Value!).GetString().Should().Be("x");
+        attribute.IsRequired.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("""{"value":1}""")]
+    [InlineData("""{"name":1}""")]
+    public void A_missing_or_non_string_name_is_rejected(string json)
+    {
+        Action read = () => JsonSerializer.Deserialize<PersistentObjectAttribute>(json, CamelCase);
+
+        read.Should().Throw<JsonException>();
+    }
+
+    [Fact]
+    public void A_null_value_reads_as_null_and_an_object_value_as_an_element_of_its_own()
+    {
+        var nullValue = JsonSerializer.Deserialize<PersistentObjectAttribute>("""{"name":"A","value":null}""", CamelCase)!;
+        var objectValue = JsonSerializer.Deserialize<PersistentObjectAttribute>("""{"name":"A","value":{"street":"Main"}}""", CamelCase)!;
+
+        nullValue.Value.Should().BeNull();
+        ((JsonElement)objectValue.Value!).GetProperty("street").GetString().Should().Be("Main");
+    }
+
     [Theory]
     [InlineData("camel", "dataType", "DataType")]
     [InlineData("none", "DataType", "dataType")]

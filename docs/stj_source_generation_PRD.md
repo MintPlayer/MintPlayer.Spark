@@ -3,14 +3,26 @@
 Issue: none yet (Q6). Branch: `perf/stj-source-generation`. Companion plan:
 [`stj_source_generation_plan.md`](stj_source_generation_plan.md). **One pull request** for all of it.
 
-**Status (2026-12-07):** investigation done; nothing measured yet. It reopens #701's D6 in full
-([`reflection_source_generators_PRD.md`](reflection_source_generators_PRD.md), D6), at the owner's request (D1).
-- The owner corrected F5: the wire payload is a closed set of framework types (D4).
-- Q5 is decided as a single benchmark pass (D5), so M0 can start.
-- Q2 is withdrawn. Q1, Q3, Q4 and Q6 are open; none of them blocks M0.
+**Status (2026-12-07):** measured and implemented. All milestones (M0–M4) are done, in one pull request.
+- **S1, the source-generated context: no-go (D7).**
+  - It made reading a save's body 47 % slower and writing at most 18 % faster.
+  - It did not shorten the cold start.
+  - #701's D6 is re-examined and confirmed, with numbers.
+- **S2, reading attributes from the reader: shipped (D9).**
+  - A save's body reads 34 % faster with 51 % fewer allocations.
+  - The whole save allocates 15.5 % less (7.7 % on the server alone).
+- **Withdrawn or not pursued:** S3/T3 (D8), T4 and T5 (D10).
+- **Open for the owner:**
+  - Q3 (T7: 20.8 % of a page's bytes are null cell fields);
+  - Q6 (a tracking issue).
+- **Decided or withdrawn:** Q1 and Q5 decided, Q2 and Q4 withdrawn.
 
-> *Superseded status, kept for the record:* "investigation done; nothing measured yet. […] The questions Q1–Q6 are
-> open. The plan's M0, the measurement harness, can start once Q5 (local benchmark time) is answered."
+> *Superseded status, kept for the record:* "investigation done; nothing measured yet. It reopens #701's D6 in full […]
+> Q5 is decided as a single benchmark pass (D5), so M0 can start. Q2 is withdrawn. Q1, Q3, Q4 and Q6 are open; none of
+> them blocks M0."
+>
+> *Earlier:* "investigation done; nothing measured yet. […] The questions Q1–Q6 are open. The plan's M0, the
+> measurement harness, can start once Q5 (local benchmark time) is answered."
 
 ---
 
@@ -80,6 +92,14 @@ a pointer to the new decision here.
   - A translated string arriving as text is parsed with `JsonDocument.Parse` and cloned (:1330-1331).
   - Complex values deserialize through `ComplexValueOptions`, a reflection resolver with a modifier (:1386-1392,
     used at :1510, :1534).
+  - **Corrected (2026-12-07, M0): the three round-trips are not on the wire path.**
+    - :1563 runs for an enumerable that is not a `JsonElement`.
+    - :1437 runs for a posted file value that is not a `JsonElement`.
+    - :1330 runs for a translated string that arrives as text.
+    - All three are values built in process. A request body delivers `JsonElement`s, which take the
+      `je.Deserialize(…, ComplexValueOptions)` branch (:1510, :1534) or the scalar extraction.
+    - B2b measures that wire path: **12.3 µs and 3.03 KB** for the whole order, against B2's 12.8 µs and 2.31 KB from
+      CLR values. Nothing there clears the gate, so T3 is withdrawn (D8).
 - **F4 — The cold start's System.Text.Json share is unknown.**
   - B6 records 289 ms for the first query, 213 ms of it JIT (#701 PRD :497).
   - The trace report folds System.Text.Json into a two-segment `System.Text` owner (`TraceProfile.cs`:148-160).
@@ -159,7 +179,15 @@ a pointer to the new decision here.
     `SparkControllersExtensions.cs`:54), and `ReadFromJsonAsync` with the HTTP JSON options otherwise.
     - MVC's `JsonOptions` are not the HTTP JSON options, and Spark does not configure them.
     - A resolver installed only on the HTTP options would therefore miss the controller-hosting apps' request bodies.
-    - M0 verifies this: it comes from an agent's reading of the package, not yet from a test.
+    - ~~M0 verifies this: it comes from an agent's reading of the package, not yet from a test.~~ **Verified
+      (2026-12-07, M0)** from the package's own documentation (`MintPlayer.AspNetCore.Endpoints.xml`, 11.4.1,
+      `BodyEndpoint<T>.BindRequestAsync`): "Reads the request body using MVC input formatters for content negotiation.
+      If MVC is not configured, falls back to JSON deserialization." It also makes the body re-readable before the
+      formatters run.
+    - **Apps on MVC (they call `AddControllers`):** CodeCoverage, DemoApp, Fleet, HR and the `SparkApp` template.
+    - **No MVC:** the benchmark host (`SparkEndpointFactory`), so B5 and B9 read through the HTTP options.
+    - The attribute converter is declared on the type (`PersistentObject.cs`:254), so S2 reaches every app through
+      either path. Only an options-level change (the context) depends on Q4.
   - **Writes:**
     - `Results.Json(x)` with the HTTP options: `ClientResult.cs`:14, `Endpoints/PersistentObject/Get.cs`:54,
       `Queries/Execute.cs`:43;
@@ -250,6 +278,18 @@ query's 2 MB and the save's 384 KB. Finding where is M0's job.
 
 ### What M0 adds (plan M0)
 
+**As built (2026-12-07):**
+- **B9** is one benchmark, `Deserialize_SaveBody`. It reads a whole save body into the endpoint's own
+  `PersistentObjectRequest`, through `InternalsVisibleTo`. Its order carries both AsDetail shapes, so the planned second
+  case is inside it.
+- **B2b, the `System.Text.Json` trace owner and B6's `first_serialize`** are as planned.
+- **The in-process A/B (item 3)** served S1 and was removed with it (D3, as amended).
+- **The allocation sites (item 5)** came from `--trace-profile <request> 200 alloc`, which charges each allocation to
+  the first Spark frame on its stack.
+- **New: `--payload-size`** measures T7's bytes (Q3).
+
+*As planned:*
+
 1. **B9, reading.** It deserializes the save's body with the host's options:
    - `Deserialize_SavePo`: the loaded order, serialized to UTF-8 once in `GlobalSetup`, read back as a
      `PersistentObject` (the server's `PersistentObjectRequest` is internal, F8);
@@ -272,6 +312,16 @@ query's 2 MB and the save's 384 KB. Finding where is M0's job.
 
 ### Guards (tests)
 
+**As built (2026-12-07):**
+- `PersistentObjectWireRoundTripTests` guards the read path (D6, as amended).
+- `PersistentObjectAttributeJsonConverterTests` gained five reader cases:
+  - the discriminator found after nested objects, in any casing;
+  - escaped property names;
+  - a missing or non-string `name` rejected;
+  - a null `Value` and an object `Value`.
+- The write path's pin is #701's (F11), unchanged, because no write changed.
+
+*As planned, kept for the record:*
 - **Byte-for-byte wire output.** A new characterization test serializes a whole query page and a `PersistentObject`
   (with an AsDetail attribute, a file and a translated string) through the host's options, before and after. The
   output must not change by one byte, unless Q3 allows it.
@@ -279,6 +329,143 @@ query's 2 MB and the save's 384 KB. Finding where is M0's job.
   - It extends F11's pin from the attribute to the whole graph.
 - **Round trip.** Deserializing that output gives back an equal object, for B9's payloads.
 - Tests run once, at the end (repository rule 6). In between: build, and the single test classes TDD needs.
+
+### M0 baseline (measured 2026-12-07)
+
+**Setup:**
+- Intel i7-11370H (4 cores, 8 threads), Windows 11 10.0.26300, .NET 11.0.0 (SDK 11.0.100), BenchmarkDotNet 0.15.8,
+  InProcess toolchain.
+- The benchmark project as M0 extends it, at `5a0198327`, published to a folder and run from there.
+- The same publish is kept, so later builds alternate with it in one session.
+- Commands:
+  - micro-benchmarks: `--job short`;
+  - B5: 20 iterations;
+  - B6: 10 fresh processes;
+  - `--alloc-profile` and `--trace-profile … alloc`: 200 requests each.
+
+**Micro-benchmarks** (`--job short`; at M0 both option sets are built the same way, so their difference is noise):
+
+| Id | Benchmark | `reflection` | `host` | Allocated |
+|---|---|---:|---:|---:|
+| B4 | `Serialize_Page50` | 490.4 ± 346.3 µs | 507.3 ± 412.4 µs | 21.73 KB |
+| B4 | `Serialize_SinglePo` | 21.6 ± 22.6 µs | 21.7 ± 15.2 µs | 1.49 KB |
+| B9 | `Deserialize_SaveBody` | 172.4 ± 584.0 µs | 137.2 ± 383.8 µs | 59.03 KB |
+| B1 | `EntityToPo_Page50` | 372.0 ± 1,531.2 µs | | 475.83 KB |
+| B2 | `PoToEntity` | 12.8 ± 50.3 µs | | 2.31 KB |
+| B2b | `PoToEntity_FromWire` | 12.3 ± 6.4 µs | | 3.03 KB |
+
+- **Reading an order costs six to eight times what writing it costs**, and 40 times the allocations: B9 against B4
+  `Serialize_SinglePo` for the same order.
+- ShortRun's three iterations give errors wider than the means, so every A/B after M0 runs B4, B9 and B2 at B5's
+  settings (5 warm-ups, 20 iterations).
+
+**Whole requests** (B5, 20 iterations):
+
+| Request | Median | Mean ± error | Min–max | Allocated |
+|---|---:|---:|---:|---:|
+| `QueryPage50` | 4,617.9 µs | 4,906.6 ± 955.1 µs | 4,010–7,980 µs | 2,044.28 KB |
+| `LoadPo` | 280.4 µs | 280.4 ± 15.1 µs | 251–318 µs | 147.52 KB |
+| `SavePo` | 1,019.3 µs | 1,021.6 ± 11.4 µs | 1,007–1,053 µs | 390.54 KB |
+
+**Cold start** (B6, median of 10 fresh processes, with the new `first_serialize` phase):
+
+| Phase | Median | Min–max | JIT median | Methods compiled |
+|---|---:|---:|---:|---:|
+| process start → `Main` | 84 ms | 76–183 ms | 13 ms | 29 |
+| host start | 629 ms | 586–1,029 ms | 412 ms | 3,082 |
+| seed | 98 ms | 85–198 ms | 70 ms | 768 |
+| **first serialize** | **43 ms** | **35–165 ms** | **24 ms** | **299** |
+| first query | 272 ms | 253–703 ms | 208 ms | 2,025 |
+| second query | 29 ms | 26–64 ms | 11 ms | 63 |
+
+F4 has its number now: System.Text.Json's first write and read of an order costs 43 ms. The JIT is 24 ms of it, over
+299 methods.
+
+**Where the requests allocate** (`--trace-profile <request> 200 alloc`, charged to the first Spark frame, KB per
+request).
+- The in-memory store's `SparkDocumentJson` (Newtonsoft) and the benchmark's own `SparkClient` are left out. The first
+  is the test store, and RavenDB and the relational stores do not run it. The second is the caller.
+
+| Spark site | Save | Query | Load |
+|---|---:|---:|---:|
+| `PersistentObjectAttributeJsonConverter` read path, in total | **93.9** | — | 2.6 |
+| — `Read` | 34.1 | | |
+| — `PopulateFromJson` | 31.6 | | |
+| — `BindBase` | 13.7 | | |
+| — `RequireString` | 8.9 | | |
+| — `DeserializeValue` | 5.7 | | |
+| `EntityMapper.FromDefinition` | 31.3 | **315.3** | — |
+| `TranslatedStringJsonConverter.Read` | 14.2 | — | — |
+| `QueryResultProjector.ToValue` | — | 66.7 | — |
+| `EmbeddedBreadcrumbRenderer.Render` | — | 63.5 | — |
+| `EntityMapper.ScaffoldFrom` | 6.2 | 55.7 | 1.6 |
+| `BreadcrumbResolver.GetAllReferences` | — | 41.1 | — |
+| `PersistentObject.AddAttribute` | 7.8 | 39.0 | — |
+| `PersistentObjectAttributeJsonConverter+Inner.Write` | — | 18.7 | — |
+
+- **The read path is 24 % of a save's allocations** (93.9 of 390.54 KB), the largest Spark site of any request.
+  That makes it M2's first item, S2.
+- **`FromDefinition` is the attribute objects themselves.** It builds a `PersistentObjectAttribute` per attribute
+  per row (`EntityMapper.cs`:553-611), which is the PO model, not waste around it.
+  - Presizing the attribute list would save its growth copies, about 1.5 % of a query by estimate.
+  - That is under Q1's 5 %, so it is not pursued.
+- **The `TranslatedString` reader** allocates the translations themselves and their dictionary. Reusing the language
+  keys would save a few hundred bytes per object. Not pursued.
+- **The breadcrumb and projector sites are each about 3 % of a query.** None reaches Q1's 5 % alone. They stay as
+  candidates for a later look, outside this pull request.
+
+### Final numbers (measured 2026-12-07)
+
+**Setup:**
+- The same machine and toolchain as M0's baseline, in one later session.
+- M0's publish (`5a0198327`) and the final build (S2, D9; no context, D7) were alternated: B5 as M0, final, M0, final;
+  then the micro-benchmarks on each; then B6.
+- Micro-benchmarks and B5 ran at 5 warm-ups and 20 iterations.
+- The machine was slower than at M0's baseline (`SavePo` 1,019 µs then, 1,205–1,423 µs now). Compare within this
+  table only.
+
+**Micro-benchmarks:**
+
+| Id | Benchmark | M0 build | Final build | Allocated, M0 → final |
+|---|---|---:|---:|---:|
+| B9 | `Deserialize_SaveBody` | 123.8 ± 3.2 µs / 125.9 ± 5.0 µs | **82.79 ± 2.23 µs** | **59.03 → 28.82 KB** |
+| B4 | `Serialize_Page50` | 531.85 ± 26.36 µs / 528.08 ± 19.91 µs | 511.88 ± 20.72 µs | 21.73 KB, unchanged |
+| B4 | `Serialize_SinglePo` | 22.02 ± 0.69 µs / 22.83 ± 0.95 µs | 23.71 ± 1.36 µs | 1.49 KB, unchanged |
+| B2 | `PoToEntity` | 10.37 ± 0.44 µs | 10.25 ± 0.29 µs | 2.31 KB, unchanged |
+| B2b | `PoToEntity_FromWire` | 11.95 ± 0.41 µs | 11.63 ± 0.36 µs | 3.03 KB, unchanged |
+
+M0's build still ran B4 and B9 with the in-process A/B (D3), so it has two identical option sets; both are shown.
+
+**Whole requests** (B5, median, then mean ± error):
+
+| Request | M0, run 1 | Final, run 2 | M0, run 3 | Final, run 4 | Allocated, M0 → final |
+|---|---:|---:|---:|---:|---:|
+| `SavePo` | 1,209.3 (1,204.7 ± 49.0) | 1,176.1 (1,178.3 ± 142.7) | 1,421.6 (1,423.0 ± 165.3) | 1,196.3 (1,326.1 ± 237.2) | **390.28 → 329.81 KB (−15.5 %)** |
+| `LoadPo` | 325.4 (325.5 ± 8.7) | 331.5 (332.8 ± 21.6) | 416.4 (441.3 ± 85.9) | 408.9 (432.1 ± 76.5) | 147.49 → 147.49 KB |
+| `QueryPage50` | 13,089 (13,488 ± 6,291) | 10,080 (12,984 ± 6,417) | 16,262 (13,887 ± 6,371) | 11,778 (12,631 ± 6,108) | 2,042.5–2,042.8 → 2,043.1–2,051.0 KB |
+
+- The query's allocations vary by a few KB between runs of the same build. It reads no persistent object, and S2 does
+  not touch it.
+- Its times, 5–28 ms against M0 baseline's 4.6 ms, show how loaded the machine was in this session. No time in this
+  table is a gate result.
+
+**Cold start** (B6, median of 10 fresh processes, ms):
+
+| Phase | M0 build | Final build |
+|---|---:|---:|
+| process start → `Main` | 105 | 103 |
+| host start | 746 | 722 |
+| seed | 104 | 99 |
+| first serialize | 46 | 48 |
+| first query | 315 | 343 |
+| second query | 32 | 36 |
+
+S2 changes no start-up work. Every difference is inside B6's spread (D7: ~100 ms between identical start-ups).
+
+**What ships:** S2 (D9).
+- A save's body reads in two thirds of the time with half the allocations.
+- The whole save allocates 15.5 % less with the C# client, and 7.7 % less on the server alone.
+- Nothing else changed in Spark's code paths.
 
 ---
 
@@ -288,14 +475,14 @@ Each is a spike or a plain fix in the plan. None ships unless it passes the gate
 
 | # | Technique | Reaches | Expected gain (unmeasured) |
 |---|---|---|---|
-| T1 | A framework `JsonSerializerContext` (`SparkJsonContext`), metadata mode, first in the resolver chain | The whole wire graph: envelope, nested fields (F6), every `Value` type (F5) | First request (F4); steady state small |
-| T1f | T1 in serialization-optimization (fast-path) mode | Writing types without a custom converter | Steady-state writes, if the modifiers allow it (F7) |
-| T2 | Read the attribute without `JsonDocument`: a reader copy to peek at `dataType`, bind from the reader, `JsonElement.ParseValue` for `Value` | Every request with a body (F2) | Fewer allocations per attribute, one parse instead of two |
-| T3 | No JSON round-trips in the save mapping: deserialize from the incoming element, never re-serialize it | Save (F3) | Allocations and time on B2b and B5 save |
-| T4 | `Span<T>`-based fixes where M0's allocation profile points: `stackalloc` + `TryFormat`, `ArrayPool<T>`, `string.Create`, UTF-8 writes through `Utf8JsonWriter`, `SearchValues<T>`, no LINQ in per-row loops | Wherever M0 finds allocations | Allocations, per site |
-| T5 | Write `Queries/Get.cs` without building a `JsonNode` tree | Query-definition responses (F8) | Allocations on that endpoint |
+| T1 | *No-go (2026-12-07, D7).* A framework `JsonSerializerContext` (`SparkJsonContext`), metadata mode, first in the resolver chain | The whole wire graph: envelope, nested fields (F6), every `Value` type (F5) | First request (F4); steady state small. **Measured:** reading +47 %, writing −2 to −18 %, no cold-start gain |
+| T1f | *Not tried (D7).* T1 in serialization-optimization (fast-path) mode | Writing types without a custom converter | Steady-state writes, if the modifiers allow it (F7) |
+| T2 | *Shipped as S2 (2026-12-07, D9).* Read the attribute without `JsonDocument`: a reader copy to peek at `dataType`, bind from the reader, `JsonElement.ParseValue` for `Value` | Every request with a body (F2) | Fewer allocations per attribute, one parse instead of two. **Measured:** see D9 |
+| T3 | *Withdrawn (2026-12-07, D8).* No JSON round-trips in the save mapping. They are not on the wire path (F3, corrected) | — | — |
+| T4 | *Not pursued (D10): no site past S2 reaches Q1's 5 %.* `Span<T>`-based fixes where M0's allocation profile points: `stackalloc` + `TryFormat`, `ArrayPool<T>`, `string.Create`, UTF-8 writes through `Utf8JsonWriter`, `SearchValues<T>`, no LINQ in per-row loops | Wherever M0 finds allocations | Allocations, per site |
+| T5 | *Not pursued (D10): unmeasured.* Write `Queries/Get.cs` without building a `JsonNode` tree | Query-definition responses (F8) | Allocations on that endpoint |
 | T6 | *Withdrawn (2026-12-07, D4).* Per-app metadata for app-defined value types. No app type reaches `Value` (F5) | — | — |
-| T7 | Stop writing null cell fields (`objectId`, `breadcrumb`, `breadcrumbs`, `typeHints`). About 50 KB of a page, estimated, not measured (#701 :329-331) | Query responses | Bytes on the wire, and their write time. Changes the wire contract (Q3) |
+| T7 | *Waits on Q3.* Stop writing null cell fields (`objectId`, `breadcrumb`, `breadcrumbs`, `typeHints`). ~~About 50 KB of a page, estimated~~ 45,450 of a page's 218,014 bytes, measured (Q3) | Query responses | Bytes on the wire, and their write time. Changes the wire contract (Q3) |
 
 ---
 
@@ -330,6 +517,14 @@ cross-commit numbers carried machine drift: `process_to_main` was 103, 64 and 71
 - CI runs, which #701 Q1 rules out;
 - separate commits for each micro-benchmark A/B, which carry that drift.
 
+**Amended (2026-12-07, after D7):**
+- The in-process A/B was built (`[ParamsSource]` over a `reflection` and a `host` option set) and served S1.
+- It was removed with the context. With one option set left, there is nothing to compare inside a process.
+- Every other comparison alternated two published builds in one session (M0's and the candidate's). S2's comparison
+  and the final numbers ran that way too.
+- `BmHost.JsonOptions` replaces the harness's options helper.
+- The README now says to give each option set its own process, because of the gap D7 records.
+
 ### D4 — The wire payload is a closed set of framework types
 
 **Decision (owner's correction, 2026-12-07):** an attribute is a `PersistentObjectAttribute` or its AsDetail subclass,
@@ -353,12 +548,184 @@ accept it. Not acceptable if we have to run it daily".
 - nothing recurring, no scheduled job, and the harness stays out of CI (#701 Q1);
 - a spike that needs reruns beyond the plan's list asks first.
 
+### D6 — The wire guard is a differential test, not a golden file (Claude technical, 2026-12-07)
+
+**Decision:** `SparkWireShapeTests` (`tests/MintPlayer.Spark.Tests/Serialization/`) serializes the same rich graph two
+ways and requires identical bytes:
+- **The graph:** a PO with every data type the models use, a reference, an AsDetail collection, an AsDetail object
+  and a file; a query page; an envelope with client operations.
+- **The reference:** ASP.NET Core's default options with `SparkPresentation.Install`, the options as they were.
+- **The candidate:** `SparkJsonOptions.Install`, the host's options from now on.
+
+Two more tests read the written PO back through the host's options. They require the same bytes again, and nested
+AsDetail objects.
+
+**Why:**
+- The question for M1 is "does the context change a byte?". Comparing with the reflection path answers it for any
+  graph, without a 10 KB literal in the test.
+- The attribute converter's own output stays pinned by `PersistentObjectAttributeJsonConverterTests` (#701 item 15).
+
+**Rejected:** a checked-in golden file. It would need an `eol=lf` rule and an update switch, and it pins nothing the
+two tests above do not.
+
+**Evidence:** green with the context and S2 in place, together with `PersistentObjectAttributeJsonConverterTests`,
+`EntityMapperValueConversionTests` and `EntityMapperAsDetailTests`: 81 passed, 0 failed (2026-12-07, local single-class
+run).
+
+**Amended (2026-12-07, after D7):**
+- With the context gone, the host's options are the reference options again. The three write tests would compare the
+  options with themselves, so they were removed.
+- The read tests stay as `PersistentObjectWireRoundTripTests`, in the same folder, and guard S2:
+  - a PO reads back to the same bytes;
+  - AsDetail attributes read back as nested objects;
+  - new: a PO read from a stream reads back to the same bytes (D9).
+- The class was renamed because it no longer guards the write path. This pull request leaves that path untouched.
+
+### D7 — S1: no `SparkJsonContext`; #701's D6 stands, now with numbers (Claude technical, 2026-12-07)
+
+**Decision:** no-go. The context, its installation in the host's options and the `EShowedOn` converter change it needed
+are reverted. #701's D6 is marked as re-examined and confirmed in its own PRD.
+
+**What was built:**
+- `SparkJsonContext` in `MintPlayer.Spark.Abstractions`, metadata mode, `JsonSerializerDefaults.Web`;
+- it listed `PersistentObject`, the AsDetail attribute, `QueryResult`, `ClientOperationEnvelope` and every type `Value`
+  holds (F5);
+- installed first in the HTTP options' resolver chain, with `DefaultJsonTypeInfoResolver` behind it, before
+  `SparkPresentation.Install`.
+- The wire guard (D6) was green with it: not a byte of a PO, a page or an envelope changed.
+
+**Evidence.** B4 and B9 ran at 5 warm-ups and 20 iterations, on a build that already carried S2. `reflection` is the host's
+options as they were; `context` adds the context.
+
+| Benchmark | Runs | `reflection` | `context` | Change |
+|---|---|---:|---:|---:|
+| B9 `Deserialize_SaveBody` | one process | 80.40 ± 3.27 µs, 28.59 KB | 118.66 ± 4.15 µs, 29.27 KB | **+48 %** |
+| B9 `Deserialize_SaveBody` | a process each | 80.38 ± 3.54 µs, 28.82 KB | 117.8 ± 2.26 µs, 29.27 KB | **+47 %** |
+| B4 `Serialize_Page50` | one process | 491.98 ± 14.85 µs | 501.07 ± 13.82 µs | +2 %, inside the error |
+| B4 `Serialize_Page50` | a process each | 505.15 ± 43.05 µs | 414.82 ± 12.01 µs | −18 % |
+| B4 `Serialize_SinglePo` | one process | 22.21 ± 0.77 µs | 21.38 ± 0.90 µs | −4 % |
+| B4 `Serialize_SinglePo` | a process each | 21.04 ± 1.35 µs | 19.98 ± 0.68 µs | −5 % |
+
+- **Reading is 47 % slower with the context.**
+  - The cause was verified by asking each options instance which converter it uses. For `PersistentObject`, the
+    AsDetail attribute, `QueryResult` and `QueryResultItemValue`, reflection gives `ObjectDefaultConverter<T>`. The
+    context gives `LargeObjectWithParameterizedConstructorConverter<T>`.
+  - These DTOs declare `required` and `init` members. The generated metadata sets them while the object is built, so
+    it reads every property into an argument buffer first and creates the object at the end.
+- **Writing gains at most 18 % on a page, in one of the two runs, and 2 % in the other.** Neither reaches #701's 20 %.
+  One object gains 4–5 %.
+- **The cold start does not gain.**
+  - B6 `first_serialize`, median of 10 processes: 46 ms on M0's build, 52 ms with S2, 57 ms with S2 and the context.
+  - In the same runs `host_start` was 746, 847 and 712 ms, although the three builds start the same way. A 10-process
+    median moves by ~100 ms here between identical start-ups, so nothing smaller is resolvable.
+
+**Not tried:** the fast path (T1f).
+- Reading has no fast path, so it cannot undo the regression.
+- The attributes, the bulk of each payload, are written by Spark's own converter, which no fast path reaches.
+- That leaves the envelope: a quarter of a page's write in #701's Spike C (124–130 µs of ~500 µs). Even halving it
+  would not reach 20 %.
+
+**Rejected:**
+- **Dropping `required` and `init` from the wire DTOs,** so the generator would build them like reflection does. It
+  changes the public API of `PersistentObject` and its kin for a write gain that is still under the gate.
+- **A context only for the types a response writes.** `PersistentObject` and its attributes are read and written alike,
+  and they are most of both.
+
+**The measurement method also changed:**
+- In the M0 build, both option sets were built the same way. In one process they still measured 167.4 ± 31.4 µs (the
+  first case) and 129.5 ± 6.9 µs on B9.
+- So each number above was taken a second time, with each option set in its own process. On the candidate, the two
+  ways agreed within 1 µs for B9 (not for B4's page).
+- The final pass did not reproduce M0's gap: 123.8 ± 3.2 µs for the first case and 125.9 ± 5.0 µs for the second. Its
+  cause is not settled. A disturbed run is as likely as an order effect.
+- D3's in-process comparison was removed with the context (D3, as amended).
+
+### D8 — T3 (the save mapping's round-trips) withdrawn (Claude technical, 2026-12-07)
+
+**Decision:** no change to `EntityMapper`'s save path.
+**Evidence:**
+- F3 as corrected: the round-trips at :1330, :1437 and :1563 handle in-process values, never a request body.
+- The wire path (B2b) is 12.3 µs and 3.03 KB for a whole order. That is 1.2 % of a save's time and 0.8 % of its
+  allocations, so no change to it could clear Q1 or #701's Q2.
+
+### D9 — S2: the attribute converter reads from the reader (Claude technical, 2026-12-07)
+
+**Decision:** go. It ships under Q1 (allocations), not under #701's time gate.
+
+**What changed** (`PersistentObjectAttributeJsonConverter.Read`):
+- **No `JsonDocument`.**
+  - A copy of the reader finds the discriminator.
+  - An AsDetail attribute is deserialized from the reader once.
+  - The base attribute is bound field by field from the reader.
+- **`Value`** is taken with `JsonElement.ParseValue`: one copy of its bytes, where the document and the clone made two.
+- **Nested fields** read through `JsonTypeInfo<T>`, resolved once per options instance (`ReadState`, the twin of #701's
+  `WriteState`).
+- **Property names** are matched as characters on the stack, through the name dictionaries' span lookup. Only a name
+  over 128 bytes becomes a string.
+
+**Behaviour kept:**
+- the discriminator is the first string `dataType` in any casing, and its value is compared case-sensitively;
+- the name is the first `name` in any casing: it must be a string, and its absence throws with the same message;
+- other names resolve through the options' policy, then case-insensitively;
+- unknown members are skipped, and the last occurrence of a field wins;
+- a `null` nested field reads as its type's default.
+
+**Evidence** (the final pass: M0's build and the final build alternated in one session, 5 warm-ups, 20 iterations):
+
+| Benchmark | M0 build | Final build | Change |
+|---|---:|---:|---:|
+| B9 `Deserialize_SaveBody` | 123.8 ± 3.2 µs and 125.9 ± 5.0 µs, 59.03 KB | 82.79 ± 2.23 µs, 28.82 KB | **−34 %, −51 % allocated** |
+| B5 `SavePo`, allocated | 390.28 KB, both runs | 329.81 and 329.80 KB | **−15.5 %** |
+| B5 `SavePo`, median | 1,209.3 and 1,421.6 µs | 1,176.1 and 1,196.3 µs | inside the error intervals (± 49 to ± 237 µs) |
+
+- **The server's own share is 7.7 %.**
+  - B5's save runs the C# `SparkClient` in the same process. The client reads the returned PO through the same
+    converter (`SparkClient.cs`:287).
+  - B5's load and query post raw bytes (`WholeRequestBenchmarks.cs`:66-69), so only the save includes a client read.
+  - The 60.5 KB is therefore about half the server reading the body (B9: 30.2 KB) and half the client reading the
+    response.
+  - With a browser as the client, the server saves B9's 30.2 KB per save. That is 7.7 % of the save's 390.28 KB, still
+    past Q1's 5 %.
+- **Time:** B9 clears #701's 20 %. The whole save does not move beyond its error interval on this machine, so the time
+  gate is not met and the decision rests on Q1.
+- **Every other benchmark is unchanged,** as the write path is untouched: B4, B2, B2b, `LoadPo` and `QueryPage50`
+  (the final numbers).
+
+**A defect B5 found, fixed before shipping:**
+- The first candidate skipped values with `Utf8JsonReader.Skip()`. That throws on any reader that is not on its final
+  block, which is every reader fed from a stream:
+  - `ReadFromJsonAsync`;
+  - MVC's input formatter;
+  - the client's responses.
+- B9 reads a byte array, so it passed. B5's save answered 404 `{"error":"Not found"}` on its first call, on the build
+  without the context as well.
+- **Fix:** `TrySkip` (`SkipValue`), which works on a partial reader that holds the whole value, as a converter's always
+  does.
+- **Guard:** `A_persistent_object_read_from_a_stream_reads_back_to_the_same_bytes` reads with a 16-byte buffer. It was
+  red before the fix ("Cannot skip tokens on partial JSON") and is green after.
+
+### D10 — T4 and T5 not pursued in this pull request (Claude technical, 2026-12-07)
+
+**Decision:** no allocation fix beyond S2.
+**Evidence** (M0's allocation table):
+- **No other site reaches Q1's 5 % of its request.**
+  - `FromDefinition` is the attribute objects themselves, the PO model.
+  - Presizing its list is ~1.5 % of a query.
+  - The breadcrumb renderer and the projector are ~3 % each.
+  - The `TranslatedString` reader is a few hundred bytes.
+- **T5 (`Queries/Get.cs`:65-68, a `JsonNode` tree before writing) has no measurement.** It is the query-definition
+  endpoint, which no whole-request benchmark calls. Proving it would need a new benchmark and its runs, beyond the
+  single pass of D5.
+**Later:** the breadcrumb and projector sites together, and T5 with a benchmark of its own, if the owner wants them.
+
 ---
 
 ## Open questions for the owner
 
-- **Q1 — The gate for allocation cuts.** #701's Q2 gate is ≥ 20 % on the micro-benchmark *and* a whole-request move
-  beyond its error interval. Time is noisy, but allocations are exact: BenchmarkDotNet's `MemoryDiagnoser` gives the
+- **Q1 — The gate for allocation cuts.** ✅ **Decided (owner, 2026-12-07):** asked "my 5 % per whole request, or
+  none?", the owner answered "Good", taken as accepting the proposal. A change that only cuts allocations ships when
+  its whole request allocates ≥ 5 % less; time changes keep #701's gate. The question as it was put:
+  #701's Q2 gate is ≥ 20 % on the micro-benchmark *and* a whole-request move beyond its error interval. Time is noisy, but allocations are exact: BenchmarkDotNet's `MemoryDiagnoser` gives the
   same bytes on every run.
   - **Proposal:** a change that only cuts allocations ships when it lowers its whole request's allocated bytes by ≥ 5 %.
   - Time changes keep #701's gate.
@@ -373,9 +740,19 @@ accept it. Not acceptable if we have to run it daily".
   wire contract: absent instead of `null`, so ng-spark would change in the same pull request. Every other technique
   here keeps the bytes identical.
   - **Proposal:** measure T7's bytes and write time in M0, and ask again with the numbers.
-- **Q4 — MVC's JSON options (F8).** If M0 confirms that controller-hosting apps bind bodies through MVC's `JsonOptions`,
-  which Spark does not configure, Spark should configure them identically, so that a context or converter change reaches
-  every app. That is a fix found along the way, so it lands in this pull request. **Proposal:** yes.
+  - **Measured (2026-12-07, `--payload-size`):** B4's page, 50 rows and 700 cells, is 218,014 bytes as the host writes
+    it, uncompressed. 45,450 of those (20.8 %) are the four cell fields written as `null`.
+    - The write time was not measured separately.
+    - Response compression, where an app enables it, shrinks these repeated fields far more than the raw count says.
+  - **Still open; nothing ships without the owner's answer.** Whether to omit those fields is a wire change, and
+    ng-spark would read an absent field as `null` in the same pull request.
+- **Q4 — Withdrawn (2026-12-07, D7).** It mattered only for a change to the host's options, and the context was the
+  only one. S2 sits on the attribute type (`PersistentObject.cs`:254), so it reaches apps reading through MVC's options
+  and apps reading through the HTTP options alike.
+  > *Superseded text, kept for the record:* "**Q4 — MVC's JSON options (F8).** If M0 confirms that controller-hosting
+  > apps bind bodies through MVC's `JsonOptions`, which Spark does not configure, Spark should configure them
+  > identically, so that a context or converter change reaches every app. That is a fix found along the way, so it lands
+  > in this pull request. **Proposal:** yes."
 - **Q5 — Local benchmark time.** ✅ **Decided (owner, 2026-12-07):** "If we only need to do that one single time, I'll
   accept it. Not acceptable if we have to run it daily". It is a single pass, within this pull request (D5). The
   question as it was put:

@@ -741,6 +741,13 @@ names and nested metadata once per options instance instead (F10).
 - The converter was the cost: 3.2 µs per KB, against 1.5 µs per KB for the envelope. Fixing it took B4's single object
   from 33.9 µs to 18.6 µs, and the load request's median from 266.7 µs to about 242 µs.
 
+**Re-examined and confirmed (2026-12-07):** the owner reopened this decision in full, and a real context was built and
+measured ([`stj_source_generation_PRD.md`](stj_source_generation_PRD.md), D7). D6 stands:
+- the context made reading a save's body 47 % slower, because its metadata builds the wire DTOs' `required`/`init`
+  members through a constructor-argument path;
+- it saved at most 18 % on writing a page, and 5 % on writing one object, both below Q2's 20 %;
+- it did not shorten the cold start.
+
 ### D7 — Cold start (Spike D): no generated type maps or accessors; the scans read only Spark's assemblies
 
 **Decision (2026-11-28):** no generator for the cold start. Plan item 16 restricts the three type scans to the

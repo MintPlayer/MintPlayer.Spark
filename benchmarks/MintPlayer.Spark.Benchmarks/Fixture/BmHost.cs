@@ -19,6 +19,10 @@ public sealed class BmHost : IAsyncDisposable
 
     public SparkClient Client { get; }
 
+    /// <summary>The JSON options the host's requests and responses use, as Spark configures them.</summary>
+    public System.Text.Json.JsonSerializerOptions JsonOptions
+        => Factory.GetService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
+
     /// <summary>Boots the host. Nothing is seeded yet.</summary>
     public static BmHost Start()
         => new(new SparkEndpointFactory<BmContext>(

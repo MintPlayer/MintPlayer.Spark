@@ -4,15 +4,18 @@ Companion to [`stj_source_generation_PRD.md`](stj_source_generation_PRD.md).
 Branch: `perf/stj-source-generation`. **One pull request:** the harness additions, the guards, and every spike and fix
 that passes its gate land together.
 
-**Status (2026-12-07):** not started. The PRD's investigation is done.
-- The owner corrected F5: no app type reaches the wire (PRD D4), so S5 is withdrawn.
-- Q5 is decided: the benchmarks run as a single pass (PRD D5).
-- Q1, Q3, Q4 and Q6 are open; none blocks M0.
+**Status (2026-12-07):** M0–M4 are done, in one pull request.
+- M1's context is a no-go (PRD D7).
+- M2's S2 ships (PRD D9).
+- M3's T7 waits on the owner's Q3.
 
-Next: M0.
+Next: the owner's review, Q3 and Q6.
 
-> *Superseded status, kept for the record:* "not started. The PRD's investigation is done, and Q1–Q6 await the owner.
-> M0 starts once Q5 (local benchmark time) is answered. Next: M0."
+> *Superseded status, kept for the record:* "not started. The PRD's investigation is done. The owner corrected F5 […]
+> Q5 is decided […] Q1, Q3, Q4 and Q6 are open; none blocks M0. Next: M0."
+>
+> *Earlier:* "not started. The PRD's investigation is done, and Q1–Q6 await the owner. M0 starts once Q5 (local
+> benchmark time) is answered. Next: M0."
 
 ---
 
@@ -30,6 +33,8 @@ Next: M0.
   interval. Allocation cuts follow PRD Q1, once it is answered.
 - **The comparison is in one process** (PRD D3). B4 and B9 run the current options and the candidate side by side,
   with the current ones as `Baseline`. The whole-request gate alternates two builds in one session.
+  - *Amended (2026-12-07, PRD D3 and D7):* the in-process comparison served S1 and left with it. Builds are compared by
+    alternating published builds. An option set gets a process of its own.
 - **Machine rules** (#701's):
   - every run is filtered to one scenario, with `--job short` for micro-benchmarks;
   - ask before any run expected to take more than a few minutes;
@@ -83,7 +88,22 @@ Next: M0.
 6. **T7's size.** Measure how many bytes the null cell fields take in B4's page, and how long writing them takes. This
    replaces the PRD's ~50 KB estimate and goes to the owner with Q3.
 
+**Done (2026-12-07).** The numbers are the PRD's "M0 baseline".
+- Step 1 became a differential test (PRD D6), later narrowed to the read path.
+- Step 2 is as built in the PRD's "What M0 adds".
+- Step 3 is verified (PRD F8).
+- Step 5 used the allocation trace.
+- Step 6 measured bytes only (PRD Q3).
+
 ## M1 — S1, the framework context (reopens #701 D6)
+
+**Done: no-go (2026-12-07, PRD D7).**
+- Metadata mode was built, installed as planned and kept the wire guard green.
+- It made reading 47 % slower: the generated metadata builds the DTOs' `required`/`init` members through a
+  constructor-argument path.
+- It saved at most 18 % on writing a page, and nothing on the cold start.
+- Steps 4 and 5 were not run: no fast path can undo a read regression (PRD D7, "Not tried").
+- Reverted. #701's D6 is marked as re-examined and confirmed.
 
 1. **`SparkJsonContext`** in `MintPlayer.Spark.Abstractions`, so the C# client can use it too (PRD F12).
    - It is `[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]`, matching the host's options.
@@ -119,6 +139,12 @@ Next: M0.
 Each item is measured alone, before and after, on its own micro-benchmark, and passes the gate. Then the whole request
 is measured once for the milestone.
 
+**Done (2026-12-07):**
+- S2 shipped (PRD D9).
+- S3 was withdrawn: its round-trips are not on the wire path (PRD D8).
+- T4 and T5 were not pursued: no site reaches the gate, and T5 has no benchmark (PRD D10).
+- The milestone's whole-request run is the final one (M4). S2 is the milestone's only change.
+
 1. **S2, the attribute's read path (T2, PRD F2).**
    - Bind from the `Utf8JsonReader` instead of a `JsonDocument`, peeking at `dataType` through a copy of the reader.
    - Take `Value` with `JsonElement.ParseValue(ref reader)`, one copy instead of a parse and a clone.
@@ -135,10 +161,16 @@ is measured once for the milestone.
 
 1. *Withdrawn (2026-12-07, PRD D4):* "S5, app-defined value types". No app type reaches `Value`, so the framework
    context of M1 covers every app.
-2. **T7, null cell fields**, only if the owner allows it in Q3. ng-spark reads an absent field as `null` in the same
+2. **T7, null cell fields**, only if the owner allows it in Q3. *Not done: Q3 is open.* The bytes are measured (PRD
+   Q3: 45,450 of a page's 218,014), and the question goes to the owner with the pull request. ng-spark reads an absent field as `null` in the same
    pull request, and the wire guard's golden is regenerated in the same commit.
 
 ## M4 — Final numbers and the pull request
+
+**Done (2026-12-07):**
+- The final pass is the PRD's "Final numbers". It alternated M0's build and the final build in one session.
+- #701's PRD records D6 as re-examined and confirmed.
+- The pull request opens ready, and its CI is the test run.
 
 1. Run the final B4, B9, B2/B2b, B5 and B6, in one session, at the final commit. Record them in the PRD next to M0's
    numbers.

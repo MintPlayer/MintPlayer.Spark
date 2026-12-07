@@ -3,6 +3,8 @@
 The performance baseline for #701, which replaces reflection with source generators where a generator pays off. The
 numbers and decisions are in [`docs/reflection_source_generators_PRD.md`](../../docs/reflection_source_generators_PRD.md);
 the milestones are in [`docs/reflection_source_generators_plan.md`](../../docs/reflection_source_generators_plan.md).
+The serialization and allocation work that followed (B9, B2b, `--payload-size` and B6's `first_serialize`) is in
+[`docs/stj_source_generation_PRD.md`](../../docs/stj_source_generation_PRD.md).
 
 **Local only, never in CI** (PRD Q1). Shared runners are too noisy for timings, and CI runs cost money. The project is
 not named `*.Tests`, so the catch-all "Other suites" job never picks it up.
@@ -13,12 +15,22 @@ not named `*.Tests`, so the catch-all "Other suites" job never picks it up.
 |---|---|---|
 | B1 | `MappingBenchmarks.EntityToPo_Page50` | entity → PersistentObject for a page of 50 orders (`ISystemEntityMapper`) |
 | B2 | `MappingBenchmarks.PoToEntity` | PersistentObject → entity for one order |
+| B2b | `MappingBenchmarks.PoToEntity_FromWire` | B2 on the order as a request body delivers it: every value a `JsonElement` |
 | B3 | `HookDispatchBenchmarks` | an actions-class hook called 50 times: today's `MethodInfo.Invoke` vs a direct call through `IPersistentObjectActions<T>` |
 | B4 | `SerializationBenchmarks` | System.Text.Json writing the query endpoint's own `QueryResult` (50 rows) and one PO, with the host's HTTP JSON options |
 | B5 | `WholeRequestBenchmarks` | a query page of 50, a PO load and a PO save, through TestServer: raw requests, the response read as bytes |
-| B6 | `--cold-start` | host start, seed, first and second query, each in a fresh process (median of N) |
+| B6 | `--cold-start` | host start, seed, first serialize (an order written and read back with the host's options), first and second query, each in a fresh process (median of N) |
 | B7 | `MessagingBenchmarks` | one message stored and run through `MessageProcessor` (in-memory store, a recipient that does nothing), the store alone, and the processor's reflective steps against a typed dispatcher |
 | B8 | `ReflectionCacheBenchmarks` | one `GetCachedProperty` hit per `Order` property, against a plain `ConcurrentDictionary` on the same key |
+| B9 | `DeserializationBenchmarks` | reading a save's body (`POST /spark/po/update`, the order B4 writes) into the endpoint's own request type |
+
+To compare two builds, publish each to its own folder and alternate their runs (A, B, A, B), so the machine's drift
+lands on both. To compare two JSON option sets, build each into its own process too. In one process, two identical
+option sets once measured 167 ± 31 µs and 130 ± 7 µs on B9, the first case being the slower one, and 124 and 126 µs in a
+later run; the cause was never settled ([`docs/stj_source_generation_PRD.md`](../../docs/stj_source_generation_PRD.md),
+D7).
+
+`--payload-size` prints the size of B4's page and how many of its bytes are cell fields written as `null` (T7 there).
 
 The fixture (`Fixture/`) is one app: an `Order` with one property per mapping branch (strings, the numeric kinds,
 boolean, dates, an enum, a reference, a reference list, an AsDetail collection and an AsDetail object). It runs on the
