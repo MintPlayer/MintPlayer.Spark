@@ -5,6 +5,7 @@ import type { KernelOp } from './kernel-edits';
 import type { MeasureContext, MeasureCursor } from './measure-tool';
 import type { NodeOp } from './nodes';
 import type { OrganiseChange } from './order-groups';
+import type { PlaneDraft, PlaneSource } from './plane-region';
 import type { PropertyChange, QuickSelectQuery } from './properties';
 import type { StyleChanges } from './styles';
 import type { SelectedEntity, SelectionMode, SelectionSet } from './selection';
@@ -47,6 +48,8 @@ export interface PointRequest {
    * typed direct distance runs along it.
    */
   readonly constrain?: (point: Vec2) => Vec2;
+  /** Takes the click where it is, with no object snap: a command that picks the curve under it (PLANE) finds it itself. */
+  readonly raw?: boolean;
 }
 
 /** A command's request for a length or a direction from a base point (§5.35): the radius, the angle. */
@@ -167,6 +170,7 @@ export interface CommandRequest {
   readonly max?: number;
   readonly preview?: (cursor: Vec2) => readonly Draft[];
   readonly constrain?: (point: Vec2) => Vec2;
+  readonly raw?: boolean;
   readonly turn?: boolean;
   /** A select prompt: see {@link SelectRequest}. */
   readonly single?: boolean;
@@ -228,6 +232,12 @@ export interface CommandIo {
   draw(name: string, drafts: readonly Draft[], end?: DraftEnd): void;
   /** Whether Alt was held at the point the last prompt was answered with (§5.42); false for a typed one. */
   altHeld?(): boolean;
+  /** How the last point was picked (PLANE's Ctrl and double-click), and the aperture then; null for a typed one. */
+  picked(): PickedWith | null;
+  /** The curves near a point, whole, as the sources a plane's boundary names (styles PRD D33): none without the page's. */
+  sourcesNear(point: Vec2, reach: number): readonly PlaneSource[];
+  /** Adds a plane, an associative hatch in the current fill style, as one undoable command (styles PRD D33, D35). */
+  plane(name: string, draft: PlaneDraft): void;
   /** Changes entities as one undoable command (§5.37). */
   modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
   /** The entities' outlines, as their snaps draw them: what a transform's preview moves (M5b). */
@@ -259,6 +269,15 @@ export interface PickKeys {
    * units (24 CSS px). At a select prompt the tap places a polygon's vertex and never picks.
    */
   readonly lasso?: number;
+  /** Ctrl held: PLANE's click inside an area finds its islands too. */
+  readonly ctrl?: boolean;
+  /** The click is a double-click (the canvas's dblclick, after its two clicks): PLANE follows the connected lines. */
+  readonly double?: boolean;
+}
+
+/** The keys of a point's pick, and the aperture it was picked with, in drawing units. */
+export interface PickedWith extends PickKeys {
+  readonly aperture: number;
 }
 
 /**
@@ -273,6 +292,10 @@ export interface CommandHost {
   outlines?(entities: readonly SelectedEntity[]): readonly Draft[];
   /** The curves near an entity as kernel segments (M5c); none without it. */
   edgesNear?(entity: SelectedEntity): readonly Segment[];
+  /** The curves of the drawing near a point, each entity whole, as sources a plane's boundary names (D33); none without it. */
+  sourcesNear?(point: Vec2, reach: number): readonly PlaneSource[];
+  /** A plane made by PLANE: the page makes its hatch in the current fill style, with the sources' entities named (D33). */
+  plane?(name: string, draft: PlaneDraft): void;
   /** Quick select (§5.38): the page asks the worker, changes its selection, and says how many it found; 0 without it. */
   quickSelect?(request: QuickSelectRequest): Promise<number>;
   /** `ALL` at a select prompt (§5.45): the page selects every entity drawn as a vector, and says how many; none without it. */
@@ -321,6 +344,8 @@ export class CommandSession {
   readonly linked: Vec2[] = [];
   /** Whether the last point was picked with Alt held: a grip's stretch detaches then (§5.42). Reset by each prompt. */
   private altAnswered = false;
+  /** How the last point was picked, for a command that reads Ctrl or a double-click; null for a typed point. */
+  private lastPick: PickedWith | null = null;
   /** The one-off object snap for the next point (§5.39), typed or chosen; cleared when a point is answered. */
   once: SnapKind | 'none' | null = null;
   cursor: MeasureCursor | null = null;
@@ -347,6 +372,7 @@ export class CommandSession {
         }
         this.request = request;
         this.altAnswered = false;
+        this.lastPick = null;
         this.answer = resolve as (value: unknown) => void;
         this.cancel = reject;
         host.changed();
@@ -379,6 +405,9 @@ export class CommandSession {
         host.last = end ?? last ?? host.last;
       },
       altHeld: () => this.altAnswered,
+      picked: () => this.lastPick,
+      sourcesNear: (point, reach) => host.sourcesNear?.(point, reach) ?? [],
+      plane: (name, draft) => host.plane?.(name, draft),
       modify: (name, entities, change) => host.modify(name, entities, change),
       outlines: (entities) => host.outlines?.(entities) ?? [],
       edgesNear: (entity) => host.edgesNear?.(entity) ?? [],
@@ -453,6 +482,7 @@ export class CommandSession {
       default: {
         const cursor = this.locate(world, context);
         this.altAnswered = alt;
+        this.lastPick = { ...keys, aperture: context.radius };
         // Linked mode shares a node at a vertex snapped to; Alt does the other mode for this point (§5.42).
         if (cursor.snap !== null && VERTEX_SNAPS.has(cursor.snap.kind) && this.linkMode !== alt) this.linked.push(cursor.point);
         this.respondPoint(request, cursor.point);
@@ -592,6 +622,14 @@ export class CommandSession {
     return true;
   }
 
+  /** Backspace: a prompt with an Undo option takes it (PLANE removes its last pick, as Pythagoras does). True when it did. */
+  backspace(): boolean {
+    const request = this.request;
+    if (request?.kind !== 'point' || request.options?.some((o) => o.key === 'undo') !== true) return false;
+    this.respond({ option: 'undo' });
+    return true;
+  }
+
   /** The form's answer (§5.38), or null when it is dismissed; false when no form is asked. */
   submit(value: unknown): boolean {
     if (this.request?.kind !== 'dialog') return false;
@@ -651,7 +689,7 @@ export class CommandSession {
     const from = this.request?.from;
     const once = this.once;
     // A one-off snap (§5.39) runs even with OSNAP off, and is the only one that runs; `none` suppresses them once.
-    const found = once === null ? this.snapping : once !== 'none';
+    const found = this.request?.raw === true ? false : once === null ? this.snapping : once !== 'none';
     const index = once === 'extension' || once === 'parallel' || once === 'none' ? null : once !== null ? new Set<SnapKind>([once]) : (context.input?.kinds ?? null);
     const options: SnapOptions = { ...(from === undefined ? {} : { from }), ...(index === null ? {} : { kinds: index }) };
     const snap = found && !(once === 'extension' || once === 'parallel') ? context.snaps.snap(world, context.radius, options, context.drawn, context.hidden, context.edits) : null;

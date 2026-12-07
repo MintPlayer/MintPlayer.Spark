@@ -41,6 +41,7 @@ import {
   type DraftEnd,
   type PickedObject,
 } from './command-session';
+import { plane } from './plane';
 
 // The drafting commands (D30, PRD §5.34, §5.35): each awaits its input through the session and draws drafts, one
 // undoable step at a time, as AutoCAD's prompts and options go. The constructions are `mercator-core`'s.
@@ -567,4 +568,5 @@ export const DRAFTING_COMMANDS: readonly DraftingCommand[] = [
   { id: 'perpendicular', group: 'draw', aliases: ['PERP'], run: perpendicular },
   { id: 'bisector', group: 'draw', aliases: ['BIS'], run: bisectorRun },
   { id: 'point', group: 'draw', aliases: ['PO'], run: point },
+  { id: 'plane', group: 'draw', aliases: ['POLYGOON'], run: plane },
 ];
