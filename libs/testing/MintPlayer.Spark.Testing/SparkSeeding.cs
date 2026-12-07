@@ -9,8 +9,9 @@ namespace MintPlayer.Spark.Testing;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The save records the collections it writes (<see cref="ISparkSession.BeforeStore"/> and
-/// <see cref="ISparkSession.BeforeDelete"/> fire for every entity, whoever put it in the session), then waits on those
+/// The session records the collections it writes (<see cref="ISparkSession.BeforeStore"/> and
+/// <see cref="ISparkSession.BeforeDelete"/> fire for every entity, whoever put it in the session), in the final save and
+/// in any save the seed makes itself, then waits on those
 /// collections alone (<see cref="ISparkStore.WaitForConsistencyAsync"/>), as a request's own write does. RavenDB waits on
 /// the indexes over them, so a view over another collection is not waited on. Relational stores and the in-memory store
 /// are current at commit and return at once.
@@ -49,11 +50,12 @@ public static class SparkSeeding
                 collections.Add(collection);
         }
 
-        await seed(session);
+        // Before the seed runs: a seed that saves inside its lambda writes then, and its collections are waited on too.
         session.BeforeStore += Record;
         session.BeforeDelete += Record;
         try
         {
+            await seed(session);
             await session.SaveChangesAsync(cancellationToken);
         }
         finally

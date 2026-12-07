@@ -22,7 +22,8 @@ Grilling round 1 (§3) decided every open question (PRD §7) into D2–D11. No o
   (§5): run 3's were the PostgreSQL 17 step in jobs without the relational suite, sessions that asked again for a
   missing id, and on SQL Server a 3-second drop per case and serialised template builds; run 4's was the wait for
   PostgreSQL 17 in those same jobs. A later red leg: read its log, fix by cause, push once (D13). Per-database shard
-  weights proved unneeded (§5). M9's docs are done (§4).
+  weights proved unneeded (§5). M9's docs are done (§4). A re-review of the whole diff found two defects, both fixed
+  (§5, 2026-12-07): a deleted test class, and a seed that saves itself going unwaited.
 - **Open for the owner:** CodeCoverage's id helpers (`Repository.DocumentId` and the others) build `Repositories/…`, and
   a relational store gives references back lower case. `DeleteRepositoryDataRecipient` now filters without case, as its
   query matches. Lower-casing the helpers would touch production's stored references, so it is the owner's call. The owner asked for everything in one go: implement every milestone, open the pull
@@ -478,3 +479,19 @@ at the end of the milestone.
   Spark.Tests' two SQL Server shards took 9 min 44 s and 13 min, the second beside the relational suite. Its "Run
   tests" step took 16.4 of its 20 minutes. PostgreSQL's matching shard took 5 min 50 s. SQL Server-measured weights
   would even out the 3 minutes between the two shards; they are the lever if the second one nears its bound.
+- **2026-12-07: a re-review of the whole diff, at the owner's request** (549 files). The production and library code was
+  read in full: CodeCoverage's entities, ingestion and migration, `libs/spark`, `libs/testing`, the workflow and the
+  tools. The 455 test files were classified by script by the kind of each changed line. Every file that lost a test
+  method or an assertion, or gained a skip, was then read. Two defects, both fixed:
+  - **`LogIdsTests` was deleted, not moved.** M4 rewrote `LogScopeTests.cs` and dropped the class beside it: 3 tests,
+    15 cases of `LogIds.ForKey`'s rule. Found by listing every removed test method whose name the repository no longer
+    holds; the others were the old multi-provider rule's tests, rewritten for D6. Restored as it was, in
+    `Logging/LogIdsTests.cs`.
+  - **`SparkSeeding.SeedAsync` recorded the collections it waits on only in its final save.** A seed that saves inside
+    its lambda wrote before the recorder was attached, so the seed returned without waiting, and on RavenDB a query
+    right after it could read a stale index. No test seeds that way today. The recorder is now attached before the
+    seed runs. `SparkSeedingTests` pins it: it failed without the change ("Expected waited not to be null") and passes
+    with it.
+  - The 21 classes that gained a skip each name a RavenDB mechanism, as S6 sorted them: auto indexes, a RavenDB data
+    migration, a document without a field, the 30-request cap, `OnBeforeStore`, the Changes API, a revision's
+    attachments. Otherwise no test lost an assertion.

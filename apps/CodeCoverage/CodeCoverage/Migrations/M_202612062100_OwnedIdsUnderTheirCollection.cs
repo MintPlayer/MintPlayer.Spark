@@ -61,7 +61,7 @@ public partial class M_202612062100_OwnedIdsUnderTheirCollection : ISparkMigrati
     /// <summary>The prefix every id nested under a commit started with.</summary>
     private const string CommitsPrefix = "Commits/";
 
-    /// <summary>Builds whose attachments are copied per save.</summary>
+    /// <summary>Attachments copied per save (one build has several).</summary>
     private const int AttachmentBatch = 64;
 
     /// <summary>How long the counts and the delete may wait for RavenDB to catch up with the put phase.</summary>
