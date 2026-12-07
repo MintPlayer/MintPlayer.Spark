@@ -163,7 +163,11 @@ public sealed partial class RelationalSparkSession : ISparkSession
                 found[id.ToLowerInvariant()] = entity;
         }
 
-        var keys = requested.Where(id => !settled.Contains(id)).Select(table.KeyValue).OfType<object>().ToList();
+        // An id a load of this table found nothing for answers null again without a request, as on RavenDB (#777).
+        settled.UnionWith(requested.Where(id => knownMissing.Contains((table.Root, id.ToLowerInvariant()))));
+
+        var asked = requested.Where(id => !settled.Contains(id)).ToList();
+        var keys = asked.Select(table.KeyValue).OfType<object>().ToList();
         if (keys.Count > 0)
         {
             Request();
@@ -171,12 +175,22 @@ public sealed partial class RelationalSparkSession : ISparkSession
             await HydrateAsync(rows, cancellationToken);
             foreach (var row in rows)
                 found[GetId(row)!] = row;
+            foreach (var id in asked)
+                if (!found.ContainsKey(id.ToLowerInvariant()))
+                    knownMissing.Add((table.Root, id.ToLowerInvariant()));
         }
         var result = new Dictionary<string, T?>(StringComparer.OrdinalIgnoreCase);
         foreach (var id in requested)
             result[id] = found.GetValueOrDefault(id.ToLowerInvariant());
         return result;
     }
+
+    /// <summary>
+    /// The ids a load found no row for, by table and in lower case: loaded again in this session they answer null without
+    /// a request, as RavenDB's session answers them (#777). A caller may load a batch once and then each id of it, found
+    /// or not. Storing one forgets it.
+    /// </summary>
+    private readonly HashSet<(Type Root, string Id)> knownMissing = [];
 
     /// <summary>
     /// An untyped load, which RavenDB answers from any collection: here each id goes to the one table its collection
@@ -422,6 +436,7 @@ public sealed partial class RelationalSparkSession : ISparkSession
         else if (table.KeyValue(id) is null)
             throw new InvalidOperationException($"'{id}' is not an id of collection {table.Name}.");
         SparkIdValues.WriteEntityId(entity, id.ToLowerInvariant());
+        knownMissing.Remove((table.Root, id.ToLowerInvariant()));
         db.Add(entity);
         return Task.CompletedTask;
     }
@@ -1229,6 +1244,7 @@ public sealed partial class RelationalSparkSession : ISparkSession
         db.ChangeTracker.Clear();
         expectations.Clear();
         unversionedDeletes.Clear();
+        knownMissing.Clear();
         aliases.Clear();
         patches.Clear();
         reservations.Clear();

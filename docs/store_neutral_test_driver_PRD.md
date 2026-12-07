@@ -344,6 +344,17 @@ The owner also said:
     - `DBCC CLONEDATABASE`: 1.3 s, and it first needs `AUTO_CLOSE OFF` on LocalDB.
   - **How:** `SqlServerSchemaTemplates` builds one schema per model and process, keyed by the hash of its create script,
     backs it up `COPY_ONLY` beside its files, and restores every later database of that model from it.
+  - **Builds side by side** (run 3, 47726688819). A process-wide gate held across a build made every class's first
+    case wait for the others' builds, and Spark.Tests has a model per class or so. On LocalDB two classes ran in turn:
+    137 s, with their cases adding up to 104 s. A model's build is now one task its cases share. PostgreSQL keeps its
+    gate, because a clone needs the template to have no other session. A SQL Server restore only reads its backup.
+  - **The drop kills the sessions first** (run 3). `SET SINGLE_USER WITH ROLLBACK IMMEDIATE` takes 3 s when a sleeping
+    session is in the database: 3,031 ms in 4 of 4 on LocalDB, and 16 ms with the sessions killed first. EF Core's
+    pooled connection is such a session: EF Core 11 names its application in the connection string, so the
+    `ClearPool` before the drop clears another pool. That was 3 s of every case: a median of 3,030 ms to dispose a
+    database, against 107 ms on PostgreSQL. With the builds above, it kept both SQL Server jobs past their bound.
+    The drop now kills the database's sessions, then sets `SINGLE_USER`, which catches a session that came in after
+    the kills or a server where `KILL` is not permitted, and drops the database.
   - **Cleanup:** as on PostgreSQL. The template database stays beside its backup and is the record of the file. Listing
     the data folder is no option: LocalDB's is the developer's home folder, and `sys.dm_os_enumerate_filesystem` timed
     out on it after 30 s. The sweep drops a dead owner's databases and deletes the backup beside each, through

@@ -65,7 +65,7 @@ Both ship. Neither replaces the other.
 |---|---|---|
 | Database | per test **case** | per test **class** |
 | Isolation | total | class-local — tests see each other's documents |
-| Cost | one create/delete per case (a PostgreSQL clone of the model's template); a host cannot be reused | one per class |
+| Cost | one create/delete per case (a PostgreSQL clone of the model's template, a SQL Server restore of its backup); a host cannot be reused | one per class |
 | Use when | the test needs an empty or exclusive database | everything else |
 
 The RavenDB-pinned twins (`RavenSparkTestDriver`, `RavenSparkSharedDatabase`) follow the same split.
@@ -385,6 +385,13 @@ An alias identifies exactly one query — a collision throws at load, not at use
 
 The idiom for "the signed-in principal" is a `public static` on the fixture's nested Actions class.
 **Every fixture must own its statics** — test classes run concurrently, so a shared one leaks.
+
+### A generated view in a test project is a twin nobody deploys
+
+An xUnit v3 test project is an executable, and `GenerateIndexGenerator` runs in every executable. So the test project
+gets its own copy of each generated view, in `<test root namespace>.Indexes`, and no store deploys it. Inside the test
+namespace, a bare `Indexes.Repositories_Overview_View` resolves to that copy, and the query fails on every store. Name
+the app's view in full: `global::CodeCoverage.Indexes.Repositories_Overview_View` (#777, run 47720698315).
 
 ---
 

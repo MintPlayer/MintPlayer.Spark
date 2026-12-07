@@ -25,15 +25,15 @@ namespace MintPlayer.Spark.Testing;
 /// developer's home folder, and <c>sys.dm_os_enumerate_filesystem</c> timed out on it after 30 s). Both are named as a
 /// test database is (<see cref="RelationalSparkTestDatabase.NewName"/>), so they go when the process exits, and otherwise
 /// with the next process's sweep (<see cref="SqlServerSparkTestDatabaseProvider.SweepAsync"/>).</item>
-/// <item>Restores run side by side: each reads the backup, and none writes it.</item>
+/// <item>Restores run side by side: each reads the backup, and none writes it. So do the builds of different models; a
+/// model's cases that ask while it builds wait for that one build.</item>
 /// <item>The views, expiry and live updates are still readied on the restored database, by
 /// <c>SparkStoreStartup.PrepareAsync</c>: the template holds the tables only, as PostgreSQL's does.</item>
 /// </list>
 /// </remarks>
 internal sealed class SqlServerSchemaTemplates : IRelationalSchemaTemplates
 {
-    private static readonly SemaphoreSlim Gate = new(1, 1);
-    private static readonly Dictionary<string, Template> Templates = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Task<Template>> Templates = new(StringComparer.Ordinal);
     private static readonly List<(string Server, string Name)> Built = [];
     private static int exitHooked;
 
@@ -53,18 +53,33 @@ internal sealed class SqlServerSchemaTemplates : IRelationalSchemaTemplates
         if (string.IsNullOrEmpty(target))
             throw new InvalidOperationException("The test database's connection string names no database.");
 
-        Template? template;
-        await Gate.WaitAsync(cancellationToken);
+        // One build per model, and the models' builds side by side: a process-wide gate held across a build made every
+        // class's first case wait for every other class's build. Spark.Tests has a model per class or so, and its SQL
+        // Server jobs ran past their 20-minute bound that way (#777, run 47726688819; on LocalDB two classes took 137 s
+        // in a row against 77 s side by side on PostgreSQL). The build runs on no caller's token, since others share it.
+        Task<Template> building;
+        lock (Templates)
+        {
+            if (!Templates.TryGetValue(key, out building!))
+                Templates[key] = building = BuildOnceAsync(key, store, build);
+        }
+        var template = await building.WaitAsync(cancellationToken);
+        return await RestoreAsync(template, RelationalSparkTestDatabase.Checked(target), cancellationToken) ? template.Model : null;
+    }
+
+    /// <summary>Builds a model's template; a failed build is forgotten, so the model's next database tries again.</summary>
+    private async Task<Template> BuildOnceAsync(string key, RelationalSparkStore store, Func<RelationalSparkStore, CancellationToken, Task<IRelationalModel>> build)
+    {
         try
         {
-            if (!Templates.TryGetValue(key, out template))
-                Templates[key] = template = await BuildAsync(store, build, cancellationToken);
+            return await BuildAsync(store, build, CancellationToken.None);
         }
-        finally
+        catch
         {
-            Gate.Release();
+            lock (Templates)
+                Templates.Remove(key);
+            throw;
         }
-        return await RestoreAsync(template, RelationalSparkTestDatabase.Checked(target), cancellationToken) ? template.Model : null;
     }
 
     private async Task<Template> BuildAsync(

@@ -270,10 +270,23 @@ public sealed class SqlServerSparkTestDatabaseProvider : ISparkTestDatabaseProvi
     /// <summary>Drops the database <c>@name</c> names, when it exists, closing its sessions first.</summary>
     private static string DropScript(string name)
     {
+        // The sessions are killed first: SINGLE_USER WITH ROLLBACK IMMEDIATE takes 3 s for a sleeping session (LocalDB,
+        // 3.03 s in 4 of 4; killed first, 16 ms). EF Core's connections are such sessions, since EF Core names its
+        // application in the connection string, which puts them in a pool the ClearPool beforehand does not clear. That
+        // was 3 s of every case, and the SQL Server legs ran past their bound (#777, run 47726688819). SINGLE_USER still
+        // takes a session that came in after the kills, or every session where KILL is not permitted.
         var quoted = "[" + RelationalSparkTestDatabase.Checked(name) + "]";
         return $"""
             IF DB_ID(@name) IS NOT NULL
             BEGIN
+                DECLARE @kill nvarchar(max) = N'';
+                SELECT @kill += N'KILL ' + CAST(session_id AS nvarchar(10)) + N'; '
+                FROM sys.dm_exec_sessions WHERE database_id = DB_ID(@name) AND session_id <> @@SPID;
+                BEGIN TRY
+                    EXEC (@kill);
+                END TRY
+                BEGIN CATCH
+                END CATCH
                 ALTER DATABASE {quoted} SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
                 DROP DATABASE {quoted};
             END

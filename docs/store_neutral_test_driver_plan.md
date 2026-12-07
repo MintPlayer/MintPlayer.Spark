@@ -17,9 +17,10 @@ Grilling round 1 (§3) decided every open question (PRD §7) into D2–D11. No o
 **Resume here:**
 - **Branch:** `feat/777-store-neutral-test-driver`, from master `25e6b73ae`, which holds #756 (PR #773). Rebase it when
   master moves on; never merge master into it.
-- **Next:** the pull request's third run. The second run's causes are fixed (§5, 2026-12-07): SQL Server's templates
-  (PRD D14), replication's apply race (D15), and five test or framework defects. Read each red leg's log, fix by cause,
-  push once (D13). Then the per-database shard weights from a green run's trx files, and M9.
+- **Next:** the pull request's fourth run. The third run's causes are fixed (§5, 2026-12-07): the PostgreSQL 17 step
+  in jobs without the relational suite, sessions that asked again for a missing id, and on SQL Server a 3-second drop
+  per case and serialised template builds. Read each red leg's log, fix by cause, push once (D13). Per-database shard weights proved unneeded
+  (§5). M9's docs are done (§4).
 - **Open for the owner:** CodeCoverage's id helpers (`Repository.DocumentId` and the others) build `Repositories/…`, and
   a relational store gives references back lower case. `DeleteRepositoryDataRecipient` now filters without case, as its
   query matches. Lower-casing the helpers would touch production's stored references, so it is the owner's call. The owner asked for everything in one go: implement every milestone, open the pull
@@ -177,6 +178,10 @@ at the end of the milestone.
   - `guide-relational-stores.md` and `guide-authorization.md`;
   - CLAUDE.md;
   - the issue closes with the pull request.
+
+  Done 2026-12-07, beside the milestones that changed each one. CLAUDE.md and the authorization guide already had the
+  drivers (M4–M7). The SQL Server README, the relational guide and `AGENTS.md` gained D14's templates and the sweep, and
+  `AGENTS.md` the view-twin trap (§5, run 2). The pull request body says `Closes #777`.
 
 ## 5. Log
 
@@ -433,3 +438,34 @@ at the end of the milestone.
   value for one sample, then the owner's 0.1 s later. The apply now loads the row first, reads the write-backs after it,
   and saves with optimistic concurrency: an edit committed in between fails the save, and the apply reads both again,
   three times at most.
+- **2026-12-07: the third run, 47726688819, by cause** (D13). RavenDB, E2E and the RavenDB CodeCoverage job were green;
+  five database jobs were red:
+  - **PostgreSQL 2/4, 3/4 and 4/4: the PostgreSQL 17 step.** Every test of 2/4 and 3/4 passed, then the step that runs
+    `PostgreSqlBehaviourTests` on PostgreSQL 17 failed: "The argument …/MintPlayer.Spark.Relational.Tests.dll is
+    invalid". Since M8 only job 1/4 builds the relational suite. The step, and its PostgreSQL 17 container, now run only in
+    the job whose `projects` list that suite.
+  - **PostgreSQL 4/4: `ReleaseFlowTests.A_release_that_places_many_tags_records_every_one`** hit the session's 30
+    requests. `ReleaseRecipient` loads every tag's record in one batch and then each one, relying on RavenDB's session,
+    which remembers the ids it found nothing for. The relational and in-memory sessions asked again for each missing id.
+    Both now remember them, by table, until the id is stored or the session cleared. The conformance test
+    `An_id_a_load_found_nothing_for_is_not_asked_again_in_the_session` pins it on every store.
+  - **SQL Server 1/2 and 2/2: still the 20-minute bound, with no test output at all,** as in run 2. Before #777, the
+    SQL Server job ran 549 cases in 7 min 11 s. Measured on LocalDB with two classes (LookupReferenceServiceTests and
+    SoftDeleteTests, 67 cases), there were two causes:
+    - **Every case's drop took 3 s.** In a trx, each case spanned about 3.5 s while its reported duration was 0.4 to
+      1.1 s; on PostgreSQL the gap was about 0.3 s. Stopwatch laps in the store's steps (temporary, not committed) put
+      the 3 s in the database's disposal: median 3,030 ms over 32 cases, against 107 ms on PostgreSQL. Within the
+      drop, the time is in `SET SINGLE_USER WITH ROLLBACK IMMEDIATE` (median 3,012 ms; `DROP` itself 17 ms). The
+      database still held one sleeping session, EF Core's, its last statement the test's own query. EF Core 11 names
+      its application in the connection string, so its connections sit in a pool that the `ClearPool` before the drop
+      does not clear. A repro with one sleeping pooled session took 3,031 ms (4 of 4). Killing the sessions first
+      takes 16 ms, and clearing the matching pool 17 ms. The drop now kills the database's sessions, then sets
+      `SINGLE_USER`, which is then quick, and drops it. `SINGLE_USER` still covers a session that came in after the
+      kills, and a server where `KILL` is not permitted.
+    - **The template builds ran in turn.** The templates' process-wide gate was held across a build, so every class's
+      first case waited for every other class's build, and Spark.Tests has a model per class or so. On LocalDB the two
+      classes took 137 s with their cases adding up to 104 s; side by side, the builds took 111 s. A model's build is
+      now a task its cases share, and different models build side by side (PRD D14).
+- **2026-12-07: per-database shard weights are not needed.** Run 3's PostgreSQL shards, split by RavenDB's weights,
+  ended within a minute of each other: Spark.Tests 8 and 9 min, CodeCoverage.Tests 16 and 17 min (12.5 min of tests
+  each). SQL Server's outlier was the 3-second drops and the serialised builds, above.

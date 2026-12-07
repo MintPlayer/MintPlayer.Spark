@@ -184,8 +184,11 @@ switching stores is switching that package. Only InMemory, which has no package,
 | SQL Server | `SPARK_TEST_SQLSERVER` (a connection string without a database); LocalDB on Windows; a Testcontainers container |
 | PostgreSQL | `SPARK_TEST_POSTGRESQL`; an embedded PostgreSQL 18 (instance `spark-tests`, no Docker needed), started once and reused |
 
-Each test database is created on the server and dropped afterwards. In this repository, a provider-neutral test class
-carries the trait `SparkDatabase=Any`, and CI runs those classes again on SQL Server 2025 and PostgreSQL 18.
+Each test database is created on the server and dropped afterwards. Its schema is built once per model and test
+process: PostgreSQL clones a template database (`CREATE DATABASE … TEMPLATE`), and SQL Server restores a backup of one.
+A test process holds a lock for as long as it lives, and its databases carry its name (`spark_t_<owner>_…`). So when a
+run is stopped, the next run's first use of the server drops what it left. In this repository, a provider-neutral test
+class carries the trait `SparkDatabase=Any`, and CI runs those classes again on SQL Server 2025 and PostgreSQL 18.
 
 An integration test boots nothing: `SparkTestDriver<TContext>` readies the app's store on the test's database, from the
 app's `App_Data` in the test output and its context, as `UseSpark` would (#777). The test seeds through `SeedAsync` and

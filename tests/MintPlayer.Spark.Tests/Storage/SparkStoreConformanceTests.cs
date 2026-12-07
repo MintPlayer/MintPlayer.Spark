@@ -705,6 +705,31 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         (await session.LoadDocumentsAsync<ConfDoc>([])).Should().BeEmpty();
     }
 
+    /// <summary>
+    /// #777: a session remembers the ids it found nothing for, as RavenDB's does, so a caller can load a batch once and
+    /// then each id of it, found or not, without a request apiece. CodeCoverage's release does that for every tag it
+    /// records, more than the session's 30 requests (`ReleaseFlowTests`, PostgreSQL, run 47726688819). An id stored in the
+    /// session afterwards is that instance.
+    /// </summary>
+    [SkippableFact]
+    public async Task An_id_a_load_found_nothing_for_is_not_asked_again_in_the_session()
+    {
+        await StoreAsync(Sample("confdocs/here"));
+
+        using var session = Store.OpenSession();
+        await session.LoadAsync<ConfDoc>(["confdocs/here", "confdocs/absent"]);
+        var requests = session.NumberOfRequests;
+
+        (await session.LoadAsync<ConfDoc>("confdocs/absent")).Should().BeNull();
+        (await session.LoadAsync<ConfDoc>("confdocs/here")).Should().NotBeNull();
+        (await session.LoadAsync<ConfDoc>(["confdocs/absent", "confdocs/here"])).Values.Count(v => v is null).Should().Be(1);
+        session.NumberOfRequests.Should().Be(requests, "both ids were answered by the first load");
+
+        var stored = Sample("confdocs/absent");
+        await session.StoreAsync(stored, stored.Id!);
+        ReferenceEquals(stored, await session.LoadAsync<ConfDoc>("confdocs/absent")).Should().BeTrue("an id stored in the session is that instance");
+    }
+
     [SkippableFact]
     public async Task An_expiry_is_kept_by_later_writes_until_cleared()
     {

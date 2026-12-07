@@ -209,29 +209,43 @@ internal sealed class InMemorySparkSession : ISparkSession
             return null;
         if (tracked.TryGetValue(id, out var known))
             return known.Deleted ? null : Typed(known.Entity, type);
-        if (deletesById.ContainsKey(id))
+        if (deletesById.ContainsKey(id) || knownMissing.Contains(id))
             return null;
         Request();
-        return database.Get(id) is { } entry ? Materialize(entry, type) : null;
+        if (database.Get(id) is { } entry)
+            return Materialize(entry, type);
+        knownMissing.Add(id);
+        return null;
     }
 
     private Dictionary<string, object?> LoadMany(IEnumerable<string> requested, Type type)
     {
         var result = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         var missing = requested.Where(id => !string.IsNullOrEmpty(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (missing.Any(id => !tracked.ContainsKey(id) && !deletesById.ContainsKey(id)))
+        if (missing.Any(id => !tracked.ContainsKey(id) && !deletesById.ContainsKey(id) && !knownMissing.Contains(id)))
             Request();
         foreach (var id in missing)
         {
             if (tracked.TryGetValue(id, out var known))
                 result[id] = known.Deleted ? null : Typed(known.Entity, type);
-            else if (deletesById.ContainsKey(id))
+            else if (deletesById.ContainsKey(id) || knownMissing.Contains(id))
                 result[id] = null;
+            else if (database.Get(id) is { } entry)
+                result[id] = Materialize(entry, type);
             else
-                result[id] = database.Get(id) is { } entry ? Materialize(entry, type) : null;
+            {
+                result[id] = null;
+                knownMissing.Add(id);
+            }
         }
         return result;
     }
+
+    /// <summary>
+    /// The ids a load found nothing for: loaded again in this session they answer null without a request, as RavenDB's
+    /// session answers them (#777). Storing one forgets it.
+    /// </summary>
+    private readonly HashSet<string> knownMissing = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The session's instance for <paramref name="entry"/>: the tracked one, or a new one read as the stored type when
@@ -302,6 +316,7 @@ internal sealed class InMemorySparkSession : ISparkSession
             throw new InvalidOperationException($"The entity is already tracked under id '{other}'.");
 
         deletesById.Remove(id);
+        knownMissing.Remove(id);
         InMemoryConventions.WriteId(entity, id);
         tracked[id] = new Tracked(entity, snapshot: null, version: null) { ExpectedVersion = expectedVersion };
         ids[entity] = id;
@@ -597,6 +612,7 @@ internal sealed class InMemorySparkSession : ISparkSession
         tracked.Clear();
         ids.Clear();
         deletesById.Clear();
+        knownMissing.Clear();
         reservations.Clear();
         patches.Clear();
         afterCommit.Clear();

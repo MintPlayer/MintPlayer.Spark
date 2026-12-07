@@ -112,7 +112,8 @@ jobs:
           postgres postgres 5432 "$image"
           echo "SPARK_TEST_POSTGRESQL=Host=localhost;Port=5432;Username=postgres;Password=$password" >> "$GITHUB_ENV"
           echo "SPARK_TEST_POSTGRESQL_IMAGE=$image" >> "$GITHUB_ENV"
-          if [ "${{ matrix.database }}" = PostgreSql ]; then
+          # Only the job that runs the relational suite runs its PostgreSQL 17 behaviour class (below).
+          if [ "${{ matrix.database }}" = PostgreSql ] && [[ "${{ matrix.projects }}" == *MintPlayer.Spark.Relational.Tests* ]]; then
             postgres postgres17 5433 17.12
             echo "SPARK_TEST_POSTGRESQL17=Host=localhost;Port=5433;Username=postgres;Password=$password" >> "$GITHUB_ENV"
           fi
@@ -269,9 +270,11 @@ jobs:
         SPARK_TEST_FILTER: ${{ matrix.database && 'SparkDatabase=Any' || '' }}
 
     # O8: PostgreSQL 17 is the floor, so the D31 behaviour tests, which pin what the provider relies on, run on it too.
-    # Not through Nx: its cache key has no PostgreSQL version in it, and the class takes seconds.
+    # Not through Nx: its cache key has no PostgreSQL version in it, and the class takes seconds. Only in the job that
+    # builds the relational suite: since #777 M8 the PostgreSQL leg is four jobs, and the others' --no-build found no
+    # assembly ("The argument …/MintPlayer.Spark.Relational.Tests.dll is invalid", run 47726688819).
     - name: PostgreSQL 17
-      if: matrix.database == 'PostgreSql' && !cancelled()
+      if: matrix.database == 'PostgreSql' && contains(matrix.projects, 'MintPlayer.Spark.Relational.Tests') && !cancelled()
       timeout-minutes: 5
       working-directory: tests/MintPlayer.Spark.Relational.Tests
       run: dotnet test --no-build --no-restore --filter "FullyQualifiedName~PostgreSqlBehaviourTests"
