@@ -123,6 +123,11 @@ export interface DrawOptions {
   background?: 'dark' | 'light';
   /** Hatch pattern spacing in drawing units per unit of a hatch's scale, for patterns without lines of their own. */
   hatchSpacing?: number;
+  /**
+   * The INSERTs of print-size symbol blocks (styles PRD D4, D31) are left out of the tiles: the app draws them as GPU
+   * instances (`Renderer.setSymbolInstances`), which follow the display modes. Rasters and exports leave it off.
+   */
+  instanceSymbols?: boolean;
 }
 
 /**
@@ -405,7 +410,9 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
   if (entity instanceof Insert) {
     // A table is an INSERT of its own anonymous block, so it draws here too.
     for (const attribute of entity.attributes) draw(attribute, sink, context, parent);
-    if (entity.block !== null) insert(entity, entity.block, sink, context, parent, layer, style, linetypeOf);
+    if (entity.block !== null && !(context.options.instanceSymbols === true && parent.depth === 0 && isPrintSymbol(entity.block))) {
+      insert(entity, entity.block, sink, context, parent, layer, style, linetypeOf);
+    }
     return;
   }
   if (entity instanceof Dimension) {
@@ -916,6 +923,12 @@ function backgroundOf(item: ReadonlyMap<string, XDataValue>, context: DrawContex
 }
 
 /** Whether a POINT is a snap point or a hotspot of a symbol (styles PRD D23). */
+/** Whether a block is a symbol of print size (styles PRD D4, D24): its INSERTs are instances, not tile geometry. */
+export function isPrintSymbol(block: CadObject): boolean {
+  const item = readKeyValues(block, STYLE_APP);
+  return item.get('kind') === 'symbol' && item.get('size') === 'print';
+}
+
 function isPlaceMark(point: CadObject): boolean {
   const role = readKeyValues(point, STYLE_APP).get('role');
   return role === 'snap' || role === 'hotspot';
