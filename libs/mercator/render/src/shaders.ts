@@ -4,10 +4,15 @@ import { MAX_ELEMENTS, MAX_LINETYPES } from './linetypes';
 /**
  * The view uniforms every pass shares. `u_origin` is the tile's origin minus the view centre, subtracted in Float64 on
  * the CPU (D10): the GPU only ever adds two small Float32 numbers, so Lambert magnitudes never reach it.
+ *
+ * `u_view` is the one view matrix (styles PRD D9, `viewMatrix`): a world offset from the view centre to clip space,
+ * scaled by the canvas and turned by the view's rotation. Every vertex shader transforms with it. `u_ndcPixel` is a
+ * device pixel in clip space, for what stays upright on a turned screen (point symbols, print-size symbols).
  */
 const VIEW = /* glsl */ `
 uniform vec2 u_origin;
-uniform vec2 u_scale;
+uniform mat2 u_view;
+uniform vec2 u_ndcPixel;
 uniform float u_pixel;
 uniform float u_width;
 `;
@@ -38,11 +43,14 @@ bool inGap(int lt, float dist) {
 
 /**
  * An instance whose box misses the view collapses all its vertices onto one point outside the clip volume: the GPU
- * skips its fragments, and a tile drawn whole at a deep zoom costs only its vertex work.
+ * skips its fragments, and a tile drawn whole at a deep zoom costs only its vertex work. The box is turned with the
+ * view and boxed again in clip space: its centre by `u_view`, its half extent by the matrix's absolute values.
  */
 const CULL = /* glsl */ `
 bool offscreen(vec2 lo, vec2 hi) {
-  return any(greaterThan(lo * u_scale, vec2(1.0))) || any(lessThan(hi * u_scale, vec2(-1.0)));
+  vec2 centre = u_view * ((lo + hi) * 0.5);
+  vec2 reach = mat2(abs(u_view[0]), abs(u_view[1])) * ((hi - lo) * 0.5);
+  return any(greaterThan(abs(centre) - reach, vec2(1.0)));
 }
 `;
 
@@ -135,7 +143,7 @@ void main() {
   float side = (gl_VertexID & 1) == 0 ? -1.0 : 1.0;
   float along = (t * 2.0 - 1.0) * halfW;
   vec2 p = mix(a, b, t) + dir * along + n * side * halfW;
-  gl_Position = vec4(p * u_scale, 0.0, 1.0);
+  gl_Position = vec4(u_view * p, 0.0, 1.0);
   v_side = side * halfPx;
   v_dist = a_dist + t * len + along;
   v_color = color;
@@ -201,7 +209,7 @@ void main() {
   float angle = a_start + a_sweep * t;
   float r = outer ? reach : max(a_radius - halfW, 0.0);
   vec2 local = vec2(cos(angle), sin(angle)) * r;
-  gl_Position = vec4((center + local) * u_scale, 0.0, 1.0);
+  gl_Position = vec4(u_view * (center + local), 0.0, 1.0);
   v_local = local;
   v_dist = a_dist + a_radius * abs(a_sweep) * t;
   v_radius = a_radius;
@@ -250,7 +258,8 @@ void main() {
   }
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
   float halfPx = u_pointSize * 0.5 + 1.0;
-  gl_Position = vec4((a_at + u_origin + corner * halfPx * u_pixel) * u_scale, 0.0, 1.0);
+  // The quad is a screen square at the point's place: a symbol stays upright on a turned view.
+  gl_Position = vec4(u_view * (a_at + u_origin) + corner * halfPx * u_ndcPixel, 0.0, 1.0);
   v_px = corner * halfPx;
   v_color = color;
 }`;
@@ -337,7 +346,7 @@ void main() {
   float c = cos(a_rotation);
   float s = sin(a_rotation);
   vec2 rotated = vec2(local.x * c - local.y * s, local.x * s + local.y * c);
-  gl_Position = vec4((a_at + u_origin + rotated) * u_scale, 0.0, 1.0);
+  gl_Position = vec4(u_view * (a_at + u_origin + rotated), 0.0, 1.0);
   float column = mod(a_cell, u_atlasCells.x);
   float row = floor(a_cell / u_atlasCells.x);
   v_uv = (vec2(column, row) + vec2(corner.x, 1.0 - corner.y)) / u_atlasCells;
@@ -367,7 +376,7 @@ void main() {
 export const IMPOSTOR_VS = /* glsl */ `#version 300 es
 precision highp float;
 uniform vec2 u_origin;
-uniform vec2 u_scale;
+uniform mat2 u_view;
 uniform vec2 u_size;
 // The texture's part the quad shows: its corners' coordinates (u0, v0) and (u1, v1), from the quad's bottom left.
 uniform vec4 u_crop;
@@ -375,7 +384,7 @@ out vec2 v_uv;
 
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  gl_Position = vec4((u_origin + corner * u_size) * u_scale, 0.0, 1.0);
+  gl_Position = vec4(u_view * (u_origin + corner * u_size), 0.0, 1.0);
   v_uv = mix(u_crop.xy, u_crop.zw, corner);
 }`;
 
@@ -454,7 +463,7 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
-  gl_Position = vec4((a_pos + u_origin) * u_scale, 0.0, 1.0);
+  gl_Position = vec4(u_view * (a_pos + u_origin), 0.0, 1.0);
   vec2 n = vec2(-sin(a_angle), cos(a_angle));
   v_phase = a_spacing > 0.0 ? a_phase + dot(a_pos, n) / a_spacing : 0.0;
   v_spacing = a_spacing;
@@ -482,6 +491,92 @@ void main() {
   }
   float px = abs(fract(v_phase + 0.5) - 0.5) * v_spacing / u_pixel;
   float c = clamp(u_width * 0.5 + 0.5 - px, 0.0, 1.0);
+  if (c <= 0.0) discard;
+  o_color = shade(v_color.rgb, c);
+}`;
+
+/**
+ * Print-size symbols (styles PRD D31): instances of one geometry in millimetres, placed by the GPU each frame. A
+ * symbol's vertex gives a segment's two ends and which corner of its quad it is (kind 0–3: bit 0 the end, bit 1 the
+ * side), or a filled triangle's corner (kind 4). `u_mmWorld` is the world units of a millimetre in the mode the symbol is
+ * drawn in (`symbolWorldPerMm`), `u_angle` how its angle is taken: the instance's own, or one for all (upright on screen,
+ * or north). The segment's ends are turned into pixels, so its width is a pixel count whatever the size and the turn.
+ */
+export const SYMBOL_VS = /* glsl */ `#version 300 es
+precision highp float;
+${VIEW}
+${CULL}
+${LAYERS}
+uniform float u_mmWorld;
+uniform float u_extentMm;
+/** Whether the instance's own rotation is used (1), or u_angle for every instance (0). */
+uniform float u_ownAngle;
+uniform float u_angle;
+uniform vec3 u_selectColor;
+layout(location = 0) in vec4 a_geom;
+layout(location = 1) in float a_kind;
+layout(location = 2) in vec4 a_inst;
+layout(location = 3) in vec4 a_color;
+layout(location = 4) in uvec4 a_layer;
+layout(location = 5) in uvec4 a_flags;
+out float v_side;
+flat out vec4 v_color;
+
+vec2 turn(vec2 v, float c, float s) {
+  return vec2(v.x * c - v.y * s, v.x * s + v.y * c);
+}
+
+void main() {
+  vec4 color = layered(a_color, a_layer);
+  if (color.a < 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  float halfPx = u_width * 0.5 + 1.0;
+  float k = u_mmWorld * a_inst.w;
+  vec2 centre = a_inst.xy + u_origin;
+  float reach = u_extentMm * k + halfPx * u_pixel;
+  if (offscreen(centre - reach, centre + reach)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  float angle = u_ownAngle > 0.5 ? a_inst.z : u_angle;
+  float c = cos(angle);
+  float s = sin(angle);
+  vec2 at = u_view * centre;
+  vec2 a = at + u_view * turn(a_geom.xy, c, s) * k;
+  v_color = vec4(a_flags.x != 0u ? u_selectColor : color.rgb, 1.0);
+  if (a_kind >= 4.0) {
+    v_side = 0.0;
+    gl_Position = vec4(a, 0.0, 1.0);
+    return;
+  }
+  // A segment: both ends in pixels from the view centre, then its quad's corner a pixel and a half out.
+  vec2 b = at + u_view * turn(a_geom.zw, c, s) * k;
+  vec2 pa = a / u_ndcPixel;
+  vec2 pb = b / u_ndcPixel;
+  vec2 d = pb - pa;
+  float len = length(d);
+  vec2 dir = len > 0.0 ? d / len : vec2(1.0, 0.0);
+  vec2 n = vec2(-dir.y, dir.x);
+  float t = mod(a_kind, 2.0);
+  float side = a_kind >= 2.0 ? 1.0 : -1.0;
+  vec2 p = mix(pa, pb, t) + dir * (t * 2.0 - 1.0) * halfPx + n * side * halfPx;
+  gl_Position = vec4(p * u_ndcPixel, 0.0, 1.0);
+  v_side = side * halfPx;
+}`;
+
+export const SYMBOL_FS = /* glsl */ `#version 300 es
+precision highp float;
+${VIEW}
+${COVERAGE}
+${SHADE}
+in float v_side;
+flat in vec4 v_color;
+out vec4 o_color;
+
+void main() {
+  float c = coverage(v_side);
   if (c <= 0.0) discard;
   o_color = shade(v_color.rgb, c);
 }`;

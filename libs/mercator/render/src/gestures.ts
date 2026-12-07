@@ -1,5 +1,6 @@
-import { fitView } from './navigation';
+import { fitPoints, fitView } from './navigation';
 import type { View } from './renderer';
+import { deviceRectToWorldPolygon, deviceToWorld, dragToWorld, viewRotation, worldToDevice } from './view-math';
 
 /** Where a canvas's view is kept: the renderer's, or a page's own. */
 export interface ViewHolder {
@@ -51,16 +52,17 @@ type CanvasSize = Pick<GestureCanvas, 'width' | 'height'>;
 
 const pixelRatio = (): number => (globalThis as { devicePixelRatio?: number }).devicePixelRatio ?? 1;
 
-/** The drawing's point under a CSS pixel of the canvas, from its top left. */
+/** The drawing's point under a CSS pixel of the canvas, from its top left, under the view's rotation (styles PRD D9). */
 export function worldAt(view: View, canvas: CanvasSize, css: readonly [number, number]): [number, number] {
   const ratio = pixelRatio();
-  return [view.x + (css[0] * ratio - canvas.width / 2) * view.pixel, view.y - (css[1] * ratio - canvas.height / 2) * view.pixel];
+  return deviceToWorld(view, canvas.width, canvas.height, [css[0] * ratio, css[1] * ratio]);
 }
 
 /** Where a point of the drawing is on the canvas, in CSS pixels from its top left. */
 export function cssAt(view: View, canvas: CanvasSize, world: readonly [number, number]): [number, number] {
   const ratio = pixelRatio();
-  return [((world[0] - view.x) / view.pixel + canvas.width / 2) / ratio, ((view.y - world[1]) / view.pixel + canvas.height / 2) / ratio];
+  const [x, y] = worldToDevice(view, canvas.width, canvas.height, world);
+  return [x / ratio, y / ratio];
 }
 
 /** A point on the canvas: in CSS pixels from its top left, and in the drawing. */
@@ -180,9 +182,11 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
   };
   const pointAt = (p: { x: number; y: number }): PickedPoint => ({ css: [p.x, p.y], world: worldAt(holder.getView(), canvas, [p.x, p.y]) });
   // The view that puts the drawing's `world` point under the CSS pixel `p`, at `pixel` units per device pixel.
-  const viewWith = (world: readonly [number, number], p: { x: number; y: number }, pixel: number): View => {
+  const viewWith = (world: readonly [number, number], p: { x: number; y: number }, pixel: number, rotation: number): View => {
     const ratio = pixelRatio();
-    return { x: world[0] - (p.x * ratio - canvas.width / 2) * pixel, y: world[1] + (p.y * ratio - canvas.height / 2) * pixel, pixel };
+    const [dx, dy] = dragToWorld({ pixel, rotation }, p.x * ratio - canvas.width / 2, p.y * ratio - canvas.height / 2);
+    const view: View = { x: world[0] - dx, y: world[1] - dy, pixel };
+    return rotation === 0 ? view : { ...view, rotation };
   };
   const beyond = (press: Press, p: { x: number; y: number }): boolean =>
     Math.max(Math.abs(p.x - press.start.x), Math.abs(p.y - press.start.y)) > (press.touch ? TOUCH_SLOP : PICK_SLOP);
@@ -224,7 +228,7 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     e.preventDefault();
     const p = local(e);
     const view = holder.getView();
-    holder.setView(viewWith(worldAt(view, canvas, [p.x, p.y]), p, clamp(view.pixel * Math.exp(e.deltaY * 0.0015))));
+    holder.setView(viewWith(worldAt(view, canvas, [p.x, p.y]), p, clamp(view.pixel * Math.exp(e.deltaY * 0.0015)), viewRotation(view)));
     changed();
   };
   const down = (e: PointerLike): void => {
@@ -279,7 +283,9 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
         } else if (press.far) {
           const view = holder.getView();
           const ratio = pixelRatio();
-          holder.setView({ ...view, x: view.x - (next.x - press.last.x) * ratio * view.pixel, y: view.y + (next.y - press.last.y) * ratio * view.pixel });
+          // The finger drags the drawing: the centre moves against it, along the turned screen's axes.
+          const [dx, dy] = dragToWorld(view, (next.x - press.last.x) * ratio, (next.y - press.last.y) * ratio);
+          holder.setView({ ...view, x: view.x - dx, y: view.y - dy });
           press.last = next;
           changed();
         }
@@ -287,7 +293,7 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
         const [a, b] = [...presses.values()].map((p) => p.at);
         const distance = Math.hypot(a.x - b.x, a.y - b.y);
         const pixel = distance > 0 ? clamp((pinch.pixel * pinch.distance) / distance) : pinch.pixel;
-        holder.setView(viewWith(pinch.world, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pixel));
+        holder.setView(viewWith(pinch.world, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pixel, viewRotation(holder.getView())));
         changed();
       }
     }
@@ -388,10 +394,6 @@ export function attachZoomWindow(canvas: GestureCanvas, holder: ViewHolder, call
     const rect = canvas.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
-  const world = (view: View, p: { x: number; y: number }): [number, number] => [
-    view.x + (p.x * devicePixelRatio - canvas.width / 2) * view.pixel,
-    view.y - (p.y * devicePixelRatio - canvas.height / 2) * view.pixel,
-  ];
   const end = (window: [{ x: number; y: number }, { x: number; y: number }] | null): void => {
     if (!attached) return;
     attached = false;
@@ -401,9 +403,19 @@ export function attachZoomWindow(canvas: GestureCanvas, holder: ViewHolder, call
     canvas.removeEventListener('pointercancel', cancel);
     if (window !== null) {
       const view = holder.getView();
-      const [ax, ay] = world(view, window[0]);
-      const [bx, by] = world(view, window[1]);
-      holder.setView(fitView([Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)], canvas.width, canvas.height));
+      const rotation = viewRotation(view);
+      // A turned view's window is a rectangle of the screen, so a polygon of the world: it is fitted as one.
+      const polygon = deviceRectToWorldPolygon(view, canvas.width, canvas.height, [
+        window[0].x * devicePixelRatio,
+        window[0].y * devicePixelRatio,
+        window[1].x * devicePixelRatio,
+        window[1].y * devicePixelRatio,
+      ]);
+      holder.setView(
+        rotation === 0
+          ? fitView([polygon[0][0], polygon[0][1], polygon[2][0], polygon[2][1]], canvas.width, canvas.height)
+          : fitPoints(polygon, canvas.width, canvas.height, rotation),
+      );
     }
     callbacks.rectangle(null);
     callbacks.done();
