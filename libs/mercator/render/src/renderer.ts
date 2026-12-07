@@ -235,7 +235,6 @@ export class Renderer {
   private readonly symbolPass: Pass;
   private readonly symbols = new Map<string, GpuSymbol>();
   private symbolBytes = 0;
-  private drawingScale = 500;
   private symbolOverride: SymbolDisplayOverride = 'item';
   private readonly atlasTexture: WebGLTexture;
   private readonly sceneAccount: GpuAccount = { buffers: [], bytes: 0 };
@@ -974,9 +973,13 @@ export class Renderer {
     this.symbols.delete(id);
   }
 
-  /** The drawing's scale as the `n` of 1:n (D29): print-size symbols are n ÷ 1000 world units a millimetre. */
+  /**
+   * The drawing's scale as the `n` of 1:n (D29): print-size symbols are n ÷ 1000 world units a millimetre. The same
+   * scale as `setSizing`'s, which print-size dashes and patterns follow.
+   */
   setDrawingScale(n: number): void {
     this.drawingScale = n;
+    for (const key of [...this.impostors.keys()]) this.releaseImpostor(key);
   }
 
   /** The Navigate toggle (D30): one mode for every symbol, or "item" for each symbol's own. */
@@ -1017,7 +1020,8 @@ export class Renderer {
     const devicePixelRatio = this.options.devicePixelRatio ?? 1;
     for (const symbol of live) {
       const display = resolveSymbolDisplay(symbol.style.display, this.symbolOverride);
-      const worldPerMm = symbolWorldPerMm(display, symbol.extentMm, { drawingScale: this.drawingScale, pixel, devicePixelRatio });
+      const drawingScale = this.drawingScale ?? this.options.drawingScale ?? DEFAULT_DRAWING_SCALE;
+      const worldPerMm = symbolWorldPerMm(display, symbol.extentMm, { drawingScale, pixel, devicePixelRatio });
       gl.uniform1f(p.uniform('u_mmWorld'), worldPerMm);
       gl.uniform1f(p.uniform('u_extentMm'), symbol.extentMm);
       // An own angle is the instance's; otherwise one angle for all of them: upright on screen, or north.

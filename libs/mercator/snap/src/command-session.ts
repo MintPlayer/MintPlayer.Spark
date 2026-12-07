@@ -366,9 +366,15 @@ export interface PickKeys {
   readonly shift?: boolean;
   /** Alt held: the point snaps the other way round from the linework mode (§5.42). */
   readonly alt?: boolean;
-  /** Ctrl held: Verleng lijn keeps the original and draws a copy (styles PRD D44). */
+  /**
+   * Ctrl held: Verleng lijn keeps the original and draws a copy (styles PRD D44); PLANE's click inside an area finds its
+   * islands too (D33).
+   */
   readonly ctrl?: boolean;
-  /** The click was the second of a double-click: at an object prompt, it is the pick's `double`. */
+  /**
+   * The click was the second of a double-click (the canvas's dblclick, after its two clicks): at an object prompt, it is
+   * the pick's `double`; PLANE follows the connected lines (D33).
+   */
   readonly double?: boolean;
   /** How a select prompt takes the pick: Ctrl toggles, the touch Remove toggle takes out; it adds without. */
   readonly select?: Exclude<SelectionMode, 'replace'>;
@@ -379,10 +385,6 @@ export interface PickKeys {
    * units (24 CSS px). At a select prompt the tap places a polygon's vertex and never picks.
    */
   readonly lasso?: number;
-  /** Ctrl held: PLANE's click inside an area finds its islands too. */
-  readonly ctrl?: boolean;
-  /** The click is a double-click (the canvas's dblclick, after its two clicks): PLANE follows the connected lines. */
-  readonly double?: boolean;
 }
 
 /** The keys of a point's pick, and the aperture it was picked with, in drawing units. */

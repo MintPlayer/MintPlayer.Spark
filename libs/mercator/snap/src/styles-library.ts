@@ -208,7 +208,7 @@ export interface LineTypePlan {
 }
 
 /** One line family of a HATCH pattern, as DXF has it: a line at `angle` through `origin`, repeated by `offset`. */
-export interface PatternFamily {
+export interface PatternLineFamily {
   /** Radians, counter-clockwise from +X. */
   readonly angle: number;
   readonly origin: Vec2;
@@ -224,7 +224,7 @@ export interface PatternPlan {
   /** The tile's size. */
   readonly width: number;
   readonly height: number;
-  readonly families: readonly PatternFamily[];
+  readonly families: readonly PatternLineFamily[];
   /** How many families are chords of an arc or a circle. */
   readonly chords: number;
   /** Shapes a pattern cannot hold (points, ellipses, splines), left out. */
@@ -444,7 +444,7 @@ function repeatVector(u: Vec2, w: number, h: number): { a: number; b: number; ex
 }
 
 // The line of one tile segment as a family: direction, where its dash starts, the offset to the next line and the dashes.
-function familyOf(segment: Segment, corner: Vec2, w: number, h: number): { family: PatternFamily; exact: boolean } | null {
+function familyOf(segment: Segment, corner: Vec2, w: number, h: number): { family: PatternLineFamily; exact: boolean } | null {
   const [p1, p2] = [segment.a, segment.b];
   const length = distance(p1, p2);
   if (length <= GEOMETRY_TOLERANCE) return null;
@@ -476,7 +476,7 @@ export function patternPlan(item: StyleItem, drawing: StyleDrawingData, scale: n
   const corner: Vec2 = [Math.min(a[0], b[0]), Math.min(a[1], b[1])];
   const [w, h] = [Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])];
   const k = unitsOf(item, scale);
-  const families: PatternFamily[] = [];
+  const families: PatternLineFamily[] = [];
   let chords = 0;
   let skipped = 0;
   let approximate = false;
