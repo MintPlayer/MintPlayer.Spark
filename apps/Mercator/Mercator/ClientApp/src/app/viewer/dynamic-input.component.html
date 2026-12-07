@@ -1,7 +1,22 @@
 <div class="dyn-box" data-bs-theme="dark" [style.left.px]="x() + 18" [style.top.px]="y() + 18" data-viewer-dyn>
   <div class="dyn-prompt">{{ prompt() }}</div>
   <bs-form>
-    @if (polar()) {
+    @if (stations().length > 0) {
+      <!-- Styles PRD D40: three fields at a PAR or PERP start on a line, Tab between them. -->
+      <div class="dyn-stations">
+        @for (field of stations(); track field) {
+          <input
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.placeholder]="stationLabels[field] | t"
+            [attr.aria-label]="stationLabels[field] | t"
+            (keydown)="acceptStation(field, $event)"
+            [attr.data-viewer-dyn-station]="field"
+          />
+        }
+      </div>
+    } @else if (polar()) {
       <div class="dyn-fields">
         <input
           #first

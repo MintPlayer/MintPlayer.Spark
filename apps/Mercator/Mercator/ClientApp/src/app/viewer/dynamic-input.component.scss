@@ -21,6 +21,13 @@
   padding-bottom: 0.125rem;
 }
 
+/* Styles PRD D40: the three station fields of a PAR or PERP start on a line, one above the other. */
+.dyn-stations {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
 .dyn-fields {
   display: flex;
   gap: 0.25rem;

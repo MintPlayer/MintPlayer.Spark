@@ -106,15 +106,18 @@ const FILL_KEYS: readonly string[] = ['fill', 'pattern', 'shading', 'backgroundC
 const NO_BACKGROUND = -1;
 
 /**
- * The hatch's background colour (DXF 63, D34). The cad twin's Hatch carries it as `backgroundColor`; none is null.
+ * The hatch's background colour (D34). The model has no DXF 63 field, so it is MERCATOR_STYLE xdata `background` (an ACI
+ * index 1..255 or a true colour 0xRRGGBB above 255), which the renderer reads as a first opaque solid fill (render-a).
  */
-interface WithBackground {
-  backgroundColor?: Color | null;
-}
-
-const backgroundOf = (hatch: Hatch): number => (hatch as WithBackground).backgroundColor?.value ?? NO_BACKGROUND;
+const backgroundOf = (hatch: Hatch): number => {
+  const value = readKeyValues(hatch, STYLE_APP).get('background');
+  return typeof value === 'number' ? value : NO_BACKGROUND;
+};
 const setBackground = (hatch: Hatch, value: number): void => {
-  (hatch as WithBackground).backgroundColor = value === NO_BACKGROUND ? null : new Color(value);
+  const marks = readKeyValues(hatch, STYLE_APP);
+  if (value === NO_BACKGROUND) marks.delete('background');
+  else marks.set('background', value);
+  writeKeyValues(hatch, STYLE_APP, marks);
 };
 
 const isBuiltIn = (name: string): boolean => BUILT_IN_PATTERNS.some((p) => p.name === name);

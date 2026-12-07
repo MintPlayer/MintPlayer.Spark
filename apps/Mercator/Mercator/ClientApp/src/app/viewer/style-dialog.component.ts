@@ -14,6 +14,8 @@ export interface StyleDialogData {
   readonly rows: StyleRows;
   readonly layers: readonly string[];
   readonly linetypes: readonly string[];
+  /** Styles PRD D43: the layers that take no new shapes (not Edit), marked in the Layer picker. */
+  readonly closedLayers?: ReadonlySet<string>;
   /** The drawing's `$PDMODE`: one symbol for all its points, shown and not set here (#752). */
   readonly pointMode: number;
 }
@@ -81,6 +83,7 @@ export class StyleDialogComponent {
         borderRows: kind === 'plane' ? (data.rows.border?.rows ?? []) : [],
         layers: data.layers,
         linetypes: data.linetypes,
+        closedLayers: data.closedLayers,
         angleUnit,
         addLayer,
         collect: (target, changes) => this.collect(target, changes),

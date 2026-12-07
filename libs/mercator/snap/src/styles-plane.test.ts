@@ -116,9 +116,12 @@ describe('the Plane tab', () => {
     expect(row([hatch], 'backgroundColor')?.value).toBe(-1);
     applyStyle(hatch, { plane: [{ key: 'backgroundColor', value: 5 }, { key: 'color', value: 1 }] }, tables);
     expect(row([hatch], 'backgroundColor')?.value).toBe(5);
+    // The model has no DXF 63: the colour is MERCATOR_STYLE xdata `background`, which the renderer reads (styles PRD D34).
+    expect(readKeyValues(hatch, STYLE_APP).get('background')).toBe(5);
     expect(hatch.color.value).toBe(1);
     applyStyle(hatch, { plane: [{ key: 'backgroundColor', value: -1 }] }, tables);
     expect(row([hatch], 'backgroundColor')?.value).toBe(-1);
+    expect(readKeyValues(hatch, STYLE_APP).has('background')).toBe(false);
   });
 
   it('shows a value that varies across planes, and gives a SOLID only the rows it has', () => {

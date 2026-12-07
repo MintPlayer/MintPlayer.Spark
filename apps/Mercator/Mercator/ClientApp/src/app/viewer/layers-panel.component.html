@@ -1,57 +1,41 @@
 <bs-offcanvas position="end" [open]="open()" (openChange)="open.set($event)">
   <ng-container *bsOffcanvasHeader>{{ 'app.layers' | t }}</ng-container>
   @if (open()) {
-    <p class="note">{{ 'app.layersSession' | t }}</p>
-    <ul class="layers" data-layers-panel>
-      @for (layer of layers(); track $index; let i = $index) {
-        <li class="layer" [class.hidden]="!layer.on || layer.frozen" [attr.data-layer]="layer.name">
-          <button
-            type="button"
-            class="swatch"
-            [style.background]="hex(layer.rgb)"
-            [attr.aria-label]="('app.layerColour' | t) + ' ' + layer.name"
-            [attr.aria-expanded]="picking() === i"
-            (click)="pick(i)"
-            data-layer-colour
-          ></button>
-          <span class="name" [title]="layer.name">{{ layer.name }}</span>
-          <bs-toggle-button
-            color="outline-secondary"
-            [name]="'layer-on-' + i"
-            [checked]="layer.on"
-            (checkedChange)="set(i, { on: $event === true })"
-            [inputLabel]="('app.layerOn' | t) + ' ' + layer.name"
-            data-layer-on
-          >
-            <spark-icon [name]="layer.on ? 'lightbulb' : 'lightbulb-off'" />
-          </bs-toggle-button>
-          <bs-toggle-button
-            color="outline-secondary"
-            [name]="'layer-frozen-' + i"
-            [checked]="layer.frozen"
-            (checkedChange)="set(i, { frozen: $event === true })"
-            [inputLabel]="('app.layerFrozen' | t) + ' ' + layer.name"
-            data-layer-frozen
-          >
-            <spark-icon [name]="layer.frozen ? 'snow' : 'sun'" />
-          </bs-toggle-button>
-          <bs-toggle-button
-            color="outline-secondary"
-            [name]="'layer-locked-' + i"
-            [checked]="layer.locked"
-            (checkedChange)="set(i, { locked: $event === true })"
-            [inputLabel]="('app.layerLocked' | t) + ' ' + layer.name"
-            data-layer-locked
-          >
-            <spark-icon [name]="layer.locked ? 'lock' : 'unlock'" />
-          </bs-toggle-button>
-        </li>
-        @if (picking() === i) {
-          <li class="picker">
-            <bs-color-picker [value]="hex(layer.rgb)" (valueChange)="colour(i, $event)" [size]="200" />
+    <p class="note">{{ 'app.layersMode' | t }}</p>
+    <bs-form>
+      <ul class="layers" data-layers-panel>
+        @for (layer of layers(); track $index; let i = $index) {
+          <li class="layer" [class.hidden]="layer.mode === 'hidden'" [attr.data-layer]="layer.name" [attr.data-layer-mode]="layer.mode">
+            <button
+              type="button"
+              class="swatch"
+              [style.background]="hex(layer.rgb)"
+              [attr.aria-label]="('app.layerColour' | t) + ' ' + layer.name"
+              [attr.aria-expanded]="picking() === i"
+              (click)="pick(i)"
+              data-layer-colour
+            ></button>
+            <span class="name" [title]="layer.name">{{ layer.name }}</span>
+            <!-- Styles PRD D14, D43: one dropdown of four states replaces the on, freeze and lock toggles. -->
+            <bs-select
+              class="mode"
+              [ngModel]="layer.mode"
+              (ngModelChange)="set(i, { mode: $event })"
+              [attr.aria-label]="('app.layerMode' | t) + ' ' + layer.name"
+              data-layer-mode-select
+            >
+              @for (m of modes; track m.mode) {
+                <option [ngValue]="m.mode">{{ m.key | t }}</option>
+              }
+            </bs-select>
           </li>
+          @if (picking() === i) {
+            <li class="picker">
+              <bs-color-picker [value]="hex(layer.rgb)" (valueChange)="colour(i, $event)" [size]="200" />
+            </li>
+          }
         }
-      }
-    </ul>
+      </ul>
+    </bs-form>
   }
 </bs-offcanvas>

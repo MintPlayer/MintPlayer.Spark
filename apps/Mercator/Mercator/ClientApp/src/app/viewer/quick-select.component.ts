@@ -16,6 +16,8 @@ const OPERATORS: readonly { operator: QueryOperator; name: string }[] = [
   { operator: 'greater', name: 'app.quickSelectOpGreater' },
   { operator: 'less', name: 'app.quickSelectOpLess' },
   { operator: 'wildcard', name: 'app.quickSelectOpWildcard' },
+  // Styles PRD D42: "Comment contains" finds a shape by a part of its comment.
+  { operator: 'contains', name: 'app.quickSelectOpContains' },
 ];
 
 const MODES: readonly { mode: QuickSelectMode; name: string }[] = [

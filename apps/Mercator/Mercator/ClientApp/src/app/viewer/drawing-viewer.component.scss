@@ -66,6 +66,19 @@ canvas.loupe {
   }
 }
 
+/* A shape's comment on hover (styles PRD D42): over the canvas, never in the way of its pointer. */
+.comment-tip {
+  position: absolute;
+  z-index: 4;
+  max-width: 20rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8125rem;
+  color: #eee;
+  white-space: pre-wrap;
+  pointer-events: none;
+  background: rgb(0 0 0 / 0.75);
+}
+
 /* The one-off snap menu (§5.39), where Shift + right click was. */
 .snap-menu {
   position: absolute;

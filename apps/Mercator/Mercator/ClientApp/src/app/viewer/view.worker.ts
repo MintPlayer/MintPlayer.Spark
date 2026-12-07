@@ -3,6 +3,8 @@ import {
   addEntitiesCommand,
   appIdCommand,
   BlockRecord,
+  COMMENT_APP,
+  STYLE_APP,
   buildClipboardPayload,
   headTargetsOf,
   layerCopyCommand,
@@ -55,7 +57,9 @@ import {
   type CadRecords,
   type Command,
   type ContentHead,
-  type Entity,
+  Entity,
+  Hatch,
+  Line,
   type Insert,
   type Operation,
   type RecordObject,
@@ -96,6 +100,10 @@ import {
 } from '@mintplayer/mercator-render';
 import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
 import {
+  commentOf,
+  detach,
+  hatchFromDraft,
+  updateAssociative,
   annotationKind,
   applyProperties,
   applyStyle,
@@ -145,6 +153,8 @@ import {
 } from '@mintplayer/mercator-snap';
 import { IMPORT_RASTERS } from '../import/import.protocol';
 import { readClipboard, writeClipboard, type StoredClipboard } from './clipboard-store';
+import { boundaryChange, remapCopies } from './associative-change';
+import { editLayerFor, isMercatorAppId, layerModeEdit } from './layer-mode-edit';
 import { crsRefusal, crsUnknown, extentsOf, hexKey, mergeSkipped, pasteDelta } from './clipboard-paste';
 import type { DrawingIndex, GripPoint, OpenedLayout, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
 import { VIEW_CACHE_DIRECTORY } from './view.protocol';
@@ -404,7 +414,7 @@ async function open(key: string, useCache: boolean): Promise<void> {
     hidden: new HiddenObjects(),
     rootHandle,
     appIdsHandle,
-    linkRecords: new Map([...head.records].filter(([handle, record]) => handle === appIdsHandle || (record.$t === 'XRecord' && record['name'] === LINK_RECORD) || (record.$t === 'AppId' && record['name'] === LINK_RECORD))),
+    linkRecords: new Map([...head.records].filter(([handle, record]) => handle === appIdsHandle || (record.$t === 'XRecord' && record['name'] === LINK_RECORD) || isMercatorAppId(record))),
     layersHandle,
     layerRecords: new Map([...head.records].filter(([handle, record]) => handle === layersHandle || record.$t === 'Layer')),
     lineTypesHandle,
@@ -570,7 +580,13 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     const linked = await linkNewEntities(view, request.owner, entities, request.links ?? []);
     // The user's current style (#761 §4.4): its layer, colour, linetype and lineweight, else the header's current layer.
     const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
-    const layer = inCurrentStyle(entities, request.current ?? [], tables, currentLayer(document));
+    const chosen = inCurrentStyle(entities, request.current ?? [], tables, currentLayer(document));
+    // Styles PRD D43: new shapes go on Edit layers only; the first Edit layer takes them when the chosen one is not, and none refuses.
+    const layer = editLayerFor(chosen, new DrawContext(document).layers);
+    if (layer === undefined) {
+      post({ type: 'said', message: 'noEditLayer' });
+      return;
+    }
     command = addEntitiesCommand(request.name, entities, owner, layer, view.seed);
     placeNew(view, request.owner, document, entities, command.operations);
     if (linked.length > 0) command = withReplaced(command, replaceCommand(request.name, linked));
@@ -636,9 +652,13 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   } else if (change.kind === 'node') {
     command = nodeCommand(view, request.name, found, change.op, said);
     // The first link of a drawing registers its application id (§5.42).
-    if (command !== null && change.op.op === 'connect') command = withAppId(view, command);
+    if (command !== null && change.op.op === 'linkVertices') command = withAppId(view, command);
   } else if (change.kind === 'grip' || change.kind === 'properties' || change.kind === 'match' || change.kind === 'style') {
     command = await changeEntities(view, request.name, found, change, refused, request.owner);
+    // A comment, or a plane's fill, is MERCATOR xdata, which both file formats drop unless its application id is registered
+    // (styles PRD D42, D34): the first one registers it in the same command.
+    if (command !== null && change.kind === 'properties' && change.changes.some((c) => c.key === 'comment')) command = withAppId(view, command, COMMENT_APP);
+    else if (command !== null && (change.kind === 'style' || change.kind === 'match' || (change.kind === 'properties' && change.changes.some((c) => ['fill', 'pattern', 'shading', 'backgroundColor'].includes(c.key))))) command = withAppId(view, command, STYLE_APP);
   } else {
     // A transform (M5b), or an array (M5e: one copy of the entities under each matrix, the array path's own path left
     // out): each entity's records copied out of the document and changed; a type without rules is left as it was, and
@@ -661,6 +681,8 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     }
     // Nodes (§5.42): a copy has none; a move frees what it shares with geometry it leaves, and the rest goes along.
     if (copy) changed.forEach((c) => detachVertices(c.entity, null));
+    // Styles PRD D35: a copied plane names the copies of its boundary, or is not associative.
+    if (copy) remapCopies(changed.map((c) => ({ old: c.records[0][0], entity: c.entity })));
     else await nodesAfterMove(view, request.owner, changed.map((c) => c.entity), said);
     if (changed.length > 0 && copy) {
       const copies = changed.map((c) => c.entity);
@@ -679,8 +701,88 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     await applyEdit(view, [], [], started, refused, said);
     return;
   }
+  // Styles PRD D35: the planes that name what it changed follow, in the same command.
+  command = await withAssociates(view, request.owner, command);
   command = recorded(view, command);
   await applyEdit(view, command.operations, ownersOf(command), started, refused, said);
+}
+
+/**
+ * Styles PRD D7, D33: a plane made by PLANE, the associative HATCH of a boundary the page found among the drawing's curves,
+ * in the current fill style, on the current layer when that is an Edit layer. The boundary entities it names are stubs with
+ * their handles: the file formats write the handle, which is all a named entity needs there.
+ */
+async function addPlane(view: Opened, request: Extract<ViewRequest, { type: 'plane' }>): Promise<void> {
+  const started = performance.now();
+  const { document } = view.builder.entities([]);
+  const owner = document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === request.owner);
+  if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
+  const stub = (id: string): Entity => {
+    const line = new Line();
+    line.handle = parseInt(id, 16);
+    return line;
+  };
+  const hatch = hatchFromDraft(request.draft, request.fill, stub, request.printScale);
+  const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
+  const layer = editLayerFor(inCurrentStyle([hatch], request.current ?? [], tables, currentLayer(document)), new DrawContext(document).layers);
+  if (layer === undefined) {
+    post({ type: 'said', message: 'noEditLayer' });
+    return;
+  }
+  let command = addEntitiesCommand(request.name, [hatch], owner, layer, view.seed);
+  placeNew(view, request.owner, document, [hatch], command.operations);
+  // The plane's fill marks (printScale, background) are MERCATOR_STYLE xdata: register its application id with it.
+  command = withAppId(view, command, STYLE_APP);
+  command = recorded(view, command);
+  await applyEdit(view, command.operations, ownersOf(command), started);
+}
+
+/**
+ * Styles PRD D35: the associative planes that name what `command` changed follow it, in the same command (one undo step).
+ * The planes of the command itself are taken as it leaves them; the others are found in the cells whose box meets the
+ * changed entities, and in the owner's edit layer. A plane whose boundary no longer closes around its seed, or that lost
+ * a boundary entity, becomes non-associative where it stands; one moved without its boundary does too.
+ */
+async function withAssociates(view: Opened, owner: string, command: Command): Promise<Command> {
+  const decode = (handle: string, record: RecordObject): Entity | null => {
+    const object = view.builder.detached([[handle, record]])[0];
+    return object instanceof Entity ? object : null;
+  };
+  const change = boundaryChange(command, decode);
+  const inCommand = new Map<string, { records: [string, RecordObject][]; entity: Hatch }>();
+  for (const operation of command.operations) {
+    if (operation.op !== 'put' || operation.record.$t !== 'Hatch') continue;
+    const entity = decode(operation.handle, operation.record);
+    if (entity instanceof Hatch && entity.isAssociative) inCommand.set(operation.handle, { records: [[operation.handle, operation.record]], entity });
+  }
+  if (change.changed.size === 0 && change.removed.size === 0 && inCommand.size === 0) return command;
+  const names = new Set([...change.changed.keys(), ...change.removed]);
+  const { document } = view.builder.entities([]);
+  const measure = (entity: Entity) => importMeasure(entity, measureContextOf(document), new BlockBoxes(), []).box;
+  const cellsMeeting = (boxes: readonly (readonly number[])[]): string[] =>
+    view.cells.filter((cell) => cell.owner === owner && cell.box !== null && view.cellVersions.has(cell.name) && boxes.some((box) => boxesMeet(cell.box!, box))).map((cell) => cell.name);
+  const searched = change.before.map(measure).filter((box): box is NonNullable<typeof box> => box !== null);
+  const found = names.size === 0 || searched.length === 0 ? [] : await collectEntities(view, cellsMeeting(searched), [owner], (entity) => entity instanceof Hatch && entity.isAssociative && boundaryHandles(entity).some((handle) => names.has(handle)), new Set(inCommand.keys()));
+  const planes = [...inCommand.values(), ...found.map((f) => ({ records: f.records, entity: f.entity as Hatch }))];
+  if (planes.length === 0) return command;
+  // A plane in the command that moved without any of its boundary is on its own now.
+  const alone = planes.filter((plane) => inCommand.has(handleKeyOf(plane.entity)) && !boundaryHandles(plane.entity).some((handle) => names.has(handle) || inCommand.has(handle)));
+  for (const plane of alone) detach(plane.entity);
+  // The boundary entities that stayed, for the planes' regeneration: from the cells their planes' boxes meet.
+  const needed = new Set(planes.flatMap((plane) => boundaryHandles(plane.entity)).filter((handle) => !change.changed.has(handle)));
+  const boxes = planes.map((plane) => measure(plane.entity)).filter((box): box is NonNullable<typeof box> => box !== null);
+  const still = new Map<string, Entity>();
+  if (needed.size > 0) {
+    for (const record of await collectEntities(view, cellsMeeting(boxes), [owner], (entity) => needed.has(handleKeyOf(entity)), new Set())) still.set(handleKeyOf(record.entity), record.entity);
+  }
+  const { regenerated, detached } = updateAssociative(
+    planes.map((plane) => plane.entity).filter((hatch) => !alone.some((a) => a.entity === hatch)),
+    { changed: change.changed, removed: change.removed },
+    (handle) => still.get(handle) ?? null,
+  );
+  const touched = new Set<Hatch>([...regenerated, ...detached, ...alone.map((a) => a.entity)]);
+  const replaced = planes.filter((plane) => touched.has(plane.entity) && typeof plane.records[0]?.[1]['$k'] === 'number');
+  return replaced.length === 0 ? command : withReplaced(command, replaceCommand(command.name, replaced));
 }
 
 /**
@@ -1270,11 +1372,11 @@ const storedLinkMode = (view: Opened): boolean | null => linkModeOf(modeRecordsO
  * The command with the application id MERCATOR registered in the head's APPID table, when it is not yet (§5.42): the
  * first link a drawing gets makes it, in the same command, so undo takes both back and a DWG from Mercator is valid.
  */
-function withAppId(view: Opened, command: Command): Command {
+function withAppId(view: Opened, command: Command, app: string = LINK_RECORD): Command {
   const table = view.linkRecords.get(view.appIdsHandle);
-  if (table === undefined || appIdCommand(command.name, [view.appIdsHandle, table], 0) === null) return command;
+  if (table === undefined || appIdCommand(command.name, [view.appIdsHandle, table], 0, app) === null) return command;
   const handle = view.seed.take();
-  const registered = appIdCommand(command.name, [view.appIdsHandle, table], handle)!;
+  const registered = appIdCommand(command.name, [view.appIdsHandle, table], handle, app)!;
   view.saves.loaded(view.appIdsHandle, HEAD_PLACE);
   view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
   return withReplaced(command, registered);
@@ -1323,6 +1425,23 @@ async function addLayer(view: Opened, request: Extract<ViewRequest, { type: 'add
   view.history.record(command);
   await applyEdit(view, command.operations, [], started);
   post({ type: 'layerAdded', seq: request.seq, refused: null });
+}
+
+/** Styles PRD D43: a layer's state, set as one undoable, saved command of the head. */
+async function setLayerMode(view: Opened, request: Extract<ViewRequest, { type: 'layerMode' }>): Promise<void> {
+  const started = performance.now();
+  const found = [...view.layerRecords].find(([, record]) => record.$t === 'Layer' && record['name'] === request.layer);
+  if (found === undefined) return;
+  const table = view.linkRecords.get(view.appIdsHandle);
+  const edit = layerModeEdit(request.name, found, request.mode, { table: table === undefined ? undefined : [view.appIdsHandle, table], records: view.linkRecords }, () => view.seed.take());
+  if (edit === null) return;
+  view.saves.loaded(found[0], HEAD_PLACE);
+  if (edit.registered !== null) {
+    view.saves.loaded(view.appIdsHandle, HEAD_PLACE);
+    view.saves.placed(edit.registered, HEAD_PLACE);
+  }
+  view.history.record(edit.command);
+  await applyEdit(view, edit.command.operations, [], started);
 }
 
 /**
@@ -1557,7 +1676,8 @@ function noteLayers(view: Opened, operations: readonly Operation[]): void {
     } else {
       view.layerRecords.delete(operation.handle);
     }
-    if (operation.handle === view.layersHandle) changed = true;
+    // Styles PRD D43: a layer's state is in its record, so a put of the layer (a mode change, its undo, another tab's) tells the page too.
+    if (operation.handle === view.layersHandle || (operation.op === 'put' && operation.record.$t === 'Layer')) changed = true;
   }
   if (changed) post({ type: 'layers', layers: layerStatesOf(new DrawContext(view.builder.entities([]).document)) });
 }
@@ -1571,7 +1691,7 @@ function noteLinks(view: Opened, operations: readonly Operation[]): void {
       if (record.$t === 'XRecord' && record['name'] === LINK_RECORD) {
         view.linkRecords.set(operation.handle, record);
         changed = true;
-      } else if (operation.handle === view.appIdsHandle || (record.$t === 'AppId' && record['name'] === LINK_RECORD)) {
+      } else if (operation.handle === view.appIdsHandle || isMercatorAppId(record)) {
         view.linkRecords.set(operation.handle, record);
       } else if (operation.handle === view.rootHandle) {
         changed = true;
@@ -1601,6 +1721,12 @@ async function answerLinkMarks(view: Opened, request: Extract<ViewRequest, { typ
   const cells = entities.flatMap((list) => list.filter(([handle]) => !own.has(handle)).map(([, entity]) => entity));
   points.push(...linkedVertices([...cells, ...edited.map(([, entity]) => entity)]));
   post({ type: 'linkMarks', seq: request.seq, points: points.map((point): [number, number] => [point[0], point[1]]) });
+}
+
+/** Styles PRD D42: the comment of the shape under the pointer, for the hover tooltip (empty text when it has none). */
+async function answerComment(view: Opened, request: Extract<ViewRequest, { type: 'commentOf' }>): Promise<void> {
+  const [shape] = await readShapes(view, [request.entity], false);
+  post({ type: 'commentOf', seq: request.seq, text: shape === undefined ? '' : commentOf(shape.entity) });
 }
 
 /** Linked mode (§5.42): the entities a new entity's vertices at the snapped points now share a node with. */
@@ -1650,7 +1776,7 @@ async function moveSharedNodes(
 function nodeCommand(view: Opened, name: string, found: readonly Records[], op: NodeOp, said: string[]): Command | null {
   const copies = found.map(({ records }) => ({ records, entity: view.builder.detached(records)[0] as Entity }));
   let changed: ReadonlySet<Entity>;
-  if (op.op === 'connect') {
+  if (op.op === 'linkVertices') {
     changed = connectVertices(copies.map((c) => c.entity), op.tolerance, newJunction(view)).changed;
   } else {
     const freed = new Set<Entity>();
@@ -1659,7 +1785,7 @@ function nodeCommand(view: Opened, name: string, found: readonly Records[], op: 
   }
   const pairs = copies.filter((c) => changed.has(c.entity));
   if (pairs.length === 0) {
-    said.push(op.op === 'connect' ? 'nodesNothingToConnect' : 'nodesNothingToDetach');
+    said.push(op.op === 'linkVertices' ? 'nodesNothingToConnect' : 'nodesNothingToDetach');
     return null;
   }
   return replaceCommand(name, pairs);
@@ -2089,7 +2215,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
-  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer' || data.type === 'copyShapes' || data.type === 'pasteShapes' || data.type === 'duplicateShapes') {
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer' || data.type === 'layerMode' || data.type === 'plane' || data.type === 'copyShapes' || data.type === 'pasteShapes' || data.type === 'duplicateShapes') {
     if (current === null) return;
     const view = current;
     // In the order they came: a modify command awaits its cells, and an undo after it undoes it.
@@ -2111,7 +2237,11 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
                 ? setLinkMode(view, data)
                 : data.type === 'addLayer'
                   ? addLayer(view, data)
-                  : edit(view, data),
+                  : data.type === 'layerMode'
+                    ? setLayerMode(view, data)
+                    : data.type === 'plane'
+                      ? addPlane(view, data)
+                      : edit(view, data),
       )
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
@@ -2134,6 +2264,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     data.type === 'properties' ||
     data.type === 'quickSelect' ||
     data.type === 'linkMarks' ||
+    data.type === 'commentOf' ||
     data.type === 'style' ||
     data.type === 'styleOf'
   ) {
@@ -2148,7 +2279,9 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
             ? answerProperties(view, data)
             : data.type === 'linkMarks'
               ? answerLinkMarks(view, data)
-              : data.type === 'style'
+              : data.type === 'commentOf'
+                ? answerComment(view, data)
+                : data.type === 'style'
                 ? answerStyle(view, data)
                 : data.type === 'styleOf'
                   ? answerStyleOf(view, data)

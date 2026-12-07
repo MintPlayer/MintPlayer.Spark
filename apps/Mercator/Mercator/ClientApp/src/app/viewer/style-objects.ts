@@ -31,6 +31,8 @@ export interface StyleContext extends LayerHost {
   /** The drawing's layers and linetypes, by name: the Layer and Linetype references' candidates. */
   readonly layers: readonly string[];
   readonly linetypes: readonly string[];
+  /** Styles PRD D43: the layers that take no new shapes (not Edit); the picker marks them. */
+  readonly closedLayers?: ReadonlySet<string>;
   readonly angleUnit: 'deg' | 'gon';
   /** Keeps a tab's saved changes until OK writes them (D71). */
   readonly collect: (target: StyleTarget, changes: readonly PropertyChange[]) => void;
@@ -66,7 +68,7 @@ function styleObject(entityType: EntityType, context: StyleContext): PersistentO
   const object = scaffoldPersistentObject(entityType, {}, context.kind);
   loadRows(object, rowsOf(context), context.angleUnit, PREFIXES);
   if (context.kind === 'plane' && context.borderRows.length === 0) showNoBorder(object);
-  referenceOptions(object, context.layers, context.linetypes);
+  referenceOptions(object, context.layers, context.linetypes, context.closedLayers);
   object.isBulkEdit = [...context.rows, ...context.borderRows].some((row) => row.varies);
   return object;
 }
@@ -76,7 +78,7 @@ export const styleActions: SparkClientActions<StyleContext> = {
   onLoad: ({ entityType, context }) => styleObject(entityType, context),
   onRefresh: ({ entityType, object, context }) => {
     const shaped = refreshRows(styleObject(entityType, context), object, rowsOf(context), PREFIXES);
-    referenceOptions(shaped, context.layers, context.linetypes);
+    referenceOptions(shaped, context.layers, context.linetypes, context.closedLayers);
     return shaped;
   },
   onSave: ({ object, changed, context }) => {

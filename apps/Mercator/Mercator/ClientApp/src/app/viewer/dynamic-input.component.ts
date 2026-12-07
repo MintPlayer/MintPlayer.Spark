@@ -1,6 +1,7 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import type { StationField } from '@mintplayer/mercator-snap';
 import { typesItself } from './command-line.component';
 
 /**
@@ -30,8 +31,19 @@ export class DynamicInputComponent {
   readonly liveDistance = input('');
   readonly liveAngle = input('');
   readonly submitted = output<string>();
+  /**
+   * Styles PRD D40: at a PAR or PERP start on a line, the three station fields (the perpendicular distance, and the
+   * distance from the line's nearer and from its other end), with Tab between them. Empty elsewhere.
+   */
+  readonly stations = input<readonly StationField[]>([]);
+  readonly stationTyped = output<{ field: StationField; text: string }>();
 
   protected readonly distance = signal('');
+  protected readonly stationLabels: Readonly<Record<StationField, string>> = {
+    perpendicular: 'app.stationPerpendicular',
+    fromNear: 'app.stationFromNear',
+    fromFar: 'app.stationFromFar',
+  };
   protected readonly angle = signal('');
   protected readonly value = signal('');
   private readonly first = viewChild<ElementRef<HTMLInputElement>>('first');
@@ -78,6 +90,18 @@ export class DynamicInputComponent {
     if (v.startsWith('#')) return v.slice(1);
     // A relative pair is read from the previous point; a lone number or a word is left alone.
     return this.relative() && v.includes(',') && !v.startsWith('@') ? `@${v}` : v;
+  }
+
+  /** Enter in a station field puts the start there; an empty field does nothing. */
+  protected acceptStation(field: StationField, e: KeyboardEvent): void {
+    if (e.key === 'Escape') {
+      this.key(e);
+      return;
+    }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const text = (e.target as HTMLInputElement).value.trim();
+    if (text !== '') this.stationTyped.emit({ field, text });
   }
 
   protected accept(): void {

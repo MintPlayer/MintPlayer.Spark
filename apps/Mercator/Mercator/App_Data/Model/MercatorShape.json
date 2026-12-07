@@ -594,6 +594,18 @@
         "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
+      },
+      {
+        "id": "7c3d2a58-5f61-4b0e-9a2d-3e4f81c0b6a1",
+        "name": "Comment",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 48,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "a5c31c11-b575-4549-818d-8d42187f6fe6"
       }
     ]
   },
