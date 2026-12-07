@@ -13,7 +13,9 @@ import {
   type Entity,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
-import { insertToPoint, pointToInsert, symbolInsert, type SelectedEntity, type SymbolOp } from '@mintplayer/mercator-snap';
+import { DrawContext } from '@mintplayer/mercator-render';
+import { inCurrentStyle, insertToPoint, pointToInsert, symbolInsert, type PropertyChange, type PropertyTables, type SelectedEntity, type SymbolOp } from '@mintplayer/mercator-snap';
+import { editLayerFor } from '../layer-mode-edit';
 import { applyStyleUses, styleAppIdCommand } from './styles-apply';
 import { emptyCommand, joined, type StylesHost } from './styles-host';
 import { hasUses, type StyleUses } from './style-uses';
@@ -27,11 +29,20 @@ const blockNamed = (host: StylesHost, name: string): BlockRecord | null => host.
 
 /**
  * Runs a symbol op as one command. `owner` is the layout's block record handle, `entities` the selection a conversion
- * applies to, `uses` what the page found the op needs from the library, and `scale` the drawing's 1:n.
+ * applies to, `uses` what the page found the op needs from the library, `scale` the drawing's 1:n, and `current` the
+ * user's current style, which a placed symbol or a marked point takes, as a drawn shape does.
  */
 export async function symbolModify(
   host: StylesHost,
-  request: { name: string; owner: string; entities: readonly SelectedEntity[]; op: SymbolOp; uses: StyleUses | undefined; scale: number },
+  request: {
+    name: string;
+    owner: string;
+    entities: readonly SelectedEntity[];
+    op: SymbolOp;
+    uses: StyleUses | undefined;
+    scale: number;
+    current?: readonly PropertyChange[];
+  },
 ): Promise<void> {
   const started = performance.now();
   const view = host.view;
@@ -53,6 +64,16 @@ export async function symbolModify(
     const { document } = view.builder.entities([]);
     const owner = document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === request.owner);
     if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
+    // The user's current style (#761 §4.4): a hotspot goes on the item chosen or just added in the Styles panel, which made
+    // its layer current. D43: on an Edit layer only, the first one when the chosen layer is not, and none refuses. Decided
+    // before the library's block is copied in, so a refusal leaves the drawing as it was.
+    const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
+    const current = request.current ?? [];
+    const layer = editLayerFor(inCurrentStyle([], current, tables, currentLayer(document)), new DrawContext(document).layers);
+    if (layer === undefined) {
+      host.post({ type: 'said', message: 'noEditLayer' });
+      return;
+    }
     let entity: Entity;
     if (op.op === 'insert') {
       const block = useBlock(op.item);
@@ -77,7 +98,9 @@ export async function symbolModify(
       if (registered !== null) command = joined(command, registered.command);
       entity = point;
     }
-    const added = addEntitiesCommand(name, [entity], owner, currentLayer(document), view.seed);
+    // The current colour, linetype and lineweight.
+    inCurrentStyle([entity], current, tables, layer);
+    const added = addEntitiesCommand(name, [entity], owner, layer, view.seed);
     host.placeNew(request.owner, document, [entity], added.operations);
     command = host.recorded(joined(command, added));
     await host.applyEdit(command.operations, ownersOf(command), started);

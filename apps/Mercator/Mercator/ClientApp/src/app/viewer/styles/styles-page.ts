@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { packSymbolInstances, type DisplayOverride, type Renderer, type SymbolInstance } from '@mintplayer/mercator-render';
 import type { Modification, SelectedEntity, StaleItem, SymbolChoice } from '@mintplayer/mercator-snap';
 import type { ViewRequest } from '../view.protocol';
-import { neededLinetypes, type LinetypeChoices, linetypeChoices } from './linetype-choices';
+import { neededLinetypes, type LinetypeChoices, linetypeChoices, valuesOf } from './linetype-choices';
 import { setLinetypeLabels } from './linetype-labels';
 import { loadSizeMode, nextSizeMode, saveSizeMode, sizeModeKey } from './size-mode';
 import type { LibraryEntry, StyleLibraryService } from './style-library.service';
@@ -207,8 +207,16 @@ export class StylesPage {
       return hasUses(uses) ? uses : undefined;
     }
     const needed = neededLinetypes(change, this.choices);
-    if (needed.builtIn.length === 0 && needed.library.length === 0) return undefined;
-    return this.library.usesOf(needed.library, needed.builtIn);
+    // D34: a style drawing's pattern chosen in the Plane tab travels with the change; the worker draws it into the hatch.
+    const patterns = valuesOf(change, 'pattern').filter((key) => this.library.entry(key)?.item.kind === 'pattern');
+    const library = [...new Set([...needed.library, ...patterns])];
+    if (needed.builtIn.length === 0 && library.length === 0) return undefined;
+    return this.library.usesOf(library, needed.builtIn);
+  }
+
+  /** The Plane tab's patterns from the user's style drawings (D34), as the Pattern list's options: the key, and the name shown. */
+  patternOptions(): { key: string; label: string }[] {
+    return this.library.patterns().map((entry) => ({ key: entry.key, label: entry.key.replace('$', ' – ') }));
   }
 
   // Insert symbol and the Point tab's Symbol (D27, D28).

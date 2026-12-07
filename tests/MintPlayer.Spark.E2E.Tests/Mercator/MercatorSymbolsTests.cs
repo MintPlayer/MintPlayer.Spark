@@ -51,13 +51,13 @@ public class MercatorSymbolsTests : MercatorBrowserTest
         {
             await toggle.ClickAsync();
             await Pw.Expect(toggle).ToHaveAttributeAsync("aria-pressed", "true");
-            Assert.Equal(mode, await page.EvaluateAsync<string>("() => localStorage.getItem('mercator.sizeMode')"));
+            (await page.EvaluateAsync<string>("() => localStorage.getItem('mercator.sizeMode')")).Should().Be(mode);
         }
 
         // The fourth press is back to "as each item says".
         await toggle.ClickAsync();
         await Pw.Expect(toggle).ToHaveAttributeAsync("aria-pressed", "false");
-        Assert.Equal("item", await page.EvaluateAsync<string>("() => localStorage.getItem('mercator.sizeMode')"));
+        (await page.EvaluateAsync<string>("() => localStorage.getItem('mercator.sizeMode')")).Should().Be("item");
     }
 
     [Fact]
@@ -92,12 +92,21 @@ public class MercatorSymbolsTests : MercatorBrowserTest
         await first.ClickAsync();
         await Pw.Expect(picker).ToBeHiddenAsync();
 
-        // The command prompts for an insertion point: a click on the canvas gives it, and Escape ends the repeat.
-        var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
-        await page.Mouse.ClickAsync(canvas.X + canvas.Width / 2.0, canvas.Y + canvas.Height / 2.0);
-        await page.Keyboard.PressAsync("Escape");
+        // The command prompts for an insertion point: a click on the canvas gives it. The starter's first symbol ("Cross point")
+        // is rotatable, so the rotation is asked next: Enter keeps 0 and places it, and the command asks for the next one.
+        // The click waits for the prompt, as a user does: before it, a click on the canvas is a selection, not a point. It
+        // presses the canvas through its locator, which waits for the picker's modal to finish fading out: a click at
+        // the canvas's coordinates lands on that modal while it still covers the page.
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        await Pw.Expect(prompt).ToHaveTextAsync(new Regex("insertion point", RegexOptions.IgnoreCase), new() { Timeout = Timeout });
+        await page.Locator("[data-viewer-canvas]").ClickAsync();
+        await Pw.Expect(prompt).ToHaveTextAsync(new Regex("rotation", RegexOptions.IgnoreCase), new() { Timeout = Timeout });
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToHaveTextAsync(new Regex("insertion point", RegexOptions.IgnoreCase), new() { Timeout = Timeout });
 
-        // Copy on use and the INSERT are one command: one Undo step.
+        // Copy on use and the INSERT are one command: one Undo step. Escape then ends the repeat.
         await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync(new() { Timeout = Timeout });
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
     }
 }

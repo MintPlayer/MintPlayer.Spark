@@ -1,6 +1,6 @@
-import { parseLin, parsePat } from '@mintplayer/mercator-cad';
+import { parseLin, parsePat, type Draft } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
-import { exportLin, exportPat, importStyleFile, type StyleItemSeed } from './style-files';
+import { exportLin, exportPat, importStyleFile, layoutSeeds, shapesBox, type SeedBox, type StyleItemSeed } from './style-files';
 import { styleItems, type StyleDrawingData, type StyleShapeData } from './styles-library';
 
 // `.lin` and `.pat` files and a style drawing (styles PRD D3, M14), on files of our own.
@@ -21,7 +21,8 @@ function drawingOf(seeds: readonly StyleItemSeed[]): StyleDrawingData {
     ]),
   }));
   const shapes: StyleShapeData[] = seeds.flatMap((seed, i) =>
-    seed.shapes.map((shape, n): StyleShapeData => ({ handle: `${i}-${n}`, layer: String(100 + i), draft: shape.draft, role: shape.role, byLayer: BY_LAYER })),
+    // A `.lin` or `.pat` seed holds drafts only: a fill comes from a Pythagoras library alone.
+    seed.shapes.map((shape, n): StyleShapeData => ({ handle: `${i}-${n}`, layer: String(100 + i), draft: shape.draft as Draft, role: shape.role, byLayer: BY_LAYER })),
   );
   return { id: 'styles/1', name: 'Imported', version: 'v1', layers, shapes };
 }
@@ -115,5 +116,39 @@ describe('a .pat file becomes pattern items (M14)', () => {
     const read = parsePat(text);
     expect(read.errors).toEqual([]);
     expect(read.patterns.map((p) => p.name)).toEqual(['DIAG', 'GRID', 'DOTS']);
+  });
+});
+
+describe('imported items laid out', () => {
+  const square = (name: string, side: number): StyleItemSeed => ({
+    name,
+    kind: 'symbol',
+    size: 'print',
+    display: 'printed',
+    rotatable: false,
+    north: false,
+    shapes: [
+      { draft: { kind: 'point', at: [0, 0] }, role: 'hotspot' },
+      { draft: { kind: 'fill', rings: [[[-side / 2, -side / 2], [side / 2, -side / 2], [side / 2, side / 2]]] }, role: null },
+    ],
+  });
+  const overlaps = (a: SeedBox, b: SeedBox) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+  it('puts items drawn round one origin side by side, none on another, the hotspots moving with them', () => {
+    const laid = layoutSeeds([square('A', 2), square('B', 2), square('C', 4), square('D', 1), square('E', 2)]);
+    const boxes = laid.map((seed) => shapesBox(seed.shapes)!);
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(overlaps(boxes[i], boxes[j]), `${i} and ${j}`).toBe(false);
+    // The first starts at the origin, its top-left corner there; a hotspot keeps its place in its item.
+    expect(boxes[0]).toEqual([0, -2, 2, 0]);
+    expect(laid[0].shapes[0].draft).toEqual({ kind: 'point', at: [1, -1] });
+    // Five items make more than one row.
+    expect(new Set(boxes.map((b) => b[3])).size).toBeGreaterThan(1);
+  });
+
+  it('starts beside what the drawing holds, at its top', () => {
+    const [first] = layoutSeeds([square('A', 2), square('B', 2)], [-10, -5, 10, 5]);
+    const box = shapesBox(first.shapes)!;
+    expect(box[0]).toBeGreaterThan(10);
+    expect(box[3]).toBe(5);
   });
 });

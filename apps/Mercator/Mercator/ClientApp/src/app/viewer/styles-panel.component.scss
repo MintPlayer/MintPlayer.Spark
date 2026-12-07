@@ -9,10 +9,9 @@
   overflow-y: auto;
 }
 
+// The button group joins its buttons; in the panel's column it keeps their width rather than stretching.
 .toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
+  align-self: flex-start;
 }
 
 .empty {

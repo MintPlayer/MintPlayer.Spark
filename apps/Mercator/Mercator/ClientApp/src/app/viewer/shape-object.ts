@@ -74,7 +74,8 @@ const hex2 = (n: number): string => n.toString(16).padStart(2, '0');
  */
 function planeShown(key: string, value: PropertyValue): unknown {
   if (key === 'fill' && typeof value === 'string') return value.charAt(0).toUpperCase() + value.slice(1);
-  if (key === 'pattern' && typeof value === 'string') return pascalOf(value);
+  // A style drawing's pattern (D34) is shown by its `group$name` key, as its list entry is.
+  if (key === 'pattern' && typeof value === 'string') return value.includes('$') ? value : pascalOf(value);
   if (key === 'backgroundColor' && typeof value === 'number') {
     if (value < 0) return null;
     if (value > 255) return `#${hex2((value >> 16) & 255)}${hex2((value >> 8) & 255)}${hex2(value & 255)}`;
@@ -87,7 +88,7 @@ function planeShown(key: string, value: PropertyValue): unknown {
 /** What `planeShown` shows, back as the row's value. */
 function planeStored(key: string, raw: PropertyValue | null): PropertyValue | null {
   if (key === 'fill' && typeof raw === 'string') return raw.charAt(0).toLowerCase() + raw.slice(1);
-  if (key === 'pattern' && typeof raw === 'string') return snakeOf(raw);
+  if (key === 'pattern' && typeof raw === 'string') return raw.includes('$') ? raw : snakeOf(raw);
   if (key === 'backgroundColor') {
     const hex = typeof raw === 'string' ? /^#([0-9a-f]{6})$/i.exec(raw) : null;
     return hex === null ? -1 : Math.max(256, parseInt(hex[1], 16));

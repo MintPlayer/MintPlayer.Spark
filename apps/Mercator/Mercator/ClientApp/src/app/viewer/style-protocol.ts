@@ -44,6 +44,8 @@ export type StyleOp =
   | { op: 'setSettings'; layer: string; settings: StyleLayerSettings }
   /** A `.lin` or `.pat` file's text: each definition becomes an item, all of them as one command (M14). */
   | { op: 'importFile'; format: 'lin' | 'pat'; text: string }
+  /** Pythagoras' `PYTHAGOR.LIB` (D48, M17): its symbols, line styles and patterns become items, as one command. */
+  | { op: 'importFile'; format: 'lib'; bytes: Uint8Array }
   /** The text of a `.lin` or `.pat` file of the drawing's valid items (M14). */
   | { op: 'exportFile'; format: 'lin' | 'pat' };
 

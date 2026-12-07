@@ -360,7 +360,17 @@ export class PartialDocument {
       loaded.push([object, record]);
     }
     for (const [object, record] of loaded) this.decoding.fill(object, record, true);
-    for (const [object] of loaded) if (object instanceof Table) this.replaceTable(object);
+    const tables = new Set<CadObject>();
+    for (const [object] of loaded) {
+      if (!(object instanceof Table)) continue;
+      this.replaceTable(object);
+      tables.add(object);
+    }
+    // A table put with its entries lists the new objects already: its record's references found them.
+    for (const [object] of loaded) {
+      const table = object.owner;
+      if (!(object instanceof Table) && table instanceof Table && !tables.has(table)) this.replaceEntry(object as TableEntry, table);
+    }
     this.place(loaded);
     this.order(loaded);
   }
@@ -376,6 +386,18 @@ export class PartialDocument {
       document[member] = table;
       for (const item of table.items) item.owner = table;
     }
+  }
+
+  // An entry put again on its own (a layer's state, styles PRD D43) is a new object too: its table lists it in the old
+  // one's place, and under its name, so a lookup by name finds the record as put. A new entry comes with its table.
+  private replaceEntry(entry: TableEntry, table: Table<TableEntry>): void {
+    const index = table.items.findIndex((item) => item !== entry && item.handle === entry.handle);
+    if (index < 0) return;
+    const old = table.items[index];
+    table.items[index] = entry;
+    if (old.name.toUpperCase() === entry.name.toUpperCase()) return;
+    table.byName.delete(old.name.toUpperCase());
+    table.byName.set(entry.name.toUpperCase(), index);
   }
 
   // Adds each loaded entity to its block record's list, at its place, merging with what is there.

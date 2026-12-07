@@ -376,7 +376,7 @@
           <spark-icon name="tool-importInto" />
         </button>
       }
-      <app-axis-indicator [ucs]="ucs.active()" [rotations]="axisRotations()" [pressed]="ucs.axesShown()" (toggled)="ucs.toggleAxes()" />
+      <app-axis-indicator [ucs]="ucs.active()" [rotations]="axisRotations()" [pressed]="ucs.axesShown()" (toggled)="toggleAxes()" />
       <!-- What HIDEOBJECTS and ISOLATEOBJECTS hid shows again (§5.41); the editor's Navigate window has it. -->
       @if (hiding() && !barsOutside()) {
         <button

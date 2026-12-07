@@ -1,4 +1,4 @@
-import { transformDraft, type Draft, type Similarity, type XDataValue } from '@mintplayer/mercator-cad';
+import { HatchPatternLine, transformDraft, XY, type Draft, type Similarity, type XDataValue } from '@mintplayer/mercator-cad';
 import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
 
 // Style drawings and the items they hold (docs/mercator_styles_symbols_PRD.md D2-D6, D23-D25). A style drawing is an
@@ -235,6 +235,27 @@ export interface PatternPlan {
    */
   readonly approximate: boolean;
   readonly data: Readonly<Record<string, XDataValue>>;
+}
+
+/**
+ * A pattern's lines for a plane (D34): its families, already in drawing units, times `scale` and turned by `angle` about
+ * the drawing's origin, as a HATCH stores them (DXF 41 and 52 applied). A family's offset is along its line, then across
+ * it; a hatch's is a vector of the world.
+ */
+export function patternPlanLines(plan: PatternPlan, scale: number, angle: number): HatchPatternLine[] {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return plan.families.map((family) => {
+    const line = new HatchPatternLine();
+    const turn = family.angle + angle;
+    const [ox, oy] = family.origin;
+    const [along, across] = [family.offset[0] * scale, family.offset[1] * scale];
+    line.angle = turn;
+    line.basePoint = new XY((ox * cos - oy * sin) * scale, (ox * sin + oy * cos) * scale);
+    line.offset = new XY(along * Math.cos(turn) - across * Math.sin(turn), along * Math.sin(turn) + across * Math.cos(turn));
+    line.dashLengths = family.dashes.map((d) => d * scale);
+    return line;
+  });
 }
 
 export type ItemPlan =

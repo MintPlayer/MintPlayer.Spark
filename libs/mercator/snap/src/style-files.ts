@@ -1,4 +1,4 @@
-import { parseLin, parsePat, writeLin, writePat, type Draft, type LinError, type LinType, type PatError, type PatFamily, type PatPattern } from '@mintplayer/mercator-cad';
+import { parseLin, parsePat, transformDraft, translation, writeLin, writePat, type Draft, type LinError, type LinType, type PatError, type PatFamily, type PatPattern } from '@mintplayer/mercator-cad';
 import { GEOMETRY_TOLERANCE } from '@mintplayer/mercator-core';
 import { lineTypePlan, patternPlan, styleItems, usableItems, type StyleDisplay, type StyleDrawingData, type StyleItemKind, type StyleSize } from './styles-library';
 
@@ -7,15 +7,30 @@ import { lineTypePlan, patternPlan, styleItems, usableItems, type StyleDisplay, 
 // pattern item (a tile with its lines between two corner hotspots). Writing goes the other way, from the items'
 // plans. The worker turns a seed into a layer with its shapes, as one command; nothing here touches records.
 
-/** A shape of an item to make: its geometry, and the role a POINT has (a hotspot). */
+/**
+ * A filled area of an imported symbol (Pythagoras' fills, S11): its rings, the first the outer one. It becomes a solid
+ * HATCH, which a `Draft` cannot describe.
+ */
+export interface SeedFill {
+  readonly kind: 'fill';
+  readonly rings: readonly (readonly (readonly [number, number])[])[];
+}
+
+/**
+ * A shape of an item to make: its geometry, the role a POINT has (a hotspot), and its own colour as 0xRRGGBB. Without a
+ * colour the shape takes its layer's, which a symbol's block turns into the INSERT's (ByBlock).
+ */
 export interface SeedShape {
-  readonly draft: Draft;
+  readonly draft: Draft | SeedFill;
   readonly role: 'hotspot' | 'snap' | null;
+  readonly color?: number;
 }
 
 /** An item to add to a style drawing: its layer's name and settings, and the shapes on it. */
 export interface StyleItemSeed {
   readonly name: string;
+  /** The group the file files it under (a Pythagoras library's), or none: a `.lin` or `.pat` has no groups. */
+  readonly group?: string;
   readonly kind: StyleItemKind;
   readonly size: StyleSize;
   readonly display: StyleDisplay;
@@ -31,6 +46,104 @@ export type SeedRefusal = 'noLength' | 'noTile' | 'tooLarge';
 export const MAX_TILE_SHAPES = 4000;
 
 const hotspot = (x: number, y: number): SeedShape => ({ draft: { kind: 'point', at: [x, y] }, role: 'hotspot' });
+
+/** A box: min x, min y, max x, max y. */
+export type SeedBox = readonly [number, number, number, number];
+
+/**
+ * The points that bound a shape: its vertices, a circle's or an arc's square (an arc's is the whole circle's, wider
+ * than it needs), an ellipse's square of its major axis. A ray or an xline is its base point alone.
+ */
+function boundingPoints(draft: Draft | SeedFill): (readonly [number, number])[] {
+  switch (draft.kind) {
+    case 'point':
+      return [draft.at];
+    case 'line':
+      return [draft.from, draft.to];
+    case 'circle':
+    case 'arc':
+      return [
+        [draft.center[0] - draft.radius, draft.center[1] - draft.radius],
+        [draft.center[0] + draft.radius, draft.center[1] + draft.radius],
+      ];
+    case 'polyline':
+      return draft.vertices.map(([x, y]) => [x, y] as const);
+    case 'ray':
+      return [draft.from];
+    case 'xline':
+      return [draft.through];
+    case 'ellipse': {
+      const r = Math.hypot(draft.major[0], draft.major[1]);
+      return [
+        [draft.center[0] - r, draft.center[1] - r],
+        [draft.center[0] + r, draft.center[1] + r],
+      ];
+    }
+    case 'spline':
+      return [...draft.fit];
+    case 'fill':
+      return draft.rings.flat();
+  }
+}
+
+/** The box of shapes (a seed's, or a style drawing's), or null for none. */
+export function shapesBox(shapes: Iterable<{ readonly draft: Draft | SeedFill }>): SeedBox | null {
+  let box: [number, number, number, number] | null = null;
+  for (const shape of shapes) {
+    for (const [x, y] of boundingPoints(shape.draft)) {
+      if (box === null) box = [x, y, x, y];
+      else box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)];
+    }
+  }
+  return box;
+}
+
+/** A seed moved by (dx, dy): every shape, its hotspots too. */
+export function movedSeed<T extends StyleItemSeed>(seed: T, dx: number, dy: number): T {
+  if (dx === 0 && dy === 0) return seed;
+  const move = translation(dx, dy);
+  const shapes = seed.shapes.map((shape): SeedShape =>
+    shape.draft.kind === 'fill'
+      ? { ...shape, draft: { kind: 'fill', rings: shape.draft.rings.map((ring) => ring.map(([x, y]) => [x + dx, y + dy] as const)) } }
+      : { ...shape, draft: transformDraft(shape.draft, move) },
+  );
+  return { ...seed, shapes };
+}
+
+/**
+ * Imported items laid out in rows, so that none lies on another (a file draws each round its own origin): left to right
+ * from the top-left corner, a row as wide as about 1.2 times the square root of their area. The corner is the origin, or
+ * a gap to the right of `beside`, the box of what the drawing holds already. The gap between two items is half the
+ * median item's size. An item without shapes stays where it is.
+ */
+export function layoutSeeds<T extends StyleItemSeed>(seeds: readonly T[], beside: SeedBox | null = null): T[] {
+  const boxes = seeds.map((seed) => shapesBox(seed.shapes));
+  const sizes = boxes.filter((b): b is SeedBox => b !== null).map((b) => Math.max(b[2] - b[0], b[3] - b[1]));
+  if (sizes.length === 0) return [...seeds];
+  const median = [...sizes].sort((a, b) => a - b)[Math.floor(sizes.length / 2)];
+  const gap = median > 0 ? median / 2 : 1;
+  const start: readonly [number, number] = beside === null ? [0, 0] : [beside[2] + gap, beside[3]];
+  const area = boxes.reduce((sum, b) => (b === null ? sum : sum + (b[2] - b[0] + gap) * (b[3] - b[1] + gap)), 0);
+  const widest = Math.max(...boxes.map((b) => (b === null ? 0 : b[2] - b[0])));
+  const rowWidth = Math.max(widest, Math.sqrt(area) * 1.2);
+  let x = start[0];
+  let top = start[1];
+  let rowHeight = 0;
+  return seeds.map((seed, i) => {
+    const box = boxes[i];
+    if (box === null) return seed;
+    const [w, h] = [box[2] - box[0], box[3] - box[1]];
+    if (x > start[0] && x + w > start[0] + rowWidth) {
+      top -= rowHeight + gap;
+      x = start[0];
+      rowHeight = 0;
+    }
+    const moved = movedSeed(seed, x - box[0], top - box[3]);
+    x += w + gap;
+    rowHeight = Math.max(rowHeight, h);
+    return moved;
+  });
+}
 
 /**
  * A line type as a line-style item, in the file's units (size `world`, as printed): a dash is a line on the segment from

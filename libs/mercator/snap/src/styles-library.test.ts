@@ -5,6 +5,7 @@ import {
   itemReasonKey,
   lineTypePlan,
   patternPlan,
+  patternPlanLines,
   planItem,
   staleItems,
   styleItems,
@@ -221,6 +222,21 @@ describe('a pattern becomes a HATCH pattern (D24)', () => {
   it('dashes a line shorter than the tile', () => {
     const { data, item } = tile([line('3', 2, 8, 6, 8)]);
     expect(patternPlan(item, data, 500).families[0].dashes).toEqual([4, -6]);
+  });
+
+  it('gives a plane its lines, scaled and turned as the Plane tab says (D34)', () => {
+    const { data, item } = tile([line('3', 2, 8, 6, 8)]);
+    const plan = patternPlan(item, data, 500);
+    const [line0] = patternPlanLines(plan, 2, Math.PI / 2);
+    expect(line0.angle).toBeCloseTo(Math.PI / 2);
+    // The family's offset is along the line, then across it: turned with the line, it is a vector of the world.
+    const across = plan.families[0].offset[1] * 2;
+    expect(line0.offset.x).toBeCloseTo(-across);
+    expect(line0.offset.y).toBeCloseTo(0);
+    // The origin turns about the drawing's origin, with the pattern.
+    expect(line0.basePoint.x).toBeCloseTo(-plan.families[0].origin[1] * 2);
+    expect(line0.basePoint.y).toBeCloseTo(plan.families[0].origin[0] * 2);
+    expect(line0.dashLengths).toEqual([8, -12]);
   });
 
   it('runs a vertical line along the tile’s height', () => {

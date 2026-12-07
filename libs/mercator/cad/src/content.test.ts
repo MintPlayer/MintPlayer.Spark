@@ -5,6 +5,7 @@ import {
   ACadVersion, CadDocument, DwgWriterConfiguration, DxfWriterConfiguration, readDxf, writeDwg, writeDxf,
 } from './index';
 import { DrawingContent, countEntities, headWithSeed, isEmptyContent, readCadFile, recordsFromContent } from './content';
+import { drawingBytes, objectStream, point, settingsStream } from './pythagoras/pyt-synthetic';
 import { NotificationType } from './generated/io/notification';
 import { CadRecords, RecordObject, fromRecords, toRecords } from './records';
 import { unzip } from './testing/zip';
@@ -37,6 +38,10 @@ describe('the import (D13, D32)', () => {
     const dwg = readCadFile(write(readDxf(new Uint8Array(bytes)).document, ACadVersion.AC1032, true));
     expect(dwg.format).toBe('dwg');
     expect(countEntities(dwg.document)).toBe(countEntities(dxf.document));
+
+    const pyt = readCadFile(drawingBytes([settingsStream(['Alpha'], 0), objectStream(1, [point(1, 10, 20, 1, 0)])]));
+    expect(pyt.format).toBe('pyt');
+    expect(pyt.document.modelSpace()!.entities).toHaveLength(1);
 
     expect(() => readCadFile(new TextEncoder().encode('%PDF-1.7\n'))).toThrow(/not a DWG or DXF/);
   });
@@ -98,5 +103,19 @@ describe('a new drawing: made with New, it has no content yet', () => {
     // Stored and opened as the import stores it, it is a document with its model space.
     const opened = fromRecords(recordsFromContent(store(toRecords(document))));
     expect(opened.modelSpace()).not.toBeNull();
+  });
+
+  it('builds a Pythagoras drawing into the template, so it can be stored: alone its tables have no handles', () => {
+    const template = () => readCadFile(new Uint8Array(readFileSync(join(__dirname, '..', 'templates', 'new-drawing.dxf')))).document;
+    const bytes = drawingBytes([settingsStream(['Alpha'], 0), objectStream(1, [point(1, 10, 20, 1, 0)])]);
+    expect(() => toRecords(readCadFile(bytes).document)).toThrow(/without a handle/);
+    const { document } = readCadFile(bytes, { template: template() });
+    const opened = fromRecords(recordsFromContent(store(toRecords(document))));
+    expect(opened.modelSpace()!.entities).toHaveLength(1);
+    expect(opened.layouts().map((layout) => layout.name).sort()).toEqual(['Layout1', 'Model']);
+    expect(opened.layers.entries().map((l) => l.name)).toContain('Alpha');
+    // The template's own entries are used, not doubled.
+    expect(opened.layers.entries().filter((l) => l.name === '0')).toHaveLength(1);
+    expect(opened.blockRecords.entries().filter((b) => b.name.toLowerCase() === '*model_space')).toHaveLength(1);
   });
 });

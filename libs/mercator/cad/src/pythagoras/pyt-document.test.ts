@@ -1,0 +1,248 @@
+import { describe, expect, it } from 'vitest';
+import type { BlockRecord } from '../generated/blocks/blockrecord';
+import type { Entity } from '../generated/entities/entity';
+import { AttachmentPointType } from '../generated/entities/entityenums';
+import type { EntityStream } from '../generated/io/documentbuilder';
+import { Arc, Circle, Line } from '../generated/entities/line';
+import { Insert } from '../generated/entities/insert';
+import { LwPolyline } from '../generated/entities/lwpolyline';
+import { MText } from '../generated/entities/text';
+import { Hatch } from '../generated/entities/hatch';
+import { PYT_BUILTIN_SYMBOLS, readPythagorasDrawing, streamPyt } from './pyt';
+import { arc, definitionsStream, drawingBytes, line, lineStyleDefinition, objectStream, plane, point, polyline, settingsStream, symbolDefinition, text } from './pyt-synthetic';
+
+const sample = (): Uint8Array =>
+  drawingBytes([
+    settingsStream(['Alpha', 'Beta', 'Gamma'], 0.5),
+    definitionsStream([symbolDefinition(900, 'Mast', [{ move: true, y: 0, x: 0 }, { y: 1, x: 0 }, { y: 1, x: 1 }]), lineStyleDefinition(61, 'Dashes', 3, [{ to: 1, draw: true }, { to: 2, draw: false }])]),
+    objectStream(1, [
+      point(1, 1000.5, 2000.25, 7.5, 0, { number: '12', code: 'tp' }),
+      point(2, 1001, 2001, null, 900, { layer: 1, angle: 1 }),
+      point(3, 1010, 2000, 1, 0),
+      point(4, 1010, 2010, 1, 0),
+      line(5, [1000, 2000], [1010, 2020], { layer: 2, lineStyle: 61 }),
+      polyline(6, [{ from: [1000, 2000], to: [1010, 2000] }, { to: [1010, 2010] }]),
+      arc(7, [1005, 2005], 5, 3, 4),
+      text(8, [1002, 2002], 'a label'),
+      text(9, [0.3, 0.2], 'on the sheet', { sheet: true }),
+      plane(10, [1, 3, 4]),
+    ]),
+  ]);
+
+const modelOf = (bytes: Uint8Array) => {
+  const { document, notes } = readPythagorasDrawing(bytes);
+  return { document, notes, entities: document.modelSpace()!.entities };
+};
+
+describe('readPythagorasDrawing', () => {
+  it('makes the layers, with the default layer 0', () => {
+    const { document } = modelOf(sample());
+    expect(document.layers.entries().map((l) => l.name)).toEqual(['0', 'Alpha', 'Beta', 'Gamma']);
+  });
+
+  it('makes a block per built-in symbol and per stored one, with the three attribute definitions', () => {
+    const { document } = modelOf(sample());
+    const names = document.blockRecords.entries().map((b) => b.name);
+    for (const name of PYT_BUILTIN_SYMBOLS) expect(names).toContain(name);
+    expect(names).toContain('Mast');
+    const mast = document.blockRecord('Mast')!;
+    expect(mast.entities.filter((e) => e instanceof Line)).toHaveLength(2);
+    expect(mast.entities.map((e) => e.constructor.name).filter((n) => n === 'AttributeDefinition')).toHaveLength(3);
+  });
+
+  it('draws a stored arc round the current position, counter-clockwise from its start to its end', () => {
+    const bytes = drawingBytes([
+      settingsStream(['Alpha'], 0),
+      definitionsStream([symbolDefinition(901, 'Bow', [{ move: true, y: 0, x: 0 }, { arc: { from: [0, 2], to: [-2, 0] } }])]),
+      objectStream(1, [point(1, 10, 20, 0, 901)]),
+    ]);
+    const bow = modelOf(bytes).document.blockRecord('Bow')!;
+    const arcs = bow.entities.filter((e): e is Arc => e instanceof Arc);
+    expect(arcs).toHaveLength(1);
+    expect([arcs[0].center.x, arcs[0].center.y, arcs[0].radius]).toEqual([0, 0, 2]);
+    expect(arcs[0].startAngle).toBeCloseTo(Math.PI / 2, 12);
+    expect(arcs[0].endAngle).toBeCloseTo(Math.PI, 12);
+    expect(arcs[0].color.isByBlock).toBe(true);
+  });
+
+  it('draws a symbol with its own colours black, its fills solid in their own colour, its circles round the position', () => {
+    const bytes = drawingBytes([
+      settingsStream(['Alpha'], 0),
+      definitionsStream([symbolDefinition(902, 'North', [{ move: true, y: 1, x: 2 }, { circle: 0.5 }, { x: 3, y: 1 }, { fill: [[0, 0], [1, 0], [1, 1]], red: true }], { ownColors: true })]),
+      objectStream(1, [point(1, 10, 20, 0, 902)]),
+    ]);
+    const north = modelOf(bytes).document.blockRecord('North')!;
+    const circle = north.entities.find((e): e is Circle => e instanceof Circle)!;
+    expect([circle.center.x, circle.center.y, circle.radius, circle.lineWeight]).toEqual([2, 1, 0.5, 15]);
+    expect(circle.color.index).toBe(7);
+    const fill = north.entities.find((e): e is Hatch => e instanceof Hatch)!;
+    expect(fill.isSolid).toBe(true);
+    expect([fill.color.r, fill.color.g, fill.color.b]).toEqual([255, 0, 0]);
+    expect(fill.paths[0].edges).toHaveLength(3);
+    expect(north.entities.filter((e) => e instanceof Line).map((e) => e.color.index)).toEqual([7]);
+  });
+
+  it('draws the built-in symbols as Pythagoras exports them: sizes, weights and their own colours', () => {
+    const { document } = modelOf(sample());
+    const lines = (name: string) => document.blockRecord(name)!.entities.filter((e): e is Line => e instanceof Line);
+    expect(lines('CROSS').map((l) => [l.startPoint.x, l.startPoint.y, l.endPoint.x, l.endPoint.y])).toEqual([
+      [-0.125, 0, 0.125, 0],
+      [0, -0.125, 0, 0.125],
+    ]);
+    expect(lines('CROSS').map((l) => [l.lineWeight, l.color.isByBlock])).toEqual([
+      [9, true],
+      [9, true],
+    ]);
+    expect(lines('SQUARE')[0].lineWeight).toBe(20);
+    expect(lines('HOTSPOT').map((l) => l.color.index)).toEqual([1, 1]);
+    const disc = document.blockRecord('FILLED_CIRCLE')!.entities.find((e): e is Hatch => e instanceof Hatch)!;
+    expect(disc.isSolid).toBe(true);
+    expect(disc.paths[0].edges).toHaveLength(2);
+  });
+
+  it('makes a point an INSERT of its symbol with ATTRIBs, turned by the drawing rotation and its own angle', () => {
+    const { entities } = modelOf(sample());
+    const inserts = entities.filter((e): e is Insert => e instanceof Insert);
+    expect(inserts).toHaveLength(4);
+    const [first, second] = inserts;
+    expect(first.block!.name).toBe('INVISIBLE');
+    expect([first.insertPoint.x, first.insertPoint.y]).toEqual([1000.5, 2000.25]);
+    expect(first.attributes.map((a) => [a.tagName, a.value])).toEqual([
+      ['Pointnumber', '12'],
+      ['Code', 'tp'],
+      ['Z', '7.500'],
+    ]);
+    expect(first.rotation).toBeCloseTo(0.5, 9);
+    expect(second.block!.name).toBe('Mast');
+    expect(second.rotation).toBeCloseTo(1.5, 9);
+    expect(second.attributes.map((a) => [a.tagName, a.value])).toEqual([['Z', '0.000']]);
+    expect(second.layer!.name).toBe('Beta');
+    expect(first.attributes[0].owner).toBe(first);
+  });
+
+  it('reads lines with their layer, line type and pen', () => {
+    const { entities, document } = modelOf(sample());
+    const lines = entities.filter((e): e is Line => e instanceof Line);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].layer!.name).toBe('Gamma');
+    expect(lines[0].lineType!.name).toBe('Dashes');
+    expect(lines[0].color.value).not.toBe(256);
+    expect(document.lineTypes.get('Dashes')!.segments.map((s) => s.length)).toEqual([1, -1, -1]);
+  });
+
+  it('reads a polyline, an arc, a text and a plane, and skips the sheet text', () => {
+    const { entities, notes } = modelOf(sample());
+    const pl = entities.find((e): e is LwPolyline => e instanceof LwPolyline)!;
+    expect(pl.vertices.map((vx) => [vx.location.x, vx.location.y])).toEqual([[1000, 2000], [1010, 2000], [1010, 2010]]);
+    const a = entities.find((e): e is Arc => e instanceof Arc)!;
+    expect(a.radius).toBe(5);
+    const texts = entities.filter((e): e is MText => e instanceof MText);
+    expect(texts.map((t) => t.value)).toEqual(['a label']);
+    expect(entities.some((e) => e instanceof Hatch)).toBe(true);
+    expect(notes.some((n) => n.includes('sheet layout'))).toBe(true);
+  });
+
+  it('leaves the points of the sheet layout out of the survey, and keeps a survey on a local grid', () => {
+    const bytes = drawingBytes([settingsStream(['Alpha'], 0), objectStream(1, [point(1, 12, 34, null, 0), point(2, 0.02, 0.1, null, 0, { sheet: true }), text(3, [15, 30], 'local')])]);
+    const { entities } = modelOf(bytes);
+    expect(entities.filter((e) => e instanceof Insert).map((e) => [(e as Insert).insertPoint.x, (e as Insert).insertPoint.y])).toEqual([[12, 34]]);
+    expect(entities.filter((e): e is MText => e instanceof MText).map((t) => t.value)).toEqual(['local']);
+  });
+
+  it('closes a polyline that ends where it starts, without its last vertex, and leaves an open one open', () => {
+    const bytes = drawingBytes([
+      objectStream(1, [
+        polyline(1, [{ from: [0, 0], to: [4, 0] }, { to: [4, 3] }, { to: [0, 0] }]),
+        polyline(2, [{ from: [10, 0], to: [14, 0] }, { to: [14, 3] }]),
+        polyline(3, [{ from: [20, 0], to: [24, 0] }, { to: [20, 0] }]),
+      ]),
+    ]);
+    const [ring, open, back] = modelOf(bytes).entities.filter((e): e is LwPolyline => e instanceof LwPolyline);
+    expect([ring.isClosed, ring.vertices.map((v) => [v.location.x, v.location.y])]).toEqual([true, [[0, 0], [4, 0], [4, 3]]]);
+    expect([open.isClosed, open.vertices.length]).toEqual([false, 3]);
+    // Out and back is not a ring: it encloses nothing.
+    expect([back.isClosed, back.vertices.length]).toEqual([false, 3]);
+  });
+
+  it('sizes a text by the current sheet, centres it, and turns it half a turn when it would read upside down on the sheet', () => {
+    // Two sheets, the current one 1:100: a size of 10 is 1.8875 mm on paper, 0.18875 in the model; 20 is twice that.
+    const turned = 3.75;
+    const bytes = drawingBytes([
+      settingsStream(['Alpha'], -turned, { scales: [0.005, 0.01], current: 1 }),
+      objectStream(1, [text(1, [10, 10], 'upright', { angle: turned }), text(2, [20, 10], 'upside down', { size: 20, angle: turned - Math.PI, rgb: [255, 0, 127] })]),
+    ]);
+    const [upright, flipped] = modelOf(bytes).entities.filter((e): e is MText => e instanceof MText);
+    expect(upright.height).toBeCloseTo(0.18875, 9);
+    expect(flipped.height).toBeCloseTo(0.3775, 9);
+    expect(upright.attachmentPoint).toBe(AttachmentPointType.MiddleCenter);
+    expect(Math.atan2(upright.alignmentPoint.y, upright.alignmentPoint.x)).toBeCloseTo(turned - 2 * Math.PI, 9);
+    expect(Math.atan2(flipped.alignmentPoint.y, flipped.alignmentPoint.x)).toBeCloseTo(turned - 2 * Math.PI, 9);
+    expect(upright.color.isByLayer).toBe(true);
+    expect([flipped.color.r, flipped.color.g, flipped.color.b]).toEqual([255, 0, 127]);
+    // Without a sheet the texts are sized at 1:200.
+    const alone = modelOf(drawingBytes([objectStream(1, [text(1, [10, 10], 'alone')])])).entities.find((e): e is MText => e instanceof MText)!;
+    expect(alone.height).toBeCloseTo(0.3775, 9);
+  });
+
+  it('gives every entity an owner, a layer and a unique handle below the handle seed', () => {
+    const { document, entities } = modelOf(sample());
+    const seen = new Set<number>();
+    const all: Entity[] = [...entities];
+    for (const block of document.blockRecords.entries()) if (block !== document.modelSpace()) all.push(...block.entities);
+    for (const e of all) {
+      expect(e.owner).not.toBeNull();
+      expect(e.layer).not.toBeNull();
+      expect(e.handle).toBeGreaterThanOrEqual(0x100);
+      expect(seen.has(e.handle)).toBe(false);
+      seen.add(e.handle);
+      expect(e.handle).toBeLessThan(document.header.handleSeed);
+    }
+  });
+
+  it('notes a library symbol that was not given, and does not throw on junk', () => {
+    const bytes = drawingBytes([objectStream(1, [point(1, 1, 2, 3, 40)])]);
+    const { document, notes } = modelOf(bytes);
+    expect(document.blockRecord('Symbol 40')).not.toBeNull();
+    expect(notes.some((n) => n.includes('symbol 40'))).toBe(true);
+    expect(() => readPythagorasDrawing(new Uint8Array(10))).not.toThrow();
+    expect(readPythagorasDrawing(new Uint8Array(10)).notes.length).toBeGreaterThan(0);
+  });
+});
+
+describe('streamPyt', () => {
+  it('begins with the document, then streams the blocks and the model entities with per-owner places', () => {
+    const events: string[] = [];
+    const places = new Map<string, number[]>();
+    const stream: EntityStream = {
+      skipped: () => undefined,
+      stub: () => null,
+      begin: (document) => {
+        events.push('begin');
+        expect(document.modelSpace()).not.toBeNull();
+        expect(document.modelSpace()!.entities).toHaveLength(0);
+      },
+      entity: (entity: Entity, owner: BlockRecord, place: number) => {
+        events.push(entity.constructor.name);
+        const list = places.get(owner.name) ?? [];
+        list.push(place);
+        places.set(owner.name, list);
+      },
+    };
+    const { document } = streamPyt(sample(), stream);
+    expect(events[0]).toBe('begin');
+    expect(events.filter((e) => e === 'Insert')).toHaveLength(4);
+    expect(events.indexOf('Insert')).toBeGreaterThan(events.indexOf('Line'));
+    for (const list of places.values()) expect(list).toEqual(list.map((_, i) => i));
+    expect(places.get('*Model_Space')!.length).toBe(4 + 1 + 1 + 1 + 1 + 1);
+    expect(document.header.handleSeed).toBeGreaterThan(0x100);
+  });
+
+  it('matches readPythagorasDrawing entity for entity', () => {
+    const streamed: string[] = [];
+    streamPyt(sample(), { skipped: () => undefined, stub: () => null, begin: () => undefined, entity: (e, o) => streamed.push(o.name + ':' + e.constructor.name) });
+    const read = readPythagorasDrawing(sample()).document;
+    const own: string[] = [];
+    for (const block of read.blockRecords.entries()) for (const e of block.entities) own.push(block.name + ':' + e.constructor.name);
+    expect([...streamed].sort()).toEqual([...own].sort());
+  });
+});

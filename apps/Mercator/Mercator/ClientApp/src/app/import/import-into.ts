@@ -245,10 +245,11 @@ export function buildImportPayload(document: CadDocument, options: ImportIntoOpt
   if (model !== null) for (const entity of [...model.entities]) entities.push(...importer.entitiesOf(entity, 0));
   const encoder = new PartEncoder();
   const shapes = entities.map((entity, place) => encoder.entity(entity, place));
-  // The head rows by handle: the layers, linetypes, text styles and dimension styles of the file, and each block by its name.
+  // The head rows by handle: the layers, linetypes, text styles, dimension styles and application ids of the file (S7: the
+  // xdata refers to its APPID records), and each block by its name.
   const heads = new Map<string, RecordObject>();
   for (const [handle, record] of toRecords(document).records) {
-    if (record.$t === 'Layer' || record.$t === 'LineType' || record.$t === 'TextStyle' || record.$t === 'DimensionStyle') heads.set(handle, record);
+    if (record.$t === 'Layer' || record.$t === 'LineType' || record.$t === 'TextStyle' || record.$t === 'DimensionStyle' || record.$t === 'AppId') heads.set(handle, record);
   }
   for (const record of document.blockRecords.entries()) heads.set(hex(record.handle), { $t: 'BlockRecord', name: record.name });
   // The extents place a CRS fit; they are measured as the import measures a cell's entities.

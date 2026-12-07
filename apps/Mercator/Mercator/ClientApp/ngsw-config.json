@@ -48,6 +48,7 @@
     "!/.well-known/**",
     "!/privacy",
     "!/terms",
-    "!/about"
+    "!/about",
+    "!/licenses"
   ]
 }

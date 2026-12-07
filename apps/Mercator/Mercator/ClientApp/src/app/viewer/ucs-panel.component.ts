@@ -5,7 +5,7 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsOffcanvasComponent, BsOffcanvasHeaderDirective } from '@mintplayer/ng-bootstrap/offcanvas';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -18,7 +18,7 @@ import type { UcsRefusal } from './worker/ucs-protocol';
  */
 @Component({
   selector: 'app-ucs-panel',
-  imports: [BsAlertComponent, BsButtonTypeDirective, BsFormComponent, BsOffcanvasComponent, BsOffcanvasHeaderDirective, BsToggleButtonComponent, SparkIconComponent, TranslateKeyPipe],
+  imports: [BsAlertComponent, BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, BsOffcanvasComponent, BsOffcanvasHeaderDirective, BsToggleButtonComponent, SparkIconComponent, TranslateKeyPipe],
   templateUrl: './ucs-panel.component.html',
   styleUrl: './ucs-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

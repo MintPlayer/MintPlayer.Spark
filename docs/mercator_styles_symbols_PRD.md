@@ -1,8 +1,9 @@
 # PRD and plan: Styles, symbols, planes and the drafting tools of #778 (#770, #771, #778, #752, #757)
 
-**Status (2026-12-07):** designed, not built. Branch `feat/778-mercator-styles-symbols`, **one pull request for all of it**
-(D19). D1–D19 (§3) are the owner's, from the grill of 2026-12-07; D20–D47 are Claude's, taken from the evidence below
-and open to the owner's override. Spikes S1–S10 come first (§5), then milestones M1–M16 (§6).
+**Status (2026-12-08):** built, M1–M18 (§6's status column says what each leaves open). Branch
+`feat/778-mercator-styles-symbols`, **one pull request for all of it** (D19). D1–D19 (§3) are the owner's, from the grill
+of 2026-12-07; D20–D47 are Claude's, taken from the evidence below and open to the owner's override; D48 and D49 (the
+Pythagoras imports) are the owner's goals of that night. Spikes S1–S12 (§5), milestones M1–M18 (§6).
 
 This file is both the PRD and the plan. It covers:
 - #770 (linetypes);
@@ -603,6 +604,69 @@ The questions as asked, with Claude's recommendation each time:
     - the Pythagoras commands in Modify;
     - UCS in Navigate.
   - No preset binds a key to a new command unless Pythagoras or AutoCAD has one (shortcuts PRD §2 F8).
+- **D48 — Pythagoras' symbol library is imported into a style drawing** (the owner, 2026-12-07, during the
+  implementation: "Ideally we should also be able to import pythagoras their *.lib symbol-library files").
+  - **What it is:** `PYTHAGOR.LIB` is one file per installation, holding the library's symbols, line styles and
+    patterns. Each is named group + name, and is scale-dependent (real size) or not (print size). A symbol can be
+    rotatable and north-oriented. The library's location is set under Configure, which can also back it up and restore
+    it. Source: Pythagoras' help, `symbols_line_style_pattern.htm`, `create.htm`, `configure.htm`.
+  - **How it imports:** the Styles panel's Import takes a `.lib` beside `.lin` and `.pat`. Each object becomes an item
+    of the open style drawing, through M14's seeds. It is M17.
+  - **Into the account, one style drawing per group** (decided 2026-12-07 without the owner, who was asleep; their goal
+    names "into the user's account"):
+    - My drawings' Upload takes a `.lib` too. It makes one style drawing per Pythagoras group, named after the group.
+    - The reason is D23: a style drawing's name is its group, so an item keeps the key `<group>$<name>` (D24) it has in
+      Pythagoras.
+    - How: each group is the new-drawing template with the group's items added (`addStyleItems`, snap), written as DXF
+      and imported as the starter's copy is (D46). Nothing new on the server.
+    - The owner's library has 19 groups: three of 195 to 244 items, the rest 1 to 17. It uses 19 of the 100 drawings
+      an account may hold (D29 of the main PRD).
+    - A refusal (the quota) stops the upload; the groups made before it stay, and the message says why.
+    - The trap: a user near the quota gets part of the library. The Styles panel's Import, into one open style
+      drawing, is the way round it.
+  - **What an item keeps** (2026-12-07):
+    - **Fills:** 320 elements, each a solid HATCH. A `Draft` cannot hold one, so `SeedShape.draft` also takes a
+      `SeedFill`. In the style drawing a hatch reads as its outer ring, closed (`draftOfEntity`, as a SOLID reads). The
+      symbol's block keeps the hatch's own records, so the fill goes with it.
+    - **Fills in a line style:** they show as their outline, because a line style's off-axis shapes are drawn from
+      their drafts (`lineTypePlan`).
+    - **Colours:** a shape keeps its pen colour as a true colour. Black (0, 0, 0) means "the item's own" in
+      Pythagoras, so that shape stays ByLayer, which a block turns into ByBlock.
+    - **Texts:** 262, dropped and counted. The parser does not find a text's position.
+    - **Pen widths:** decoded, not used. Their unit is unknown (S11).
+  - **Test data:** the owner exported their own library to a local folder. It is read-only, never copied into the
+    repository; the tests use synthetic bytes.
+  - **Still out of scope:** the `.PYT` drawing format (§7). **Reversed by D49.**
+- **D49 — Pythagoras' drawings (`.pyt`) are imported into the user's account** (the owner's goal, 2026-12-07, late:
+  "The Mercator web-app is capable to import pythagoras files (.pyt) and ideally also symbol-library-files into the
+  user's account").
+  - **What it reverses:** the main PRD's D3 (`.PYT` out of scope) and §7's line here. Since the owner did not ask for a
+    separate pull request, it lands in this one (one pull request per task).
+  - **How it imports:** a `.pyt` is read in the browser into the library's model (`CadDocument`), as a DWG or a DXF is.
+    It then goes through the same upload (a new drawing) and Import into (D45) as they do. Survey points become INSERTs
+    of their symbol with ATTRIBs (D6), as Pythagoras' own DWG export writes them (S8). Symbols become blocks, line
+    styles linetypes, and planes hatches.
+    - **The rule is "as the DWG export writes it".** Wherever the format leaves a choice (a text's height, a ring's
+      closure, a built-in symbol's shape), the reader follows what Pythagoras 2025 wrote for the same drawing (S12).
+    - **Built into the new-drawing template.** A bare `CadDocument`'s tables have no handles, so a drawing read alone
+      could not be stored: the upload failed with "A Table without a handle is held twice". The app fetches
+      `/templates/new-drawing.dxf` (`newDrawingTemplate()`), and the reader adds its layers, blocks and linetypes to that
+      document (`PytReadOptions.document`, `readCadFile(…, { template })`), as a new drawing starts from it.
+    - **No library needed.** Every drawing stores every symbol it uses: 0 of 24.4 million points in the owner's 124
+      drawings name a symbol the drawing does not hold. The built-in symbols (CROSS, SQUARE, TRIANGLE, …, INVISIBLE) are
+      drawn from shapes measured off the DWG export.
+    - **Left out, and noted on the upload:** the sheet layout (frame, legend, scale box: in paper space in the DWG), the
+      automatic labels, raster images, text boxes, dimensions, and the symbol part of a complex line style (S12's table).
+  - **The library (`.lib`) in the same upload:** one style drawing per group (D48). The items of a group are laid out in
+    rows beside one another (`layoutSeeds`), so a group's 50 symbols no longer lie on top of each other at the origin.
+  - **Ground truth:**
+    - The owner copied 124 `.pyt` drawings into the gitignored `artifacts/pyt`.
+    - Three of them were saved as DWG by Pythagoras 2025 beside the original (S8's table).
+    - The decoder is checked against those DWGs: entity counts, coordinates, layers and symbols.
+    - They are client data: never committed, never quoted; tests use synthetic bytes.
+  - **First look:** the file starts `SFS_ADW1`, then a u16 3 and `STI FT1P`. The library starts `STI FT3P` (S11), so the
+    two are of one family. A drawing stores every symbol it uses (Pythagoras' help), so S11's symbol decoder applies.
+  - **The spike is S12; the milestone M18.**
 
 ## 4. Where each piece lands
 
@@ -632,6 +696,21 @@ Each spike ends with its findings written into this file, with their evidence.
   - **Measure** with 100,000 symbol instances on the densest corpus view (`D:\Papa\Opmetingen`: read it, never copy it
     into the repository).
   - **Output:** D31 and D32 confirmed, or the instancing changed.
+  - **Findings (2026-12-07; Chrome, Intel Iris Xe through ANGLE D3D11, 1920 × 1080, the dev build):**
+    - **Bench:** the lab bench's synthetic drawing (`/lab/render?n=100000&auto=1`) at 1:500, run once per sizing mode
+      (`setSizing(500, mode)`). It is not the corpus's densest view.
+
+      | Mode | Frame p95 (ms) | Sync p95 (ms) | CPU p95 (ms) | Sync p95 by band: overview / district / parcel / detail (ms) |
+      |---|---|---|---|---|
+      | printed | 16.6 | 15.1 | 0.5 | 97.8 / 5.8 / 4.2 / 6.1 |
+      | fixed | 16.5 | 17.5 | 0.6 | 88.9 / 6.0 / 3.8 / 5.9 |
+      | printedMin | 16.7 | 15.6 | 0.5 | 88.0 / 5.7 / 4.2 / 5.6 |
+
+    - **Gate:** the frame p95 holds the gate in all three modes, at its edge. The overview band's 88–98 ms are its cold
+      frames, the tile rasters being made (main PRD §5.19), not the sizing. No shader errors were logged.
+      **D31 stands.**
+    - **Not measured:** every pattern family; complex line styles' geometry (D32); background colours; an A/B against
+      master on the same machine.
 - **S2 — Our styles in DWG and DXF.**
   - **(a)** A line style's dashes as an LTYPE.
   - **(b)** Off-line geometry three ways: written as an `.shx` beside the export, as Pythagoras does; exploded into
@@ -642,16 +721,48 @@ Each spike ends with its findings written into this file, with their evidence.
   - **Checked** with ezdxf and LibreDWG (CI), in Pythagoras (driven through windows-mcp, our files only), and in
     TrueView or ODA by the owner.
   - **Output:** D24's line style and pattern rules, D34's None and D36's shading.
+  - **Findings (2026-12-07; our writers and readers, and ezdxf; AutoCAD, LibreDWG and Pythagoras not run):**
+    - **(a)** An LTYPE takes a line style's dashes (positive draws, negative gaps, 0 a dot); both writers write it and
+      both readers read it back (`cad/src/export-styles.test.ts`, `lin.test.ts`).
+    - **(b)** Our writer cannot produce an `.shx` (a compiled binary). **Decision:** the off-line geometry is exploded on
+      export, by default (`ExportOptions.explodeLineStyles`): the `<group>$<name>$LT` block is copied along each line,
+      arc, circle and LWPOLYLINE once per period, on the path's layer and colour, while the path keeps the LTYPE's
+      dashes. Other entity types are skipped with a warning (`explode-linestyle.test.ts`). A `.lin` shape element is
+      dropped on import and counted.
+    - **(c)** `tileFamilies` turns each straight tile line into a `.pat` family when a short lattice vector runs along
+      it; an arc becomes chords by a sagitta tolerance (`pat.test.ts`, numbers only, no reader drew it).
+    - **(d)** A HATCH with fill None is a pattern hatch with no families plus `MERCATOR_STYLE fill=none`; our DWG and DXF
+      round trips and ezdxf accept it. **Not verified in AutoCAD:** if it rejects a hatch with no families, the fallback
+      is to write the boundary alone.
+    - **(e) Decision (D36):** shading is a SOLID hatch with transparency 100 − level; DXF 440 and the DWG value round-trip.
 - **S3 — The drawing's scale in DWG.**
   - **Question:** does our model hold `$CANNOSCALE` and the scale list (`ACAD_SCALELIST`)? What do AutoCAD and
     Pythagoras do with them?
   - **Output:** D29's storage.
+  - **Findings (2026-12-07):** our model holds both. **Decision (D29):** the scale `1:n` is AutoCAD's `CANNOSCALE`, a
+    DICTIONARYVAR in the root's `AcDbVariableDictionary` (value `1:n`), plus a SCALE (paper 1, drawing `n`) in
+    `ACAD_SCALELIST`. The header holds no `$CANNOSCALE`, as AutoCAD's does not. The template has no variable dictionary,
+    so `drawingScaleCommand` creates what is missing; `drawingScaleOf` falls back to 500. DWG (AC1018, AC1032) and DXF
+    round trips keep the value and the list (`cad/src/drawing-scale.test.ts`, 15 tests). Not opened in AutoCAD.
+    Pythagoras' help names no document scale, only an import default of 1:500; to it the value is an ordinary
+    dictionary entry.
 - **S4 — Associativity.**
   - **List** every command that edits a boundary entity (move, rotate, scale, mirror, stretch, grips, offset, trim,
     extend, break, join, explode, erase, and D44's), with what happens to its hatch.
   - **Measure** a regeneration on the corpus's associative hatches.
   - **Check** partial-boundary associativity (D33), and a node that moves from a POINT to an INSERT (D28).
   - **Output:** D35.
+  - **Findings (2026-12-07):**
+    - A hatch names its boundary by the source handles in its paths. `BoundaryIndex` finds the hatches that name a
+      changed handle; `updateAssociative` regenerates them in the same command, and a command that breaks the boundary
+      open (BREAK, TRIM inside, EXPLODE, ERASE) detaches the hatch and leaves it in place (D35, AutoCAD's behaviour).
+    - **Measured** (node, vitest, this machine, synthetic): the index of 10,000 hatches builds in 31–45 ms; 10,000
+      hatches regenerate in one call in 777–1,106 ms (three runs), 78–111 µs each, none detached; one hatch alone in
+      0.08–0.09 ms; a boundary of one 502-segment polyline in 4.9 ms. The cost follows the named entities' segments, not
+      the number of hatches: a command touching 100 hatches costs about 10 ms.
+    - **Not done:** the corpus's associative hatches were not counted again (main PRD §5.55 has 25 % of 24,156). A
+      boundary entity can be named by a hatch in a cell that is not loaded; the index knows only the loaded cells. A
+      side table in the head (handle → hatch, cell) would close that; it is not built.
 - **S5 — Plan view.**
   - **Question:** what turning the view costs:
     - the renderer's matrix;
@@ -660,26 +771,217 @@ Each spike ends with its findings written into this file, with their evidence.
     - the loupe.
   - **Measure** the frame gate.
   - **Output:** D9's Plan view as planned, or limited.
+  - **Findings (2026-12-07; the S1 bench, device and build, mode printed):**
+    - **A measurement trap:** the bench's `setView` replaces the whole view, and that drops the rotation. The first
+      measurement was therefore of an unturned view and is discarded. A wrapper kept the angle through `setView`, and
+      the rotation was read back after each run.
+
+      | Angle | Frame p95 (ms) | Sync p95 (ms) | Sync p95 by band: overview / district / parcel / detail (ms) |
+      |---|---|---|---|
+      | 0.3 rad | 20.7 | 15.2 | 86.0 / 5.4 / 3.8 / 6.2 |
+      | π/4 | 16.8 | 13.7 | 88.6 / 6.3 / 4.1 / 6.1 |
+      | π/2 | 16.8 | 14.5 | 71.2 / 6.1 / 4.3 / 5.8 |
+
+    - **Result:**
+      - At π/4 and π/2 the frame p95 is 0.1 ms over the unturned 16.7 ms.
+      - At 0.3 rad it is 4 ms over, from one run.
+      - The bands' sync times are the unturned ones.
+      - **D9 stands as planned.** The 0.3 rad run is to be repeated before it counts as a regression.
+    - **Not checked here:** the gestures, the zoom window, the selection rectangle and the loupe in a turned view.
 - **S6 — The MTEXT editor.**
   - **Question:** does a DOM overlay over the WebGL canvas work, turned, with IME and a phone's keyboard, on desktop and
     at 390 × 844?
   - **Output:** D39's editor.
+  - **Findings (2026-12-07; Chrome, the dev build, Playwright):**
+    - **At 390 × 844:**
+      - The MTEXT editor opens at the box's corner, inside the screen (the field at x = 20 px, its bar's buttons 28 px).
+      - Typing, Enter for a new paragraph and Done store the text.
+      - **Defect found and fixed:** the floating tool windows cover the right half of a phone's drawing, and the bar ran
+        under the Navigate window. That hid H, Done and Cancel. Done and Cancel now come first in the bar, by the
+        corner, and a tap on Done was checked to hit it (`elementFromPoint`).
+    - **On desktop:** the editor is the E2E suite's (`MercatorUcsTextImportTests`).
+    - **Not tested:** an IME and a real phone keyboard (Playwright types keys, not compositions), and a turned editor at
+      phone size.
+    - **D39 stands.**
 - **S7 — Import into a drawing of any size.**
   - **Compare** a streaming append, cell by cell, with one command, for undo, the save and memory, on a 100 MB DWG of
     the corpus.
   - **Output:** D45's large-file path.
+  - **Findings (2026-12-07; Chrome, the dev build, through the Import dialog into an open drawing):**
+    - **Files:** two corpus DWGs, 13.4 MB (177,151 entities) and 2.45 MB (15,521 entities).
+    - **Both failed before any measurement,** with "Record … is referred to, but missing". There were three paste
+      defects (§9 log), which pastes between drawings shared:
+      - extended data named the file's APPID records by handle;
+      - a reactor pointed outside the shape;
+      - other references pointed out of the shape.
+
+      Fixed in `clipboard.ts`, with tests.
+    - **One command, 15,521 entities:**
+      - Laps in the worker (ms): decode 414, new entities 158, placing 72, `applyEdit` 1,578.
+      - Undo after 5.8 s, saved after 9.1 s, 15,414 shapes pasted.
+    - **One command, 177,151 entities:** the worker was still busy after 8 minutes. The cause is quadratic:
+      `applyOperations` checked each put against the batch with `puts.some(…)`, about 2·10¹⁰ comparisons here. A set
+      of the batch's handles makes it linear; `applyEdit` on the smaller file fell to 763 ms. **The large file's time
+      after the fix is still to be measured** (this file is updated when it is).
+    - **The decision between one command and a chunked append waits for that number.** M13 stands as built until
+      then.
+    - The page's heap stayed at 143–186 MB during the paste; the worker's heap cannot be read from the page.
 - **S8 — The round trip through Pythagoras.**
   - **Open in Pythagoras** our DXF and DWG of symbols (INSERT and ATTRIBs), comments, layer states, user systems and
     planes. Open Pythagoras' own export of the same in Mercator.
   - **Output:** the mappings of D6, D42, D43 and D37, confirmed or corrected.
+  - **Findings, Pythagoras' export in Mercator (2026-12-07):** the owner saved three survey `.pyt` files as DWG with
+    Pythagoras 2025. Our reader reads all three (AC1032, header version 33) with no notes:
+
+    | DWG | Read in | INSERTs | ATTRIBs | Symbol blocks (largest) | Complex line types | Other entities |
+    |---|---|---|---|---|---|---|
+    | 17.6 MB | 6.6 s | 253,143 | 253,791 | 24 (41) | 4 | 1,484 polylines, 1,132 lines, 182 hatches, 67 arcs, 42 MTEXTs |
+    | 8.7 MB | 3.5 s | 126,384 | 126,616 | 19 (32) | 3 | 161 lines, 26 polylines, 17 hatches, 17 arcs, 11 MTEXTs |
+    | 28 KB | 71 ms | 94 | 97 | 16 (32) | 1 | 13 lines, 3 polylines |
+
+    By structure:
+    - **Survey points** are INSERTs of a symbol block with attributes. A block holds lines, circles, arcs, hatches and
+      ATTDEFs. That is D6's shape: a symbol is a block, its point data ATTRIBs.
+    - **The largest is also S7's case:** a real survey that is a quarter of a million INSERTs.
+    - **Complex line styles** (a wall, fences, wire) are LTYPEs with one shape element each. The shape is in an `.shx`
+      that Pythagoras writes beside the DWG (76–206 bytes), named in a text style. **Our import drops that element
+      (M14 counts it), so a Pythagoras complex line style arrives as its dashes alone.** Reading the `.shx` beside the
+      file would close this; it is not built.
+    - **Planes** are HATCHes; one pattern is named "Diagonaal 45°", and 12 have no pattern name in the reader's record.
+    - **Pythagoras writes no extended data of its own** (APPID ACAD only). Its comments, layer states and user systems
+      therefore do not travel through DWG to be mapped.
+  - **Not done:** our own DXF and DWG of symbols, comments, layer states, user systems and planes opened in Pythagoras
+    through windows-mcp. D42, D43 and D37's mappings are confirmed only by our own round trips.
 - **S9 — The ISO 128 lengths.**
   - **Read** the element lengths of line types 02–15 from a primary source (ISO 128-2 or a published table of it). The
     investigator's were from memory [U].
   - **Output:** D20's table.
+  - **Findings (2026-12-07), read from two primary sources:** ISO 128-2:2022(E), Table 4 "Lengths of graphical basic
+    elements" (the iTeh preview of clauses 1–5), and IS 10714 (Part 20):2001, the Indian adoption of ISO 128-20:1996,
+    Table 3. With `d` the line width: dot **d**, gap 3d, short dash 6d, dash 12d, long dash 24d, space 18d. The 1996
+    edition has the dot as **< 0.5d**; every other length is the same. The investigator's dashes and gaps were right;
+    the dot (0) was AutoCAD's convention. **Decision (D20):** the current edition, dot = d. The renderer draws squared
+    ends, which the table's lengths describe. A 0-length dot in a drawing's own record still draws one pixel.
 - **S10 — The starter.**
   - **Questions:** how it is authored (a hand-drawn DXF as source, or a generator), how it is seeded (our library's C#
     build on the server, at startup, when its version changes), and how its read-only sharing fits D26.
   - **Output:** D46's mechanism, and the contents list for the owner.
+  - **Findings and decisions (2026-12-07):**
+    - **Who owns it:** an ordinary Drawing with a fixed id (`Drawings/00000000-0000-4000-8000-000000000d46`) and
+      `CreatedBy = "mercator-system"`, which is no user's id. Every write path compares `CreatedBy` with the caller, so
+      nobody can write it, administrators included. Reads have one exception, in `DrawingService.LoadReadableAsync`: the
+      starter for any caller. Open, cells and rasters use it; the live channel does not (the starter never changes).
+      It is listed apart (`GET /api/mercator/starter`), never among "my drawings", and counts against no quota.
+    - **How it is made:** the stored content is the editor's TypeScript record format, which the server cannot write.
+      So the server makes a **DXF**: `StarterCatalogue.cs` lists the items and `StarterDxf.cs` writes them into the
+      committed `new-drawing.dxf` template, at startup, in memory. It is served at `GET /api/mercator/starter/source`
+      with an ETag of its hash. `MercatorStarterSeeder` keeps the starter's Drawing document (metadata only) in step.
+      Opening the starter answers an empty head with `readOnly` and the source; the browser imports the DXF in memory,
+      as Upload does, and nothing is stored for it. `POST /api/mercator/starter/copy` makes the caller's own empty style
+      drawing (quota-checked) and the browser imports the source into it through the upload session.
+    - **Contents, for the owner to review** (names are data, in English): Pythagoras' point styles (Cross point, X cross,
+      Measuring point, Round, Round open, Square, Square open, Triangle, Triangle filled) and a North arrow; Tree, Pole,
+      Manhole, Hydrant, Lamp post, Boundary stone; Fence, Hedge, Wall, Slope and Railway line styles; Horizontal,
+      Vertical, Diagonal 45, Diagonal minus 45, Cross, Diagonal cross, Brick, Grass, Water and Concrete patterns. The
+      symbol "Cross" became **"Cross point"**: an item's name is its layer's, and the pattern has the same name (caught
+      by `StarterStyleDrawingTests`). "Measuring point" (a circle with a cross) is a guess at Pythagoras' Maatpunt.
+    - **Not verified:** that `If-None-Match` answers 304 through `TypedResults.File(..., entityTag:)`.
+- **S11 — Pythagoras' `PYTHAGOR.LIB`** (D48; added 2026-12-07).
+  - **Question:** the file's format, undocumented: its header, its objects, each one's kind and flags, its elements,
+    colours, and how a line style stores its dashes and its repeated symbol.
+  - **Source:** the owner's library, exported to a local folder (1,178,196 bytes), read-only.
+  - **First look:** the file starts `STI FT3P` and is big-endian. A name is a u32 length and its bytes: a group
+    ("Voorbeeld") and the object's name. Coordinates are IEEE 754 doubles.
+  - **Output:** `libs/mercator/snap/src/pythagoras-lib.ts` (parser and seeds) and M17.
+  - **Findings (2026-12-07; an agent, by hypothesis and dump over the owner's file; the full layout is in the parser's
+    header comment):**
+    - **Header:** `STI FT3P`, then u16 `0x00F0` and u32 0.
+    - **Sections:** three, each a u16 count and its objects: symbols, line styles, patterns.
+    - **An object:** a u16 id (from 32 upward), the group and name strings, then a body with no stored length. The
+      parser reads the body to its end. On an object it cannot read, it resynchronises on the next id, so one object
+      does not spoil the rest.
+    - **Coordinates:** pairs are stored (y, x); a symbol's bounding box is stored (x, y).
+    - **A symbol:**
+      - A header of 82 bytes: u16 rotatable, a u16 (1 on every symbol), u32 north, the bounding box (8 doubles), a
+        double, and an element count.
+      - The elements, each followed by 10 bytes of pen width and RGB colour (the last one 8 bytes short). The tags:
+        0/1 a move or a draw vertex, 2 a circle round the previous vertex, 3 a loose segment, 4 a filled area of one or
+        more rings.
+      - Then the texts, untagged: 58 fixed bytes and a string.
+    - **A line style:** a 74-byte header holding the number of lines (offset 18), the element count (24) and the period
+      (50).
+    - **A pattern:** two u16s, the family count, and per family: an angle, its origin, a shift and the tile's two sides,
+      then a vertex list.
+    - **The owner's library:** 713 objects (653 symbols, 39 line styles, 21 patterns), the whole file consumed.
+      - **Decoded:** 648 symbols, 24 line styles, 20 patterns. The symbols hold 17,277 paths, 235 circles, 338
+        segments, 320 fills and 262 texts.
+      - **Not decoded (21):**
+        - 13 line styles of two or three parallel lines;
+        - 2 line styles of another variant;
+        - 5 symbols with a variant of the filled area;
+        - 1 pattern.
+      - **The import:** 688 items (646 symbols, 24 line styles, 18 patterns), with 4 refused because no tile repeats.
+        It dropped 320 fills and 262 texts, which an item's seed cannot hold.
+    - **Uncertain:**
+      - The scale-dependent flag. The u16 that is 1 on every symbol cannot be it, so every symbol imports as `world`
+        size. The flag must be elsewhere.
+      - The (y, x) order. It was inferred from line styles and one symbol; check a symbol by eye.
+      - A circle's second double, non-zero on 8 circles. It may be an arc's sweep; they import as full circles.
+      - The pattern tile's order, inferred from a hexagon pattern.
+      - The pen width's unit, and a few header fields.
+      - Colours and pen widths are decoded but not used.
+    - **Where it lives:** the format parser moved to `libs/mercator/cad/src/pythagoras/lib-format.ts`, so the `.pyt`
+      reader (S12) can share it. The mapping to style items stays in `snap/src/pythagoras-lib.ts`.
+- **S12 — Pythagoras' drawings, `.pyt`** (D49; added 2026-12-07).
+  - **Question:** the container (`SFS_ADW1` …), its streams, and the drawing's objects: layers, points with their
+    symbols and attributes, lines and polylines with their line styles, planes, texts, and the coordinate system.
+  - **Ground truth:** S8's three DWGs that Pythagoras wrote of three `.pyt` files, compared by entity counts,
+    layers, blocks and a sample of points (position, ATTRIB values).
+  - **Output:** `libs/mercator/cad/src/pythagoras/` (`parsePythagorasDrawing`, `readPythagorasDrawing`, `streamPyt`) and
+    M18.
+  - **Findings (2026-12-07, late; an agent wrote the decoder, the main thread checked it against the three DWG exports
+    and fixed what did not match). The full layout is in `pyt-format.ts`' header comment.**
+    - **Container:** `SFS_ADW1`, a directory of streams (type, id, offset, size). Stream 1/1 holds the settings (the
+      layer table, the sheets), 2/1 the definitions (symbols, line styles), and 3/k the objects.
+    - **A stream is a tagged tree:** the top two bits of a byte give the class (a group with a count, a varint, an IEEE
+      754 double, a string), the low six its field number. A field at its default is left out; a colour component left
+      out is 0.
+    - **Strings are UTF-8** ("ë" is C3 AB). The reader took them one byte per character at first, so three texts of one
+      survey showed "Ã«" where the DWG has "ë". The library's strings are decoded the same way, with Windows-1252 for
+      bytes that are not UTF-8 (`decodePytText`).
+    - **The object header (g1):** v1 the sequence number (the objects refer to one another by it), v3 the code, v8 the
+      layer, v10 the id. **v6 = 255 marks the sheet layout's objects:** on the two large surveys every object of the
+      sheet writes it and no object of the survey does. The decoder first went by coordinates (under 1000 units is the
+      sheet's), which a survey on a local grid breaks; with that rule, 53 legend symbols near (0, 0) made the large survey
+      open zoomed out.
+    - **Sheets:** each sheet (format, size, scale, rotation) is a group 3 in the settings; the group's v2 is the current
+      sheet. The drawing's rotation is the first sheet's.
+    - **A stored symbol's elements:** a move, a draw (its width in v2), a circle round the current position (d9), an arc
+      round it (counter-clockwise from g10 to g11), and a fill with its corners. An element's g4 is its own colour. The
+      head's g4.v11 = 0 means the symbol takes the point's colour (ByBlock); without it the symbol keeps its own colours.
+      A width maps to the nearest standard line weight (10 → 0.09 mm, 15 → 0.15 mm), as in the DWG.
+    - **Texts:** v8 is the size on paper (10 when left out), d17 the angle in radians, g9 the colour; the point is the
+      text's centre. The DWG's height is size × 0.18875 mm ÷ the current sheet's scale, and a text that would read
+      upside down on the turned sheet is turned half a turn. The decoder took d17 for the height at first, so a street
+      name stood 6 m high.
+    - **Polylines:** a polyline that ends where it starts is closed in the DWG, without its last vertex (1,228 of the
+      1,230 rings of a survey). g7 and g8 are its bounding box.
+    - **Built-in symbols, measured off the DWG:** CROSS, XCROSS and SLASH ±0.125; SQUARE and FILLED_SQUARE ±0.108333;
+      TRIANGLE (−0.125, −0.108333), (0, 0.108333), (0.125, −0.108333); ARROW 0.35 long; FILLED_CIRCLE a circle with a
+      solid hatch of two half arcs; INVISIBLE a cross of ±0.0125. Weights 0.09 or 0.20 mm. BATTERPNT is colour 5,
+      REFERENCEPNT 6, HOTSPOT 1; the others ByBlock.
+  - **Checked against the DWG exports** (S8's three surveys; the large one is 255,825 entities after the import):
+    | | Matches the DWG | Differs |
+    |---|---|---|
+    | Points (INSERTs) | Every position exactly; rotation, layer and attribute values on at least 99.9 % | The DWG names the code attribute `Comment`, Mercator `Code` (D6). The DWG gives a point its layer's colour; we keep its symbol's own colours |
+    | Stored symbols (blocks) | All 18, 16 and 22 blocks, element by element | The north arrow's red fill: a true colour for us, index 1 in the DWG |
+    | Lines, arcs | 1,132 of 1,132 and 67 of 67 on one survey; 153 of 161 lines on another (to the mm) | — |
+    | Polylines | 1,374 of the DWG's 1,484 by their vertices, closed as the DWG closes them | 58 closed polylines on the planes' corners that we do not write (the planes' outlines, by the look of it); about 50 curved ones sampled at other points (not checked one by one) |
+    | Planes (hatches) | 182 of 182 on one survey | 11 hatches of a complex line style's symbol part on another |
+    | Texts | 49 of 49 matched: place, height, angle, centring | One text box (kind 12) not decoded |
+    | Left out | — | Sheet layout, 151 and 223 automatic labels (more INSERTs in the DWG), raster images, dimensions (kind 5), kinds 7 and 14 |
+  - **Speed:** uploading as a new drawing took 1.8 s, 12.0 s and 5.7 s for the three `.pyt` files, against 1.0 s,
+    79.4 s and 31.5 s for their DWGs.
 
 ## 6. Plan
 
@@ -694,29 +996,31 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 
 | # | Milestone | Depends on | Red tests first | Status (2026-12-07) |
 |---|---|---|---|---|
-| M0 | Spikes S1–S10 | — | — | Not started |
-| M1 | Linetypes (#770): the built-in set, the data texture, the grouped list, a record added on choice (D20–D22) | S9 | Unit: `LinetypeTable` past 16 types and 6 elements; the list's groups; the style command adds the record and one undo removes both. E2E: Dash-dot-dot set on a line of a drawing that lacks it | Not started |
-| M2 | The four layer states, saved (D14, D43) | — | Unit: the filters per purpose; the DWG mapping both ways. E2E: a Snap layer's line snaps but can't be picked; a Frozen one neither; Hidden doesn't draw; the state survives a reload | Not started |
-| M3 | Style drawings: `Kind`, New style drawing, the Add layer dialog, Hotspot and Snap point, the Styles panel and its checks (D2, D3, D5, D23) | — | Unit: item validation. E2E: a symbol layer with two hotspots is refused, and with one is listed | Not started |
-| M4 | Symbols: block from item, copy on use, Insert symbol with Ctrl cycling, the Point tab's symbol, snaps (D6, D24–D28) | M3, S4 | Unit: block from layer (ByLayer → ByBlock, snap points kept); the snaps of a placed symbol. E2E: insert a symbol, snap to its snap point; a point given a symbol becomes an INSERT | Not started |
-| M5 | The drawing's scale, the display modes, the Navigate toggle (D4, D29–D31) | S1, S3, M4 | Unit: a print-size item's size per mode at 1:500. E2E: the toggle's four states change a symbol's size on screen | Not started |
-| M6 | Line styles from style drawings, complex line styles drawn (D24, D32) | S2, M1, M3, M5 | Unit: segment → LTYPE elements; off-line geometry per period. E2E: a fence style set on a polyline | Not started |
-| M7 | Planes: the Plane command's gestures, the HATCH, the Plane tab, built-in and library patterns, every family drawn, associativity (D7, D33–D36) | S2, S4, M3 | Unit: boundary from picks, islands; each S4 command regenerates. E2E: three lines and an arc picked, a plane made, Pattern chosen, a boundary line moved and the hatch follows | Not started |
-| M8 | Coordinate systems: UCS, the panel, the temporary system, every point-entry path, the indicator, Plan view (D8–D10, D37, D38) | S5 | Unit: each point-entry path under a turned system. E2E: a system by two points; ortho follows; the indicator turns; pressing it shows the axes | Not started |
-| M9 | TEXT and MTEXT (D11, D39) | S6, M8 | Unit: TEXT's default angle under a system; MTEXT codes. E2E: a TEXT placed and edited by double-click; an MTEXT with two paragraphs | Not started |
-| M10 | PAR, PERP and Draw parallel, Pythagoras' way (D12, D40, D41) | M8 | Unit: the three station fields; the end at the first line met. E2E: #778's first item, typed | Not started |
-| M11 | Verleng lijn, Verleng/Verkort geselecteerde lijnen, Verbind/Verkort/Projecteer; `connect` → `linkVertices` (D15, D44) | — | Unit: each on lines and arcs, extended intersections, the double-click. E2E: two lines connected to their corner | Not started |
-| M12 | Comments (D13, D42) | M4 | Unit: the xdata string split; the ATTRIB on a symbol. E2E: a comment set on two shapes at once, found by quick select | Not started |
-| M13 | Import into (D16, D45) | S7, M4 | Unit: names, CRS transform, blocks travel. E2E: a DXF imported into an open drawing, undone | Not started |
-| M14 | `.lin` and `.pat` import into a style drawing; a style drawing's export | M6, M7 | Unit: both parsers on hand-written files of our own | Not started |
-| M15 | The starter style drawing (D17, D46) | S10, M4, M6, M7 | Unit: the seeder; read-only access. E2E: a new user sees the starter and copies it | Not started |
-| M16 | Docs: pointers in `mercator_PRD.md` (§5.18, §5.21, §5.35, §5.37, §5.40, §5.54, §5.55, §6, grill Q24), this file's log; then the one build and test run, and the pull request | all | — | Not started |
+| M0 | Spikes S1–S12 | — | — | Done: S1–S6, S9–S12 (S11's and S12's findings in §5). S7: three paste defects and a quadratic apply fixed; after the fix the 177,151-entity DWG pasted in under a minute, its longest task 14.4 s; profiling that task is open (§9). S8: Pythagoras' exports read in Mercator; our files in Pythagoras not opened. |
+| M1 | Linetypes (#770): the built-in set, the data texture, the grouped list, a record added on choice (D20–D22) | S9 | Unit: `LinetypeTable` past 16 types and 6 elements; the list's groups; the style command adds the record and one undo removes both. E2E: Dash-dot-dot set on a line of a drawing that lacks it | Done |
+| M2 | The four layer states, saved (D14, D43) | — | Unit: the filters per purpose; the DWG mapping both ways. E2E: a Snap layer's line snaps but can't be picked; a Frozen one neither; Hidden doesn't draw; the state survives a reload | Done |
+| M3 | Style drawings: `Kind`, New style drawing, the Add layer dialog, Hotspot and Snap point, the Styles panel and its checks (D2, D3, D5, D23) | — | Unit: item validation. E2E: a symbol layer with two hotspots is refused, and with one is listed | Done |
+| M4 | Symbols: block from item, copy on use, Insert symbol with Ctrl cycling, the Point tab's symbol, snaps (D6, D24–D28) | M3, S4 | Unit: block from layer (ByLayer → ByBlock, snap points kept); the snaps of a placed symbol. E2E: insert a symbol, snap to its snap point; a point given a symbol becomes an INSERT | Done. Not done: picking a symbol by its drawn lines (it is picked at its points) |
+| M5 | The drawing's scale, the display modes, the Navigate toggle (D4, D29–D31) | S1, S3, M4 | Unit: a print-size item's size per mode at 1:500. E2E: the toggle's four states change a symbol's size on screen | Done |
+| M6 | Line styles from style drawings, complex line styles drawn (D24, D32) | S2, M1, M3, M5 | Unit: segment → LTYPE elements; off-line geometry per period. E2E: a fence style set on a polyline | Done. No `.shx`: export explodes the off-line geometry (S2) |
+| M7 | Planes: the Plane command's gestures, the HATCH, the Plane tab, built-in and library patterns, every family drawn, associativity (D7, D33–D36) | S2, S4, M3 | Unit: boundary from picks, islands; each S4 command regenerates. E2E: three lines and an arc picked, a plane made, Pattern chosen, a boundary line moved and the hatch follows | Done; library patterns in the Plane tab came at the integration. Not done: a hatch in a cell that is not loaded does not follow its boundary (S4) |
+| M8 | Coordinate systems: UCS, the panel, the temporary system, every point-entry path, the indicator, Plan view (D8–D10, D37, D38) | S5 | Unit: each point-entry path under a turned system. E2E: a system by two points; ortho follows; the indicator turns; pressing it shows the axes | Done; dynamic input's angle, the tracking tip and the loupe's cross follow the system (integration) |
+| M9 | TEXT and MTEXT (D11, D39) | S6, M8 | Unit: TEXT's default angle under a system; MTEXT codes. E2E: a TEXT placed and edited by double-click; an MTEXT with two paragraphs | Done. Limits in S6 |
+| M10 | PAR, PERP and Draw parallel, Pythagoras' way (D12, D40, D41) | M8 | Unit: the three station fields; the end at the first line met. E2E: #778's first item, typed | Done |
+| M11 | Verleng lijn, Verleng/Verkort geselecteerde lijnen, Verbind/Verkort/Projecteer; `connect` → `linkVertices` (D15, D44) | — | Unit: each on lines and arcs, extended intersections, the double-click. E2E: two lines connected to their corner | Done |
+| M12 | Comments (D13, D42) | M4 | Unit: the xdata string split; the ATTRIB on a symbol. E2E: a comment set on two shapes at once, found by quick select | Done |
+| M13 | Import into (D16, D45) | S7, M4 | Unit: names, CRS transform, blocks travel. E2E: a DXF imported into an open drawing, undone | Done for a file that fits in the worker's memory. Not built: the chunked append for larger files (S7) |
+| M14 | `.lin` and `.pat` import into a style drawing; a style drawing's export | M6, M7 | Unit: both parsers on hand-written files of our own | Done |
+| M15 | The starter style drawing (D17, D46) | S10, M4, M6, M7 | Unit: the seeder; read-only access. E2E: a new user sees the starter and copies it | Done |
+| M16 | Docs: pointers in `mercator_PRD.md` (§5.18, §5.21, §5.35, §5.37, §5.40, §5.54, §5.55, §6, grill Q24), this file's log; then the one build and test run, and the pull request | all | — | Pointers and log done. The local E2E run of the Mercator classes found two defects and three test faults, fixed (§9, 2026-12-08); rerun locally, all 18 pass. The pull request: open |
+| M17 | Import Pythagoras' `PYTHAGOR.LIB` into a style drawing: its symbols, line styles and patterns (D48) | S11, M3, M14 | Unit: the parser over synthetic bytes, one per kind and flag | Done: the Styles panel's Import takes `.lib`, and the upload makes one style drawing per group (19 from the owner's library, checked in the browser), its items laid out in rows; fills as solid hatches, colours kept. Open: the 21 undecoded objects, the 262 texts |
+| M18 | Import a Pythagoras drawing (`.pyt`) as a new drawing and into an open one (D49) | S12, S11, M13 | Unit: the decoder over synthetic bytes. Checked by hand against the three DWG exports | Done: the upload and Import into take `.pyt`; the three surveys uploaded and checked against their DWGs (S12's table). Open: what S12's table leaves out |
 
 ## 7. Out of scope
 
 - **Point clouds** and #778's section item (D1; #762, Stage 7).
 - **#758** (CSV/XML import through the symbol library) and **#759** (projections).
-- **`.PYT`** (D3 of the main PRD).
+- ~~**`.PYT`** (D3 of the main PRD).~~ In scope since D49 (the owner, 2026-12-07).
 - **Pythagoras' layer groups and per-layer scale ranges.**
 - **Dimension and leader commands; new text styles and fonts** (Stage 4).
 - **Organisation-shared libraries.** Sharing comes in Stage 4; only the starter is shared before then.
@@ -748,3 +1052,106 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     Pythagoras' perpendicular, parallel and Verbind pages.
   - The owner was grilled: Q1–Q16 and Q13b, giving D1–D19. Claude's D20–D47 follow from the evidence.
   - This PRD and plan written on `feat/778-mercator-styles-symbols`.
+- 2026-12-07, implementation:
+  - Twelve agents, each in its own worktree and library, wrote M1–M15 with their unit tests: render (two), cad, snap
+    (four), server, and the app (four). The main thread merged their branches, keeping both sides of every conflict.
+  - The one build and test pass then found what the agents could not, since none of them compiled the app or the E2E
+    project: a constant inside an interface, missing imports, the header operation typed where the worker expects record
+    operations, a spec that expected the grid to vanish where it coarsens, two keys that meant two things, a starter
+    symbol and pattern both named "Cross", and banned `Assert` calls in two E2E classes. The production build did not
+    report the worker's type errors; the spec build did.
+  - Closed at the integration: library patterns in the Plane tab (D34; `PropertyTables.pattern`, `patternPlanLines`),
+    the plane's and the Style dialog's fills at the drawing's scale instead of 1:500, and the active system for dynamic
+    input's angle, the tracking tip and the loupe's cross (D37).
+  - Local runs: the five libraries' vitest (1,562 passed, 49 skipped), the app's specs (191), Mercator.Tests filtered to
+    the starter, the drawing service and the route snapshot (65).
+- 2026-12-07, the Mercator E2E run and the spikes:
+  - **Eleven E2E failures, sorted by cause.** Fixed in the app:
+    - The axes overlay was not recomputed when the axes were toggled.
+    - The text editor's target was set after the overlays were.
+    - Insert symbol and Hotspot drew on the current layer, not the style's (the modify request now carries the current
+      style, `current`).
+    - A new layer from the style dialog did not become current.
+    - The starter's filled symbols were invalid: snap's reader did not know SOLID. The app and snap read a style shape
+      through one function now (`styleShapeOf`).
+
+    Fixed in the tests: an always-mounted modal counted, the rotation prompt skipped, a missing shape and Enter, the
+    starter's URL, the layer panel's selectors, and an extra Enter that repeated ARC.
+  - **Owner's review:**
+    - The import, style-layer and UCS modals lacked `BsFormControlDirective`.
+    - The Styles panel's buttons were loose; they are a `<bs-button-group>` now.
+  - **S7 found three defects in the paste**, each failing a survey DWG's import into a drawing with "Record … is
+    referred to, but missing":
+    - A file's extended data names its APPID records by handle. The clipboard now carries the application ids as a
+      head kind (`appIds`), and a paste registers the missing ones, mapped by name like a layer.
+    - A copy kept reactors that point outside the shape, as AutoCAD's COPY does not (`withoutOutsideReactors`).
+    - A paste into another drawing kept every reference out of the shape that is no head row. Such a reference names
+      nothing in the target, or another record with the same handle. `remapHeadReferences(…, inside)` drops them.
+
+    The clipboard format is version 2; a paste refuses another version as an empty clipboard. Pastes between drawings
+    had the same defects since the shortcuts PRD.
+- **2026-12-07, late: Pythagoras into the account (D48, D49), worked on while the owner slept.**
+  - **The owner's goal:** "The Mercator web-app is capable to import pythagoras files (.pyt) and ideally also
+    symbol-library-files into the user's account". It added D49 and S12/M18, and the per-group upload to D48.
+  - **The library's parser moved** to `libs/mercator/cad/src/pythagoras/lib-format.ts`, so the `.pyt` reader can share
+    it; `snap/src/pythagoras-lib.ts` maps it to seeds. `Point` became `PythagorasPoint` (cad has a POINT class).
+  - **Seeds took fills and colours:** `SeedFill` (a solid HATCH, `fillEntity`), `SeedShape.color`, `StyleItemSeed.group`.
+    A hatch reads as its outer ring in a style drawing (`draftOfEntity`).
+  - **The upload of a `.lib`:** `addStyleItems` and `seedsByGroup` (snap, `style-document.ts`) build one style drawing
+    per group from the new-drawing template; `upload-drawing.ts` writes each as DXF and imports it. The CAD libraries load
+    on demand there, because the upload is in the app's first bundle.
+  - **Measured on the owner's library:** 19 groups, no name repeated across them, 18,919 shapes in all.
+  - **S7, a second look:**
+    - The 177,151-entity DWG pasted into an empty drawing in under a minute after the quadratic fix. The page's longest
+      task was 14.4 s, measured with a `longtask` observer.
+    - The run could not be profiled: the profiler session did not survive between two browser calls, and a reload the
+      agent's library edits started stopped the page at its unsaved-changes prompt.
+    - The edit layer keeps every record edited since the drawing was opened (`CellScenes.edits`). Each later edit rebuilds
+      its scene and snaps whole (`postEdited`), so after a bulk import every edit pays for all of it.
+    - Next: profile the 14.4 s and decide between folding saved entities into their cells and a chunked append.
+  - **A Spark defect found on the way:** one RavenDB 500 while renewing the messaging lease stopped the whole host
+    (`StopHost`). Filed as #800, outside this pull request.
+  - **S12 and M18, the `.pyt` import:**
+    - An agent wrote the decoder and the document builder over synthetic bytes. The main thread then compared each
+      kind with the three DWG exports and fixed what differed (S12's findings): stored symbols' circles, arcs, fills and
+      colours, the built-in symbols' shapes and weights, colour components left out, the sheet layout by its header
+      flag, texts' size, angle and centring, UTF-8 strings, and closed rings.
+    - The first upload in the browser failed: a bare document's tables have no handles. The reader now builds into the
+      new-drawing template.
+    - Checked in the browser: the three surveys uploaded as new drawings (the large one opens on the survey, its texts
+      at the DWG's size), a `.pyt` imported into an open drawing (110 shapes pasted and saved), and `PYTHAGOR.LIB`
+      uploaded as 19 style drawings, its symbols laid out in rows.
+- **2026-12-08, the local E2E run of the Mercator classes** (UCS/text import, symbols, style drawings, drafting styles,
+  account): 13 of 18 passed. Each failure was located before it was changed:
+  - **A layer's state never reached the page (a defect, D43).** `applyOperations` puts a record by removing it and
+    loading it again as a new object, and the layer table kept listing the old `Layer`. Only a put of the whole table
+    swapped its entries (`replaceTable`). So `layerStatesOf` read every layer in its old state, and the Layers panel
+    stayed on Edit whatever was chosen. `PartialDocument.load` now puts an entry put on its own in its table, in the old
+    one's place and under its name (`replaceEntry`, `records.ts`). Red test first: `layer-mode.test.ts`, "reaches the
+    open document". Checked in the browser: Snap, Frozen, Hidden and Edit each show on the row.
+  - **`/licenses` opened the app instead of the server's page (a defect on master too).** The service worker's
+    `navigationUrls` excluded `/privacy`, `/terms` and `/about`, not `/licenses`. Once the worker controls the page, a
+    navigation there gets the SPA's `index.html`, which has no such page. `ngsw-config.json` excludes it now. Only a
+    production build registers the worker, and on CI's slower runs it was not active yet, so master's run passed.
+  - **The upload-cancel test waited for a POST its route never saw.** With the worker active, the worker makes the
+    upload's POST itself, and Playwright's `page.RouteAsync` does not see that request. The test now reads the new
+    drawing's key from `GET /api/mercator/drawings`, polled from C#.
+  - **The plane test could not work as written.** It had four faults, and the rewrite was tried step by step in a browser
+    at the E2E's desktop size before the rerun:
+    - A point inside an enclosed area makes the plane and ends the command (`plane`, snap's `plane.ts`), and the test
+      sent one more Enter. In the browser the plane was made: 349 to 354 entities (three lines, the arc, the hatch).
+    - Its square lay 30 units above the file's lines, off screen.
+    - Its right click opened the shape menu and left it open, so the typed Move never started.
+    - Move cannot select by a typed point: a select prompt takes clicks, windows and ALL.
+
+    The test now draws the square on screen, with lines that run past its corners. It right-clicks just inside the
+    plane's edge, where the plane wins the tie with the line because its box holds the point. It sets Pattern and a
+    pattern in the Plane tab and reads them back after the save. Then it picks the bottom line where it runs past the
+    plane and moves it a unit down, noun-verb. In the browser the hatch followed to the new bottom, and one Undo took it
+    back.
+  - **The Insert symbol test clicked too early.** Before the command asks for the insertion point, a click on the canvas
+    is a selection. The picker's modal also still covers the page while it fades out, and a click at page coordinates
+    lands on it. The test now waits for the prompt and presses the canvas through its locator, as `MercatorDraftingTests`
+    does.
+  - **The reruns, locally:** the five classes 16 of 18 after the first fixes, then the two classes left, 8 of 8. The cad,
+    render and snap unit suites pass with the `load` change (382, 264 and 704 tests).

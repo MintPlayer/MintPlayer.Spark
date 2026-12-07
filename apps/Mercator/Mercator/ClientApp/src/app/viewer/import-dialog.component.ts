@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input, model, output, signal } from
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsRadioComponent } from '@mintplayer/ng-bootstrap/radio';
@@ -16,7 +16,7 @@ export interface ImportChoice {
 }
 
 /**
- * The Import dialog (styles PRD D45): a DWG or DXF file placed into the open drawing. The blocks become symbols, points or
+ * The Import dialog (styles PRD D45, D49): a DWG, DXF or Pythagoras file placed into the open drawing. The blocks become symbols, points or
  * their exploded entities; the hatches planes, exploded or skipped; the scale of texts and symbols and the file's units.
  */
 @Component({
@@ -25,6 +25,7 @@ export interface ImportChoice {
     BsAlertComponent,
     BsButtonTypeDirective,
     BsFormComponent,
+    BsFormControlDirective,
     BsGridColumnDirective,
     BsGridComponent,
     BsGridRowDirective,

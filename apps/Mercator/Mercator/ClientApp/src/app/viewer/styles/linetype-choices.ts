@@ -44,13 +44,18 @@ export function linetypeChoices(own: readonly string[], library: readonly string
 
 /** The linetype names a change sets, whatever its form (the panel's one row, the Style dialog's by kind, MATCHPROP's list). */
 export function linetypesOf(change: { readonly kind: string }): string[] {
+  return valuesOf(change, 'linetype');
+}
+
+/** The text values a properties or style change sets for `key`, in every list it holds (a Style dialog's tabs). */
+export function valuesOf(change: { readonly kind: string }, key: string): string[] {
   const own = change as { kind: string; changes?: readonly PropertyChange[] | StyleChanges };
   const lists: (readonly PropertyChange[])[] = [];
   if (own.kind === 'properties' && Array.isArray(own.changes)) lists.push(own.changes as readonly PropertyChange[]);
   if (own.kind === 'style' && own.changes !== undefined && !Array.isArray(own.changes)) {
     for (const list of Object.values(own.changes as StyleChanges)) if (list !== undefined) lists.push(list);
   }
-  return lists.flatMap((list) => list.filter((c) => c.key === 'linetype' && typeof c.value === 'string').map((c) => c.value as string));
+  return lists.flatMap((list) => list.filter((c) => c.key === key && typeof c.value === 'string').map((c) => c.value as string));
 }
 
 /** The built-in names and library keys a change needs the drawing to gain: those of its linetypes the choices hold and the drawing lacks. */

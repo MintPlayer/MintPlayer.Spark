@@ -10,6 +10,7 @@ import {
   PartEncoder,
   streamDwg,
   streamDxf,
+  streamPyt,
   type ByteSource,
 } from '@mintplayer/mercator-cad';
 import {
@@ -49,6 +50,8 @@ import type {
   StreamImportRequest,
   StreamImportResponse,
 } from './import.protocol';
+import { importFormatOfHead, type ImportFormat } from './import.protocol';
+import { newDrawingTemplate } from './new-drawing-template';
 import { RasterPass } from './raster-pass';
 
 // The streaming import (docs/mercator_PRD.md D33, S14). The file is read in slices; the head is built in memory, and
@@ -394,8 +397,9 @@ class StreamingImport {
     const source = new BlobSource(file);
     this.spool = new Appender(await this.open('spool'), SPOOL_BUFFER);
     this.index = new EntryWriter(await this.open('index'));
-    const dwg = /^AC\d{4}/.test(new TextDecoder('latin1').decode(source.read(0, 32)));
-    // The reading's progress: a DXF's position in each pass, a DWG's entities.
+    const format = importFormatOfHead(new TextDecoder('latin1').decode(source.read(0, 32)));
+    // The reading's progress: a DXF's position in each pass, a DWG's or a Pythagoras drawing's entities.
+    const dwg = format !== 'dxf';
     let pass: 'head' | 'entities' = 'head';
     if (!dwg) source.onRead = () => this.reporter.report(pass, source.furthest, file.size);
     const stream = new ImportStream({
@@ -412,15 +416,18 @@ class StreamingImport {
       },
     });
 
-    let format: 'dwg' | 'dxf';
     let document: CadDocument;
     let notifications: Notification[];
-    if (dwg) {
+    if (format === 'pyt') {
+      // A Pythagoras drawing is read whole (the largest of the corpus is 40 MB), into the new-drawing template: our documents
+      // start bare, and the template brings the standard tables and objects. What it cannot carry over is a warning.
+      const read = streamPyt(new Uint8Array(new FileReaderSync().readAsArrayBuffer(file)), stream, { document: await newDrawingTemplate() });
+      document = read.document;
+      notifications = read.notes.map((note) => new Notification(NotificationType.Warning, note));
+    } else if (format === 'dwg') {
       // A DWG is read in slices too: its objects page by page, through a bounded cache.
-      format = 'dwg';
       ({ document, notifications } = streamDwg(source, stream));
     } else {
-      format = 'dxf';
       ({ document, notifications } = streamDxf(source, WINDOW, stream));
     }
     this.spool.flush();
@@ -760,7 +767,7 @@ class StreamingImport {
 
   // What the upload will read: the block records with their trees and packs, each cell's place in the cells file, and
   // each head chunk's in the chunks file.
-  private async writeManifest(format: 'dwg' | 'dxf'): Promise<void> {
+  private async writeManifest(format: ImportFormat): Promise<void> {
     const manifest: ImportManifest = {
       format,
       owners: this.owners.map((o) => ({ handle: o.handle, entities: o.count, bytes: o.bytes, tree: this.hasTree(o) })),

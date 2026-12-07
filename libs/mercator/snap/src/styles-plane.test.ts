@@ -100,6 +100,26 @@ describe('the Plane tab', () => {
     expect(hatch.pattern.name).toBe(before);
   });
 
+  it('takes a style drawing’s pattern that the tables give, drawn at the drawing’s scale (D34)', () => {
+    const hatch = hatchWith('solid');
+    const asked: number[][] = [];
+    const withLibrary = {
+      ...tables,
+      pattern: (name: string, printScale: number, scale: number, angle: number) => {
+        asked.push([printScale, scale, angle]);
+        return name === 'Survey$Brick' ? patternLines('CROSS', printScale, scale, angle) : null;
+      },
+    };
+    const changed = applyStyle(hatch, { plane: [{ key: 'fill', value: 'pattern' }, { key: 'pattern', value: 'Survey$Brick' }] }, withLibrary, false, 200);
+    expect(changed).toBe(true);
+    expect(hatch.pattern.name).toBe('Survey$Brick');
+    expect(hatch.pattern.lines).toHaveLength(2);
+    expect(asked.at(-1)).toEqual([200, 1, 0]);
+    // An unknown name is still refused.
+    expect(applyStyle(hatch, { plane: [{ key: 'pattern', value: 'Survey$Unknown' }] }, withLibrary)).toBe(false);
+    expect(hatch.pattern.name).toBe('Survey$Brick');
+  });
+
   it('turns the lines of a pattern that is not built in by the old scale and angle rows', () => {
     const hatch = new Hatch();
     hatch.pattern = new HatchPattern('ANSI31');

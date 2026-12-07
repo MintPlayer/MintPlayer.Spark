@@ -5,7 +5,7 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsRadioComponent } from '@mintplayer/ng-bootstrap/radio';
@@ -41,6 +41,7 @@ export const STYLE_DISPLAYS: readonly { value: StyleDisplay; label: string }[] =
     BsButtonTypeDirective,
     BsCheckboxComponent,
     BsFormComponent,
+    BsFormControlDirective,
     BsGridColumnDirective,
     BsGridComponent,
     BsGridRowDirective,

@@ -73,7 +73,6 @@ import {
   HiddenObjects,
   isOrganiseChange,
   layerFilter,
-  DEFAULT_PRINT_SCALE,
   type PlaneDraft,
   type StationField,
   MeasureTool,
@@ -117,7 +116,8 @@ import { SparkClientCustomActions } from '@mintplayer/ng-spark/client-objects';
 import { NotificationKind, type CustomActionDefinition } from '@mintplayer/ng-spark/models';
 import { ResolveTranslationPipe, TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { shapeActions, type StyleCopyContext } from './shape-object';
-import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
+import type { PatternOption } from './style-objects';
 import { DrawingImportService } from '../import/drawing-import.service';
 import { menuHeight } from '../menu-height';
 import { openReportDialog } from '../import/report-file';
@@ -868,6 +868,9 @@ export class DrawingViewerComponent {
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly imports = inject(DrawingImportService);
   private readonly starters = inject(StarterService);
+  private readonly spark = inject(SparkService);
+  /** Styles PRD D34: the built-in patterns' lookup, fetched once the style drawings have patterns to list beside them. */
+  private readonly builtInPatterns = signal<PatternOption[] | null>(null);
 
   /**
    * Styles PRD D5, D23: the style drawing's kind, its Styles panel's rows and its Add layer dialog; the editor shows the
@@ -1022,6 +1025,13 @@ export class DrawingViewerComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    effect(() => {
+      if (this.stylesPage.patternOptions().length === 0 || untracked(this.builtInPatterns) !== null) return;
+      void this.spark.getLookupReference('MercatorFillPattern').then(
+        (lookup) => this.builtInPatterns.set(lookup.values.filter((v) => v.isActive).map((v) => ({ key: v.key, label: v.values }))),
+        () => undefined,
+      );
+    });
     destroyRef.onDestroy(() => this.commandFlash.dispose());
     this.selection.changed = () => this.selectionChanged();
     // The browser's own copy, cut and paste events (D29); a rebound key calls the methods below directly.
@@ -1209,7 +1219,7 @@ export class DrawingViewerComponent {
 
   /**
    * Styles PRD D7, D33: a plane PLANE made, as one command: the worker makes the associative hatch of the boundary in the
-   * current fill style, at the drawing's scale (D29: the scale's own setting replaces the default when it lands).
+   * current fill style, at the drawing's scale (D29).
    */
   private plane(name: string, draft: PlaneDraft): void {
     const layout = (this.paper ?? this.model)?.layout;
@@ -1219,7 +1229,18 @@ export class DrawingViewerComponent {
       return;
     }
     const current = this.currentStyleChanges();
-    this.send({ type: 'plane', owner: layout.owner, name, draft, fill: planeFillOf(current), printScale: DEFAULT_PRINT_SCALE, current });
+    this.send({ type: 'plane', owner: layout.owner, name, draft, fill: planeFillOf(current), printScale: this.stylesPage.scale(), current });
+  }
+
+  /**
+   * Styles PRD D34: the Plane tab's Pattern list, the built-in patterns and then the style drawings'. Undefined while
+   * there are none of the latter, or the built-in ones are not fetched yet: the form then lists the lookup's alone.
+   */
+  private planePatterns(): PatternOption[] | undefined {
+    const library = this.stylesPage.patternOptions();
+    const builtIn = this.builtInPatterns();
+    if (library.length === 0 || builtIn === null) return undefined;
+    return [...builtIn, ...library.map((option) => ({ key: option.key, label: { en: option.label, fr: option.label, nl: option.label } }))];
   }
 
   /** The user's current style (#761 §4.4), which new shapes take and the panel shows with nothing selected; none yet: undefined. */
@@ -1248,7 +1269,9 @@ export class DrawingViewerComponent {
     }
     // Styles PRD D21, D25: the linetypes and the library items the change needs go in the same command.
     const styles = this.stylesPage.usesOf(change);
-    this.send({ type: 'modify', owner: layout.owner, name, entities: [...entities], change, ...(styles === undefined ? {} : { styles }) });
+    // A shape the change adds takes the user's current style, its layer first (#761 §4.4), as a drawn one does.
+    const current = adds ? this.currentStyleChanges() : undefined;
+    this.send({ type: 'modify', owner: layout.owner, name, entities: [...entities], change, ...(styles === undefined ? {} : { styles }), ...(current === undefined ? {} : { current }) });
   }
 
   /**
@@ -2497,6 +2520,12 @@ export class DrawingViewerComponent {
     return { width: canvas.width, height: canvas.height, ratio: canvas.clientWidth === 0 ? 1 : canvas.width / canvas.clientWidth };
   }
 
+  /** D38: pressing the indicator shows or hides the axes at once; a still view draws no frame that would. */
+  protected toggleAxes(): void {
+    this.ucs.toggleAxes();
+    this.updateUcsOverlays();
+  }
+
   /** The indicator's arrows, the axes drawn on the drawing and the text editor's view follow the frame (D38, D39). */
   private updateUcsOverlays(): void {
     const renderer = this.renderer;
@@ -2544,8 +2573,9 @@ export class DrawingViewerComponent {
       if (value === null) this.endMeasure();
       else if (!session.type(value, this.typedAngle)) session.enter();
     };
-    this.updateUcsOverlays();
+    // The target first: the overlays give the editor its view only while it has one, and a still view draws no frame.
     this.textTarget.set(target);
+    this.updateUcsOverlays();
   }
 
   /** The height a text has before anyone sizes it: 2.5 mm printed at the drawing's scale (D29). */
@@ -2612,8 +2642,8 @@ export class DrawingViewerComponent {
       this.closeEditor();
       if (value !== null && value !== target.value) this.modify('properties', [shape], { kind: 'properties', changes: [{ key: 'contents', value }] });
     };
-    this.updateUcsOverlays();
     this.textTarget.set(target);
+    this.updateUcsOverlays();
   }
 
   /** Reads a file with the import worker, then asks the viewer's worker to place it (D45). */
@@ -3051,7 +3081,7 @@ export class DrawingViewerComponent {
       const label = this.lang.t(`app.guide${guide.kind[0].toUpperCase()}${guide.kind.slice(1)}`);
       const text =
         guide.distance !== undefined && guide.angle !== undefined
-          ? `${label}: ${guide.distance.toFixed(3)} < ${formatAngle(bearingFromAngle(guide.angle), unit, 2)}`
+          ? `${label}: ${guide.distance.toFixed(3)} < ${formatAngle(bearingFromAngle(guide.angle - this.ucs.active().angle), unit, 2)}`
           : cursor!.snap !== null
             ? `${this.lang.t(SNAP_LABELS[cursor!.snap.kind])}: ${label}`
             : label;
@@ -3068,7 +3098,8 @@ export class DrawingViewerComponent {
         polar: request.kind === 'point' && from !== undefined,
         relative: request.kind === 'point' && from !== undefined,
         distance: from === undefined ? '' : Math.hypot(dx, dy).toFixed(3),
-        angle: from === undefined ? '' : formatAngle(bearingFromAngle(Math.atan2(dy, dx)), unit, 2),
+        // Styles PRD D37: in the active system, as a typed `@d<a` is read (parsePointEntry).
+        angle: from === undefined ? '' : formatAngle(bearingFromAngle(Math.atan2(dy, dx) - this.ucs.active().angle), unit, 2),
         // Styles PRD D40: three fields while the cursor is snapped on a line at a PAR or PERP start.
         stations: this.tool instanceof CommandSession ? this.tool.stationFields() : [],
       });
@@ -3243,11 +3274,14 @@ export class DrawingViewerComponent {
     const centre = size / 2;
     context.lineWidth = ratio;
     context.strokeStyle = 'rgb(220 53 69 / 0.9)';
+    // Styles PRD D37: the cross lies along the active system's axes as they stand on screen (a turned view or system).
+    const turn = (this.axisRotations().x * Math.PI) / 180;
+    const [ux, uy] = [Math.cos(turn) * 10 * ratio, Math.sin(turn) * 10 * ratio];
     context.beginPath();
-    context.moveTo(centre, centre - 10 * ratio);
-    context.lineTo(centre, centre + 10 * ratio);
-    context.moveTo(centre - 10 * ratio, centre);
-    context.lineTo(centre + 10 * ratio, centre);
+    context.moveTo(centre - ux, centre - uy);
+    context.lineTo(centre + ux, centre + uy);
+    context.moveTo(centre + uy, centre - ux);
+    context.lineTo(centre - uy, centre + ux);
     context.stroke();
     const cursor = this.tool?.cursor;
     const kind = cursor?.snap?.kind ?? null;
@@ -3581,7 +3615,14 @@ export class DrawingViewerComponent {
           if (message.rows.point === undefined && message.rows.line === undefined && message.rows.plane === undefined) {
             this.log(this.lang.t('app.styleNone'));
           } else {
-            this.styleDialog.set({ rows: message.rows, layers: message.layers, linetypes: this.stylesPage.linetypes(message.linetypes), closedLayers: this.closedLayers(), pointMode: message.pointMode });
+            this.styleDialog.set({
+              rows: message.rows,
+              layers: message.layers,
+              linetypes: this.stylesPage.linetypes(message.linetypes),
+              closedLayers: this.closedLayers(),
+              patterns: this.planePatterns(),
+              pointMode: message.pointMode,
+            });
             this.styleOpen.set(true);
           }
         }

@@ -6,6 +6,7 @@ import {
   COMMENT_APP,
   STYLE_APP,
   buildClipboardPayload,
+  CLIPBOARD_VERSION,
   headTargetsOf,
   layerCopyCommand,
   lineTypeAddCommand,
@@ -66,6 +67,7 @@ import {
   type Insert,
   type Operation,
   type RecordObject,
+  type RecordValue,
 } from '@mintplayer/mercator-cad';
 import {
   BlockBoxes,
@@ -153,6 +155,8 @@ import {
   type PropertyChange,
   type PropertyTables,
   type SelectedEntity,
+  patternPlanLines,
+  type PatternPlan,
 } from '@mintplayer/mercator-snap';
 import { IMPORT_RASTERS } from '../import/import.protocol';
 // Styles PRD D5, D23, D46, M3, M14: a style drawing's requests, and the starter served from the browser's file system.
@@ -699,7 +703,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   const started = performance.now();
   // Styles PRD D27, D28: Insert symbol, Hotspot, Snap point and a point's symbol, with copy on use in the same command.
   if (request.change.kind === 'symbol') {
-    await symbolModify(stylesHost(view), { name: request.name, owner: request.owner, entities: request.entities, op: request.change.op, uses: request.styles, scale: view.styles.scale });
+    await symbolModify(stylesHost(view), { name: request.name, owner: request.owner, entities: request.entities, op: request.change.op, uses: request.styles, scale: view.styles.scale, current: request.current });
     return;
   }
   const found = await readShapes(view, request.entities, true);
@@ -722,7 +726,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     // The first link of a drawing registers its application id (§5.42).
     if (command !== null && change.op.op === 'linkVertices') command = withAppId(view, command);
   } else if (change.kind === 'grip' || change.kind === 'properties' || change.kind === 'match' || change.kind === 'style') {
-    command = await changeEntities(view, request.name, found, change, refused, request.owner);
+    command = await changeEntities(view, request.name, found, change, refused, request.owner, styled.patterns);
     // A comment, or a plane's fill, is MERCATOR xdata, which both file formats drop unless its application id is registered
     // (styles PRD D42, D34): the first one registers it in the same command.
     if (command !== null && change.kind === 'properties' && change.changes.some((c) => c.key === 'comment')) command = withAppId(view, command, COMMENT_APP);
@@ -961,9 +965,20 @@ async function changeEntities(
   change: Extract<Modification, { kind: 'grip' | 'properties' | 'match' | 'style' }>,
   refused: string[],
   owner: string,
+  patterns: readonly PatternPlan[] = [],
 ): Promise<Command | null> {
   const { document } = view.builder.entities([]);
-  const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
+  // Styles PRD D34: a style drawing's pattern the change names is drawn from its plan, already at the drawing's scale.
+  const plans = new Map(patterns.map((plan) => [plan.name, plan]));
+  const tables: PropertyTables = {
+    layer: (layer) => document.layers.get(layer),
+    lineType: (lineType) => document.lineTypes.get(lineType),
+    pattern: (name, _printScale, scale, angle) => {
+      const plan = plans.get(name);
+      return plan === undefined ? null : patternPlanLines(plan, scale, angle);
+    },
+  };
+  const printScale = view.styles.scale;
   let matched: PropertyChange[] = [];
   if (change.kind === 'match') {
     const source = await liveEntity(view, change.source, new Map());
@@ -998,7 +1013,7 @@ async function changeEntities(
     } else if (change.kind === 'style') {
       // The Style dialog (§5.54): each entity takes its own kind's changes, in one command, and a selected plane's
       // boundary entity the Border's too.
-      done = applyStyle(entity, change.changes, tables, borders.has(records[0][0]));
+      done = applyStyle(entity, change.changes, tables, borders.has(records[0][0]), printScale);
     } else {
       const changes = change.kind === 'properties' ? change.changes : matched;
       done = applyProperties(entity, changes, tables).length < changes.length;
@@ -1011,7 +1026,7 @@ async function changeEntities(
   if (borders.size > 0) {
     const selected = new Set(found.map((f) => f.records[0][0]));
     for (const boundary of await boundaryEntities(view, found.map((f) => f.entity), selected)) {
-      if (applyStyle(boundary.entity, { border }, tables, true)) items.push({ ...boundary, done: true });
+      if (applyStyle(boundary.entity, { border }, tables, true, printScale)) items.push({ ...boundary, done: true });
     }
   }
   // A linked vertex's grip moves its node (§5.42): every vertex that names it moves, in this command: the selected
@@ -1633,7 +1648,24 @@ function headRecordsOf(view: Opened): Map<string, RecordObject> {
   for (const [handle, record] of view.layerRecords) if (record.$t === 'Layer') heads.set(handle, record);
   for (const [handle, record] of view.styleRecords) if (record.$t === 'LineType' || record.$t === 'TextStyle') heads.set(handle, record);
   for (const block of view.builder.entities([]).document.blockRecords.entries()) heads.set(hexKey(block.handle), { $t: 'BlockRecord', name: block.name });
+  // S7: the shapes' extended data refers to the APPID table's records, which another drawing does not have.
+  for (const [name, handle] of appIdPairsOf(view)) heads.set(handle, { $t: 'AppId', name });
   return heads;
+}
+
+/** The APPID table's entries as (name, handle) pairs, from the table's record, which the worker keeps current (noteLinks). */
+function appIdPairsOf(view: Opened): [string, string][] {
+  const table = view.linkRecords.get(view.appIdsHandle);
+  const byName = table?.['byName'];
+  const items = Array.isArray(table?.['items']) ? (table['items'] as RecordValue[]) : [];
+  const pairs = byName !== null && typeof byName === 'object' && !Array.isArray(byName) && Array.isArray(byName['$m']) ? (byName['$m'] as RecordValue[]) : [];
+  const named: [string, string][] = [];
+  for (const pair of pairs) {
+    if (!Array.isArray(pair) || typeof pair[0] !== 'string' || typeof pair[1] !== 'number') continue;
+    const item = items[pair[1]];
+    if (item !== null && typeof item === 'object' && !Array.isArray(item) && typeof item['$h'] === 'string') named.push([pair[0], item['$h']]);
+  }
+  return named;
 }
 
 /** The entities' records as a clipboard payload, without the ones a paste cannot write (D32); the shapes' entities go with it for the cut. */
@@ -1727,6 +1759,11 @@ async function pastePayload(
       targetCrs: view.crs,
       crsUnknown: crsUnknown(payload.source.crs, view.crs),
     });
+  // A payload of another format (a copy kept from before an update) is not read: the clipboard is as good as empty.
+  if (payload.version !== CLIPBOARD_VERSION) {
+    answer([], [], 'empty');
+    return;
+  }
   if (placement === null && crsRefusal(payload.source.crs, view.crs) !== null) {
     answer([], [], 'crs');
     return;
@@ -1746,12 +1783,34 @@ async function pastePayload(
     textStyles: headTargetsOf(namedHandles(view.styleRecords, ['TextStyle'])),
     dimStyles: headTargetsOf(namedHandles(view.head.records, ['DimensionStyle'])),
     blocks: headTargetsOf(blocks.map((block): [string, string] => [block.name, hexKey(block.handle)])),
+    appIds: headTargetsOf(appIdPairsOf(view)),
   };
 
   // The rows the drawing lacks (D31), each one's command composed in: linetypes and text styles before the layers using them.
   let command: Command = { name, operations: [], inverses: [] };
   if (!same) {
-    const missing = missingHeads(payload.heads, { layers: targets.layers.keys(), lineTypes: targets.lineTypes.keys(), textStyles: targets.textStyles.keys(), dimStyles: targets.dimStyles.keys(), blocks: targets.blocks.keys() });
+    const missing = missingHeads(payload.heads, {
+      layers: targets.layers.keys(),
+      lineTypes: targets.lineTypes.keys(),
+      textStyles: targets.textStyles.keys(),
+      dimStyles: targets.dimStyles.keys(),
+      blocks: targets.blocks.keys(),
+      appIds: targets.appIds.keys(),
+    });
+    // S7: the application ids the extended data names, registered in the APPID table as the link mode registers its own.
+    let appIdTable = view.linkRecords.get(view.appIdsHandle);
+    for (const row of missing.appIds) {
+      if (appIdTable === undefined) break;
+      const handle = view.seed.take();
+      const registered = appIdCommand(name, [view.appIdsHandle, appIdTable], handle, row.name);
+      if (registered === null) continue;
+      const put = registered.operations.find((operation) => operation.handle === view.appIdsHandle);
+      if (put?.op === 'put') appIdTable = put.record;
+      targets.appIds.set(upper(row.name), hexKey(handle));
+      view.saves.loaded(view.appIdsHandle, HEAD_PLACE);
+      view.saves.placed(hexKey(handle), HEAD_PLACE);
+      command = withReplaced(command, registered);
+    }
     const tables = new Map<string, RecordObject>();
     for (const handle of [view.layersHandle, view.lineTypesHandle, view.textStylesHandle]) {
       const table = view.layerRecords.get(handle) ?? view.styleRecords.get(handle);
@@ -1765,7 +1824,7 @@ async function pastePayload(
     ): void => {
       const table = tables.get(tableHandle);
       if (table === undefined) return;
-      const source = remapHeadReferences(row.record, payload.heads, targets as HeadTargets).value;
+      const source = remapHeadReferences(row.record, payload.heads, targets as HeadTargets, new Set()).value;
       const handle = view.seed.take();
       const added = make([tableHandle, table], source, handle);
       if ('refused' in added) return;
@@ -1813,7 +1872,9 @@ async function pastePayload(
   const moved = dx !== 0 || dy !== 0;
   try {
     for (const shape of shapes) {
-      const records = same ? shape : shape.map(([key, record]): [string, RecordObject] => [key, remapHeadReferences(record, payload.heads, targets as HeadTargets).value]);
+      // From another drawing, a reference out of the shape that is no head row names nothing here (S7): it is dropped.
+      const inside = new Set(shape.map(([key]) => key));
+      const records = same ? shape : shape.map(([key, record]): [string, RecordObject] => [key, remapHeadReferences(record, payload.heads, targets as HeadTargets, inside).value]);
       const entity = view.builder.detached(records, handles)[0] as Entity;
       entity.owner = ownerRecord;
       try {

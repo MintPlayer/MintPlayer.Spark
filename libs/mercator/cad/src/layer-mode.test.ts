@@ -5,7 +5,9 @@ import {
   CadDocument,
   Layer,
   LAYER_APP,
+  PartialDocument,
   appIdCommand,
+  applyOperations,
   appIdNamesOf,
   fromRecords,
   layerModeCommand,
@@ -133,6 +135,22 @@ describe('layerModeCommand', () => {
     const { record } = layerWith((layer) => (layer.flags = LOCKED));
     const command = layerModeCommand('Layer state', '5', record, 'hidden')!;
     expect(command.inverses).toEqual([{ op: 'put', handle: '5', record }]);
+  });
+
+  // The worker applies the command to its open document and reads the layers' states back from it for the page.
+  it('reaches the open document: the layer table then holds the layer in its new state, each mode in turn', () => {
+    const { document } = layerWith(() => {});
+    const tables = [document.appIds, document.blockRecords, document.lineTypes, document.textStyles, document.dimensionStyles, document.ucss, document.views, document.vports];
+    tables.forEach((table, i) => (table.handle = 0x10 + i));
+    document.header.handleSeed = 0x100;
+    const partial = PartialDocument.open(toRecords(document));
+    let record = toRecords(document).records.get('5')!;
+    for (const [mode, flags] of [['hidden', FROZEN], ['snap', LOCKED], ['frozen', LOCKED], ['edit', 0]] as const) {
+      const command = layerModeCommand('Layer state', '5', record, mode)!;
+      applyOperations(partial, command.operations);
+      record = (command.operations[0] as { record: RecordObject }).record;
+      expect(partial.document.layers.get('A')!.flags & (FROZEN | LOCKED), mode).toBe(flags);
+    }
   });
 
   // The mapping survives the files.

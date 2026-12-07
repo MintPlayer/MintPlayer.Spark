@@ -1,0 +1,191 @@
+// A writer of synthetic `.pyt` bytes for the tests: the container and the tagged tree of pyt-format.ts, with invented names
+// and coordinates. It writes only what the reader reads.
+
+export type Bytes = number[];
+
+const varint = (n: number): Bytes => {
+  const out: Bytes = [];
+  let v = n;
+  while (v >= 128) {
+    out.push((v & 127) | 128);
+    v = Math.floor(v / 128);
+  }
+  out.push(v);
+  return out;
+};
+
+/** A group: its id, a varint count, the children. */
+export const g = (id: number, ...kids: Bytes[]): Bytes => [id, ...varint(kids.length), ...kids.flat()];
+/** A varint value of field f. */
+export const v = (f: number, n: number): Bytes => [0x40 | f, ...varint(n)];
+/** A double of field f. */
+export const d = (f: number, x: number): Bytes => {
+  const b = new Uint8Array(8);
+  new DataView(b.buffer).setFloat64(0, x, true);
+  return [0x80 | f, ...b];
+};
+/** A string of field f (Latin-1). */
+export const s = (f: number, text: string): Bytes => [0xc0 | f, ...varint(text.length), ...[...text].map((c) => c.charCodeAt(0))];
+
+/** An object's header group; `sheet` writes v6 = 255, as Pythagoras marks the sheet layout's objects. */
+export const header = (seq: number, id: number, layer: number | null = null, code: string | null = null, sheet = false): Bytes =>
+  g(1, v(1, seq), v(2, 1), g(12), ...(code === null ? [] : [s(3, code)]), ...(sheet ? [v(6, 255)] : []), ...(layer === null ? [] : [v(8, layer)]), v(9, 10), v(10, id));
+
+export const pen = (lineStyle: number | null, rgb: readonly [number, number, number] | null, width: number): Bytes =>
+  g(5, ...(lineStyle === null ? [] : [v(1, lineStyle)]), ...(rgb === null ? [] : [g(2, ...rgb.flatMap((c, i) => (c === 0 ? [] : [v(i + 1, c)])))]), v(3, width), d(4, 1));
+
+export const point = (seq: number, x: number, y: number, z: number | null, symbol: number, options: { layer?: number; number?: string; code?: string; angle?: number; sheet?: boolean } = {}): Bytes =>
+  g(
+    1,
+    header(seq, seq + 1000, options.layer ?? null, options.code ?? null, options.sheet ?? false),
+    g(5, d(1, x), d(2, y)),
+    ...(z === null ? [] : [d(6, z)]),
+    ...(options.number === undefined ? [] : [s(8, options.number)]),
+    ...(options.angle === undefined ? [] : [d(9, options.angle)]),
+    g(7, v(1, symbol)),
+  );
+
+export const line = (seq: number, a: readonly [number, number], b: readonly [number, number], options: { layer?: number; lineStyle?: number } = {}): Bytes =>
+  g(2, header(seq, seq + 1000, options.layer ?? null), g(9, ...(options.lineStyle === undefined ? [] : [v(1, options.lineStyle)]), g(2, v(1, 165), v(2, 42), v(3, 42)), v(3, 10), d(4, 1)), v(5, 1), v(6, 2), g(7, d(1, a[0]), d(2, a[1])), g(8, d(1, b[0]), d(2, b[1])));
+
+export interface Segment {
+  readonly from?: readonly [number, number];
+  readonly to: readonly [number, number];
+  readonly controls?: readonly [readonly [number, number], readonly [number, number]];
+}
+
+export const polyline = (seq: number, segments: readonly Segment[], options: { layer?: number; rgb?: readonly [number, number, number] } = {}): Bytes =>
+  g(
+    16,
+    header(seq, seq + 1000, options.layer ?? null),
+    pen(1, options.rgb ?? null, 20),
+    v(6, segments.length),
+    g(7, d(1, 0), d(2, 0), d(3, 0)),
+    g(8, d(1, 0), d(2, 0), d(3, 0)),
+    ...segments.map((seg) =>
+      g(
+        10,
+        ...(seg.from === undefined ? [] : [g(1, d(1, seg.from[0]), d(2, seg.from[1]), d(3, 0))]),
+        g(2, d(1, seg.to[0]), d(2, seg.to[1]), d(3, 0)),
+        ...(seg.controls === undefined ? [] : [v(3, 3), g(5, d(1, seg.controls[0][0]), d(2, seg.controls[0][1])), g(6, d(1, seg.controls[1][0]), d(2, seg.controls[1][1]))]),
+      ),
+    ),
+  );
+
+export const arc = (seq: number, center: readonly [number, number], radius: number, from: number, to: number): Bytes =>
+  g(6, header(seq, seq + 1000), pen(null, null, 10), g(6, d(1, center[0]), d(2, center[1])), v(7, from), v(8, to), d(9, radius));
+
+/** A text: its size (v8) and angle (d17, with the v16 that comes with it) are left out at their defaults, 10 and 0. */
+export const text = (seq: number, at: readonly [number, number], value: string, options: { sheet?: boolean; size?: number; angle?: number; rgb?: readonly [number, number, number] } = {}): Bytes =>
+  g(
+    4,
+    header(seq, seq + 1000, null, null, options.sheet ?? false),
+    v(5, 2),
+    v(7, 2),
+    ...(options.size === undefined ? [] : [v(8, options.size)]),
+    ...(options.rgb === undefined ? [] : [g(9, ...options.rgb.flatMap((c, i): Bytes[] => (c === 0 ? [] : [v(i + 1, c)])))]),
+    v(10, 1),
+    v(11, 1),
+    g(15, d(1, at[0]), d(2, at[1])),
+    ...(options.angle === undefined ? [] : [v(16, 255), d(17, options.angle)]),
+    s(20, value),
+  );
+
+export const plane = (seq: number, members: readonly number[]): Bytes =>
+  g(9, header(seq, seq + 1000), v(5, members.length), g(6, d(1, 0), d(2, 0)), d(7, 1), g(9, s(2, members.map((m) => String.fromCharCode(m & 255, (m >> 8) & 255, (m >> 16) & 255, (m >>> 24) & 255)).join(''))), g(10, g(2, v(3, 255)), v(3, 20), d(4, 1)));
+
+/** The prelude every object stream starts with, and the tail that ends it. */
+const PRELUDE: Bytes = [...g(30, v(1, 2)), ...g(63, g(1)), ...g(57, g(1), g(5)), ...g(17, ...Array.from({ length: 18 }, () => g(4)))];
+const TAIL: Bytes = [0x1e, 0x00, ...new Array<number>(236).fill(7)];
+
+/** An object stream: header, prelude, the objects, tail. */
+export const objectStream = (id: number, objects: readonly Bytes[]): { type: number; id: number; payload: Bytes } => ({ type: 3, id, payload: [...PRELUDE, ...objects.flat(), ...TAIL] });
+
+/** The settings stream: a layer table (slots of 8, the named ones first), and a sheet. */
+/** The settings stream: the layer table, and one sheet per scale in `options.scales` (1:200 alone by default), `current` its v2. */
+export const settingsStream = (layerNames: readonly string[], rotation = 0, options: { scales?: readonly number[]; current?: number } = {}): { type: number; id: number; payload: Bytes } => ({
+  type: 1,
+  id: 1,
+  payload: [
+    ...g(5, g(2, ...Array.from({ length: 8 }, (_, i) => (i < layerNames.length ? g(1, s(1, layerNames[i])) : g(1)))), g(3)),
+    ...g(
+      3,
+      ...(options.current === undefined || options.current === 0 ? [] : [v(2, options.current)]),
+      ...(options.scales ?? [0.005]).map((scale, i) => g(3, s(1, `Sheet_${i + 1}`), s(2, 'A4'), d(3, 0.21), d(4, 0.297), g(15, d(1, scale), d(2, rotation), d(3, 0), d(4, 0), d(5, 0), d(6, 0)))),
+    ),
+    ...TAIL,
+  ],
+});
+
+/** A definitions stream: symbols (group 1) and line styles (group 2). */
+export const definitionsStream = (items: readonly Bytes[]): { type: number; id: number; payload: Bytes } => ({ type: 2, id: 1, payload: [...items.flat(), ...TAIL] });
+
+/**
+ * A symbol's steps: a move, a line to (x, y) (in its own red, with `red`), an arc round the current position from `from` to
+ * `to`, a circle round it, or a fill of corners (written closed, as Pythagoras writes them).
+ */
+export type SyntheticStep =
+  | { move?: boolean; y: number; x: number; red?: boolean }
+  | { arc: { from: readonly [number, number]; to: readonly [number, number] } }
+  | { circle: number }
+  | { fill: readonly (readonly [number, number])[]; red?: boolean };
+
+const RED = (): Bytes => g(4, v(1, 255));
+
+const stepBytes = (st: SyntheticStep): Bytes[] => {
+  if ('arc' in st) return [g(5, v(2, 10), v(5, 3), g(10, d(1, st.arc.from[0]), d(2, st.arc.from[1])), g(11, d(1, st.arc.to[0]), d(2, st.arc.to[1])))];
+  if ('circle' in st) return [g(5, v(2, 15), v(5, 2), d(9, st.circle))];
+  if ('fill' in st) {
+    const closed = [...st.fill, st.fill[0]];
+    return [g(5, ...(st.red ? [RED()] : []), v(5, 4), v(12, closed.length), v(13, 11)), ...closed.map(([x, y]) => g(5, v(1, 1), g(15, d(1, x), d(2, y))))];
+  }
+  if (st.move) return [g(5, v(5, 0), d(6, st.y), d(7, st.x))];
+  return [g(5, v(2, 10), ...(st.red ? [RED()] : []), d(6, st.y), d(7, st.x))];
+};
+
+/** A stored symbol; it takes the point's colour (its head's v11 written as 0) unless `ownColors`. */
+export const symbolDefinition = (id: number, name: string, steps: readonly SyntheticStep[], options: { ownColors?: boolean } = {}): Bytes =>
+  g(
+    1,
+    v(1, id),
+    s(2, 'DXF'),
+    s(3, name),
+    g(4, v(1, 255), ...(options.ownColors ? [] : [v(11, 0)]), g(4, d(1, -1), d(2, -1)), d(8, 1), v(9, steps.length)),
+    ...steps.flatMap(stepBytes),
+  );
+
+export const lineStyleDefinition = (id: number, name: string, period: number, steps: readonly { to: number; draw: boolean }[]): Bytes =>
+  g(2, v(1, id), s(2, 'DXF'), s(3, name), v(10, 0), g(12, g(8, v(1, 2), d(8, period)), ...steps.map((st) => g(9, d(7, st.to), ...(st.draw ? [v(8, 255)] : [])))));
+
+/** A whole drawing: the container with its streams. */
+export function drawingBytes(streams: readonly { type: number; id: number; payload: Bytes }[]): Uint8Array {
+  const directoryAt = 0x142;
+  const start = directoryAt + streams.length * 20;
+  const bodies = streams.map((st) => {
+    const b = new Uint8Array(16 + st.payload.length);
+    const view = new DataView(b.buffer);
+    view.setUint32(0, 0x4a3a2a1a, true);
+    view.setUint32(4, st.type, true);
+    view.setUint32(8, st.id, true);
+    view.setUint32(12, 0x4b3b2b1b, true);
+    b.set(st.payload, 16);
+    return b;
+  });
+  const total = start + bodies.reduce((n, b) => n + b.length, 0);
+  const out = new Uint8Array(total);
+  const view = new DataView(out.buffer);
+  out.set([...'SFS_ADW1'].map((c) => c.charCodeAt(0)), 0);
+  view.setUint16(8, 3, true);
+  view.setUint32(0x11e, streams.length, true);
+  let at = start;
+  streams.forEach((st, i) => {
+    const e = directoryAt + i * 20;
+    view.setUint32(e, st.type, true);
+    view.setUint32(e + 4, st.id, true);
+    view.setUint32(e + 8, at, true);
+    view.setUint32(e + 16, bodies[i].length, true);
+    out.set(bodies[i], at);
+    at += bodies[i].length;
+  });
+  return out;
+}

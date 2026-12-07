@@ -2,7 +2,10 @@ import type { BlockRecord, Command, Entity, RecordObject } from '@mintplayer/mer
 import {
   exportLin,
   exportPat,
+  importPythagorasLib,
   importStyleFile,
+  layoutSeeds,
+  shapesBox,
   styleItemCommand,
   styleItems,
   styleSettingsCommand,
@@ -92,14 +95,17 @@ export async function runStyleOp(env: StyleEnv, op: StyleOp): Promise<StyleResul
       return { op: 'setSettings', ok: true };
     }
     case 'importFile': {
-      const imported = importStyleFile(op.text, op.format);
+      const imported = op.format === 'lib' ? importPythagorasLib(op.bytes) : importStyleFile(op.text, op.format);
+      const commandName = op.format === 'lib' ? 'importLib' : op.format === 'lin' ? 'importLin' : 'importPat';
+      // Laid out in rows beside what the drawing holds: a file draws each item round its own origin.
+      const seeds = layoutSeeds(imported.seeds, imported.seeds.length === 0 ? null : shapesBox((await env.drawing()).shapes));
       let host = env.host();
       const owner = env.modelSpace();
       const parts: StylePart[] = [];
       let refused = imported.refused.length;
       if (host !== null && owner !== null) {
-        for (const seed of imported.seeds) {
-          const part = importedPart(op.format === 'lin' ? 'importLin' : 'importPat', seed, host, owner);
+        for (const seed of seeds) {
+          const part = importedPart(commandName, seed, host, owner);
           if (part === null) {
             refused++;
             continue;
@@ -108,7 +114,7 @@ export async function runStyleOp(env: StyleEnv, op: StyleOp): Promise<StyleResul
           host = advance(host, part);
         }
       }
-      if (parts.length > 0) await env.commit(op.format === 'lin' ? 'importLin' : 'importPat', parts);
+      if (parts.length > 0) await env.commit(commandName, parts);
       return { op: 'importFile', added: parts.length, unreadable: imported.errors.length, refused, dropped: imported.dropped };
     }
     case 'exportFile': {

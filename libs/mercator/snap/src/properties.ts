@@ -25,6 +25,7 @@ import {
   Transparency,
   XY,
   type Entity,
+  type HatchPatternLine,
   type LineWeightType,
 } from '@mintplayer/mercator-cad';
 import { ccwSweep, GEOMETRY_TOLERANCE, polylineArea, polylineLength, toRadians, type PolylineVertex } from '@mintplayer/mercator-core';
@@ -61,6 +62,11 @@ export interface PropertyChange {
 export interface PropertyTables {
   layer(name: string): Layer | null;
   lineType(name: string): LineType | null;
+  /**
+   * A pattern that is not built in, by the name a plane takes (styles PRD D34: a style drawing's pattern): its lines at
+   * the drawing's scale `1:printScale`, times `scale`, turned by `angle`; null when there is none by that name.
+   */
+  pattern?(name: string, printScale: number, scale: number, angle: number): HatchPatternLine[] | null;
 }
 
 interface Def {

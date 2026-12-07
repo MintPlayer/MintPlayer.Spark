@@ -56,9 +56,11 @@ export function createBlocks(context: BlockCreation): Command | null {
   let command: Command | null = null;
   let table = context.table;
   for (const block of blocksInCreationOrder(context.missing)) {
-    const shapes = (block.entities ?? []).map((shape) =>
-      shape.map(([key, record]) => [key, remapHeadReferences(record, context.payload.heads, context.targets).value] as const),
-    );
+    // A reference out of the shape that is no head row names nothing in this drawing (S7): it is dropped.
+    const shapes = (block.entities ?? []).map((shape) => {
+      const inside = new Set(shape.map(([key]) => key));
+      return shape.map(([key, record]) => [key, remapHeadReferences(record, context.payload.heads, context.targets, inside).value] as const);
+    });
     const spec: BlockSpec = { name: block.name, base: block.base, shapes, layer: context.layerZero, keepLayers: true };
     const made = blockCreateCommand(context.commandName, table, spec, context.take, {});
     if ('refused' in made) continue;

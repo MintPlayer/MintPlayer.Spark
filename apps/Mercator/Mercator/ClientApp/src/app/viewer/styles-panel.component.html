@@ -10,7 +10,7 @@
       <bs-alert color="danger" data-starter-error>{{ message }}</bs-alert>
     }
   } @else {
-    <div class="toolbar">
+    <bs-button-group class="toolbar">
       <button type="button" [color]="colors.secondary" [title]="'app.styleAdd' | t" [attr.aria-label]="'app.styleAdd' | t" (click)="add()" data-style-add>
         <spark-icon name="plus-square" />
       </button>
@@ -25,8 +25,8 @@
         <spark-icon name="download" />
         .pat
       </button>
-      <input #file type="file" accept=".lin,.pat" hidden (change)="chosen($event)" data-style-file />
-    </div>
+    </bs-button-group>
+    <input #file type="file" accept=".lin,.pat,.lib" hidden (change)="chosen($event)" data-style-file />
   }
   @if (host().rows().length === 0) {
     <p class="empty" data-styles-empty>{{ 'app.stylesEmpty' | t }}</p>

@@ -1,6 +1,7 @@
-import { Circle, Layer, Line, Point, STYLE_APP, writeKeyValues, XYZ } from '@mintplayer/mercator-cad';
+import { Circle, Hatch, Layer, Line, Point, Solid, STYLE_APP, writeKeyValues, XYZ } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { draftOfEntity, styleDrawingData, styleShapeOf } from './style-drawing-data';
+import { fillEntity } from './style-item-command';
 import { styleItems } from './styles-library';
 
 // A style drawing read from its entities (styles PRD D23, M3).
@@ -52,5 +53,37 @@ describe('a style drawing from its entities', () => {
     expect(styleItems(bad)[0].invalid).toBe('noHotspot');
     const two = styleDrawingData('d', 'Survey', 'v1', [{ handle: '2A', name: 'Tree', settings }], [point(tree, 0, 0, 'hotspot'), point(tree, 1, 0, 'hotspot'), line]);
     expect(styleItems(two)[0].invalid).toBe('manyHotspots');
+  });
+
+  it('reads a SOLID as its outline, so a filled symbol drawn with SOLIDs is listed', () => {
+    // A SOLID's corners go 1, 2, 4, 3 round its outline (the third and fourth are swapped against drawing order).
+    const solid = new Solid();
+    solid.firstCorner = new XYZ(0, 0, 0);
+    solid.secondCorner = new XYZ(2, 0, 0);
+    solid.thirdCorner = new XYZ(0, 2, 0);
+    solid.fourthCorner = new XYZ(2, 2, 0);
+    expect(draftOfEntity(solid)).toEqual({ kind: 'polyline', vertices: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]], closed: true });
+    // A triangle repeats its third corner as its fourth: three vertices.
+    const triangle = new Solid();
+    triangle.firstCorner = new XYZ(0, 0, 0);
+    triangle.secondCorner = new XYZ(2, 0, 0);
+    triangle.thirdCorner = new XYZ(1, 2, 0);
+    triangle.fourthCorner = new XYZ(1, 2, 0);
+    expect(draftOfEntity(triangle)).toEqual({ kind: 'polyline', vertices: [[0, 0, 0], [2, 0, 0], [1, 2, 0]], closed: true });
+
+    // The starter's "Round", "Square" and "Triangle filled" are SOLIDs alone (found in the browser, 2026-12-07).
+    solid.layer = tree;
+    solid.handle = 6;
+    const settings = new Map<string, string | number | boolean>([['kind', 'symbol']]);
+    const filled = styleDrawingData('d', 'Survey', 'v1', [{ handle: '2A', name: 'Tree', settings }], [point(tree, 1, 1, 'hotspot'), solid]);
+    expect(styleItems(filled)[0].invalid).toBeNull();
+  });
+
+  it("reads an imported fill's solid HATCH as its outer ring, closed, and gives it back from the seed it was made from", () => {
+    const hatch = fillEntity({ kind: 'fill', rings: [[[0, 0], [3, 0], [3, 2]], [[1, 0.5], [2, 0.5], [2, 1]]] });
+    expect(hatch.isSolid).toBe(true);
+    expect(hatch.paths).toHaveLength(2);
+    expect(draftOfEntity(hatch)).toEqual({ kind: 'polyline', vertices: [[0, 0, 0], [3, 0, 0], [3, 2, 0]], closed: true });
+    expect(draftOfEntity(new Hatch())).toBeNull();
   });
 });

@@ -146,8 +146,11 @@ export function fillOf(hatch: Hatch): PlaneFillKind {
  * marked in the hatch's style xdata. A colour, background or transparency that is null is left as it is. False for a
  * pattern that is not built in, which leaves the hatch as it was.
  */
-export function applyPlaneFill(hatch: Hatch, fill: PlaneFill, printScale: number): boolean {
-  const lines = fill.kind === 'pattern' ? patternLines(fill.pattern, printScale, fill.patternScale, fill.patternAngle) : null;
+export function applyPlaneFill(hatch: Hatch, fill: PlaneFill, printScale: number, tables?: Pick<PropertyTables, 'pattern'>): boolean {
+  const lines =
+    fill.kind === 'pattern'
+      ? (patternLines(fill.pattern, printScale, fill.patternScale, fill.patternAngle) ?? tables?.pattern?.(fill.pattern, printScale, fill.patternScale, fill.patternAngle) ?? null)
+      : null;
   if (fill.kind === 'pattern' && lines === null) return false;
   const marks = readKeyValues(hatch, STYLE_APP);
   marks.delete('fill');
@@ -228,10 +231,12 @@ function fillRow(entities: readonly Entity[], key: string): PropertyRow[] {
  * or a layer or a library pattern's scale, come back for the ordinary rows; a shading's transparency is not among them,
  * because the level owns it.
  */
-function applyFillChanges(hatch: Hatch, changes: readonly PropertyChange[], printScale: number): PropertyChange[] {
+function applyFillChanges(hatch: Hatch, changes: readonly PropertyChange[], printScale: number, tables: PropertyTables): PropertyChange[] {
   const wanted = new Map(changes.map((c) => [c.key, c.value]));
-  // A pattern that is not built in is refused; the hatch keeps the one it has.
-  if (typeof wanted.get('pattern') === 'string' && !isBuiltIn(wanted.get('pattern') as string)) wanted.delete('pattern');
+  // A pattern that is neither built in nor one the tables give (a style drawing's, D34) is refused; the hatch keeps the
+  // one it has.
+  const resolves = (name: string): boolean => isBuiltIn(name) || (tables.pattern?.(name, printScale, 1, 0) ?? null) !== null;
+  if (typeof wanted.get('pattern') === 'string' && !resolves(wanted.get('pattern') as string)) wanted.delete('pattern');
   const state = fillStateOf(hatch);
   const fill = wanted.get('fill');
   let kind = state.kind;
@@ -252,14 +257,15 @@ function applyFillChanges(hatch: Hatch, changes: readonly PropertyChange[], prin
     // Leaving shading makes the plane opaque again; a transparency row may then set another.
     transparency: state.kind === 'shading' && kind !== 'shading' ? 0 : null,
   };
-  // A library pattern keeps its lines, and its scale and angle go to the ordinary rows, which scale and turn them.
-  const library = kind === 'pattern' && !isBuiltIn(next.pattern);
+  // A pattern we cannot draw again (a file's own) keeps its lines, and its scale and angle go to the ordinary rows,
+  // which scale and turn them. A built-in or a style drawing's pattern is drawn again from its definition.
+  const library = kind === 'pattern' && !resolves(next.pattern);
   const rebuild =
     !library &&
     (kind !== state.kind ||
       (kind === 'pattern' && (next.pattern !== state.pattern || next.patternScale !== state.patternScale || next.patternAngle !== state.patternAngle)) ||
       (kind === 'shading' && next.shading !== state.shading));
-  if (rebuild) applyPlaneFill(hatch, next, printScale);
+  if (rebuild) applyPlaneFill(hatch, next, printScale, tables);
   const own = !library && kind === 'pattern' ? ['patternScale', 'patternAngle'] : [];
   return changes.filter((c) => !FILL_KEYS.includes(c.key) && !own.includes(c.key) && !(kind === 'shading' && c.key === 'transparency'));
 }
@@ -316,7 +322,7 @@ export function applyStyle(entity: Entity, changes: StyleChanges, tables: Proper
   if (given.length === 0) return false;
   const hatch = entity instanceof Hatch ? entity : null;
   const filled = hatch === null ? null : signatureOf(hatch);
-  const own = hatch === null ? given : applyFillChanges(hatch, given, printScale);
+  const own = hatch === null ? given : applyFillChanges(hatch, given, printScale, tables);
   const before = own.map((c) => propertyValue(entity, c.key));
   applyProperties(entity, own, tables);
   const changed = own.some((c, i) => {

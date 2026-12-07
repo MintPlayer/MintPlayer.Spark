@@ -1,7 +1,15 @@
 import {
   appIdCommand,
+  BoundaryPathFlags,
+  Color,
   draftEntity,
+  Hatch,
+  HatchBoundaryPath,
+  HatchPattern,
+  HatchPatternType,
+  HatchPolylineEdge,
   Layer,
+  XYZ,
   layerAddCommand,
   newEntitiesCommand,
   STYLE_APP,
@@ -15,7 +23,7 @@ import {
   type XDataValue,
 } from '@mintplayer/mercator-cad';
 import type { StyleDisplay, StyleItemKind, StyleSize } from './styles-library';
-import type { StyleItemSeed } from './style-files';
+import type { SeedFill, StyleItemSeed } from './style-files';
 
 // Adding an item to a style drawing (docs/mercator_styles_symbols_PRD.md D5, D23, M14): the layer with its MERCATOR_STYLE
 // pairs, the application id that makes a file keep them, and (for an imported file) the item's shapes, as ONE command, so
@@ -59,6 +67,30 @@ function styledLayer(command: Command, layerKey: string, pairs: Record<string, X
   return { ...command, operations };
 }
 
+/** A seed shape's own colour, 0xRRGGBB, as a true colour. */
+export const seedColor = (rgb: number): Color => Color.fromRgb((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff);
+
+/**
+ * A seed's filled area as a solid HATCH: one boundary path of line edges per ring, the first ring the outer one. It is not
+ * associative: nothing in the style drawing bounds it.
+ */
+export function fillEntity(fill: SeedFill): Hatch {
+  const hatch = new Hatch();
+  fill.rings.forEach((ring, index) => {
+    const path = new HatchBoundaryPath();
+    path.flags = index === 0 ? BoundaryPathFlags.External : BoundaryPathFlags.Default;
+    const edge = new HatchPolylineEdge();
+    edge.isClosed = true;
+    edge.vertices = ring.map(([x, y]) => new XYZ(x, y, 0));
+    path.edges.push(edge);
+    hatch.paths.push(path);
+  });
+  hatch.isSolid = true;
+  hatch.patternType = HatchPatternType.SolidFill;
+  hatch.pattern = new HatchPattern('SOLID');
+  return hatch;
+}
+
 /**
  * The command that adds a style drawing's item layer: the application id MERCATOR_STYLE (when the drawing lacks it), the
  * layer with its pairs and, for an imported item, its `shapes` in `owner` (model space) on that layer. A refusal is the
@@ -95,7 +127,8 @@ export function styleItemCommand(
     const layer = new Layer(name);
     layer.handle = layerHandle;
     const entities = shapes.map((shape) => {
-      const entity = draftEntity(shape.draft);
+      const entity = shape.draft.kind === 'fill' ? fillEntity(shape.draft) : draftEntity(shape.draft);
+      if (shape.color !== undefined) entity.color = seedColor(shape.color);
       entity.handle = host.take();
       entity.owner = owner;
       entity.layer = layer;

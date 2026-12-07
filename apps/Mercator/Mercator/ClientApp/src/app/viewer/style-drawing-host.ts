@@ -119,6 +119,8 @@ export class StyleDrawingHost {
     const refused = result.op === 'addLayer' ? result.refused : 'invalid';
     this.dialogRefusal.set(refused);
     if (refused !== null) return;
+    // The new item is the one drawn next: its shapes, hotspot and snap points go on its layer.
+    this.page.setCurrentLayer(name.trim());
     this.dialog.set(null);
     this.asking?.(null);
     this.asking = null;
@@ -138,10 +140,11 @@ export class StyleDrawingHost {
     if (row.box !== null) this.page.zoomToBox(paddedBox(row.box));
   }
 
-  /** A `.lin` or `.pat` file's text becomes items, as one command (M14). */
-  async importFile(fileName: string, text: string): Promise<void> {
-    const format = /\.pat$/i.test(fileName) ? 'pat' : 'lin';
-    const result = await this.request({ op: 'importFile', format, text });
+  /** A `.lin` or `.pat` file's text (M14), or Pythagoras' `.lib` (D48, M17), becomes items, as one command. */
+  async importFile(file: File): Promise<void> {
+    const result = /\.lib$/i.test(file.name)
+      ? await this.request({ op: 'importFile', format: 'lib', bytes: new Uint8Array(await file.arrayBuffer()) })
+      : await this.request({ op: 'importFile', format: /\.pat$/i.test(file.name) ? 'pat' : 'lin', text: await file.text() });
     if (result.op !== 'importFile') return;
     const skipped = result.unreadable + result.refused;
     const parts = [`${this.page.t('app.styleImportAdded')}: ${result.added}`];

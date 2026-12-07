@@ -258,11 +258,6 @@
       "fr": "Commentaire…",
       "nl": "Opmerking…"
     },
-    "cmdConnect": {
-      "en": "Connect coincident vertices",
-      "fr": "Relier les sommets coïncidents",
-      "nl": "Samenvallende hoekpunten verbinden"
-    },
     "cmdConnectTrim": {
       "en": "Connect",
       "fr": "Raccorder",
@@ -3934,9 +3929,9 @@
       "nl": "Geëxporteerd"
     },
     "styleImport": {
-      "en": "Import .lin or .pat",
-      "fr": "Importer .lin ou .pat",
-      "nl": ".lin of .pat importeren"
+      "en": "Import .lin, .pat or Pythagoras .lib",
+      "fr": "Importer .lin, .pat ou .lib de Pythagoras",
+      "nl": ".lin, .pat of Pythagoras-.lib importeren"
     },
     "styleImportAdded": {
       "en": "Added",
@@ -4280,15 +4275,25 @@
       "fr": "Mettre à jour",
       "nl": "Bijwerken"
     },
+    "uploadLibraryEmpty": {
+      "en": "The library holds no symbol, line style or pattern Mercator can read.",
+      "fr": "La bibliothèque ne contient aucun symbole, style de ligne ou motif que Mercator sait lire.",
+      "nl": "De bibliotheek bevat geen symbool, lijnstijl of patroon dat Mercator kan lezen."
+    },
+    "uploadLibraryGroups": {
+      "en": "Style drawings (one per group)",
+      "fr": "Dessins de styles (un par groupe)",
+      "nl": "Stijltekeningen (één per groep)"
+    },
     "uploadStorage": {
       "en": "Your drawings use",
       "fr": "Vos dessins utilisent",
       "nl": "Je tekeningen gebruiken"
     },
     "uploadTitle": {
-      "en": "Upload a DWG or DXF drawing",
-      "fr": "Importer un dessin DWG ou DXF",
-      "nl": "Een DWG- of DXF-tekening uploaden"
+      "en": "Upload a drawing (DWG, DXF, Pythagoras .pyt) or a Pythagoras library (.lib)",
+      "fr": "Importer un dessin (DWG, DXF, .pyt de Pythagoras) ou une bibliothèque de Pythagoras (.lib)",
+      "nl": "Een tekening (DWG, DXF, Pythagoras-.pyt) of een Pythagoras-bibliotheek (.lib) uploaden"
     },
     "viewerFailed": {
       "en": "The drawing could not be opened:",

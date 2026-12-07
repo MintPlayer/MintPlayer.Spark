@@ -26,12 +26,21 @@ public class MercatorStyleDrawingTests : MercatorBrowserTest
         await input.PressAsync("Enter");
     }
 
-    /// <summary>A hotspot at a point of the canvas: the command, then a pick.</summary>
+    /// <summary>A point of the canvas, offset from its centre by CSS pixels.</summary>
+    private static async Task ClickCanvasAsync(IPage page, double dx, double dy)
+    {
+        var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
+        await page.Mouse.ClickAsync((float)(canvas.X + canvas.Width / 2 + dx), (float)(canvas.Y + canvas.Height / 2 + dy));
+    }
+
+    /// <summary>A hotspot at a point of the canvas: the command, a pick, and Enter, since Hotspot asks again until Enter.</summary>
     private static async Task HotspotAsync(IPage page, double dx, double dy)
     {
         await CommandAsync(page, "hotspot");
-        var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
-        await page.Mouse.ClickAsync(canvas.X + canvas.Width / 2 + dx, canvas.Y + canvas.Height / 2 + dy);
+        await ClickCanvasAsync(page, dx, dy);
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToHaveTextAsync(new Regex("hotspot", RegexOptions.IgnoreCase));
+        await CommandAsync(page, "");
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToHaveTextAsync("›", new() { Timeout = Timeout });
     }
 
     [Fact]
@@ -53,6 +62,12 @@ public class MercatorStyleDrawingTests : MercatorBrowserTest
         // No hotspot yet: not valid.
         await Pw.Expect(item).ToHaveAttributeAsync("data-style-state", "invalid");
 
+        // The new item is the current layer: a circle drawn now is its drawing (a symbol that draws nothing is refused).
+        await CommandAsync(page, "C");
+        await ClickCanvasAsync(page, 0, 0);
+        await ClickCanvasAsync(page, 15, 0);
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToHaveTextAsync("›", new() { Timeout = Timeout });
+
         await HotspotAsync(page, 0, 0);
         await Pw.Expect(item).ToHaveAttributeAsync("data-style-state", "valid", new() { Timeout = Timeout });
 
@@ -68,7 +83,8 @@ public class MercatorStyleDrawingTests : MercatorBrowserTest
     public async Task A_new_user_sees_the_starter_and_copies_it()
     {
         var page = await SignedInPageAsync(Devices["desktop"], "starter");
-        await page.GotoAsync("/d/Drawings/00000000-0000-4000-8000-000000000d46");
+        // The route names the document (`d/Drawings%2F{key}`), as a row of My drawings opens it.
+        await page.GotoAsync("/d/Drawings%2F00000000-0000-4000-8000-000000000d46");
         await WaitForViewerAsync(page);
 
         // Read-only (D46): the copy button, no add button.

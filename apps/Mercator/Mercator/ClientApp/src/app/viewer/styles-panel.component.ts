@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, inject, input, signal, 
 import { Router } from '@angular/router';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
+import { BsButtonGroupComponent } from '@mintplayer/ng-bootstrap/button-group';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -17,7 +18,7 @@ import type { StyleRow } from './style-protocol';
  */
 @Component({
   selector: 'app-styles-panel',
-  imports: [BsAlertComponent, BsButtonTypeDirective, SparkIconComponent, TranslateKeyPipe],
+  imports: [BsAlertComponent, BsButtonGroupComponent, BsButtonTypeDirective, SparkIconComponent, TranslateKeyPipe],
   templateUrl: './styles-panel.component.html',
   styleUrl: './styles-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -50,12 +51,12 @@ export class StylesPanelComponent {
     this.file()?.nativeElement.click();
   }
 
-  /** The chosen file's text becomes items (M14); the input is cleared so the same file can be chosen again. */
+  /** The chosen file becomes items (M14, M17); the input is cleared so the same file can be chosen again. */
   protected async chosen(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
-    if (file !== undefined) await this.host().importFile(file.name, await file.text());
+    if (file !== undefined) await this.host().importFile(file);
   }
 
   protected download(format: 'lin' | 'pat'): void {

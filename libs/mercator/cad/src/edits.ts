@@ -48,10 +48,14 @@ export const newPlace = (handle: number): number => NEW_PLACE_BASE + handle;
  */
 export function applyOperations(partial: PartialDocument, operations: readonly Operation[]): void {
   let puts: [string, RecordObject][] = [];
+  // The batch's handles, so a second put of one is found without a scan: with `puts.some` a paste of 177,000 entities
+  // compared every put with every earlier one and ran for minutes (styles PRD S7).
+  let pending = new Set<string>();
   const flush = () => {
     if (puts.length === 0) return;
     partial.load(puts);
     puts = [];
+    pending = new Set();
   };
   for (const operation of operations) {
     if (operation.op === 'header') {
@@ -64,11 +68,12 @@ export function applyOperations(partial: PartialDocument, operations: readonly O
       partial.remove([operation.handle]);
       continue;
     }
-    if (partial.isLoaded(operation.handle) || puts.some(([handle]) => handle === operation.handle)) {
+    if (partial.isLoaded(operation.handle) || pending.has(operation.handle)) {
       flush();
       partial.remove([operation.handle]);
     }
     puts.push([operation.handle, operation.record]);
+    pending.add(operation.handle);
   }
   flush();
 }

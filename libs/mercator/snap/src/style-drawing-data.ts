@@ -2,11 +2,16 @@ import {
   Arc,
   Circle,
   Ellipse,
+  Hatch,
+  HatchArcEdge,
+  HatchLineEdge,
+  HatchPolylineEdge,
   Line,
   LineWeightType,
   LwPolyline,
   Point,
   readKeyValues,
+  Solid,
   Spline,
   STYLE_APP,
   type Draft,
@@ -22,11 +27,21 @@ import type { StyleDrawingData, StyleLayerData, StyleShapeData } from './styles-
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
 /**
- * The geometry of an entity as a draft, or null for an entity an item cannot hold (text, hatches, inserts). An ellipse and
+ * The geometry of an entity as a draft, or null for an entity an item cannot hold (text, inserts). An ellipse and
  * a spline are kept, so an item that holds one is listed (a pattern skips them, `PatternPlan.skipped`).
  */
 export function draftOfEntity(entity: Entity): Draft | null {
   if (entity instanceof Point) return { kind: 'point', at: [entity.location.x, entity.location.y] };
+  // A SOLID (a filled disc or triangle of the starter) as its outline: its corners go 1, 2, 4, 3 round it, and a triangle
+  // repeats its third. The block keeps the SOLID's own records, so its fill goes with it; the draft is the item's outline.
+  if (entity instanceof Solid) {
+    const corners = [entity.firstCorner, entity.secondCorner, entity.fourthCorner, entity.thirdCorner].filter(
+      (c, i, all) => i === 0 || c.x !== all[i - 1].x || c.y !== all[i - 1].y,
+    );
+    return { kind: 'polyline', vertices: corners.map((p) => [p.x, p.y, 0] as const), closed: true };
+  }
+  // A HATCH (an imported symbol's fill, S11) the same way: its outer path's outline, the block keeping its own records.
+  if (entity instanceof Hatch) return hatchOutline(entity);
   if (entity instanceof Line) return { kind: 'line', from: [entity.startPoint.x, entity.startPoint.y], to: [entity.endPoint.x, entity.endPoint.y] };
   if (entity instanceof Arc) return { kind: 'arc', center: [entity.center.x, entity.center.y], radius: entity.radius, start: entity.startAngle, end: entity.endAngle };
   if (entity instanceof Circle) return { kind: 'circle', center: [entity.center.x, entity.center.y], radius: entity.radius };
@@ -48,6 +63,22 @@ export function draftOfEntity(entity: Entity): Draft | null {
     return { kind: 'spline', fit: through.map((p) => [p.x, p.y] as const), closed: false };
   }
   return null;
+}
+
+/**
+ * A hatch's first path as a closed polyline: a polyline edge's vertices with their bulges, every other edge's start (an
+ * arc edge's by its angle), or null for a hatch with no path.
+ */
+function hatchOutline(hatch: Hatch): Draft | null {
+  const path = hatch.paths[0];
+  if (path === undefined) return null;
+  const vertices: (readonly [number, number, number])[] = [];
+  for (const edge of path.edges) {
+    if (edge instanceof HatchPolylineEdge) vertices.push(...edge.vertices.map((v) => [v.x, v.y, v.z] as const));
+    else if (edge instanceof HatchLineEdge) vertices.push([edge.start.x, edge.start.y, 0]);
+    else if (edge instanceof HatchArcEdge) vertices.push([edge.center.x + edge.radius * Math.cos(edge.startAngle), edge.center.y + edge.radius * Math.sin(edge.startAngle), 0]);
+  }
+  return vertices.length < 2 ? null : { kind: 'polyline', vertices, closed: true };
 }
 
 /** The role of a hotspot or snap point: a POINT's STYLE_APP `role`, or null. */

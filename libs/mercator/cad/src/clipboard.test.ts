@@ -31,7 +31,7 @@ const payload = () => buildClipboardPayload('c1', { drawingKey: 'd1', crs: 'EPSG
 describe('the clipboard payload', () => {
   it('holds the shapes and the head rows they refer to, by name, with the rows those refer to', () => {
     const p = payload();
-    expect(p).toMatchObject({ version: 1, id: 'c1', count: 6, source: { drawingKey: 'd1', crs: 'EPSG:31370' }, extents: { min: [0, 0], max: [5, 5] } });
+    expect(p).toMatchObject({ version: 2, id: 'c1', count: 6, source: { drawingKey: 'd1', crs: 'EPSG:31370' }, extents: { min: [0, 0], max: [5, 5] } });
     expect(p.heads.layers.map((row) => row.name).sort()).toEqual(['0', 'Survey']);
     expect(p.heads.lineTypes.map((row) => row.name)).toEqual(['Dashed']);
     expect(p.heads.textStyles.map((row) => row.name)).toEqual(['Standard']);
@@ -51,15 +51,41 @@ describe('the clipboard payload', () => {
   });
 
   it('lists what the target lacks, ignoring case', () => {
-    const missing = missingHeads(payload().heads, { layers: ['0', 'SURVEY'], lineTypes: [], textStyles: ['standard'], dimStyles: ['iso-25'], blocks: ['tree'] });
+    const missing = missingHeads(payload().heads, { layers: ['0', 'SURVEY'], lineTypes: [], textStyles: ['standard'], dimStyles: ['iso-25'], blocks: ['tree'], appIds: [] });
     expect(missing.layers).toEqual([]);
     expect(missing.lineTypes.map((row) => row.name)).toEqual(['Dashed']);
     expect(missing.textStyles).toEqual([]);
     expect(missing.dimStyles).toEqual([]);
     expect(missing.blocks).toEqual([]);
-    const none = missingHeads(payload().heads, { layers: ['0'], lineTypes: [], textStyles: [], dimStyles: [], blocks: [] });
+    const none = missingHeads(payload().heads, { layers: ['0'], lineTypes: [], textStyles: [], dimStyles: [], blocks: [], appIds: [] });
     expect(none.layers.map((row) => row.name)).toEqual(['Survey']);
     expect(none.blocks).toEqual([{ handle: '40', name: 'Tree', base: [0, 0], entities: null }]);
+  });
+
+  it('carries the application id an extended data group names, which a file refers to by handle (S7)', () => {
+    // The corpus DWG's import failed with "Record 1B45A is referred to, but missing": its xdata named the file's APPID record.
+    const withApp = new Map<string, RecordObject>([...heads, ['60', { $t: 'AppId', name: 'Survey_App', owner: { $h: '6' } }]]);
+    const tagged: ClipboardShape = [['A7', { $t: 'Line', layer: { $h: '11' }, owner: { $h: '41' }, extendedData: [{ $t: 'ExtendedData', appId: { $h: '60' }, records: [] }] }]];
+    const p = buildClipboardPayload('c3', { drawingKey: 'd1', crs: '' }, null, [tagged], withApp);
+    expect(p.heads.appIds.map((row) => [row.handle, row.name])).toEqual([['60', 'Survey_App']]);
+    expect(missingHeads(p.heads, { layers: ['0'], lineTypes: [], textStyles: [], dimStyles: [], blocks: [], appIds: ['ACAD'] }).appIds.map((row) => row.name)).toEqual(['Survey_App']);
+    expect(missingHeads(p.heads, { layers: ['0'], lineTypes: [], textStyles: [], dimStyles: [], blocks: [], appIds: ['SURVEY_APP'] }).appIds).toEqual([]);
+    const { value, unmapped } = remapHeadReferences(tagged[0][1], p.heads, targets({ layers: [['0', '11']], appIds: [['SURVEY_APP', '9A']] }));
+    expect(unmapped).toEqual([]);
+    expect((value['extendedData'] as RecordObject[])[0]['appId']).toEqual({ $h: '9A' });
+  });
+
+  it('drops the reactors that point outside the shape and keeps the ones inside it (S7)', () => {
+    // The same DWG's next failure: an insert's reactor named a proxy object of the file, which the copy has no use for.
+    const watched: ClipboardShape = [
+      ['A8', { $t: 'Insert', layer: { $h: '11' }, block: { $h: '40' }, owner: { $h: '41' }, reactors: [{ $h: 'D5141558' }, { $h: 'A9' }] }],
+      ['A9', { $t: 'CadDictionary', owner: { $h: 'A8' }, reactors: [{ $h: 'A8' }] }],
+    ];
+    const p = buildClipboardPayload('c4', { drawingKey: 'd1', crs: '' }, null, [watched, line], heads);
+    expect(p.shapes[0][0][1]['reactors']).toEqual([{ $h: 'A9' }]);
+    expect(p.shapes[0][1][1]).toBe(watched[1][1]);
+    expect(p.shapes[1][0][1]).toBe(line[0][1]);
+    expect(watched[0][1]['reactors']).toHaveLength(2);
   });
 });
 
@@ -69,6 +95,7 @@ const targets = (over: Partial<Record<keyof HeadTargets, [string, string][]>> = 
   textStyles: headTargetsOf(over.textStyles ?? []),
   dimStyles: headTargetsOf(over.dimStyles ?? []),
   blocks: headTargetsOf(over.blocks ?? []),
+  appIds: headTargetsOf(over.appIds ?? []),
 });
 
 describe('remapping head references by name (D31)', () => {
@@ -101,6 +128,16 @@ describe('remapping head references by name (D31)', () => {
     expect(layer['owner']).toEqual({ $h: '3' });
     const lineType = remapHeadReferences(p.heads.lineTypes[0].record, p.heads, t).value as unknown as { segments: { style: unknown }[] };
     expect(lineType.segments[0].style).toEqual({ $h: '72' });
+  });
+
+  it("drops, with the shape's own handles given, every reference out of the shape that is no head row (S7)", () => {
+    const p = payload();
+    const record: RecordObject = { $t: 'Leader', layer: { $h: '10' }, owner: { $h: '41' }, annotation: { $h: 'C1', $t: 'MText' }, reactors: [{ $h: 'C2' }, { $h: 'B7' }], dictionary: { $h: 'B7' } };
+    const { value, unmapped } = remapHeadReferences(record, p.heads, targets({ layers: [['Survey', '7F']] }), new Set(['B6', 'B7']));
+    expect(unmapped).toEqual([]);
+    expect(value).toEqual({ $t: 'Leader', layer: { $h: '7F' }, owner: { $h: '41' }, reactors: [{ $h: 'B7' }], dictionary: { $h: 'B7' } });
+    // Without them a foreign reference stays, as a same-drawing paste wants.
+    expect(remapHeadReferences(record, p.heads, targets({ layers: [['Survey', '7F']] })).value['annotation']).toEqual({ $h: 'C1', $t: 'MText' });
   });
 
   it('turns an array item that cannot be mapped into null', () => {

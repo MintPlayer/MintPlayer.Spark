@@ -89,7 +89,8 @@ export type ViewRequest =
    * its snaps came from (null for the edit layer's).
    */
   // Styles PRD D21, D25: `styles` are the linetypes and library items the change needs the drawing to gain, in the same command.
-  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange>; styles?: StyleUses }
+  // `current`: the user's current style, which a change that adds a shape (Insert symbol, Hotspot, Snap point) gives it, as `draw` does.
+  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange>; styles?: StyleUses; current?: PropertyChange[] }
   // Styles PRD D25, D29: the drawing's scale, update from library, which copies are stale.
   | StylesRequest
   /** The grips of the selected entities, by their handles (§5.38); the worker answers with none past 100 entities. */

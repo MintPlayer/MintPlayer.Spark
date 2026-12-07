@@ -67,7 +67,7 @@ public class MercatorUcsTextImportTests : MercatorBrowserTest
         await Pw.Expect(page.Locator("[data-viewer-axes-overlay] text.axis-x")).ToHaveTextAsync("X");
         await Pw.Expect(page.Locator("[data-viewer-axes-overlay] text.axis-y")).ToHaveTextAsync("Y");
 
-        // The readout says which system it reads in.
+        // The readout names the system it reads in only when it has a name: a system by two points has none.
         await Pw.Expect(page.Locator("[data-coordinate-system]")).ToHaveCountAsync(0);
         await indicator.ClickAsync();
         await Pw.Expect(page.Locator("[data-viewer-axes-overlay]")).ToHaveCountAsync(0);
@@ -134,8 +134,8 @@ public class MercatorUcsTextImportTests : MercatorBrowserTest
         await page.Locator("[data-import-file]").SetInputFilesAsync(LineFile());
         await page.Locator("[data-import-start]").ClickAsync();
 
-        // The dialog closes when the file is placed; the import is one command.
-        await Pw.Expect(page.Locator("[data-import-start]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        // The dialog closes when the file is placed (the modal stays mounted, hidden, so it can animate); the import is one command.
+        await Pw.Expect(page.Locator("[data-import-start]")).ToBeHiddenAsync(new() { Timeout = Timeout });
         await Pw.Expect(undo).ToBeEnabledAsync(new() { Timeout = Timeout });
         await undo.ClickAsync();
         await Pw.Expect(undo).ToBeDisabledAsync(new() { Timeout = Timeout });

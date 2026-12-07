@@ -1,4 +1,4 @@
-import { BlockRecord, recordKeyValues, appIdNamesOf, STYLE_APP, type RecordObject } from '@mintplayer/mercator-cad';
+import { BlockRecord, Hatch, recordKeyValues, appIdNamesOf, STYLE_APP, type RecordObject } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { importStyleFile } from './style-files';
 import { styleItemCommand, styleSettingsPairs, type StyleItemHost, type StyleLayerSettings } from './style-item-command';
@@ -65,5 +65,20 @@ describe('the layer of a style drawing item', () => {
     const appIds = new Map([['2A', 'ACAD'], ['64', STYLE_APP]]);
     const roles = entities.map((o) => recordKeyValues((o as { record: RecordObject }).record, STYLE_APP, appIds).get('role') ?? null);
     expect(roles.filter((r) => r === 'hotspot')).toHaveLength(2);
+  });
+
+  it("makes a seed's fill a solid HATCH and gives a shape its own colour (an imported Pythagoras symbol, S11)", () => {
+    const shapes = [
+      { draft: { kind: 'point', at: [0, 0] }, role: 'hotspot' },
+      { draft: { kind: 'fill', rings: [[[0, 0], [1, 0], [1, 1]]] }, role: null, color: 0xff0000 },
+      { draft: { kind: 'line', from: [0, 0], to: [1, 1] }, role: null },
+    ] as const;
+    const made = styleItemCommand('importLib', 'Flag', SETTINGS, host(), shapes, owner());
+    if ('refused' in made) throw new Error('refused');
+    const [, hatch, line] = made.entities;
+    expect(hatch).toBeInstanceOf(Hatch);
+    expect(hatch.color.isTrueColor).toBe(true);
+    expect([hatch.color.r, hatch.color.g, hatch.color.b]).toEqual([255, 0, 0]);
+    expect(line.color.isByLayer).toBe(true);
   });
 });

@@ -6,7 +6,7 @@
         <div bsRow class="import-row">
           <span [xxs]="12" [sm]="4" class="import-heading">{{ 'app.importFile' | t }}</span>
           <div [xxs]="12" [sm]="8">
-            <input type="file" accept=".dwg,.dxf" [disabled]="running()" (change)="pick($event)" data-import-file />
+            <input type="file" accept=".dwg,.dxf,.pyt" [disabled]="running()" (change)="pick($event)" data-import-file />
           </div>
         </div>
         <div bsRow class="import-row">
