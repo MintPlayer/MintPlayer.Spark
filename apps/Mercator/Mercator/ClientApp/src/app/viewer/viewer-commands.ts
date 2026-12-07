@@ -88,6 +88,9 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'saveNow', group: 'edit', aliases: [], name: keyOf('cmd', 'saveNow') },
   { id: 'openLibrary', group: 'view', aliases: [], name: keyOf('cmd', 'openLibrary') },
   { id: 'repeat', group: 'view', aliases: [], name: keyOf('cmd', 'repeat') },
+  // Styles PRD D25, D30: the Navigate size toggle, and update from library (edits the drawing, so it needs the lease).
+  { id: 'cycleSize', group: 'view', aliases: [], name: keyOf('cmd', 'cycleSize') },
+  { id: 'updateFromLibrary', group: 'edit', aliases: [], name: keyOf('cmd', 'updateFromLibrary') },
   { id: 'toggleOsnap', group: 'view', aliases: [], name: keyOf('cmd', 'toggleOsnap') },
   { id: 'toggleLink', group: 'view', aliases: [], name: keyOf('cmd', 'toggleLink') },
   { id: 'toggleGrid', group: 'view', aliases: [], name: keyOf('cmd', 'toggleGrid') },

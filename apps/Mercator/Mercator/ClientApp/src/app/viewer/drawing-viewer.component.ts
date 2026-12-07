@@ -157,6 +157,11 @@ import type { PointerTool, ToolState } from '../editor/tool-modes';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
 import { AID_COMMANDS, keyOf, UCS_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import { printedHeight } from './text-defaults';
+// Styles PRD M1, M4, M5: using styles in drawings lives in ./styles; this file calls it at a few places.
+import { DrawingScaleComponent } from './styles/drawing-scale.component';
+import { StyleLibraryService } from './styles/style-library.service';
+import { StylesDialogsComponent } from './styles/styles-dialogs.component';
+import { StylesPage } from './styles/styles-page';
 import type { EditHistoryState, GripPoint, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** A layout's edit layer's tile set (§5.33), by its block record's handle. */
@@ -410,6 +415,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     CommandLineComponent,
     CommandPaletteComponent,
     DraftingTogglesComponent,
+    DrawingScaleComponent,
     DynamicInputComponent,
     AxisIndicatorComponent,
     ExportDialogComponent,
@@ -424,6 +430,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     SparkIconComponent,
     StyleDialogComponent,
     StyleLayerDialogComponent,
+    StylesDialogsComponent,
     ResolveTranslationPipe,
     TranslateKeyPipe,
   ],
@@ -665,6 +672,8 @@ export class DrawingViewerComponent {
       pointer: active !== null ? null : editing ? this.pointerTool() : 'pan',
       groups: this.groupSelection(),
       touchSelect: this.touchSelect(),
+      // Styles PRD D30: the size toggle shows pressed once it is not "as each item says".
+      sizeMode: this.stylesPage.sizeMode(),
     } satisfies ToolState;
   });
   /**
@@ -816,6 +825,24 @@ export class DrawingViewerComponent {
   private readonly uploadSessions = inject(SparkUploadSessionsService);
   private readonly notifications = inject(SparkSessionNotifications);
   private readonly lang = inject(SparkLanguageService);
+  /** Styles PRD D21, D25, D27, D29–D31: the renderer's sizing and symbols, the picker, the size toggle, update from library. */
+  protected readonly stylesPage = new StylesPage(
+    {
+      renderer: () => this.renderer,
+      send: (message) => this.send(message),
+      redraw: () => this.schedule(),
+      selected: () => this.selection.handles,
+      mayEdit: () => {
+        if (this.editSession.editing) return true;
+        this.log(this.lang.t('app.editElsewhere'));
+        return false;
+      },
+      say: (key) => this.log(this.lang.t(key)),
+      translate: (key) => this.lang.t(key),
+      modify: (name, entities, change) => this.modify(name, entities, change),
+    },
+    inject(StyleLibraryService),
+  );
   /** The viewer's element: the shape menu's right clicks are decided on it first (§5.54). */
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly imports = inject(DrawingImportService);
@@ -1176,12 +1203,16 @@ export class DrawingViewerComponent {
     const layout = (this.paper ?? this.model)?.layout;
     // DETACHALL with nothing selected names no entity: the worker looks through every cell (D11).
     const wholeDrawing = change.kind === 'node' && change.op.op === 'detachAll' && change.op.drawing === true;
-    if (!layout || (entities.length === 0 && !wholeDrawing)) return;
+    // Styles PRD D27: Insert symbol and Hotspot name no entity either: they add one.
+    const adds = change.kind === 'symbol' && (change.op.op === 'insert' || change.op.op === 'mark');
+    if (!layout || (entities.length === 0 && !wholeDrawing && !adds)) return;
     if (!this.editSession.editing) {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
-    this.send({ type: 'modify', owner: layout.owner, name, entities: [...entities], change });
+    // Styles PRD D21, D25: the linetypes and the library items the change needs go in the same command.
+    const styles = this.stylesPage.usesOf(change);
+    this.send({ type: 'modify', owner: layout.owner, name, entities: [...entities], change, ...(styles === undefined ? {} : { styles }) });
   }
 
   /**
@@ -1550,6 +1581,8 @@ export class DrawingViewerComponent {
     const key = [...this.selection.handles].sort().join(',');
     if (key === this.selectionKey) return;
     this.selectionKey = key;
+    // Styles PRD D31: a selected symbol instance draws in the selection colour.
+    this.stylesPage.selectionChanged();
     this.pendingHot = [];
     this.refreshSelectionData();
   }
@@ -1759,6 +1792,12 @@ export class DrawingViewerComponent {
       paste: () => this.pasteStyle(targets),
     };
     await this.clientCustomActions.run('MercatorShape', name, { actions: shapeActions, context });
+  }
+
+  /** The Style dialog's Point tab Symbol button (styles PRD D28): the picker for the points the dialog was opened for. */
+  protected chooseSymbolForPoints(): void {
+    this.styleOpen.set(false);
+    this.stylesPage.chooseForPoints(this.styleEntities);
   }
 
   /** Opens the Style dialog for the selection (§5.54): the worker answers its rows by kind. */
@@ -1992,6 +2031,9 @@ export class DrawingViewerComponent {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
+    // Styles PRD D25, D27, D30: Insert symbol (once a symbol is picked), the size toggle and Update from library.
+    const run = command.run;
+    if (this.stylesPage.run(command.id, () => run !== undefined && this.startDrafting(command.id, run))) return;
     if (command.run !== undefined) {
       this.startDrafting(command.id, command.run);
       return;
@@ -2206,6 +2248,7 @@ export class DrawingViewerComponent {
     this.endMeasure();
     // The last drawn end outlives the command: ARC and LINE continue from it (§5.35).
     const lastDrawn = this.lastDrawn;
+    const stylesPage = this.stylesPage;
     const session: CommandSession = new CommandSession(id, run, {
       draw: (name, drafts, links) => this.draw(name, drafts, links),
       modify: (name, entities, change) => this.modify(name, entities, change),
@@ -2224,6 +2267,10 @@ export class DrawingViewerComponent {
       },
       say: (message) => this.log(this.lang.t(keyOf('message', message))),
       apply: (op) => this.applyOp(op),
+      // Styles PRD D27: the symbol Insert symbol places.
+      get symbol() {
+        return stylesPage.choice();
+      },
     });
     session.ucs = this.ucs.active();
     session.snapping = this.snapping();
@@ -2685,6 +2732,9 @@ export class DrawingViewerComponent {
       const tool = this.tool;
       if (tool instanceof CommandSession) tool.enter();
       else if (tool?.finish()) this.updateMeasure();
+    } else if (e.key === 'Control' && !e.repeat && this.tool instanceof CommandSession && this.tool.cycle()) {
+      // Styles PRD D27: Ctrl cycles Insert symbol's insertion point through the hotspot and the snap points.
+      e.preventDefault();
     } else if (e.key === ' ' && this.drafting() === 'grip' && !typesItself(e.target)) {
       // Space cycles a hot grip's modes as Enter does (§5.38).
       e.preventDefault();
@@ -3255,6 +3305,7 @@ export class DrawingViewerComponent {
         const model = message.layouts[0];
         this.activeLayout.set(0);
         this.renderer = renderer;
+        this.stylesPage.attach();
         this.model = { layout: model, tiled: new TiledView(viewIndexOf(model.cells, model.rasters), renderer, VIEW_BUDGETS, `${model.owner}/`) };
         this.attachGestures();
         // While a tool measures, a double click is two picks. Otherwise the keymap's gestures decide (§4.4, D28); the
@@ -3414,7 +3465,7 @@ export class DrawingViewerComponent {
           this.propertyRows.set(message.rows);
           this.propertySelected.set(message.selected);
           this.propertyLayers.set(message.layers);
-          this.propertyLinetypes.set(message.linetypes);
+          this.propertyLinetypes.set(this.stylesPage.linetypes(message.linetypes));
         }
         return;
       case 'style':
@@ -3423,7 +3474,7 @@ export class DrawingViewerComponent {
           if (message.rows.point === undefined && message.rows.line === undefined && message.rows.plane === undefined) {
             this.log(this.lang.t('app.styleNone'));
           } else {
-            this.styleDialog.set({ rows: message.rows, layers: message.layers, linetypes: message.linetypes, pointMode: message.pointMode });
+            this.styleDialog.set({ rows: message.rows, layers: message.layers, linetypes: this.stylesPage.linetypes(message.linetypes), pointMode: message.pointMode });
             this.styleOpen.set(true);
           }
         }
@@ -3496,6 +3547,12 @@ export class DrawingViewerComponent {
         this.schedule();
         return;
       }
+      // Styles PRD D29, D31: the drawing's scale, the print-size symbols' instances, the copies older than their source.
+      case 'scale':
+      case 'symbols':
+      case 'staleStyles':
+        this.stylesPage.receive(message);
+        return;
       case 'linetypes':
         this.renderer?.setLinetypes({ data: message.linetypes });
         this.schedule();

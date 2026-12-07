@@ -58,6 +58,8 @@ export class StyleDialogComponent {
   readonly addLayer = input<(name: string) => Promise<LayerRefusal | null>>(() => Promise.resolve('readOnly'));
   /** OK: the changes made, by kind. */
   readonly applied = output<StyleChanges>();
+  /** Styles PRD D28: the Point tab's Symbol button; the viewer opens the symbol picker for the points. */
+  readonly pointSymbol = output<void>();
 
   protected readonly colors = Color;
   protected readonly actions = mercatorStyleActions;

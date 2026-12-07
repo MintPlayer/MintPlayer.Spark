@@ -21,6 +21,7 @@ import {
   XLine,
   type Entity,
 } from '@mintplayer/mercator-cad';
+import { symbolInsert } from './point-symbols';
 import { BUILT_IN_PATTERNS, DEFAULT_PLANE_FILL, patternLines, SHADING_LEVELS, type PlaneFill, type PlaneFillKind, type ShadingLevel } from './fill-patterns';
 import { applyProperties, generalChanges, keyedRows, propertyValue, type PropertyChange, type PropertyRow, type PropertyTables, type PropertyValue } from './properties';
 
@@ -64,7 +65,8 @@ export function boundaryHandles(entity: Entity): string[] {
 
 /** The kind of an entity's style, or null for an entity with none (text, an insert, …). */
 export function styleKindOf(entity: Entity): StyleKind | null {
-  if (entity instanceof Point) return 'point';
+  // Styles PRD D28: a point's symbol is an INSERT, and the Point tab still styles it (and can turn it back into a point).
+  if (entity instanceof Point || symbolInsert(entity)) return 'point';
   if (entity instanceof Hatch || entity instanceof Solid) return 'plane';
   if (
     entity instanceof Line ||

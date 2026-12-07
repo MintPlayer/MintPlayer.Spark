@@ -13,6 +13,8 @@ export interface ToolState {
   readonly groups: boolean;
   /** The touch toggle that is on. */
   readonly touchSelect: 'add' | 'remove' | null;
+  /** Styles PRD D30: the Navigate size toggle's state; absent before the viewer has one. */
+  readonly sizeMode?: string;
 }
 
 /** The tools that only a selecting pointer tool (Select or Lasso) makes sense with (D2). */
@@ -33,6 +35,9 @@ export function modePressed(id: string, state: ToolState): boolean {
       return state.touchSelect === 'add';
     case 'selectRemove':
       return state.touchSelect === 'remove';
+    // Styles PRD D30: pressed once the toggle is not "as each item says".
+    case 'cycleSize':
+      return state.sizeMode !== undefined && state.sizeMode !== 'item';
     default:
       return state.active === id;
   }

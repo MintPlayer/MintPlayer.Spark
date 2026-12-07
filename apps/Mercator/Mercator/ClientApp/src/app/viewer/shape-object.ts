@@ -9,6 +9,7 @@ import {
   type SparkClientRefusal,
   type TranslatedString,
 } from '@mintplayer/ng-spark/models';
+import { linetypeLabel } from './styles/linetype-labels';
 import { STYLE_MODE_MESSAGES, loadStyleMode, showStyleModeField, specificLinetypes, styleModeRefusalAttribute, styleModeValue } from './style-mode-fields';
 
 /**
@@ -118,7 +119,8 @@ export function referenceOptions(object: PersistentObject, layers: readonly stri
   for (const attribute of object.attributes) {
     const isLayer = attribute.name === 'Layer';
     if (!isLayer && !(attribute.dataType === 'Reference' && attribute.name.endsWith('Linetype'))) continue;
-    attribute.options = (isLayer ? layers : specificLinetypes(linetypes)).map((name) => ({ key: name }));
+    // Styles PRD D21: a built-in or library linetype shows its translated label.
+    attribute.options = (isLayer ? layers : specificLinetypes(linetypes)).map((name) => ({ key: name, label: isLayer ? undefined : linetypeLabel(name) }));
     attribute.breadcrumb = typeof attribute.value === 'string' ? attribute.value : undefined;
   }
 }

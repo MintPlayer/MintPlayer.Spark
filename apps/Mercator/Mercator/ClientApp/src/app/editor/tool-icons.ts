@@ -1,3 +1,5 @@
+import arrowRepeat from 'bootstrap-icons/icons/arrow-repeat.svg';
+import arrowsAngleExpand from 'bootstrap-icons/icons/arrows-angle-expand.svg';
 import arrowsFullscreen from 'bootstrap-icons/icons/arrows-fullscreen.svg';
 import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
@@ -199,6 +201,13 @@ const TEXT_UCS_ICONS: Readonly<Record<string, string>> = {
   importInto: icon(path('M8 2.5V9.5M5 6.8L8 9.8L11 6.8') + ref('M2.5 11V13.5H13.5V11')),
 };
 
+/** Styles PRD D25, D27, D30: Insert symbol (a diamond on its hotspot), the size toggle, and update from library. */
+const STYLE_ICONS: Readonly<Record<string, string>> = {
+  insertSymbol: icon(path('M8 2.5L13.5 8L8 13.5L2.5 8Z') + dot(8, 8)),
+  cycleSize: arrowsAngleExpand,
+  updateFromLibrary: arrowRepeat,
+};
+
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */
 export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...DRAW_ICONS,
@@ -208,4 +217,5 @@ export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...NAVIGATE_ICONS,
   ...MEASURE_ICONS,
   ...TEXT_UCS_ICONS,
+  ...STYLE_ICONS,
 };

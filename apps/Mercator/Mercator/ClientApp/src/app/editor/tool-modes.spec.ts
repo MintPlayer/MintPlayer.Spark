@@ -52,3 +52,12 @@ describe('modeDisabled', () => {
     expect(modeDisabled('zoomIn', state({ pointer: 'pan' }))).toBe(false);
   });
 });
+
+/** Styles PRD D30: the size toggle is pressed once it is not "as each item says". */
+describe('modePressed for the size toggle', () => {
+  it('presses cycleSize for the three overrides, not for "as each item says" or before the viewer has a state', () => {
+    expect(modePressed('cycleSize', state())).toBe(false);
+    expect(modePressed('cycleSize', state({ sizeMode: 'item' }))).toBe(false);
+    for (const sizeMode of ['printed', 'fixed', 'printedMin']) expect(modePressed('cycleSize', state({ sizeMode }))).toBe(true);
+  });
+});
