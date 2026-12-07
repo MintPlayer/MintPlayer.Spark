@@ -89,7 +89,7 @@ issue (O1).
   changes there, and both are covered already:
   - the lock: `ModerationToolsTests.S_MOD_D_…` and `A_locked_post_loads_without_Edit_and_Delete_…`;
   - an App's deletion: `SparkAppTests` (its client goes with it).
-- **D5. A defect found on the way is fixed here (rule: one PR per task).**
+- **D5. A defect found on the way is fixed here (rule: one PR per task), filed as #794.**
   - **Where:** `AppInstallationManager.RemoveAllAsync` and `NarrowAsync` load each installation's grant, and
     `RemoveAllAsync` also its owner's registry, one at a time in the request session.
   - **Effect:** an App installed on about 15 accounts could not be deleted, and on about 28 not narrowed, on every
