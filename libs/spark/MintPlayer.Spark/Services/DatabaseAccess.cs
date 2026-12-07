@@ -284,6 +284,8 @@ internal partial class DatabaseAccess : IDatabaseAccess
             var derivedId = probe?.GetId();
             if (!string.IsNullOrEmpty(derivedId))
             {
+                // A probe of what is stored: on RavenDB and InMemory the request session's ExistsAsync also counts a
+                // document it only holds, such as one a batch stored before this save.
                 using var probeSession = store.OpenSession();
                 if (await probeSession.ExistsAsync(entityType, derivedId))
                 {

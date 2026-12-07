@@ -247,6 +247,8 @@ internal sealed partial class SparkAppManager
             clientId = app.OidcApplicationId;
             return WebhookResult<bool>.Ok(true);
         }, cancellationToken);
+        // After the App's commit, the client goes in units of work of its own: the request session still writes under
+        // the optimistic concurrency WithAppAsync turned on, which the client's delete does not ask for.
         if (clientId is not null)
             await OidcMachineClients.DeleteAsync(store, clientId, cancellationToken);
         return result;

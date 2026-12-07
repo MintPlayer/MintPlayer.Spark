@@ -290,6 +290,8 @@ public sealed partial class DrawingService
     public async Task DeleteContentAsync(string drawingId, CancellationToken ct)
     {
         var key = KeyOf(drawingId);
+        // Its own unit of work, as is every prefix below: the cleanup follows the drawing's own commit, and it spends none
+        // of the request session's 30 requests, however many documents the drawing had.
         using (var s = store.OpenSession())
         {
             s.Delete(typeof(DrawingContent), ContentId(key));
@@ -322,6 +324,7 @@ public sealed partial class DrawingService
     internal async Task DeleteOtherGenerationsAsync(string key, string keep, string? open, CancellationToken ct)
     {
         var stale = new HashSet<string>(StringComparer.Ordinal);
+        // Streamed apart from the request, like the deletes it leads to (DeletePrefixAsync).
         using (var s = store.OpenSession())
         {
             await foreach (var row in s.StreamStartingWithAsync<DrawingCell>($"DrawingCells/{key}/", ct)) stale.Add(row.Document.Generation);
@@ -343,6 +346,8 @@ public sealed partial class DrawingService
     private async Task DeletePrefixAsync<T>(string prefix, CancellationToken ct) where T : class
     {
         var ids = new List<string>();
+        // Apart from the request: a drawing's prefix has no bound on its documents, so every batch is a save of its own,
+        // and none of them spends the request session's requests.
         using (var read = store.OpenSession())
         {
             await foreach (var row in read.StreamStartingWithAsync<T>(prefix, ct))
@@ -442,6 +447,8 @@ public sealed partial class DrawingService
         {
             // A raster stored or removed after a save (§5.36) writes the content document without moving its version: a
             // save that loaded it before then fails its concurrency check at the same version, and tries again.
+            // The content commits in a unit of work of its own, before the drawing's save in the request session: only it
+            // is under the version check, and the request session never tracks the content, whose size has no cap (D33).
             for (var attempt = 1; ; attempt++)
             {
                 using var s = store.OpenSession();
@@ -530,6 +537,7 @@ public sealed partial class DrawingService
             return Problem(400, "raster.image", $"A raster's images are {type}, as it says.");
 
         var otherDrawings = await StorageBytesAsync(drawing.CreatedBy!, ct) - drawing.ContentBytes;
+        // The raster commits apart, before the drawing's save, as the content's operations do (ApplyAsync).
         using var s = store.OpenSession();
         s.OptimisticConcurrency = true;
         var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct);
@@ -591,6 +599,7 @@ public sealed partial class DrawingService
         if (!RasterName().IsMatch(raster)) return Problem(400, "raster.name", "A raster is named {owner}:{level}:{ix}:{iy}.");
         if (version is not { } at || at < 1) return Problem(400, "raster.version", "A raster's removal states the content version it is of.");
 
+        // The removal commits apart, before the drawing's save, as the content's operations do (ApplyAsync).
         using var s = store.OpenSession();
         s.OptimisticConcurrency = true;
         var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct);
@@ -950,6 +959,7 @@ public sealed partial class DrawingService
 
     private async Task<long> CurrentVersionAsync(string key, CancellationToken ct)
     {
+        // A fresh session after a lost write: the winner's version, not the one the losing session loaded.
         using var fresh = store.OpenSession();
         return (await fresh.LoadAsync<DrawingContent>(ContentId(key), ct))?.Version ?? 1;
     }

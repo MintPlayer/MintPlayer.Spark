@@ -102,6 +102,7 @@ internal sealed class OidcInvitations(
     /// <summary>The account behind <paramref name="normalizedEmail"/>, if any, found through the user store's email reservation.</summary>
     private async Task<SparkUser?> FindAccountAsync(string normalizedEmail, CancellationToken ct)
     {
+        // A session of its own, as in AcceptAsync: the request session may track the same id as the application's user type.
         using var session = store.OpenSession();
         return await users.FindByEmailAsync(session, normalizedEmail, ct);
     }

@@ -12,6 +12,10 @@ using MintPlayer.Spark.Abstractions.Storage;
 namespace MintPlayer.Spark.Organizations.Services;
 
 /// <summary>The default <see cref="ISparkOrganizations"/> (scoped).</summary>
+/// <remarks>
+/// Each public operation is a unit of work of its own, in a session it opens and saves: on the request session it would
+/// also commit whatever its caller has pending. Only <see cref="DeleteDependentsAsync"/> writes into the caller's.
+/// </remarks>
 internal sealed class SparkOrganizations(
     ISparkStore store,
     OrganizationMembershipReader reader,

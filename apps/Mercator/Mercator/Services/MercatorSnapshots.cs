@@ -16,6 +16,12 @@ namespace Mercator.Services;
 /// bytes again; another store's files copy the bytes (#756 M7). The reference the library keeps is the frozen
 /// generation's name.
 /// </summary>
+/// <remarks>
+/// The content's documents are read and written in sessions of their own; the request session only holds the drawing.
+/// The content has no size cap (D33), so the request session never tracks it. The copy is streamed and saved
+/// <see cref="Batch"/> documents at a time, spending none of the request session's 30 requests. Every write commits
+/// before the drawing's save, and a failed one is undone by deleting the generation it began.
+/// </remarks>
 public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
 {
     /// <summary>Documents per write, plus their attachment copies: two requests of the session's thirty.</summary>

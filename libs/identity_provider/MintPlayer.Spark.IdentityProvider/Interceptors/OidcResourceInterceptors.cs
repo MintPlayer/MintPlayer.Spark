@@ -78,6 +78,8 @@ public sealed partial class OidcResourceInterceptors : IBeforeSave<OidcResource>
             return;
 
         await OidcDisableCascade.RevokeScopesAsync(store, turnedOff);
+        // Its own session: a failed after-save hook is logged and swallowed, so an audit it left pending in the request
+        // session would be committed by that session's next save.
         using var auditSession = store.OpenSession();
         await audit.RecordAsync(auditSession, OidcAuditKinds.ResourceChanged,
             context.User?.FindFirstValue(ClaimTypes.NameIdentifier),

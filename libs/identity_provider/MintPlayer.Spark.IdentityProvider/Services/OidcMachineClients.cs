@@ -61,9 +61,28 @@ public static class OidcMachineClients
     /// </summary>
     public static async Task WithdrawGrantAsync(ISparkSession session, string grantId, bool revoke, CancellationToken ct = default)
     {
-        if (await session.LoadAsync<OidcGrant>(grantId, ct) is not { } grant)
+        if (await session.LoadAsync<OidcGrant>(grantId, ct) is { } grant)
+            Withdraw(grant, revoke, DateTime.UtcNow);
+    }
+
+    /// <summary>
+    /// <see cref="WithdrawGrantAsync"/> for many grants, loaded at once: one of the session's requests, however many
+    /// there are (#775).
+    /// </summary>
+    public static async Task WithdrawGrantsAsync(ISparkSession session, IReadOnlyCollection<string> grantIds, bool revoke, CancellationToken ct = default)
+    {
+        if (grantIds.Count == 0)
             return;
         var now = DateTime.UtcNow;
+        foreach (var grant in (await session.LoadAsync<OidcGrant>(grantIds, ct)).Values)
+        {
+            if (grant is not null)
+                Withdraw(grant, revoke, now);
+        }
+    }
+
+    private static void Withdraw(OidcGrant grant, bool revoke, DateTime now)
+    {
         grant.LastRevokedAt = now;
         if (revoke)
         {

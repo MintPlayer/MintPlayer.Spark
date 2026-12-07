@@ -204,6 +204,7 @@ internal sealed partial class AppInstallationManager
     {
         if (app.InstallationIds.Count == 0)
             return;
+        var narrowed = new List<string>();
         foreach (var installation in (await session.LoadAsync<AppInstallation>(app.InstallationIds, cancellationToken)).Values)
         {
             if (installation is null)
@@ -212,8 +213,10 @@ internal sealed partial class AppInstallationManager
             if (kept.Count == installation.Permissions.Count)
                 continue;
             installation.Permissions = kept;
-            await OidcMachineClients.WithdrawGrantAsync(session, installation.GrantId, revoke: false, cancellationToken);
+            narrowed.Add(installation.GrantId);
         }
+        // Their grants loaded at once (#775): one load per installation spent the session's 30 requests.
+        await OidcMachineClients.WithdrawGrantsAsync(session, narrowed, revoke: false, cancellationToken);
     }
 
     /// <summary>Removes every installation of an App that is being deleted (its client's grants go with the client). In the caller's session.</summary>
@@ -221,20 +224,31 @@ internal sealed partial class AppInstallationManager
     {
         if (app.InstallationIds.Count == 0)
             return;
-        foreach (var installation in (await session.LoadAsync<AppInstallation>(app.InstallationIds.ToList(), cancellationToken)).Values)
-        {
-            if (installation is not null)
-                await RemoveAsync(session, installation, app, cancellationToken);
-        }
+        // Each list loaded at once (#775): a grant and a registry loaded per installation spent the session's 30
+        // requests at about 15 installations.
+        var installations = (await session.LoadAsync<AppInstallation>(app.InstallationIds.ToList(), cancellationToken)).Values
+            .OfType<AppInstallation>()
+            .ToList();
+        await OidcMachineClients.WithdrawGrantsAsync(session, [.. installations.Select(i => i.GrantId)], revoke: true, cancellationToken);
+        var registries = await session.LoadAsync<WebhookOwnerRegistry>(
+            installations.Select(i => WebhookOwnerRegistry.IdFor(i.Target).Value).Distinct(StringComparer.Ordinal).ToList(), cancellationToken);
+        foreach (var installation in installations)
+            Detach(session, installation, app, registries.GetValueOrDefault(WebhookOwnerRegistry.IdFor(installation.Target).Value));
     }
 
     private static async Task RemoveAsync(ISparkSession session, AppInstallation installation, SparkApp app, CancellationToken cancellationToken)
     {
         await OidcMachineClients.WithdrawGrantAsync(session, installation.GrantId, revoke: true, cancellationToken);
+        var registry = await session.LoadAsync<WebhookOwnerRegistry>(WebhookOwnerRegistry.IdFor(installation.Target).Value, cancellationToken);
+        Detach(session, installation, app, registry);
+    }
+
+    /// <summary>Takes the installation off its owner's registry and its App, and deletes it.</summary>
+    private static void Detach(ISparkSession session, AppInstallation installation, SparkApp app, WebhookOwnerRegistry? registry)
+    {
         // Ignoring case: an installation listed before #536 is "AppInstallations/…" there, its loaded id lower case.
         var id = installation.Id.Value;
-        if (await session.LoadAsync<WebhookOwnerRegistry>(WebhookOwnerRegistry.IdFor(installation.Target).Value, cancellationToken) is { } registry)
-            registry.InstallationIds.RemoveAll(i => string.Equals(i, id, StringComparison.OrdinalIgnoreCase));
+        registry?.InstallationIds.RemoveAll(i => string.Equals(i, id, StringComparison.OrdinalIgnoreCase));
         app.InstallationIds.RemoveAll(i => string.Equals(i, id, StringComparison.OrdinalIgnoreCase));
         session.Delete(installation);
     }
