@@ -495,3 +495,21 @@ at the end of the milestone.
   - The 21 classes that gained a skip each name a RavenDB mechanism, as S6 sorted them: auto indexes, a RavenDB data
     migration, a document without a field, the 30-request cap, `OnBeforeStore`, the Changes API, a revision's
     attachments. Otherwise no test lost an assertion.
+- **2026-12-07: the sixth run, 47779108244, by cause** (D13). Both SQL Server jobs failed one case each, in its
+  teardown, not its test: "Cannot drop database "spark_t_…" because it is currently in use" (3702), from
+  `SqlServerSparkTestDatabaseProvider.DropAsync` (`WebhookDeliveryTests`, 1 s, and `UploadSessionTests`, 0.9 s). That is
+  2 of about 2,500 drops.
+  - **Mechanism:** the drop sets `SINGLE_USER` from `master`, so the database's one session stays free. A login that
+    waited for the `ALTER` is admitted right after it, before the `DROP` in the same batch.
+  - **Who logged in is not known.**
+    - A trace of the two classes on LocalDB (temporary, not committed) covered 32 drops. Every session at the drop was
+      one of EF Core's sleeping pooled connections, and none came back within 250 ms of the kills. No system session
+      was in a database.
+    - Expiration's sweep was ruled out: its first run is after 36 hours.
+    - The two hosts' background services stop with their host, and the store disposes its services before the drop.
+  - **The fix:** on 3702 the drop records the database's sessions and runs again, which kills the newcomer, five times at
+    most. Past that it fails naming every session it saw: program, process, last statement.
+  - **The kill now targets user sessions only.** `KILL` refuses a system session, and inside the `TRY` that error
+    skipped every `KILL` after it.
+  - No test reproduces the race: it needs a login to land inside the `ALTER`, and a test that waits for that would be
+    flaky itself.

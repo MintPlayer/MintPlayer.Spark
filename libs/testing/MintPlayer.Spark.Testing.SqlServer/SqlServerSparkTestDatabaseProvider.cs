@@ -274,14 +274,15 @@ public sealed class SqlServerSparkTestDatabaseProvider : ISparkTestDatabaseProvi
         // 3.03 s in 4 of 4; killed first, 16 ms). EF Core's connections are such sessions, since EF Core names its
         // application in the connection string, which puts them in a pool the ClearPool beforehand does not clear. That
         // was 3 s of every case, and the SQL Server legs ran past their bound (#777, run 47726688819). SINGLE_USER still
-        // takes a session that came in after the kills, or every session where KILL is not permitted.
+        // takes a session that came in after the kills, or every session where KILL is not permitted. Only user sessions
+        // are killed: KILL refuses a system one, and in the TRY that error skipped every KILL after it.
         var quoted = "[" + RelationalSparkTestDatabase.Checked(name) + "]";
         return $"""
             IF DB_ID(@name) IS NOT NULL
             BEGIN
                 DECLARE @kill nvarchar(max) = N'';
                 SELECT @kill += N'KILL ' + CAST(session_id AS nvarchar(10)) + N'; '
-                FROM sys.dm_exec_sessions WHERE database_id = DB_ID(@name) AND session_id <> @@SPID;
+                FROM sys.dm_exec_sessions WHERE database_id = DB_ID(@name) AND session_id <> @@SPID AND is_user_process = 1;
                 BEGIN TRY
                     EXEC (@kill);
                 END TRY
@@ -293,6 +294,18 @@ public sealed class SqlServerSparkTestDatabaseProvider : ISparkTestDatabaseProvi
             """;
     }
 
+    /// <summary>SQL Server's error for a <c>DROP DATABASE</c> while a session uses the database.</summary>
+    private const int DatabaseInUse = 3702;
+
+    /// <summary>How often <see cref="DropAsync"/> runs its script before it gives up on a database still in use.</summary>
+    internal const int DropAttempts = 5;
+
+    /// <summary>
+    /// Drops the database. <c>SINGLE_USER</c>, set from <c>master</c>, leaves the database's one session free: a login that
+    /// waited for the <c>ALTER</c> comes in right after it, before the <c>DROP</c>, which then fails as in use (3702; twice
+    /// in about 2,500 drops on CI, #777 run 47779108244). The script then runs again and kills that session too. Each time,
+    /// the sessions in the database are read first, so a drop that still fails names them.
+    /// </summary>
     internal static async Task DropAsync(string serverConnectionString, string name, string connectionString, CancellationToken cancellationToken)
     {
         using (var pooled = new SqlConnection(connectionString))
@@ -300,9 +313,44 @@ public sealed class SqlServerSparkTestDatabaseProvider : ISparkTestDatabaseProvi
 
         await using var connection = new SqlConnection(new SqlConnectionStringBuilder(serverConnectionString) { InitialCatalog = "master" }.ConnectionString);
         await connection.OpenAsync(cancellationToken);
+        var inUse = new List<string>();
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = DropScript(name);
+                command.Parameters.AddWithValue("@name", name);
+                await command.ExecuteNonQueryAsync(cancellationToken);
+                return;
+            }
+            catch (SqlException ex) when (ex.Number == DatabaseInUse)
+            {
+                inUse.AddRange(await SessionsAsync(connection, name, cancellationToken));
+                if (attempt == DropAttempts)
+                    throw new InvalidOperationException(
+                        $"""Database "{name}" was still in use after {DropAttempts} drops. Its sessions: {string.Join("; ", inUse)}.""", ex);
+            }
+        }
+    }
+
+    /// <summary>The sessions in the database: who they are, and the statement each ran last.</summary>
+    private static async Task<List<string>> SessionsAsync(SqlConnection connection, string name, CancellationToken cancellationToken)
+    {
         await using var command = connection.CreateCommand();
-        command.CommandText = DropScript(name);
+        command.CommandText = """
+            SELECT s.session_id, s.is_user_process, ISNULL(s.program_name, N''), ISNULL(s.host_process_id, 0), s.status,
+                LEFT(REPLACE(REPLACE(ISNULL(t.text, N''), CHAR(10), N' '), CHAR(13), N' '), 200)
+            FROM sys.dm_exec_sessions s
+            LEFT JOIN sys.dm_exec_connections c ON c.session_id = s.session_id
+            OUTER APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) t
+            WHERE s.database_id = DB_ID(@name) AND s.session_id <> @@SPID
+            """;
         command.Parameters.AddWithValue("@name", name);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        var sessions = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            sessions.Add($"session {reader.GetInt16(0)} ({(reader.GetBoolean(1) ? "user" : "system")}, {reader.GetString(2)}, process {reader.GetInt32(3)}, {reader.GetString(4)}): {reader.GetString(5)}");
+        return sessions;
     }
 }

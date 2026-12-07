@@ -355,6 +355,10 @@ The owner also said:
     database, against 107 ms on PostgreSQL. With the builds above, it kept both SQL Server jobs past their bound.
     The drop now kills the database's sessions, then sets `SINGLE_USER`, which catches a session that came in after
     the kills or a server where `KILL` is not permitted, and drops the database.
+  - **A login can still come in before the `DROP`** (run 6, 47779108244: 2 of about 2,500 drops). `SINGLE_USER`, set from
+    `master`, leaves the database's one session free, and a login that waited for the `ALTER` is admitted before the
+    `DROP` ("currently in use", 3702). The drop then runs again, killing it, five times at most. Each time it reads the
+    database's sessions, and a drop that still fails names them. Who logged in is not known yet (plan §5).
   - **Cleanup:** as on PostgreSQL. The template database stays beside its backup and is the record of the file. Listing
     the data folder is no option: LocalDB's is the developer's home folder, and `sys.dm_os_enumerate_filesystem` timed
     out on it after 30 s. The sweep drops a dead owner's databases and deletes the backup beside each, through
