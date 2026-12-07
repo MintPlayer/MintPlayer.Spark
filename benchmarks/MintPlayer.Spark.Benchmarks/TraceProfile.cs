@@ -152,7 +152,9 @@ internal static class TraceProfile
         var bracket = typeName.IndexOfAny(['[', '`']);
         var head = bracket > 0 ? typeName[..bracket] : typeName;
         var segments = head.Split('.');
-        var owner = string.Join('.', segments.Take(head.StartsWith("MintPlayer.", StringComparison.Ordinal) ? 3 : 2));
+        // System.Text.Json is its own owner (docs/stj_source_generation_PRD.md F4), not folded into System.Text.
+        var ownSegments = head.StartsWith("MintPlayer.", StringComparison.Ordinal) || head.StartsWith("System.Text.Json", StringComparison.Ordinal) ? 3 : 2;
+        var owner = string.Join('.', segments.Take(ownSegments));
         // A framework generic instantiated over a Spark type is compiled for Spark.
         return bracket > 0 && !head.StartsWith("MintPlayer.", StringComparison.Ordinal) && typeName.Contains("MintPlayer.Spark", StringComparison.Ordinal)
             ? owner + " <Spark type args>"

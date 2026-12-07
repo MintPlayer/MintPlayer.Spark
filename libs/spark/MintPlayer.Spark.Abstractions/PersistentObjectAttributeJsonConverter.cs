@@ -18,8 +18,9 @@ namespace MintPlayer.Spark.Abstractions;
 /// <remarks>
 /// Discriminator: the <c>dataType</c> JSON property. <c>"AsDetail"</c> maps to
 /// <see cref="PersistentObjectAttributeAsDetail"/>; anything else (or absent) maps to the
-/// plain base class. Buffering through <see cref="JsonDocument"/> is cheap for the small
-/// attribute objects we handle here.
+/// plain base class. Both directions work on the reader and the writer directly, with the names and
+/// nested metadata resolved once per options instance (#701 Spike C for writing,
+/// docs/stj_source_generation_PRD.md S2 for reading).
 /// </remarks>
 public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactory
 {
@@ -45,41 +46,129 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
             if (reader.TokenType != JsonTokenType.StartObject)
                 throw new JsonException("Expected StartObject for PersistentObjectAttribute");
 
-            using var doc = JsonDocument.ParseValue(ref reader);
-            var root = doc.RootElement;
+            // Read straight from the reader (docs/stj_source_generation_PRD.md S2). This used to buffer every attribute
+            // into a JsonDocument, scan it for the discriminator, bind each field from the document and clone the value
+            // out of it; an AsDetail attribute was then deserialized from the document a second time.
+            //
+            // CanConvert returns false for the subclass, so deserializing an AsDetail attribute here does not re-enter
+            // this converter: System.Text.Json binds the subclass with its default converter, derived members included.
+            // The base cannot go that way (the factory matches it, so it would loop), so it is bound by hand below.
+            if (IsAsDetail(reader))
+                return JsonSerializer.Deserialize<PersistentObjectAttributeAsDetail>(ref reader, options);
 
-            // Discriminator lookup is case-insensitive so it binds against STJ's default
-            // PascalCase output and camelCase producers alike.
-            string? dataType = null;
-            foreach (var prop in root.EnumerateObject())
+            var state = readState;
+            if (state is null || !ReferenceEquals(state.SerializerOptions, options))
+                readState = state = new ReadState(options);
+
+            return ReadBase(ref reader, state);
+        }
+
+        /// <summary>
+        /// The discriminator: the first <c>dataType</c> property (any casing) with a string value, on this object only.
+        /// <paramref name="probe"/> is a copy of the reader, so the scan does not move the caller's position. A custom
+        /// converter always receives its whole value, so the copy can read ahead to the object's end.
+        /// </summary>
+        private static bool IsAsDetail(Utf8JsonReader probe)
+        {
+            while (probe.Read() && probe.TokenType == JsonTokenType.PropertyName)
             {
-                if (string.Equals(prop.Name, "DataType", StringComparison.OrdinalIgnoreCase)
-                    && prop.Value.ValueKind == JsonValueKind.String)
-                {
-                    dataType = prop.Value.GetString();
+                var isDataType = NameEqualsIgnoringCase(ref probe, "DataType"u8);
+                probe.Read();
+                if (isDataType && probe.TokenType == JsonTokenType.String)
+                    return probe.ValueTextEquals("AsDetail"u8);
+                SkipValue(ref probe);
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Skips the current value. <see cref="Utf8JsonReader.Skip"/> refuses a reader that is not on its final block, which
+        /// is every reader a stream feeds (a request body, a client's response), even though a converter always holds its
+        /// whole value; <see cref="Utf8JsonReader.TrySkip"/> works on it, and fails only if data were missing.
+        /// </summary>
+        private static void SkipValue(ref Utf8JsonReader reader)
+        {
+            if (!reader.TrySkip())
+                throw new JsonException("Unexpected end of JSON inside a PersistentObjectAttribute");
+        }
+
+        /// <summary>
+        /// Whether the current property name equals <paramref name="asciiName"/>, ignoring ASCII case: what
+        /// <see cref="StringComparison.OrdinalIgnoreCase"/> answers for an ASCII name, without making the string.
+        /// </summary>
+        private static bool NameEqualsIgnoringCase(ref Utf8JsonReader reader, ReadOnlySpan<byte> asciiName)
+        {
+            if (!reader.ValueIsEscaped && !reader.HasValueSequence)
+                return System.Text.Ascii.EqualsIgnoreCase(reader.ValueSpan, asciiName);
+            return string.Equals(reader.GetString(), System.Text.Encoding.UTF8.GetString(asciiName), StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Hand-binds a <see cref="PersistentObjectAttribute"/>, field by field, as the default object converter would:
+        /// names in any casing and through the options' policy, unknown members skipped, the last occurrence of a field
+        /// winning. Round-tripping through <c>JsonSerializer.Deserialize&lt;PersistentObjectAttribute&gt;</c> would loop via
+        /// the factory.
+        /// </summary>
+        private static PersistentObjectAttribute ReadBase(ref Utf8JsonReader reader, ReadState s)
+        {
+            var attr = new PersistentObjectAttribute { Name = string.Empty };
+            string? name = null;
+
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
                     break;
+
+                // The required name: the first property called "name" in any casing, whatever the policy.
+                if (name is null && NameEqualsIgnoringCase(ref reader, "name"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType != JsonTokenType.String)
+                        throw new JsonException("PersistentObjectAttribute 'name' must be a string");
+                    name = reader.GetString()!;
+                    continue;
+                }
+
+                var clrName = s.ResolveClrName(ref reader);
+                reader.Read();
+                switch (clrName)
+                {
+                    case "Id":              attr.Id             = reader.GetString(); break;
+                    case "Label":           attr.Label          = s.Read(ref reader, s.TranslatedStringInfo); break;
+                    case "Description":     attr.Description    = s.Read(ref reader, s.TranslatedStringInfo); break;
+                    case "Value":           attr.Value          = ReadValue(ref reader); break;
+                    case "DataType":        attr.DataType       = reader.GetString() ?? "string"; break;
+                    case "IsArray":         attr.IsArray        = reader.GetBoolean(); break;
+                    case "IsRequired":      attr.IsRequired     = reader.GetBoolean(); break;
+                    case "IsReadOnly":      attr.IsReadOnly     = reader.GetBoolean(); break;
+                    case "IsValueChanged":  attr.IsValueChanged = reader.GetBoolean(); break;
+                    case "Order":           attr.Order          = reader.GetInt32(); break;
+                    case "Query":           attr.Query          = reader.GetString(); break;
+                    case "Breadcrumb":      attr.Breadcrumb     = reader.GetString(); break;
+                    case "Breadcrumbs":     attr.Breadcrumbs    = s.Read(ref reader, s.BreadcrumbsInfo); break;
+                    case "ShowedOn":        attr.ShowedOn       = s.Read(ref reader, s.ShowedOnInfo); break;
+                    case "Rules":           attr.Rules          = s.Read(ref reader, s.RulesInfo) ?? []; break;
+                    case "Group":           attr.Group          = s.Read(ref reader, s.GroupInfo); break;
+                    case "Renderer":        attr.Renderer       = reader.GetString(); break;
+                    case "RendererOptions": attr.RendererOptions = s.Read(ref reader, s.RendererOptionsInfo); break;
+                    case "Options":         attr.Options        = s.Read(ref reader, s.OptionsInfo); break;
+                    case "CanAddNewReference": attr.CanAddNewReference = reader.TokenType == JsonTokenType.True; break;
+                    // "Name" (bound above) and anything unknown.
+                    default:                SkipValue(ref reader); break;
                 }
             }
 
-            var targetType = string.Equals(dataType, "AsDetail", StringComparison.Ordinal)
-                ? typeof(PersistentObjectAttributeAsDetail)
-                : typeof(PersistentObjectAttribute);
-
-            // CanConvert returns false for `targetType` when it's the subclass, AND true for
-            // the base — but inner recursion here will NOT re-enter Read() because STJ
-            // resolves the converter via the factory's CanConvert, which only matches the
-            // base for the base. For the subclass, STJ uses default reflection binding —
-            // exactly what we want. For the base path (non-AsDetail), we return a freshly
-            // constructed instance by re-serializing the buffered JSON and asking STJ to
-            // bind into `PersistentObjectAttribute`; since the factory DOES match that type,
-            // we'd loop — so we hand-bind the base instead.
-            if (targetType == typeof(PersistentObjectAttributeAsDetail))
-            {
-                return root.Deserialize<PersistentObjectAttributeAsDetail>(options);
-            }
-
-            return BindBase(root, options);
+            attr.Name = name ?? throw new JsonException("PersistentObjectAttribute is missing required string property 'name'");
+            return attr;
         }
+
+        /// <summary>
+        /// The raw value as a <see cref="JsonElement"/> of its own, so downstream mapper code inspects it with the same code
+        /// paths it uses for System.Text.Json-deserialized payloads. One copy of the value's bytes, where buffering the
+        /// attribute and cloning the value out of it made two.
+        /// </summary>
+        private static object? ReadValue(ref Utf8JsonReader reader)
+            => reader.TokenType == JsonTokenType.Null ? null : JsonElement.ParseValue(ref reader);
 
         public override void Write(Utf8JsonWriter writer, PersistentObjectAttribute value, JsonSerializerOptions options)
         {
@@ -104,55 +193,72 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
         }
 
         /// <summary>
-        /// Hand-binds a <see cref="PersistentObjectAttribute"/> from <see cref="JsonElement"/>.
-        /// Mirrors the default reflection converter's behavior for our known property set —
-        /// needed because round-tripping the root back through
-        /// <c>JsonSerializer.Deserialize&lt;PersistentObjectAttribute&gt;</c> would loop via
-        /// the factory.
+        /// What reading needs from the options, resolved on the first read: the name lookups for the options' policy and
+        /// casing, and the metadata of every nested field's type. The read-side twin of <see cref="WriteState"/>.
         /// </summary>
-        private static PersistentObjectAttribute BindBase(JsonElement root, JsonSerializerOptions options)
-        {
-            var attr = new PersistentObjectAttribute
-            {
-                Name = RequireString(root, "name"),
-            };
-            PopulateFromJson(attr, root, options);
-            return attr;
-        }
+        private ReadState? readState;
 
-        private static void PopulateFromJson(PersistentObjectAttribute attr, JsonElement root, JsonSerializerOptions options)
+        private sealed class ReadState
         {
-            // Match property names case-insensitively AND honor any configured naming
-            // policy. This keeps us wire-compatible with STJ's default PascalCase output as
-            // well as camelCase payloads from clients that configured JsonNamingPolicy.CamelCase.
-            var names = FieldNames.For(options.PropertyNamingPolicy);
-            foreach (var prop in root.EnumerateObject())
+            private readonly bool ignoreCase;
+            private readonly bool usePolicyNames;
+            private readonly Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> policyNames;
+            private readonly Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> fallbackNames;
+
+            public ReadState(JsonSerializerOptions options)
             {
-                var clrName = ResolveClrName(prop.Name, options, names);
-                switch (clrName)
-                {
-                    case "Id":              attr.Id             = ReadNullableString(prop.Value); break;
-                    case "Name":            /* already set via required */                         break;
-                    case "Label":           attr.Label          = Deserialize<TranslatedString>(prop.Value, options); break;
-                    case "Description":     attr.Description    = Deserialize<TranslatedString>(prop.Value, options); break;
-                    case "Value":           attr.Value          = DeserializeValue(prop.Value); break;
-                    case "DataType":        attr.DataType       = prop.Value.GetString() ?? "string"; break;
-                    case "IsArray":         attr.IsArray        = prop.Value.GetBoolean(); break;
-                    case "IsRequired":      attr.IsRequired     = prop.Value.GetBoolean(); break;
-                    case "IsReadOnly":      attr.IsReadOnly     = prop.Value.GetBoolean(); break;
-                    case "IsValueChanged":  attr.IsValueChanged = prop.Value.GetBoolean(); break;
-                    case "Order":           attr.Order          = prop.Value.GetInt32(); break;
-                    case "Query":           attr.Query          = ReadNullableString(prop.Value); break;
-                    case "Breadcrumb":      attr.Breadcrumb     = ReadNullableString(prop.Value); break;
-                    case "Breadcrumbs":     attr.Breadcrumbs    = Deserialize<Dictionary<string, string?>>(prop.Value, options); break;
-                    case "ShowedOn":        attr.ShowedOn       = Deserialize<EShowedOn>(prop.Value, options); break;
-                    case "Rules":           attr.Rules          = Deserialize<ValidationRule[]>(prop.Value, options) ?? []; break;
-                    case "Group":           attr.Group          = prop.Value.ValueKind == JsonValueKind.Null ? null : Deserialize<Guid?>(prop.Value, options); break;
-                    case "Renderer":        attr.Renderer       = ReadNullableString(prop.Value); break;
-                    case "RendererOptions": attr.RendererOptions = Deserialize<Dictionary<string, object>>(prop.Value, options); break;
-                    case "Options":         attr.Options        = Deserialize<PersistentObjectAttributeOption[]>(prop.Value, options); break;
-                    case "CanAddNewReference": attr.CanAddNewReference = prop.Value.ValueKind == JsonValueKind.True; break;
-                }
+                SerializerOptions = options;
+                ignoreCase = options.PropertyNameCaseInsensitive;
+                usePolicyNames = options.PropertyNameCaseInsensitive || options.PropertyNamingPolicy is not null;
+                policyNames = FieldNames.For(options.PropertyNamingPolicy).Lookup(ignoreCase);
+                fallbackNames = FieldNames.Unconverted.Lookup(ignoreCase: true);
+
+                TranslatedStringInfo = Info<TranslatedString?>(options);
+                BreadcrumbsInfo = Info<Dictionary<string, string?>?>(options);
+                ShowedOnInfo = Info<EShowedOn>(options);
+                RulesInfo = Info<ValidationRule[]?>(options);
+                GroupInfo = Info<Guid?>(options);
+                RendererOptionsInfo = Info<Dictionary<string, object>?>(options);
+                OptionsInfo = Info<PersistentObjectAttributeOption[]?>(options);
+            }
+
+            public JsonSerializerOptions SerializerOptions { get; }
+
+            public JsonTypeInfo<TranslatedString?> TranslatedStringInfo { get; }
+            public JsonTypeInfo<Dictionary<string, string?>?> BreadcrumbsInfo { get; }
+            public JsonTypeInfo<EShowedOn> ShowedOnInfo { get; }
+            public JsonTypeInfo<ValidationRule[]?> RulesInfo { get; }
+            public JsonTypeInfo<Guid?> GroupInfo { get; }
+            public JsonTypeInfo<Dictionary<string, object>?> RendererOptionsInfo { get; }
+            public JsonTypeInfo<PersistentObjectAttributeOption[]?> OptionsInfo { get; }
+
+            private static JsonTypeInfo<T> Info<T>(JsonSerializerOptions options) => (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+
+            /// <summary>A nested field: <c>null</c> reads as the type's default, as reading it from an element did.</summary>
+            public T? Read<T>(ref Utf8JsonReader reader, JsonTypeInfo<T> info)
+                => reader.TokenType == JsonTokenType.Null ? default : JsonSerializer.Deserialize(ref reader, info);
+
+            /// <summary>
+            /// Maps the current property name to its declared CLR name: through the options' policy (in their casing) when
+            /// they have one or ignore case, then case-insensitively, as System.Text.Json binds an object by default. The
+            /// name is matched as characters on the stack; only a name too long for the buffer becomes a string.
+            /// </summary>
+            public string? ResolveClrName(ref Utf8JsonReader reader)
+            {
+                const int MaxStackName = 128;
+                var byteLength = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
+                if (byteLength > MaxStackName)
+                    return Resolve(reader.GetString().AsSpan());
+
+                Span<char> buffer = stackalloc char[MaxStackName];
+                return Resolve(buffer[..reader.CopyString(buffer)]);
+            }
+
+            private string? Resolve(ReadOnlySpan<char> wireName)
+            {
+                if (usePolicyNames && policyNames.TryGetValue(wireName, out var clrName))
+                    return clrName;
+                return fallbackNames.TryGetValue(wireName, out var known) ? known : null;
             }
         }
 
@@ -295,22 +401,6 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
             }
         }
 
-        /// <summary>
-        /// Maps an on-wire property name back to the declared CLR name. Checks the naming
-        /// policy's round-trip (Name → wireName) against every known field, then falls back
-        /// to a case-insensitive comparison so STJ's default PascalCase output binds cleanly
-        /// regardless of how the producer was configured.
-        /// </summary>
-        private static string ResolveClrName(string wireName, JsonSerializerOptions options, FieldNames names)
-        {
-            if ((options.PropertyNameCaseInsensitive || options.PropertyNamingPolicy is not null)
-                && names.TryResolve(wireName, options.PropertyNameCaseInsensitive, out var clrName))
-                return clrName;
-
-            // Case-insensitive fallback — STJ's default behavior for object binding.
-            return FieldNames.Unconverted.TryResolve(wireName, ignoreCase: true, out var known) ? known : wireName;
-        }
-
         private static readonly string[] KnownFieldNames =
         [
             "Id", "Name", "Label", "Description", "Value", "DataType", "IsArray", "IsRequired",
@@ -355,37 +445,9 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
 
             public string Wire(string clrName) => wireByClr[clrName];
 
-            public bool TryResolve(string wireName, bool ignoreCase, [MaybeNullWhen(false)] out string clrName)
-                => (ignoreCase ? clrByWireIgnoringCase : clrByWire).TryGetValue(wireName, out clrName);
+            /// <summary>Wire name → CLR name, looked up by characters, so a name read into a span needs no string.</summary>
+            public Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> Lookup(bool ignoreCase)
+                => (ignoreCase ? clrByWireIgnoringCase : clrByWire).GetAlternateLookup<ReadOnlySpan<char>>();
         }
-
-        private static string? ReadNullableString(JsonElement el)
-            => el.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? null : el.GetString();
-
-        private static string RequireString(JsonElement root, string clrName)
-        {
-            foreach (var prop in root.EnumerateObject())
-            {
-                if (string.Equals(prop.Name, clrName, StringComparison.OrdinalIgnoreCase))
-                    return prop.Value.ValueKind == JsonValueKind.String
-                        ? prop.Value.GetString()!
-                        : throw new JsonException($"PersistentObjectAttribute '{clrName}' must be a string");
-            }
-            throw new JsonException($"PersistentObjectAttribute is missing required string property '{clrName}'");
-        }
-
-        private static T? Deserialize<T>(JsonElement el, JsonSerializerOptions options)
-            => el.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
-                ? default
-                : el.Deserialize<T>(options);
-
-        private static object? DeserializeValue(JsonElement el)
-            => el.ValueKind switch
-            {
-                JsonValueKind.Null or JsonValueKind.Undefined => null,
-                // Keep the raw JsonElement so downstream mapper code can inspect it with
-                // the same code paths it uses for STJ-deserialized payloads.
-                _ => el.Clone(),
-            };
     }
 }
