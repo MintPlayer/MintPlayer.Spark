@@ -378,6 +378,8 @@ public sealed partial class OidcApplicationInterceptors : IBeforeSave<OidcApplic
         {
             var applicationId = entity.Id;
             await OidcDisableCascade.RevokeApplicationAsync(store, applicationId.Value);
+            // Its own session: a failed after-save hook is logged and swallowed, so an audit it left pending in the
+            // request session would be committed by that session's next save.
             using var auditSession = store.OpenSession();
             await audit.RecordAsync(auditSession, OidcAuditKinds.ApplicationDisabled,
                 context.User?.FindFirstValue(ClaimTypes.NameIdentifier), applicationId.Value);

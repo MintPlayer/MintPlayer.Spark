@@ -156,6 +156,8 @@ internal sealed partial class ModerationInterceptor : IBeforeSave, IAfterSave, I
     {
         if (!typeof(IModeratable).IsAssignableFrom(entityType))
             return false;
+        // Its own session: this runs for every row of a selection (its after-load hint, then its delete), and on the
+        // relational and in-memory stores each ExistsAsync spends one of a session's 30 requests.
         using var check = store.OpenSession();
         if (!await check.ExistsAsync(ModerationIds.Lock(id)))
             return false;

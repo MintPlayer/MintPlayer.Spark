@@ -294,6 +294,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         var drawing = await session.LoadAsync<Drawing>(DrawingService.DrawingId(key), cancellationToken);
         if (drawing is null || drawing.CreatedBy != upload.UserId) return Missing();
 
+        // The content commits apart, before the drawing's save, as the editor's operations do (DrawingService.ApplyAsync).
         using var s = store.OpenSession();
         s.OptimisticConcurrency = true;
         var content = await s.LoadAsync<DrawingContent>(DrawingService.ContentId(key), cancellationToken);
@@ -349,6 +350,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         }
         catch (SparkStoreConcurrencyException)
         {
+            // A fresh session after a lost write: the winner's content, not the copy the losing session holds.
             using var fresh = store.OpenSession();
             var current = await fresh.LoadAsync<DrawingContent>(DrawingService.ContentId(key), cancellationToken);
             if (current?.Generation == generation) return Committed(drawing, current, others + current.Bytes);
@@ -373,6 +375,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
     {
         if (upload.State is not { } generation) return;
         var key = upload.Target;
+        // Its own unit of work: an abort commits its cleanup by itself, and the request session never tracks the content.
         using (var s = store.OpenSession())
         {
             var content = await s.LoadAsync<DrawingContent>(DrawingService.ContentId(key), cancellationToken);

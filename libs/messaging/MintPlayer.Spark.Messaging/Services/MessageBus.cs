@@ -58,6 +58,8 @@ internal partial class MessageBus : IMessageBus, IMessageOutbox
         var messageType = typeof(TMessage);
         var sparkMessage = CreateMessage(message, broadcastOptions);
 
+        // Its own unit of work: a broadcast commits now, whatever the caller saves or drops (EnqueueAsync is the one that
+        // rides the caller's save), and the deduplication's optimistic concurrency stays out of the request session.
         using var session = documentStore.OpenSession();
 
         if (broadcastOptions.DeduplicationKey is not { } deduplicationKey)

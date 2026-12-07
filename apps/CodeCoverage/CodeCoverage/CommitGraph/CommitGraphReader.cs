@@ -261,6 +261,8 @@ public partial class CommitGraphReader : ICommitGraphReader
         var stateId = RepositoryGraphState.ForRepository(repositoryId);
         for (var attempt = 0; ; attempt++)
         {
+            // Its own unit of work, a new one per attempt: a read path writes the stamp, under optimistic concurrency the
+            // request session must not take on. A lost attempt starts again from what is stored, as Clear() would.
             using var writer = store.OpenSession();
             writer.OptimisticConcurrency = true;
             var state = await writer.LoadAsync<RepositoryGraphState>(stateId, cancellationToken);
@@ -308,6 +310,8 @@ public partial class CommitGraphReader : ICommitGraphReader
         var since = now.UtcDateTime;
         for (var attempt = 0; ; attempt++)
         {
+            // Its own unit of work, a new one per attempt: the flip commits before the clone is queued, whatever the
+            // request does next, and only the reader whose flip lands queues it.
             using var writer = store.OpenSession();
             writer.OptimisticConcurrency = true;
             var state = await writer.LoadAsync<RepositoryGraphState>(stateId, cancellationToken);

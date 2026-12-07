@@ -329,4 +329,37 @@ public class SparkAppManagementTests : AppsTestHost
         bobs.GetArrayLength().Should().Be(0, "bob's account no longer lists it");
         (await GetAsync("/spark/apps/installations/new?slug=bot", bob.Id)).Status.Should().Be(HttpStatusCode.NotFound, "the App is gone");
     }
+
+    /// <summary>
+    /// #794: narrowing and deleting load every installation's grant (and, deleting, its owner's registry) in the request
+    /// session. One load per installation spent the session's 30 requests, and an App installed on about 15 accounts
+    /// could be neither narrowed nor deleted.
+    /// </summary>
+    [Fact]
+    public async Task An_App_installed_on_more_accounts_than_a_session_has_requests_is_narrowed_and_deleted()
+    {
+        const int installers = 32;
+        var ann = await SeedUserAsync("ann");
+        await CreateAppAsync(ann.Id!, "bot", new { permissions = new[] { "orders:read", "invoices:read" } });
+        var installationIds = new List<string>();
+        for (var i = 0; i < installers; i++)
+        {
+            var installer = await SeedUserAsync($"installer{i}");
+            installationIds.Add(await InstallAsync("bot", installer.Id!));
+        }
+
+        var (narrowed, narrowedBody) = await SendAsync("/spark/apps/apps/update", new { slug = "bot", permissions = new[] { "orders:read" } }, ann.Id);
+        narrowed.Should().Be(HttpStatusCode.OK, narrowedBody.ToString());
+        using (var session = Factory.OpenSession())
+        {
+            var installations = await session.LoadAsync<AppInstallation>(installationIds.Select(id => AppInstallation.IdPrefix + id));
+            installations.Values.Should().AllSatisfy(i => i!.Permissions.Should().Equal(["orders:read"]));
+        }
+
+        var (deleted, deletedBody) = await SendAsync("/spark/apps/apps/delete", new { slug = "bot" }, ann.Id);
+        deleted.Should().Be(HttpStatusCode.NoContent, deletedBody.ToString());
+        using (var session = Factory.OpenSession())
+            (await session.LoadAsync<AppInstallation>(installationIds.Select(id => AppInstallation.IdPrefix + id))).Values
+                .Should().AllSatisfy(i => i.Should().BeNull("every installation goes with the App"));
+    }
 }

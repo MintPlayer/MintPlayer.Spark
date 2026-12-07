@@ -557,6 +557,8 @@ internal sealed class McpPlanner(
             return;
         }
 
+        // Its own session: a custom action ran alone and may have committed by itself, so the record follows it as a
+        // commit of its own, with nothing the request session holds.
         using var record = store.OpenSession();
         var stored = await record.LoadAsync<McpPlan>(planId, cancellationToken);
         MarkApplied(stored!, resultIds);
@@ -578,6 +580,7 @@ internal sealed class McpPlanner(
     {
         try
         {
+            // Its own session: the request session may still hold the failed apply's writes, which must never commit.
             using var record = store.OpenSession();
             var plan = await record.LoadAsync<McpPlan>(planId);
             if (plan is null || plan.Status != McpPlanStatus.Applying)
