@@ -376,7 +376,8 @@ those drivers. The relational providers have no equivalent of `RavenTestDriver`;
   references a provider assembly or a database client.
 - **As built (M5a, 2026-11-25; plan §1):**
   - The choice: each provider package's build targets write `[assembly: SparkTestDatabase(typeof(…))]`. One attribute
-    decides; with several, `SPARK_TEST_DATABASE` picks one, and there is no default. `MintPlayer.Spark.Tests`
+    decides; with several, `SPARK_TEST_DATABASE` picks one, and on CI there is no default. A local run without it takes
+    `RavenDB` (owner, 2026-12-07, #776: a single-class `dotnet test` failed before it started). `MintPlayer.Spark.Tests`
     references all four, so CI and `test:affected` set `RavenDB`.
   - The InMemory provider lives in the neutral package (it needs no client). The guard covers the neutral Testing
     package too.

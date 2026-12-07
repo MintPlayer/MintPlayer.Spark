@@ -138,7 +138,8 @@ pushes the tags (#544 D3), and `publish` follows it.
 
 **`MintPlayer.Spark.Tests` references four test databases** (RavenDB, InMemory, SqlServer, PostgreSql; #536 D35),
 so its provider-neutral classes (`SparkTestDriver`, `SparkSharedDatabase`) need `SPARK_TEST_DATABASE` to pick one.
-CI and `npm run test:affected` set `RavenDB`; set it yourself for a single-class `dotnet test`. CI's `SQL Server` and
+CI and `npm run test:affected` set `RavenDB`. A local run without it takes `RavenDB` too, but on CI (`CI` set) a missing
+variable still fails, so a leg never silently runs another store (owner, 2026-12-07, #776). CI's `SQL Server` and
 `PostgreSQL` jobs (#536 M9) run those classes again, selected by the trait `SparkDatabase=Any`, with
 `MintPlayer.Spark.Relational.Tests`, each on a real server the job starts. The `PostgreSQL` job also runs the apps'
 neutral classes (CodeCoverage, SeoTester, Mercator, MintPlayer, DemoApp, QnA, SparkId; #756 M9), through `tools/test-shard.mjs`, which applies
