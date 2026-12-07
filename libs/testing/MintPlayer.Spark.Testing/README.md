@@ -223,7 +223,7 @@ Failures are typed, because the causes are unrelated:
 
 ### Endpoint/integration tests — `SparkEndpointFactory<TContext>`
 
-Boots a real Spark middleware pipeline over `TestServer`, against a store you supply (typically `Store` from a `RavenSparkTestDriver`). It writes the supplied model definitions into a per-test temp content root, so `ModelLoader` sees exactly the entity types your fixture declares.
+Boots a real Spark middleware pipeline over `TestServer`, against a test database you supply: `Database` on a `SparkTestDriver`, or `Store.AsSparkTestDatabase()` on a `RavenSparkTestDriver`. It writes the supplied model definitions into a per-test temp content root, so `ModelLoader` sees exactly the entity types your fixture declares.
 
 ```csharp
 public class CarEndpointTests : RavenSparkTestDriver

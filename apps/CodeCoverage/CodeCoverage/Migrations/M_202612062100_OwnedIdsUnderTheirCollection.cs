@@ -73,16 +73,44 @@ public partial class M_202612062100_OwnedIdsUnderTheirCollection : ISparkMigrati
     /// The new id of an id nested under a commit, by its shape: the one rule every reference is rewritten by. An id that is
     /// no such id (a commit's, or one already moved) comes back unchanged.
     /// </summary>
+    /// <remarks>
+    /// ⚠️ No regex and no backslash in a patch script: RavenDB's query scanner reads every string literal inside the
+    /// function body, and a regex such as <c>/"(Commits\/[^"]*)"/</c> holds a string with <c>\/</c> in it, which it refuses
+    /// as an unrecognized escape (PR #779's first run). Ids are compared case-insensitively, as RavenDB compares them.
+    /// </remarks>
     private const string RekeyFunction = """
+        function endsWith(value, suffix) {
+            return value.length >= suffix.length && value.substring(value.length - suffix.length).toLowerCase() === suffix;
+        }
+        function lastSegmentAfter(value, marker) {
+            var at = value.toLowerCase().lastIndexOf(marker);
+            return at > 0 && at + marker.length < value.length && value.indexOf('/', at + marker.length) < 0;
+        }
         function rekey(value) {
-            if (typeof value !== 'string' || value.indexOf('Commits/') !== 0) return value;
-            if (/\/assembly\/files\/[^\/]+$/.test(value)) return 'FileCoverages/' + value;
-            if (/\/assembly\/tree$/.test(value)) return 'BuildTreeSummaries/' + value;
-            if (/\/assembly$/.test(value)) return 'CommitAssemblies/' + value;
-            if (/\/files\/[^\/]+$/.test(value)) return 'FileCoverages/' + value;
-            if (/\/tree$/.test(value)) return 'BuildTreeSummaries/' + value;
-            if (/\/builds\/[^\/]+$/.test(value)) return 'Builds/' + value;
+            if (typeof value !== 'string' || value.toLowerCase().indexOf('commits/') !== 0) return value;
+            if (lastSegmentAfter(value, '/assembly/files/')) return 'FileCoverages/' + value;
+            if (endsWith(value, '/assembly/tree')) return 'BuildTreeSummaries/' + value;
+            if (endsWith(value, '/assembly')) return 'CommitAssemblies/' + value;
+            if (lastSegmentAfter(value, '/files/')) return 'FileCoverages/' + value;
+            if (endsWith(value, '/tree')) return 'BuildTreeSummaries/' + value;
+            if (lastSegmentAfter(value, '/builds/')) return 'Builds/' + value;
             return value;
+        }
+        function rekeyPayload(json) {
+            var keys = ['"BuildId":"', '"buildId":"'];
+            for (var k = 0; k < keys.length; k++) {
+                var from = 0;
+                var at;
+                while ((at = json.indexOf(keys[k], from)) >= 0) {
+                    var start = at + keys[k].length;
+                    var end = json.indexOf('"', start);
+                    if (end < 0) break;
+                    var moved = rekey(json.substring(start, end));
+                    json = json.substring(0, start) + moved + json.substring(end);
+                    from = start + moved.length + 1;
+                }
+            }
+            return json;
         }
         """;
 
@@ -107,14 +135,14 @@ public partial class M_202612062100_OwnedIdsUnderTheirCollection : ISparkMigrati
 
         await PatchAsync("Builds", """
             from Builds as d update {
-                if (id(d).indexOf('Commits/') === 0) { put('Builds/' + id(d), d); }
+                if (id(d).toLowerCase().indexOf('commits/') === 0) { put('Builds/' + id(d), d); }
             }
             """, cancellationToken);
 
         await PatchAsync("FileCoverages", $$"""
             from FileCoverages as d update {
                 {{RekeyFunction}}
-                if (id(d).indexOf('Commits/') === 0) {
+                if (id(d).toLowerCase().indexOf('commits/') === 0) {
                     d.BuildId = rekey(d.BuildId);
                     if (d.Origin) { d.Origin.FromBuildId = rekey(d.Origin.FromBuildId); }
                     put('FileCoverages/' + id(d), d);
@@ -125,7 +153,7 @@ public partial class M_202612062100_OwnedIdsUnderTheirCollection : ISparkMigrati
         await PatchAsync("BuildTreeSummaries", $$"""
             from BuildTreeSummaries as d update {
                 {{RekeyFunction}}
-                if (id(d).indexOf('Commits/') === 0) {
+                if (id(d).toLowerCase().indexOf('commits/') === 0) {
                     d.BuildId = rekey(d.BuildId);
                     put('BuildTreeSummaries/' + id(d), d);
                 }
@@ -135,7 +163,7 @@ public partial class M_202612062100_OwnedIdsUnderTheirCollection : ISparkMigrati
         await PatchAsync("CommitAssemblies", $$"""
             from CommitAssemblies as d update {
                 {{RekeyFunction}}
-                if (id(d).indexOf('Commits/') === 0) {
+                if (id(d).toLowerCase().indexOf('commits/') === 0) {
                     if (d.Builds) {
                         for (var i = 0; i < d.Builds.length; i++) { d.Builds[i].BuildId = rekey(d.Builds[i].BuildId); }
                     }
@@ -146,7 +174,7 @@ public partial class M_202612062100_OwnedIdsUnderTheirCollection : ISparkMigrati
 
         await PatchAsync("DependencyUpdateRunDatas", """
             from DependencyUpdateRunDatas as d update {
-                if (id(d).indexOf('DependencyUpdateRunData/') === 0) {
+                if (id(d).toLowerCase().indexOf('dependencyupdaterundata/') === 0) {
                     put('DependencyUpdateRunDatas/' + id(d).substring('DependencyUpdateRunData/'.length), d);
                 }
             }
@@ -154,21 +182,19 @@ public partial class M_202612062100_OwnedIdsUnderTheirCollection : ISparkMigrati
 
         await PatchAsync("PackageReleaseRecords", """
             from PackageReleaseRecords as d update {
-                if (id(d).indexOf('PackageReleases/') === 0) {
+                if (id(d).toLowerCase().indexOf('packagereleases/') === 0) {
                     put('PackageReleaseRecords/' + id(d).substring('PackageReleases/'.length), d);
                 }
             }
             """, cancellationToken);
 
         // A message's payload is a JSON string; only its build ids move. Property names are matched either way round,
-        // as the serializer's options decide them.
+        // as the serializer's options decide them; the serializer writes no whitespace.
         await PatchAsync("SparkMessages", $$"""
             from SparkMessages as d update {
                 {{RekeyFunction}}
-                if (d.PayloadJson && d.PayloadJson.indexOf('"Commits/') >= 0) {
-                    var rewritten = d.PayloadJson.replace(/"([Bb]uildId)"\s*:\s*"(Commits\/[^"]*)"/g, function (all, name, value) {
-                        return '"' + name + '":"' + rekey(value) + '"';
-                    });
+                if (d.PayloadJson && d.PayloadJson.toLowerCase().indexOf('"commits/') >= 0) {
+                    var rewritten = rekeyPayload(d.PayloadJson);
                     if (rewritten !== d.PayloadJson) { d.PayloadJson = rewritten; }
                 }
             }

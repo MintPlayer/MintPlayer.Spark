@@ -266,7 +266,13 @@ public partial class CommitAssembler : ICommitAssembler
                 files[chunk[i].Path] = copy;
                 carried++;
             }
-            session.Evict(loaded.Values.Where(v => v is not null).ToArray());
+            // One by one: Evict takes an entity, and an array is none (RavenDB ignored it and kept every base file
+            // tracked; a relational store refuses it, #777).
+            foreach (var baseFile in loaded.Values)
+            {
+                if (baseFile is not null)
+                    session.Evict(baseFile);
+            }
         }
 
         assembly.CarriedFiles = carried;

@@ -1262,7 +1262,8 @@ public sealed partial class RelationalSparkSession : ISparkSession
 
     /// <summary>
     /// Puts the child lists (D25) of materialized owners in their stored order, and fills their reference lists (D26),
-    /// in order too: one query per join table.
+    /// in order too: one query per join table. A view row's member that holds its source's list (<see cref="SparkViewJoin"/>)
+    /// is filled the same way, by the row's id, which is its source's.
     /// </summary>
     internal async Task HydrateAsync(IEnumerable<object> rows, CancellationToken cancellationToken)
     {
@@ -1275,27 +1276,48 @@ public sealed partial class RelationalSparkSession : ISparkSession
             if (owners.Count == 0)
                 continue;
             var owner = Model.RequireTable(join.Owner);
-            var links = await db.Set<Dictionary<string, object>>(join.Name).AsNoTracking()
-                .Where(JoinOwnerIn(owner, [.. owners.Select(o => AccessorCache.GetGetter(owner.IdProperty)(o)!)]))
-                .ToListAsync(cancellationToken);
-            var byOwner = links
-                .Select(l => (Owner: SparkIdValues.ToText(l[SparkDbContext.OwnerIdProperty])!, Target: SparkIdValues.ToText(l[SparkDbContext.TargetIdProperty])!, Position: (int)l[SparkDbContext.PositionProperty]))
-                .OrderBy(l => l.Position).ThenBy(l => l.Target, StringComparer.Ordinal)
-                .ToLookup(l => l.Owner, l => l.Target, StringComparer.OrdinalIgnoreCase);
+            var byOwner = await JoinLinksAsync(join, [.. owners.Select(o => AccessorCache.GetGetter(owner.IdProperty)(o)!)], cancellationToken);
             foreach (var o in owners)
-                AccessorCache.GetSetter(join.Property)(o, ReferenceList(join, byOwner[GetId(o)!]));
+                AccessorCache.GetSetter(join.Property)(o, ReferenceList(join.Property.PropertyType, byOwner[GetId(o)!]));
         }
+        foreach (var viewJoin in Model.ViewJoins)
+        {
+            var viewRows = list.Where(viewJoin.View.RowType.IsInstanceOfType).ToList();
+            if (viewRows.Count == 0)
+                continue;
+            var owner = Model.RequireTable(viewJoin.Join.Owner);
+            var idOf = AccessorCache.GetGetter(viewJoin.View.RowType.GetProperty("Id")!);
+            var keys = viewRows.Select(r => owner.KeyValue(SparkIdValues.ToText(idOf(r)))).OfType<object>().Distinct().ToList();
+            var byOwner = await JoinLinksAsync(viewJoin.Join, keys, cancellationToken);
+            foreach (var r in viewRows)
+                AccessorCache.GetSetter(viewJoin.Member)(r, ReferenceList(viewJoin.Member.PropertyType, byOwner[SparkIdValues.ToText(idOf(r)) ?? string.Empty]));
+        }
+    }
+
+    /// <summary>The targets of <paramref name="join"/>'s rows of the owners keyed <paramref name="keys"/>, in list order, by owner id.</summary>
+    private async Task<ILookup<string, string>> JoinLinksAsync(SparkJoinTable join, IReadOnlyCollection<object> keys, CancellationToken cancellationToken)
+    {
+        if (keys.Count == 0)
+            return Array.Empty<string>().ToLookup(t => t, StringComparer.OrdinalIgnoreCase);
+        var owner = Model.RequireTable(join.Owner);
+        var links = await db.Set<Dictionary<string, object>>(join.Name).AsNoTracking()
+            .Where(JoinOwnerIn(owner, keys))
+            .ToListAsync(cancellationToken);
+        return links
+            .Select(l => (Owner: SparkIdValues.ToText(l[SparkDbContext.OwnerIdProperty])!, Target: SparkIdValues.ToText(l[SparkDbContext.TargetIdProperty])!, Position: (int)l[SparkDbContext.PositionProperty]))
+            .OrderBy(l => l.Position).ThenBy(l => l.Target, StringComparer.Ordinal)
+            .ToLookup(l => l.Owner, l => l.Target, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
     /// A reference list's value, in the property's shape: a list of <see cref="Id{T}"/>, or the strings themselves for a
     /// <c>[Reference]</c> list of strings (<see cref="SparkRelationalModel.ReferenceListElement"/>).
     /// </summary>
-    private static object ReferenceList(SparkJoinTable join, IEnumerable<string> texts)
+    private static object ReferenceList(Type propertyType, IEnumerable<string> texts)
     {
-        if (join.ElementType != typeof(string))
-            return SparkIdValues.ToCollection(join.Property.PropertyType, texts);
-        return join.Property.PropertyType.IsArray ? texts.ToArray() : texts.ToList();
+        if (SparkIdValues.CollectionElementOf(propertyType) is not null)
+            return SparkIdValues.ToCollection(propertyType, texts);
+        return propertyType.IsArray ? texts.ToArray() : texts.ToList();
     }
 
     /// <summary><c>x =&gt; keys.Contains(x.Id)</c>, the list a captured field so EF sends it as a parameter.</summary>

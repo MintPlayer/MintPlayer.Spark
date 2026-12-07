@@ -69,4 +69,14 @@ internal sealed class JoinRewriter : ExpressionVisitor
 
         return base.VisitMethodCall(node);
     }
+
+    /// <summary>A view row's member read from a join table after the query (<see cref="SparkViewJoin"/>) is no column a query can read.</summary>
+    protected override Expression VisitMember(MemberExpression node)
+    {
+        if (node.Expression is not null
+            && db.SparkModel.ViewJoins.FirstOrDefault(j => j.View.RowType.IsAssignableFrom(node.Expression.Type) && j.Member.Name == node.Member.Name) is { } viewJoin)
+            throw new NotSupportedException(
+                $"{viewJoin.View.RowType.Name}.{node.Member.Name} holds {viewJoin.Join.Owner.Name}.{viewJoin.Join.Property.Name}, which the relational providers read after the query: a query cannot filter, sort or project on it. Query {viewJoin.Join.Owner.Name} instead.");
+        return base.VisitMember(node);
+    }
 }

@@ -17,8 +17,8 @@ Grilling round 1 (§3) decided every open question (PRD §7) into D2–D11. No o
 **Resume here:**
 - **Branch:** `feat/777-store-neutral-test-driver`, from master `25e6b73ae`, which holds #756 (PR #773). Rebase it when
   master moves on; never merge master into it.
-- **Next:** the pull request's CI. Read each red leg's log, fix by cause, push once (D13). Then M8 (the shard weights
-  from that run's trx files) and M9. The owner asked for everything in one go: implement every milestone, open the pull
+- **Next:** the pull request's second run, with M8's sharded database legs (§5, 2026-12-07). Read each red leg's log,
+  fix by cause, push once (D13). Then the per-database shard weights from that run's trx files, and M9. The owner asked for everything in one go: implement every milestone, open the pull
   request, and make it fully green (2026-12-06).
 - **Running one class locally** (no sweeps: CI is the sweep):
   - `SPARK_TEST_DATABASE` set to `RavenDB`, `InMemory`, `SqlServer` or `PostgreSql`;
@@ -318,3 +318,76 @@ at the end of the milestone.
     for production, pinned by `OwnedIdsUnderTheirCollectionMigrationTests` (RavenDB).
   - **Not done:** CodeCoverage's host fixtures on InMemory need `Spark:DataProtection:Storage` other than `Store`
     (InMemory registers no key store). InMemory is no CI leg; left for after CI.
+- **2026-12-07: PR #779's first run (47712974858), by cause.** The SQL Server and PostgreSQL legs hit the 20-minute
+  step timeout (below, and M8). Red:
+  - **CodeCoverage.Tests, 230 of 4,581:** 229 from one cause. RavenDB's RQL scanner reads the string literals inside
+    a patch script's function body (`QueryScanner.FunctionBody` → `GetEscapedString`), and the SparkMessages script's
+    regex held `"(Commits\/[^"]*)"`, so `\/` was an "unrecognized escape character" in a string. The migration runs at
+    every host start, so every host-booting class failed, and the upload-action servers exited 134. The fix: the
+    scripts carry no regex and no backslash (`indexOf`/`substring` only). The other one: `BrowseControllerAssemblyTests`
+    expects the assembly's id lower case and got `CommitAssemblies/…`.
+    The cause: `CoverageSources.ForCommitAsync` composed the assembly id from the loaded (lower-case) commit id and the
+    mixed-case `CommitAssemblies/` prefix; it now lower-cases the whole id.
+  - **The case of the old ids:** an id is stored as given, and since #536 an id built from a loaded id is lower case
+    (the assembler's `commits/…/assembly`), so production holds both `Commits/…` and `commits/…`. The scripts' id tests
+    now ignore case (`id(d).toLowerCase().indexOf('commits/')`), and the migration test seeds the assembly's ids lower
+    case. The verify and delete queries needed nothing: `startsWith(id(d), $p)` scans RavenDB's lowered id keys.
+  - **Spark.Tests, 51:** the external-login, passkey and linking classes (`ExternalLoginLinkingTests`,
+    `ExternalLoginManagementTests`, `PasskeyEndpointTests`, `MapSparkIdentityApiTests`, `ConfirmByEmailStartupGuardTests`):
+    "LocalCredentials = Disabled, but no external authentication provider is registered", routes 404. The cause: M4
+    replaced the internal `AddSparkAuthentication` with `spark.AddAuthentication<TUser>()`, which registers one
+    `SparkAuthenticationOptions` instance behind `IOptions<>` (`SparkBuilderExtensions.cs`), so the tests' later
+    `Configure<SparkAuthenticationOptions>` changed nothing. The options now go to `AddAuthentication`'s `configure`,
+    also in `ExternalLoginRefusalTests`, which passed only because its mode did not matter.
+  - **`SparkExtensionsPrivateHelpersTests`** reflected on the private `CreateSparkIndexes`, which S1 replaced with the
+    internal `DeploySparkIndexes(IServiceProvider, …)`; the tests call it directly now.
+  - **Angular suites, 1:** `mercator-render`'s `triangulates a 10,000-vertex boundary … quickly`: the fastest of three
+    warm calls took 1,140 ms against its 1,000 ms bound, in the job that runs 19 projects side by side. This pull
+    request touches nothing it measures. If it fails again, it gets located (CLAUDE.md: a load-only failure is a defect).
+  - **The database legs ran out of time.** With every neutral class on them, PostgreSQL's Spark.Tests took 14 m 51 s
+    (48 failed: the auth cause above, and `MessageQueueRouterTests`), its CodeCoverage.Tests was cut off mid-run, and SQL
+    Server's Spark.Tests never finished. M8 shards them (below).
+  - **CodeCoverage on PostgreSQL**, the classes that ran before the cut, by cause:
+    - `WorkflowHookTests` (24): the probe type was no stored type. `ConfigureSpark` adds it
+      (`AddSparkStoredType<ProbeDocument>`), and its id is `probedocuments/1`.
+    - `ReadRowFilterTests` (17): a build id outside its collection (`Build.PrefixFor`), and (1) the seeded commit ids'
+      case. The relational store keeps a reference as the lower-case id it names, so the constants are lower case.
+    - `CommitAssemblerTests` (6): `session.Evict` took the loaded dictionary's values as one array; it evicts each file.
+    - `UploadFlagBoundsTests` (6): the request named a repository that was never stored; the test seeds it.
+    - `ApiTokenRowFilterIsTranslatableTests`, `RevokeTokenActionTests` (2): an empty account id is a foreign key to
+      nothing; no account is `null`.
+    - `IngestionJobsTests` (2): the commit id lower case, as stored.
+    - `BrowseControllerRemainderTests` (1): `SparkListPositions.Sort` threw on a null row (a `Load` of a missing id);
+      it returns, and the conformance suite has `A_projection_to_a_member_reads_its_nulls` beside it.
+    - `UpcomingChangelogRecipientTests` (1): my own earlier lower-casing sweep changed a pure helper's expectation;
+      reverted.
+    - `ApiTokensOverviewIndexTests` (4), `ApiTokenRowFilterIsTranslatableTests` (1): "column a.AccountLogin does not
+      exist", the view's columns (below).
+  - **`MessageQueueRouterTests.Losing_the_claim_mid_handler_is_reported`:** the relational store checks a loaded row's
+    version, and the claim renewal writes every 20 ms, so the test's reclaim retries on `SparkStoreConcurrencyException`.
+  - **`UploadActionWindowsPathsTests`** (RavenDB, local) selected the build's files by the old `{buildId}/files/`
+    prefix; it uses `FileCoverage.FilesPrefix(buildId)`.
+- **2026-12-07: M8, the database legs sharded** (D11). The step timeouts left no trx on those legs, so the first split
+  uses the RavenDB weights, and the next run's trx files add per-database ones. The run stays at 17 test jobs:
+  - Spark.Tests on RavenDB: four shards to three. Each shard's test step was 3-4 min of a 7.5-12 min job.
+  - SeoTester.Tests: two shards to one (4.2 and 5.9 min, ~1.5 min of each setup).
+  - The library, git and app suites: one job, not two. The dependency-action integration slices: one job of four
+    groups (1.5-2 min each), with a 20-minute bound.
+  - SQL Server: two shards of Spark.Tests, the relational suite in the second.
+  - PostgreSQL: four jobs. Spark.Tests in two shards (the relational suite with the first, the small apps and
+    SeoTester.Tests with the second), and CodeCoverage.Tests in two shards.
+  - `tools/test-shard.mjs` gained `SPARK_TEST_SHARD_PROJECTS` (`shardFor`): a job's matrix entry names the suites it
+    shards, and its other suites run whole. Without it, `SPARK_TEST_SHARD=2/2` would have run half of each small suite.
+    CodeCoverage.Tests' test target now has the shard variables and the weights file as inputs, as the other sharded
+    suites have.
+  - OpenSearch, the file stores and ClamAV start only for the RavenDB Spark.Tests shards (`&& !matrix.database`): SQL
+    Server's first shard now runs `MintPlayer.Spark.Tests` alone too.
+- **2026-12-07: PostgreSQL's leftover databases** (PRD D5). Reading a view's SQL on the local server found 288
+  `spark_t_*` databases, created from 18:47 to 00:44 by this pull request's runs. The last run left three, all schema
+  templates (only `__SparkFrameworkMigrations` rows), whose drop at process exit never finished. The rest came from runs
+  that were stopped. LocalDB held none. The fix is an owner per process, held as an advisory lock, and a sweep at first
+  use; `PostgreSqlTestDatabaseSweepTests`.
+- **2026-12-07: a view row's reference list** (PRD D12). `ApiTokens_Overview`'s "column a.AccountLogin does not exist":
+  `RelationalViewTests.A_view_reads_several_values_through_one_reference` reproduced it only once the row held
+  `Skills = p.Skills`. EF evaluated the projection on the client, and the view's SQL selected the person's columns and two
+  unnamed subqueries. `SparkViewJoin`: no column, filled from the join table after the query, refused in a filter.

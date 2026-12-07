@@ -72,7 +72,8 @@ internal sealed class PostgreSqlSchemaTemplates : IRelationalSchemaTemplates
         Func<RelationalSparkStore, CancellationToken, Task<IRelationalModel>> build,
         CancellationToken cancellationToken)
     {
-        var name = RelationalSparkTestDatabase.NewName();
+        // Owned as the test databases are: nothing stays connected to a template, so a sweep tells it is in use by its owner.
+        var name = RelationalSparkTestDatabase.NewName(PostgreSqlSparkTestDatabaseProvider.Owner);
         var connectionString = ConnectionStringTo(name);
         HookExit();
         lock (Built)

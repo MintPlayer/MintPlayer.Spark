@@ -104,7 +104,8 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageTest
             await session.StoreAsync(new ApiToken
             {
                 Scope = "Account",
-                Account = Id<Account>.FromTrusted(account),
+                // No account is a null reference: an id with an empty value is a foreign key to no row.
+                Account = account is null ? default(Id<Account>?) : Id<Account>.FromTrusted(account),
                 Description = description,
                 CreatedAtUtc = DateTime.UtcNow,
             }, ApiToken.NewDocumentId());

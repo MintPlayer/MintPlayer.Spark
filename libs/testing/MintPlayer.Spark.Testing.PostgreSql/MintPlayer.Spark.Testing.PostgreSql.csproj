@@ -45,6 +45,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- PostgreSqlTestDatabaseSweepTests calls the sweep (#777). -->
+    <InternalsVisibleTo Include="MintPlayer.Spark.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\MintPlayer.Spark.Testing\MintPlayer.Spark.Testing.csproj" />
     <ProjectReference Include="..\..\spark\MintPlayer.Spark.PostgreSql\MintPlayer.Spark.PostgreSql.csproj" />
   </ItemGroup>

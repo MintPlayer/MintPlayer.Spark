@@ -148,6 +148,9 @@ public sealed class Books_WithAuthor : SparkView<VBook>
 ```
 
 - `s.Set<T>()` is the source table, `s.IdOf(x)` its key, and `s.Load<T>(id)` the one join form.
+- A row may hold its source's whole reference list (`Repositories = token.RepositoryIds`) beside `Id = s.IdOf(token)`.
+  An SQL view has no list column, so the list is read from its join table after the query, as an entity's is. A query
+  cannot filter, sort or project on it, and says so: query the entity for that.
 - A view is computed when it is read, so it is never stale: a saved row is in the list at once.
 - On RavenDB a view is a static index of its name, and it builds like one. Startup waits, for at most five minutes, until
   a view new to the database has caught up. Startup is the deployment inside `UseSpark`, before the app serves requests
@@ -321,3 +324,23 @@ public async Task UpAsync(CancellationToken cancellationToken)
   document keeps a plain string, but in canonical form: lower case, from the next save on. A test that compares a stored
   or returned reference with a mixed-case id compares the lower-case one, and a check that an id is *not* shown compares
   without regard to case (`NotContainEquivalentOf`).
+
+**The tests move onto the driver** ("Testing", above). A class derives from `SparkTestDriver<TContext>`, or a base of
+the app's own, seeds through `SeedAsync` and asserts through `OpenSession()`. CI then runs it on every store, and that
+is where a RavenDB habit shows: the class passes on RavenDB and fails on PostgreSQL. What CodeCoverage's 122 classes
+failed on, by cause (#777, `docs/store_neutral_test_driver_PRD.md` D12):
+- **An id outside its collection.** A document whose id nested under another's (`Commits/github/1/{sha}/builds/7-1`)
+  carries its own collection in front now (`Builds/Commits/github/1/{sha}/builds/7-1`), and a RavenDB data migration
+  moves the stored ones with their references and attachments (`M_202612062100_OwnedIdsUnderTheirCollection`). A sweep
+  by the old prefix then reads each collection under its own.
+- **A test that queries the native index by name.** Query the view twin, as the app does.
+- **A reference to nothing.** A reference is a foreign key: seed what it refers to, and store null, never `""`, for
+  "no one".
+- **Mixed-case fixture ids.** Seed and expect lower-case ids.
+- **What `Program` adds.** The driver readies only what the class declares: add in `ConfigureSpark` or
+  `ConfigureServices` what `Program` adds that the test reads, such as messaging's stored types or Files.
+- **A load of `object`.** `LoadStartingWithAsync<object>` needs a stored type on SQL; load the collection's own type.
+
+A class that tests RavenDB itself (an index definition, a data migration's RQL, attachments, the request cap) moves to
+the pinned `RavenSparkTestDriver<TContext>`. A single RavenDB-only case in a neutral class skips elsewhere:
+`[SkippableFact]` with `Skip.IfNot(Store.ProviderName == SparkStoreProviders.RavenDb, "…")`.

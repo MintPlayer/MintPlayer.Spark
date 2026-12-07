@@ -203,6 +203,14 @@ The owner also said:
   - **A template database on PostgreSQL only if it pays** (round 1 Q6: A). If S3 measures more than about 1 s per case
     on CI's PostgreSQL for an app's model, the driver builds one migrated template per model, keyed by the model hash,
     and clones it per case. It drops the templates of other hashes, since the server is the developer's own.
+  - **Nothing is left on the developer's server** (2026-12-07). A template was dropped only at process exit, which
+    VSTest's test host does not live to finish: 288 databases were left on the local server after six hours of this
+    pull request's runs, three templates (73, 74 and 27 tables, schema only) per CodeCoverage run, and every database
+    of a run that was stopped. Now each test process puts an owner key in its databases' names
+    (`spark_t_<owner>_<12 hex>`) and holds it as a session advisory lock on a connection it never closes. The first use
+    of a server drops every harness database whose owner's lock is free, since its process is gone, and one named
+    before owners existed when no session uses it. `PostgreSqlTestDatabaseSweepTests` pins both outcomes. SQL Server
+    needs none: its LocalDB held no leftover, since it keeps no templates.
 - **D6. The database is the testing package; its build writes the line** (round 1 Q3: A, a required line; refined with
   the owner in S4, 2026-12-06: "I like the use of msbuild targets to minimize the number of custom lines for downstream
   Spark-app developers").
@@ -272,6 +280,11 @@ The owner also said:
     from a real run's trx files after the classes have moved.
   - **The limit:** each new shard joins or replaces an existing job, so the run stays at 20 concurrent jobs or fewer.
   - **The cost:** each shard pays its own setup, so no finer split than the weights justify.
+  - **How (M8, 2026-12-07):** SQL Server in two jobs, PostgreSQL in four (Spark.Tests and CodeCoverage.Tests two shards
+    each), paid for by Spark.Tests' fourth RavenDB shard, SeoTester's second, and joining the library and app suites'
+    jobs and the integration slices'. A job may run a sharded suite beside whole ones: `SPARK_TEST_SHARD_PROJECTS`
+    (the matrix's `shardProjects`) names the suites `tools/test-shard.mjs` shards. The evidence: the first run's
+    timeouts (plan §5, 2026-12-07).
 - **D12. CodeCoverage becomes relational-ready in this pull request** (owner, 2026-12-06: "Fix it in this PR", asked
   once CodeCoverage's moved classes ran on PostgreSQL). The run (batches 1–4 of M6, 2026-12-06) failed about 394 tests,
   and they come down to the causes below. Each cause is fixed where it lives: in the framework when the framework was
@@ -293,8 +306,9 @@ The owner also said:
     documents: put about 80 s, delete about 20 s). It rewrites the references (`LatestBuildId`, `BuildId`,
     `Origin.FromBuildId`, an assembly's builds) and the open messages' build ids, and copies each build's attachments,
     its uploaded reports and file lists. The prefix reads and the two delete recipients read each collection under its
-    own prefix, which also removes their untyped `StreamStartingWithAsync<object>` ("System.Object is not a stored
-    type", 10).
+    own prefix and type. A test that read the queue with `LoadStartingWithAsync<object>` now reads `SparkMessage`s: a
+    relational load needs a stored type ("System.Object is not a stored type", 10), where a stream of `object` sweeps
+    every table.
   - **A value object's persistent object loaded a document** (ForgeCheck, 27). `RowSecurity.LoadBaseDocumentsAsync` asked
     the store for a `[ValueObject]` type, which has no document of its own: RavenDB answered nothing, and a relational
     store, which has no table for it, refused. It now asks only for types with documents, by the rule `SparkStoredTypes`
@@ -308,6 +322,13 @@ The owner also said:
     apps PRD), a dangling reference (RavenDB only now), a `DateTimeOffset`'s offset (PostgreSQL keeps the instant only,
     `guide-relational-stores.md`), and a driver store without messaging's tables (`Program` adds them through
     `AddMessaging()`).
+  - **A view row that holds its source's reference list** (`ApiTokens_Overview`, 5, found by PR #779's first run).
+    `RepositoryIds = token.RepositoryIds` is a join table (D26 of #536), which EF cannot write as a column. EF therefore
+    evaluated the whole projection on the client, and the view selected the token's columns and two unnamed subqueries
+    under their own names ("column a.AccountLogin does not exist"). `RelationalViewTests.A_view_reads_several_values_through_one_reference`
+    reproduced it; two loads alone did not. Such a member is now no column of the view (`SparkViewJoin`), and the session
+    fills it from the join table by the row's id, as it fills an entity's list. A query that filters on it is refused by
+    name. The guide's views section has the rule.
 - **D13. A large port runs once and is fixed by cause** (owner, 2026-12-06: "just run the tests, fix all failing tests at
   once, and commit + push and let the github-actions run the tests"). M6 first ran its classes batch by batch on each store
   locally. From D12 on, the failures were collected once, fixed by cause, and pushed; CI's legs are the test run.

@@ -14,6 +14,7 @@
         "{workspaceRoot}/tests/MintPlayer.Spark.SourceGenerators.Tests/VerifyResults/SearchIndexGeneratorTests/*.verified.txt",
         "{workspaceRoot}/tools/test-servers.mjs",
         { "env": "SPARK_TEST_SHARD" },
+        { "env": "SPARK_TEST_SHARD_PROJECTS" },
         { "env": "SPARK_TEST_FILTER" },
         { "env": "SPARK_TEST_DATABASE" },
         { "runtime": "node tools/test-servers.mjs" },

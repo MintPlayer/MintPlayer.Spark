@@ -31,14 +31,8 @@ public class UploadFlagBoundsTests : CoverageTest
     private const long RepoId = 8100;
     private static readonly string Sha = new('a', 40);
 
-    private static UploadIngestRequest Request(string? flags, bool fromFork) => new(
-        Repository: new Repository
-        {
-            GitHubId = RepoId,
-            FullName = "acme/widget",
-            Name = "widget",
-            OwnerLogin = "acme",
-        },
+    private static UploadIngestRequest Request(Repository repository, string? flags, bool fromFork) => new(
+        Repository: repository,
         CommitSha: Sha,
         Branch: "feature/x",
         PullRequestNumber: fromFork ? 7 : null,
@@ -51,7 +45,26 @@ public class UploadFlagBoundsTests : CoverageTest
 
     private async Task<string[]> FlagsOfAsync(ISparkStore store, string? flags, bool fromFork)
     {
+        // The upload endpoint hands the ingestor a stored repository: the commit refers to its id, a foreign key on a
+        // relational store.
+        var repositoryId = Repository.DocumentId(EForgeProvider.GitHub, RepoId);
+        using (var seed = store.OpenSession())
+        {
+            if (await seed.LoadAsync<Repository>(repositoryId) is null)
+            {
+                await seed.StoreAsync(new Repository
+                {
+                    GitHubId = RepoId,
+                    FullName = "acme/widget",
+                    Name = "widget",
+                    OwnerLogin = "acme",
+                }, repositoryId);
+                await seed.SaveChangesAsync();
+            }
+        }
+
         using var session = store.OpenSession();
+        var repository = (await session.LoadAsync<Repository>(repositoryId))!;
         var ingestor = ActivatorUtilities.CreateInstance<UploadIngestor>(
             new ServiceCollection()
                 .AddAppSession(session, Services)
@@ -59,7 +72,7 @@ public class UploadFlagBoundsTests : CoverageTest
                 .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
                 .BuildServiceProvider());
 
-        var result = await ingestor.IngestAsync(Request(flags, fromFork));
+        var result = await ingestor.IngestAsync(Request(repository, flags, fromFork));
 
         using var verify = store.OpenSession();
         var build = await verify.LoadAsync<Build>(result.BuildId);

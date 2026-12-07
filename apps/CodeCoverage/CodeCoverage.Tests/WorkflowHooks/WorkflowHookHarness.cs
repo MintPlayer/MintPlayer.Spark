@@ -64,7 +64,8 @@ public enum EProbeStep
 /// <summary>Drives the probe the way the messaging host would (see <see cref="MergeQueueHarness"/>, which this generalizes).</summary>
 internal sealed class WorkflowHookHarness(ISparkStore store)
 {
-    public const string DocumentId = "probes/1";
+    /// <summary>Under its collection, <c>ProbeDocuments</c>, as an id must be on a relational store (#777).</summary>
+    public const string DocumentId = "probedocuments/1";
     public const string Expected = "4444444444444444444444444444444444444444";
     public const string Other = "9999999999999999999999999999999999999999";
     public const long RepoGitHubId = 910041;

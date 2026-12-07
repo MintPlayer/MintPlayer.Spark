@@ -76,19 +76,19 @@ public class ExternalLoginManagementTests : SparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
-                    services.AddTestMailSink(); // #460 D6: registration needs a mail sender
-                    services.AddRouting();
                     // ⚠️ LocalCredentials is configured here, not only passed to MapSparkIdentityApi.
                     // The last-credential guard now lives in an endpoint class, which cannot see a
                     // value closed over from a mapping method's parameter — it reads IOptions<>. The
                     // two could previously disagree, and a test that set one while the guard read
                     // the other was asserting against a configuration no deployment can produce.
-                    services.Configure<SparkAuthenticationOptions>(o =>
+                    // AddAuthentication registers the one instance behind IOptions<>, so the options go to it.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(o =>
                     {
                         o.ExternalLoginLinking = linking;
                         o.LocalCredentials = localCredentials;
-                    });
+                    }));
+                    services.AddTestMailSink(); // #460 D6: registration needs a mail sender
+                    services.AddRouting();
                     services.AddAuthentication(TestScheme)
                         .AddScheme<AuthenticationSchemeOptions, AlwaysSignedInHandler>(TestScheme, _ => { })
                         // A named external provider, because LocalCredentials.Disabled refuses to

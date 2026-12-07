@@ -82,14 +82,33 @@ internal sealed partial class RelationalSparkTestDatabase : ISparkTestDatabase
         gate.Dispose();
     }
 
-    /// <summary>The names this harness gives its databases, the only ones it splices into DROP DATABASE.</summary>
-    public static string NewName() => "spark_t_" + Guid.NewGuid().ToString("N")[..12];
+    /// <summary>
+    /// The names this harness gives its databases, the only ones it splices into DROP DATABASE. With
+    /// <paramref name="owner"/> (eight hex digits), the name says which test process made it, so a later process can tell
+    /// a database whose process is gone (PostgreSQL's sweep, #777).
+    /// </summary>
+    public static string NewName(string? owner = null)
+        => "spark_t_" + (owner is null ? "" : Checked8(owner) + "_") + Guid.NewGuid().ToString("N")[..12];
 
     /// <exception cref="ArgumentException">Not a name <see cref="NewName"/> gave.</exception>
     public static string Checked(string name)
         => NamePattern().IsMatch(name) ? name : throw new ArgumentException($"Not a test database name: {name}", nameof(name));
 
-    [GeneratedRegex("^spark_t_[0-9a-f]{12}$")]
+    /// <summary>
+    /// Whether <paramref name="name"/> is one <see cref="NewName"/> gives, and its owner: eight hex digits, or
+    /// <see langword="null"/> for a name without one.
+    /// </summary>
+    public static bool TryParse(string name, out string? owner)
+    {
+        var match = NamePattern().Match(name);
+        owner = match.Success && match.Groups["owner"].Success ? match.Groups["owner"].Value : null;
+        return match.Success;
+    }
+
+    private static string Checked8(string owner)
+        => owner.Length == 8 && owner.All(char.IsAsciiHexDigitLower) ? owner : throw new ArgumentException($"Not an owner: {owner}", nameof(owner));
+
+    [GeneratedRegex("^spark_t_(?:(?<owner>[0-9a-f]{8})_)?[0-9a-f]{12}$")]
     private static partial Regex NamePattern();
 
     private async Task ApplyAsync(RelationalSparkStore store, CancellationToken cancellationToken)

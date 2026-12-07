@@ -45,7 +45,7 @@ internal static class RelationalViewRenderer
     {
         var body = new Rewriter(view.Definition, db).Visit(view.Definition.Body);
         RefuseUnevenMaps(body, view);
-        body = KeyBesideRow(body, view);
+        body = KeyBesideRow(body, view, [.. db.SparkModel.ViewJoins.Where(j => j.View == view).Select(j => j.Member.Name)]);
         if (view.ReduceDefinition is { } reduce)
         {
             RefuseListsInReduce(reduce, view);
@@ -72,8 +72,14 @@ internal static class RelationalViewRenderer
     /// its result selector is wrapped the same way. Every row of one document then has the same <c>Id</c>; a view is read
     /// without tracking, so EF merges no rows by that key.
     /// </para>
+    /// <para>
+    /// A member that holds the source's whole reference list (<paramref name="joinMembers"/>, <see cref="SparkViewJoin"/>)
+    /// is left out: EF cannot write a list as a column, and would otherwise evaluate the whole projection on the client,
+    /// selecting the source's columns under their own names instead of the row's (#777, CodeCoverage's
+    /// <c>ApiTokens_Overview</c>: "column a.AccountLogin does not exist").
+    /// </para>
     /// </summary>
-    private static Expression KeyBesideRow(Expression body, ISparkView view)
+    private static Expression KeyBesideRow(Expression body, ISparkView view, HashSet<string> joinMembers)
     {
         if (body is not MethodCallExpression { Method.Name: nameof(Queryable.Select) or nameof(Queryable.SelectMany) } select
             || select.Method.DeclaringType != typeof(Queryable)
@@ -82,6 +88,7 @@ internal static class RelationalViewRenderer
             || selector.Body is not MemberInitExpression init)
         {
             KeyMarkerFinder.Refuse(body, view);
+            RefuseJoinMembers(view, joinMembers);
             return body;
         }
 
@@ -89,10 +96,11 @@ internal static class RelationalViewRenderer
         if (keyBinding is null || keyBinding.Member.Name != "Id")
         {
             KeyMarkerFinder.Refuse(body, view);
+            RefuseJoinMembers(view, joinMembers);
             return body;
         }
 
-        var rest = init.Bindings.Where(b => b != keyBinding).ToList();
+        var rest = init.Bindings.Where(b => b != keyBinding && !joinMembers.Contains(b.Member.Name)).ToList();
         var row = Expression.MemberInit(init.NewExpression, rest);
         KeyMarkerFinder.Refuse(row, view);
         var key = ((MethodCallExpression)keyBinding.Expression).Arguments[0];
@@ -106,6 +114,14 @@ internal static class RelationalViewRenderer
         generic[^1] = wrapper;
         return Expression.Call(select.Method.GetGenericMethodDefinition().MakeGenericMethod(generic),
             [.. select.Arguments.SkipLast(1), Expression.Quote(lambda)]);
+    }
+
+    /// <summary>A reference list held whole is only read beside the row's key, from the one map's initializer.</summary>
+    private static void RefuseJoinMembers(ISparkView view, HashSet<string> joinMembers)
+    {
+        if (joinMembers.Count > 0)
+            throw new NotSupportedException(
+                $"View {view.Name}: {string.Join(", ", joinMembers.Order(StringComparer.Ordinal))} holds a whole reference list, which the relational providers read only in a view of one map (Select or SelectMany) that assigns Id = s.IdOf(…).");
     }
 
     /// <summary>

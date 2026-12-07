@@ -157,7 +157,7 @@ public class RevokeTokenActionTests : CoverageTest
         var store = Store;
         using (var seed = store.OpenSession())
         {
-            await seed.StoreAsync(new ApiToken { Description = "orphan", Account = Id<Account>.FromTrusted(account), Scope = "Account" }, TokenId);
+            await seed.StoreAsync(new ApiToken { Description = "orphan", Account = account is null ? default(Id<Account>?) : Id<Account>.FromTrusted(account), Scope = "Account" }, TokenId);
             await seed.SaveChangesAsync();
         }
 

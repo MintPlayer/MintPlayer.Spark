@@ -73,7 +73,7 @@ public class SparkExtensionsPrivateHelpersTests : RavenSparkTestDriver
     // concrete classes without easily substitutable constructors, so those branches are left
     // for an integration-style test against a real (paused/restarted) cluster.
 
-    // --- CreateSparkIndexes ---------------------------------------------
+    // --- DeploySparkIndexes (S1 of #777: SparkStoreStartup's view step) ---------------------------------------------
 
     [Fact]
     public void CreateSparkIndexes_returns_early_with_a_console_warning_when_no_targetAssembly_is_resolved()
@@ -89,8 +89,7 @@ public class SparkExtensionsPrivateHelpersTests : RavenSparkTestDriver
         var app = BuildAppBuilder(Store, indexCatalog);
         var emptyAssembly = typeof(string).Assembly; // mscorlib has no AbstractIndexCreationTask types
 
-        var method = PrivateMethod("CreateSparkIndexes");
-        var act = () => method.Invoke(null, [app, (IReadOnlyList<Assembly>)[emptyAssembly], null]);
+        var act = () => SparkExtensions.DeploySparkIndexes(app.ApplicationServices, [emptyAssembly], null);
 
         act.Should().NotThrow();
         // Zero index/projection types found → registry untouched.
@@ -105,7 +104,7 @@ public class SparkExtensionsPrivateHelpersTests : RavenSparkTestDriver
         var app = BuildAppBuilder(Store, indexCatalog);
         var thisAssembly = typeof(SparkExtensionsPrivateHelpersTests).Assembly;
 
-        PrivateMethod("CreateSparkIndexes").Invoke(null, [app, (IReadOnlyList<Assembly>)[thisAssembly], null]);
+        SparkExtensions.DeploySparkIndexes(app.ApplicationServices, [thisAssembly], null);
 
         // UseSpark hands the assemblies to the catalog and seals it (#551 D20: the provider's catalog classifies).
         indexCatalog.Received().RegisterAssemblies(Arg.Is<IReadOnlyList<Assembly>>(a => a.Contains(thisAssembly)));
@@ -144,11 +143,9 @@ public class SparkExtensionsPrivateHelpersTests : RavenSparkTestDriver
         var app = BuildAppBuilder(brokenStore, indexCatalog);
         var thisAssembly = typeof(SparkExtensionsPrivateHelpersTests).Assembly;
 
-        var method = PrivateMethod("CreateSparkIndexes");
-        var act = () => method.Invoke(null, [app, (IReadOnlyList<Assembly>)[thisAssembly], null]);
+        var act = () => SparkExtensions.DeploySparkIndexes(app.ApplicationServices, [thisAssembly], null);
 
-        // The catch block swallows; reflection wraps any *unswallowed* exception in
-        // TargetInvocationException. Either way the call must not propagate.
+        // The catch block swallows: the call must not propagate.
         act.Should().NotThrow();
     }
 
@@ -162,7 +159,7 @@ public class SparkExtensionsPrivateHelpersTests : RavenSparkTestDriver
         var thisAssembly = typeof(SparkExtensionsPrivateHelpersTests).Assembly;
         Func<Type, bool> filter = t => t == typeof(SimpleProbeIndex);
 
-        PrivateMethod("CreateSparkIndexes").Invoke(null, [app, (IReadOnlyList<Assembly>)[thisAssembly], filter]);
+        SparkExtensions.DeploySparkIndexes(app.ApplicationServices, [thisAssembly], filter);
 
         // Discovery is the whole assembly, unfiltered.
         indexCatalog.Received().RegisterAssemblies(Arg.Is<IReadOnlyList<Assembly>>(a => a.Contains(thisAssembly)));

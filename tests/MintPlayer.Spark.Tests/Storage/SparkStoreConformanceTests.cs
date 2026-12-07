@@ -538,6 +538,24 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         (await session.LoadStartingWithAsync<ConfDoc>("ConfPrefix/", startAfter: "ConfPrefix/c")).Should().BeEmpty();
     }
 
+    /// <summary>
+    /// A projection to one member reads a null value as null. The relational session sorted each result row's child
+    /// lists and threw on a null row (#777: CodeCoverage's branch list, <c>Select(c =&gt; c.Branch)</c>).
+    /// </summary>
+    [SkippableFact]
+    public async Task A_projection_to_a_member_reads_its_nulls()
+    {
+        var set = Sample("ConfProjected/set");
+        set.Nothing = "something";
+        var unset = Sample("ConfProjected/unset");
+        await StoreAsync(set, unset);
+
+        using var session = Store.OpenSession();
+        var values = await session.ToListAsync(Settled(session.Query<ConfDoc>()).Select(d => d.Nothing));
+
+        values.Should().BeEquivalentTo(["something", null]);
+    }
+
     [SkippableFact]
     public async Task Queries_filter_on_strings_enums_dates_and_guids()
     {

@@ -572,7 +572,8 @@ exist?" for a caller who may not see it.
 ## In tests
 
 ```csharp
-new SparkEndpointFactory<MyContext>(store, models,
+// Inside a SparkTestDriver<MyContext>: Database is the test's own, on whichever store the project picks.
+new SparkEndpointFactory<MyContext>(Database, models,
     security: SparkTestSecurity.Permissive.Without("Secret"));
 ```
 

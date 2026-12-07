@@ -191,12 +191,22 @@ public class MessageQueueRouterTests : MessagingTestDriver
         var id = await SeedClaimedJobAsync();
         _recipient.OnHandle = async _ =>
         {
-            // Another host's sweeper reclaimed the message while this handler was running.
-            using (var session = OpenSession())
+            // Another host's sweeper reclaimed the message while this handler was running. The renewal writes the
+            // message every 20 ms, and a relational store checks a loaded row's version on save, so the reclaim retries
+            // a lost race as a sweeper would (#777; RavenDB's last write wins).
+            for (var attempt = 0; ; attempt++)
             {
-                var message = await session.LoadAsync<SparkMessage>(id);
-                message.OwnerId = "other-node/0002";
-                await session.SaveChangesAsync();
+                try
+                {
+                    using var session = OpenSession();
+                    var message = await session.LoadAsync<SparkMessage>(id);
+                    message.OwnerId = "other-node/0002";
+                    await session.SaveChangesAsync();
+                    break;
+                }
+                catch (SparkStoreConcurrencyException) when (attempt < 50)
+                {
+                }
             }
 
             await AsyncWait.UntilAsync(() => _log.Has(LogLevel.Warning, "Lost the claim"), "the renewal to notice", Timeout);

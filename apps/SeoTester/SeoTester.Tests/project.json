@@ -11,6 +11,7 @@
         "{workspaceRoot}/tools/test-shard.mjs",
         "{workspaceRoot}/tools/test-shard-weights.json",
         { "env": "SPARK_TEST_SHARD" },
+        { "env": "SPARK_TEST_SHARD_PROJECTS" },
         { "env": "SPARK_TEST_FILTER" },
         { "env": "SPARK_TEST_DATABASE" }
       ],

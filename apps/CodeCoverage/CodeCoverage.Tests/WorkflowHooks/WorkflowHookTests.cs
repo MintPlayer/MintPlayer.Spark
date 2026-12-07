@@ -2,6 +2,8 @@ using System.Text;
 using CodeCoverage.Forge;
 using CodeCoverage.Tests.MergeQueue;
 using CodeCoverage.WorkflowHooks;
+using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Abstractions.Storage;
 using Xunit;
 using static CodeCoverage.Tests.WorkflowHooks.WorkflowHookHarness;
 
@@ -14,6 +16,13 @@ namespace CodeCoverage.Tests.WorkflowHooks;
 /// </summary>
 public class WorkflowHookTests : CoverageTest
 {
+    /// <summary>The probe is this test's own document: a store with a schema has a table only for a declared type.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark)
+    {
+        base.ConfigureSpark(spark);
+        spark.Services.AddSparkStoredType<ProbeDocument>();
+    }
+
     private async Task<WorkflowHookHarness> HarnessAsync(Action<ProbeDocument>? configure = null)
     {
         var harness = new WorkflowHookHarness(Store);

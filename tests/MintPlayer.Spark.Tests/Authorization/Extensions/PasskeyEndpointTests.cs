@@ -37,13 +37,13 @@ public class PasskeyEndpointTests : SparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
-                    services.AddTestMailSink(); // #460 D6: registration needs a mail sender
-                    services.Configure<SparkAuthenticationOptions>(o =>
+                    // The options go to AddAuthentication: it registers the one instance behind IOptions<>.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(o =>
                     {
                         o.Passkeys = passkeys;
                         o.LocalCredentials = localCredentials;
-                    });
+                    }));
+                    services.AddTestMailSink(); // #460 D6: registration needs a mail sender
                     services.AddAuthentication().AddCookie("GitHub", "GitHub", _ => { });
                     services.AddAuthorization();
                     services.AddRouting();

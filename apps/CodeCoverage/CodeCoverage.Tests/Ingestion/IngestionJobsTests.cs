@@ -26,7 +26,8 @@ public class IngestionJobsTests : CoverageTest
 
     private const long RepoId = 55501;
 
-    private static string CommitId(string sha) => Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha);
+    /// <remarks>Lower case, as every store hands a reference back (#536 D7): a message carries the build's reference.</remarks>
+    private static string CommitId(string sha) => Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha).ToLowerInvariant();
 
     /// <remarks>A message carries the loaded build's id, which is lower case (#536 D7).</remarks>
     private static string BuildId(string sha) => Build.DocumentId(EForgeProvider.GitHub, RepoId, sha, 1, 1);

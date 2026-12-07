@@ -34,9 +34,10 @@ public class ReadRowFilterTests : CoverageTest
     private const long PrivateRepo = 7102;
     private const long OthersPrivateRepo = 7103;
 
-    private static readonly string PublicCommit = Commit.DocumentId(EForgeProvider.GitHub, PublicRepo, "aaaa1111");
-    private static readonly string PrivateCommit = Commit.DocumentId(EForgeProvider.GitHub, PrivateRepo, "bbbb2222");
-    private static readonly string OthersCommit = Commit.DocumentId(EForgeProvider.GitHub, OthersPrivateRepo, "cccc3333");
+    // Lower case, as every store keeps an id and the references to it (#536 D7).
+    private static readonly string PublicCommit = Commit.DocumentId(EForgeProvider.GitHub, PublicRepo, "aaaa1111").ToLowerInvariant();
+    private static readonly string PrivateCommit = Commit.DocumentId(EForgeProvider.GitHub, PrivateRepo, "bbbb2222").ToLowerInvariant();
+    private static readonly string OthersCommit = Commit.DocumentId(EForgeProvider.GitHub, OthersPrivateRepo, "cccc3333").ToLowerInvariant();
 
     private static async Task SeedAsync(ISparkStore store)
     {
@@ -68,7 +69,7 @@ public class ReadRowFilterTests : CoverageTest
                 AuthoredAt = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
             }, id);
             await session.StoreAsync(new Build { Commit = id, CiRunId = repo, CiRunAttempt = 1, Run = Build.ComposeRun(repo, 1) },
-                $"{id}/builds/{repo}-1");
+                $"{Build.PrefixFor(id)}{repo}-1");
         }
 
         await session.SaveChangesAsync();
@@ -133,7 +134,7 @@ public class ReadRowFilterTests : CoverageTest
         await SeedAsync(store);
         await WaitForConsistencyAsync();
 
-        (await VisibleCommitsAsync(store)).Should().Equal(PublicCommit.ToLowerInvariant());
+        (await VisibleCommitsAsync(store)).Should().Equal(PublicCommit);
     }
 
     [Fact]
@@ -144,7 +145,7 @@ public class ReadRowFilterTests : CoverageTest
         await WaitForConsistencyAsync();
 
         (await VisibleCommitsAsync(store, "acme"))
-            .Should().Equal(new[] { PublicCommit.ToLowerInvariant(), PrivateCommit.ToLowerInvariant() }.Order(StringComparer.Ordinal).ToArray());
+            .Should().Equal(new[] { PublicCommit, PrivateCommit }.Order(StringComparer.Ordinal).ToArray());
     }
 
     [Fact]

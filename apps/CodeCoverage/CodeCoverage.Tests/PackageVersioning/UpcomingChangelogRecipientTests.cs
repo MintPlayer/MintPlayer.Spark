@@ -194,5 +194,5 @@ public class UpcomingChangelogRecipientTests : CoverageTest
 
     [Fact]
     public void A_branch_is_escaped_so_a_line_never_shares_another_s_prefix()
-        => UpcomingChangelog.DocumentId(EForgeProvider.GitHub, Repo, "release/dotnet-11.x").Should().Be("upcomingchangelogs/github/693/release%2Fdotnet-11.x");
+        => UpcomingChangelog.DocumentId(EForgeProvider.GitHub, Repo, "release/dotnet-11.x").Should().Be("UpcomingChangelogs/github/693/release%2Fdotnet-11.x");
 }

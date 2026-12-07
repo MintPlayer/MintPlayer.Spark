@@ -38,29 +38,35 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Spark.Tests 1/4, artifact: spark-1, projects: MintPlayer.Spark.Tests, shard: 1/4 }
-          - { name: Spark.Tests 2/4, artifact: spark-2, projects: MintPlayer.Spark.Tests, shard: 2/4 }
-          - { name: Spark.Tests 3/4, artifact: spark-3, projects: MintPlayer.Spark.Tests, shard: 3/4 }
-          - { name: Spark.Tests 4/4, artifact: spark-4, projects: MintPlayer.Spark.Tests, shard: 4/4 }
+          # Three shards, not four (#777 D11): the test step is 3-4 min of each shard's 7.5-12 (run 47712974858), so
+          # the fourth shard bought about a minute, and its slot went to the database legs below.
+          - { name: Spark.Tests 1/3, artifact: spark-1, projects: MintPlayer.Spark.Tests, shard: 1/3 }
+          - { name: Spark.Tests 2/3, artifact: spark-2, projects: MintPlayer.Spark.Tests, shard: 2/3 }
+          - { name: Spark.Tests 3/3, artifact: spark-3, projects: MintPlayer.Spark.Tests, shard: 3/3 }
           # postgres: SqlDemo's host runs the app on PostgreSQL (#536 M9); the shard packing decides which shard holds it.
           - { name: E2E 1/2, artifact: e2e-1, projects: MintPlayer.Spark.E2E.Tests, shard: 1/2, playwright: true, postgres: true }
           - { name: E2E 2/2, artifact: e2e-2, projects: MintPlayer.Spark.E2E.Tests, shard: 2/2, playwright: true, postgres: true }
           - { name: CodeCoverage.Tests, artifact: codecoverage, projects: CodeCoverage.Tests }
-          - { name: SeoTester.Tests 1/2, artifact: seotester-1, projects: SeoTester.Tests, shard: 1/2, playwright: true }
-          - { name: SeoTester.Tests 2/2, artifact: seotester-2, projects: SeoTester.Tests, shard: 2/2, playwright: true }
-          # #536 M9: the provider-neutral classes of MintPlayer.Spark.Tests (trait SparkDatabase=Any, SparkTestTraits)
-          # and the relational suite, on a real server each. The "Databases" steps start it. The RavenDB shards above run
-          # the same neutral classes on RavenDB.
-          - { name: SQL Server, artifact: sqlserver, projects: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests', database: SqlServer }
+          # One job, not two shards (#777 D11): the two took 4.2 and 5.9 min with ~1.5 min of setup each.
+          - { name: SeoTester.Tests, artifact: seotester, projects: SeoTester.Tests, playwright: true }
+          # #536 M9: the provider-neutral classes (trait SparkDatabase=Any, SparkTestTraits) and the relational suite,
+          # on a real server each. The "Databases" steps start it. The RavenDB jobs above run the same neutral classes on
+          # RavenDB. #777 D11: once every neutral class ran here, one job per server took over 20 min (Spark.Tests alone
+          # 14 m 51 s on PostgreSQL, run 47712974858), so the legs are sharded. `shardProjects` names the suites a job
+          # shards (SPARK_TEST_SHARD_PROJECTS, tools/test-shard.mjs); the job's other suites run whole.
+          - { name: SQL Server 1/2, artifact: sqlserver-1, projects: MintPlayer.Spark.Tests, shard: 1/2, shardProjects: MintPlayer.Spark.Tests, database: SqlServer }
+          - { name: SQL Server 2/2, artifact: sqlserver-2, projects: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests', shard: 2/2, shardProjects: MintPlayer.Spark.Tests, database: SqlServer }
           # #756 M9: the apps' neutral classes run here too, the proof that each app runs on a store besides RavenDB
           # (O3). Playwright: SeoTester's render pipeline class drives Chromium.
-          - { name: PostgreSQL, artifact: postgresql, projects: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests,CodeCoverage.Tests,SeoTester.Tests,Mercator.Tests,MintPlayer.Tests,DemoApp.Tests,QnA.Tests,SparkId.Tests', database: PostgreSql, playwright: true }
+          - { name: PostgreSQL 1/4, artifact: postgresql-1, projects: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests', shard: 1/2, shardProjects: MintPlayer.Spark.Tests, database: PostgreSql }
+          - { name: PostgreSQL 2/4, artifact: postgresql-2, projects: 'MintPlayer.Spark.Tests,SeoTester.Tests,Mercator.Tests,MintPlayer.Tests,DemoApp.Tests,QnA.Tests,SparkId.Tests', shard: 2/2, shardProjects: MintPlayer.Spark.Tests, database: PostgreSql, playwright: true }
+          - { name: PostgreSQL 3/4, artifact: postgresql-3, projects: CodeCoverage.Tests, shard: 1/2, shardProjects: CodeCoverage.Tests, database: PostgreSql }
+          - { name: PostgreSQL 4/4, artifact: postgresql-4, projects: CodeCoverage.Tests, shard: 2/2, shardProjects: CodeCoverage.Tests, database: PostgreSql }
           # The smaller suites in groups of a few minutes each. One "Other suites" job used to run them all and
           # set the pace of the whole run (9.3 min, 16-22 min once the commerce suites joined it).
-          # The library and CodeCoverage git suites share a job since the database legs joined (M9): 3.4 and 2.4 min
-          # apart, ~1.5 min of each being setup, against the E2E shard's 7.
-          - { name: Library + git suites, artifact: libs, projects: 'MintPlayer.Spark.SourceGenerators.Tests,MintPlayer.Spark.Client.Tests,MintPlayer.Spark.Gs1.Tests,MintPlayer.Migration.Tests,CodeCoverage.Git.Tests,CodeCoverage.GitMirror.Tests,CodeCoverage.GitWriter.Tests' }
-          - { name: App suites, artifact: apps, projects: 'DemoApp.Tests,SparkId.Tests,Fleet.Tests,QnA.Tests,HR.Tests,MintPlayer.Tests,Mercator.Tests' }
+          # The library, CodeCoverage git and app suites share a job since the database legs were sharded (#777 D11):
+          # 5.2 and 5.9 min apart in run 47712974858, ~1.5 min of each being setup.
+          - { name: 'Library, git and app suites', artifact: apps, projects: 'MintPlayer.Spark.SourceGenerators.Tests,MintPlayer.Spark.Client.Tests,MintPlayer.Spark.Gs1.Tests,MintPlayer.Migration.Tests,CodeCoverage.Git.Tests,CodeCoverage.GitMirror.Tests,CodeCoverage.GitWriter.Tests,DemoApp.Tests,SparkId.Tests,Fleet.Tests,QnA.Tests,HR.Tests,MintPlayer.Tests,Mercator.Tests' }
           # The Angular and action suites (vitest), among them the dependency-update action's `test` target
           # (unit + committed-bundle smoke test).
           - { name: Angular suites, artifact: angular, projects: '@mintplayer/ng-spark,@spark-apps/*,@spark-demo/*,@mintplayer/coverage-upload-action,@mintplayer/dependency-update-action,@mintplayer/webhooks-receiver,@mintplayer/mercator-*' }
@@ -71,11 +77,10 @@ jobs:
           # (docs/code-coverage/dependency-updates-PRD.md §13.11.2): its own `test-integration` target, so
           # "Other suites" (target `test`) never runs it. Two ecosystem groups per slice, 15 minutes each;
           # the Nx cache makes an unchanged action about a minute.
-          # Two slices, not four: a public repository runs at most 20 jobs at once, and at 22 a Spark shard
+          # One job, not four slices: a public repository runs at most 20 jobs at once, and at 22 a Spark shard
           # waited 2.3 min for a runner and set the run's pace (run 39827710856). The four groups took
-          # 1.5-2 min each there.
-          - { name: 'dependency-action IT node+dotnet, jvm', artifact: dep-it-node-dotnet-jvm, projects: '@mintplayer/dependency-update-action', target: test-integration, itGroup: 'node+dotnet,jvm', timeout: 15 }
-          - { name: 'dependency-action IT python+go+rust+php, docker+renovate', artifact: dep-it-python-go-rust-php-docker-renovate, projects: '@mintplayer/dependency-update-action', target: test-integration, itGroup: 'python+go+rust+php,docker+renovate', timeout: 15 }
+          # 1.5-2 min each there; the two slices became one when the database legs were sharded (#777 D11).
+          - { name: 'dependency-action IT', artifact: dep-it, projects: '@mintplayer/dependency-update-action', target: test-integration, itGroup: 'node+dotnet,jvm,python+go+rust+php,docker+renovate', timeout: 20 }
 
     steps:
     - name: Checkout
@@ -128,7 +133,7 @@ jobs:
     # Spark shard because the shard packing decides which one holds the class. Same pin as mintplayer.com
     # (apps/MintPlayer/opensearch/Dockerfile).
     - name: OpenSearch
-      if: matrix.projects == 'MintPlayer.Spark.Tests'
+      if: matrix.projects == 'MintPlayer.Spark.Tests' && !matrix.database
       run: |
         docker run -d --name opensearch -p 9200:9200 \
           -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true -e DISABLE_INSTALL_DEMO_CONFIG=true \
@@ -140,7 +145,7 @@ jobs:
     # SPARK_AZURITE_CONNECTION_STRING / SPARK_S3_* they skip. Azurite starts in a second; Garage is set up here
     # (layout, bucket, a key generated per run) by tools/ci/start-garage.sh, the version spike SP9 ran.
     - name: File stores
-      if: matrix.projects == 'MintPlayer.Spark.Tests'
+      if: matrix.projects == 'MintPlayer.Spark.Tests' && !matrix.database
       run: |
         docker run -d --name azurite -p 10000:10000 mcr.microsoft.com/azure-storage/azurite:3.35.0 \
           azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck --loose
@@ -155,7 +160,7 @@ jobs:
     # tested. CLAMAV_NO_FRESHCLAMD: the image bundles signatures; no CDN download per run. Detached like
     # OpenSearch; "Run tests" waits for the readiness line, bounded.
     - name: ClamAV
-      if: matrix.projects == 'MintPlayer.Spark.Tests'
+      if: matrix.projects == 'MintPlayer.Spark.Tests' && !matrix.database
       run: |
         docker run -d --name clamav -p 3310:3310 -e CLAMAV_NO_FRESHCLAMD=true \
           -v "$GITHUB_WORKSPACE/libs/files/MintPlayer.Spark.Files.ClamAV/clamd.conf:/etc/clamav/clamd.conf:ro" \
@@ -254,6 +259,8 @@ jobs:
         # Read by tools/test-shard.mjs; an input of the MintPlayer.Spark.Tests task, so each shard is
         # cached on its own.
         SPARK_TEST_SHARD: ${{ matrix.shard }}
+        # The suites a job shards; the job's other suites run whole (tools/test-shard.mjs shardFor, #777 D11).
+        SPARK_TEST_SHARD_PROJECTS: ${{ matrix.shardProjects }}
         # #536 D35: MintPlayer.Spark.Tests references four test databases (RavenDB, InMemory, SqlServer,
         # PostgreSql), so its provider-neutral classes need this to pick one. Assemblies with one provider
         # ignore it. A database leg names its own, and runs only the neutral classes (SPARK_TEST_FILTER, read by

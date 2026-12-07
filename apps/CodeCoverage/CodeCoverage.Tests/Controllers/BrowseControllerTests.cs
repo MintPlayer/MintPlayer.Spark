@@ -41,7 +41,7 @@ public class BrowseControllerTests : CoverageTest
     /// <summary>
     /// Regression for the phantom-builds bug: FileCoverage
     /// (<c>{buildId}/files/{hash}</c>) and BuildTreeSummary
-    /// (<c>{buildId}/tree</c>) ids nest under the same <c>…/builds/</c> prefix
+    /// (<c>{buildId}/tree</c>) ids nested, until #777 put each under its own collection, under the same <c>…/builds/</c> prefix
     /// the build stream scans, and each one deserialized into an all-default
     /// Build — the commit page showed one "0.0 / Jan 1, year 1" row per
     /// covered file (~1,760 on a real ng-bootstrap commit).

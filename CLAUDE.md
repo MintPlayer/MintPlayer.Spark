@@ -92,9 +92,9 @@ the owner works on.
 - A plan's "gate: run `test:affected`" step is obsolete: the gate is push, pull request, and its checks.
 
 **CI layout:** `.github/workflows/test.yml` (reusable, called by both `pull-request.yml` and the master
-`publish-release`) runs every suite as a parallel job: `MintPlayer.Spark.Tests` in four shards, E2E and SeoTester.Tests
-in two each, CodeCoverage.Tests, the named groups of smaller suites (Library, CodeCoverage git, App, Angular) and a
-catch-all "Other suites". Each job uploads its coverage reports as an artifact, and one coverage job uploads them
+`publish-release`) runs every suite as a parallel job: `MintPlayer.Spark.Tests` in three shards, E2E in two,
+CodeCoverage.Tests, SeoTester.Tests, the database legs (SQL Server in two jobs, PostgreSQL in four), the named groups of
+smaller suites (library + git + app, Angular) and a catch-all "Other suites". Each job uploads its coverage reports as an artifact, and one coverage job uploads them
 together. On master, the Release build + version + pack (`release`) runs after the tests, because its versioning step
 pushes the tags (#544 D3), and `publish` follows it.
 - "build + verify" leaves the Angular apps to a parallel `Angular apps` job
@@ -107,7 +107,7 @@ pushes the tags (#544 D3), and `publish` follows it.
 - **Keep the run at 20 concurrent jobs or fewer.** A public repository gets at most 20 runners at once,
   and GitHub has no job priority: at 22, Spark shard 2/4 waited 2.3 min for a runner and finished last
   (run 39827710856). The two action-bundle jobs are therefore one (`actions`), and the dependency-action
-  integration tests run as two slices of two groups (`DEP_ACTION_IT_GROUP` takes a comma-separated
+  integration tests run as one job of four groups (`DEP_ACTION_IT_GROUP` takes a comma-separated
   list). A new matrix entry should join an existing job unless it is long enough to set the pace.
 
 - **Shards:** `tools/test-shard.mjs` packs the test classes into N groups by
@@ -145,6 +145,9 @@ neutral classes (CodeCoverage, SeoTester, Mercator, MintPlayer, DemoApp, QnA, Sp
 the filter; a test target that runs this way lists `SPARK_TEST_FILTER` and `SPARK_TEST_DATABASE` in its inputs, or the
 leg replays the RavenDB run's result from the Nx cache. A neutral class that takes `SparkSharedDatabase`
 or a `SparkSharedHost<>` without a driver base declares the trait itself; `ProviderNeutralTraitTests` fails otherwise.
+Since #777 every neutral class runs on those legs, so they are sharded (#777 D11): a matrix entry's `shardProjects`
+(`SPARK_TEST_SHARD_PROJECTS`) names the suites its `shard` applies to, and the job's other suites run whole. A sharded
+suite lists `SPARK_TEST_SHARD` and `SPARK_TEST_SHARD_PROJECTS` in its test inputs too.
 The run is at the 20-job limit with them: a new matrix entry joins an existing job.
 
 **A new test is store-neutral unless it tests RavenDB itself** (#777 D8). It derives from `SparkTestDriver<TContext>`

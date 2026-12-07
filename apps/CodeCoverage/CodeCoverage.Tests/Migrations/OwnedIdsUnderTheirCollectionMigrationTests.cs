@@ -18,6 +18,7 @@ public class OwnedIdsUnderTheirCollectionMigrationTests : CoverageRavenTest
 {
     private const string CommitId = "Commits/github/1/abc";
     private const string BuildId = CommitId + "/builds/7-1";
+    private const string AssemblyId = "commits/github/1/abc/assembly";
     private const string Report = "uploads/0123456789ab/0-lcov.info";
     private const string ReportText = "TN:\nSF:a.ts\nDA:1,1\nend_of_record";
     private const string MessageId = "SparkMessages/parse-1";
@@ -75,14 +76,16 @@ public class OwnedIdsUnderTheirCollectionMigrationTests : CoverageRavenTest
         session.Load<BuildTreeSummary>(BuildId + "/tree").Should().BeNull();
         session.Load<BuildTreeSummary>("BuildTreeSummaries/" + BuildId + "/tree").BuildId.Should().Be("Builds/" + BuildId);
 
-        session.Load<CommitAssembly>(CommitId + "/assembly").Should().BeNull();
-        session.Load<CommitAssembly>("CommitAssemblies/" + CommitId + "/assembly").Builds.Should().ContainSingle()
+        session.Load<CommitAssembly>(AssemblyId).Should().BeNull();
+        session.Load<CommitAssembly>("CommitAssemblies/" + AssemblyId).Builds.Should().ContainSingle()
             .Which.BuildId.Should().Be("Builds/" + BuildId);
-        var assembled = session.Load<FileCoverage>("FileCoverages/" + CommitId + "/assembly/files/f1");
+        session.Load<FileCoverage>(AssemblyId + "/files/f1").Should().BeNull();
+        var assembled = session.Load<FileCoverage>("FileCoverages/" + AssemblyId + "/files/f1");
         assembled.BuildId.Should().Be("Builds/" + BuildId);
         assembled.Origin!.FromBuildId.Should().Be("Builds/" + BuildId);
-        session.Load<BuildTreeSummary>("BuildTreeSummaries/" + CommitId + "/assembly/tree").BuildId
-            .Should().Be("CommitAssemblies/" + CommitId + "/assembly");
+        session.Load<BuildTreeSummary>(AssemblyId + "/tree").Should().BeNull();
+        session.Load<BuildTreeSummary>("BuildTreeSummaries/" + AssemblyId + "/tree").BuildId
+            .Should().Be("CommitAssemblies/" + AssemblyId);
 
         session.Load<DependencyUpdateRunData>("DependencyUpdateRunData/github/1").Should().BeNull();
         session.Load<DependencyUpdateRunData>(DependencyUpdateRunData.Prefix + "github/1").Run.Should().Be(3);
@@ -109,14 +112,15 @@ public class OwnedIdsUnderTheirCollectionMigrationTests : CoverageRavenTest
 
         await seed.StoreAsync(new FileCoverage { BuildId = BuildId, Path = "a.ts" }, BuildId + "/files/f1");
         await seed.StoreAsync(new BuildTreeSummary { BuildId = BuildId }, BuildId + "/tree");
-        await seed.StoreAsync(new CommitAssembly { Builds = [new AssemblyBuild { BuildId = BuildId }] }, CommitId + "/assembly");
+        // The assembly's ids lower case, as production wrote them: the assembler builds them from a loaded commit's id.
+        await seed.StoreAsync(new CommitAssembly { Builds = [new AssemblyBuild { BuildId = BuildId }] }, AssemblyId);
         await seed.StoreAsync(new FileCoverage
         {
             BuildId = BuildId,
             Path = "a.ts",
             Origin = new FileOrigin { FromBuildId = BuildId },
-        }, CommitId + "/assembly/files/f1");
-        await seed.StoreAsync(new BuildTreeSummary { BuildId = CommitId + "/assembly" }, CommitId + "/assembly/tree");
+        }, AssemblyId + "/files/f1");
+        await seed.StoreAsync(new BuildTreeSummary { BuildId = AssemblyId }, AssemblyId + "/tree");
 
         await seed.StoreAsync(new DependencyUpdateRunData { Run = 3 }, "DependencyUpdateRunData/github/1");
         await seed.StoreAsync(new PackageReleaseRecord { Kind = "npm", Package = "x" }, "PackageReleases/npm/x");

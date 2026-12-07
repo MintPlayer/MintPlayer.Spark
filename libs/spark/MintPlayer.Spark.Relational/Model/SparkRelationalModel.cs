@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq.Expressions;
 using System.Reflection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Reflection;
@@ -77,6 +78,13 @@ public sealed class SparkTable
 public sealed record SparkJoinTable(Type Owner, PropertyInfo Property, Type ElementType, SparkTable? Target, string Name);
 
 /// <summary>
+/// A view row member that holds its source's whole reference list (<c>Repositories = token.RepositoryIds</c>, #777). A
+/// SQL view has no list column, so the member is no column of the view: the session reads it from the join table after
+/// the query, by the row's id, as it reads an owner's list (D26). A query cannot filter on it.
+/// </summary>
+public sealed record SparkViewJoin(ISparkView View, PropertyInfo Member, SparkJoinTable Join);
+
+/// <summary>
 /// The relational shape of the stored types (#536 D1, D25, D26, D36): one table per collection, a TPH table for a
 /// collection with stored derived types, join tables for reference lists. The EF model is built from it
 /// (<see cref="SparkDbContext"/>).
@@ -93,6 +101,9 @@ public sealed class SparkRelationalModel
 
     /// <summary>The neutral views (D32) the context maps to SQL views.</summary>
     public IReadOnlyList<ISparkView> Views { get; private set; } = [];
+
+    /// <summary>The view row members read from a join table rather than from the view (<see cref="SparkViewJoin"/>).</summary>
+    public IReadOnlyList<SparkViewJoin> ViewJoins { get; private set; } = [];
 
     /// <param name="storedTypes">The stored types (<see cref="ISparkStoredTypes"/>).</param>
     /// <param name="kindOf">The id kind of a type with an <see cref="Id{T}"/> key (<see cref="ISparkIds.KindOf"/>'s rule).</param>
@@ -139,7 +150,52 @@ public sealed class SparkRelationalModel
         model.Joins = [.. types.SelectMany(t => JoinsOf(model, t))];
         model.Views = MapViews(model, views ?? [], out var unmapped);
         model.UnmappedViews = unmapped;
+        model.ViewJoins = [.. model.Views.SelectMany(v => ViewJoinsOf(model, v))];
         return model;
+    }
+
+    /// <summary>
+    /// The members of <paramref name="view"/>'s rows assigned a whole reference list of the map's source
+    /// (<see cref="SparkViewJoin"/>). The row's id must be that source's (<c>Id = s.IdOf(token)</c>), since the list is
+    /// read by it, and a reduced view has no such member: its rows are no source's.
+    /// </summary>
+    private static IEnumerable<SparkViewJoin> ViewJoinsOf(SparkRelationalModel model, ISparkView view)
+    {
+        var finder = new ViewJoinFinder(model, view.RowType);
+        finder.Visit(view.Definition);
+        foreach (var (member, join, source, id) in finder.Found)
+        {
+            if (view.ReduceDefinition is not null)
+                throw new NotSupportedException(
+                    $"View {view.Name}: {view.RowType.Name}.{member.Name} holds {join.Owner.Name}.{join.Property.Name}, a reference list, and the view reduces its rows. A reduced row holds no source's list on the relational providers.");
+            if (id is not MethodCallExpression { Method.Name: nameof(ISparkViewSource.IdOf), Arguments: [var idSource] } || idSource != source)
+                throw new NotSupportedException(
+                    $"View {view.Name}: {view.RowType.Name}.{member.Name} holds {join.Owner.Name}.{join.Property.Name}, a reference list, which the relational providers read by the row's id: assign Id = s.IdOf({source.Name}) beside it.");
+            yield return new SparkViewJoin(view, member, join);
+        }
+    }
+
+    /// <summary>Finds the row initializer's bindings of a whole reference list (<c>Member = source.List</c>).</summary>
+    private sealed class ViewJoinFinder(SparkRelationalModel model, Type row) : ExpressionVisitor
+    {
+        public List<(PropertyInfo Member, SparkJoinTable Join, ParameterExpression Source, Expression? Id)> Found { get; } = [];
+
+        protected override Expression VisitMemberInit(MemberInitExpression node)
+        {
+            if (node.Type == row)
+            {
+                var id = node.Bindings.OfType<MemberAssignment>().FirstOrDefault(b => b.Member.Name == "Id")?.Expression;
+                foreach (var binding in node.Bindings.OfType<MemberAssignment>())
+                {
+                    var value = binding.Expression is UnaryExpression { NodeType: ExpressionType.Convert } convert ? convert.Operand : binding.Expression;
+                    if (binding.Member is PropertyInfo member
+                        && value is MemberExpression { Member: PropertyInfo list, Expression: ParameterExpression source }
+                        && model.Joins.FirstOrDefault(j => j.Property.Name == list.Name && j.Owner.IsAssignableFrom(source.Type)) is { } join)
+                        Found.Add((member, join, source, id));
+                }
+            }
+            return base.VisitMemberInit(node);
+        }
     }
 
     /// <summary>

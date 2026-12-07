@@ -110,17 +110,18 @@ public class ConfirmByEmailStartupGuardTests(SparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
-                    services.AddTestMailSink(); // #460 D6: registration needs a mail sender
-                    services.AddAuthorization();
-                    services.AddRouting();
-                    services.Configure<SparkAuthenticationOptions>(options =>
+                    // The options go to AddAuthentication: it registers the one instance behind IOptions<>, so a later
+                    // Configure<SparkAuthenticationOptions> would change nothing.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(options =>
                     {
                         // Local credentials stay Full so the unreachable-sign-in guard — a
                         // different check on the same path — cannot be what throws.
                         options.LocalCredentials = SparkLocalCredentials.Full;
                         options.ExternalLoginLinking = linking;
-                    });
+                    }));
+                    services.AddTestMailSink(); // #460 D6: registration needs a mail sender
+                    services.AddAuthorization();
+                    services.AddRouting();
 
                     if (registerTransport)
                     {
