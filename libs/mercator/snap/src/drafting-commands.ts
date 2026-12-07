@@ -45,6 +45,7 @@ import {
   type PickedObject,
   type TextJustify,
 } from './command-session';
+import { plane } from './plane';
 import { heldLine } from './stations';
 import { insertScale } from './styles-library';
 
@@ -791,4 +792,5 @@ export const DRAFTING_COMMANDS: readonly DraftingCommand[] = [
   { id: 'drawParallel', group: 'draw', aliases: ['DPAR'], run: drawParallel },
   { id: 'text', group: 'annotate', aliases: ['T', 'DT'], run: text },
   { id: 'mtext', group: 'annotate', aliases: ['MT'], run: mtext },
+  { id: 'plane', group: 'draw', aliases: ['POLYGOON'], run: plane },
 ];

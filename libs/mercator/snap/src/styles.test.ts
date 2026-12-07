@@ -70,7 +70,7 @@ describe('STYLE_KEYS', () => {
   it('lists what each kind shows', () => {
     expect(STYLE_KEYS.point).toEqual(['layer', 'color', 'transparency']);
     expect(STYLE_KEYS.line).toEqual(['layer', 'color', 'linetype', 'linetypeScale', 'lineweight', 'transparency']);
-    expect(STYLE_KEYS.plane).toEqual(['layer', 'color', 'transparency', 'patternScale', 'patternAngle']);
+    expect(STYLE_KEYS.plane).toEqual(['layer', 'fill', 'pattern', 'shading', 'color', 'backgroundColor', 'transparency', 'patternScale', 'patternAngle']);
   });
 });
 
