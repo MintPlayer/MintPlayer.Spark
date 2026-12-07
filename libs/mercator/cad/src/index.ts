@@ -96,6 +96,7 @@ export * from './layer-add';
 export * from './table-add';
 export * from './clipboard';
 export * from './link-mode';
+export * from './mercator-xdata';
 export * from './transform';
 export * from './entitystream';
 export * from './content';
