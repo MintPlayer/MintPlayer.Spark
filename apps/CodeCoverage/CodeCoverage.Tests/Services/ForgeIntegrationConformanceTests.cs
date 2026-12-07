@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Identity;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Authorization.Identity;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
@@ -358,7 +360,8 @@ public class ForgeIntegrationConformanceTests
             .First();
 
         var arguments = constructor.GetParameters()
-            .Select(p => p.ParameterType.IsInterface ? Substitute.For([p.ParameterType], null) : null)
+            // A class other than UserManager keeps null; the generated constructors refuse null for UserManager (#776).
+            .Select(p => p.ParameterType.IsInterface || p.ParameterType == typeof(UserManager<SparkUser>) ? StandIn.For(p.ParameterType) : null)
             .ToArray();
 
         return (T)constructor.Invoke(arguments);

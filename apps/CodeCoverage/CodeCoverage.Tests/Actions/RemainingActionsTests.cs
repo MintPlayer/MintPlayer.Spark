@@ -47,8 +47,7 @@ public class RemainingActionsTests : CoverageTest
                     accessor.HttpContext.Returns((HttpContext?)null);
                     return accessor;
                 }
-                try { return Substitute.For([p.ParameterType], null); }
-                catch { return null; }
+                return StandIn.For(p.ParameterType);
             })
             .ToArray();
         return (T)ctor.Invoke(args);

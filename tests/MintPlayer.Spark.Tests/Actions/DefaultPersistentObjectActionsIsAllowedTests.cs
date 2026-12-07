@@ -1,4 +1,6 @@
 using MintPlayer.Spark.Actions;
+using MintPlayer.Spark.Services;
+using NSubstitute;
 
 namespace MintPlayer.Spark.Tests.Actions;
 
@@ -12,22 +14,22 @@ public class DefaultPersistentObjectActionsIsAllowedTests
 {
     public class Widget { public string? Id { get; set; } }
 
-    // The base class's source-generated constructor requires an IEntityMapper; IsAllowedAsync
-    // doesn't use it, so null! is safe here.
+    // The base class's source-generated constructor requires an IEntityMapper and refuses null
+    // (MintPlayer.SourceGenerators 14). IsAllowedAsync doesn't use it, so a substitute will do.
     private sealed class DefaultActions : DefaultPersistentObjectActions<Widget>
     {
-        public DefaultActions() : base(null!) { }
+        public DefaultActions() : base(Substitute.For<IEntityMapper>()) { }
     }
 
     private sealed class DenyAllActions : DefaultPersistentObjectActions<Widget>
     {
-        public DenyAllActions() : base(null!) { }
+        public DenyAllActions() : base(Substitute.For<IEntityMapper>()) { }
         public override Task<bool> IsAllowedAsync(string action, Widget entity) => Task.FromResult(false);
     }
 
     private sealed class DenyDeleteActions : DefaultPersistentObjectActions<Widget>
     {
-        public DenyDeleteActions() : base(null!) { }
+        public DenyDeleteActions() : base(Substitute.For<IEntityMapper>()) { }
         public override Task<bool> IsAllowedAsync(string action, Widget entity)
             => Task.FromResult(action != "Delete");
     }

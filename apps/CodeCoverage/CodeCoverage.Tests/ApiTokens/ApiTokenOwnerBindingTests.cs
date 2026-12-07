@@ -64,8 +64,7 @@ public class ApiTokenOwnerBindingTests : CoverageTest
                     accessor.HttpContext.Returns((Microsoft.AspNetCore.Http.HttpContext?)null);
                     return accessor;
                 }
-                try { return Substitute.For([p.ParameterType], null); }
-                catch { return null; }
+                return StandIn.For(p.ParameterType);
             })
             .ToArray();
         return (ApiTokenActions)ctor.Invoke(args);
