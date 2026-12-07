@@ -136,7 +136,7 @@ public class HostMetricsDashboardTests(HostMetricsHostFixture host) : IClassFixt
         var (status, body) = await host.ExecuteQueryAsync(MirrorsQueryId, HostMetricsHostFixture.AdminUserId);
 
         status.Should().Be(HttpStatusCode.OK, body);
-        body.Should().Contain(Repository.DocumentId(EForgeProvider.GitHub, 7101));
+        body.Should().Contain(Repository.DocumentId(EForgeProvider.GitHub, 7101).ToLowerInvariant());
         body.Should().Contain("SizeBytes");
         body.Should().Contain("250");
     }
@@ -215,7 +215,8 @@ public sealed class HostMetricsHostFixture : CoverageHostFixture
 
     private static Task SeedStateAsync(ISparkSession session, long repoId, bool hasMirror, long size)
     {
-        var repository = Repository.DocumentId(EForgeProvider.GitHub, repoId);
+        // Lower case, as every store gives a reference back (a relational one lowers it).
+        var repository = Repository.DocumentId(EForgeProvider.GitHub, repoId).ToLowerInvariant();
         return session.StoreAsync(new RepositoryGraphState { Repository = repository, HasMirror = hasMirror, SizeBytes = size },
             RepositoryGraphState.ForRepository(repository));
     }

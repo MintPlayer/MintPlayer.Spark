@@ -103,8 +103,10 @@ public class PrSizeLabelSwitchEndToEndTests(OwnerPrivacyHostFixture host) : ICla
         foreach (var message in await session.ToListAsync(session.Query<SparkMessage>().Where(m => m.QueueName == CoverageQueues.PrSizeLabels)))
             session.Delete(message);
         await session.SaveChangesAsync();
-        // The save's question counts the repositories through the overview view; let it see this state first.
-        await session.ToListAsync(session.Query<Indexes.VRepository, Indexes.Repositories_Overview_View>().Take(1));
+        // The save's question counts the repositories through the overview view; let it see this state first. The view is
+        // the app's: an xUnit v3 test project is an executable, so the index generator gives it an undeployed copy of every
+        // generated view under CodeCoverage.Tests.Indexes, which a bare `Indexes.` here would name.
+        await session.ToListAsync(session.Query<global::CodeCoverage.Indexes.VRepository, global::CodeCoverage.Indexes.Repositories_Overview_View>().Take(1));
     }
 
     /// <summary>The class shares one host: put back what the other tests assert on.</summary>

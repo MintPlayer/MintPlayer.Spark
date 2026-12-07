@@ -5,7 +5,7 @@ namespace MintPlayer.Spark.Testing;
 
 /// <summary>
 /// Copies a test database's schema from a template instead of building it (#777 D5, S3): PostgreSQL's
-/// <c>CREATE DATABASE … TEMPLATE</c>. SQL Server has no such copy, and builds every schema itself.
+/// <c>CREATE DATABASE … TEMPLATE</c>, and SQL Server's <c>RESTORE</c> of a backup of the built schema.
 /// </summary>
 internal interface IRelationalSchemaTemplates
 {

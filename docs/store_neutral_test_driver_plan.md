@@ -3,7 +3,7 @@
 Issue [#777](https://github.com/MintPlayer/MintPlayer.Spark/issues/777). Branch `feat/777-store-neutral-test-driver`. The
 findings, design and open questions are in [`store_neutral_test_driver_PRD.md`](store_neutral_test_driver_PRD.md).
 
-## 1. Status (2026-12-06)
+## 1. Status (2026-12-07)
 
 **M1–M7 built; CI is the test run from here** (PRD D13; §5, and S6 Part C for what each move found). The PRD records:
 - the old driver and where its parts went (§2.1);
@@ -17,8 +17,12 @@ Grilling round 1 (§3) decided every open question (PRD §7) into D2–D11. No o
 **Resume here:**
 - **Branch:** `feat/777-store-neutral-test-driver`, from master `25e6b73ae`, which holds #756 (PR #773). Rebase it when
   master moves on; never merge master into it.
-- **Next:** the pull request's second run, with M8's sharded database legs (§5, 2026-12-07). Read each red leg's log,
-  fix by cause, push once (D13). Then the per-database shard weights from that run's trx files, and M9. The owner asked for everything in one go: implement every milestone, open the pull
+- **Next:** the pull request's third run. The second run's causes are fixed (§5, 2026-12-07): SQL Server's templates
+  (PRD D14), replication's apply race (D15), and five test or framework defects. Read each red leg's log, fix by cause,
+  push once (D13). Then the per-database shard weights from a green run's trx files, and M9.
+- **Open for the owner:** CodeCoverage's id helpers (`Repository.DocumentId` and the others) build `Repositories/…`, and
+  a relational store gives references back lower case. `DeleteRepositoryDataRecipient` now filters without case, as its
+  query matches. Lower-casing the helpers would touch production's stored references, so it is the owner's call. The owner asked for everything in one go: implement every milestone, open the pull
   request, and make it fully green (2026-12-06).
 - **Running one class locally** (no sweeps: CI is the sweep):
   - `SPARK_TEST_DATABASE` set to `RavenDB`, `InMemory`, `SqlServer` or `PostgreSql`;
@@ -387,7 +391,45 @@ at the end of the milestone.
   templates (only `__SparkFrameworkMigrations` rows), whose drop at process exit never finished. The rest came from runs
   that were stopped. LocalDB held none. The fix is an owner per process, held as an advisory lock, and a sweep at first
   use; `PostgreSqlTestDatabaseSweepTests`.
+- **2026-12-07: `libs/testing/Shared` is an input** (#774's gap). Both relational testing packages compile
+  `libs/testing/Shared/*.cs` as links, which this pull request extends, and Nx inferred them with their own folder as
+  their only input. A change to `Shared/` alone would have replayed stale builds and tests. Each package now has a
+  `project.json` whose `default` named input adds `{workspaceRoot}/libs/testing/Shared/**/*`, as #773 did for
+  `MintPlayer.Spark.Relational.Tests`. `nx show project` confirms the input.
 - **2026-12-07: a view row's reference list** (PRD D12). `ApiTokens_Overview`'s "column a.AccountLogin does not exist":
   `RelationalViewTests.A_view_reads_several_values_through_one_reference` reproduced it only once the row held
   `Skills = p.Skills`. EF evaluated the projection on the client, and the view's SQL selected the person's columns and two
   unnamed subqueries. `SparkViewJoin`: no column, filled from the join table after the query, refused in a filter.
+- **2026-12-07: the second run, 47720698315, by cause** (D13). Seven red jobs:
+  - both SQL Server jobs, at their step timeout;
+  - PostgreSQL 2/4 (Spark.Tests: one failure, A4), 3/4 and 4/4 (CodeCoverage.Tests: 25 in 4/4);
+  - `CodeCoverage.Tests` on RavenDB: five cases, all `PrSizeLabelSwitchEndToEndTests`;
+  - E2E 1/2: one case.
+  - **SQL Server ran past its 20-minute bound** in both jobs: each neutral case built its own schema, about 1 s on CI.
+    PRD D14 gives SQL Server D5's templates as a backup it restores (0.44 s against 3.2 s on LocalDB), with
+    PostgreSQL's owner and sweep. `SqlServerTestDatabaseSweepTests` pins the sweep. Seen on LocalDB: a test process left
+    its two templates and their backups, its exit cut short as PostgreSQL's was, and the next process's sweep removed
+    all four.
+  - **A view's twin in the test project.** An xUnit v3 test project is an executable, so the index generator gives it
+    an undeployed copy of every generated view, in `<test namespace>.Indexes`. `PrSizeLabelSwitchEndToEndTests`' bare
+    `Indexes.Repositories_Overview_View` named that copy, red on every store. It now names the app's view.
+  - **A breadcrumb loaded a value object** (framework). `BreadcrumbResolver.LoadManyAsync` loaded the targets of a
+    reference to `ForgeCheck`, which has no documents; a relational store refuses the load. It answered the 500s of
+    `RunScheduledSlotNow` and `DependencyOnboardingTamper`. `SparkStoredTypes.HasDocuments` is now the one test, used
+    by the stored-type scan, `RowSecurity` and the breadcrumbs.
+  - **Seeds a relational store refuses:** an upload token without `ApiToken.NewDocumentId()`, and tokens whose account
+    did not exist (`CoverageMcpSeed`, `DeleteRepositoryDataRecipientTests`).
+  - **Ids read back lower case** (#536 D7). `DeleteRepositoryDataRecipient` pruned a token's repository ids with `!=`
+    against `Repository.DocumentId`, which builds `Repositories/…`, while its query matched them ignoring case. The
+    filter now agrees with the query. `HostMetricsDashboardTests` seeds and expects the lower-case id.
+  - **Replication's apply race** (#766 D17; the Spark.Tests PostgreSQL shard's A4). Below.
+  - **E2E 1/2:** `FleetNavbarTests` timed out on its navigation to `/query/cars`, the second time after #768's run. The
+    branch touches no Fleet client code. Commented on #769.
+- **2026-12-07: replication's apply race** (PRD D15). A4 failed once on PostgreSQL: the copy took a late owner change
+  over the consumer's own edit. `ReplicationApply` read the row's pending write-backs before it loaded the row. A
+  consumer's edit commits its row and its write-back together, so an edit committed between the two reads was neither
+  pending nor kept, and the save overwrote it. A7 reproduces it: a decorator of `IOpenMessages` commits the consumer's
+  edit right after the apply's read. Red on RavenDB without the fix, on both store pairs: the copy held the consumer's
+  value for one sample, then the owner's 0.1 s later. The apply now loads the row first, reads the write-backs after it,
+  and saves with optimistic concurrency: an edit committed in between fails the save, and the apply reads both again,
+  three times at most.

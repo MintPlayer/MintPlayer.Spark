@@ -103,7 +103,15 @@ internal static class CoverageMcpSeed
         var devCommitsOnlyToken = await StoreTokenAsync(session, DevUserId, "stamp-acme-dev", types: [new AgentGrantType { Name = nameof(Commit) }]);
         var outsiderToken = await StoreUserAsync(session, OutsiderUserId, "outsider", 7002, gitHub, organisations: []);
 
-        // An upload token of acme's: a valid covt_ credential, for its own endpoints only (D23).
+        // An upload token of acme's: a valid covt_ credential, for its own endpoints only (D23). The token refers to acme's
+        // account, which a relational store requires to exist.
+        await session.StoreAsync(new Account
+        {
+            GitHubId = 8001,
+            Provider = EForgeProvider.GitHub,
+            Login = "acme",
+            Type = "Organization",
+        }, Account.DocumentId(EForgeProvider.GitHub, 8001));
         var uploadToken = ApiTokenService.GenerateTokenValue();
         await session.StoreAsync(new ApiToken
         {
@@ -113,7 +121,7 @@ internal static class CoverageMcpSeed
             Description = "ci",
             CreatedByUserId = DevUserId,
             CreatedAtUtc = DateTime.UtcNow,
-        });
+        }, ApiToken.NewDocumentId());
 
         await session.SaveChangesAsync();
         return new Credentials(devToken, devCommitsOnlyToken, outsiderToken, uploadToken);

@@ -85,10 +85,10 @@ internal sealed partial class RelationalSparkTestDatabase : ISparkTestDatabase
     /// <summary>
     /// The names this harness gives its databases, the only ones it splices into DROP DATABASE. With
     /// <paramref name="owner"/> (eight hex digits), the name says which test process made it, so a later process can tell
-    /// a database whose process is gone (PostgreSQL's sweep, #777).
+    /// a database whose process is gone (the providers' sweeps, #777).
     /// </summary>
     public static string NewName(string? owner = null)
-        => "spark_t_" + (owner is null ? "" : Checked8(owner) + "_") + Guid.NewGuid().ToString("N")[..12];
+        => "spark_t_" + (owner is null ? "" : CheckedOwner(owner) + "_") + Guid.NewGuid().ToString("N")[..12];
 
     /// <exception cref="ArgumentException">Not a name <see cref="NewName"/> gave.</exception>
     public static string Checked(string name)
@@ -105,7 +105,8 @@ internal sealed partial class RelationalSparkTestDatabase : ISparkTestDatabase
         return match.Success;
     }
 
-    private static string Checked8(string owner)
+    /// <exception cref="ArgumentException">Not an owner key: eight lower-case hex digits.</exception>
+    public static string CheckedOwner(string owner)
         => owner.Length == 8 && owner.All(char.IsAsciiHexDigitLower) ? owner : throw new ArgumentException($"Not an owner: {owner}", nameof(owner));
 
     [GeneratedRegex("^spark_t_(?:(?<owner>[0-9a-f]{8})_)?[0-9a-f]{12}$")]

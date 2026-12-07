@@ -126,7 +126,9 @@ public partial class DeleteRepositoryDataRecipient : IRecipient<DeleteRepository
             .Take(1024), cancellationToken);
         foreach (var token in tokens)
         {
-            token.RepositoryIds = [.. token.RepositoryIds.Where(id => id != repositoryId)];
+            // Ids compare without case, as the query above matched them: a relational store gives a reference back lower
+            // case, and RavenDB keeps whichever case the token was written with.
+            token.RepositoryIds = [.. token.RepositoryIds.Where(id => !string.Equals(id, repositoryId, StringComparison.OrdinalIgnoreCase))];
             if (token.RepositoryIds.Count == 0)
                 session.Delete(token);
         }

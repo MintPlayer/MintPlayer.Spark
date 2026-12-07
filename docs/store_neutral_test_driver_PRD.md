@@ -145,7 +145,8 @@ The owner also said:
 - **Templates:**
   - PostgreSQL can clone a migrated template (`CREATE DATABASE … TEMPLATE`). The relational PRD named it (around line
     366) and found create-and-migrate cheap enough, with small models.
-  - SQL Server has no template.
+  - SQL Server has no `CREATE DATABASE … TEMPLATE`. A `RESTORE` of a backup does the same at 0.44 s on LocalDB, against
+    3.2 s to create an 80-table schema (D14).
 
 ## 3. Design (decided by the owner in grilling round 1, 2026-12-06, unless marked)
 
@@ -210,7 +211,8 @@ The owner also said:
     (`spark_t_<owner>_<12 hex>`) and holds it as a session advisory lock on a connection it never closes. The first use
     of a server drops every harness database whose owner's lock is free, since its process is gone, and one named
     before owners existed when no session uses it. `PostgreSqlTestDatabaseSweepTests` pins both outcomes. SQL Server
-    needs none: its LocalDB held no leftover, since it keeps no templates.
+    does the same since D14 gave it templates: an `sp_getapplock` session lock in `master` is its owner's lock
+    (`SqlServerTestDatabaseSweepTests`).
 - **D6. The database is the testing package; its build writes the line** (round 1 Q3: A, a required line; refined with
   the owner in S4, 2026-12-06: "I like the use of msbuild targets to minimize the number of custom lines for downstream
   Spark-app developers").
@@ -332,6 +334,31 @@ The owner also said:
 - **D13. A large port runs once and is fixed by cause** (owner, 2026-12-06: "just run the tests, fix all failing tests at
   once, and commit + push and let the github-actions run the tests"). M6 first ran its classes batch by batch on each store
   locally. From D12 on, the failures were collected once, fixed by cause, and pushed; CI's legs are the test run.
+- **D14. SQL Server gets D5's templates too, as a backup it restores** (Claude, 2026-12-07, from CI's second run,
+  47720698315).
+  - **Why:** both SQL Server jobs ran into their 20-minute step timeout. Every neutral case created and migrated its own
+    database, about 1 s each on CI, against 0.25 s on PostgreSQL's templates.
+  - **Measured on LocalDB** with an 80-table schema:
+    - creating the database and its schema: 3.2 s per case;
+    - a `RESTORE` of a backup of it: 0.44 s, and four side by side 177 ms each;
+    - `DBCC CLONEDATABASE`: 1.3 s, and it first needs `AUTO_CLOSE OFF` on LocalDB.
+  - **How:** `SqlServerSchemaTemplates` builds one schema per model and process, keyed by the hash of its create script,
+    backs it up `COPY_ONLY` beside its files, and restores every later database of that model from it.
+  - **Cleanup:** as on PostgreSQL. The template database stays beside its backup and is the record of the file. Listing
+    the data folder is no option: LocalDB's is the developer's home folder, and `sys.dm_os_enumerate_filesystem` timed
+    out on it after 30 s. The sweep drops a dead owner's databases and deletes the backup beside each, through
+    `xp_delete_file`, which deletes backups only. SQL Server on Linux has no system extended procedures; its usual
+    server is a container, whose files go with it.
+- **D15. Replication's apply reads the row before its pending write-backs, and saves it checked** (Claude, 2026-12-07; a
+  defect of #766 D17 that CI's PostgreSQL leg found, fixed here per D9).
+  - **The defect:** `ReplicationApply` read the row's pending write-backs, then loaded the row and saved the owner's
+    values over it, unchecked. A consumer's edit commits its row and its write-back together. One committed between the
+    two reads was neither pending nor kept: a late or repeated owner change overwrote it (A4, run 47720698315).
+  - **The fix:** the row first, its write-backs after it, and the save under optimistic concurrency. An edit committed
+    before the row was read is among the write-backs; one committed after it fails the save, and the apply reads both
+    again, three times at most. Past that the owner retries, as for any passing failure.
+  - **The proof:** A7 commits the edit at the worst moment, from a decorator of `IOpenMessages` on the consumer. Without
+    the fix it was red on both store pairs: the copy held the edit for one sample and the owner's value 0.1 s later.
 
 ## 4. Per project: what changes
 
@@ -558,7 +585,8 @@ M2 has to solve:
   cheap and partly in-process.
 
 **SQL Server was not measured with this model.** CodeCoverage.Tests has no SQL Server package, and CI's SQL Server job
-does not run it. D5's template is PostgreSQL's only.
+does not run it. D5's template was PostgreSQL's only, until CI's second run showed SQL Server's cost with Spark.Tests'
+models: D14.
 
 ### S4: the one line (2026-12-06): the package writes it, and the variable left the product
 

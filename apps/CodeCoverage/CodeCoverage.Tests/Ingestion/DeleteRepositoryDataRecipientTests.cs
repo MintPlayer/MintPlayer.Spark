@@ -79,6 +79,15 @@ public class DeleteRepositoryDataRecipientTests : CoverageTest
     /// </summary>
     private static async Task SeedAsync(ISparkSession session, RepositoryConnection connection)
     {
+        // The tokens below belong to acme's account, which a relational store requires to exist.
+        await session.StoreAsync(new Account
+        {
+            GitHubId = 1,
+            Provider = EForgeProvider.GitHub,
+            Login = "acme",
+            Type = "Organization",
+        }, Account.DocumentId(EForgeProvider.GitHub, 1));
+
         foreach (var (id, name) in new[] { (RepoId, "doomed"), (OtherRepoId, "innocent") })
         {
             await session.StoreAsync(new Repository
@@ -308,7 +317,11 @@ public class DeleteRepositoryDataRecipientTests : CoverageTest
             await seed.StoreAsync(new ApiToken
             {
                 Scope = "Repository",
-                RepositoryIds = [Repository.DocumentId(EForgeProvider.GitHub, RepoId), Repository.DocumentId(EForgeProvider.GitHub, OtherRepoId)],
+                // Lower case, as every store gives the ids back; the recipient matches them without case.
+                RepositoryIds = [
+                    Repository.DocumentId(EForgeProvider.GitHub, RepoId).ToLowerInvariant(),
+                    Repository.DocumentId(EForgeProvider.GitHub, OtherRepoId).ToLowerInvariant(),
+                ],
                 Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, 1)),
                 CreatedAtUtc = DateTime.UtcNow,
                 Hash = "hash-multi",
@@ -330,7 +343,7 @@ public class DeleteRepositoryDataRecipientTests : CoverageTest
         var survivor = (await verify.ToListAsync(verify.Query<ApiToken>().Where(t => t.Hash == "hash-multi"))).SingleOrDefault();
 
         survivor.Should().NotBeNull();
-        survivor!.RepositoryIds.Should().Equal([Repository.DocumentId(EForgeProvider.GitHub, OtherRepoId)]);
+        survivor!.RepositoryIds.Should().Equal([Repository.DocumentId(EForgeProvider.GitHub, OtherRepoId).ToLowerInvariant()]);
         // Still repository-scoped: an emptied list would silently WIDEN it to account scope, which
         // is the opposite of what deleting a repository should mean.
         survivor.Scope.Should().Be("Repository");

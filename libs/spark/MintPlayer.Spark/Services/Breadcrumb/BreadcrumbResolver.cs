@@ -691,7 +691,9 @@ internal partial class BreadcrumbResolver : IBreadcrumbResolver
         // Document ids are case-insensitive, and an index-projected Id can differ in case from the
         // stored one — the same comparer RavenDB builds its own result with.
         var result = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-        if (ids.Count == 0)
+        // A reference to a value object (ForgeCheck, by its row key) names no document: it renders as unresolved, as a
+        // dangling id does, and a relational store refuses the load of a type it has no table for (#777).
+        if (ids.Count == 0 || (entityType is not null && !SparkStoredTypes.HasDocuments(entityType)))
             return result;
 
         // An untyped load has no declared type to hold the document to; a typed one is checked against
