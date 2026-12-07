@@ -21,6 +21,8 @@
             @if (tab.kind === 'point') {
               <!-- The symbol is the drawing's, one for all its points (§5.18): shown, not set (#752). -->
               <p class="note" data-style-point-symbol>{{ 'app.stylePointSymbol' | t }} (PDMODE {{ style.pointMode }})</p>
+              <!-- Styles PRD D28: a library symbol, or $PDMODE again, for the selected points. -->
+              <button type="button" [color]="colors.secondary" (click)="pointSymbol.emit()" data-style-point-symbol-choose>{{ 'app.pointSymbol' | t }}</button>
             }
             @if (tab.kind === 'plane' && style.rows.borderless > 0) {
               <!-- A plane's border is its associative boundary entities (#753 D10): one without them has none to set. -->

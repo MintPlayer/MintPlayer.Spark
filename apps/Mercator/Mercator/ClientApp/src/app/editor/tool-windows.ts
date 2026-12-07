@@ -71,6 +71,8 @@ export const TOOL_PANES: readonly ToolPane[] = [
       'zoomOut',
       'zoomWindow',
       'zoomExtents',
+      // Styles PRD D30: the size toggle.
+      'cycleSize',
       'layers',
       'properties',
       ...ORGANISE_COMMANDS.filter((c) => c.group === 'view').map((c) => c.id),
@@ -101,6 +103,8 @@ export const TOOL_PANES: readonly ToolPane[] = [
     tools: commands([
       ...ORGANISE_COMMANDS.filter((c) => c.group !== 'view').map((c) => c.id),
       'quickSelect',
+      // Styles PRD D25.
+      'updateFromLibrary',
       ...NODE_COMMANDS.map((c) => c.id),
     ]),
   },

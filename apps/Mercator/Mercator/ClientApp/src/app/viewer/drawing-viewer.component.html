@@ -25,7 +25,7 @@
   </ng-template>
 </canvas>
 <!-- Always mounted, so its modal animates (§5.54). -->
-<app-style-dialog [(open)]="styleOpen" [data]="styleDialog()" [angleUnit]="angleUnit()" [addLayer]="addLayer" (applied)="applyStyle($event)" />
+<app-style-dialog [(open)]="styleOpen" [data]="styleDialog()" [angleUnit]="angleUnit()" [addLayer]="addLayer" (applied)="applyStyle($event)" (pointSymbol)="chooseSymbolForPoints()" />
 @if (gridPath()) {
   <!-- The grid (§5.39): its lines, thinned by powers of ten until they are twelve pixels apart. -->
   <svg class="grid-overlay" data-viewer-grid>
@@ -514,6 +514,8 @@
           }
         </span>
       }
+      <!-- Styles PRD D29: the drawing's scale. -->
+      <app-drawing-scale [scale]="stylesPage.scale()" [editable]="toolState().editing" (scaleChange)="stylesPage.setScale($event)" data-viewer-scale />
       @if (coordinates(); as at) {
         @for (row of at.own; track row.label) {
           <span class="coordinate" [attr.data-coordinate]="row.label"><span class="axis">{{ row.label }}</span>{{ row.value }}</span>
@@ -576,6 +578,11 @@
   [linetypes]="propertyLinetypes()"
   [angleUnit]="angleUnit()"
   [addLayer]="addLayer"
+  [drawingScale]="stylesPage.scale()"
+  [scaleEditable]="toolState().editing"
+  (scaleChosen)="stylesPage.setScale($event)"
   (edited)="editProperty($event)"
 />
+<!-- Styles PRD D25, D27, D28: the symbol picker and the update from library list. -->
+<app-styles-dialogs [page]="stylesPage" />
 <app-quick-select [open]="dialog() === quickSelectDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />

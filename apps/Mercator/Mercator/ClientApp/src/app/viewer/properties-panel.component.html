@@ -8,6 +8,13 @@
         ({{ selected() }})
       }
     </p>
+    @if (selected() === 0 && drawingScale() !== null) {
+      <!-- Styles PRD D29: the drawing's scale. -->
+      <p class="scale" data-properties-scale>
+        {{ 'app.drawingScale' | t }}
+        <app-drawing-scale [scale]="drawingScale()!" [editable]="scaleEditable()" (scaleChange)="scaleChosen.emit($event)" />
+      </p>
+    }
     <spark-client-object-form data-properties-panel type="MercatorShape" [context]="context()" [actions]="actions" />
   }
 </bs-offcanvas>
