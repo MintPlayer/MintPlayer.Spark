@@ -26,6 +26,16 @@ internal sealed class DrawingContentResult(ISparkStore store, string key, Drawin
         writer.WriteString("crs", drawing.Crs);
         writer.WriteString("verticalDatum", drawing.VerticalDatum);
         writer.WriteString("linework", drawing.Linework.ToString());
+        writer.WriteString("kind", drawing.Kind.ToString());
+        // The starter (styles PRD D46) is read by everyone and edited by nobody. It has no stored records: the browser reads
+        // its DXF source instead, which a copy imports into the user's own style drawing.
+        var starter = MercatorStarter.IsStarter(key);
+        writer.WriteBoolean("readOnly", starter);
+        if (starter)
+        {
+            writer.WriteString("source", MercatorStarter.SourcePath);
+            writer.WriteString("sourceVersion", MercatorStarter.Version);
+        }
         writer.WriteNumber("version", content.Version);
         writer.WriteString("generation", content.Generation);
         writer.WriteNumber("entityCount", drawing.EntityCount);

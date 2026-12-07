@@ -57,6 +57,7 @@ public sealed partial class MercatorPersonalData : ISparkPersonalDataContributor
             .Select(d => new
             {
                 name = d.Name,
+                kind = d.Kind.ToString(),
                 crs = d.Crs,
                 verticalDatum = d.VerticalDatum,
                 linework = d.Linework.ToString(),
