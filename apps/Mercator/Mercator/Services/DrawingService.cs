@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Mercator.Entities;
 using Mercator.Indexes;
+using Mercator.LookupReferences;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -12,7 +13,13 @@ using MintPlayer.Spark.Files.Storage;
 
 namespace Mercator.Services;
 
-public sealed record CreateDrawingRequest(string? Name, string? Crs, string? VerticalDatum, [property: JsonConverter(typeof(JsonStringEnumConverter<LineworkMode>))] LineworkMode? Linework);
+/// <summary><see cref="Kind"/> is <c>Drawing</c> (the default) or <c>StyleDrawing</c> (styles PRD D23); it is set here and never changes.</summary>
+public sealed record CreateDrawingRequest(
+    string? Name,
+    string? Crs,
+    string? VerticalDatum,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<LineworkMode>))] LineworkMode? Linework,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<EMercatorDrawingKind>))] EMercatorDrawingKind? Kind = null);
 public sealed record UpdateDrawingRequest(string? Name, string? Crs, string? VerticalDatum, [property: JsonConverter(typeof(JsonStringEnumConverter<LineworkMode>))] LineworkMode? Linework);
 
 /// <summary>
@@ -162,20 +169,33 @@ public sealed partial class DrawingService
 
     public async Task<IResult> CreateAsync(CreateDrawingRequest request, CancellationToken ct)
     {
-        if (access.UserId is not { } userId) return TypedResults.Unauthorized();
-        if (request.Crs is { } crs && !EpsgCode().IsMatch(crs)) return Problem(400, "drawing.crs", "The coordinate system is an EPSG code, such as EPSG:31370.");
-        if (request.VerticalDatum is { Length: > 0 } vd && !EpsgCode().IsMatch(vd)) return Problem(400, "drawing.verticalDatum", "The vertical datum is an EPSG code, such as EPSG:5710.");
+        var (drawing, refusal) = await MakeAsync(request, ct);
+        if (drawing is null) return refusal!;
+        // The content is made by the first save or import (EmptyContent), as for a drawing Spark's New stored.
+        return TypedResults.Ok(new { key = KeyOf(drawing.Id!), id = drawing.Id, kind = drawing.Kind.ToString(), version = 1L });
+    }
+
+    /// <summary>
+    /// Makes the caller's drawing under the quotas (D29): the drawing, or the refusal. A style drawing counts against the
+    /// quota as any drawing does (styles PRD D23).
+    /// </summary>
+    internal async Task<(Drawing? Drawing, IResult? Refusal)> MakeAsync(CreateDrawingRequest request, CancellationToken ct)
+    {
+        if (access.UserId is not { } userId) return (null, TypedResults.Unauthorized());
+        if (request.Crs is { } crs && !EpsgCode().IsMatch(crs)) return (null, Problem(400, "drawing.crs", "The coordinate system is an EPSG code, such as EPSG:31370."));
+        if (request.VerticalDatum is { Length: > 0 } vd && !EpsgCode().IsMatch(vd)) return (null, Problem(400, "drawing.verticalDatum", "The vertical datum is an EPSG code, such as EPSG:5710."));
 
         if (await DrawingQuotaRefusalAsync(userId, ct) is { } refusal)
-            return Problem(409, "quota.drawings", refusal);
+            return (null, Problem(409, "quota.drawings", refusal));
         // As the list withholds New and Upload past it (PRD §5.26).
         if (await StorageBytesAsync(userId, ct, fresh: true) >= Q.MaxStorageBytes)
-            return StorageQuota();
+            return (null, StorageQuota());
 
         var now = DateTimeOffset.UtcNow;
         var drawing = new Drawing
         {
             Name = CleanName(request.Name),
+            Kind = request.Kind ?? EMercatorDrawingKind.Drawing,
             Crs = request.Crs ?? "EPSG:31370",
             VerticalDatum = request.VerticalDatum is { Length: > 0 } v ? v : null,
             Linework = request.Linework ?? LineworkMode.Linked,
@@ -187,9 +207,33 @@ public sealed partial class DrawingService
         };
         await session.StoreAsync(drawing, ct);
         await session.SaveChangesAsync(ct);
-        // The content is made by the first save or import (EmptyContent), as for a drawing Spark's New stored.
-        return TypedResults.Ok(new { key = KeyOf(drawing.Id!), id = drawing.Id, version = 1L });
+        return (drawing, null);
     }
+
+    /// <summary>
+    /// "Copy to my style drawings" (styles PRD D46): the caller's own, empty style drawing, named as the starter, under
+    /// the quotas. The starter is no stored content, so the copy's content is not copied here: the browser imports the
+    /// starter's source (<see cref="MercatorStarter.SourcePath"/>) into the new drawing through the upload session, as
+    /// Upload does (S10). The answer carries the source's version for the browser's cache.
+    /// </summary>
+    public async Task<IResult> CopyStarterAsync(CancellationToken ct)
+    {
+        var (drawing, refusal) = await MakeAsync(new CreateDrawingRequest(StarterCatalogue.GroupName, null, null, null, EMercatorDrawingKind.StyleDrawing), ct);
+        if (drawing is null) return refusal!;
+        return TypedResults.Ok(new
+        {
+            key = KeyOf(drawing.Id!),
+            id = drawing.Id,
+            kind = drawing.Kind.ToString(),
+            version = 1L,
+            source = MercatorStarter.SourcePath,
+            sourceVersion = MercatorStarter.Version,
+        });
+    }
+
+    /// <summary>The starter's source for the browser: the DXF, with an ETag of its version, for anyone (D46).</summary>
+    public static IResult StarterSource()
+        => TypedResults.File(MercatorStarter.Source, "image/vnd.dxf", entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{MercatorStarter.Version}\""));
 
     /// <summary>
     /// Why <paramref name="userId"/> may not make another drawing, or null while one more fits the drawing quota (D29).
@@ -227,19 +271,33 @@ public sealed partial class DrawingService
     internal async Task<bool> IsOwnedAsync(string key, CancellationToken ct) => (await LoadOwnedAsync(key, ct)).Drawing is not null;
 
     /// <summary>The caller's drawings for the library page, newest change first, with the quota they count against.</summary>
-    public async Task<IResult> ListAsync(CancellationToken ct)
+    /// <summary>
+    /// The caller's drawings for the library page, newest change first, with the quota they count against. <paramref name="kind"/>
+    /// (<c>Drawing</c> or <c>StyleDrawing</c>) keeps one kind (styles PRD D23); without it every drawing is listed. The
+    /// quota's usage always counts all of them. The shared starter (D46) is no drawing of the caller's: it is answered
+    /// apart, as <c>starter</c>, for anyone.
+    /// </summary>
+    public async Task<IResult> ListAsync(string? kind, CancellationToken ct)
     {
         if (access.UserId is not { } userId) return TypedResults.Unauthorized();
+        EMercatorDrawingKind? only = null;
+        if (kind is { Length: > 0 })
+        {
+            if (!Enum.TryParse<EMercatorDrawingKind>(kind, ignoreCase: false, out var parsed) || !Enum.IsDefined(parsed))
+                return Problem(400, "drawing.kind", "The kind is Drawing or StyleDrawing.");
+            only = parsed;
+        }
         var drawings = await session.ToListAsync(session.Query<Drawing>()
             .Where(d => d.CreatedBy == userId)
             .OrderByDescending(d => d.ModifiedAt)
             .Take(Q.MaxDrawings), ct);
         return TypedResults.Ok(new
         {
-            drawings = drawings.Select(d => new
+            drawings = drawings.Where(d => only is null || d.Kind == only).Select(d => new
             {
                 key = KeyOf(d.Id!),
                 d.Name,
+                kind = d.Kind.ToString(),
                 d.Crs,
                 d.EntityCount,
                 d.ContentBytes,
@@ -248,8 +306,20 @@ public sealed partial class DrawingService
             storageBytes = drawings.Sum(d => d.ContentBytes),
             maxStorageBytes = Q.MaxStorageBytes,
             maxDrawings = Q.MaxDrawings,
+            starter = StarterInfo(),
         });
     }
+
+    /// <summary>What a client needs to list the starter and open it (styles PRD D46): its key, name and source.</summary>
+    internal static object StarterInfo() => new
+    {
+        key = MercatorStarter.Key,
+        name = StarterCatalogue.GroupName,
+        kind = EMercatorDrawingKind.StyleDrawing.ToString(),
+        readOnly = true,
+        source = MercatorStarter.SourcePath,
+        sourceVersion = MercatorStarter.Version,
+    };
 
     public async Task<IResult> UpdateAsync(string key, UpdateDrawingRequest request, CancellationToken ct)
     {
@@ -371,10 +441,11 @@ public sealed partial class DrawingService
     /// </summary>
     public async Task<IResult> GetAsync(string key, CancellationToken ct)
     {
-        var (drawing, error) = await LoadOwnedAsync(key, ct);
+        var (drawing, error) = await LoadReadableAsync(key, ct);
         if (drawing is null) return error!;
         var content = await session.LoadAsync<DrawingContent>(ContentId(key), ct) ?? EmptyContent(drawing, key);
-        var storage = await StorageBytesAsync(drawing.CreatedBy!, ct);
+        // The starter is the system's: it counts against nobody, and an anonymous visitor reads it without a meter.
+        var storage = MercatorStarter.IsStarter(key) ? 0 : await StorageBytesAsync(drawing.CreatedBy!, ct);
         return new DrawingContentResult(store, key, drawing, content, Usage(drawing, storage));
     }
 
@@ -384,7 +455,7 @@ public sealed partial class DrawingService
     /// </summary>
     public async Task<IResult> GetCellAsync(string key, string generation, string cell, CancellationToken ct)
     {
-        var (drawing, error) = await LoadOwnedAsync(key, ct);
+        var (drawing, error) = await LoadReadableAsync(key, ct);
         if (drawing is null) return error!;
         if (!GenerationName().IsMatch(generation) || !CellName().IsMatch(cell)) return TypedResults.NotFound();
         var id = CellId(key, generation, cell);
@@ -399,7 +470,7 @@ public sealed partial class DrawingService
     /// </summary>
     public async Task<IResult> GetRasterAsync(string key, string generation, string raster, string image, CancellationToken ct)
     {
-        var (drawing, error) = await LoadOwnedAsync(key, ct);
+        var (drawing, error) = await LoadReadableAsync(key, ct);
         if (drawing is null) return error!;
         if (!GenerationName().IsMatch(generation) || !RasterName().IsMatch(raster)) return TypedResults.NotFound();
         if (image is not (DrawingRaster.ColourAttachment or DrawingRaster.LayerAttachment)) return TypedResults.NotFound();
@@ -955,6 +1026,19 @@ public sealed partial class DrawingService
         // Someone else's drawing answers 404, not 403, so ids of other users' drawings don't leak (D26).
         if (drawing is null || drawing.CreatedBy != userId) return (null, TypedResults.NotFound());
         return (drawing, null);
+    }
+
+    /// <summary>
+    /// A drawing the caller may READ: their own, or the starter (styles PRD D46), which anyone reads, anonymous visitors
+    /// included. This is the one exception to D26, and only the read paths (open, cells, rasters) take it. Every write path
+    /// keeps <see cref="LoadOwnedAsync"/>: the starter's owner is no user's id, so nobody can save, rename, delete, lease,
+    /// import into or snapshot it.
+    /// </summary>
+    internal async Task<(Drawing? Drawing, IResult? Error)> LoadReadableAsync(string key, CancellationToken ct)
+    {
+        if (!MercatorStarter.IsStarter(key)) return await LoadOwnedAsync(key, ct);
+        var starter = await session.LoadAsync<Drawing>(MercatorStarter.DrawingId, ct);
+        return starter is null ? (null, TypedResults.NotFound()) : (starter, null);
     }
 
     private async Task<long> CurrentVersionAsync(string key, CancellationToken ct)

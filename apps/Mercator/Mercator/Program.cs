@@ -72,6 +72,8 @@ builder.Services.AddScoped<MercatorAccess>();
 builder.Services.AddScoped<DrawingService>();
 builder.Services.AddScoped<ImportReportService>();
 builder.Services.AddScoped<MercatorUserSettingsService>();
+// The starter style drawing (styles PRD D46): its document is seeded once the host has started.
+builder.Services.AddHostedService<MercatorStarterSeeder>();
 // Deleting an account deletes its drawings, and "Download my data" lists them (D26, PRD §5.27).
 builder.Services.AddScoped<ISparkAccountDeletionHandler, MercatorAccountDeletionHandler>();
 builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorPersonalData>();

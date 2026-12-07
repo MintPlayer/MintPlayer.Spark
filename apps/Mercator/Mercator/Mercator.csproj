@@ -19,6 +19,12 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<!-- The starter style drawing's DXF is built from the new-drawing template's tables (docs/mercator_styles_symbols_PRD.md
+		     D46, S10): the library's C# build makes no default document of its own. -->
+		<EmbeddedResource Include="..\..\..\libs\mercator\cad\templates\new-drawing.dxf" LogicalName="Mercator.StarterTemplate.dxf" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<ProjectReference Include="..\Mercator.Library\Mercator.Library.csproj" />
 		<ProjectReference Include="..\..\..\libs\spark\MintPlayer.Spark\MintPlayer.Spark.csproj" />
 		<ProjectReference Include="..\..\..\libs\spark\MintPlayer.Spark.RavenDB\MintPlayer.Spark.RavenDB.csproj" />

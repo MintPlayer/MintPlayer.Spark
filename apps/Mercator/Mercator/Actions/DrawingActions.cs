@@ -23,11 +23,18 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly DrawingService drawings;
 
+    /// <summary>
+    /// The starter style drawing (styles PRD D46) is the one drawing that is not its creator's: everyone reads it, and
+    /// nobody edits or deletes it, an administrator included. The system owns it, so no one passes the owner rule on it.
+    /// </summary>
     public override async Task<Expression<Func<Drawing, bool>>?> GetRowFilterAsync(string action)
     {
-        if (await access.IsAdministratorAsync()) return null;
+        var reads = action is "Read" or "Query";
+        var starter = MercatorStarter.DrawingId;
+        if (await access.IsAdministratorAsync()) return reads ? null : d => d.Id != starter;
         var userId = access.UserId;
-        return userId is null ? d => false : d => d.CreatedBy == userId;
+        if (userId is null) return reads ? d => d.Id == starter : d => false;
+        return reads ? d => d.CreatedBy == userId || d.Id == starter : d => d.CreatedBy == userId;
     }
 
     /// <summary>
@@ -48,7 +55,7 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
         if (!asks || access.UserId is not { } userId) return;
         if (await drawings.NewDrawingRefusalAsync(userId, CancellationToken.None) is not { } refusal) return;
 
-        target.DisableActions("New", UploadDrawingAction.Name);
+        target.DisableActions("New", UploadDrawingAction.Name, NewStyleDrawingAction.Name);
         if (context.Phase == DisableActionsPhase.Load)
             target.AddNotification(refusal, NotificationKind.Warning);
     }

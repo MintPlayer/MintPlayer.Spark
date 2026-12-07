@@ -57,14 +57,18 @@ internal sealed partial class CreateDrawingEndpoint : IPostEndpoint<CreateDrawin
         => drawings.CreateAsync(request, cancellationToken);
 }
 
-/// <summary><c>GET /api/mercator/drawings</c>: the caller's drawings.</summary>
+/// <summary>
+/// <c>GET /api/mercator/drawings[?kind=Drawing|StyleDrawing]</c>: the caller's drawings, filtered by kind when it is given
+/// (styles PRD D23), and the shared starter beside them (D46).
+/// </summary>
 [MemberOf<MercatorDrawingsGroup>]
 internal sealed partial class ListDrawingsEndpoint : IGetEndpoint
 {
     public static string Path => "";
+    [QueryParam("kind")] public string? Kind { get; set; }
     [Inject] private readonly DrawingService drawings;
 
-    public Task<IResult> HandleAsync(HttpContext httpContext) => drawings.ListAsync(httpContext.RequestAborted);
+    public Task<IResult> HandleAsync(HttpContext httpContext) => drawings.ListAsync(Kind, httpContext.RequestAborted);
 }
 
 /// <summary><c>GET /api/mercator/drawings/{key}</c>: a drawing with its whole content (S3).</summary>
@@ -267,6 +271,49 @@ internal sealed partial class LiveDrawingEndpoint : IEndpoint
         await channels.RunAsync(Key, socket, httpContext.RequestAborted);
         return TypedResults.Empty;
     }
+}
+
+/// <summary>The starter style drawing (docs/mercator_styles_symbols_PRD.md D46, S10): read by everyone, copied by users.</summary>
+internal sealed class MercatorStarterGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/starter";
+}
+
+/// <summary><c>GET /api/mercator/starter</c>: the starter's key, name and source, for anyone, anonymous visitors included.</summary>
+[MemberOf<MercatorStarterGroup>]
+internal sealed partial class GetStarterEndpoint : IGetEndpoint
+{
+    public static string Path => "";
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => Task.FromResult<IResult>(TypedResults.Ok(DrawingService.StarterInfo()));
+}
+
+/// <summary>
+/// <c>GET /api/mercator/starter/source</c>: the starter's DXF, for anyone. Its ETag is its version, so a client keeps it.
+/// The browser converts it in memory to show the starter, and into the user's own style drawing to copy it (S10).
+/// </summary>
+[MemberOf<MercatorStarterGroup>]
+internal sealed partial class GetStarterSourceEndpoint : IGetEndpoint
+{
+    public static string Path => "/source";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => Task.FromResult(DrawingService.StarterSource());
+}
+
+/// <summary>
+/// <c>POST /api/mercator/starter/copy</c>: "Copy to my style drawings". Makes the caller's own, empty style drawing under
+/// the quotas (409 <c>quota.drawings</c>, 413 <c>quota.storage</c>); the browser then imports the source into it.
+/// </summary>
+[MemberOf<MercatorStarterGroup>]
+internal sealed partial class CopyStarterEndpoint : IEndpoint
+{
+    public static string Path => "/copy";
+    public static IEnumerable<string> Methods => ["POST"];
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly DrawingService drawings;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => drawings.CopyStarterAsync(httpContext.RequestAborted);
 }
 
 /// <summary>The caller's settings (docs/mercator_PRD.md D11, §5.42).</summary>
