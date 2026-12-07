@@ -1,7 +1,7 @@
 import type { CadDocument, Entity } from '@mintplayer/mercator-cad';
 import { ByteBuilder, FloatBuilder, IndexBuilder } from './buffers';
 import { BoundsSink, DrawContext, drawEntity, type DrawOptions, type DrawSink, type DrawStyle, type FillPattern, type LayerMode, type Vec2 } from './draw';
-import { triangulateFill } from './hatch';
+import { fillByte, triangulateFill } from './hatch';
 import { layerIndexBits, layerStatesOf, type LayerState } from './layers';
 import type { LinetypeTable } from './linetypes';
 import { pointSymbolOf, type PointSymbol } from './points';
@@ -189,19 +189,23 @@ class TileBuilder {
     this.maxTextHeight = Math.max(this.maxTextHeight, height);
   }
 
-  fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null, hatchSpacing: number): void {
+  fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null, hatchSpacing: number, alpha?: number): void {
     const { coords, triangles } = triangulateFill(loops, [this.ox, this.oy]);
     const base = this.hatchVertices.length / HATCH_FLOATS;
     const angle = pattern?.angle ?? 0;
-    const spacing = pattern ? pattern.spacing || hatchSpacing : 0;
+    // The pattern's spacing in the drawing, which its phase is counted in.
+    const world = pattern ? pattern.spacing || hatchSpacing : 0;
+    // The spacing the shader gets: a print-size family's millimetres, which it scales by the display mode (D31).
+    const spacing = pattern?.mm ?? world;
+    const byte = fillByte(pattern?.mm === undefined ? undefined : pattern.display, alpha);
     // The pattern's phase at the tile origin, in Float64, so pattern lines meet across tiles (the shader adds the
     // Float32 offset within the tile).
     const nx = -Math.sin(angle);
     const ny = Math.cos(angle);
-    const phase = spacing ? (((this.ox * nx + this.oy * ny) / spacing) % 1 + 1) % 1 : 0;
+    const phase = world ? (((this.ox * nx + this.oy * ny) / world) % 1 + 1) % 1 : 0;
     for (let i = 0; i < coords.length; i += 2) {
       this.hatchVertices.push(coords[i], coords[i + 1], angle, phase);
-      this.colour(this.hatchBytes, style, spacing ? 1 : 0);
+      this.colour(this.hatchBytes, style, byte);
       this.hatchSpacing.push(spacing);
       this.extend(coords[i] + this.ox, coords[i + 1] + this.oy, coords[i] + this.ox, coords[i + 1] + this.oy);
     }
@@ -301,8 +305,8 @@ export function buildScene(document: CadDocument, options: SceneOptions, entitie
     arc: (center, radius, start, sweep, dist, style) => tileFor(center[0], center[1]).arc(center, radius, start, sweep, dist, style),
     point: (at, style) => tileFor(at[0], at[1]).point(at, style),
     glyph: (at, height, rotation, width, index, style) => tileFor(at[0], at[1]).glyph(at, height, rotation, width, index, style),
-    fill: (loops, style, pattern) => {
-      if (loops.length && loops[0].length >= 6) tileFor(loops[0][0], loops[0][1]).fill(loops, style, pattern, hatchSpacing);
+    fill: (loops, style, pattern, alpha) => {
+      if (loops.length && loops[0].length >= 6) tileFor(loops[0][0], loops[0][1]).fill(loops, style, pattern, hatchSpacing, alpha);
     },
   };
   const list = entities ?? document.modelSpace()?.entities ?? [];

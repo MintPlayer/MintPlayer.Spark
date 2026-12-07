@@ -2,7 +2,7 @@ import {
   Arc, BlockRecord, blockModelSpaceName, CadDocument, Circle, Color, DimensionLinear, Ellipse, Entity, Hatch, HatchArcEdge,
   HatchBoundaryPath, HatchLineEdge, HatchPolylineEdge, Insert, Layer, LayerFlags, Leader, Line, LineType, LineTypeSegment,
   LwPolyline, LwPolylineVertex, MText, Solid, Spline, TextEntity, TextHorizontalAlignment, TextVerticalAlignmentType, Wipeout, XY,
-  XYZ,
+  HatchPatternLine, Point, STYLE_APP, Transparency, XYZ, writeKeyValues,
 } from '@mintplayer/mercator-cad';
 import { DrawContext, drawEntity, entityBounds, mtextLines, plainText, splinePoints, type DrawSink, type DrawStyle, type FillPattern, type Vec2 } from './draw';
 import type { GlyphSource } from './text';
@@ -25,7 +25,7 @@ class Recorder implements DrawSink {
   arcs: { center: Vec2; radius: number; start: number; sweep: number; style: DrawStyle }[] = [];
   points: Vec2[] = [];
   glyphs: { at: Vec2; height: number; rotation: number; width: number; index: number }[] = [];
-  fills: { loops: number[][]; style: DrawStyle; pattern: FillPattern | null }[] = [];
+  fills: { loops: number[][]; style: DrawStyle; pattern: FillPattern | null; alpha?: number }[] = [];
   segment(a: Vec2, b: Vec2, dist: number, style: DrawStyle): void {
     this.segments.push({ a, b, dist, style });
   }
@@ -38,8 +38,8 @@ class Recorder implements DrawSink {
   glyph(at: Vec2, height: number, rotation: number, width: number, index: number): void {
     this.glyphs.push({ at, height, rotation, width, index });
   }
-  fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null): void {
-    this.fills.push({ loops, style, pattern });
+  fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null, alpha?: number): void {
+    this.fills.push({ loops, style, pattern, alpha });
   }
 }
 
@@ -495,5 +495,190 @@ describe('annotations', () => {
     const sink = record(d, leader);
     expect(sink.segments).toHaveLength(1);
     expect(sink.fills[0].loops[0].slice(0, 2)).toEqual([0, 0]);
+  });
+});
+
+function squareHatch(d: Drawing, size = 10): Hatch {
+  const hatch = add(d.model, new Hatch(), d.layer0);
+  const edge = new HatchPolylineEdge();
+  edge.isClosed = true;
+  edge.vertices = [new XYZ(0, 0, 0), new XYZ(size, 0, 0), new XYZ(size, size, 0), new XYZ(0, size, 0)];
+  const path = new HatchBoundaryPath();
+  path.edges.push(edge);
+  hatch.paths.push(path);
+  return hatch;
+}
+
+function family(angle: number, offset: [number, number], dashes: number[] = [], base: [number, number] = [0, 0]): HatchPatternLine {
+  const f = new HatchPatternLine();
+  f.angle = angle;
+  f.basePoint = new XY(base[0], base[1]);
+  f.offset = new XY(offset[0], offset[1]);
+  f.dashLengths = dashes;
+  return f;
+}
+
+describe('hatch pattern families (styles PRD F2, D31, D34)', () => {
+  it('draws every family, not only the first', () => {
+    const d = drawing();
+    const hatch = squareHatch(d);
+    hatch.pattern.lines.push(family(0, [0, 2]), family(Math.PI / 2, [-3, 0]));
+    const { fills } = record(d, hatch);
+    expect(fills.map((f) => f.pattern)).toEqual([{ angle: 0, spacing: 2 }, { angle: Math.PI / 2, spacing: 3 }]);
+  });
+
+  it('draws a background colour behind the pattern: an opaque solid first', () => {
+    const d = drawing();
+    const hatch = squareHatch(d);
+    hatch.pattern.lines.push(family(0, [0, 2]));
+    writeKeyValues(hatch, STYLE_APP, { background: 1 });
+    const { fills } = record(d, hatch);
+    expect(fills).toHaveLength(2);
+    expect(fills[0].pattern).toBeNull();
+    expect(fills[0].alpha).toBe(1);
+    expect(fills[0].style.rgb).toEqual([255, 0, 0]);
+    expect(fills[1].pattern).not.toBeNull();
+  });
+
+  it('draws a solid with transparency (shading, D36) at the opacity left; a plain solid is the default wash', () => {
+    const d = drawing();
+    const shaded = squareHatch(d);
+    shaded.isSolid = true;
+    shaded.transparency = Transparency.of(75);
+    const plain = squareHatch(d);
+    plain.isSolid = true;
+    expect(record(d, shaded).fills[0].alpha).toBeCloseTo(0.25, 12);
+    expect(record(d, plain).fills[0].alpha).toBeUndefined();
+  });
+
+  it('draws no fill for a fill of None: a non-solid hatch with no families and fill=none', () => {
+    const d = drawing();
+    const hatch = squareHatch(d);
+    writeKeyValues(hatch, STYLE_APP, { fill: 'none' });
+    expect(record(d, hatch).fills).toHaveLength(0);
+    // Without the marker a pattern with no lines of its own still draws the default.
+    const other = squareHatch(d);
+    expect(record(d, other).fills).toHaveLength(1);
+  });
+
+  it('gives a print-size hatch its spacing in millimetres and its display mode', () => {
+    const d = drawing();
+    const hatch = squareHatch(d);
+    hatch.pattern.lines.push(family(0, [0, 1]));
+    writeKeyValues(hatch, STYLE_APP, { size: 'print', printScale: 500, display: 'fixed' });
+    // 1 m at 1:500 is 2 mm on paper.
+    expect(record(d, hatch).fills[0].pattern).toEqual({ angle: 0, spacing: 1, mm: 2, display: 'fixed' });
+    const printed = squareHatch(d);
+    printed.pattern.lines.push(family(0, [0, 1]));
+    writeKeyValues(printed, STYLE_APP, { size: 'print', printScale: 250 });
+    expect(record(d, printed).fills[0].pattern).toEqual({ angle: 0, spacing: 1, mm: 4, display: 'printed' });
+  });
+
+  it('draws a family with dashes as its dashes, and the others as fills', () => {
+    const d = drawing();
+    const hatch = squareHatch(d);
+    hatch.pattern.lines.push(family(0, [0, 2], [1, -1], [0, 1]), family(Math.PI / 2, [-5, 0]));
+    const sink = record(d, hatch);
+    expect(sink.fills).toHaveLength(1);
+    expect(sink.fills[0].pattern!.angle).toBeCloseTo(Math.PI / 2, 12);
+    expect(sink.segments).toHaveLength(25);
+    expect(sink.segments.every((s) => s.style.linetype === 0)).toBe(true);
+  });
+});
+
+describe('linetype records (styles PRD D4, D22)', () => {
+  it('reads a print-size record’s size, scale and display mode from its STYLE_APP into the table', () => {
+    const d = drawing();
+    const lt = new LineType('PRINT');
+    for (const length of [3, -0.75]) {
+      const segment = new LineTypeSegment();
+      segment.length = length;
+      lt.segments.push(segment);
+    }
+    writeKeyValues(lt, STYLE_APP, { size: 'print', printScale: 250, display: 'fixed' });
+    d.document.lineTypes.add(lt);
+    const context = new DrawContext(d.document, { glyphs });
+    const at = context.linetypes.index('PRINT') * 16;
+    expect(context.linetypes.data[at + 2]).toBe(2);
+    expect(context.linetypes.data[at + 4]).toBeCloseTo(12, 6);
+  });
+});
+
+describe('complex linetypes (styles PRD D32)', () => {
+  function fence(d: Drawing, elements = [1, -1]): LineType {
+    const lt = new LineType('FENCE');
+    for (const length of elements) {
+      const segment = new LineTypeSegment();
+      segment.length = length;
+      lt.segments.push(segment);
+    }
+    writeKeyValues(lt, STYLE_APP, { shape: 'FENCE$LT' });
+    d.document.lineTypes.add(lt);
+    add(block(d, 'FENCE$LT'), line(0, 0, 0, 0.5), d.layer0);
+    return lt;
+  }
+
+  it('draws its block once per period along a line, and the line itself with its dashes as usual', () => {
+    const d = drawing();
+    const l = add(d.model, line(0, 0, 4, 0), d.layer0);
+    l.lineType = fence(d);
+    const sink = record(d, l);
+    const own = sink.segments.filter((s) => s.style.linetype > 0);
+    const shapes = sink.segments.filter((s) => s.style.linetype === 0);
+    expect(own).toHaveLength(1);
+    expect(shapes.map((s) => [s.a[0], s.a[1], s.b[0], s.b[1]])).toEqual([[0, 0, 0, 0.5], [2, 0, 2, 0.5]]);
+  });
+
+  it('turns the shape with the path', () => {
+    const d = drawing();
+    const l = add(d.model, line(0, 0, 0, 3), d.layer0);
+    l.lineType = fence(d);
+    const shapes = record(d, l).segments.filter((s) => s.style.linetype === 0);
+    expect(shapes).toHaveLength(2);
+    expect(shapes[0].b[0]).toBeCloseTo(-0.5, 12);
+    expect(shapes[0].b[1]).toBeCloseTo(0, 12);
+    expect(shapes[1].a[1]).toBeCloseTo(2, 12);
+  });
+
+  it('keeps the period across the vertices of a polyline', () => {
+    const d = drawing();
+    const p = add(d.model, new LwPolyline(), d.layer0);
+    p.vertices = [new LwPolylineVertex(new XY(0, 0)), new LwPolylineVertex(new XY(1.5, 0)), new LwPolylineVertex(new XY(1.5, 3))];
+    p.lineType = fence(d);
+    const shapes = record(d, p).segments.filter((s) => s.style.linetype === 0);
+    // The path is at 0, 2 (0.5 up the second leg) and 4 (2.5 up it); the shape stands 0.5 to the left of the path there.
+    expect(shapes.map((s) => [s.a[0], s.a[1]])).toEqual([[0, 0], [1.5, 0.5], [1.5, 2.5]]);
+  });
+
+  it('draws it along an arc', () => {
+    const d = drawing();
+    const arcEntity = add(d.model, new Arc(), d.layer0);
+    arcEntity.radius = 2;
+    arcEntity.startAngle = 0;
+    arcEntity.endAngle = Math.PI / 2;
+    arcEntity.lineType = fence(d, [0.5, -0.5]);
+    const shapes = record(d, arcEntity).segments.filter((s) => s.style.linetype === 0);
+    // The arc is π long: shapes at 0, 1, 2, 3.
+    expect(shapes).toHaveLength(4);
+    expect(shapes[0].a[0]).toBeCloseTo(2, 9);
+    expect(shapes[0].a[1]).toBeCloseTo(0, 9);
+  });
+});
+
+describe('snap and hotspot points (styles PRD D23)', () => {
+  it('never draws a POINT with role snap or hotspot inside a block, and draws it at the top level', () => {
+    const d = drawing();
+    const b = block(d, 'SYMBOL');
+    for (const role of ['snap', 'hotspot']) {
+      const point = add(b, new Point(), d.layer0);
+      writeKeyValues(point, STYLE_APP, { role });
+    }
+    add(b, new Point(), d.layer0);
+    const insert = add(d.model, new Insert(), d.layer0);
+    insert.block = b;
+    expect(record(d, insert).points).toHaveLength(1);
+    const top = add(d.model, new Point(), d.layer0);
+    writeKeyValues(top, STYLE_APP, { role: 'snap' });
+    expect(record(d, top).points).toHaveLength(1);
   });
 });

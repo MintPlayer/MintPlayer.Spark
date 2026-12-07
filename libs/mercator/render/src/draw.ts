@@ -3,9 +3,10 @@ import {
   HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags, Leader, Line,
   LineType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MText, MultiLeader, Point, PolyfaceMesh, Polyline, Polyline2D,
   Polyline3D, PolylineFlags, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment, TextVerticalAlignmentType,
-  VertexFlags, Viewport, Wipeout, XLine, XYZ,
+  STYLE_APP, VertexFlags, Viewport, Wipeout, XLine, XYZ, readKeyValues, type CadObject, type Transparency, type XDataValue,
 } from '@mintplayer/mercator-cad';
-import { LinetypeTable } from './linetypes';
+import { dashedFamily } from './hatch';
+import { DEFAULT_DRAWING_SCALE, LinetypeTable, type DisplayMode, type LinetypeRecord } from './linetypes';
 import { FIXED_GLYPHS, type GlyphSource, layoutLine } from './text';
 
 /**
@@ -44,10 +45,16 @@ export interface DrawStyle {
  */
 export type LayerMode = 'shown' | 'all' | 'hidden';
 
-/** A hatch pattern's lines, as the shader draws them: an angle in world radians and a spacing in world units. */
+/**
+ * One family of a hatch pattern's lines, as the shader draws it: an angle in world radians and a spacing in world units.
+ * A print-size family (styles PRD D4) also gives its spacing on paper, `mm`, and the display mode it is shown in
+ * (D31): the shader then takes the spacing from those, and `spacing` keeps the drawing's size for the pattern's phase.
+ */
 export interface FillPattern {
   angle: number;
   spacing: number;
+  mm?: number;
+  display?: DisplayMode;
 }
 
 /** Where drawing goes. `dist` is the distance along the entity where a linetype's pattern stands at the start. */
@@ -59,8 +66,12 @@ export interface DrawSink {
   point(at: Vec2, style: DrawStyle): void;
   /** A glyph: its origin on the baseline, its height, rotation and width factor, and its cell in the glyph source. */
   glyph(at: Vec2, height: number, rotation: number, width: number, index: number, style: DrawStyle): void;
-  /** A filled area: the first loop is its boundary, the others holes, as flat x, y pairs. Null pattern: solid. */
-  fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null): void;
+  /**
+   * A filled area: the first loop is its boundary, the others holes, as flat x, y pairs. Null pattern: solid. `alpha`: its
+   * opacity when the drawing sets one (a shading, a background colour), else the default: a solid is a light wash, a
+   * pattern's lines are opaque.
+   */
+  fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null, alpha?: number): void;
   /**
    * A block drawn through `matrix` (an INSERT's, a dimension's), offered whole before its entities: true when the sink
    * took it, and its entities are not drawn. An import's boxes take a block's box this way, its entities being out of
@@ -134,7 +145,7 @@ export class DrawContext {
       this.layers.push(layer);
     }
     this.layer0 = document.layer('0');
-    this.linetypes = new LinetypeTable(Object.fromEntries(document.lineTypes.entries().map((t) => [t.name, t.segments.map((s) => s.length)])));
+    this.linetypes = new LinetypeTable(document.lineTypes.entries().map(linetypeRecord));
   }
 
   /**
@@ -202,7 +213,93 @@ const TOP: Parent = { matrix: IDENTITY, layer: null, style: null, linetype: null
 
 /** Draws one entity of a block record (model space, a layout, a block definition) into the sink. */
 export function drawEntity(entity: Entity, sink: DrawSink, context: DrawContext, mode: LayerMode = 'shown'): void {
-  draw(entity, mode === 'all' ? sink : new LayerFilter(sink, context, mode === 'hidden'), context, TOP);
+  const target = mode === 'all' ? sink : new LayerFilter(sink, context, mode === 'hidden');
+  draw(entity, context.linetypes.hasShapes ? new ShapeSink(target, context) : target, context, TOP);
+}
+
+/** A linetype record as the table takes it: its elements, and Mercator's own keys on it (styles PRD D4, D25, D32). */
+function linetypeRecord(lineType: LineType): LinetypeRecord {
+  const item = readKeyValues(lineType, STYLE_APP);
+  return {
+    name: lineType.name,
+    elements: lineType.segments.map((s) => s.length),
+    size: item.get('size') === 'print' ? 'print' : 'world',
+    printScale: numberOf(item, 'printScale'),
+    display: displayOf(item.get('display')),
+    shape: typeof item.get('shape') === 'string' ? (item.get('shape') as string) : undefined,
+  };
+}
+
+const numberOf = (item: ReadonlyMap<string, XDataValue>, key: string): number | undefined => {
+  const value = item.get(key);
+  return typeof value === 'number' && value > 0 ? value : undefined;
+};
+
+const displayOf = (value: XDataValue | undefined): DisplayMode | undefined =>
+  value === 'printed' || value === 'fixed' || value === 'printedMin' ? value : undefined;
+
+// The most instances of a linetype's geometry along one primitive: a path this long for its period is not drawn with them.
+const MAX_SHAPES = 5000;
+
+/**
+ * Draws a complex linetype's off-line geometry (D32): its block once per period along every primitive whose linetype has
+ * one, placed at the start of each period and turned along the path. The primitive itself still goes to the sink, for its
+ * dashes. The geometry goes in as ordinary entities with the continuous linetype, so it is clipped, filtered by layer and
+ * cut into tiles like any other. Not used for boxes: the geometry stays within a period of the path it follows.
+ */
+class ShapeSink implements DrawSink {
+  readonly block?: (record: BlockRecord, matrix: Matrix) => boolean;
+
+  constructor(private readonly sink: DrawSink, private readonly context: DrawContext) {
+    if (sink.block) this.block = (record, matrix) => sink.block!(record, matrix);
+  }
+
+  segment(a: Vec2, b: Vec2, dist: number, style: DrawStyle, chord?: boolean): void {
+    this.sink.segment(a, b, dist, style, chord);
+    const shape = this.context.linetypes.shape(style.linetype);
+    if (!shape) return;
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (length === 0 || length / shape.period > MAX_SHAPES) return;
+    const [dx, dy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    for (let at = Math.ceil(dist / shape.period - 1e-9) * shape.period - dist; at < length - 1e-9; at += shape.period) {
+      this.place(shape.block, a[0] + dx * Math.max(at, 0), a[1] + dy * Math.max(at, 0), dx, dy, style);
+    }
+  }
+
+  arc(center: Vec2, radius: number, start: number, sweep: number, dist: number, style: DrawStyle): void {
+    this.sink.arc(center, radius, start, sweep, dist, style);
+    const shape = this.context.linetypes.shape(style.linetype);
+    const length = radius * Math.abs(sweep);
+    if (!shape || length === 0 || length / shape.period > MAX_SHAPES) return;
+    const direction = Math.sign(sweep);
+    for (let at = Math.ceil(dist / shape.period - 1e-9) * shape.period - dist; at < length - 1e-9; at += shape.period) {
+      const angle = start + (direction * Math.max(at, 0)) / radius;
+      this.place(shape.block, center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle), -direction * Math.sin(angle), direction * Math.cos(angle), style);
+    }
+  }
+
+  point(at: Vec2, style: DrawStyle): void {
+    this.sink.point(at, style);
+  }
+
+  glyph(at: Vec2, height: number, rotation: number, width: number, index: number, style: DrawStyle): void {
+    this.sink.glyph(at, height, rotation, width, index, style);
+  }
+
+  fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null, alpha?: number): void {
+    this.sink.fill(loops, style, pattern, alpha);
+  }
+
+  /** One period's geometry at (x, y), its X axis along (dx, dy). */
+  private place(name: string, x: number, y: number, dx: number, dy: number, style: DrawStyle): void {
+    const record = this.context.document.blockRecords.get(name);
+    if (!record) return;
+    const base = record.begin.basePoint;
+    const matrix = multiply([dx, dy, -dy, dx, x, y], translate(-base.x, -base.y));
+    const layer = this.context.layers[style.layer] ?? null;
+    const top = this.context.layers[style.top] ?? null;
+    block(record, matrix, this.sink, this.context, { ...TOP, top }, layer, { ...style, linetype: 0 }, null);
+  }
 }
 
 /** An entity's box, from what it draws, or null when it draws nothing. Hidden layers count: a box is geometry. */
@@ -239,8 +336,8 @@ class LayerFilter implements DrawSink {
     if (this.passes(style)) this.sink.glyph(at, height, rotation, width, index, style);
   }
 
-  fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null): void {
-    if (this.passes(style)) this.sink.fill(loops, style, pattern);
+  fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null, alpha?: number): void {
+    if (this.passes(style)) this.sink.fill(loops, style, pattern, alpha);
   }
 }
 
@@ -328,6 +425,8 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
   } else if (entity instanceof Polyline) {
     polylineEntity(entity, sink, m, style);
   } else if (entity instanceof Point) {
+    // A snap point or hotspot inside a block marks a place on the symbol: it is never drawn (styles PRD D23).
+    if (parent.depth > 0 && isPlaceMark(entity)) return;
     sink.point(apply(m, entity.location.x, entity.location.y), style);
   } else if (entity instanceof Ellipse) {
     ellipse(sink, m, entity, style);
@@ -752,17 +851,74 @@ function hatch(entity: Hatch, sink: DrawSink, m: Matrix, style: DrawStyle, conte
     return Math.abs(a / 2);
   };
   loops.sort((a, b) => area(b) - area(a));
+  const item = readKeyValues(entity, STYLE_APP);
+  const opacity = opacityOf(entity.transparency);
   if (entity.isSolid) {
-    sink.fill(loops, style, null);
+    sink.fill(loops, style, null, opacity);
     return;
   }
+  // A plane whose fill is None (styles PRD D34, S2): a pattern with no lines of its own, and said so.
+  if (entity.pattern.lines.length === 0 && item.get('fill') === 'none') return;
+  const background = backgroundOf(item, context);
+  if (background) sink.fill(loops, { ...style, rgb: background, byLayer: false }, null, opacity ?? 1);
+
   // A HATCH's pattern lines are already scaled and rotated (DXF 53, 45, 46): the spacing is the offset across the lines.
-  // The shader draws one family of lines, the first; a pattern without lines gets the default spacing at 45°.
-  const first = entity.pattern.lines[0];
-  const across = first ? Math.abs(-Math.sin(first.angle) * first.offset.x + Math.cos(first.angle) * first.offset.y) : 0;
-  const spacing = across > 0 ? across : (context.options.hatchSpacing ?? 0.125) * (entity.patternScale || 1);
-  const angle = (first ? first.angle : entity.patternAngle + Math.PI / 4) + Math.atan2(om[1], om[0]);
-  sink.fill(loops, style, { angle, spacing: spacing * Math.hypot(om[0], om[1]) });
+  // Every family is drawn, each its own fill; a pattern without lines gets the default spacing at 45°.
+  const scale = Math.hypot(om[0], om[1]);
+  const rotation = Math.atan2(om[1], om[0]);
+  const print = item.get('size') === 'print';
+  const printScale = numberOf(item, 'printScale') ?? DEFAULT_DRAWING_SCALE;
+  const display = displayOf(item.get('display')) ?? 'printed';
+  const families = entity.pattern.lines.length > 0 ? entity.pattern.lines : [undefined];
+  for (const family of families) {
+    const across = family ? Math.abs(-Math.sin(family.angle) * family.offset.x + Math.cos(family.angle) * family.offset.y) : 0;
+    const spacing = (across > 0 ? across : (context.options.hatchSpacing ?? 0.125) * (entity.patternScale || 1)) * scale;
+    const angle = (family ? family.angle : entity.patternAngle + Math.PI / 4) + rotation;
+    // A family with dashes is made of them here: the shader draws whole lines (the hatch's dashes are in the entity, so
+    // not in the linetype table) and a dashed family keeps the size it was written at in every display mode.
+    const period = family ? family.dashLengths.reduce((total, d) => total + Math.abs(d), 0) * scale : 0;
+    if (family && period > 0) {
+      const base = apply(om, family.basePoint.x, family.basePoint.y);
+      const offset: Vec2 = [om[0] * family.offset.x + om[2] * family.offset.y, om[1] * family.offset.x + om[3] * family.offset.y];
+      const dashes = dashedFamily(loops, { angle, base, offset, dashes: family.dashLengths.map((d) => d * scale) }, period * 0.05, MAX_DASH_SEGMENTS);
+      if (dashes) {
+        const plain = { ...style, linetype: 0 };
+        for (const dash of dashes) sink.segment(dash.a, dash.b, 0, plain);
+        continue;
+      }
+    }
+    const pattern: FillPattern = { angle, spacing };
+    if (print) {
+      pattern.mm = (spacing * 1000) / printScale;
+      pattern.display = display;
+    }
+    sink.fill(loops, style, pattern, opacity);
+  }
+}
+
+// The most dashes one family of a hatch is made of; a family needing more is drawn as plain lines by the shader.
+const MAX_DASH_SEGMENTS = 20000;
+
+/** A hatch's opacity from its transparency, 0 to 1; undefined for ByLayer, ByBlock and none, which take the default look. */
+function opacityOf(transparency: Transparency): number | undefined {
+  if (transparency.isByLayer || transparency.isByBlock || transparency.value <= 0) return undefined;
+  return (100 - transparency.value) / 100;
+}
+
+/**
+ * The colour behind a hatch's pattern (DXF 63). The model does not read that group yet, so Mercator's own STYLE_APP key
+ * `background` carries it: an index colour (1 to 255), or a true colour as 0xRRGGBB above that.
+ */
+function backgroundOf(item: ReadonlyMap<string, XDataValue>, context: DrawContext): Rgb | null {
+  const value = item.get('background');
+  if (typeof value !== 'number' || value < 1) return null;
+  return value > 255 ? [(value >> 16) & 255, (value >> 8) & 255, value & 255] : context.rgbOf(Color.fromIndex(value));
+}
+
+/** Whether a POINT is a snap point or a hotspot of a symbol (styles PRD D23). */
+function isPlaceMark(point: CadObject): boolean {
+  const role = readKeyValues(point, STYLE_APP).get('role');
+  return role === 'snap' || role === 'hotspot';
 }
 
 function chordsOfBulge(ax: number, ay: number, bx: number, by: number, bulge: number, add: (x: number, y: number) => void): void {
