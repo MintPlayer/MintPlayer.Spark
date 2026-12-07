@@ -16,8 +16,8 @@ Issue: #796 (Q6). Branch: `perf/stj-source-generation`. Pull request: #795. Comp
 - **Withdrawn or not pursued:** S3/T3 (D8), T4 and T5 (D10).
 - **The owner's follow-up on S1:** `required` alone caused its read regression. Without it, the context ties with
   reflection, so D7 stands (D7, "Follow-up").
-- **Questions:** Q1, Q3, Q5 and Q6 decided (the tracking issue is #796); Q2 and Q4 withdrawn.
-- **Open:** Q7, whether to drop `required` anyway. The proposal is to keep it.
+- **Questions:** Q1, Q3, Q5, Q6 and Q7 decided (the tracking issue is #796; `required` stays). Q2 and Q4 withdrawn.
+  None is open.
 
 > *Superseded status, kept for the record:* "investigation done; nothing measured yet. It reopens #701's D6 in full […]
 > Q5 is decided as a single benchmark pass (D5), so M0 can start. Q2 is withdrawn. Q1, Q3, Q4 and Q6 are open; none of
@@ -856,7 +856,8 @@ B4 in the same session, E2 against final: `Serialize_Page50` 417.17 ± 16.19 µs
   - Each spike repeats its own micro-benchmark and one whole-request run.
   - In total, roughly 30–45 minutes of local runs across the work, each run asked for first if it exceeds a few minutes.
   - Acceptable?
-- **Q7 — Drop `required` from the wire DTOs anyway?** The owner, 2026-12-07, after D7's follow-up: "I probably
+- **Q7 — Drop `required` from the wire DTOs anyway?** ✅ **Decided (owner, 2026-12-07): keep them.** "Q7: so you're
+  suggesting to keep required... fine for me". The question as it arose: the owner, after D7's follow-up, "I probably
   wouldn't mind removing the 'required' modifiers".
   - **Proposal: keep them.** The measurements say dropping them buys nothing on its own:
     - without the context: no measurable time, and 0.56 KB of a save body (2 %, ~0.15 % of a whole save), under Q1;

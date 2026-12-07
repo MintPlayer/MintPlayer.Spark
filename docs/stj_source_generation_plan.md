@@ -10,7 +10,8 @@ that passes its gate land together.
 - M3's T7 ships too, after the owner's Q3 (PRD D11).
 - The tracking issue is #796 (Q6).
 
-Next: the owner's review, and Q7 (drop `required` anyway? proposal: keep it, PRD Q7).
+Next: nothing open in this pull request. Q7 is decided: `required` stays (PRD Q7). Later, outside it: PRD D10's
+leftovers.
 
 > *Superseded status, kept for the record:* "not started. The PRD's investigation is done. The owner corrected F5 […]
 > Q5 is decided […] Q1, Q3, Q4 and Q6 are open; none blocks M0. Next: M0."
