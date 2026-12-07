@@ -1,5 +1,5 @@
 import { NO_LAYER } from './layers';
-import { MAX_ELEMENTS, MAX_LINETYPES } from './linetypes';
+import { MAX_ELEMENTS, MIN_ELEMENT_PX, PX_PER_MM } from './linetypes';
 
 /**
  * The view uniforms every pass shares. `u_origin` is the tile's origin minus the view centre, subtracted in Float64 on
@@ -17,21 +17,46 @@ uniform float u_pixel;
 uniform float u_width;
 `;
 
+/**
+ * How big a print-size pattern is (styles PRD D4, D31): world units per millimetre on paper, by display mode. `own` is the
+ * item's mode (1 printed, 2 fixed, 3 as printed but at least 8 px; 0 is a world-size item, which has no unit here) and
+ * `u_display` the view's override of it (0 leaves it). `u_printUnit` is the drawing's scale over 1000. The same rule as
+ * `worldPerMm` in linetypes.ts.
+ */
+const SIZING = /* glsl */ `
+uniform float u_printUnit;
+uniform int u_display;
+
+float sizeUnit(int own, float smallestMm) {
+  int mode = u_display > 0 ? u_display : own;
+  if (mode == 1) return u_printUnit;
+  if (mode == 2) return u_pixel * ${PX_PER_MM};
+  return max(u_printUnit, ${MIN_ELEMENT_PX}.0 * u_pixel / max(smallestMm, 0.000001));
+}
+`;
+
 /** Dashes along the line, continuous across a polyline's vertices because the distance is (D16). */
 const DASH = /* glsl */ `
-uniform float u_dash[${MAX_LINETYPES * (MAX_ELEMENTS + 1)}];
+${SIZING}
+uniform highp sampler2D u_dash;
 uniform float u_ltscale;
 
+// The data texture (D22): a row per linetype, RGBA32F texels: its total length, element count, mode and smallest
+// element, then the elements four to a texel. A print-size row is in millimetres, scaled by its display mode.
 bool inGap(int lt, float dist) {
   if (lt == 0) return false;
-  int row = lt * ${MAX_ELEMENTS + 1};
-  float total = u_dash[row] * u_ltscale;
+  vec4 head = texelFetch(u_dash, ivec2(0, lt), 0);
+  int own = int(head.z + 0.5);
+  float unit = own == 0 ? u_ltscale : sizeUnit(own, head.w);
+  float total = head.x * unit;
   // A pattern under two pixels reads as a continuous line, as in AutoCAD.
   if (total < 2.0 * u_pixel) return false;
   float m = mod(dist, total);
   float at = 0.0;
+  int count = int(head.y + 0.5);
   for (int i = 0; i < ${MAX_ELEMENTS}; i++) {
-    float e = u_dash[row + 1 + i] * u_ltscale;
+    if (i >= count) break;
+    float e = texelFetch(u_dash, ivec2(1 + i / 4, lt), 0)[i & 3] * unit;
     float len = e == 0.0 ? u_pixel : abs(e);
     if (m < at + len) return e < 0.0;
     at += len;
@@ -445,6 +470,7 @@ void main() {
 export const HATCH_VS = /* glsl */ `#version 300 es
 precision highp float;
 ${VIEW}
+${SIZING}
 ${LAYERS}
 layout(location = 0) in vec2 a_pos;
 layout(location = 1) in float a_angle;
@@ -454,6 +480,7 @@ layout(location = 4) in vec4 a_color;
 layout(location = 5) in uvec4 a_layer;
 out float v_phase;
 flat out float v_spacing;
+flat out float v_alpha;
 flat out vec4 v_color;
 
 void main() {
@@ -464,9 +491,15 @@ void main() {
     return;
   }
   gl_Position = vec4(u_view * (a_pos + u_origin), 0.0, 1.0);
+  // The fourth byte (fillByte in hatch.ts): the display mode of a print-size fill, whose spacing is then millimetres on
+  // paper, and an explicit opacity in 1/63 (0: the default look).
+  int code = int(a_color.a * 255.0 + 0.5);
+  int mode = code & 3;
+  float spacing = mode == 0 ? a_spacing : a_spacing * sizeUnit(mode, a_spacing);
   vec2 n = vec2(-sin(a_angle), cos(a_angle));
-  v_phase = a_spacing > 0.0 ? a_phase + dot(a_pos, n) / a_spacing : 0.0;
-  v_spacing = a_spacing;
+  v_phase = spacing > 0.0 ? a_phase + dot(a_pos, n) / spacing : 0.0;
+  v_spacing = spacing;
+  v_alpha = float(code >> 2) / 63.0;
   v_color = color;
 }`;
 
@@ -476,21 +509,23 @@ ${VIEW}
 ${SHADE}
 in float v_phase;
 flat in float v_spacing;
+flat in float v_alpha;
 flat in vec4 v_color;
 out vec4 o_color;
 
 void main() {
+  // A solid is a light wash unless the drawing gave it an opacity (a background colour, a shading, D34, D36).
   if (v_spacing <= 0.0) {
-    o_color = wash(v_color.rgb, 0.35);
+    o_color = wash(v_color.rgb, v_alpha > 0.0 ? v_alpha : 0.35);
     return;
   }
   // Lines closer than three pixels would be a grey wash: draw them as a light fill instead.
   if (v_spacing < 3.0 * u_pixel) {
-    o_color = wash(v_color.rgb, 0.2);
+    o_color = wash(v_color.rgb, v_alpha > 0.0 ? 0.2 * v_alpha : 0.2);
     return;
   }
   float px = abs(fract(v_phase + 0.5) - 0.5) * v_spacing / u_pixel;
-  float c = clamp(u_width * 0.5 + 0.5 - px, 0.0, 1.0);
+  float c = clamp(u_width * 0.5 + 0.5 - px, 0.0, 1.0) * (v_alpha > 0.0 ? v_alpha : 1.0);
   if (c <= 0.0) discard;
   o_color = shade(v_color.rgb, c);
 }`;

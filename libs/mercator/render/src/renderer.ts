@@ -1,6 +1,6 @@
 import { ATLAS_SIZE, CELL, CELL_ORIGIN, CELLS_PER_ROW, type GlyphAtlas } from './glyph-atlas';
 import { LAYER_TEXTURE_WIDTH, layerStatePixels, type LayerState } from './layers';
-import { LinetypeTable } from './linetypes';
+import { DEFAULT_DRAWING_SCALE, LinetypeTable, OVERRIDE_CODES, ROW_FLOATS, type DisplayOverride } from './linetypes';
 import { DEFAULT_POINT_SIZE, DOT, type PointSymbol } from './points';
 import {
   packSymbolGeometry,
@@ -54,6 +54,10 @@ export interface RendererOptions {
   devicePixelRatio?: number;
   /** Linetype scale: metres per linetype unit. */
   linetypeScale?: number;
+  /** The drawing's scale `1:n` (styles PRD D29): print-size dashes and patterns are millimetres times n over 1000 metres. */
+  drawingScale?: number;
+  /** The view-wide override of each print-size item's display mode (D30): 'item', the default, leaves them. */
+  displayMode?: DisplayOverride;
   /**
    * A stored raster's colour image (D33): the frame keeps an alpha channel and clears to transparent, so what is read
    * back is the drawing's colour, premultiplied, with its coverage.
@@ -89,6 +93,8 @@ interface Impostor {
 /** Tiles are drawn from rasters from one metre per pixel up: a 512 m tile then spans 512 pixels or fewer. */
 /** The texture unit of the layer state (§5.21): 0 is the glyph atlas, 1 an image, 2 a raster's layer image. */
 const LAYER_STATE_UNIT = 3;
+/** The texture unit of the linetype table (D22). */
+const DASH_UNIT = 4;
 
 const IMPOSTOR_PIXEL = 1;
 /**
@@ -240,6 +246,11 @@ export class Renderer {
   private scene?: Scene;
   /** The dash patterns: the scene's, or the document's that a tiled view's sets were built from. */
   private linetypes: { readonly data: Float32Array } = new LinetypeTable();
+  /** The linetypes as a data texture (D22): a row each, uploaded when the table changes. */
+  private dashTexture: WebGLTexture | null = null;
+  /** `setSizing`'s: they win over the options', which are the renderer's first. */
+  private drawingScale?: number;
+  private displayMode?: DisplayOverride;
   private readonly sets = new Map<string, TileSet>();
   private setBytes = 0;
   private readonly rasters = new Map<string, RasterTexture>();
@@ -303,13 +314,15 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    // The built-in linetypes, until a scene or a tiled view brings its own.
+    this.setLinetypes(this.linetypes);
   }
 
   /** Uploads a scene's tiles, replacing the previous scene. */
   setScene(scene: Scene): void {
     this.releaseTiles();
     this.scene = scene;
-    this.linetypes = scene.linetypes;
+    this.setLinetypes(scene.linetypes);
     this.pointSymbol = scene.pointSymbol;
     this.setLayers(scene.layers);
     this.tiles = scene.tiles.map((tile) => this.upload(tile));
@@ -344,7 +357,30 @@ export class Renderer {
 
   /** The dash patterns a tiled view's sets were built with: the document's (`DrawContext.linetypes`), or its data. */
   setLinetypes(linetypes: { readonly data: Float32Array }): void {
+    const gl = this.gl;
     this.linetypes = linetypes;
+    // One RGBA32F texel row per four floats: a linetype is `ROW_FLOATS / 4` texels wide, so row r starts at texel (0, r).
+    const texels = ROW_FLOATS / 4;
+    this.dashTexture ??= gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0 + DASH_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, this.dashTexture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, texels, linetypes.data.length / ROW_FLOATS, 0, gl.RGBA, gl.FLOAT, linetypes.data);
+    // Rows are read by index (texelFetch), never filtered; float textures cannot be.
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.activeTexture(gl.TEXTURE0);
+    // The overview's impostors were drawn with the old patterns.
+    for (const key of [...this.impostors.keys()]) this.releaseImpostor(key);
+  }
+
+  /**
+   * The drawing's scale `1:n` and the view-wide display mode of print-size dashes and patterns (styles PRD D29–D31).
+   * Both change what is drawn at every zoom, so the overview's impostors go.
+   */
+  setSizing(scale: number, mode: DisplayOverride): void {
+    this.drawingScale = scale;
+    this.displayMode = mode;
+    for (const key of [...this.impostors.keys()]) this.releaseImpostor(key);
   }
 
   /** Uploads one set of tiles under a key (a cell's scene, §5.17), replacing what the key held. */
@@ -773,14 +809,21 @@ export class Renderer {
       gl.uniform1i(p.uniform('u_layerState'), layered ? 1 : 0);
       gl.uniform1i(p.uniform('u_layers'), LAYER_STATE_UNIT);
     };
+    // Print-size patterns (D31): the drawing's scale and the view's display mode, for the dashes and the hatch spacing.
+    const sizing = (p: Pass): void => {
+      gl.uniform1f(p.uniform('u_printUnit'), (this.drawingScale ?? this.options.drawingScale ?? DEFAULT_DRAWING_SCALE) / 1000);
+      gl.uniform1i(p.uniform('u_display'), OVERRIDE_CODES[this.displayMode ?? this.options.displayMode ?? 'item']);
+    };
     const dashes = (p: Pass): void => {
-      gl.uniform1fv(p.uniform('u_dash'), this.linetypes.data);
+      sizing(p);
+      gl.uniform1i(p.uniform('u_dash'), DASH_UNIT);
       gl.uniform1f(p.uniform('u_ltscale'), this.options.linetypeScale ?? 1);
     };
     // The tile origin minus the view centre, in Float64: the one subtraction that must not happen on the GPU (D10).
     const origin = (p: Pass, t: GpuTile): void => gl.uniform2f(p.uniform('u_origin'), t.tile.ox - x, t.tile.oy - y);
 
     view(this.hatchPass);
+    sizing(this.hatchPass);
     for (const t of this.passes.hatch ? visible : []) {
       if (!t.hatch) continue;
       origin(this.hatchPass, t);
@@ -1047,6 +1090,7 @@ export class Renderer {
     for (const key of [...this.rasters.keys()]) this.deleteRaster(key);
     for (const id of [...this.symbols.keys()]) this.removeSymbol(id);
     gl.deleteTexture(this.atlasTexture);
+    if (this.dashTexture) gl.deleteTexture(this.dashTexture);
     gl.deleteFramebuffer(this.framebuffer);
     gl.deleteVertexArray(this.emptyVao);
     for (const p of [this.segmentPass, this.arcPass, this.pointPass, this.glyphPass, this.hatchPass, this.impostorPass, this.symbolPass]) gl.deleteProgram(p.program);
