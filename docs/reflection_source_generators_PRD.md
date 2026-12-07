@@ -746,7 +746,9 @@ measured ([`stj_source_generation_PRD.md`](stj_source_generation_PRD.md), D7). D
 - the context made reading a save's body 47 % slower, because its metadata builds the wire DTOs' `required`/`init`
   members through a constructor-argument path;
 - it saved at most 18 % on writing a page, and 5 % on writing one object, both below Q2's 20 %;
-- it did not shorten the cold start.
+- it did not shorten the cold start;
+- with `required` dropped from those DTOs, the context read as fast as reflection and wrote a page 3 % faster: a tie,
+  not a gain (its D7, "Follow-up").
 
 ### D7 — Cold start (Spike D): no generated type maps or accessors; the scans read only Spark's assemblies
 

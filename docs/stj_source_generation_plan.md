@@ -7,9 +7,10 @@ that passes its gate land together.
 **Status (2026-12-07):** M0–M4 are done, in one pull request.
 - M1's context is a no-go (PRD D7).
 - M2's S2 ships (PRD D9).
-- M3's T7 waits on the owner's Q3.
+- M3's T7 ships too, after the owner's Q3 (PRD D11).
+- The tracking issue is #796 (Q6).
 
-Next: the owner's review, Q3 and Q6.
+Next: the owner's review.
 
 > *Superseded status, kept for the record:* "not started. The PRD's investigation is done. The owner corrected F5 […]
 > Q5 is decided […] Q1, Q3, Q4 and Q6 are open; none blocks M0. Next: M0."
@@ -104,6 +105,8 @@ Next: the owner's review, Q3 and Q6.
 - It saved at most 18 % on writing a page, and nothing on the cold start.
 - Steps 4 and 5 were not run: no fast path can undo a read regression (PRD D7, "Not tried").
 - Reverted. #701's D6 is marked as re-examined and confirmed.
+- **Follow-up (owner's question):** with `required` dropped, the context reads as fast as reflection, but no faster, and
+  writes 3 % faster. `required` alone caused the regression (PRD D7, "Follow-up"). D7 stands.
 
 1. **`SparkJsonContext`** in `MintPlayer.Spark.Abstractions`, so the C# client can use it too (PRD F12).
    - It is `[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]`, matching the host's options.
@@ -161,8 +164,13 @@ is measured once for the milestone.
 
 1. *Withdrawn (2026-12-07, PRD D4):* "S5, app-defined value types". No app type reaches `Value`, so the framework
    context of M1 covers every app.
-2. **T7, null cell fields**, only if the owner allows it in Q3. *Not done: Q3 is open.* The bytes are measured (PRD
-   Q3: 45,450 of a page's 218,014), and the question goes to the owner with the pull request. ng-spark reads an absent field as `null` in the same
+2. **T7, null cell fields**, only if the owner allows it in Q3. ~~*Not done: Q3 is open.*~~ The bytes are measured (PRD
+   Q3: 45,450 of a page's 218,014), and the question goes to the owner with the pull request.
+   - **Done (2026-12-07, PRD D11).** The owner answered "Q3: yes".
+   - The page is 20.8 % smaller, with no measurable change in write time.
+   - ng-spark needed no change: it already declares the four fields optional.
+   - The step's own wording ("the wire guard's golden is regenerated") no longer applies: no golden pins a cell.
+     `QueryCellWireTests` pins the new shape. ng-spark reads an absent field as `null` in the same
    pull request, and the wire guard's golden is regenerated in the same commit.
 
 ## M4 — Final numbers and the pull request

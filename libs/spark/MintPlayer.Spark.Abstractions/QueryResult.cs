@@ -175,16 +175,23 @@ public sealed class QueryResultItemValue
     /// </remarks>
     public object? Value { get; init; }
 
+    // The four fields below are left out of the response when they are null (docs/stj_source_generation_PRD.md D11): most
+    // cells have none of them, and writing them as null was a fifth of a page's bytes. Clients read an absent field as null.
+
     /// <summary>For a reference cell: the target document's id, so a link needs no second lookup.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ObjectId { get; init; }
 
     /// <summary>For a reference cell: the target's display string. For an array reference, see
     /// <see cref="Breadcrumbs"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Breadcrumb { get; init; }
 
     /// <summary>Resolved display labels per referenced id, for a multi-reference cell.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string?>? Breadcrumbs { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, string>? TypeHints { get; init; }
 
     /// <summary>

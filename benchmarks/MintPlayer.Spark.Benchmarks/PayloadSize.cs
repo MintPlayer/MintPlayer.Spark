@@ -5,9 +5,10 @@ namespace MintPlayer.Spark.Benchmarks;
 
 /// <summary>
 /// <c>--payload-size</c> (docs/stj_source_generation_PRD.md, plan M0 step 6, T7): the size of B4's query page as the host
-/// writes it, and how many of those bytes are the four cell fields a cell writes even when they are null
-/// (<c>objectId</c>, <c>breadcrumb</c>, <c>breadcrumbs</c>, <c>typeHints</c>). Counted on the page's own objects, so a
-/// nested object's fields of the same names are not counted.
+/// writes it, and how many bytes the four null cell fields (<c>objectId</c>, <c>breadcrumb</c>, <c>breadcrumbs</c>,
+/// <c>typeHints</c>) take when written as <c>null</c>. Since T7 (D11) a cell leaves them out, so that column is what the
+/// omission saves, and the page's size no longer contains it. Counted on the page's own objects, so a nested object's
+/// fields of the same names are not counted.
 /// </summary>
 internal static class PayloadSize
 {
@@ -38,7 +39,7 @@ internal static class PayloadSize
             }
         }
 
-        Console.WriteLine($"| Page | Rows | Cells | Bytes | Null cell-field bytes | Share |");
+        Console.WriteLine($"| Page | Rows | Cells | Bytes | Null cell fields, as `null` | Share |");
         Console.WriteLine($"|---|---:|---:|---:|---:|---:|");
         Console.WriteLine($"| `{BmModel.OrdersQueryId}` | {page.Items.Count} | {cells} | {total:N0} | {nullBytes:N0} | {100.0 * nullBytes / total:F1} % |");
         return 0;

@@ -30,7 +30,8 @@ option sets once measured 167 ± 31 µs and 130 ± 7 µs on B9, the first case b
 later run; the cause was never settled ([`docs/stj_source_generation_PRD.md`](../../docs/stj_source_generation_PRD.md),
 D7).
 
-`--payload-size` prints the size of B4's page and how many of its bytes are cell fields written as `null` (T7 there).
+`--payload-size` prints the size of B4's page, and how many bytes its null cell fields would take written as `null`.
+Since T7 a cell leaves them out (D11 there).
 
 The fixture (`Fixture/`) is one app: an `Order` with one property per mapping branch (strings, the numeric kinds,
 boolean, dates, an enum, a reference, a reference list, an AsDetail collection and an AsDetail object). It runs on the

@@ -1,6 +1,6 @@
 # PRD — Source-generated System.Text.Json and request-path allocations
 
-Issue: none yet (Q6). Branch: `perf/stj-source-generation`. Companion plan:
+Issue: #796 (Q6). Branch: `perf/stj-source-generation`. Pull request: #795. Companion plan:
 [`stj_source_generation_plan.md`](stj_source_generation_plan.md). **One pull request** for all of it.
 
 **Status (2026-12-07):** measured and implemented. All milestones (M0–M4) are done, in one pull request.
@@ -11,11 +11,12 @@ Issue: none yet (Q6). Branch: `perf/stj-source-generation`. Companion plan:
 - **S2, reading attributes from the reader: shipped (D9).**
   - A save's body reads 34 % faster with 51 % fewer allocations.
   - The whole save allocates 15.5 % less (7.7 % on the server alone).
+- **T7, null cell fields left out: shipped (D11, the owner's Q3).** A 50-row page is 20.8 % smaller (218,014 →
+  172,564 bytes).
 - **Withdrawn or not pursued:** S3/T3 (D8), T4 and T5 (D10).
-- **Open for the owner:**
-  - Q3 (T7: 20.8 % of a page's bytes are null cell fields);
-  - Q6 (a tracking issue).
-- **Decided or withdrawn:** Q1 and Q5 decided, Q2 and Q4 withdrawn.
+- **The owner's follow-up on S1:** `required` alone caused its read regression. Without it, the context ties with
+  reflection, so D7 stands (D7, "Follow-up").
+- **Questions:** Q1, Q3, Q5 and Q6 decided (the tracking issue is #796); Q2 and Q4 withdrawn. None is open.
 
 > *Superseded status, kept for the record:* "investigation done; nothing measured yet. It reopens #701's D6 in full […]
 > Q5 is decided as a single benchmark pass (D5), so M0 can start. Q2 is withdrawn. Q1, Q3, Q4 and Q6 are open; none of
@@ -467,6 +468,12 @@ S2 changes no start-up work. Every difference is inside B6's spread (D7: ~100 ms
 - The whole save allocates 15.5 % less with the C# client, and 7.7 % less on the server alone.
 - Nothing else changed in Spark's code paths.
 
+**Added after these numbers: T7 (D11, the owner's Q3).**
+- It changes only how a query cell is written, so it was measured on its own: B4, `--payload-size` and B5's query,
+  against the final build.
+- Every other number above stands, because T7 touches neither reading, the save, the load nor the start-up.
+- *Amended:* "Nothing else changed in Spark's code paths" held until T7.
+
 ---
 
 ## Candidate techniques
@@ -482,7 +489,7 @@ Each is a spike or a plain fix in the plan. None ships unless it passes the gate
 | T4 | *Not pursued (D10): no site past S2 reaches Q1's 5 %.* `Span<T>`-based fixes where M0's allocation profile points: `stackalloc` + `TryFormat`, `ArrayPool<T>`, `string.Create`, UTF-8 writes through `Utf8JsonWriter`, `SearchValues<T>`, no LINQ in per-row loops | Wherever M0 finds allocations | Allocations, per site |
 | T5 | *Not pursued (D10): unmeasured.* Write `Queries/Get.cs` without building a `JsonNode` tree | Query-definition responses (F8) | Allocations on that endpoint |
 | T6 | *Withdrawn (2026-12-07, D4).* Per-app metadata for app-defined value types. No app type reaches `Value` (F5) | — | — |
-| T7 | *Waits on Q3.* Stop writing null cell fields (`objectId`, `breadcrumb`, `breadcrumbs`, `typeHints`). ~~About 50 KB of a page, estimated~~ 45,450 of a page's 218,014 bytes, measured (Q3) | Query responses | Bytes on the wire, and their write time. Changes the wire contract (Q3) |
+| T7 | *Shipped (2026-12-07, D11; Q3 decided).* Stop writing null cell fields (`objectId`, `breadcrumb`, `breadcrumbs`, `typeHints`). ~~About 50 KB of a page, estimated~~ 45,450 of a page's 218,014 bytes, measured (Q3) | Query responses | Bytes on the wire, and their write time. Changes the wire contract (Q3) |
 
 ---
 
@@ -640,6 +647,43 @@ options as they were; `context` adds the context.
   cause is not settled. A disturbed run is as likely as an order effect.
 - D3's in-process comparison was removed with the context (D3, as amended).
 
+**Follow-up: was it `required`? (the owner's question on the pull request, 2026-12-07)**
+
+The owner asked: "What about when we'd remove the required/init stuff? Is it actually the construction and assignment
+of these required property values that's throttling the S1 test?"
+
+*Answered by experiment.* Scratch builds, not committed:
+- `required` was dropped from `PersistentObject.Name`, `PersistentObject.ObjectTypeId` and `PersistentObjectAttribute.Name`.
+  Those are the only `required` or `init` members on the types a save's body reads.
+- B9 ran with each build in its own process, alternated as final, E1, E2, E3, E3, E2, E1, final.
+
+| Build | Context | `required` | `PersistentObject`'s converter | B9, run 1 | B9, run 2 | Allocated |
+|---|---|---|---|---:|---:|---:|
+| final | no | yes | `ObjectDefaultConverter` | 103.4 ± 18.9 µs | 85.3 ± 5.4 µs | 28.82 KB |
+| E1 (S1 as measured) | yes | yes | `LargeObjectWithParameterizedConstructorConverter` | 184.0 ± 39.7 µs | 155.7 ± 29.1 µs | 29.27 KB |
+| E2 | yes | no | `ObjectDefaultConverter` | 95.8 ± 11.2 µs | 115.4 ± 19.1 µs | 28.02 KB |
+| E3 | no | no | `ObjectDefaultConverter` | 101.6 ± 15.5 µs | 84.3 ± 7.3 µs | 28.26 KB |
+
+B4 in the same session, E2 against final: `Serialize_Page50` 417.17 ± 16.19 µs against 431.19 ± 18.30 µs (−3 %);
+`Serialize_SinglePo` 21.12 ± 0.82 µs against 21.38 ± 1.37 µs.
+
+- **`required` alone caused S1's read regression.**
+  - `PersistentObject` has no `init` member. Dropping `required` alone switched its generated converter back to
+    `ObjectDefaultConverter`, and reading fell back to the reflection level.
+  - The generator emits C# that the compiler holds to the `required` rule, so it must build the object in one
+    `new T { … }` expression, after buffering every value it reads. Reflection calls the setters after construction.
+- **Without `required`, the context ties with reflection, and does not beat it:**
+  - reading: E2 against final and E3, inside the noise (this session's errors were up to ± 40 µs);
+  - writing: −3 %.
+  - After warm-up, reflection mode runs on cached metadata with emitted accessors, much as generated metadata does.
+- **`required` costs nothing measurable at run time on its own:**
+  - E3 against final: the same time, and 0.56 KB fewer allocations per save body (2 %);
+  - probably the per-object check that required members were present;
+  - under Q1's 5 %, so `required` stays.
+- **D7 stands.** Dropping `required` would give up a compile-time guarantee for a context that then ties with
+  reflection. The cold start was not measured on E2: S1's B6 showed no gain to begin with, and that is the context's
+  only lever left.
+
 ### D8 — T3 (the save mapping's round-trips) withdrawn (Claude technical, 2026-12-07)
 
 **Decision:** no change to `EntityMapper`'s save path.
@@ -718,6 +762,43 @@ options as they were; `context` adds the context.
   single pass of D5.
 **Later:** the breadcrumb and projector sites together, and T5 with a benchmark of its own, if the owner wants them.
 
+### D11 — T7: a query cell leaves out its null reference and hint fields (owner's Q3, 2026-12-07)
+
+**Decision (owner, on the pull request):** "Q3: yes".
+- `QueryResultItemValue`'s `ObjectId`, `Breadcrumb`, `Breadcrumbs` and `TypeHints` carry
+  `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]`.
+- `key` and `value` are always written; a cell without a value still writes `"value":null`.
+
+**The clients need no change:**
+- **ng-spark** already declares the four optional (`models/src/query-result.ts`:112-124).
+  - Its readers use `??` or truthiness (`pipes/src/query-cell.pipe.ts`:99, `pipes/src/router-link.pipe.ts`:19).
+  - A search of ng-spark and the apps' TypeScript finds no `=== null` or `!== null` on them.
+  - An older ng-spark reads the new responses the same way.
+- **The C# client** reads an absent field as `null`.
+- **Other readers:**
+  - the MCP result builds its own projection (`SparkMcpResult.cs`:93-96);
+  - HR's MCP parity test indexes a `JsonObject`, where an absent key reads as `null` as before;
+  - no golden or route snapshot contains a cell.
+
+**Evidence** (the final build and the T7 build, alternated in one session):
+- **Bytes:** B4's page, 50 rows and 700 cells, went from 218,014 to 172,564 bytes, −45,450 (−20.8 %), by
+  `--payload-size`.
+- **Write time:** no measurable change.
+  - B4 `Serialize_Page50`: final 522.55 ± 58.21 µs (a disturbed run) and 390.72 ± 11.53 µs; T7 380.97 ± 9.61 µs and
+    393.37 ± 12.08 µs.
+  - `Serialize_SinglePo` is unchanged (no cell). B4's own allocations: 21.75 → 21.69 KB.
+- **The whole query** (B5 `QueryPage50`, one run each):
+  - 2,045.8 → 1,958.0 KB per request, −87.9 KB (−4.3 %). These come from BenchmarkDotNet's GC totals:
+    67,038,376 B over 32 operations, and 128,317,512 B over 64.
+  - That is about twice the bytes saved, because the in-process host buffers the response and the benchmark reads it
+    into an array. A real server's share depends on its response pipeline.
+  - Times: 10.08 against 5.07 ms median, on a loaded machine. That is not a result.
+- T7 ships as a wire change the owner approved, not under Q1: its point is the bytes.
+
+**Guard:** `QueryCellWireTests` (4 tests, `tests/MintPlayer.Spark.Tests/Serialization/`).
+- Before the change, two of them failed: the plain cell and the cell without a value.
+- After the change, all four pass, together with `PersistentObjectWireRoundTripTests`.
+
 ---
 
 ## Open questions for the owner
@@ -744,8 +825,9 @@ options as they were; `context` adds the context.
     it, uncompressed. 45,450 of those (20.8 %) are the four cell fields written as `null`.
     - The write time was not measured separately.
     - Response compression, where an app enables it, shrinks these repeated fields far more than the raw count says.
-  - **Still open; nothing ships without the owner's answer.** Whether to omit those fields is a wire change, and
+  - ~~**Still open; nothing ships without the owner's answer.**~~ Whether to omit those fields is a wire change, and
     ng-spark would read an absent field as `null` in the same pull request.
+  - ✅ **Decided (owner, 2026-12-07, on the pull request):** "Q3: yes". T7 lands in this pull request (D11).
 - **Q4 — Withdrawn (2026-12-07, D7).** It mattered only for a change to the host's options, and the context was the
   only one. S2 sits on the attribute type (`PersistentObject.cs`:254), so it reaches apps reading through MVC's options
   and apps reading through the HTTP options alike.
@@ -765,5 +847,6 @@ options as they were; `context` adds the context.
   - Each spike repeats its own micro-benchmark and one whole-request run.
   - In total, roughly 30–45 minutes of local runs across the work, each run asked for first if it exceeds a few minutes.
   - Acceptable?
-- **Q6 — A tracking issue.** The PRDs here are filed against an issue. Shall I open one ("System.Text.Json source
-  generation and request-path allocations"), or does this run without one?
+- **Q6 — A tracking issue.** ✅ **Decided (owner, 2026-12-07):** "Q6: yes". Opened as #796, which the pull request
+  closes. The question as it was put: the PRDs here are filed against an issue. Shall I open one ("System.Text.Json
+  source generation and request-path allocations"), or does this run without one?
