@@ -1,10 +1,10 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Octokit;
-using Raven.Client.Documents;
 using Xunit;
 using Account = CodeCoverage.Entities.Account;
 using ProjectColumn = CodeCoverage.Entities.ProjectColumn;
@@ -23,9 +23,8 @@ namespace CodeCoverage.Tests.Services;
 /// fail-closed rule applies to boards as to repositories and is pinned the same way: not knowing
 /// what an installation holds must change nothing.
 /// </remarks>
-public class GitHubStateReconcilerBoardTests : CoverageRavenTest
+public class GitHubStateReconcilerBoardTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long AccountGitHubId = 4200;
     private const long InstallationId = 77;
@@ -75,9 +74,9 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
     private static InstallationRepository Live(long id, string fullName, bool isPrivate = false)
         => new(id, fullName.Split('/')[1], fullName, fullName.Split('/')[0], isPrivate, "main", Archived: false);
 
-    private static async Task SeedAccountAsync(IDocumentStore store, string type = "Organization")
+    private static async Task SeedAccountAsync(ISparkStore store, string type = "Organization")
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Account
         {
             GitHubId = AccountGitHubId, Login = "acme", Type = type, InstallationId = InstallationId,
@@ -85,9 +84,9 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
         await seed.SaveChangesAsync();
     }
 
-    private static async Task SeedAsync(IDocumentStore store, params object[] documents)
+    private static async Task SeedAsync(ISparkStore store, params object[] documents)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         foreach (var document in documents)
         {
             var id = document switch
@@ -101,26 +100,26 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
         await seed.SaveChangesAsync();
     }
 
-    private async Task ReconcileAsync(IDocumentStore store, IInstallationRepositories repositories, IInstallationProjects projects)
+    private async Task ReconcileAsync(ISparkStore store, IInstallationRepositories repositories, IInstallationProjects projects)
     {
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
         var account = await session.LoadAsync<Account>(AccountId);
-        await new GitHubStateReconciler(session.AsSparkSession(), new GitHubIndexQueries(), repositories, projects, NullLogger<GitHubStateReconciler>.Instance)
+        await new GitHubStateReconciler(session, new GitHubIndexQueries(), repositories, projects, NullLogger<GitHubStateReconciler>.Instance)
             .ReconcileAsync(account);
         await session.SaveChangesAsync();
     }
 
-    private static async Task<T> LoadAsync<T>(IDocumentStore store, string id)
+    private static async Task<T> LoadAsync<T>(ISparkStore store, string id) where T : class
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<T>(id))!;
     }
 
     [Fact]
     public async Task A_repository_the_app_has_never_seen_is_created_for_the_account()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store);
 
         await ReconcileAsync(store, new ScriptedRepositories(Live(501, "acme/brand-new", isPrivate: true)), new ScriptedProjects());
@@ -141,7 +140,7 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_transferred_in_is_adopted_reconnected_and_remembers_its_old_name()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store);
         var transferred = new Repository
         {
@@ -165,7 +164,7 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
     [Fact]
     public async Task A_rename_back_to_a_remembered_name_does_not_duplicate_the_memo()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store);
         await SeedAsync(store, new Repository
         {
@@ -183,7 +182,7 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
     [Fact]
     public async Task An_installation_that_is_gone_disconnects_the_accounts_boards_too()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store);
         await SeedAsync(store, new GitHubProject { NodeId = "PVT_gone", Account = AccountId, OwnerLogin = "acme", Number = 1, Name = "Roadmap" });
 
@@ -201,7 +200,7 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
     [InlineData("User", false)]
     public async Task Boards_are_listed_through_the_owner_type_the_account_has(string type, bool expectOrganization)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store, type);
         var projects = new ScriptedProjects();
 
@@ -217,7 +216,7 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
     [Fact]
     public async Task Board_discovery_upserts_by_node_id_and_disconnects_what_went_missing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store);
         await SeedAsync(store,
             new GitHubProject
@@ -249,7 +248,7 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
     [Fact]
     public async Task A_board_the_installation_cannot_see_is_disconnected()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store);
         await SeedAsync(store, new GitHubProject { NodeId = "PVT_x", Account = AccountId, OwnerLogin = "acme", Number = 1, Name = "X" });
 
@@ -264,7 +263,7 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
     [Fact]
     public async Task A_transient_board_failure_changes_nothing_and_keeps_the_repository_reconcile()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store);
         await SeedAsync(store, new GitHubProject { NodeId = "PVT_y", Account = AccountId, OwnerLogin = "acme", Number = 1, Name = "Y" });
 
@@ -289,7 +288,7 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
     [Fact]
     public async Task An_automated_boards_columns_are_refreshed()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store);
         await SeedAsync(store, AutomatedBoard("PVT_auto",
             new EventColumnMapping { Id = "PullRequestOpened", EventType = "PullRequestOpened", TargetColumnOptionId = "stale" }));
@@ -311,7 +310,7 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
     [Fact]
     public async Task An_automated_board_without_a_Status_field_has_its_columns_cleared()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store);
         await SeedAsync(store, AutomatedBoard("PVT_nostatus"));
         var projects = new ScriptedProjects { Boards = [new InstallationProject("PVT_nostatus", 1, "Automated", false)] };
@@ -327,7 +326,7 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
     [Fact]
     public async Task A_column_refresh_that_fails_keeps_the_cached_columns()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store);
         await SeedAsync(store, AutomatedBoard("PVT_flaky"));
         var projects = new ScriptedProjects

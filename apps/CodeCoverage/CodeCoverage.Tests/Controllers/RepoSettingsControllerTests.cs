@@ -1,9 +1,8 @@
 ﻿using CodeCoverage.Controllers;
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 using CodeCoverage.Forge;
 using NSubstitute;
@@ -20,20 +19,19 @@ namespace CodeCoverage.Tests.Controllers;
 /// reintroduce that, so the test says why.
 /// </para>
 /// </summary>
-public class RepoSettingsControllerTests : CoverageRavenTest
+public class RepoSettingsControllerTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const string Owner = "acme";
     private const string Name = "widget";
     private const long RepoId = 8080;
 
-    private static RepoSettingsController CreateController(
-        IAsyncDocumentSession session, TestGitHubAccessService access)
+    private RepoSettingsController CreateController(
+        ISparkSession session, TestGitHubAccessService access)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton<CodeCoverage.Services.IRepositoryResolver>(new TestRepositoryResolver(session));
         services.AddSingleton<CodeCoverage.Services.IGitHubAccessService>(access);
         // The real adapter and facade, so the authorization call this fixture counts still
@@ -51,9 +49,9 @@ public class RepoSettingsControllerTests : CoverageRavenTest
         return services.BuildServiceProvider().GetRequiredService<RepoSettingsController>();
     }
 
-    private static async Task SeedAsync(IDocumentStore store)
+    private static async Task SeedAsync(ISparkStore store)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Repository
         {
             GitHubId = RepoId,
@@ -71,11 +69,11 @@ public class RepoSettingsControllerTests : CoverageRavenTest
     [Fact]
     public async Task An_unauthorized_caller_gets_NotFound_rather_than_Forbidden()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session, new TestGitHubAccessService("someone-else"));
 
         ((await controller.RotateBadgeToken("github", Owner, Name, default)).Result).Should().BeOfType<NotFoundResult>();
@@ -84,29 +82,29 @@ public class RepoSettingsControllerTests : CoverageRavenTest
     [Fact]
     public async Task Rotating_the_badge_token_replaces_it_and_persists()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         string? first, second;
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var controller = CreateController(session, new TestGitHubAccessService(Owner));
             ((await controller.RotateBadgeToken("github", Owner, Name, default)).Result).Should().BeOfType<OkObjectResult>();
 
-            using var read = store.OpenAsyncSession();
+            using var read = store.OpenSession();
             first = (await read.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, RepoId)))!.BadgeToken;
         }
 
         first.Should().NotBeNullOrWhiteSpace();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var controller = CreateController(session, new TestGitHubAccessService(Owner));
             await controller.RotateBadgeToken("github", Owner, Name, default);
 
-            using var read = store.OpenAsyncSession();
+            using var read = store.OpenSession();
             second = (await read.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, RepoId)))!.BadgeToken;
         }
 

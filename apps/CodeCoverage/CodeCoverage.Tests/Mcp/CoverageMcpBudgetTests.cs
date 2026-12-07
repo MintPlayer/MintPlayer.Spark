@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Testing;
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Text.Json.Nodes;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -8,7 +10,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.Spark.Mcp;
-using Raven.Client.Documents;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -27,6 +28,7 @@ namespace CodeCoverage.Tests.Mcp;
 /// 300 partly covered lines), 40 commits on the default branch with 300-character messages and drops every third one, 25
 /// covered branches with long names, and a pull request whose diff touches 45 files with 60 uncovered hunks each.
 /// </remarks>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageMcpBudgetCollection.Name)]
 public class CoverageMcpBudgetTests(CoverageMcpBudgetFixture fixture, ITestOutputHelper output)
 {
@@ -75,7 +77,7 @@ public sealed class CoverageMcpBudgetCollection : ICollectionFixture<CoverageMcp
 /// The real application over a production-sized database of its own (the MCP host's repositories stay exactly what its
 /// tests expect), read anonymously: every repository here is public. GitHub answers from <see cref="StubGitHubApi"/>.
 /// </summary>
-public sealed class CoverageMcpBudgetFixture : CoverageRavenTest, IAsyncLifetime
+public sealed class CoverageMcpBudgetFixture : CoverageHostFixture
 {
     public const string Owner = "budget-org";
     public const string Monorepo = "monorepo";
@@ -83,38 +85,25 @@ public sealed class CoverageMcpBudgetFixture : CoverageRavenTest, IAsyncLifetime
     public const int PullRequest = 42;
     public const string BigFile = "libs/spark/MintPlayer.Spark/Services/QueryExecutorWithAVeryLongNameForTheBudget.cs";
 
-    public IDocumentStore Store { get; private set; } = null!;
-    public CoverageWebAppFactory Factory { get; private set; } = null!;
     internal StubGitHubApi.Script GitHubApi { get; } = new();
 
-    public async Task InitializeAsync()
-    {
-        Store = GetDocumentStore();
-        Factory = new CoverageWebAppFactory(Store, services =>
-            {
-                services.RemoveAll<IGitHubUserTokenService>();
-                services.AddSingleton<IGitHubUserTokenService>(new StubGitHubUserTokens());
-                services.AddHttpClient(Microsoft.Extensions.Options.Options.DefaultName)
-                    .ConfigurePrimaryHttpMessageHandler(() => new StubGitHubApi(GitHubApi));
-            },
-            settings: new Dictionary<string, string?>
-            {
-                ["Spark:Mcp:Quota:AnonymousPerMinute"] = "0",
-                ["Spark:Mcp:Quota:SignedInPerMinute"] = "0",
-            });
-        _ = Factory.CreateClient();
-        await SeedAsync();
-        WaitForIndexing(Store);
-    }
+    protected override CoverageWebAppFactory CreateFactory() => new(Database, services =>
+        {
+            services.RemoveAll<IGitHubUserTokenService>();
+            services.AddSingleton<IGitHubUserTokenService>(new StubGitHubUserTokens());
+            services.AddHttpClient(Microsoft.Extensions.Options.Options.DefaultName)
+                .ConfigurePrimaryHttpMessageHandler(() => new StubGitHubApi(GitHubApi));
+        },
+        settings: new Dictionary<string, string?>
+        {
+            ["Spark:Mcp:Quota:AnonymousPerMinute"] = "0",
+            ["Spark:Mcp:Quota:SignedInPerMinute"] = "0",
+        });
 
-    public async Task DisposeAsync()
+    protected override async Task OnBootedAsync()
     {
-        try { await Factory.DisposeAsync(); }
-        catch (Exception ex) { Console.WriteLine($"[CoverageMcpBudgetFixture] host disposal faulted: {ex}"); }
-        try { Store?.Dispose(); }
-        catch (Exception ex) { Console.WriteLine($"[CoverageMcpBudgetFixture] store disposal faulted: {ex}"); }
-        try { base.Dispose(); }
-        catch (Exception ex) { Console.WriteLine($"[CoverageMcpBudgetFixture] RavenDB test-driver disposal faulted: {ex}"); }
+        await SeedAsync();
+        await WaitForViewsAsync();
     }
 
     private async Task SeedAsync()
@@ -130,13 +119,24 @@ public sealed class CoverageMcpBudgetFixture : CoverageRavenTest, IAsyncLifetime
             .Append((Path: BigFile, Coverable: 2400, Covered: 1200, Ranges: 1200))
             .ToList();
 
-        await using var bulk = Store.BulkInsert();
+        // RavenDB's bulk insert has no neutral twin: a session per 200 documents keeps each save small on every store.
+        var pending = 0;
+        var session = Store.OpenSession();
+        async Task StoreAsync(object entity, string id)
+        {
+            await session.StoreAsync(entity, id);
+            if (++pending % 200 != 0)
+                return;
+            await session.SaveChangesAsync();
+            session.Dispose();
+            session = Store.OpenSession();
+        }
 
         for (var i = 0; i < 179; i++)
         {
-            await StoreRepositoryAsync(bulk, 9400 + i, $"repository-{i:D3}-{Text(40)}", latestSha: Sha(100_000 + i));
+            await StoreRepositoryAsync(9400 + i, $"repository-{i:D3}-{Text(40)}", latestSha: Sha(100_000 + i));
         }
-        await StoreRepositoryAsync(bulk, MonorepoId, Monorepo, latestSha: Sha(39));
+        await StoreRepositoryAsync(MonorepoId, Monorepo, latestSha: Sha(39));
 
         // 40 commits on main, a chain; every third lowers coverage in 8 files.
         var previous = files;
@@ -167,6 +167,9 @@ public sealed class CoverageMcpBudgetFixture : CoverageRavenTest, IAsyncLifetime
             {
                 DiffBaseRef = Sha(39), MergeBaseSha = Sha(39), LinesCovered = 45 * 60, LinesCoverable = 45 * 180, FilesInDiff = 45, FilesMatched = 45,
             });
+        await session.SaveChangesAsync();
+        session.Dispose();
+
         GitHubApi.Comparisons[$"{Owner}/{Monorepo}/compare/{Sha(39)}...{headSha}"] = new JsonObject
         {
             ["merge_base_commit"] = new JsonObject { ["sha"] = Sha(39) },
@@ -179,8 +182,8 @@ public sealed class CoverageMcpBudgetFixture : CoverageRavenTest, IAsyncLifetime
             })]),
         }.ToJsonString();
 
-        async Task StoreRepositoryAsync(Raven.Client.Documents.BulkInsert.BulkInsertOperation into, long id, string name, string latestSha)
-            => await into.StoreAsync(new Repository
+        async Task StoreRepositoryAsync(long id, string name, string latestSha)
+            => await StoreAsync(new Repository
             {
                 GitHubId = id,
                 Provider = EForgeProvider.GitHub,
@@ -199,7 +202,7 @@ public sealed class CoverageMcpBudgetFixture : CoverageRavenTest, IAsyncLifetime
         {
             var commitId = Commit.DocumentId(EForgeProvider.GitHub, MonorepoId, sha);
             var buildId = Build.DocumentId(EForgeProvider.GitHub, MonorepoId, sha, runId: 1, runAttempt: 1);
-            await bulk.StoreAsync(new Commit
+            await StoreAsync(new Commit
             {
                 Repository = Repository.DocumentId(EForgeProvider.GitHub, MonorepoId),
                 Sha = sha,
@@ -212,8 +215,8 @@ public sealed class CoverageMcpBudgetFixture : CoverageRavenTest, IAsyncLifetime
                 CoverageDeltaVsParent = delta,
                 LatestBuildId = buildId,
             }, commitId);
-            await bulk.StoreAsync(new Build { Commit = commitId, CiRunId = 1, CiRunAttempt = 1, Status = "Finalized", CreatedAtUtc = date.UtcDateTime, Patch = patch }, buildId);
-            await bulk.StoreAsync(new BuildTreeSummary
+            await StoreAsync(new Build { Commit = commitId, CiRunId = 1, CiRunAttempt = 1, Status = "Finalized", CreatedAtUtc = date.UtcDateTime, Patch = patch }, buildId);
+            await StoreAsync(new BuildTreeSummary
             {
                 BuildId = buildId,
                 Files = [.. tree.Select(f => new TreeFileSummary { Path = f.Path, LinesCovered = f.Covered, LinesCoverable = f.Coverable })],
@@ -222,7 +225,7 @@ public sealed class CoverageMcpBudgetFixture : CoverageRavenTest, IAsyncLifetime
                 return;
             foreach (var file in tree)
             {
-                await bulk.StoreAsync(new FileCoverage
+                await StoreAsync(new FileCoverage
                 {
                     BuildId = buildId,
                     Path = file.Path,

@@ -10,7 +10,7 @@ namespace MintPlayer.Spark.Tests.Testing;
 /// #536 M9: CI's SQL Server and PostgreSQL legs run this assembly with <c>--filter SparkDatabase=Any</c>
 /// (<see cref="SparkTestTraits"/>). A provider-neutral class without the trait would silently never run on SQL, and a
 /// RavenDB-only class with it would run on RavenDB a second time there. A class is provider-neutral when its database
-/// comes from <see cref="SparkTestDatabases"/>: a neutral driver, <see cref="SparkSharedDatabase"/>,
+/// comes from <see cref="SparkTestDatabases"/>: a neutral driver, <see cref="SparkSharedDatabase{TContext}"/>,
 /// <see cref="SparkSharedHost{TContext}"/> or <see cref="OidcTestHost"/>.
 /// </summary>
 public class ProviderNeutralTraitTests
@@ -34,14 +34,17 @@ public class ProviderNeutralTraitTests
     }
 
     private static bool IsProviderNeutral(Type type)
-        => typeof(SparkTestDriver).IsAssignableFrom(type)
-        || typeof(SparkSharedTestDriver).IsAssignableFrom(type)
+        => DerivesFromGeneric(type, typeof(SparkTestDriver<>))
+        || DerivesFromGeneric(type, typeof(SparkSharedTestDriver<>))
         || typeof(OidcTestHost).IsAssignableFrom(type)
-        || Dependencies(type).Any(d => d == typeof(SparkSharedDatabase) || DerivesFromGeneric(d, typeof(SparkSharedHost<>)));
+        || Dependencies(type).Any(d => DerivesFromGeneric(d, typeof(SparkSharedDatabase<>)) || DerivesFromGeneric(d, typeof(SparkSharedHost<>)));
 
+    /// <summary>#777 D8: the pinned driver is not a <see cref="RavenTestDriver"/> any more, so it is named too.</summary>
     private static bool IsRavenOnly(Type type)
-        => typeof(RavenTestDriver).IsAssignableFrom(type)
-        || Dependencies(type).Any(typeof(RavenTestDriver).IsAssignableFrom);
+        => IsRaven(type) || Dependencies(type).Any(IsRaven);
+
+    private static bool IsRaven(Type type)
+        => typeof(RavenTestDriver).IsAssignableFrom(type) || DerivesFromGeneric(type, typeof(RavenSparkTestDriver<>));
 
     /// <summary>What xUnit hands the class: its constructor parameters and its class and collection fixtures.</summary>
     private static IEnumerable<Type> Dependencies(Type type)

@@ -49,12 +49,21 @@ internal sealed partial class SparkStoredTypes : ISparkStoredTypes
         var fromModel = modelLoader.GetEntityTypes()
             .Select(definition => typeResolver.Resolve(definition.ClrType))
             .OfType<Type>()
-            // A [ValueObject] has a generated row Id but no document of its own: it lives inside its owner.
-            .Where(t => t.IsClass && !t.IsAbstract && t.GetCustomAttribute<global::MintPlayer.Spark.Abstractions.ValueObjectAttribute>() is null
+            .Where(t => t.IsClass && !t.IsAbstract && HasDocuments(t)
                 && t.GetProperty("Id", BindingFlags.Public | BindingFlags.Instance) is { CanWrite: true });
         // Core's own documents. The dynamic lookups' values table is declared whether or not the app has a dynamic lookup:
         // discovery scans the loaded assemblies, and the schema must not depend on which ones happen to be loaded.
         Type[] core = [typeof(DynamicLookupReferenceDocument)];
         return [.. fromModel.Concat(core).Concat(options.Value.Types).Distinct()];
     }
+
+    /// <summary>
+    /// Whether <paramref name="type"/> has documents of its own. A <c>[ValueObject]</c> has a generated row Id but none: it
+    /// lives inside its owner. Neither has a type registered as one at runtime (SparkValueObjects, as DatabaseAccess treats
+    /// it), whose key may be a Guid. No store has one to read, and a relational store has no table to ask, so a load of
+    /// one is refused there (#777): a caller that loads by a model type asks this first.
+    /// </summary>
+    internal static bool HasDocuments(Type type)
+        => type.GetCustomAttribute<global::MintPlayer.Spark.Abstractions.ValueObjectAttribute>() is null
+            && !global::MintPlayer.Spark.Abstractions.Model.SparkValueObjects.IsKeyed(type);
 }

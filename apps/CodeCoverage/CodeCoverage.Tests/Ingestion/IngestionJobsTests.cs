@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
@@ -6,7 +7,6 @@ using CodeCoverage.Ingestion;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Ingestion;
@@ -21,13 +21,13 @@ namespace CodeCoverage.Tests.Ingestion;
 /// None of it had a test, and the first one written found the sweep re-announcing builds it had
 /// deliberately left open.
 /// </remarks>
-public class IngestionJobsTests : CoverageRavenTest
+public class IngestionJobsTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoId = 55501;
 
-    private static string CommitId(string sha) => Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha);
+    /// <remarks>Lower case, as every store hands a reference back (#536 D7): a message carries the build's reference.</remarks>
+    private static string CommitId(string sha) => Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha).ToLowerInvariant();
 
     /// <remarks>A message carries the loaded build's id, which is lower case (#536 D7).</remarks>
     private static string BuildId(string sha) => Build.DocumentId(EForgeProvider.GitHub, RepoId, sha, 1, 1);
@@ -44,10 +44,10 @@ public class IngestionJobsTests : CoverageRavenTest
         => new(Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(new Microsoft.Extensions.DependencyInjection.ServiceCollection()));
 
     private static async Task SeedBuildAsync(
-        IDocumentStore store, string sha, DateTime createdAtUtc, DateTime? lastUploadAtUtc,
+        ISparkStore store, string sha, DateTime createdAtUtc, DateTime? lastUploadAtUtc,
         bool withCommit = true, params BuildSession[] sessions)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         if (withCommit)
             await seed.StoreAsync(new Commit { Repository = Repository.DocumentId(EForgeProvider.GitHub, RepoId), Sha = sha }, CommitId(sha));
         await seed.StoreAsync(new Build
@@ -68,25 +68,25 @@ public class IngestionJobsTests : CoverageRavenTest
 
     private static BuildSession Pending(string id, params string[] files) => new() { SessionId = id, ParseStatus = "Pending", RawFileNames = files };
 
-    private async Task<RecordingMessageBus> RunFinalizeSweepAsync(IDocumentStore store)
+    private async Task<RecordingMessageBus> RunFinalizeSweepAsync(ISparkStore store)
     {
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         var bus = new RecordingMessageBus();
-        using var session = store.OpenAsyncSession();
-        await new FinalizeBuildsCronJob(session.AsSparkSession(), Forges(), bus, NullLogger<FinalizeBuildsCronJob>.Instance, WebhooksOff).RunAsync(default);
+        using var session = store.OpenSession();
+        await new FinalizeBuildsCronJob(session, Forges(), bus, NullLogger<FinalizeBuildsCronJob>.Instance, WebhooksOff).RunAsync(default);
         return bus;
     }
 
-    private static async Task<Build> LoadBuildAsync(IDocumentStore store, string sha)
+    private static async Task<Build> LoadBuildAsync(ISparkStore store, string sha)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<Build>(BuildId(sha)))!;
     }
 
     [Fact]
     public async Task A_sweep_with_nothing_due_sends_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         // Uploaded a moment ago: still inside the two-minute debounce.
         await SeedBuildAsync(store, "fresh", DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddSeconds(-10), sessions: Parsed());
 
@@ -99,7 +99,7 @@ public class IngestionJobsTests : CoverageRavenTest
     [Fact]
     public async Task A_quiet_fully_parsed_build_is_finalized_by_debounce_and_its_commit_assembled()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBuildAsync(store, "quiet", DateTime.UtcNow.AddMinutes(-10), DateTime.UtcNow.AddMinutes(-5), sessions: Parsed());
 
         var bus = await RunFinalizeSweepAsync(store);
@@ -116,7 +116,7 @@ public class IngestionJobsTests : CoverageRavenTest
     [Fact]
     public async Task A_finalized_build_without_a_commit_publishes_feedback_directly()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBuildAsync(store, "orphan", DateTime.UtcNow.AddMinutes(-10), DateTime.UtcNow.AddMinutes(-5), withCommit: false, Parsed());
 
         var bus = await RunFinalizeSweepAsync(store);
@@ -133,7 +133,7 @@ public class IngestionJobsTests : CoverageRavenTest
     [Fact]
     public async Task A_build_past_the_timeout_is_finalized_and_its_pending_sessions_marked_failed()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBuildAsync(store, "stuck", DateTime.UtcNow.AddMinutes(-45), lastUploadAtUtc: null,
             sessions: [Parsed(), Pending("s-empty"), Pending("s-two", "a.xml", "b.xml")]);
 
@@ -157,7 +157,7 @@ public class IngestionJobsTests : CoverageRavenTest
     [Fact]
     public async Task A_timed_out_build_whose_sessions_all_parsed_is_labelled_a_debounce()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBuildAsync(store, "late", DateTime.UtcNow.AddMinutes(-45), DateTime.UtcNow.AddSeconds(-5), sessions: Parsed());
 
         await RunFinalizeSweepAsync(store);
@@ -176,7 +176,7 @@ public class IngestionJobsTests : CoverageRavenTest
     [Fact]
     public async Task A_build_the_sweep_skipped_is_not_announced()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBuildAsync(store, "parsing", DateTime.UtcNow.AddMinutes(-10), DateTime.UtcNow.AddMinutes(-5),
             sessions: [Parsed(), Pending("s-busy", "a.xml")]);
         await SeedBuildAsync(store, "done", DateTime.UtcNow.AddMinutes(-10), DateTime.UtcNow.AddMinutes(-5), sessions: Parsed());
@@ -195,12 +195,12 @@ public class IngestionJobsTests : CoverageRavenTest
     [Fact]
     public async Task An_explicit_finalize_closes_the_build_and_queues_its_commit()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBuildAsync(store, "explicit", DateTime.UtcNow, DateTime.UtcNow, sessions: Pending("s", "a.xml"));
         var bus = new RecordingMessageBus();
 
-        using (var session = store.OpenAsyncSession())
-            await new FinalizeBuildRecipient(session.AsSparkSession(), Forges(), NullLogger<FinalizeBuildRecipient>.Instance, bus, WebhooksOff)
+        using (var session = store.OpenSession())
+            await new FinalizeBuildRecipient(session, Forges(), NullLogger<FinalizeBuildRecipient>.Instance, bus, WebhooksOff)
                 .HandleAsync(new FinalizeBuildMessage { BuildId = BuildId("explicit") });
 
         var build = await LoadBuildAsync(store, "explicit");
@@ -212,12 +212,12 @@ public class IngestionJobsTests : CoverageRavenTest
     [Fact]
     public async Task An_explicit_finalize_of_a_commitless_build_publishes_feedback()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBuildAsync(store, "nocommit", DateTime.UtcNow, DateTime.UtcNow, withCommit: false, Parsed());
         var bus = new RecordingMessageBus();
 
-        using (var session = store.OpenAsyncSession())
-            await new FinalizeBuildRecipient(session.AsSparkSession(), Forges(), NullLogger<FinalizeBuildRecipient>.Instance, bus, WebhooksOff)
+        using (var session = store.OpenSession())
+            await new FinalizeBuildRecipient(session, Forges(), NullLogger<FinalizeBuildRecipient>.Instance, bus, WebhooksOff)
                 .HandleAsync(new FinalizeBuildMessage { BuildId = BuildId("nocommit") });
 
         bus.Of<PublishFeedbackMessage>().Single().BuildId.Should().Be(BuildId("nocommit"));
@@ -226,11 +226,11 @@ public class IngestionJobsTests : CoverageRavenTest
     [Fact]
     public async Task An_explicit_finalize_of_a_missing_build_does_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var bus = new RecordingMessageBus();
 
-        using (var session = store.OpenAsyncSession())
-            await new FinalizeBuildRecipient(session.AsSparkSession(), Forges(), NullLogger<FinalizeBuildRecipient>.Instance, bus, WebhooksOff)
+        using (var session = store.OpenSession())
+            await new FinalizeBuildRecipient(session, Forges(), NullLogger<FinalizeBuildRecipient>.Instance, bus, WebhooksOff)
                 .HandleAsync(new FinalizeBuildMessage { BuildId = BuildId("ghost") });
 
         bus.Messages.Should().BeEmpty();
@@ -245,15 +245,15 @@ public class IngestionJobsTests : CoverageRavenTest
     [InlineData(false)]
     public async Task Assembling_a_commit_publishes_feedback_for_the_build_that_asked(bool assembled)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var assembler = Substitute.For<ICommitAssembler>();
         assembler.AssembleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(assembled ? new CommitAssembly { MeasuredFiles = 3, IncompleteReasons = ["noBase"] } : null));
         var bus = new RecordingMessageBus();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
-            var recipient = new AssembleCommitRecipient(session.AsSparkSession(), assembler, bus, NullLogger<AssembleCommitRecipient>.Instance);
+            var recipient = new AssembleCommitRecipient(session, assembler, bus, NullLogger<AssembleCommitRecipient>.Instance);
             await recipient.HandleAsync(new AssembleCommitMessage { CommitId = CommitId("x"), BuildId = BuildId("x") });
             // A webhook-driven re-assembly names no build, so there is no feedback to publish.
             await recipient.HandleAsync(new AssembleCommitMessage { CommitId = CommitId("x") });
@@ -267,9 +267,9 @@ public class IngestionJobsTests : CoverageRavenTest
     // ReconcileAccountRecipient
     // ------------------------------------------------------------------------------------------
 
-    private static async Task SeedAccountAsync(IDocumentStore store, long id, string login, RepositoryConnection connection = RepositoryConnection.Connected)
+    private static async Task SeedAccountAsync(ISparkStore store, long id, string login, RepositoryConnection connection = RepositoryConnection.Connected)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Account { GitHubId = id, Login = login, Connection = connection }, Account.DocumentId(EForgeProvider.GitHub, id));
         await seed.SaveChangesAsync();
     }
@@ -277,12 +277,12 @@ public class IngestionJobsTests : CoverageRavenTest
     [Fact]
     public async Task An_installation_change_reconciles_a_connected_account()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store, 1, "acme");
         var forge = Substitute.For<IForgeIntegration>();
 
-        using (var session = store.OpenAsyncSession())
-            await new ReconcileAccountRecipient(session.AsSparkSession(), Forges(forge), Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileAccountRecipient>.Instance)
+        using (var session = store.OpenSession())
+            await new ReconcileAccountRecipient(session, Forges(forge), Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileAccountRecipient>.Instance)
                 .HandleAsync(new ReconcileAccountMessage { Provider = EForgeProvider.GitHub, AccountId = 1 });
 
         await forge.Received(1).ReconcileAsync(Arg.Is<Account>(a => a.Login == "acme"), Arg.Any<CancellationToken>());
@@ -293,12 +293,12 @@ public class IngestionJobsTests : CoverageRavenTest
     [InlineData(99L, false)] // unknown account
     public async Task An_installation_change_skips_an_account_it_cannot_reconcile(long accountId, bool seedDisconnected)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         if (seedDisconnected) await SeedAccountAsync(store, accountId, "gone", RepositoryConnection.Disconnected);
         var forge = Substitute.For<IForgeIntegration>();
 
-        using (var session = store.OpenAsyncSession())
-            await new ReconcileAccountRecipient(session.AsSparkSession(), Forges(forge), Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileAccountRecipient>.Instance)
+        using (var session = store.OpenSession())
+            await new ReconcileAccountRecipient(session, Forges(forge), Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileAccountRecipient>.Instance)
                 .HandleAsync(new ReconcileAccountMessage { Provider = EForgeProvider.GitHub, AccountId = accountId });
 
         await forge.DidNotReceiveWithAnyArgs().ReconcileAsync(default!, default);
@@ -308,17 +308,17 @@ public class IngestionJobsTests : CoverageRavenTest
     // ReconcileForgeStateCronJob
     // ------------------------------------------------------------------------------------------
 
-    private async Task RunNightlyAsync(IDocumentStore store, IForgeIntegration forge)
+    private async Task RunNightlyAsync(ISparkStore store, IForgeIntegration forge)
     {
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
-        await new ReconcileForgeStateCronJob(session.AsSparkSession(), Forges(forge), Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileForgeStateCronJob>.Instance).RunAsync(default);
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
+        await new ReconcileForgeStateCronJob(session, Forges(forge), Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileForgeStateCronJob>.Instance).RunAsync(default);
     }
 
     [Fact]
     public async Task The_nightly_sweep_with_no_connected_accounts_asks_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store, 3, "gone", RepositoryConnection.Disconnected);
         var forge = Substitute.For<IForgeIntegration>();
 
@@ -331,7 +331,7 @@ public class IngestionJobsTests : CoverageRavenTest
     [Fact]
     public async Task One_account_failing_does_not_stop_the_others()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store, 10, "broken");
         await SeedAccountAsync(store, 11, "healthy");
         await SeedAccountAsync(store, 12, "disconnected", RepositoryConnection.Disconnected);
@@ -344,7 +344,7 @@ public class IngestionJobsTests : CoverageRavenTest
         await RunNightlyAsync(store, forge);
 
         await forge.Received(2).ReconcileAsync(Arg.Any<Account>(), Arg.Any<CancellationToken>());
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         (await check.LoadAsync<Account>(Account.DocumentId(EForgeProvider.GitHub, 11))).AvatarUrl
             .Should().Be("https://example.invalid/healthy.png");
     }
@@ -357,7 +357,7 @@ public class IngestionJobsTests : CoverageRavenTest
     [Fact]
     public async Task A_reconcile_that_throws_halfway_is_not_saved_halfway()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store, 20, "broken");
         await SeedAccountAsync(store, 21, "healthy");
         var forge = Substitute.For<IForgeIntegration>();
@@ -373,7 +373,7 @@ public class IngestionJobsTests : CoverageRavenTest
 
         await RunNightlyAsync(store, forge);
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         (await check.LoadAsync<Account>(Account.DocumentId(EForgeProvider.GitHub, 20))).AvatarUrl
             .Should().BeNull("the failing account's partial reconcile must be discarded");
         (await check.LoadAsync<Account>(Account.DocumentId(EForgeProvider.GitHub, 21))).AvatarUrl

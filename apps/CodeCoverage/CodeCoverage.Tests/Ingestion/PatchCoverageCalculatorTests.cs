@@ -1,10 +1,10 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Ingestion;
 using CodeCoverage.Services;
 using CodeCoverage.Tests.Services;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Ingestion;
@@ -15,15 +15,15 @@ namespace CodeCoverage.Tests.Ingestion;
 /// files are skipped (not zeroed), unmentioned lines are non-executable, and
 /// every unavailability degrades to null rather than failing the finalize.
 /// </summary>
-public class PatchCoverageCalculatorTests : CoverageRavenTest
+public class PatchCoverageCalculatorTests : CoverageTest
 {
     private const long RepoGitHubId = 77;
     private const string HeadSha = "aaaa000";
     private const string BaseSha = "bbbb000";
 
-    private static async Task<(Build Build, Commit Commit)> Seed(IDocumentStore store, params FileCoverage[] files)
+    private static async Task<(Build Build, Commit Commit)> Seed(ISparkStore store, params FileCoverage[] files)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Repository
         {
             GitHubId = RepoGitHubId,
@@ -52,18 +52,18 @@ public class PatchCoverageCalculatorTests : CoverageRavenTest
         Lines = [.. lines.Select(l => new LineCoverage { Number = l.Number, Status = l.Status })],
     };
 
-    private static async Task<PatchCoverage?> Compute(IDocumentStore store, Build build, Commit commit, CommitComparison? comparison)
+    private static async Task<PatchCoverage?> Compute(ISparkStore store, Build build, Commit commit, CommitComparison? comparison)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var freshBuild = await session.LoadAsync<Build>(build.Id.Value);
         var freshCommit = await session.LoadAsync<Commit>(commit.Id.Value);
-        return await PatchCoverageCalculator.ComputeAsync(session.AsSparkSession(), new ScriptedDiffService(comparison), freshBuild, freshCommit, CancellationToken.None);
+        return await PatchCoverageCalculator.ComputeAsync(session, new ScriptedDiffService(comparison), freshBuild, freshCommit, CancellationToken.None);
     }
 
     [Fact]
     public async Task Added_lines_are_classified_by_the_head_builds_own_line_data()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (build, commit) = await Seed(store, File("libs/a/x.ts",
             (1, LineStatus.Covered), (2, LineStatus.NotCovered), (3, LineStatus.PartiallyCovered)));
 
@@ -82,7 +82,7 @@ public class PatchCoverageCalculatorTests : CoverageRavenTest
     [Fact]
     public async Task A_diff_file_the_build_never_measured_is_skipped_not_zeroed()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (build, commit) = await Seed(store, File("libs/a/x.ts", (1, LineStatus.Covered)));
 
         var patch = await Compute(store, build, commit, new CommitComparison(BaseSha,
@@ -100,14 +100,14 @@ public class PatchCoverageCalculatorTests : CoverageRavenTest
     [Fact]
     public async Task No_diff_base_means_no_patch_verdict()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (build, commit) = await Seed(store, File("libs/a/x.ts", (1, LineStatus.Covered)));
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var freshBuild = await session.LoadAsync<Build>(build.Id.Value);
         freshBuild.DeclaredBaseSha = null;
         var freshCommit = await session.LoadAsync<Commit>(commit.Id.Value);
 
-        var patch = await PatchCoverageCalculator.ComputeAsync(session.AsSparkSession(), new ScriptedDiffService(), freshBuild, freshCommit, CancellationToken.None);
+        var patch = await PatchCoverageCalculator.ComputeAsync(session, new ScriptedDiffService(), freshBuild, freshCommit, CancellationToken.None);
 
         patch.Should().BeNull();
     }
@@ -115,7 +115,7 @@ public class PatchCoverageCalculatorTests : CoverageRavenTest
     [Fact]
     public async Task No_api_access_means_no_patch_verdict()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (build, commit) = await Seed(store, File("libs/a/x.ts", (1, LineStatus.Covered)));
 
         var patch = await Compute(store, build, commit, comparison: null);
@@ -126,7 +126,7 @@ public class PatchCoverageCalculatorTests : CoverageRavenTest
     [Fact]
     public async Task Truncation_is_carried_so_the_verdict_can_disclose_it()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (build, commit) = await Seed(store, File("libs/a/x.ts", (1, LineStatus.Covered)));
 
         var patch = await Compute(store, build, commit, new CommitComparison(BaseSha,

@@ -61,7 +61,9 @@ public sealed partial class WebhookEndpoint
 
 /// <summary>
 /// The webhook endpoints of one owner, so an event finds its destinations by id, without an index (the libraries
-/// ship none). Id <c>webhookowners/{owner token}</c>.
+/// ship none). Id <c>webhookownerregistries/{owner token}</c>: the collection's name, which a relational store keys a
+/// type's ids under (#536 D7). It was <c>webhookowners/</c>, which no relational store accepted, until #777; a migration
+/// moved those.
 /// </summary>
 /// <remarks>
 /// The token hashes the owner's key as given, so the key must always come from the stored reference
@@ -71,7 +73,7 @@ public sealed partial class WebhookEndpoint
 [IdKind(SparkIdKind.Natural)]
 public sealed partial class WebhookOwnerRegistry
 {
-    public const string IdPrefix = "webhookowners/";
+    public const string IdPrefix = "webhookownerregistries/";
 
     public Id<WebhookOwnerRegistry> Id { get; set; }
     public string OwnerKind { get; set; } = string.Empty;

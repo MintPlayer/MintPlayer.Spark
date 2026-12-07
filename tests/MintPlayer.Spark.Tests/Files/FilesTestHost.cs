@@ -6,8 +6,11 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Files;
+using MintPlayer.Spark.Files.FileSystem;
 using MintPlayer.Spark.Files.Staging;
+using MintPlayer.Spark.Files.Storage;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests.Organizations;
 using MintPlayer.Spark.Tests._Infrastructure;
@@ -15,26 +18,43 @@ using MintPlayer.Spark.Tests._Infrastructure;
 namespace MintPlayer.Spark.Tests.Files;
 
 /// <summary>
-/// A Spark host with <c>AddFiles()</c> on the embedded RavenDB, a principal taken from the <c>X-Og-User</c> header and
+/// A Spark host with <c>AddFiles()</c> on the test's database (#777: RavenDB keeps the files as attachments, a store without
+/// them in a file-system store of the case's own), a principal taken from the <c>X-Og-User</c> header and
 /// one type, <see cref="FiCar"/>: <c>Photos</c> (a list of images, at most 3) and <c>Document</c> (a PDF of at most
 /// <see cref="DocumentMaxBytes"/>). Fixture names start with <c>Fi</c>: actions classes are matched by simple name.
 /// </summary>
-public abstract class FilesTestHost : RavenSparkTestDriver
+public abstract class FilesTestHost : SparkTestDriver
 {
     internal static readonly Guid CarTypeId = Guid.Parse("0f11e000-0000-4000-8000-000000000001");
     internal const long DocumentMaxBytes = 4096;
 
     private SparkEndpointFactory<FiContext>? factory;
 
+    /// <summary>Where a store without attachments keeps the case's files.</summary>
+    private readonly string fileRoot = Path.Combine(Path.GetTempPath(), "spark-files-" + Guid.NewGuid().ToString("N"));
+
     public override async Task DisposeAsync()
     {
         if (factory is not null)
             await factory.DisposeAsync();
         await base.DisposeAsync();
+        if (Directory.Exists(fileRoot))
+            Directory.Delete(fileRoot, recursive: true);
     }
 
+    /// <summary>Whether the case runs on RavenDB, whose files are attachments of their documents.</summary>
+    internal bool OnRavenDb => Database.ProviderName == SparkStoreProviders.RavenDb;
+
+    /// <summary>The store the host's files go to: RavenDB's attachments on RavenDB, the case's file-system store elsewhere.</summary>
+    internal IFileStore DefaultFileStore(IServiceProvider services) => OnRavenDb
+        ? new RavenAttachmentFileStore(services.GetRequiredService<ISparkStore>().AsRavenStore())
+        : new FileSystemFileStore(new FileSystemFileStoreOptions { RootPath = fileRoot });
+
+    /// <summary>The host's file store, as Files resolves it.</summary>
+    internal IFileStore FileStore => Factory.GetService<IFileStore>();
+
     internal SparkEndpointFactory<FiContext> Factory => factory ??= new SparkEndpointFactory<FiContext>(
-        Store.AsSparkTestDatabase(),
+        Database,
         [WithExtraModel(CarModel()), ServiceModel()],
         configureServices: services =>
         {
@@ -46,6 +66,8 @@ public abstract class FilesTestHost : RavenSparkTestDriver
             spark.AddFiles(files =>
             {
                 files.ConfigureOptions(o => o.MaxFileBytes = 1024 * 1024);
+                if (!OnRavenDb)
+                    files.UseStore(DefaultFileStore);
                 ConfigureFiles?.Invoke(files);
             });
             ExtraSpark?.Invoke(spark);
@@ -146,7 +168,7 @@ public abstract class FilesTestHost : RavenSparkTestDriver
         if (id is not null)
         {
             persistentObject["id"] = id;
-            persistentObject["etag"] = await StoredEtag.OfAsync(Store, id);
+            persistentObject["etag"] = await CarEtagAsync(id);
         }
         return await PostJsonAsync(id is null ? "/spark/po/create" : "/spark/po/update", Wire.Typed(CarTypeId, new { persistentObject }, id), userId);
     }
@@ -221,15 +243,15 @@ public abstract class FilesTestHost : RavenSparkTestDriver
 
     internal async Task<SparkFileUpload?> StagedAsync(string token)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Factory.OpenSession();
         return await session.LoadAsync<SparkFileUpload>(SparkFileUpload.IdFor(token).Value);
     }
 
+    /// <summary>The staged objects of <paramref name="token"/>: its bytes and their image variants.</summary>
     internal async Task<int> StagedAttachmentCountAsync(string token)
     {
-        using var session = Store.OpenAsyncSession();
-        var upload = await session.LoadAsync<SparkFileUpload>(SparkFileUpload.IdFor(token).Value);
-        return upload is null ? 0 : session.Advanced.Attachments.GetNames(upload).Length;
+        var key = FileStore.StagingKey(token);
+        return (await KeysAsync(key[..(key.LastIndexOf('/') + 1)])).Count(k => k.StartsWith(key, StringComparison.Ordinal));
     }
 
     /// <summary>A create (no <paramref name="id"/>) or update of a car through <c>/spark/po</c>, posting only <paramref name="attributes"/>.</summary>
@@ -244,7 +266,7 @@ public abstract class FilesTestHost : RavenSparkTestDriver
         if (id is not null)
         {
             persistentObject["id"] = id;
-            persistentObject["etag"] = await StoredEtag.OfAsync(Store, id);
+            persistentObject["etag"] = await CarEtagAsync(id);
         }
         return await PostJsonAsync(id is null ? "/spark/po/create" : "/spark/po/update", Wire.Typed(CarTypeId, new { persistentObject }, id), userId);
     }
@@ -259,36 +281,44 @@ public abstract class FilesTestHost : RavenSparkTestDriver
         return body.GetProperty("result").GetProperty("id").GetString()!;
     }
 
+    /// <summary>The car's stored etag, as an update or delete posts it.</summary>
+    internal Task<string> CarEtagAsync(string id) => StoredEtag.OfAsync<FiCar>(Factory.GetService<ISparkStore>(), id);
+
     internal async Task<FiCar> LoadCarAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Factory.OpenSession();
         return (await session.LoadAsync<FiCar>(id))!;
     }
 
+    /// <summary>The file ids the car holds in the file store, its image variants included, in ordinal order.</summary>
     internal async Task<string[]> CarAttachmentsAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
-        var car = await session.LoadAsync<FiCar>(id);
-        return car is null ? [] : session.Advanced.Attachments.GetNames(car).Select(a => a.Name).Order(StringComparer.Ordinal).ToArray();
+        var prefix = FileStore.EntityPrefix(id);
+        return (await KeysAsync(prefix)).Select(key => key[prefix.Length..]).Order(StringComparer.Ordinal).ToArray();
     }
 
     internal async Task<byte[]?> CarAttachmentBytesAsync(string id, string fileId)
     {
-        using var session = Store.OpenAsyncSession();
-        using var attachment = await session.Advanced.Attachments.GetAsync(id, fileId);
-        if (attachment is null)
+        await using var stream = await FileStore.OpenReadAsync(FileStore.EntityKey(id, fileId), CancellationToken.None);
+        if (stream is null)
             return null;
         using var buffer = new MemoryStream();
-        await attachment.Stream.CopyToAsync(buffer);
+        await stream.CopyToAsync(buffer);
         return buffer.ToArray();
+    }
+
+    private async Task<List<string>> KeysAsync(string prefix)
+    {
+        var keys = new List<string>();
+        await foreach (var item in FileStore.ListAsync(prefix, CancellationToken.None))
+            keys.Add(item.Key);
+        return keys;
     }
 
     internal async Task<string> SeedCarAsync(string name = "Golf")
     {
-        using var session = Store.OpenAsyncSession();
         var car = new FiCar { Name = name };
-        await session.StoreAsync(car);
-        await session.SaveChangesAsync();
+        await Factory.SeedAsync(session => session.StoreAsync(car));
         return car.Id!;
     }
 }

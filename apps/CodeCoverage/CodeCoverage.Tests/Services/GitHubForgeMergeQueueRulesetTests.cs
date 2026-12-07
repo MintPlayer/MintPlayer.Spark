@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.Net;
@@ -8,7 +9,6 @@ using CodeCoverage.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Octokit;
-using Raven.Client.Documents.Session;
 using Xunit;
 using Account = CodeCoverage.Entities.Account;
 using Repository = CodeCoverage.Entities.Repository;
@@ -36,10 +36,10 @@ public class GitHubForgeMergeQueueRulesetTests
 
     private static GitHubForgeMergeQueue Queue(StubGitHub github)
     {
-        var session = Substitute.For<IAsyncDocumentSession>();
+        var session = Substitute.For<ISparkSession>();
         session.LoadAsync<Account>(AccountId, Arg.Any<CancellationToken>())
             .Returns(new Account { GitHubId = 77, Login = "acme", InstallationId = InstallationId });
-        return new GitHubForgeMergeQueue(github, new SingleClientHttpFactory(github.Rest), session.AsSparkSession(), NullLogger<GitHubForgeMergeQueue>.Instance);
+        return new GitHubForgeMergeQueue(github, new SingleClientHttpFactory(github.Rest), session, NullLogger<GitHubForgeMergeQueue>.Instance);
     }
 
     private static StubGitHub WithApp(StubGitHub? github = null) => (github ?? new StubGitHub())

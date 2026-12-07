@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Entities;
@@ -9,7 +10,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Messaging.Abstractions;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.MergeQueue;
@@ -18,7 +18,7 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// #714 Dec11: the one-off pass after the deploy. The migration queues one offer per repository whose merge queue is on; the
 /// recipient reads the default branch's rules and offers the summary job when they require one check per job.
 /// </summary>
-public class SummaryJobOfferTests : CoverageRavenTest
+public class SummaryJobOfferTests : CoverageTest
 {
     private static readonly string On = Repository.DocumentId(EForgeProvider.GitHub, 5001);
     private static readonly string Off = Repository.DocumentId(EForgeProvider.GitHub, 5002);
@@ -47,10 +47,10 @@ public class SummaryJobOfferTests : CoverageRavenTest
         Archived = archived,
     };
 
-    private async Task<IDocumentStore> StoreAsync()
+    private async Task<ISparkStore> StoreAsync()
     {
-        var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await session.StoreAsync(Repo("on"), On);
         await session.StoreAsync(Repo("off"), Off);
         await session.StoreAsync(Repo("archived", archived: true), Archived);
@@ -62,26 +62,27 @@ public class SummaryJobOfferTests : CoverageRavenTest
         return store;
     }
 
-    private async Task HandleAsync(IDocumentStore store, string repositoryId)
+    private async Task HandleAsync(ISparkStore store, string repositoryId)
     {
-        using var session = store.OpenAsyncSession();
-        await new OfferSummaryJobRecipient(session.AsSparkSession(), [queue], new RulesetNotices(session.AsSparkSession(), time), NullLogger<OfferSummaryJobRecipient>.Instance)
+        using var session = store.OpenSession();
+        await new OfferSummaryJobRecipient(session, [queue], new RulesetNotices(session, time), NullLogger<OfferSummaryJobRecipient>.Instance)
             .HandleAsync(new OfferSummaryJobMessage { RepositoryId = repositoryId });
     }
 
-    private static async Task<RulesetNotice?> OfferAsync(IDocumentStore store, string repositoryId)
+    private static async Task<RulesetNotice?> OfferAsync(ISparkStore store, string repositoryId)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await session.LoadAsync<RulesetNotice>(RulesetNotice.DocumentId(repositoryId, ERulesetNoticeKind.SummaryJob));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task The_migration_queues_one_offer_per_repository_whose_merge_queue_is_on()
     {
-        using var store = await StoreAsync();
+        Skip.IfNot(Store.ProviderName == SparkStoreProviders.RavenDb, "A RavenDB data migration (#756 PRD D3 (b)).");
+        var store = await StoreAsync();
         var bus = Substitute.For<IMessageBus>();
 
-        await new M_202611271200_OfferSummaryJob(bus, NullLogger<M_202611271200_OfferSummaryJob>.Instance, store).UpAsync(default);
+        await new M_202611271200_OfferSummaryJob(bus, NullLogger<M_202611271200_OfferSummaryJob>.Instance, store.AsRavenStore()).UpAsync(default);
 
         await bus.Received(1).BroadcastOnceAsync(Arg.Any<OfferSummaryJobMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
         await bus.Received(1).BroadcastOnceAsync(Arg.Is<OfferSummaryJobMessage>(m => m.RepositoryId == On), OfferSummaryJobMessage.OnceKey(On),
@@ -91,7 +92,7 @@ public class SummaryJobOfferTests : CoverageRavenTest
     [Fact]
     public async Task Rules_with_one_check_per_job_are_offered_the_summary_job_on_the_default_branch()
     {
-        using var store = await StoreAsync();
+        var store = await StoreAsync();
         queue.GetBranchRulesAsync(Arg.Any<Repository>(), "master", Arg.Any<CancellationToken>()).Returns(RequiringNames("build", "test", "coverage/patch"));
 
         await HandleAsync(store, On);
@@ -105,7 +106,7 @@ public class SummaryJobOfferTests : CoverageRavenTest
     [Fact]
     public async Task Rules_that_require_one_summary_job_are_not_offered_anything()
     {
-        using var store = await StoreAsync();
+        var store = await StoreAsync();
         queue.GetBranchRulesAsync(Arg.Any<Repository>(), "master", Arg.Any<CancellationToken>()).Returns(RequiringNames("pull-request", "coverage/patch"));
 
         await HandleAsync(store, On);
@@ -116,7 +117,7 @@ public class SummaryJobOfferTests : CoverageRavenTest
     [Fact]
     public async Task A_forge_that_refuses_or_an_archived_repository_is_skipped()
     {
-        using var store = await StoreAsync();
+        var store = await StoreAsync();
         queue.GetBranchRulesAsync(Arg.Any<Repository>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new ForgeRequestException("rate limited", 403));
 

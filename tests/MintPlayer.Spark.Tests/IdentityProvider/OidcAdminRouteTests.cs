@@ -63,9 +63,9 @@ public class OidcAdminRouteTests(OidcAdminRouteTests.AdminRouteHost host)
         public string Cookies { get; private set; } = null!;
         public string Xsrf { get; private set; } = null!;
 
-        protected override SparkEndpointFactory<AdminContext> CreateFactory(ISparkTestDatabase database) =>
+        protected override SparkEndpointFactory<AdminContext> CreateFactory() =>
             new(
-                database,
+                Database,
                 models: [],
                 configureSpark: spark =>
                 {

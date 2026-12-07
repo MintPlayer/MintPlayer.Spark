@@ -1,12 +1,12 @@
+using System.Linq.Expressions;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Abstractions.Views;
 using MintPlayer.Spark.Queries;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Indexes;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -34,7 +34,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// </para>
 /// </remarks>
 public class DistinctValuesDisclosureTests(DistinctValuesDisclosureTests.Data data)
-    : RavenSparkSharedTestDriver(data), IClassFixture<DistinctValuesDisclosureTests.Data>, IAsyncLifetime
+    : SparkSharedTestDriver(data), IClassFixture<DistinctValuesDisclosureTests.Data>
 {
     private static readonly Guid DistinctVaultTypeId = Guid.Parse("dddd4444-dddd-dddd-dddd-dddd44444444");
 
@@ -48,13 +48,20 @@ public class DistinctValuesDisclosureTests(DistinctValuesDisclosureTests.Data da
         public string SecretToken { get; set; } = string.Empty;
     }
 
-    public class DistinctVaults_Overview : AbstractIndexCreationTask<DistinctVault>
+    /// <summary>A row of <see cref="DistinctVaults_Overview"/>.</summary>
+    public class DistinctVaultRow
     {
-        public DistinctVaults_Overview()
-        {
-            Map = vaults => from v in vaults select new { v.Label, v.Region, v.SecretToken };
-            StoreAllFields(FieldStorage.Yes);
-        }
+        public string? Id { get; set; }
+        public string Label { get; set; } = string.Empty;
+        public string Region { get; set; } = string.Empty;
+        public string SecretToken { get; set; } = string.Empty;
+    }
+
+    /// <summary>The overview the query reads: a view, which every store serves (#777; a RavenDB index before).</summary>
+    public sealed class DistinctVaults_Overview : SparkView<DistinctVaultRow>
+    {
+        public override Expression<Func<ISparkViewSource, IQueryable<DistinctVaultRow>>> Map => s =>
+            s.Set<DistinctVault>().Select(v => new DistinctVaultRow { Id = v.Id, Label = v.Label, Region = v.Region, SecretToken = v.SecretToken });
     }
 
     public class TestContext : SparkContext
@@ -96,44 +103,42 @@ public class DistinctValuesDisclosureTests(DistinctValuesDisclosureTests.Data da
     };
 
     /// <summary>
-    /// One database, index and seed for the class (M8 item 5). Every case seeded the same four
+    /// One database, view and seed for the class (M8 item 5). Every case seeded the same four
     /// vaults and then only queried, so that moved to class setup. The host stays per case: the
-    /// cases differ in model and row security.
+    /// cases differ in model and row security. The seed waits for the view, on every store (#777).
     /// </summary>
-    public sealed class Data : RavenSparkSharedDatabase
+    public sealed class Data : SparkSharedDatabase
     {
+        protected override IEnumerable<Type> Views => [typeof(DistinctVaults_Overview)];
+
+        protected override void ConfigureServices(IServiceCollection services) => services.AddSparkStoredType<DistinctVault>();
+
         public override async Task InitializeAsync()
         {
             await base.InitializeAsync();
-            await new DistinctVaults_Overview().ExecuteAsync(Store);
-
-            using (var session = Store.OpenAsyncSession())
+            await SeedAsync(async session =>
             {
-                session.Advanced.WaitForIndexesAfterSaveChanges(RavenIndexingExtensions.DefaultTimeout, throwOnTimeout: true);
                 await session.StoreAsync(new DistinctVault { Label = "beta", Region = "eu", SecretToken = "aaa" });
                 await session.StoreAsync(new DistinctVault { Label = "alpha", Region = "eu", SecretToken = "zzz" });
                 await session.StoreAsync(new DistinctVault { Label = "gamma", Region = "us", SecretToken = "mmm" });
                 // A duplicate Label, so de-duplication is actually exercised rather than assumed.
                 await session.StoreAsync(new DistinctVault { Label = "alpha", Region = "ap", SecretToken = "qqq" });
-                await session.SaveChangesAsync();
-            }
-            await Store.WaitForIndexingAsync();
+            });
         }
     }
 
     private SparkEndpointFactory<TestContext>? _factory;
 
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync()
+    public override async Task DisposeAsync()
     {
         if (_factory is not null) await _factory.DisposeAsync();
+        await base.DisposeAsync();
     }
 
     private IQueryExecutor Executor(EntityTypeFile? model = null, IRowSecurity? rowSecurity = null)
     {
         _factory = new SparkEndpointFactory<TestContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [model ?? DistinctVaultModel()],
             configureServices: rowSecurity is null
                 ? null

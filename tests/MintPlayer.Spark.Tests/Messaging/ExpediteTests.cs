@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using System.Collections.Concurrent;
 using System.Threading.Channels;
@@ -12,7 +13,6 @@ using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Messaging.Services;
 using MintPlayer.Spark.Testing;
 using Newtonsoft.Json;
-using Raven.Client.Documents;
 using Xunit.Abstractions;
 
 namespace MintPlayer.Spark.Tests.Messaging;
@@ -23,7 +23,7 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// <see cref="LaneBuffer.StarvationCap"/> expedited ones in a row. The flag is persisted on every publish
 /// path, sorted by the feeder's page, and needs no subscription of its own.
 /// </summary>
-public class ExpediteTests(ITestOutputHelper output) : MessagingRavenTestDriver
+public class ExpediteTests(ITestOutputHelper output) : MessagingTestDriver
 {
     private static readonly DateTime T0 = new(2026, 10, 16, 12, 0, 0, DateTimeKind.Utc);
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
@@ -180,14 +180,14 @@ public class ExpediteTests(ITestOutputHelper output) : MessagingRavenTestDriver
     private record Onboard(string RepositoryId);
 
     /// <summary>A bus whose scope's session is <paramref name="scopeSession"/>; a broadcast never touches it.</summary>
-    private MessageBus NewBus(Raven.Client.Documents.Session.IAsyncDocumentSession? scopeSession = null)
-        => new(Store.SparkStore(), scopeSession?.AsSparkSession() ?? NSubstitute.Substitute.For<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(),
+    private MessageBus NewBus(ISparkSession? scopeSession = null)
+        => new(Store, scopeSession ?? NSubstitute.Substitute.For<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(),
             Options.Create(new SparkMessagingOptions()));
 
     private async Task<SparkMessage> SingleAsync(string repositoryId)
     {
-        using var session = Store.OpenAsyncSession();
-        var all = await session.Advanced.LoadStartingWithAsync<SparkMessage>("SparkMessages/", pageSize: 1024);
+        using var session = OpenSession();
+        var all = await session.LoadStartingWithAsync<SparkMessage>("SparkMessages/", pageSize: 1024);
         return all.Single(m => m.PayloadJson.Contains(repositoryId, StringComparison.Ordinal));
     }
 
@@ -199,7 +199,7 @@ public class ExpediteTests(ITestOutputHelper output) : MessagingRavenTestDriver
         await bus.BroadcastAsync(new Onboard("broadcast"), new BroadcastOptions { Expedite = true });
         await bus.BroadcastOnceAsync(new Onboard("once"), "dependency-onboard:once", new BroadcastOptions { Expedite = true });
         await bus.BroadcastOnceAsync(new Onboard("once"), "dependency-onboard:once", new BroadcastOptions { Expedite = true });
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
             await ((IMessageOutbox)NewBus(session)).EnqueueAsync(new Onboard("outbox"), new BroadcastOptions { Expedite = true });
             await session.SaveChangesAsync();
@@ -209,7 +209,8 @@ public class ExpediteTests(ITestOutputHelper output) : MessagingRavenTestDriver
         (await SingleAsync("broadcast")).Expedite.Should().BeTrue();
         var once = await SingleAsync("once");
         once.Expedite.Should().BeTrue("the flag survives the deduplicated path, and the second publish was a no-op");
-        once.Id.Should().Be(MessageBus.DeduplicationId(typeof(Onboard), "dependency-onboard:once"));
+        // Ids compare ignoring case: a relational store keeps them lower case (#536 D7).
+        once.Id!.ToLowerInvariant().Should().Be(MessageBus.DeduplicationId(typeof(Onboard), "dependency-onboard:once").ToLowerInvariant());
         (await SingleAsync("outbox")).Expedite.Should().BeTrue();
     }
 
@@ -288,8 +289,8 @@ public class ExpediteTests(ITestOutputHelper output) : MessagingRavenTestDriver
         services.AddSingleton<IRecipient<Job>>(recipient);
         await using var provider = services.BuildServiceProvider();
         var options = Options.Create(new SparkMessagingOptions { ClaimTtl = TimeSpan.FromMinutes(5), HandlerTimeout = TimeSpan.FromMinutes(1) });
-        var processor = new MessageProcessor(provider, Store.SparkStore(), options, NullLogger<MessageProcessor>.Instance);
-        await using var router = new MessageQueueRouter(processor, Store.SparkStore(), options, NullLogger<MessageQueueRouter>.Instance);
+        var processor = new MessageProcessor(provider, Store, options, NullLogger<MessageProcessor>.Instance);
+        await using var router = new MessageQueueRouter(processor, Store, options, NullLogger<MessageQueueRouter>.Instance);
         router.Start(CancellationToken.None);
 
         var ids = new Dictionary<string, string>();
@@ -329,8 +330,7 @@ public class ExpediteTests(ITestOutputHelper output) : MessagingRavenTestDriver
         var seen = new ConcurrentBag<int>();
         var services = new ServiceCollection();
         services.AddLogging(b => b.AddProvider(new TestOutputLoggerProvider(output)));
-        services.AddSingleton(Store);
-        services.AddRavenDbSessions(); // #536 D40: messaging runs on ISparkStore/ISparkSubscriptions/ISparkAtomicValues
+        AddStore(services); // #536 D40: messaging runs on ISparkStore/ISparkSubscriptions/ISparkAtomicValues
         services.AddSingleton(seen);
         services.AddSparkMessaging(o => o.FallbackPollInterval = TimeSpan.FromSeconds(1));
         services.AddScoped<IRecipient<PipelineWork>, PipelineRecipient>();
@@ -343,7 +343,7 @@ public class ExpediteTests(ITestOutputHelper output) : MessagingRavenTestDriver
                 await bus.BroadcastAsync(new PipelineWork(i));
             await bus.BroadcastAsync(new PipelineWork(-1), new BroadcastOptions { Expedite = true });
         }
-        await WaitForIndexesAsync();
+        await WaitForConsistencyAsync();
 
         var expeditedId = await ExpeditedIdAsync();
         var routed = new ConcurrentQueue<string>();
@@ -367,8 +367,8 @@ public class ExpediteTests(ITestOutputHelper output) : MessagingRavenTestDriver
 
     private async Task<string> ExpeditedIdAsync()
     {
-        using var session = Store.OpenAsyncSession();
-        var all = await session.Advanced.LoadStartingWithAsync<SparkMessage>("SparkMessages/", pageSize: 1024);
+        using var session = OpenSession();
+        var all = await session.LoadStartingWithAsync<SparkMessage>("SparkMessages/", pageSize: 1024);
         return all.Single(m => m.Expedite).Id!;
     }
 }

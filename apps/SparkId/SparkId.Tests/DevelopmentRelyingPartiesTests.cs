@@ -20,8 +20,11 @@ public class DevelopmentRelyingPartiesTests : SparkTestDriver
 {
     private SparkAppRouteHost<SparkIdContext>? app;
 
-    /// <summary>SparkId's store, which knows the identity provider's types (and, on a SQL database, has their tables).</summary>
-    private ISparkStore Store => (app ??= SparkIdTestApp.Start(Database)).Services.GetRequiredService<ISparkStore>();
+    /// <summary>
+    /// SparkId's store, which knows the identity provider's types (and, on a SQL database, has their tables). It hides the
+    /// driver's on purpose: the relying parties are what the app's own startup seeds.
+    /// </summary>
+    private new ISparkStore Store => (app ??= SparkIdTestApp.Start(Database)).Services.GetRequiredService<ISparkStore>();
 
     public override async Task DisposeAsync()
     {

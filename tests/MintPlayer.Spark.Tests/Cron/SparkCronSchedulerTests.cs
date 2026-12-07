@@ -6,25 +6,41 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Cron;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Operations.CompareExchange;
+using MintPlayer.Spark.Tests._Infrastructure;
 
 namespace MintPlayer.Spark.Tests.Cron;
 
 /// <summary>
-/// Exercises <see cref="SparkCronScheduler"/> against an embedded RavenDB: the end-to-end run loop
+/// Exercises <see cref="SparkCronScheduler"/> against the test database's store: the end-to-end run loop
 /// (with a once-per-second schedule), the empty-registry early-out, error isolation when a job
-/// throws or has an invalid expression, the concurrent-run path, and the compare-exchange claim
-/// used for cluster-wide exactly-once execution.
+/// throws or has an invalid expression, the concurrent-run path, and the atomic-value claim
+/// used for cluster-wide exactly-once execution, on every store (#777).
 /// </summary>
-public class SparkCronSchedulerTests : RavenSparkTestDriver
+public class SparkCronSchedulerTests : SparkTestDriver
 {
+    /// <summary>The store's atomic values, which hold the claims.</summary>
+    private ISparkAtomicValues AtomicValues => Services.GetRequiredService<ISparkAtomicValues>();
+
     private sealed class TestBuilder : ISparkBuilder
     {
         public IServiceCollection Services { get; } = new ServiceCollection();
         public IConfiguration? Configuration => null;
         public SparkModuleRegistry Registry { get; } = new();
+    }
+
+    /// <summary>A store that cannot be reached: every claim throws, as a missing database's did.</summary>
+    private sealed class UnreachableAtomicValues : ISparkAtomicValues
+    {
+        public Task<SparkAtomicValue?> GetAsync(string key, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The store cannot be reached.");
+
+        public Task<SparkAtomicValue?> TryPutAsync(string key, string value, long expectedVersion, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The store cannot be reached.");
+
+        public Task<bool> TryDeleteAsync(string key, long expectedVersion, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The store cannot be reached.");
     }
 
     private sealed class RunRecorder
@@ -124,7 +140,7 @@ public class SparkCronSchedulerTests : RavenSparkTestDriver
         RunRecorder recorder,
         Action<ISparkCronBuilder> configure,
         LogRecorder? log = null,
-        IDocumentStore? store = null,
+        ISparkAtomicValues? atomicValues = null,
         params CronJobDescriptor[] handBuilt)
     {
         var builder = new TestBuilder();
@@ -135,8 +151,9 @@ public class SparkCronSchedulerTests : RavenSparkTestDriver
                 logging.AddProvider(log);
         });
         builder.Services.AddSingleton(recorder);
-        builder.Services.AddSingleton<IDocumentStore>(store ?? Store);
-        builder.Services.AddRavenDbSessions();
+        builder.Services.AddStoreOf(Services);
+        if (atomicValues is not null)
+            builder.Services.AddSingleton(atomicValues);
         builder.AddCron(configure);
 
         var provider = builder.Services.BuildServiceProvider();
@@ -210,8 +227,7 @@ public class SparkCronSchedulerTests : RavenSparkTestDriver
     [Fact]
     public async Task Occurrences_another_node_already_claimed_are_skipped()
     {
-        await Store.Operations.SendAsync(new PutCompareExchangeValueOperation<string>(
-            $"cron/{nameof(EverySecondJob)}", DateTime.UtcNow.AddHours(1).ToString("O"), 0));
+        await AtomicValues.TryPutAsync($"cron/{nameof(EverySecondJob)}", DateTime.UtcNow.AddHours(1).ToString("O"), 0);
         var recorder = new RunRecorder();
         var log = new LogRecorder();
         var scheduler = BuildScheduler(recorder, cron => cron.AddJob<EverySecondJob>(), log);
@@ -232,10 +248,9 @@ public class SparkCronSchedulerTests : RavenSparkTestDriver
     [Fact]
     public async Task A_claim_that_cannot_be_made_skips_the_run_and_the_loop_survives()
     {
-        using var broken = new DocumentStore { Urls = Store.Urls, Database = $"missing-{Guid.NewGuid():N}" }.Initialize();
         var recorder = new RunRecorder();
         var log = new LogRecorder();
-        var scheduler = BuildScheduler(recorder, cron => cron.AddJob<EverySecondJob>(), log, broken);
+        var scheduler = BuildScheduler(recorder, cron => cron.AddJob<EverySecondJob>(), log, new UnreachableAtomicValues());
 
         await scheduler.StartAsync(CancellationToken.None);
         try
@@ -277,13 +292,12 @@ public class SparkCronSchedulerTests : RavenSparkTestDriver
     public async Task A_claim_value_in_another_time_format_is_still_judged_as_a_time(string format)
     {
         const string job = "format-test";
-        await Store.Operations.SendAsync(new PutCompareExchangeValueOperation<string>(
-            $"cron/{job}", DateTimeOffset.Now.AddDays(3).ToString(format, System.Globalization.CultureInfo.InvariantCulture), 0));
+        await AtomicValues.TryPutAsync($"cron/{job}", DateTimeOffset.Now.AddDays(3).ToString(format, System.Globalization.CultureInfo.InvariantCulture), 0);
 
         var occurrence = DateTime.UtcNow;
-        (await SparkCronScheduler.TryClaimOccurrenceAsync(Store.AtomicValues(), job, occurrence, CancellationToken.None)).Should().BeTrue();
+        (await SparkCronScheduler.TryClaimOccurrenceAsync(AtomicValues, job, occurrence, CancellationToken.None)).Should().BeTrue();
 
-        var stored = await Store.Operations.SendAsync(new GetCompareExchangeValueOperation<string>($"cron/{job}"));
+        var stored = (await AtomicValues.GetAsync($"cron/{job}"))!;
         stored.Value.Should().Be(occurrence.ToString("O"));
     }
 
@@ -377,8 +391,7 @@ public class SparkCronSchedulerTests : RavenSparkTestDriver
         var builder = new TestBuilder();
         builder.Services.AddLogging(logging => logging.AddProvider(log));
         builder.Services.AddSingleton(tracker);
-        builder.Services.AddSingleton<IDocumentStore>(Store);
-        builder.Services.AddRavenDbSessions();
+        builder.Services.AddStoreOf(Services);
         builder.AddCron(cron => cron.AddJob<BlockingConcurrentJob>());
         var scheduler = builder.Services.BuildServiceProvider()
             .GetServices<IHostedService>().OfType<SparkCronScheduler>().Single();
@@ -389,7 +402,7 @@ public class SparkCronSchedulerTests : RavenSparkTestDriver
         try
         {
             // Deliberately generous. Reaching the cap needs MaxConcurrentRunsPerJob (10) separate
-            // once-per-second occurrences, each claimed through a RavenDB compare-exchange — so
+            // once-per-second occurrences, each claimed through the store's atomic values — so
             // ~10s at best, and longer whenever a claim is slow enough that a second's occurrence
             // is missed. Under the full suite, which runs hundreds of per-test databases against
             // one server, 30s was only a 3x margin and the wait timed out.
@@ -426,14 +439,13 @@ public class SparkCronSchedulerTests : RavenSparkTestDriver
 
         // Simulate a corrupted/maliciously-written claim: a far-future timestamp that would otherwise
         // (>= ordinal comparison) suppress every real occurrence forever.
-        await Store.Operations.SendAsync(new PutCompareExchangeValueOperation<string>(
-            key, new DateTime(9999, 1, 1, 0, 0, 0, DateTimeKind.Utc).ToString("O"), 0), token: ct);
+        await AtomicValues.TryPutAsync(key, new DateTime(9999, 1, 1, 0, 0, 0, DateTimeKind.Utc).ToString("O"), 0, ct);
 
         var occurrence = DateTime.UtcNow;
-        (await SparkCronScheduler.TryClaimOccurrenceAsync(Store.AtomicValues(), "poison-test", occurrence, ct))
+        (await SparkCronScheduler.TryClaimOccurrenceAsync(AtomicValues, "poison-test", occurrence, ct))
             .Should().BeTrue("a far-future poison value must be reclaimed, not honored as a prior claim");
 
-        var stored = await Store.Operations.SendAsync(new GetCompareExchangeValueOperation<string>(key), token: ct);
+        var stored = (await AtomicValues.GetAsync(key, ct))!;
         stored.Value.Should().Be(occurrence.ToString("O"), "the legitimate occurrence must overwrite the poison value");
     }
 
@@ -443,10 +455,9 @@ public class SparkCronSchedulerTests : RavenSparkTestDriver
         var ct = CancellationToken.None;
         const string key = "cron/garbage-test";
 
-        await Store.Operations.SendAsync(new PutCompareExchangeValueOperation<string>(
-            key, "not-a-timestamp", 0), token: ct);
+        await AtomicValues.TryPutAsync(key, "not-a-timestamp", 0, ct);
 
-        (await SparkCronScheduler.TryClaimOccurrenceAsync(Store.AtomicValues(), "garbage-test", DateTime.UtcNow, ct))
+        (await SparkCronScheduler.TryClaimOccurrenceAsync(AtomicValues, "garbage-test", DateTime.UtcNow, ct))
             .Should().BeTrue("an unparseable claim value must be treated as unclaimed and reclaimed");
     }
 
@@ -478,19 +489,19 @@ public class SparkCronSchedulerTests : RavenSparkTestDriver
         var occ2 = occ1.AddMinutes(1);
 
         // First claim of an occurrence wins.
-        (await SparkCronScheduler.TryClaimOccurrenceAsync(Store.AtomicValues(), "claim-test", occ1, ct))
+        (await SparkCronScheduler.TryClaimOccurrenceAsync(AtomicValues, "claim-test", occ1, ct))
             .Should().BeTrue();
 
         // Re-claiming the same occurrence is rejected (already claimed by "this/another node").
-        (await SparkCronScheduler.TryClaimOccurrenceAsync(Store.AtomicValues(), "claim-test", occ1, ct))
+        (await SparkCronScheduler.TryClaimOccurrenceAsync(AtomicValues, "claim-test", occ1, ct))
             .Should().BeFalse();
 
         // A later occurrence advances the claim.
-        (await SparkCronScheduler.TryClaimOccurrenceAsync(Store.AtomicValues(), "claim-test", occ2, ct))
+        (await SparkCronScheduler.TryClaimOccurrenceAsync(AtomicValues, "claim-test", occ2, ct))
             .Should().BeTrue();
 
         // An earlier (stale) occurrence is rejected once a later one is recorded.
-        (await SparkCronScheduler.TryClaimOccurrenceAsync(Store.AtomicValues(), "claim-test", occ1, ct))
+        (await SparkCronScheduler.TryClaimOccurrenceAsync(AtomicValues, "claim-test", occ1, ct))
             .Should().BeFalse();
     }
 }

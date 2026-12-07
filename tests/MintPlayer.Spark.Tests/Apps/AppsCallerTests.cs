@@ -24,7 +24,7 @@ public class AppsCallerTests : AppsTestHost
 
     protected override void ConfigureAppsBuilder(AppsBuilder apps) => apps.EnableApps().AddSigner(new FakeSigner(), "whpk_test");
 
-    protected override void ConfigureSpark(ISparkBuilder spark)
+    protected override void ConfigureHostSpark(ISparkBuilder spark)
     {
         spark.AddIdentityProvider(o =>
         {

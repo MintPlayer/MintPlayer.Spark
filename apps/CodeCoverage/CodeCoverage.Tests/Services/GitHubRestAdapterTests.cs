@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.Net;
@@ -7,8 +8,6 @@ using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -29,7 +28,7 @@ namespace CodeCoverage.Tests.Services;
 /// by repository id and refs, so every test that reaches it uses its own repository id.
 /// </para>
 /// </remarks>
-public class GitHubRestAdapterTests : CoverageRavenTest
+public class GitHubRestAdapterTests : CoverageTest
 {
     private const string Head = "4a5b6c7d8e9f00112233445566778899aabbccdd";
     private const string Base = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
@@ -354,9 +353,9 @@ public class GitHubRestAdapterTests : CoverageRavenTest
 
     private const long InstallationId = 4242;
 
-    private static async Task<Repository> SeedInstalledAsync(IDocumentStore store, long gitHubId, long? installationId = InstallationId)
+    private static async Task<Repository> SeedInstalledAsync(ISparkStore store, long gitHubId, long? installationId = InstallationId)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         var accountId = Account.DocumentId(EForgeProvider.GitHub, 77);
         await seed.StoreAsync(new Account { GitHubId = 77, Login = "acme", InstallationId = installationId }, accountId);
         var repository = Repo(gitHubId, account: accountId);
@@ -365,10 +364,10 @@ public class GitHubRestAdapterTests : CoverageRavenTest
         return repository;
     }
 
-    private static GitHubForgeClient ForgeClient(IAsyncDocumentSession session, StubGitHub github)
+    private static GitHubForgeClient ForgeClient(ISparkSession session, StubGitHub github)
         => new(Diff(github),
             new GitHubContentService(github, new SingleClientHttpFactory(github.Rest), new SourceContentCache(), NullLogger<GitHubContentService>.Instance),
-            session.AsSparkSession(), github, NullLogger<GitHubForgeClient>.Instance);
+            session, github, NullLogger<GitHubForgeClient>.Instance);
 
     private static string PullJson(int number, long? headRepoId, string state = "open") => $$"""
         {
@@ -404,10 +403,10 @@ public class GitHubRestAdapterTests : CoverageRavenTest
     [InlineData(null)] // the fork was deleted after the pull request was opened
     public async Task A_pull_request_maps_its_head_base_and_state(long? headRepositoryId)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedInstalledAsync(store, 910040);
         var github = new StubGitHub().On(HttpMethod.Get, "/repos/acme/widget/pulls/42", HttpStatusCode.OK, PullJson(42, headRepositoryId));
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         var pull = await ForgeClient(session, github).GetPullRequestAsync(repository, 42);
 
@@ -435,10 +434,10 @@ public class GitHubRestAdapterTests : CoverageRavenTest
     [Fact]
     public async Task A_closed_pull_request_is_read_as_not_open()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedInstalledAsync(store, 910041);
         var github = new StubGitHub().On(HttpMethod.Get, "/repos/acme/widget/pulls/7", HttpStatusCode.OK, PullJson(7, 910041, state: "closed"));
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         (await ForgeClient(session, github).GetPullRequestAsync(repository, 7))!.IsOpen.Should().BeFalse();
     }
@@ -449,11 +448,11 @@ public class GitHubRestAdapterTests : CoverageRavenTest
     [InlineData(HttpStatusCode.InternalServerError)]
     public async Task A_pull_request_GitHub_will_not_return_is_null(HttpStatusCode status)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedInstalledAsync(store, 910042);
         var github = new StubGitHub().On(HttpMethod.Get, "/repos/acme/widget/pulls/42", status,
             status == HttpStatusCode.NotFound ? StubGitHub.NotFoundBody : """{"message":"Server Error"}""");
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         (await ForgeClient(session, github).GetPullRequestAsync(repository, 42)).Should().BeNull();
     }
@@ -462,10 +461,10 @@ public class GitHubRestAdapterTests : CoverageRavenTest
     [Fact]
     public async Task Without_an_installation_nothing_is_asked_and_access_is_unavailable()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedInstalledAsync(store, 910043, installationId: null);
         var github = new StubGitHub();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var client = ForgeClient(session, github);
 
         (await client.GetPullRequestAsync(repository, 1)).Should().BeNull();
@@ -481,20 +480,22 @@ public class GitHubRestAdapterTests : CoverageRavenTest
     [Fact]
     public async Task The_forge_client_delegates_to_the_diff_and_content_services_with_the_installation()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedInstalledAsync(store, 910044);
         var github = new StubGitHub()
             .On(HttpMethod.Get, $"/repos/acme/widget/compare/{Base}...{Head}", HttpStatusCode.OK, CompareJson())
             .On(HttpMethod.Get, $"/repos/acme/widget/commits/{Head}", HttpStatusCode.OK, CommitJson(Head, Base))
             .On(HttpMethod.Get, "/repositories/910044/contents/src/a.ts", HttpStatusCode.OK, ContentJson("src/a.ts", "text"));
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var client = ForgeClient(session, github);
 
         (await client.CheckAccessAsync(repository)).Available.Should().BeTrue();
         (await client.CompareAsync(repository, Base, Head))!.Files.Should().ContainSingle();
         (await client.GetFirstParentAsync(repository, Head)).Should().Be(Base);
         (await client.GetFileContentAsync(repository, Head, "src/a.ts")).Should().Be("text");
-        session.Advanced.NumberOfRequests.Should().Be(1, "the installation is looked up once and memoized");
+        // RavenDB counts a session's requests; the other stores have no counter (#777).
+        if (Store.ProviderName == SparkStoreProviders.RavenDb)
+            session.AsRavenSession().Advanced.NumberOfRequests.Should().Be(1, "the installation is looked up once and memoized");
     }
 
     [Theory]
@@ -504,11 +505,11 @@ public class GitHubRestAdapterTests : CoverageRavenTest
     [InlineData(HttpStatusCode.UnprocessableEntity, """{"message":"Reference does not exist","documentation_url":"https://docs.github.com/rest/git/refs#delete-a-reference"}""")]
     public async Task Deleting_a_branch_never_throws_whatever_GitHub_answers(HttpStatusCode status, string body)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedInstalledAsync(store, 910045);
         var github = new StubGitHub().On(HttpMethod.Delete, "/repos/acme/widget/git/refs/heads/feature/x",
             (_, _) => status == HttpStatusCode.NoContent ? new HttpResponseMessage(status) : StubHttpMessageHandler.Json(status, body));
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         await ForgeClient(session, github).DeleteBranchAsync(repository, "feature/x");
 
@@ -541,8 +542,8 @@ public class GitHubRestAdapterTests : CoverageRavenTest
         }
         """;
 
-    private static GitHubForgeFeedbackPublisher Publisher(IAsyncDocumentSession session, StubGitHub github, IPullRequestCommentPublisher? comments = null)
-        => new(github, comments ?? Substitute.For<IPullRequestCommentPublisher>(), session.AsSparkSession());
+    private static GitHubForgeFeedbackPublisher Publisher(ISparkSession session, StubGitHub github, IPullRequestCommentPublisher? comments = null)
+        => new(github, comments ?? Substitute.For<IPullRequestCommentPublisher>(), session);
 
     [Theory]
     [InlineData(EForgeOutcome.Success, "success")]
@@ -550,12 +551,12 @@ public class GitHubRestAdapterTests : CoverageRavenTest
     [InlineData(EForgeOutcome.Neutral, "neutral")]
     public async Task A_first_publish_creates_a_completed_check_run(EForgeOutcome outcome, string conclusion)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedInstalledAsync(store, 910050);
         string? posted = null;
         var github = new StubGitHub().On(HttpMethod.Post, "/repos/acme/widget/check-runs",
             (_, body) => { posted = body; return StubHttpMessageHandler.Json(HttpStatusCode.Created, CheckRunJson(555, "coverage/project")); });
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         var id = await Publisher(session, github).PublishStatusAsync(repository, Head, "coverage/project",
             new ForgeVerdict(outcome, "85.0%", "Coverage"), existingId: null);
@@ -570,10 +571,10 @@ public class GitHubRestAdapterTests : CoverageRavenTest
     [Fact]
     public async Task A_republish_updates_the_existing_check_run_instead_of_duplicating_it()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedInstalledAsync(store, 910051);
         var github = new StubGitHub().On(HttpMethod.Patch, "/repos/acme/widget/check-runs/555", HttpStatusCode.OK, CheckRunJson(555, "coverage/patch"));
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         var id = await Publisher(session, github).PublishStatusAsync(repository, Head, "coverage/patch",
             new ForgeVerdict(EForgeOutcome.Failure, "40%", "Below the gate"), existingId: 555);
@@ -586,11 +587,11 @@ public class GitHubRestAdapterTests : CoverageRavenTest
     [Fact]
     public async Task A_403_becomes_a_forge_access_denied()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedInstalledAsync(store, 910052);
         var github = new StubGitHub().On(HttpMethod.Post, "/repos/acme/widget/check-runs", HttpStatusCode.Forbidden,
             """{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest/checks/runs#create-a-check-run"}""");
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         var ex = (await new Func<Task>(() => Publisher(session, github).PublishStatusAsync(
             repository, Head, "coverage/project", new ForgeVerdict(EForgeOutcome.Success, "t", "s"), existingId: null)).Should().ThrowExactlyAsync<ForgeAccessDeniedException>()).Which;
@@ -601,9 +602,9 @@ public class GitHubRestAdapterTests : CoverageRavenTest
     [Fact]
     public async Task Publishing_without_an_installation_is_a_programming_error_not_a_silent_skip()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedInstalledAsync(store, 910053, installationId: null);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         await new Func<Task>(() => Publisher(session, new StubGitHub()).PublishStatusAsync(
             repository, Head, "coverage/project", new ForgeVerdict(EForgeOutcome.Success, "t", "s"), existingId: null)).Should().ThrowExactlyAsync<InvalidOperationException>();
@@ -612,10 +613,10 @@ public class GitHubRestAdapterTests : CoverageRavenTest
     [Fact]
     public async Task A_comment_is_handed_to_the_comment_publisher_with_the_installation()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedInstalledAsync(store, 910054);
         var comments = Substitute.For<IPullRequestCommentPublisher>();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var publisher = Publisher(session, new StubGitHub(), comments);
 
         await publisher.PublishCommentAsync(repository, 17, Head, "body");

@@ -1,11 +1,10 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Linq.Expressions;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -14,7 +13,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// gate, the per-row <c>Can</c> flags under a non-visibility filter policy (spike S5), and the base
 /// after-save WITH CHECK rerouted through row security (D1), none of which the Actions class states.
 /// </summary>
-public class RowPolicyPipelineTests : RavenSparkTestDriver
+public class RowPolicyPipelineTests : SparkTestDriver
 {
     private static readonly Guid DocTypeId = Guid.Parse("46a1c7e0-4601-4601-4601-46a1c7e04601");
 
@@ -24,7 +23,7 @@ public class RowPolicyPipelineTests : RavenSparkTestDriver
     {
         await base.InitializeAsync();
         factory = new SparkEndpointFactory<PolicedContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [PolicedDocModel.For(DocTypeId)],
             configureSpark: spark => spark
                 .AddSparkRowPolicy<PolicedSoftDeletePolicy>()
@@ -37,7 +36,7 @@ public class RowPolicyPipelineTests : RavenSparkTestDriver
         await base.DisposeAsync();
     }
 
-    private Task SeedAsync() => SeedAsync(async session =>
+    private Task SeedAsync() => factory.SeedAsync(async session =>
     {
         await session.StoreAsync(new PolicedDoc { Id = "PolicedDocs/live", Name = "live" });
         await session.StoreAsync(new PolicedDoc { Id = "PolicedDocs/locked", Name = "locked", IsLocked = true });
@@ -84,8 +83,8 @@ public class RowPolicyPipelineTests : RavenSparkTestDriver
 
         await act.Should().ThrowAsync<SparkRowLevelAccessDeniedException>(
             "a create must produce a row its caller could see — policies included");
-        using var verify = Store.OpenAsyncSession();
-        (await verify.Query<PolicedDoc>().Customize(c => c.WaitForNonStaleResults()).CountAsync()).Should().Be(0);
+        using var verify = factory.OpenSession();
+        (await verify.CountAsync(verify.Query<PolicedDoc>(SparkSeeding.DefaultTimeout))).Should().Be(0);
     }
 
     [Fact]
@@ -105,9 +104,9 @@ public class RowPolicyPipelineTests : RavenSparkTestDriver
         await act.Should().ThrowAsync<SparkRowLevelAccessDeniedException>("the edit moves the row out of the caller's scope");
 
         // Any later write in the same request commits the request session.
-        await scope.ServiceProvider.GetRequiredService<Raven.Client.Documents.Session.IAsyncDocumentSession>().SaveChangesAsync();
+        await scope.ServiceProvider.GetRequiredService<ISparkSession>().SaveChangesAsync();
 
-        using var verify = Store.OpenAsyncSession();
+        using var verify = factory.OpenSession();
         var stored = await verify.LoadAsync<PolicedDoc>("PolicedDocs/live");
         stored.Name.Should().Be("live", "a refused save must leave nothing behind");
         stored.IsDeleted.Should().BeFalse();

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Security.Claims;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Entities;
@@ -9,8 +10,6 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.CustomActions;
@@ -32,16 +31,16 @@ namespace CodeCoverage.Tests.CustomActions;
 /// how the sibling delete-data bug survived a test file named after it.
 /// </para>
 /// </remarks>
-public class RevokeTokenActionTests : CoverageRavenTest
+public class RevokeTokenActionTests : CoverageTest
 {
     private const string Owner = "acme";
-    private const string TokenId = "ApiTokens/1-A";
+    private const string TokenId = "apitokens/1-A";
 
     private static string OwnerKey => new ForgeOwner(EForgeProvider.GitHub, Owner).ToString();
 
     private sealed record Harness(RevokeTokenAction Action, IClientAccessor Client);
 
-    private static Harness CreateAction(IAsyncDocumentSession session, bool canManageOwner)
+    private Harness CreateAction(ISparkSession session, bool canManageOwner)
     {
         var client = Substitute.For<IClientAccessor>();
         var manager = Substitute.For<IManager>();
@@ -54,7 +53,7 @@ public class RevokeTokenActionTests : CoverageRavenTest
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton(manager);
         services.AddSingleton(visibility);
         services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor
@@ -73,9 +72,9 @@ public class RevokeTokenActionTests : CoverageRavenTest
     /// The token names its account by document id; the action reads the account's owner KEY from
     /// the account itself, so both accounts exist here.
     /// </summary>
-    private static async Task SeedAsync(IDocumentStore store, DateTime? revokedAt = null, string? account = null)
+    private static async Task SeedAsync(ISparkStore store, DateTime? revokedAt = null, string? account = null)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Account { GitHubId = 1, Login = Owner }, OwnerAccount);
         await session.StoreAsync(new Account { GitHubId = 2, Login = "someone-else" }, OtherAccount);
         await session.StoreAsync(new ApiToken
@@ -94,19 +93,19 @@ public class RevokeTokenActionTests : CoverageRavenTest
         SelectedItems = [.. tokenIds.Where(id => id is not null).Select(id => new QueryResultItem { Id = id!, Values = [] })],
     };
 
-    private static async Task<DateTime?> RevokedAtAsync(IDocumentStore store)
+    private static async Task<DateTime?> RevokedAtAsync(ISparkStore store)
     {
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         return (await verify.LoadAsync<ApiToken>(TokenId)).RevokedAtUtc;
     }
 
     [Fact]
     public async Task A_manager_of_the_account_revokes_the_token()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await CreateAction(session, canManageOwner: true).Action.ExecuteAsync(ArgsFor(TokenId));
 
         (await RevokedAtAsync(store)).Should().HaveValue();
@@ -118,10 +117,10 @@ public class RevokeTokenActionTests : CoverageRavenTest
     [Fact]
     public async Task Someone_who_does_not_manage_the_account_is_refused()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await CreateAction(session, canManageOwner: false).Action.ExecuteAsync(ArgsFor(TokenId));
 
         (await RevokedAtAsync(store)).Should().NotHaveValue();
@@ -134,10 +133,10 @@ public class RevokeTokenActionTests : CoverageRavenTest
     [Fact]
     public async Task A_token_of_an_account_the_caller_does_not_manage_is_refused()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, account: OtherAccount);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await CreateAction(session, canManageOwner: true).Action.ExecuteAsync(ArgsFor(TokenId));
 
         (await RevokedAtAsync(store)).Should().NotHaveValue();
@@ -147,19 +146,22 @@ public class RevokeTokenActionTests : CoverageRavenTest
     /// A token with no account, or one whose account no longer exists, cannot be attributed to
     /// anyone, so it cannot be revoked through this path either — the check must not fall open on a null.
     /// </summary>
-    [Theory]
+    /// <remarks>An account that no longer exists is RavenDB's case: a relational store keeps the reference as a foreign
+    /// key, which refuses the token, and the account's delete while a token refers to it.</remarks>
+    [SkippableTheory]
     [InlineData(null)]
-    [InlineData("Accounts/github/404")]
+    [InlineData("accounts/github/404")]
     public async Task A_token_without_a_resolvable_account_is_refused_rather_than_allowed(string? account)
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        Skip.If(account is not null && Store.ProviderName != SparkStoreProviders.RavenDb, "A dangling reference exists on RavenDB only.");
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
-            await seed.StoreAsync(new ApiToken { Description = "orphan", Account = Id<Account>.FromTrusted(account), Scope = "Account" }, TokenId);
+            await seed.StoreAsync(new ApiToken { Description = "orphan", Account = account is null ? default(Id<Account>?) : Id<Account>.FromTrusted(account), Scope = "Account" }, TokenId);
             await seed.SaveChangesAsync();
         }
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await CreateAction(session, canManageOwner: true).Action.ExecuteAsync(ArgsFor(TokenId));
 
         (await RevokedAtAsync(store)).Should().NotHaveValue();
@@ -168,11 +170,11 @@ public class RevokeTokenActionTests : CoverageRavenTest
     [Fact]
     public async Task An_already_revoked_token_keeps_its_original_timestamp()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var original = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         await SeedAsync(store, revokedAt: original);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await CreateAction(session, canManageOwner: true).Action.ExecuteAsync(ArgsFor(TokenId));
 
         (await RevokedAtAsync(store)).Should().Be(original);
@@ -187,11 +189,11 @@ public class RevokeTokenActionTests : CoverageRavenTest
     [InlineData(false)]
     public async Task Every_outcome_tells_the_user_something(bool canManageOwner)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
 
         Harness harness;
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             harness = CreateAction(session, canManageOwner);
             await harness.Action.ExecuteAsync(ArgsFor(TokenId));
@@ -207,50 +209,50 @@ public class RevokeTokenActionTests : CoverageRavenTest
     [Fact]
     public async Task One_token_the_caller_does_not_manage_refuses_the_whole_selection()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        const string foreignToken = "ApiTokens/2-A";
-        using (var seed = store.OpenAsyncSession())
+        const string foreignToken = "apitokens/2-A";
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new ApiToken { Description = "theirs", Account = Id<Account>.FromTrusted(OtherAccount), Scope = "Account" }, foreignToken);
             await seed.SaveChangesAsync();
         }
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await CreateAction(session, canManageOwner: true).Action.ExecuteAsync(ArgsFor(TokenId, foreignToken));
 
         (await RevokedAtAsync(store)).Should().NotHaveValue();
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         ((await verify.LoadAsync<ApiToken>(foreignToken)).RevokedAtUtc).Should().NotHaveValue();
     }
 
     [Fact]
     public async Task Every_selected_token_the_caller_manages_is_revoked()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        const string secondToken = "ApiTokens/3-A";
-        using (var seed = store.OpenAsyncSession())
+        const string secondToken = "apitokens/3-A";
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new ApiToken { Description = "second", Account = Id<Account>.FromTrusted(OwnerAccount), Scope = "Account" }, secondToken);
             await seed.SaveChangesAsync();
         }
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await CreateAction(session, canManageOwner: true).Action.ExecuteAsync(ArgsFor(TokenId, secondToken));
 
         (await RevokedAtAsync(store)).Should().HaveValue();
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         ((await verify.LoadAsync<ApiToken>(secondToken)).RevokedAtUtc).Should().HaveValue();
     }
 
     [Fact]
     public async Task No_token_in_context_is_reported_rather_than_ignored()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
 
         Harness harness;
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             harness = CreateAction(session, canManageOwner: true);
             await harness.Action.ExecuteAsync(ArgsFor());

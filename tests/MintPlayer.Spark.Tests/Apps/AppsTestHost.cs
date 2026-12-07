@@ -47,7 +47,7 @@ public abstract class AppsTestHost : OrganizationsTestHost
                     });
                 ConfigureAppsBuilder(apps);
             });
-            ConfigureSpark(spark);
+            ConfigureHostSpark(spark);
             spark.Services.AddHttpClient(SparkAppsExtensions.DeliveryHttpClient).ConfigurePrimaryHttpMessageHandler(() => Receiver);
             spark.Services.Configure<SparkMessagingOptions>(m => m.Queues[SparkAppsQueues.Deliveries] = new SparkQueueOptions
             {
@@ -63,7 +63,7 @@ public abstract class AppsTestHost : OrganizationsTestHost
 
     protected virtual void ConfigureAppsBuilder(AppsBuilder apps) { }
 
-    protected virtual void ConfigureSpark(MintPlayer.Spark.Abstractions.Builder.ISparkBuilder spark) { }
+    protected virtual void ConfigureHostSpark(MintPlayer.Spark.Abstractions.Builder.ISparkBuilder spark) { }
 
     internal IWebhookPublisher Publisher(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<IWebhookPublisher>();
 
@@ -101,8 +101,8 @@ public abstract class AppsTestHost : OrganizationsTestHost
 
     internal async Task<List<WebhookDelivery>> DeliveriesAsync(string endpointId)
     {
-        using var session = Store.OpenAsyncSession();
-        return (await session.Advanced.LoadStartingWithAsync<WebhookDelivery>(WebhookDelivery.PrefixFor(endpointId), pageSize: 1024)).ToList();
+        using var session = Factory.OpenSession();
+        return (await session.LoadStartingWithAsync<WebhookDelivery>(WebhookDelivery.PrefixFor(endpointId), pageSize: 1024)).ToList();
     }
 
     /// <summary>How often <see cref="IWebhookEndpointDisabledHandler"/> was told about <paramref name="endpointId"/>.</summary>
@@ -121,7 +121,7 @@ public abstract class AppsTestHost : OrganizationsTestHost
 
     internal async Task<WebhookEndpoint> EndpointAsync(string endpointId)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Factory.OpenSession();
         return (await session.LoadAsync<WebhookEndpoint>(WebhookEndpoint.IdPrefix + endpointId))!;
     }
 
@@ -165,7 +165,7 @@ public abstract class AppsTestHost : OrganizationsTestHost
         }
         catch (TimeoutException ex)
         {
-            using var session = Store.OpenAsyncSession();
+            using var session = Factory.OpenSession();
             var chain = await session.LoadAsync<WebhookChain>(WebhookChain.IdFor(endpointId).Value);
             var state = string.Join("; ", (await DeliveriesAsync(endpointId)).Select(d => $"{d.Id} {d.Status} attempts={d.Attempts.Count}"));
             throw new TimeoutException($"{ex.Message} Deliveries: {state}. Chain: {System.Text.Json.JsonSerializer.Serialize(chain)}", ex);

@@ -19,7 +19,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// and must not regress.
 /// </para>
 /// </summary>
-public class DatabaseAccessCanBlockTests : RavenSparkTestDriver
+public class DatabaseAccessCanBlockTests : SparkTestDriver
 {
     private static readonly Guid DocTypeId = Guid.Parse("243a0001-2430-2430-2430-243a00012430");
     private static readonly Guid PlainTypeId = Guid.Parse("243a0002-2430-2430-2430-243a00022430");
@@ -40,7 +40,7 @@ public class DatabaseAccessCanBlockTests : RavenSparkTestDriver
     {
         await base.InitializeAsync();
         _factory = new SparkEndpointFactory<GuardedContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [GuardedDocModel.For(DocTypeId), PlainDocModel.For(PlainTypeId)],
             configureServices: services =>
             {
@@ -57,7 +57,7 @@ public class DatabaseAccessCanBlockTests : RavenSparkTestDriver
     }
 
     private Task SeedAsync(params object[] docs)
-        => base.SeedAsync(async session =>
+        => _factory.SeedAsync(async session =>
         {
             foreach (var d in docs) await session.StoreAsync(d);
         });

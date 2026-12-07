@@ -18,7 +18,7 @@ public class DocumentFileStoreTests : RavenSparkTestDriver
     [Fact]
     public void On_RavenDB_it_is_the_attachments_even_when_Files_keeps_uploads_elsewhere()
     {
-        using var services = Services(new RavenSparkStore(Store));
+        using var services = Container(new RavenSparkStore(Store));
 
         services.GetDocumentFileStore().Should().BeOfType<RavenAttachmentFileStore>();
     }
@@ -26,12 +26,12 @@ public class DocumentFileStoreTests : RavenSparkTestDriver
     [Fact]
     public void On_another_store_it_is_the_store_Files_keeps_uploads_in()
     {
-        using var services = Services(new InMemorySparkStore(new InMemoryDatabase()));
+        using var services = Container(new InMemorySparkStore(new InMemoryDatabase()));
 
         services.GetDocumentFileStore().Should().BeSameAs(services.GetRequiredService<IFileStore>());
     }
 
-    private static ServiceProvider Services(ISparkStore store)
+    private static ServiceProvider Container(ISparkStore store)
         => new ServiceCollection()
             .AddSingleton(store)
             .AddSingleton<IFileStore>(new FileSystemFileStore(new FileSystemFileStoreOptions

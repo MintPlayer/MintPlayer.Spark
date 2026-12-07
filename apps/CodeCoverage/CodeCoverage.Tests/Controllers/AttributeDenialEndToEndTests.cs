@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using System.Net;
 using System.Security.Claims;
 using System.Text;
@@ -31,6 +32,7 @@ namespace CodeCoverage.Tests.Controllers;
 /// load also fans out to GitHub for the caller's accounts.
 /// </para>
 /// </remarks>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class AttributeDenialEndToEndTests
 {

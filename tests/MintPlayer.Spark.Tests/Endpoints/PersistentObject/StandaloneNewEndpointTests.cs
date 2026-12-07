@@ -7,12 +7,12 @@ using Raven.Client.Documents;
 namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 
 /// <summary>One permissive host for the class (M8 item 5): nothing here writes a document.</summary>
-public sealed class StandaloneNewEndpointHost : SharedSparkHost<TestSparkContext>
+public sealed class StandaloneNewEndpointHost : SparkSharedHost<TestSparkContext>
 {
     internal static readonly Guid PersonTypeId = Guid.Parse("55555555-ffff-ffff-ffff-555555555555");
 
     protected override SparkEndpointFactory<TestSparkContext> CreateFactory()
-        => new SparkEndpointFactory(Store.AsSparkTestDatabase(), [TestModels.Person(PersonTypeId)]);
+        => new SparkEndpointFactory(Database, [TestModels.Person(PersonTypeId)]);
 }
 
 /// <summary>
@@ -20,7 +20,7 @@ public sealed class StandaloneNewEndpointHost : SharedSparkHost<TestSparkContext
 /// New test builds an <c>AsDetail</c> row, so the standalone branch had never run.
 /// </summary>
 public class StandaloneNewEndpointTests(StandaloneNewEndpointHost host)
-    : RavenSparkSharedTestDriver(host), IClassFixture<StandaloneNewEndpointHost>
+    : SparkSharedTestDriver(host), IClassFixture<StandaloneNewEndpointHost>
 {
     private static readonly Guid PersonTypeId = StandaloneNewEndpointHost.PersonTypeId;
 
@@ -39,8 +39,8 @@ public class StandaloneNewEndpointTests(StandaloneNewEndpointHost host)
 
         // Unscoped on purpose and still sound on the shared database: no case in this class writes
         // a Person, so any Person at all is one a New call wrote.
-        using var session = Store.OpenAsyncSession();
-        (await session.Query<Person>().CountAsync()).Should().Be(0, "New constructs; it never writes");
+        using var session = host.Factory.OpenSession();
+        (await session.CountAsync(session.Query<Person>())).Should().Be(0, "New constructs; it never writes");
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class StandaloneNewEndpointTests(StandaloneNewEndpointHost host)
     public async Task New_without_the_New_right_is_refused()
     {
         await using var factory = new SparkEndpointFactory(
-            Store.AsSparkTestDatabase(), [TestModels.Person(PersonTypeId)], security: SparkTestSecurity.Empty);
+            Database, [TestModels.Person(PersonTypeId)], security: SparkTestSecurity.Empty);
         using var client = new SparkClient(factory.CreateClient(), ownsClient: true);
 
         var ex = (await new Func<Task>(() => client.NewPersistentObjectAsync(PersonTypeId)).Should().ThrowExactlyAsync<SparkClientException>()).Which;

@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Entities;
@@ -12,7 +14,7 @@ namespace CodeCoverage.Tests.Dependencies.Lifecycle;
 /// The event-driven onboarding and offboarding (dependency-updates PRD §13.13: P15, R24, R25, R26) on the saga's harness:
 /// the forge and the git writer scripted, the run state in a real RavenDB.
 /// </summary>
-public class DependencyOnboardingTests : CoverageRavenTest
+public class DependencyOnboardingTests : CoverageTest
 {
     private const string ActionSha = "0123456789abcdef0123456789abcdef01234567";
 
@@ -21,7 +23,7 @@ public class DependencyOnboardingTests : CoverageRavenTest
 
     private async Task<DependencyHarness> OnboardableAsync(string yml = "mergeQueue:\n  enabled: true\n")
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync();
         h.Queue.Blobs.Remove("master:.github/workflows/dependency-lookup.yml");
         h.SetYml(yml);
@@ -150,7 +152,7 @@ public class DependencyOnboardingTests : CoverageRavenTest
     [InlineData(false)]
     public async Task D_O15_workflows_already_on_the_default_branch_start_the_first_run_now(bool expedite)
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync();
 
         await h.SignalAsync(Onboard with { Expedite = expedite });
@@ -163,8 +165,10 @@ public class DependencyOnboardingTests : CoverageRavenTest
         var start = h.Outbox.Messages.Where(m => m.Message is DependencyUpdateStepMessage { Step: EDependencyStep.Start }).Should().ContainSingle().Which;
         (start.Options?.Expedite ?? false).Should().Be(expedite);
         h.Updates.Created.Should().BeEmpty("no onboarding pull request when the workflows are there");
-        (await h.Store.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Indexes.GetIndexNamesOperation(0, 1024)))
-            .Where(name => name.StartsWith("Auto/", StringComparison.OrdinalIgnoreCase)).Should().BeEmpty("D-O18: no auto index in the onboarding path");
+        // RavenDB alone makes an index for a query no view serves; the other stores have none to make (#777).
+        if (h.Store.ProviderName == SparkStoreProviders.RavenDb)
+            (await h.Store.AsRavenStore().Maintenance.SendAsync(new Raven.Client.Documents.Operations.Indexes.GetIndexNamesOperation(0, 1024)))
+                .Where(name => name.StartsWith("Auto/", StringComparison.OrdinalIgnoreCase)).Should().BeEmpty("D-O18: no auto index in the onboarding path");
     }
 
     // ── R25/R26: the merge queue at onboarding ───────────────────────────────────────────────────
@@ -190,7 +194,7 @@ public class DependencyOnboardingTests : CoverageRavenTest
     public async Task R26_a_repository_set_to_no_leaves_the_file_without_the_merge_queue()
     {
         var h = await OnboardableAsync(yml: "gate:\n  patchTarget: 80\n");
-        using (var session = h.Store.OpenAsyncSession())
+        using (var session = h.Store.OpenSession())
         {
             (await session.LoadAsync<Repository>(RepositoryId)).DependencyOnboardingMergeQueue = EDependencyOnboardingMergeQueuePolicy.No;
             await session.SaveChangesAsync();
@@ -268,7 +272,7 @@ public class DependencyOnboardingTests : CoverageRavenTest
 
     private async Task<DependencyHarness> RunningAsync()
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync();
         h.Updates.PullRequests[41] = new ForgeBotPullRequest(41, DependencyUpdateRun.RollingBranch, "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3", "master", true, false, false, null);
         await h.StoreAsync(new DependencyUpdateRun
@@ -285,7 +289,7 @@ public class DependencyOnboardingTests : CoverageRavenTest
 
     private static async Task SwitchOffAsync(DependencyHarness h)
     {
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         (await session.LoadAsync<Repository>(RepositoryId)).DependencyUpdates = EDependencyUpdatesPolicy.Disabled;
         await session.SaveChangesAsync();
     }
@@ -333,7 +337,7 @@ public class DependencyOnboardingTests : CoverageRavenTest
         }, DependencyUpdateRun.ForRepository(RepositoryId));
         await SwitchOffAsync(h);
         await h.SignalAsync(new DependencyUpdateSignalMessage { RepositoryId = RepositoryId, Kind = EDependencySignal.Offboard });
-        using (var session = h.Store.OpenAsyncSession())
+        using (var session = h.Store.OpenSession())
         {
             (await session.LoadAsync<Repository>(RepositoryId)).DependencyUpdates = EDependencyUpdatesPolicy.Enabled;
             await session.SaveChangesAsync();

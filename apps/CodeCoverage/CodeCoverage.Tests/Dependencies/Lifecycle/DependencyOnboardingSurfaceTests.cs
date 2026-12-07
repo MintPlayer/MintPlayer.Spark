@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Dependencies.Lifecycle;
@@ -23,7 +24,7 @@ namespace CodeCoverage.Tests.Dependencies.Lifecycle;
 /// R24), the account fan-out, "run the scheduled slot now" (R28), the rate-limit note for the status pages (R30), and the
 /// onboarding list and its execution-time check (R20, R21) over a scripted forge seam.
 /// </summary>
-public class DependencyOnboardingSurfaceTests : CoverageRavenTest
+public class DependencyOnboardingSurfaceTests : CoverageTest
 {
     internal sealed class RecordingBus : IMessageBus
     {
@@ -81,10 +82,8 @@ public class DependencyOnboardingSurfaceTests : CoverageRavenTest
     [Fact]
     public async Task An_account_switch_fans_out_over_its_inheriting_connected_repositories_only_not_expedited()
     {
-        var store = GetDocumentStore();
-        // Only the index the fan-out queries (CoverageRavenTest deploys none by default).
-        await new global::CodeCoverage.Indexes.Repositories_Overview().ExecuteAsync(store);
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Account { GitHubId = AccountGitHubId, Login = "acme", DependencyUpdates = true }, AccountId);
             Repository Repo(long id, EDependencyUpdatesPolicy policy, bool archived = false) => new()
@@ -96,11 +95,11 @@ public class DependencyOnboardingSurfaceTests : CoverageRavenTest
             await seed.StoreAsync(Repo(3, EDependencyUpdatesPolicy.Inherit, archived: true), Repository.DocumentId(EForgeProvider.GitHub, 3));
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         var bus = new RecordingBus();
 
-        using var session = store.OpenAsyncSession();
-        var count = await DependencyUpdateSwitch.FanOutAsync(session.AsSparkSession(), bus, AccountId, DependencyUpdateSwitch.On, DateTimeOffset.UnixEpoch, CancellationToken.None);
+        using var session = store.OpenSession();
+        var count = await DependencyUpdateSwitch.FanOutAsync(session, bus, AccountId, DependencyUpdateSwitch.On, DateTimeOffset.UnixEpoch, CancellationToken.None);
 
         count.Should().Be(1);
         bus.Signals.Should().ContainSingle().Which.Signal.RepositoryId.Should().Be(Repository.DocumentId(EForgeProvider.GitHub, 1).ToLowerInvariant());
@@ -132,17 +131,17 @@ public class DependencyOnboardingSurfaceTests : CoverageRavenTest
             => Task.FromResult<IReadOnlyDictionary<string, string?>>(repositories.ToDictionary(r => r.Id.Value, _ => reason));
     }
 
-    private async Task<(RunScheduledSlotNowAction Action, RecordingBus Bus, Repository Repository, Raven.Client.Documents.IDocumentStore Store)> RunNowAsync(
+    private async Task<(RunScheduledSlotNowAction Action, RecordingBus Bus, Repository Repository, ISparkStore Store)> RunNowAsync(
         string? reason, EDependencyRunState? state, bool enabled = true)
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync(enabled);
         if (state is { } running)
             await h.StoreAsync(new DependencyUpdateRun { Id = Id<DependencyUpdateRun>.FromTrusted(DependencyUpdateRun.ForRepository(RepositoryId)), Repository = RepositoryId, State = running },
                 DependencyUpdateRun.ForRepository(RepositoryId));
         var bus = new RecordingBus();
-        var session = h.Store.OpenAsyncSession();
-        var action = new RunScheduledSlotNowAction(new ScriptedOnboarding(reason), session.AsSparkSession(), bus, Substitute.For<IManager>(), h.Time);
+        var session = h.Store.OpenSession();
+        var action = new RunScheduledSlotNowAction(new ScriptedOnboarding(reason), session, bus, Substitute.For<IManager>(), h.Time);
         return (action, bus, (await session.LoadAsync<Repository>(RepositoryId))!, h.Store);
     }
 
@@ -186,7 +185,7 @@ public class DependencyOnboardingSurfaceTests : CoverageRavenTest
 
     private sealed class FixedMessageContext : IMessageContext
     {
-        public string MessageId { get; set; } = "SparkMessages/1-A";
+        public string MessageId { get; set; } = "sparkmessages/1-A";
         public string QueueName => CodeCoverage.Feedback.CoverageQueues.DependencyUpdates;
         public int AttemptCount => 1;
         public DateTime? ExpiresAtUtc => null;
@@ -195,11 +194,11 @@ public class DependencyOnboardingSurfaceTests : CoverageRavenTest
     [Fact]
     public async Task R30_a_rate_limited_handling_is_noted_for_the_page_rethrown_for_the_bus_and_cleared_by_the_next_success()
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync();
         await h.StoreAsync(new DependencyUpdateRun { Id = Id<DependencyUpdateRun>.FromTrusted(DependencyUpdateRun.ForRepository(RepositoryId)), Repository = RepositoryId }, DependencyUpdateRun.ForRepository(RepositoryId));
         var context = new FixedMessageContext();
-        var notes = new DependencyRateLimitNotes(h.Store.AsSparkStore(), context, Options.Create(new SparkMessagingOptions()), h.Time, NullLogger<DependencyRateLimitNotes>.Instance);
+        var notes = new DependencyRateLimitNotes(h.Store, context, Options.Create(new SparkMessagingOptions()), h.Time, NullLogger<DependencyRateLimitNotes>.Instance);
         var limited = new ForgeRequestException("GitHub rate limit reached.", 429,
             new ForgeRateLimitedException(TimeSpan.FromMinutes(20), null, EForgeRateLimitKind.Primary, "spent"));
 
@@ -270,14 +269,14 @@ public class DependencyOnboardingSurfaceTests : CoverageRavenTest
 
     private async Task<(DependencyOnboardingService Service, ScriptedAdministration Forge)> OnboardingAsync(ScriptedVisibility visibility)
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync(enabled: false);
         var forge = new ScriptedAdministration();
         forge.Listed.Add(new ForgeViewerRepository("4242", AccountGitHubId, "acme", RepoGitHubId, "acme/widget", true, IsAdmin: false));
         forge.Listed.Add(new ForgeViewerRepository("4242", AccountGitHubId, "acme", 910099, "acme/not-synced-yet", false, IsAdmin: false));
         forge.Listed.Add(new ForgeViewerRepository("5151", 88, "other-org", 920001, "other-org/tool", false, IsAdmin: true));
         forge.Listed.Add(new ForgeViewerRepository("5151", 88, "other-org", 920002, "other-org/readonly", false, IsAdmin: false));
-        var service = new DependencyOnboardingService([forge], [new GitHubSetupRedirect()], visibility, h.Store.OpenAsyncSession().AsSparkSession());
+        var service = new DependencyOnboardingService([forge], [new GitHubSetupRedirect()], visibility, h.Store.OpenSession());
         return (service, forge);
     }
 

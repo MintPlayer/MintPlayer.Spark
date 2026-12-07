@@ -22,7 +22,7 @@ namespace MintPlayer.Spark.Tests.Contributions;
 /// Without <c>ViewDeleted</c> the flag is ignored silently (SoftDelete's row policy), so the answer is
 /// the default list. Fixtures are the generated <c>CoSong.Lyrics</c> types of <see cref="ContributionsRuntimeTests"/>.
 /// </summary>
-public class ContributionsHiddenVisibilityTests : RavenSparkTestDriver
+public class ContributionsHiddenVisibilityTests : SparkTestDriver
 {
     private static readonly Guid SongTypeId = Guid.Parse("c0d20000-0000-4000-8000-c0d200000001");
     private static readonly Guid LyricsTypeId = Guid.Parse("c0d20000-0000-4000-8000-c0d200000002");
@@ -53,11 +53,9 @@ public class ContributionsHiddenVisibilityTests : RavenSparkTestDriver
 
     private async Task<Host> StartAsync(SparkTestSecurity? security = null)
     {
-        await SeedAsync(session => session.StoreAsync(new CoSong { Title = "Gangnam Style" }, SongId));
-
         var identity = new CoIdentity { Id = Alice };
         var factory = new SparkEndpointFactory(
-            Store.AsSparkTestDatabase(),
+            Database,
             [SongModel(), LyricsModel(), ContributionModel(), CurrentModel()],
             configureServices: s =>
             {
@@ -74,6 +72,7 @@ public class ContributionsHiddenVisibilityTests : RavenSparkTestDriver
             },
             security: security);
         factories.Add(factory);
+        await factory.SeedAsync(session => session.StoreAsync(new CoSong { Title = "Gangnam Style" }, SongId));
         var client = new SparkClient(factory.CreateClient(), ownsClient: true);
         clients.Add(client);
         return new Host(client, identity);

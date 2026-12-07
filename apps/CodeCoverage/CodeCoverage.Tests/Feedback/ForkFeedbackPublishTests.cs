@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -7,8 +8,6 @@ using CodeCoverage.Tests.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Feedback;
@@ -31,7 +30,7 @@ namespace CodeCoverage.Tests.Feedback;
 /// produced feedback nobody looked at.
 /// </para>
 /// </remarks>
-public class ForkFeedbackPublishTests : CoverageRavenTest
+public class ForkFeedbackPublishTests : CoverageTest
 {
     private const long RepoId = 7400;
     private const long AccountId = 56;
@@ -40,12 +39,12 @@ public class ForkFeedbackPublishTests : CoverageRavenTest
 
     private static string BuildId => Build.DocumentId(EForgeProvider.GitHub, RepoId, Sha, 1, 1);
 
-    private static (PublishFeedbackRecipient Recipient, ScriptedDiffService Forge) Create(IAsyncDocumentSession session)
+    private (PublishFeedbackRecipient Recipient, ScriptedDiffService Forge) Create(ISparkSession session)
     {
         var forge = new ScriptedDiffService();
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         // A substitute that returns null makes BuildComparer throw; the real resolver always hands
         // back a ResolvedBase. "No base" is the honest scenario here anyway - a fork pull request
         // usually has no previously-covered commit to compare against.
@@ -61,9 +60,9 @@ public class ForkFeedbackPublishTests : CoverageRavenTest
         return (services.BuildServiceProvider().GetRequiredService<PublishFeedbackRecipient>(), forge);
     }
 
-    private static async Task SeedAsync(IDocumentStore store, bool contributedFromFork)
+    private static async Task SeedAsync(ISparkStore store, bool contributedFromFork)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         await session.StoreAsync(new Account
         {
@@ -108,13 +107,13 @@ public class ForkFeedbackPublishTests : CoverageRavenTest
         await session.SaveChangesAsync();
     }
 
-    private static async Task<(List<(int PullRequestNumber, string Sha, string Body)> Comments,
+    private async Task<(List<(int PullRequestNumber, string Sha, string Body)> Comments,
                                List<(string Sha, string Name, ForgeVerdict Verdict)> Statuses)>
-        RunAsync(IDocumentStore store, bool contributedFromFork)
+        RunAsync(ISparkStore store, bool contributedFromFork)
     {
         await SeedAsync(store, contributedFromFork);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var (recipient, forge) = Create(session);
         await recipient.HandleAsync(new PublishFeedbackMessage { BuildId = BuildId });
 
@@ -124,7 +123,7 @@ public class ForkFeedbackPublishTests : CoverageRavenTest
     [Fact]
     public async Task A_fork_build_posts_its_comment_on_the_pull_request()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (comments, _) = await RunAsync(store, contributedFromFork: true);
 
         var comment = comments.Should().ContainSingle().Which;
@@ -136,7 +135,7 @@ public class ForkFeedbackPublishTests : CoverageRavenTest
     [Fact]
     public async Task A_fork_builds_check_runs_are_published_and_both_are_neutral()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (_, statuses) = await RunAsync(store, contributedFromFork: true);
 
         // Both checks, not just one: a reviewer sees two rows and an absent one reads as "still
@@ -155,7 +154,7 @@ public class ForkFeedbackPublishTests : CoverageRavenTest
     [Fact]
     public async Task A_first_party_pull_request_build_still_comments_without_the_fork_notice()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (comments, statuses) = await RunAsync(store, contributedFromFork: false);
 
         var comment = comments.Should().ContainSingle().Which;
@@ -173,10 +172,10 @@ public class ForkFeedbackPublishTests : CoverageRavenTest
     [Fact]
     public async Task A_fork_build_records_its_feedback_state()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await RunAsync(store, contributedFromFork: true);
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         var build = await verify.LoadAsync<Build>(BuildId);
 
         (build.Feedback?.State).Should().Be("Posted");

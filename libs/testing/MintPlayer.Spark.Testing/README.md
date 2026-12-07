@@ -9,7 +9,17 @@ Test-utilities library for writing automated tests against Spark apps. It provid
 | `MintPlayer.Spark.Testing.SqlServer` | SQL Server | `SPARK_TEST_SQLSERVER` (a connection string without a database), else LocalDB on Windows, else a Testcontainers container |
 | `MintPlayer.Spark.Testing.PostgreSql` | PostgreSQL | `SPARK_TEST_POSTGRESQL`, else an embedded server (MysticMind.PostgresEmbed), the named instance `spark-tests`, which keeps running and which later runs attach to |
 
-Each provider package adds `[assembly: SparkTestDatabase(typeof(…Provider))]` to the test project on build (set `SparkTestDatabaseAttributes=false` to opt out). A project that references one provider runs on it; a project that references several picks one with the `SPARK_TEST_DATABASE` environment variable (`RavenDB`, `SqlServer`, `PostgreSql`, `InMemory`, ignoring case). There is no default: without the variable such a project fails, naming the candidates.
+The provider package a test project references names its database: its build adds this line to the test assembly, so the project writes none of its own, and switching databases is switching the package.
+
+```csharp
+[assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>]
+```
+
+Write the line yourself in two cases:
+- **InMemory** (`InMemorySparkTestDatabaseProvider`, in this package, no server): no package adds it.
+- **A provider of your own**, such as one that picks among several stores for CI's legs (Spark's own suites pick by `SPARK_TEST_DATABASE`). Set `<ImplicitSparkTestDatabase>false</ImplicitSparkTestDatabase>`, so the package adds no line beside yours.
+
+Two provider packages in one project fail the build with CS0579, a duplicate attribute. There is no default: without a line, a test on a neutral driver fails, naming the fix. A `ProjectReference` to a provider project applies no package build files, so it adds no line.
 
 > This is a **test-utilities** library, not a test project — it references xUnit for the `IAsyncLifetime` type but contains no `[Fact]`s (`IsTestProject=false`). Add it to your own xUnit test project as a `<PackageReference>`.
 
@@ -17,9 +27,9 @@ Each provider package adds `[assembly: SparkTestDatabase(typeof(…Provider))]` 
 
 | Type | Purpose |
 |------|---------|
-| `SparkTestDriver` | xUnit base class: a fresh database per test case on the chosen provider, as `ISparkTestDatabase Database`. Pass it to `SparkEndpointFactory`, seed through `factory.SeedAsync`. |
-| `SparkSharedDatabase` + `SparkSharedTestDriver` | One database per test class, on the chosen provider. |
-| `RavenSparkTestDriver` (`.RavenDB`) | xUnit base class that creates a fresh in-memory RavenDB database per test case and exposes a ready `IDocumentStore Store`. `Store.AsSparkTestDatabase()` hands it to a factory. |
+| `SparkTestDriver<TContext>` | xUnit base class: a fresh database per test case on the chosen provider, readied with the app's context, model and views, with no host. `Store`, `OpenSession()`, `SeedAsync`, `SeedFromJsonAsync` and `WaitForConsistencyAsync`; `Database` for a host on the same database. The non-generic `SparkTestDriver` has no context of its own. |
+| `SparkSharedDatabase<TContext>` + `SparkSharedTestDriver<TContext>` | The same, one database per test class: the fixture and the base class that borrows it. |
+| `RavenSparkTestDriver<TContext>` (`.RavenDB`) | The driver pinned to RavenDB, for a test of RavenDB itself: `Store` is the `IDocumentStore`, `SparkStore` Spark's store, plus index deployment and waits. It does not carry the `SparkDatabase=Any` trait. |
 | `SparkEndpointFactory<TContext>` | Boots a minimal in-memory Spark HTTP host (ASP.NET Core `TestServer`) on a supplied `ISparkTestDatabase`, for endpoint/integration tests. |
 | ~~`SparkTestClient`~~ | **Removed.** It was a CSRF shim that knew nothing about envelopes, retry or `PersistentObject`, and could not re-prime its token after a login. Use `SparkClient` from `MintPlayer.Spark.Client` — it does the same cookie/token work, and everything else besides. |
 | `SparkJsonFixtures` | Seeds a host's store, whichever it is, from RavenDB query-result-format JSON fixture files: each entry becomes the stored type of its `@collection`. `factory.SeedFromJsonAsync(paths)` on a `SparkEndpointFactory`. A field the type does not declare is dropped. |
@@ -41,27 +51,41 @@ Each provider package adds `[assembly: SparkTestDatabase(typeof(…Provider))]` 
 
 ### Provider-neutral tests — `SparkTestDriver`
 
-A class on the neutral driver contains no provider code, so it runs unchanged on every database its project references:
+A class on the neutral driver contains no provider code, so it runs unchanged on every database its project references. An integration test seeds and asserts, and starts no host:
 
 ```csharp
-public class CarTests : SparkTestDriver
+public class CarTests : SparkTestDriver<FleetContext>
 {
     [Fact]
-    public async Task Seeded_cars_are_listed()
+    public async Task A_car_is_found_by_plate()
     {
-        await using var host = new SparkEndpointFactory<FleetContext>(Database, [FleetModels.Car(CarTypeId)]);
-        await host.SeedAsync(session => session.StoreAsync(new Car { Plate = "1-ABC-123" }));
-        using var client = new SparkClient(host.CreateClient(), ownsClient: true);
-        (await client.ExecuteQueryAsync(CarsQueryId)).Items.Should().ContainSingle();
+        await SeedAsync(session => session.StoreAsync(new Car { Plate = "1-ABC-123" }));
+
+        using var session = OpenSession();
+        var cars = await session.ToListAsync(session.Query<Car>().Where(c => c.Plate == "1-ABC-123"));
+        cars.Should().ContainSingle();
     }
 }
 ```
 
-On SQL Server and PostgreSQL the database's schema comes from the model, as the app's migrations would make it; a later host on the same database applies only its differences.
+The store is readied as `UseSpark` readies it (`SparkStoreStartup.PrepareAsync`), from the app's `App_Data` in the test output (a test project that references the app gets it) and the context's views. `SeedAsync` returns once the seed is queryable. The hooks shape it per class:
+- `Models`: a model given in code instead of the app's files;
+- `Views`: a view nested in the test class, deployed for this class only;
+- `ConfigureSpark` and `ConfigureServices`: what `Program` adds that the test needs, such as `spark.AddFiles(...)` or a library's stored types.
+
+An HTTP test boots a host on the same database: `SparkEndpointFactory<TContext>` for a Spark host, `SparkAppRouteHost` for the app's own `Program`:
+
+```csharp
+await using var host = new SparkEndpointFactory<FleetContext>(Database, [FleetModels.Car(CarTypeId)]);
+using var client = new SparkClient(host.CreateClient(), ownsClient: true);
+(await client.ExecuteQueryAsync(CarsQueryId)).Items.Should().ContainSingle();
+```
+
+On SQL Server and PostgreSQL the database's schema comes from the model, as the app's migrations would make it; a later container on the same database applies only its differences. On PostgreSQL a model's first database becomes a template, and later cases clone it.
 
 ### One CI leg per database: the `SparkDatabase=Any` trait
 
-`SparkTestDriver` and `SparkSharedTestDriver` carry the xUnit trait `SparkDatabase=Any` (`SparkTestTraits`), and xUnit hands it down to every class on them. A project that runs its RavenDB tests once and its neutral tests on every database selects them by it:
+`SparkTestDriver` and `SparkSharedTestDriver` carry the xUnit trait `SparkDatabase=Any` (`SparkTestTraits`), and xUnit hands it down to every class on them. A project that runs its RavenDB tests once and its neutral tests on every database selects them by it, with a database line whose provider picks the leg's store from the environment (Spark's own suites do this with `SPARK_TEST_DATABASE`):
 
 ```bash
 SPARK_TEST_DATABASE=PostgreSql dotnet test --filter SparkDatabase=Any
@@ -80,9 +104,9 @@ If neither is present, tests fail at initialization with a clear message. See [r
 
 ## Usage
 
-### Data-layer tests — `RavenSparkTestDriver`
+### Tests of RavenDB itself — `RavenSparkTestDriver`
 
-Derive from `RavenSparkTestDriver` to get an embedded store. Override `IndexAssemblies` to auto-deploy and wait on indexes before the test body runs.
+A test that tests RavenDB itself (an index definition, a data migration's RQL, attachments, the session's request cap) derives from the pinned `RavenSparkTestDriver` instead: `Store` is the embedded `IDocumentStore`, whatever the project's database line says. Everything else goes on the neutral driver. Override `IndexAssemblies` to auto-deploy and wait on indexes before the test body runs.
 
 > **Each test case gets its own database.** xUnit constructs a new instance of the test class for every `[Fact]` and every `[Theory]` row, so `InitializeAsync` — and the `CreateDatabaseOperation` behind it — runs per test, not per class. All of those databases live on one shared embedded server, so a large suite should cap test parallelism in `xunit.runner.json`; running unconstrained can make the server unresponsive under CI load.
 
@@ -199,7 +223,7 @@ Failures are typed, because the causes are unrelated:
 
 ### Endpoint/integration tests — `SparkEndpointFactory<TContext>`
 
-Boots a real Spark middleware pipeline over `TestServer`, against a store you supply (typically `Store` from a `RavenSparkTestDriver`). It writes the supplied model definitions into a per-test temp content root, so `ModelLoader` sees exactly the entity types your fixture declares.
+Boots a real Spark middleware pipeline over `TestServer`, against a test database you supply: `Database` on a `SparkTestDriver`, or `Store.AsSparkTestDatabase()` on a `RavenSparkTestDriver`. It writes the supplied model definitions into a per-test temp content root, so `ModelLoader` sees exactly the entity types your fixture declares.
 
 ```csharp
 public class CarEndpointTests : RavenSparkTestDriver

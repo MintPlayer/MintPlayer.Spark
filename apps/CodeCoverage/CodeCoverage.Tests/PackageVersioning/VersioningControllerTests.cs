@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Files;
 using MintPlayer.Spark.Abstractions;
@@ -14,7 +15,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.PackageVersioning;
@@ -23,7 +23,7 @@ namespace CodeCoverage.Tests.PackageVersioning;
 /// <c>POST /api/versioning/run</c> (#153 M6): which tokens may tag what (S6), how the writer's outcomes map onto the
 /// statuses the action falls back on (D2), and that runs of one repository never overlap.
 /// </summary>
-public class VersioningControllerTests : CoverageRavenTest
+public class VersioningControllerTests : CoverageTest
 {
     private const long RepoId = 1530;
     private const string Sha = "1530153015301530153015301530153015301530";
@@ -41,7 +41,7 @@ public class VersioningControllerTests : CoverageRavenTest
         public RecordingWebhooks Webhooks { get; init; } = new();
     }
 
-    private static Harness Create(IDocumentStore store, ClaimsPrincipal user, string? yml = Versioned,
+    private static Harness Create(ISparkStore store, ClaimsPrincipal user, string? yml = Versioned,
         FakeGitWriter? writer = null, VersioningRunLocks? locks = null)
     {
         var versioning = new FakeForgeVersioning();
@@ -52,8 +52,7 @@ public class VersioningControllerTests : CoverageRavenTest
 
         var services = new ServiceCollection();
         services.AddLogging(l => l.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(store.OpenAsyncSession().AsSparkSession());
-        services.AddSingleton(sp => sp.GetRequiredService<MintPlayer.Spark.Abstractions.Storage.ISparkSession>().AsRavenSession());
+        services.AddSingleton(store.OpenSession());
         services.AddSingleton<IForgeIntegration>(forge);
         services.AddSingleton<IForgeIntegrationResolver>(forge);
         services.AddSingleton<IForgeMergeQueue>(queue);
@@ -96,9 +95,9 @@ public class VersioningControllerTests : CoverageRavenTest
         [new GitWriterRelease("Acme.Widget", "nuget", "1.2.0", "Acme.Widget/1.2.0", ["api added"], null, false, "created")],
         [], [], [], null, 5);
 
-    private static async Task SeedRepositoryAsync(IDocumentStore store)
+    private static async Task SeedRepositoryAsync(ISparkStore store)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Repository { GitHubId = RepoId, Name = "widget", FullName = "acme/widget", OwnerLogin = "acme", DefaultBranch = "main" },
             Repository.DocumentId(EForgeProvider.GitHub, RepoId));
         await seed.SaveChangesAsync();
@@ -109,7 +108,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_run_on_the_default_branch_tags_records_and_reports()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store, Token());
 
@@ -127,7 +126,7 @@ public class VersioningControllerTests : CoverageRavenTest
         check.Name.Should().Be(VersioningController.CheckName);
         check.Verdict.Outcome.Should().Be(EForgeOutcome.Success);
 
-        using var read = store.OpenAsyncSession();
+        using var read = store.OpenSession();
         var run = await read.LoadAsync<VersioningRun>(VersioningRun.DocumentId(EForgeProvider.GitHub, RepoId, 77, 2));
         run.Should().NotBeNull();
         run!.Outcome.Should().Be(GitWriterVersioningResult.Versioned);
@@ -146,10 +145,10 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_run_after_the_onboarding_merged_pushes_its_seed_tags_at_the_merge_commit_first()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var repositoryId = Repository.DocumentId(EForgeProvider.GitHub, RepoId);
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new VersioningOnboardingState
             {
@@ -169,7 +168,7 @@ public class VersioningControllerTests : CoverageRavenTest
         tags.Tags.Should().Equal(new GitWriterTag("Acme.Widget/v1.1.0", merge));
         h.Writer.VersioningRuns.Should().HaveCount(1);
         h.Queue.WriterAccesses.Select(a => a.Workflows).Should().Equal([true, true]);
-        using var read = store.OpenAsyncSession();
+        using var read = store.OpenSession();
         (await read.LoadAsync<VersioningOnboardingState>(VersioningOnboardingState.ForRepository(repositoryId)))!.SeedCommit.Should().Be(merge);
 
         // Pushed once: the next run finds nothing pending.
@@ -179,10 +178,10 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_run_waits_when_the_merged_onboardings_seed_tags_are_refused()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var repositoryId = Repository.DocumentId(EForgeProvider.GitHub, RepoId);
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new VersioningOnboardingState
             {
@@ -206,7 +205,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_release_branch_run_carries_the_major_its_name_holds()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store, Token("refs/heads/release/8.x"));
 
@@ -221,7 +220,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [InlineData("refs/heads/feature/x")]
     public async Task Only_the_default_branch_and_release_branches_may_tag(string gitRef)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store, Token(gitRef));
 
@@ -232,7 +231,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task An_unknown_repository_is_refused()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store, Token(repositoryId: 999));
 
@@ -243,7 +242,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task The_manifest_cannot_name_a_commit_other_than_the_tokens()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store, Token());
 
@@ -254,7 +253,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_malformed_manifest_is_a_400()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store, Token());
 
@@ -267,7 +266,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_without_a_versioning_section_is_a_409()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store, Token(), yml: "comment:\n  enabled: true\n");
 
@@ -277,7 +276,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task An_unusable_versioning_section_is_a_422()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store, Token(), yml: "versioning:\n  mode: sometimes\n");
 
@@ -287,7 +286,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_refused_plan_is_a_422_so_the_action_does_not_fall_back()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var writer = new FakeGitWriter { Versioning = _ => Task.FromResult(Result(GitWriterVersioningResult.PlanRefused)) };
         var h = Create(store, Token(), writer: writer);
@@ -299,7 +298,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task An_unreachable_writer_is_a_502_and_the_access_is_still_revoked()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var writer = new FakeGitWriter { Versioning = _ => throw new HttpRequestException("connection refused") };
         var h = Create(store, Token(), writer: writer);
@@ -311,7 +310,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task An_unconfigured_writer_is_a_503()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store, Token(), writer: new FakeGitWriter { IsConfigured = false });
 
@@ -321,7 +320,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task Concurrent_runs_of_one_repository_are_serialized()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var locks = new VersioningRunLocks();
         var release = new TaskCompletionSource();
@@ -365,7 +364,7 @@ public class VersioningControllerTests : CoverageRavenTest
             : Result(GitWriterVersioningResult.Versioned)),
     };
 
-    private static async Task<string> PlanAsync(IDocumentStore store, FakeGitWriter writer)
+    private static async Task<string> PlanAsync(ISparkStore store, FakeGitWriter writer)
     {
         var result = await Create(store, Token(), writer: writer).Controller.Plan(Manifest(), default);
         Status(result).Should().Be(StatusCodes.Status200OK);
@@ -377,14 +376,14 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_plan_tags_nothing_and_its_release_tags_records_and_reports()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var writer = PlanningWriter();
         var seal = await PlanAsync(store, writer);
 
         writer.VersioningRuns.Single().PlanOnly.Should().BeTrue();
         writer.TagRequests.Should().BeEmpty();
-        using (var read = store.OpenAsyncSession())
+        using (var read = store.OpenSession())
             (await read.LoadAsync<VersioningRun>(VersioningRun.DocumentId(EForgeProvider.GitHub, RepoId, 77, 2))).Should().BeNull("a plan records nothing");
 
         // Attempt 3 of the same run: "re-run failed jobs" releases the plan the first attempt made.
@@ -404,7 +403,7 @@ public class VersioningControllerTests : CoverageRavenTest
         response.Releases.Single().Release.Should().NotBeNull();
         response.Seal.Should().BeNull();
         released.Forge.Statuses.Single().Verdict.Outcome.Should().Be(EForgeOutcome.Success);
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         (await check.LoadAsync<VersioningRun>(VersioningRun.DocumentId(EForgeProvider.GitHub, RepoId, 77, 3)))!.Releases.Single().Tag.Should().Be("Acme.Widget/v1.2.0");
     }
 
@@ -416,7 +415,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [InlineData("branch")]
     public async Task A_release_is_refused_unless_its_token_matches_the_sealed_plan(string mismatch)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var writer = PlanningWriter();
         var seal = await PlanAsync(store, writer);
@@ -439,7 +438,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_stale_release_is_a_409_so_the_action_does_not_fall_back()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var writer = PlanningWriter();
         writer.Tags = _ => Task.FromResult(new GitWriterTagsResult("aborted", VersioningController.StalePlan, null, "moved", 1));
@@ -459,7 +458,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [InlineData("run")]
     public async Task A_token_naming_no_repository_or_run_is_refused_for_a_run_and_a_release(string missing)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var user = Without(missing == "repository" ? Oidc.RepositoryIdClaim : Oidc.RunIdClaim);
         var h = Create(store, user);
@@ -472,8 +471,8 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_whose_default_branch_is_not_known_yet_is_a_409()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository { GitHubId = RepoId, Name = "widget", FullName = "acme/widget", OwnerLogin = "acme" },
                 Repository.DocumentId(EForgeProvider.GitHub, RepoId));
@@ -486,7 +485,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_coverage_yml_the_forge_cannot_serve_is_a_502()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store, Token());
         h.Forge.FileFailure = new HttpRequestException("GitHub answered 502");
@@ -536,7 +535,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [MemberData(nameof(WriterAnswers))]
     public async Task A_run_maps_the_writers_answer_onto_a_status(string answer, int status)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store, Token());
         Script(h.Writer, h.Queue, answer, release: false);
@@ -550,7 +549,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [MemberData(nameof(WriterAnswers))]
     public async Task A_release_maps_the_writers_answer_onto_a_status(string answer, int status)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var writer = PlanningWriter();
         var seal = await PlanAsync(store, writer);
@@ -566,14 +565,14 @@ public class VersioningControllerTests : CoverageRavenTest
     [InlineData("unconfigured-writer")]
     public async Task A_release_without_a_known_repository_or_a_writer_tags_nothing(string what)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var seal = await PlanAsync(store, PlanningWriter());
         var writer = what == "unconfigured-writer" ? new FakeGitWriter { IsConfigured = false } : PlanningWriter();
         if (what == "unknown-repository")
         {
-            using var session = store.OpenAsyncSession();
-            session.Delete(Repository.DocumentId(EForgeProvider.GitHub, RepoId));
+            using var session = store.OpenSession();
+            session.Delete(typeof(Repository), Repository.DocumentId(EForgeProvider.GitHub, RepoId));
             await session.SaveChangesAsync();
         }
 
@@ -586,7 +585,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_run_that_cuts_a_release_branch_records_the_cut()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var writer = new FakeGitWriter
         {
@@ -598,7 +597,7 @@ public class VersioningControllerTests : CoverageRavenTest
 
         Status(await Create(store, Token(), writer: writer).Controller.Run(Manifest(), default)).Should().Be(StatusCodes.Status200OK);
 
-        using var read = store.OpenAsyncSession();
+        using var read = store.OpenSession();
         (await read.LoadAsync<VersioningRun>(VersioningRun.DocumentId(EForgeProvider.GitHub, RepoId, 77, 2)))!
             .BranchCuts.Should().ContainSingle().Which.Branch.Should().Be("release/1.x");
     }
@@ -622,7 +621,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_released_plan_released_again_answers_the_same()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var writer = PlanningWriter();
         var seal = await PlanAsync(store, writer);
@@ -639,9 +638,9 @@ public class VersioningControllerTests : CoverageRavenTest
     }
 
     // Segment P (P5): tags/verify passes only a hand tag the App placed on exactly this commit.
-    private static async Task SeedVersionsAsync(IDocumentStore store, params (string Tag, string? PlacedCommit)[] versions)
+    private static async Task SeedVersionsAsync(ISparkStore store, params (string Tag, string? PlacedCommit)[] versions)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         var repositoryId = Repository.DocumentId(EForgeProvider.GitHub, RepoId);
         foreach (var (tag, placed) in versions)
         {
@@ -662,7 +661,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task Verify_refuses_a_tag_nobody_recorded_one_only_recorded_and_one_placed_on_another_commit()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         await SeedVersionsAsync(store, ("Acme.Core/v11.4.0", Sha), ("Acme.Pending/v11.1.0", null), ("@acme/ng/v22.1.0", new string('e', 40)));
 
@@ -676,7 +675,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task Verify_asks_only_about_the_commit_the_token_is_for()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         await SeedVersionsAsync(store, ("Acme.Core/v11.4.0", new string('e', 40)));
 
@@ -692,7 +691,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [InlineData("ABCDEF1530153015301530153015301530153015", "Acme.Core/v11.4.0")]
     public async Task Verify_refuses_a_malformed_body(string? commit, string tag)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
 
         var result = await Create(store, Token()).Controller.VerifyTags(new VersioningController.VersioningTagsVerifyRequest(commit, [tag]), default);
@@ -703,7 +702,7 @@ public class VersioningControllerTests : CoverageRavenTest
     [Fact]
     public async Task Verify_for_an_unknown_repository_is_forbidden()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
 
         var result = await Create(store, Token()).Controller.VerifyTags(new VersioningController.VersioningTagsVerifyRequest(Sha, ["Acme.Core/v11.4.0"]), default);
 

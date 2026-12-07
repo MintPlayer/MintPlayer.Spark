@@ -746,7 +746,7 @@ public sealed class OidcTestContext : SparkContext
 /// </summary>
 /// <remarks>
 /// A class needing different provider options derives a host of its own and overrides
-/// <see cref="ConfigureIdentityProvider"/> / <see cref="ConfigureServices"/>, then takes that host
+/// <see cref="ConfigureIdentityProvider"/> / <see cref="ConfigureHostServices"/>, then takes that host
 /// through <c>IClassFixture&lt;TheDerivedHost&gt;</c>.
 /// </remarks>
 public class OidcSharedHost : MintPlayer.Spark.Tests._Infrastructure.SparkSharedHost<OidcTestContext>
@@ -755,8 +755,8 @@ public class OidcSharedHost : MintPlayer.Spark.Tests._Infrastructure.SparkShared
     protected virtual void ConfigureIdentityProvider(MintPlayer.Spark.IdentityProvider.Configuration.SparkIdentityProviderOptions options) { }
 
     /// <summary>Runs last on the host's services: swap a service for a stub here.</summary>
-    protected virtual void ConfigureServices(IServiceCollection services) { }
+    protected virtual void ConfigureHostServices(IServiceCollection services) { }
 
-    protected override SparkEndpointFactory<OidcTestContext> CreateFactory(ISparkTestDatabase database)
-        => OidcTestHost.CreateFactory(database, ConfigureIdentityProvider, ConfigureServices);
+    protected override SparkEndpointFactory<OidcTestContext> CreateFactory()
+        => OidcTestHost.CreateFactory(Database, ConfigureIdentityProvider, ConfigureHostServices);
 }

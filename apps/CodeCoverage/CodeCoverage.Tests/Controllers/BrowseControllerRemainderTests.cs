@@ -10,8 +10,6 @@ using CodeCoverage.Tests.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Controllers;
@@ -26,31 +24,30 @@ namespace CodeCoverage.Tests.Controllers;
 /// viewer who does not manage their owner, so those rules get a case wherever the endpoint
 /// applies them.
 /// </remarks>
-public class BrowseControllerRemainderTests : CoverageRavenTest
+public class BrowseControllerRemainderTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long PublicRepo = 8801;
     private const long PrivateRepo = 8802;
     private const string Sha = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567";
 
-    private static string RepoId(long id) => Repository.DocumentId(EForgeProvider.GitHub, id);
+    private static string RepoId(long id) => Repository.DocumentId(EForgeProvider.GitHub, id).ToLowerInvariant();
 
     private static string CommitId(string sha) => Commit.DocumentId(EForgeProvider.GitHub, PublicRepo, sha);
 
     private static string BuildId(string sha) => Build.DocumentId(EForgeProvider.GitHub, PublicRepo, sha, 1, 1);
 
-    private static BrowseController CreateController(IAsyncDocumentSession session, params string[] owners)
+    private BrowseController CreateController(ISparkSession session, params string[] owners)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         var forge = ScriptedForge.From(new(owners, GitHubTokenState.Ok));
         forge.Files[$"{Sha}/src/app.ts"] = "export const x = 1;";
         services.AddSingleton<IForgeIntegration>(forge);
         services.AddSingleton<IForgeIntegrationResolver>(forge);
         services.AddSingleton(GitHubAuthTestFakes.TestConfiguration());
-        services.AddScoped<IRepositoryResolver>(sp => new TestRepositoryResolver(sp.GetService<IAsyncDocumentSession>()));
+        services.AddScoped<IRepositoryResolver>(sp => new TestRepositoryResolver(sp.GetService<ISparkSession>()));
         services.AddScoped<CodeCoverage.Services.IRepositoryScope, CodeCoverage.Services.RepositoryScope>();
         services.AddScoped<CodeCoverage.Services.ISparkVisibility, CodeCoverage.Services.SparkVisibility>();
         services.AddScoped<BrowseController>();
@@ -72,9 +69,9 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
         LatestBuildId = BuildId(sha),
     };
 
-    private static async Task SeedAsync(IDocumentStore store)
+    private static async Task SeedAsync(ISparkStore store)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Account { GitHubId = 1, Login = "acme" }, Account.DocumentId(EForgeProvider.GitHub, 1));
         await seed.StoreAsync(new Account { GitHubId = 1, Login = "acme", Provider = EForgeProvider.GitLab },
             Account.DocumentId(EForgeProvider.GitLab, 1));
@@ -107,10 +104,10 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task An_anonymous_viewer_sees_only_the_accounts_public_repositories_without_management_data()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         var repos = Ok(await CreateController(session).GetAccountRepos("github", "acme", default)).ToList();
 
@@ -123,10 +120,10 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task An_owner_sees_every_repository_ordered_by_name()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         var repos = Ok(await CreateController(session, "acme").GetAccountRepos("github", "acme", default)).ToList();
 
@@ -138,8 +135,8 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task An_unknown_forge_is_refused_on_every_account_endpoint()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var controller = CreateController(session);
 
         (await controller.GetAccountRepos("nosuchforge", "acme", default)).Result.Should().BeOfType<JsonResult>();
@@ -153,10 +150,10 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [InlineData("gitlab")]
     public async Task An_account_is_found_by_its_forge_qualified_owner_key(string provider)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         var account = Ok(await CreateController(session).GetAccount(provider, "acme", default));
 
@@ -168,10 +165,10 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task An_unknown_account_is_not_found()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         (await CreateController(session).GetAccount("github", "nobody", default)).Result.Should().BeOfType<NotFoundResult>();
     }
@@ -179,10 +176,10 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task The_commit_listing_is_newest_first_and_excludes_fork_contributions()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         var commits = Ok(await CreateController(session).GetCommits("github", "acme", "Zeta", branch: null, take: 1000)).ToList();
 
@@ -193,10 +190,10 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task The_commit_listing_narrows_by_branch_coverage_and_page()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
 
         Ok(await controller.GetCommits("github", "acme", "Zeta", branch: "main")).Select(c => c.Sha[..4])
@@ -210,10 +207,10 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task The_coverage_drop_list_holds_the_commits_that_fell_by_more_than_the_threshold()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         var t0 = new DateTimeOffset(2026, 9, 2, 0, 0, 0, TimeSpan.Zero);
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             foreach (var (sha, branch, delta, hour, fork) in new (string, string, double?, int, bool)[]
                      {
@@ -229,8 +226,8 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
             }
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
 
         // Any drop, newest first; a rise, a commit with no delta and a fork's contribution are not drops.
@@ -254,10 +251,10 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task A_private_repositorys_commits_are_refused_to_an_anonymous_viewer()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         (await CreateController(session).GetCommits("github", "acme", "alpha", branch: null)).Result.Should().BeOfType<JsonResult>();
     }
@@ -266,17 +263,17 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task Branches_list_the_default_first_and_leave_out_fork_and_uncovered_ones()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         Ok(await CreateController(session).GetBranches("github", "acme", "Zeta", default)).Should().Equal("main", "feature");
     }
 
-    private static async Task SeedTreeAsync(IDocumentStore store, bool withSummary, params ReportIngestOutcome[] rejected)
+    private static async Task SeedTreeAsync(ISparkStore store, bool withSummary, params ReportIngestOutcome[] rejected)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         var buildId = BuildId(Sha);
         await seed.StoreAsync(new Build
         {
@@ -326,11 +323,11 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task A_build_without_a_tree_summary_falls_back_to_streaming_its_files()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         await SeedTreeAsync(store, withSummary: false);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         var tree = Ok(await CreateController(session).GetTree("github", "acme", "Zeta", Sha, path: null, flag: null, default));
 
@@ -342,11 +339,11 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task A_flag_narrows_the_tree_and_an_unknown_flag_is_empty()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         await SeedTreeAsync(store, withSummary: true);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
 
         var flagged = Ok(await controller.GetTree("github", "acme", "Zeta", Sha, path: "src", flag: "unit", default));
@@ -363,13 +360,13 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task An_empty_tree_carries_the_reports_the_build_rejected()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         await SeedTreeAsync(store, withSummary: false,
             new ReportIngestOutcome { FileName = "broken.xml", Parsed = false, Reason = "Malformed", Detail = "unexpected end" },
             new ReportIngestOutcome { FileName = "fine.info", Parsed = true });
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         var tree = Ok(await CreateController(session).GetTree("github", "acme", "Zeta", Sha, path: null, flag: null, default));
 
@@ -383,11 +380,11 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task The_hierarchy_nests_matched_files_under_their_folders_with_a_coverage_colour()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         await SeedTreeAsync(store, withSummary: true);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         var root = Ok(await CreateController(session).GetHierarchy("github", "acme", "Zeta", Sha, default));
 
@@ -404,10 +401,10 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task The_hierarchy_of_a_commit_without_a_build_is_not_found()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
 
         (await controller.GetHierarchy("github", "acme", "Zeta", "ffffffffffffffffffffffffffffffffffffffff", default)).Result
@@ -418,11 +415,11 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task The_file_viewer_returns_the_coverage_and_the_forges_source()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         await SeedTreeAsync(store, withSummary: true);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
 
         var result = await controller.GetFile("github", "acme", "Zeta", Sha, "src/app.ts", default);
@@ -443,12 +440,12 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     [Fact]
     public async Task The_commit_index_projects_its_view_class()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
-        var spark = session.AsSparkSession();
+        var spark = session;
         var view = await spark.SingleAsync(spark.Query<VCommit, Commits_ByRepository>()
             .Where(c => c.Sha == Sha));
 

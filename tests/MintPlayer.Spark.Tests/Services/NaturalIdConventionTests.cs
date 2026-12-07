@@ -35,12 +35,11 @@ public class NaturalIdConventionTests : RavenSparkTestDriver
 
     // No PreInitialize override: RavenSparkTestDriver installs Spark's id conventions for every
     // fixture. This file used to do it by hand, which is how the gap was noticed.
-    private IDocumentStore SparkStore() => Store;
 
     [Fact]
     public async Task An_entity_that_derives_its_id_is_stored_under_it()
     {
-        var store = SparkStore();
+        var store = Store;
 
         using (var session = store.OpenAsyncSession())
         {
@@ -58,7 +57,7 @@ public class NaturalIdConventionTests : RavenSparkTestDriver
     [Fact]
     public async Task An_ordinary_entity_still_gets_a_generated_id()
     {
-        var store = SparkStore();
+        var store = Store;
 
         using var session = store.OpenAsyncSession();
         var trailer = new Trailer { Label = "flatbed" };
@@ -77,7 +76,7 @@ public class NaturalIdConventionTests : RavenSparkTestDriver
     [Fact]
     public async Task The_derived_id_makes_lookup_by_business_key_a_point_load()
     {
-        var store = SparkStore();
+        var store = Store;
 
         using (var session = store.OpenAsyncSession())
         {
@@ -98,7 +97,7 @@ public class NaturalIdConventionTests : RavenSparkTestDriver
     [Fact]
     public async Task Two_entities_with_the_same_natural_id_are_the_same_document()
     {
-        var store = SparkStore();
+        var store = Store;
 
         using (var first = store.OpenAsyncSession())
         {

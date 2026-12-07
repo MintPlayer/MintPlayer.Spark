@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Builder;
@@ -32,8 +33,8 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// permissions actually match. Those live on github.com.
 /// </para>
 /// </remarks>
-public class GitHubChallengeShapeTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class GitHubChallengeShapeTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private const string ClientId = "test-client-id";
 
@@ -44,10 +45,7 @@ public class GitHubChallengeShapeTests(RavenSparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     TestSparkAuth.Builder(services).AddGitHub(options =>
                     {
                         options.ClientId = ClientId;
@@ -64,7 +62,7 @@ public class GitHubChallengeShapeTests(RavenSparkSharedDatabase database)
                     app.UseEndpoints(endpoints =>
                         endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
     }
 
     /// <summary>A client that does not follow the redirect, so the Location header survives.</summary>
@@ -147,10 +145,7 @@ public class GitHubChallengeShapeTests(RavenSparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     TestSparkAuth.Builder(services).AddGitHub(options =>
                     {
                         options.ClientId = ClientId;
@@ -169,7 +164,7 @@ public class GitHubChallengeShapeTests(RavenSparkSharedDatabase database)
                     app.UseEndpoints(endpoints =>
                         endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         var query = System.Web.HttpUtility.ParseQueryString((await ChallengeLocationAsync(host)).Query);
 

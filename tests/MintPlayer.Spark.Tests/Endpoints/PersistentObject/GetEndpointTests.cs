@@ -5,7 +5,7 @@ using MintPlayer.Spark.Tests._Infrastructure;
 
 namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 
-public class GetEndpointTests : RavenSparkTestDriver
+public class GetEndpointTests : SparkTestDriver
 {
     private static readonly Guid PersonTypeId = Guid.Parse("11111111-aaaa-aaaa-aaaa-111111111111");
 
@@ -15,7 +15,7 @@ public class GetEndpointTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory(Store.AsSparkTestDatabase(), [TestModels.Person(PersonTypeId)]);
+        _factory = new SparkEndpointFactory(Database, [TestModels.Person(PersonTypeId)]);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
     }
 
@@ -56,7 +56,7 @@ public class GetEndpointTests : RavenSparkTestDriver
     [Fact]
     public async Task Get_returns_persistent_object_for_existing_document()
     {
-        await SeedAsync(session => session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1"));
+        await _factory.SeedAsync(session => session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1"));
 
         var po = await _client.GetPersistentObjectAsync(PersonTypeId, "people/1");
 

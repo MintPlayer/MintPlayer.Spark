@@ -4,7 +4,8 @@
 //   SPARK_TEST_SHARD=2/4 node tools/test-shard.mjs <project dir> dotnet test --no-build ...
 //
 // Without SPARK_TEST_SHARD (and SPARK_TEST_FILTER, below) the command runs unchanged, so local runs and
-// `nx run-many` see no difference.
+// `nx run-many` see no difference. SPARK_TEST_SHARD_PROJECTS names the projects a job shards (shardFor); the job's
+// other projects then run whole.
 // With it, `--filter` and a per-shard trx logger are appended:
 //
 // - The test classes are found in the project's sources (a file with a [Fact] or [Theory]) and packed into
@@ -135,6 +136,18 @@ export function combineFilters(filters) {
   return set.length === 1 ? set[0] : set.map((f) => `(${f})`).join('&');
 }
 
+/**
+ * The shard `projectDir` runs, or null to run it whole. SPARK_TEST_SHARD_PROJECTS (project folder names, comma-separated)
+ * limits SPARK_TEST_SHARD to the projects it names, so one job can shard a long suite and run the small ones beside it
+ * whole: every suite in a job runs through this script, and a shard of a small suite would leave its other half unrun
+ * (#777 D11, CI's database legs). Unset, SPARK_TEST_SHARD applies to every project of the job.
+ */
+export function shardFor(projectDir, env) {
+  const only = (env.SPARK_TEST_SHARD_PROJECTS ?? '').split(',').map((p) => p.trim()).filter(Boolean);
+  if (only.length > 0 && !only.includes(path.basename(path.resolve(projectDir)))) return null;
+  return parseShard(env.SPARK_TEST_SHARD);
+}
+
 export function parseShard(value) {
   const m = /^(\d+)\/(\d+)$/.exec(value ?? '');
   if (!m) return null;
@@ -181,7 +194,7 @@ function main(argv) {
   }
 
   const [projectDir, command, ...args] = argv;
-  const shard = parseShard(process.env.SPARK_TEST_SHARD);
+  const shard = shardFor(projectDir, process.env);
   const filters = [];
   if (shard) {
     const groups = pack(applyWeights(discover(path.resolve(projectDir)), loadWeights()), shard.count);

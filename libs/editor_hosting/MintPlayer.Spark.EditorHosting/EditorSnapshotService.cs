@@ -89,7 +89,8 @@ public sealed partial class EditorSnapshotService
         if (error is not null) return error;
 
         var all = await LoadAllAsync(key, ct);
-        var target = all.FirstOrDefault(s => s.Id == IdOf(key, id));
+        // Ids compare ignoring case: a relational store loads them lower case (#536 D7).
+        var target = all.FirstOrDefault(s => string.Equals(s.Id, IdOf(key, id), StringComparison.OrdinalIgnoreCase));
         if (target is null) return TypedResults.NotFound();
         if (all.Count >= Options.MaxSnapshotsPerDocument) return CapReached();
 

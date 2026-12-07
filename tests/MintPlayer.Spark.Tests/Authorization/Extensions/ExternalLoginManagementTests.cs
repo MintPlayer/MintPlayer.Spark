@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -30,7 +31,7 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// silent: Identity does it without complaint, and the person finds out at their next sign-in, by
 /// which point there is no self-service way back.
 /// </remarks>
-public class ExternalLoginManagementTests : RavenSparkTestDriver
+public class ExternalLoginManagementTests : SparkTestDriver
 {
     private const string TestScheme = "TestCookie";
 
@@ -75,22 +76,19 @@ public class ExternalLoginManagementTests : RavenSparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
-                    services.AddTestMailSink(); // #460 D6: registration needs a mail sender
-                    services.AddRouting();
                     // ⚠️ LocalCredentials is configured here, not only passed to MapSparkIdentityApi.
                     // The last-credential guard now lives in an endpoint class, which cannot see a
                     // value closed over from a mapping method's parameter — it reads IOptions<>. The
                     // two could previously disagree, and a test that set one while the guard read
                     // the other was asserting against a configuration no deployment can produce.
-                    services.Configure<SparkAuthenticationOptions>(o =>
+                    // AddAuthentication registers the one instance behind IOptions<>, so the options go to it.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(o =>
                     {
                         o.ExternalLoginLinking = linking;
                         o.LocalCredentials = localCredentials;
-                    });
+                    }));
+                    services.AddTestMailSink(); // #460 D6: registration needs a mail sender
+                    services.AddRouting();
                     services.AddAuthentication(TestScheme)
                         .AddScheme<AuthenticationSchemeOptions, AlwaysSignedInHandler>(TestScheme, _ => { })
                         // A named external provider, because LocalCredentials.Disabled refuses to
@@ -124,7 +122,7 @@ public class ExternalLoginManagementTests : RavenSparkTestDriver
                     app.UseEndpoints(endpoints =>
                         endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         return host.GetTestServer();
     }

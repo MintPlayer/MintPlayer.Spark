@@ -1,11 +1,10 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -15,7 +14,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// no delete method), surfaced to every after-delete interceptor so replication forwards a save rather than a
 /// hard delete.
 /// </summary>
-public class PersistentObjectInterceptorTests : RavenSparkTestDriver
+public class PersistentObjectInterceptorTests : SparkTestDriver
 {
     private static readonly Guid NoteTypeId = Guid.Parse("46a1c7e0-4600-4600-4600-46a1c7e04600");
 
@@ -27,7 +26,7 @@ public class PersistentObjectInterceptorTests : RavenSparkTestDriver
     {
         await base.InitializeAsync();
         factory = new SparkEndpointFactory<InterceptedContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [InterceptedNoteModel.For(NoteTypeId)],
             configureServices: services =>
             {
@@ -47,7 +46,7 @@ public class PersistentObjectInterceptorTests : RavenSparkTestDriver
         await base.DisposeAsync();
     }
 
-    private Task SeedAsync() => SeedAsync(async session =>
+    private Task SeedAsync() => factory.SeedAsync(async session =>
         await session.StoreAsync(new InterceptedNote { Id = "InterceptedNotes/1", Title = "first" }));
 
     [Fact]
@@ -60,7 +59,7 @@ public class PersistentObjectInterceptorTests : RavenSparkTestDriver
             await db.DeletePersistentObjectAsync(NoteTypeId, "InterceptedNotes/1");
         }
 
-        using var verify = Store.OpenAsyncSession();
+        using var verify = factory.OpenSession();
         var stored = await verify.LoadAsync<InterceptedNote>("InterceptedNotes/1");
         stored.Should().NotBeNull("the replacement kept the document");
         stored!.IsDeleted.Should().BeTrue("the replacement's changes to the tracked entity were saved");
@@ -87,7 +86,7 @@ public class PersistentObjectInterceptorTests : RavenSparkTestDriver
             await db.DeletePersistentObjectAsync(NoteTypeId, "InterceptedNotes/1", PersistentObjectOperation.Purge);
         }
 
-        using var verify = Store.OpenAsyncSession();
+        using var verify = factory.OpenSession();
         (await verify.LoadAsync<InterceptedNote>("InterceptedNotes/1")).Should().BeNull();
 
         log.Entries.Should().Equal(
@@ -119,8 +118,8 @@ public class PersistentObjectInterceptorTests : RavenSparkTestDriver
             "replace.OnAfterSaveAsync",
             "stamp.OnAfterSaveAsync");
 
-        using var verify = Store.OpenAsyncSession();
-        var stored = await verify.Query<InterceptedNote>().Customize(c => c.WaitForNonStaleResults()).SingleAsync();
+        using var verify = factory.OpenSession();
+        var stored = (await verify.ToListAsync(verify.Query<InterceptedNote>(SparkSeeding.DefaultTimeout))).Single();
         stored.Stamp.Should().Be("stamped", "a before-save interceptor's mutation is what gets written");
     }
 
@@ -138,8 +137,8 @@ public class PersistentObjectInterceptorTests : RavenSparkTestDriver
         }
 
         log.Entries.Should().Contain("stamp.OnAfterSaveAsync", "the interceptor after the failing one still ran");
-        using var verify = Store.OpenAsyncSession();
-        (await verify.Query<InterceptedNote>().Customize(c => c.WaitForNonStaleResults()).CountAsync()).Should().Be(1);
+        using var verify = factory.OpenSession();
+        (await verify.CountAsync(verify.Query<InterceptedNote>(SparkSeeding.DefaultTimeout))).Should().Be(1);
     }
 
     [Fact]
@@ -154,7 +153,7 @@ public class PersistentObjectInterceptorTests : RavenSparkTestDriver
             await act.Should().ThrowAsync<SparkCancelException>();
         }
 
-        using var verify = Store.OpenAsyncSession();
+        using var verify = factory.OpenSession();
         var stored = await verify.LoadAsync<InterceptedNote>("InterceptedNotes/1");
         stored.Should().NotBeNull();
         stored!.IsDeleted.Should().BeFalse("the replacement's mark was taken back with the cancel");

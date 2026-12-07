@@ -61,7 +61,7 @@
   <!--
     Neutral (#536 D35): no database client. The provider packages (.RavenDB, .SqlServer, .PostgreSql) plug a database
     into SparkEndpointFactory through ISparkTestDatabase. InMemory is no database, so its test database lives here
-    (a project opts into it with [assembly: SparkTestDatabase(typeof(InMemorySparkTestDatabaseProvider))]).
+    (a project names it with [assembly: SparkTestDatabase<InMemorySparkTestDatabaseProvider>], #777 D6).
   -->
   <ItemGroup>
     <ProjectReference Include="..\..\spark\MintPlayer.Spark\MintPlayer.Spark.csproj" />

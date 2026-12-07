@@ -1,21 +1,26 @@
+using MintPlayer.Spark.Tests._Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Configuration;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Services.Breadcrumb;
 using MintPlayer.Spark.Testing;
-using Raven.Client;
 using NSubstitute;
 
 namespace MintPlayer.Spark.Tests.Services;
 
 /// <summary>
-/// Integration coverage for <see cref="BreadcrumbResolver"/> against embedded RavenDB. Pins the
-/// core guarantees: recursive resolution across references, O(depth) batched loading (request-count
-/// assertions), reference-array joining, row-level redaction, the projection-only-root fallback,
-/// and cycle termination.
+/// Integration coverage for <see cref="BreadcrumbResolver"/> on the test database's store. Pins the
+/// core guarantees: recursive resolution across references, reference-array joining, row-level redaction,
+/// the projection-only-root fallback, and cycle termination. The O(depth) request-count assertions and a
+/// stale stored CLR type are RavenDB's own, in <see cref="OnRavenDB"/>.
 /// </summary>
-public class BreadcrumbResolverTests : RavenSparkTestDriver
+public class BreadcrumbResolverTests : SparkTestDriver
 {
+    /// <summary>The documents below, so a relational store maps a table for each.</summary>
+    protected override void ConfigureServices(IServiceCollection services) => services.AddStoredTypesNestedIn(typeof(BreadcrumbResolverTests));
+
     // --- entities ---
     public class BR_Person { public string? Id { get; set; } public string FirstName { get; set; } = ""; public string LastName { get; set; } = ""; public string? Manager { get; set; } }
     public class BR_Car { public string? Id { get; set; } public string LicensePlate { get; set; } = ""; public string? Driver { get; set; } }
@@ -94,44 +99,11 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     {
         var (person, car, spot) = ChainDefs();
         var (resolver, _) = Build(person, car, spot);
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [], spot);
+        var result = await resolver.ResolveAsync(session, [], spot);
 
         result.BreadcrumbsById.Should().BeEmpty();
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(50)]
-    public async Task Three_level_chain_renders_recursively_in_O_depth_requests(int n)
-    {
-        using (var seed = Store.OpenAsyncSession())
-        {
-            for (var i = 0; i < n; i++)
-            {
-                await seed.StoreAsync(new BR_Person { FirstName = $"P{i}", LastName = "X" }, $"people/{i}");
-                await seed.StoreAsync(new BR_Car { LicensePlate = $"CAR-{i}", Driver = $"people/{i}" }, $"cars/{i}");
-                await seed.StoreAsync(new BR_ParkingSpot { Coordinates = $"{i},{i}", ParkedCar = $"cars/{i}" }, $"spots/{i}");
-            }
-            await seed.SaveChangesAsync();
-        }
-
-        var (person, car, spot) = ChainDefs();
-        var (resolver, _) = Build(person, car, spot);
-        using var session = Store.OpenAsyncSession();
-        var spotIds = Enumerable.Range(0, n).Select(i => $"spots/{i}").ToList();
-        var spots = (await session.LoadAsync<BR_ParkingSpot>(spotIds)).Values.Where(s => s is not null).Cast<object>().ToList();
-
-        var before = session.Advanced.NumberOfRequests;
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), spots, spot);
-        var added = session.Advanced.NumberOfRequests - before;
-
-        added.Should().Be(2, $"cost is O(depth): one batched load for cars, one for people — independent of n={n}");
-        result.Get("spots/0").Should().Be("CAR-0 (P0 X) (0,0)");
-        result.Get($"spots/{n - 1}").Should().Be($"CAR-{n - 1} (P{n - 1} X) ({n - 1},{n - 1})");
-        result.Get("cars/0").Should().Be("CAR-0 (P0 X)");
-        result.Get("people/0").Should().Be("P0 X");
     }
 
     // --- embedded-complex template tokens (#273) ---
@@ -142,10 +114,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var customer = Def(typeof(BR_Customer), "{FirstName} {LastName}", null, Scalar("FirstName"), Scalar("LastName"));
         var order = Def(typeof(BR_Order), "{OrderNo}: {Customer}", null, Scalar("OrderNo"), AsDetailSingle("Customer", typeof(BR_Customer)));
         var (resolver, _) = Build(customer, order);
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         var root = new BR_Order { Id = "orders/1", OrderNo = "1001", Customer = new BR_Customer { FirstName = "Ada", LastName = "Lovelace" } };
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [root], order);
+        var result = await resolver.ResolveAsync(session, [root], order);
 
         result.Get("orders/1").Should().Be("1001: Ada Lovelace",
             "an embedded complex token must recurse into the embedded type's breadcrumb, not ToString() it");
@@ -157,10 +129,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var customer = Def(typeof(BR_Customer), "{FirstName} {LastName}", null, Scalar("FirstName"), Scalar("LastName"));
         var order = Def(typeof(BR_Order), "{OrderNo}: {Customer}", null, Scalar("OrderNo"), AsDetailSingle("Customer", typeof(BR_Customer)));
         var (resolver, _) = Build(customer, order);
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         var root = new BR_Order { Id = "orders/2", OrderNo = "1002", Customer = null };
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [root], order);
+        var result = await resolver.ResolveAsync(session, [root], order);
 
         result.Get("orders/2").Should().Be("1002: ");
     }
@@ -172,10 +144,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         // type's declared breadcrumb value and must be read directly.
         var shipment = Def(typeof(BR_Shipment), "{Code} to {Destination}", null, Scalar("Code"), AsDetailSingle("Destination", typeof(BR_MarkedAddress)));
         var (resolver, _) = Build(shipment);
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         var root = new BR_Shipment { Id = "shipments/1", Code = "S1", Destination = new BR_MarkedAddress { City = "Ghent" } };
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [root], shipment);
+        var result = await resolver.ResolveAsync(session, [root], shipment);
 
         result.Get("shipments/1").Should().Be("S1 to City: Ghent");
     }
@@ -185,7 +157,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     {
         // Car's breadcrumb is just {LicensePlate} — Driver is NOT in the template, but the Driver
         // column still needs a display label, so the resolver must resolve it for the root.
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Person { FirstName = "John", LastName = "Doe" }, "people/1");
             await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "people/1" }, "cars/1");
@@ -196,10 +168,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var car = Def(typeof(BR_Car), "{LicensePlate}", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
         var (resolver, _) = Build(person, car);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var carEntity = await session.LoadAsync<BR_Car>("cars/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
+        var result = await resolver.ResolveAsync(session, [carEntity], car);
 
         result.Get("cars/1").Should().Be("CAR-1", "the car's own breadcrumb omits the driver");
         result.Get("people/1").Should().Be("John Doe", "but the driver reference still resolves a label");
@@ -208,7 +180,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     [Fact]
     public async Task Reference_array_joins_each_referenced_breadcrumb()
     {
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Tag { Name = "news" }, "tags/1");
             await seed.StoreAsync(new BR_Tag { Name = "sports" }, "tags/2");
@@ -220,10 +192,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var post = Def(typeof(BR_Post), "{Title}: {TagIds}", null, Scalar("Title"), Ref("TagIds", typeof(BR_Tag), isArray: true));
         var (resolver, _) = Build(tag, post);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var postEntity = await session.LoadAsync<BR_Post>("posts/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [postEntity], post);
+        var result = await resolver.ResolveAsync(session, [postEntity], post);
 
         result.Get("posts/1").Should().Be("Post: news, sports");
     }
@@ -231,7 +203,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     [Fact]
     public async Task Denied_reference_renders_the_redacted_placeholder()
     {
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Person { FirstName = "Secret", LastName = "Agent" }, "people/1");
             await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "people/1" }, "cars/1");
@@ -244,10 +216,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         // Deny row-level Read on the Person behind the wheel.
         rowSecurity.IsAllowedAsync(typeof(BR_Person), "Read", Arg.Any<object>()).Returns(false);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var carEntity = await session.LoadAsync<BR_Car>("cars/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
+        var result = await resolver.ResolveAsync(session, [carEntity], car);
 
         result.Get("cars/1").Should().Be("CAR-1 (—)", "the denied driver is redacted, the rest renders");
         result.Get("people/1").Should().Be("—");
@@ -285,7 +257,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     [Fact]
     public async Task Reference_to_a_type_the_caller_may_not_Read_renders_the_redacted_placeholder()
     {
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Person { FirstName = "Secret", LastName = "Agent" }, "people/1");
             await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "people/1" }, "cars/1");
@@ -296,10 +268,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var car = Def(typeof(BR_Car), "{LicensePlate}", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
         var resolver = BuildWithTypeRights(["BR_Person"], person, car);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var carEntity = await session.LoadAsync<BR_Car>("cars/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
+        var result = await resolver.ResolveAsync(session, [carEntity], car);
 
         result.Get("cars/1").Should().Be("CAR-1");
         result.Get("people/1").Should().Be("—", "the driver column shows the placeholder, keeping only the id");
@@ -309,7 +281,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     [Fact]
     public async Task Breadcrumb_template_reference_to_an_unreadable_type_renders_the_placeholder()
     {
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Person { FirstName = "Secret", LastName = "Agent" }, "people/1");
             await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "people/1" }, "cars/1");
@@ -320,10 +292,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var (person, car, spot) = ChainDefs();
         var resolver = BuildWithTypeRights(["BR_Person"], person, car, spot);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var spotEntity = await session.LoadAsync<BR_ParkingSpot>("spots/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [spotEntity], spot);
+        var result = await resolver.ResolveAsync(session, [spotEntity], spot);
 
         result.Get("spots/1").Should().Be("CAR-1 (—) (1,1)", "two levels down, the person is still withheld");
         result.Get("cars/1").Should().Be("CAR-1 (—)");
@@ -333,7 +305,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     [Fact]
     public async Task Reference_to_a_readable_type_still_renders_its_breadcrumb()
     {
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Person { FirstName = "John", LastName = "Doe" }, "people/1");
             await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "people/1" }, "cars/1");
@@ -344,10 +316,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var car = Def(typeof(BR_Car), "{LicensePlate} ({Driver})", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
         var resolver = BuildWithTypeRights([], person, car);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var carEntity = await session.LoadAsync<BR_Car>("cars/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
+        var result = await resolver.ResolveAsync(session, [carEntity], car);
 
         result.Get("cars/1").Should().Be("CAR-1 (John Doe)");
         result.Get("people/1").Should().Be("John Doe");
@@ -355,78 +327,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
 
     // --- stale @Raven-Clr-Type: the document's stored type no longer resolves ---
 
-    /// <summary>
-    /// Rewrites a stored document's <c>@Raven-Clr-Type</c> to a type this process cannot resolve,
-    /// reproducing what an assembly rename, a raw put, a bulk insert or an import leaves behind.
-    /// An untyped load of such a document materializes it as a <c>JObject</c>.
-    /// </summary>
-    private async Task StoreWithUnresolvableClrType(object entity, string id)
-    {
-        using var seed = Store.OpenAsyncSession();
-        await seed.StoreAsync(entity, id);
-        seed.Advanced.GetMetadataFor(entity)[Constants.Documents.Metadata.RavenClrType]
-            = "Gone.Namespace.Renamed, Gone.Assembly";
-        await seed.SaveChangesAsync();
-    }
-
-    [Fact]
-    public async Task Reference_whose_stored_clr_type_no_longer_resolves_still_renders_its_breadcrumb()
-    {
-        await StoreWithUnresolvableClrType(new BR_Person { FirstName = "Ada", LastName = "Lovelace" }, "people/1");
-        using (var seed = Store.OpenAsyncSession())
-        {
-            await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "people/1" }, "cars/1");
-            await seed.SaveChangesAsync();
-        }
-
-        var person = Def(typeof(BR_Person), "{FirstName} {LastName}", null, Scalar("FirstName"), Scalar("LastName"));
-        var car = Def(typeof(BR_Car), "{LicensePlate} ({Driver})", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
-        var (resolver, _) = Build(person, car);
-
-        using var session = Store.OpenAsyncSession();
-        var carEntity = await session.LoadAsync<BR_Car>("cars/1");
-
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
-
-        // Loading as `object` returned a JObject, which matched no entity-type definition, so the
-        // resolver fell through to the CLR type name and rendered the literal text "JObject" —
-        // in production, as the value of every reference attribute on the page. The reference
-        // edge declares its target type, so nothing here needs the stored metadata.
-        result.Get("people/1").Should().Be("Ada Lovelace");
-        result.Get("cars/1").Should().Be("CAR-1 (Ada Lovelace)");
-    }
-
-    [Fact]
-    public async Task Reference_whose_stored_clr_type_no_longer_resolves_is_still_row_gated()
-    {
-        await StoreWithUnresolvableClrType(new BR_Person { FirstName = "Secret", LastName = "Agent" }, "people/1");
-        using (var seed = Store.OpenAsyncSession())
-        {
-            await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "people/1" }, "cars/1");
-            await seed.SaveChangesAsync();
-        }
-
-        var person = Def(typeof(BR_Person), "{FirstName} {LastName}", null, Scalar("FirstName"), Scalar("LastName"));
-        var car = Def(typeof(BR_Car), "{LicensePlate} ({Driver})", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
-        var (resolver, rowSecurity) = Build(person, car);
-        rowSecurity.IsAllowedAsync(typeof(BR_Person), "Read", Arg.Any<object>()).Returns(false);
-
-        using var session = Store.OpenAsyncSession();
-        var carEntity = await session.LoadAsync<BR_Car>("cars/1");
-
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
-
-        // The rule is declared over BR_Person. Judged as a JObject it did not apply at all — and
-        // "no rule" means unrestricted, so a document whose metadata had gone stale silently
-        // escaped its own row-level security and its breadcrumb was rendered anyway.
-        result.Get("people/1").Should().Be("—");
-        result.Get("cars/1").Should().Be("CAR-1 (—)");
-    }
-
     [Fact]
     public async Task Reference_with_no_entity_type_definition_renders_its_id_never_a_clr_type_name()
     {
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Person { FirstName = "Ada", LastName = "Lovelace" }, "people/1");
             await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "people/1" }, "cars/1");
@@ -437,10 +341,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var car = Def(typeof(BR_Car), "{LicensePlate} ({Driver})", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
         var (resolver, _) = Build(car);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var carEntity = await session.LoadAsync<BR_Car>("cars/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
+        var result = await resolver.ResolveAsync(session, [carEntity], car);
 
         // The id is a true, stable label; a type name is an internal detail that means nothing
         // to the person reading the page.
@@ -460,7 +364,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     [Fact]
     public async Task Reference_id_into_another_collection_is_not_rendered_as_the_declared_type()
     {
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Account { FirstName = "Secret", LastName = "Owner" }, "accounts/1");
             await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "accounts/1" }, "cars/1");
@@ -471,10 +375,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var car = Def(typeof(BR_Car), "{LicensePlate} ({Driver})", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
         var (resolver, rowSecurity) = Build(person, car);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var carEntity = await session.LoadAsync<BR_Car>("cars/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
+        var result = await resolver.ResolveAsync(session, [carEntity], car);
 
         // The Driver edge declares BR_Person, but accounts/1 is a BR_Account. Loaded as a person it
         // rendered the account's fields through Person's template, judged under Person's Read right
@@ -488,7 +392,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     [Fact]
     public async Task Reference_id_whose_prefix_differs_from_its_collection_still_renders()
     {
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             // The id prefix is only a convention; the collection comes from the stored type.
             await seed.StoreAsync(new BR_Person { FirstName = "Ada", LastName = "Lovelace" }, "accounts/2");
@@ -500,10 +404,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var car = Def(typeof(BR_Car), "{LicensePlate} ({Driver})", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
         var (resolver, _) = Build(person, car);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var carEntity = await session.LoadAsync<BR_Car>("cars/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
+        var result = await resolver.ResolveAsync(session, [carEntity], car);
 
         result.Get("accounts/2").Should().Be("Ada Lovelace");
         result.Get("cars/1").Should().Be("CAR-1 (Ada Lovelace)");
@@ -512,7 +416,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     [Fact]
     public async Task Reference_to_a_subtype_stored_in_its_own_collection_still_renders()
     {
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Chauffeur { FirstName = "Grace", LastName = "Hopper", Licence = "B" }, "chauffeurs/1");
             await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "chauffeurs/1" }, "cars/1");
@@ -523,10 +427,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var car = Def(typeof(BR_Car), "{LicensePlate} ({Driver})", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
         var (resolver, _) = Build(person, car);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var carEntity = await session.LoadAsync<BR_Car>("cars/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
+        var result = await resolver.ResolveAsync(session, [carEntity], car);
 
         // A base-typed edge to a genuine subtype document is valid: the guard judges the type the
         // document materialized as, which RavenDB recovered from its own metadata.
@@ -534,34 +438,9 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     }
 
     [Fact]
-    public async Task Projection_only_root_loads_the_collection_document_to_render_collection_fields()
-    {
-        using (var seed = Store.OpenAsyncSession())
-        {
-            await seed.StoreAsync(new BR_Person { FirstName = "Ada", LastName = "Lovelace" }, "people/1");
-            await seed.SaveChangesAsync();
-        }
-
-        // Person's breadcrumb uses FirstName/LastName, which the VPerson projection lacks → not satisfiable.
-        var person = Def(typeof(BR_Person), "{FirstName} {LastName}", satisfiable: false, Scalar("FirstName"), Scalar("LastName"));
-        var (resolver, _) = Build(person);
-
-        using var session = Store.OpenAsyncSession();
-        // Roots are projection instances WITHOUT the collection fields.
-        var projection = new BR_VPerson { Id = "people/1", FullName = "ignored" };
-
-        var before = session.Advanced.NumberOfRequests;
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [projection], person);
-        var added = session.Advanced.NumberOfRequests - before;
-
-        added.Should().Be(1, "one batched load fetches the collection documents for the page");
-        result.Get("people/1").Should().Be("Ada Lovelace");
-    }
-
-    [Fact]
     public async Task Reference_cycle_terminates()
     {
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Person { FirstName = "A", LastName = "Alpha", Manager = "people/2" }, "people/1");
             await seed.StoreAsync(new BR_Person { FirstName = "B", LastName = "Beta", Manager = "people/1" }, "people/2");
@@ -571,10 +450,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var person = Def(typeof(BR_Person), "{LastName} (mgr: {Manager})", null, Scalar("LastName"), Ref("Manager", typeof(BR_Person)));
         var (resolver, _) = Build(person);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var a = await session.LoadAsync<BR_Person>("people/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [a], person);
+        var result = await resolver.ResolveAsync(session, [a], person);
 
         // Must terminate (no stack overflow / hang) and name both people before the cycle is cut.
         var crumb = result.Get("people/1");
@@ -587,7 +466,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     {
         // Car with no Driver assigned — the {Driver} placeholder contributes the empty string,
         // and the resolver must not crash trying to load a null id.
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = null }, "cars/1");
             await seed.SaveChangesAsync();
@@ -597,10 +476,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var car = Def(typeof(BR_Car), "{LicensePlate} ({Driver})", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
         var (resolver, _) = Build(person, car);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var carEntity = await session.LoadAsync<BR_Car>("cars/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
+        var result = await resolver.ResolveAsync(session, [carEntity], car);
 
         result.Get("cars/1").Should().Be("CAR-1 ()", "a null reference contributes no text");
     }
@@ -608,7 +487,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     [Fact]
     public async Task Empty_reference_array_joins_to_nothing()
     {
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Post { Title = "Untagged", TagIds = [] }, "posts/1");
             await seed.SaveChangesAsync();
@@ -618,50 +497,19 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var post = Def(typeof(BR_Post), "{Title}: {TagIds}", null, Scalar("Title"), Ref("TagIds", typeof(BR_Tag), isArray: true));
         var (resolver, _) = Build(tag, post);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var postEntity = await session.LoadAsync<BR_Post>("posts/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [postEntity], post);
+        var result = await resolver.ResolveAsync(session, [postEntity], post);
 
         result.Get("posts/1").Should().Be("Untagged: ");
-    }
-
-    [Fact]
-    public async Task Chain_deeper_than_MaxDepth_is_truncated_at_the_unloaded_level()
-    {
-        // ParkingSpot -> Car -> Person, but MaxDepth caps the resolver before Person is loaded.
-        using (var seed = Store.OpenAsyncSession())
-        {
-            await seed.StoreAsync(new BR_Person { FirstName = "John", LastName = "Doe" }, "people/1");
-            await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "people/1" }, "cars/1");
-            await seed.StoreAsync(new BR_ParkingSpot { Coordinates = "1,1", ParkedCar = "cars/1" }, "spots/1");
-            await seed.SaveChangesAsync();
-        }
-
-        var (person, car, spot) = ChainDefs();
-        // MaxDepth = 2: the loop runs once (loads cars) then stops before loading people.
-        var options = new SparkOptions { Breadcrumb = new() { MaxDepth = 2 } };
-        var (resolver, _) = Build(options, person, car, spot);
-
-        using var session = Store.OpenAsyncSession();
-        var spotEntity = await session.LoadAsync<BR_ParkingSpot>("spots/1");
-
-        var before = session.Advanced.NumberOfRequests;
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [spotEntity], spot);
-        var added = session.Advanced.NumberOfRequests - before;
-
-        added.Should().Be(1, "only one reference level is loaded before MaxDepth caps the walk");
-        // Car loaded, Person not: the {Driver} placeholder renders empty (unloaded), the rest renders.
-        result.Get("spots/1").Should().Be("CAR-1 () (1,1)");
-        result.Get("cars/1").Should().Be("CAR-1 ()");
-        result.Get("people/1").Should().BeNull("person was never loaded, so it has no breadcrumb");
     }
 
     [Fact]
     public async Task Self_referencing_document_renders_without_infinite_recursion()
     {
         // A single document whose Manager points at itself — the per-path visited set cuts the loop.
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Person { FirstName = "Solo", LastName = "Self", Manager = "people/1" }, "people/1");
             await seed.SaveChangesAsync();
@@ -670,10 +518,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var person = Def(typeof(BR_Person), "{LastName} (mgr: {Manager})", null, Scalar("LastName"), Ref("Manager", typeof(BR_Person)));
         var (resolver, _) = Build(person);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var self = await session.LoadAsync<BR_Person>("people/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [self], person);
+        var result = await resolver.ResolveAsync(session, [self], person);
 
         var crumb = result.Get("people/1");
         crumb.Should().NotBeNullOrEmpty();
@@ -685,53 +533,11 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     // --- #185: references nested inside embedded AsDetail children of the roots ---
 
     [Fact]
-    public async Task AsDetail_child_references_are_resolved_for_roots_regardless_of_options_page()
-    {
-        // A Song with an AsDetail array of credited artists; each credit references an Artist.
-        // The resolver loads referenced docs BY ID, so page membership of any options query is
-        // irrelevant — every credited artist must resolve, including ones that would sort onto a
-        // later options page (the #185 repro: Songs/43 credits artists/40, /41, /42).
-        using (var seed = Store.OpenAsyncSession())
-        {
-            for (var i = 0; i < 50; i++)
-                await seed.StoreAsync(new BR_Artist { Name = $"Artist{i}" }, $"artists/{i}");
-            await seed.StoreAsync(new BR_Song
-            {
-                Title = "1-800-273-8255",
-                Artists =
-                [
-                    new BR_SongArtist { ArtistId = "artists/40" },
-                    new BR_SongArtist { ArtistId = "artists/41" },
-                    new BR_SongArtist { ArtistId = "artists/42" },
-                ],
-            }, "songs/43");
-            await seed.SaveChangesAsync();
-        }
-
-        var artist = Def(typeof(BR_Artist), "{Name}", null, Scalar("Name"));
-        var songArtist = Def(typeof(BR_SongArtist), "{ArtistId}", null, Ref("ArtistId", typeof(BR_Artist)));
-        var song = Def(typeof(BR_Song), "{Title}", null, Scalar("Title"), AsDetailArr("Artists", typeof(BR_SongArtist)));
-        var (resolver, _) = Build(artist, songArtist, song);
-
-        using var session = Store.OpenAsyncSession();
-        var songEntity = await session.LoadAsync<BR_Song>("songs/43");
-
-        var before = session.Advanced.NumberOfRequests;
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [songEntity], song);
-        var added = session.Advanced.NumberOfRequests - before;
-
-        result.Get("artists/40").Should().Be("Artist40");
-        result.Get("artists/41").Should().Be("Artist41");
-        result.Get("artists/42").Should().Be("Artist42");
-        added.Should().Be(1, "the AsDetail-nested references load in one batched level — O(depth), not O(rows)");
-    }
-
-    [Fact]
     public async Task AsDetail_descent_is_recursive_through_nested_AsDetail()
     {
         // Employee -> Jobs[] (AsDetail) -> Certifications[] (AsDetail) -> IssuerId (Reference).
         // The deepest reference, two AsDetail levels down, must still resolve.
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Issuer { Name = "Microsoft" }, "issuers/1");
             await seed.StoreAsync(new BR_Issuer { Name = "Google" }, "issuers/2");
@@ -753,10 +559,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var employee = Def(typeof(BR_Employee), "{Name}", null, Scalar("Name"), AsDetailArr("Jobs", typeof(BR_Job)));
         var (resolver, _) = Build(issuer, cert, job, employee);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var employeeEntity = await session.LoadAsync<BR_Employee>("employees/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [employeeEntity], employee);
+        var result = await resolver.ResolveAsync(session, [employeeEntity], employee);
 
         result.Get("issuers/1").Should().Be("Microsoft");
         result.Get("issuers/2").Should().Be("Google");
@@ -769,7 +575,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         // must render the Label's OWN breadcrumb — which itself contains a reference ({CountryId}).
         // i.e. a breadcrumb token pointing to a reference renders that reference's breadcrumb,
         // recursively, even two AsDetail levels removed from the root.
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             await seed.StoreAsync(new BR_Country { Name = "Japan" }, "countries/1");
             await seed.StoreAsync(new BR_Label { Name = "Sony", CountryId = "countries/1" }, "labels/1");
@@ -783,10 +589,10 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var release = Def(typeof(BR_Release), "{Title}", null, Scalar("Title"), AsDetailArr("Credits", typeof(BR_Credit)));
         var (resolver, _) = Build(country, label, credit, release);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var releaseEntity = await session.LoadAsync<BR_Release>("releases/1");
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), [releaseEntity], release);
+        var result = await resolver.ResolveAsync(session, [releaseEntity], release);
 
         result.Get("labels/1").Should().Be("Sony (Japan)", "the AsDetail-nested reference renders the label's full breadcrumb, which itself expands {CountryId}");
         result.Get("countries/1").Should().Be("Japan");
@@ -795,7 +601,7 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
     [Fact]
     public async Task Single_non_array_AsDetail_reference_resolves_and_null_embedded_is_skipped()
     {
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             for (var i = 0; i < 3; i++)
                 await seed.StoreAsync(new BR_Artist { Name = $"Artist{i}" }, $"artists/{i}");
@@ -809,12 +615,224 @@ public class BreadcrumbResolverTests : RavenSparkTestDriver
         var band = Def(typeof(BR_Band), "{Name}", null, Scalar("Name"), AsDetailSingle("Leader", typeof(BR_SongArtist)));
         var (resolver, _) = Build(artist, songArtist, band);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var bands = (await session.LoadAsync<BR_Band>(["bands/1", "bands/2"])).Values.Where(b => b is not null).Cast<object>().ToList();
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), bands, band);
+        var result = await resolver.ResolveAsync(session, bands, band);
 
         result.Get("artists/2").Should().Be("Artist2");
         result.Get("bands/2").Should().Be("Solo");
+    }
+
+    /// <summary>The RavenDB half: the O(depth) request counts are RavenDB's request budget, and a stale stored CLR type needs a raw document (#777 S6).</summary>
+    public sealed class OnRavenDB : MintPlayer.Spark.Testing.RavenSparkTestDriver
+    {
+        [Theory]
+        [InlineData(1)]
+        [InlineData(50)]
+        public async Task Three_level_chain_renders_recursively_in_O_depth_requests(int n)
+        {
+            using (var seed = Store.OpenAsyncSession())
+            {
+                for (var i = 0; i < n; i++)
+                {
+                    await seed.StoreAsync(new BR_Person { FirstName = $"P{i}", LastName = "X" }, $"people/{i}");
+                    await seed.StoreAsync(new BR_Car { LicensePlate = $"CAR-{i}", Driver = $"people/{i}" }, $"cars/{i}");
+                    await seed.StoreAsync(new BR_ParkingSpot { Coordinates = $"{i},{i}", ParkedCar = $"cars/{i}" }, $"spots/{i}");
+                }
+                await seed.SaveChangesAsync();
+            }
+
+            var (person, car, spot) = ChainDefs();
+            var (resolver, _) = Build(person, car, spot);
+            using var session = Store.OpenAsyncSession();
+            var spotIds = Enumerable.Range(0, n).Select(i => $"spots/{i}").ToList();
+            var spots = (await session.LoadAsync<BR_ParkingSpot>(spotIds)).Values.Where(s => s is not null).Cast<object>().ToList();
+
+            var before = session.Advanced.NumberOfRequests;
+            var result = await resolver.ResolveAsync(session.AsSparkSession(), spots, spot);
+            var added = session.Advanced.NumberOfRequests - before;
+
+            added.Should().Be(2, $"cost is O(depth): one batched load for cars, one for people — independent of n={n}");
+            result.Get("spots/0").Should().Be("CAR-0 (P0 X) (0,0)");
+            result.Get($"spots/{n - 1}").Should().Be($"CAR-{n - 1} (P{n - 1} X) ({n - 1},{n - 1})");
+            result.Get("cars/0").Should().Be("CAR-0 (P0 X)");
+            result.Get("people/0").Should().Be("P0 X");
+        }
+
+        [Fact]
+        public async Task Projection_only_root_loads_the_collection_document_to_render_collection_fields()
+        {
+            using (var seed = Store.OpenAsyncSession())
+            {
+                await seed.StoreAsync(new BR_Person { FirstName = "Ada", LastName = "Lovelace" }, "people/1");
+                await seed.SaveChangesAsync();
+            }
+
+            // Person's breadcrumb uses FirstName/LastName, which the VPerson projection lacks → not satisfiable.
+            var person = Def(typeof(BR_Person), "{FirstName} {LastName}", satisfiable: false, Scalar("FirstName"), Scalar("LastName"));
+            var (resolver, _) = Build(person);
+
+            using var session = Store.OpenAsyncSession();
+            // Roots are projection instances WITHOUT the collection fields.
+            var projection = new BR_VPerson { Id = "people/1", FullName = "ignored" };
+
+            var before = session.Advanced.NumberOfRequests;
+            var result = await resolver.ResolveAsync(session.AsSparkSession(), [projection], person);
+            var added = session.Advanced.NumberOfRequests - before;
+
+            added.Should().Be(1, "one batched load fetches the collection documents for the page");
+            result.Get("people/1").Should().Be("Ada Lovelace");
+        }
+
+        [Fact]
+        public async Task Chain_deeper_than_MaxDepth_is_truncated_at_the_unloaded_level()
+        {
+            // ParkingSpot -> Car -> Person, but MaxDepth caps the resolver before Person is loaded.
+            using (var seed = Store.OpenAsyncSession())
+            {
+                await seed.StoreAsync(new BR_Person { FirstName = "John", LastName = "Doe" }, "people/1");
+                await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "people/1" }, "cars/1");
+                await seed.StoreAsync(new BR_ParkingSpot { Coordinates = "1,1", ParkedCar = "cars/1" }, "spots/1");
+                await seed.SaveChangesAsync();
+            }
+
+            var (person, car, spot) = ChainDefs();
+            // MaxDepth = 2: the loop runs once (loads cars) then stops before loading people.
+            var options = new SparkOptions { Breadcrumb = new() { MaxDepth = 2 } };
+            var (resolver, _) = Build(options, person, car, spot);
+
+            using var session = Store.OpenAsyncSession();
+            var spotEntity = await session.LoadAsync<BR_ParkingSpot>("spots/1");
+
+            var before = session.Advanced.NumberOfRequests;
+            var result = await resolver.ResolveAsync(session.AsSparkSession(), [spotEntity], spot);
+            var added = session.Advanced.NumberOfRequests - before;
+
+            added.Should().Be(1, "only one reference level is loaded before MaxDepth caps the walk");
+            // Car loaded, Person not: the {Driver} placeholder renders empty (unloaded), the rest renders.
+            result.Get("spots/1").Should().Be("CAR-1 () (1,1)");
+            result.Get("cars/1").Should().Be("CAR-1 ()");
+            result.Get("people/1").Should().BeNull("person was never loaded, so it has no breadcrumb");
+        }
+
+        [Fact]
+        public async Task AsDetail_child_references_are_resolved_for_roots_regardless_of_options_page()
+        {
+            // A Song with an AsDetail array of credited artists; each credit references an Artist.
+            // The resolver loads referenced docs BY ID, so page membership of any options query is
+            // irrelevant — every credited artist must resolve, including ones that would sort onto a
+            // later options page (the #185 repro: Songs/43 credits artists/40, /41, /42).
+            using (var seed = Store.OpenAsyncSession())
+            {
+                for (var i = 0; i < 50; i++)
+                    await seed.StoreAsync(new BR_Artist { Name = $"Artist{i}" }, $"artists/{i}");
+                await seed.StoreAsync(new BR_Song
+                {
+                    Title = "1-800-273-8255",
+                    Artists =
+                    [
+                        new BR_SongArtist { ArtistId = "artists/40" },
+                        new BR_SongArtist { ArtistId = "artists/41" },
+                        new BR_SongArtist { ArtistId = "artists/42" },
+                    ],
+                }, "songs/43");
+                await seed.SaveChangesAsync();
+            }
+
+            var artist = Def(typeof(BR_Artist), "{Name}", null, Scalar("Name"));
+            var songArtist = Def(typeof(BR_SongArtist), "{ArtistId}", null, Ref("ArtistId", typeof(BR_Artist)));
+            var song = Def(typeof(BR_Song), "{Title}", null, Scalar("Title"), AsDetailArr("Artists", typeof(BR_SongArtist)));
+            var (resolver, _) = Build(artist, songArtist, song);
+
+            using var session = Store.OpenAsyncSession();
+            var songEntity = await session.LoadAsync<BR_Song>("songs/43");
+
+            var before = session.Advanced.NumberOfRequests;
+            var result = await resolver.ResolveAsync(session.AsSparkSession(), [songEntity], song);
+            var added = session.Advanced.NumberOfRequests - before;
+
+            result.Get("artists/40").Should().Be("Artist40");
+            result.Get("artists/41").Should().Be("Artist41");
+            result.Get("artists/42").Should().Be("Artist42");
+            added.Should().Be(1, "the AsDetail-nested references load in one batched level — O(depth), not O(rows)");
+        }
+
+        [Fact]
+        public async Task Reference_whose_stored_clr_type_no_longer_resolves_still_renders_its_breadcrumb()
+        {
+            await StoreWithUnresolvableClrType(new BR_Person { FirstName = "Ada", LastName = "Lovelace" }, "people/1");
+            using (var seed = Store.OpenAsyncSession())
+            {
+                await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "people/1" }, "cars/1");
+                await seed.SaveChangesAsync();
+            }
+
+            var person = Def(typeof(BR_Person), "{FirstName} {LastName}", null, Scalar("FirstName"), Scalar("LastName"));
+            var car = Def(typeof(BR_Car), "{LicensePlate} ({Driver})", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
+            var (resolver, _) = Build(person, car);
+
+            using var session = Store.OpenAsyncSession();
+            var carEntity = await session.LoadAsync<BR_Car>("cars/1");
+
+            var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
+
+            // Loading as `object` returned a JObject, which matched no entity-type definition, so the
+            // resolver fell through to the CLR type name and rendered the literal text "JObject" —
+            // in production, as the value of every reference attribute on the page. The reference
+            // edge declares its target type, so nothing here needs the stored metadata.
+            result.Get("people/1").Should().Be("Ada Lovelace");
+            result.Get("cars/1").Should().Be("CAR-1 (Ada Lovelace)");
+        }
+
+        [Fact]
+        public async Task Reference_whose_stored_clr_type_no_longer_resolves_is_still_row_gated()
+        {
+            await StoreWithUnresolvableClrType(new BR_Person { FirstName = "Secret", LastName = "Agent" }, "people/1");
+            using (var seed = Store.OpenAsyncSession())
+            {
+                await seed.StoreAsync(new BR_Car { LicensePlate = "CAR-1", Driver = "people/1" }, "cars/1");
+                await seed.SaveChangesAsync();
+            }
+
+            var person = Def(typeof(BR_Person), "{FirstName} {LastName}", null, Scalar("FirstName"), Scalar("LastName"));
+            var car = Def(typeof(BR_Car), "{LicensePlate} ({Driver})", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
+            var (resolver, rowSecurity) = Build(person, car);
+            rowSecurity.IsAllowedAsync(typeof(BR_Person), "Read", Arg.Any<object>()).Returns(false);
+
+            using var session = Store.OpenAsyncSession();
+            var carEntity = await session.LoadAsync<BR_Car>("cars/1");
+
+            var result = await resolver.ResolveAsync(session.AsSparkSession(), [carEntity], car);
+
+            // The rule is declared over BR_Person. Judged as a JObject it did not apply at all — and
+            // "no rule" means unrestricted, so a document whose metadata had gone stale silently
+            // escaped its own row-level security and its breadcrumb was rendered anyway.
+            result.Get("people/1").Should().Be("—");
+            result.Get("cars/1").Should().Be("CAR-1 (—)");
+        }
+
+        /// <summary>
+        /// Rewrites a stored document's <c>@Raven-Clr-Type</c> to a type this process cannot resolve,
+        /// reproducing what an assembly rename, a raw put, a bulk insert or an import leaves behind.
+        /// An untyped load of such a document materializes it as a <c>JObject</c>.
+        /// </summary>
+        private async Task StoreWithUnresolvableClrType(object entity, string id)
+        {
+            using var seed = Store.OpenAsyncSession();
+            await seed.StoreAsync(entity, id);
+            seed.Advanced.GetMetadataFor(entity)[Raven.Client.Constants.Documents.Metadata.RavenClrType]
+                = "Gone.Namespace.Renamed, Gone.Assembly";
+            await seed.SaveChangesAsync();
+        }
+
+        // ParkingSpot -> Car -> Person, a 3-level chain.
+        private (EntityTypeDefinition person, EntityTypeDefinition car, EntityTypeDefinition spot) ChainDefs()
+        {
+            var person = Def(typeof(BR_Person), "{FirstName} {LastName}", null, Scalar("FirstName"), Scalar("LastName"));
+            var car = Def(typeof(BR_Car), "{LicensePlate} ({Driver})", null, Scalar("LicensePlate"), Ref("Driver", typeof(BR_Person)));
+            var spot = Def(typeof(BR_ParkingSpot), "{ParkedCar} ({Coordinates})", null, Scalar("Coordinates"), Ref("ParkedCar", typeof(BR_Car)));
+            return (person, car, spot);
+        }
     }
 }

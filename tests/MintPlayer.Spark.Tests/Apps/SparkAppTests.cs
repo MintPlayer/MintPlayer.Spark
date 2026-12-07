@@ -22,7 +22,7 @@ public class SparkAppTests : AppsTestHost
 {
     protected override void ConfigureAppsBuilder(AppsBuilder apps) => apps.EnableApps();
 
-    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddIdentityProvider(o =>
+    protected override void ConfigureHostSpark(ISparkBuilder spark) => spark.AddIdentityProvider(o =>
     {
         o.Issuer = "https://idp.example.com";
         o.SigningKeyPath = OidcTestHost.CopyOfSharedSigningKey();
@@ -66,7 +66,7 @@ public class SparkAppTests : AppsTestHost
         new WebhookVerifier(new WebhookVerifierOptions { Secrets = { secret } }).Verify(h => ping.Header(h), ping.Body).IsValid
             .Should().BeTrue("the ping is signed with the App's webhook secret");
 
-        using var session = Store.OpenAsyncSession();
+        using var session = Factory.OpenSession();
         var stored = await session.LoadAsync<SparkApp>(SparkApp.IdFor("shipping-bot").Value);
         var client = await session.LoadAsync<OidcApplication>(stored!.OidcApplicationId);
         client!.ClientId.Should().Be(app.GetProperty("clientId").GetString(), "the App's client id is its identity provider client's");
@@ -102,7 +102,7 @@ public class SparkAppTests : AppsTestHost
 
         async Task<bool> ValidatesAsync(string token)
         {
-            using var session = Store.OpenAsyncSession();
+            using var session = Factory.OpenSession();
             var app = await session.LoadAsync<SparkApp>(SparkApp.IdFor("keyed").Value);
             var client = await session.LoadAsync<OidcApplication>(app!.OidcApplicationId);
             if (client!.Jwks is null)
@@ -176,14 +176,14 @@ public class SparkAppTests : AppsTestHost
         Receiver.Received.Last().Url.Should().Be("https://hooks.example.com/moved", "a moved webhook is pinged at its new URL");
 
         string clientDocumentId;
-        using (var before = Store.OpenAsyncSession())
+        using (var before = Factory.OpenSession())
             clientDocumentId = (await before.LoadAsync<SparkApp>(SparkApp.IdFor("mover").Value))!.OidcApplicationId;
 
         (await SendAsync("/spark/apps/apps/delete", new { slug = "mover" }, ann.Id)).Status.Should().Be(HttpStatusCode.NoContent);
-        using var session = Store.OpenAsyncSession();
-        (await session.Advanced.ExistsAsync(WebhookEndpoint.IdPrefix + endpointId)).Should().BeFalse("the webhook goes with the App");
-        (await session.Advanced.ExistsAsync(clientDocumentId)).Should().BeFalse("so does its identity provider client");
-        (await session.Advanced.ExistsAsync(SparkApp.IdFor("mover").Value)).Should().BeFalse();
+        using var session = Factory.OpenSession();
+        (await session.ExistsAsync(typeof(WebhookEndpoint), WebhookEndpoint.IdPrefix + endpointId)).Should().BeFalse("the webhook goes with the App");
+        (await session.ExistsAsync(typeof(OidcApplication), clientDocumentId)).Should().BeFalse("so does its identity provider client");
+        (await session.ExistsAsync(typeof(SparkApp), SparkApp.IdFor("mover").Value)).Should().BeFalse();
     }
 
     [Fact]

@@ -15,7 +15,7 @@ namespace MintPlayer.Spark.Tests.Endpoints.Queries;
 /// data the caller can't see. Uses <see cref="SparkClient.ExecuteQueryAsync(Guid,int,int,string,string,string,System.Threading.CancellationToken)"/>
 /// so the test expresses "run query X with parent Y" directly.
 /// </summary>
-public class ExecuteQueryParentGateTests : RavenSparkTestDriver
+public class ExecuteQueryParentGateTests : SparkTestDriver
 {
     private static readonly Guid DocTypeId = Guid.Parse("42420000-1111-2222-3333-444455556666");
     private static readonly Guid ChildrenQueryId = Guid.Parse("42421111-1111-2222-3333-444455556666");
@@ -42,7 +42,7 @@ public class ExecuteQueryParentGateTests : RavenSparkTestDriver
             },
         ];
 
-        _factory = new SparkEndpointFactory<GuardedContext>(Store.AsSparkTestDatabase(), new[] { docType });
+        _factory = new SparkEndpointFactory<GuardedContext>(Database, new[] { docType });
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
     }
 
@@ -54,7 +54,7 @@ public class ExecuteQueryParentGateTests : RavenSparkTestDriver
     }
 
     private Task SeedAsync(params GuardedDoc[] docs)
-        => base.SeedAsync(async session =>
+        => _factory.SeedAsync(async session =>
         {
             foreach (var d in docs) await session.StoreAsync(d);
         });

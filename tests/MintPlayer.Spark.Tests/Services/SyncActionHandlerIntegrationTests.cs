@@ -15,7 +15,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// full HandleSaveAsync / HandleDeleteAsync flows against a real document store
 /// through <see cref="SparkEndpointFactory{TContext}"/>.
 /// </summary>
-public class SyncActionHandlerIntegrationTests : RavenSparkTestDriver
+public class SyncActionHandlerIntegrationTests : SparkTestDriver
 {
     private static readonly Guid DocTypeId = Guid.Parse("9c0a33aa-33aa-33aa-33aa-9c0a33aa33aa");
 
@@ -25,7 +25,7 @@ public class SyncActionHandlerIntegrationTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<GuardedContext>(Store.AsSparkTestDatabase(), [GuardedDocModel.For(DocTypeId)]);
+        _factory = new SparkEndpointFactory<GuardedContext>(Database, [GuardedDocModel.For(DocTypeId)]);
         _handler = _factory.GetService<ISyncActionHandler>();
     }
 
@@ -37,7 +37,7 @@ public class SyncActionHandlerIntegrationTests : RavenSparkTestDriver
 
     private async Task<string> SeedAsync(GuardedDoc doc)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         await session.StoreAsync(doc);
         await session.SaveChangesAsync();
         return doc.Id!;
@@ -59,7 +59,7 @@ public class SyncActionHandlerIntegrationTests : RavenSparkTestDriver
         generatedId.Should().NotBeNullOrEmpty(
             "the insert path should reflect the generated Id off the saved entity via cached PropertyInfo");
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var loaded = await session.LoadAsync<GuardedDoc>(generatedId);
         loaded.Should().NotBeNull();
         loaded!.Name.Should().Be("from-sync");
@@ -83,7 +83,7 @@ public class SyncActionHandlerIntegrationTests : RavenSparkTestDriver
             new Dictionary<string, object?> { ["Name"] = "after-sync" },
             properties: ["Name"]);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var doc = await session.LoadAsync<GuardedDoc>(id);
 
         doc.Name.Should().Be("after-sync");
@@ -105,7 +105,7 @@ public class SyncActionHandlerIntegrationTests : RavenSparkTestDriver
 
         resultId.Should().Be(id);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var loaded = await session.LoadAsync<GuardedDoc>(id);
         loaded!.Name.Should().Be("after-sync");
     }
@@ -116,9 +116,9 @@ public class SyncActionHandlerIntegrationTests : RavenSparkTestDriver
     public async Task HandleSaveAsync_update_of_a_row_deleted_here_is_refused_and_not_recreated()
     {
         var id = await SeedAsync(new GuardedDoc { Name = "owned", IsVisible = true });
-        using (var delete = Store.OpenAsyncSession())
+        using (var delete = _factory.OpenSession())
         {
-            delete.Delete(id);
+            delete.Delete(typeof(GuardedDoc), id);
             await delete.SaveChangesAsync();
         }
 
@@ -126,7 +126,7 @@ public class SyncActionHandlerIntegrationTests : RavenSparkTestDriver
         var act = () => _handler.HandleSaveAsync("GuardedDocs", id, data, properties: ["Name"], mustExist: true);
 
         await act.Should().ThrowAsync<MintPlayer.Spark.Exceptions.SparkConcurrencyException>();
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         (await session.LoadAsync<GuardedDoc>(id)).Should().BeNull("the owner's delete stands");
     }
 
@@ -137,9 +137,10 @@ public class SyncActionHandlerIntegrationTests : RavenSparkTestDriver
         const string id = "GuardedDocs/from-replica";
         var data = new Dictionary<string, object?> { ["Name"] = "created-on-replica", ["IsVisible"] = true };
 
-        (await _handler.HandleSaveAsync("GuardedDocs", id, data, properties: null)).Should().Be(id);
+        // Ids compare ignoring case: a relational store keeps them lower case (#536 D7).
+        (await _handler.HandleSaveAsync("GuardedDocs", id, data, properties: null))!.ToLowerInvariant().Should().Be(id.ToLowerInvariant());
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         (await session.LoadAsync<GuardedDoc>(id))!.Name.Should().Be("created-on-replica");
     }
 
@@ -187,7 +188,7 @@ public class SyncActionHandlerIntegrationTests : RavenSparkTestDriver
 
         await _handler.HandleDeleteAsync("GuardedDocs", id);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var loaded = await session.LoadAsync<GuardedDoc>(id);
         loaded.Should().BeNull();
     }
@@ -218,7 +219,7 @@ public class SyncActionHandlerIntegrationTests : RavenSparkTestDriver
         id2.Should().NotBeNullOrEmpty();
         id1.Should().NotBe(id2);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var doc1 = await session.LoadAsync<GuardedDoc>(id1);
         var doc2 = await session.LoadAsync<GuardedDoc>(id2);
         doc1!.Name.Should().Be("first");

@@ -199,6 +199,9 @@ public partial class Commit
         repositoryId = 0;
 
         var parts = commitId?.Split('/');
+        // A document a commit owns carries its own collection in front of the commit's id (#777).
+        if (parts is { Length: > 1 } && OwnedCollections.Contains(parts[0]))
+            parts = parts[1..];
         if (parts is not { Length: >= 3 } || !string.Equals(parts[0], "Commits", StringComparison.OrdinalIgnoreCase))
             return false;
 
@@ -210,4 +213,9 @@ public partial class Commit
         provider = EForgeProvider.GitHub;
         return long.TryParse(parts[1], out repositoryId);
     }
+
+    /// <summary>The collections of the documents a commit owns, whose ids are the collection, then an id under the commit's.</summary>
+    private static readonly HashSet<string> OwnedCollections = new(
+        new[] { Build.Prefix, FileCoverage.Prefix, BuildTreeSummary.Prefix, CommitAssembly.Prefix }.Select(p => p.TrimEnd('/')),
+        StringComparer.OrdinalIgnoreCase);
 }

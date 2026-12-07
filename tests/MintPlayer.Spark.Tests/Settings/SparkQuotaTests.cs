@@ -12,7 +12,6 @@ using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
 using MintPlayer.Spark.Tests.Mcp._Infrastructure;
 using MintPlayer.Spark.Tests.Organizations;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Settings;
 
@@ -20,7 +19,7 @@ namespace MintPlayer.Spark.Tests.Settings;
 /// X3 (<c>docs/seo_analyzer_PRD.md</c>): per-user quotas on custom actions, evaluated after authentication and
 /// every other gate, with the limit and window read from settings (X9), counted in a sliding window.
 /// </summary>
-public class SparkQuotaTests : RavenSparkTestDriver
+public class SparkQuotaTests : SparkTestDriver
 {
     private static readonly Guid NoteTypeId = Guid.Parse("0a3c0000-0000-4000-8000-000000000001");
 
@@ -43,7 +42,7 @@ public class SparkQuotaTests : RavenSparkTestDriver
     }
 
     private SparkEndpointFactory<QpContext> Factory => factory ??= new SparkEndpointFactory<QpContext>(
-        Store.AsSparkTestDatabase(),
+        Database,
         [new EntityTypeFile
         {
             PersistentObject = new EntityTypeDefinition
@@ -127,9 +126,9 @@ public class SparkQuotaTests : RavenSparkTestDriver
 
         decisions.Count(d => d.Allowed).Should().Be(5);
         (await quotas.GetUsedAsync(QpQuotas.Probes, "SparkUsers/race")).Should().Be(5);
-        using var session = Store.OpenAsyncSession();
+        using var session = Factory.OpenSession();
         var usage = await session.LoadAsync<SparkQuotaUsage>("SparkQuotaUsages/probes/SparkUsers/race");
-        usage.ExpiresAtUtc.Should().Be(clock.GetUtcNow().UtcDateTime.AddDays(1), "the usage document expires with its last use (X1)");
+        usage!.ExpiresAtUtc.Should().Be(clock.GetUtcNow().UtcDateTime.AddDays(1), "the usage document expires with its last use (X1)");
     }
 
     [Fact]
@@ -150,7 +149,7 @@ public class SparkQuotaTests : RavenSparkTestDriver
     [Fact]
     public async Task An_agents_bearer_caller_spends_its_users_quota_not_one_per_address()
     {
-        await using var host = McpAccountHost.Create(Store, mcp => mcp.AddTools<QuotaKeyProbeTools>());
+        await using var host = McpAccountHost.Create(Database, mcp => mcp.AddTools<QuotaKeyProbeTools>());
         var user = await McpAccountHost.CreateUserAsync(host, "quota-agent");
         var browser = await McpBrowser.SignInAsync(host.CreateClient(), "quota-agent");
         var (token, _) = await browser.CreateTokenAsync("quota-probe");
@@ -187,7 +186,7 @@ public class SparkQuotaTests : RavenSparkTestDriver
     private async Task SetAsync(string key, string value)
     {
         _ = Factory;
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             var setting = await session.LoadAsync<MintPlayer.Spark.Settings.Models.Setting>("Settings/" + key)
                 ?? throw new InvalidOperationException("not seeded: " + key);

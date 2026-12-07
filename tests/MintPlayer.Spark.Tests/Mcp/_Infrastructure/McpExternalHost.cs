@@ -22,8 +22,6 @@ using MintPlayer.Spark.Authorization.ResourceServer;
 using MintPlayer.Spark.Mcp;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Mcp._Infrastructure;
 
@@ -41,7 +39,7 @@ internal static class McpExternalHost
     public const string OtherProvider = "Partner";
 
     public static SparkEndpointFactory<GuardedContext> Create(
-        IDocumentStore store,
+        ISparkTestDatabase database,
         TestIssuer issuer,
         Action<SparkExternalAgentServerOptions>? configureExternal = null,
         Action<SparkMcpOptions>? configureMcp = null,
@@ -49,7 +47,7 @@ internal static class McpExternalHost
         IntrospectionStub? introspection = null,
         bool developersEdit = false)
         => new(
-            store.AsSparkTestDatabase(),
+            database,
             McpAccountHost.Models(),
             configureServices: services =>
             {
@@ -104,17 +102,12 @@ internal static class McpExternalHost
 
     /// <summary>
     /// Links an external login to the user, as a sign-in at the website through <paramref name="provider"/> would, and
-    /// waits until Identity's login lookup sees it (a dynamic RavenDB index).
+    /// waits until Identity's login lookup sees it (on RavenDB a dynamic index; a relational store reads its rows).
     /// </summary>
-    public static async Task LinkAsync(SparkEndpointFactory<GuardedContext> factory, IDocumentStore store, string userId, string provider, string subject)
+    public static async Task LinkAsync(SparkEndpointFactory<GuardedContext> factory, string userId, string provider, string subject)
     {
         await McpAccountHost.ChangeUserAsync(factory, userId, (users, user) => users.AddLoginAsync(user, new UserLoginInfo(provider, subject, provider)));
-
-        using var session = store.OpenAsyncSession();
-        await session.Query<SparkUser>()
-            .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(30)))
-            .Where(u => u.Logins.Any(l => l.ProviderKey == subject))
-            .ToListAsync();
+        await factory.WaitForConsistencyAsync(TimeSpan.FromSeconds(30));
     }
 
     public static Action<HttpRequestMessage> Token(string token) => r => r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);

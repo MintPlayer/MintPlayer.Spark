@@ -62,8 +62,9 @@ public partial class TemplateContentTests
 
     /// <summary>
     /// The test project is neutral on every store (#756 D8): <c>SparkTestDriver</c> runs it on the store whose testing
-    /// package it references, under that store's condition, and the template pins each of them (core). The in-memory
-    /// store has no provider package, so the project names its provider itself.
+    /// package it references, under that store's condition, and the template pins each of them (core). The package adds
+    /// the database line on build (#777 D6), so the project writes none. InMemory has no package of its own, so its
+    /// project gets <c>SparkTestDatabase.cs</c> with the line, and every other store's project goes without the file.
     /// </summary>
     [Fact]
     public void The_tests_project_references_the_chosen_stores_testing_package_and_the_host()
@@ -82,7 +83,14 @@ public partial class TemplateContentTests
             Blocks(text, condition).Should().Contain(block => block.Contains($"<PackageReference Include=\"{package}\" />"), condition);
             Manifest.Core.Select(p => Path.GetFileNameWithoutExtension(p.Project)).Should().Contain(package);
         }
-        Blocks(text, "IsInMemory").Should().Contain(block => block.Contains("typeof(MintPlayer.Spark.Testing.InMemorySparkTestDatabaseProvider)"));
+        TemplateRepository.Read("SparkApp.Tests/SparkTestDatabase.cs")
+            .Should().Contain("[assembly: SparkTestDatabase<InMemorySparkTestDatabaseProvider>]").And.NotContain("#if");
+        var sources = JsonNode.Parse(TemplateRepository.Read(".template.config/template.json"))!["sources"]!.AsArray();
+        foreach (var source in sources)
+            source!["modifiers"]!.AsArray()
+                .Any(modifier => (string?)modifier!["condition"] == "(!IsInMemory)"
+                    && modifier["exclude"]!.AsArray().Any(path => (string?)path == "SparkApp.Tests/SparkTestDatabase.cs"))
+                .Should().BeTrue("only the InMemory project writes its line; a store's package adds it");
         csproj.Descendants("ProjectReference").Select(r => r.Attribute("Include")?.Value).Should().Contain(@"..\SparkApp\SparkApp.csproj");
         TemplateRepository.Read("SparkApp.Tests/PersonTests.cs").Should().Contain(": SparkTestDriver");
     }

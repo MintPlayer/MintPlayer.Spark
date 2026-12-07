@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using System.Security.Claims;
 using System.Text;
@@ -9,7 +10,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Controllers;
@@ -57,7 +57,7 @@ public class UploadsControllerInputBoundsTests
         services.AddSingleton<IForgeIntegrationResolver>(scriptedForge);
         services.AddScoped<IBaseResolver, BaseResolver>();
         services.AddScoped<IRepositoryResolver>(sp =>
-            new TestRepositoryResolver(sp.GetService<IAsyncDocumentSession>()));
+            new TestRepositoryResolver(sp.GetService<ISparkSession>()));
         services.AddScoped<CodeCoverage.Ingestion.IUploadIngestor, CodeCoverage.Ingestion.UploadIngestor>();
         services.AddScoped<UploadsController>();
 

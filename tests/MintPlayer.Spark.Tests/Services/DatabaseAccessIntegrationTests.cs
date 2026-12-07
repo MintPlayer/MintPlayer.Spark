@@ -1,10 +1,9 @@
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Exceptions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Indexes;
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -16,7 +15,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// <c>typeof(T).GetProperty("Id")</c>. Sister file to
 /// <see cref="DatabaseAccessRowLevelAuthzTests"/> which covers the Get/list authz path.
 /// </summary>
-public class DatabaseAccessIntegrationTests : RavenSparkTestDriver
+public class DatabaseAccessIntegrationTests : SparkTestDriver
 {
     private static readonly Guid DocTypeId = Guid.Parse("8b0a22aa-22aa-22aa-22aa-8b0a22aa22aa");
 
@@ -26,7 +25,7 @@ public class DatabaseAccessIntegrationTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<GuardedContext>(Store.AsSparkTestDatabase(), [GuardedDocModel.For(DocTypeId)]);
+        _factory = new SparkEndpointFactory<GuardedContext>(Database, [GuardedDocModel.For(DocTypeId)]);
         _dbAccess = _factory.GetService<IDatabaseAccess>();
     }
 
@@ -38,7 +37,7 @@ public class DatabaseAccessIntegrationTests : RavenSparkTestDriver
 
     private async Task<string> SeedAsync(GuardedDoc doc)
     {
-        await base.SeedAsync(session => session.StoreAsync(doc));
+        await _factory.SeedAsync(session => session.StoreAsync(doc));
         return doc.Id!;
     }
 
@@ -59,11 +58,11 @@ public class DatabaseAccessIntegrationTests : RavenSparkTestDriver
         var result = await _dbAccess.SavePersistentObjectAsync(po);
 
         result.Id.Should().NotBeNullOrEmpty(
-            "the insert path should populate the generated RavenDB document Id reflectively");
+            "the insert path should populate the generated document Id reflectively");
         result.Etag.Should().NotBeNullOrEmpty();
 
         // Verify the doc landed in the store.
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var loaded = await session.LoadAsync<GuardedDoc>(result.Id);
         loaded.Should().NotBeNull();
         loaded!.Name.Should().Be("fresh");
@@ -77,10 +76,10 @@ public class DatabaseAccessIntegrationTests : RavenSparkTestDriver
 
         // Read current Etag for the OCC path.
         string currentEtag;
-        using (var session = Store.OpenAsyncSession())
+        using (var session = _factory.OpenSession())
         {
             var loaded = await session.LoadAsync<GuardedDoc>(id);
-            currentEtag = session.Advanced.GetChangeVectorFor(loaded);
+            currentEtag = session.GetVersion(loaded!)!;
         }
 
         var po = new PersistentObject
@@ -95,7 +94,7 @@ public class DatabaseAccessIntegrationTests : RavenSparkTestDriver
 
         await _dbAccess.SavePersistentObjectAsync(po);
 
-        using var verify = Store.OpenAsyncSession();
+        using var verify = _factory.OpenSession();
         var updated = await verify.LoadAsync<GuardedDoc>(id);
         updated!.Name.Should().Be("after");
     }
@@ -133,7 +132,7 @@ public class DatabaseAccessIntegrationTests : RavenSparkTestDriver
 
         await _dbAccess.DeletePersistentObjectAsync(DocTypeId, id);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var loaded = await session.LoadAsync<GuardedDoc>(id);
         loaded.Should().BeNull();
     }
@@ -160,7 +159,7 @@ public class DatabaseAccessIntegrationTests : RavenSparkTestDriver
         var saved = await _dbAccess.SaveDocumentUncheckedAsync(doc);
 
         saved.Id.Should().NotBeNullOrEmpty();
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var loaded = await session.LoadAsync<GuardedDoc>(saved.Id);
         loaded.Should().NotBeNull();
         loaded!.Name.Should().Be("via-generic-save");
@@ -204,7 +203,7 @@ public class DatabaseAccessIntegrationTests : RavenSparkTestDriver
 
         await _dbAccess.DeleteDocumentUncheckedAsync<GuardedDoc>(id);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var loaded = await session.LoadAsync<GuardedDoc>(id);
         loaded.Should().BeNull();
     }
@@ -231,33 +230,9 @@ public class DatabaseAccessIntegrationTests : RavenSparkTestDriver
         {
             // Acceptable: GuardedDoc isn't a PersistentObject.
         }
-    }
-
-
-    /// <summary>Map index that drives the reflective ApplyIndex / ApplyProjection / ApplyToListAsync
-    /// paths through the entity file's declared queryType/indexName binding (#279).</summary>
-    /// <remarks>
-    /// This used to name <c>DatabaseAccess.QueryEntitiesWithIncludesAsync</c>, which was deleted: it
-    /// had no callers and carried a second, divergent reading of <c>indexName</c> — it called
-    /// <c>ProjectInto&lt;TEntity&gt;()</c> whenever an index was named, where <c>QueryExecutor</c>
-    /// projects only when the index has a <c>[FromIndex]</c> projection type. Revived, it would have
-    /// projected <c>Commit</c> through a non-storing index, which is the exact
-    /// <c>DateTimeOffset</c>-flattening hazard <c>CommitIndexShapeGuardTests</c> exists to prevent.
-    /// </remarks>
-    public class GuardedDocs_ByName : AbstractIndexCreationTask<GuardedDoc>
-    {
-        public GuardedDocs_ByName()
+        catch (InvalidOperationException) when (Database.ProviderName is SparkStoreProviders.SqlServer or SparkStoreProviders.PostgreSql)
         {
-            Map = docs => from d in docs select new { d.Name, d.IsVisible };
-            StoreAllFields(FieldStorage.Yes);
+            // The same refusal on a relational store: EF cannot translate the cast to SQL (#777).
         }
     }
-
-    public class VGuardedDoc
-    {
-        public string? Id { get; set; }
-        public string Name { get; set; } = string.Empty;
-        public bool IsVisible { get; set; }
-    }
-
 }

@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Messaging.Services;
-using MintPlayer.Spark.Testing;
 
 namespace MintPlayer.Spark.Tests.Messaging;
 
@@ -14,8 +13,7 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// deserialization gadget surface that arbitrary MessageType strings (writable
 /// pre-mTLS via /spark/sync/apply) would otherwise open.
 /// </summary>
-public class MessageTypeAllowListTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class MessageTypeAllowListTests
 {
     public sealed class FooMessage { }
     public sealed class BarMessage { }
@@ -31,8 +29,6 @@ public class MessageTypeAllowListTests(RavenSparkSharedDatabase database)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(Store);
-        services.AddRavenDbSessions(); // #536 D40: messaging runs on ISparkStore/ISparkSubscriptions/ISparkAtomicValues
         services.AddSparkMessaging();
         services.AddScoped<IRecipient<FooMessage>, FooRecipient>();
 
@@ -50,8 +46,6 @@ public class MessageTypeAllowListTests(RavenSparkSharedDatabase database)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(Store);
-        services.AddRavenDbSessions(); // #536 D40: messaging runs on ISparkStore/ISparkSubscriptions/ISparkAtomicValues
         services.AddSparkMessaging();
         services.AddScoped<IRecipient<FooMessage>, FooRecipient>();
 
@@ -69,8 +63,6 @@ public class MessageTypeAllowListTests(RavenSparkSharedDatabase database)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(Store);
-        services.AddRavenDbSessions(); // #536 D40: messaging runs on ISparkStore/ISparkSubscriptions/ISparkAtomicValues
         services.AddSparkMessaging();
         services.AddScoped<IRecipient<FooMessage>, FooRecipient>();
 
@@ -91,8 +83,6 @@ public class MessageTypeAllowListTests(RavenSparkSharedDatabase database)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(Store);
-        services.AddRavenDbSessions(); // #536 D40: messaging runs on ISparkStore/ISparkSubscriptions/ISparkAtomicValues
         services.AddSparkMessaging();
 
         using var provider = services.BuildServiceProvider();

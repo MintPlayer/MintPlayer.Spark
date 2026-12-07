@@ -2,6 +2,8 @@ using System.Text;
 using CodeCoverage.Forge;
 using CodeCoverage.Tests.MergeQueue;
 using CodeCoverage.WorkflowHooks;
+using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Abstractions.Storage;
 using Xunit;
 using static CodeCoverage.Tests.WorkflowHooks.WorkflowHookHarness;
 
@@ -12,11 +14,18 @@ namespace CodeCoverage.Tests.WorkflowHooks;
 /// and the forge scripted: dispatch and correlation, the wait (webhook, poll, timeout), the outcome check, artifacts,
 /// provenance, generation gating and writer tokens. The merge queue's own suites hold the same rules for its saga.
 /// </summary>
-public class WorkflowHookTests : CoverageRavenTest
+public class WorkflowHookTests : CoverageTest
 {
+    /// <summary>The probe is this test's own document: a store with a schema has a table only for a declared type.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark)
+    {
+        base.ConfigureSpark(spark);
+        spark.Services.AddSparkStoredType<ProbeDocument>();
+    }
+
     private async Task<WorkflowHookHarness> HarnessAsync(Action<ProbeDocument>? configure = null)
     {
-        var harness = new WorkflowHookHarness(GetDocumentStore());
+        var harness = new WorkflowHookHarness(Store);
         await harness.SeedAsync(configure);
         return harness;
     }

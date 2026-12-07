@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Tests._Infrastructure;
 using System.Text.Json;
 using CodeCoverage.Actions;
@@ -7,8 +8,6 @@ using CodeCoverage.Services;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Exceptions;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.ApiTokens;
@@ -31,7 +30,7 @@ namespace CodeCoverage.Tests.ApiTokens;
 /// guards that replaced it.
 /// </para>
 /// </remarks>
-public class ApiTokenOwnerBindingTests : CoverageRavenTest
+public class ApiTokenOwnerBindingTests : CoverageTest
 {
     private const string Mine = "acme";
     private const string Victim = "victim-org";
@@ -42,7 +41,7 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
     private static string KeyFor(string login, EForgeProvider provider = EForgeProvider.GitHub)
         => new ForgeOwner(provider, login).ToString();
 
-    private static ApiTokenActions CreateActions(IAsyncDocumentSession session, params string[] ownerKeys)
+    private static ApiTokenActions CreateActions(ISparkSession session, params string[] ownerKeys)
     {
         var visibility = Substitute.For<ISparkVisibility>().ManagingWhatItSees();
         visibility.GetAllowedOwnersAsync().Returns(Task.FromResult(ownerKeys));
@@ -55,7 +54,7 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
             .Select(object? (p) =>
             {
                 if (p.ParameterType == typeof(ISparkVisibility)) return visibility;
-                if (p.ParameterType == typeof(MintPlayer.Spark.Abstractions.Storage.ISparkSession)) return MintPlayer.Spark.RavenSparkSessionExtensions.AsSparkSession(session);
+                if (p.ParameterType == typeof(MintPlayer.Spark.Abstractions.Storage.ISparkSession)) return session;
                 // ⚠️ HttpContext must be explicitly null. NSubstitute auto-substitutes it otherwise,
                 // which makes `principal is null` false and sends the create path into UserManager —
                 // a concrete class that cannot be proxied. Same reasoning as ApiTokenRepositoryScopeTests.
@@ -80,9 +79,9 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
         Parent = parentId is null ? null : new PersistentObject { Id = parentId, Name = parentName, ObjectTypeId = Guid.NewGuid() },
     };
 
-    private static async Task SeedAsync(IDocumentStore store)
+    private static async Task SeedAsync(ISparkStore store)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Account { GitHubId = 7, Login = Mine, Provider = EForgeProvider.GitHub }, MyAccount);
         await session.StoreAsync(new Account { GitHubId = 999, Login = Victim, Provider = EForgeProvider.GitHub }, VictimAccount);
         await session.SaveChangesAsync();
@@ -92,9 +91,9 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
     [Fact]
     public async Task A_token_created_under_an_account_I_manage_references_that_account()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var entity = new ApiToken { Description = "ci" };
 
         await CreateActions(session, KeyFor(Mine)).BeforeSaveAsync(Po(MyAccount), entity);
@@ -110,9 +109,9 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
     [Fact]
     public async Task A_posted_account_is_overwritten_by_the_parent_on_create()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var entity = new ApiToken { Description = "ci", Account = Id<Account>.FromTrusted(VictimAccount) };
 
         await CreateActions(session, KeyFor(Mine)).BeforeSaveAsync(Po(MyAccount), entity);
@@ -126,13 +125,13 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
     /// </summary>
     [Theory]
     [InlineData(null, nameof(Account))]
-    [InlineData("Repositories/github/10", "Repository")]
+    [InlineData("repositories/github/10", "Repository")]
     [InlineData("", nameof(Account))]
     public async Task A_create_without_an_account_parent_is_refused(string? parentId, string parentName)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var entity = new ApiToken { Description = "ci", Account = Id<Account>.FromTrusted(MyAccount) };
 
         var act = async () => await CreateActions(session, KeyFor(Mine)).BeforeSaveAsync(Po(parentId, parentName), entity);
@@ -145,9 +144,9 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
     [Fact]
     public async Task A_create_under_an_account_I_do_not_manage_is_refused()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var entity = new ApiToken { Description = "ci" };
 
         var act = async () => await CreateActions(session, KeyFor(Mine)).BeforeSaveAsync(Po(VictimAccount), entity);
@@ -160,9 +159,9 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
     [Fact]
     public async Task A_create_under_a_missing_account_is_refused()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         var act = async () => await CreateActions(session, KeyFor(Mine))
             .BeforeSaveAsync(Po(Account.DocumentId(EForgeProvider.GitHub, 12345)), new ApiToken { Description = "ci" });
@@ -177,15 +176,15 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
     [Fact]
     public async Task A_same_named_account_on_another_forge_is_not_mine()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         var gitlabTwin = Account.DocumentId(EForgeProvider.GitLab, 7);
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Account { GitHubId = 7, Login = Mine, Provider = EForgeProvider.GitLab }, gitlabTwin);
             await seed.SaveChangesAsync();
         }
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         var act = async () => await CreateActions(session, KeyFor(Mine)).BeforeSaveAsync(Po(gitlabTwin), new ApiToken { Description = "ci" });
 
@@ -198,9 +197,9 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
     [Fact]
     public async Task An_edit_ignores_the_parent_and_keeps_the_stored_account()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var actions = CreateActions(session, KeyFor(Mine), KeyFor(Victim));
         var entity = new ApiToken { Description = "ci" };
         await actions.BeforeSaveAsync(Po(MyAccount), entity);
@@ -219,9 +218,9 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
     [Fact]
     public async Task An_edit_of_a_token_whose_account_I_do_not_manage_is_refused()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var entity = new ApiToken { Description = "ci" };
         await CreateActions(session, KeyFor(Mine)).BeforeSaveAsync(Po(MyAccount), entity);
 

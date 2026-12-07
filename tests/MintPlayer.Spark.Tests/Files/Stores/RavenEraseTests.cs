@@ -6,16 +6,18 @@ namespace MintPlayer.Spark.Tests.Files.Stores;
 
 /// <summary>
 /// #700 SP8 on the RavenDB store: a replaced file stays readable from a revision until <see cref="IFileStore.EraseAsync"/>
-/// deletes the revisions holding it. Revisions that never held it, and the current file, stay.
+/// deletes the revisions holding it. Revisions that never held it, and the current file, stay. RavenDB only: an external store
+/// keeps no copy per revision (<see cref="IFileStore.EraseAsync"/>), and a store with a schema keeps no attachments (#777).
 /// </summary>
 public class RavenEraseTests : FilesTestHost
 {
     private const string Alice = "users/alice";
 
-    [Fact]
+    [SkippableFact]
     public async Task Erase_deletes_the_file_and_the_revisions_that_still_serve_it()
     {
-        await Store.Maintenance.SendAsync(new ConfigureRevisionsOperation(new RevisionsConfiguration
+        Skip.IfNot(OnRavenDb, "A revision keeps its attachments on RavenDB only.");
+        await Store.AsRavenStore().Maintenance.SendAsync(new ConfigureRevisionsOperation(new RevisionsConfiguration
         {
             Collections = new() { ["FiCars"] = new RevisionsCollectionConfiguration { Disabled = false } },
         }));
@@ -41,13 +43,13 @@ public class RavenEraseTests : FilesTestHost
 
     private async Task<int> RevisionCountAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.AsRavenStore().OpenAsyncSession();
         return (await session.Advanced.Revisions.GetMetadataForAsync(id, 0, 100)).Count;
     }
 
     private async Task<int> RevisionsHoldingAsync(string id, string fileId)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.AsRavenStore().OpenAsyncSession();
         var count = 0;
         foreach (var metadata in await session.Advanced.Revisions.GetMetadataForAsync(id, 0, 100))
         {

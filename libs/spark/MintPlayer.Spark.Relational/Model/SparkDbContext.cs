@@ -382,7 +382,9 @@ public sealed class SparkDbContext : DbContext
                 continue;
             // A member the view leaves out is no column of the SQL view: it reads as the row type's default, as on the
             // in-memory store (#756 M8j). A generated twin leaves out its entity's child tables.
-            if (assigned is not null && !assigned.Contains(property.Name))
+            // A member that holds the source's whole reference list is read from the join table after the query (#777).
+            if ((assigned is not null && !assigned.Contains(property.Name))
+                || Setup.Model.ViewJoins.Any(j => j.View == view && j.Member.Name == property.Name))
             {
                 entity.Ignore(property.Name);
                 continue;

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using CodeCoverage.Tests._Infrastructure;
 using Raven.Client.Documents.Operations.Indexes;
 using Xunit;
@@ -19,7 +20,7 @@ public class NoAutoIndexEndToEndTests : CoverageRavenTest
     public async Task Starting_the_app_on_a_fresh_database_creates_no_auto_index()
     {
         using var store = GetDocumentStore();
-        await using (var factory = new CoverageWebAppFactory(store))
+        await using (var factory = new CoverageWebAppFactory(store.AsSparkTestDatabase()))
         {
             _ = factory.CreateClient();
             WaitForIndexing(store);

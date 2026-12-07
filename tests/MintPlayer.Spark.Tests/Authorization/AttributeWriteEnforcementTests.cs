@@ -124,7 +124,7 @@ public class WrContext : SparkContext
 /// attribute kind, W3 the create path, W5 indistinguishable blanking, and the M2c-2a residuals
 /// (a) retry prompts, (b) dotted per-row names in an embedded row's breadcrumb, (c) nested classes.
 /// </summary>
-public class AttributeWriteEnforcementTests : RavenSparkTestDriver
+public class AttributeWriteEnforcementTests : SparkTestDriver
 {
     internal static readonly Guid ItemTypeId = Guid.Parse("a77b0000-0000-4000-8000-00000000b001");
     private static readonly Guid TagTypeId = Guid.Parse("a77b0000-0000-4000-8000-00000000b002");
@@ -159,7 +159,7 @@ public class AttributeWriteEnforcementTests : RavenSparkTestDriver
         protection.Names.AddRange(protectedNames);
 
         var factory = new SparkEndpointFactory<WrContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [ItemModel(), TagModel(), LineModel(), SpecModel(), NestedModel()],
             configureServices: services =>
             {
@@ -178,7 +178,7 @@ public class AttributeWriteEnforcementTests : RavenSparkTestDriver
         var client = new SparkClient(factory.CreateClient(), ownsClient: true);
         clients.Add(client);
 
-        await SeedAsync(async session =>
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new WrTag { Name = "one" }, "tags/1");
             await session.StoreAsync(new WrTag { Name = "two" }, "tags/2");
@@ -395,7 +395,7 @@ public class AttributeWriteEnforcementTests : RavenSparkTestDriver
 
     private async Task<WrItem> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = factories.OfType<SparkEndpointFactory<WrContext>>().Last().OpenSession();
         return (await session.LoadAsync<WrItem>(id))!;
     }
 

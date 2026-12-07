@@ -14,7 +14,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// <c>DefaultPersistentObjectActions{T}.IsAllowedAsync</c>, discovered by convention through
 /// <see cref="ActionsResolver"/> — see <see cref="GuardedDocActions"/> in _Infrastructure.
 /// </summary>
-public class DatabaseAccessRowLevelAuthzTests : RavenSparkTestDriver
+public class DatabaseAccessRowLevelAuthzTests : SparkTestDriver
 {
     private static readonly Guid DocTypeId = Guid.Parse("7b0a11aa-11aa-11aa-11aa-7b0a11aa11aa");
 
@@ -24,7 +24,7 @@ public class DatabaseAccessRowLevelAuthzTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<GuardedContext>(Store.AsSparkTestDatabase(), new[] { GuardedDocModel.For(DocTypeId) });
+        _factory = new SparkEndpointFactory<GuardedContext>(Database, new[] { GuardedDocModel.For(DocTypeId) });
         _dbAccess = _factory.GetService<IDatabaseAccess>();
     }
 
@@ -35,7 +35,7 @@ public class DatabaseAccessRowLevelAuthzTests : RavenSparkTestDriver
     }
 
     private Task SeedAsync(params GuardedDoc[] docs)
-        => base.SeedAsync(async session =>
+        => _factory.SeedAsync(async session =>
         {
             foreach (var d in docs) await session.StoreAsync(d);
         });

@@ -3,39 +3,43 @@ using MintPlayer.Spark.Testing;
 namespace MintPlayer.Spark.Tests._Infrastructure;
 
 /// <summary>
-/// One database AND one booted Spark host for a whole test class, on the test assembly's database type
-/// (<c>SPARK_TEST_DATABASE</c>, #536 D35): the provider-neutral <see cref="SharedSparkHost{TContext}"/>.
+/// One database AND one booted Spark host for a whole test class, on the test assembly's database type (#777 D7): the
+/// shared twin with a host. The test class borrows it as its database:
+/// <code>
+/// public class PeopleTests(PeopleHost host) : SparkSharedTestDriver(host), IClassFixture&lt;PeopleHost&gt;
+/// </code>
 /// </summary>
 /// <remarks>
-/// The same rules as <see cref="SharedSparkHost{TContext}"/>: the cases of the class share the database, so each scopes
-/// what it writes and asserts only on its own records.
+/// The cases of the class share the database, so each scopes what it writes (<c>Scope</c>) and asserts only on its own
+/// records.
 /// </remarks>
-public abstract class SparkSharedHost<TContext> : IAsyncLifetime
+public abstract class SparkSharedHost<TContext> : SparkSharedDatabase
     where TContext : SparkContext
 {
-    private ISparkTestDatabase? database;
-
-    /// <summary>The class's database.</summary>
-    public ISparkTestDatabase Database
-        => database ?? throw new InvalidOperationException("The database is created in InitializeAsync.");
-
-    /// <summary>The class's host. Do not dispose it — the fixture owns it.</summary>
+    /// <summary>The class's host. Do not dispose it: the fixture owns it.</summary>
     public SparkEndpointFactory<TContext> Factory { get; private set; } = null!;
 
-    /// <summary>Builds the host against <paramref name="database"/>, once per class.</summary>
-    protected abstract SparkEndpointFactory<TContext> CreateFactory(ISparkTestDatabase database);
+    /// <summary>Builds the host against <see cref="SparkSharedDatabase{TContext}.Database"/>, once per class.</summary>
+    protected abstract SparkEndpointFactory<TContext> CreateFactory();
 
-    public virtual async Task InitializeAsync()
+    /// <summary>
+    /// Runs once, after the database exists and before the host boots: where a class seeds data its host must find at
+    /// startup. Seeds that may follow the boot go in an <see cref="InitializeAsync"/> override after
+    /// <c>base.InitializeAsync()</c>.
+    /// </summary>
+    protected virtual Task BeforeHostAsync() => Task.CompletedTask;
+
+    public override async Task InitializeAsync()
     {
-        database = await SparkTestDatabases.For(GetType().Assembly).CreateDatabaseAsync();
-        Factory = CreateFactory(database);
+        await base.InitializeAsync();
+        await BeforeHostAsync();
+        Factory = CreateFactory();
     }
 
-    public virtual async Task DisposeAsync()
+    public override async Task DisposeAsync()
     {
         if (Factory is not null)
             await Factory.DisposeAsync();
-        if (database is not null)
-            await database.DisposeAsync();
+        await base.DisposeAsync();
     }
 }

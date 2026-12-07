@@ -2,7 +2,6 @@ using MintPlayer.Spark;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using MintPlayer.Spark.Testing;
 
 namespace MintPlayer.Spark.Tests.Messaging;
 
@@ -16,8 +15,7 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// envelope for every delivery, and every app subscribing to only one of them was paying for both.
 /// </para>
 /// </summary>
-public class MessageRecipientRegistryTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class MessageRecipientRegistryTests
 {
     public sealed class ConsumedMessage { }
     public sealed class UnconsumedMessage { }
@@ -37,8 +35,6 @@ public class MessageRecipientRegistryTests(RavenSparkSharedDatabase database)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(Store);
-        services.AddRavenDbSessions(); // #536 D40: messaging runs on ISparkStore/ISparkSubscriptions/ISparkAtomicValues
         services.AddSparkMessaging();
         register(services);
         return services.BuildServiceProvider();

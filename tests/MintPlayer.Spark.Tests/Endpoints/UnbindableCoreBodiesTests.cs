@@ -24,7 +24,7 @@ namespace MintPlayer.Spark.Tests.Endpoints;
 /// <c>InvalidOperationException</c> (a 500) while the endpoints read by hand; typed, they get the same
 /// answer as every other unbindable body, from <c>OnBindFailedAsync</c>.
 /// </remarks>
-public class UnbindableCoreBodiesTests : RavenSparkTestDriver
+public class UnbindableCoreBodiesTests : SparkTestDriver
 {
     private static readonly Guid PersonTypeId = Guid.Parse("3b3b0000-0000-4000-8000-000000000001");
     private static readonly Guid AllPeopleQueryId = Guid.Parse("3b3b0000-0000-4000-8000-000000000011");
@@ -41,10 +41,10 @@ public class UnbindableCoreBodiesTests : RavenSparkTestDriver
         [
             new SparkQuery { Id = AllPeopleQueryId, Name = "AllPeople", Source = "Database.People" },
         ];
-        _factory = new SparkEndpointFactory(Store.AsSparkTestDatabase(), [model], configureServices: ConfigureServices);
+        _factory = new SparkEndpointFactory(Database, [model], configureServices: ConfigureHostServices);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
 
-        await SeedAsync(async session =>
+        await _factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1");
             await session.StoreAsync(new Person { FirstName = "Bob", LastName = "Jones" }, "people/2");
@@ -53,7 +53,7 @@ public class UnbindableCoreBodiesTests : RavenSparkTestDriver
     }
 
     /// <summary>The host's extra services; none here, MVC in <see cref="UnbindableCoreBodiesWithMvcTests"/>.</summary>
-    protected virtual void ConfigureServices(IServiceCollection services) { }
+    protected virtual void ConfigureHostServices(IServiceCollection services) { }
 
     public override async Task DisposeAsync()
     {
@@ -240,5 +240,5 @@ public class UnbindableCoreBodiesTests : RavenSparkTestDriver
 /// </summary>
 public class UnbindableCoreBodiesWithMvcTests : UnbindableCoreBodiesTests
 {
-    protected override void ConfigureServices(IServiceCollection services) => services.AddControllers();
+    protected override void ConfigureHostServices(IServiceCollection services) => services.AddControllers();
 }

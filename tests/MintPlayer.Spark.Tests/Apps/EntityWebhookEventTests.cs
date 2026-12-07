@@ -46,7 +46,7 @@ public class EntityWebhookEventTests : AppsTestHost
             persistentObject = new
             {
                 id,
-                etag = await StoredEtag.OfAsync(Store, id),
+                etag = await EtagAsync(id),
                 name = "OgNote",
                 objectTypeId = NoteTypeId.ToString(),
                 attributes = new[] { new { name = "Title", value = "public plans", isValueChanged = true } },
@@ -55,7 +55,7 @@ public class EntityWebhookEventTests : AppsTestHost
         edited.Should().Be(HttpStatusCode.OK);
         await UntilSettledAsync(endpointId, 2);
 
-        var (deleted, _) = await SendAsync("/spark/po/delete", Wire.Typed(NoteTypeId, id: id, etag: await StoredEtag.OfAsync(Store, id)), ann.Id);
+        var (deleted, _) = await SendAsync("/spark/po/delete", Wire.Typed(NoteTypeId, id: id, etag: await EtagAsync(id)), ann.Id);
         deleted.Should().BeOneOf(HttpStatusCode.OK, HttpStatusCode.NoContent);
         await UntilSettledAsync(endpointId, 3);
         await Task.Delay(500);
@@ -77,14 +77,14 @@ public class EntityWebhookEventTests : AppsTestHost
         var change = new MintPlayer.Spark.Abstractions.Interceptors.SparkCommittedChange
         {
             EntityType = typeof(OgNote).FullName!,
-            Id = "OgNotes/1",
+            Id = "ognotes/1",
             Operation = MintPlayer.Spark.Abstractions.Interceptors.PersistentObjectOperation.New,
             OccurredAt = DateTimeOffset.UtcNow,
         };
-        var first = MintPlayer.Spark.Apps.Services.EntityWebhookInterceptor<OgNote>.MessageIdFor(change, new EntityCreated<OgNote>("OgNotes/1"));
-        MintPlayer.Spark.Apps.Services.EntityWebhookInterceptor<OgNote>.MessageIdFor(change, new EntityCreated<OgNote>("OgNotes/1"))
+        var first = MintPlayer.Spark.Apps.Services.EntityWebhookInterceptor<OgNote>.MessageIdFor(change, new EntityCreated<OgNote>("ognotes/1"));
+        MintPlayer.Spark.Apps.Services.EntityWebhookInterceptor<OgNote>.MessageIdFor(change, new EntityCreated<OgNote>("ognotes/1"))
             .Should().Be(first, "a re-run of the durable interceptor publishes under the same webhook-id");
-        MintPlayer.Spark.Apps.Services.EntityWebhookInterceptor<OgNote>.MessageIdFor(change, new EntityDeleted<OgNote>("OgNotes/1", false))
+        MintPlayer.Spark.Apps.Services.EntityWebhookInterceptor<OgNote>.MessageIdFor(change, new EntityDeleted<OgNote>("ognotes/1", false))
             .Should().NotBe(first);
         first.Should().MatchRegex("^msg_[0-9a-f]{32}$");
     }

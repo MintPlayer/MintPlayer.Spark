@@ -6,12 +6,13 @@ namespace MintPlayer.Spark.Testing;
 /// <summary>
 /// One database type for the test harness (#536 D35): it locates or provisions its server once per process and
 /// creates databases on it. A provider package (<c>MintPlayer.Spark.Testing.RavenDB</c>, <c>.SqlServer</c>,
-/// <c>.PostgreSql</c>) implements it, and its build targets name it in <see cref="SparkTestDatabaseAttribute"/>.
+/// <c>.PostgreSql</c>) implements it, and its build adds the line that names it to the test project that references
+/// the package, <c>[assembly: SparkTestDatabase&lt;TProvider&gt;]</c> (#777 D6).
 /// </summary>
-/// <remarks>Needs a public parameterless constructor: <see cref="SparkTestDatabases"/> creates it from the attribute.</remarks>
+/// <remarks>Needs a public parameterless constructor: <see cref="SparkTestDatabases"/> creates it from the line.</remarks>
 public interface ISparkTestDatabaseProvider
 {
-    /// <summary>The name <c>SPARK_TEST_DATABASE</c> selects it by (<c>RavenDB</c>, <c>SqlServer</c>, …), ignoring case.</summary>
+    /// <summary>The database type's name (<c>RavenDB</c>, <c>SqlServer</c>, <c>PostgreSql</c>, <c>InMemory</c>), in messages and checks.</summary>
     string Name { get; }
 
     /// <summary>A new, empty database of its own. The caller disposes it, which drops it.</summary>

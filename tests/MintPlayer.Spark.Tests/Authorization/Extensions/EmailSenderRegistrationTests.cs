@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -31,8 +32,8 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// guard needs to know precisely what the no-op looks like — which is what this test records.
 /// </para>
 /// </remarks>
-public class EmailSenderRegistrationTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class EmailSenderRegistrationTests(SparkSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private async Task<IHost> StartAsync(Action<IServiceCollection>? configure = null)
     {
@@ -41,16 +42,13 @@ public class EmailSenderRegistrationTests(RavenSparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     services.AddAuthorization();
                     services.AddRouting();
                     configure?.Invoke(services);
                 })
                 .Configure(app => app.UseRouting()))
-            .StartAsync();
+            .StartReadiedAsync();
     }
 
     /// <summary>

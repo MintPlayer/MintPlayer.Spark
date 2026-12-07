@@ -1,153 +1,114 @@
 using System.Reflection;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Storage;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Session;
 using Raven.Client.Exceptions.Database;
-using Raven.Client.ServerWide.Operations;
-using Raven.Embedded;
-using Raven.TestDriver;
+using Raven.Client.ServerWide;
 
 namespace MintPlayer.Spark.Testing;
 
 /// <summary>
-/// xUnit-friendly base class for Spark tests that need an in-memory RavenDB instance.
-/// Implements <see cref="IAsyncLifetime"/>, so setup and disposal run <strong>per test
-/// case</strong> — xUnit constructs a fresh instance for every <c>[Fact]</c> and every
-/// <c>[Theory]</c> row.
-/// <para>
-/// That granularity is not free: each test case gets a brand-new RavenDB database
-/// (<see cref="RavenTestDriver.GetDocumentStore"/> names them off a process-wide counter), all on
-/// one shared embedded server. Across this suite that is several hundred create/delete cycles per
-/// run, so test parallelism is capped in <c>xunit.runner.json</c> — see that file before raising it.
-/// </para>
-/// <para>
-/// The database is created on the first read of <see cref="Store"/>, not in
-/// <see cref="InitializeAsync"/>, so a case that never touches it costs no database at all. See
-/// <see cref="Store"/> for the measurement.
-/// </para>
-///
-/// RavenDB 7.x requires a license even for the embedded TestDriver. We load it from:
-///   1. <c>RAVENDB_LICENSE</c> env var (CI-friendly, JSON content)
-///   2. <c>raven-license.log</c> at the repository root (local development)
-///
-/// If neither is present, tests that derive from this class fail at
-/// <see cref="InitializeAsync"/> with a message naming both sources. A suite that needs to
-/// tolerate that (fork pull requests get no organization secrets) overrides
-/// <see cref="RequireLicense"/>.
-/// <para>
-/// The loader itself is internal — this is deliberately not an extension point, and a consumer
-/// following a reference to it would find nothing.
-/// </para>
+/// The driver pinned to RavenDB (#777 D8), for a test of RavenDB itself: its indexes, change vectors, revisions, raw
+/// sessions. It runs on RavenDB whatever the test assembly's line names, and carries no <c>SparkDatabase=Any</c> trait,
+/// so CI's SQL Server and PostgreSQL legs leave it out. A test that is not about RavenDB uses
+/// <see cref="SparkTestDriver{TContext}"/> instead, and runs on every store.
 /// </summary>
-public abstract class RavenSparkTestDriver : RavenTestDriver, IAsyncLifetime
+/// <remarks>
+/// <para>
+/// It is the neutral driver with RavenDB's provider fixed, so it has the same members (<c>Services</c>, the seeds, the
+/// hooks) on <see cref="SparkStore"/>. <see cref="Store"/> is RavenDB's own client for the same database, and
+/// <see cref="SeedAsync(Func{IAsyncDocumentSession, Task}, TimeSpan?)"/> writes through a raw session.
+/// </para>
+/// <para>
+/// Setup and disposal run <strong>per test case</strong>: xUnit constructs a fresh instance for every <c>[Fact]</c> and
+/// every <c>[Theory]</c> row, and each case that reads the store gets a database of its own on the process's one
+/// embedded server. The database is created on the first read, so a case that never touches it costs no database at
+/// all. Measured on the embedded test server (M8, 2026-10-02): 96 ms of server CPU per create/delete cycle for an empty
+/// database, 115 ms with five documents, 204 ms with a static index and a query; 76 of 1,102 cases in Spark.Tests (7%)
+/// never touched the store. Test parallelism is capped in <c>xunit.runner.json</c>: see that file before raising it.
+/// </para>
+/// <para>
+/// RavenDB 7.x requires a licence even for the embedded server. It is read from <c>RAVENDB_LICENSE</c> (the JSON, or a
+/// path to it) or a <c>raven-license.log</c> at the repository root; without one, <see cref="InitializeAsync"/> fails
+/// naming both, unless <see cref="RequireLicense"/> is overridden.
+/// </para>
+/// </remarks>
+public abstract class RavenSparkTestDriver<TContext> : SparkTestDriverBase<TContext>
+    where TContext : SparkContext
 {
-    // Configuring the embedded server is shared with RavenSparkSharedDatabase and must happen exactly
-    // once per process, so it lives in SparkEmbeddedServer's type initialiser rather than here.
+    // Configuring the embedded server is shared with RavenSparkSharedDatabase and must happen exactly once per process,
+    // so it lives in SparkEmbeddedServer's type initialiser rather than here.
     static RavenSparkTestDriver() => SparkEmbeddedServer.EnsureConfigured();
+
+    private static readonly RavenSparkTestDatabaseProvider RavenDB = new();
 
     /// <summary>
     /// Whether a missing RavenDB licence fails the fixture. Defaults to <see langword="true"/>.
     /// <para>
-    /// The default is the right one for a framework: a licence that was meant to be configured and
-    /// is not should say so, naming <c>RAVENDB_LICENSE</c> and <c>raven-license.log</c>, rather than
-    /// let a suite run in restricted mode and fail obscurely later.
+    /// The default is the right one for a framework: a licence that was meant to be configured and is not should say
+    /// so, naming <c>RAVENDB_LICENSE</c> and <c>raven-license.log</c>, rather than let a suite run in restricted mode
+    /// and fail obscurely later.
     /// </para>
     /// <para>
-    /// Override to <see langword="false"/> for a suite that must survive without one. The motivating
-    /// case is fork pull requests: organization secrets are not exposed to <c>pull_request</c> runs
-    /// from forks, so a contributor without a licence otherwise fails every RavenDB test, including
-    /// the majority that touch no licensed feature. A licence-less embedded server does support
-    /// store, load, query and update — measured, not assumed.
+    /// Override to <see langword="false"/> for a suite that must survive without one. The motivating case is fork pull
+    /// requests: organization secrets are not exposed to <c>pull_request</c> runs from forks, so a contributor without
+    /// a licence otherwise fails every RavenDB test, including the majority that touch no licensed feature. A
+    /// licence-less embedded server does support store, load, query and update: measured, not assumed.
     /// </para>
     /// <para>
-    /// This gates <em>this fixture's</em> hard failure, not the server's tolerance — the name reads
-    /// like the latter, and it is not. An <b>invalid</b> licence still fails at startup regardless of
-    /// this property, because a supplied licence is always validated. Server tolerance is decided once
-    /// per process from whether a licence was found at all, so a single test run may freely mix
-    /// strict and relaxed fixtures: the strict ones still fail loudly at their own
-    /// <see cref="InitializeAsync"/>.
+    /// This gates <em>this fixture's</em> hard failure, not the server's tolerance. An <b>invalid</b> licence still
+    /// fails at startup regardless of this property, because a supplied licence is always validated. Server tolerance
+    /// is decided once per process from whether a licence was found at all, so a single test run may freely mix strict
+    /// and relaxed fixtures: the strict ones still fail loudly at their own <see cref="InitializeAsync"/>.
     /// </para>
     /// </summary>
     protected virtual bool RequireLicense => true;
 
-    private IDocumentStore? _store;
-    private readonly Lock _storeLock = new();
+    /// <summary>RavenDB, whatever the test assembly's line names.</summary>
+    protected sealed override ISparkTestDatabaseProvider Provider => RavenDB;
+
+    /// <summary>The licence is <see cref="InitializeAsync"/>'s to check, so <see cref="RequireLicense"/> can relax it.</summary>
+    protected sealed override Task<ISparkTestDatabase> CreateDatabaseAsync(CancellationToken cancellationToken)
+        => Task.FromResult<ISparkTestDatabase>(new RavenSparkTestDatabase(RavenSparkTestDatabaseProvider.CreateStore(PreConfigureDatabase), owned: true));
 
     /// <summary>
-    /// This case's own database, created on first read.
-    /// <para>
-    /// Lazy because a create/delete cycle is not free even for a database nothing is written to:
-    /// measured on the embedded test server (M8, 2026-10-02), 96 ms of server CPU per cycle for an
-    /// empty database, 115 ms with five documents, 204 ms with a static index and a query. Some
-    /// cases on this driver never touch the store at all (startup refusals, template rendering,
-    /// option validation), and they paid that cycle anyway: 76 of 1,102 in Spark.Tests (7%).
-    /// </para>
-    /// <para>
-    /// Locked rather than a plain <c>??=</c>: a case may read it from several tasks at once, and
-    /// two racing reads would each create a database.
-    /// </para>
+    /// Changes the record of every database this driver creates, before it is created: its settings, such as the
+    /// search engine. <c>RavenTestDriver</c>'s hook of the same name.
     /// </summary>
-    protected IDocumentStore Store
+    protected virtual void PreConfigureDatabase(DatabaseRecord databaseRecord)
     {
-        get
-        {
-            if (_store is { } store)
-                return store;
-            // Before the first store: without a server directory RavenDB throws a bare ArgumentNullException.
-            RavenServerLocator.RequireServerDirectory();
-            lock (_storeLock)
-                return _store ??= GetDocumentStore(database: "Store");
-        }
     }
 
     /// <summary>
-    /// Installs Spark's own document-id rules, so a test sees the ids production would assign.
-    /// <para>
-    /// Without this the suite tested a store it had quietly substituted. <see cref="Store"/> comes
-    /// from <see cref="RavenTestDriver.GetDocumentStore"/> and never routes through
-    /// <c>AddSpark</c>; <c>SparkEndpointFactory</c> looks like it closes that gap but does not — it
-    /// calls <c>AddSpark</c> and then removes the <see cref="IDocumentStore"/> that registered,
-    /// putting this one back in its place. So every fixture ran on RavenDB's stock sequential ids
-    /// (<c>trailers/1</c>) while production ran on <c>Trailers/{guid}</c>, and
-    /// <see cref="IHasNaturalId"/> derivation never ran at all.
-    /// </para>
-    /// <para>
-    /// Conventions freeze at <c>Initialize()</c>, which is why this is the hook: it is the same
-    /// point in the lifecycle where <c>AddSpark</c> installs them on the real store.
-    /// </para>
+    /// RavenDB's client for this case's database, created on first read, with Spark's document-id conventions, as
+    /// <c>AddSpark</c> installs them on the real store: a test sees the ids production would assign
+    /// (<c>Trailers/{guid}</c>, <see cref="IHasNaturalId"/> derivation), not RavenDB's stock sequential ones.
     /// </summary>
-    protected override void PreInitialize(IDocumentStore documentStore)
-    {
-        // The same call production makes -- see MintPlayer.Spark.SparkStoreConfiguration.
-        documentStore.ApplySparkConventions();
-        // Zero-wait hard delete on dispose, for this fixture's Store AND any inline
-        // GetDocumentStore() a test makes. See DisposeAsync and RavenDatabaseDeletion.
-        RavenDatabaseDeletion.DeleteOnDispose(documentStore);
-        // No topology cache file per database. See RavenDatabaseDeletion.DisableTopologyCache.
-        RavenDatabaseDeletion.DisableTopologyCache(documentStore);
-        base.PreInitialize(documentStore);
-    }
+    protected new IDocumentStore Store => ((RavenSparkTestDatabase)Database).Store;
+
+    /// <summary>Spark's store on the same database, readied as the neutral driver's is.</summary>
+    protected ISparkStore SparkStore => base.Store;
 
     /// <summary>
-    /// Assemblies whose <c>AbstractIndexCreationTask</c> types should be deployed automatically
-    /// at <see cref="InitializeAsync"/> and waited on for completion. Default: empty. Override
-    /// in a subclass to guarantee that every test in the fixture sees its indexes live before
-    /// the first <c>[Fact]</c> runs.
+    /// Assemblies whose <c>AbstractIndexCreationTask</c> types are deployed at <see cref="InitializeAsync"/> and waited
+    /// on. Default: none. Override to guarantee every test in the fixture sees its indexes live before the first
+    /// <c>[Fact]</c> runs.
     /// </summary>
-    protected virtual IEnumerable<Assembly> IndexAssemblies { get; } = Array.Empty<Assembly>();
+    protected virtual IEnumerable<Assembly> IndexAssemblies { get; } = [];
 
     /// <summary>
-    /// Names of the indexes this fixture deployed, so <see cref="WaitForIndexesAsync"/> can insist
-    /// they exist rather than accepting the vacuous "no index is stale" that an empty database
-    /// always satisfies.
+    /// Names of the indexes this fixture deployed, so <see cref="WaitForIndexesAsync"/> can insist they exist rather
+    /// than accepting the vacuous "no index is stale" that an empty database always satisfies.
     /// </summary>
-    private readonly List<string> _deployedIndexNames = [];
+    private readonly List<string> deployedIndexNames = [];
 
-    public virtual async Task InitializeAsync()
+    public override async Task InitializeAsync()
     {
         if (RequireLicense)
             LicenseHelper.EnsureAvailable();
+        await base.InitializeAsync();
 
         var assemblies = IndexAssemblies as Assembly[] ?? IndexAssemblies.ToArray();
         if (assemblies.Length > 0)
@@ -155,21 +116,31 @@ public abstract class RavenSparkTestDriver : RavenTestDriver, IAsyncLifetime
     }
 
     /// <summary>
-    /// Waits until every index this fixture deployed is registered <b>and</b> every index in the
-    /// database is up to date.
+    /// Waits until every index this fixture deployed is registered <b>and</b> every index in the database is up to date.
     /// <para>
-    /// Prefer this over calling <see cref="RavenIndexingExtensions.WaitForIndexingAsync"/> on the
-    /// store directly: it carries the fixture's declared index names, so a wait cannot pass
-    /// because an index it was supposed to be waiting for was never deployed. Note that neither
-    /// form can vouch for auto-indexes, which do not exist until a query creates them — RavenDB
-    /// blocks on that first creation itself.
+    /// Prefer this over calling <see cref="RavenIndexingExtensions.WaitForIndexingAsync"/> on the store directly: it
+    /// carries the fixture's declared index names, so a wait cannot pass because an index it was supposed to be waiting
+    /// for was never deployed. Neither form can vouch for auto-indexes, which do not exist until a query creates them;
+    /// RavenDB blocks on that first creation itself.
     /// </para>
     /// </summary>
     protected Task WaitForIndexesAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
         => Store.WaitForIndexingAsync(
             timeout: timeout,
-            expectedIndexes: _deployedIndexNames,
+            expectedIndexes: deployedIndexNames,
             cancellationToken: cancellationToken);
+
+    /// <summary>
+    /// RavenDB's <c>RavenTestDriver.WaitForIndexing</c>: every index of <paramref name="store"/>'s database up to date,
+    /// none errored. Blocks.
+    /// </summary>
+    protected void WaitForIndexing(IDocumentStore store, TimeSpan? timeout = null)
+        => RavenSparkTestDatabaseProvider.WaitForIndexing(store, timeout);
+
+    /// <summary>
+    /// Another database on the embedded server, with Spark's conventions, deleted when disposed. Dispose it.
+    /// </summary>
+    protected IDocumentStore GetDocumentStore() => RavenSparkTestDatabaseProvider.CreateStore(PreConfigureDatabase);
 
     /// <summary>
     /// Drops the test database without waiting for confirmation, then disposes the store.
@@ -227,53 +198,40 @@ public abstract class RavenSparkTestDriver : RavenTestDriver, IAsyncLifetime
     /// CodeCoverage.Tests 209/200 s against 194/152 s). On a saturated CPU the server still does the
     /// unload; the wait was only backpressure, and without it unloads pile up concurrently.
     /// </para>
+    /// <para>
+    /// The database is disposed by the base driver, after the services: <see cref="RavenSparkTestDatabase"/> disposes
+    /// its store, and the zero-wait delete runs inside <c>Dispose()</c>, subscribed by
+    /// <see cref="RavenDatabaseDeletion.DeleteOnDispose"/>. A case that never read the store disposes nothing.
+    /// </para>
     /// </remarks>
-    public virtual Task DisposeAsync()
-    {
-        // The backing field, never the Store property: reading Store here would create a database
-        // just to delete it for a case that never used one. Null when the case never read Store, or
-        // when creating it failed (a missing licence, or GetDocumentStore timing out when the shared
-        // embedded server is under load); a NullReferenceException here would REPLACE the real
-        // failure in the test output, which is what made those CI timeouts so hard to read.
-        //
-        // The zero-wait delete itself runs inside Dispose(): PreInitialize subscribed
-        // RavenDatabaseDeletion.DeleteOnDispose to the store's BeforeDispose, which fires before the
-        // driver's own AfterDispose delete. Never throws.
-        _store?.Dispose();
-        return Task.CompletedTask;
-    }
+    public override Task DisposeAsync() => base.DisposeAsync();
 
     /// <summary>
-    /// Writes documents and returns only once RavenDB has indexed them — the deterministic way to
-    /// set up a test that then queries.
+    /// Writes documents through a raw RavenDB session and returns only once RavenDB has indexed them: the deterministic
+    /// way to set up a test that then queries.
     /// <para>
-    /// This asks the <em>server</em> to hold the write until the indexes covering this transaction
-    /// have caught up (<c>WaitForIndexesAfterSaveChanges</c>), which beats the alternative of
-    /// saving and then polling every index in the database:
-    /// </para>
-    /// <list type="bullet">
-    /// <item><description><b>Targeted</b> — only the indexes this write actually touched.</description></item>
-    /// <item><description><b>No sampling window</b> — a global poll can observe a momentarily-clean
-    /// snapshot and return while a concurrent writer's document is still unindexed. There is no
-    /// such gap here: the write itself does not complete until its indexes are current.</description></item>
-    /// <item><description><b>Nothing to forget</b> — the guarantee rides on the write, so it cannot
-    /// be omitted by the next query someone adds.</description></item>
-    /// </list>
-    /// <para>
-    /// <c>throwOnTimeout</c> is deliberately on. The default is to swallow the timeout and hand
-    /// back a write that may not be queryable yet — precisely the silent staleness this exists to
-    /// remove.
+    /// This asks the <em>server</em> to hold the write until the indexes covering this transaction have caught up
+    /// (<c>WaitForIndexesAfterSaveChanges</c>), which beats saving and then polling every index in the database: it
+    /// waits only on the indexes this write touched; it has no sampling window in which a concurrent writer's document
+    /// is still unindexed; and the guarantee rides on the write, so the next query someone adds cannot forget it.
     /// </para>
     /// <para>
-    /// Use <see cref="RavenIndexingExtensions.WaitForIndexingAsync"/> instead when no single
-    /// session owns the write: Smuggler imports, and documents written by a background worker or
-    /// by the code under test.
+    /// <c>throwOnTimeout</c> is deliberately on. The default is to swallow the timeout and hand back a write that may
+    /// not be queryable yet, precisely the silent staleness this exists to remove.
+    /// </para>
+    /// <para>
+    /// Use <see cref="RavenIndexingExtensions.WaitForIndexingAsync"/> instead when no single session owns the write:
+    /// Smuggler imports, and documents written by a background worker or by the code under test.
     /// </para>
     /// </summary>
+    /// <remarks>
+    /// The neutral overload, on an <see cref="ISparkSession"/>, is the base driver's. A lambda that fits both binds to
+    /// this one, because C# prefers the derived class's applicable overload.
+    /// </remarks>
     /// <example>
     /// <code>
     /// await SeedAsync(session => session.StoreAsync(new Car { Plate = "ABC-123" }));
-    /// // query immediately — no WaitForIndexing needed
+    /// // query immediately: no WaitForIndexing needed
     /// </code>
     /// </example>
     protected async Task SeedAsync(Func<IAsyncDocumentSession, Task> seed, TimeSpan? timeout = null)
@@ -290,12 +248,11 @@ public abstract class RavenSparkTestDriver : RavenTestDriver, IAsyncLifetime
     }
 
     /// <summary>
-    /// Imports one or more JSON fixture files into <see cref="Store"/> and waits for indexes
-    /// to settle. Relative paths resolve against <see cref="AppContext.BaseDirectory"/> so
-    /// fixtures copied to the test output directory via <c>&lt;Content Include="Data\**\*" /&gt;</c>
-    /// resolve naturally (e.g. <c>"Data/Seed/people.json"</c>).
+    /// Imports JSON fixture files into <see cref="Store"/> through RavenDB's own client, and waits for indexes to settle.
+    /// Relative paths resolve against <see cref="AppContext.BaseDirectory"/>, so fixtures copied to the test output
+    /// (<c>&lt;Content Include="Data\**\*" /&gt;</c>) resolve naturally, e.g. <c>"Data/Seed/people.json"</c>.
     /// </summary>
-    protected Task SeedFromJsonAsync(params string[] relativeOrAbsolutePaths)
+    protected new Task SeedFromJsonAsync(params string[] relativeOrAbsolutePaths)
     {
         var resolved = relativeOrAbsolutePaths
             .Select(p => Path.IsPathRooted(p) ? p : Path.Combine(AppContext.BaseDirectory, p))
@@ -304,16 +261,21 @@ public abstract class RavenSparkTestDriver : RavenTestDriver, IAsyncLifetime
     }
 
     /// <summary>
-    /// Deploys additional indexes at runtime (e.g. per-test), waits for them to be registered and
-    /// settled, and remembers them so later <see cref="WaitForIndexesAsync"/> calls keep checking
-    /// they are there.
+    /// Deploys additional indexes at runtime (e.g. per test), waits for them to be registered and settled, and
+    /// remembers them so later <see cref="WaitForIndexesAsync"/> calls keep checking they are there.
     /// </summary>
     protected async Task DeployIndexesAsync(params Assembly[] assemblies)
     {
         await RavenIndexHelper.DeployIndexesAsync(Store, assemblies);
-        _deployedIndexNames.AddRange(RavenIndexHelper.DeclaredIndexNames(assemblies));
+        deployedIndexNames.AddRange(RavenIndexHelper.DeclaredIndexNames(assemblies));
     }
 }
+
+/// <summary>
+/// The pinned RavenDB driver for a test with no model of its own: <see cref="RavenSparkTestDriver{TContext}"/> on an
+/// <see cref="EmptySparkContext"/>.
+/// </summary>
+public abstract class RavenSparkTestDriver : RavenSparkTestDriver<EmptySparkContext>;
 
 internal static class LicenseHelper
 {

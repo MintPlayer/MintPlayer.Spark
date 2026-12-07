@@ -92,9 +92,11 @@ namespace MintPlayer.Spark.Tests.Replication.Acceptance
         /// <param name="allowEtl">Whether the owner feeds the consumer through RavenDB ETL (both on RavenDB, a licence with it).</param>
         /// <param name="configureOwner">Extra owner services: a refusing interceptor, for instance.</param>
         /// <param name="configureOwnerReplication">Owner replication options beyond the defaults, such as a shorter hysteresis.</param>
+        /// <param name="configureConsumer">Extra consumer services, registered last: a hook into its apply, for instance.</param>
         public static async Task<ReplicationPair> StartAsync(
             ISparkTestDatabase ownerDatabase, ISparkTestDatabase consumerDatabase, bool allowEtl,
-            Action<IServiceCollection>? configureOwner = null, Action<SparkReplicationOptions>? configureOwnerReplication = null)
+            Action<IServiceCollection>? configureOwner = null, Action<SparkReplicationOptions>? configureOwnerReplication = null,
+            Action<IServiceCollection>? configureConsumer = null)
         {
             var network = new ModuleNetwork("replication-" + Guid.NewGuid().ToString("N"));
             SparkEndpointFactory<Owner.OwnerContext>? owner = null;
@@ -114,7 +116,11 @@ namespace MintPlayer.Spark.Tests.Replication.Acceptance
                 var consumer = new SparkEndpointFactory<Consumer.ConsumerContext>(
                     consumerDatabase,
                     [Model(ConsumerContactTypeId, typeof(ConsumerContact))],
-                    configureServices: services => services.AddSingleton<IReplicationHttpClientProvider>(new TestModuleClients(network, ConsumerModule)),
+                    configureServices: services =>
+                    {
+                        services.AddSingleton<IReplicationHttpClientProvider>(new TestModuleClients(network, ConsumerModule));
+                        configureConsumer?.Invoke(services);
+                    },
                     configureSpark: spark => Configure(spark, network, ConsumerModule, allowEtl));
                 network.Add(ConsumerModule, consumer.Server);
 

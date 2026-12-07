@@ -14,22 +14,22 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// host would have written (#536 D40: the lease as JSON in <c>ISparkAtomicValues</c>). That is all a second host is, from the lease's point of view.
 /// </para>
 /// </summary>
-public class MessagingLeaseManagerTests : MessagingRavenTestDriver
+public class MessagingLeaseManagerTests : MessagingTestDriver
 {
     private const string LeaseKey = "spark/messaging/lease";
     private const string ForeignNode = "other-host/ffff";
 
-    private MessagingLeaseManager NewManager() => new(Store.AtomicValues(), NullLogger<MessagingLeaseManager>.Instance);
+    private MessagingLeaseManager NewManager() => new(AtomicValues, NullLogger<MessagingLeaseManager>.Instance);
 
     private async Task ForgeAsync(string nodeId, DateTime expiresAtUtc, long fence = 7)
     {
-        var put = await Store.AtomicValues().TryPutAsync(
+        var put = await AtomicValues.TryPutAsync(
             LeaseKey, JsonSerializer.Serialize(new MessagingLease(nodeId, expiresAtUtc.AddSeconds(-30), expiresAtUtc, fence)), 0);
         put.Should().NotBeNull();
     }
 
     private async Task<MessagingLease?> ReadAsync()
-        => await Store.AtomicValues().GetAsync(LeaseKey) is { } stored ? JsonSerializer.Deserialize<MessagingLease>(stored.Value) : null;
+        => await AtomicValues.GetAsync(LeaseKey) is { } stored ? JsonSerializer.Deserialize<MessagingLease>(stored.Value) : null;
 
     [Fact]
     public async Task A_free_lease_is_acquired_and_then_renewed_by_its_holder()
@@ -92,7 +92,7 @@ public class MessagingLeaseManagerTests : MessagingRavenTestDriver
         await manager.ReleaseAsync();
         (await ReadAsync()).Should().NotBeNull("releasing must never drop a lease another host took over");
 
-        var atomicValues = Store.AtomicValues();
+        var atomicValues = AtomicValues;
         (await atomicValues.TryDeleteAsync(LeaseKey, (await atomicValues.GetAsync(LeaseKey))!.Version)).Should().BeTrue();
         (await manager.TryAcquireAsync(CancellationToken.None)).Should().BeTrue();
 

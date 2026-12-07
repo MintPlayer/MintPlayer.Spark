@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Ingestion;
@@ -6,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Ingestion;
@@ -26,19 +26,13 @@ namespace CodeCoverage.Tests.Ingestion;
 /// away from where the documents are actually written.
 /// </para>
 /// </remarks>
-public class UploadFlagBoundsTests : CoverageRavenTest
+public class UploadFlagBoundsTests : CoverageTest
 {
     private const long RepoId = 8100;
     private static readonly string Sha = new('a', 40);
 
-    private static UploadIngestRequest Request(string? flags, bool fromFork) => new(
-        Repository: new Repository
-        {
-            GitHubId = RepoId,
-            FullName = "acme/widget",
-            Name = "widget",
-            OwnerLogin = "acme",
-        },
+    private static UploadIngestRequest Request(Repository repository, string? flags, bool fromFork) => new(
+        Repository: repository,
         CommitSha: Sha,
         Branch: "feature/x",
         PullRequestNumber: fromFork ? 7 : null,
@@ -49,19 +43,38 @@ public class UploadFlagBoundsTests : CoverageRavenTest
         Files: Array.Empty<IFormFile>(),
         ContributedFromFork: fromFork);
 
-    private static async Task<string[]> FlagsOfAsync(IDocumentStore store, string? flags, bool fromFork)
+    private async Task<string[]> FlagsOfAsync(ISparkStore store, string? flags, bool fromFork)
     {
-        using var session = store.OpenAsyncSession();
+        // The upload endpoint hands the ingestor a stored repository: the commit refers to its id, a foreign key on a
+        // relational store.
+        var repositoryId = Repository.DocumentId(EForgeProvider.GitHub, RepoId);
+        using (var seed = store.OpenSession())
+        {
+            if (await seed.LoadAsync<Repository>(repositoryId) is null)
+            {
+                await seed.StoreAsync(new Repository
+                {
+                    GitHubId = RepoId,
+                    FullName = "acme/widget",
+                    Name = "widget",
+                    OwnerLogin = "acme",
+                }, repositoryId);
+                await seed.SaveChangesAsync();
+            }
+        }
+
+        using var session = store.OpenSession();
+        var repository = (await session.LoadAsync<Repository>(repositoryId))!;
         var ingestor = ActivatorUtilities.CreateInstance<UploadIngestor>(
             new ServiceCollection()
-                .AddCoverageSession(session)
+                .AddAppSession(session, Services)
                 .AddSingleton<IMessageBus>(new SilentBus())
                 .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
                 .BuildServiceProvider());
 
-        var result = await ingestor.IngestAsync(Request(flags, fromFork));
+        var result = await ingestor.IngestAsync(Request(repository, flags, fromFork));
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         var build = await verify.LoadAsync<Build>(result.BuildId);
         return build.Sessions.Single(s => s.SessionId == result.SessionId).Flags;
     }
@@ -69,7 +82,7 @@ public class UploadFlagBoundsTests : CoverageRavenTest
     [Fact]
     public async Task A_fork_upload_cannot_multiply_documents_with_a_long_flag_list()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var flags = string.Join(',', Enumerable.Range(0, 200).Select(i => $"flag{i}"));
 
         var stored = await FlagsOfAsync(store, flags, fromFork: true);
@@ -80,7 +93,7 @@ public class UploadFlagBoundsTests : CoverageRavenTest
     [Fact]
     public async Task A_first_party_upload_is_bounded_too_just_far_more_generously()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var flags = string.Join(',', Enumerable.Range(0, 200).Select(i => $"flag{i}"));
 
         var stored = await FlagsOfAsync(store, flags, fromFork: false);
@@ -97,7 +110,7 @@ public class UploadFlagBoundsTests : CoverageRavenTest
     [InlineData(false)]
     public async Task An_ordinary_flag_list_passes_through_unchanged(bool fromFork)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
 
         var stored = await FlagsOfAsync(store, "unit,integration", fromFork);
 
@@ -111,7 +124,7 @@ public class UploadFlagBoundsTests : CoverageRavenTest
     [Fact]
     public async Task Duplicate_flags_collapse()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
 
         var stored = await FlagsOfAsync(store, "unit,unit,UNIT, unit ", fromFork: false);
 
@@ -121,7 +134,7 @@ public class UploadFlagBoundsTests : CoverageRavenTest
     [Fact]
     public async Task No_flags_is_still_no_flags()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
 
         (await FlagsOfAsync(store, null, fromFork: false)).Should().BeEmpty();
         (await FlagsOfAsync(store, "  ,  ,", fromFork: false)).Should().BeEmpty();

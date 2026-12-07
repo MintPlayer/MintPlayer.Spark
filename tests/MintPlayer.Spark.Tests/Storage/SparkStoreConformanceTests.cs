@@ -175,6 +175,9 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         using var session = Store.OpenSession();
         var person = new ConfPerson();
         await session.StoreAsync(person);
+        // Stored and not committed yet: its collection is the one the commit writes, so a reference check of the same
+        // request accepts it as a target (#777, ReferenceTargetCollectionTests).
+        session.GetStoredCollectionName(person).Should().Be("ConfPeople");
         await session.SaveChangesAsync();
 
         person.Id.Should().NotBeNull();
@@ -464,6 +467,29 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         (await verify.LoadAsync<ConfDoc>("ConfDocs/occ-put"))!.Count.Should().Be(42);
     }
 
+    /// <summary>
+    /// #777: a loaded document stored again with the version it was loaded at, and nothing changed, is not written: its
+    /// version stays, so nobody else's edit of it conflicts. Spark's save path stores every edited entity so (contributions
+    /// F7), and a save that changes only satellite documents must leave the entity alone (contributions R3).
+    /// </summary>
+    [SkippableFact]
+    public async Task A_loaded_document_stored_with_its_version_and_unchanged_is_not_written()
+    {
+        await StoreAsync(Sample("ConfDocs/untouched"));
+
+        string before;
+        using (var session = Store.OpenSession())
+        {
+            var loaded = (await session.LoadAsync<ConfDoc>("ConfDocs/untouched"))!;
+            before = session.GetVersion(loaded)!;
+            await session.StoreAsync(loaded, before, "ConfDocs/untouched");
+            await session.SaveChangesAsync();
+        }
+
+        using var verify = Store.OpenSession();
+        (await verify.GetVersionsAsync(typeof(ConfDoc), ["ConfDocs/untouched"]))["ConfDocs/untouched"].Should().Be(before);
+    }
+
     [SkippableFact]
     public async Task A_save_with_a_stale_version_fails()
     {
@@ -510,6 +536,24 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         var after = await session.LoadStartingWithAsync<ConfDoc>("ConfPrefix/", startAfter: "CONFPREFIX/A");
         after.Select(d => Canon(d.Id)).Should().BeEquivalentTo(["confprefix/b", "confprefix/c"], o => o.WithStrictOrdering());
         (await session.LoadStartingWithAsync<ConfDoc>("ConfPrefix/", startAfter: "ConfPrefix/c")).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A projection to one member reads a null value as null. The relational session sorted each result row's child
+    /// lists and threw on a null row (#777: CodeCoverage's branch list, <c>Select(c =&gt; c.Branch)</c>).
+    /// </summary>
+    [SkippableFact]
+    public async Task A_projection_to_a_member_reads_its_nulls()
+    {
+        var set = Sample("ConfProjected/set");
+        set.Nothing = "something";
+        var unset = Sample("ConfProjected/unset");
+        await StoreAsync(set, unset);
+
+        using var session = Store.OpenSession();
+        var values = await session.ToListAsync(Settled(session.Query<ConfDoc>()).Select(d => d.Nothing));
+
+        values.Should().BeEquivalentTo(["something", null]);
     }
 
     [SkippableFact]
@@ -659,6 +703,31 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         documents.Select(d => Canon(d.Id)).Should().Equal(Canon("ConfRows/c"), Canon("ConfRows/a"));
         ReferenceEquals(documents[0], await session.LoadAsync<ConfDoc>("ConfRows/c")).Should().BeTrue();
         (await session.LoadDocumentsAsync<ConfDoc>([])).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// #777: a session remembers the ids it found nothing for, as RavenDB's does, so a caller can load a batch once and
+    /// then each id of it, found or not, without a request apiece. CodeCoverage's release does that for every tag it
+    /// records, more than the session's 30 requests (`ReleaseFlowTests`, PostgreSQL, run 47726688819). An id stored in the
+    /// session afterwards is that instance.
+    /// </summary>
+    [SkippableFact]
+    public async Task An_id_a_load_found_nothing_for_is_not_asked_again_in_the_session()
+    {
+        await StoreAsync(Sample("confdocs/here"));
+
+        using var session = Store.OpenSession();
+        await session.LoadAsync<ConfDoc>(["confdocs/here", "confdocs/absent"]);
+        var requests = session.NumberOfRequests;
+
+        (await session.LoadAsync<ConfDoc>("confdocs/absent")).Should().BeNull();
+        (await session.LoadAsync<ConfDoc>("confdocs/here")).Should().NotBeNull();
+        (await session.LoadAsync<ConfDoc>(["confdocs/absent", "confdocs/here"])).Values.Count(v => v is null).Should().Be(1);
+        session.NumberOfRequests.Should().Be(requests, "both ids were answered by the first load");
+
+        var stored = Sample("confdocs/absent");
+        await session.StoreAsync(stored, stored.Id!);
+        ReferenceEquals(stored, await session.LoadAsync<ConfDoc>("confdocs/absent")).Should().BeTrue("an id stored in the session is that instance");
     }
 
     [SkippableFact]

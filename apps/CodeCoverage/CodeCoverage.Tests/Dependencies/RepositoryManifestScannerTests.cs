@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using System.Net;
 using CodeCoverage.Dependencies;
@@ -8,8 +9,6 @@ using CodeCoverage.Services;
 using CodeCoverage.Tests.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Dependencies;
@@ -23,7 +22,7 @@ namespace CodeCoverage.Tests.Dependencies;
 /// ⚠️ Each test uses its own repository id: the content cache is per instance, but the stub routes
 /// are keyed by id and a shared id would let one test's routes answer another's.
 /// </remarks>
-public class RepositoryManifestScannerTests : CoverageRavenTest
+public class RepositoryManifestScannerTests : CoverageTest
 {
     private const long InstallationId = 4242;
     private const string CommitSha = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
@@ -101,10 +100,10 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
     private static StubGitHub Serve(StubGitHub github, long repositoryId, string path, string content)
         => github.On(HttpMethod.Get, $"/repositories/{repositoryId}/contents/{path}", HttpStatusCode.OK, ContentJson(path, content));
 
-    private static async Task SeedAsync(IDocumentStore store, long repositoryId, long? installationId = InstallationId,
+    private static async Task SeedAsync(ISparkStore store, long repositoryId, long? installationId = InstallationId,
         string? defaultBranch = "main", bool archived = false, bool isPrivate = true)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         var accountId = Account.DocumentId(EForgeProvider.GitHub, 77);
         await seed.StoreAsync(new Account { GitHubId = 77, Login = "acme", InstallationId = installationId }, accountId);
         await seed.StoreAsync(new Repository
@@ -115,26 +114,26 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
         await seed.SaveChangesAsync();
     }
 
-    private static RepositoryManifestScanner Scanner(IAsyncDocumentSession session, StubGitHub github)
+    private static RepositoryManifestScanner Scanner(ISparkSession session, StubGitHub github)
     {
         var client = new GitHubForgeClient(
             new GitHubDiffService(github, new SingleClientHttpFactory(github.Rest), NullLogger<GitHubDiffService>.Instance),
             new GitHubContentService(github, new SingleClientHttpFactory(github.Rest), new SourceContentCache(), NullLogger<GitHubContentService>.Instance),
-            session.AsSparkSession(), github, NullLogger<GitHubForgeClient>.Instance);
+            session, github, NullLogger<GitHubForgeClient>.Instance);
         var forge = new GitHubForgeIntegration(
             Substitute.For<IForgeAccessService>(), client, Substitute.For<IForgeFeedbackPublisher>(), Substitute.For<IGitHubStateReconciler>());
-        return new RepositoryManifestScanner(session.AsSparkSession(), new SingleForgeResolver(forge), NullLogger<RepositoryManifestScanner>.Instance);
+        return new RepositoryManifestScanner(session, new SingleForgeResolver(forge), NullLogger<RepositoryManifestScanner>.Instance);
     }
 
-    private static async Task<RepositoryManifest?> LoadManifestAsync(IDocumentStore store, long repositoryId)
+    private static async Task<RepositoryManifest?> LoadManifestAsync(ISparkStore store, long repositoryId)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await session.LoadAsync<RepositoryManifest>(RepositoryManifest.DocumentId(EForgeProvider.GitHub, repositoryId));
     }
 
-    private static async Task<EManifestScanOutcome> ScanAsync(IDocumentStore store, StubGitHub github, long repositoryId)
+    private static async Task<EManifestScanOutcome> ScanAsync(ISparkStore store, StubGitHub github, long repositoryId)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await Scanner(session, github).ScanAsync(Repository.DocumentId(EForgeProvider.GitHub, repositoryId));
     }
 
@@ -144,7 +143,7 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
     public async Task A_scan_reads_only_manifests_and_records_what_the_repository_produces_and_consumes()
     {
         const long repositoryId = 930001;
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, repositoryId);
         var github = Stub(repositoryId,
         [
@@ -190,7 +189,7 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
     public async Task An_unchanged_tree_is_not_read_again()
     {
         const long repositoryId = 930002;
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, repositoryId);
         var github = Stub(repositoryId, [new("package.json")]);
         Serve(github, repositoryId, "package.json", Fixture.Read("Manifests/ng-spark.package.json.txt"));
@@ -209,7 +208,7 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
     public async Task A_truncated_listing_is_recorded_as_truncated()
     {
         const long repositoryId = 930003;
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, repositoryId);
         var github = Stub(repositoryId, [new("package.json")], truncated: true);
         Serve(github, repositoryId, "package.json", Fixture.Read("Manifests/ng-spark.package.json.txt"));
@@ -225,7 +224,7 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
     public async Task More_manifests_than_the_cap_are_read_up_to_the_cap_and_marked_truncated()
     {
         const long repositoryId = 930004;
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, repositoryId);
         var paths = Enumerable.Range(0, RepositoryManifestScanner.MaxManifestFiles + 1).Select(i => $"pkgs/p{i:D3}/package.json").ToList();
         var github = Stub(repositoryId, paths.Select(p => new Item(p)));
@@ -246,7 +245,7 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
     public async Task An_unreadable_manifest_is_an_error_and_the_tree_is_not_remembered()
     {
         const long repositoryId = 930005;
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, repositoryId);
         var github = Stub(repositoryId, [new("a/package.json"), new("b/package.json")]);
         Serve(github, repositoryId, "a/package.json", """{ "name": "@acme/a" }""");
@@ -264,7 +263,7 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
     public async Task Without_an_installation_the_failure_is_recorded_not_thrown()
     {
         const long repositoryId = 930006;
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, repositoryId, installationId: null);
         var github = Stub(repositoryId, [new("package.json")]);
 
@@ -280,7 +279,7 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
     public async Task A_branch_github_cannot_find_is_a_recorded_failure()
     {
         const long repositoryId = 930007;
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, repositoryId);
 
         (await ScanAsync(store, new StubGitHub(), repositoryId)).Should().Be(EManifestScanOutcome.Failed);
@@ -294,7 +293,7 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
     public async Task Archived_repositories_and_ones_without_a_default_branch_are_skipped(bool archived, string? defaultBranch)
     {
         const long repositoryId = 930008;
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, repositoryId, archived: archived, defaultBranch: defaultBranch);
         var github = Stub(repositoryId, [new("package.json")]);
 
@@ -307,10 +306,10 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
     [Fact]
     public async Task An_unknown_repository_is_skipped()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
-        (await Scanner(session, new StubGitHub()).ScanAsync("Repositories/github/1")).Should().Be(EManifestScanOutcome.Skipped);
+        (await Scanner(session, new StubGitHub()).ScanAsync("repositories/github/1")).Should().Be(EManifestScanOutcome.Skipped);
     }
 
     /// <summary>The adapter on its own: blobs only, with sizes, and the commit the branch resolved to.</summary>
@@ -318,15 +317,15 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
     public async Task The_github_tree_lists_blobs_with_sizes_at_the_branch_head()
     {
         const long repositoryId = 930009;
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, repositoryId);
         var github = Stub(repositoryId, [new("src", Type: "tree"), new("src/a.ts", Size: 42)], truncated: true);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var client = new GitHubForgeClient(
             new GitHubDiffService(github, new SingleClientHttpFactory(github.Rest), NullLogger<GitHubDiffService>.Instance),
             new GitHubContentService(github, new SingleClientHttpFactory(github.Rest), new SourceContentCache(), NullLogger<GitHubContentService>.Instance),
-            session.AsSparkSession(), github, NullLogger<GitHubForgeClient>.Instance);
+            session, github, NullLogger<GitHubForgeClient>.Instance);
         var repository = await session.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, repositoryId));
 
         var tree = await client.GetTreeAsync(repository, "main");

@@ -6,8 +6,8 @@ using MintPlayer.Spark.Storage.InMemory;
 namespace MintPlayer.Spark.Testing;
 
 /// <summary>
-/// InMemory as a test database (#536 D35). No package writes its attribute: InMemory is no database, so a project
-/// opts in with <c>[assembly: SparkTestDatabase(typeof(InMemorySparkTestDatabaseProvider))]</c>.
+/// InMemory as a test database (#536 D35). InMemory is no database, so it needs no package beyond this one: a project
+/// names it with <c>[assembly: SparkTestDatabase&lt;InMemorySparkTestDatabaseProvider&gt;]</c> (#777 D6).
 /// </summary>
 public sealed class InMemorySparkTestDatabaseProvider : ISparkTestDatabaseProvider
 {

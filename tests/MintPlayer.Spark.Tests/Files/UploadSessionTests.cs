@@ -18,7 +18,7 @@ namespace MintPlayer.Spark.Tests.Files;
 /// Upload sessions (D34 of docs/mercator_PRD.md, §5.15) over HTTP, on a host with <c>AddUploadSessions</c> and no
 /// <c>AddFiles</c>: open, batches of parts streamed to the handler, commit, abort, and the idle sweep.
 /// </summary>
-public class UploadSessionTests : RavenSparkTestDriver
+public class UploadSessionTests : SparkTestDriver
 {
     private const string Alice = "users/alice";
     private const string Bob = "users/bob";
@@ -35,7 +35,7 @@ public class UploadSessionTests : RavenSparkTestDriver
     }
 
     private SparkEndpointFactory<FiContext> Factory => factory ??= new SparkEndpointFactory<FiContext>(
-        Store.AsSparkTestDatabase(),
+        Database,
         [],
         configureServices: services =>
         {

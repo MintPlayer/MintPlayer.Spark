@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
@@ -7,7 +8,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.PackageVersioning;
@@ -16,7 +16,7 @@ namespace CodeCoverage.Tests.PackageVersioning;
 /// Release lines recovery plan, segment F (resilience PRD Q8, Q12): whom a held backport asks, the label, the held list's
 /// row, the "Line blocked by #N" checks, the reminders, and what the release undoes.
 /// </summary>
-public class BackportAttentionTests : CoverageRavenTest
+public class BackportAttentionTests : CoverageTest
 {
     private const string Line = "release/dotnet-11.x";
     private const int Held = 7;
@@ -25,7 +25,7 @@ public class BackportAttentionTests : CoverageRavenTest
 
     private readonly Repository repository = new()
     {
-        Id = Id<Repository>.FromTrusted("Repositories/621"), FullName = "acme/widget", Provider = EForgeProvider.GitHub, GitHubId = 621, DefaultBranch = "master",
+        Id = Id<Repository>.FromTrusted("repositories/621"), FullName = "acme/widget", Provider = EForgeProvider.GitHub, GitHubId = 621, DefaultBranch = "master",
     };
     private readonly FakeForgeVersioning forge = new();
     private readonly IForgeMergeQueue queue = Substitute.For<IForgeMergeQueue>();
@@ -58,9 +58,9 @@ public class BackportAttentionTests : CoverageRavenTest
         HeldSinceUtc = new DateTime(2026, 11, 9, 10, 0, 0, DateTimeKind.Utc),
     };
 
-    private async Task SeedAsync(IDocumentStore store, string? outcome = null)
+    private async Task SeedAsync(ISparkStore store, string? outcome = null)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new BackportPullRequest { Repository = repository.Id.Value, Number = Held, Source = Source, SourceSha = new string('s', 40), Branch = Line },
             BackportPullRequest.DocumentId(repository.Id.Value, Held));
         if (outcome is not null)
@@ -69,26 +69,26 @@ public class BackportAttentionTests : CoverageRavenTest
         await session.SaveChangesAsync();
     }
 
-    private async Task<T> WithAsync<T>(IDocumentStore store, Func<BackportAttention, Task<T>> act, string? baseUrl = "https://coverage.example/")
+    private async Task<T> WithAsync<T>(ISparkStore store, Func<BackportAttention, Task<T>> act, string? baseUrl = "https://coverage.example/")
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Coverage:BaseUrl"] = baseUrl }).Build();
-        var result = await act(new BackportAttention(new SingleForgeResolver(integration), [forge], [queue], [files], session.AsSparkSession(), configuration,
+        var result = await act(new BackportAttention(new SingleForgeResolver(integration), [forge], [queue], [files], session, configuration,
             TimeProvider.System, NullLogger<BackportAttention>.Instance));
         await session.SaveChangesAsync();
         return result;
     }
 
-    private async Task<BackportAttempt?> AttemptAsync(IDocumentStore store)
+    private async Task<BackportAttempt?> AttemptAsync(ISparkStore store)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await session.LoadAsync<BackportAttempt>(BackportAttempt.DocumentId(repository.Provider, repository.GitHubId, Source, Line));
     }
 
     [Fact]
     public async Task A_held_backport_asks_its_author_labels_it_lists_it_and_blocks_the_ones_behind()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         SourceBy("author");
         var held = Entry();
@@ -116,7 +116,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [InlineData(false, true)]
     public async Task A_forks_or_a_bots_backport_asks_the_code_owners_of_its_files(bool bot, bool fork)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         SourceBy("someone", bot, fork);
         CodeOwnersFile("* @acme/core\nsrc/Guard.cs @guard @acme/security\n", "CODEOWNERS");
@@ -132,7 +132,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [Fact]
     public async Task The_paths_a_conflict_names_choose_the_owners()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         SourceBy("dependabot", bot: true);
         CodeOwnersFile("docs/ @docs-lead\nsrc/ @guard\n");
@@ -146,7 +146,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [Fact]
     public async Task Nobody_is_named_when_there_is_no_author_and_no_code_owner()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         SourceBy("dependabot", bot: true);
 
@@ -159,7 +159,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [Fact]
     public async Task A_forge_that_refuses_the_label_and_the_assignees_does_not_stop_the_hold()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         SourceBy("author");
         queue.AddLabelAsync(default!, default, default!, default).ThrowsAsyncForAnyArgs(new HttpRequestException("down"));
@@ -174,7 +174,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [Fact]
     public async Task A_forge_that_cannot_say_who_opened_it_falls_back_to_the_code_owners()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         forge.ReadFailure = new HttpRequestException("down");
         CodeOwnersFile("* @lead\n");
@@ -187,7 +187,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [Fact]
     public async Task A_forge_that_cannot_read_the_code_owners_names_nobody()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         SourceBy("dependabot", bot: true);
         integration.GetFileContentAsync(Arg.Any<Repository>(), Line, ".github/CODEOWNERS", Arg.Any<CancellationToken>())
@@ -201,7 +201,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [Fact]
     public async Task A_pull_request_without_a_head_to_check_gets_no_blocked_check()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var held = Entry();
         var behind = Entry(8);
         behind.ExpectedHeadSha = string.Empty;
@@ -216,7 +216,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [Fact]
     public async Task The_first_reminder_asks_the_author_again()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         SourceBy("author");
 
@@ -228,7 +228,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [Fact]
     public async Task The_second_reminder_escalates_to_the_code_owners_but_not_the_author()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         SourceBy("guard");
         CodeOwnersFile("src/ @guard @lead\n");
@@ -242,7 +242,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [Fact]
     public async Task There_is_no_reminder_when_nobody_is_left_to_ask()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         SourceBy("dependabot", bot: true);
 
@@ -253,7 +253,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [Fact]
     public async Task The_first_reminder_of_a_bots_backport_asks_its_code_owners()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         SourceBy("dependabot", bot: true);
         CodeOwnersFile("* @lead\n");
@@ -266,7 +266,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [Fact]
     public async Task The_release_removes_the_label_reopens_the_row_and_passes_the_blocked_checks()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, BackportAttempt.Held);
         var entry = Entry();
         entry.BlockedHeads.Add(Waiting);
@@ -286,7 +286,7 @@ public class BackportAttentionTests : CoverageRavenTest
     [Fact]
     public async Task The_release_leaves_a_row_that_is_no_longer_held_alone()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, BackportAttempt.Failed);
 
         await WithAsync(store, async a => { await a.ReleasedAsync(repository, Entry()); return true; });

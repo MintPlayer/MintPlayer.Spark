@@ -84,25 +84,20 @@ internal sealed partial class SparkSecurityPostureCommand : ISparkCommand
 }
 
 /// <summary>
-/// <c>--spark-migrate</c> (#536 D33 mode 2): applies the schema, deploys the indexes and runs the data migrations, then
-/// exits. A pipeline step or init container runs it with a login that may change the schema, while the app runs with
-/// <c>Spark:Database:ApplyMigrations=false</c>.
+/// <c>--spark-migrate</c> (#536 D33 mode 2): readies the store as startup does (#777 D3), with the schema always applied,
+/// then runs the data migrations and exits. A pipeline step or init container runs it with a login that may change the
+/// schema, while the app runs with <c>Spark:Database:ApplyMigrations=false</c>.
 /// </summary>
 internal sealed partial class SparkMigrateCommand : ISparkCommand
 {
     [Inject] private readonly IServiceProvider services;
-    [Inject] private readonly SparkModuleRegistry registry;
 
     public async Task<int> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken)
     {
-        if (services.GetService<ISparkSchemaMigrator>() is { } migrator)
-        {
-            await migrator.ApplyAsync(cancellationToken);
+        // The views too: a data migration may query one this release adds, as it can at startup.
+        await SparkStoreStartup.PrepareAsync(services, alwaysApplySchema: true, cancellationToken);
+        if (services.GetService<ISparkSchemaMigrator>() is not null)
             Console.WriteLine("Schema migrations applied.");
-        }
-
-        // A data migration may query an index this release adds, as it can at startup.
-        SparkExtensions.DeploySparkIndexes(services, registry.ResolveIndexAssemblies(), registry.IndexDeploymentFilter);
 
         if (services.GetService<ISparkDataMigrations>() is { } data)
         {

@@ -16,15 +16,21 @@ Spark is **not** Vidyano. If you have written tests for the originating framewor
 
 ## Hard rules (read first)
 
-- **Pick the right driver.** `RavenSparkTestDriver` gives a **fresh database per test case**;
-  `RavenSparkSharedDatabase` + `RavenSparkSharedTestDriver` give **one per test class**. The shared one is
-  faster; the per-case one is what you need the moment a test asserts on an unscoped count, uses
+- **Pick the right driver.** `SparkTestDriver<TContext>` gives a **fresh database per test case**;
+  `SparkSharedDatabase<TContext>` + `SparkSharedTestDriver<TContext>` give **one per test class**. The shared
+  one is faster; the per-case one is what you need the moment a test asserts on an unscoped count, uses
   a fixed id, or does anything database-wide. [Details](#choosing-a-driver).
-- **The `Raven*` drivers are RavenDB-only** (package `MintPlayer.Spark.Testing.RavenDB`). A test that
-  should hold on every database derives from the neutral `SparkTestDriver` / `SparkSharedDatabase`,
-  passes `Database` to `SparkEndpointFactory` and seeds through `factory.SeedAsync`, with no
-  `IDocumentStore` in sight. A project referencing several provider packages runs on the one
-  `SPARK_TEST_DATABASE` names (`RavenDB`, `SqlServer`, `PostgreSql`, `InMemory`); there is no default.
+- **Every test is store-neutral unless it tests RavenDB itself.** The neutral drivers hold the store
+  (`Store`, `OpenSession()`, `SeedAsync`, `WaitForConsistencyAsync`), readied with the app's context, model and
+  views, with no `IDocumentStore` in sight: an integration test seeds and asserts and starts no host. An HTTP
+  test passes `Database` to `SparkEndpointFactory` or `SparkAppRouteHost`. Only a test of RavenDB itself (an
+  index definition, a migration's RQL, attachments, the request cap) derives from the pinned
+  `RavenSparkTestDriver` (package `MintPlayer.Spark.Testing.RavenDB`). Seed and expect **lower-case ids**: every
+  store keeps them so. The provider package the project references (`.RavenDB`, `.SqlServer`,
+  `.PostgreSql`) adds its database line on build, `[assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>]`,
+  so the project writes none. Only InMemory, or a provider of the project's own, is written by hand (with
+  `<ImplicitSparkTestDatabase>false</ImplicitSparkTestDatabase>` beside a provider package). There is no default:
+  without a line a neutral test fails, naming the fix.
   The neutral drivers carry the trait `SparkDatabase=Any` (`SparkTestTraits`), which CI's SQL legs filter
   on; a class on `SparkSharedDatabase` without a driver base must declare it, or no SQL leg runs it.
 - **A 404 does not mean "not found".** Spark answers 404 for *denied* as well as *absent*, on
@@ -55,25 +61,27 @@ Spark is **not** Vidyano. If you have written tests for the originating framewor
 
 Both ship. Neither replaces the other.
 
-| | `RavenSparkTestDriver` | `RavenSparkSharedDatabase` + `RavenSparkSharedTestDriver` |
+| | `SparkTestDriver<TContext>` | `SparkSharedDatabase<TContext>` + `SparkSharedTestDriver<TContext>` |
 |---|---|---|
 | Database | per test **case** | per test **class** |
 | Isolation | total | class-local — tests see each other's documents |
-| Cost | one create/delete per case; a host cannot be reused | one per class |
+| Cost | one create/delete per case (a PostgreSQL clone of the model's template, a SQL Server restore of its backup); a host cannot be reused | one per class |
 | Use when | the test needs an empty or exclusive database | everything else |
+
+The RavenDB-pinned twins (`RavenSparkTestDriver`, `RavenSparkSharedDatabase`) follow the same split.
 
 Per-case (the conservative default):
 
 ```csharp
-public class CarTests : RavenSparkTestDriver
+public class CarTests : SparkTestDriver<FleetContext>
 {
     [Fact]
     public async Task Reads_back_what_it_wrote()
     {
         await SeedAsync(s => s.StoreAsync(new Car { Plate = "ABC" }, "cars/1"));
 
-        using var session = Store.OpenAsyncSession();
-        (await session.LoadAsync<Car>("cars/1")).Plate.Should().Be("ABC");
+        using var session = OpenSession();
+        (await session.LoadAsync<Car>("cars/1"))!.Plate.Should().Be("ABC");
     }
 }
 ```
@@ -81,14 +89,14 @@ public class CarTests : RavenSparkTestDriver
 Per-class — note the fixture owns the database *and* anything expensive built on it:
 
 ```csharp
-public sealed class CarHost : RavenSparkSharedDatabase
+public sealed class CarHost : SparkSharedDatabase<FleetContext>
 {
     public SparkEndpointFactory<FleetContext> Factory { get; private set; } = null!;
 
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        Factory = new SparkEndpointFactory<FleetContext>(Store, [FleetModels.Car(CarTypeId)]);
+        Factory = new SparkEndpointFactory<FleetContext>(Database, [FleetModels.Car(CarTypeId)]);
     }
 
     public override async Task DisposeAsync()
@@ -99,13 +107,13 @@ public sealed class CarHost : RavenSparkSharedDatabase
 }
 
 public class CarQueryTests(CarHost host)
-    : RavenSparkSharedTestDriver(host), IClassFixture<CarHost>
+    : SparkSharedTestDriver<FleetContext>(host), IClassFixture<CarHost>
 {
     [Fact]
     public async Task Lists_the_car_it_seeded()
     {
-        await SeedAsync(s => s.StoreAsync(new Car { Plate = "ABC" }, Id("cars/1")));
-        // Id("cars/1") -> "t3f9a1c02/cars/1", unique to this test case
+        // The class's cases share the database: each seeds ids of its own, in the type's collection.
+        await SeedAsync(s => s.StoreAsync(new Car { Plate = "ABC" }, "cars/lists-the-car"));
     }
 }
 ```
@@ -377,6 +385,13 @@ An alias identifies exactly one query — a collision throws at load, not at use
 
 The idiom for "the signed-in principal" is a `public static` on the fixture's nested Actions class.
 **Every fixture must own its statics** — test classes run concurrently, so a shared one leaks.
+
+### A generated view in a test project is a twin nobody deploys
+
+An xUnit v3 test project is an executable, and `GenerateIndexGenerator` runs in every executable. So the test project
+gets its own copy of each generated view, in `<test root namespace>.Indexes`, and no store deploys it. Inside the test
+namespace, a bare `Indexes.Repositories_Overview_View` resolves to that copy, and the query fails on every store. Name
+the app's view in full: `global::CodeCoverage.Indexes.Repositories_Overview_View` (#777, run 47720698315).
 
 ---
 

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -10,26 +11,23 @@ using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
-using Raven.Client;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
-using Raven.Client.ServerWide.Operations;
 
 namespace MintPlayer.Spark.Tests.Expiration;
 
 /// <summary>
 /// Document expiration (<c>docs/seo_analyzer_PRD.md</c> X1, spike S6) through the real route table:
 /// <c>@expires</c> is stamped on every store (pipeline and raw session), from the model's
-/// <c>expiresAfter</c> or the entity's own <c>ExpiresAtUtc</c>; an expired document that RavenDB has not
+/// <c>expiresAfter</c> or the entity's own <c>ExpiresAtUtc</c>; an expired document that the store has not
 /// swept yet is a missing row on every read path; the database is configured once, never more often than
 /// the Community licence's 36 hours.
 /// </summary>
 /// <remarks>
-/// RavenDB's sweep cannot be waited for in a test (36 hours). Each read test therefore also asserts the
+/// RavenDB's sweep cannot be waited for in a test (36 hours), and every store keeps an expired row until its sweep. Each read test therefore also asserts the
 /// expired document is still <b>stored</b>, so it is the filter — not a deletion — that hid it.
-/// Fixture names start with <c>Ex</c>: <c>ActionsResolver</c> matches actions classes by simple name.
+/// Fixture names start with <c>Ex</c>: <c>ActionsResolver</c> matches actions classes by simple name. The database
+/// record's expiration configuration is RavenDB's own, in <see cref="OnRavenDB"/>.
 /// </remarks>
-public class ExpirationTests : RavenSparkTestDriver
+public class ExpirationTests : SparkTestDriver
 {
     private static readonly Guid PageTypeId = Guid.Parse("0e5f0000-0000-4000-8000-000000000001");
     private static readonly Guid NoteTypeId = Guid.Parse("0e5f0000-0000-4000-8000-000000000002");
@@ -39,6 +37,9 @@ public class ExpirationTests : RavenSparkTestDriver
     private static readonly TimeSpan PageLifetime = TimeSpan.FromDays(7);
 
     private readonly List<IAsyncDisposable> factories = [];
+
+    /// <summary>The running host. Seeds and reads go through its store, as a raw session in the app would (#777).</summary>
+    private SparkEndpointFactory<ExContext>? current;
 
     public override async Task DisposeAsync()
     {
@@ -50,21 +51,23 @@ public class ExpirationTests : RavenSparkTestDriver
     private async Task<Host> StartAsync(Action<MintPlayer.Spark.Abstractions.Builder.ISparkBuilder>? spark = null)
     {
         var factory = new SparkEndpointFactory<ExContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [PageModel(), NoteModel(), FolderModel()],
             configureServices: s => s.AddScoped<ExPageActions>(),
             configureSpark: spark,
             security: SparkTestSecurity.Permissive);
         factories.Add(factory);
+        current = factory;
         var (cookie, xsrf) = await factory.MintAntiforgeryAsync();
         return new Host(factory.CreateClient(), cookie, xsrf);
     }
 
     // ---- stamping ------------------------------------------------------------------------------
 
-    [Fact]
+    [SkippableFact]
     public async Task A_page_created_through_the_pipeline_expires_after_the_models_expiresAfter()
     {
+        RequireExpiration();
         var host = await StartAsync();
         var before = DateTime.UtcNow;
 
@@ -85,9 +88,10 @@ public class ExpirationTests : RavenSparkTestDriver
         Iso(expires).Should().Be(Iso(page.ExpiresAtUtc), "@expires mirrors the property");
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task A_raw_session_store_outside_the_pipeline_is_stamped_too()
     {
+        RequireExpiration();
         await StartAsync();
         var before = DateTime.UtcNow;
 
@@ -98,11 +102,12 @@ public class ExpirationTests : RavenSparkTestDriver
         Iso(expires).Should().Be(Iso(stored.ExpiresAtUtc));
     }
 
-    [Theory]
+    [SkippableTheory]
     [InlineData(2)]
     [InlineData(14)]
     public async Task An_expiry_set_by_code_overrides_the_model_default(int days)
     {
+        RequireExpiration();
         await StartAsync();
         var explicitExpiry = DateTime.UtcNow.AddDays(days);
 
@@ -113,9 +118,10 @@ public class ExpirationTests : RavenSparkTestDriver
         Iso(expires).Should().Be(Iso(stored.ExpiresAtUtc));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task A_local_time_expiry_is_stored_as_UTC()
     {
+        RequireExpiration();
         await StartAsync();
         var local = DateTime.Now.AddDays(2);
 
@@ -125,14 +131,15 @@ public class ExpirationTests : RavenSparkTestDriver
         expires!.Value.Should().BeCloseTo(local.ToUniversalTime(), TimeSpan.FromMilliseconds(1));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Clearing_the_expiry_of_a_stored_document_makes_it_permanent()
     {
+        RequireExpiration();
         await StartAsync();
         var page = await SeedPageAsync("kept");
         (await LoadWithExpiresAsync<ExPage>(page.Id!)).Expires.HasValue.Should().BeTrue("stamped from expiresAfter first");
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = current!.OpenSession())
         {
             var loaded = await session.LoadAsync<ExPage>(page.Id!);
             loaded.ExpiresAtUtc = null;
@@ -144,9 +151,10 @@ public class ExpirationTests : RavenSparkTestDriver
         expires.HasValue.Should().BeFalse("@expires goes with the property");
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task An_edit_through_the_pipeline_keeps_the_expiry()
     {
+        RequireExpiration();
         var host = await StartAsync();
         var page = await SeedPageAsync("before edit");
         var (original, _) = await LoadWithExpiresAsync<ExPage>(page.Id!);
@@ -157,7 +165,7 @@ public class ExpirationTests : RavenSparkTestDriver
             persistentObject = new
             {
                 id = page.Id,
-                etag = await StoredEtag.OfAsync(Store, page.Id!),
+                etag = await StoredEtag.OfAsync<ExPage>(current!.GetService<ISparkStore>(), page.Id!),
                 name = "ExPage",
                 objectTypeId = PageTypeId.ToString(),
                 attributes = new[] { new { name = "Title", value = "after edit", isValueChanged = true } },
@@ -187,7 +195,7 @@ public class ExpirationTests : RavenSparkTestDriver
             persistentObject = new
             {
                 id = page.Id,
-                etag = await StoredEtag.OfAsync(Store, page.Id!),
+                etag = await StoredEtag.OfAsync<ExPage>(current!.GetService<ISparkStore>(), page.Id!),
                 name = "ExPage",
                 objectTypeId = PageTypeId.ToString(),
                 attributes = new object[]
@@ -205,9 +213,10 @@ public class ExpirationTests : RavenSparkTestDriver
         Iso(expires).Should().Be(Iso(original.ExpiresAtUtc));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task A_client_create_cannot_choose_the_expiry()
     {
+        RequireExpiration();
         var host = await StartAsync();
         var before = DateTime.UtcNow;
 
@@ -243,7 +252,7 @@ public class ExpirationTests : RavenSparkTestDriver
             persistentObject = new
             {
                 id = page.Id,
-                etag = await StoredEtag.OfAsync(Store, page.Id!),
+                etag = await StoredEtag.OfAsync<ExPage>(current!.GetService<ISparkStore>(), page.Id!),
                 name = "ExPage",
                 objectTypeId = PageTypeId.ToString(),
                 attributes = new[] { new { name = "Title", value = "code extends", isValueChanged = true } },
@@ -268,13 +277,14 @@ public class ExpirationTests : RavenSparkTestDriver
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task A_type_without_expiresAfter_expires_only_when_code_says_so()
     {
+        RequireExpiration();
         await StartAsync();
         var plain = new ExNote { Title = "no default" };
         var timed = new ExNote { Title = "timed", ExpiresAtUtc = DateTime.UtcNow.AddDays(2) };
-        using (var session = Store.OpenAsyncSession())
+        using (var session = current!.OpenSession())
         {
             await session.StoreAsync(plain);
             await session.StoreAsync(timed);
@@ -282,7 +292,8 @@ public class ExpirationTests : RavenSparkTestDriver
         }
 
         (await LoadWithExpiresAsync<ExNote>(plain.Id!)).Expires.HasValue.Should().BeFalse();
-        Iso((await LoadWithExpiresAsync<ExNote>(timed.Id!)).Expires).Should().Be(Iso(timed.ExpiresAtUtc));
+        // PostgreSQL keeps a timestamp to the microsecond, .NET to the tick (#777).
+        (await LoadWithExpiresAsync<ExNote>(timed.Id!)).Expires!.Value.Should().BeCloseTo(timed.ExpiresAtUtc!.Value, TimeSpan.FromMilliseconds(1));
     }
 
     // ---- the read filter -------------------------------------------------------------------------
@@ -309,7 +320,7 @@ public class ExpirationTests : RavenSparkTestDriver
     {
         var host = await StartAsync();
         var folder = new ExFolder { Name = "site" };
-        using (var session = Store.OpenAsyncSession())
+        using (var session = current!.OpenSession())
         {
             await session.StoreAsync(folder);
             await session.SaveChangesAsync();
@@ -326,65 +337,7 @@ public class ExpirationTests : RavenSparkTestDriver
         distinct.GetRawText().Should().Contain("\"live\"").And.NotContain("\"expired\"");
     }
 
-    [Fact]
-    public async Task Documents_with_no_expiry_or_no_field_at_all_stay_visible()
-    {
-        var host = await StartAsync();
-        var permanent = await SeedPageAsync("permanent");
-        using (var session = Store.OpenAsyncSession())
-        {
-            var loaded = await session.LoadAsync<ExPage>(permanent.Id!);
-            loaded.ExpiresAtUtc = null;
-
-            // Stored as a type without ExpiresAtUtc into the pages collection: the field is absent, the
-            // shape a collection has when its type becomes IExpiring after documents exist.
-            var legacy = new ExLegacyPage { Id = "ExPages/legacy", Title = "legacy" };
-            await session.StoreAsync(legacy);
-            session.Advanced.GetMetadataFor(legacy)[Constants.Documents.Metadata.Collection] = Store.Conventions.FindCollectionName(typeof(ExPage));
-            session.Advanced.GetMetadataFor(legacy)[Constants.Documents.Metadata.RavenClrType] = typeof(ExPage).AssemblyQualifiedName;
-            await session.SaveChangesAsync();
-        }
-
-        var ids = await host.QueryIdsAsync(Wire.Query(PagesQueryId));
-        var (legacyLoad, _) = await host.SendAsync("/spark/po/load", Wire.Typed(PageTypeId, id: "ExPages/legacy"));
-
-        ids.Should().BeEquivalentTo(["ExPages/legacy", permanent.Id!]); // !(ExpiresAtUtc <= now) matches null and absent alike
-        legacyLoad.Should().Be(HttpStatusCode.OK);
-    }
-
     // ---- the database --------------------------------------------------------------------------
-
-    [Fact]
-    public async Task Startup_enables_expiration_at_the_36_hour_floor()
-    {
-        await StartAsync();
-
-        var record = await Store.Maintenance.Server.SendAsync(new GetDatabaseRecordOperation(Store.Database));
-
-        record.Expiration.Should().NotBeNull("an IExpiring model type requires expiration");
-        record.Expiration!.Disabled.Should().BeFalse();
-        record.Expiration.DeleteFrequencyInSec.Should().Be(36 * 60 * 60);
-    }
-
-    [Fact]
-    public async Task A_delete_frequency_more_often_than_36_hours_refuses_startup_before_touching_the_database()
-    {
-        var act = () => StartAsync(spark => spark.AddExpiration(o => o.DeleteFrequency = TimeSpan.FromHours(1)));
-
-        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("more often than every 36 hours");
-        var record = await Store.Maintenance.Server.SendAsync(new GetDatabaseRecordOperation(Store.Database));
-        record.Expiration.Should().BeNull("nothing was sent");
-    }
-
-    [Fact]
-    public async Task A_longer_frequency_from_configuration_is_used()
-    {
-        await StartAsync(spark => spark.AddExpiration(o => o.DeleteFrequency = TimeSpan.FromHours(48)));
-
-        var record = await Store.Maintenance.Server.SendAsync(new GetDatabaseRecordOperation(Store.Database));
-
-        record.Expiration!.DeleteFrequencyInSec.Should().Be(48 * 60 * 60);
-    }
 
     [Fact]
     public void ValidateDeleteFrequency_refuses_anything_below_36_hours_whatever_the_licence()
@@ -392,48 +345,6 @@ public class ExpirationTests : RavenSparkTestDriver
         var below = () => SparkExpiration.ValidateDeleteFrequency(TimeSpan.FromHours(36) - TimeSpan.FromSeconds(1));
         below.Should().Throw<InvalidOperationException>();
         SparkExpiration.ValidateDeleteFrequency(TimeSpan.FromHours(36)).Should().Be(129_600);
-    }
-
-    [Fact]
-    public async Task A_library_that_writes_expires_itself_gets_expiration_without_any_expiring_type()
-    {
-        await using var factory = new SparkEndpointFactory<ExPlainContext>(
-            Store.AsSparkTestDatabase(), [PlainModel()], configureSpark: spark => spark.Registry.RequireDocumentExpiration("a library"));
-
-        var record = await Store.Maintenance.Server.SendAsync(new GetDatabaseRecordOperation(Store.Database));
-
-        record.Expiration!.DeleteFrequencyInSec.Should().Be(36 * 60 * 60);
-    }
-
-    [Fact]
-    public async Task Nothing_that_needs_expiration_leaves_the_database_record_alone()
-    {
-        // Run over a model of non-expiring types only: every host in this test process also composes the
-        // referenced libraries' model layers, and the organizations library ships an IExpiring type
-        // (OrganizationInvitation), which rightly configures expiration (the next test).
-        using var services = new ServiceCollection()
-            .AddLogging()
-            .AddSingleton<IModelLoader>(new ExOnlyModel([PlainModel().PersistentObject]))
-            .AddSingleton<Raven.Client.Documents.IDocumentStore>(Store)
-            .BuildServiceProvider();
-
-        ExpirationStartup.Run(services, new MintPlayer.Spark.Abstractions.Builder.SparkModuleRegistry());
-
-        var record = await Store.Maintenance.Server.SendAsync(new GetDatabaseRecordOperation(Store.Database));
-        record.Expiration.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task A_referenced_librarys_expiring_model_type_alone_configures_expiration()
-    {
-        // ExPlain expires nothing; the organizations library's layer (referenced by this test project)
-        // brings OrganizationInvitation, an IExpiring type, into every composed model.
-        await using var factory = new SparkEndpointFactory<ExPlainContext>(Store.AsSparkTestDatabase(), [PlainModel()]);
-
-        var record = await Store.Maintenance.Server.SendAsync(new GetDatabaseRecordOperation(Store.Database));
-
-        factory.GetService<IModelLoader>().GetEntityTypes().Should().Contain(t => t.Name == "OrganizationInvitation");
-        record.Expiration!.DeleteFrequencyInSec.Should().Be(129_600);
     }
 
     /// <summary>A model loader holding exactly <paramref name="types"/>.</summary>
@@ -456,7 +367,7 @@ public class ExpirationTests : RavenSparkTestDriver
         var model = PlainModel();
         model.PersistentObject.ExpiresAfter = TimeSpan.FromDays(1);
 
-        var act = () => new SparkEndpointFactory<ExPlainContext>(Store.AsSparkTestDatabase(), [model]);
+        var act = () => new SparkEndpointFactory<ExPlainContext>(Database, [model]);
 
         act.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("ExPlain declares \"expiresAfter\" but");
     }
@@ -464,7 +375,7 @@ public class ExpirationTests : RavenSparkTestDriver
     [Fact]
     public void An_explicitly_implemented_ExpiresAtUtc_refuses_startup()
     {
-        var act = () => new SparkEndpointFactory<ExBrokenContext>(Store.AsSparkTestDatabase(),
+        var act = () => new SparkEndpointFactory<ExBrokenContext>(Database,
             [new EntityTypeFile { PersistentObject = new EntityTypeDefinition { Id = Guid.NewGuid(), Name = "ExBroken", ClrType = typeof(ExBroken).FullName!, Attributes = [] } }]);
 
         act.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("ExBroken.ExpiresAtUtc is not a public property");
@@ -475,7 +386,7 @@ public class ExpirationTests : RavenSparkTestDriver
     private async Task<ExPage> SeedPageAsync(string title, DateTime? expiresAtUtc = null, string? folderId = null)
     {
         var page = new ExPage { Title = title, ExpiresAtUtc = expiresAtUtc, FolderId = folderId };
-        using var session = Store.OpenAsyncSession();
+        using var session = current!.OpenSession();
         await session.StoreAsync(page);
         await session.SaveChangesAsync();
         return page;
@@ -483,25 +394,41 @@ public class ExpirationTests : RavenSparkTestDriver
 
     private static string? Iso(DateTime? value) => value?.ToString("O");
 
+    /// <summary>
+    /// The capability and the stamper say the same thing: a feature or a test that asks the capability gets what the
+    /// store does. The relational stores stamped and swept since #536 but did not advertise it (#777).
+    /// </summary>
+    [Fact]
+    public void The_store_advertises_expiration_exactly_when_it_stamps()
+    {
+        var stamps = Services.GetService<ISparkStoreExpiration>() is not null;
+
+        Store.Capabilities.HasFlag(SparkStoreCapabilities.Expiration).Should().Be(stamps,
+            $"{Store.ProviderName} {(stamps ? "registers" : "does not register")} an {nameof(ISparkStoreExpiration)}");
+    }
+
+    /// <summary>
+    /// The store's own expiry is its expiration capability's (the stamper, <see cref="ISparkStoreExpiration"/>). InMemory
+    /// leaves it out by design: its rows carry no expiry, and the expiration row policy alone hides them (#777).
+    /// </summary>
+    private void RequireExpiration()
+        => Skip.IfNot(Store.Capabilities.HasFlag(SparkStoreCapabilities.Expiration), "The store has no expiration capability (InMemory).");
+
     private async Task<string> IdOfPageAsync(string title)
     {
-        using var session = Store.OpenAsyncSession();
-        var page = await Raven.Client.Documents.LinqExtensions.SingleAsync(session.Query<ExPage>().Customize(c => c.WaitForNonStaleResults()).Where(p => p.Title == title));
+        using var session = current!.OpenSession();
+        var page = (await session.ToListAsync(session.Query<ExPage>(SparkSeeding.DefaultTimeout).Where(p => p.Title == title))).Single();
         return page.Id!;
     }
 
-    /// <summary>The stored entity and its <c>@expires</c> (null when absent).</summary>
+    /// <summary>The stored entity and its expiry (null when absent).</summary>
     private async Task<(T Page, DateTime? Expires)> LoadWithExpiresAsync<T>(string id) where T : class
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = current!.OpenSession();
         var entity = await session.LoadAsync<T>(id);
         if (entity is null)
             return (null!, null);
-        var metadata = session.Advanced.GetMetadataFor(entity);
-        DateTime? expires = metadata.TryGetValue(Constants.Documents.Metadata.Expires, out string? value)
-            ? DateTime.Parse(value!, null, System.Globalization.DateTimeStyles.RoundtripKind)
-            : null;
-        return (entity, expires);
+        return (entity, session.GetExpiry(entity)?.UtcDateTime);
     }
 
     private static EntityTypeFile PageModel() => new()
@@ -581,6 +508,141 @@ public class ExpirationTests : RavenSparkTestDriver
             return result.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()!).OrderBy(i => i).ToList();
         }
     }
+
+    /// <summary>The RavenDB half: the database record's expiration configuration, and a document stored before the field existed, are RavenDB's own (#777 S6).</summary>
+    public sealed class OnRavenDB : MintPlayer.Spark.Testing.RavenSparkTestDriver
+    {
+        [Fact]
+        public async Task Documents_with_no_expiry_or_no_field_at_all_stay_visible()
+        {
+            var host = await StartAsync();
+            var permanent = await SeedPageAsync("permanent");
+            using (var session = Store.OpenAsyncSession())
+            {
+                var loaded = await session.LoadAsync<ExPage>(permanent.Id!);
+                loaded.ExpiresAtUtc = null;
+
+                // Stored as a type without ExpiresAtUtc into the pages collection: the field is absent, the
+                // shape a collection has when its type becomes IExpiring after documents exist.
+                var legacy = new ExLegacyPage { Id = "ExPages/legacy", Title = "legacy" };
+                await session.StoreAsync(legacy);
+                session.Advanced.GetMetadataFor(legacy)[Raven.Client.Constants.Documents.Metadata.Collection] = Store.Conventions.FindCollectionName(typeof(ExPage));
+                session.Advanced.GetMetadataFor(legacy)[Raven.Client.Constants.Documents.Metadata.RavenClrType] = typeof(ExPage).AssemblyQualifiedName;
+                await session.SaveChangesAsync();
+            }
+
+            var ids = await host.QueryIdsAsync(Wire.Query(PagesQueryId));
+            var (legacyLoad, _) = await host.SendAsync("/spark/po/load", Wire.Typed(PageTypeId, id: "ExPages/legacy"));
+
+            ids.Should().BeEquivalentTo(["ExPages/legacy", permanent.Id!]); // !(ExpiresAtUtc <= now) matches null and absent alike
+            legacyLoad.Should().Be(HttpStatusCode.OK);
+        }
+
+        [Fact]
+        public async Task Startup_enables_expiration_at_the_36_hour_floor()
+        {
+            await StartAsync();
+
+            var record = await Store.Maintenance.Server.SendAsync(new Raven.Client.ServerWide.Operations.GetDatabaseRecordOperation(Store.Database));
+
+            record.Expiration.Should().NotBeNull("an IExpiring model type requires expiration");
+            record.Expiration!.Disabled.Should().BeFalse();
+            record.Expiration.DeleteFrequencyInSec.Should().Be(36 * 60 * 60);
+        }
+
+        [Fact]
+        public async Task A_delete_frequency_more_often_than_36_hours_refuses_startup_before_touching_the_database()
+        {
+            var act = () => StartAsync(spark => spark.AddExpiration(o => o.DeleteFrequency = TimeSpan.FromHours(1)));
+
+            (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("more often than every 36 hours");
+            var record = await Store.Maintenance.Server.SendAsync(new Raven.Client.ServerWide.Operations.GetDatabaseRecordOperation(Store.Database));
+            record.Expiration.Should().BeNull("nothing was sent");
+        }
+
+        [Fact]
+        public async Task A_longer_frequency_from_configuration_is_used()
+        {
+            await StartAsync(spark => spark.AddExpiration(o => o.DeleteFrequency = TimeSpan.FromHours(48)));
+
+            var record = await Store.Maintenance.Server.SendAsync(new Raven.Client.ServerWide.Operations.GetDatabaseRecordOperation(Store.Database));
+
+            record.Expiration!.DeleteFrequencyInSec.Should().Be(48 * 60 * 60);
+        }
+
+        [Fact]
+        public async Task A_library_that_writes_expires_itself_gets_expiration_without_any_expiring_type()
+        {
+            await using var factory = new SparkEndpointFactory<ExPlainContext>(
+                Store.AsSparkTestDatabase(), [PlainModel()], configureSpark: spark => spark.Registry.RequireDocumentExpiration("a library"));
+
+            var record = await Store.Maintenance.Server.SendAsync(new Raven.Client.ServerWide.Operations.GetDatabaseRecordOperation(Store.Database));
+
+            record.Expiration!.DeleteFrequencyInSec.Should().Be(36 * 60 * 60);
+        }
+
+        [Fact]
+        public async Task Nothing_that_needs_expiration_leaves_the_database_record_alone()
+        {
+            // Run over a model of non-expiring types only: every host in this test process also composes the
+            // referenced libraries' model layers, and the organizations library ships an IExpiring type
+            // (OrganizationInvitation), which rightly configures expiration (the next test).
+            using var services = new ServiceCollection()
+                .AddLogging()
+                .AddSingleton<IModelLoader>(new ExOnlyModel([PlainModel().PersistentObject]))
+                .AddSingleton<Raven.Client.Documents.IDocumentStore>(Store)
+                .BuildServiceProvider();
+
+            ExpirationStartup.Run(services, new MintPlayer.Spark.Abstractions.Builder.SparkModuleRegistry());
+
+            var record = await Store.Maintenance.Server.SendAsync(new Raven.Client.ServerWide.Operations.GetDatabaseRecordOperation(Store.Database));
+            record.Expiration.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task A_referenced_librarys_expiring_model_type_alone_configures_expiration()
+        {
+            // ExPlain expires nothing; the organizations library's layer (referenced by this test project)
+            // brings OrganizationInvitation, an IExpiring type, into every composed model.
+            await using var factory = new SparkEndpointFactory<ExPlainContext>(Store.AsSparkTestDatabase(), [PlainModel()]);
+
+            var record = await Store.Maintenance.Server.SendAsync(new Raven.Client.ServerWide.Operations.GetDatabaseRecordOperation(Store.Database));
+
+            factory.GetService<IModelLoader>().GetEntityTypes().Should().Contain(t => t.Name == "OrganizationInvitation");
+            record.Expiration!.DeleteFrequencyInSec.Should().Be(129_600);
+        }
+
+        private readonly List<IAsyncDisposable> factories = [];
+
+        public override async Task DisposeAsync()
+        {
+            foreach (var factory in factories)
+                await factory.DisposeAsync();
+            await base.DisposeAsync();
+        }
+
+        private async Task<Host> StartAsync(Action<MintPlayer.Spark.Abstractions.Builder.ISparkBuilder>? spark = null)
+        {
+            var factory = new SparkEndpointFactory<ExContext>(
+                Store.AsSparkTestDatabase(),
+                [PageModel(), NoteModel(), FolderModel()],
+                configureServices: s => s.AddScoped<ExPageActions>(),
+                configureSpark: spark,
+                security: SparkTestSecurity.Permissive);
+            factories.Add(factory);
+            var (cookie, xsrf) = await factory.MintAntiforgeryAsync();
+            return new Host(factory.CreateClient(), cookie, xsrf);
+        }
+
+        private async Task<ExPage> SeedPageAsync(string title, DateTime? expiresAtUtc = null, string? folderId = null)
+        {
+            var page = new ExPage { Title = title, ExpiresAtUtc = expiresAtUtc, FolderId = folderId };
+            using var session = Store.OpenAsyncSession();
+            await session.StoreAsync(page);
+            await session.SaveChangesAsync();
+            return page;
+        }
+    }
 }
 
 public class ExPage : IExpiring
@@ -641,9 +703,9 @@ public class ExBrokenContext : SparkContext
 }
 
 /// <summary>The sub-query on a folder's page: its pages, from a raw session query — the filter still applies.</summary>
-public class ExPageActions(IEntityMapper mapper, IAsyncDocumentSession session) : DefaultPersistentObjectActions<ExPage>(mapper)
+public class ExPageActions(IEntityMapper mapper, ISparkSession session) : DefaultPersistentObjectActions<ExPage>(mapper)
 {
-    public IRavenQueryable<ExPage> PagesByFolder(MintPlayer.Spark.Queries.CustomQueryArgs args)
+    public IQueryable<ExPage> PagesByFolder(MintPlayer.Spark.Queries.CustomQueryArgs args)
     {
         ArgumentNullException.ThrowIfNull(args.Parent);
         return session.Query<ExPage>().Where(p => p.FolderId == args.Parent!.Id);

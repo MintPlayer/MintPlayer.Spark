@@ -17,7 +17,7 @@ namespace Mercator.Tests;
 /// generation, raises the version and drops the old one; delete removes the frozen one; an import's cleanup leaves it.
 /// </summary>
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public sealed class MercatorSnapshotContentTests : MercatorAppTest
+public sealed class MercatorSnapshotContentTests : MercatorTest
 {
     private const string Live = "00000000000000aa";
 
@@ -29,7 +29,7 @@ public sealed class MercatorSnapshotContentTests : MercatorAppTest
             => Task.FromResult<IEnumerable<string>>([]);
     }
 
-    private ServiceProvider Services()
+    private ServiceProvider Container()
     {
         var services = new ServiceCollection();
         AddAppStore(services);
@@ -101,7 +101,7 @@ public sealed class MercatorSnapshotContentTests : MercatorAppTest
     [Fact]
     public async Task Capture_freezes_the_generation_with_its_attachments_and_its_head()
     {
-        var sp = Services();
+        var sp = Container();
         var key = await SeedAsync();
 
         var capture = await Call(sp, p => p.GetRequiredService<MercatorSnapshotContent>().CaptureAsync(key, default));
@@ -122,7 +122,7 @@ public sealed class MercatorSnapshotContentTests : MercatorAppTest
     [Fact]
     public async Task Restore_makes_the_frozen_content_current_under_a_new_generation_and_drops_the_old_one()
     {
-        var sp = Services();
+        var sp = Container();
         var key = await SeedAsync();
         var capture = await Call(sp, p => p.GetRequiredService<MercatorSnapshotContent>().CaptureAsync(key, default));
         using (var s = Store.OpenSession())
@@ -160,7 +160,7 @@ public sealed class MercatorSnapshotContentTests : MercatorAppTest
     [Fact]
     public async Task Delete_removes_the_frozen_generation_and_its_head()
     {
-        var sp = Services();
+        var sp = Container();
         var key = await SeedAsync();
         var capture = await Call(sp, p => p.GetRequiredService<MercatorSnapshotContent>().CaptureAsync(key, default));
 
@@ -179,7 +179,7 @@ public sealed class MercatorSnapshotContentTests : MercatorAppTest
     [Fact]
     public async Task An_imports_cleanup_of_stale_generations_leaves_frozen_ones()
     {
-        var sp = Services();
+        var sp = Container();
         var key = await SeedAsync();
         var capture = await Call(sp, p => p.GetRequiredService<MercatorSnapshotContent>().CaptureAsync(key, default));
 
@@ -195,7 +195,7 @@ public sealed class MercatorSnapshotContentTests : MercatorAppTest
     [Fact]
     public async Task Deleting_a_drawings_content_deletes_its_snapshots_too()
     {
-        var sp = Services();
+        var sp = Container();
         var key = await SeedAsync();
         var capture = await Call(sp, p => p.GetRequiredService<MercatorSnapshotContent>().CaptureAsync(key, default));
         using (var s = Store.OpenSession())
@@ -218,7 +218,7 @@ public sealed class MercatorSnapshotContentTests : MercatorAppTest
     [Fact]
     public async Task Only_the_owner_may_use_snapshots_and_a_lease_held_elsewhere_refuses_a_take()
     {
-        var sp = Services();
+        var sp = Container();
         var key = await SeedAsync();
         var leases = sp.GetRequiredService<DrawingLeases>();
         leases.Take(key, "tab-a");

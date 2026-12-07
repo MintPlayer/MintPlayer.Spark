@@ -32,7 +32,7 @@ public sealed class BenchmarkFactAttribute : FactAttribute
 /// <c>MERCATOR_BENCH=1 dotnet test --filter FullyQualifiedName~StorageBenchmark --logger "console;verbosity=detailed"</c>.
 /// </summary>
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public sealed class StorageBenchmark(ITestOutputHelper output) : MercatorAppTest
+public sealed class StorageBenchmark(ITestOutputHelper output) : MercatorTest
 {
     private sealed class User(string id) : ISparkCurrentPrincipal, IGroupMembershipProvider
     {
@@ -42,7 +42,7 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : MercatorAppTest
             => Task.FromResult<IEnumerable<string>>([]);
     }
 
-    private ServiceProvider Services()
+    private ServiceProvider Container()
     {
         var services = new ServiceCollection();
         AddAppStore(services);
@@ -162,7 +162,7 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : MercatorAppTest
         var characters = records.Sum(r => (long)r.Id.Length + r.Json.Length + 4);
         output.WriteLine($"{count:N0} entities: {characters:N0} characters of JSON, {characters / (double)count:0} per entity");
 
-        var sp = Services();
+        var sp = Container();
         var created = await Call(sp, s => s.CreateAsync(new CreateDrawingRequest("Bench", null, null, null), default));
         var key = JsonSerializer.SerializeToElement(((IValueHttpResult)created).Value, JsonSerializerOptions.Web).GetProperty("key").GetString()!;
 

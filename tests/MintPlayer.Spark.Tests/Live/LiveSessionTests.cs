@@ -105,7 +105,7 @@ public class LiveSessionTests(ITestOutputHelper output) : OrganizationsTestHost
         await client.SubscribePoAsync("n", NoteTypeId.ToString(), note.Id!);
         var mine = JsonNode.Parse((await client.NextAsync("po", "n")).GetProperty("po").GetRawText())!.AsObject();
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             (await session.LoadAsync<OgNote>(note.Id!))!.Title = "theirs";
             await session.SaveChangesAsync();

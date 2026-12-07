@@ -22,7 +22,7 @@ namespace MintPlayer.Spark.Tests.Authorization;
 /// it.
 /// </para>
 /// </remarks>
-public class QueryWithoutReadTests : RavenSparkTestDriver
+public class QueryWithoutReadTests : SparkTestDriver
 {
     private static readonly Guid DocTypeId = Guid.Parse("7d7d0000-1111-2222-3333-444455556666");
     private static readonly Guid AllDocsQueryId = Guid.Parse("7d7d1111-1111-2222-3333-444455556666");
@@ -52,9 +52,9 @@ public class QueryWithoutReadTests : RavenSparkTestDriver
         params string[] rights)
     {
         var factory = new SparkEndpointFactory<GuardedContext>(
-            Store.AsSparkTestDatabase(), [Model()], security: SparkTestSecurity.Empty.Granting(rights));
+            Database, [Model()], security: SparkTestSecurity.Empty.Granting(rights));
 
-        await SeedAsync(async session =>
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new GuardedDoc { Id = "docs/1", Name = "SKU-1", IsVisible = true });
             await session.StoreAsync(new GuardedDoc { Id = "docs/2", Name = "SKU-2", IsVisible = true });
@@ -149,7 +149,7 @@ public class QueryWithoutReadTests : RavenSparkTestDriver
     public async Task Denying_Read_does_not_deny_Query()
     {
         var factory = new SparkEndpointFactory<GuardedContext>(
-            Store.AsSparkTestDatabase(), [Model()],
+            Database, [Model()],
             security: SparkTestSecurity.Empty
                 .Granting("Query/GuardedDoc")
                 .Denying("Read/GuardedDoc"));

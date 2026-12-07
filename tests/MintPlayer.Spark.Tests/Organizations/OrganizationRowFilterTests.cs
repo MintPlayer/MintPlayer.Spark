@@ -24,7 +24,7 @@ public class OrganizationRowFilterTests : OrganizationsTestHost
         persistentObject = new
         {
             id,
-            etag = await StoredEtag.OfAsync(Store, id),
+            etag = await EtagAsync(id),
             name = "OgNote",
             objectTypeId = NoteTypeId.ToString(),
             attributes = new[] { new { name = "Title", value = title, isValueChanged = true } },
@@ -36,7 +36,7 @@ public class OrganizationRowFilterTests : OrganizationsTestHost
         persistentObject = new
         {
             id = membershipId,
-            etag = await StoredEtag.OfAsync(Store, membershipId),
+            etag = await EtagAsync(membershipId),
             name = "OrganizationMembership",
             objectTypeId = MembershipTypeId,
             attributes = new[] { new { name = "Role", value = role.ToString(), isValueChanged = true } },
@@ -94,7 +94,7 @@ public class OrganizationRowFilterTests : OrganizationsTestHost
         var ann = await SeedUserAsync("ann");
         var vic = await SeedUserAsync("vic");
         var acme = await SeedOrganizationAsync("Acme", ann);
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             await session.StoreAsync(new OrganizationMembership
             {
@@ -136,9 +136,9 @@ public class OrganizationRowFilterTests : OrganizationsTestHost
         viewerCreate.Should().Be(HttpStatusCode.NotFound, "New needs Member (WITH CHECK)");
         memberCreate.Should().Be(HttpStatusCode.Created);
 
-        var (memberDelete, _) = await SendAsync("/spark/po/delete", Wire.Typed(NoteTypeId, id: note.Id, etag: await StoredEtag.OfAsync(Store, note.Id!)), max.Id);
+        var (memberDelete, _) = await SendAsync("/spark/po/delete", Wire.Typed(NoteTypeId, id: note.Id, etag: await EtagAsync(note.Id!)), max.Id);
         memberDelete.Should().Be(HttpStatusCode.NotFound, "Delete needs Admin");
-        var (adminDelete, _) = await SendAsync("/spark/po/delete", Wire.Typed(NoteTypeId, id: note.Id, etag: await StoredEtag.OfAsync(Store, note.Id!)), ada.Id);
+        var (adminDelete, _) = await SendAsync("/spark/po/delete", Wire.Typed(NoteTypeId, id: note.Id, etag: await EtagAsync(note.Id!)), ada.Id);
         adminDelete.Should().BeOneOf(HttpStatusCode.OK, HttpStatusCode.NoContent);
         (await LoadAsync<OgNote>(note.Id!)).Should().BeNull();
     }
@@ -158,7 +158,7 @@ public class OrganizationRowFilterTests : OrganizationsTestHost
             persistentObject = new
             {
                 id = note.Id,
-                etag = await StoredEtag.OfAsync(Store, note.Id!),
+                etag = await EtagAsync(note.Id!),
                 name = "OgNote",
                 objectTypeId = NoteTypeId.ToString(),
                 attributes = new[] { new { name = "OrganizationId", value = other.Id, isValueChanged = true } },
@@ -209,7 +209,7 @@ public class OrganizationRowFilterTests : OrganizationsTestHost
         WithPackage = false;
         var ann = await SeedUserAsync("ann");
         var organization = new Organization { Id = Organization.NewId(), Name = "Acme", CreatedBy = ann.Id };
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             await session.StoreAsync(organization, organization.Id.Value);
             await session.StoreAsync(new OrganizationMembership
@@ -299,7 +299,7 @@ public class OrganizationRowFilterTests : OrganizationsTestHost
             .Should().Be(HttpStatusCode.BadRequest, "only an Owner gives the Owner role");
         (await SendAsync("/spark/po/update", await EditRoleAsync(annMembership.Value, OrganizationRole.Admin), ann.Id)).Status
             .Should().Be(HttpStatusCode.BadRequest, "the last Owner cannot step down");
-        (await SendAsync("/spark/po/delete", Wire.Typed(MembershipTypeId, id: annMembership.Value, etag: await StoredEtag.OfAsync(Store, annMembership.Value)), ann.Id)).Status
+        (await SendAsync("/spark/po/delete", Wire.Typed(MembershipTypeId, id: annMembership.Value, etag: await EtagAsync(annMembership.Value)), ann.Id)).Status
             .Should().Be(HttpStatusCode.BadRequest, "nor be removed");
 
         (await LoadAsync<OrganizationMembership>(vicMembership.Value))!.Role.Should().Be(OrganizationRole.Member);
@@ -314,7 +314,7 @@ public class OrganizationRowFilterTests : OrganizationsTestHost
         var vic = await SeedUserAsync("vic");
         var max = await SeedUserAsync("max");
         var personal = await Organizations().EnsurePersonalOrganizationAsync(ann.Id!);
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             foreach (var user in new[] { vic, max })
                 await session.StoreAsync(new OrganizationMembership
@@ -338,7 +338,7 @@ public class OrganizationRowFilterTests : OrganizationsTestHost
             .Should().Be(HttpStatusCode.BadRequest, "nobody else becomes Owner of a personal organization");
         (await SendAsync("/spark/po/update", await EditRoleAsync(annMembership.Value, OrganizationRole.Admin), ann.Id)).Status
             .Should().Be(HttpStatusCode.BadRequest, "its user stays Owner");
-        (await SendAsync("/spark/po/delete", Wire.Typed(MembershipTypeId, id: maxMembership.Value, etag: await StoredEtag.OfAsync(Store, maxMembership.Value)), ann.Id)).Status
+        (await SendAsync("/spark/po/delete", Wire.Typed(MembershipTypeId, id: maxMembership.Value, etag: await EtagAsync(maxMembership.Value)), ann.Id)).Status
             .Should().BeOneOf(HttpStatusCode.OK, HttpStatusCode.NoContent);
 
         (await LoadAsync<OrganizationMembership>(vicMembership.Value))!.Role.Should().Be(OrganizationRole.Member);
@@ -357,13 +357,13 @@ public class OrganizationRowFilterTests : OrganizationsTestHost
         await Organizations().InviteAsync(acme.Id.Value, "x@test.local", OrganizationRole.Viewer, ann.Id!);
         var personal = await Organizations().EnsurePersonalOrganizationAsync(ann.Id!);
 
-        var (byAdmin, _) = await SendAsync("/spark/po/delete", Wire.Typed(OrganizationTypeId, id: acme.Id.Value, etag: await StoredEtag.OfAsync(Store, acme.Id.Value)), ada.Id);
-        var (personalDelete, _) = await SendAsync("/spark/po/delete", Wire.Typed(OrganizationTypeId, id: personal.Id.Value, etag: await StoredEtag.OfAsync(Store, personal.Id.Value)), ann.Id);
+        var (byAdmin, _) = await SendAsync("/spark/po/delete", Wire.Typed(OrganizationTypeId, id: acme.Id.Value, etag: await EtagAsync(acme.Id.Value)), ada.Id);
+        var (personalDelete, _) = await SendAsync("/spark/po/delete", Wire.Typed(OrganizationTypeId, id: personal.Id.Value, etag: await EtagAsync(personal.Id.Value)), ann.Id);
         byAdmin.Should().Be(HttpStatusCode.NotFound, "Delete needs Owner");
         personalDelete.Should().Be(HttpStatusCode.BadRequest);
         sites.Deleted.Should().BeEmpty();
 
-        var (byOwner, _) = await SendAsync("/spark/po/delete", Wire.Typed(OrganizationTypeId, id: acme.Id.Value, etag: await StoredEtag.OfAsync(Store, acme.Id.Value)), ann.Id);
+        var (byOwner, _) = await SendAsync("/spark/po/delete", Wire.Typed(OrganizationTypeId, id: acme.Id.Value, etag: await EtagAsync(acme.Id.Value)), ann.Id);
 
         byOwner.Should().BeOneOf(HttpStatusCode.OK, HttpStatusCode.NoContent);
         sites.Deleted.Should().Equal(acme.Id.Value);

@@ -33,17 +33,18 @@ public class OrganizationFilterSpikeTests(ITestOutputHelper output) : Organizati
     private const int DocumentsPerOrganization = 50;
     private const int Runs = 15;
 
-    private static string OrgId(int i) => $"Organizations/spike-{i:D3}";
+    private static string OrgId(int i) => $"organizations/spike-{i:D3}";
 
-    [Fact]
+    [SkippableFact]
     public async Task The_membership_filter_costs_one_prefix_load_and_an_in_clause()
     {
+        Skip.IfNot(OnRavenDb, "A RavenDB spike: a bulk insert, and the cost of RQL's load and in-clause.");
         _ = Factory;
         var users = new Dictionary<int, string>();
         foreach (var n in new[] { 0, 1, 10, 100 })
             users[n] = (await SeedUserAsync("u" + n)).Id!;
 
-        using (var bulk = Store.BulkInsert())
+        using (var bulk = Store.AsRavenStore().BulkInsert())
         {
             for (var o = 0; o < Organizations; o++)
             {
@@ -55,7 +56,7 @@ public class OrganizationFilterSpikeTests(ITestOutputHelper output) : Organizati
                         Title = $"note {o}/{d}",
                         OrganizationId = OrgId(o),
                         ExpiresAtUtc = d % 5 == 0 ? DateTime.UtcNow.AddDays(7) : null,
-                    }, $"OgNotes/{o:D3}-{d:D3}");
+                    }, $"ognotes/{o:D3}-{d:D3}");
                 }
             }
             foreach (var (n, userId) in users)
@@ -77,7 +78,7 @@ public class OrganizationFilterSpikeTests(ITestOutputHelper output) : Organizati
 
         // Warm the auto-indexes both shapes ride, so the timings measure queries, not index builds.
         var now = DateTime.UtcNow;
-        using (var warm = Store.OpenAsyncSession())
+        using (var warm = Store.AsRavenStore().OpenAsyncSession())
         {
             var some = new[] { OrgId(0) };
             _ = await warm.Query<OgNote>().Customize(c => c.WaitForNonStaleResults(TimeSpan.FromMinutes(2)))
@@ -93,19 +94,19 @@ public class OrganizationFilterSpikeTests(ITestOutputHelper output) : Organizati
         {
             var prefix = await MedianAsync(async () =>
             {
-                using var session = Store.OpenAsyncSession();
+                using var session = Store.AsRavenStore().OpenAsyncSession();
                 return (await OrganizationMembershipReader.LoadAsync(session.AsSparkSession(), userId, CancellationToken.None)).Count;
             }, n);
             var byIndex = await MedianAsync(async () =>
             {
-                using var session = Store.OpenAsyncSession();
+                using var session = Store.AsRavenStore().OpenAsyncSession();
                 return (await session.Query<OrganizationMembership>().Where(m => m.UserId == userId).Take(1024).ToListAsync()).Count;
             }, n);
 
             var ids = Enumerable.Range(0, n).Select(OrgId).ToArray();
             var raw = n == 0 ? 0 : await MedianAsync(async () =>
             {
-                using var session = Store.OpenAsyncSession();
+                using var session = Store.AsRavenStore().OpenAsyncSession();
                 var page = await session.Query<OgNote>()
                     .Statistics(out var stats)
                     .Where(x => x.OrganizationId.In(ids) && !(x.ExpiresAtUtc <= now))
@@ -127,7 +128,7 @@ public class OrganizationFilterSpikeTests(ITestOutputHelper output) : Organizati
                 + $"raw page {raw,6:0.00} ms | HTTP grid page {http,6:0.00} ms | claim {claimBytes,5} B | visible {n * DocumentsPerOrganization}");
         }
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Store.AsRavenStore().OpenAsyncSession())
         {
             var ids = new[] { OrgId(0), OrgId(1) };
             var rql = session.Query<OgNote>().Where(x => x.OrganizationId.In(ids) && !(x.ExpiresAtUtc <= now)).ToString();
@@ -135,7 +136,7 @@ public class OrganizationFilterSpikeTests(ITestOutputHelper output) : Organizati
         }
 
         // (c): a load in the filter. RQL loads documents for the projection only.
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Store.AsRavenStore().OpenAsyncSession())
         {
             try
             {

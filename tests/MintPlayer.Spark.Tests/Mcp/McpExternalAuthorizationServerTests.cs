@@ -17,11 +17,11 @@ namespace MintPlayer.Spark.Tests.Mcp;
 /// <summary>
 /// Setup 2 end to end (MCP PRD D4, D22, §6.2 "External setup"; plan M3c): an external authorization server's access
 /// tokens on <c>/mcp</c>, mapped to a local user only through a linked login of the bound provider, the shadow grant,
-/// the token scope as a write cap, local groups, and revocation. Real Identity, real RavenDB, the real Mcp gate; the
+/// the token scope as a write cap, local groups, and revocation. Real Identity on the test's store, the real Mcp gate; the
 /// external server is <see cref="TestIssuer"/> (in-memory keys).
 /// </summary>
-public class McpExternalAuthorizationServerTests(RavenSparkSharedDatabase database)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>
+public class McpExternalAuthorizationServerTests(McpSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<McpSharedDatabase>
 {
     private readonly TestIssuer issuer = new();
 
@@ -31,11 +31,11 @@ public class McpExternalAuthorizationServerTests(RavenSparkSharedDatabase databa
     private async Task<(SparkEndpointFactory<GuardedContext> Factory, string UserId, string Subject)> StartAsync(
         string user, bool developer = true, bool link = true)
     {
-        var factory = McpExternalHost.Create(Store, issuer);
+        var factory = McpExternalHost.Create(Database, issuer);
         var created = await McpAccountHost.CreateUserAsync(factory, Name(user), developer);
         var subject = "corp-" + Name(user);
         if (link)
-            await McpExternalHost.LinkAsync(factory, Store, created.Id!, McpExternalHost.Provider, subject);
+            await McpExternalHost.LinkAsync(factory, created.Id!, McpExternalHost.Provider, subject);
         return (factory, created.Id!, subject);
     }
 
@@ -107,7 +107,7 @@ public class McpExternalAuthorizationServerTests(RavenSparkSharedDatabase databa
         var (factory, userId, _) = await StartAsync("other", link: false);
         await using var _f = factory;
         var subject = "shared-" + Name("other");
-        await McpExternalHost.LinkAsync(factory, Store, userId, McpExternalHost.OtherProvider, subject);
+        await McpExternalHost.LinkAsync(factory, userId, McpExternalHost.OtherProvider, subject);
 
         var reply = await WhoAmIAsync(factory.CreateClient(), issuer.Token(subject));
 
@@ -221,9 +221,9 @@ public class McpExternalAuthorizationServerTests(RavenSparkSharedDatabase databa
     {
         var stub = new IntrospectionStub();
         stub.Install();
-        await using var factory = McpExternalHost.Create(Store, new TestIssuer(IntrospectionStub.Issuer), introspection: stub);
+        await using var factory = McpExternalHost.Create(Database, new TestIssuer(IntrospectionStub.Issuer), introspection: stub);
         var user = await McpAccountHost.CreateUserAsync(factory, Name("opaque"));
-        await McpExternalHost.LinkAsync(factory, Store, user.Id!, McpExternalHost.Provider, "corp-" + Name("opaque"));
+        await McpExternalHost.LinkAsync(factory, user.Id!, McpExternalHost.Provider, "corp-" + Name("opaque"));
         var client = factory.CreateClient();
 
         var mapped = await WhoAmIAsync(client, stub.Issue("corp-" + Name("opaque")));
@@ -246,7 +246,7 @@ public class McpExternalAuthorizationServerTests(RavenSparkSharedDatabase databa
         await using var _f = factory;
         (await WhoAmIAsync(factory.CreateClient(), issuer.Token(subject, scope: "mcp:read mcp:write"))).Status.Should().Be(HttpStatusCode.OK);
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = factory.OpenSession())
         {
             var grant = await session.LoadAsync<AgentGrant>(GrantId(userId));
             grant.Should().NotBeNull("the grant is created on first use (D22)");
@@ -336,10 +336,10 @@ public class McpExternalAuthorizationServerTests(RavenSparkSharedDatabase databa
     [Fact]
     public async Task Apply_changes_needs_the_users_toggle_and_mcp_write_in_the_token()
     {
-        await using var factory = McpExternalHost.Create(Store, issuer, developersEdit: true);
+        await using var factory = McpExternalHost.Create(Database, issuer, developersEdit: true);
         var user = await McpAccountHost.CreateUserAsync(factory, Name("apply"));
         var subject = "corp-" + Name("apply");
-        await McpExternalHost.LinkAsync(factory, Store, user.Id!, McpExternalHost.Provider, subject);
+        await McpExternalHost.LinkAsync(factory, user.Id!, McpExternalHost.Provider, subject);
         var docId = $"guardeddocs/{Scope}-apply";
         await SeedAsync(session => session.StoreAsync(new GuardedDoc { Name = "Before", IsVisible = true }, docId));
         var client = factory.CreateClient();
@@ -428,7 +428,7 @@ public class McpExternalAuthorizationServerTests(RavenSparkSharedDatabase databa
 
     private async Task<string?> NameAsync(string docId)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         return (await session.LoadAsync<GuardedDoc>(docId))?.Name;
     }
 
@@ -465,7 +465,7 @@ public class McpExternalAuthorizationServerTests(RavenSparkSharedDatabase databa
         var client = factory.CreateClient();
         var token = issuer.Token(subject);
         (await WhoAmIAsync(client, token)).Status.Should().Be(HttpStatusCode.OK);
-        using (var session = Store.OpenAsyncSession())
+        using (var session = factory.OpenSession())
         {
             (await session.LoadAsync<AgentGrant>(GrantId(userId)))!.SecurityStamp
                 .Should().Be((await session.LoadAsync<SparkUser>(userId))!.SecurityStamp, "the shadow grant is stamped when it is made");
@@ -488,7 +488,7 @@ public class McpExternalAuthorizationServerTests(RavenSparkSharedDatabase databa
         allow.StatusCode.Should().Be(HttpStatusCode.OK, await allow.Content.ReadAsStringAsync());
 
         (await WhoAmIAsync(client, token)).ToolText.Should().Contain($"id={userId};", "allowing it again stamps the grant anew");
-        using (var session = Store.OpenAsyncSession())
+        using (var session = factory.OpenSession())
         {
             (await session.LoadAsync<AgentGrant>(GrantId(userId)))!.SecurityStamp
                 .Should().Be((await session.LoadAsync<SparkUser>(userId))!.SecurityStamp);
@@ -515,7 +515,7 @@ public class McpExternalAuthorizationServerTests(RavenSparkSharedDatabase databa
     [Fact]
     public void An_issuer_bound_to_a_provider_that_is_not_registered_refuses_startup()
     {
-        var act = () => McpExternalHost.Create(Store, issuer, loginProvider: "Nobody");
+        var act = () => McpExternalHost.Create(Database, issuer, loginProvider: "Nobody");
 
         act.Should().Throw<Exception>().Which.ToString().Should().Contain("'Nobody'");
     }
@@ -523,7 +523,7 @@ public class McpExternalAuthorizationServerTests(RavenSparkSharedDatabase databa
     [Fact]
     public void The_external_setup_without_a_canonical_url_refuses_startup()
     {
-        var act = () => McpExternalHost.Create(Store, issuer, configureMcp: mcp => mcp.CanonicalUrl = null);
+        var act = () => McpExternalHost.Create(Database, issuer, configureMcp: mcp => mcp.CanonicalUrl = null);
 
         act.Should().Throw<Exception>().Which.ToString().Should().Contain("canonical URL");
     }
@@ -531,7 +531,7 @@ public class McpExternalAuthorizationServerTests(RavenSparkSharedDatabase databa
     [Fact]
     public void An_explicit_external_setup_that_is_not_wired_refuses_startup()
     {
-        var act = () => McpAccountHost.Create(Store, mcp => mcp.Authentication = EAgentAuthentication.ExternalAuthorizationServer);
+        var act = () => McpAccountHost.Create(Database, mcp => mcp.Authentication = EAgentAuthentication.ExternalAuthorizationServer);
 
         act.Should().Throw<Exception>().Which.ToString().Should().Contain("ExternalAuthorizationServer");
     }

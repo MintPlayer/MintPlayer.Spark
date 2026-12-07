@@ -622,7 +622,8 @@ internal partial class RowSecurity : IRowSecurity
         // Same comparer RavenDB builds its own result with: document ids are case-insensitive, and
         // an index-projected Id can differ in case from the stored one.
         var baseDocuments = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-        if (ids.Count == 0)
+        // A value object's persistent object is loaded from its owner: it has no document to read.
+        if (ids.Count == 0 || !SparkStoredTypes.HasDocuments(entityType))
             return baseDocuments;
 
         foreach (var (id, document) in await session.LoadAsync(entityType, ids, cancellationToken))

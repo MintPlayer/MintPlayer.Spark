@@ -7,7 +7,7 @@ import { strict as assert } from 'node:assert';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { applyWeights, combineFilters, discover, filterFor, pack, parseShard, parseTestFile, timingsFromTrx } from './test-shard.mjs';
+import { applyWeights, combineFilters, discover, filterFor, pack, parseShard, parseTestFile, shardFor, timingsFromTrx } from './test-shard.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT = path.join(ROOT, 'tests', 'MintPlayer.Spark.Tests');
@@ -101,6 +101,17 @@ test('SPARK_TEST_FILTER narrows a shard, and runs alone without one', () => {
   assert.equal(combineFilters([undefined, 'SparkDatabase=Any']), 'SparkDatabase=Any');
   assert.equal(combineFilters(['FullyQualifiedName~A.|FullyQualifiedName~B.', 'SparkDatabase=Any']), '(FullyQualifiedName~A.|FullyQualifiedName~B.)&(SparkDatabase=Any)');
   assert.equal(combineFilters([undefined, '']), null);
+});
+
+test('SPARK_TEST_SHARD_PROJECTS shards only the projects it names', () => {
+  const spark = path.join(ROOT, 'tests', 'MintPlayer.Spark.Tests');
+  const mercator = path.join(ROOT, 'apps', 'Mercator', 'Mercator.Tests');
+  assert.deepEqual(shardFor(spark, { SPARK_TEST_SHARD: '1/2' }), { index: 1, count: 2 });
+  assert.deepEqual(shardFor(mercator, { SPARK_TEST_SHARD: '1/2' }), { index: 1, count: 2 });
+  const only = { SPARK_TEST_SHARD: '1/2', SPARK_TEST_SHARD_PROJECTS: 'MintPlayer.Spark.Tests, CodeCoverage.Tests' };
+  assert.deepEqual(shardFor(spark, only), { index: 1, count: 2 });
+  assert.equal(shardFor(mercator, only), null);
+  assert.equal(shardFor(spark, { SPARK_TEST_SHARD_PROJECTS: 'MintPlayer.Spark.Tests' }), null);
 });
 
 test('SPARK_TEST_SHARD is i/n', () => {

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Tests._Infrastructure;
 using CodeCoverage.Forge;
 using CodeCoverage.Actions;
@@ -6,8 +7,6 @@ using CodeCoverage.Services;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Exceptions;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.ApiTokens;
@@ -27,7 +26,7 @@ namespace CodeCoverage.Tests.ApiTokens;
 /// guard.
 /// </para>
 /// </remarks>
-public class ApiTokenRepositoryScopeTests : CoverageRavenTest
+public class ApiTokenRepositoryScopeTests : CoverageTest
 {
     private const string Managed = "acme";
     private const string Foreign = "other";
@@ -48,7 +47,7 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
     /// </remarks>
     private static string KeyOf(string login) => new ForgeOwner(EForgeProvider.GitHub, login).ToString();
 
-    private static ApiTokenActions CreateActions(IAsyncDocumentSession session, params string[] owners)
+    private static ApiTokenActions CreateActions(ISparkSession session, params string[] owners)
     {
         var visibility = Substitute.For<ISparkVisibility>().ManagingWhatItSees();
         visibility.GetAllowedOwnersAsync().Returns(Task.FromResult(owners));
@@ -61,7 +60,7 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
             .Select(p =>
             {
                 if (p.ParameterType == typeof(ISparkVisibility)) return visibility;
-                if (p.ParameterType == typeof(MintPlayer.Spark.Abstractions.Storage.ISparkSession)) return MintPlayer.Spark.RavenSparkSessionExtensions.AsSparkSession(session);
+                if (p.ParameterType == typeof(MintPlayer.Spark.Abstractions.Storage.ISparkSession)) return session;
                 // Explicit: the create path reads HttpContext?.User, so this must be a real
                 // substitute rather than the null the catch below would supply.
                 if (p.ParameterType == typeof(Microsoft.AspNetCore.Http.IHttpContextAccessor))
@@ -99,9 +98,9 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
     /// Two accounts the caller manages and one it does not, each with repositories that name their
     /// account by document id — the field the guard compares.
     /// </summary>
-    private static async Task SeedAsync(IDocumentStore store)
+    private static async Task SeedAsync(ISparkStore store)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Account { GitHubId = 1, Login = Managed }, ManagedAccount);
         await session.StoreAsync(new Account { GitHubId = 2, Login = SecondManaged }, SecondManagedAccount);
         await session.StoreAsync(new Account { GitHubId = 3, Login = Foreign }, ForeignAccount);
@@ -146,9 +145,9 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_the_caller_does_not_manage_is_refused()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var actions = CreateActions(session, KeyOf(Managed), KeyOf(SecondManaged));
         var token = NewToken(Repository.DocumentId(EForgeProvider.GitHub, 20));
 
@@ -164,9 +163,9 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
     [Fact]
     public async Task One_foreign_repository_refuses_the_whole_token()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var actions = CreateActions(session, KeyOf(Managed), KeyOf(SecondManaged));
         var token = NewToken(Repository.DocumentId(EForgeProvider.GitHub, 10), Repository.DocumentId(EForgeProvider.GitHub, 20));
 
@@ -182,13 +181,13 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
     [Fact]
     public async Task An_unknown_repository_id_is_refused_like_an_unauthorized_one()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var actions = CreateActions(session, KeyOf(Managed), KeyOf(SecondManaged));
 
         var unknown = await Record.ExceptionAsync(() =>
-            actions.BeforeSaveAsync(Po(), NewToken("Repositories/999999")));
+            actions.BeforeSaveAsync(Po(), NewToken("repositories/999999")));
         var foreignId = await Record.ExceptionAsync(() =>
             actions.BeforeSaveAsync(Po(), NewToken(Repository.DocumentId(EForgeProvider.GitHub, 20))));
 
@@ -200,9 +199,9 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
     [Fact]
     public async Task Managed_repositories_are_accepted_and_scope_becomes_Repository()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var actions = CreateActions(session, KeyOf(Managed), KeyOf(SecondManaged));
         var token = NewToken(Repository.DocumentId(EForgeProvider.GitHub, 10), Repository.DocumentId(EForgeProvider.GitHub, 11));
 
@@ -215,9 +214,9 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
     [Fact]
     public async Task An_empty_list_is_account_scoped()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var actions = CreateActions(session, KeyOf(Managed), KeyOf(SecondManaged));
         var token = NewToken();
 
@@ -230,9 +229,9 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
     public async Task Duplicate_ids_are_collapsed()
     {
         // A repeated id would otherwise become a repeated claim on the wire.
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var actions = CreateActions(session, KeyOf(Managed), KeyOf(SecondManaged));
         var token = NewToken(Repository.DocumentId(EForgeProvider.GitHub, 10), Repository.DocumentId(EForgeProvider.GitHub, 10));
 
@@ -249,9 +248,9 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
     [Fact]
     public async Task An_edit_is_validated_too_not_only_a_create()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var actions = CreateActions(session, KeyOf(Managed), KeyOf(SecondManaged));
 
         var existing = NewToken(Repository.DocumentId(EForgeProvider.GitHub, 20));
@@ -271,9 +270,9 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_of_another_account_the_caller_also_manages_is_refused()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var actions = CreateActions(session, KeyOf(Managed), KeyOf(SecondManaged));
         var token = NewToken(Repository.DocumentId(EForgeProvider.GitHub, 30));
 
@@ -290,9 +289,9 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
     [Fact]
     public async Task Repositories_of_a_foreign_account_cannot_be_reached_by_starting_from_it()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var actions = CreateActions(session, KeyOf(Managed), KeyOf(SecondManaged));
         var po = Po();
         po.Parent!.Id = ForeignAccount;

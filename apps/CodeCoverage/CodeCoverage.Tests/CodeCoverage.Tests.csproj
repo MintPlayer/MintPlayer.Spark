@@ -36,6 +36,7 @@
 		     session (request budget, attachments, streaming). -->
 		<PackageReference Include="RavenDB.TestDriver" Version="7.2.7" />
 		<PackageReference Include="xunit" Version="2.9.3" />
+		<PackageReference Include="Xunit.SkippableFact" Version="1.5.23" />
 		<PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -74,17 +75,12 @@
 	</ItemGroup>
 
 	<!--
-	  #756 M8j: the SparkDatabase=Any classes on any store, picked by SPARK_TEST_DATABASE. Imported explicitly: a
-	  ProjectReference does not apply a package's build targets, which write the [SparkTestDatabase] attributes.
+	  #777 D6: the repository's switching provider. This suite runs its SparkDatabase=Any classes on every store, one CI
+	  leg each, so its database line (SparkTestDatabase.cs) names this provider, which picks the store
+	  SPARK_TEST_DATABASE names.
 	-->
-	<Import Project="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\Targets\spark-testing-ravendb.targets" />
-	<Import Project="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\Targets\spark-testing-postgresql.targets" />
 	<ItemGroup>
-		<!-- InMemory is no database, so no package writes its attribute: opted into here. -->
-		<AssemblyAttribute Include="MintPlayer.Spark.Testing.SparkTestDatabaseAttribute">
-			<_Parameter1>typeof(MintPlayer.Spark.Testing.InMemorySparkTestDatabaseProvider)</_Parameter1>
-			<_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
-		</AssemblyAttribute>
+		<Compile Include="..\..\..\tests\Shared\SparkCiTestDatabaseProvider.cs" Link="_Shared\SparkCiTestDatabaseProvider.cs" />
 	</ItemGroup>
 
 </Project>

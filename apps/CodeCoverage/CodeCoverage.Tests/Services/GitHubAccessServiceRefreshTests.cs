@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -8,10 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Authorization.Identity;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using CodeCoverage.Tests;
-using Raven.TestDriver;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -28,7 +26,7 @@ namespace CodeCoverage.Tests.Services;
 /// set to an organisation's login (<see cref="EditableUserName"/>): a test that passed while reading
 /// the user name would grant that organisation.
 /// </remarks>
-public class GitHubAccessServiceRefreshTests : CoverageRavenTest
+public class GitHubAccessServiceRefreshTests : CoverageTest
 {
     private const long OwnGitHubId = 9629574;
     private const string OwnLogin = "PieterjanDeClippel";
@@ -52,7 +50,7 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
 
     private static SparkUser NewUser() => new()
     {
-        Id = $"SparkUsers/{Guid.NewGuid():N}",
+        Id = $"sparkusers/{Guid.NewGuid():N}",
         UserName = EditableUserName,
     };
 
@@ -66,7 +64,7 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
 
     private sealed record Harness(IGitHubAccessService Access, ScriptedTokenService Tokens, StubHttpMessageHandler Handler, IMemoryCache Cache);
 
-    private static Harness CreateService(IAsyncDocumentSession session, SparkUser user,
+    private Harness CreateService(ISparkSession session, SparkUser user,
         Func<bool, GitHubUserToken> tokenScript,
         Func<HttpRequestMessage, string?, HttpResponseMessage> responder,
         System.Security.Claims.ClaimsPrincipal? principal = null)
@@ -82,7 +80,7 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
         services.AddSingleton<IGitHubUserTokenService>(tokens);
         services.AddSingleton<IHttpClientFactory>(new SingleClientHttpFactory(handler));
         services.AddSingleton<IMemoryCache>(cache);
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddScoped<IGitHubAccessService, GitHubAccessService>();
         return new(services.BuildServiceProvider().GetRequiredService<IGitHubAccessService>(), tokens, handler, cache);
@@ -91,8 +89,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task Unauthorized_response_forces_one_refresh_and_retries_successfully()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var user = NewUser();
         var harness = CreateService(session, user,
             tokenScript: forced => new(forced ? "ghu_test_refreshed" : "ghu_test_stale", GitHubTokenState.Ok),
@@ -116,8 +114,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task An_agent_caller_without_a_NameIdentifier_claim_gets_the_users_owners()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var user = NewUser();
         var agent = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
             [new System.Security.Claims.Claim("sub", user.Id!)], authenticationType: "SparkPersonalAccessToken"));
@@ -134,8 +132,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task The_editable_identity_user_name_is_never_an_owner()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var harness = CreateService(session, NewUser(),
             tokenScript: _ => new("ghu_test_ok", GitHubTokenState.Ok),
             responder: (request, _) => GitHub(request));
@@ -158,8 +156,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task Refresh_failure_after_401_grants_nothing_and_remembers_only_the_failure()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var user = NewUser();
         var harness = CreateService(session, user,
             tokenScript: forced => forced
@@ -185,8 +183,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task A_degraded_answer_keeps_the_login_github_returned_earlier()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var reachable = true;
         var harness = CreateService(session, NewUser(),
             tokenScript: _ => new("ghu_test_ok", GitHubTokenState.Ok),
@@ -204,8 +202,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task A_401_on_the_freshly_refreshed_token_means_the_authorization_is_gone()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var user = NewUser();
         var harness = CreateService(session, user,
             tokenScript: forced => new(forced ? "ghu_test_refreshed" : "ghu_test_stale", GitHubTokenState.Ok),
@@ -222,8 +220,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task Reauth_required_from_the_token_service_short_circuits_without_any_network_call()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var user = NewUser();
         var harness = CreateService(session, user,
             tokenScript: _ => new(null, GitHubTokenState.ReauthRequired),
@@ -239,8 +237,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task Transient_github_failure_stays_unavailable_and_uncached()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var user = NewUser();
         var harness = CreateService(session, user,
             tokenScript: _ => new("ghu_test_ok", GitHubTokenState.Ok),
@@ -257,8 +255,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task Success_is_cached_and_served_as_ok_without_requerying()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var user = NewUser();
         var harness = CreateService(session, user,
             tokenScript: _ => new("ghu_test_ok", GitHubTokenState.Ok),
@@ -275,8 +273,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task The_own_installation_is_cleared_by_github_id_and_an_account_named_like_the_user_is_untouched()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             // Own account, under a stale login: matched by GitHub id, so it is still found.
             await seed.StoreAsync(new Account { GitHubId = OwnGitHubId, Login = "old-login", InstallationId = 1 },
@@ -287,14 +285,14 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
             await seed.SaveChangesAsync();
         }
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var harness = CreateService(session, NewUser(),
             tokenScript: _ => new("ghu_test_ok", GitHubTokenState.Ok),
             responder: (request, _) => GitHub(request)); // installations list only MintPlayer
 
         await harness.Access.GetVisibilityAsync();
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         (await check.LoadAsync<Account>(Account.DocumentId(EForgeProvider.GitHub, OwnGitHubId))).InstallationId.HasValue.Should().BeFalse();
         (await check.LoadAsync<Account>(Account.DocumentId(EForgeProvider.GitHub, 777))).InstallationId.Should().Be(2);
     }
@@ -312,8 +310,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task The_verified_login_is_what_GitHub_returns_for_the_users_token_never_the_editable_user_name()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var harness = CreateService(session, LinkedUser(),
             tokenScript: _ => new("user-token-ok", GitHubTokenState.Ok),
             responder: (request, _) => GitHub(request));
@@ -329,8 +327,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task A_user_without_a_GitHub_sign_in_has_no_login_and_GitHub_is_not_asked()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var harness = CreateService(session, NewUser(),
             tokenScript: _ => new("user-token-ok", GitHubTokenState.Ok),
             responder: (request, _) => GitHub(request));
@@ -343,8 +341,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task A_linked_user_whose_token_is_dead_has_no_login_and_is_told_why()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var harness = CreateService(session, LinkedUser(),
             tokenScript: _ => new(null, GitHubTokenState.ReauthRequired),
             responder: (request, _) => GitHub(request));
@@ -359,8 +357,8 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
     [Fact]
     public async Task A_cached_owner_set_without_its_verified_login_is_asked_again()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var user = LinkedUser();
         var harness = CreateService(session, user,
             tokenScript: _ => new("user-token-ok", GitHubTokenState.Ok),

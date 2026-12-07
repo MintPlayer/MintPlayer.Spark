@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Replication;
 using MintPlayer.Spark.Replication.Feeds;
 using MintPlayer.Spark.Replication.Messages;
@@ -46,8 +47,10 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
             await ownerDatabase.DisposeAsync();
     }
 
-    private protected Task<ReplicationPair> StartAsync(Action<IServiceCollection>? configureOwner = null, Action<SparkReplicationOptions>? configureOwnerReplication = null)
-        => ReplicationPair.StartAsync(ownerDatabase!, consumerDatabase!, Etl, configureOwner, configureOwnerReplication);
+    private protected Task<ReplicationPair> StartAsync(
+        Action<IServiceCollection>? configureOwner = null, Action<SparkReplicationOptions>? configureOwnerReplication = null,
+        Action<IServiceCollection>? configureConsumer = null)
+        => ReplicationPair.StartAsync(ownerDatabase!, consumerDatabase!, Etl, configureOwner, configureOwnerReplication, configureConsumer);
 
     /// <summary>A row on the owner, and its copy on the consumer.</summary>
     private protected static async Task<string> SeedAsync(ReplicationPair pair)
@@ -226,7 +229,80 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
         await HoldsAsync("the restored copy", TimeSpan.FromSeconds(2), () => Email(pair.CopyAsync(id)), v => v == OldEmail);
     }
 
+    /// <summary>
+    /// D17 under a race: a consumer's edit that commits while an owner's change of the same attribute is being applied.
+    /// The apply read the pending write-backs before the row, so an edit committed in between was neither pending nor
+    /// kept, and the owner's value overwrote it (A4 on CI's PostgreSQL leg, run 47720698315, a late owner change). The hook
+    /// commits the edit at the worst moment: just after the apply's read of the write-backs.
+    /// </summary>
+    [SkippableFact]
+    public async Task A7_an_edit_committed_while_an_owner_change_is_applied_is_kept()
+    {
+        Skip.If(Etl, "ETL replaces the copy's whole document, without the apply endpoint (D19).");
+        var race = new EditDuringApply();
+        await using var pair = await StartAsync(configureConsumer: services => services.AddSingleton<IOpenMessages>(
+            provider => race.Wrap(ActivatorUtilities.CreateInstance<MintPlayer.Spark.Messaging.Services.OpenMessages>(provider))));
+        var id = await SeedAsync(pair);
+
+        // The consumer's write-back stays pending while the copy is watched.
+        pair.WriteBackDelay = TimeSpan.FromSeconds(5);
+        race.Arm(() => pair.ConsumerEditAsync(id, "Email", "consumer@new.test"));
+        await pair.OwnerEditAsync(id, "Email", NewEmail);
+        await race.Done.WaitAsync(TimeSpan.FromSeconds(20));
+
+        await HoldsAsync("the copy while its write-back is pending", TimeSpan.FromSeconds(2), () => Email(pair.CopyAsync(id)), v => v == "consumer@new.test");
+        // The consumer's write-back reaches the owner last, so its value wins on both sides (D12).
+        await EventuallyAsync("the owner to take the later write", () => Email(pair.OwnerRowAsync(id)), "consumer@new.test");
+        await EventuallyAsync("the copy to converge", () => Email(pair.CopyAsync(id)), "consumer@new.test");
+    }
+
     // ---- Helpers ----
+
+    /// <summary>
+    /// The consumer's open messages, with a hook: armed, the next read of a row's pending write-backs commits an edit right
+    /// after it has read them, and answers what it read before.
+    /// </summary>
+    private sealed class EditDuringApply
+    {
+        private Func<Task>? edit;
+        private readonly TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Done => done.Task;
+
+        public void Arm(Func<Task> action) => Volatile.Write(ref edit, action);
+
+        public IOpenMessages Wrap(IOpenMessages inner) => new Hooked(inner, this);
+
+        private sealed class Hooked : IOpenMessages
+        {
+            private readonly IOpenMessages inner;
+            private readonly EditDuringApply race;
+
+            public Hooked(IOpenMessages inner, EditDuringApply race)
+            {
+                this.inner = inner;
+                this.race = race;
+            }
+
+            public async Task<IReadOnlyList<SparkOpenMessage<TMessage>>> GetAsync<TMessage>(string coalesceKey, CancellationToken cancellationToken = default)
+            {
+                var open = await inner.GetAsync<TMessage>(coalesceKey, cancellationToken);
+                if (typeof(TMessage) == typeof(ReplicaWriteBack) && Interlocked.Exchange(ref race.edit, null) is { } edit)
+                {
+                    try
+                    {
+                        await edit();
+                        race.done.TrySetResult();
+                    }
+                    catch (Exception ex)
+                    {
+                        race.done.TrySetException(ex);
+                    }
+                }
+                return open;
+            }
+        }
+    }
 
     private protected static async Task<string?> Email<T>(Task<T?> row) where T : class
         => (await row) switch

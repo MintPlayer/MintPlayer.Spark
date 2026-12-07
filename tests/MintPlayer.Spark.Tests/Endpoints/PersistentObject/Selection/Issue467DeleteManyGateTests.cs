@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
@@ -12,14 +13,14 @@ namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject.Selection;
 /// RED by design: these assert what the PRD decided. Tests marked CONTROL pin today's behaviour that
 /// the spike relies on and are expected to pass.
 /// </remarks>
-public class Issue467DeleteManyGateTests : RavenSparkTestDriver
+public class Issue467DeleteManyGateTests : SparkTestDriver
 {
     private I467Host _host = null!;
 
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _host = await I467Host.StartAsync(Store);
+        _host = await I467Host.StartAsync(Database);
     }
 
     public override async Task DisposeAsync()
@@ -28,9 +29,12 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
         await base.DisposeAsync();
     }
 
+    /// <summary>The host's store, which knows the #467 types on every store (#777).</summary>
+    private ISparkStore HostStore => _host.Factory.GetService<ISparkStore>();
+
     private async Task<bool> ExistsAsync<T>(string id) where T : class
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = HostStore.OpenSession();
         return await session.LoadAsync<T>(id) is not null;
     }
 
@@ -38,26 +42,16 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
     /// Alice's readable note, bob's note (hidden by the Read rule, allowed by the wider Delete rule)
     /// and bob's "frozen" note (also withholds Delete), from <c>Data/notes.json</c>.
     /// </summary>
-    private Task SeedNotesAsync() => SeedFromJsonAsync("Endpoints/PersistentObject/Selection/Data/notes.json");
+    private Task SeedNotesAsync() => _host.Factory.SeedFromJsonAsync("Endpoints/PersistentObject/Selection/Data/notes.json");
 
     /// <summary>
-    /// The rows as a list showed them (D14): each id with its stored change vector, or an etag naming
-    /// no version for an id that names no document.
+    /// The rows as a list showed them (D14): each id with its stored version, or an etag naming no version for an id
+    /// that names no document.
     /// </summary>
-    private async Task<object[]> ListedAsync(params string[] ids)
-    {
-        using var session = Store.OpenAsyncSession();
-        var items = new List<object>(ids.Length);
-        foreach (var id in ids)
-        {
-            var doc = await session.LoadAsync<object>(id);
-            items.Add(new { id, etag = doc is null ? "A:0-unknown" : session.Advanced.GetChangeVectorFor(doc) });
-        }
-        return [.. items];
-    }
+    private Task<object[]> ListedAsync<T>(params string[] ids) where T : class => StoredEtag.ItemsAsync<T>(HostStore, ids);
 
     private async Task<object> DeleteNotesAsync(params string[] ids)
-        => Wire.Typed(I467Models.NoteTypeId, new { items = await ListedAsync(ids), queryId = I467Models.NotesQueryId.ToString() });
+        => Wire.Typed(I467Models.NoteTypeId, new { items = await ListedAsync<I467Note>(ids), queryId = I467Models.NotesQueryId.ToString() });
 
     // ---- S4 / D11 ---------------------------------------------------------------------------------
 
@@ -68,13 +62,13 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
     {
         await SeedNotesAsync();
 
-        var (load, _) = await _host.SendAsync("/spark/po/load", Wire.Typed(I467Models.NoteTypeId, id: "I467Notes/bob-1"));
+        var (load, _) = await _host.SendAsync("/spark/po/load", Wire.Typed(I467Models.NoteTypeId, id: "i467notes/bob-1"));
         load.Should().Be(HttpStatusCode.NotFound);
 
         var (delete, _) = await _host.SendAsync("/spark/po/delete",
-            Wire.Typed(I467Models.NoteTypeId, id: "I467Notes/bob-1", etag: await StoredEtag.OfAsync(Store, "I467Notes/bob-1")));
+            Wire.Typed(I467Models.NoteTypeId, id: "i467notes/bob-1", etag: await StoredEtag.OfAsync<I467Note>(HostStore, "i467notes/bob-1")));
         delete.Should().Be(HttpStatusCode.NotFound);
-        (await ExistsAsync<I467Note>("I467Notes/bob-1")).Should().BeTrue();
+        (await ExistsAsync<I467Note>("i467notes/bob-1")).Should().BeTrue();
     }
 
     // S4 / D11: delete-many must apply the Read gate too. Today it checks only Delete/T and the
@@ -84,10 +78,10 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
     {
         await SeedNotesAsync();
 
-        var (status, body) = await _host.SendAsync("/spark/po/delete-many", await DeleteNotesAsync("I467Notes/alice-1", "I467Notes/bob-1"));
+        var (status, body) = await _host.SendAsync("/spark/po/delete-many", await DeleteNotesAsync("i467notes/alice-1", "i467notes/bob-1"));
 
-        (await ExistsAsync<I467Note>("I467Notes/bob-1")).Should().BeTrue("D11: a row the caller cannot read must not be deletable in bulk");
-        (await ExistsAsync<I467Note>("I467Notes/alice-1")).Should().BeTrue("D11: all or nothing — the batch is refused");
+        (await ExistsAsync<I467Note>("i467notes/bob-1")).Should().BeTrue("D11: a row the caller cannot read must not be deletable in bulk");
+        (await ExistsAsync<I467Note>("i467notes/alice-1")).Should().BeTrue("D11: all or nothing — the batch is refused");
         status.Should().Be(HttpStatusCode.NotFound, $"D11: an unreadable row counts as missing (M-3); body: {body}");
     }
 
@@ -99,10 +93,10 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
     {
         await SeedNotesAsync();
 
-        var (hidden, hiddenBody) = await _host.SendAsync("/spark/po/delete-many", await DeleteNotesAsync("I467Notes/bob-frozen"));
-        var (missing, _) = await _host.SendAsync("/spark/po/delete-many", await DeleteNotesAsync("I467Notes/does-not-exist"));
+        var (hidden, hiddenBody) = await _host.SendAsync("/spark/po/delete-many", await DeleteNotesAsync("i467notes/bob-frozen"));
+        var (missing, _) = await _host.SendAsync("/spark/po/delete-many", await DeleteNotesAsync("i467notes/does-not-exist"));
 
-        (await ExistsAsync<I467Note>("I467Notes/bob-frozen")).Should().BeTrue();
+        (await ExistsAsync<I467Note>("i467notes/bob-frozen")).Should().BeTrue();
         missing.Should().Be(HttpStatusCode.NotFound);
         hidden.Should().Be(missing, $"D11/M-3: an unreadable row must be indistinguishable from a missing one; body: {hiddenBody}");
     }
@@ -116,7 +110,7 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
         var log = _host.Factory.GetService<I467TouchLog>();
 
         var (status, body) = await _host.SendAsync("/spark/actions/execute", Wire.Action(I467Models.NoteTypeId, I467TouchAction.Name,
-            new { selectedItemIds = new[] { "I467Notes/alice-1", "I467Notes/bob-1" }, queryId = I467Models.NotesQueryId.ToString() }));
+            new { selectedItemIds = new[] { "i467notes/alice-1", "i467notes/bob-1" }, queryId = I467Models.NotesQueryId.ToString() }));
 
         status.Should().Be(HttpStatusCode.NotFound, $"D11: an unreadable row counts as missing; body: {body}");
         log.Touched.Should().BeEmpty();
@@ -129,10 +123,10 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
         var log = _host.Factory.GetService<I467TouchLog>();
 
         var (status, body) = await _host.SendAsync("/spark/actions/execute", Wire.Action(I467Models.NoteTypeId, I467TouchAction.Name,
-            new { selectedItemIds = new[] { "I467Notes/alice-1" }, queryId = I467Models.NotesQueryId.ToString() }));
+            new { selectedItemIds = new[] { "i467notes/alice-1" }, queryId = I467Models.NotesQueryId.ToString() }));
 
         status.Should().Be(HttpStatusCode.OK, body);
-        log.Touched.Should().Equal("I467Notes/alice-1");
+        log.Touched.Should().Equal("i467notes/alice-1");
     }
 
     // ---- S7 / D12 ---------------------------------------------------------------------------------
@@ -145,7 +139,7 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
         var log = _host.Factory.GetService<I467TouchLog>();
 
         var (status, body) = await _host.SendAsync("/spark/actions/execute", Wire.Action(I467Models.NoteTypeId, I467TouchAction.Name,
-            new { selectedItemIds = new[] { "I467Notes/alice-1" } }));
+            new { selectedItemIds = new[] { "i467notes/alice-1" } }));
 
         status.Should().Be(HttpStatusCode.BadRequest, body);
         log.Touched.Should().BeEmpty();
@@ -153,7 +147,7 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
 
     // ---- S8 retry half / D20 ----------------------------------------------------------------------
 
-    private Task SeedPromptsAsync() => SeedAsync(async session =>
+    private Task SeedPromptsAsync() => _host.Factory.SeedAsync(async session =>
     {
         await session.StoreAsync(new I467Prompt { Id = "I467Prompts/1", Name = "one" });
         await session.StoreAsync(new I467Prompt { Id = "I467Prompts/2", Name = "two" });
@@ -166,7 +160,7 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
     public async Task S8_a_retry_from_a_before_delete_interceptor_inside_a_batch_refuses_those_rows_and_deletes_nothing()
     {
         await SeedPromptsAsync();
-        var items = await ListedAsync("I467Prompts/1", "I467Prompts/2");
+        var items = await ListedAsync<I467Prompt>("I467Prompts/1", "I467Prompts/2");
 
         var (status, body) = await _host.SendAsync("/spark/po/delete-many", Wire.Typed(I467Models.PromptTypeId, new
         {
@@ -180,7 +174,7 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
         (await ExistsAsync<I467Prompt>("I467Prompts/2")).Should().BeTrue();
     }
 
-    private Task SeedTasksAsync() => SeedAsync(async session =>
+    private Task SeedTasksAsync() => _host.Factory.SeedAsync(async session =>
     {
         await session.StoreAsync(new I467Task { Id = "I467Tasks/locked-1", Title = "locked", Locked = true });
         await session.StoreAsync(new I467Task { Id = "I467Tasks/open-1", Title = "open", Locked = false });
@@ -193,7 +187,7 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
         await SeedTasksAsync();
 
         var (status, _) = await _host.SendAsync("/spark/po/delete-many",
-            Wire.Typed(I467Models.TaskTypeId, new { items = await ListedAsync("I467Tasks/locked-1"), queryId = I467Models.LockedTasksQueryId.ToString() }));
+            Wire.Typed(I467Models.TaskTypeId, new { items = await ListedAsync<I467Task>("I467Tasks/locked-1"), queryId = I467Models.LockedTasksQueryId.ToString() }));
 
         status.Should().Be(HttpStatusCode.Forbidden);
         (await ExistsAsync<I467Task>("I467Tasks/locked-1")).Should().BeTrue();
@@ -207,7 +201,7 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
         await SeedTasksAsync();
 
         var (status, body) = await _host.SendAsync("/spark/po/delete-many",
-            Wire.Typed(I467Models.TaskTypeId, new { items = await ListedAsync("I467Tasks/locked-1") }));
+            Wire.Typed(I467Models.TaskTypeId, new { items = await ListedAsync<I467Task>("I467Tasks/locked-1") }));
 
         (await ExistsAsync<I467Task>("I467Tasks/locked-1")).Should().BeTrue("D12: OnDisableActionsAsync cannot be skipped by omitting queryId");
         status.Should().Be(HttpStatusCode.BadRequest, $"D12: queryId is required on bulk calls; body: {body}");
@@ -221,7 +215,7 @@ public class Issue467DeleteManyGateTests : RavenSparkTestDriver
         await SeedTasksAsync();
 
         var (status, body) = await _host.SendAsync("/spark/po/delete-many",
-            Wire.Typed(I467Models.TaskTypeId, new { items = await ListedAsync("I467Tasks/locked-1"), queryId = I467Models.OpenTasksQueryId.ToString() }));
+            Wire.Typed(I467Models.TaskTypeId, new { items = await ListedAsync<I467Task>("I467Tasks/locked-1"), queryId = I467Models.OpenTasksQueryId.ToString() }));
 
         (await ExistsAsync<I467Task>("I467Tasks/locked-1")).Should().BeTrue("D12: naming another query must not bypass the locked query's disable");
         status.Should().Be(HttpStatusCode.NotFound, $"D12: rows are fetched through the named query; one not in it is missing; body: {body}");

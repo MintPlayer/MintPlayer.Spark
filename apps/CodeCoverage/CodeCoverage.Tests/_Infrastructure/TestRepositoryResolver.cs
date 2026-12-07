@@ -1,9 +1,7 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Tests;
 
@@ -17,7 +15,7 @@ namespace CodeCoverage.Tests;
 /// exact name, or nothing.
 /// </para>
 /// </summary>
-public sealed class TestRepositoryResolver(IAsyncDocumentSession? session) : IRepositoryResolver
+public sealed class TestRepositoryResolver(ISparkSession? session) : IRepositoryResolver
 {
     /// <remarks>
     /// The provider is accepted and ignored: this stub resolves by FullName against a seeded
@@ -30,10 +28,8 @@ public sealed class TestRepositoryResolver(IAsyncDocumentSession? session) : IRe
     {
         if (session is null) return RepositoryResolution.None;
 
-        var fullName = $"{owner}/{name}";
-        var repository = await session.Query<Repository, CodeCoverage.Indexes.Repositories_Overview>()
-            .Where(r => r.FullName == fullName)
-            .FirstOrDefaultAsync(cancellationToken);
+        // The view the app reads names through (GitHubIndexQueries): every store has it, where only RavenDB has the native index.
+        var repository = (await new GitHubIndexQueries().RepositoriesNamedAsync(session, $"{owner}/{name}", 1, cancellationToken)).FirstOrDefault();
 
         // The visibility is honoured, because controllers now authorize THROUGH it (#453): ignoring
         // it here would make every refusal test pass a repository the controller never sees.

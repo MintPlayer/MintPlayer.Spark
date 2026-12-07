@@ -22,6 +22,9 @@ internal sealed partial class ReplicationApply : IPostEndpoint<PushRequest>
 {
     public static string Path => "/apply";
 
+    /// <summary>How often an apply reads the row again after a consumer's edit committed beside it.</summary>
+    private const int MaxAttempts = 3;
+
     // No antiforgery metadata, as /spark/sync/apply: a module certificate is not an ambient credential.
 
     [Inject] private readonly ILogger<ReplicationApply> logger;
@@ -74,35 +77,53 @@ internal sealed partial class ReplicationApply : IPostEndpoint<PushRequest>
                 return Result(ReplicaOutcome.Applied);
             }
 
-            // A revert answers the write-back in flight, which stays open until its answer is back: it passes over that
-            // one, but never over a newer edit queued behind it.
-            var pending = (await openMessages.GetAsync<ReplicaWriteBack>(ReplicaWriteBack.Key(source, change.Collection, change.Id), cancellationToken))
-                .Where(open => !(change.Reverts && open.IsProcessing))
-                .Select(open => open.Message)
-                .ToList();
-            if (pending.Any(p => p.Change.Kind == ReplicaChangeKind.Delete))
-                return Result(ReplicaOutcome.Applied, "This module's delete of the row is on its way.");
-            var pendingNames = pending.SelectMany(p => p.Change.Values.Keys).ToHashSet(StringComparer.Ordinal);
-
-            var entity = await session.LoadAsync(copy.Type, change.Id, cancellationToken);
-            if (entity is null && change.Kind == ReplicaChangeKind.Update)
-                return Result(ReplicaOutcome.Missing);
-
-            var values = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var (name, value) in change.Values)
+            // A consumer's edit commits its row and its write-back together, and may do so while this apply runs. So the
+            // row is read first and its write-backs after it, and the save is checked against the row as read: an edit
+            // committed before the read is among the write-backs, and one committed after it fails the save, which reads
+            // both again. Read the other way round, an edit in between was neither pending nor kept: a late or repeated
+            // change of the owner's overwrote it (A4 on CI, run 47720698315, D17).
+            session.OptimisticConcurrency = true;
+            for (var attempt = 1; ; attempt++)
             {
-                if (!pendingNames.Contains(name) && copy.BySource(name) is { } member)
-                    values[member.Property.Name] = value;
-            }
+                var entity = await session.LoadAsync(copy.Type, change.Id, cancellationToken);
 
-            var isNew = entity is null;
-            entity ??= Activator.CreateInstance(copy.Type)
-                ?? throw new InvalidOperationException($"{copy.Type.FullName} has no parameterless constructor.");
-            await scope.ServiceProvider.GetRequiredService<ReplicaValues>().WriteAsync(entity, values, session, cancellationToken);
-            if (isNew)
-                await session.StoreAsync(entity, change.Id, cancellationToken);
-            await session.SaveChangesAsync(cancellationToken);
-            return Result(ReplicaOutcome.Applied);
+                // A revert answers the write-back in flight, which stays open until its answer is back: it passes over
+                // that one, but never over a newer edit queued behind it.
+                var pending = (await openMessages.GetAsync<ReplicaWriteBack>(ReplicaWriteBack.Key(source, change.Collection, change.Id), cancellationToken))
+                    .Where(open => !(change.Reverts && open.IsProcessing))
+                    .Select(open => open.Message)
+                    .ToList();
+                if (pending.Any(p => p.Change.Kind == ReplicaChangeKind.Delete))
+                    return Result(ReplicaOutcome.Applied, "This module's delete of the row is on its way.");
+                var pendingNames = pending.SelectMany(p => p.Change.Values.Keys).ToHashSet(StringComparer.Ordinal);
+
+                if (entity is null && change.Kind == ReplicaChangeKind.Update)
+                    return Result(ReplicaOutcome.Missing);
+
+                var values = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var (name, value) in change.Values)
+                {
+                    if (!pendingNames.Contains(name) && copy.BySource(name) is { } member)
+                        values[member.Property.Name] = value;
+                }
+
+                var isNew = entity is null;
+                entity ??= Activator.CreateInstance(copy.Type)
+                    ?? throw new InvalidOperationException($"{copy.Type.FullName} has no parameterless constructor.");
+                await scope.ServiceProvider.GetRequiredService<ReplicaValues>().WriteAsync(entity, values, session, cancellationToken);
+                if (isNew)
+                    await session.StoreAsync(entity, change.Id, cancellationToken);
+                try
+                {
+                    await session.SaveChangesAsync(cancellationToken);
+                    return Result(ReplicaOutcome.Applied);
+                }
+                catch (SparkStoreConcurrencyException) when (attempt < MaxAttempts)
+                {
+                    // Past the last attempt the owner is told to retry, as for any other passing failure.
+                    session.Clear();
+                }
+            }
         }
         catch (Exception ex) when (ChangeRefusal.IsPermanent(ex, out var reason))
         {

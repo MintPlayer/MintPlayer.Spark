@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Forge;
@@ -5,8 +6,6 @@ using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using Microsoft.Extensions.Logging.Abstractions;
 using Octokit;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Feedback;
@@ -17,7 +16,7 @@ namespace CodeCoverage.Tests.Feedback;
 /// must not produce a second one on the next push, and an installation without
 /// `Pull requests: write` must not burn five retries per build.
 /// </summary>
-public class PullRequestCommentPublisherTests : CoverageRavenTest
+public class PullRequestCommentPublisherTests : CoverageTest
 {
     /// <summary>
     /// Hand-written, per this app's convention (see Services/GitHubAuthTestFakes)
@@ -80,24 +79,24 @@ public class PullRequestCommentPublisherTests : CoverageRavenTest
         OwnerLogin = "MintPlayer",
     };
 
-    private static PullRequestCommentPublisher Create(IAsyncDocumentSession session, FakeGateway gateway)
-        => new(session.AsSparkSession(), gateway, NullLogger<PullRequestCommentPublisher>.Instance);
+    private static PullRequestCommentPublisher Create(ISparkSession session, FakeGateway gateway)
+        => new(session, gateway, NullLogger<PullRequestCommentPublisher>.Instance);
 
     private static string Body(string text) => $"{PullRequestCommentRenderer.Marker}\n{text}";
 
-    private static async Task<PullRequestFeedback?> Load(IDocumentStore store)
+    private static async Task<PullRequestFeedback?> Load(ISparkStore store)
     {
-        using var read = store.OpenAsyncSession();
+        using var read = store.OpenSession();
         return await read.LoadAsync<PullRequestFeedback>(PullRequestFeedback.DocumentId(EForgeProvider.GitHub, RepoId, Pr));
     }
 
     [Fact]
     public async Task First_publish_creates_one_comment_and_records_its_id()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var gateway = new FakeGateway();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha1", Body("first"), default);
 
         gateway.Comments.Should().ContainSingle();
@@ -116,14 +115,14 @@ public class PullRequestCommentPublisherTests : CoverageRavenTest
     [Fact]
     public async Task Second_publish_on_a_new_sha_updates_the_same_comment()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var gateway = new FakeGateway();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha1", Body("first"), default);
         var firstId = gateway.Comments[0].Id;
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha2", Body("second"), default);
 
         gateway.Comments.Should().ContainSingle();
@@ -138,14 +137,14 @@ public class PullRequestCommentPublisherTests : CoverageRavenTest
     [Fact]
     public async Task An_unchanged_body_on_the_same_sha_makes_no_api_call()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var gateway = new FakeGateway();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha1", Body("same"), default);
         var callsAfterFirst = gateway.Calls.Count;
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha1", Body("same"), default);
 
         gateway.Calls.Count.Should().Be(callsAfterFirst);
@@ -158,10 +157,10 @@ public class PullRequestCommentPublisherTests : CoverageRavenTest
     [Fact]
     public async Task A_deleted_comment_is_re_adopted_by_marker_rather_than_duplicated()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var gateway = new FakeGateway();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha1", Body("first"), default);
         var original = gateway.Comments[0].Id;
 
@@ -170,7 +169,7 @@ public class PullRequestCommentPublisherTests : CoverageRavenTest
         gateway.Comments.Clear();
         gateway.Comments.Add(new ExistingComment(4242, Body("stale"), AuthoredByApp: true));
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha2", Body("second"), default);
 
         gateway.Comments.Should().ContainSingle();
@@ -182,15 +181,15 @@ public class PullRequestCommentPublisherTests : CoverageRavenTest
     [Fact]
     public async Task With_the_stored_id_gone_and_nothing_to_adopt_exactly_one_comment_is_created()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var gateway = new FakeGateway();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha1", Body("first"), default);
 
         gateway.Comments.Clear();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha2", Body("second"), default);
 
         gateway.Comments.Should().ContainSingle();
@@ -204,11 +203,11 @@ public class PullRequestCommentPublisherTests : CoverageRavenTest
     [Fact]
     public async Task A_humans_comment_carrying_the_marker_is_never_adopted()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var gateway = new FakeGateway();
         gateway.Comments.Add(new ExistingComment(9001, Body("quoting the bot"), AuthoredByApp: false));
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha1", Body("ours"), default);
 
         gateway.Comments.Should().HaveCount(2);
@@ -224,10 +223,10 @@ public class PullRequestCommentPublisherTests : CoverageRavenTest
     [Fact]
     public async Task A_403_is_recorded_as_unavailable_and_never_retried()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var gateway = new FakeGateway { FailNextWith = new ApiException("Resource not accessible by integration", System.Net.HttpStatusCode.Forbidden) };
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha1", Body("first"), default);
 
         var feedback = await Load(store);
@@ -241,10 +240,10 @@ public class PullRequestCommentPublisherTests : CoverageRavenTest
     [Fact]
     public async Task A_transient_failure_schedules_a_retry_and_keeps_the_body_to_re_send()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var gateway = new FakeGateway { FailNextWith = new ApiException("boom", System.Net.HttpStatusCode.InternalServerError) };
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha1", Body("first"), default);
 
         var feedback = await Load(store);
@@ -260,10 +259,10 @@ public class PullRequestCommentPublisherTests : CoverageRavenTest
     [Fact]
     public async Task The_publisher_never_throws_so_a_comment_failure_cannot_undo_the_check_runs()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var gateway = new FakeGateway { FailNextWith = new ApiException("boom", System.Net.HttpStatusCode.BadGateway) };
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         // No assertion beyond "does not throw" — that IS the contract.
         await Create(session, gateway).PublishAsync(Repo(), InstallationId, Pr, "sha1", Body("first"), default);
     }

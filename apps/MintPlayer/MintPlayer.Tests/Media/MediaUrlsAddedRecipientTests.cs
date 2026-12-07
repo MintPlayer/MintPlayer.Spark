@@ -6,7 +6,7 @@ namespace MintPlayer.Tests.Media;
 
 /// <summary>#601 D11/D12: only unknown media are asked about, refusals are kept, failures are retried.</summary>
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public sealed class MediaUrlsAddedRecipientTests : MintPlayerAppTest
+public sealed class MediaUrlsAddedRecipientTests : SparkTestDriver<MintPlayerContext>
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 8, 12, 0, 0, TimeSpan.Zero);
 
@@ -30,7 +30,7 @@ public sealed class MediaUrlsAddedRecipientTests : MintPlayerAppTest
 
     private async Task HandleAsync(MediaUrlsAdded message, params IMediaThumbnailResolver[] resolvers)
     {
-        using var scope = App.Services.CreateScope();
+        using var scope = Services.CreateScope();
         var session = scope.ServiceProvider.GetRequiredService<ISparkSession>();
         await new MediaUrlsAddedRecipient(session, resolvers, new FixedTime()).HandleAsync(message);
     }

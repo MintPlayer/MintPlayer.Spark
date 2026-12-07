@@ -30,7 +30,7 @@ public class OidcSessionLogoutTests(OidcSessionLogoutTests.LogoutHost host)
         /// <summary>Every back-channel POST the provider made: the target URI and the form it posted.</summary>
         public ConcurrentQueue<(Uri Uri, Dictionary<string, string> Form)> BackChannelPosts { get; } = new();
 
-        protected override void ConfigureServices(IServiceCollection services)
+        protected override void ConfigureHostServices(IServiceCollection services)
             => services.AddHttpClient("Spark.IdentityProvider.BackChannelLogout")
                 .ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler(BackChannelPosts));
     }

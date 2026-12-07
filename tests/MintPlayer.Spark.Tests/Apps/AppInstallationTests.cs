@@ -27,7 +27,7 @@ public class AppInstallationTests : AppsTestHost
 
     protected override void ConfigureAppsBuilder(AppsBuilder apps) => apps.EnableApps().MapPermission("orders:read", "OrderReaders");
 
-    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddIdentityProvider(o =>
+    protected override void ConfigureHostSpark(ISparkBuilder spark) => spark.AddIdentityProvider(o =>
     {
         o.Issuer = Issuer;
         o.SigningKeyPath = OidcTestHost.CopyOfSharedSigningKey();
@@ -135,7 +135,7 @@ public class AppInstallationTests : AppsTestHost
         rsa.ImportFromPem(key.GetProperty("privateKeyPem").GetString()!);
         var signingKey = new RsaSecurityKey(rsa) { KeyId = key.GetProperty("key").GetProperty("keyId").GetString() };
         string clientId;
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
             clientId = (await session.LoadAsync<SparkApp>(SparkApp.IdFor("shipper").Value))!.ClientId;
 
         var installationId = await InstallAsync("shipper", bob.Id!);

@@ -4,7 +4,7 @@ namespace CodeCoverage.Entities;
 /// <summary>
 /// Which repository on this instance releases a package, and what each release brought (#570 D11): the lookup a backport
 /// uses to point at the upstream release a raised first-party dependency needs. One document per package,
-/// <c>PackageReleases/{kind}/{id}</c>, stored and loaded by id (no query, so no RQL to splice into), written as a
+/// <c>PackageReleaseRecords/{kind}/{id}</c>, stored and loaded by id (no query, so no RQL to splice into), written as a
 /// versioning run records its tags.
 /// </summary>
 /// <remarks>
@@ -15,7 +15,11 @@ namespace CodeCoverage.Entities;
 [IdKind(SparkIdKind.Natural)]
 public partial class PackageReleaseRecord
 {
-    public const string Prefix = "PackageReleases/";
+    /// <summary>
+    /// Its collection, as a relational store requires of a natural id (#777). The ids written before were
+    /// <c>PackageReleases/</c>; <c>M_202612062100_OwnedIdsUnderTheirCollection</c> moved them.
+    /// </summary>
+    public const string Prefix = "PackageReleaseRecords/";
 
     /// <summary>The releases kept per package, newest last.</summary>
     public const int MaxReleases = 200;

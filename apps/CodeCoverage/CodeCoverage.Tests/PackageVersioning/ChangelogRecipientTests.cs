@@ -11,9 +11,9 @@ namespace CodeCoverage.Tests.PackageVersioning;
 
 /// <summary>
 /// #693 M11 (D3, D16): the changelog copy of a package Release, written and read through <see cref="ISparkSession"/> only, so
-/// every case runs on the in-memory store and on RavenDB.
+/// every case runs on every store.
 /// </summary>
-public class ChangelogRecipientTests : CoverageRavenTest
+public class ChangelogRecipientTests : CoverageTest
 {
     private const long Repo = 7201;
     private const long Sibling = 72010;
@@ -21,20 +21,24 @@ public class ChangelogRecipientTests : CoverageRavenTest
     private static readonly string SiblingId = Repository.DocumentId(EForgeProvider.GitHub, Sibling);
     private static readonly DateTimeOffset Monday = new(2026, 11, 23, 9, 0, 0, TimeSpan.Zero);
 
-    public static TheoryData<string> Stores => SparkStores.Both;
-
-    private ServiceProvider Provider(string store) => SparkStores.Provider(store, () => GetDocumentStore());
+    /// <summary>The test's store, a session per scope (#777: the store is the leg's, no longer a theory over two).</summary>
+    private ServiceProvider Provider()
+    {
+        var services = new ServiceCollection().AddLogging();
+        AddAppStore(services);
+        return services.BuildServiceProvider();
+    }
 
     private static Task InScopeAsync(ServiceProvider provider, Func<ISparkSession, Task> work) => provider.InScopeAsync(work);
 
     private static async Task SeedAsync(ServiceProvider provider, EChangelogPolicy policy = EChangelogPolicy.Enabled, bool accountChangelog = false)
         => await InScopeAsync(provider, async session =>
         {
-            await session.StoreAsync(new Account { Changelog = accountChangelog }, "Accounts/github/1");
+            await session.StoreAsync(new Account { Changelog = accountChangelog }, "accounts/github/1");
             foreach (var (id, gitHubId) in new[] { (RepoId, Repo), (SiblingId, Sibling) })
                 await session.StoreAsync(new Repository
                 {
-                    GitHubId = gitHubId, Name = "lib", FullName = $"acme/lib{gitHubId}", OwnerLogin = "acme", Account = "Accounts/github/1", Changelog = policy,
+                    GitHubId = gitHubId, Name = "lib", FullName = $"acme/lib{gitHubId}", OwnerLogin = "acme", Account = "accounts/github/1", Changelog = policy,
                 }, id);
             await session.SaveChangesAsync();
         });
@@ -51,11 +55,10 @@ public class ChangelogRecipientTests : CoverageRavenTest
         return releases;
     }
 
-    [Theory]
-    [MemberData(nameof(Stores))]
-    public async Task A_package_release_is_copied_and_the_run_release_is_not(string store)
+    [Fact]
+    public async Task A_package_release_is_copied_and_the_run_release_is_not()
     {
-        using var provider = Provider(store);
+        using var provider = Provider();
         await SeedAsync(provider);
 
         await PublishAsync(provider, RepoId, "Acme.Core/v11.2.0", "### Features\n- Faster (#12)", Monday);
@@ -72,11 +75,10 @@ public class ChangelogRecipientTests : CoverageRavenTest
                 "### Features\n- Faster (#12)", Monday.UtcDateTime));
     }
 
-    [Theory]
-    [MemberData(nameof(Stores))]
-    public async Task An_edit_updates_the_notes_and_keeps_the_published_time(string store)
+    [Fact]
+    public async Task An_edit_updates_the_notes_and_keeps_the_published_time()
     {
-        using var provider = Provider(store);
+        using var provider = Provider();
         await SeedAsync(provider);
         await PublishAsync(provider, RepoId, "Acme.Core/v11.2.0", "### Features\n- Fsater (#12)", Monday);
 
@@ -88,13 +90,13 @@ public class ChangelogRecipientTests : CoverageRavenTest
     }
 
     [Theory]
-    [InlineData("memory", EChangelogPolicy.Inherit, false, false)]
-    [InlineData("memory", EChangelogPolicy.Inherit, true, true)]
-    [InlineData("memory", EChangelogPolicy.Disabled, true, false)]
-    [InlineData("raven", EChangelogPolicy.Enabled, false, true)]
-    public async Task Only_a_repository_with_the_changelog_on_is_copied(string store, EChangelogPolicy policy, bool accountChangelog, bool copied)
+    [InlineData(EChangelogPolicy.Inherit, false, false)]
+    [InlineData(EChangelogPolicy.Inherit, true, true)]
+    [InlineData(EChangelogPolicy.Disabled, true, false)]
+    [InlineData(EChangelogPolicy.Enabled, false, true)]
+    public async Task Only_a_repository_with_the_changelog_on_is_copied(EChangelogPolicy policy, bool accountChangelog, bool copied)
     {
-        using var provider = Provider(store);
+        using var provider = Provider();
         await SeedAsync(provider, policy, accountChangelog);
 
         await PublishAsync(provider, RepoId, "Acme.Core/v11.2.0", "notes", Monday);

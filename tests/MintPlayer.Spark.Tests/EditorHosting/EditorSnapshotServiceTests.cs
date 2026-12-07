@@ -3,9 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.EditorHosting;
-using MintPlayer.Spark.Storage.Raven;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.EditorHosting;
 
@@ -14,8 +12,11 @@ namespace MintPlayer.Spark.Tests.EditorHosting;
 /// list, rename, delete, the cap, restore with its automatic snapshot, the owner's quota, and the access rules. The
 /// expectations carry over from Iconic's <c>ProjectServiceTests</c> (snapshots, D22).
 /// </summary>
-public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
+public sealed class EditorSnapshotServiceTests : SparkTestDriver
 {
+    /// <summary>The snapshots' documents, so a relational store has their table.</summary>
+    protected override void ConfigureServices(IServiceCollection services) => services.AddEditorSnapshots();
+
     private const string Key = "doc-1";
 
     /// <summary>A document whose content is a string; captures are kept by reference, as an application's frozen content is.</summary>
@@ -82,12 +83,11 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     private readonly FakeQuota quota = new();
     private readonly Clock clock = new();
 
-    private ServiceProvider Services(Action<EditorSnapshotOptions>? options = null, bool withQuota = false)
+    private ServiceProvider Container(Action<EditorSnapshotOptions>? options = null, bool withQuota = false)
     {
         var services = new ServiceCollection();
-        services.AddScoped(_ => Store.OpenAsyncSession());
-        // Spark's session over it, as AddSpark registers it on RavenDB: the library knows only ISparkSession.
-        services.AddScoped<ISparkSession>(sp => new RavenSparkSession(sp.GetRequiredService<IAsyncDocumentSession>()));
+        // A session on the driver's store, whichever store the assembly names: the library knows only ISparkSession.
+        services.AddScoped(_ => OpenSession());
         services.AddSingleton<IEditorSnapshotContent>(content);
         services.AddSingleton<IEditorSnapshotAccess>(access);
         if (withQuota) services.AddSingleton<IEditorSnapshotQuota>(quota);
@@ -119,7 +119,7 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     [Fact]
     public async Task A_snapshot_is_taken_named_and_listed_newest_first()
     {
-        var sp = Services();
+        var sp = Container();
 
         var first = await Call(sp, s => s.TakeAsync(Key, new TakeSnapshotRequest("  first  ", null), default));
         Status(first).Should().Be(200);
@@ -137,7 +137,7 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     [Fact]
     public async Task A_name_is_cut_to_its_limit()
     {
-        var sp = Services(o => o.MaxNameLength = 10);
+        var sp = Container(o => o.MaxNameLength = 10);
         var result = await Call(sp, s => s.TakeAsync(Key, new TakeSnapshotRequest(new string('x', 50), null), default));
         Snapshots(result).Single().GetProperty("name").GetString().Should().Be(new string('x', 10));
     }
@@ -145,7 +145,7 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     [Fact]
     public async Task The_snapshot_limit_refuses_one_more_and_captures_nothing()
     {
-        var sp = Services(o => o.MaxSnapshotsPerDocument = 1);
+        var sp = Container(o => o.MaxSnapshotsPerDocument = 1);
         Status(await Call(sp, s => s.TakeAsync(Key, new TakeSnapshotRequest("only", null), default))).Should().Be(200);
 
         var refused = await Call(sp, s => s.TakeAsync(Key, new TakeSnapshotRequest("one more", null), default));
@@ -157,7 +157,7 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     [Fact]
     public async Task Restoring_a_snapshot_keeps_the_current_content_as_an_automatic_snapshot()
     {
-        var sp = Services();
+        var sp = Container();
         Status(await Call(sp, s => s.TakeAsync(Key, new TakeSnapshotRequest("first", null), default))).Should().Be(200);
         content.Current = "v2";
         var id = IdOf(Snapshots(await Call(sp, s => s.ListAsync(Key, default))).Single());
@@ -180,7 +180,7 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     [Fact]
     public async Task A_restore_at_the_limit_is_refused_and_changes_nothing()
     {
-        var sp = Services(o => o.MaxSnapshotsPerDocument = 1);
+        var sp = Container(o => o.MaxSnapshotsPerDocument = 1);
         await Call(sp, s => s.TakeAsync(Key, new TakeSnapshotRequest("only", null), default));
         content.Current = "v2";
         var id = IdOf(Snapshots(await Call(sp, s => s.ListAsync(Key, default))).Single());
@@ -194,7 +194,7 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     [Fact]
     public async Task Restoring_an_unknown_snapshot_is_404_and_takes_no_snapshot()
     {
-        var sp = Services();
+        var sp = Container();
         var result = await Call(sp, s => s.RestoreAsync(Key, new string('a', 32), null, default));
         Status(result).Should().Be(404);
         content.Captured.Should().BeEmpty();
@@ -204,7 +204,7 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     [Fact]
     public async Task A_snapshot_is_renamed_and_deleted_with_its_content()
     {
-        var sp = Services();
+        var sp = Container();
         var taken = await Call(sp, s => s.TakeAsync(Key, new TakeSnapshotRequest("first", null), default));
         var id = IdOf(Snapshots(taken).Single());
 
@@ -221,7 +221,7 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     [Fact]
     public async Task A_take_over_the_owners_storage_is_refused_and_its_capture_deleted()
     {
-        var sp = Services(withQuota: true);
+        var sp = Container(withQuota: true);
         quota.Room = 1;
         content.Current = "four";
 
@@ -235,7 +235,7 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     [Fact]
     public async Task Access_decides_who_sees_and_changes_snapshots()
     {
-        var sp = Services();
+        var sp = Container();
 
         access.User = null;
         Status(await Call(sp, s => s.ListAsync(Key, default))).Should().Be(401);
@@ -253,7 +253,7 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     [Fact]
     public async Task Take_and_restore_need_the_editing_session_the_access_names()
     {
-        var sp = Services();
+        var sp = Container();
         access.LockedFor = "tab-a";
 
         var refused = await Call(sp, s => s.TakeAsync(Key, new TakeSnapshotRequest("x", "tab-b"), default));
@@ -269,7 +269,7 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     [Fact]
     public async Task Another_documents_snapshots_are_not_listed()
     {
-        var sp = Services();
+        var sp = Container();
         await Call(sp, s => s.TakeAsync("doc-1", new TakeSnapshotRequest("mine", null), default));
         await Call(sp, s => s.TakeAsync("doc-10", new TakeSnapshotRequest("other", null), default));
 
@@ -281,7 +281,7 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     [Fact]
     public async Task Deleting_a_document_removes_all_its_snapshots_and_their_content()
     {
-        var sp = Services();
+        var sp = Container();
         await Call(sp, s => s.TakeAsync(Key, new TakeSnapshotRequest("a", null), default));
         await Call(sp, s => s.TakeAsync(Key, new TakeSnapshotRequest("b", null), default));
 

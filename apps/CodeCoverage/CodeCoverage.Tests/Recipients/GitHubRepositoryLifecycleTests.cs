@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Recipients;
@@ -6,7 +7,6 @@ using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Webhooks.GitHub.Messages;
 using Octokit.Webhooks;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Recipients;
@@ -27,9 +27,8 @@ namespace CodeCoverage.Tests.Recipients;
 /// <c>EventJson</c> itself, so this exercises Octokit's converters exactly as production does.
 /// </para>
 /// </summary>
-public class GitHubRepositoryLifecycleTests : CoverageRavenTest
+public class GitHubRepositoryLifecycleTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoId = 777;
     private const long OldOwnerId = 11;
@@ -67,11 +66,11 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     /// narrower test and leave every repository stale, which is exactly the state two of these
     /// events were in before they were wired.
     /// </remarks>
-    private static async Task DeliverForgeEventsAsync(IAsyncDocumentSession session, RecordingMessageBus bus)
+    private async Task DeliverForgeEventsAsync(ISparkSession session, RecordingMessageBus bus)
     {
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton<IMessageBus>(bus);
         var forge = new CodeCoverage.Tests.Services.ScriptedDiffService();
         services.AddSingleton<CodeCoverage.Forge.IForgeIntegration>(forge);
@@ -110,7 +109,7 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     /// a test that ran only the normaliser would assert on a document nothing had written yet — and
     /// would pass for any normaliser that raised nothing at all.
     /// </remarks>
-    private static async Task<RecordingMessageBus> HandleAndDeliverAsync(IAsyncDocumentSession session, GitHubWebhookMessage message)
+    private async Task<RecordingMessageBus> HandleAndDeliverAsync(ISparkSession session, GitHubWebhookMessage message)
     {
         var bus = new RecordingMessageBus();
         await CreateRecipient(session, bus).HandleAsync(message);
@@ -118,11 +117,11 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
         return bus;
     }
 
-    private static GitHubEventsRecipient CreateRecipient(IAsyncDocumentSession session, RecordingMessageBus? bus = null)
+    private GitHubEventsRecipient CreateRecipient(ISparkSession session, RecordingMessageBus? bus = null)
     {
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton<IMessageBus>(bus ?? new RecordingMessageBus());
         // Required since branch deletion landed: the recipient [Inject]s it, so without a
         // registration every test here fails at construction rather than on an assertion.
@@ -258,7 +257,7 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
         """;
 
     /// <summary>Seeds a connected repository plus a commit under it, so orphaning is observable.</summary>
-    private static async Task SeedAsync(IAsyncDocumentSession session, string owner = "acme", string name = "widgets")
+    private static async Task SeedAsync(ISparkSession session, string owner = "acme", string name = "widgets")
     {
         var account = new Account { GitHubId = OldOwnerId, Login = owner, Type = "Organization" };
         await session.StoreAsync(account, Account.DocumentId(EForgeProvider.GitHub, OldOwnerId));
@@ -285,8 +284,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_deleted_on_GitHub_is_disconnected_and_its_history_survives()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         await HandleAndDeliverAsync(session,
@@ -320,8 +319,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task A_transfer_reparents_the_repository_and_leaves_it_connected()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         await HandleAndDeliverAsync(session,
@@ -347,8 +346,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task Losing_a_repository_is_reported_only_as_a_removal_and_that_is_what_disconnects()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         await HandleAndDeliverAsync(session,Message(
@@ -371,8 +370,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [InlineData(true)]
     public async Task Gaining_a_repository_ends_connected_whichever_order_the_two_events_are_processed(bool reversed)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         var bus = new RecordingMessageBus();
@@ -393,8 +392,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task A_rename_records_the_old_name_and_stays_connected()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         await HandleAndDeliverAsync(session,
@@ -410,8 +409,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task Archiving_does_not_disconnect_because_an_archived_repository_is_still_ours()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         await HandleAndDeliverAsync(session,
@@ -426,8 +425,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_removed_from_an_installation_is_disconnected_not_deleted()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         await HandleAndDeliverAsync(session,Message(
@@ -444,8 +443,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task Adding_a_repository_back_to_an_installation_reconnects_it()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         var bus = new RecordingMessageBus();
@@ -487,8 +486,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [InlineData(true)]
     public async Task A_removal_from_the_previous_owner_cannot_disconnect_a_repository_that_moved_to_us(bool removalLast)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         var bus = new RecordingMessageBus();
@@ -514,8 +513,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task A_removal_from_the_current_owner_still_disconnects()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         await HandleAndDeliverAsync(session,Message("installation_repositories",
@@ -533,8 +532,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_created_on_GitHub_is_stored_and_connected()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         await HandleAndDeliverAsync(session,
             Message("repository", RepositoryEventJson("created", OldOwnerId, "acme", "widgets")));
@@ -556,8 +555,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [InlineData("publicized", false)]
     public async Task Changing_visibility_on_GitHub_moves_IsPrivate(string action, bool expectedPrivate)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         var json = RepositoryEventJson(action, OldOwnerId, "acme", "widgets")
@@ -572,8 +571,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task Unarchiving_clears_the_archived_flag()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         var bus = new RecordingMessageBus();
@@ -593,8 +592,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task Installing_the_App_records_the_installation_and_its_repositories()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         await HandleAndDeliverAsync(session,Message("installation",
             InstallationJson("created", repositories: LiteRepositoryJson("acme", "widgets"))));
@@ -611,10 +610,10 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task Uninstalling_the_App_disconnects_the_accounts_repositories_permanently()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         await HandleAndDeliverAsync(session,Message("installation", InstallationJson("deleted")));
 
@@ -634,8 +633,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [InlineData("removed")]
     public async Task Any_installation_repositories_event_asks_for_a_reconcile(string action)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         var bus = new RecordingMessageBus();
@@ -651,10 +650,10 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task Suspending_the_App_disconnects_the_accounts_repositories_as_temporary()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         await HandleAndDeliverAsync(session,Message("installation", InstallationJson("suspend")));
 
@@ -674,10 +673,10 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task Unsuspending_asks_for_a_reconcile_because_the_payload_lists_no_repositories()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var bus = new RecordingMessageBus();
         var recipient = CreateRecipient(session, bus);
@@ -701,10 +700,10 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task An_organization_rename_rewrites_the_account_and_every_full_name_under_it()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var json = $$"""
             {
@@ -730,8 +729,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task An_organization_event_that_is_not_a_rename_changes_nothing()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         var json = $$"""
@@ -751,8 +750,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task An_account_we_already_knew_learns_that_its_login_changed()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         // The guard this replaces refreshed the login only when it was empty, so a rename of an
@@ -769,9 +768,9 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     // ── Commit-graph mirrors die with the access (#504, PRD §5.2) ────────────────────────────────
 
     /// <summary>Seeds a mirror for the fixture repository, then runs whatever deletions a webhook queued.</summary>
-    private static async Task<CommitGraph.CommitGraphKit> SeedMirrorAsync(Raven.Client.Documents.IDocumentStore store)
+    private async Task<CommitGraph.CommitGraphKit> SeedMirrorAsync(ISparkStore store)
     {
-        var kit = new CommitGraph.CommitGraphKit(store);
+        var kit = new CommitGraph.CommitGraphKit(Services);
         await CommitGraph.CommitGraphKit.SeedMirrorAsync(store, kit.Sidecar, RepoId, 10, DateTime.UtcNow);
         return kit;
     }
@@ -786,8 +785,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task Removing_a_repository_from_the_installation_deletes_its_commit_graph_mirror()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
         var kit = await SeedMirrorAsync(store);
 
@@ -797,7 +796,7 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
         await RunMirrorDeletionsAsync(kit, bus);
 
         kit.Sidecar.Deletes.Should().Equal($"github/{RepoId}");
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         (await check.LoadAsync<RepositoryGraphState>(RepositoryGraphState.ForRepository(Repository.DocumentId(EForgeProvider.GitHub, RepoId))))
             .Should().BeNull();
     }
@@ -805,10 +804,10 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task Uninstalling_the_App_deletes_the_commit_graph_mirrors_of_its_repositories()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         var kit = await SeedMirrorAsync(store);
 
         var bus = await HandleAndDeliverAsync(session, Message("installation", InstallationJson("deleted")));
@@ -820,8 +819,8 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task A_push_refreshes_an_existing_mirror_and_never_creates_one()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session);
 
         // No mirror: nothing queued.
@@ -832,7 +831,7 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
         // With one: a refresh that may not clone. A fresh session, as each delivery gets: the first
         // one remembers the state id as missing.
         await SeedMirrorAsync(store);
-        using var next = store.OpenAsyncSession();
+        using var next = store.OpenSession();
         var after = new RecordingMessageBus();
         await CreateRecipient(next, after).HandleAsync(Message("push", PushJson()));
         after.Messages.OfType<global::CodeCoverage.CommitGraph.FetchCommitGraphMessage>()

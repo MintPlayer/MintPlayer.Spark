@@ -16,7 +16,6 @@ using MintPlayer.Spark.Mcp;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
 using MintPlayer.Spark.Tests.IdentityProvider;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.Tests.Mcp._Infrastructure;
 
@@ -30,13 +29,13 @@ internal static class McpEmbeddedHost
     public const string Issuer = "https://acme.example";
 
     public static SparkEndpointFactory<GuardedContext> Create(
-        IDocumentStore store,
+        ISparkTestDatabase database,
         DocumentServer? documents = null,
         Action<SparkMcpOptions>? configureMcp = null,
         Action<SparkIdentityProviderMcpOptions>? configureIdp = null,
         Action<SparkIdentityProviderOptions>? configureProvider = null)
         => new(
-            store.AsSparkTestDatabase(),
+            database,
             McpAccountHost.Models(),
             configureServices: services =>
             {

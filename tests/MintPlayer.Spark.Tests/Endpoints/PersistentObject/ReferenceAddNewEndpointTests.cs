@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -9,7 +10,6 @@ using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 
@@ -22,7 +22,7 @@ namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 /// Every fixture type is prefixed <c>Ran</c>: actions classes are found by short name across the
 /// test assembly, so a second <c>SupplierActions</c> anywhere would be picked up here.
 /// </remarks>
-public class ReferenceAddNewEndpointTests : RavenSparkTestDriver
+public class ReferenceAddNewEndpointTests : SparkTestDriver
 {
     private static readonly Guid ShopTypeId = Guid.Parse("7a2e0000-0000-4000-8000-7a2e00000001");
     private static readonly Guid SupplierTypeId = Guid.Parse("7a2e0000-0000-4000-8000-7a2e00000002");
@@ -96,9 +96,9 @@ public class ReferenceAddNewEndpointTests : RavenSparkTestDriver
     public class RanSupplierActions : DefaultPersistentObjectActions<RanSupplier>, ISparkOwnsRowSecurity
     {
         private readonly Recorder recorder;
-        private readonly IAsyncDocumentSession session;
+        private readonly ISparkSession session;
 
-        public RanSupplierActions(IEntityMapper mapper, Recorder recorder, IAsyncDocumentSession session) : base(mapper)
+        public RanSupplierActions(IEntityMapper mapper, Recorder recorder, ISparkSession session) : base(mapper)
         {
             this.recorder = recorder;
             this.session = session;
@@ -109,7 +109,7 @@ public class ReferenceAddNewEndpointTests : RavenSparkTestDriver
         public override async Task OnNewAsync(SparkNewArgs args)
         {
             await base.OnNewAsync(args);
-            recorder.RequestsAtHook = session.Advanced.NumberOfRequests;
+            recorder.RequestsAtHook = session.NumberOfRequests;
             recorder.ReferenceAttribute = args.ReferenceAttribute?.Name;
             recorder.ParentType = args.ParentType?.Name;
             recorder.ParentId = args.Parent?.Id;
@@ -226,7 +226,7 @@ public class ReferenceAddNewEndpointTests : RavenSparkTestDriver
     {
         await base.InitializeAsync();
         _factory = new SparkEndpointFactory<RanContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             [ShopModel(), SupplierModel(), LabelModel(), TagModel(), CodeModel()],
             configureServices: services =>
             {
@@ -284,7 +284,7 @@ public class ReferenceAddNewEndpointTests : RavenSparkTestDriver
     private async Task<RanShop> SeedShopAsync(string name)
     {
         var shop = new RanShop { Name = name };
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         await session.StoreAsync(shop);
         await session.SaveChangesAsync();
         return shop;
@@ -322,9 +322,14 @@ public class ReferenceAddNewEndpointTests : RavenSparkTestDriver
         _recorder.ParentName.Should().Be("Stored shop", "a stored level is authoritative, never the caller's copy");
     }
 
-    [Fact]
+    /// <summary>
+    /// The chain is one <see cref="ISparkSession.PreloadAsync"/>, RavenDB's single batch of lazy loads. To another store
+    /// the batch is a hint it may skip, because its loads are cheap: a relational store reads each level (#777).
+    /// </summary>
+    [SkippableFact]
     public async Task New_from_a_picker_loads_the_stored_owner_chain_in_one_round_trip()
     {
+        Skip.IfNot(Database.ProviderName == SparkStoreProviders.RavenDb, "Only RavenDB batches the loads of a preload.");
         var first = await SeedShopAsync("First");
         var second = await SeedShopAsync("Second");
         var third = await SeedShopAsync("Third");
@@ -428,7 +433,7 @@ public class ReferenceAddNewEndpointTests : RavenSparkTestDriver
         status.Should().Be(HttpStatusCode.OK, "confirmed, not created (D10)");
         body.GetProperty("result").GetProperty("id").GetString().Should().Be("blue", "a value object's id is its [ValueKey] (D18)");
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         (await session.LoadAsync<object>("blue")).Should().BeNull("a value object has no document of its own (D11)");
     }
 

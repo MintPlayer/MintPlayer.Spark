@@ -76,7 +76,7 @@ public class BoardEndpointTests : OrganizationsTestHost
 
     [Fact]
     public async Task An_undeclared_board_is_not_found()
-        => (await RequestAsync(HttpMethod.Get, "/spark/boards/nope", "SparkUsers/ann")).Status.Should().Be(HttpStatusCode.NotFound);
+        => (await RequestAsync(HttpMethod.Get, "/spark/boards/nope", "sparkusers/ann")).Status.Should().Be(HttpStatusCode.NotFound);
 
     [Fact]
     public async Task A_signed_in_user_sees_the_tiles_they_may_open_and_a_tile_with_a_missing_target_is_hidden()

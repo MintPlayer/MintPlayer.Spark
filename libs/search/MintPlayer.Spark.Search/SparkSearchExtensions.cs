@@ -31,7 +31,9 @@ public static class SparkSearchExtensions
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<SearchCircuit>();
         builder.Services.AddSingleton<SearchRateLimiter>();
-        builder.Services.AddSingleton<RavenSearchProvider>();
+        // Built on first use, and only on RavenDB (SearchProviderSelector): a factory, so a host on another store that
+        // validates its services on build (Development) does not ask for an IDocumentStore it has none of (#777).
+        builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<RavenSearchProvider>(sp));
         builder.Services.AddSingleton<StoreSearchProvider>();
         if (options.EngineProviderType is { } engine)
         {

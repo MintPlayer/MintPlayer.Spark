@@ -131,9 +131,13 @@ public partial class ApiToken
     /// declares only <c>Id</c> and <c>UserName</c> — registering the type would have synchronize
     /// generate <c>PasswordHash</c>, <c>SecurityStamp</c> and the rest as model attributes.
     /// </para>
+    /// <para>
+    /// Null when no signed-in user is known, never an empty string: a relational store keeps a reference as a foreign
+    /// key, which an empty string breaks (#777). Tokens written before may carry one, on RavenDB, which checks nothing.
+    /// </para>
     /// </remarks>
     [Reference(typeof(MintPlayer.Spark.Authorization.Identity.SparkUser))]
-    public string CreatedByUserId { get; set; } = string.Empty;
+    public string? CreatedByUserId { get; set; }
 
     /// <summary>When the token was created (UTC).</summary>
     public DateTime CreatedAtUtc { get; set; }

@@ -1,19 +1,18 @@
-using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
-using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Testing;
 
 namespace SparkApp.Tests;
 
 /// <summary>
-/// A sample test. It runs on <c>SparkTestDriver</c>, so it holds no store code: each test gets its own database on the
-/// store this project references, and <c>SparkEndpointFactory</c> boots a Spark host on it, in process. The host is
-/// given the model it serves; call its endpoints through <c>CreateClient()</c>. The MintPlayer.Spark.Testing README has
-/// the rest.
+/// A sample test. It runs on <c>SparkTestDriver&lt;SparkAppContext&gt;</c>, so it holds no store code: each test gets its
+/// own database on the store whose testing package this project references, readied with the app's context and the
+/// model below. Seed through <c>SeedAsync</c>, which returns once the seed is queryable, and read back through
+/// <c>OpenSession()</c>. A test of an HTTP endpoint boots a host on the same database with
+/// <c>SparkEndpointFactory</c>. The MintPlayer.Spark.Testing README has the rest.
 /// </summary>
-public class PersonTests : SparkTestDriver
+public class PersonTests : SparkTestDriver<SparkAppContext>
 {
-    /// <summary>The model the host serves. On SQL Server and PostgreSQL the test database's tables come from it.</summary>
+    /// <summary>The model the store is readied with. On SQL Server and PostgreSQL the test database's tables come from it.</summary>
     private static readonly EntityTypeFile PersonModel = new()
     {
         PersistentObject = new EntityTypeDefinition
@@ -30,20 +29,21 @@ public class PersonTests : SparkTestDriver
         },
     };
 
+    protected override IEnumerable<EntityTypeFile> Models => [PersonModel];
+
     [Fact]
     public async Task A_stored_person_loads_back()
     {
-        await using var host = new SparkEndpointFactory<SparkAppContext>(Database, [PersonModel]);
         string? id = null;
-        await host.SeedAsync(async session =>
+        await SeedAsync(async session =>
         {
             var person = new Person { FirstName = "Ada", LastName = "Lovelace" };
             await session.StoreAsync(person);
             id = person.Id;
         });
 
-        using var scope = host.CreateScope();
-        var loaded = await scope.ServiceProvider.GetRequiredService<ISparkSession>().LoadAsync<Person>(id!);
+        using var session = OpenSession();
+        var loaded = await session.LoadAsync<Person>(id!);
 
         Assert.Equal("Lovelace", loaded?.LastName);
     }

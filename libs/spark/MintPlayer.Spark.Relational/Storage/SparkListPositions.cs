@@ -23,9 +23,10 @@ internal static class SparkListPositions
     /// Sorts each child list of <paramref name="row"/> by its rows' stored positions. A list holding any row that was not
     /// just materialized is left alone: the session already tracked it, and its order may be an unsaved edit.
     /// </summary>
-    public static void Sort(IModel model, object row)
+    public static void Sort(IModel model, object? row)
     {
-        if (model.FindEntityType(row.GetType()) is not { } type)
+        // A projection's row may be null, such as a null branch from Select(c => c.Branch) (#777): it holds no list.
+        if (row is null || model.FindEntityType(row.GetType()) is not { } type)
             return;
         foreach (var navigation in type.GetNavigations().Where(n => n.IsCollection && n.TargetEntityType.IsOwned()))
         {

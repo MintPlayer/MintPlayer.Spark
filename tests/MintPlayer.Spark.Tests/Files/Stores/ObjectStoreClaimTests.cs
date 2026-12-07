@@ -29,7 +29,7 @@ public class ObjectStoreClaimTests : FilesTestHost
             Directory.Delete(root, recursive: true);
     }
 
-    private ObjectFileStore FileStore => (ObjectFileStore)Factory.GetService<IFileStore>();
+    private new ObjectFileStore FileStore => (ObjectFileStore)base.FileStore;
 
     private async Task<string[]> KeysAsync(string prefix)
     {
@@ -128,7 +128,7 @@ public class ObjectStoreClaimTests : FilesTestHost
         // A variant (M8) sits beside its file and goes with the entity too.
         await FileStore.WriteAsync(FileStore.EntityKey(id, fileId + ".thumb"), new MemoryStream([1, 2]), null, CancellationToken.None);
 
-        var (status, _) = await PostJsonAsync("/spark/po/delete", MintPlayer.Spark.Testing.Wire.Typed(CarTypeId, id: id, etag: await MintPlayer.Spark.Tests._Infrastructure.StoredEtag.OfAsync(Store, id)), Alice);
+        var (status, _) = await PostJsonAsync("/spark/po/delete", MintPlayer.Spark.Testing.Wire.Typed(CarTypeId, id: id, etag: await CarEtagAsync(id)), Alice);
 
         status.Should().BeOneOf(HttpStatusCode.OK, HttpStatusCode.NoContent);
         (await KeysAsync(FileStore.EntityPrefix(id))).Should().BeEmpty();
@@ -189,12 +189,8 @@ public class ObjectStoreClaimTests : FilesTestHost
     private async Task<string> ClaimedStagedObjectAsync()
     {
         var (token, _) = await StageAsync(Alice, "Document", "scan.pdf");
-        using (var session = Store.OpenAsyncSession())
-        {
-            var upload = await session.LoadAsync<SparkFileUpload>(SparkFileUpload.IdFor(token).Value);
-            upload!.State = SparkFileUploadState.Claimed;
-            await session.SaveChangesAsync();
-        }
+        await Factory.SeedAsync(async session =>
+            (await session.LoadAsync<SparkFileUpload>(SparkFileUpload.IdFor(token).Value))!.State = SparkFileUploadState.Claimed);
         return token;
     }
 }

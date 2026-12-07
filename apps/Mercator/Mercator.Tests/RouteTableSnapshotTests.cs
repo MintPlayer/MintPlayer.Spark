@@ -15,8 +15,8 @@ public class RouteTableSnapshotTests : SparkTestDriver
     [Fact]
     public Task Route_table_matches_the_committed_snapshot()
         => SparkAppRouteHost<global::Mercator.MercatorContext>.AssertSnapshotAsync(
-            MercatorAppTest.Directory,
+            MercatorTest.Directory,
             Database,
-            MercatorAppTest.Settings(Database, Path.Combine(Path.GetTempPath(), "mercator-route-tests-files")),
+            MercatorTest.Settings(Database, Path.Combine(Path.GetTempPath(), "mercator-route-tests-files")),
             "apps/Mercator/Mercator.Tests/RouteSnapshots/Mercator.txt");
 }

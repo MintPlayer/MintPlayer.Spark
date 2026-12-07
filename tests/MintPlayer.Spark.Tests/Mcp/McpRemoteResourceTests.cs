@@ -21,7 +21,7 @@ using static MintPlayer.Spark.Tests.Mcp._Infrastructure.McpWire;
 namespace MintPlayer.Spark.Tests.Mcp;
 
 /// <summary>A database of its own for <see cref="McpRemoteHost.OtherEmbeddedServer"/>: another application, another store.</summary>
-public sealed class McpRemoteSecondDatabase : RavenSparkSharedDatabase;
+public sealed class McpRemoteSecondDatabase : McpSharedDatabase;
 
 /// <summary>
 /// A Spark identity provider as the external authorization server (setup 2) of <b>another</b> application's MCP endpoint
@@ -31,8 +31,8 @@ public sealed class McpRemoteSecondDatabase : RavenSparkSharedDatabase;
 /// the provider's user through the linked login; no other endpoint accepts the token. Real Identity, IdentityProvider and
 /// Mcp gate in each host; a scripted agent.
 /// </summary>
-public class McpRemoteResourceTests(RavenSparkSharedDatabase database, McpRemoteSecondDatabase second)
-    : RavenSparkSharedTestDriver(database), IClassFixture<RavenSparkSharedDatabase>, IClassFixture<McpRemoteSecondDatabase>
+public class McpRemoteResourceTests(McpSharedDatabase database, McpRemoteSecondDatabase second)
+    : SparkSharedTestDriver(database), IClassFixture<McpSharedDatabase>, IClassFixture<McpRemoteSecondDatabase>
 {
     private const string LoopbackRedirect = "http://127.0.0.1:53682/callback";
 
@@ -47,7 +47,7 @@ public class McpRemoteResourceTests(RavenSparkSharedDatabase database, McpRemote
     {
         var clientId = DocumentUrl("claude");
         var documents = new McpEmbeddedHost.DocumentServer().Serve(clientId, McpEmbeddedHost.Document(clientId));
-        var provider = McpRemoteHost.Provider(Store, documents, local, configureRemote, configureIdp);
+        var provider = McpRemoteHost.Provider(Database, documents, local, configureRemote, configureIdp);
         var created = await McpAccountHost.CreateUserAsync(provider, Name(user));
         return (provider, new McpRemoteAgent(new McpAgentClient(provider.CreateClient(), clientId, LoopbackRedirect), resource), created);
     }
@@ -107,7 +107,7 @@ public class McpRemoteResourceTests(RavenSparkSharedDatabase database, McpRemote
         refreshed.Should().Be(HttpStatusCode.OK, next.ToJsonString());
         Audiences(Payload(next["access_token"]!.GetValue<string>())).Should().Equal([McpRemoteHost.RemoteUrl]);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = provider.OpenSession();
         (await session.LoadAsync<AgentGrant>(AgentGrantIds.Application(user.Id!, agent.Agent.ClientId).Value))
             .Should().BeNull("the agent's grant lives in the resource application, not here");
         (await session.LoadAsync<OidcGrant>(OidcGrantReference.DocumentId(user.Id!, OidcAgentClients.ApplicationId(agent.Agent.ClientId))))!
@@ -148,7 +148,7 @@ public class McpRemoteResourceTests(RavenSparkSharedDatabase database, McpRemote
     [Fact]
     public async Task A_dynamically_registered_agent_signs_in_for_another_applications_endpoint()
     {
-        await using var provider = McpRemoteHost.Provider(Store);
+        await using var provider = McpRemoteHost.Provider(Database);
         var user = await McpAccountHost.CreateUserAsync(provider, Name("dcr"));
         var client = provider.CreateClient();
 
@@ -241,19 +241,19 @@ public class McpRemoteResourceTests(RavenSparkSharedDatabase database, McpRemote
         await using var _p = provider;
         var token = (await agent.SignInAndRedeemAsync(user.Email!))["access_token"]!.GetValue<string>();
 
-        await using var resource = McpRemoteHost.Resource(Store, await McpRemoteHost.ConfigurationOfAsync(provider));
+        await using var resource = McpRemoteHost.Resource(Database, await McpRemoteHost.ConfigurationOfAsync(provider));
         var linked = await McpAccountHost.CreateUserAsync(resource, Name("hr-linked"));
         var client = resource.CreateClient();
 
         var unlinked = await WhoAmIAsync(client, token);
         unlinked.Status.Should().Be(HttpStatusCode.Unauthorized, "nobody here linked that account: 401, never anonymous");
 
-        await McpExternalHost.LinkAsync(resource, Store, linked.Id!, McpRemoteHost.LoginProvider, user.Id!);
+        await McpExternalHost.LinkAsync(resource, linked.Id!, McpRemoteHost.LoginProvider, user.Id!);
         var whoami = await WhoAmIAsync(client, token);
         whoami.Status.Should().Be(HttpStatusCode.OK, whoami.Body?.ToJsonString());
         whoami.ToolText.Should().Contain($"id={linked.Id};", "the resource application's own user, found by the linked login, never by email");
 
-        using var session = Store.OpenAsyncSession();
+        using var session = resource.OpenSession();
         var grant = await session.LoadAsync<AgentGrant>(AgentGrantIds.ExternalAuthorizationServer(linked.Id!, McpRemoteHost.Issuer, agent.Agent.ClientId).Value);
         grant.Should().NotBeNull("the shadow grant is made in the resource application on the first call (D22)");
         grant!.Permissions.Should().Be(EAgentPermission.Read);
@@ -267,7 +267,7 @@ public class McpRemoteResourceTests(RavenSparkSharedDatabase database, McpRemote
         await using var _p = provider;
         var token = (await agent.SignInAndRedeemAsync(user.Email!))["access_token"]!.GetValue<string>();
 
-        await using var fleet = McpRemoteHost.OtherEmbeddedServer(second.Store, McpRemoteHost.NewSigningKeyFile());
+        await using var fleet = McpRemoteHost.OtherEmbeddedServer(second.Database, McpRemoteHost.NewSigningKeyFile());
         var refused = await WhoAmIAsync(fleet.CreateClient(), token);
 
         refused.Status.Should().Be(HttpStatusCode.Unauthorized, "another issuer, another key, another audience: never this endpoint's token, never anonymous");
@@ -298,7 +298,7 @@ public class McpRemoteResourceTests(RavenSparkSharedDatabase database, McpRemote
     [Fact]
     public void A_duplicate_endpoint_refuses_startup()
     {
-        var act = () => McpRemoteHost.Provider(Store, configureIdp: idp => idp.ForMcpResource(McpRemoteHost.RemoteUrl + "/")).CreateClient();
+        var act = () => McpRemoteHost.Provider(Database, configureIdp: idp => idp.ForMcpResource(McpRemoteHost.RemoteUrl + "/")).CreateClient();
 
         act.Should().Throw<Exception>().Which.ToString().Should().Contain("listed twice");
     }
@@ -307,7 +307,7 @@ public class McpRemoteResourceTests(RavenSparkSharedDatabase database, McpRemote
     public void ForMcp_without_the_mcp_server_still_refuses_startup()
     {
         var act = () => new SparkEndpointFactory<GuardedContext>(
-            Store.AsSparkTestDatabase(),
+            Database,
             McpAccountHost.Models(),
             configureSpark: spark =>
             {

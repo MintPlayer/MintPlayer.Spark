@@ -125,7 +125,7 @@ public class WebhookEndpointManagementTests : AppsTestHost
         await UntilSettledAsync(endpointId, 1);
         var original = (await DeliveriesAsync(endpointId)).Single();
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             var endpoint = await session.LoadAsync<WebhookEndpoint>(WebhookEndpoint.IdPrefix + endpointId);
             endpoint!.Enabled = false;

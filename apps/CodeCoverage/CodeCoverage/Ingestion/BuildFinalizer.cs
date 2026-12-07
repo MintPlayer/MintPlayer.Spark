@@ -65,7 +65,7 @@ public static class BuildFinalizer
     private static async Task MaterializeTreeSummary(ISparkSession session, string buildId, CancellationToken cancellationToken)
     {
         var summary = new BuildTreeSummary { BuildId = buildId };
-        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>($"{buildId}/files/", cancellationToken))
+        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(FileCoverage.FilesPrefix(buildId), cancellationToken))
         {
             var file = streamed.Document;
             summary.Files.Add(new TreeFileSummary
@@ -81,17 +81,16 @@ public static class BuildFinalizer
     }
 
     /// <summary>
-    /// Streams every per-flag file document ({buildId}/flags/{flag}/files/…)
-    /// into per-flag tree summaries and totals. One stream covers all flags —
-    /// the flag is read back out of the id. Ids without "/files/" under the
-    /// prefix are the per-flag trees a previous finalize wrote; skipped, then
-    /// overwritten. Null (not empty) when no session carried a flag, so old
+    /// Streams every per-flag file document (<see cref="FileCoverage.FlagDocumentId"/>:
+    /// FileCoverages/{build}/flags/{flag}/files/…) into per-flag tree summaries and totals. One stream
+    /// covers all flags — the flag is read back out of the id. An id without "/files/" after the flag is
+    /// skipped. Null (not empty) when no session carried a flag, so old
     /// unflagged builds and flagless repos look the same.
     /// </summary>
     private static async Task<Dictionary<string, CoverageSummary>?> MaterializeFlagSummaries(
         ISparkSession session, string buildId, CancellationToken cancellationToken)
     {
-        var prefix = $"{buildId}/flags/";
+        var prefix = FileCoverage.FlagsPrefix(buildId);
         var trees = new Dictionary<string, BuildTreeSummary>(StringComparer.Ordinal);
 
         await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(prefix, cancellationToken))

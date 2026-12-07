@@ -16,7 +16,7 @@ namespace MintPlayer.Spark.Tests.Services;
 ///   <item>EntityMapper inverse path persists an id array back onto the <c>List&lt;string&gt;</c> property.</item>
 /// </list>
 /// </summary>
-public class MultiReferenceIntegrationTests : RavenSparkTestDriver
+public class MultiReferenceIntegrationTests : SparkTestDriver
 {
     private static readonly Guid TaggedTypeId = Guid.Parse("aa11bb22-cc33-dd44-ee55-ff6677889900");
     private static readonly Guid TagTypeId = Guid.Parse("bb22cc33-dd44-ee55-ff66-778899001122");
@@ -27,7 +27,7 @@ public class MultiReferenceIntegrationTests : RavenSparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<MultiRefContext>(Store.AsSparkTestDatabase(), [TagModel(), TaggedModel()]);
+        _factory = new SparkEndpointFactory<MultiRefContext>(Database, [TagModel(), TaggedModel()]);
         _dbAccess = _factory.GetService<IDatabaseAccess>();
     }
 
@@ -39,7 +39,7 @@ public class MultiReferenceIntegrationTests : RavenSparkTestDriver
 
     private async Task SeedAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         await session.StoreAsync(new MR_Tag { Id = "tags/1", Name = "news" });
         await session.StoreAsync(new MR_Tag { Id = "tags/2", Name = "sports" });
         await session.StoreAsync(new MR_Tagged { Id = "taggeds/1", Title = "Post", TagIds = ["tags/1", "tags/2"] });
@@ -78,7 +78,7 @@ public class MultiReferenceIntegrationTests : RavenSparkTestDriver
 
         await _dbAccess.SavePersistentObjectAsync(po);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var reloaded = await session.LoadAsync<MR_Tagged>("taggeds/1");
         // The update replaced the two-tag selection with a single tag.
         reloaded.TagIds.Should().Equal("tags/2");

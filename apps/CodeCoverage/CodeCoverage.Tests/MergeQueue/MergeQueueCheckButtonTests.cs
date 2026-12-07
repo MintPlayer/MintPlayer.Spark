@@ -12,7 +12,7 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// queue could take and does not hold, kept when one leaves the queue without merging, and a click is a command that
 /// goes through every check a label or <c>/queue</c> goes through. The click's webhook is <c>MergeQueueWebhookTests</c>'s.
 /// </summary>
-public class MergeQueueCheckButtonTests : CoverageRavenTest
+public class MergeQueueCheckButtonTests : CoverageTest
 {
     private const string Panel = "https://coverage.example/github/r/acme/widget";
     private const string Guide = "https://coverage.example/merge-queue/setup";
@@ -20,7 +20,7 @@ public class MergeQueueCheckButtonTests : CoverageRavenTest
 
     private async Task<MergeQueueHarness> HarnessAsync()
     {
-        var harness = new MergeQueueHarness(GetDocumentStore().AsSparkStore());
+        var harness = new MergeQueueHarness(Store);
         await harness.SeedAsync();
         return harness;
     }

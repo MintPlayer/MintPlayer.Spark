@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using CodeCoverage.Tests.Mcp._Infrastructure;
@@ -11,6 +12,7 @@ namespace CodeCoverage.Tests.Mcp;
 /// What CodeCoverage's MCP tools answer (MCP PRD §4.8, plan M6), through the real <c>/mcp</c> endpoint: the hotspot order
 /// spike S8 settled on, the line ranges, patch coverage, drops, the output cap, and the one prompt.
 /// </summary>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageMcpHostCollection.Name)]
 public partial class CoverageToolsTests(CoverageMcpHostFixture fixture)
 {

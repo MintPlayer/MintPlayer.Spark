@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using System.Security.Claims;
 using CodeCoverage.Tests._Infrastructure;
 using Microsoft.AspNetCore.Http;
@@ -20,6 +21,7 @@ namespace CodeCoverage.Tests.Actions;
 /// (GitHub OAuth only), the same reason <see cref="Controllers.AttributeDenialEndToEndTests"/> gives. The id travels in the
 /// load's JSON body, never in a route, so a name with a slash or parentheses reaches the hook unchanged.
 /// </remarks>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class ForgeCheckLoadEndToEndTests
 {

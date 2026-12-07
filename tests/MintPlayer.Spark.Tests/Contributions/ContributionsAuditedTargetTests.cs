@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
@@ -28,7 +29,7 @@ namespace MintPlayer.Spark.Tests.Contributions;
 /// modifier) — against R3. Fixture names start with <c>Ca</c> (the actions resolver matches by simple
 /// name across the assembly).
 /// </remarks>
-public class ContributionsAuditedTargetTests : RavenSparkTestDriver
+public class ContributionsAuditedTargetTests : SparkTestDriver
 {
     private static readonly Guid PostTypeId = Guid.Parse("c0d60000-0000-4000-8000-c0d600000001");
     private static readonly Guid NoteTypeId = Guid.Parse("c0d60000-0000-4000-8000-c0d600000002");
@@ -39,6 +40,9 @@ public class ContributionsAuditedTargetTests : RavenSparkTestDriver
 
     private readonly List<IAsyncDisposable> factories = [];
     private readonly List<IDisposable> clients = [];
+
+    /// <summary>The host the test started: its model knows the post and its contributions on every store (#777).</summary>
+    private SparkEndpointFactory? current;
 
     public override async Task DisposeAsync()
     {
@@ -53,7 +57,7 @@ public class ContributionsAuditedTargetTests : RavenSparkTestDriver
 
     private async Task<Host> StartAsync()
     {
-        await SeedAsync(session => session.StoreAsync(new CaPost
+        Func<ISparkSession, Task> seed = session => session.StoreAsync(new CaPost
         {
             Title = "original",
             OwnerId = Owner,
@@ -61,11 +65,11 @@ public class ContributionsAuditedTargetTests : RavenSparkTestDriver
             CreatedAt = Stamped,
             ModifiedBy = Owner,
             ModifiedAt = Stamped,
-        }, PostId));
+        }, PostId);
 
         var identity = new CoIdentity { Id = Translator };
         var factory = new SparkEndpointFactory(
-            Store.AsSparkTestDatabase(),
+            Database,
             [PostModel(), NoteModel()],
             configureServices: s =>
             {
@@ -80,6 +84,8 @@ public class ContributionsAuditedTargetTests : RavenSparkTestDriver
                 spark.AddContributions(typeof(CaPost).Assembly);
             });
         factories.Add(factory);
+        current = factory;
+        await factory.SeedAsync(seed);
         var client = new SparkClient(factory.CreateClient(), ownsClient: true);
         clients.Add(client);
         return new Host(client, identity);
@@ -110,9 +116,9 @@ public class ContributionsAuditedTargetTests : RavenSparkTestDriver
 
     private async Task<(CaPost Post, string? ChangeVector)> ReadPostAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = current!.OpenSession();
         var post = await session.LoadAsync<CaPost>(PostId);
-        return (post, session.Advanced.GetChangeVectorFor(post));
+        return (post!, session.GetVersion(post!));
     }
 
     [Fact]
@@ -128,7 +134,7 @@ public class ContributionsAuditedTargetTests : RavenSparkTestDriver
         post.ModifiedBy.Should().Be(Owner, "a translator is not the post's modifier");
         post.ModifiedAt.Should().Be(Stamped);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = current!.OpenSession();
         var contribution = await session.LoadAsync<CaPostNotesContribution>(CaPostNotesContribution.GetId(PostId, "nl", Translator));
         contribution!.Text.Should().Be("vertaling");
         (await session.LoadAsync<CaPostNotesCurrent>(CaPostNotesCurrent.GetId(PostId, "nl")))!.ContributorId.Should().Be(Translator);
@@ -150,7 +156,7 @@ public class ContributionsAuditedTargetTests : RavenSparkTestDriver
         var (post, after) = await ReadPostAsync();
         post.Title.Should().Be("original", "the per-row hook protects the title from a non-owner");
         after.Should().Be(before);
-        using var session = Store.OpenAsyncSession();
+        using var session = current!.OpenSession();
         (await session.LoadAsync<CaPostNotesCurrent>(CaPostNotesCurrent.GetId(PostId, "fr")))!.Text.Should().Be("traduction");
     }
 

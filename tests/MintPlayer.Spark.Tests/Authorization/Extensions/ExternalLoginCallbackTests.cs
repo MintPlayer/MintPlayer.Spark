@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
@@ -32,7 +33,7 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 ///   - First-time login, CreateAsync fails → redirect to returnUrl
 ///   - AuthenticationTokens are persisted via SetAuthenticationTokenAsync
 /// </summary>
-public class ExternalLoginCallbackTests : RavenSparkTestDriver
+public class ExternalLoginCallbackTests : SparkTestDriver
 {
     private SignInManager<SparkUser> _signInManager = null!;
     private UserManager<SparkUser> _userManager = null!;
@@ -50,15 +51,12 @@ public class ExternalLoginCallbackTests : RavenSparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
                     if (logs is not null)
                         services.AddLogging(b => b.AddProvider(logs));
-                    services.AddSparkAuthentication<SparkUser>();
-                    // The mode MapSparkIdentityApi's former parameter defaulted to.
-                    services.Configure<MintPlayer.Spark.Authorization.Configuration.SparkAuthenticationOptions>(
-                        o => o.LocalCredentials = MintPlayer.Spark.Authorization.Configuration.SparkLocalCredentials.Full);
+                    // The mode MapSparkIdentityApi's former parameter defaulted to. The module reads its options when it is
+                    // added (which routes to map), so they go in here.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(
+                        o => o.LocalCredentials = MintPlayer.Spark.Authorization.Configuration.SparkLocalCredentials.Full));
                     services.AddTestMailSink(); // #460 D6: registration needs a mail sender
                     services.AddAuthorization();
                     services.AddRouting();
@@ -76,7 +74,7 @@ public class ExternalLoginCallbackTests : RavenSparkTestDriver
                     app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         return host.GetTestServer();
     }

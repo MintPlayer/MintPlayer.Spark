@@ -6,7 +6,6 @@ using MintPlayer.Spark.Files.Storage;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests.Organizations;
 using MintPlayer.Spark.Tests._Infrastructure;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.Tests.Files;
 
@@ -77,9 +76,10 @@ public class FileDownloadTests : FilesTestHost
         photo.Content.Headers.ContentDisposition!.DispositionType.Should().Be("inline", "a raster image of an Image attribute shows inline");
         photo.Headers.GetValues("Content-Security-Policy").Should().Equal(SparkFileServing.ContentSecurityPolicy);
 
-        // The stored document never holds a URL.
-        var raw = await LoadRawAsync(id);
-        raw.Should().NotContain("\"url\"").And.NotContain("Url");
+        // The stored document never holds a URL. RavenDB keeps whatever a write sends; a store with a schema keeps only the
+        // declared members, so only RavenDB's raw document can show one (#777).
+        if (await LoadRawAsync(id) is { } raw)
+            raw.Should().NotContain("\"url\"").And.NotContain("Url");
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class FileDownloadTests : FilesTestHost
     [Fact]
     public async Task A_store_with_presigned_reads_gets_a_redirect_that_is_not_cached()
     {
-        ConfigureFiles = files => files.UseStore(sp => new PresigningStore(new RavenAttachmentFileStore(sp.GetRequiredService<IDocumentStore>())));
+        ConfigureFiles = files => files.UseStore(sp => PresigningStore.Over(DefaultFileStore(sp)));
         var id = await CreateCarWithAsync(Alice, "Document", "scan.pdf");
         var file = (await LoadCarAsync(id)).Document!;
 
@@ -213,7 +213,7 @@ public class FileDownloadTests : FilesTestHost
 
         response.StatusCode.Should().Be(HttpStatusCode.Redirect);
         var location = response.Headers.Location!.AbsoluteUri;
-        location.Should().StartWith("https://files.example.test/" + Uri.EscapeDataString(id + "/" + file.FileId));
+        location.Should().StartWith("https://files.example.test/" + Uri.EscapeDataString(FileStore.EntityKey(id, file.FileId)));
         location.Should().Contain("disposition=" + Uri.EscapeDataString(SparkFileServing.ContentDisposition("scan.pdf", inline: false)));
         NeverCached(response);
     }
@@ -264,9 +264,12 @@ public class FileDownloadTests : FilesTestHost
     private static JsonElement Value(JsonElement po, string attribute)
         => po.GetProperty("attributes").EnumerateArray().Single(a => a.GetProperty("name").GetString() == attribute).GetProperty("value");
 
-    private async Task<string> LoadRawAsync(string id)
+    /// <summary>The stored document as RavenDB keeps it, or null on a store with a schema, which has no raw document.</summary>
+    private async Task<string?> LoadRawAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        if (!OnRavenDb)
+            return null;
+        using var session = Store.AsRavenStore().OpenAsyncSession();
         using var stream = new MemoryStream();
         await session.Advanced.LoadIntoStreamAsync([id], stream);
         return System.Text.Encoding.UTF8.GetString(stream.ToArray());
@@ -285,17 +288,17 @@ public class FileDownloadTests : FilesTestHost
             ScanStatus = status,
             UploadedAt = DateTimeOffset.UtcNow,
         };
-        using var session = Store.OpenAsyncSession();
-        var car = await session.LoadAsync<FiCar>(id);
-        car.Document = file;
-        session.Advanced.Attachments.Store(id, file.FileId, new MemoryStream(FileSnifferTests.Fixture("scan.pdf")), "application/pdf");
-        await session.SaveChangesAsync();
+        await Factory.SeedAsync(async session => (await session.LoadAsync<FiCar>(id))!.Document = file);
+        await FileStore.WriteAsync(FileStore.EntityKey(id, file.FileId), new MemoryStream(FileSnifferTests.Fixture("scan.pdf")), "application/pdf", CancellationToken.None);
         return file;
     }
 
-    /// <summary>The RavenDB store, presigning reads as an external store does: the URL spells out what it was asked.</summary>
-    private sealed class PresigningStore(RavenAttachmentFileStore inner) : ISessionFileStore
+    /// <summary>The case's store, presigning reads as an external store does: the URL spells out what it was asked.</summary>
+    private class PresigningStore(IFileStore inner) : IFileStore
     {
+        /// <summary>Presigns over <paramref name="inner"/>, joining the save as it does when it is a session store (RavenDB's).</summary>
+        public static IFileStore Over(IFileStore store) => store is ISessionFileStore joining ? new SessionPresigningStore(joining) : new PresigningStore(store);
+
         public Uri? CreateReadUrl(string key, SparkFileReadRequest request)
             => new($"https://files.example.test/{Uri.EscapeDataString(key)}?type={Uri.EscapeDataString(request.ContentType)}&disposition={Uri.EscapeDataString(request.ContentDisposition)}&expires={request.Expires.ToUnixTimeSeconds()}");
 
@@ -310,9 +313,13 @@ public class FileDownloadTests : FilesTestHost
         public string EntityKey(string entityId, string fileId) => inner.EntityKey(entityId, fileId);
         public string EntityPrefix(string entityId) => inner.EntityPrefix(entityId);
         public Task EraseAsync(string entityId, string fileId, CancellationToken cancellationToken) => inner.EraseAsync(entityId, fileId, cancellationToken);
-        public Task AttachAsync(SparkFileTransfer transfer, CancellationToken cancellationToken) => inner.AttachAsync(transfer, cancellationToken);
-        public Task DetachAsync(SparkFileTransfer transfer, CancellationToken cancellationToken) => inner.DetachAsync(transfer, cancellationToken);
-        public Task StoreInSaveAsync(Abstractions.Storage.ISparkSession session, string entityId, string fileId, Stream content, string? contentType, CancellationToken cancellationToken) => inner.StoreInSaveAsync(session, entityId, fileId, content, contentType, cancellationToken);
-        public Task CopyInSaveAsync(Abstractions.Storage.ISparkSession session, string sourceEntityId, string sourceFileId, string entityId, string fileId, CancellationToken cancellationToken) => inner.CopyInSaveAsync(session, sourceEntityId, sourceFileId, entityId, fileId, cancellationToken);
+    }
+
+    private sealed class SessionPresigningStore(ISessionFileStore joining) : PresigningStore(joining), ISessionFileStore
+    {
+        public Task AttachAsync(SparkFileTransfer transfer, CancellationToken cancellationToken) => joining.AttachAsync(transfer, cancellationToken);
+        public Task DetachAsync(SparkFileTransfer transfer, CancellationToken cancellationToken) => joining.DetachAsync(transfer, cancellationToken);
+        public Task StoreInSaveAsync(Abstractions.Storage.ISparkSession session, string entityId, string fileId, Stream content, string? contentType, CancellationToken cancellationToken) => joining.StoreInSaveAsync(session, entityId, fileId, content, contentType, cancellationToken);
+        public Task CopyInSaveAsync(Abstractions.Storage.ISparkSession session, string sourceEntityId, string sourceFileId, string entityId, string fileId, CancellationToken cancellationToken) => joining.CopyInSaveAsync(session, sourceEntityId, sourceFileId, entityId, fileId, cancellationToken);
     }
 }

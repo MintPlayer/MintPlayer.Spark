@@ -122,7 +122,8 @@
         { "condition": "(!UseCron)", "exclude": [ "SparkApp/Jobs/**" ] },
         { "condition": "(!UseSettings)", "exclude": [ "SparkApp/AppSettings.cs" ] },
         { "condition": "(!UseGitHubWebhooks)", "exclude": [ "SparkApp/Webhooks/**" ] },
-        { "condition": "(!UseBoards)", "exclude": [ "SparkApp/App_Data/boards.json" ] }
+        { "condition": "(!UseBoards)", "exclude": [ "SparkApp/App_Data/boards.json" ] },
+        { "condition": "(!IsInMemory)", "exclude": [ "SparkApp.Tests/SparkTestDatabase.cs" ] }
       ]
     },
     {
@@ -137,7 +138,8 @@
         { "condition": "(!UseCron)", "exclude": [ "SparkApp/Jobs/**" ] },
         { "condition": "(!UseSettings)", "exclude": [ "SparkApp/AppSettings.cs" ] },
         { "condition": "(!UseGitHubWebhooks)", "exclude": [ "SparkApp/Webhooks/**" ] },
-        { "condition": "(!UseBoards)", "exclude": [ "SparkApp/App_Data/boards.json" ] }
+        { "condition": "(!UseBoards)", "exclude": [ "SparkApp/App_Data/boards.json" ] },
+        { "condition": "(!IsInMemory)", "exclude": [ "SparkApp.Tests/SparkTestDatabase.cs" ] }
       ]
     }
   ],

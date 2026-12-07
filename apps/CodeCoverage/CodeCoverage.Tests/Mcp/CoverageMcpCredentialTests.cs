@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using System.Net;
 using CodeCoverage.ApiTokens;
 using CodeCoverage.Tests.Mcp._Infrastructure;
@@ -14,6 +15,7 @@ namespace CodeCoverage.Tests.Mcp;
 /// workflow token both authenticate their own endpoints, and both are refused on <c>/mcp</c> with a 401 — never served as
 /// an anonymous call, which would hand an agent a working session on a token meant for CI.
 /// </summary>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageMcpHostCollection.Name)]
 public class CoverageMcpCredentialTests(CoverageMcpHostFixture fixture)
 {

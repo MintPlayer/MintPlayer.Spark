@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -6,7 +7,6 @@ using CodeCoverage.PackageVersioning;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Assertions;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.PackageVersioning;
@@ -15,15 +15,15 @@ namespace CodeCoverage.Tests.PackageVersioning;
 /// Title correction end to end on a real database (docs/coverage_package_versioning_PRD.md D14): the forward from the
 /// webhook lane by the resolved setting, and the rewrite with its "PR title" check against an in-memory forge.
 /// </summary>
-public class PrTitleRecipientTests : CoverageRavenTest
+public class PrTitleRecipientTests : CoverageTest
 {
-    private const string RepositoryId = "Repositories/153";
-    private const string AccountId = "Accounts/github/1";
+    private const string RepositoryId = "repositories/153";
+    private const string AccountId = "accounts/github/1";
     private const string Sha = "0123456789abcdef0123456789abcdef01234567";
 
-    private static async Task SeedAsync(IDocumentStore store, bool accountOn, EPrTitlePolicy policy = EPrTitlePolicy.Inherit)
+    private static async Task SeedAsync(ISparkStore store, bool accountOn, EPrTitlePolicy policy = EPrTitlePolicy.Inherit)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Account { PrTitleCorrection = accountOn }, AccountId);
         await session.StoreAsync(new Repository { Account = AccountId, FullName = "acme/widgets", Provider = EForgeProvider.GitHub, PrTitleCorrection = policy }, RepositoryId);
         await session.SaveChangesAsync();
@@ -34,10 +34,10 @@ public class PrTitleRecipientTests : CoverageRavenTest
         PullRequest = new ForgePullRequestText(7, title, body, headRef, Sha, "master", open, false, false, null, []),
     };
 
-    private static async Task CorrectAsync(IDocumentStore store, FakeForgeVersioning forge, string? button = null, PrSize.FakeForgeLabels? labels = null)
+    private static async Task CorrectAsync(ISparkStore store, FakeForgeVersioning forge, string? button = null, PrSize.FakeForgeLabels? labels = null)
     {
-        using var session = store.OpenAsyncSession();
-        await new PrTitleRecipient(session.AsSparkSession(), [forge], [labels ?? new PrSize.FakeForgeLabels()], NullLogger<PrTitleRecipient>.Instance)
+        using var session = store.OpenSession();
+        await new PrTitleRecipient(session, [forge], [labels ?? new PrSize.FakeForgeLabels()], NullLogger<PrTitleRecipient>.Instance)
             .HandleAsync(new CorrectPrTitleMessage { RepositoryId = RepositoryId, Number = 7, Button = button });
     }
 
@@ -48,12 +48,12 @@ public class PrTitleRecipientTests : CoverageRavenTest
     [InlineData(true, EPrTitlePolicy.Disabled, false)]
     public async Task The_webhook_is_forwarded_only_when_the_resolved_setting_is_on(bool accountOn, EPrTitlePolicy policy, bool forwarded)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn, policy);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var bus = new RecordingMessageBus();
-        await new PrTitleEventsRecipient(session.AsSparkSession(), bus)
+        await new PrTitleEventsRecipient(session, bus)
             .HandleAsync(new ForgeWebhookMessage<PullRequestDescribed>(EForgeProvider.GitHub, new PullRequestDescribed(RepositoryId, 7)));
 
         if (forwarded)
@@ -65,7 +65,7 @@ public class PrTitleRecipientTests : CoverageRavenTest
     [Fact]
     public async Task The_title_is_rewritten_and_the_check_says_why()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = Forge("Crash on empty input", "Closes #12");
         forge.Issues[12] = ["bug"];
@@ -85,7 +85,7 @@ public class PrTitleRecipientTests : CoverageRavenTest
     {
         // Changelog × release lines R3: the title copies the source's corrected one behind its line, and the changelog entry
         // is the source's (#693 D5). Rewriting it only lost the [line] prefix and the (#n) reference.
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         const string title = "[dotnet-10.x] fix: Crash on empty input (#12)";
         var forge = Forge(title, BackportProvenance.WithMarker("Backport of #12 to `release/dotnet-10.x`.", "acme/widgets", 12), "backport/12-dotnet-10.x");
@@ -104,7 +104,7 @@ public class PrTitleRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_correct_title_is_left_alone()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = Forge("Add the lister", "- [x] Feature");
 
@@ -120,7 +120,7 @@ public class PrTitleRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Without_a_signal_the_check_offers_the_buttons_and_a_click_types_the_title()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = Forge("Add the lister", headRef: "fix/issue-12-lister");
 
@@ -141,7 +141,7 @@ public class PrTitleRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Not_user_facing_labels_the_pull_request_and_the_check_stops_asking()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = Forge("Bump the build image");
         var labels = new PrSize.FakeForgeLabels();
@@ -162,7 +162,7 @@ public class PrTitleRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_closed_pull_request_is_not_touched()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = Forge("Add the lister", open: false);
 
@@ -175,7 +175,7 @@ public class PrTitleRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_missing_permission_still_completes_the_check()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = Forge("Add the lister", "- [x] Feature");
         forge.FailTitleUpdateWith = new ForgeAccessDeniedException("Resource not accessible by integration", "pull_requests=write");

@@ -13,11 +13,11 @@ namespace MintPlayer.Spark.Tests.Services;
 /// transient/dynamic dispatch, the duplicate-key guard, the key-rename collision check, and
 /// the explicit "cannot mutate transient" guard rails.
 /// </summary>
-public class LookupReferenceServiceTests : RavenSparkTestDriver
+public class LookupReferenceServiceTests : SparkTestDriver
 {
     private readonly ILookupReferenceDiscoveryService _discovery = Substitute.For<ILookupReferenceDiscoveryService>();
 
-    private LookupReferenceService CreateService() => new(_discovery, Store.AsSparkStore());
+    private LookupReferenceService CreateService() => new(_discovery, Store);
 
     /// <summary>
     /// R2-L8 — LookupReferenceService.ValidateName rejects names whose shape would
@@ -88,18 +88,18 @@ public class LookupReferenceServiceTests : RavenSparkTestDriver
 
     private async Task SeedDynamicDocAsync(string name, params (string Key, string En)[] values)
     {
-        using var session = Store.OpenAsyncSession();
-        await session.StoreAsync(new
+        using var session = OpenSession();
+        // The service's own document type: a relational store keeps it in its table, by type (#777).
+        await session.StoreAsync(new DynamicLookupReferenceDocument
         {
             Id = $"LookupReferences/{name}",
             Name = name,
-            Values = values.Select(v => new
+            Values = [.. values.Select(v => new DynamicLookupReferenceValue
             {
-                v.Key,
+                Key = v.Key,
                 Translations = new Dictionary<string, string> { ["en"] = v.En },
                 IsActive = true,
-                Extra = (Dictionary<string, object>?)null,
-            }).ToList(),
+            })],
         });
         await session.SaveChangesAsync();
     }

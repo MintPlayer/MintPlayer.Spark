@@ -791,6 +791,13 @@ internal partial class EntityMapper : IEntityMapper
         var idProperty = entityType.GetCachedProperty(keyProperty);
         if (idProperty is null || !idProperty.CanWrite) return;
 
+        // The row already holds this id, perhaps in another casing: ids compare ignoring case (#536 D7), a relational
+        // store loads them lower case, and its tracked key refuses even a change of casing. A save that is refused
+        // after the mapping then failed on that instead of answering its refusal (#777).
+        if (AccessorCache.GetGetter(idProperty)(entity)?.ToString() is { } current
+            && string.Equals(current, id, StringComparison.OrdinalIgnoreCase))
+            return;
+
         // A "try" in name and in effect: an id the key property cannot hold is not the user's
         // input, so it stays the no-op it always was rather than becoming a validation error.
         try { SetPropertyValue(idProperty, entity, id); }

@@ -148,6 +148,9 @@ public sealed class Books_WithAuthor : SparkView<VBook>
 ```
 
 - `s.Set<T>()` is the source table, `s.IdOf(x)` its key, and `s.Load<T>(id)` the one join form.
+- A row may hold its source's whole reference list (`Repositories = token.RepositoryIds`) beside `Id = s.IdOf(token)`.
+  An SQL view has no list column, so the list is read from its join table after the query, as an entity's is. A query
+  cannot filter, sort or project on it, and says so: query the entity for that.
 - A view is computed when it is read, so it is never stale: a saved row is in the list at once.
 - On RavenDB a view is a static index of its name, and it builds like one. Startup waits, for at most five minutes, until
   a view new to the database has caught up. Startup is the deployment inside `UseSpark`, before the app serves requests
@@ -171,16 +174,27 @@ Reduce, multi-map and fan-out views (`SelectMany`) are SQL views too, with `GROU
 
 ## Testing
 
-A test project picks its database with `SPARK_TEST_DATABASE`: `RavenDB`, `InMemory`, `SqlServer` or `PostgreSql`. The
-SQL servers come from `MintPlayer.Spark.Testing.SqlServer` and `MintPlayer.Spark.Testing.PostgreSql`:
+A test project's database is the testing package it references: the package's build adds
+`[assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>]` (or the SQL Server or RavenDB provider), so
+switching stores is switching that package. Only InMemory, which has no package, is a line you write
+(`[assembly: SparkTestDatabase<InMemorySparkTestDatabaseProvider>]`). The SQL servers come from `MintPlayer.Spark.Testing.SqlServer` and `MintPlayer.Spark.Testing.PostgreSql`:
 
 | Store | The server, in order |
 |---|---|
 | SQL Server | `SPARK_TEST_SQLSERVER` (a connection string without a database); LocalDB on Windows; a Testcontainers container |
 | PostgreSQL | `SPARK_TEST_POSTGRESQL`; an embedded PostgreSQL 18 (instance `spark-tests`, no Docker needed), started once and reused |
 
-Each test database is created on the server and dropped afterwards. In this repository, a provider-neutral test class
-carries the trait `SparkDatabase=Any`, and CI runs those classes again on SQL Server 2025 and PostgreSQL 18.
+Each test database is created on the server and dropped afterwards. Its schema is built once per model and test
+process: PostgreSQL clones a template database (`CREATE DATABASE … TEMPLATE`), and SQL Server restores a backup of one.
+A test process holds a lock for as long as it lives, and its databases carry its name (`spark_t_<owner>_…`). So when a
+run is stopped, the next run's first use of the server drops what it left. In this repository, a provider-neutral test
+class carries the trait `SparkDatabase=Any`, and CI runs those classes again on SQL Server 2025 and PostgreSQL 18.
+
+An integration test boots nothing: `SparkTestDriver<TContext>` readies the app's store on the test's database, from the
+app's `App_Data` in the test output and its context, as `UseSpark` would (#777). The test seeds through `SeedAsync` and
+reads back through `OpenSession()`. Whatever `Program` adds that the test needs, such as Files' store or a library's
+stored types, the class adds in `ConfigureSpark` or `ConfigureServices`: a relational store creates a table only for a
+type the driver's own container declares. Mercator's `MercatorTest` is an example.
 
 An E2E host runs a PostgreSQL app the same way: `SparkAppDescriptor.Store = SparkAppStore.PostgreSql` gives the app
 an empty database, and the app applies its own migrations at startup (`SqlDemoTestHost`).
@@ -313,3 +327,23 @@ public async Task UpAsync(CancellationToken cancellationToken)
   document keeps a plain string, but in canonical form: lower case, from the next save on. A test that compares a stored
   or returned reference with a mixed-case id compares the lower-case one, and a check that an id is *not* shown compares
   without regard to case (`NotContainEquivalentOf`).
+
+**The tests move onto the driver** ("Testing", above). A class derives from `SparkTestDriver<TContext>`, or a base of
+the app's own, seeds through `SeedAsync` and asserts through `OpenSession()`. CI then runs it on every store, and that
+is where a RavenDB habit shows: the class passes on RavenDB and fails on PostgreSQL. What CodeCoverage's 122 classes
+failed on, by cause (#777, `docs/store_neutral_test_driver_PRD.md` D12):
+- **An id outside its collection.** A document whose id nested under another's (`Commits/github/1/{sha}/builds/7-1`)
+  carries its own collection in front now (`Builds/Commits/github/1/{sha}/builds/7-1`), and a RavenDB data migration
+  moves the stored ones with their references and attachments (`M_202612062100_OwnedIdsUnderTheirCollection`). A sweep
+  by the old prefix then reads each collection under its own.
+- **A test that queries the native index by name.** Query the view twin, as the app does.
+- **A reference to nothing.** A reference is a foreign key: seed what it refers to, and store null, never `""`, for
+  "no one".
+- **Mixed-case fixture ids.** Seed and expect lower-case ids.
+- **What `Program` adds.** The driver readies only what the class declares: add in `ConfigureSpark` or
+  `ConfigureServices` what `Program` adds that the test reads, such as messaging's stored types or Files.
+- **A load of `object`.** `LoadStartingWithAsync<object>` needs a stored type on SQL; load the collection's own type.
+
+A class that tests RavenDB itself (an index definition, a data migration's RQL, attachments, the request cap) moves to
+the pinned `RavenSparkTestDriver<TContext>`. A single RavenDB-only case in a neutral class skips elsewhere:
+`[SkippableFact]` with `Skip.IfNot(Store.ProviderName == SparkStoreProviders.RavenDb, "…")`.

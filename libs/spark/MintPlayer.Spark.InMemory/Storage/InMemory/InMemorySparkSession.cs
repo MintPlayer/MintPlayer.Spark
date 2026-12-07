@@ -209,29 +209,43 @@ internal sealed class InMemorySparkSession : ISparkSession
             return null;
         if (tracked.TryGetValue(id, out var known))
             return known.Deleted ? null : Typed(known.Entity, type);
-        if (deletesById.ContainsKey(id))
+        if (deletesById.ContainsKey(id) || knownMissing.Contains(id))
             return null;
         Request();
-        return database.Get(id) is { } entry ? Materialize(entry, type) : null;
+        if (database.Get(id) is { } entry)
+            return Materialize(entry, type);
+        knownMissing.Add(id);
+        return null;
     }
 
     private Dictionary<string, object?> LoadMany(IEnumerable<string> requested, Type type)
     {
         var result = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         var missing = requested.Where(id => !string.IsNullOrEmpty(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (missing.Any(id => !tracked.ContainsKey(id) && !deletesById.ContainsKey(id)))
+        if (missing.Any(id => !tracked.ContainsKey(id) && !deletesById.ContainsKey(id) && !knownMissing.Contains(id)))
             Request();
         foreach (var id in missing)
         {
             if (tracked.TryGetValue(id, out var known))
                 result[id] = known.Deleted ? null : Typed(known.Entity, type);
-            else if (deletesById.ContainsKey(id))
+            else if (deletesById.ContainsKey(id) || knownMissing.Contains(id))
                 result[id] = null;
+            else if (database.Get(id) is { } entry)
+                result[id] = Materialize(entry, type);
             else
-                result[id] = database.Get(id) is { } entry ? Materialize(entry, type) : null;
+            {
+                result[id] = null;
+                knownMissing.Add(id);
+            }
         }
         return result;
     }
+
+    /// <summary>
+    /// The ids a load found nothing for: loaded again in this session they answer null without a request, as RavenDB's
+    /// session answers them (#777). Storing one forgets it.
+    /// </summary>
+    private readonly HashSet<string> knownMissing = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The session's instance for <paramref name="entry"/>: the tracked one, or a new one read as the stored type when
@@ -302,6 +316,7 @@ internal sealed class InMemorySparkSession : ISparkSession
             throw new InvalidOperationException($"The entity is already tracked under id '{other}'.");
 
         deletesById.Remove(id);
+        knownMissing.Remove(id);
         InMemoryConventions.WriteId(entity, id);
         tracked[id] = new Tracked(entity, snapshot: null, version: null) { ExpectedVersion = expectedVersion };
         ids[entity] = id;
@@ -356,7 +371,10 @@ internal sealed class InMemorySparkSession : ISparkSession
                     writes.Add(new InMemoryDatabase.Remove(id, Expected(row)));
                 continue;
             }
-            if (row.Snapshot is not null && row.ExpectedVersion is null && !row.ExpiryChanged && SparkDocumentJson.Serialize(row.Entity) == row.Snapshot)
+            // A loaded document nothing changed is not written, as on RavenDB, also when it was stored with the version it
+            // was loaded at; a stale version is still a write that fails (#777: contributions' R3).
+            if (row.Snapshot is not null && (row.ExpectedVersion is null || row.ExpectedVersion == row.Version)
+                && !row.ExpiryChanged && SparkDocumentJson.Serialize(row.Entity) == row.Snapshot)
                 continue;
 
             // Like RavenDB's OnBeforeStore: the hook may still change the entity, so it serializes afterwards.
@@ -558,8 +576,17 @@ internal sealed class InMemorySparkSession : ISparkSession
 
     public string GetCollectionName(Type type) => InMemoryConventions.GetCollectionName(type);
 
+    /// <remarks>
+    /// A row this session stored and has not committed yet is in the collection its commit writes, as RavenDB's session
+    /// metadata holds it from the store on. Without it, a reference to a row the same request created was refused as a
+    /// missing target (#777, <c>ReferenceTargetCollectionTests</c>).
+    /// </remarks>
     public string? GetStoredCollectionName(object entity)
-        => ids.TryGetValue(entity, out var id) && database.Get(id) is { } entry ? entry.Collection : null;
+    {
+        if (!ids.TryGetValue(entity, out var id))
+            return null;
+        return database.Get(id) is { } entry ? entry.Collection : GetCollectionName(entity.GetType());
+    }
 
     public bool IsLoaded(string id) => tracked.ContainsKey(id);
 
@@ -585,6 +612,7 @@ internal sealed class InMemorySparkSession : ISparkSession
         tracked.Clear();
         ids.Clear();
         deletesById.Clear();
+        knownMissing.Clear();
         reservations.Clear();
         patches.Clear();
         afterCommit.Clear();

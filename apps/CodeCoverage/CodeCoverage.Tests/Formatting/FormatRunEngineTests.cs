@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using System.Text;
 using CodeCoverage.Entities;
@@ -12,8 +13,6 @@ using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Notifications;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Formatting;
@@ -23,9 +22,9 @@ namespace CodeCoverage.Tests.Formatting;
 /// the repository's own <c>formatting.yml</c>, guards its patch, opens the pull request, hands it to the merge queue when
 /// asked, and tells the person who asked.
 /// </summary>
-public class FormatRunEngineTests : CoverageRavenTest
+public class FormatRunEngineTests : CoverageTest
 {
-    private const string RepositoryId = "Repositories/github/657";
+    private const string RepositoryId = "repositories/github/657";
     private const string User = "Users/1-A";
     private static readonly string Sha = new('a', 40);
 
@@ -81,17 +80,17 @@ public class FormatRunEngineTests : CoverageRavenTest
         notifier.NotifyAsync(Arg.Do<SparkNotification>(notifications.Add), Arg.Any<CancellationToken>()).Returns(new SparkNotifyReceipt([], 0, 0));
     }
 
-    private FormatRunEngine Engine(IAsyncDocumentSession session)
-        => new(session.AsSparkSession(), [queue], onboarding, writer, outbox, hook, notifier, TimeProvider.System, Options.Create(new MergeQueueOptions()), NullLogger<FormatRunEngine>.Instance);
+    private FormatRunEngine Engine(ISparkSession session)
+        => new(session, [queue], onboarding, writer, outbox, hook, notifier, TimeProvider.System, Options.Create(new MergeQueueOptions()), NullLogger<FormatRunEngine>.Instance);
 
     private static FormatRun Run(string mode = "format", bool enqueue = false, params string[] exclude) => new()
     {
         Mode = mode, RequestedBy = User, RequestedByLogin = enqueue ? "octocat" : null, Enqueue = enqueue, Branch = "main", Sha = Sha, Exclude = [.. exclude],
     };
 
-    private async Task<bool> StartAsync(IDocumentStore store, FormatRun run)
+    private async Task<bool> StartAsync(ISparkStore store, FormatRun run)
     {
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             if (await seed.LoadAsync<Repository>(RepositoryId) is null)
             {
@@ -99,23 +98,23 @@ public class FormatRunEngineTests : CoverageRavenTest
                 await seed.SaveChangesAsync();
             }
         }
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await Engine(session).StartAsync((await session.LoadAsync<Repository>(RepositoryId))!, run);
     }
 
-    private async Task StepAsync(IDocumentStore store, FormatRunStepMessage? step = null)
+    private async Task StepAsync(ISparkStore store, FormatRunStepMessage? step = null)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Engine(session).HandleStepAsync(step ?? outbox.Steps.Last());
     }
 
-    private static async Task<FormatRun?> PendingAsync(IDocumentStore store, string mode = "format")
+    private static async Task<FormatRun?> PendingAsync(ISparkStore store, string mode = "format")
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<FormatRuns>(FormatRuns.ForRepository(RepositoryId)))?.Pending.SingleOrDefault(p => p.Mode == mode);
     }
 
-    private async Task RunToCompletionAsync(IDocumentStore store, string mode = "format")
+    private async Task RunToCompletionAsync(ISparkStore store, string mode = "format")
     {
         await StepAsync(store); // dispatch
         var pending = (await PendingAsync(store, mode))!;
@@ -125,7 +124,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M4_the_run_opens_the_pull_request_and_tells_who_asked()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         (await StartAsync(store, Run())).Should().BeTrue();
 
         await RunToCompletionAsync(store);
@@ -146,7 +145,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task D5_a_queued_run_hands_the_pull_request_to_the_merge_queue_as_the_person_who_asked()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await StartAsync(store, Run(enqueue: true));
 
         await RunToCompletionAsync(store);
@@ -162,7 +161,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task D14_an_empty_patch_opens_nothing_and_says_so()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         patch = [];
         await StartAsync(store, Run("lint"));
 
@@ -176,7 +175,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task D15_a_patch_on_an_excluded_file_is_refused_before_the_writer_sees_it()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await StartAsync(store, Run(exclude: "src/"));
 
         await RunToCompletionAsync(store);
@@ -189,7 +188,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task D1_a_branch_without_the_workflow_is_refused()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         hook.VerifyProvenanceAsync(Arg.Any<IWorkflowHookSaga>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns(new WorkflowHookProvenanceFailure(EWorkflowHookProvenance.Missing, FormattingWorkflow.Path));
         await StartAsync(store, Run());
@@ -204,7 +203,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M4_one_run_per_mode_at_a_time()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         (await StartAsync(store, Run())).Should().BeTrue();
 
         (await StartAsync(store, Run())).Should().BeFalse("a format run is still going");
@@ -214,7 +213,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M4_a_step_of_an_older_generation_is_ignored()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await StartAsync(store, Run());
         var dispatch = outbox.Steps.Last();
         await StepAsync(store, dispatch);
@@ -224,7 +223,7 @@ public class FormatRunEngineTests : CoverageRavenTest
         dispatches.Should().ContainSingle();
     }
 
-    private async Task<string> FailureAsync(IDocumentStore store)
+    private async Task<string> FailureAsync(ISparkStore store)
     {
         (await PendingAsync(store)).Should().BeNull("a failed run is forgotten");
         await onboarding.DidNotReceiveWithAnyArgs().FormattingPullRequestAsync(default!, default!, default);
@@ -240,7 +239,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M5_a_failed_run_says_how_it_finished_and_links_the_run()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Observe(EWorkflowHookRunVerdict.Failed, "failure", htmlUrl: "https://example.invalid/run/41/attempt");
         await StartAsync(store, Run());
 
@@ -254,7 +253,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M5_a_run_on_another_commit_asks_to_run_again()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Observe(EWorkflowHookRunVerdict.WrongCommit, "success", headSha: new string('b', 40));
         await StartAsync(store, Run());
 
@@ -266,7 +265,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M5_a_vanished_run_is_reported()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Observe(EWorkflowHookRunVerdict.Missing);
         await StartAsync(store, Run());
 
@@ -278,7 +277,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M5_a_run_still_going_waits()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Observe(EWorkflowHookRunVerdict.Running);
         await StartAsync(store, Run());
 
@@ -291,7 +290,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M5_an_unusable_artifact_fails_the_run()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         hook.DownloadArtifactAsync(Arg.Any<IWorkflowHookSaga>(), Arg.Any<long>(), "merge-queue-patch", Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(new ForgeArtifactDownload(EForgeArtifactOutcome.NotFound, null, null, "no such artifact"));
         await StartAsync(store, Run());
@@ -304,7 +303,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M5_a_pull_request_that_could_not_open_says_why()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         onboarding.FormattingPullRequestAsync(Arg.Any<Repository>(), Arg.Any<FormattingCommit>(), Arg.Any<CancellationToken>())
             .Returns(new FormattingPullRequest(false, "the base branch moved", null, null));
         await StartAsync(store, Run(enqueue: true));
@@ -319,7 +318,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M4_the_timeout_ends_the_run()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Observe(EWorkflowHookRunVerdict.Running);
         await StartAsync(store, Run());
         await StepAsync(store);
@@ -334,7 +333,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task D1_a_copy_that_differs_from_the_default_branch_is_refused()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         hook.VerifyProvenanceAsync(Arg.Any<IWorkflowHookSaga>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns(new WorkflowHookProvenanceFailure(EWorkflowHookProvenance.Differs, FormattingWorkflow.Path));
         await StartAsync(store, Run());
@@ -348,7 +347,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M4_without_a_git_writer_nothing_is_dispatched()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         writer.IsConfigured.Returns(false);
         await StartAsync(store, Run());
 
@@ -363,7 +362,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [InlineData(EWorkflowHookDispatch.Uncorrelated, "The forge started `formatting.yml` without saying which run it is, so its result cannot be trusted.")]
     public async Task M4_a_dispatch_that_did_not_start_a_known_run_fails(EWorkflowHookDispatch outcome, string body)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         hook.DispatchAsync(Arg.Any<IWorkflowHookSaga>(), Arg.Any<WorkflowHookRequest>(), Arg.Any<Func<WorkflowHookDispatch, Task>>(), Arg.Any<CancellationToken>())
             .Returns(new WorkflowHookDispatch(outcome, FormattingWorkflow.FileName, null, null, EForgeDispatchOutcome.WorkflowNotFound, "Not Found"));
         await StartAsync(store, Run());
@@ -376,7 +375,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M4_a_permission_the_forge_refuses_is_named()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         hook.DispatchAsync(Arg.Any<IWorkflowHookSaga>(), Arg.Any<WorkflowHookRequest>(), Arg.Any<Func<WorkflowHookDispatch, Task>>(), Arg.Any<CancellationToken>())
             .Returns<WorkflowHookDispatch>(_ => throw new ForgeAccessDeniedException("Resource not accessible by integration", "actions: write"));
         await StartAsync(store, Run());
@@ -389,7 +388,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M5_a_request_the_git_writer_refuses_is_named()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         onboarding.FormattingPullRequestAsync(Arg.Any<Repository>(), Arg.Any<FormattingCommit>(), Arg.Any<CancellationToken>())
             .Returns<FormattingPullRequest>(_ => throw new GitWriterRefusedException("onboarding", "format.exclude", "a list of globs"));
         await StartAsync(store, Run());
@@ -403,7 +402,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M4_a_transient_failure_retries_the_step_later_then_gives_up()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         hook.DispatchAsync(Arg.Any<IWorkflowHookSaga>(), Arg.Any<WorkflowHookRequest>(), Arg.Any<Func<WorkflowHookDispatch, Task>>(), Arg.Any<CancellationToken>())
             .Returns<WorkflowHookDispatch>(_ => throw new HttpRequestException("connection reset"));
         await StartAsync(store, Run());
@@ -424,9 +423,9 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M4_a_stale_run_is_replaced_by_a_new_request()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await StartAsync(store, Run());
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var document = await session.LoadAsync<FormatRuns>(FormatRuns.ForRepository(RepositoryId));
             document.Pending.Single().StartedUtc = DateTime.UtcNow - FormatRunEngine.Stale - TimeSpan.FromMinutes(1);
@@ -442,7 +441,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M4_an_abandoned_run_is_cancelled_whatever_the_generation()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await StartAsync(store, Run());
 
         await StepAsync(store, new FormatRunStepMessage { RepositoryId = RepositoryId, Mode = "format", Generation = 99, Step = EFormatRunStep.CancelRun, RunId = 40 });
@@ -454,12 +453,12 @@ public class FormatRunEngineTests : CoverageRavenTest
     [Fact]
     public async Task M4_a_finished_workflow_run_wakes_only_the_format_run_waiting_for_it()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await StartAsync(store, Run());
         await StepAsync(store);
         var bus = Substitute.For<IMessageBus>();
-        using var session = store.OpenAsyncSession();
-        var recipient = new FormatRunEventsRecipient(session.AsSparkSession(), bus);
+        using var session = store.OpenSession();
+        var recipient = new FormatRunEventsRecipient(session, bus);
 
         await recipient.HandleAsync(new ForgeWebhookMessage<CiRunCompleted>(EForgeProvider.GitHub, new CiRunCompleted(RepositoryId, 41, Sha, "success")));
         await recipient.HandleAsync(new ForgeWebhookMessage<CiRunCompleted>(EForgeProvider.GitHub, new CiRunCompleted(RepositoryId, 77, Sha, "success")));

@@ -14,13 +14,14 @@ namespace CodeCoverage.Services;
 public static class CoverageSources
 {
     /// <summary>
-    /// The coverage source of <paramref name="commit"/>: its assembly when one exists (its ids follow the same
-    /// <c>{source}/tree</c> and <c>{source}/files/{hash}</c> scheme as a build's), else the latest finalized build for
-    /// commits that predate assemblies.
+    /// The coverage source of <paramref name="commit"/>: its assembly when one exists (its tree and files are keyed by
+    /// <see cref="BuildTreeSummary.DocumentId"/> and <see cref="FileCoverage.FilesPrefix"/> as a build's are), else the
+    /// latest finalized build for commits that predate assemblies.
     /// </summary>
     public static async Task<string> ForCommitAsync(ISparkSession session, Commit commit, CancellationToken cancellationToken)
     {
-        var assemblyId = CommitAssembly.DocumentId(commit.Id.Value);
+        // A stored id is lower case on every store (#536 D7), and the collection prefix in front of the commit's id is not.
+        var assemblyId = CommitAssembly.DocumentId(commit.Id.Value).ToLowerInvariant();
         return await session.ExistsAsync(typeof(CommitAssembly), assemblyId, cancellationToken) ? assemblyId : commit.LatestBuildId!;
     }
 
@@ -36,7 +37,7 @@ public static class CoverageSources
             return summary.Files;
 
         var files = new List<TreeFileSummary>();
-        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>($"{sourceId}/files/", cancellationToken))
+        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(FileCoverage.FilesPrefix(sourceId), cancellationToken))
         {
             var file = streamed.Document;
             files.Add(new TreeFileSummary

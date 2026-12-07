@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
@@ -5,8 +6,6 @@ using CodeCoverage.Ingestion;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Ingestion;
@@ -22,13 +21,13 @@ namespace CodeCoverage.Tests.Ingestion;
 /// a document type whose id does not follow the rule.
 /// </para>
 /// </summary>
-public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
+public class DeleteRepositoryDataRecipientTests : CoverageTest
 {
     private const long RepoId = 4242;
     private const long OtherRepoId = 9999;
     private const string Sha = "0123456789abcdef0123456789abcdef01234567";
 
-    private static DeleteRepositoryDataRecipient CreateRecipient(IAsyncDocumentSession session)
+    private DeleteRepositoryDataRecipient CreateRecipient(ISparkSession session)
         => CreateRecipient(session, out _);
 
     /// <summary>
@@ -37,13 +36,13 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
     /// <c>MaxDeletesPerMessage</c> documents should find it empty — a continuation for a
     /// repository that is already fully deleted would loop forever.
     /// </summary>
-    private static DeleteRepositoryDataRecipient CreateRecipient(IAsyncDocumentSession session, out RecordingMessageBus bus)
+    private DeleteRepositoryDataRecipient CreateRecipient(ISparkSession session, out RecordingMessageBus bus)
     {
         bus = new RecordingMessageBus();
 
         var services = new ServiceCollection();
         services.AddLogging(l => l.SetMinimumLevel(LogLevel.None));
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton<IMessageBus>(bus);
         services.AddScoped<DeleteRepositoryDataRecipient>();
         return services.BuildServiceProvider().GetRequiredService<DeleteRepositoryDataRecipient>();
@@ -78,8 +77,17 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
     /// repository whose documents must survive — a prefix sweep that is one character too greedy
     /// would take neighbours with it, and only a neighbour can catch that.
     /// </summary>
-    private static async Task SeedAsync(IAsyncDocumentSession session, RepositoryConnection connection)
+    private static async Task SeedAsync(ISparkSession session, RepositoryConnection connection)
     {
+        // The tokens below belong to acme's account, which a relational store requires to exist.
+        await session.StoreAsync(new Account
+        {
+            GitHubId = 1,
+            Provider = EForgeProvider.GitHub,
+            Login = "acme",
+            Type = "Organization",
+        }, Account.DocumentId(EForgeProvider.GitHub, 1));
+
         foreach (var (id, name) in new[] { (RepoId, "doomed"), (OtherRepoId, "innocent") })
         {
             await session.StoreAsync(new Repository
@@ -132,7 +140,7 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
     /// ⚠️ Composed from the id helper, never spelled literally.
     /// </summary>
     /// <remarks>
-    /// These assertions used to read <c>$"Commits/{RepoId}/"</c>. The forge segment made that
+    /// These assertions used to read <c>$"commits/{RepoId}/"</c>. The forge segment made that
     /// prefix match nothing, so the test asserting that a reconnected repository keeps its history
     /// failed — and the mirror-image assertion, that a deleted repository's history is gone, would
     /// have passed for the wrong reason: zero documents under a prefix that cannot match. That is
@@ -148,24 +156,24 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
         return id[..(id.LastIndexOf('/') + 1)];
     }
 
-    private static async Task<int> CountUnderAsync(IDocumentStore store, string prefix)
+    private static async Task<int> CountUnderAsync<T>(ISparkStore store, string prefix) where T : class
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var n = 0;
-        await using var stream = await session.Advanced.StreamAsync<object>(startsWith: prefix);
-        while (await stream.MoveNextAsync()) n++;
+        await foreach (var _ in session.StreamStartingWithAsync<T>(prefix))
+            n++;
         return n;
     }
 
     [Fact]
     public async Task Deleting_a_disconnected_repository_leaves_nothing_of_it_behind()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
             await SeedAsync(seed, RepositoryConnection.Disconnected);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             await CreateRecipient(session).HandleAsync(new DeleteRepositoryDataMessage
             {
@@ -174,18 +182,18 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
             });
         }
 
-        (await CountUnderAsync(store, CommitPrefix(RepoId))).Should().Be(0);
-        (await CountUnderAsync(store, FeedbackPrefix(RepoId))).Should().Be(0);
+        (await CountUnderAsync<Commit>(store, CommitPrefix(RepoId))).Should().Be(0);
+        (await CountUnderAsync<PullRequestFeedback>(store, FeedbackPrefix(RepoId))).Should().Be(0);
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         (await verify.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, RepoId))).Should().BeNull();
         // Its dependency-graph manifest goes with it; the other repository's stays.
         (await verify.LoadAsync<RepositoryManifest>(RepositoryManifest.DocumentId(EForgeProvider.GitHub, RepoId))).Should().BeNull();
         (await verify.LoadAsync<RepositoryManifest>(RepositoryManifest.DocumentId(EForgeProvider.GitHub, OtherRepoId))).Should().NotBeNull();
-        (await verify.Query<ApiToken>()
-            .Customize(q => q.WaitForNonStaleResults())
+        (await verify.ToListAsync(verify.Query<ApiToken>()
+            
             .Where(t => t.Hash == $"hash{RepoId}")
-            .ToListAsync()).Should().BeEmpty();
+            )).Should().BeEmpty();
     }
 
     /// <summary>
@@ -201,12 +209,12 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_that_fits_in_one_message_is_not_requeued()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
             await SeedAsync(seed, RepositoryConnection.Disconnected);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var recipient = CreateRecipient(session, out var bus);
             await recipient.HandleAsync(new DeleteRepositoryDataMessage
@@ -222,14 +230,14 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Another_repositorys_documents_are_untouched()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
             await SeedAsync(seed, RepositoryConnection.Disconnected);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        var before = await CountUnderAsync(store, CommitPrefix(OtherRepoId));
+        var before = await CountUnderAsync<Commit>(store, CommitPrefix(OtherRepoId));
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             await CreateRecipient(session).HandleAsync(new DeleteRepositoryDataMessage
             {
@@ -238,14 +246,14 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
             });
         }
 
-        (await CountUnderAsync(store, CommitPrefix(OtherRepoId))).Should().Be(before);
+        (await CountUnderAsync<Commit>(store, CommitPrefix(OtherRepoId))).Should().Be(before);
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         (await verify.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, OtherRepoId))).Should().NotBeNull();
-        (await verify.Query<ApiToken>()
-            .Customize(q => q.WaitForNonStaleResults())
+        (await verify.ToListAsync(verify.Query<ApiToken>()
+            
             .Where(t => t.Hash == $"hash{OtherRepoId}")
-            .ToListAsync()).Should().NotBeEmpty();
+            )).Should().NotBeEmpty();
     }
 
     /// <summary>
@@ -257,12 +265,12 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_that_reconnected_before_the_message_was_applied_is_not_deleted()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
             await SeedAsync(seed, RepositoryConnection.Connected);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             await CreateRecipient(session).HandleAsync(new DeleteRepositoryDataMessage
             {
@@ -271,16 +279,16 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
             });
         }
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         (await verify.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, RepoId))).Should().NotBeNull();
-        (await CountUnderAsync(store, CommitPrefix(RepoId))).Should().BeGreaterThan(0);
+        (await CountUnderAsync<Commit>(store, CommitPrefix(RepoId))).Should().BeGreaterThan(0);
     }
 
     [Fact]
     public async Task Deleting_a_repository_that_is_already_gone_is_a_no_op()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         await CreateRecipient(session).HandleAsync(new DeleteRepositoryDataMessage
         {
@@ -302,23 +310,27 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Deleting_one_repository_shrinks_a_multi_repository_token_rather_than_revoking_it()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await SeedAsync(seed, RepositoryConnection.Disconnected);
             await seed.StoreAsync(new ApiToken
             {
                 Scope = "Repository",
-                RepositoryIds = [Repository.DocumentId(EForgeProvider.GitHub, RepoId), Repository.DocumentId(EForgeProvider.GitHub, OtherRepoId)],
+                // Lower case, as every store gives the ids back; the recipient matches them without case.
+                RepositoryIds = [
+                    Repository.DocumentId(EForgeProvider.GitHub, RepoId).ToLowerInvariant(),
+                    Repository.DocumentId(EForgeProvider.GitHub, OtherRepoId).ToLowerInvariant(),
+                ],
                 Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, 1)),
                 CreatedAtUtc = DateTime.UtcNow,
                 Hash = "hash-multi",
             }, ApiToken.NewDocumentId());
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             await CreateRecipient(session).HandleAsync(new DeleteRepositoryDataMessage
             {
@@ -327,14 +339,11 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
             });
         }
 
-        using var verify = store.OpenAsyncSession();
-        var survivor = await verify.Query<ApiToken>()
-            .Customize(q => q.WaitForNonStaleResults())
-            .Where(t => t.Hash == "hash-multi")
-            .SingleOrDefaultAsync();
+        using var verify = store.OpenSession();
+        var survivor = (await verify.ToListAsync(verify.Query<ApiToken>().Where(t => t.Hash == "hash-multi"))).SingleOrDefault();
 
         survivor.Should().NotBeNull();
-        survivor!.RepositoryIds.Should().Equal([Repository.DocumentId(EForgeProvider.GitHub, OtherRepoId)]);
+        survivor!.RepositoryIds.Should().Equal([Repository.DocumentId(EForgeProvider.GitHub, OtherRepoId).ToLowerInvariant()]);
         // Still repository-scoped: an emptied list would silently WIDEN it to account scope, which
         // is the opposite of what deleting a repository should mean.
         survivor.Scope.Should().Be("Repository");

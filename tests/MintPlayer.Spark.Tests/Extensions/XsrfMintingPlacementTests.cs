@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -34,8 +36,11 @@ namespace MintPlayer.Spark.Tests.Extensions;
 /// change to the package's placement fails here and not just in its own repository.
 /// </para>
 /// </remarks>
-public class XsrfMintingPlacementTests : RavenSparkTestDriver
+public class XsrfMintingPlacementTests : SparkTestDriver
 {
+    /// <summary>The users' and roles' documents, so a relational store has their tables.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddAuthentication<SparkUser>();
+
     private const string CookieName = "XSRF-TOKEN";
 
     private async Task<IHost> StartAsync()
@@ -45,10 +50,7 @@ public class XsrfMintingPlacementTests : RavenSparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-
-                    services.AddSingleton<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>(Store.AsSparkStore());
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
                     services.AddAuthorization();
                     services.AddRouting();
@@ -113,7 +115,7 @@ public class XsrfMintingPlacementTests : RavenSparkTestDriver
                         });
                     });
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
     }
 
     /// <summary>Everything a browser would be holding after a response.</summary>
@@ -167,11 +169,11 @@ public class XsrfMintingPlacementTests : RavenSparkTestDriver
     /// </remarks>
     private async Task SeedUserAsync()
     {
-        using var store = new UserStore<SparkUser>(Store.AsSparkStore());
+        using var store = new UserStore<SparkUser>(Store);
         var existing = await store.FindByNameAsync("PROBE@EXAMPLE.COM", CancellationToken.None);
         if (existing is not null)
         {
-            await WaitForIndexesAsync();
+            await WaitForConsistencyAsync();
             return;
         }
 
@@ -186,7 +188,7 @@ public class XsrfMintingPlacementTests : RavenSparkTestDriver
             SecurityStamp = Guid.NewGuid().ToString(),
         };
         (await store.CreateAsync(user, CancellationToken.None)).Succeeded.Should().BeTrue();
-        await WaitForIndexesAsync();
+        await WaitForConsistencyAsync();
     }
 
     /// <summary>

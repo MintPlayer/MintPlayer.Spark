@@ -90,7 +90,10 @@ public class RavenSparkSharedDatabase : RavenTestDriver, IAsyncLifetime
     /// </remarks>
     protected virtual IEnumerable<Assembly> IndexAssemblies { get; } = [];
 
-    /// <inheritdoc cref="RavenSparkTestDriver.PreInitialize"/>
+    /// <summary>
+    /// Installs Spark's own document-id rules, so a test sees the ids production would assign. Conventions freeze at
+    /// <c>Initialize()</c>, the same point where <c>AddSpark</c> installs them on the real store.
+    /// </summary>
     protected override void PreInitialize(IDocumentStore documentStore)
     {
         // The same call production makes -- see MintPlayer.Spark.SparkStoreConfiguration.

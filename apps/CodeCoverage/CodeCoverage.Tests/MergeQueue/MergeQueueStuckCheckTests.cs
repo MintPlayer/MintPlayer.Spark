@@ -13,7 +13,7 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// the 60-minute timeout after MintPlayer.Spark renamed two CI jobs. Each test names the decision it holds
 /// (<c>docs/merge_queue_required_check_renames_PRD.md</c> §5.1).
 /// </summary>
-public class MergeQueueStuckCheckTests : CoverageRavenTest
+public class MergeQueueStuckCheckTests : CoverageTest
 {
     private static readonly DateTimeOffset Start = new(2026, 11, 27, 9, 0, 0, TimeSpan.Zero);
     private const string ChecksRuleset = "Reviews and checks";
@@ -22,7 +22,7 @@ public class MergeQueueStuckCheckTests : CoverageRavenTest
     private async Task<(MergeQueueHarness H, MutableTime Time)> HarnessAsync(string mergeBase = BaseSha)
     {
         var time = new MutableTime(Start);
-        var h = new MergeQueueHarness(GetDocumentStore().AsSparkStore(), mergeBase) { Time = time };
+        var h = new MergeQueueHarness(Store, mergeBase) { Time = time };
         await h.SeedAsync();
         return (h, time);
     }

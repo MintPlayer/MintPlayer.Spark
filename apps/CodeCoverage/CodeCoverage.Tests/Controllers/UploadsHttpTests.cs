@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Abstractions;
 using System.Net;
 using System.Net.Http.Headers;
@@ -9,7 +10,6 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Tests._Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Controllers;
@@ -33,6 +33,7 @@ namespace CodeCoverage.Tests.Controllers;
 /// app's own forge client and Octokit to the stub.
 /// </para>
 /// </remarks>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class UploadsHttpTests
 {
@@ -57,7 +58,7 @@ public class UploadsHttpTests
 
     private async Task SeedTokenAsync()
     {
-        using (var seed = host.Store.OpenAsyncSession())
+        using (var seed = host.Store.OpenSession())
         {
             await seed.StoreAsync(new Account { GitHubId = AccountGitHubId, Login = "http-org", Type = "Organization" },
                 Account.DocumentId(EForgeProvider.GitHub, AccountGitHubId));
@@ -73,14 +74,14 @@ public class UploadsHttpTests
                 Description = "http-test",
                 Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, AccountGitHubId)),
                 CreatedAtUtc = DateTime.UtcNow,
-            }, "ApiTokens/http-test");
+            }, "apitokens/http-test");
             await seed.SaveChangesAsync();
         }
 
         // The handler's token lookup runs on an auto-index; query once so it exists, then wait.
-        using (var warm = host.Store.OpenAsyncSession())
-            await warm.Query<ApiToken>().Where(t => t.Hash == "warm-up").ToListAsync();
-        host.WaitForIndexing();
+        using (var warm = host.Store.OpenSession())
+            await warm.ToListAsync(warm.Query<ApiToken>().Where(t => t.Hash == "warm-up"));
+        await host.WaitForViewsAsync();
     }
 
     private static MultipartFormDataContent UploadForm(string? repository, string sha, int files = 1, long runId = 5001)
@@ -121,7 +122,7 @@ public class UploadsHttpTests
         status.StatusCode.Should().Be(HttpStatusCode.OK, await status.Content.ReadAsStringAsync());
 
         // Stored by the real ingestor, under the token's repository.
-        using var check = host.Store.OpenAsyncSession();
+        using var check = host.Store.OpenSession();
         (await check.LoadAsync<Build>(buildId)).Should().NotBeNull();
     }
 
@@ -222,7 +223,7 @@ public class UploadsHttpTests
     [Fact]
     public async Task A_fork_upload_whose_pull_request_checks_out_is_accepted_end_to_end()
     {
-        using (var seed = stubbed.Store.OpenAsyncSession())
+        using (var seed = stubbed.Store.OpenSession())
         {
             await seed.StoreAsync(new Account { GitHubId = 888, Login = "fork-target", InstallationId = ForkInstallationId },
                 Account.DocumentId(EForgeProvider.GitHub, 888));
@@ -233,7 +234,7 @@ public class UploadsHttpTests
             }, Repository.DocumentId(EForgeProvider.GitHub, ForkTargetRepoId));
             await seed.SaveChangesAsync();
         }
-        stubbed.WaitForIndexing();
+        await stubbed.WaitForViewsAsync();
         stubbed.GitHub.On(HttpMethod.Get, "/repos/fork-target/widget/pulls/7", HttpStatusCode.OK, $$"""
             {
               "id": 700007, "number": 7, "state": "open", "title": "A contribution",
@@ -252,7 +253,7 @@ public class UploadsHttpTests
 
         response.StatusCode.Should().Be(HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync());
         stubbed.GitHub.InstallationClients.Should().Contain(ForkInstallationId);
-        using var check = stubbed.Store.OpenAsyncSession();
+        using var check = stubbed.Store.OpenSession();
         var commit = await check.LoadAsync<Commit>(Commit.DocumentId(EForgeProvider.GitHub, ForkTargetRepoId, ForkHead, pullRequestNumber: 7));
         commit.Should().NotBeNull();
         commit.ContributedFromFork.Should().BeTrue();

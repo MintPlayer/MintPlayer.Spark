@@ -206,13 +206,16 @@ internal static class SeoRequests
 }
 
 /// <summary>The one SeoTester host the tests share (see <see cref="SeoTesterWebAppFactory"/>'s remarks).</summary>
-public class SeoTesterHostFixture : SparkTestDriver
+public class SeoTesterHostFixture : SparkSharedDatabase
 {
     /// <summary>Host settings of this fixture (a subclass tunes the crawl for its collection).</summary>
     protected virtual IReadOnlyDictionary<string, string?>? HostSettings => null;
 
-    /// <summary>The app's store, for a test that seeds or reads past the app's actions.</summary>
-    public ISparkStore Store => Factory.Services.GetRequiredService<ISparkStore>();
+    /// <summary>
+    /// The app's store, for a test that seeds or reads past the app's actions. It hides the shared database's on purpose:
+    /// the app's container declares the app's stored types, which a relational store needs to find their tables.
+    /// </summary>
+    public new ISparkStore Store => Factory.Services.GetRequiredService<ISparkStore>();
 
     /// <summary>The store the host runs on (<see cref="ISparkTestDatabase.ProviderName"/>): <c>RavenDB</c>, <c>PostgreSql</c>, ….</summary>
     public string DatabaseProvider => Database.ProviderName;

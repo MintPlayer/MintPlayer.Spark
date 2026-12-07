@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -15,6 +16,7 @@ namespace CodeCoverage.Tests.Mcp;
 /// GitHub. An agent's sign-in starts at <c>/connect/authorize</c>, sends the browser to <c>/connect/login</c>, and from there
 /// into the website's own GitHub sign-in; the consent screen then needs the signed-in user (spike S2's flow, in this app).
 /// </summary>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageMcpHostCollection.Name)]
 public partial class CoverageMcpSignInTests(CoverageMcpHostFixture fixture)
 {

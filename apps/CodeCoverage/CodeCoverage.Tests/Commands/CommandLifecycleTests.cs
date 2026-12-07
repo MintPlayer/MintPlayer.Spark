@@ -1,9 +1,9 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Commands;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.Spark.Logging;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Commands;
@@ -12,7 +12,7 @@ namespace CodeCoverage.Tests.Commands;
 /// #660 G4/G5/R7: one record per comment, one current reaction replaced by id, an end only for the run that started it,
 /// and bookkeeping that never fails the command.
 /// </summary>
-public class CommandLifecycleTests : CoverageRavenTest
+public class CommandLifecycleTests : CoverageTest
 {
     private const long Comment = 6001;
 
@@ -24,10 +24,10 @@ public class CommandLifecycleTests : CoverageRavenTest
     private readonly FakeCommentReactions reactions = new();
     private readonly RecordingLoggerScopes<CommandLifecycle> logs = new();
 
-    private async Task<(IDocumentStore, CommandLifecycle)> LifecycleAsync(int? retentionDays = null)
+    private async Task<(ISparkStore, CommandLifecycle)> LifecycleAsync(int? retentionDays = null)
     {
-        var store = GetDocumentStore();
-        using (var session = store.OpenAsyncSession())
+        var store = Store;
+        using (var session = store.OpenSession())
         {
             await session.StoreAsync(new Repository { Provider = Repo.Provider, GitHubId = Repo.GitHubId, FullName = Repo.FullName }, Repo.Id.Value);
             await session.SaveChangesAsync();
@@ -165,11 +165,11 @@ public class CommandLifecycleTests : CoverageRavenTest
     {
         var lifecycle = CommandTestKit.Lifecycle((MintPlayer.Spark.Abstractions.Storage.ISparkStore)null!, reactions, logs: logs, retentionDays: 30);
 
-        using var log = lifecycle.OpenLog(null, "backports/github/6600/7/1", "Repositories/github/6600");
+        using var log = lifecycle.OpenLog(null, "backports/github/6600/7/1", "repositories/github/6600");
 
         log.Id.Should().Be(LogIds.ForKey("backports/github/6600/7/1"));
         var opened = logs.Opened.Should().ContainSingle().Which;
-        opened.Related.Should().Be("Repositories/github/6600");
+        opened.Related.Should().Be("repositories/github/6600");
         (opened.ExpiresAtUtc > DateTime.UtcNow.AddDays(29)).Should().BeTrue("G11: a log of its own expires after the retention");
     }
 }

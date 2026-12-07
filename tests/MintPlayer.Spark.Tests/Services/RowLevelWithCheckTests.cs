@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using MintPlayer.Spark.Abstractions;
@@ -25,8 +26,11 @@ namespace MintPlayer.Spark.Tests.Services;
 /// none (D3).
 /// </para>
 /// </summary>
-public class RowLevelWithCheckTests : RavenSparkTestDriver
+public class RowLevelWithCheckTests : SparkTestDriver
 {
+    /// <summary>The host's row, so the tests seed and read it on any store (#777).</summary>
+    protected override void ConfigureServices(IServiceCollection services) => services.AddSparkStoredType<WcNote>();
+
     private static readonly Guid NoteTypeId = Guid.Parse("d8d8d8d8-8888-8888-8888-d8d8d8d8d8d8");
 
     public class Note
@@ -115,8 +119,8 @@ public class RowLevelWithCheckTests : RavenSparkTestDriver
         var saved = await db.SavePersistentObjectAsync(WcPo(null, "Mine", owner: null));
 
         saved.Id.Should().NotBeNullOrEmpty();
-        using var verify = Store.OpenAsyncSession();
-        (await verify.LoadAsync<WcNote>(saved.Id)).Owner.Should().Be("alice",
+        using var verify = OpenSession();
+        (await verify.LoadAsync<WcNote>(saved.Id!))!.Owner.Should().Be("alice",
             "the check runs after the before-save interceptors, so the stamped result is what gets judged");
     }
 
@@ -124,7 +128,7 @@ public class RowLevelWithCheckTests : RavenSparkTestDriver
     public async Task Editing_a_row_into_someone_elses_scope_is_refused()
     {
         string noteId;
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
             var note = new WcNote { Title = "Mine", Owner = "alice" };
             await session.StoreAsync(note);
@@ -153,8 +157,8 @@ public class RowLevelWithCheckTests : RavenSparkTestDriver
 
         var saved = await db.SavePersistentObjectAsync(WcPo(null, "Synced from HR", "bob"));
 
-        using var verify = Store.OpenAsyncSession();
-        (await verify.LoadAsync<WcNote>(saved.Id)).Owner.Should().Be("bob",
+        using var verify = OpenSession();
+        (await verify.LoadAsync<WcNote>(saved.Id!))!.Owner.Should().Be("bob",
             "module sync writes documents on behalf of other modules' users — a viewer-scoped "
             + "rule must not refuse infrastructure (D3)");
     }
@@ -178,7 +182,7 @@ public class RowLevelWithCheckTests : RavenSparkTestDriver
     private static readonly Guid WcNoteTypeId = Guid.Parse("d8d8d8d8-8888-8888-8888-d8d8d8d8d8d9");
 
     /// <summary>A host whose WcNote rows belong to alice, stamped by the type's own before-save interceptor.</summary>
-    private SparkEndpointFactory<WcContext> Host() => new(Store.AsSparkTestDatabase(), [new EntityTypeFile
+    private SparkEndpointFactory<WcContext> Host() => new(Database, [new EntityTypeFile
     {
         PersistentObject = new EntityTypeDefinition
         {
@@ -214,9 +218,9 @@ public class RowLevelWithCheckTests : RavenSparkTestDriver
         (await rowSecurity.IsAllowedAsync(typeof(Note), "Read", new Note { Owner = "bob" }))
             .Should().BeTrue();
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var rows = new List<object> { new Note { Owner = "bob" }, new Note { Owner = "carol" } };
-        (await rowSecurity.FilterAsync(session.AsSparkSession(), rows, typeof(Note), typeof(Note), "Query"))
+        (await rowSecurity.FilterAsync(session, rows, typeof(Note), typeof(Note), "Query"))
             .Should().HaveCount(2, "sync reads back what it wrote regardless of row scoping");
     }
 }

@@ -18,6 +18,7 @@ public class VwCompany
 {
     public Id<VwCompany> Id { get; set; }
     public string Name { get; set; } = string.Empty;
+    public string? City { get; set; }
 }
 
 [IdKind(SparkIdKind.Natural)]
@@ -71,6 +72,30 @@ public sealed class VwPeopleWithCompany : SparkView<VVwPerson>
 }
 
 /// <summary>A row with a member its view leaves out (#756 M8j): the generated twin of an entity with a child table.</summary>
+public class VVwPersonCompany
+{
+    public string? Id { get; set; }
+    public string? CompanyName { get; set; }
+    public string? CompanyCity { get; set; }
+    public List<Id<VwSkill>> Skills { get; set; } = [];
+}
+
+/// <summary>
+/// Two values read through one reference, each into a member named apart from the column it reads: CodeCoverage's
+/// <c>ApiTokens_Overview</c> (the account's login, key and forge), whose view lacked <c>AccountLogin</c> on PostgreSQL (#777).
+/// </summary>
+public sealed class VwPeopleCompanyFields : SparkView<VVwPersonCompany>
+{
+    public override Expression<Func<ISparkViewSource, IQueryable<VVwPersonCompany>>> Map => s =>
+        s.Set<VwPerson>().Select(p => new VVwPersonCompany
+        {
+            Id = s.IdOf(p),
+            CompanyName = s.Load<VwCompany>(p.CompanyId)!.Name,
+            CompanyCity = s.Load<VwCompany>(p.CompanyId)!.City,
+            Skills = p.Skills,
+        });
+}
+
 public class VVwPersonBrief
 {
     public string? Id { get; set; }
@@ -215,7 +240,12 @@ public abstract class RelationalViewTests : IAsyncLifetime
     private async Task<(VwPerson Ann, VwPerson Bob)> SeedAsync(ISparkStore store)
     {
         using var session = store.OpenSession();
-        var acme = new VwCompany { Id = Id<VwCompany>.FromTrusted($"vwcompanies/{Guid.NewGuid():D}"), Name = "Acme" };
+        var acme = new VwCompany
+        {
+            Id = Id<VwCompany>.FromTrusted($"vwcompanies/{Guid.NewGuid():D}"),
+            Name = "Acme",
+            City = "Ghent",
+        };
         await session.StoreAsync(acme);
         await session.StoreAsync(new VwSkill { Id = Id<VwSkill>.FromTrusted("vwskills/csharp"), Label = "C#" });
         await session.StoreAsync(new VwSkill { Id = Id<VwSkill>.FromTrusted("vwskills/sql"), Label = "SQL" });
@@ -250,6 +280,42 @@ public abstract class RelationalViewTests : IAsyncLifetime
         rows[1].Id.Should().Be(bob.Id.Value);
         rows[1].CompanyName.Should().BeNull();
         rows[1].SkillCount.Should().Be(0);
+    }
+
+    [SkippableFact]
+    public async Task A_view_reads_several_values_through_one_reference()
+    {
+        await using var fields = await RelationalTestDatabase.CreateAsync(
+            RequireServer, Types, views: [new VwPeopleCompanyFields()], database: "spark_vw_" + Guid.NewGuid().ToString("N")[..12]);
+        var (ann, bob) = await SeedAsync(fields.Store);
+
+        using var session = fields.Store.OpenSession();
+        var rows = await session.ToListAsync(session.Query<VVwPersonCompany, VwPeopleCompanyFields>());
+
+        var annRow = rows.Single(r => r.Id == ann.Id.Value);
+        annRow.CompanyName.Should().Be("Acme");
+        annRow.CompanyCity.Should().Be("Ghent");
+        annRow.Skills.Should().Equal(ann.Skills);
+        var bobRow = rows.Single(r => r.Id == bob.Id.Value);
+        bobRow.CompanyName.Should().BeNull();
+        bobRow.CompanyCity.Should().BeNull();
+        bobRow.Skills.Should().BeEmpty();
+    }
+
+    /// <summary>A row's reference list is read after the query, from its join table, so a query cannot filter on it.</summary>
+    [SkippableFact]
+    public async Task A_query_on_a_view_row_list_says_it_cannot_be_filtered()
+    {
+        await using var fields = await RelationalTestDatabase.CreateAsync(
+            RequireServer, Types, views: [new VwPeopleCompanyFields()], database: "spark_vw_" + Guid.NewGuid().ToString("N")[..12]);
+        var csharp = Id<VwSkill>.FromTrusted("vwskills/csharp");
+
+        using var session = fields.Store.OpenSession();
+        var error = await Record.ExceptionAsync(() => session.ToListAsync(
+            session.Query<VVwPersonCompany, VwPeopleCompanyFields>().Where(r => r.Skills.Contains(csharp))));
+
+        error.Should().BeOfType<NotSupportedException>();
+        error!.Message.Should().Contain("VVwPersonCompany.Skills").And.Contain("VwPerson.Skills");
     }
 
     /// <summary>

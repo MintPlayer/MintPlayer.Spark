@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Text;
 using CodeCoverage.Entities;
 using CodeCoverage.Ingestion;
@@ -5,7 +6,6 @@ using CodeCoverage.Ingestion.Parsing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Ingestion;
@@ -18,9 +18,9 @@ namespace CodeCoverage.Tests.Ingestion;
 /// try, so a throw escaped to the session-level catch — losing every report that had
 /// already merged, because <c>SaveChangesAsync</c> was never reached.
 /// </summary>
-public class ReportIngestOutcomeTests : CoverageRavenTest
+public class ReportIngestOutcomeTests : CoverageTest
 {
-    private const string BuildId = "Commits/1/abc/builds/1-1";
+    private const string BuildId = "builds/commits/1/abc/builds/1-1";
     private const string SessionId = "s1";
 
     private const string GoodLcov = "TN:\nSF:src/a.ts\nDA:1,3\nDA:2,0\nend_of_record\n";
@@ -33,18 +33,18 @@ public class ReportIngestOutcomeTests : CoverageRavenTest
     [Fact]
     public async Task One_truncated_report_does_not_discard_the_others()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, ("a.info", GoodLcov), ("broken.xml", TruncatedCobertura), ("b.info", SecondGoodLcov));
 
         await Run(store);
 
-        using var assert = store.OpenAsyncSession();
+        using var assert = store.OpenSession();
         var build = await assert.LoadAsync<Build>(BuildId);
         var session = build.Sessions.Single();
 
         // The two good reports survived — the whole point.
         session.ParseStatus.Should().Be("Parsed");
-        var files = await assert.Advanced.LoadStartingWithAsync<FileCoverage>($"{BuildId}/files/", pageSize: 64);
+        var files = await assert.LoadStartingWithAsync<FileCoverage>(FileCoverage.FilesPrefix(BuildId), pageSize: 64);
         files.Should().HaveCount(2);
 
         // And the third is named, with a reason, rather than vanishing.
@@ -66,12 +66,12 @@ public class ReportIngestOutcomeTests : CoverageRavenTest
     [Fact]
     public async Task A_partially_rejected_session_still_makes_the_build_report_errors()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, ("a.info", GoodLcov), ("broken.xml", TruncatedCobertura));
 
         await Run(store);
 
-        using var assert = store.OpenAsyncSession();
+        using var assert = store.OpenSession();
         var build = await assert.LoadAsync<Build>(BuildId);
         build.Status = "Finalized";
 
@@ -81,12 +81,12 @@ public class ReportIngestOutcomeTests : CoverageRavenTest
     [Fact]
     public async Task An_all_rejected_session_fails_and_names_every_reason()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, ("broken.xml", TruncatedCobertura), ("empty.info", ""));
 
         await Run(store);
 
-        using var assert = store.OpenAsyncSession();
+        using var assert = store.OpenSession();
         var build = await assert.LoadAsync<Build>(BuildId);
         var session = build.Sessions.Single();
 
@@ -110,12 +110,12 @@ public class ReportIngestOutcomeTests : CoverageRavenTest
     [InlineData("<coverage line-rate=\"1\"><packages", ReportRejectionReason.Truncated)]
     public async Task A_rejected_report_names_its_reason(string body, string expectedReason)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, ("report.xml", body));
 
         await Run(store);
 
-        using var assert = store.OpenAsyncSession();
+        using var assert = store.OpenSession();
         var build = await assert.LoadAsync<Build>(BuildId);
         var outcome = build.Sessions.Single().Reports.Single();
 
@@ -132,12 +132,12 @@ public class ReportIngestOutcomeTests : CoverageRavenTest
     [Fact]
     public async Task A_report_that_parses_but_describes_no_files_is_rejected()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, ("empty-coverage.xml", "<?xml version=\"1.0\"?>\n<coverage line-rate=\"0\"><packages /></coverage>"));
 
         await Run(store);
 
-        using var assert = store.OpenAsyncSession();
+        using var assert = store.OpenSession();
         var build = await assert.LoadAsync<Build>(BuildId);
         var outcome = build.Sessions.Single().Reports.Single();
 
@@ -153,7 +153,7 @@ public class ReportIngestOutcomeTests : CoverageRavenTest
     [Fact]
     public async Task A_bom_carrying_report_ingests_end_to_end()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, ("coverage.cobertura.xml", "﻿" + """
             <?xml version="1.0" encoding="utf-8"?>
             <coverage line-rate="0.5" version="1.9">
@@ -165,7 +165,7 @@ public class ReportIngestOutcomeTests : CoverageRavenTest
 
         await Run(store);
 
-        using var assert = store.OpenAsyncSession();
+        using var assert = store.OpenSession();
         var build = await assert.LoadAsync<Build>(BuildId);
         var session = build.Sessions.Single();
 
@@ -175,12 +175,12 @@ public class ReportIngestOutcomeTests : CoverageRavenTest
         build.Coverage!.FilesCount.Should().Be(1);
     }
 
-    private static async Task Run(IDocumentStore store)
+    private async Task Run(ISparkStore store)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var services = new ServiceCollection()
             .AddSingleton(store)
-            .AddCoverageSession(session)
+            .AddAppSession(session, Services)
             .AddSingleton<ICoverageParserFactory, CoverageParserFactory>()
             .AddSingleton<CodeCoverage.Webhooks.CoverageWebhookPublisher>()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
@@ -189,14 +189,14 @@ public class ReportIngestOutcomeTests : CoverageRavenTest
         await recipient.HandleAsync(new ParseSessionMessage { BuildId = BuildId, SessionId = SessionId });
     }
 
-    private static async Task Seed(IDocumentStore store, params (string Name, string Body)[] reports)
+    private async Task Seed(ISparkStore store, params (string Name, string Body)[] reports)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         var names = reports.Select((r, i) => UploadAttachments.ReportName(SessionId, i, r.Name)).ToArray();
 
         var build = new Build
         {
-            Commit = "Commits/1/abc",
+            Commit = "commits/1/abc",
             CiRunId = 1,
             CiRunAttempt = 1,
             CreatedAtUtc = DateTime.UtcNow,
@@ -212,13 +212,11 @@ public class ReportIngestOutcomeTests : CoverageRavenTest
         };
         await seed.StoreAsync(build, BuildId);
 
-        seed.Advanced.Attachments.Store(build, UploadAttachments.FileListName(SessionId),
-            new MemoryStream(Encoding.UTF8.GetBytes("src/a.ts\nsrc/b.ts\n")));
+        await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, UploadAttachments.FileListName(SessionId), new MemoryStream(Encoding.UTF8.GetBytes("src/a.ts\nsrc/b.ts\n")), null, CancellationToken.None);
 
         for (var i = 0; i < reports.Length; i++)
         {
-            seed.Advanced.Attachments.Store(build, names[i],
-                new MemoryStream(Encoding.UTF8.GetBytes(reports[i].Body)));
+            await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, names[i], new MemoryStream(Encoding.UTF8.GetBytes(reports[i].Body)), null, CancellationToken.None);
         }
 
         await seed.SaveChangesAsync();

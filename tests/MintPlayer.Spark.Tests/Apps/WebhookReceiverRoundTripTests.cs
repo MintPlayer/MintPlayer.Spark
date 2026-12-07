@@ -45,7 +45,7 @@ public class WebhookReceiverRoundTripTests : AppsTestHost
 
     protected override void ConfigureAppsBuilder(AppsBuilder apps) => apps.AddEvent<BuildFinished>();
 
-    protected override void ConfigureSpark(ISparkBuilder spark)
+    protected override void ConfigureHostSpark(ISparkBuilder spark)
     {
         // The options are read on the first delivery, after the test has created the endpoint and knows its secret.
         spark.AddWebhookReceiver(ReceiverPath, Generated.ShopWebhooksProcessor.EventTypes, o => o.Secrets.Add(secret));

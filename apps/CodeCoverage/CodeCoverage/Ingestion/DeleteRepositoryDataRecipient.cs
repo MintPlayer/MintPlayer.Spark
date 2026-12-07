@@ -19,9 +19,9 @@ namespace CodeCoverage.Ingestion;
 /// </para>
 /// <para>
 /// The prefix sweep leans on the id scheme rather than on queries: every document under a
-/// repository derives its id from <c>Commits/{repoGitHubId}/{sha}</c>, so one streamed prefix
-/// reaches all of them without needing an index per type, and cannot miss a type someone adds
-/// later.
+/// repository derives its id from <c>Commits/{repoGitHubId}/{sha}</c>, with its own collection in
+/// front for the documents a commit owns (#777), so one streamed prefix per collection reaches all
+/// of them without needing an index. A type a commit comes to own is added to the sweep's list.
 /// </para>
 /// <para>
 /// <b>Bounded per message, and continued by re-queuing.</b> The sweep shares
@@ -94,9 +94,13 @@ public partial class DeleteRepositoryDataRecipient : IRecipient<DeleteRepository
         var feedbackPrefix = PullRequestFeedback.DocumentId(provider, message.RepositoryGitHubId, 0);
         feedbackPrefix = feedbackPrefix[..(feedbackPrefix.LastIndexOf('/') + 1)];
 
-        budget -= await SweepPrefixAsync(commitPrefix, budget, cancellationToken);
-        if (budget > 0)
-            budget -= await SweepPrefixAsync(feedbackPrefix, budget, cancellationToken);
+        // The documents a commit owns first, each collection under its own prefix (#777), then the commits themselves.
+        budget -= await SweepPrefixAsync<FileCoverage>(FileCoverage.Prefix + commitPrefix, budget, cancellationToken);
+        budget -= await SweepPrefixAsync<BuildTreeSummary>(BuildTreeSummary.Prefix + commitPrefix, budget, cancellationToken);
+        budget -= await SweepPrefixAsync<CommitAssembly>(CommitAssembly.Prefix + commitPrefix, budget, cancellationToken);
+        budget -= await SweepPrefixAsync<Build>(Build.Prefix + commitPrefix, budget, cancellationToken);
+        budget -= await SweepPrefixAsync<Commit>(commitPrefix, budget, cancellationToken);
+        budget -= await SweepPrefixAsync<PullRequestFeedback>(feedbackPrefix, budget, cancellationToken);
 
         if (budget <= 0)
         {
@@ -122,7 +126,9 @@ public partial class DeleteRepositoryDataRecipient : IRecipient<DeleteRepository
             .Take(1024), cancellationToken);
         foreach (var token in tokens)
         {
-            token.RepositoryIds = [.. token.RepositoryIds.Where(id => id != repositoryId)];
+            // Ids compare without case, as the query above matched them: a relational store gives a reference back lower
+            // case, and RavenDB keeps whichever case the token was written with.
+            token.RepositoryIds = [.. token.RepositoryIds.Where(id => !string.Equals(id, repositoryId, StringComparison.OrdinalIgnoreCase))];
             if (token.RepositoryIds.Count == 0)
                 session.Delete(token);
         }
@@ -153,16 +159,15 @@ public partial class DeleteRepositoryDataRecipient : IRecipient<DeleteRepository
     /// read that is still in flight with the writes that invalidate it. The collection is bounded
     /// by the budget, so holding the ids costs nothing worth avoiding.
     /// </remarks>
-    private async Task<int> SweepPrefixAsync(string prefix, int budget, CancellationToken cancellationToken)
+    private async Task<int> SweepPrefixAsync<T>(string prefix, int budget, CancellationToken cancellationToken) where T : class
     {
-        // Every collection under the prefix, each document deleted as its own type (#756 A3).
-        var ids = new List<(Type Type, string Id)>();
+        var ids = new List<string>();
         if (budget > 0)
         {
-            await foreach (var streamed in session.StreamStartingWithAsync<object>(prefix, cancellationToken))
+            await foreach (var streamed in session.StreamStartingWithAsync<T>(prefix, cancellationToken))
             {
                 if (streamed.Id is not { } id) continue;
-                ids.Add((streamed.Document.GetType(), id));
+                ids.Add(id);
                 if (ids.Count >= budget)
                     break;
             }
@@ -170,8 +175,8 @@ public partial class DeleteRepositoryDataRecipient : IRecipient<DeleteRepository
 
         for (var i = 0; i < ids.Count; i += BatchSize)
         {
-            foreach (var (type, id) in ids.Skip(i).Take(BatchSize))
-                session.Delete(type, id);
+            foreach (var id in ids.Skip(i).Take(BatchSize))
+                session.Delete(typeof(T), id);
 
             await session.SaveChangesAsync(cancellationToken);
         }

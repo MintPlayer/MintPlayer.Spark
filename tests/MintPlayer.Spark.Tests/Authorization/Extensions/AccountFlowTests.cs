@@ -17,14 +17,14 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// #460 D6 (confirmed email, reset confirms), D8 (personal data, deletion) and D16 (account pages,
 /// SPA links) through the real endpoints.
 /// </summary>
-public class AccountFlowTests : RavenSparkTestDriver
+public class AccountFlowTests : SparkTestDriver
 {
     #region D6 — confirmation and recovery
 
     [Fact]
     public async Task Registration_mails_a_link_to_the_SPA_and_a_reset_of_an_unconfirmed_account_confirms_it()
     {
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         using var client = host.Client();
 
         (await client.PostAsJsonAsync("/spark/auth/register", new { email = "new@example.com", password = AccountTestHost.Password, userName = "newcomer" }))
@@ -60,7 +60,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     public async Task Registration_requires_a_user_name_that_is_not_an_email_address()
     {
         // G-Q22: the user name is the public handle; registration used to set it to the email.
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         using var client = host.Client();
 
         var missing = await client.PostAsJsonAsync("/spark/auth/register", new { email = "a@example.com", password = AccountTestHost.Password });
@@ -85,7 +85,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task Unbindable_requests_answer_a_bare_status_as_before()
     {
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         using var client = host.Client();
 
         async Task<(int Status, string Body)> Send(HttpMethod method, string url, HttpContent? content)
@@ -116,7 +116,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task RequireConfirmedEmail_refuses_sign_in_until_the_mailed_link_is_posted_back()
     {
-        await using var host = await AccountTestHost.StartAsync(Store, configure: o => o.RequireConfirmedEmail = true);
+        await using var host = await AccountTestHost.StartAsync(Database, configure: o => o.RequireConfirmedEmail = true);
         using var client = host.Client();
 
         await client.PostAsJsonAsync("/spark/auth/register", new { email = "gate@example.com", password = AccountTestHost.Password, userName = "gatekeeper" });
@@ -138,7 +138,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     public async Task Without_a_public_base_url_outside_Development_no_link_is_mailed()
     {
         // Password-reset poisoning: the Host header of an anonymous request is the attacker's.
-        await using var host = await AccountTestHost.StartAsync(Store, publicBaseUrl: false);
+        await using var host = await AccountTestHost.StartAsync(Database, publicBaseUrl: false);
         await host.CreateUserAsync("victim", "victim@example.com");
         using var client = host.Client();
 
@@ -156,7 +156,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task An_email_change_is_mailed_to_the_new_address_and_completes_through_confirm_email()
     {
-        await using var host = await AccountTestHost.StartAsync(Store, configure: o => o.EmailChange = SparkEmailChange.Enabled);
+        await using var host = await AccountTestHost.StartAsync(Database, configure: o => o.EmailChange = SparkEmailChange.Enabled);
         await host.CreateUserAsync("mover", "before@example.com");
         using var client = host.Client();
         var cookie = await host.CookieSignInAsync(client, "before@example.com");
@@ -181,7 +181,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task By_default_an_email_change_is_refused_and_no_mail_is_sent()
     {
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         await host.CreateUserAsync("stayer", "before@example.com");
         using var client = host.Client();
         var cookie = await host.CookieSignInAsync(client, "before@example.com");
@@ -201,7 +201,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     public async Task By_default_a_change_link_does_not_confirm_even_with_a_valid_token()
     {
         // A link minted while the option was on, then the option switched off: the token is genuine.
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         var user = await host.CreateUserAsync("linked", "before@example.com");
         var code = await host.WithScopeAsync(services =>
             services.GetRequiredService<UserManager<SparkUser>>().GenerateChangeEmailTokenAsync(user, "after@example.com"));
@@ -223,7 +223,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task Me_reflects_the_stored_user_name_without_signing_in_again()
     {
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         var user = await host.CreateUserAsync("before-rename", "me@example.com");
         using var client = host.Client();
         var cookie = await host.CookieSignInAsync(client, "me@example.com");
@@ -249,7 +249,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task Me_answers_an_anonymous_caller_as_not_authenticated()
     {
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         using var client = host.Client();
 
         var me = await AccountTestHost.SendAsync(client, HttpMethod.Get, "/spark/auth/me");
@@ -262,7 +262,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task Confirming_a_plain_email_still_works_with_email_change_disabled()
     {
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         var user = await host.CreateUserAsync("fresh", "fresh@example.com", confirmed: false);
         var code = await host.WithScopeAsync(services =>
             services.GetRequiredService<UserManager<SparkUser>>().GenerateEmailConfirmationTokenAsync(user));
@@ -284,7 +284,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task A_social_only_account_sets_its_first_password_and_then_needs_it_to_change_it()
     {
-        await using var host = await AccountTestHost.StartAsync(Store, endpoints: e =>
+        await using var host = await AccountTestHost.StartAsync(Database, endpoints: e =>
             e.MapPost("/test/sign-in", async (string email, SignInManager<SparkUser> signIn, UserManager<SparkUser> users) =>
             {
                 await signIn.SignInAsync((await users.FindByEmailAsync(email))!, isPersistent: false);
@@ -333,11 +333,11 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task The_profile_saves_contributed_fields_and_the_user_name_all_or_nothing()
     {
-        await using var host = await AccountTestHost.StartAsync(Store,
+        await using var host = await AccountTestHost.StartAsync(Database,
             services: s => s.AddScoped<ISparkProfileContributor<SparkUser>, DisplayNameContributor>());
         await host.CreateUserAsync("taken", "taken@example.com");
         await host.CreateUserAsync("profiler", "profile@example.com");
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
         using var client = host.Client();
         var cookie = await host.CookieSignInAsync(client, "profile@example.com");
 
@@ -363,7 +363,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task The_profile_reads_and_writes_the_preferred_mail_culture()
     {
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         await host.CreateUserAsync("polyglot", "polyglot@example.com");
         using var client = host.Client();
         var cookie = await host.CookieSignInAsync(client, "polyglot@example.com");
@@ -413,7 +413,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task The_authenticator_uri_carries_the_key_and_a_server_rendered_svg_and_is_never_cached()
     {
-        await using var host = await AccountTestHost.StartAsync(Store, configure: o => o.AuthenticatorIssuer = "Spark Tests");
+        await using var host = await AccountTestHost.StartAsync(Database, configure: o => o.AuthenticatorIssuer = "Spark Tests");
         await host.CreateUserAsync("totp", "totp@example.com");
         using var client = host.Client();
         var cookie = await host.CookieSignInAsync(client, "totp@example.com");
@@ -468,7 +468,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     {
         var calls = new List<string>();
         AccountTestHost? started = null;
-        await using var host = started = await AccountTestHost.StartAsync(Store,
+        await using var host = started = await AccountTestHost.StartAsync(Database,
             services: s =>
             {
                 s.AddScoped<ISparkAccountDeletionHandler>(_ => new RecordingDeletionHandler(calls, fail: false));
@@ -489,7 +489,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     public async Task No_after_deletion_hook_runs_when_the_deletion_stopped_and_a_failing_one_does_not_undo_it()
     {
         var calls = new List<string>();
-        await using (var stopped = await AccountTestHost.StartAsync(Store,
+        await using (var stopped = await AccountTestHost.StartAsync(Database,
             services: s =>
             {
                 s.AddScoped<ISparkAccountDeletionHandler>(_ => new RecordingDeletionHandler(calls, fail: true));
@@ -505,7 +505,7 @@ public class AccountFlowTests : RavenSparkTestDriver
         }
 
         calls.Clear();
-        await using var failing = await AccountTestHost.StartAsync(Store,
+        await using var failing = await AccountTestHost.StartAsync(Database,
             services: s => s.AddScoped<ISparkAccountDeletedHandler>(_ => new RecordingDeletedHandler(calls, fail: true)));
         await failing.CreateUserAsync("gone", "gone@example.com");
         using var goneClient = failing.Client();
@@ -520,7 +520,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task Personal_data_holds_the_account_and_contributions_and_never_a_secret()
     {
-        await using var host = await AccountTestHost.StartAsync(Store,
+        await using var host = await AccountTestHost.StartAsync(Database,
             services: s => s.AddScoped<ISparkPersonalDataContributor, NotesContributor>());
         await host.CreateUserAsync("exporter", "export@example.com");
         await host.WithScopeAsync(async sp =>
@@ -548,7 +548,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task Personal_data_says_when_the_account_has_no_password()
     {
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         await host.CreateUserAsync("nopass", "nopass@example.com");
         using var client = host.Client();
         var cookie = await host.CookieSignInAsync(client, "nopass@example.com");
@@ -571,7 +571,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     public async Task Deleting_with_the_password_runs_every_handler_then_removes_the_account_and_frees_the_email()
     {
         var calls = new List<string>();
-        await using var host = await AccountTestHost.StartAsync(Store,
+        await using var host = await AccountTestHost.StartAsync(Database,
             services: s => s.AddScoped<ISparkAccountDeletionHandler>(_ => new RecordingDeletionHandler(calls, fail: false)));
         var user = await host.CreateUserAsync("leaver", "leaver@example.com");
         using var client = host.Client();
@@ -591,7 +591,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     [Fact]
     public async Task Deleting_without_a_password_needs_a_recent_sign_in()
     {
-        await using var fresh = await AccountTestHost.StartAsync(Store);
+        await using var fresh = await AccountTestHost.StartAsync(Database);
         await fresh.CreateUserAsync("recent", "recent@example.com");
         using var client = fresh.Client();
         var cookie = await fresh.CookieSignInAsync(client, "recent@example.com");
@@ -599,7 +599,7 @@ public class AccountFlowTests : RavenSparkTestDriver
         (await AccountTestHost.SendAsync(client, HttpMethod.Delete, "/spark/auth/manage/account", cookie))
             .StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        await using var stale = await AccountTestHost.StartAsync(Store, configure: o => o.ReauthenticationMaxAge = TimeSpan.Zero);
+        await using var stale = await AccountTestHost.StartAsync(Database, configure: o => o.ReauthenticationMaxAge = TimeSpan.Zero);
         await stale.CreateUserAsync("stale", "stale@example.com");
         using var staleClient = stale.Client();
         var staleCookie = await stale.CookieSignInAsync(staleClient, "stale@example.com");
@@ -614,7 +614,7 @@ public class AccountFlowTests : RavenSparkTestDriver
     public async Task A_failing_deletion_handler_leaves_the_account_intact()
     {
         var calls = new List<string>();
-        await using var host = await AccountTestHost.StartAsync(Store,
+        await using var host = await AccountTestHost.StartAsync(Database,
             services: s => s.AddScoped<ISparkAccountDeletionHandler>(_ => new RecordingDeletionHandler(calls, fail: true)));
         await host.CreateUserAsync("keeper", "keeper@example.com");
         using var client = host.Client();
