@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Relational.Model;
 
@@ -11,8 +12,10 @@ namespace MintPlayer.Spark.Relational.Storage;
 /// (EF's <c>COUNT</c>), and the sizes from the dialect's catalog queries. A login that may not read the catalog
 /// (SQL Server's VIEW DATABASE STATE) still gets the counts, with no sizes.
 /// </summary>
-public sealed class RelationalStoreStatistics(RelationalSparkStore store) : ISparkStoreStatistics
+public sealed partial class RelationalStoreStatistics : ISparkStoreStatistics
 {
+    [Inject] private readonly RelationalSparkStore store;
+
     private static readonly MethodInfo CountOfT = typeof(RelationalStoreStatistics).GetMethod(nameof(CountAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
 
     public async Task<SparkStoreStatistics> GetAsync(CancellationToken cancellationToken = default)

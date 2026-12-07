@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Search;
 using MintPlayer.Spark.Abstractions.Storage;
 
@@ -11,9 +12,15 @@ namespace MintPlayer.Spark.Search;
 /// failed call per period instead of a timeout per keystroke. The RavenDB index is always deployed, so the fallback is
 /// always current.
 /// </summary>
-internal sealed class SearchProviderSelector(IServiceProvider services, ISparkStore store, SparkSearchOptions options, SearchCircuit circuit, ILogger<SearchProviderSelector> logger)
+internal sealed partial class SearchProviderSelector
     : ISparkSearchProvider
 {
+    [Inject] private readonly IServiceProvider services;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkSearchOptions options;
+    [Inject] private readonly SearchCircuit circuit;
+    [Inject] private readonly ILogger<SearchProviderSelector> logger;
+
     /// <summary>How long the store's provider answers after the engine failed.</summary>
     internal static readonly TimeSpan OpenFor = TimeSpan.FromSeconds(30);
 
@@ -45,8 +52,10 @@ internal sealed class SearchProviderSelector(IServiceProvider services, ISparkSt
 }
 
 /// <summary>The engine circuit's state, one per application.</summary>
-internal sealed class SearchCircuit(TimeProvider time)
+internal sealed partial class SearchCircuit
 {
+    [Inject] private readonly TimeProvider time;
+
     private long openUntilTicks;
 
     public bool IsOpen => time.GetUtcNow().UtcTicks < Interlocked.Read(ref openUntilTicks);

@@ -3,6 +3,7 @@ using CodeCoverage.Versioning.Git;
 using CodeCoverage.Versioning.Graph;
 using CodeCoverage.Versioning.Releases;
 using CodeCoverage.Versioning.Versions;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.GitWriter.Jobs;
 
@@ -48,8 +49,10 @@ public sealed record VersioningEcosystemsJob(
 /// configuration off and no credential anywhere. Everything that reaches the forge goes through the job's
 /// <see cref="GitRunner"/>, as in <see cref="TagService"/>.
 /// </remarks>
-public sealed class VersioningRunService(JobRunner jobs)
+public sealed partial class VersioningRunService
 {
+    [Inject] private readonly JobRunner jobs;
+
     public Task<VersioningRunResponse> RunAsync(VersioningRunJob job) => jobs.RunAsync("versioning-run", job.Repo, async context =>
     {
         await context.RequireAsync(["init", "--bare", "--quiet", "--template=", context.GitDirectory], inRepository: false);

@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Security.Claims;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Organizations.Models;
@@ -31,8 +32,11 @@ namespace MintPlayer.Spark.Organizations.Services;
 /// is the type right <c>New/Organization</c>. The system context (background work) is not limited.
 /// </para>
 /// </remarks>
-internal sealed class OrganizationRowPolicy(OrganizationMembershipReader memberships, CurrentOrganization current) : IRowFilterPolicy
+internal sealed partial class OrganizationRowPolicy : IRowFilterPolicy
 {
+    [Inject] private readonly OrganizationMembershipReader memberships;
+    [Inject] private readonly CurrentOrganization current;
+
     /// <summary>An organization id no document holds: random per process, never written anywhere.</summary>
     internal static readonly string[] NoOrganization = ["Organizations/none/" + Guid.NewGuid().ToString("N")];
 

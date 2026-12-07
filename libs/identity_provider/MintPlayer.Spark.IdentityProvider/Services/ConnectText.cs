@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Services;
 
@@ -13,12 +14,13 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// when the application supports it (<c>culture.json</c>).
 /// </para>
 /// </summary>
-internal sealed class ConnectText(
-    IHttpContextAccessor httpContextAccessor,
-    IManager manager,
-    ICultureLoader cultureLoader,
-    IRequestCultureResolver requestCulture)
+internal sealed partial class ConnectText
 {
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly IManager manager;
+    [Inject] private readonly ICultureLoader cultureLoader;
+    [Inject] private readonly IRequestCultureResolver requestCulture;
+
     /// <summary>The cookie ng-spark's language service writes beside its localStorage entry.</summary>
     public const string CultureCookie = "spark-lang";
 

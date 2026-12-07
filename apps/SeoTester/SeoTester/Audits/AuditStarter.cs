@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Messaging;
@@ -31,17 +32,18 @@ public sealed record AuditStartResult(string RunId, bool Joined);
 /// </list>
 /// Every start, join and refusal is written to the abuse log.
 /// </summary>
-public sealed partial class AuditStarter(
-    ISparkSession session,
-    IMessageOutbox outbox,
-    ISparkOrganizations organizations,
-    ISparkQuotas quotas,
-    ISparkSettings settings,
-    CatalogueSnapshots snapshots,
-    AuditLog auditLog,
-    IManager manager,
-    TimeProvider time)
+public sealed partial class AuditStarter
 {
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly IMessageOutbox outbox;
+    [Inject] private readonly ISparkOrganizations organizations;
+    [Inject] private readonly ISparkQuotas quotas;
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly CatalogueSnapshots snapshots;
+    [Inject] private readonly AuditLog auditLog;
+    [Inject] private readonly IManager manager;
+    [Inject] private readonly TimeProvider time;
+
     public Task<AuditStartResult> StartAsync(Site site, string userId, bool fullCrawl, CancellationToken cancellationToken)
         => StartAsync(site, userId, fullCrawl, scheduled: false, cancellationToken);
 

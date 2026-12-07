@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Settings;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -38,15 +39,16 @@ public sealed record VerifyResult(VerifyOutcome Outcome, string? Method, string?
 /// the periodic re-check. Writes go through raw sessions: the verification fields are the server's
 /// (<see cref="Interceptors.SiteSaveInterceptor"/> keeps them on every persistent-object write).
 /// </summary>
-public sealed partial class SiteVerification(
-    ISparkStore store,
-    ISeoFetcher fetcher,
-    ISparkOrganizations organizations,
-    ISparkSettings settings,
-    AuditLog auditLog,
-    TimeProvider time,
-    ILogger<SiteVerification> logger)
+public sealed partial class SiteVerification
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISeoFetcher fetcher;
+    [Inject] private readonly ISparkOrganizations organizations;
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly AuditLog auditLog;
+    [Inject] private readonly TimeProvider time;
+    [Inject] private readonly ILogger<SiteVerification> logger;
+
     /// <summary>The SSRF-safe client for the file and meta-tag proofs: redirects only within the site's origin.</summary>
     public const string HttpClientName = SeoHttp.Verification;
 

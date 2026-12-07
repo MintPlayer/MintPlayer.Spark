@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Configuration;
 using MintPlayer.Spark.Extensions;
 
@@ -18,7 +19,7 @@ namespace MintPlayer.Spark.Services;
 /// <c>http</c> and redirect forever. A startup filter wraps the application's whole
 /// <c>Configure</c>, so it runs before anything the application adds.
 /// </remarks>
-internal static class SparkForwardedHeaders
+internal static partial class SparkForwardedHeaders
 {
     /// <summary>The trust list used when configuration names none.</summary>
     internal static readonly IReadOnlyList<System.Net.IPNetwork> DefaultNetworks =
@@ -45,9 +46,12 @@ internal static class SparkForwardedHeaders
     /// <c>Configure&lt;ForwardedHeadersOptions&gt;</c> still runs after it — and is then checked
     /// by <see cref="Validate"/> like everything else.
     /// </summary>
-    private sealed class ConfigureForwardedHeaders(IOptions<SparkForwardedHeadersOptions> spark, IServiceProvider services)
+    private sealed partial class ConfigureForwardedHeaders
         : IConfigureOptions<ForwardedHeadersOptions>
     {
+        [Inject] private readonly IOptions<SparkForwardedHeadersOptions> spark;
+        [Inject] private readonly IServiceProvider services;
+
         public void Configure(ForwardedHeadersOptions options)
             => Apply(spark.Value, services.GetService<IConfiguration>()?["AllowedHosts"], options);
     }
@@ -162,13 +166,14 @@ internal static class SparkForwardedHeaders
             : throw new InvalidOperationException(
                 $"Spark:ForwardedHeaders:KnownProxies contains '{value}', which is not an IP address.");
 
-    private sealed class StartupFilter(
-        IOptions<SparkForwardedHeadersOptions> spark,
-        IOptions<ForwardedHeadersOptions> effective,
-        IHostEnvironment environment,
-        IServiceProvider services,
-        ILogger<SparkForwardedHeadersOptions> logger) : IStartupFilter
+    private sealed partial class StartupFilter : IStartupFilter
     {
+        [Inject] private readonly IOptions<SparkForwardedHeadersOptions> spark;
+        [Inject] private readonly IOptions<ForwardedHeadersOptions> effective;
+        [Inject] private readonly IHostEnvironment environment;
+        [Inject] private readonly IServiceProvider services;
+        [Inject] private readonly ILogger<SparkForwardedHeadersOptions> logger;
+
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {
             var options = effective.Value;

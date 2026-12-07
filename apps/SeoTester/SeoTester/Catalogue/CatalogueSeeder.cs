@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Entities;
 
@@ -16,8 +17,11 @@ namespace SeoTester.Catalogue;
 /// Idempotent and safe on several instances: writes are optimistic, so an administrator's save in between makes the
 /// pass retry from the fresh document instead of overwriting it.
 /// </summary>
-internal sealed class CatalogueSeeder(ISparkStore store, ILogger<CatalogueSeeder> logger) : IHostedLifecycleService
+internal sealed partial class CatalogueSeeder : IHostedLifecycleService
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ILogger<CatalogueSeeder> logger;
+
     private const int Attempts = 5;
 
     public async Task StartedAsync(CancellationToken cancellationToken)

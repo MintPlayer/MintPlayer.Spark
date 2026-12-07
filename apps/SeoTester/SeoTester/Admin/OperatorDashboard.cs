@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Dashboards;
@@ -14,7 +15,7 @@ namespace SeoTester.Admin;
 /// <c>security.json</c> binds to Administrators; its figures are <see cref="OperatorDashboardFigures"/> plus the
 /// package's store statistics, and its page lists the abuse log (the <c>audit-log</c> query) under the tiles.
 /// </summary>
-public sealed class OperatorDashboardActions(IServiceProvider services) : SparkDashboardActions(services)
+public sealed partial class OperatorDashboardActions : SparkDashboardActions
 {
     public const string TypeName = "OperatorDashboard";
 }
@@ -24,8 +25,12 @@ public sealed class OperatorDashboardActions(IServiceProvider services) : SparkD
 /// organization's sites (D28), which no row policy would show. The database's size and collections come from the
 /// package's built-in store statistics.
 /// </summary>
-internal sealed class OperatorDashboardFigures(ISparkStore store, ISparkStoreStatistics statistics, TimeProvider time) : IDashboardProvider
+internal sealed partial class OperatorDashboardFigures : IDashboardProvider
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISparkStoreStatistics statistics;
+    [Inject] private readonly TimeProvider time;
+
     /// <summary>The sites listed, newest first; the counts cover all of them.</summary>
     public const int MaxSites = 500;
 

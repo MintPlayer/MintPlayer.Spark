@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Storage;
 
@@ -90,8 +91,10 @@ public sealed partial class SparkMailSuppression
 }
 
 /// <inheritdoc />
-internal sealed class SparkMailSuppressions(ISparkStore store) : ISparkMailSuppressions
+internal sealed partial class SparkMailSuppressions : ISparkMailSuppressions
 {
+    [Inject] private readonly ISparkStore store;
+
     public async Task<bool> IsSuppressedAsync(string email, string? stream = null, CancellationToken cancellationToken = default)
     {
         using var session = store.OpenSession();
@@ -139,8 +142,11 @@ internal sealed class SparkMailSuppressions(ISparkStore store) : ISparkMailSuppr
 }
 
 /// <summary>Writes <see cref="SparkMailDelivery"/> records.</summary>
-internal sealed class SparkMailDeliveryStore(ISparkStore store, IOptions<SparkMailOptions> options)
+internal sealed partial class SparkMailDeliveryStore
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IOptions<SparkMailOptions> options;
+
     public async Task RecordAsync(string deliveryId, Action<SparkMailDelivery> update, CancellationToken cancellationToken)
     {
         using var session = store.OpenSession();

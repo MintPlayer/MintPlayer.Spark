@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Agents;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
@@ -10,8 +11,12 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// everything the user allowed. Agent clients are left out: their <c>AgentGrant</c> is listed already, and revoking it
 /// revokes the OAuth grant too (D12). <c>/connect/applications</c> and the SPA portal page stay as they are.
 /// </summary>
-internal sealed class OidcConnectedApplicationSource(ISparkStore store,OidcGrantWithdrawal withdrawal, ConnectText text) : ISparkConnectedApplicationSource
+internal sealed partial class OidcConnectedApplicationSource : ISparkConnectedApplicationSource
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OidcGrantWithdrawal withdrawal;
+    [Inject] private readonly ConnectText text;
+
     public string Name => "identity-provider";
 
     public async Task<IReadOnlyList<SparkConnectedApplication>> ListAsync(string userId, CancellationToken cancellationToken = default)

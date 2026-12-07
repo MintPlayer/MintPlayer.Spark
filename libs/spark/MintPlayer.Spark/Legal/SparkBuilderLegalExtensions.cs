@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Builder;
 
 namespace MintPlayer.Spark.Legal;
@@ -33,11 +34,12 @@ public static class SparkBuilderLegalExtensions
 }
 
 /// <summary>Logs, in production, which <see cref="SparkLegalOptions"/> values the legal pages still show as "to be completed". A warning, never a failure.</summary>
-internal sealed class SparkLegalConfigurationCheck(
-    IOptions<SparkLegalOptions> options,
-    IHostEnvironment environment,
-    ILogger<SparkLegalConfigurationCheck> logger) : IHostedService
+internal sealed partial class SparkLegalConfigurationCheck : IHostedService
 {
+    [Inject] private readonly IOptions<SparkLegalOptions> options;
+    [Inject] private readonly IHostEnvironment environment;
+    [Inject] private readonly ILogger<SparkLegalConfigurationCheck> logger;
+
     public Task StartAsync(CancellationToken cancellationToken)
     {
         if (environment.IsProduction() && options.Value.Missing() is { Count: > 0 } missing)

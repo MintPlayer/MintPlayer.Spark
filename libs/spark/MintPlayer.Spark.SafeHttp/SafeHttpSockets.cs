@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace MintPlayer.Spark.Http;
 
@@ -17,8 +18,11 @@ public interface ISafeHttpSockets
     ValueTask<Stream> ConnectAsync(string clientName, string host, int port, CancellationToken cancellationToken);
 }
 
-internal sealed class SafeHttpSockets(IOptionsMonitor<SafeHttpOptions> options, ISafeHttpDnsResolver resolver) : ISafeHttpSockets
+internal sealed partial class SafeHttpSockets : ISafeHttpSockets
 {
+    [Inject] private readonly IOptionsMonitor<SafeHttpOptions> options;
+    [Inject] private readonly ISafeHttpDnsResolver resolver;
+
     public async ValueTask<Stream> ConnectAsync(string clientName, string host, int port, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(host);

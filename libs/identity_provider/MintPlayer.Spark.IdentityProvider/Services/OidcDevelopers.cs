@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
@@ -13,8 +14,11 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// <b>Written</b> into the caller's session, so the status change commits together with its audit event.
 /// </para>
 /// </summary>
-public sealed class OidcDevelopers(ISparkStore store, SparkIdentityProviderOptions options)
+public sealed partial class OidcDevelopers
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+
     private const string CollectionPrefix = "oidcdevelopers/";
 
     /// <summary>

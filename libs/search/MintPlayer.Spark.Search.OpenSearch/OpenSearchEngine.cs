@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Search;
 
 namespace MintPlayer.Spark.Search.OpenSearch;
@@ -17,8 +18,11 @@ namespace MintPlayer.Spark.Search.OpenSearch;
 /// search filters on the searchable types). So wiping the engine's volume, or deleting the index, also forgets the
 /// checkpoint and the next sync copies everything again.
 /// </remarks>
-internal sealed class OpenSearchEngine(IHttpClientFactory httpClients, SparkOpenSearchOptions options)
+internal sealed partial class OpenSearchEngine
 {
+    [Inject] private readonly IHttpClientFactory httpClients;
+    [Inject] private readonly SparkOpenSearchOptions options;
+
     internal const string HttpClientName = "MintPlayer.Spark.Search.OpenSearch";
 
     // From the factory per use: the engine is a singleton, and a captured client would never rotate its handler.

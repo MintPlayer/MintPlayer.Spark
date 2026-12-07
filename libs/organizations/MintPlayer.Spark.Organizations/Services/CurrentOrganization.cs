@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Organizations.Models;
 
@@ -22,8 +23,12 @@ namespace MintPlayer.Spark.Organizations.Services;
 /// Nothing is stored server-side: switching writes no document and adds no load per request.
 /// </para>
 /// </remarks>
-internal sealed class CurrentOrganization(IHttpContextAccessor httpContextAccessor, OrganizationMembershipReader memberships, ISparkStore store)
+internal sealed partial class CurrentOrganization
 {
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly OrganizationMembershipReader memberships;
+    [Inject] private readonly ISparkStore store;
+
     /// <summary>The cookie that holds the chosen organization's id.</summary>
     internal const string CookieName = "spark-organization";
 

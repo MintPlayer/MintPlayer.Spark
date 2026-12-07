@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Notifications;
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Organizations.Models;
@@ -18,12 +19,13 @@ namespace SeoTester.Monitoring;
 /// monitoring gate (D11: "scheduled monitoring + alerts", verified-only by default) and the site's schedule: a site
 /// without monitoring gets the run's ordinary completion notice only.
 /// </summary>
-public sealed class SiteAlerter(
-    ISparkStore store,
-    ISparkSettings settings,
-    ISparkNotifier notifier,
-    ILogger<SiteAlerter> logger)
+public sealed partial class SiteAlerter
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly ISparkNotifier notifier;
+    [Inject] private readonly ILogger<SiteAlerter> logger;
+
     /// <summary>The notification category of an alert (<c>seo-alert-score-drop</c>, …); also the Web Push topic.</summary>
     public static string CategoryOf(SiteAlertKind kind) => kind switch
     {

@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using SeoTester.Checks;
 using SeoTester.Crawler;
 using SeoTester.Dns;
@@ -69,8 +70,12 @@ public static class SeoFetcherExtensions
 }
 
 /// <summary>In this process: the SSRF-safe clients (<see cref="PageFetcher"/>), <see cref="ITlsProber"/> and <see cref="ISeoDns"/>.</summary>
-public sealed class LocalSeoFetcher(PageFetcher pages, ITlsProber tls, ISeoDns dns) : ISeoFetcher
+public sealed partial class LocalSeoFetcher : ISeoFetcher
 {
+    [Inject] private readonly PageFetcher pages;
+    [Inject] private readonly ITlsProber tls;
+    [Inject] private readonly ISeoDns dns;
+
     public Task<FetchResult> FetchAsync(SeoFetchRequest request, CancellationToken cancellationToken) => pages.SendAsync(request, cancellationToken);
 
     public Task<TlsFacts> ProbeTlsAsync(string host, int port, CancellationToken cancellationToken) => tls.ProbeAsync(host, port, cancellationToken);

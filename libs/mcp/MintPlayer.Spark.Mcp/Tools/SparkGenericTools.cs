@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Endpoints.PersistentObject;
@@ -24,12 +25,13 @@ namespace MintPlayer.Spark.Mcp.Tools;
 /// missing row answer alike (D17).
 /// </remarks>
 [McpServerToolType]
-internal sealed class SparkGenericTools(
-    ISparkCatalogue catalogue,
-    IQueryReadPath queryReadPath,
-    IPersistentObjectReadPath objectReadPath,
-    IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> jsonOptions)
+internal sealed partial class SparkGenericTools
 {
+    [Inject] private readonly ISparkCatalogue catalogue;
+    [Inject] private readonly IQueryReadPath queryReadPath;
+    [Inject] private readonly IPersistentObjectReadPath objectReadPath;
+    [Inject] private readonly IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> jsonOptions;
+
     private const int DefaultTake = 25;
     private const int MaxTake = 100;
 

@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Settings;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -15,13 +16,14 @@ namespace SeoTester.Monitoring;
 /// <c>ManifestScanScheduler</c> pattern) and their next slot. The message's recipient starts the audit through
 /// <c>AuditStarter</c>, under the same gates, quota and cool-down as a member's click.
 /// </summary>
-public sealed class MonitoringScheduler(
-    ISparkStore store,
-    IMessageBus bus,
-    ISparkSettings settings,
-    TimeProvider time,
-    ILogger<MonitoringScheduler> logger)
+public sealed partial class MonitoringScheduler
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IMessageBus bus;
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly TimeProvider time;
+    [Inject] private readonly ILogger<MonitoringScheduler> logger;
+
     /// <summary>Dispatches up to <paramref name="batch"/> due slots; returns how many.</summary>
     public async Task<int> DispatchDueAsync(int batch, CancellationToken cancellationToken)
     {

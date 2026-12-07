@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Settings;
@@ -12,8 +13,10 @@ namespace SeoTester.Catalogue;
 /// weights from the settings and every enabled <see cref="CheckDefinition"/> as stored now. Domain has no weight
 /// (an information panel).
 /// </summary>
-public sealed class CatalogueSnapshots(ISparkSettings settings)
+public sealed partial class CatalogueSnapshots
 {
+    [Inject] private readonly ISparkSettings settings;
+
     public async Task<ScoringSnapshot> CreateAsync(ISparkSession session, CancellationToken cancellationToken)
     {
         var weights = new Dictionary<CheckCategory, int>

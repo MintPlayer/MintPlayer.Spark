@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using Raven.Client.Documents.Session;
 
@@ -43,7 +44,7 @@ public sealed record SparkUserBackfillResult(int Scanned, int SecretsProtected, 
 /// callable directly for tests and maintenance.
 /// </para>
 /// </remarks>
-public sealed class SparkUserBackfill<TUser>
+public sealed partial class SparkUserBackfill<TUser>
     where TUser : SparkUser
 {
     /// <summary>The completion marker. Delete it to force another pass.</summary>
@@ -51,16 +52,9 @@ public sealed class SparkUserBackfill<TUser>
 
     private const int BatchSize = 256;
 
-    private readonly ISparkStore documentStore;
-    private readonly IServiceProvider services;
-    private readonly ILogger<SparkUserBackfill<TUser>> logger;
-
-    public SparkUserBackfill(ISparkStore documentStore, IServiceProvider services, ILogger<SparkUserBackfill<TUser>> logger)
-    {
-        this.documentStore = documentStore;
-        this.services = services;
-        this.logger = logger;
-    }
+    [Inject] private readonly ISparkStore documentStore;
+    [Inject] private readonly IServiceProvider services;
+    [Inject] private readonly ILogger<SparkUserBackfill<TUser>> logger;
 
     public async Task<SparkUserBackfillResult> RunAsync(CancellationToken cancellationToken = default)
     {
@@ -174,12 +168,13 @@ public sealed class SparkUserBackfillMarker
 }
 
 /// <summary>Runs <see cref="SparkUserBackfill{TUser}"/> once, in the background, after the host has started.</summary>
-internal sealed class SparkUserBackfillHostedService<TUser>(
-    IServiceProvider services,
-    IHostApplicationLifetime lifetime,
-    ILogger<SparkUserBackfillHostedService<TUser>> logger) : BackgroundService
+internal sealed partial class SparkUserBackfillHostedService<TUser> : BackgroundService
     where TUser : SparkUser
 {
+    [Inject] private readonly IServiceProvider services;
+    [Inject] private readonly IHostApplicationLifetime lifetime;
+    [Inject] private readonly ILogger<SparkUserBackfillHostedService<TUser>> logger;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (services.GetService<Microsoft.Extensions.Options.IOptions<Configuration.SparkAuthenticationOptions>>()?.Value

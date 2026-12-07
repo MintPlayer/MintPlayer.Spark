@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 
 namespace MintPlayer.Spark.Authorization.Agents;
@@ -20,8 +21,12 @@ namespace MintPlayer.Spark.Authorization.Agents;
 /// (<c>LoadStartingWith</c>), consistent the moment they are written.
 /// </para>
 /// </remarks>
-internal sealed partial class AgentGrantStore(ISparkStore store, TimeProvider time, ILogger<AgentGrantStore> logger)
+internal sealed partial class AgentGrantStore
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly TimeProvider time;
+    [Inject] private readonly ILogger<AgentGrantStore> logger;
+
     /// <summary>How long a grant read is reused.</summary>
     internal static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(5);
 

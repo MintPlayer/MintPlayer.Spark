@@ -1,4 +1,5 @@
 using CodeCoverage.Entities;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Dashboards;
 
@@ -11,7 +12,7 @@ namespace CodeCoverage.CommitGraph;
 /// <c>Read/HostMetrics</c> is granted to <c>dashboards:administrators</c>, which <c>security.json</c> binds to
 /// Administrators (<see cref="CoverageAdministrators"/>).
 /// </summary>
-public sealed class HostMetricsActions(IServiceProvider services) : SparkDashboardActions(services)
+public sealed partial class HostMetricsActions : SparkDashboardActions
 {
     public const string TypeName = "HostMetrics";
 
@@ -35,8 +36,12 @@ public sealed class HostMetricsActions(IServiceProvider services) : SparkDashboa
 /// Not sampled: none of these values keeps a history, and the sidecar's <c>/stats</c> sums every mirror directory.
 /// </para>
 /// </remarks>
-internal sealed class CommitGraphFigures(ISparkStore store, ICommitGraphSidecar sidecar, ILogger<CommitGraphFigures> logger) : IDashboardProvider
+internal sealed partial class CommitGraphFigures : IDashboardProvider
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ICommitGraphSidecar sidecar;
+    [Inject] private readonly ILogger<CommitGraphFigures> logger;
+
     public async Task FillAsync(DashboardValues values, CancellationToken cancellationToken)
     {
         if (values.IsSampling)

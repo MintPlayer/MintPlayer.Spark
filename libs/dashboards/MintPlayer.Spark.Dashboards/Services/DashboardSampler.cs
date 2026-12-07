@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace MintPlayer.Spark.Dashboards.Services;
 
@@ -20,16 +21,17 @@ namespace MintPlayer.Spark.Dashboards.Services;
 /// nothing is sampled, because a series without a retention policy grows for ever.
 /// </para>
 /// </remarks>
-internal sealed class DashboardSampler(
-    DashboardCatalog catalog,
-    DashboardReader reader,
-    IDashboardHistory storage,
-    DashboardSamplerLease lease,
-    IHostApplicationLifetime lifetime,
-    IOptions<SparkDashboardsOptions> options,
-    TimeProvider time,
-    ILogger<DashboardSampler> logger) : BackgroundService
+internal sealed partial class DashboardSampler : BackgroundService
 {
+    [Inject] private readonly DashboardCatalog catalog;
+    [Inject] private readonly DashboardReader reader;
+    [Inject] private readonly IDashboardHistory storage;
+    [Inject] private readonly DashboardSamplerLease lease;
+    [Inject] private readonly IHostApplicationLifetime lifetime;
+    [Inject] private readonly IOptions<SparkDashboardsOptions> options;
+    [Inject] private readonly TimeProvider time;
+    [Inject] private readonly ILogger<DashboardSampler> logger;
+
     /// <summary>The lease lasts three slots: a holder may miss two before a standby takes over.</summary>
     private TimeSpan Ttl => options.Value.SampleInterval * 3;
 

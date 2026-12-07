@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MimeKit;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.MailManager.Bounces;
 using MintPlayer.Spark.MailManager.Deliveries;
 using MintPlayer.Spark.MailManager.Templates;
@@ -16,17 +17,18 @@ using MintPlayer.Spark.Messaging.Abstractions;
 namespace MintPlayer.Spark.MailManager.Messaging;
 
 /// <summary>Renders and sends one <see cref="SparkMailMessage"/>.</summary>
-internal sealed class SparkMailHandler(
-    SparkMailRenderer renderer,
-    ISparkMailTransport transport,
-    ISparkMailSuppressions suppressions,
-    SparkMailDeliveryStore deliveries,
-    SparkMailPayloadProtector protector,
-    SparkMailUnsubscribeTokens unsubscribeTokens,
-    IOptions<SparkMailOptions> options,
-    IHostEnvironment environment,
-    ILogger<SparkMailHandler> logger) : IRecipient<SparkMailMessage>
+internal sealed partial class SparkMailHandler : IRecipient<SparkMailMessage>
 {
+    [Inject] private readonly SparkMailRenderer renderer;
+    [Inject] private readonly ISparkMailTransport transport;
+    [Inject] private readonly ISparkMailSuppressions suppressions;
+    [Inject] private readonly SparkMailDeliveryStore deliveries;
+    [Inject] private readonly SparkMailPayloadProtector protector;
+    [Inject] private readonly SparkMailUnsubscribeTokens unsubscribeTokens;
+    [Inject] private readonly IOptions<SparkMailOptions> options;
+    [Inject] private readonly IHostEnvironment environment;
+    [Inject] private readonly ILogger<SparkMailHandler> logger;
+
     public async Task HandleAsync(SparkMailMessage message, CancellationToken cancellationToken = default)
     {
         // Checked again at send: a bounce or unsubscribe may have arrived while the mail was queued.
@@ -136,11 +138,12 @@ internal sealed class SparkMailHandler(
 }
 
 /// <summary>Fans a campaign out into one bulk mail per recipient.</summary>
-internal sealed class SparkMailCampaignHandler(
-    IMessageBus bus,
-    SparkMailer mailer,
-    ILogger<SparkMailCampaignHandler> logger) : IRecipient<SparkMailCampaignMessage>
+internal sealed partial class SparkMailCampaignHandler : IRecipient<SparkMailCampaignMessage>
 {
+    [Inject] private readonly IMessageBus bus;
+    [Inject] private readonly SparkMailer mailer;
+    [Inject] private readonly ILogger<SparkMailCampaignHandler> logger;
+
     public async Task HandleAsync(SparkMailCampaignMessage message, CancellationToken cancellationToken = default)
     {
         var shared = message.Data is null ? null : JsonNode.Parse(message.Data) as JsonObject;

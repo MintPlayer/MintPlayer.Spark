@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Settings.Models;
 
@@ -22,12 +23,13 @@ namespace MintPlayer.Spark.Settings.Services;
 /// overwriting the value. A document whose key is no longer declared is left alone; reads ignore it.
 /// </para>
 /// </remarks>
-internal sealed class SettingsSeeder(
-    ISparkStore store,
-    SparkSettingsCatalog catalog,
-    ISparkSettings settings,
-    ILogger<SettingsSeeder> logger) : IHostedLifecycleService
+internal sealed partial class SettingsSeeder : IHostedLifecycleService
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkSettingsCatalog catalog;
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly ILogger<SettingsSeeder> logger;
+
     private const int Attempts = 5;
 
     public async Task StartedAsync(CancellationToken cancellationToken)

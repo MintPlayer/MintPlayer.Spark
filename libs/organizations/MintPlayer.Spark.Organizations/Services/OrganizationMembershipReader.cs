@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Organizations.Models;
 
@@ -19,8 +20,10 @@ namespace MintPlayer.Spark.Organizations.Services;
 /// (<see cref="Invalidate"/>), so an organization created in a request is readable in its response.
 /// </para>
 /// </remarks>
-internal sealed class OrganizationMembershipReader(ISparkStore store)
+internal sealed partial class OrganizationMembershipReader
 {
+    [Inject] private readonly ISparkStore store;
+
     /// <summary>Memberships are paged in batches of this size; a user in more organizations takes more round trips.</summary>
     internal const int PageSize = 1024;
 

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
+using MintPlayer.SourceGenerators.Attributes;
 using SeoTester.Html;
 
 namespace SeoTester.Rendering;
@@ -21,8 +22,11 @@ public sealed record PageRender(RenderedPageFacts Facts, string? ServiceWorkerUr
 /// with another page or run) with service workers blocked, closed afterwards. A page that hangs is closed at
 /// <see cref="BrowserOptions.PageBudget"/>.
 /// </summary>
-public sealed partial class PageRenderer(ChromiumBrowser chromium, ILogger<PageRenderer> logger)
+public sealed partial class PageRenderer
 {
+    [Inject] private readonly ChromiumBrowser chromium;
+    [Inject] private readonly ILogger<PageRenderer> logger;
+
     /// <summary>The axe-core tags run: WCAG 2.0/2.1 A and AA, 2.2 AA (target size), and axe's best practices (landmarks, heading order).</summary>
     public static readonly string[] AxeTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 

@@ -14,10 +14,8 @@ namespace HR.Actions;
 /// between the caller and the collection, so its absence has to be written down.
 /// </para>
 /// </summary>
-public class ProfessionActions : DefaultPersistentObjectActions<Profession>, ISparkOwnsRowSecurity
+public partial class ProfessionActions : DefaultPersistentObjectActions<Profession>, ISparkOwnsRowSecurity
 {
-    public ProfessionActions(IEntityMapper entityMapper) : base(entityMapper) { }
-
     /// <inheritdoc />
     public string RowSecurityRationale =>
         "Professions are public reference data (a description and a regime), the sector a company is filed under; nothing in them is about a person.";

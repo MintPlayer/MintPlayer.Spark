@@ -35,6 +35,9 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 public sealed class OperatorDashboardActions(IServiceProvider services) : SparkDashboardActions(services);
 ```
 
+With `MintPlayer.SourceGenerators` referenced, `public sealed partial class OperatorDashboardActions : SparkDashboardActions;`
+does the same: the generator writes the constructor that forwards the base class's dependencies.
+
 `App_Data/Model/OperatorDashboard.json` declares the type **virtual and live**: no `clrType`, `"live": true`, one
 attribute per value, each with the renderer that draws it.
 

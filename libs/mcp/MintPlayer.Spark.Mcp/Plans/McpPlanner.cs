@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Abstractions.Authentication;
@@ -66,24 +67,25 @@ internal sealed class McpPlanRefusal(string message) : Exception(message);
 /// runs code the framework cannot hold back, so a custom action is always a plan of its own.
 /// </para>
 /// </remarks>
-internal sealed class McpPlanner(
-    IModelLoader modelLoader,
-    IPersistentObjectReadPath objectReadPath,
-    IPersistentObjectSavePath savePath,
-    ICustomActionExecution customActions,
-    ISparkWriteUnit writeUnit,
-    IPermissionService permissionService,
-    IEntityMapper entityMapper,
-    INewInvoker newInvoker,
-    ISparkTypeResolver typeResolver,
-    ISparkStore store,
-    ISparkSession session,
-    ISparkCurrentPrincipal currentUser,
-    IHttpContextAccessor httpContextAccessor,
-    SparkMcpOptions options,
-    IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> jsonOptions,
-    ILogger<McpPlanner> logger)
+internal sealed partial class McpPlanner
 {
+    [Inject] private readonly IModelLoader modelLoader;
+    [Inject] private readonly IPersistentObjectReadPath objectReadPath;
+    [Inject] private readonly IPersistentObjectSavePath savePath;
+    [Inject] private readonly ICustomActionExecution customActions;
+    [Inject] private readonly ISparkWriteUnit writeUnit;
+    [Inject] private readonly IPermissionService permissionService;
+    [Inject] private readonly IEntityMapper entityMapper;
+    [Inject] private readonly INewInvoker newInvoker;
+    [Inject] private readonly ISparkTypeResolver typeResolver;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly SparkMcpOptions options;
+    [Inject] private readonly IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> jsonOptions;
+    [Inject] private readonly ILogger<McpPlanner> logger;
+
     /// <summary>The most operations one plan may hold (MCP PRD §4.4).</summary>
     public const int MaxOperations = 50;
 

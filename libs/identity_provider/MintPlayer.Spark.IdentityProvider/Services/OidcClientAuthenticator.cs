@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
 
@@ -68,9 +69,14 @@ public static class OidcClientAuthMethods
 /// is no oracle.</item>
 /// </list>
 /// </remarks>
-internal sealed class OidcClientAuthenticator(
-    ISparkStore store, OidcClientKeys clientKeys, OidcIssuer issuer, IMemoryCache cache, SparkIdentityProviderOptions options)
+internal sealed partial class OidcClientAuthenticator
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OidcClientKeys clientKeys;
+    [Inject] private readonly OidcIssuer issuer;
+    [Inject] private readonly IMemoryCache cache;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+
     public const string JwtBearerAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
     /// <summary>A hash nobody's secret verifies against, for the dummy check on an unknown client.</summary>

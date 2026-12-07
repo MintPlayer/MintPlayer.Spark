@@ -1,5 +1,6 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.PrSize;
 
@@ -37,8 +38,11 @@ public class PrSizeLabelPacing
 /// the state true to what exists, and the retry carries on from there.
 /// </para>
 /// </remarks>
-public sealed class PrSizeLabelReconciler(IForgeLabels forge, PrSizeLabelPacing pacing)
+public sealed partial class PrSizeLabelReconciler
 {
+    [Inject] private readonly IForgeLabels forge;
+    [Inject] private readonly PrSizeLabelPacing pacing;
+
     /// <summary>Whether <paramref name="repository"/>'s recorded labels already match <paramref name="scale"/>.</summary>
     public static bool IsCurrent(Repository repository, PrSizeScale scale)
     {

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.IdentityProvider.Models;
@@ -19,12 +20,13 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// expiry. Accepting requires being signed in as the account the address belongs to.
 /// </para>
 /// </summary>
-internal sealed class OidcInvitations(
-    ISparkStore store,
-    OidcUserDocuments users,
-    OidcDevelopers developers,
-    SparkIdentityProviderOptions options)
+internal sealed partial class OidcInvitations
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OidcUserDocuments users;
+    [Inject] private readonly OidcDevelopers developers;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+
     /// <summary>The outcome of accepting: the application's name, or why not, phrased without disclosing anything.</summary>
     public sealed record Acceptance(bool Accepted, string? ApplicationName, string? Problem);
 

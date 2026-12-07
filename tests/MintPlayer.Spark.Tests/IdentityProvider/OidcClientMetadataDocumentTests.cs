@@ -5,11 +5,13 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Http;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Extensions;
 using MintPlayer.Spark.IdentityProvider.Mcp;
 using MintPlayer.Spark.IdentityProvider.Services;
+using NSubstitute;
 using EmbeddedHost = MintPlayer.Spark.Tests.Mcp._Infrastructure.McpEmbeddedHost;
 
 namespace MintPlayer.Spark.Tests.IdentityProvider;
@@ -34,8 +36,9 @@ public class OidcClientMetadataDocumentTests
         services?.Invoke(collection);
         var provider = collection.BuildServiceProvider();
         var options = provider.GetRequiredService<SparkIdentityProviderOptions>();
+        // The store is never read by these cases; the generated constructor refuses null (MintPlayer.SourceGenerators 14).
         var documents = new OidcClientMetadataDocuments(
-            null!, provider.GetRequiredService<IHttpClientFactory>(), options, new OidcAgentRegistrationLimiter(options),
+            Substitute.For<ISparkStore>(), provider.GetRequiredService<IHttpClientFactory>(), options, new OidcAgentRegistrationLimiter(options),
             new OidcAudit(options), NullLogger<OidcClientMetadataDocuments>.Instance);
         return (documents, options);
     }

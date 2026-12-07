@@ -3,6 +3,7 @@ using CodeCoverage.Versioning.Git;
 using CodeCoverage.Versioning.Graph;
 using CodeCoverage.Versioning.Releases;
 using CodeCoverage.Versioning.Versions;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.GitWriter.Jobs;
 
@@ -46,8 +47,10 @@ public sealed record PromoteLine(string Branch, string Ecosystem, int Major, boo
 /// version refuses its line, so a release never ships at a version nobody asked for; a line with a version moves even
 /// when its ecosystem did not change.</para>
 /// </remarks>
-public sealed class PromoteService(JobRunner jobs)
+public sealed partial class PromoteService
 {
+    [Inject] private readonly JobRunner jobs;
+
     public const string Promoted = "promoted";
     /// <summary>The line holds the commit already.</summary>
     public const string Contained = "contained";

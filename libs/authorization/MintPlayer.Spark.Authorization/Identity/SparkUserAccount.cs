@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Storage;
 
@@ -23,9 +24,11 @@ public sealed class SparkUserAccount(SparkUser user) : ISparkAccount
 }
 
 /// <summary>The <see cref="ISparkAccountDirectory"/> over the stored <typeparamref name="TUser"/> documents.</summary>
-internal sealed class SparkUserAccountDirectory<TUser>(ISparkStore store) : ISparkAccountDirectory
+internal sealed partial class SparkUserAccountDirectory<TUser> : ISparkAccountDirectory
     where TUser : SparkUser
 {
+    [Inject] private readonly ISparkStore store;
+
     public async Task<IReadOnlyDictionary<string, ISparkAccount>> FindAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
     {
         var wanted = ids.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using CodeCoverage.Forge;
 using Microsoft.AspNetCore.Identity;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Authorization.Identity;
 
@@ -23,11 +24,12 @@ namespace CodeCoverage.Services;
 /// user load is skipped for anonymous callers and when nobody is configured.
 /// </para>
 /// </remarks>
-internal sealed class CoverageAdministrators(
-    IHttpContextAccessor httpContextAccessor,
-    IConfiguration configuration,
-    IServiceProvider services) : IGroupMembershipProvider, IGroupIdMembershipProvider
+internal sealed partial class CoverageAdministrators : IGroupMembershipProvider, IGroupIdMembershipProvider
 {
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly IConfiguration configuration;
+    [Inject] private readonly IServiceProvider services;
+
     /// <summary>The configuration key: a list of <c>{provider}:{user id}</c>.</summary>
     public const string Section = "Coverage:Administrators";
 

@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using Microsoft.AspNetCore.Http;
 using MintPlayer.Spark.IdentityProvider.Configuration;
@@ -17,12 +18,13 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// gets no registration access token (nothing to manage), and is deleted after
 /// <see cref="SparkIdentityProviderMcpOptions.UnusedClientLifetime"/> without use.
 /// </remarks>
-internal sealed class OidcAgentDynamicRegistration(
-    ISparkStore store,
-    SparkIdentityProviderOptions options,
-    OidcAgentRegistrationLimiter limiter,
-    OidcAudit audit)
+internal sealed partial class OidcAgentDynamicRegistration
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+    [Inject] private readonly OidcAgentRegistrationLimiter limiter;
+    [Inject] private readonly OidcAudit audit;
+
     private const int MaxRedirectUris = 10;
 
     public async Task<IResult> RegisterAsync(OidcClientMetadata metadata, string? address, CancellationToken ct)

@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using Mjml.Net;
 using Scriban;
@@ -37,8 +38,10 @@ public sealed class SparkMailTemplateException(string message, Exception? inner 
 /// <c>mj-include</c> paths resolve relative to the including file, through the same culture chain and
 /// the same Scriban context, so a partial may use the template's variables.
 /// </summary>
-public sealed partial class SparkMailRenderer(ISparkMailTemplateResolver resolver)
+public sealed partial class SparkMailRenderer
 {
+    [Inject] private readonly ISparkMailTemplateResolver resolver;
+
     private readonly ConcurrentDictionary<string, Template> parsed = new(StringComparer.Ordinal);
 
     private ISparkMailTemplateResolver Resolver => resolver;

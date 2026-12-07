@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Exceptions;
@@ -59,8 +60,12 @@ public enum SparkMcpActionStatus
 public sealed record SparkMcpActionOutcome(SparkMcpActionStatus Status, object? Result = null, string? Message = null, TimeSpan? RetryAfter = null);
 
 /// <summary>The web's custom-action sequence (<c>ICustomActionExecution</c>), mapped as <c>ExecuteCustomAction</c> maps it to HTTP.</summary>
-internal sealed partial class McpCustomActions(IModelLoader modelLoader, ICustomActionExecution execution, ILogger<McpCustomActions> logger) : ISparkMcpActions
+internal sealed partial class McpCustomActions : ISparkMcpActions
 {
+    [Inject] private readonly IModelLoader modelLoader;
+    [Inject] private readonly ICustomActionExecution execution;
+    [Inject] private readonly ILogger<McpCustomActions> logger;
+
     public async Task<SparkMcpActionOutcome> RunAsync(string type, string action, string id, CancellationToken cancellationToken = default)
     {
         var entityType = string.IsNullOrWhiteSpace(type) ? null : modelLoader.ResolveEntityType(type);

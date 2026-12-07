@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http;
@@ -48,8 +49,10 @@ public sealed record OidcClientMetadata
 /// (from the portal). A registered application is that developer's, Admin role, in Development mode,
 /// and passes exactly the rules the admin screen applies.
 /// </summary>
-internal sealed class OidcClientRegistration(Configuration.SparkIdentityProviderOptions options)
+internal sealed partial class OidcClientRegistration
 {
+    [Inject] private readonly Configuration.SparkIdentityProviderOptions options;
+
     /// <summary>How long an initial access token is valid.</summary>
     public static readonly TimeSpan InitialTokenLifetime = TimeSpan.FromDays(1);
 

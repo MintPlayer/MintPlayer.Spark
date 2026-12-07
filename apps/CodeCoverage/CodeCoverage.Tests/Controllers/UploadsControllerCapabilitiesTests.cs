@@ -46,7 +46,7 @@ public class UploadsControllerCapabilitiesTests
     }
 
     /// <summary>
-    /// Deliberately null: reaching a session would be the defect. A probe that
+    /// Deliberately a tripwire: reaching a session would be the defect. A probe that
     /// touched RavenDB would put a database round-trip in front of every upload,
     /// and would fail exactly when a client most needs to know what it is talking
     /// to.
@@ -55,16 +55,15 @@ public class UploadsControllerCapabilitiesTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(_ => null!);
-        services.AddSingleton<CodeCoverage.Ingestion.IRunDataFiles>(_ => null!);
+        services.AddSingleton(Tripwire<MintPlayer.Spark.Abstractions.Storage.ISparkSession>.Create());
+        services.AddSingleton(Tripwire<CodeCoverage.Ingestion.IRunDataFiles>.Create());
         services.AddSingleton<IMessageBus>(new NullMessageBus());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         var scriptedForge = new Services.ScriptedDiffService();
         services.AddSingleton<IForgeIntegration>(scriptedForge);
         services.AddSingleton<IForgeIntegrationResolver>(scriptedForge);
         services.AddScoped<IBaseResolver, BaseResolver>();
-        services.AddScoped<CodeCoverage.Services.IRepositoryResolver>(sp =>
-            new TestRepositoryResolver(sp.GetService<ISparkSession>()));
+        services.AddScoped<CodeCoverage.Services.IRepositoryResolver>(_ => new TestRepositoryResolver(null));
         services.AddScoped<CodeCoverage.Ingestion.IUploadIngestor, CodeCoverage.Ingestion.UploadIngestor>();
         services.AddScoped<UploadsController>();
 

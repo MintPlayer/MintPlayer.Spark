@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Sharing;
@@ -58,16 +59,17 @@ public sealed record SharedObject(
     IReadOnlyDictionary<string, QueryResult> Queries,
     IReadOnlyDictionary<string, TranslatedString?> QueryLabels);
 
-internal sealed class SparkShareLinks(
-    Abstractions.Storage.ISparkStore store,
-    IServiceScopeFactory scopes,
-    IModelLoader modelLoader,
-    IQueryLoader queryLoader,
-    IOptions<SparkShareOptions> options,
-    IEnumerable<ISparkShareGate> gates,
-    IConfiguration? configuration = null,
-    IHostEnvironment? environment = null) : ISparkShareLinks
+internal sealed partial class SparkShareLinks : ISparkShareLinks
 {
+    [Inject] private readonly Abstractions.Storage.ISparkStore store;
+    [Inject] private readonly IServiceScopeFactory scopes;
+    [Inject] private readonly IModelLoader modelLoader;
+    [Inject] private readonly IQueryLoader queryLoader;
+    [Inject] private readonly IOptions<SparkShareOptions> options;
+    [Inject] private readonly IEnumerable<ISparkShareGate> gates;
+    [Inject] private readonly IConfiguration? configuration;
+    [Inject] private readonly IHostEnvironment? environment;
+
     public async ValueTask<bool> IsEnabledAsync(string typeName, CancellationToken cancellationToken = default)
     {
         if (!options.Value.Enabled || !options.Value.Types.ContainsKey(typeName))

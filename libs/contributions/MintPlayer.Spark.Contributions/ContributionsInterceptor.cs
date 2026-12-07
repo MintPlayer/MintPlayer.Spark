@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Interceptors;
@@ -17,13 +18,14 @@ namespace MintPlayer.Spark.Contributions;
 /// every generated contribution and current type. Writes go into the request session, so they commit
 /// atomically with the save or delete that caused them, and a refusal evicts them (F6).
 /// </remarks>
-internal sealed class ContributionsInterceptor(
-    ContributionCatalog catalog,
-    ISparkSession session,
-    ISparkCurrentPrincipal currentUser,
-    ContributionRequestState state,
-    IServiceProvider services) : IAfterMaterialize, IAfterLoad, IBeforeSave, IAfterSave, IBeforeDelete, IAfterDelete
+internal sealed partial class ContributionsInterceptor : IAfterMaterialize, IAfterLoad, IBeforeSave, IAfterSave, IBeforeDelete, IAfterDelete
 {
+    [Inject] private readonly ContributionCatalog catalog;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
+    [Inject] private readonly ContributionRequestState state;
+    [Inject] private readonly IServiceProvider services;
+
     /// <summary>The contributor id of a system-context write (a migration, a sync) that has no user.</summary>
     internal const string SystemContributorId = "system";
 

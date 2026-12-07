@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Mcp.Authentication;
 using MintPlayer.Spark.Services;
@@ -9,12 +10,13 @@ namespace MintPlayer.Spark.Mcp;
 /// (Connected applications, the consent screen): the layers the Mcp package owns, app(agent) and type, so the
 /// page offers exactly what a call could use (MCP PRD D6, §4.6).
 /// </summary>
-internal sealed class McpAgentExposure(
-    ISparkCatalogue catalogue,
-    SparkMcpOptions options,
-    McpAuthentication authentication,
-    Microsoft.Extensions.Configuration.IConfiguration configuration) : IAgentExposure
+internal sealed partial class McpAgentExposure : IAgentExposure
 {
+    [Inject] private readonly ISparkCatalogue catalogue;
+    [Inject] private readonly SparkMcpOptions options;
+    [Inject] private readonly McpAuthentication authentication;
+    [Inject] private readonly Microsoft.Extensions.Configuration.IConfiguration configuration;
+
     public EAgentAuthentication Setups => authentication.Effective;
 
     public string? ResourceUrl => Http.McpOrigin.CanonicalUrl(options, configuration);

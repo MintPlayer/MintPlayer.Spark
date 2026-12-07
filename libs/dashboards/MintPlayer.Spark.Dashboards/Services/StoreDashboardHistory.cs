@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Storage;
 
@@ -51,8 +52,11 @@ internal sealed partial class SparkDashboardSample
 /// deletes the retired rows where it runs; memory has none, and resets on restart.
 /// </para>
 /// </remarks>
-internal sealed class StoreDashboardHistory(ISparkStore store, IOptions<SparkDashboardsOptions> options) : IDashboardHistory
+internal sealed partial class StoreDashboardHistory : IDashboardHistory
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IOptions<SparkDashboardsOptions> options;
+
     public Task<IReadOnlyList<string>> ConfigureAsync(CancellationToken cancellationToken)
         => Task.FromResult<IReadOnlyList<string>>([]);
 

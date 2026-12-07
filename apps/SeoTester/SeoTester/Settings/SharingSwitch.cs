@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Settings;
 using MintPlayer.Spark.Sharing;
 using SeoTester.Entities;
@@ -15,8 +16,11 @@ namespace SeoTester.Settings;
 /// <item><c>AllSites</c> (the default, D11) shares any site.</item>
 /// </list>
 /// </summary>
-internal sealed class SharingSwitch(ISparkSettings settings, ISparkStore store) : ISparkShareGate
+internal sealed partial class SharingSwitch : ISparkShareGate
 {
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly ISparkStore store;
+
     public async ValueTask<bool> IsEnabledAsync(string typeName, CancellationToken cancellationToken)
         => await settings.GetAsync(SeoSettings.Sharing, cancellationToken) != SeoFeatureScope.Off;
 

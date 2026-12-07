@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
 
@@ -8,8 +9,10 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// caller's session, so an event is committed exactly when the change it records is: a refused save
 /// leaves no event behind, and a saved change never lacks one.
 /// </summary>
-public sealed class OidcAudit(SparkIdentityProviderOptions options)
+public sealed partial class OidcAudit
 {
+    [Inject] private readonly SparkIdentityProviderOptions options;
+
     /// <summary>Adds an event to <paramref name="session"/>. The caller's SaveChanges commits it.</summary>
     public async Task RecordAsync(
         ISparkSession session,

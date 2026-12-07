@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Builder;
 
 namespace MintPlayer.Spark.Services;
@@ -13,7 +14,7 @@ namespace MintPlayer.Spark.Services;
 /// has been by the time it returns. Only this stage is checked. <c>UseSpark()</c> applies the other two
 /// unconditionally, and a test host that applies stages by hand must keep working.
 /// </remarks>
-internal static class SparkPendingStagesCheck
+internal static partial class SparkPendingStagesCheck
 {
     public static IServiceCollection AddSparkPendingStagesCheck(this IServiceCollection services)
     {
@@ -31,8 +32,10 @@ internal static class SparkPendingStagesCheck
                 "server-rendered app: call spa.UseSparkPrerendering() inside UseSpaImproved, or remove the registration.");
     }
 
-    private sealed class StartupFilter(SparkModuleRegistry registry) : IStartupFilter
+    private sealed partial class StartupFilter : IStartupFilter
     {
+        [Inject] private readonly SparkModuleRegistry registry;
+
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {
             next(app);

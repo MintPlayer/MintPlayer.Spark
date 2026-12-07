@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 
 namespace MintPlayer.Spark.Dashboards.Providers;
@@ -12,8 +13,10 @@ namespace MintPlayer.Spark.Dashboards.Providers;
 /// gains access to the database for it. RavenDB answers with two statistics operations; SQL Server and PostgreSQL count
 /// each collection's table and read the sizes from the catalog.
 /// </remarks>
-public sealed class StoreStatisticsProvider(ISparkStoreStatistics statistics) : IDashboardProvider
+public sealed partial class StoreStatisticsProvider : IDashboardProvider
 {
+    [Inject] private readonly ISparkStoreStatistics statistics;
+
     public async Task FillAsync(DashboardValues values, CancellationToken cancellationToken)
     {
         var current = await statistics.GetAsync(cancellationToken);

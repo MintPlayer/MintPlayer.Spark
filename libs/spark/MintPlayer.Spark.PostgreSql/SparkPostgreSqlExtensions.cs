@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Relational;
 using Npgsql;
@@ -16,7 +17,7 @@ public static class SparkPostgreSqlExtensions
 }
 
 /// <summary>PostgreSQL's dialect: the <c>"C"</c> key collation, <c>jsonb</c>, SQLSTATEs (#536 D2, D7, D30).</summary>
-public sealed class PostgreSqlSparkDialect : SparkRelationalDialect
+public sealed partial class PostgreSqlSparkDialect : SparkRelationalDialect
 {
     public override string ProviderName => global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.PostgreSql;
 
@@ -45,12 +46,13 @@ public sealed class PostgreSqlSparkDialect : SparkRelationalDialect
     /// O20: the generator is <see cref="SparkQuerySqlGenerator"/>.
     /// </summary>
 #pragma warning disable EF1001 // Npgsql's generator is pubternal; the conformance cases Nulls_sort_first_ascending_and_last_descending and Substrings_and_column_patterns_ignore_case pin it.
-    internal sealed class SparkQuerySqlGeneratorFactory(
-        Microsoft.EntityFrameworkCore.Query.QuerySqlGeneratorDependencies dependencies,
-        Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource typeMappingSource,
-        Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.Internal.INpgsqlSingletonOptions options)
+    internal sealed partial class SparkQuerySqlGeneratorFactory
         : Microsoft.EntityFrameworkCore.Query.IQuerySqlGeneratorFactory
     {
+        [Inject] private readonly Microsoft.EntityFrameworkCore.Query.QuerySqlGeneratorDependencies dependencies;
+        [Inject] private readonly Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource typeMappingSource;
+        [Inject] private readonly Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.Internal.INpgsqlSingletonOptions options;
+
         public Microsoft.EntityFrameworkCore.Query.QuerySqlGenerator Create()
             => new SparkQuerySqlGenerator(dependencies, typeMappingSource, options.PostgresVersion);
     }

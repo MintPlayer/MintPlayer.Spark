@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Operations.Revisions;
@@ -35,8 +36,12 @@ internal sealed partial class SparkDashboard
 /// (S11), so a sample is one <see cref="double"/> per series; there is no other way to append.
 /// </para>
 /// </remarks>
-internal sealed class DashboardStorage(IDocumentStore store, IOptions<SparkDashboardsOptions> options, ILogger<DashboardStorage> logger) : IDashboardHistory
+internal sealed partial class DashboardStorage : IDashboardHistory
 {
+    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IOptions<SparkDashboardsOptions> options;
+    [Inject] private readonly ILogger<DashboardStorage> logger;
+
     public const string Collection = "SparkDashboards";
 
     /// <summary>The rollup policy's name: a rolled-up series is <c>{name}@rollup</c>.</summary>

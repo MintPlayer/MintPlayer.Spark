@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Authorization.ResourceServer;
@@ -41,8 +42,11 @@ internal static class ExternalAgentServer
 /// principal carries the <b>local</b> user id as <c>sub</c> (the handler maps it through the linked login), so it
 /// declares <see cref="SubjectIsLocalUserId"/> truthfully and the user's groups come from the store per request (§4.6).
 /// </summary>
-internal sealed class ExternalAgentServerScheme(SparkExternalAgentServerOptions options, AgentGrantStore grants) : IAgentCredentialScheme
+internal sealed partial class ExternalAgentServerScheme : IAgentCredentialScheme
 {
+    [Inject] private readonly SparkExternalAgentServerOptions options;
+    [Inject] private readonly AgentGrantStore grants;
+
     public EAgentAuthentication Setup => EAgentAuthentication.ExternalAuthorizationServer;
 
     public string Scheme => ExternalAgentServer.Scheme;
@@ -99,18 +103,17 @@ internal sealed class ExternalAgentServerScheme(SparkExternalAgentServerOptions 
 /// local user's cookie (<see cref="IAgentRoleClaimsProvider"/>): groups, roles and rights come from the local user, never
 /// from the token's role or group claims.
 /// </remarks>
-internal sealed partial class ExternalAgentTokenHandler(
-    IOptionsMonitor<AuthenticationSchemeOptions> schemeOptions,
-    ILoggerFactory loggerFactory,
-    UrlEncoder encoder,
-    SparkExternalAgentServerOptions options,
-    IAgentLinkedLogins logins,
-    AgentGrantStore grants,
-    AgentRequestUser users,
-    IAgentRoleClaimsProvider roleClaims,
-    TimeProvider time)
-    : AuthenticationHandler<AuthenticationSchemeOptions>(schemeOptions, loggerFactory, encoder)
+internal sealed partial class ExternalAgentTokenHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
+    // The generator forwards AuthenticationHandler's current constructor (options, logger, encoder), never the
+    // obsolete one taking ISystemClock (MintPlayer.SourceGenerators 14, Dotnet.Tools#222).
+    [Inject] private readonly SparkExternalAgentServerOptions options;
+    [Inject] private readonly IAgentLinkedLogins logins;
+    [Inject] private readonly AgentGrantStore grants;
+    [Inject] private readonly AgentRequestUser users;
+    [Inject] private readonly IAgentRoleClaimsProvider roleClaims;
+    [Inject] private readonly TimeProvider time;
+
     private const string BearerPrefix = "Bearer ";
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -222,9 +225,11 @@ internal interface IAgentLinkedLogins
 }
 
 /// <summary>Identity's own login lookup (<c>FindByLoginAsync</c>, provider and key both matched exactly), as the web's external sign-in uses it.</summary>
-internal sealed class AgentLinkedLogins<TUser>(UserManager<TUser> users) : IAgentLinkedLogins
+internal sealed partial class AgentLinkedLogins<TUser> : IAgentLinkedLogins
     where TUser : SparkUser
 {
+    [Inject] private readonly UserManager<TUser> users;
+
     public async Task<string?> FindUserIdAsync(string loginProvider, string providerKey, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

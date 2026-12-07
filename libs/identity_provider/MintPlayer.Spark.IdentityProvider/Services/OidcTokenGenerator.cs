@@ -2,19 +2,15 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.IdentityProvider.Models;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
-internal class OidcTokenGenerator
+internal partial class OidcTokenGenerator
 {
-    private readonly OidcKeyRing _signingKeyService;
-
-    public OidcTokenGenerator(OidcKeyRing signingKeyService)
-    {
-        _signingKeyService = signingKeyService;
-    }
+    [Inject] private readonly OidcKeyRing _signingKeyService;
 
     /// <summary>
     /// Generates an ID token with claims driven by the granted scopes' ClaimTypes (OidcResource).
