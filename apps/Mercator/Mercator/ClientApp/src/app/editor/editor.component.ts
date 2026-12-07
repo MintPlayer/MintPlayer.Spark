@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -17,6 +17,9 @@ import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { map } from 'rxjs';
 import { menuHeight } from '../menu-height';
 import { DrawingViewerComponent } from '../viewer/drawing-viewer.component';
+import { isStarterKey } from '../viewer/local-source';
+import { STYLE_DRAWING_COMMANDS } from '../viewer/style-protocol';
+import { StylesPanelComponent } from '../viewer/styles-panel.component';
 import { ToolPaletteComponent } from './tool-palette.component';
 import {
   AIDS_PANE,
@@ -26,6 +29,7 @@ import {
   restoreToolLayout,
   snapshotOf,
   STATUS_PANE,
+  STYLES_PANE,
   TOOL_PANES,
   toolPaneOptions,
   TOOLBAR_PANE,
@@ -65,6 +69,7 @@ const RESET = 'reset';
     DrawingViewerComponent,
     NgTemplateOutlet,
     SparkIconComponent,
+    StylesPanelComponent,
     ToolPaletteComponent,
     TranslateKeyPipe,
   ],
@@ -73,7 +78,7 @@ const RESET = 'reset';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export default class EditorComponent {
-  private readonly key = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => drawingKeyOf(p.get('id')))));
+  protected readonly key = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => drawingKeyOf(p.get('id')))));
   private readonly lang = inject(SparkLanguageService);
   /** Counts the restores of a snapshot (§5.44): a restored drawing is another generation, so its viewer is made again. */
   protected readonly reopened = signal(0);
@@ -88,6 +93,12 @@ export default class EditorComponent {
   protected readonly layoutsPane = LAYOUTS_PANE;
   protected readonly aidsPane = AIDS_PANE;
   protected readonly panes = TOOL_PANES;
+  protected readonly stylesPane = STYLES_PANE;
+  protected readonly isStarter = isStarterKey;
+  /** Styles PRD D23: whether the open drawing is a style drawing, which has the Styles panel and the Hotspot tools. */
+  private readonly styleDrawing = computed(() => this.viewer()?.styles.isStyleDrawing() ?? false);
+  /** The windows of the top bar and the Windows menu: the Styles panel is a style drawing's alone. */
+  protected readonly visiblePanes = computed(() => TOOL_PANES.filter((p) => p.pane !== STYLES_PANE || this.styleDrawing()));
   protected readonly reset = RESET;
   private readonly dock = viewChild.required(BsDockManagerComponent);
   /** The viewer in the drawing's pane: the windows run its commands and show its tool, the bars' panes show its bars. */
@@ -127,6 +138,13 @@ export default class EditorComponent {
       this.layout.set(restoreToolLayout(saved, width, height) ?? defaultToolLayout(width, height));
       this.settled.set(true);
     });
+    // Styles PRD D23: a style drawing shows its Styles window once, when it opens; closing it keeps it closed.
+    effect(() => {
+      if (!this.styleDrawing() || !this.settled()) return;
+      untracked(() => {
+        if (!this.open().has(STYLES_PANE)) this.windowChosen(STYLES_PANE);
+      });
+    });
     // The arrangement is kept as it changes. It holds no titles: the panes' options give them (§5.52).
     effect(() => {
       const layout = snapshotOf(this.layout());
@@ -140,7 +158,9 @@ export default class EditorComponent {
   }
 
   protected toolsOf(pane: string) {
-    return TOOL_PANES.find((p) => p.pane === pane)?.tools ?? [];
+    const tools = TOOL_PANES.find((p) => p.pane === pane)?.tools ?? [];
+    // Styles PRD D23: Hotspot and Snap point are offered in a style drawing only.
+    return this.styleDrawing() ? tools : tools.filter((tool) => !STYLE_DRAWING_COMMANDS.includes(tool.id));
   }
 
   /**

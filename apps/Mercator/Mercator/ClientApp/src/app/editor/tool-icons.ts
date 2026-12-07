@@ -74,6 +74,9 @@ const DRAW_ICONS: Readonly<Record<string, string>> = {
   perpendicular: icon(ref('M2 13H14M8 10.5H10.5V13') + path('M8 13V3')),
   bisector: icon(ref('M3 13H14M3 13L11 4') + path('M3 13L13 8.5')),
   point: icon(ref('M8 2.5V13.5M2.5 8H13.5') + '<circle cx="8" cy="8" r="2"/>'),
+  // Styles PRD D23: a style drawing's hotspot (a ring with its cross-hairs) and snap point (a diamond).
+  hotspot: icon('<circle cx="8" cy="8" r="3.2"/>' + ref('M8 1.5V4.8M8 11.2V14.5M1.5 8H4.8M11.2 8H14.5') + dot(8, 8)),
+  snapPoint: icon(path('M8 2.5L13.5 8L8 13.5L2.5 8Z') + dot(8, 8)),
 };
 
 /** The modify tools (MODIFY_COMMANDS, and Match properties). */

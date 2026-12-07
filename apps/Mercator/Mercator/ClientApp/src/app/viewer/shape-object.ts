@@ -24,7 +24,7 @@ import { STYLE_MODE_MESSAGES, loadStyleMode, showStyleModeField, specificLinetyp
  */
 
 /** Why the drawing refused a new layer; null when it added it. */
-export type LayerRefusal = 'empty' | 'invalid' | 'duplicate' | 'readOnly';
+export type LayerRefusal = 'empty' | 'invalid' | 'duplicate' | 'readOnly' | 'cancelled';
 
 /** What adds a layer to the drawing, as an undoable, saved command (D13): the Layer field's Add new. */
 export interface LayerHost {
@@ -242,6 +242,8 @@ const LAYER_REFUSALS: Record<LayerRefusal, TranslatedString> = {
   },
   duplicate: { en: 'The drawing already has a layer with this name.', fr: 'Le dessin a déjà un calque de ce nom.', nl: 'De tekening heeft al een laag met deze naam.' },
   readOnly: { en: 'This drawing cannot be changed.', fr: 'Ce dessin ne peut pas être modifié.', nl: 'Deze tekening kan niet gewijzigd worden.' },
+  // Styles PRD D5: the style drawing's Add layer dialog was closed without a layer.
+  cancelled: { en: 'No layer was added.', fr: "Aucun calque n'a été ajouté.", nl: 'Er is geen laag toegevoegd.' },
 };
 
 /** A named table entry as an object: its id and breadcrumb are its name. */
