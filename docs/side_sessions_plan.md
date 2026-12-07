@@ -5,12 +5,12 @@ and decisions are in [`side_sessions_PRD.md`](side_sessions_PRD.md).
 
 ## 1. Status (2026-12-07)
 
-**Decided (PRD D1–D6). M1 and M2 written; M3 next.**
+**Decided (PRD D1–D6). M1–M3 done: pushed, and the pull request is open. CI is the sweep.**
 
 **Resume here:**
 - **Branch:** `feat/775-side-sessions`, from master `267404367` (#779 merged). Rebase it when master moves on; never
   merge master into it.
-- **Next:** M3.
+- **Next:** CI's result, then the owner's review. Not queued without the owner's word.
 - **Running one class locally** (no sweeps: CI is the sweep): `SPARK_TEST_DATABASE=RavenDB` with
   `RAVENDB_LICENSE='C:\Repos\MintPlayer.Spark\.secrets\raven-license.log'`.
 
@@ -64,3 +64,8 @@ and decisions are in [`side_sessions_PRD.md`](side_sessions_PRD.md).
 - **2026-12-07: D5 found.** Reading `SparkAppManager.DeleteAsync` led to `AppInstallationManager.RemoveAllAsync`: two
   loads per installation in the request session. `NarrowAsync` makes one. `MaxInstallationsPerOwner` (100) bounds the
   installations of an owner, not of an App, so an App's installations have no bound.
+- **2026-12-07: M2, red then green, on RavenDB.**
+  - **Red:** before the fix, the new test failed in `NarrowAsync` → `OidcMachineClients.WithdrawGrantAsync` →
+    `LoadAsync`: "The maximum number of requests (30) allowed for this session has been reached".
+  - **Green:** after it, `SparkAppManagementTests` and `SparkAppTests` passed, 17 of 17.
+  - **Build:** Mercator built with no `cref` warning for the class remark.
