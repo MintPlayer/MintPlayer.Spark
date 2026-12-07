@@ -1,4 +1,4 @@
-import type { Draft } from '@mintplayer/mercator-cad';
+import { transformDraft, type Draft, type Similarity } from '@mintplayer/mercator-cad';
 import {
   add,
   angleOf,
@@ -41,6 +41,7 @@ import {
   type DraftEnd,
   type PickedObject,
 } from './command-session';
+import { insertScale } from './styles-library';
 
 // The drafting commands (D30, PRD §5.34, §5.35): each awaits its input through the session and draws drafts, one
 // undoable step at a time, as AutoCAD's prompts and options go. The constructions are `mercator-core`'s.
@@ -540,6 +541,100 @@ const spline: CommandRun = async (io) => {
 };
 
 /**
+ * HOTSPOT and SNAPPOINT (styles PRD D23): a POINT with the role on the current layer at each point given, one undoable
+ * step each, until Enter. The worker writes the POINT and its STYLE_APP role.
+ */
+function markRun(role: 'hotspot' | 'snap', prompt: string): CommandRun {
+  return async (io) => {
+    for (;;) {
+      const answer = await io.point({ prompt, enter: true, preview: (at) => [{ kind: 'point', at }] });
+      if (!isPoint(answer)) return;
+      io.modify(role === 'hotspot' ? 'hotspot' : 'snapPoint', [], { kind: 'symbol', op: { op: 'mark', role, at: answer } });
+    }
+  };
+}
+
+/** The matrix from a symbol's block to the drawing: its base point to `insertAt`, turned and scaled (an INSERT's). */
+function placement(base: Vec2, insertAt: Vec2, rotation: number, scale: number): Similarity {
+  const [c, s] = [scale * Math.cos(rotation), scale * Math.sin(rotation)];
+  return [c, s, -s, c, insertAt[0] - (c * base[0] - s * base[1]), insertAt[1] - (s * base[0] + c * base[1])];
+}
+
+/** The farthest the outline reaches from the base point: what a picked scale is measured against. */
+function reachOf(outline: readonly Draft[], base: Vec2): number {
+  let reach = 0;
+  const far = (p: readonly [number, number]) => (reach = Math.max(reach, distance(base, [p[0], p[1]])));
+  for (const draft of outline) {
+    if (draft.kind === 'line') [draft.from, draft.to].forEach(far);
+    else if (draft.kind === 'point') far(draft.at);
+    else if (draft.kind === 'circle' || draft.kind === 'arc') reach = Math.max(reach, distance(base, draft.center) + draft.radius);
+    else if (draft.kind === 'polyline') draft.vertices.forEach((v) => far([v[0], v[1]]));
+  }
+  return reach;
+}
+
+/**
+ * INSERTSYMBOL (styles PRD D27): the symbol the picker chose, placed by an insertion point; then a rotation when it is
+ * rotatable; then a scale when it is real-world size. It repeats until Enter or Escape. Ctrl at the insertion point
+ * cycles which point of the symbol the cursor holds, through the hotspot and the snap points (AutoCAD's dynamic
+ * blocks); the choice stays for the next placement. The picked point stays where it is while the rotation and the scale
+ * are chosen, so a snap point lands on what was snapped to.
+ */
+const insertSymbolRun: CommandRun = async (io) => {
+  const choice = io.symbol();
+  if (choice === null) {
+    io.say('noSymbolChosen');
+    return;
+  }
+  // What each insertion choice holds, from the hotspot, in the block's units.
+  const holds: Vec2[] = [[0, 0], ...choice.snapPoints.map((p): Vec2 => sub(p, choice.base))];
+  const reach = reachOf(choice.outline, choice.base);
+  let which = 0;
+  // Where the INSERT stands for a picked point holding the chosen point of the symbol, turned and scaled.
+  const insertAt = (picked: Vec2, rotation: number, scale: number): Vec2 => {
+    const [x, y] = holds[which];
+    const [c, s] = [scale * Math.cos(rotation), scale * Math.sin(rotation)];
+    return [picked[0] - (c * x - s * y), picked[1] - (s * x + c * y)];
+  };
+  const shown = (picked: Vec2, rotation: number, factor: number): Draft[] => {
+    const scale = insertScale(choice, factor);
+    const matrix = placement(choice.base, insertAt(picked, rotation, scale), rotation, scale);
+    return choice.outline.map((draft) => transformDraft(draft, matrix));
+  };
+  for (;;) {
+    const picked = await io.point({ prompt: 'symbolInsertion', enter: true, cycle: holds.length > 1, preview: (cursor) => shown(cursor, 0, 1) });
+    if (isOption(picked, 'cycle')) {
+      which = (which + 1) % holds.length;
+      continue;
+    }
+    if (!isPoint(picked)) return;
+    let rotation = 0;
+    if (choice.rotatable) {
+      const turn = await io.angle({ prompt: 'symbolRotation', from: picked, turn: true, default: 0, preview: (cursor) => shown(picked, angleOf(sub(cursor, picked)), 1) });
+      if (typeof turn !== 'number') return;
+      rotation = turn;
+    }
+    let factor = 1;
+    if (choice.size === 'world') {
+      const asked = await io.length({
+        prompt: 'symbolScale',
+        default: 1,
+        preview: (cursor) => (reach > GEOMETRY_TOLERANCE ? shown(picked, rotation, Math.max(distance(picked, cursor) / reach, GEOMETRY_TOLERANCE)) : []),
+      });
+      if (asked === null || (typeof asked === 'object' && !isPoint(asked))) return;
+      // A number typed is the factor; a point picked gives the distance from the placement, against the symbol's reach.
+      factor = isPoint(asked) ? (reach > GEOMETRY_TOLERANCE ? distance(picked, asked) / reach : 1) : asked;
+      if (!(factor > GEOMETRY_TOLERANCE)) {
+        io.say('symbolScaleInvalid');
+        continue;
+      }
+    }
+    const scale = insertScale(choice, factor);
+    io.modify('insertSymbol', [], { kind: 'symbol', op: { op: 'insert', item: choice.item, at: insertAt(picked, rotation, scale), rotation, scale } });
+  }
+};
+
+/**
  * The drafting commands, in the Draw menu's order, with AutoCAD's aliases where it has them. A variant (CIRCLETTT,
  * ARCSCE) is an entry of its own, so the menu and the palette list it; options switch between them inside a command.
  */
@@ -567,4 +662,7 @@ export const DRAFTING_COMMANDS: readonly DraftingCommand[] = [
   { id: 'perpendicular', group: 'draw', aliases: ['PERP'], run: perpendicular },
   { id: 'bisector', group: 'draw', aliases: ['BIS'], run: bisectorRun },
   { id: 'point', group: 'draw', aliases: ['PO'], run: point },
+  { id: 'hotspot', group: 'draw', aliases: [], run: markRun('hotspot', 'hotspotPoint') },
+  { id: 'snapPoint', group: 'draw', aliases: [], run: markRun('snap', 'snapPointPoint') },
+  { id: 'insertSymbol', group: 'draw', aliases: ['SYM'], run: insertSymbolRun },
 ];

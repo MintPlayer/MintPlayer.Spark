@@ -7,6 +7,7 @@ import type { NodeOp } from './nodes';
 import type { OrganiseChange } from './order-groups';
 import type { PropertyChange, QuickSelectQuery } from './properties';
 import type { StyleChanges } from './styles';
+import type { SymbolChoice, SymbolOp } from './styles-library';
 import type { SelectedEntity, SelectionMode, SelectionSet } from './selection';
 import type { SnapKind, SnapOptions } from './snap-index';
 import { resolveCursor, snapOverride, type ResolvedCursor } from './tracking';
@@ -47,6 +48,8 @@ export interface PointRequest {
    * typed direct distance runs along it.
    */
   readonly constrain?: (point: Vec2) => Vec2;
+  /** Ctrl answers the option `cycle` (Insert symbol's insertion point, styles PRD D27); see `CommandSession.cycle`. */
+  readonly cycle?: boolean;
 }
 
 /** A command's request for a length or a direction from a base point (§5.35): the radius, the angle. */
@@ -150,6 +153,8 @@ export type Modification =
   | { readonly kind: 'style'; readonly changes: StyleChanges }
   // Node commands (§5.42): which vertices share a node; no vertex moves.
   | { readonly kind: 'node'; readonly op: NodeOp }
+  // Symbols (styles PRD D23, D27, D28): the worker writes the INSERT, or the marked POINT, or the replacements.
+  | { readonly kind: 'symbol'; readonly op: SymbolOp }
   | OrganiseChange;
 
 /** What a prompt asks for: the request the page shows and answers, whichever `CommandIo` method made it. */
@@ -168,6 +173,8 @@ export interface CommandRequest {
   readonly preview?: (cursor: Vec2) => readonly Draft[];
   readonly constrain?: (point: Vec2) => Vec2;
   readonly turn?: boolean;
+  /** A point prompt Ctrl answers: see {@link PointRequest.cycle}. */
+  readonly cycle?: boolean;
   /** A select prompt: see {@link SelectRequest}. */
   readonly single?: boolean;
   /** A dialog prompt: the form's name. */
@@ -238,6 +245,8 @@ export interface CommandIo {
   undo(): void;
   /** The last drawn end, of this command or one before; null when nothing was drawn yet. */
   last(): DraftEnd | null;
+  /** The symbol the app's picker chose, for Insert symbol (styles PRD D27); null when none is. */
+  symbol(): SymbolChoice | null;
   /** A message on the command line, by its key ("No circle fits."). */
   say(message: string): void;
 }
@@ -280,6 +289,8 @@ export interface CommandHost {
   undo(): void;
   changed(): void;
   last: DraftEnd | null;
+  /** The symbol chosen in the app's picker (styles PRD D27); none without one. */
+  symbol?: SymbolChoice | null;
   readonly selection: SelectionSet;
   say?(message: string): void;
 }
@@ -384,6 +395,7 @@ export class CommandSession {
       edgesNear: (entity) => host.edgesNear?.(entity) ?? [],
       undo: () => host.undo(),
       last: () => host.last,
+      symbol: () => host.symbol ?? null,
       say: (message) => host.say?.(message),
     };
     // Started in a microtask, so the caller holds the session before its first prompt.
@@ -589,6 +601,16 @@ export class CommandSession {
     const point = parsePointEntry(t, { last: request.from ?? null, cursor: this.cursor?.point ?? null, angle });
     if (point === null) return false;
     this.respondPoint(request, point);
+    return true;
+  }
+
+  /**
+   * Ctrl at a prompt that cycles (Insert symbol's insertion point, styles PRD D27): answers the option `cycle`, which
+   * the command takes as "the next one". False at any other prompt, where Ctrl does what it did.
+   */
+  cycle(): boolean {
+    if (this.request?.cycle !== true) return false;
+    this.respond({ option: 'cycle' });
     return true;
   }
 

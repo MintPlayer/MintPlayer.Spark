@@ -1,6 +1,21 @@
 import { ccwSweep, type Vec2 } from '@mintplayer/mercator-core';
-import { Insert, MText, TextEntity, type Entity } from '@mintplayer/mercator-cad';
-import { BoundsSink, drawEntity, type DrawContext, type DrawSink, type DrawStyle, type LayerMode } from '@mintplayer/mercator-render';
+import { Insert, MText, Point, readKeyValues, STYLE_APP, TextEntity, type BlockRecord, type Entity, type Layer } from '@mintplayer/mercator-cad';
+import { BoundsSink, drawEntity, type DrawContext, type DrawSink, type DrawStyle, type LayerMode, type Matrix } from '@mintplayer/mercator-render';
+
+/**
+ * Whether a block is a placed symbol's definition: its STYLE_APP `kind` is `symbol` (styles PRD D24). An INSERT of one
+ * snaps at its insertion point and its snap points only (D26).
+ */
+export const isSymbolBlock = (record: BlockRecord): boolean => readKeyValues(record, STYLE_APP).get('kind') === 'symbol';
+
+// The snap points of a symbol's block, in its own coordinates: the POINTs with STYLE_APP `role` = `snap` (D24).
+function snapPointsOf(record: BlockRecord): [number, number][] {
+  const points: [number, number][] = [];
+  for (const entity of record.entities) {
+    if (entity instanceof Point && readKeyValues(entity, STYLE_APP).get('role') === 'snap') points.push([entity.location.x, entity.location.y]);
+  }
+  return points;
+}
 
 /**
  * Where a primitive stands, for the viewer's layer state (§5.21, §5.24): its own layer and its top-level entity's, by
@@ -78,11 +93,13 @@ export class EntityGeometry {
   }
 
   private collect(entity: Entity): { primitives: Primitive[]; extra: BoundsSink } {
-    const sink = new PrimitiveSink(this.layers === 'all');
+    const sink = new PrimitiveSink(this.layers === 'all', { context: this.context, mode: this.layers, layer: entity.layer });
     drawEntity(entity, sink, this.context, this.layers);
     sink.endChain();
     // The insertion point of what has one, where it stands itself (not inside an INSERT's block): on its top-level layer.
-    const at = entity instanceof Insert || entity instanceof TextEntity || entity instanceof MText ? entity.insertPoint : null;
+    // A symbol's INSERT has its own, which the sink took for each cell of an array (D26).
+    const symbol = entity instanceof Insert && entity.block !== null && isSymbolBlock(entity.block);
+    const at = !symbol && (entity instanceof Insert || entity instanceof TextEntity || entity instanceof MText) ? entity.insertPoint : null;
     if (at !== null && sink.drew) sink.primitives.push({ k: 'point', p: [at.x, at.y], kind: 'insertion', ...sink.topLayers() });
     return { primitives: sink.primitives, extra: sink.extra };
   }
@@ -101,8 +118,42 @@ class PrimitiveSink implements DrawSink {
   /** The top-level layer, from the first primitive drawn. */
   private top: number | null = null;
 
-  /** `keepLayers`: each primitive carries its layers (§5.24). */
-  constructor(private readonly keepLayers = false) {}
+  /**
+   * `keepLayers`: each primitive carries its layers (§5.24). `where` is the entity being collected, whose layer a placed
+   * symbol's primitives take: the sink is offered the block, not the style it is drawn in (D26).
+   */
+  constructor(
+    private readonly keepLayers = false,
+    private readonly where?: { readonly context: DrawContext; readonly mode: LayerMode; readonly layer: Layer | null },
+  ) {}
+
+  /**
+   * A placed symbol (D26): its INSERT's cell snaps at its insertion point (the block's base point) and its snap points,
+   * and what it draws is not offered. True when the block is a symbol's, so the block's entities are not drawn.
+   * Everything on the INSERT's own layer, nested or not: the layer state hides it as it hides the INSERT.
+   */
+  block(record: BlockRecord, matrix: Matrix): boolean {
+    if (!isSymbolBlock(record)) return false;
+    const where = this.where;
+    // The layer filter (`drawEntity`'s mode) hides what the drawing's own layer state hides.
+    if (where !== undefined && where.mode !== 'all') {
+      const hides = where.context.hidden(where.layer) || where.context.frozen(where.layer);
+      if (hides !== (where.mode === 'hidden')) return true;
+    }
+    this.drew = true;
+    const layers: PrimitiveLayers = {};
+    if (this.keepLayers && where !== undefined && where.layer !== null) {
+      const index = where.context.indexOf(where.layer);
+      this.top ??= index;
+      layers.layer = index;
+      layers.top = index;
+    }
+    const place = (x: number, y: number): Vec2 => [matrix[0] * x + matrix[2] * y + matrix[4], matrix[1] * x + matrix[3] * y + matrix[5]];
+    const base = record.begin.basePoint;
+    this.primitives.push({ k: 'point', p: place(base.x, base.y), kind: 'insertion', ...layers });
+    for (const [x, y] of snapPointsOf(record)) this.primitives.push({ k: 'point', p: place(x, y), kind: 'node', ...layers });
+    return true;
+  }
 
   /** The entity's own layer where it stands, for its insertion point. */
   topLayers(): PrimitiveLayers {

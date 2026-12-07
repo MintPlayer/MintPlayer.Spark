@@ -1,6 +1,7 @@
 import { AppId, ExtendedData, Line, LwPolyline, Point, XY, XYZ, type Entity, type ExtendedDataRecord } from '@mintplayer/mercator-cad';
 import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
 import { FLOOR_LEVEL, ROOT_LEVEL } from '@mintplayer/mercator-render';
+import { isPointEntity, symbolInsert } from './point-symbols';
 
 // Nodes (docs/mercator_PRD.md D11, §5.42): a vertex keeps its own coordinate, always, and may name a node that other
 // vertices name too. The link lives on the entity, in the form a DWG or DXF carries it: `MERCATOR` xdata. There is no
@@ -57,6 +58,10 @@ export function vertexSlots(entity: Entity): VertexSlot[] {
   }
   if (entity instanceof Point) {
     return [{ index: 0, at: [entity.location.x, entity.location.y], move: (to) => (entity.location = new XYZ(to[0], to[1], entity.location.z)) }];
+  }
+  // A symbol's INSERT stands for a survey point: its insertion point is the vertex (D28).
+  if (symbolInsert(entity)) {
+    return [{ index: 0, at: [entity.insertPoint.x, entity.insertPoint.y], move: (to) => (entity.insertPoint = new XYZ(to[0], to[1], entity.insertPoint.z)) }];
   }
   return [];
 }
@@ -135,7 +140,7 @@ function slotsOfAll(entities: readonly Entity[]): Slot[] {
     const links = linksOf(entity);
     // A point entity not stored yet (handle 0) is no node: it has no handle to be named by.
     for (const vertex of vertexSlots(entity)) {
-      const node = entity instanceof Point ? (entity.handle === 0 ? null : pointNode(entity)) : (links.get(vertex.index)?.node ?? null);
+      const node = isPointEntity(entity) ? (entity.handle === 0 ? null : pointNode(entity)) : (links.get(vertex.index)?.node ?? null);
       slots.push({ entity, vertex, node });
     }
   }
@@ -181,12 +186,12 @@ function share(groups: readonly Slot[][], junction: () => NodeId): { changed: Se
   const changes = new Map<Entity, Map<number, NodeLink>>();
   let nodes = 0;
   for (const group of groups) {
-    const point = group.find((slot) => slot.entity instanceof Point && slot.entity.handle !== 0);
+    const point = group.find((slot) => isPointEntity(slot.entity) && slot.entity.handle !== 0);
     const node = point !== undefined ? pointNode(point.entity) : (group.find((slot) => slot.node !== null)?.node ?? junction());
     const where = (point ?? group[0]).vertex.at;
     let touched = false;
     for (const slot of group) {
-      if (slot.entity instanceof Point || slot.node === node) continue;
+      if (isPointEntity(slot.entity) || slot.node === node) continue;
       let links = changes.get(slot.entity);
       if (links === undefined) changes.set(slot.entity, (links = linksOf(slot.entity)));
       links.set(slot.vertex.index, { node, at: [where[0], where[1]] });
@@ -236,7 +241,7 @@ export function moveNode(entities: readonly Entity[], node: NodeId, to: Vec2): S
     changed.add(entity);
   }
   for (const entity of changed) {
-    if (entity instanceof Point) continue;
+    if (isPointEntity(entity)) continue;
     const links = linksOf(entity);
     for (const [index, link] of links) if (link.node === node) links.set(index, { node, at: [to[0], to[1]] });
     setLinks(entity, links);
@@ -260,7 +265,7 @@ export function linkedVertices(entities: readonly Entity[]): Vec2[] {
   const seen = new Set<string>();
   const points: Vec2[] = [];
   for (const entity of entities) {
-    if (entity instanceof Point) continue;
+    if (isPointEntity(entity)) continue;
     const links = linksOf(entity);
     if (links.size === 0) continue;
     for (const slot of vertexSlots(entity)) {
@@ -340,7 +345,7 @@ export function detachShared(selected: readonly Entity[], others: readonly Entit
   for (const slot of slotsOfAll(others)) if (slot.node !== null) outside.add(slot.node);
   let freed = 0;
   for (const entity of selected) {
-    if (entity instanceof Point) continue;
+    if (isPointEntity(entity)) continue;
     const links = linksOf(entity);
     let any = false;
     for (const [index, link] of [...links]) {
@@ -412,13 +417,13 @@ export function cellChainAt(owner: string, at: Vec2): string[] {
 export function relinkCopies(copies: readonly Entity[], handleMap: ReadonlyMap<number, number>, delta: Vec2, newJunction: () => NodeId): boolean {
   const uses = new Map<NodeId, number>();
   for (const entity of copies) {
-    if (entity instanceof Point) continue;
+    if (isPointEntity(entity)) continue;
     for (const link of linksOf(entity).values()) if (!link.node.startsWith('H')) uses.set(link.node, (uses.get(link.node) ?? 0) + 1);
   }
   const renamed = new Map<NodeId, NodeId>();
   let survived = false;
   for (const entity of copies) {
-    if (entity instanceof Point) continue;
+    if (isPointEntity(entity)) continue;
     const links = linksOf(entity);
     if (links.size === 0) continue;
     const kept = new Map<number, NodeLink>();
