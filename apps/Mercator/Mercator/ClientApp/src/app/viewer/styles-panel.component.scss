@@ -1,0 +1,78 @@
+/* The Styles panel stands in a tool window of the dock: a column as wide as its items. */
+.styles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 18rem;
+  max-height: 60vh;
+  padding: 0.5rem;
+  overflow-y: auto;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.empty {
+  margin: 0;
+  opacity: 0.7;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.pick,
+.edit {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 0.25rem;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+}
+
+.name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kind {
+  font-size: 0.8em;
+  opacity: 0.7;
+}
+
+/* An item that fails: its state is the icon, and why is under it. */
+.item[data-style-state='invalid'] .pick {
+  color: var(--bs-danger, #dc3545);
+}
+
+.reason {
+  grid-column: 1 / -1;
+  padding: 0 0.5rem 0.25rem 2rem;
+  font-size: 0.85em;
+  opacity: 0.85;
+}

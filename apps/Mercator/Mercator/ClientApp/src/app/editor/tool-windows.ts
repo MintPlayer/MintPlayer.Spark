@@ -32,6 +32,9 @@ export const AIDS_PANE = 'aids';
  */
 const KEPT_PANES = [DRAWING_PANE, TOOLBAR_PANE, STATUS_PANE, LAYOUTS_PANE, AIDS_PANE];
 
+/** Styles PRD D23: the Styles panel's window, which a style drawing has and an ordinary drawing does not. */
+export const STYLES_PANE = 'styles';
+
 /**
  * A tool window's pane: its title's translation key, its tools by their commands' ids, and the icon of its toggle in
  * the top bar (§5.53), one of its own tools'.
@@ -104,6 +107,8 @@ export const TOOL_PANES: readonly ToolPane[] = [
       ...NODE_COMMANDS.map((c) => c.id),
     ]),
   },
+  // Styles PRD D23: the Styles panel is no palette of tools: the editor shows `app-styles-panel` in it.
+  { pane: STYLES_PANE, title: 'app.windowStyles', icon: 'layers', tools: [] },
 ];
 
 /** Whether a command needs the lease (§5.36), as `runCommand` decides: a drafting command, or one of the edit group. */
@@ -210,7 +215,8 @@ export function defaultToolLayout(width: number, height: number): DockLayoutSnap
         direction: 'vertical',
         children: [
           { kind: 'stack', panes: [DRAWING_PANE] },
-          { kind: 'stack', panes: TOOL_PANES.map((p) => p.pane), activePane: NARROW_FRONT },
+          // The Styles panel opens when a style drawing does (the editor), not with the tools.
+          { kind: 'stack', panes: TOOL_PANES.filter((p) => p.pane !== STYLES_PANE).map((p) => p.pane), activePane: NARROW_FRONT },
         ],
       },
       floating: [],

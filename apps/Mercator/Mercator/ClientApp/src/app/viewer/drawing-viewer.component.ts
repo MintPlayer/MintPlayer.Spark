@@ -121,6 +121,12 @@ import { CommandStripFlash } from './command-strip-flash';
 import { CommandLineComponent, typesItself, type CommandSuggestion } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
 import { ShapeClipboardService } from './shape-clipboard.service';
+// Styles PRD D5, D23, D46, M3, M14: a style drawing's host, its Add layer dialog, and the starter served from the browser.
+import { StarterService } from './starter.service';
+import { StyleDrawingHost } from './style-drawing-host';
+import { StyleLayerDialogComponent } from './style-layer-dialog.component';
+import { isStarterKey } from './local-source';
+import { STYLE_DRAWING_COMMANDS } from './style-protocol';
 import type { ClipboardPasteMode } from './view.protocol';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -401,6 +407,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     SnapshotsDialogComponent,
     SparkIconComponent,
     StyleDialogComponent,
+    StyleLayerDialogComponent,
     ResolveTranslationPipe,
     TranslateKeyPipe,
   ],
@@ -771,6 +778,26 @@ export class DrawingViewerComponent {
   /** The viewer's element: the shape menu's right clicks are decided on it first (§5.54). */
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly imports = inject(DrawingImportService);
+  private readonly starters = inject(StarterService);
+
+  /**
+   * Styles PRD D5, D23: the style drawing's kind, its Styles panel's rows and its Add layer dialog; the editor shows the
+   * panel and the Hotspot and Snap point commands when `styles.isStyleDrawing()`.
+   */
+  readonly styles = new StyleDrawingHost({
+    send: (request) => this.send(request),
+    setCurrentLayer: (name) => this.setCurrentLayer(name),
+    zoomToBox: (box) => this.fit(box),
+    say: (text) => this.log(text),
+    t: (key) => this.lang.t(key),
+  });
+
+  /** Makes a layer the one new shapes go on: the user's current properties take its name (§4.4). */
+  private setCurrentLayer(name: string): void {
+    const rest = this.currentStyle?.changes.filter((change) => change.key !== 'layer') ?? [];
+    this.currentStyle = { name, changes: [...rest, { key: 'layer', value: name }] };
+    this.refreshSelectionData();
+  }
 
   /**
    * A drawing made with New has no content yet (the worker said `empty`): imports the new-drawing template into it at
@@ -955,7 +982,15 @@ export class DrawingViewerComponent {
         this.error.set(e.message);
         this.state.set('failed');
       });
-      this.send({ type: 'open', key: this.key(), cache: this.cache() });
+      // Styles PRD D46: the starter has no stored records; it is converted from its DXF and served to the worker from OPFS.
+      const key = this.key();
+      const local: Promise<string | undefined> = isStarterKey(key) ? this.starters.prepareLocal() : Promise.resolve(undefined);
+      void local
+        .then((local) => this.send({ type: 'open', key, cache: this.cache(), local }))
+        .catch((error: unknown) => {
+          this.error.set(error instanceof Error ? error.message : String(error));
+          this.state.set('failed');
+        });
       // In the capture phase, so the dispatcher decides before the command line's steer sees a key (§4.2).
       const editKeys = (e: KeyboardEvent): void => this.editKey(e);
       document.addEventListener('keydown', editKeys, true);
@@ -1876,6 +1911,11 @@ export class DrawingViewerComponent {
   runCommand(id: unknown): void {
     const command = this.registry.commands.find((c) => c.id === id);
     if (command === undefined || !this.renderer) return;
+    // Styles PRD D23: Hotspot and Snap point mark an item, which only a style drawing has.
+    if (STYLE_DRAWING_COMMANDS.includes(command.id) && !this.styles.isStyleDrawing()) {
+      this.log(this.lang.t('app.styleOnlyCommand'));
+      return;
+    }
     // A drafting command or a measuring tool takes the running command's place: it is cancelled first, so the line
     // reads "*Cancelled*", then the new command's name.
     if ((command.run !== undefined || command.group === 'measure') && this.tool instanceof CommandSession) this.endMeasure();
@@ -2835,8 +2875,10 @@ export class DrawingViewerComponent {
    * Adds a layer to the drawing, by an undoable command that is saved like any edit. Resolves with why the name was
    * refused, 'readOnly' when the drawing cannot be edited, or null when the layer was added.
    */
-  readonly addLayer = (name: string): Promise<'empty' | 'invalid' | 'duplicate' | 'readOnly' | null> => {
+  readonly addLayer = (name: string): Promise<'empty' | 'invalid' | 'duplicate' | 'readOnly' | 'cancelled' | null> => {
     if (!this.editable()) return Promise.resolve('readOnly');
+    // Styles PRD D5: in a style drawing Add layer asks for the item's kind, size and display too, and adds its pairs.
+    if (this.styles.isStyleDrawing()) return this.styles.askLayer(name);
     return new Promise((resolve) => {
       const seq = ++this.layerSeq;
       this.layerAdds.set(seq, resolve);
@@ -2946,6 +2988,8 @@ export class DrawingViewerComponent {
         this.layers.set(message.layers);
         this.groups = message.groups;
         this.storedLink.set(message.linkMode);
+        // Styles PRD D23: a style drawing has its Styles panel and its Hotspot and Snap point commands.
+        this.styles.opened(message.kind);
         void this.loadLinkedByDefault();
         this.layouts.set(message.layouts);
         // The worker always gives model space's tab, first.
@@ -3048,7 +3092,12 @@ export class DrawingViewerComponent {
         this.metrics.snaps.cells += message.cells.length;
         this.updateMeasure();
         return;
+      case 'styles':
+        this.styles.receive(message);
+        return;
       case 'edited':
+        // Styles PRD D23: the Styles panel's items follow the edit.
+        this.styles.changed();
         // Each layout the edit changed: its edit layer, drawn over its cells and rasters, and its snaps (§5.33).
         for (const { owner, tiles, snaps } of message.layers) {
           const key = editLayerKey(owner);

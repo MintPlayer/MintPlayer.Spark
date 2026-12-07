@@ -1,0 +1,73 @@
+<bs-modal [open]="open()" (openChange)="$event || cancel()">
+  <ng-container *bsModalHeader>{{ (editing() ? 'app.styleLayerEditTitle' : 'app.styleLayerTitle') | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the controls need their own <bs-form> for their styles. A row per setting
+         (owner, §5.54): its name beside it, above it on a phone. -->
+    <bs-form data-style-layer>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="style-layer-name">{{ 'app.styleLayerName' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <input
+              id="style-layer-name"
+              type="text"
+              autocomplete="off"
+              maxlength="255"
+              [value]="name()"
+              [disabled]="editing()"
+              (input)="name.set($any($event.target).value)"
+              (keydown.enter)="ok()"
+              data-style-layer-name
+            />
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="style-layer-kind">{{ 'app.styleLayerKind' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <bs-select id="style-layer-kind" [ngModel]="kind()" (ngModelChange)="kind.set($event)" data-style-layer-kind>
+              @for (item of kinds; track item.value) {
+                <option [ngValue]="item.value">{{ item.label | t }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+        <div bsRow class="field">
+          <span [xxs]="12" [sm]="4" class="heading">{{ 'app.styleLayerSize' | t }}</span>
+          <div [xxs]="12" [sm]="8" class="choices" role="radiogroup">
+            @for (item of sizes; track item.value) {
+              <bs-radio name="style-layer-size" [value]="item.value" [checked]="size() === item.value" (checkedChange)="size.set(item.value)" [attr.data-style-layer-size]="item.value">
+                {{ item.label | t }}
+              </bs-radio>
+            }
+          </div>
+        </div>
+        <div bsRow class="field">
+          <span [xxs]="12" [sm]="4" class="heading">{{ 'app.styleLayerDisplay' | t }}</span>
+          <div [xxs]="12" [sm]="8" class="choices" role="radiogroup">
+            @for (item of displays; track item.value) {
+              <bs-radio name="style-layer-display" [value]="item.value" [checked]="display() === item.value" (checkedChange)="display.set(item.value)" [attr.data-style-layer-display]="item.value">
+                {{ item.label | t }}
+              </bs-radio>
+            }
+          </div>
+        </div>
+        @if (kind() === 'symbol') {
+          <div bsRow class="field">
+            <span [xxs]="12" [sm]="4" class="heading">{{ 'app.styleLayerFlags' | t }}</span>
+            <div [xxs]="12" [sm]="8" class="choices">
+              <bs-checkbox [checked]="rotatable()" (checkedChange)="rotatable.set($event === true)" data-style-layer-rotatable>{{ 'app.styleLayerRotatable' | t }}</bs-checkbox>
+              <bs-checkbox [checked]="north()" (checkedChange)="north.set($event === true)" data-style-layer-north>{{ 'app.styleLayerNorth' | t }}</bs-checkbox>
+            </div>
+          </div>
+        }
+      </bs-grid>
+      @if (refusalKey(); as key) {
+        <bs-alert color="danger" data-style-layer-error>{{ key | t }}</bs-alert>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="cancel()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" (click)="ok()" data-style-layer-ok>{{ 'app.styleLayerOk' | t }}</button>
+  </ng-container>
+</bs-modal>

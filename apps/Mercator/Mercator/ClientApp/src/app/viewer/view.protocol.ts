@@ -13,6 +13,8 @@ import type {
   StyleRows,
 } from '@mintplayer/mercator-snap';
 
+import type { DrawingKind, StyleOp, StyleResult } from './style-protocol';
+
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
 // within its budgets, and asks for what it lacks.
@@ -30,6 +32,11 @@ export interface DrawingIndex extends DrawingContent {
   version: number;
   generation: string;
   complete: boolean;
+  /** Styles PRD D23: the drawing's kind; and D46: the starter is read-only, with the DXF source the client converts. */
+  kind?: DrawingKind;
+  readOnly?: boolean;
+  source?: string;
+  sourceVersion?: string;
   cells: { cell: string; entities: number; primitives: number; records: number; bytes: number; gzipBytes: number; version: number; box: [number, number, number, number] | null }[];
   rasters: { raster: string; count: number; type: string; version: number }[];
 }
@@ -50,7 +57,10 @@ export interface OpenedLayout extends LayoutTab {
 export type ClipboardPasteMode = 'offset' | 'original' | { at: [number, number] };
 
 export type ViewRequest =
-  | { type: 'open'; key: string; cache: boolean }
+  // `local` (styles PRD D46): the OPFS directory of a converted import the worker serves instead of the server (the starter).
+  | { type: 'open'; key: string; cache: boolean; local?: string }
+  // Styles PRD D5, D23, M3, M14: a style drawing's items, its layers and its .lin/.pat files (style-protocol.ts).
+  | { type: 'styles'; seq: number; op: StyleOp }
   /** What the views lack, nearest first: the cells by their number in the worker's list, the rasters by `owner/cellKey`. */
   | { type: 'want'; cells: number[]; rasters: string[] }
   /** A layout's viewports, from all of its cells (§5.23). */
@@ -197,9 +207,13 @@ export type ViewResponse =
       groups: GroupInfo[];
       /** The LINK mode the drawing stores (§5.42); null when it stores none, and the user's default applies. */
       linkMode: boolean | null;
+      /** Styles PRD D23: a style drawing has the Styles panel and the Hotspot and Snap point commands. */
+      kind: DrawingKind;
       capPx: number;
       stats: ViewOpenStats;
     }
+  // Styles PRD D5, D23, M3, M14: the answer to a `styles` request (style-protocol.ts).
+  | { type: 'styles'; seq: number; result: StyleResult }
   | { type: 'atlas'; pixels: Uint8Array; version: number }
   | { type: 'cells'; cells: { cell: number; tiles: Tile[] }[]; stats: ViewBatchStats }
   /** A raster's images, by `owner/cellKey`: its colours, and its layer ids (§5.21). */

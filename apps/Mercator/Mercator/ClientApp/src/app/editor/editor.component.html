@@ -5,7 +5,8 @@
     @if (pane === drawingPane) {
       <!-- One viewer per drawing: another key opens a viewer of its own. Its bars are the toolbars' panes. -->
       @for (entry of keys(); track entry.id) {
-        <app-drawing-viewer [key]="entry.key" [barsOutside]="true" [attr.data-drawing]="entry.key" (reopen)="reopened.update((n) => n + 1)" />
+        <!-- The starter is read-only (styles PRD D46): the viewer takes no lease and opens no live channel for it. -->
+        <app-drawing-viewer [key]="entry.key" [editable]="!isStarter(entry.key)" [barsOutside]="true" [attr.data-drawing]="entry.key" (reopen)="reopened.update((n) => n + 1)" />
       }
     } @else if (pane === toolbarPane) {
       <div class="pane-bar" data-bs-theme="dark" data-bar="toolbar" [attr.data-orientation]="orientation">
@@ -15,7 +16,7 @@
           }
           <!-- A toggle per tool window (owner, §5.53): pressed while it is open; a click closes it, or brings it back where it
                stood. A closed window is one click away. -->
-          @for (tools of panes; track tools.pane) {
+          @for (tools of visiblePanes(); track tools.pane) {
             <button
               type="button"
               class="tool"
@@ -32,7 +33,7 @@
           <button type="button" class="tool menu" [title]="'app.windows' | t" [attr.aria-label]="'app.windows' | t" data-tool-windows>
             <spark-icon name="window-stack" />
             <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="windowChosen($event.value)">
-              @for (tools of panes; track tools.pane) {
+              @for (tools of visiblePanes(); track tools.pane) {
                 <bs-dropdown-item [value]="tools.pane" [attr.data-tool-window-toggle]="tools.pane">
                   <spark-icon [name]="open().has(tools.pane) ? 'check2-square' : 'square'" />
                   {{ tools.title | t }}
@@ -71,6 +72,11 @@
           <ng-container [ngTemplateOutlet]="bar" />
         }
       </div>
+    } @else if (pane === stylesPane) {
+      <!-- Styles PRD D23, M3: the items of the style drawing and their state. -->
+      @if (viewer(); as v) {
+        <app-styles-panel [host]="v.styles" [name]="v.name()" [starter]="isStarter(key() ?? '')" [attr.data-tool-window]="pane" />
+      }
     } @else {
       <app-tool-palette
         [tools]="toolsOf(pane)"

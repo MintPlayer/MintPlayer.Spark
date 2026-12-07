@@ -555,6 +555,8 @@
     </div>
   }
 </ng-template>
+<!-- Styles PRD D5: Add layer in a style drawing asks the item's kind, size and display. -->
+<app-style-layer-dialog [host]="styles" />
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />
 @if (editable()) {
   <app-snapshots-dialog [(open)]="snapshotsOpen" [key]="key()" [origin]="editSession.origin" (restored)="reopenDrawing()" />

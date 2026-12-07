@@ -144,6 +144,12 @@ import {
   type SelectedEntity,
 } from '@mintplayer/mercator-snap';
 import { IMPORT_RASTERS } from '../import/import.protocol';
+// Styles PRD D5, D23, D46, M3, M14: a style drawing's requests, and the starter served from the browser's file system.
+import { styleDrawingData } from '@mintplayer/mercator-snap';
+import { localCell, localIndex } from './local-source';
+import { runStyleOp, type StylePart } from './style-ops';
+import type { DrawingKind } from './style-protocol';
+import { appIdHandlesOf, styleLayersOf } from './style-worker';
 import { readClipboard, writeClipboard, type StoredClipboard } from './clipboard-store';
 import { crsRefusal, crsUnknown, extentsOf, hexKey, mergeSkipped, pasteDelta } from './clipboard-paste';
 import type { DrawingIndex, GripPoint, OpenedLayout, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
@@ -226,6 +232,9 @@ interface Opened {
   styleRecords: Map<string, RecordObject>;
   /** The drawing's CRS as the index states it, empty when it has none (the shape clipboard compares it, D34). */
   crs: string;
+  /** Styles PRD D23: the drawing's name (the group of its items) and kind. */
+  name: string;
+  kind: DrawingKind;
 }
 
 let current: Opened | null = null;
@@ -235,6 +244,9 @@ const cellsInFlight = new Set<number>();
 const rastersInFlight = new Set<string>();
 let pumping = false;
 let atlasPosted = 0;
+
+/** The OPFS directory the open drawing is served from instead of the server (styles PRD D46), or null. */
+let localDirectory: string | null = null;
 
 /** A request the server refused, with its status: a 429 is waited out, not counted as a failure (§5.19). */
 class HttpStatusError extends Error {
@@ -248,6 +260,7 @@ class HttpStatusError extends Error {
 
 /** Without the viewer's cache nothing is kept, the browser's HTTP cache included: the lab's cold open (§5.17). */
 async function fetchBytes(cache: ByteCache | null, name: string, url: string, accept: string): Promise<{ bytes: ArrayBuffer; cached: boolean }> {
+  if (localDirectory !== null && url.includes('/cells/')) return { bytes: await localCell(localDirectory, decodeURIComponent(url.slice(url.lastIndexOf('/') + 1))), cached: false };
   const kept = cache === null ? null : await cache.get(name);
   if (kept !== null) return { bytes: kept, cached: true };
   const response = await fetch(url, { headers: { Accept: accept }, cache: cache === null ? 'no-store' : 'default' });
@@ -266,10 +279,12 @@ async function inBatches<T>(items: readonly T[], size: number, each: (item: T) =
   for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(each));
 }
 
-async function open(key: string, useCache: boolean): Promise<void> {
+async function open(key: string, useCache: boolean, local?: string): Promise<void> {
   let at = performance.now();
   const cacheStarted = at;
-  const directory = useCache ? await opfsDirectory(VIEW_CACHE_DIRECTORY) : null;
+  // Styles PRD D46: a drawing served from a kept import (the starter) is never cached, and its cells come from there.
+  localDirectory = local ?? null;
+  const directory = useCache && local === undefined ? await opfsDirectory(VIEW_CACHE_DIRECTORY) : null;
   const cache = directory === null ? null : await ByteCache.open(directory);
   const cacheMs = performance.now() - cacheStarted;
 
@@ -286,6 +301,7 @@ async function open(key: string, useCache: boolean): Promise<void> {
     index = JSON.parse(text) as DrawingIndex;
   }
   if (index === null || !index.complete) throw new Error('The drawing kept changing while it was read.');
+  if (local !== undefined) index = await localIndex(local, index);
   const indexMs = performance.now() - at;
   // A drawing made with New has no content yet: the page imports the new-drawing template into it and opens it again.
   if (isEmptyContent(index)) {
@@ -411,6 +427,8 @@ async function open(key: string, useCache: boolean): Promise<void> {
     textStylesHandle,
     styleRecords: new Map([...head.records].filter(([handle, record]) => handle === lineTypesHandle || handle === textStylesHandle || record.$t === 'LineType' || record.$t === 'TextStyle')),
     crs: index.crs ?? '',
+    name: index.name,
+    kind: index.kind ?? 'Drawing',
   };
   const hiddenObjects = current.hidden;
   current.builder.hidden = (handle) => hiddenObjects.isHidden(handle);
@@ -429,6 +447,7 @@ async function open(key: string, useCache: boolean): Promise<void> {
       capPx: atlas.capPx,
       groups: groupsOf(current.groupRecords),
       linkMode: storedLinkMode(current),
+      kind: current.kind,
       stats: {
         indexMs: Math.round(indexMs),
         indexBytes,
@@ -1326,6 +1345,70 @@ async function addLayer(view: Opened, request: Extract<ViewRequest, { type: 'add
 }
 
 /**
+ * A style drawing's request (styles PRD D5, D23, M3, M14; style-ops.ts decides what it means): the items' data are the head's
+ * layers and every shape of the cells and the edit layers, which a style drawing keeps few of. A change is one command,
+ * whose head records and new entities are noted for the save as `addLayer` and `draw` note theirs.
+ */
+async function styles(view: Opened, request: Extract<ViewRequest, { type: 'styles' }>): Promise<void> {
+  const started = performance.now();
+  const appIds = (): Map<string, string> => appIdHandlesOf(view.linkRecords.get(view.appIdsHandle));
+  const { document } = view.builder.entities([]);
+  const modelOwner = view.layoutOwners[0];
+  const result = await runStyleOp(
+    {
+      name: view.name,
+      drawing: async () => {
+        const entities: Entity[] = [];
+        const seen = new Set<string>();
+        const names = view.cells.map((cell) => cell.name).filter((name) => view.cellVersions.has(name));
+        for (let from = 0; from < names.length; from += SEARCH_CELLS_AT_ONCE) {
+          const keyed = await Promise.all(names.slice(from, from + SEARCH_CELLS_AT_ONCE).map(async (key) => ({ key, records: await cellRecordsOf(view, key) })));
+          for (const cell of view.builder.entities(keyed).entities) {
+            for (const [handle, entity] of cell) if (!seen.has(handle) && seen.add(handle)) entities.push(entity);
+          }
+        }
+        for (const owner of view.layoutOwners) for (const [handle, entity] of view.builder.editEntities(owner).entities) if (!seen.has(handle) && seen.add(handle)) entities.push(entity);
+        return styleDrawingData(view.key, view.name, String(view.cellVersions.size), styleLayersOf(view.layerRecords, appIds()), entities);
+      },
+      host: () => {
+        const table = view.layerRecords.get(view.layersHandle);
+        const template = [...view.layerRecords.values()].find((record) => record.$t === 'Layer' && record['name'] === '0') ?? [...view.layerRecords.values()].find((record) => record.$t === 'Layer');
+        const appIdTable = view.linkRecords.get(view.appIdsHandle);
+        if (table === undefined || template === undefined) return null;
+        return {
+          layersTable: [view.layersHandle, table],
+          template,
+          appIdTable: appIdTable === undefined ? undefined : [view.appIdsHandle, appIdTable],
+          appIds: appIds(),
+          take: () => view.seed.take(),
+        };
+      },
+      modelSpace: () => document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === modelOwner) ?? null,
+      layerRecord: (handle) => view.layerRecords.get(handle),
+      appIds,
+      commit: async (name, parts: readonly StylePart[]) => {
+        const operations = parts.flatMap((part) => part.operations);
+        const command: Command = { name, operations, inverses: [...parts].reverse().flatMap((part) => part.inverses) };
+        for (const part of parts) {
+          // The head's records the part changed were loaded; the layer and the application id it made are new (as `addLayer`).
+          for (const operation of part.operations.slice(0, part.headOperations)) {
+            if (operation.op !== 'put') continue;
+            const known = operation.handle === view.layersHandle || operation.handle === view.appIdsHandle || view.layerRecords.has(operation.handle);
+            if (known) view.saves.loaded(operation.handle, HEAD_PLACE);
+            else view.saves.placed(operation.handle, HEAD_PLACE);
+          }
+          if (part.entities.length > 0) placeNew(view, modelOwner, document, part.entities, part.operations.slice(part.headOperations));
+        }
+        view.history.record(command);
+        await applyEdit(view, operations, parts.some((part) => part.entities.length > 0) ? [modelOwner] : [], started);
+      },
+    },
+    request.op,
+  );
+  post({ type: 'styles', seq: request.seq, result });
+}
+
+/**
  * The head's linetype and text style records after operations (a command, an undo, a redo, another tab's save). When a
  * linetype came or went, the page gets the dash patterns again: the cells drawn from now on index the new table.
  */
@@ -2072,7 +2155,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
   }
   if (data.type === 'open') {
     try {
-      await open(data.key, data.cache);
+      await open(data.key, data.cache, data.local);
     } catch (error) {
       post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: true, throttled: false });
     }
@@ -2135,7 +2218,9 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     data.type === 'quickSelect' ||
     data.type === 'linkMarks' ||
     data.type === 'style' ||
-    data.type === 'styleOf'
+    data.type === 'styleOf' ||
+    // Styles PRD D5, D23, M14: a style drawing's request.
+    data.type === 'styles'
   ) {
     if (current === null) return;
     const view = current;
@@ -2152,7 +2237,9 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
                 ? answerStyle(view, data)
                 : data.type === 'styleOf'
                   ? answerStyleOf(view, data)
-                  : answerQuickSelect(view, data),
+                  : data.type === 'styles'
+                    ? styles(view, data)
+                    : answerQuickSelect(view, data),
       )
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
