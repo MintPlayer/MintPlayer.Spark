@@ -88,7 +88,7 @@ function snaps(): SnapCellSet {
 }
 
 const states = (hidden: Partial<Record<number, Partial<LayerState>>> = {}): LayerState[] =>
-  [0, 1].map((i) => ({ name: `${i}`, rgb: [255, 255, 255], on: true, frozen: false, locked: false, ...hidden[i] }));
+  [0, 1].map((i) => ({ name: `${i}`, rgb: [255, 255, 255], mode: 'edit' as const, ...hidden[i] }));
 
 // A C-shaped loop, opening to the upper right, round the L: the L's box reaches (10, 10), which the loop leaves out.
 const C = loopOf([-1, 11], [-1, -1], [11, -1], [11, 1], [1, 1], [1, 11]);
@@ -222,7 +222,7 @@ describe('selectPolygon (D14, D15)', () => {
   it('selects nothing on a hidden layer', () => {
     expect(pick(AROUND_HIDDEN, false)).toEqual(['H']);
     expect(pick(AROUND_HIDDEN, true)).toEqual(['H']);
-    const hidden = layerFilter(states({ 1: { on: false } }));
+    const hidden = layerFilter(states({ 1: { mode: 'hidden' } }), 'pick');
     expect(pick(AROUND_HIDDEN, false, hidden)).toEqual([]);
     expect(pick(AROUND_HIDDEN, true, hidden)).toEqual([]);
   });
@@ -275,7 +275,7 @@ describe('a lasso on the selection (§5.53)', () => {
 
   it('selects nothing on a hidden layer', () => {
     const selection = new SelectionSet();
-    const hidden = { ...context, hidden: layerFilter(states({ 1: { on: false } })) };
+    const hidden = { ...context, hidden: layerFilter(states({ 1: { mode: 'hidden' } }), 'pick') };
     expect(selection.lasso(AROUND_HIDDEN, true, hidden)).toBe(0);
     expect(selection.lasso(AROUND_HIDDEN, true, context)).toBe(1);
   });

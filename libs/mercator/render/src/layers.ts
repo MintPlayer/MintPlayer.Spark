@@ -1,26 +1,54 @@
-import { Color } from '@mintplayer/mercator-cad';
+import { Color, LAYER_APP, LayerFlags, readKeyValues, writeKeyValues, type Layer } from '@mintplayer/mercator-cad';
 import type { DrawContext, Rgb } from './draw';
 
 /**
- * The layer state the GPU applies (PRD §5.21): each layer's colour and whether it is shown, off or frozen, in a texture
- * the vector shaders and the raster shader read by a primitive's (or a pixel's) layer index. A toggle is one upload.
+ * A layer's state (styles PRD D14, D43): Edit shows, snaps and edits; Snap shows and snaps; Frozen shows; Hidden shows
+ * nothing. What each allows is the filters in `@mintplayer/mercator-snap`'s `layerFilter`.
+ */
+export type LayerStateMode = 'edit' | 'snap' | 'frozen' | 'hidden';
+
+/**
+ * The layer state the GPU applies (PRD §5.21): each layer's colour and its mode, in a texture the vector shaders and the
+ * raster shader read by a primitive's (or a pixel's) layer index. Only Hidden is not drawn. A change is one upload.
  */
 export interface LayerState {
   name: string;
   /** Its colour as drawn: ACI 7 follows the background. */
   rgb: Rgb;
-  on: boolean;
-  frozen: boolean;
-  /** Shown and toggled; it means something once editing does (Stage 2). */
-  locked: boolean;
+  mode: LayerStateMode;
 }
 
 /** A layer-state texel's alpha: what is on the layer is drawn. */
 export const LAYER_SHOWN = 255;
-/** The layer is off: what is on it is hidden. */
-export const LAYER_OFF = 128;
-/** The layer is frozen: what is on it is hidden, and so is a block's whole content when it is its INSERT's layer. */
-export const LAYER_FROZEN = 0;
+/** The layer is hidden: what is on it is not drawn, and neither is a block's whole content when it is its INSERT's layer. */
+export const LAYER_HIDDEN = 0;
+
+/** The `LAYER_APP` key that makes a Locked layer Frozen rather than Snap (D43). */
+const NO_SNAP = 'noSnap';
+
+/** The mode a layer's flags store (D43): Off or Frozen is Hidden, Locked with `noSnap` is Frozen, Locked is Snap. */
+export function layerModeOf(layer: Layer): LayerStateMode {
+  if (!layer.isOn || (layer.layerFlags & LayerFlags.Frozen) !== 0) return 'hidden';
+  if ((layer.layerFlags & LayerFlags.Locked) === 0) return 'edit';
+  return readKeyValues(layer, LAYER_APP).get(NO_SNAP) === true ? 'frozen' : 'snap';
+}
+
+/** Stores a mode in a layer's flags as D43 maps it, leaving its other flags alone. */
+export function applyLayerMode(layer: Layer, mode: LayerStateMode): void {
+  const kept = layer.layerFlags & ~(LayerFlags.Frozen | LayerFlags.Locked);
+  const flags = mode === 'hidden' ? LayerFlags.Frozen : mode === 'edit' ? 0 : LayerFlags.Locked;
+  layer.isOn = true;
+  layer.layerFlags = kept | flags;
+  const values = readKeyValues(layer, LAYER_APP);
+  if (mode === 'frozen') values.set(NO_SNAP, true);
+  else values.delete(NO_SNAP);
+  writeKeyValues(layer, LAYER_APP, values);
+}
+
+/** Whether new shapes may go on a layer (D43): Edit layers only. A layer the state does not know (none) accepts them. */
+export function layerAcceptsShapes(state: LayerState | undefined): boolean {
+  return state === undefined || state.mode === 'edit';
+}
 
 /** Layers per row of the texture. A primitive's layer index has 15 bits, so the texture has at most 128 rows. */
 export const LAYER_TEXTURE_WIDTH = 256;
@@ -36,9 +64,7 @@ export function layerStatesOf(context: DrawContext): LayerState[] {
     name: layer.name,
     // A layer's own colour is never ByLayer or ByBlock; were it so, it reads as ACI 7.
     rgb: context.rgbOf(layer.color) ?? context.rgbOf(Color.fromIndex(7))!,
-    on: layer.isOn,
-    frozen: context.frozen(layer),
-    locked: context.locked(layer),
+    mode: layerModeOf(layer),
   }));
 }
 
@@ -47,7 +73,7 @@ export function layerStatePixels(states: readonly LayerState[]): Uint8Array {
   const rows = Math.max(1, Math.ceil(states.length / LAYER_TEXTURE_WIDTH));
   const pixels = new Uint8Array(rows * LAYER_TEXTURE_WIDTH * 4);
   states.forEach((state, i) => {
-    pixels.set([state.rgb[0], state.rgb[1], state.rgb[2], state.frozen ? LAYER_FROZEN : state.on ? LAYER_SHOWN : LAYER_OFF], i * 4);
+    pixels.set([state.rgb[0], state.rgb[1], state.rgb[2], state.mode === 'hidden' ? LAYER_HIDDEN : LAYER_SHOWN], i * 4);
   });
   return pixels;
 }

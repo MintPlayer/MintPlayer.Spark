@@ -1,7 +1,7 @@
 import Flatbush from 'flatbush';
 import { arcSegment, ccwSweep, type Segment, type Vec2 } from '@mintplayer/mercator-core';
 import type { Entity } from '@mintplayer/mercator-cad';
-import type { LayerState } from '@mintplayer/mercator-render';
+import type { LayerStateMode, LayerState } from '@mintplayer/mercator-render';
 import type { Box, EntityGeometry, Primitive } from './primitives';
 import { Loop } from './lasso';
 import { boxInside, crossesRect, pickEntityAmong, type PickCandidate, type SelectedEntity } from './selection';
@@ -38,13 +38,27 @@ const POINT_KINDS = ['node', 'insertion', 'endpoint'] as const;
 /** Whether a primitive on these layers is hidden: by the layers' index in the drawing. */
 export type LayerFilter = (layer: number, top: number) => boolean;
 
-/** The session's layer state as a filter, as the GPU hides (§5.21): own layer off or frozen, top-level layer frozen. */
-export function layerFilter(states: readonly LayerState[]): LayerFilter {
-  return (layer, top) => {
-    const own = states[layer];
-    const parent = states[top];
-    return (own !== undefined && (!own.on || own.frozen)) || (parent !== undefined && parent.frozen);
-  };
+/**
+ * What a layer's state is asked for (styles PRD D43): `draw` is everything but Hidden layers (what the GPU shows); `snap`
+ * is Edit and Snap layers, and what extend and trim take as boundaries; `pick` is Edit layers only, for picking,
+ * selecting and every modify command.
+ */
+export type LayerPurpose = 'draw' | 'snap' | 'pick';
+
+const ALLOWED: Readonly<Record<LayerPurpose, readonly LayerStateMode[]>> = {
+  draw: ['edit', 'snap', 'frozen'],
+  snap: ['edit', 'snap'],
+  pick: ['edit'],
+};
+
+/**
+ * The session's layer state as a filter for one purpose: hides what the state does not allow it. A primitive's own
+ * layer and its top-level layer (the INSERT's, §5.21) must both allow it.
+ */
+export function layerFilter(states: readonly LayerState[], purpose: LayerPurpose): LayerFilter {
+  const allowed = ALLOWED[purpose];
+  const barred = (state: LayerState | undefined): boolean => state !== undefined && !allowed.includes(state.mode);
+  return (layer, top) => barred(states[layer]) || barred(states[top]);
 }
 
 /** Packs the snaps of a cell's entities, drawn by `geometry` (whose `layers` should be `'all'`). */

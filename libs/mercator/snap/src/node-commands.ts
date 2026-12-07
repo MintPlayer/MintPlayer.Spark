@@ -28,10 +28,10 @@ const detach: ModifyCommand['run'] = async (io) => {
   }
 };
 
-/** CONNECT (Connect coincident vertices): within the selection, vertices at one point share a node. */
-const connect: ModifyCommand['run'] = async (io) => {
+/** LINKVERTICES (Link coincident vertices): within the selection, vertices at one point share a node. */
+const linkVertices: ModifyCommand['run'] = async (io) => {
   const entities = await io.select({ prompt: 'selectObjects' });
-  if (entities.length > 0) io.modify('connect', entities, { kind: 'node', op: { op: 'connect', tolerance: GEOMETRY_TOLERANCE } });
+  if (entities.length > 0) io.modify('linkVertices', entities, { kind: 'node', op: { op: 'linkVertices', tolerance: GEOMETRY_TOLERANCE } });
 };
 
 const YES: CommandOption = { key: 'yes', alias: 'Y' };
@@ -63,7 +63,7 @@ const checkNodes: ModifyCommand['run'] = async (io) => {
  */
 export const NODE_COMMANDS: readonly ModifyCommand[] = [
   { id: 'detach', group: 'modify', aliases: [], run: detach },
-  { id: 'connect', group: 'modify', aliases: [], run: connect },
+  { id: 'linkVertices', group: 'modify', aliases: [], run: linkVertices },
   { id: 'detachAll', group: 'modify', aliases: [], run: detachAll },
   { id: 'checkNodes', group: 'edit', aliases: [], run: checkNodes },
 ];

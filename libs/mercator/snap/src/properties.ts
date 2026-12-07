@@ -28,6 +28,7 @@ import {
   type LineWeightType,
 } from '@mintplayer/mercator-cad';
 import { ccwSweep, GEOMETRY_TOLERANCE, polylineArea, polylineLength, toRadians, type PolylineVertex } from '@mintplayer/mercator-core';
+import { commentOf, setComment } from './comments';
 import { hasStaleLinks, STALE_NODES_PROPERTY } from './nodes';
 
 // The properties panel's rows, their edits, quick select's query and match properties (docs/mercator_PRD.md §5.38,
@@ -169,6 +170,17 @@ const GENERAL: readonly Def[] = [
     },
   },
   { ...numberRow('thickness', (e: any) => e.thickness, (e: any, v) => (e.thickness = v)), applies: (e: Entity) => 'thickness' in e },
+  // Pythagoras' Commentaar (styles PRD D13, D42): on every shape, and set on a whole selection through the same edit.
+  {
+    key: 'comment',
+    kind: 'text',
+    get: (e: Entity) => commentOf(e),
+    set: (e: Entity, v) => {
+      if (typeof v !== 'string') return false;
+      setComment(e, v);
+      return true;
+    },
+  },
 ];
 
 const HORIZONTAL = ['Left', 'Center', 'Right', 'Aligned', 'Middle', 'Fit'];
@@ -473,7 +485,7 @@ export function generalChanges(source: Entity): PropertyChange[] {
 
 // ---- Quick select ----
 
-export type QueryOperator = 'equals' | 'notEquals' | 'greater' | 'less' | 'wildcard';
+export type QueryOperator = 'equals' | 'notEquals' | 'greater' | 'less' | 'wildcard' | 'contains';
 
 /**
  * What QSELECT looks for: an entity type (its `objectName`, or null for any), and optionally a property compared with
@@ -576,6 +588,8 @@ const wildcard = (pattern: string): RegExp =>
 
 // A row's value against a typed value: a number compared as numbers, a name as text.
 function compare(kind: PropertyKind, actual: PropertyValue, operator: QueryOperator, typed: string): boolean {
+  // 'Comment contains' (styles PRD D42): the typed text anywhere in the value, whatever its case.
+  if (operator === 'contains') return String(actual).toLowerCase().includes(typed.trim().toLowerCase());
   if (operator === 'wildcard') {
     const shown = kind === 'color' ? formatColor(actual as number) : kind === 'lineweight' ? formatLineWeight(actual as number) : kind === 'transparency' ? formatTransparency(actual as number) : String(actual);
     return wildcard(typed).test(shown);

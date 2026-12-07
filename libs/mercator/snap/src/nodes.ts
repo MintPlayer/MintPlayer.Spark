@@ -29,7 +29,7 @@ export const STALE_NODES_PROPERTY = 'nodesStale';
  */
 export type NodeOp =
   | { readonly op: 'detach'; readonly points: readonly Vec2[] | null }
-  | { readonly op: 'connect'; readonly tolerance: number }
+  | { readonly op: 'linkVertices'; readonly tolerance: number }
   | { readonly op: 'detachAll'; /** With no selection: every entity of the drawing, after a confirmation (D11). */ readonly drawing?: true };
 
 /** One vertex of an entity that can be linked: where it is, and how to move it. */

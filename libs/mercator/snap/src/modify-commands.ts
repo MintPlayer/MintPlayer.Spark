@@ -1,5 +1,5 @@
 import { mirrorAcross, rotationAbout, scalingAbout, transformDraft, translation, type Draft, type Similarity } from '@mintplayer/mercator-cad';
-import { distance, GEOMETRY_TOLERANCE, TAU, type CommandInfo, type Vec2 } from '@mintplayer/mercator-core';
+import { distance, GEOMETRY_TOLERANCE, projectOnLine, TAU, type CommandInfo, type Vec2 } from '@mintplayer/mercator-core';
 import { alignSimilarity, polarMatrices, rectangularMatrices } from './more-modify';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun, type PickedObject } from './command-session';
 import type { SelectedEntity } from './selection';
@@ -265,6 +265,77 @@ async function fillet(io: CommandIo): Promise<void> {
     }
     io.modify('fillet', [entityOf(first), entityOf(second)], { kind: 'kernel', op: { op: 'fillet', picks: [first.point, second.point], radius } });
     return;
+  }
+}
+
+/**
+ * Verleng lijn (styles PRD D44): a line or arc picked near an end, then the new end, which follows the cursor along the
+ * line (or round the arc's circle), or a length typed from the other end. Ctrl or Alt keeps the original and draws a copy.
+ */
+async function lengthenLine(io: CommandIo): Promise<void> {
+  const picked = await io.object({ prompt: 'lengthenLineObject' });
+  if (!isPicked(picked)) return;
+  const draft = picked.draft;
+  if (draft.kind !== 'line' && draft.kind !== 'arc') {
+    io.say('lengthenLineKind');
+    return;
+  }
+  const ends: [Vec2, Vec2] =
+    draft.kind === 'line'
+      ? [[draft.from[0], draft.from[1]], [draft.to[0], draft.to[1]]]
+      : [[draft.center[0] + draft.radius * Math.cos(draft.start), draft.center[1] + draft.radius * Math.sin(draft.start)], [draft.center[0] + draft.radius * Math.cos(draft.end), draft.center[1] + draft.radius * Math.sin(draft.end)]];
+  const movesStart = distance(picked.point, ends[0]) < distance(picked.point, ends[1]);
+  const fixed = movesStart ? ends[1] : ends[0];
+  const hold = (point: Vec2): Vec2 => {
+    if (draft.kind === 'line') return projectOnLine(point, draft.from, draft.to);
+    const heading = Math.atan2(point[1] - draft.center[1], point[0] - draft.center[0]);
+    return [draft.center[0] + draft.radius * Math.cos(heading), draft.center[1] + draft.radius * Math.sin(heading)];
+  };
+  const preview = (cursor: Vec2): Draft[] => {
+    const held = hold(cursor);
+    if (draft.kind === 'line') return [{ kind: 'line', from: fixed, to: held }];
+    const heading = Math.atan2(held[1] - draft.center[1], held[0] - draft.center[0]);
+    return [{ kind: 'arc', center: draft.center, radius: draft.radius, start: movesStart ? heading : draft.start, end: movesStart ? draft.end : heading }];
+  };
+  const to = await io.point({ prompt: 'lengthenLineTo', from: fixed, constrain: hold, preview });
+  if (!isPoint(to)) return;
+  const copy = io.ctrlHeld?.() === true || io.altHeld?.() === true;
+  io.modify('lengthenLine', [entityOf(picked)], { kind: 'kernel', op: { op: 'lengthen', mode: 'dynamic', value: 0, angle: false, pick: picked.point, to, copy } });
+}
+
+/**
+ * Verleng and Verkort geselecteerde lijnen (D44): the selection, then the boundary; each line or arc is carried to the
+ * boundary's line or circle, extended (`extend`), or cut back to it (`trim`).
+ */
+function reachSelected(mode: 'extend' | 'trim'): CommandRun {
+  return async (io) => {
+    const entities = await io.select({ prompt: 'selectObjects' });
+    if (entities.length === 0) return;
+    const boundary = await io.object({ prompt: 'reachBoundary' });
+    if (!isPicked(boundary)) return;
+    io.modify(mode === 'extend' ? 'extendSelected' : 'trimSelected', entities, { kind: 'kernel', op: { op: 'reach', mode, boundary: boundary.curve } });
+  };
+}
+
+/**
+ * Verbind/Verkort/Projecteer (D44): a line, then an object; the line comes to where the two meet, extended or cut back.
+ * A double-click on the object brings it to the meeting point too. It repeats until Enter.
+ */
+async function connectTrim(io: CommandIo): Promise<void> {
+  for (;;) {
+    const first = await io.object({ prompt: 'connectFirst', enter: true });
+    if (!isPicked(first)) return;
+    const second = await io.object({ prompt: 'connectSecond' });
+    if (!isPicked(second)) return;
+    if (second.id === first.id) {
+      io.say('connectSame');
+      continue;
+    }
+    const both = second.double === true;
+    io.modify('connectTrim', both ? [entityOf(first), entityOf(second)] : [entityOf(first)], {
+      kind: 'kernel',
+      op: { op: 'connect', picks: [first.point, second.point], boundary: second.curve, both },
+    });
   }
 }
 
@@ -629,4 +700,9 @@ export const MODIFY_COMMANDS: readonly ModifyCommand[] = [
   { id: 'divide', group: 'modify', aliases: ['DIV'], run: divide },
   { id: 'measure', group: 'modify', aliases: ['ME'], run: measure },
   { id: 'overkill', group: 'modify', aliases: [], run: overkill },
+  // Pythagoras' own (styles PRD D44), beside AutoCAD's EXTEND, TRIM and FILLET.
+  { id: 'lengthenLine', group: 'modify', aliases: [], run: lengthenLine },
+  { id: 'extendSelected', group: 'modify', aliases: [], run: reachSelected('extend') },
+  { id: 'trimSelected', group: 'modify', aliases: [], run: reachSelected('trim') },
+  { id: 'connectTrim', group: 'modify', aliases: [], run: connectTrim },
 ];

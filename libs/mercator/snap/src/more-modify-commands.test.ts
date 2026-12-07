@@ -185,3 +185,58 @@ describe('M5e: the rest of the modify commands (PRD §5.40)', () => {
     for (const id of ['arrayrect', 'arraypolar', 'arraypath', 'reverse', 'overkill']) expect(MODIFY_COMMANDS.some((c) => c.id === id)).toBe(true);
   });
 });
+
+describe('styles PRD D44: Pythagoras\' extend, trim and connect commands', () => {
+  const where = context();
+  const kernels = (modified: [string, SelectedEntity[], Modification][]) =>
+    modified.map(([name, entities, change]) => [name, entities.map((e) => e.handle), change.kind === 'kernel' ? change.op : change]);
+  const type = (text: string) => (s: CommandSession) => s.type(text, bearing);
+
+  it('lengthenLine: a line near an end, then the new end, held to the line', async () => {
+    const { modified } = await drive('lengthenLine', [(s) => s.pick([X + 3.5, Y], where), (s) => s.pick([X + 7, Y + 1], where)]);
+    expect(kernels(modified)).toEqual([['lengthenLine', ['1'], { op: 'lengthen', mode: 'dynamic', value: 0, angle: false, pick: [X + 3.5, Y], to: [X + 7, Y], copy: false }]]);
+  });
+
+  it('lengthenLine: a length typed is the new length from the other end', async () => {
+    const { modified } = await drive('lengthenLine', [(s) => s.pick([X + 3.5, Y], where), (s) => s.hover([X + 7, Y], where), type('9')]);
+    const op = kernels(modified)[0][2] as unknown as { to: [number, number] };
+    expect(op.to[0]).toBeCloseTo(X + 9, 6);
+    expect(op.to[1]).toBeCloseTo(Y, 6);
+  });
+
+  it('lengthenLine: Ctrl or Alt keeps the original and draws a copy', async () => {
+    for (const keys of [{ ctrl: true }, { alt: true }]) {
+      const { modified } = await drive('lengthenLine', [(s) => s.pick([X + 3.5, Y], where), (s) => s.pick([X + 7, Y], where, keys)]);
+      expect(kernels(modified)[0][2]).toMatchObject({ op: 'lengthen', copy: true });
+    }
+  });
+
+  it('extendSelected and trimSelected: the selection, then the boundary', async () => {
+    for (const [id, mode] of [['extendSelected', 'extend'], ['trimSelected', 'trim']] as const) {
+      const selection = new SelectionSet();
+      selection.pick([X + 2, Y], where);
+      const { modified } = await drive(id, [(s) => s.pick([X, Y + 1.5], where)], selection);
+      expect(kernels(modified)).toEqual([[id, ['1'], { op: 'reach', mode, boundary: expect.objectContaining({ kind: 'line' }) }]]);
+    }
+  });
+
+  it('connectTrim: a line, then an object, until Enter', async () => {
+    const { modified } = await drive('connectTrim', [(s) => s.pick([X + 3.5, Y], where), (s) => s.pick([X, Y + 2], where), (s) => s.enter()]);
+    expect(kernels(modified)).toEqual([['connectTrim', ['1'], { op: 'connect', picks: [[X + 3.5, Y], [X, Y + 2]], boundary: expect.objectContaining({ kind: 'line' }), both: false }]]);
+  });
+
+  it('connectTrim: a double-click on the object brings both to the meeting point, and the command repeats', async () => {
+    const { modified } = await drive('connectTrim', [
+      (s) => s.pick([X + 3.5, Y], where),
+      (s) => s.pick([X, Y + 2], where, { double: true }),
+      (s) => s.pick([X + 3.5, Y], where),
+      (s) => s.pick([X, Y + 2], where),
+      (s) => s.enter(),
+    ]);
+    expect(kernels(modified).map(([, handles, op]) => [handles, (op as { both: boolean }).both])).toEqual([[['1', '2'], true], [['1'], false]]);
+  });
+
+  it('are in the registry beside the others', () => {
+    for (const id of ['lengthenLine', 'extendSelected', 'trimSelected', 'connectTrim']) expect(MODIFY_COMMANDS.some((c) => c.id === id && c.group === 'modify'), id).toBe(true);
+  });
+});
