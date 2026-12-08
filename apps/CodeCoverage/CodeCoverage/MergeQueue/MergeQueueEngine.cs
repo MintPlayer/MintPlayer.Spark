@@ -564,11 +564,15 @@ public partial class MergeQueueEngine : IMergeQueueEngine
             entry.Warnings.Add("The branch requires approval of the most recent push by someone else. The queue's commit is the most recent push, so the merge would be refused; turn that rule off for queue branches.");
         entry.RequiredChecks = [.. rules.RequiredChecks.Order(StringComparer.Ordinal)];
 
-        // O12's expected minimum (§0 D45): the checks the pull request's own CI reported on the pinned head, each with its
-        // App, which decides whether it may be dropped as stale later (#714 Dec9).
+        // O12's expected minimum (§0 D45): the checks that reported on the pinned head, each with its App, which decides
+        // whether it may be dropped as stale later (#714 Dec9). Only on a branch that requires no check (#809 D1, D2): a
+        // check something other than a push started (a label, an edit, a review) never reports on the queue's commit, so
+        // a branch that requires checks has those as its minimum, as GitHub's own queue does. The head is read either
+        // way, for the repository's known checks (D4).
         var onHead = await context.Queue.GetChecksOnCommitAsync(repository, pull.HeadSha, ct);
-        entry.ExpectedChecks = [.. onHead.Select(check => check.Name)];
-        entry.ExpectedCheckApps = onHead
+        IReadOnlyList<ForgeReportedCheck> expected = entry.RequiredChecks.Count == 0 ? onHead : [];
+        entry.ExpectedChecks = [.. expected.Select(check => check.Name)];
+        entry.ExpectedCheckApps = expected
             .Where(check => check is { Kind: EForgeCheckKind.CheckRun, AppSlug.Length: > 0 })
             .ToDictionary(check => check.Name, check => check.AppSlug!, StringComparer.Ordinal);
         await RecordReportedChecksAsync(context, onHead.Select(check => new ForgeCheck
@@ -2053,9 +2057,19 @@ public partial class MergeQueueEngine : IMergeQueueEngine
             advice.Add("The repository's managers are notified in CodeCoverage. Running \"Set up rulesets\" there brings the rulesets in line, "
                 + "and the queue picks the fix up by itself at its next look, every two minutes.");
         if (entry.StuckChecks.Any(m => !m.Required))
-            advice.Add("A check that reported on the pull request before it was queued is waited for until it reports on the queue's commit too.");
+            advice.Add("A check that reported on the pull request before it was queued is waited for until it reports on the queue's commit too."
+                + (entry.RequiredChecks.Count == 0 ? " " + ExpectedNameFix : string.Empty));
         return string.Join("\n\n", advice);
     }
+
+    /// <summary>
+    /// #809 D3: the generic way out of a wait for a name the queued head carried, whatever the check is called. Such a name
+    /// is expected only on a branch that requires no check (D1).
+    /// </summary>
+    internal const string ExpectedNameFix = "The branch requires no check, so every check on the queued head is waited for, "
+        + "even one that something other than a push started (a label, an edit, a review) and that will not report again. "
+        + "Make the branch require the checks the queue must wait for; one summary job that depends on the others is enough, "
+        + "and \"Set up rulesets\" in CodeCoverage writes that ruleset. The queue then waits for those instead.";
 
     private static string Names(IEnumerable<string> names) => string.Join(", ", names.Distinct(StringComparer.Ordinal).Select(name => $"`{name}`"));
 

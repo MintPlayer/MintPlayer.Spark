@@ -555,11 +555,25 @@ not named like its check, "GitGuardian Security Checks"). So push a commit or op
   name. No document stands behind it: `ForgeCheckActions.OnLoadAsync` builds the page from the name in the link, so
   every name opens (any signed-in user), and the page says nothing about which repositories reported it.
 
-**What the queue waits for (O12, D41, D45).** On the commit it is about to merge, it waits for every check run, commit
+**What the queue waits for (O12, D41, D45, #809).** On the commit it is about to merge, it waits for every check run, commit
 status and check suite that is not excluded, and it fails at once on any failure. `neutral` and `skipped` pass; every
-other conclusion fails (`cancelled`, `timed_out`, `action_required` and `stale` too), as does a status `error`. On top
-of that, every required check and every check that had reported on the **pinned head at enqueue** must report. So
-queue a pull request after its CI has started: a workflow that never ran on the queued commit is not in that minimum.
+other conclusion fails (`cancelled`, `timed_out`, `action_required` and `stale` too), as does a status `error`.
+
+**The minimum: what must report even if it has not started yet.**
+- **A branch that requires checks:** the required checks are the minimum, whatever they are called. They are read from
+  the branch's rulesets and classic protection; GitHub's own merge queue plays no part. This is the rule GitHub's own
+  merge queue follows (#809 D1, `docs/merge_queue_required_checks_minimum_PRD.md`).
+- **A branch that requires nothing:** every check that had reported on the **pinned head at enqueue** must report too
+  (D45). So queue such a pull request after its CI has started: a workflow that never ran on the queued commit is not
+  in that minimum.
+- **A check started by something other than a push** reports on the head but never on the queue's commit. That covers
+  a workflow on `labeled` or `edited`, another App's check posted on a review, an outside CI started by hand, and
+  CodeCoverage's own `PR title`, posted when the title or description is edited.
+  - On a branch that requires checks, it plays no part unless it reports.
+  - On a branch that requires nothing, it holds the entry until `checks.timeout`. Requiring the checks that matter (one
+    summary job, §3) avoids that.
+- **On the check run:** it lists the minimum under "Must report on the queue's commit" (#809 D5).
+
 A check suite with no runs is not waited for: GitHub creates one for every App with checks permission, and it can stay
 queued forever. GitHub Actions' suites are the exception (D119): such a suite belongs to a workflow run that has not
 started its jobs yet, so the queue waits for it.
@@ -890,6 +904,7 @@ ever report it.
 
 - **It names them.** The check run's title becomes "Waiting for checks that never reported". Its summary lists each
   missing name with the ruleset that requires it. A name that is only expected says "reported on the queued head".
+  That happens only on a branch that requires no check (#809), and then the advice is to require one summary job.
 - **It re-reads the rules** at every poll (every 2 minutes), as long as a required name is missing. A ruleset fixed by
   anyone frees the entry at the next poll. GitHub sends ruleset events only to an App with Administration, which this
   App never gets, so polling is the only way to see the fix.
@@ -1040,7 +1055,8 @@ not reliably reopen a completed run.
 
 The summary holds the reason's message and the paths behind it (up to 50), the permission-acceptance link (O17), and a
 table of the state, position, who queued it and how, the pinned head, the final commit, the regenerate run and the
-merge commit. Then come the **Warnings** (O18's review settings) and the **Checks not waited for** (O12). Last is the
+merge commit. Then come the **Warnings** (O18's review settings), **Must report on the queue's commit** (the
+minimum, #809 D5) and the **Checks not waited for** (O12). Last is the
 **Effective configuration** (O15): every `mergeQueue:` value plus `approvalFloor`, `checkExclusions` and `bypassRole`,
 each with its source (`coverage.yml @ <default branch>`, `default`, `organization` or `repository`).
 
