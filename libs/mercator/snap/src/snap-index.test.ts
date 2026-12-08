@@ -1,9 +1,10 @@
+import { appendFileSync } from 'node:fs';
 import {
   Arc, BlockRecord, blockModelSpaceName, CadDocument, Circle, Ellipse, Entity, Insert, Layer, Line, LwPolyline, LwPolylineVertex,
   Point, syntheticSurvey, XY, XYZ,
 } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
-import { benchSnap } from './bench';
+import { benchSnap, benchStations } from './bench';
 import { CellSnaps, packSnaps, snapCells } from './cell-snaps';
 import { EntityGeometry } from './primitives';
 import { SnapIndex, type SnapKind } from './snap-index';
@@ -212,6 +213,12 @@ describe('S2 benchmark', () => {
   it('runs on a small drawing', () => {
     const result = benchSnap(syntheticSurvey(5_000), 500);
     expect(result.hits).toBeGreaterThan(result.queries * 0.9);
+  });
+
+  it('S2 stations: the crossings of a circle in a dense drawing, found once and kept', () => {
+    const result = benchStations(Number(process.env['MERCATOR_BENCH_COUNT'] ?? 5_000));
+    if (process.env['MERCATOR_BENCH'] === '1') appendFileSync('C:/Users/piete/AppData/Local/Temp/claude/s/840750897090/scratchpad/bench-stations.json', JSON.stringify(result) + '\n');
+    expect(result.circleKept.p50).toBeLessThan(result.circleFirst.p50 + 0.01);
   });
 
   // MERCATOR_BENCH=1 runs S2 at 1M entities and prints the numbers for PRD §5.1.

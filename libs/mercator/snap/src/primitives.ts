@@ -1,5 +1,5 @@
 import { ccwSweep, type Vec2 } from '@mintplayer/mercator-core';
-import { Insert, MText, Point, readKeyValues, STYLE_APP, TextEntity, type BlockRecord, type Entity, type Layer } from '@mintplayer/mercator-cad';
+import { Ellipse, Insert, MText, Point, readKeyValues, STYLE_APP, TextEntity, type BlockRecord, type Entity, type Layer } from '@mintplayer/mercator-cad';
 import { BoundsSink, drawEntity, type DrawContext, type DrawSink, type DrawStyle, type LayerMode, type Matrix } from '@mintplayer/mercator-render';
 
 /**
@@ -31,8 +31,11 @@ export type Primitive = PrimitiveLayers &
   (
     /** A point to snap to: a POINT entity (node), a text's or INSERT's insertion point, an end of a curve drawn as chords. */
     | { k: 'point'; p: Vec2; kind: 'node' | 'insertion' | 'endpoint' }
-    /** `chord`: a piece of a curve (an ellipse, a spline, a fill's edge), whose ends and middle are not the curve's. */
-    | { k: 'segment'; a: Vec2; b: Vec2; chord?: true }
+    /**
+     * `chord`: a piece of a curve (an ellipse, a spline, a fill's edge), whose ends and middle are not the curve's.
+     * `ellipse`: the chord belongs to an ELLIPSE entity, whose chords make the chain a point is placed along (point-on-shape PRD D7, D8).
+     */
+    | { k: 'segment'; a: Vec2; b: Vec2; chord?: true; ellipse?: true }
     /** A counter-clockwise arc; `full` for a circle, which has no ends. */
     | { k: 'arc'; c: Vec2; r: number; start: number; end: number; full: boolean }
   );
@@ -94,6 +97,7 @@ export class EntityGeometry {
 
   private collect(entity: Entity): { primitives: Primitive[]; extra: BoundsSink } {
     const sink = new PrimitiveSink(this.layers === 'all', { context: this.context, mode: this.layers, layer: entity.layer });
+    sink.ellipse = entity instanceof Ellipse;
     drawEntity(entity, sink, this.context, this.layers);
     sink.endChain();
     // The insertion point of what has one, where it stands itself (not inside an INSERT's block): on its top-level layer.
@@ -112,6 +116,8 @@ class PrimitiveSink implements DrawSink {
   readonly primitives: Primitive[] = [];
   readonly extra = new BoundsSink();
   drew = false;
+  /** The entity is an ELLIPSE: its chords are marked, so a station can follow the chain. */
+  ellipse = false;
   private chainStart: Vec2 | null = null;
   private chainEnd: Vec2 | null = null;
   private chainLayers: PrimitiveLayers = {};
@@ -180,7 +186,7 @@ class PrimitiveSink implements DrawSink {
       this.chainLayers = layers;
     }
     this.chainEnd = b;
-    this.primitives.push({ k: 'segment', a, b, chord: true, ...layers });
+    this.primitives.push(this.ellipse ? { k: 'segment', a, b, chord: true, ellipse: true, ...layers } : { k: 'segment', a, b, chord: true, ...layers });
   }
 
   arc(center: Vec2, radius: number, start: number, sweep: number, _dist: number, style: DrawStyle): void {

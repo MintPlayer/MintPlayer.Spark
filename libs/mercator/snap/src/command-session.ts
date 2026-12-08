@@ -6,13 +6,15 @@ import type { MeasureContext, MeasureCursor } from './measure-tool';
 import type { NodeOp } from './nodes';
 import type { OrganiseChange } from './order-groups';
 import type { PlaneDraft, PlaneSource } from './plane-region';
+import type { PanelField, PanelFieldState, PointPanel } from './point-panel';
 import type { PropertyChange, QuickSelectQuery } from './properties';
 import type { StyleChanges } from './styles';
 import type { SymbolChoice, SymbolOp } from './styles-library';
 import type { SelectedEntity, SelectionMode, SelectionSet } from './selection';
 import type { SnapKind, SnapOptions, SnapResult } from './snap-index';
-import { meetsCurve, STATION_FIELDS, stationPoint, type StationField, type StationLine } from './stations';
-import { resolveCursor, snapOverride, type ResolvedCursor } from './tracking';
+import { StationFinder } from './station-finder';
+import { canSetPerpendicular, meetsCurve, perpendicularDistance, solveLength, solvePerpendicular, type Station } from './stations';
+import { divisionOverride, MIN_DIVISIONS, resolveCursor, snapOverride, type ResolvedCursor } from './tracking';
 
 // Drafting commands (D30, PRD §5.34): a command is an async function that awaits its points from the page, through a
 // session the page drives like its measuring tool: the pointer hovers and picks, the command line types, Enter and
@@ -62,11 +64,13 @@ export interface PointRequest {
   readonly hold?: (cursor: Vec2) => HeldLine | null;
   readonly meets?: boolean;
   /**
-   * A start that may lie on a line (D40): while the cursor is snapped on a line, the page offers the three station fields
-   * (`stationFields`), each typed through `typeStation`, or Tab through them. `reference` is what the perpendicular
-   * distance is measured from.
+   * A start that may lie on a shape (D40, point-on-shape PRD D10): the panel offers the perpendicular distance D to
+   * `reference` besides the two distances, first where the point is on another shape than the reference, and a lone number
+   * typed on the command line is that distance.
    */
   readonly stations?: { readonly reference: TangentCurve };
+  /** The panel's Ctrl+Enter, or its Split button on touch, also splits the shape the point is held on (POINT only, D15). */
+  readonly splits?: boolean;
 }
 
 /** A line through `point` along the unit `direction`. */
@@ -259,6 +263,7 @@ export interface CommandRequest {
   readonly hold?: (cursor: Vec2) => HeldLine | null;
   readonly meets?: boolean;
   readonly stations?: { readonly reference: TangentCurve };
+  readonly splits?: boolean;
   readonly raw?: boolean;
   readonly turn?: boolean;
   /** A point prompt Ctrl answers: see {@link PointRequest.cycle}. */
@@ -385,6 +390,11 @@ export interface PickKeys {
    * units (24 CSS px). At a select prompt the tap places a polygon's vertex and never picks.
    */
   readonly lasso?: number;
+  /**
+   * The release of a drag (a grip dragged and let go, point-on-shape PRD D14): the point places at once, even on a plain
+   * spot on a shape, where a click would hold it.
+   */
+  readonly drag?: boolean;
 }
 
 /** The keys of a point's pick, and the aperture it was picked with, in drawing units. */
@@ -448,6 +458,22 @@ export function draftEnd(draft: Draft): DraftEnd | null {
   }
 }
 
+/** A point a click holds on a shape (point-on-shape PRD D1), until Enter places it. */
+interface Held {
+  /** The neighbours it measures from, fixed at the click (D17). */
+  readonly station: Station;
+  /** Where on the station's curve the point is, which a typed box moves. */
+  s: number;
+  point: Vec2;
+  /** The box typed last. */
+  typed: PanelField | null;
+  /** The entity it lies on, for POINT's split (D15); null where the prompt does not split. */
+  readonly entity: SelectedEntity | null;
+}
+
+/** The kinds the divisions snap looks through: the hovered shape itself. */
+const NEAREST_ONLY: ReadonlySet<SnapKind> = new Set<SnapKind>(['nearest']);
+
 /**
  * A drafting command while it runs: its prompt, and the cursor at the object snap. `hover` and `pick` have the
  * measuring tool's shape (§5.24), so the page's pointer path and its snaps serve both.
@@ -474,8 +500,14 @@ export class CommandSession {
   ucs: Ucs = WORLD_UCS;
   /** Draw parallel's direction (D41): every point is held to the line through the previous one along it. */
   private lockDirection: Vec2 | null = null;
-  /** The line the cursor is snapped on at a prompt with `stations` (D40); null elsewhere. */
-  private stationLine: StationLine | null = null;
+  /** The point a click holds on a shape (D1), until Enter places it; null while the cursor only hovers. */
+  private held: Held | null = null;
+  /** The station under the hovering cursor, for the panel's live values; null off a shape. */
+  private hovering: { readonly station: Station; readonly point: Vec2 } | null = null;
+  /** The neighbours of the shape the cursor stays on. */
+  private readonly finder = new StationFinder();
+  /** The n of a typed `/n` (D16), for the one-off snap `division`. */
+  private divisions = 0;
   /** The prompt awaiting an answer; null between prompts and once ended. */
   request: CommandRequest | null = null;
   /** The curve an object prompt would pick at the cursor, to highlight. */
@@ -498,6 +530,8 @@ export class CommandSession {
           return;
         }
         this.request = request;
+        this.held = null;
+        this.hovering = null;
         this.altAnswered = false;
         this.ctrlAnswered = false;
         this.lastPick = null;
@@ -565,9 +599,11 @@ export class CommandSession {
   hover(world: Vec2 | null, context: MeasureContext): void {
     const request = this.request;
     this.highlight = null;
+    // A held point stays put while the mouse moves on (D17): the crosshair is the page's.
+    if (this.held !== null && request?.kind === 'point') return;
+    this.hovering = null;
     if (world === null || request === null) {
       this.cursor = null;
-      this.stationLine = null;
       return;
     }
     if (request.kind === 'object') {
@@ -580,6 +616,8 @@ export class CommandSession {
       return;
     }
     this.cursor = this.locate(world, context);
+    const station = this.stationAt(request, this.cursor, context);
+    this.hovering = station === null ? null : { station, point: this.cursor.point };
   }
 
   /**
@@ -620,6 +658,14 @@ export class CommandSession {
         this.altAnswered = alt;
         this.ctrlAnswered = keys.ctrl === true;
         this.lastPick = { ...keys, aperture: context.radius };
+        // A plain spot on a shape holds the point for the panel's boxes; every other snap, and no snap, places it (D5).
+        if (this.holds(request, cursor, keys, context)) {
+          const station = this.stationAt(request, cursor, context);
+          if (station !== null) {
+            this.hold(request, cursor, station, context);
+            return;
+          }
+        }
         // Linked mode shares a node at a vertex snapped to; Alt does the other mode for this point (§5.42).
         if (cursor.snap !== null && VERTEX_SNAPS.has(cursor.snap.kind) && this.linkMode !== alt) this.linked.push(cursor.point);
         this.respondPoint(request, cursor.point);
@@ -668,6 +714,8 @@ export class CommandSession {
   enter(): boolean {
     const request = this.request;
     if (request === null) return false;
+    // A held point is what Enter places (D17).
+    if (this.held !== null) return this.placeHeld();
     if (request.kind === 'select') {
       const entities = request.single === true ? [] : this.host.selection.entities();
       this.host.selection.clear();
@@ -720,6 +768,8 @@ export class CommandSession {
       const override = snapOverride(t);
       if (override !== null) {
         this.setOnce(override);
+        // `/n` (D16) is the divisions snap for n.
+        if (override === 'division') this.divisions = divisionOverride(t) ?? 0;
         return true;
       }
     }
@@ -764,8 +814,8 @@ export class CommandSession {
         return true;
       }
     }
-    // A lone number at a start on a line is its first station field, the perpendicular distance (D40).
-    if (request.kind === 'point' && this.stationLine !== null && !t.includes(',') && typedNumber(t) !== null) return this.typeStation('perpendicular', t);
+    // A lone number at a start on a shape is the perpendicular distance D to the reference (D40, D10).
+    if (request.kind === 'point' && request.stations !== undefined && !t.includes(',') && typedNumber(t) !== null && this.typePerpendicular(request, typedNumber(t) as number)) return true;
     const point = parsePointEntry(t, { last: request.from ?? null, cursor: this.cursor?.point ?? null, angle, ucs: this.ucs });
     if (point === null) return false;
     this.respondPoint(request, point);
@@ -804,6 +854,8 @@ export class CommandSession {
     this.answer = null;
     this.cancel = null;
     this.request = null;
+    this.held = null;
+    this.hovering = null;
     cancel?.(new CommandCancelled());
   }
 
@@ -821,36 +873,173 @@ export class CommandSession {
     this.cancel = null;
     this.request = null;
     this.highlight = null;
-    this.stationLine = null;
+    this.held = null;
+    this.hovering = null;
     // A one-off snap serves the one point (§5.39); an option or an Enter answer is no point, but ends it too.
     this.once = null;
+    this.divisions = 0;
     answer(value);
   }
 
   /**
-   * The fields a start on a line offers (D40): the page shows them while the cursor is snapped on a line, the perpendicular
-   * distance first, and Tab moves between them. None elsewhere.
+   * The panel at the cursor (point-on-shape PRD D2, D11, D18): while the cursor is snapped on a shape with two
+   * neighbouring points, or once a click holds a point (D1); null otherwise. The page reads it after each hover and pick.
    */
-  stationFields(): readonly StationField[] {
-    return this.request?.stations !== undefined && this.stationLine !== null ? STATION_FIELDS : [];
+  panel(): PointPanel | null {
+    const request = this.request;
+    if (request?.kind !== 'point' || request.raw === true) return null;
+    const held = this.held;
+    if (held !== null) return this.panelOf(request, held.station, held.s, held.point, true, held.typed);
+    const hovering = this.hovering;
+    if (hovering === null) return null;
+    return this.panelOf(request, hovering.station, hovering.station.sOfPoint(hovering.point), hovering.point, false, null);
   }
 
   /**
-   * A station field typed (D40): the start on the line it was snapped on, at that distance from the reference, or from the
-   * line's nearer or other end. False when there are no fields, the text is no distance, or the field gives no point.
+   * A box typed while a point is held (D17): the point moves to where the box says, and the other boxes follow. Nothing
+   * is placed. False when nothing is held, the box is disabled, or the text gives no point (the page marks the box).
    */
-  typeStation(field: StationField, text: string): boolean {
+  typePanel(field: PanelField, text: string): boolean {
+    const held = this.held;
     const request = this.request;
-    const line = this.stationLine;
-    const stations = request?.stations;
-    if (request === null || stations === undefined || line === null) return false;
+    if (held === null || request === null) return false;
     const value = typedNumber(text.trim());
     if (value === null) return false;
-    const near = this.cursor?.point ?? line.a;
-    const point = stationPoint(stations.reference, line, field, value, near);
-    if (point === null) return false;
-    this.respondPoint(request, point);
+    const s = this.placeOf(request, held.station, held.s, held.point, field, value);
+    const point = s === null ? null : held.station.pointAt(s);
+    if (s === null || point === null) return false;
+    held.s = s;
+    held.point = point;
+    held.typed = field;
+    this.cursor = { point, snap: null, closes: false };
+    this.host.changed();
     return true;
+  }
+
+  /**
+   * Enter, or the panel's OK (D17): places the held point as the prompt's answer. `split` (Ctrl+Enter, or Split on touch,
+   * at a prompt whose panel `splits`, D15) also splits the shape there. False when nothing is held.
+   */
+  placeHeld(options: { readonly split?: boolean } = {}): boolean {
+    const held = this.held;
+    const request = this.request;
+    if (held === null || request === null) return false;
+    // Both pieces keep their properties: the kernel's break at one point (BREAK's `@0,0`) does that.
+    if (options.split === true && request.splits === true && held.entity !== null) {
+      this.host.modify('break', [held.entity], { kind: 'kernel', op: { op: 'break', first: held.point, second: held.point } });
+    }
+    this.respondPoint(request, held.point);
+    return true;
+  }
+
+  /**
+   * Escape while a point is held (D17): lets it go; the prompt stays and the cursor hovers again. False when nothing is
+   * held: the page's Escape then ends the command, as before.
+   */
+  releaseHeld(): boolean {
+    if (this.held === null) return false;
+    this.held = null;
+    this.host.changed();
+    return true;
+  }
+
+  /**
+   * Whether a click at this cursor holds the point (D1, D5): a point request, not `raw`, not a drag's release (D14), not held
+   * to a line, with "Confirm a point on a shape" on (D6), and the cursor at the plain `nearest` snap of a shape. Every
+   * other snap places at once.
+   */
+  private holds(request: CommandRequest, cursor: MeasureCursor, keys: PickKeys, context: MeasureContext): boolean {
+    return (
+      request.kind === 'point' &&
+      request.raw !== true &&
+      request.hold === undefined &&
+      request.constrain === undefined &&
+      this.lockDirection === null &&
+      keys.drag !== true &&
+      context.input?.settings.confirm !== false &&
+      cursor.snap?.kind === 'nearest' &&
+      cursor.snap.on !== undefined
+    );
+  }
+
+  private hold(request: CommandRequest, cursor: MeasureCursor, station: Station, context: MeasureContext): void {
+    const on = cursor.snap?.on;
+    const entity = request.splits === true && on !== undefined ? { handle: on.id, cell: context.snaps.cellOf(on.id, context.drawn, context.edits) ?? null } : null;
+    this.held = { station, s: station.sOfPoint(cursor.point), point: cursor.point, typed: null, entity };
+    this.cursor = cursor;
+    this.hovering = null;
+    this.host.changed();
+  }
+
+  /** The station of the shape a snap lies on (S2), at a point prompt; none for a centre, which is off the curve. */
+  private stationAt(request: CommandRequest, cursor: MeasureCursor, context: MeasureContext): Station | null {
+    if (request.kind !== 'point' || request.raw === true) return null;
+    const snap = cursor.snap;
+    if (snap?.on === undefined || snap.kind === 'center') return null;
+    return this.finder.stationFor(snap.on, cursor.point, context);
+  }
+
+  /** `/n` (D16): the nearest division point of the hovered shape, within the aperture; null when there is none. */
+  private divisionSnap(world: Vec2, context: MeasureContext): SnapResult | null {
+    const n = this.divisions;
+    if (n < MIN_DIVISIONS) return null;
+    const hit = context.snaps.snap(world, context.radius, { kinds: NEAREST_ONLY }, context.drawn, context.snapHidden, context.edits);
+    if (hit?.on === undefined) return null;
+    const station = this.finder.stationFor(hit.on, hit.point, context);
+    if (station === null) return null;
+    let best: Vec2 | null = null;
+    let bestDistance = context.radius;
+    for (const point of station.divisions(n)) {
+      const d = distance(point, world);
+      if (d <= bestDistance) {
+        best = point;
+        bestDistance = d;
+      }
+    }
+    return best === null ? null : { kind: 'division', point: best, ids: hit.ids, distance: bestDistance, on: hit.on };
+  }
+
+  /** A lone number typed at PERP's or PAR's start (D40): the perpendicular distance, the point placed at once. */
+  private typePerpendicular(request: CommandRequest, value: number): boolean {
+    const held = this.held;
+    const station = held?.station ?? this.hovering?.station;
+    const point = held?.point ?? this.hovering?.point;
+    if (station === undefined || point === undefined) return false;
+    const s = this.placeOf(request, station, held?.s ?? station.sOfPoint(point), point, 'perpendicular', value);
+    const placed = s === null ? null : station.pointAt(s);
+    if (placed === null) return false;
+    this.respondPoint(request, placed);
+    return true;
+  }
+
+  /** Where a box typed puts the point on the station's curve, as its place `s`; null where the box gives no point. */
+  private placeOf(request: CommandRequest, station: Station, s: number, point: Vec2, field: PanelField, value: number): number | null {
+    if (!Number.isFinite(value)) return null;
+    switch (field) {
+      case 'near':
+        return station.sOfNear(value);
+      case 'far':
+        return station.sOfFar(value);
+      case 'perpendicular':
+        return request.stations === undefined ? null : solvePerpendicular(station, request.stations.reference, value, point, s);
+      case 'length':
+        return request.stations !== undefined || request.from === undefined ? null : solveLength(station, request.from, value, point, s);
+    }
+  }
+
+  private panelOf(request: CommandRequest, station: Station, s: number, point: Vec2, held: boolean, typed: PanelField | null): PointPanel {
+    const fields: PanelFieldState[] = [];
+    let first: PanelField = 'near';
+    const reference = request.stations?.reference;
+    if (reference !== undefined) {
+      const enabled = canSetPerpendicular(station.track, reference);
+      fields.push({ field: 'perpendicular', value: perpendicularDistance(reference, point), enabled, typed: typed === 'perpendicular' });
+      if (enabled) first = 'perpendicular';
+    }
+    fields.push({ field: 'near', value: station.nearValue(s), enabled: true, typed: typed === 'near' });
+    fields.push({ field: 'far', value: station.farValue(s), enabled: true, typed: typed === 'far' });
+    if (reference === undefined && request.from !== undefined) fields.push({ field: 'length', value: distance(request.from, point), enabled: true, typed: typed === 'length' });
+    return { held, point, near: station.near, far: station.far, fields, first, legs: station.legs(s), splits: request.splits === true };
   }
 
   /** A request's line: its `constrain`, or the line `hold` gives for the point. */
@@ -887,9 +1076,27 @@ export class CommandSession {
     const once = this.once;
     // A one-off snap (§5.39) runs even with OSNAP off, and is the only one that runs; `none` suppresses them once.
     const found = this.request?.raw === true ? false : once === null ? this.snapping : once !== 'none';
-    const index = once === 'extension' || once === 'parallel' || once === 'none' ? null : once !== null ? new Set<SnapKind>([once]) : (context.input?.kinds ?? null);
-    const options: SnapOptions = { ...(from === undefined ? {} : { from }), ...(index === null ? {} : { kinds: index }) };
-    const snap = found && !(once === 'extension' || once === 'parallel') ? context.snaps.snap(world, context.radius, options, context.drawn, context.snapHidden, context.edits) : null;
+    // The on-shape position (`nearest`) is offered at a point prompt while "Confirm a point on a shape" is on, even where the
+    // running snaps leave it out (point-on-shape PRD D21): it is the fallback every exact snap outranks.
+    const running = context.input?.kinds ?? null;
+    const confirms = this.request?.kind === 'point' && this.request.raw !== true && context.input?.settings.confirm !== false;
+    const kinds = running !== null && confirms && !running.has('nearest') ? new Set<SnapKind>([...running, 'nearest']) : running;
+    const index = once === 'extension' || once === 'parallel' || once === 'none' || once === 'division' ? null : once !== null ? new Set<SnapKind>([once]) : kinds;
+    const options: SnapOptions = {
+      ...(from === undefined ? {} : { from }),
+      ...(index === null ? {} : { kinds: index }),
+      // D22: while the switch is on, a curve gives its distances; the centre snaps near the centre alone. A typed CEN keeps
+      // AutoCAD's centre from the curve for its point.
+      ...(confirms && once === null ? { centerFromCurve: false } : {}),
+    };
+    // `/n` (D16): only the hovered shape's division points.
+    const snap = !found
+      ? null
+      : once === 'division'
+        ? this.divisionSnap(world, context)
+        : once === 'extension' || once === 'parallel'
+          ? null
+          : context.snaps.snap(world, context.radius, options, context.drawn, context.snapHidden, context.edits);
     let point = snap?.point ?? world;
     let resolved: ResolvedCursor | null = null;
     if (context.input !== undefined) {
@@ -915,7 +1122,6 @@ export class CommandSession {
     }
     const guide = resolved?.guide ?? null;
     const request = this.request;
-    this.stationLine = request?.stations === undefined ? null : this.lineAt(point, context);
     const constrain = request === null ? undefined : this.constrainOf(request);
     if (constrain === undefined) return { point, snap, closes: false, guide };
     // Held to its line, the point keeps its snap only where the snap lies on the line.
@@ -927,12 +1133,6 @@ export class CommandSession {
       if (meeting !== null && (keeps === null || distance(meeting.point, keeps.point) <= GEOMETRY_TOLERANCE)) return { point: meeting.point, snap: meeting, closes: false, guide };
     }
     return { point: held, snap: keeps, closes: false, guide };
-  }
-
-  /** The segment under a point, within the aperture: the line a start lies on (D40). */
-  private lineAt(point: Vec2, context: MeasureContext): StationLine | null {
-    const picked = context.snaps.pickObject(point, context.radius, context.drawn, context.hidden, context.edits);
-    return picked !== null && picked.primitive.k === 'segment' ? { a: picked.primitive.a, b: picked.primitive.b } : null;
   }
 
   /**
@@ -955,6 +1155,7 @@ export class CommandSession {
    */
   setOnce(kind: SnapKind | 'none' | null): void {
     this.once = kind;
+    if (kind !== 'division') this.divisions = 0;
     this.host.changed();
   }
 

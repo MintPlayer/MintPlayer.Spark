@@ -225,6 +225,6 @@ public sealed class ModelHashFile
     {
         var path = PathFor(contentRootPath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, ToJson());
+        SparkTextFile.Write(path, ToJson());
     }
 }

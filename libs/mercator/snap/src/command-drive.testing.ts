@@ -1,13 +1,13 @@
-import { BlockRecord, blockModelSpaceName, CadDocument, Circle, Layer, Line, XYZ, type Draft } from '@mintplayer/mercator-cad';
+import { BlockRecord, blockModelSpaceName, CadDocument, Circle, Layer, Line, XYZ, type Draft, type Entity } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import { expect } from 'vitest';
 import { angleFromBearing, parseBearing, type Ucs } from '@mintplayer/mercator-core';
 import { packSnaps, SnapCellSet } from './cell-snaps';
-import { CommandSession, type CommandHost, type CommandOp } from './command-session';
+import { CommandSession, type CommandHost, type CommandOp, type Modification } from './command-session';
 import type { CommandRun } from './command-session';
 import type { MeasureContext } from './measure-tool';
 import { EntityGeometry } from './primitives';
-import { SelectionSet } from './selection';
+import { SelectionSet, type SelectedEntity } from './selection';
 import { DEFAULT_INPUT, type InputSettings } from './tracking';
 
 // Shared by the tests of the coordinate systems, the held lines and the text commands (styles PRD D37 to D41): a cell of
@@ -20,7 +20,7 @@ export function cell(lines: readonly (readonly [number, number, number, number])
   document.layers.add(layer);
   const model = new BlockRecord(blockModelSpaceName);
   document.blockRecords.add(model);
-  const pairs: [string, Line | Circle][] = [];
+  const pairs: [string, Entity][] = [];
   lines.forEach(([x0, y0, x1, y1], i) => {
     const line = new Line();
     line.startPoint = new XYZ(x0, y0, 0);
@@ -39,6 +39,11 @@ export function cell(lines: readonly (readonly [number, number, number, number])
     model.entities.push(circle);
     pairs.push([`c${i + 1}`, circle]);
   });
+  return cellOf(document, pairs, aids);
+}
+
+/** A cell of any entities, by id, already in `document`'s model space (point-on-shape tests: arcs, polylines, ellipses). */
+export function cellOf(document: CadDocument, pairs: readonly (readonly [string, Entity])[], aids?: Partial<InputSettings>): MeasureContext {
   const snaps = new SnapCellSet();
   snaps.add(0, packSnaps(new EntityGeometry(new DrawContext(document), 'all'), pairs));
   return {
@@ -60,6 +65,7 @@ export const degrees = (text: string): number | null => {
 export interface Driven {
   readonly drawn: Draft[][];
   readonly ops: CommandOp[];
+  readonly modified: { readonly name: string; readonly entities: readonly SelectedEntity[]; readonly change: Modification }[];
   readonly said: string[];
   readonly session: CommandSession;
 }
@@ -68,10 +74,11 @@ export interface Driven {
 export async function drive(run: CommandRun, steps: ((session: CommandSession) => unknown)[], ucs?: Ucs): Promise<Driven> {
   const drawn: Draft[][] = [];
   const ops: CommandOp[] = [];
+  const modified: Driven['modified'] = [];
   const said: string[] = [];
   const host: CommandHost = {
     draw: (_, drafts) => drawn.push([...drafts]),
-    modify: () => undefined,
+    modify: (name, entities, change) => modified.push({ name, entities, change }),
     undo: () => drawn.pop(),
     changed: () => undefined,
     last: null,
@@ -86,7 +93,7 @@ export async function drive(run: CommandRun, steps: ((session: CommandSession) =
     step(session);
   }
   await session.ended;
-  return { drawn, ops, said, session };
+  return { drawn, ops, modified, said, session };
 }
 
 export const typed = (text: string) => (s: CommandSession) => expect(s.type(text, degrees), text).toBe(true);

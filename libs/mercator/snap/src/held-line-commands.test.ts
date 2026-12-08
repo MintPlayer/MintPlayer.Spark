@@ -15,16 +15,21 @@ const lines = [
 ] as const;
 
 describe('PAR, Pythagoras\' way (D40)', () => {
-  it('a start on a line offers the three station fields, the perpendicular distance first', async () => {
+  it('a start on a line offers the perpendicular distance first, then the two distances (D9, D10)', async () => {
     const ctx = cell(lines);
     let fields: readonly string[] = [];
+    let first = '';
     const { drawn } = await drive(run('parallel'), [
       (s) => s.pick([5, 0.02], ctx),
       (s) => {
         s.hover([3.02, 2], ctx);
-        fields = s.stationFields();
-        // 4 from the reference, on the vertical line: (3, 4), the side the cursor is on.
-        expect(s.typeStation('perpendicular', '4')).toBe(true);
+        fields = s.panel()!.fields.map((f) => f.field);
+        first = s.panel()!.first;
+        // Two clicks: the click on the line holds the start, D typed moves it: 4 from the reference, on the vertical line.
+        s.pick([3.02, 2], ctx);
+        expect(s.panel()!.held).toBe(true);
+        expect(s.typePanel('perpendicular', '4')).toBe(true);
+        expect(s.placeHeld()).toBe(true);
       },
       (s) => {
         s.hover([9, 4.5], ctx);
@@ -32,7 +37,8 @@ describe('PAR, Pythagoras\' way (D40)', () => {
         expect(s.type('5', () => null)).toBe(true);
       },
     ]);
-    expect(fields).toEqual(['perpendicular', 'fromNear', 'fromFar']);
+    expect(fields).toEqual(['perpendicular', 'near', 'far']);
+    expect(first).toBe('perpendicular');
     near([...lineOf(drawn[0]).from, ...lineOf(drawn[0]).to], [3, 4, 8, 4]);
   });
 
@@ -43,7 +49,9 @@ describe('PAR, Pythagoras\' way (D40)', () => {
       (s) => {
         s.hover([3.02, 4], ctx);
         // 1 from the nearer end, (3, 5): (3, 4).
-        expect(s.typeStation('fromNear', '1')).toBe(true);
+        s.pick([3.02, 4], ctx);
+        expect(s.typePanel('near', '1')).toBe(true);
+        expect(s.enter()).toBe(true);
       },
       (s) => s.type('2', () => null),
     ]);
@@ -65,16 +73,16 @@ describe('PAR, Pythagoras\' way (D40)', () => {
 
   it('has no fields away from a line', async () => {
     const ctx = cell(lines);
-    let fields: readonly string[] = ['x'];
+    let panel: unknown = 'x';
     await drive(run('parallel'), [
       (s) => s.pick([5, 0.02], ctx),
       (s) => {
         s.hover([6, 3], ctx);
-        fields = s.stationFields();
+        panel = s.panel();
         s.escape();
       },
     ]);
-    expect(fields).toEqual([]);
+    expect(panel).toBeNull();
   });
 
   it('the end takes the first line it meets, with an intersection marker', async () => {
@@ -140,7 +148,9 @@ describe('PERP, Pythagoras\' way (D40)', () => {
       (s) => s.pick([5, 0.02], ctx),
       (s) => {
         s.hover([8.02, 0.5], ctx);
-        expect(s.typeStation('perpendicular', '3')).toBe(true);
+        s.pick([8.02, 0.5], ctx);
+        expect(s.typePanel('perpendicular', '3')).toBe(true);
+        expect(s.placeHeld()).toBe(true);
       },
       typed('2'),
     ]);

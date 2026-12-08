@@ -20,7 +20,8 @@ export type { ToolState } from './tool-modes';
   host: { '[class.row]': 'row()' },
 })
 export class ToolPaletteComponent {
-  readonly tools = input.required<readonly ViewerCommand[]>();
+  /** The window's tools in groups, a rule between two of them. */
+  readonly groups = input.required<readonly (readonly ViewerCommand[])[]>();
   readonly state = input<ToolState | undefined>(undefined);
   /** One row of icons, for a window docked above or below the drawing (§5.52); a grid anywhere else. */
   readonly row = input(false);

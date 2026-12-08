@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, TemplateRef, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, TemplateRef, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
 import { ColorIndexRendererComponent } from './color-index-renderer.component';
@@ -77,7 +77,7 @@ import {
   isOrganiseChange,
   layerFilter,
   type PlaneDraft,
-  type StationField,
+  type PointPanel,
   MeasureTool,
   previewOutlines,
   primitiveDrafts,
@@ -255,6 +255,17 @@ export interface ViewerMetrics {
 /** The object snaps' aperture, AutoCAD's APERTURE default, in CSS pixels (§5.24). */
 const SNAP_APERTURE = 10;
 
+/** The panel at the cursor (point-on-shape PRD D18, D20): its offset from the point, its size until it is first shown, and the strip kept clear at the bottom (the ↵ button). */
+const PANEL_OFFSET = 18;
+const PANEL_WIDTH = 190;
+const PANEL_HEIGHT = 150;
+const PANEL_BOTTOM_CLEAR = 56;
+/** The divisions the command line suggests at a point prompt (D16: `/n`, n from 2 to 19, any of which can be typed). */
+const DIVISIONS: readonly number[] = [2, 3, 4, 5, 6, 8, 10];
+/** A touch preview lasts 3 s; a tap within 22 px of its marker (a 44 px target) is the click (D13, D20). */
+const TAP_PREVIEW_MS = 3000;
+const TAP_PREVIEW_RADIUS = 22;
+
 /**
  * The commands that change a view or a mode and say nothing on the strip: running them by a key or a gesture must not
  * open the hidden strip (D11) for a toggle.
@@ -307,6 +318,7 @@ const SNAP_LABELS: Readonly<Record<SnapKind, string>> = {
   nearest: 'app.snapNearest',
   extension: 'app.snapExtension',
   parallel: 'app.snapParallel',
+  division: 'app.snapDivision',
 };
 
 /** A readout row's name: a translation key, or the symbol itself. */
@@ -367,6 +379,12 @@ interface MeasureOverlay {
   guides: string[];
   acquired: [number, number][];
   tip: { x: number; y: number; text: string } | null;
+  /** The panel's legs (point-on-shape PRD D19): each leg's SVG points and its label, "A 12.345", at its middle. */
+  legs: { points: string; label: { x: number; y: number; text: string }; id: 'a' | 'b' }[];
+  /** The held point's own, filled marker (D19), in CSS pixels. */
+  held: { x: number; y: number } | null;
+  /** A tap's preview marker (D13, D20): red, pulsing, in CSS pixels. */
+  tapMarker: { x: number; y: number } | null;
 }
 
 /** An overlay that draws nothing, which each overlay starts from. */
@@ -387,6 +405,9 @@ const EMPTY_OVERLAY: MeasureOverlay = {
   guides: [],
   acquired: [],
   tip: null,
+  legs: [],
+  held: null,
+  tapMarker: null,
 };
 
 /** Failed batches in a row a view retries before it gives up: 0.5 to 16 s apart. */
@@ -483,6 +504,8 @@ export class DrawingViewerComponent {
   readonly barsOutside = input(false);
   /** The bar over the drawing: its name, its saves and the drawing's buttons and menus. */
   readonly topBar = viewChild<TemplateRef<unknown>>('topBar');
+  /** The bar's input group: the command line's toggle, the palette and the shortcuts (the re-group, D12). */
+  readonly inputBar = viewChild<TemplateRef<unknown>>('inputBar');
   /** The layouts, as pills (§5.54): a toolbar of the editor's dock. */
   readonly layoutsBar = viewChild<TemplateRef<unknown>>('layoutsBar');
   /** The drafting aids (§5.54): a toolbar of the editor's dock. */
@@ -583,7 +606,23 @@ export class DrawingViewerComponent {
   /** The grid's lines as one SVG path in CSS pixels (§5.39), drawn under the overlay while GRID is on. */
   protected readonly gridPath = signal('');
   /** Dynamic input at the cursor (DYN): where it is and what the cursor says. */
-  protected readonly dyn = signal<{ x: number; y: number; polar: boolean; relative: boolean; distance: string; angle: string; stations: readonly StationField[] } | null>(null);
+  protected readonly dyn = signal<{
+    x: number;
+    y: number;
+    flipX: boolean;
+    flipY: boolean;
+    polar: boolean;
+    relative: boolean;
+    distance: string;
+    angle: string;
+    /** The panel at the cursor (point-on-shape PRD D11), or null: dynamic input alone. */
+    panel: PointPanel | null;
+    /** Whether dynamic input's own fields show (DYN on, no point held). */
+    showDyn: boolean;
+  } | null>(null);
+  /** A touch tap's preview (D13, D20): the snapped point it stands on, until `until` (performance.now()). */
+  private tapPreview: { world: Vec2; until: number } | null = null;
+  private tapPreviewTimer: ReturnType<typeof setTimeout> | undefined;
   /** Shift + right click: the one-off snap menu, at the click. */
   protected readonly snapMenu = signal<{ x: number; y: number } | null>(null);
   protected readonly onceKinds = AID_KINDS;
@@ -890,6 +929,7 @@ export class DrawingViewerComponent {
   );
   /** The viewer's element: the shape menu's right clicks are decided on it first (§5.54). */
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   private readonly imports = inject(DrawingImportService);
   private readonly starters = inject(StarterService);
   private readonly spark = inject(SparkService);
@@ -1615,7 +1655,7 @@ export class DrawingViewerComponent {
       return;
     }
     this.grabbing = false;
-    this.pick(to.world, { alt: to.alt });
+    this.pick(to.world, { alt: to.alt, drag: true });
   }
 
   /**
@@ -2083,6 +2123,7 @@ export class DrawingViewerComponent {
 
   /** Ends the tool, a measuring one or a drafting command (Escape), and lets go of the snaps it held. */
   endMeasure(): void {
+    this.clearTapPreview();
     if (this.measureKeys) document.removeEventListener('keydown', this.measureKeys);
     this.measureKeys = undefined;
     cancelAnimationFrame(this.measureHandle);
@@ -2322,18 +2363,20 @@ export class DrawingViewerComponent {
     this.commandFlash.cancel();
   }
 
+  /** What the panel at the cursor types into (point-on-shape PRD D17): the running command's session. */
+  protected panelSession(): CommandSession | null {
+    return this.tool instanceof CommandSession ? this.tool : null;
+  }
+
+  /** The panel moved, placed or let go of the held point: the cursor, the preview and the panel are measured again. */
+  protected panelChanged(): void {
+    this.updateMeasure();
+  }
+
   /**
    * A line from the command line (§5.34): while a drafting command awaits, a point or an option for it; otherwise a
    * command's id or alias, and an empty line runs the last command again.
    */
-  protected submitStation(station: { field: StationField; text: string }): void {
-    // Styles PRD D40: a station field typed at a PAR or PERP start on a line puts the start there.
-    const tool = this.tool;
-    if (!(tool instanceof CommandSession)) return;
-    this.log(station.text);
-    if (!tool.typeStation(station.field, station.text)) this.log(`${this.lang.t('app.commandInvalid')} ${station.text}`);
-  }
-
   protected submitCommand(text: string): void {
     const typed = text.trim();
     const tool = this.tool;
@@ -2421,9 +2464,15 @@ export class DrawingViewerComponent {
     if (request.kind === 'text' && request.inPlace !== undefined) this.openInPlace(session, request.inPlace);
     else if (this.textAnswer !== null) this.closeEditor();
     this.commandPrompt.set(this.promptOf(request));
-    this.commandOptions.set(
-      (request.options ?? []).map((option) => ({ value: option.alias, label: this.lang.t(keyOf('option', option.key)), hint: option.alias })),
-    );
+    // Point-on-shape PRD D16: `/n` at a point prompt takes the hovered shape's points at each nth of its length, for one point.
+    const divisions: CommandSuggestion[] =
+      request.kind === 'point'
+        ? DIVISIONS.map((n) => ({ value: `/${n}`, label: `${this.lang.t(SNAP_LABELS.division)} 1/${n}`, hint: `/${n}`, typedOnly: true }))
+        : [];
+    this.commandOptions.set([
+      ...(request.options ?? []).map((option) => ({ value: option.alias, label: this.lang.t(keyOf('option', option.key)), hint: option.alias })),
+      ...divisions,
+    ]);
     // A point, a distance or an angle may be typed with spaces ("N 45 E"); a count, a choice or an object may not.
     // A hot grip's prompts take Space as Enter, which cycles its modes (§5.38). A form is shown, not typed at (QSELECT).
     this.typingValue.set((request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle') && this.drafting() !== 'grip');
@@ -2845,7 +2894,7 @@ export class DrawingViewerComponent {
    * the Remove toggle takes out, and a click on nothing clears. A finger's tap on nothing places a rectangle's corner,
    * which the next tap closes. Pan picks nothing.
    */
-  private pick(world: Vec2, keys: Pick<PickedPoint, 'shift' | 'ctrl' | 'alt' | 'touch'> = {}): void {
+  private pick(world: Vec2, keys: Pick<PickedPoint, 'shift' | 'ctrl' | 'alt' | 'touch'> & { drag?: true } = {}): void {
     // The click that ends a zoom window is no point.
     if (!this.renderer || this.windowArmed()) return;
     this.snapMenu.set(null);
@@ -2855,9 +2904,19 @@ export class DrawingViewerComponent {
     // A finger's tap with Lasso armed places a polygon's vertex and never picks (lasso PRD D4, D19).
     const polygon = touch && this.lassoWanted();
     if (tool instanceof CommandSession) {
+      // A finger has no hover (D13, D20): a tap that snaps to something previews first, and a tap on its marker clicks.
+      const target = touch && !polygon ? this.tapTarget(tool, world) : world;
+      if (target === null) {
+        this.updateMeasure();
+        return;
+      }
+      world = target;
+      this.clearTapPreview();
       const mode = selectionModeOf(keys, this.touchSelect(), 'add');
       this.lastToolPick = world;
       tool.pick(world, this.measureContext(), {
+        // Point-on-shape PRD D14: a grip's drag released on a shape places at once; a click would hold the point.
+        drag: keys.drag === true ? true : undefined,
         shift,
         // Styles PRD D7: Ctrl at a PLANE pick asks for the islands too.
         ctrl: keys.ctrl === true,
@@ -2875,18 +2934,63 @@ export class DrawingViewerComponent {
     this.updateMeasure();
   }
 
+  /**
+   * A finger's tap at a point prompt (point-on-shape PRD D13, D20). Returns the point to pick, or null when the tap only
+   * previewed:
+   * - a tap within 22 px of the live preview's marker is the click, at the marker's point;
+   * - a tap whose hover snaps to something previews there for 3 s, and the panel shows its values;
+   * - a tap with no snap places at once, as before.
+   */
+  private tapTarget(tool: CommandSession, world: Vec2): Vec2 | null {
+    const renderer = this.renderer;
+    if (!renderer || tool.request?.kind !== 'point') return world;
+    const view = renderer.getView();
+    const canvas = this.canvas().nativeElement;
+    const preview = this.tapPreview;
+    if (preview !== null && performance.now() < preview.until && this.hoverCss !== null) {
+      const marker = cssAt(view, canvas, preview.world);
+      if (Math.hypot(marker[0] - this.hoverCss[0], marker[1] - this.hoverCss[1]) <= TAP_PREVIEW_RADIUS) {
+        this.hoverCss = [marker[0], marker[1]];
+        return preview.world;
+      }
+    }
+    tool.hover(world, this.measureContext());
+    const snap = tool.cursor?.snap ?? null;
+    if (snap === null) return world;
+    this.tapPreview = { world: snap.point, until: performance.now() + TAP_PREVIEW_MS };
+    const at = cssAt(view, canvas, snap.point);
+    this.hoverCss = [at[0], at[1]];
+    clearTimeout(this.tapPreviewTimer);
+    this.tapPreviewTimer = setTimeout(() => {
+      this.tapPreview = null;
+      // The finger lifted long ago: with the preview, its hover goes.
+      if (this.lastPointerType === 'touch') this.hoverCss = null;
+      this.updateMeasure();
+    }, TAP_PREVIEW_MS);
+    return null;
+  }
+
+  private clearTapPreview(): void {
+    clearTimeout(this.tapPreviewTimer);
+    this.tapPreview = null;
+  }
+
   private measureKey(e: KeyboardEvent): void {
     // The palette's Escape closes the palette, and nothing else.
     if (this.paletteOpen()) return;
     if (e.key === 'Escape') {
-      // Escape ends an armed zoom window first.
-      if (!this.windowArmed()) this.endMeasure();
+      // A held point lets go first (point-on-shape PRD D17); a second Escape ends the command. Escape ends an armed zoom window first.
+      if (this.tool instanceof CommandSession && this.tool.releaseHeld()) this.updateMeasure();
+      else if (!this.windowArmed()) this.endMeasure();
     } else if (e.key === 'Enter') {
       // The command line's Enter is its own (§5.34).
       if (typesItself(e.target)) return;
       const tool = this.tool;
-      if (tool instanceof CommandSession) tool.enter();
-      else if (tool?.finish()) this.updateMeasure();
+      // A held point is placed (D14, D17); with none held Enter goes on as before (a grip's next mode).
+      if (tool instanceof CommandSession) {
+        if (tool.placeHeld({ split: e.ctrlKey })) this.updateMeasure();
+        else tool.enter();
+      } else if (tool?.finish()) this.updateMeasure();
     } else if (e.key === 'Control' && !e.repeat && this.tool instanceof CommandSession && this.tool.cycle()) {
       // Styles PRD D27: Ctrl cycles Insert symbol's insertion point through the hotspot and the snap points.
       e.preventDefault();
@@ -3100,7 +3204,7 @@ export class DrawingViewerComponent {
    * The drafting aids at the cursor (§5.39): the dotted guide lines and the tooltip naming them, the `+` of each acquired
    * point, and dynamic input's box. Resting the cursor on a snap acquires it, and resting again releases it.
    */
-  private aidsOverlay(tool: CommandSession, view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'guides' | 'acquired' | 'tip'> {
+  private aidsOverlay(tool: CommandSession, view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'guides' | 'acquired' | 'tip' | 'legs' | 'held' | 'tapMarker'> {
     const css = cssMapper(view, canvas);
     const aids = this.aids();
     const cursor = tool.cursor;
@@ -3133,28 +3237,94 @@ export class DrawingViewerComponent {
     }
     // Dynamic input: the live distance and bearing from the base point, in the readout's unit.
     const from = request?.from;
-    if (aids.dyn && request !== null && cursor !== null && this.hoverCss !== null && (request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle')) {
-      const dx = cursor.point[0] - (from?.[0] ?? cursor.point[0]);
-      const dy = cursor.point[1] - (from?.[1] ?? cursor.point[1]);
-      this.dyn.set({
-        x: this.hoverCss[0],
-        y: this.hoverCss[1],
-        polar: request.kind === 'point' && from !== undefined,
-        relative: request.kind === 'point' && from !== undefined,
-        distance: from === undefined ? '' : Math.hypot(dx, dy).toFixed(3),
-        // Styles PRD D37: in the active system, as a typed `@d<a` is read (parsePointEntry).
-        angle: from === undefined ? '' : formatAngle(bearingFromAngle(Math.atan2(dy, dx) - this.ucs.active().angle), unit, 2),
-        // Styles PRD D40: three fields while the cursor is snapped on a line at a PAR or PERP start.
-        stations: this.tool instanceof CommandSession ? this.tool.stationFields() : [],
-      });
+    const dynWanted = aids.dyn && request !== null && cursor !== null && this.hoverCss !== null && (request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle');
+    // Point-on-shape PRD D11, D18: one panel, DYN on or off. Hovering it follows the cursor; held, it stays beside its point.
+    const panel = tool.panel();
+    const anchor = panel === null ? null : panel.held ? css(panel.point) : this.hoverCss;
+    if (panel !== null && anchor !== null) {
+      const { x, flipX, flipY } = this.panelPlace(anchor, canvas);
+      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x, y: anchor[1], flipX, flipY, panel, showDyn: dynWanted && !panel.held });
+    } else if (dynWanted && cursor !== null && this.hoverCss !== null) {
+      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x: this.hoverCss[0], y: this.hoverCss[1], flipX: false, flipY: false, panel: null, showDyn: true });
     } else if (this.dyn() !== null) {
       this.dyn.set(null);
     }
+    const legs: MeasureOverlay['legs'] = [];
+    if (panel !== null) {
+      // D19: two dimension-like legs, labelled with their box's letter and value.
+      const label = (field: 'near' | 'far', letter: string) => `${letter} ${(panel.fields.find((f) => f.field === field)?.value ?? 0).toFixed(3)}`;
+      panel.legs.forEach((leg, i) => {
+        if (leg.length < 2) return;
+        const points = leg.map((point) => css(point));
+        const middle = points[Math.floor((points.length - 1) / 2)];
+        const next = points[Math.floor(points.length / 2)];
+        legs.push({
+          id: i === 0 ? 'a' : 'b',
+          points: points.map((p) => p.join(',')).join(' '),
+          label: { x: (middle[0] + next[0]) / 2 + 6, y: (middle[1] + next[1]) / 2 - 6, text: i === 0 ? label('near', 'A') : label('far', 'B') },
+        });
+      });
+    }
+    const preview = this.tapPreview;
+    const tapAt = preview === null ? null : css(preview.world);
     return {
       guides: guide === null ? [] : guide.lines.map((line) => line.map((point) => css(point).join(',')).join(' ')),
       acquired: this.acquisition.points.map((a) => css(a.point)),
       tip,
+      legs,
+      held: panel?.held === true ? { x: css(panel.point)[0], y: css(panel.point)[1] } : null,
+      tapMarker: tapAt === null ? null : { x: tapAt[0], y: tapAt[1] },
     };
+  }
+
+  /** Dynamic input's own numbers at the cursor: the live distance and bearing from the base point, in the readout's unit. */
+  private dynFields(cursor: CommandSession['cursor'], from: Vec2 | undefined, polar: boolean, unit: ReadoutAngleUnit | 'dms') {
+    const point = cursor?.point ?? [0, 0];
+    const dx = point[0] - (from?.[0] ?? point[0]);
+    const dy = point[1] - (from?.[1] ?? point[1]);
+    return {
+      polar,
+      relative: polar,
+      distance: from === undefined ? '' : Math.hypot(dx, dy).toFixed(3),
+      // Styles PRD D37: in the active system, as a typed `@d<a` is read (parsePointEntry).
+      angle: from === undefined ? '' : formatAngle(bearingFromAngle(Math.atan2(dy, dx) - this.ucs.active().angle), unit, 2),
+    };
+  }
+
+  /**
+   * Where the panel stands by its point (D20, D24): whether it sits left of / above the point, and the point's x it is
+   * placed from. The edges choose first: near the right and the bottom, which keeps clear of the ↵ button, it flips. A
+   * canvas narrower than the panel beside its point (a phone's) slides it across to stay on the canvas, still above or
+   * below the point. A tool window over the drawing hides the panel as an edge would, so the first of the four placements
+   * that stays above the ↵ strip and under nothing but the viewer's own is taken. The panel's size is its own once shown.
+   */
+  private panelPlace(anchor: readonly [number, number], canvas: HTMLCanvasElement): { x: number; flipX: boolean; flipY: boolean } {
+    const box = this.host.querySelector<HTMLElement>('[data-viewer-panel]');
+    // Its first showing is placed by the estimate: once drawn, it is placed again by its own size.
+    if (box === null) afterNextRender(() => this.scheduleMeasure(), { injector: this.injector });
+    const width = box?.offsetWidth || PANEL_WIDTH;
+    const height = box?.offsetHeight || PANEL_HEIGHT;
+    const bottom = canvas.clientHeight - PANEL_BOTTOM_CLEAR;
+    const edges: [boolean, boolean] = [anchor[0] + PANEL_OFFSET + width > canvas.clientWidth, anchor[1] + PANEL_OFFSET + height > bottom];
+    const rect = canvas.getBoundingClientRect();
+    const place = ([flipX, flipY]: readonly [boolean, boolean]) => {
+      const beside = flipX ? anchor[0] - PANEL_OFFSET - width : anchor[0] + PANEL_OFFSET;
+      const left = Math.min(Math.max(beside, 0), Math.max(0, canvas.clientWidth - width));
+      const top = flipY ? anchor[1] - PANEL_OFFSET - height : anchor[1] + PANEL_OFFSET;
+      // Its corners, a pixel in, and its middle.
+      const points = [[left + 1, top + 1], [left + width - 1, top + 1], [left + 1, top + height - 1], [left + width - 1, top + height - 1], [left + width / 2, top + height / 2]];
+      const clear =
+        top >= 0 &&
+        top + height <= bottom &&
+        points.every(([x, y]) => {
+          const over = document.elementFromPoint(rect.left + x, rect.top + y);
+          return over === null || this.host.contains(over);
+        });
+      return { x: anchor[0] + left - beside, flipX, flipY, clear };
+    };
+    const placements = ([edges, [!edges[0], edges[1]], [edges[0], !edges[1]], [!edges[0], !edges[1]]] as const).map(place);
+    const { x, flipX, flipY } = placements.find((p) => p.clear) ?? placements[0];
+    return { x, flipX, flipY };
   }
 
   /**
@@ -3364,6 +3534,9 @@ export class DrawingViewerComponent {
       grab: (from, to, done) => this.grabDrag(from, to, done),
       hover: (point) => {
         if (!this.tool && !this.editSession.editing) return;
+        // A finger leaves the canvas as it lifts after its tap: the tap's preview keeps the hover at its marker, and the
+        // panel its values, until the preview goes (point-on-shape PRD D13, D20).
+        if (point === null && this.tapPreview !== null) return;
         this.hoverCss = point?.css ?? null;
         this.scheduleMeasure();
       },

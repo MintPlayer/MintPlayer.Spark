@@ -1467,7 +1467,37 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **Open, from its PRD:** S8 (Pythagoras opening our files: the PC was locked); the library's 21 undecoded objects,
     262 texts and line styles of two or three lines; a print-size library symbol's unit (none in the library to check);
     what S12's table leaves out of a `.pyt` (sheet layout, raster images, text boxes, dimensions).
+- **2026-12-08, PR #805: a point on a shape, placed by its distances, in every tool; and the tools re-grouped.** It
+  widens #778's first item (the styles PRD's D40) to every point request, the way Pythagoras does it. Its PRD and plan
+  in one: `docs/mercator_point_on_shape_PRD.md` (decisions D1–D25, grilled Q1–Q16; spikes S1–S6; milestones M0–M8;
+  its own log). `mercator_PRD.md` §5.24, §5.34, §5.39 and §5.50–§5.54 point there, as do the styles PRD's D40 and the
+  lasso PRD's D1.
+  - **Built:**
+    - Hovering a shape shows the distances to its two neighbouring points in a panel at the cursor.
+    - A click on a plain spot holds the point; typing moves it, and Enter places it. A well-known snap places at once.
+    - PERP and PAR take two clicks, with D first.
+    - POINT splits a shape with Ctrl+Enter; `/n` gives division points.
+    - On touch, a tap previews and a tap on the marker holds.
+    - The switch "Confirm a point on a shape" (Pythagoras' Puntenbevestiging) turns it off.
+    - The tools are re-grouped into nine windows, one job each, and the top bar into three groups.
+  - **The owner's later choices:**
+    - D22: while the switch is on, the centre snaps near the centre alone.
+    - D23: S6's map, as posted.
+    - Q16: the default windows wrap into two columns; accepted, since a window scrolls.
+    - D26: line endings of the App_Data JSON.
+      - On Windows, the synchronize used to rewrite the LF checkout as CRLF, so `git status` listed unchanged files.
+      - Now the App_Data JSON is `eol=crlf`, and the synchronize keeps the line endings a file already has. That is a
+        library fix in `MintPlayer.Spark` and `MintPlayer.Spark.Abstractions`.
+      - Every app was synchronized once to normalize.
+  - **Open, from its PRD:**
+    - S1, watching Pythagoras side by side, which needs the owner's go.
+    - The E2E classes the re-group changed, left to the pull request's checks.
+    - #803, Spark's `delete-many` answering 204 with a body, found on the way.
+    - Mercator's `--spark-verify-model` fails on master (the style entities' refresh triggers). CI's verify step leaves
+      Mercator out.
 - **NEXT:**
+  - #804 (the owner, 2026-12-08): fewer, more capable tools, as Pythagoras' Verleng and Verbind/verkort, in place of
+    several of today's extend, trim and lengthen tools.
   - #760's S3: the owner checks the lasso's ✓ and ✕ on their own phone; the emulated check passed.
   - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
     the phone tray's check above. ~~Then #752 (custom styles),~~ (#801, above) and creating a plane's border (#753 D10,

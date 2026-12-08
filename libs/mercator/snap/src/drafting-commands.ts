@@ -550,7 +550,8 @@ const bisectorRun: CommandRun = async (io) => {
 /** POINT (PO): a survey point at each point given, one undoable step each, until Enter. */
 const point: CommandRun = async (io) => {
   for (;;) {
-    const answer = await io.point({ prompt: 'point', enter: true, preview: (at) => [{ kind: 'point', at }] });
+    // POINT's panel splits the shape the point is held on (point-on-shape PRD D15): Ctrl+Enter, Split on touch.
+    const answer = await io.point({ prompt: 'point', enter: true, splits: true, preview: (at) => [{ kind: 'point', at }] });
     if (!isPoint(answer)) return;
     io.draw('point', [{ kind: 'point', at: answer }]);
   }

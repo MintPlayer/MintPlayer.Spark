@@ -19,6 +19,16 @@ export interface CommandSuggestion {
   readonly value: string;
   readonly label: string;
   readonly hint: string;
+  /** Listed only once its hint is being typed, not with nothing typed: `/n` at every point prompt (point-on-shape PRD D16). */
+  readonly typedOnly?: boolean;
+}
+
+/** The running command's options that match what is typed; with nothing typed, all but the typed-only ones. */
+export function optionsFor(options: readonly CommandSuggestion[], text: string): readonly CommandSuggestion[] {
+  const typed = text.trim().toUpperCase();
+  return typed === ''
+    ? options.filter((o) => o.typedOnly !== true)
+    : options.filter((o) => o.hint.toUpperCase().startsWith(typed) || o.label.toUpperCase().startsWith(typed));
 }
 
 /**
@@ -90,11 +100,8 @@ export class CommandLineComponent {
   /** The suggestion ↓ and ↑ chose; -1 for none, and Enter then runs what is typed. */
   protected readonly chosen = signal(-1);
   protected readonly suggestions = computed<readonly CommandSuggestion[]>(() => {
-    const typed = this.text().trim().toUpperCase();
-    if (this.prompt() !== null) {
-      return this.options().filter((o) => typed === '' || o.hint.toUpperCase().startsWith(typed) || o.label.toUpperCase().startsWith(typed));
-    }
-    return typed === '' ? [] : this.suggest()(this.text());
+    if (this.prompt() !== null) return optionsFor(this.options(), this.text());
+    return this.text().trim() === '' ? [] : this.suggest()(this.text());
   });
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

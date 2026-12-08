@@ -340,12 +340,20 @@ from the resolved `@angular/core`, and an API break inside a platform generation
   package at the version it last shipped (46 tags at master `162c1fa3`, pushed 2026-10-24). Without
   its tag, a package restarts at `11.0.0`.
 
-## Regenerated files are LF
+## Regenerated files have a fixed line ending
 
-The files tools rewrite (the model synchronize's `apps/*/*/App_Data/**`, `SPARK_UPDATE_GOLDEN`'s layering
-goldens, `SPARK_UPDATE_ROUTE_SNAPSHOT`'s `**/RouteSnapshots/*.txt`) are `eol=lf` in `.gitattributes` and
-`.editorconfig`, so a regeneration never shows a line-ending-only change. A new generated-file location
-belongs in both.
+The files tools rewrite have a fixed `eol` in `.gitattributes` and `.editorconfig`, so a regeneration never shows a
+line-ending-only change. A new generated-file location belongs in both.
+
+- **The App_Data JSON is CRLF** (`eol=crlf`; owner, 2026-12-08, `docs/mercator_point_on_shape_PRD.md` D26). That covers
+  the model synchronize's `apps/*/*/App_Data/**/*.json` and the benchmarks' App_Data. The synchronize writes a new file
+  in the platform's line ending (CRLF on Windows) and keeps the one an existing file has (`SparkTextFile`), so a run on
+  Linux keeps CRLF too.
+- **The rest is LF:**
+  - the security baseline `App_Data/**/*.txt`, whose writer writes `\n` itself;
+  - `SPARK_UPDATE_GOLDEN`'s layering goldens;
+  - `SPARK_UPDATE_ROUTE_SNAPSHOT`'s `**/RouteSnapshots/*.txt`.
+- The repository stores LF either way; `eol` sets only the checkout.
 
 **Regenerate the goldens in the same commit as the change that moves them.** They are checked in
 `MintPlayer.Spark.Tests` (`tests/MintPlayer.Spark.Tests/Layering/`), not in the app's own test project, so a targeted run

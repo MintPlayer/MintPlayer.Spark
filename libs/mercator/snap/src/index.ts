@@ -22,6 +22,7 @@ export * from './plane';
 export * from './plane-region';
 export * from './point-symbols';
 export * from './primitives';
+export * from './point-panel';
 export * from './properties';
 export * from './reach';
 export * from './selection';

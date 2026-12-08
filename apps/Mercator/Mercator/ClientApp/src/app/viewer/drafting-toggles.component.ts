@@ -112,6 +112,10 @@ export class DraftingTogglesComponent {
     this.update({ ...this.aids(), kinds });
   }
 
+  protected setConfirm(on: boolean): void {
+    this.update({ ...this.aids(), confirm: on });
+  }
+
   protected setNumber(key: 'gridSpacing' | 'snapSpacing', text: string): void {
     const value = Number(text.replace(',', '.'));
     if (value > 0) this.update({ ...this.aids(), [key]: value });

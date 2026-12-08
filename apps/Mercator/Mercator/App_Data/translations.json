@@ -2,70 +2,22 @@
   "$schema": "../../../../schemas/translations.schema.json",
   "actions": {
     "CopyStyle": {
-      "label": {
-        "en": "Copy style",
-        "fr": "Copier le style",
-        "nl": "Stijl kopiëren"
-      },
       "description": {
         "en": "Copy this shape's style, to paste it onto other shapes",
         "fr": "Copier le style de cette forme, pour le coller sur d'autres formes",
         "nl": "De stijl van deze vorm kopiëren, om die op andere vormen te plakken"
-      }
-    },
-    "NewStyleDrawing": {
-      "label": {
-        "en": "New style drawing",
-        "fr": "Nouveau dessin de styles",
-        "nl": "Nieuwe stijltekening"
       },
-      "description": {
-        "en": "Create a drawing that holds symbols, line styles and patterns for your other drawings",
-        "fr": "Créer un dessin qui contient des symboles, styles de ligne et motifs pour vos autres dessins",
-        "nl": "Een tekening aanmaken met symbolen, lijnstijlen en patronen voor uw andere tekeningen"
-      }
-    },
-    "PasteStyle": {
       "label": {
-        "en": "Paste style",
-        "fr": "Coller le style",
-        "nl": "Stijl plakken"
-      },
-      "description": {
-        "en": "Give the selected shapes the copied style",
-        "fr": "Donner le style copié aux formes sélectionnées",
-        "nl": "De gekopieerde stijl toepassen op de geselecteerde vormen"
+        "en": "Copy style",
+        "fr": "Copier le style",
+        "nl": "Stijl kopiëren"
       }
     },
-    "ReportFile": {
-      "label": {
-        "en": "Report a file",
-        "fr": "Signaler un fichier",
-        "nl": "Bestand melden"
-      },
+    "Delete": {
       "description": {
-        "en": "Send a DWG or DXF file that did not open right, so it can be looked into",
-        "fr": "Envoyer un fichier DWG ou DXF qui ne s'est pas bien ouvert, pour qu'il soit examiné",
-        "nl": "Een DWG- of DXF-bestand dat niet goed opende insturen, zodat het onderzocht kan worden"
-      }
-    },
-    "UploadDrawing": {
-      "label": {
-        "en": "Upload",
-        "fr": "Importer",
-        "nl": "Uploaden"
-      },
-      "description": {
-        "en": "Open a DWG, DXF or Pythagoras (.pyt) file as a new drawing, or a Pythagoras library (.lib) as style drawings",
-        "fr": "Ouvrir un fichier DWG, DXF ou Pythagoras (.pyt) comme nouveau dessin, ou une bibliothèque Pythagoras (.lib) comme dessins de styles",
-        "nl": "Een DWG-, DXF- of Pythagoras-bestand (.pyt) openen als nieuwe tekening, of een Pythagoras-bibliotheek (.lib) als stijltekeningen"
-      }
-    },
-    "New": {
-      "description": {
-        "en": "Create a new, empty item",
-        "fr": "Créer un nouvel élément vide",
-        "nl": "Een nieuw, leeg item aanmaken"
+        "en": "Delete the selected items, after you confirm",
+        "fr": "Supprimer les éléments sélectionnés, après confirmation",
+        "nl": "De geselecteerde items verwijderen, na bevestiging"
       }
     },
     "Edit": {
@@ -75,11 +27,59 @@
         "nl": "De naam en instellingen van het geselecteerde item wijzigen"
       }
     },
-    "Delete": {
+    "New": {
       "description": {
-        "en": "Delete the selected items, after you confirm",
-        "fr": "Supprimer les éléments sélectionnés, après confirmation",
-        "nl": "De geselecteerde items verwijderen, na bevestiging"
+        "en": "Create a new, empty item",
+        "fr": "Créer un nouvel élément vide",
+        "nl": "Een nieuw, leeg item aanmaken"
+      }
+    },
+    "NewStyleDrawing": {
+      "description": {
+        "en": "Create a drawing that holds symbols, line styles and patterns for your other drawings",
+        "fr": "Créer un dessin qui contient des symboles, styles de ligne et motifs pour vos autres dessins",
+        "nl": "Een tekening aanmaken met symbolen, lijnstijlen en patronen voor uw andere tekeningen"
+      },
+      "label": {
+        "en": "New style drawing",
+        "fr": "Nouveau dessin de styles",
+        "nl": "Nieuwe stijltekening"
+      }
+    },
+    "PasteStyle": {
+      "description": {
+        "en": "Give the selected shapes the copied style",
+        "fr": "Donner le style copié aux formes sélectionnées",
+        "nl": "De gekopieerde stijl toepassen op de geselecteerde vormen"
+      },
+      "label": {
+        "en": "Paste style",
+        "fr": "Coller le style",
+        "nl": "Stijl plakken"
+      }
+    },
+    "ReportFile": {
+      "description": {
+        "en": "Send a DWG or DXF file that did not open right, so it can be looked into",
+        "fr": "Envoyer un fichier DWG ou DXF qui ne s'est pas bien ouvert, pour qu'il soit examiné",
+        "nl": "Een DWG- of DXF-bestand dat niet goed opende insturen, zodat het onderzocht kan worden"
+      },
+      "label": {
+        "en": "Report a file",
+        "fr": "Signaler un fichier",
+        "nl": "Bestand melden"
+      }
+    },
+    "UploadDrawing": {
+      "description": {
+        "en": "Open a DWG, DXF or Pythagoras (.pyt) file as a new drawing, or a Pythagoras library (.lib) as style drawings",
+        "fr": "Ouvrir un fichier DWG, DXF ou Pythagoras (.pyt) comme nouveau dessin, ou une bibliothèque Pythagoras (.lib) comme dessins de styles",
+        "nl": "Een DWG-, DXF- of Pythagoras-bestand (.pyt) openen als nieuwe tekening, of een Pythagoras-bibliotheek (.lib) als stijltekeningen"
+      },
+      "label": {
+        "en": "Upload",
+        "fr": "Importer",
+        "nl": "Uploaden"
       }
     }
   },
@@ -89,10 +89,25 @@
       "fr": "À propos de Mercator",
       "nl": "Over Mercator"
     },
+    "aidConfirm": {
+      "en": "Confirm a point on a shape",
+      "fr": "Confirmer un point sur une forme",
+      "nl": "Een punt op een vorm bevestigen"
+    },
+    "aidConfirmTitle": {
+      "en": "A click on a shape holds the point and asks for its distances; Enter places it. Off, the click places it at once.",
+      "fr": "Un clic sur une forme retient le point et demande ses distances ; Entrée le place. Désactivé, le clic le place aussitôt.",
+      "nl": "Een klik op een vorm houdt het punt vast en vraagt zijn afstanden; Enter plaatst het. Uit, dan plaatst de klik het meteen."
+    },
     "aidDyn": {
       "en": "DYN",
       "fr": "DYN",
       "nl": "DYN"
+    },
+    "aidDynTitle": {
+      "en": "Type values next to the cursor while a command runs",
+      "fr": "Saisir des valeurs près du curseur pendant une commande",
+      "nl": "Waarden naast de cursor typen terwijl een opdracht loopt"
     },
     "aidGrid": {
       "en": "GRID",
@@ -104,6 +119,16 @@
       "fr": "Pas de la grille",
       "nl": "Rasterafstand"
     },
+    "aidGridSpacingTitle": {
+      "en": "The distance between the grid lines, in drawing units",
+      "fr": "La distance entre les lignes de la grille, en unités du dessin",
+      "nl": "De afstand tussen de rasterlijnen, in tekeneenheden"
+    },
+    "aidGridTitle": {
+      "en": "Show the grid; right click for its settings",
+      "fr": "Afficher la grille ; clic droit pour ses paramètres",
+      "nl": "Het raster tonen; rechtsklik voor de instellingen"
+    },
     "aidLink": {
       "en": "LINK",
       "fr": "LIER",
@@ -114,25 +139,50 @@
       "fr": "Lier mes nouveaux dessins au départ",
       "nl": "Mijn nieuwe tekeningen gekoppeld starten"
     },
+    "aidLinkDefaultTitle": {
+      "en": "New drawings start with LINK on; a drawing keeps its own mode",
+      "fr": "Les nouveaux dessins démarrent avec LINK activé ; un dessin garde son propre mode",
+      "nl": "Nieuwe tekeningen starten met LINK aan; een tekening houdt haar eigen modus"
+    },
     "aidLinkNote": {
       "en": "The mode is stored in this drawing. A drawing without one takes your default:",
       "fr": "Le mode est enregistré dans ce dessin. Un dessin sans mode prend votre valeur par défaut :",
       "nl": "De modus wordt in deze tekening bewaard. Een tekening zonder modus neemt uw standaard:"
+    },
+    "aidLinkTitle": {
+      "en": "Share the node when snapping to a vertex, instead of copying its coordinate; right click for its settings",
+      "fr": "Partager le nœud en s'accrochant à un sommet, au lieu de copier sa coordonnée ; clic droit pour ses paramètres",
+      "nl": "Het knooppunt delen bij het vangen van een hoekpunt, in plaats van de coördinaat te kopiëren; rechtsklik voor de instellingen"
     },
     "aidOrtho": {
       "en": "ORTHO",
       "fr": "ORTHO",
       "nl": "ORTHO"
     },
+    "aidOrthoTitle": {
+      "en": "Keep the cursor horizontal or vertical to the last point",
+      "fr": "Garder le curseur à l'horizontale ou à la verticale du dernier point",
+      "nl": "De cursor horizontaal of verticaal ten opzichte van het vorige punt houden"
+    },
     "aidOsnap": {
       "en": "OSNAP",
       "fr": "ACCRO",
       "nl": "OSNAP"
     },
+    "aidOsnapTitle": {
+      "en": "Snap the cursor to points of objects; right click to choose which",
+      "fr": "Accrocher le curseur aux points des objets ; clic droit pour choisir lesquels",
+      "nl": "De cursor aan punten van objecten vangen; rechtsklik om te kiezen welke"
+    },
     "aidOtrack": {
       "en": "OTRACK",
       "fr": "REPÉRAGE",
       "nl": "OTRACK"
+    },
+    "aidOtrackTitle": {
+      "en": "Track from the snapped points with guide lines",
+      "fr": "Suivre les points accrochés avec des lignes de guidage",
+      "nl": "Vanaf gevangen punten volgen met hulplijnen"
     },
     "aidPolar": {
       "en": "POLAR",
@@ -143,6 +193,16 @@
       "en": "Polar increment",
       "fr": "Incrément polaire",
       "nl": "Poolstap"
+    },
+    "aidPolarIncrementTitle": {
+      "en": "Choose the angle step the cursor sticks to",
+      "fr": "Choisir le pas d'angle auquel le curseur adhère",
+      "nl": "De hoekstap kiezen waaraan de cursor kleeft"
+    },
+    "aidPolarTitle": {
+      "en": "Make the cursor stick to angle steps; right click for its settings",
+      "fr": "Faire adhérer le curseur aux pas d'angle ; clic droit pour ses paramètres",
+      "nl": "De cursor aan hoekstappen laten kleven; rechtsklik voor de instellingen"
     },
     "aidSettings": {
       "en": "Settings (right click)",
@@ -169,6 +229,16 @@
       "fr": "Pas du magnétisme",
       "nl": "Stapafstand"
     },
+    "aidSnapSpacingTitle": {
+      "en": "The step the cursor jumps by, in drawing units",
+      "fr": "Le pas du saut du curseur, en unités du dessin",
+      "nl": "De stap waarmee de cursor springt, in tekeneenheden"
+    },
+    "aidSnapTitle": {
+      "en": "Let the cursor jump in steps; right click for its settings",
+      "fr": "Faire sauter le curseur par pas ; clic droit pour ses paramètres",
+      "nl": "De cursor in stappen laten springen; rechtsklik voor de instellingen"
+    },
     "axesToggle": {
       "en": "Show or hide the axes",
       "fr": "Afficher ou masquer les axes",
@@ -183,6 +253,11 @@
       "en": "Align",
       "fr": "Aligner",
       "nl": "Uitlijnen"
+    },
+    "cmdAlignTitle": {
+      "en": "Move and turn objects so that chosen points meet other points",
+      "fr": "Déplacer et faire pivoter des objets pour que des points choisis rejoignent d'autres points",
+      "nl": "Objecten verplaatsen en draaien zodat gekozen punten op andere punten vallen"
     },
     "cmdApplyCurrentProperties": {
       "en": "Apply current properties",
@@ -199,55 +274,115 @@
       "fr": "Arc : continuer",
       "nl": "Boog: verder"
     },
+    "cmdArcContinueTitle": {
+      "en": "Draw an arc that continues the last line or arc",
+      "fr": "Tracer un arc dans le prolongement de la dernière ligne ou du dernier arc",
+      "nl": "Een boog tekenen die de laatste lijn of boog voortzet"
+    },
     "cmdArcSce": {
       "en": "Arc: start, center, end",
       "fr": "Arc : début, centre, fin",
       "nl": "Boog: begin, middelpunt, einde"
+    },
+    "cmdArcSceTitle": {
+      "en": "Draw an arc from its start, center and end",
+      "fr": "Tracer un arc à partir de son début, de son centre et de sa fin",
+      "nl": "Een boog tekenen vanuit het begin, het middelpunt en het einde"
     },
     "cmdArcSer": {
       "en": "Arc: start, end, radius",
       "fr": "Arc : début, fin, rayon",
       "nl": "Boog: begin, einde, straal"
     },
+    "cmdArcSerTitle": {
+      "en": "Draw an arc from its start, end and radius",
+      "fr": "Tracer un arc à partir de son début, de sa fin et de son rayon",
+      "nl": "Een boog tekenen vanuit het begin, het einde en de straal"
+    },
+    "cmdArcTitle": {
+      "en": "Draw an arc through three points",
+      "fr": "Tracer un arc passant par trois points",
+      "nl": "Een boog tekenen door drie punten"
+    },
     "cmdArray": {
       "en": "Array",
       "fr": "Réseau",
       "nl": "Matrix"
+    },
+    "cmdArrayTitle": {
+      "en": "Repeat the selected objects in a pattern",
+      "fr": "Répéter les objets sélectionnés selon un motif",
+      "nl": "De geselecteerde objecten herhalen in een patroon"
     },
     "cmdArraypath": {
       "en": "Path array",
       "fr": "Réseau le long d'un chemin",
       "nl": "Matrix langs pad"
     },
+    "cmdArraypathTitle": {
+      "en": "Repeat the selected objects along a path",
+      "fr": "Répéter les objets sélectionnés le long d'un chemin",
+      "nl": "De geselecteerde objecten herhalen langs een pad"
+    },
     "cmdArraypolar": {
       "en": "Polar array",
       "fr": "Réseau polaire",
       "nl": "Polaire matrix"
+    },
+    "cmdArraypolarTitle": {
+      "en": "Repeat the selected objects around a center point",
+      "fr": "Répéter les objets sélectionnés autour d'un point central",
+      "nl": "De geselecteerde objecten herhalen rond een middelpunt"
     },
     "cmdArrayrect": {
       "en": "Rectangular array",
       "fr": "Réseau rectangulaire",
       "nl": "Rechthoekige matrix"
     },
+    "cmdArrayrectTitle": {
+      "en": "Repeat the selected objects in rows and columns",
+      "fr": "Répéter les objets sélectionnés en lignes et en colonnes",
+      "nl": "De geselecteerde objecten herhalen in rijen en kolommen"
+    },
     "cmdBisector": {
       "en": "Bisector",
       "fr": "Bissectrice",
       "nl": "Bissectrice"
+    },
+    "cmdBisectorTitle": {
+      "en": "Draw a construction line that halves an angle",
+      "fr": "Tracer une droite de construction qui divise un angle en deux",
+      "nl": "Een constructielijn tekenen die een hoek middendoor deelt"
     },
     "cmdBreak": {
       "en": "Break",
       "fr": "Coupure",
       "nl": "Onderbreken"
     },
+    "cmdBreakTitle": {
+      "en": "Cut an object in two at a point, or remove a part of it",
+      "fr": "Couper un objet en deux en un point, ou en supprimer une partie",
+      "nl": "Een object op een punt in tweeën knippen, of een deel ervan wegnemen"
+    },
     "cmdChamfer": {
       "en": "Chamfer",
       "fr": "Chanfrein",
       "nl": "Afschuinen"
     },
+    "cmdChamferTitle": {
+      "en": "Bevel the corner between two lines with a straight cut",
+      "fr": "Biseauter l'angle entre deux lignes par une coupe droite",
+      "nl": "De hoek tussen twee lijnen afschuinen met een rechte snede"
+    },
     "cmdCheckNodes": {
       "en": "Check nodes",
       "fr": "Vérifier les nœuds",
       "nl": "Knooppunten controleren"
+    },
+    "cmdCheckNodesTitle": {
+      "en": "Select the objects with a vertex that no longer sits on its node",
+      "fr": "Sélectionner les objets dont un sommet ne se trouve plus sur son nœud",
+      "nl": "De objecten selecteren met een hoekpunt dat niet meer op zijn knooppunt ligt"
     },
     "cmdCircle": {
       "en": "Circle",
@@ -259,20 +394,45 @@
       "fr": "Cercle : 2 points",
       "nl": "Cirkel: 2 punten"
     },
+    "cmdCircle2pTitle": {
+      "en": "Draw a circle through the two end points of its diameter",
+      "fr": "Tracer un cercle à partir des deux extrémités de son diamètre",
+      "nl": "Een cirkel tekenen door de twee eindpunten van de middellijn"
+    },
     "cmdCircle3p": {
       "en": "Circle: 3 points",
       "fr": "Cercle : 3 points",
       "nl": "Cirkel: 3 punten"
+    },
+    "cmdCircle3pTitle": {
+      "en": "Draw a circle through three points",
+      "fr": "Tracer un cercle passant par trois points",
+      "nl": "Een cirkel tekenen door drie punten"
+    },
+    "cmdCircleTitle": {
+      "en": "Draw a circle from its center and radius",
+      "fr": "Tracer un cercle à partir de son centre et de son rayon",
+      "nl": "Een cirkel tekenen vanuit het middelpunt en de straal"
     },
     "cmdCircleTtr": {
       "en": "Circle: tangent, tangent, radius",
       "fr": "Cercle : tangent, tangent, rayon",
       "nl": "Cirkel: rakend, rakend, straal"
     },
+    "cmdCircleTtrTitle": {
+      "en": "Draw a circle that touches two objects, with a given radius",
+      "fr": "Tracer un cercle tangent à deux objets, avec un rayon donné",
+      "nl": "Een cirkel tekenen die twee objecten raakt, met een opgegeven straal"
+    },
     "cmdCircleTtt": {
       "en": "Circle: tangent, tangent, tangent",
       "fr": "Cercle : tangent, tangent, tangent",
       "nl": "Cirkel: rakend, rakend, rakend"
+    },
+    "cmdCircleTttTitle": {
+      "en": "Draw a circle that touches three objects",
+      "fr": "Tracer un cercle tangent à trois objets",
+      "nl": "Een cirkel tekenen die drie objecten raakt"
     },
     "cmdClipboardCopy": {
       "en": "Copy",
@@ -309,6 +469,11 @@
       "fr": "Raccorder",
       "nl": "Verbinden"
     },
+    "cmdConnectTrimTitle": {
+      "en": "Bring a line to the point where it meets another object",
+      "fr": "Amener une ligne au point où elle rencontre un autre objet",
+      "nl": "Een lijn tot het punt brengen waar ze een ander object ontmoet"
+    },
     "cmdCopy": {
       "en": "Copy",
       "fr": "Copier",
@@ -319,10 +484,20 @@
       "fr": "Copier le style",
       "nl": "Stijl kopiëren"
     },
+    "cmdCopyTitle": {
+      "en": "Make copies of the selected objects at other points",
+      "fr": "Copier les objets sélectionnés à d'autres endroits",
+      "nl": "Kopieën van de geselecteerde objecten op andere punten maken"
+    },
     "cmdCycleSize": {
       "en": "Cycle size mode",
       "fr": "Changer le mode de taille",
       "nl": "Grootte-modus wisselen"
+    },
+    "cmdCycleSizeTitle": {
+      "en": "Switch how sizes are shown: as each item says, or one of the three fixed modes",
+      "fr": "Changer l'affichage des tailles : selon chaque élément, ou l'un des trois modes fixes",
+      "nl": "De weergave van groottes wisselen: zoals elk item aangeeft, of een van de drie vaste modi"
     },
     "cmdDetach": {
       "en": "Detach vertices",
@@ -334,20 +509,45 @@
       "fr": "Tout détacher",
       "nl": "Alles loskoppelen"
     },
+    "cmdDetachAllTitle": {
+      "en": "Free every vertex of the selection from its node",
+      "fr": "Libérer de leur nœud tous les sommets de la sélection",
+      "nl": "Alle hoekpunten van de selectie losmaken van hun knooppunt"
+    },
+    "cmdDetachTitle": {
+      "en": "Free chosen vertices from the nodes they share",
+      "fr": "Libérer des sommets choisis des nœuds qu'ils partagent",
+      "nl": "Gekozen hoekpunten losmaken van de knooppunten die ze delen"
+    },
     "cmdDivide": {
       "en": "Divide",
       "fr": "Diviser",
       "nl": "Verdelen"
+    },
+    "cmdDivideTitle": {
+      "en": "Place points that divide an object into equal parts",
+      "fr": "Placer des points qui divisent un objet en parties égales",
+      "nl": "Punten plaatsen die een object in gelijke delen verdelen"
     },
     "cmdDrawParallel": {
       "en": "Draw parallel",
       "fr": "Dessiner une parallèle",
       "nl": "Parallel tekenen"
     },
+    "cmdDrawParallelTitle": {
+      "en": "Draw lines whose points are held to the direction of a chosen line",
+      "fr": "Tracer des lignes dont les points restent dans la direction d'une ligne choisie",
+      "nl": "Lijnen tekenen waarvan de punten in de richting van een gekozen lijn blijven"
+    },
     "cmdDraworder": {
       "en": "Draw order",
       "fr": "Ordre d'affichage",
       "nl": "Tekenvolgorde"
+    },
+    "cmdDraworderTitle": {
+      "en": "Move objects in front of or behind other objects",
+      "fr": "Placer des objets devant ou derrière d'autres objets",
+      "nl": "Objecten voor of achter andere objecten plaatsen"
     },
     "cmdDuplicate": {
       "en": "Duplicate",
@@ -364,20 +564,45 @@
       "fr": "Ellipse : arc",
       "nl": "Ellips: boog"
     },
+    "cmdEllipseArcTitle": {
+      "en": "Draw part of an ellipse between two angles",
+      "fr": "Tracer une partie d'ellipse entre deux angles",
+      "nl": "Een deel van een ellips tussen twee hoeken tekenen"
+    },
     "cmdEllipseCenter": {
       "en": "Ellipse: center",
       "fr": "Ellipse : centre",
       "nl": "Ellips: middelpunt"
+    },
+    "cmdEllipseCenterTitle": {
+      "en": "Draw an ellipse from its center and its two axes",
+      "fr": "Tracer une ellipse à partir de son centre et de ses deux axes",
+      "nl": "Een ellips tekenen vanuit het middelpunt en de twee assen"
+    },
+    "cmdEllipseTitle": {
+      "en": "Draw an ellipse from one axis and the length of the other",
+      "fr": "Tracer une ellipse à partir d'un axe et de la longueur de l'autre",
+      "nl": "Een ellips tekenen vanuit één as en de lengte van de andere"
     },
     "cmdErase": {
       "en": "Erase",
       "fr": "Effacer",
       "nl": "Wissen"
     },
+    "cmdEraseTitle": {
+      "en": "Delete the selected objects",
+      "fr": "Supprimer les objets sélectionnés",
+      "nl": "De geselecteerde objecten verwijderen"
+    },
     "cmdExplode": {
       "en": "Explode",
       "fr": "Décomposer",
       "nl": "Ontbinden"
+    },
+    "cmdExplodeTitle": {
+      "en": "Break an object up into its simple parts",
+      "fr": "Décomposer un objet en ses éléments simples",
+      "nl": "Een object ontbinden in zijn eenvoudige delen"
     },
     "cmdExtend": {
       "en": "Extend",
@@ -389,55 +614,115 @@
       "fr": "Prolonger jusqu'à une limite",
       "nl": "Verlengen tot een grens"
     },
+    "cmdExtendSelectedTitle": {
+      "en": "Extend the selected lines and arcs up to a boundary",
+      "fr": "Prolonger les lignes et arcs sélectionnés jusqu'à une limite",
+      "nl": "De geselecteerde lijnen en bogen verlengen tot een grens"
+    },
+    "cmdExtendTitle": {
+      "en": "Extend objects until they reach a boundary",
+      "fr": "Prolonger des objets jusqu'à ce qu'ils atteignent une limite",
+      "nl": "Objecten verlengen tot ze een grens bereiken"
+    },
     "cmdFillet": {
       "en": "Fillet",
       "fr": "Raccord",
       "nl": "Afronden"
+    },
+    "cmdFilletTitle": {
+      "en": "Round the corner between two lines with an arc",
+      "fr": "Arrondir l'angle entre deux lignes avec un arc",
+      "nl": "De hoek tussen twee lijnen afronden met een boog"
     },
     "cmdGroup": {
       "en": "Group",
       "fr": "Groupe",
       "nl": "Groeperen"
     },
+    "cmdGroupTitle": {
+      "en": "Combine the selected objects into a group",
+      "fr": "Réunir les objets sélectionnés dans un groupe",
+      "nl": "De geselecteerde objecten combineren tot een groep"
+    },
     "cmdGroupedit": {
       "en": "Edit group",
       "fr": "Modifier le groupe",
       "nl": "Groep bewerken"
+    },
+    "cmdGroupeditTitle": {
+      "en": "Add or remove objects of a group, or change its name and settings",
+      "fr": "Ajouter ou retirer des objets d'un groupe, ou en modifier le nom et les réglages",
+      "nl": "Objecten aan een groep toevoegen of eruit halen, of de naam en instellingen wijzigen"
     },
     "cmdHideobjects": {
       "en": "Hide objects",
       "fr": "Masquer les objets",
       "nl": "Objecten verbergen"
     },
+    "cmdHideobjectsTitle": {
+      "en": "Hide the selected objects",
+      "fr": "Masquer les objets sélectionnés",
+      "nl": "De geselecteerde objecten verbergen"
+    },
     "cmdHotspot": {
       "en": "Mark hotspot",
       "fr": "Marquer le point d'ancrage",
       "nl": "Ankerpunt markeren"
+    },
+    "cmdHotspotTitle": {
+      "en": "Mark the point of a symbol that is placed on the insertion point",
+      "fr": "Marquer le point d'un symbole qui se place sur le point d'insertion",
+      "nl": "Het punt van een symbool markeren dat op het invoegpunt komt te liggen"
     },
     "cmdImportInto": {
       "en": "Import into this drawing",
       "fr": "Importer dans ce dessin",
       "nl": "Importeren in deze tekening"
     },
+    "cmdImportIntoTitle": {
+      "en": "Import a file into the open drawing",
+      "fr": "Importer un fichier dans le dessin ouvert",
+      "nl": "Een bestand importeren in de geopende tekening"
+    },
     "cmdInsertSymbol": {
       "en": "Insert symbol",
       "fr": "Insérer un symbole",
       "nl": "Symbool invoegen"
+    },
+    "cmdInsertSymbolTitle": {
+      "en": "Place a symbol from the library in the drawing",
+      "fr": "Placer un symbole de la bibliothèque dans le dessin",
+      "nl": "Een symbool uit de bibliotheek in de tekening plaatsen"
     },
     "cmdIsolateobjects": {
       "en": "Isolate objects",
       "fr": "Isoler les objets",
       "nl": "Objecten isoleren"
     },
+    "cmdIsolateobjectsTitle": {
+      "en": "Show only the selected objects and hide the rest",
+      "fr": "Afficher uniquement les objets sélectionnés et masquer les autres",
+      "nl": "Alleen de geselecteerde objecten tonen en de rest verbergen"
+    },
     "cmdJoin": {
       "en": "Join",
       "fr": "Joindre",
       "nl": "Samenvoegen"
     },
+    "cmdJoinTitle": {
+      "en": "Join lines, arcs and polylines that touch into one object",
+      "fr": "Joindre en un seul objet des lignes, arcs et polylignes qui se touchent",
+      "nl": "Lijnen, bogen en polylijnen die elkaar raken samenvoegen tot één object"
+    },
     "cmdLasso": {
       "en": "Lasso select",
       "fr": "Sélection au lasso",
       "nl": "Lassoselectie"
+    },
+    "cmdLassoTitle": {
+      "en": "Select objects by drawing a freehand loop around them",
+      "fr": "Sélectionner des objets en traçant une boucle à main levée autour d'eux",
+      "nl": "Objecten selecteren met een vrij getekende lus eromheen"
     },
     "cmdLengthen": {
       "en": "Lengthen",
@@ -449,10 +734,25 @@
       "fr": "Allonger la ligne",
       "nl": "Lijn verlengen"
     },
+    "cmdLengthenLineTitle": {
+      "en": "Make selected lines longer or shorter by a given length",
+      "fr": "Allonger ou raccourcir les lignes sélectionnées d'une longueur donnée",
+      "nl": "Geselecteerde lijnen met een opgegeven lengte verlengen of verkorten"
+    },
+    "cmdLengthenTitle": {
+      "en": "Make a line or arc longer or shorter",
+      "fr": "Allonger ou raccourcir une ligne ou un arc",
+      "nl": "Een lijn of boog langer of korter maken"
+    },
     "cmdLine": {
       "en": "Line",
       "fr": "Ligne",
       "nl": "Lijn"
+    },
+    "cmdLineTitle": {
+      "en": "Draw a straight line from point to point",
+      "fr": "Tracer une ligne droite de point en point",
+      "nl": "Een rechte lijn van punt naar punt tekenen"
     },
     "cmdLinkMode": {
       "en": "Link mode",
@@ -464,35 +764,70 @@
       "fr": "Lier les sommets",
       "nl": "Hoekpunten koppelen"
     },
+    "cmdLinkVerticesTitle": {
+      "en": "Link the selected vertices that lie at the same point to one node",
+      "fr": "Lier à un même nœud les sommets sélectionnés situés au même point",
+      "nl": "De geselecteerde hoekpunten die op hetzelfde punt liggen koppelen aan één knooppunt"
+    },
     "cmdMatchProperties": {
       "en": "Match properties",
       "fr": "Copier les propriétés",
       "nl": "Eigenschappen overnemen"
+    },
+    "cmdMatchPropertiesTitle": {
+      "en": "Copy the properties of one object onto other objects",
+      "fr": "Copier les propriétés d'un objet sur d'autres objets",
+      "nl": "De eigenschappen van een object overnemen op andere objecten"
     },
     "cmdMeasure": {
       "en": "Measure",
       "fr": "Mesurer",
       "nl": "Opmeten"
     },
+    "cmdMeasureTitle": {
+      "en": "Place points at a given distance along an object",
+      "fr": "Placer des points à une distance donnée le long d'un objet",
+      "nl": "Punten op een opgegeven afstand langs een object plaatsen"
+    },
     "cmdMirror": {
       "en": "Mirror",
       "fr": "Miroir",
       "nl": "Spiegelen"
+    },
+    "cmdMirrorTitle": {
+      "en": "Flip the selected objects across a line",
+      "fr": "Retourner les objets sélectionnés par rapport à une ligne",
+      "nl": "De geselecteerde objecten spiegelen om een lijn"
     },
     "cmdMove": {
       "en": "Move",
       "fr": "Déplacer",
       "nl": "Verplaatsen"
     },
+    "cmdMoveTitle": {
+      "en": "Move the selected objects from one point to another",
+      "fr": "Déplacer les objets sélectionnés d'un point à un autre",
+      "nl": "De geselecteerde objecten van het ene punt naar het andere verplaatsen"
+    },
     "cmdMtext": {
       "en": "Multiline text",
       "fr": "Texte multiligne",
       "nl": "Tekst met meerdere regels"
     },
+    "cmdMtextTitle": {
+      "en": "Place a block of text with several lines",
+      "fr": "Placer un bloc de texte de plusieurs lignes",
+      "nl": "Een tekstblok met meerdere regels plaatsen"
+    },
     "cmdOffset": {
       "en": "Offset",
       "fr": "Décaler",
       "nl": "Verschuiven"
+    },
+    "cmdOffsetTitle": {
+      "en": "Make a parallel copy of an object at a given distance",
+      "fr": "Créer une copie parallèle d'un objet à une distance donnée",
+      "nl": "Een evenwijdige kopie van een object op een opgegeven afstand maken"
     },
     "cmdOpenLibrary": {
       "en": "My drawings",
@@ -504,6 +839,11 @@
       "fr": "Nettoyer les doublons",
       "nl": "Dubbele verwijderen"
     },
+    "cmdOverkillTitle": {
+      "en": "Delete duplicate objects and merge overlapping lines and arcs",
+      "fr": "Supprimer les objets en double et fusionner les lignes et arcs qui se chevauchent",
+      "nl": "Dubbele objecten verwijderen en overlappende lijnen en bogen samenvoegen"
+    },
     "cmdPalette": {
       "en": "Command palette",
       "fr": "Palette de commandes",
@@ -514,10 +854,20 @@
       "fr": "Déplacer la vue",
       "nl": "Pannen"
     },
+    "cmdPanTitle": {
+      "en": "Move the view by dragging the drawing",
+      "fr": "Déplacer la vue en faisant glisser le dessin",
+      "nl": "De weergave verschuiven door de tekening te slepen"
+    },
     "cmdParallel": {
       "en": "Parallel through a point",
       "fr": "Parallèle par un point",
       "nl": "Evenwijdige door een punt"
+    },
+    "cmdParallelTitle": {
+      "en": "Draw a line parallel to an existing line or tangent to an arc",
+      "fr": "Tracer une ligne parallèle à une ligne existante ou tangente à un arc",
+      "nl": "Een lijn tekenen evenwijdig aan een bestaande lijn of rakend aan een boog"
     },
     "cmdPasteAtPoint": {
       "en": "Paste at point",
@@ -539,45 +889,90 @@
       "fr": "Perpendiculaire",
       "nl": "Loodlijn"
     },
+    "cmdPerpendicularTitle": {
+      "en": "Draw a line perpendicular to an existing line, or along a radius of an arc",
+      "fr": "Tracer une ligne perpendiculaire à une ligne existante, ou suivant un rayon d'arc",
+      "nl": "Een lijn tekenen loodrecht op een bestaande lijn, of langs een straal van een boog"
+    },
     "cmdPlanView": {
       "en": "Plan view",
       "fr": "Vue en plan",
       "nl": "Plattegrond"
+    },
+    "cmdPlanViewTitle": {
+      "en": "Turn the view to match the current coordinate system",
+      "fr": "Orienter la vue selon le système de coordonnées courant",
+      "nl": "De weergave draaien naar het huidige coördinatensysteem"
     },
     "cmdPlane": {
       "en": "Plane",
       "fr": "Plan",
       "nl": "Vlak"
     },
+    "cmdPlaneTitle": {
+      "en": "Make a filled plane from the lines and arcs that bound it",
+      "fr": "Créer un plan rempli à partir des lignes et arcs qui le délimitent",
+      "nl": "Een gevuld vlak maken van de lijnen en bogen eromheen"
+    },
     "cmdPoint": {
       "en": "Point",
       "fr": "Point",
       "nl": "Punt"
+    },
+    "cmdPointTitle": {
+      "en": "Place a point",
+      "fr": "Placer un point",
+      "nl": "Een punt plaatsen"
     },
     "cmdPolygon": {
       "en": "Polygon",
       "fr": "Polygone",
       "nl": "Veelhoek"
     },
+    "cmdPolygonTitle": {
+      "en": "Draw a regular polygon with a chosen number of sides",
+      "fr": "Tracer un polygone régulier avec un nombre de côtés donné",
+      "nl": "Een regelmatige veelhoek met een gekozen aantal zijden tekenen"
+    },
     "cmdPolyline": {
       "en": "Polyline",
       "fr": "Polyligne",
       "nl": "Polylijn"
+    },
+    "cmdPolylineTitle": {
+      "en": "Draw a connected series of line and arc segments as one object",
+      "fr": "Tracer une série connectée de segments droits et d'arcs comme un seul objet",
+      "nl": "Een aaneengesloten reeks lijn- en boogsegmenten als één object tekenen"
     },
     "cmdQuickSelect": {
       "en": "Quick select",
       "fr": "Sélection rapide",
       "nl": "Snelle selectie"
     },
+    "cmdQuickSelectTitle": {
+      "en": "Select all objects that match a property or a value",
+      "fr": "Sélectionner tous les objets qui correspondent à une propriété ou à une valeur",
+      "nl": "Alle objecten selecteren die overeenkomen met een eigenschap of waarde"
+    },
     "cmdRay": {
       "en": "Ray",
       "fr": "Demi-droite",
       "nl": "Halve rechte"
     },
+    "cmdRayTitle": {
+      "en": "Draw a construction line that extends infinitely in one direction",
+      "fr": "Tracer une droite de construction qui se prolonge à l'infini dans un sens",
+      "nl": "Een constructielijn tekenen die in één richting oneindig doorloopt"
+    },
     "cmdRectangle": {
       "en": "Rectangle",
       "fr": "Rectangle",
       "nl": "Rechthoek"
+    },
+    "cmdRectangleTitle": {
+      "en": "Draw a rectangle from two opposite corners",
+      "fr": "Tracer un rectangle à partir de deux coins opposés",
+      "nl": "Een rechthoek tekenen vanuit twee overstaande hoeken"
     },
     "cmdRedo": {
       "en": "Redo",
@@ -594,10 +989,20 @@
       "fr": "Inverser",
       "nl": "Omkeren"
     },
+    "cmdReverseTitle": {
+      "en": "Reverse the direction of a line or polyline",
+      "fr": "Inverser le sens d'une ligne ou d'une polyligne",
+      "nl": "De richting van een lijn of polylijn omkeren"
+    },
     "cmdRotate": {
       "en": "Rotate",
       "fr": "Rotation",
       "nl": "Roteren"
+    },
+    "cmdRotateTitle": {
+      "en": "Turn the selected objects around a point",
+      "fr": "Faire pivoter les objets sélectionnés autour d'un point",
+      "nl": "De geselecteerde objecten rond een punt draaien"
     },
     "cmdSaveNow": {
       "en": "Save now",
@@ -609,6 +1014,11 @@
       "fr": "Échelle",
       "nl": "Schalen"
     },
+    "cmdScaleTitle": {
+      "en": "Make the selected objects larger or smaller from a base point",
+      "fr": "Agrandir ou réduire les objets sélectionnés à partir d'un point de base",
+      "nl": "De geselecteerde objecten vanuit een basispunt groter of kleiner maken"
+    },
     "cmdSelect": {
       "en": "Select (rectangle)",
       "fr": "Sélectionner (rectangle)",
@@ -618,6 +1028,11 @@
       "en": "Add to the selection",
       "fr": "Ajouter à la sélection",
       "nl": "Aan de selectie toevoegen"
+    },
+    "cmdSelectAddTitle": {
+      "en": "Touch screen: add the objects you tap to the selection",
+      "fr": "Écran tactile : ajouter à la sélection les objets touchés",
+      "nl": "Aanraakscherm: de aangetikte objecten aan de selectie toevoegen"
     },
     "cmdSelectAll": {
       "en": "Select all",
@@ -629,20 +1044,45 @@
       "fr": "Retirer de la sélection",
       "nl": "Uit de selectie halen"
     },
+    "cmdSelectRemoveTitle": {
+      "en": "Touch screen: remove the objects you tap from the selection",
+      "fr": "Écran tactile : retirer de la sélection les objets touchés",
+      "nl": "Aanraakscherm: de aangetikte objecten uit de selectie halen"
+    },
+    "cmdSelectTitle": {
+      "en": "Select objects by dragging a rectangle",
+      "fr": "Sélectionner des objets en traçant un rectangle",
+      "nl": "Objecten selecteren met een sleeprechthoek"
+    },
     "cmdSnapPoint": {
       "en": "Mark snap point",
       "fr": "Marquer le point d'accrochage",
       "nl": "Vangpunt markeren"
+    },
+    "cmdSnapPointTitle": {
+      "en": "Mark a point of a symbol that others can snap to",
+      "fr": "Marquer un point d'un symbole sur lequel on peut s'accrocher",
+      "nl": "Een punt van een symbool markeren waarop anderen kunnen vangen"
     },
     "cmdSpline": {
       "en": "Spline",
       "fr": "Spline",
       "nl": "Spline"
     },
+    "cmdSplineTitle": {
+      "en": "Draw a smooth curve through a series of points",
+      "fr": "Tracer une courbe lisse passant par une série de points",
+      "nl": "Een vloeiende kromme door een reeks punten tekenen"
+    },
     "cmdStretch": {
       "en": "Stretch",
       "fr": "Étirer",
       "nl": "Rekken"
+    },
+    "cmdStretchTitle": {
+      "en": "Move the points inside a crossing window, stretching the objects attached to them",
+      "fr": "Déplacer les points d'une fenêtre de capture en étirant les objets qui y sont attachés",
+      "nl": "De punten binnen een kruisvenster verplaatsen en de eraan vastzittende objecten rekken"
     },
     "cmdStyleDialog": {
       "en": "Style…",
@@ -659,10 +1099,20 @@
       "fr": "Texte",
       "nl": "Tekst"
     },
+    "cmdTextTitle": {
+      "en": "Place a single line of text",
+      "fr": "Placer une ligne de texte",
+      "nl": "Een enkele regel tekst plaatsen"
+    },
     "cmdTexttofront": {
       "en": "Text to front",
       "fr": "Texte au premier plan",
       "nl": "Tekst naar voren"
+    },
+    "cmdTexttofrontTitle": {
+      "en": "Bring all text in front of the other objects",
+      "fr": "Placer tous les textes devant les autres objets",
+      "nl": "Alle tekst vóór de andere objecten brengen"
     },
     "cmdToggleDyn": {
       "en": "Dynamic input on/off",
@@ -678,6 +1128,11 @@
       "en": "Groups select whole",
       "fr": "Sélection de groupes entiers",
       "nl": "Groepen helemaal selecteren"
+    },
+    "cmdToggleGroupsTitle": {
+      "en": "Select a whole group when one of its objects is clicked",
+      "fr": "Sélectionner tout le groupe quand on clique sur l'un de ses objets",
+      "nl": "Een hele groep selecteren als een van de objecten wordt aangeklikt"
     },
     "cmdToggleLink": {
       "en": "Link on/off",
@@ -724,6 +1179,16 @@
       "fr": "Couper à une limite",
       "nl": "Afknippen op een grens"
     },
+    "cmdTrimSelectedTitle": {
+      "en": "Cut the selected lines and arcs back to a boundary",
+      "fr": "Couper les lignes et arcs sélectionnés jusqu'à une limite",
+      "nl": "De geselecteerde lijnen en bogen afknippen op een grens"
+    },
+    "cmdTrimTitle": {
+      "en": "Cut objects back to where they cross a boundary",
+      "fr": "Couper des objets à l'endroit où ils croisent une limite",
+      "nl": "Objecten afknippen op de plaats waar ze een grens kruisen"
+    },
     "cmdUcs": {
       "en": "Coordinate system",
       "fr": "Système de coordonnées",
@@ -734,25 +1199,55 @@
       "fr": "Système de coordonnées par objet",
       "nl": "Coördinatensysteem op object"
     },
+    "cmdUcsObjectTitle": {
+      "en": "Set a coordinate system from the direction of an object",
+      "fr": "Définir un système de coordonnées à partir de la direction d'un objet",
+      "nl": "Een coördinatensysteem instellen vanuit de richting van een object"
+    },
     "cmdUcsPanel": {
       "en": "Coordinate systems panel",
       "fr": "Panneau des systèmes de coordonnées",
       "nl": "Paneel Coördinatensystemen"
+    },
+    "cmdUcsPanelTitle": {
+      "en": "Show the panel with the coordinate systems of the drawing",
+      "fr": "Afficher le panneau des systèmes de coordonnées du dessin",
+      "nl": "Het paneel met de coördinatensystemen van de tekening tonen"
     },
     "cmdUcsPrevious": {
       "en": "Previous coordinate system",
       "fr": "Système de coordonnées précédent",
       "nl": "Vorig coördinatensysteem"
     },
+    "cmdUcsPreviousTitle": {
+      "en": "Go back to the previous coordinate system",
+      "fr": "Revenir au système de coordonnées précédent",
+      "nl": "Terugkeren naar het vorige coördinatensysteem"
+    },
     "cmdUcsTemporary": {
       "en": "Temporary coordinate system",
       "fr": "Système de coordonnées temporaire",
       "nl": "Tijdelijk coördinatensysteem"
     },
+    "cmdUcsTemporaryTitle": {
+      "en": "Use a coordinate system for one command only",
+      "fr": "Utiliser un système de coordonnées pour une seule commande",
+      "nl": "Een coördinatensysteem voor één opdracht gebruiken"
+    },
+    "cmdUcsTitle": {
+      "en": "Set a coordinate system by picking points",
+      "fr": "Définir un système de coordonnées en désignant des points",
+      "nl": "Een coördinatensysteem instellen door punten aan te wijzen"
+    },
     "cmdUcsWorld": {
       "en": "World coordinates",
       "fr": "Coordonnées du monde",
       "nl": "Wereldcoördinaten"
+    },
+    "cmdUcsWorldTitle": {
+      "en": "Go back to the world coordinate system",
+      "fr": "Revenir au système de coordonnées du monde",
+      "nl": "Terugkeren naar het wereldcoördinatensysteem"
     },
     "cmdUndo": {
       "en": "Undo",
@@ -764,20 +1259,40 @@
       "fr": "Dissocier",
       "nl": "Groep opheffen"
     },
+    "cmdUngroupTitle": {
+      "en": "Dissolve a group into separate objects",
+      "fr": "Dissoudre un groupe en objets distincts",
+      "nl": "Een groep opheffen tot afzonderlijke objecten"
+    },
     "cmdUnisolateobjects": {
       "en": "Show all objects",
       "fr": "Afficher tous les objets",
       "nl": "Alle objecten tonen"
+    },
+    "cmdUnisolateobjectsTitle": {
+      "en": "Show all hidden objects again",
+      "fr": "Afficher à nouveau tous les objets masqués",
+      "nl": "Alle verborgen objecten weer tonen"
     },
     "cmdUpdateFromLibrary": {
       "en": "Update from library",
       "fr": "Mettre à jour depuis la bibliothèque",
       "nl": "Bijwerken vanuit bibliotheek"
     },
+    "cmdUpdateFromLibraryTitle": {
+      "en": "Replace the symbols and styles of the drawing with the current ones from the library",
+      "fr": "Remplacer les symboles et styles du dessin par les versions actuelles de la bibliothèque",
+      "nl": "De symbolen en stijlen van de tekening vervangen door de huidige uit de bibliotheek"
+    },
     "cmdXline": {
       "en": "Construction line",
       "fr": "Droite de construction",
       "nl": "Constructielijn"
+    },
+    "cmdXlineTitle": {
+      "en": "Draw a construction line that extends infinitely in both directions",
+      "fr": "Tracer une droite de construction qui se prolonge à l'infini dans les deux sens",
+      "nl": "Een constructielijn tekenen die in beide richtingen oneindig doorloopt"
     },
     "commandCancelled": {
       "en": "*Cancelled*",
@@ -798,6 +1313,11 @@
       "en": "A distance alone: the point that far along the cursor's direction.",
       "fr": "Une distance seule : le point à cette distance dans la direction du curseur.",
       "nl": "Een afstand alleen: het punt op die afstand in de richting van de cursor."
+    },
+    "commandHelpDivide": {
+      "en": "At a point prompt: the next point takes only the hovered shape at each nth of its length (n from 2 to 19).",
+      "fr": "À une invite de point : le point suivant ne prend que la forme survolée à chaque n-ième de sa longueur (n de 2 à 19).",
+      "nl": "Bij een puntvraag: het volgende punt neemt alleen de aangewezen vorm op elke n-de van haar lengte (n van 2 tot 19)."
     },
     "commandHelpEscape": {
       "en": "Cancels the command; on an empty line, hides the line again.",
@@ -854,6 +1374,26 @@
       "fr": "Ligne de commande",
       "nl": "Opdrachtregel"
     },
+    "commandLineEnterTitle": {
+      "en": "Run the command or accept the value typed",
+      "fr": "Exécuter la commande ou valider la valeur saisie",
+      "nl": "De opdracht uitvoeren of de getypte waarde bevestigen"
+    },
+    "commandLineInputTitle": {
+      "en": "Type a command, or the point or distance the running command asks for",
+      "fr": "Saisissez une commande, ou le point ou la distance que demande la commande en cours",
+      "nl": "Typ een opdracht, of het punt of de afstand die de lopende opdracht vraagt"
+    },
+    "commandPaletteCancelTitle": {
+      "en": "Close the list without running a command",
+      "fr": "Fermer la liste sans exécuter de commande",
+      "nl": "De lijst sluiten zonder een opdracht uit te voeren"
+    },
+    "commandPaletteSearchTitle": {
+      "en": "Filter the commands by name or alias",
+      "fr": "Filtrer les commandes par nom ou alias",
+      "nl": "De opdrachten filteren op naam of alias"
+    },
     "commandPlaceholder": {
       "en": "Type a command",
       "fr": "Tapez une commande",
@@ -879,6 +1419,21 @@
       "fr": "Définir le commentaire",
       "nl": "Opmerking instellen"
     },
+    "commentApplyTitle": {
+      "en": "Store this comment with the selected objects",
+      "fr": "Enregistrer ce commentaire avec les objets sélectionnés",
+      "nl": "Deze opmerking bij de geselecteerde objecten bewaren"
+    },
+    "commentCancelTitle": {
+      "en": "Close without changing the comment",
+      "fr": "Fermer sans modifier le commentaire",
+      "nl": "Sluiten zonder de opmerking te wijzigen"
+    },
+    "commentTextTitle": {
+      "en": "The comment stored with the selected objects",
+      "fr": "Le commentaire enregistré avec les objets sélectionnés",
+      "nl": "De opmerking die bij de geselecteerde objecten wordt bewaard"
+    },
     "commentTitle": {
       "en": "Comment",
       "fr": "Commentaire",
@@ -893,6 +1448,26 @@
       "en": "unverified",
       "fr": "non vérifié",
       "nl": "niet geverifieerd"
+    },
+    "displayLead": {
+      "en": "How your drawings look on this screen, on every device you sign in on. It changes nothing in the drawings themselves.",
+      "fr": "L'aspect de vos dessins à l'écran, sur chaque appareil où vous vous connectez. Cela ne modifie rien dans les dessins eux-mêmes.",
+      "nl": "Hoe je tekeningen er op het scherm uitzien, op elk toestel waarop je aanmeldt. Het verandert niets aan de tekeningen zelf."
+    },
+    "displaySaveFailed": {
+      "en": "Your choice could not be saved. Try again.",
+      "fr": "Votre choix n'a pas pu être enregistré. Réessayez.",
+      "nl": "Je keuze kon niet worden opgeslagen. Probeer het opnieuw."
+    },
+    "displaySaved": {
+      "en": "Saved.",
+      "fr": "Enregistré.",
+      "nl": "Opgeslagen."
+    },
+    "displayTitle": {
+      "en": "Display",
+      "fr": "Affichage",
+      "nl": "Weergave"
     },
     "draw": {
       "en": "Draw",
@@ -909,75 +1484,40 @@
       "fr": "Échelle du dessin",
       "nl": "Tekenschaal"
     },
-    "displayTitle": {
-      "en": "Display",
-      "fr": "Affichage",
-      "nl": "Weergave"
-    },
-    "displayLead": {
-      "en": "How your drawings look on this screen, on every device you sign in on. It changes nothing in the drawings themselves.",
-      "fr": "L'aspect de vos dessins à l'écran, sur chaque appareil où vous vous connectez. Cela ne modifie rien dans les dessins eux-mêmes.",
-      "nl": "Hoe je tekeningen er op het scherm uitzien, op elk toestel waarop je aanmeldt. Het verandert niets aan de tekeningen zelf."
-    },
-    "displaySaved": {
-      "en": "Saved.",
-      "fr": "Enregistré.",
-      "nl": "Opgeslagen."
-    },
-    "displaySaveFailed": {
-      "en": "Your choice could not be saved. Try again.",
-      "fr": "Votre choix n'a pas pu être enregistré. Réessayez.",
-      "nl": "Je keuze kon niet worden opgeslagen. Probeer het opnieuw."
-    },
-    "lineWeights": {
-      "en": "Line weights",
-      "fr": "Épaisseurs de ligne",
-      "nl": "Lijndiktes"
-    },
-    "lineWeights_printed": {
-      "en": "As printed",
-      "fr": "Comme à l'impression",
-      "nl": "Zoals afgedrukt"
-    },
-    "lineWeights_printedTitle": {
-      "en": "Each line as wide as it prints at the drawing's scale: it widens as you zoom in",
-      "fr": "Chaque ligne aussi large qu'à l'impression à l'échelle du dessin : elle s'élargit quand vous zoomez",
-      "nl": "Elke lijn zo breed als ze op de schaal van de tekening wordt afgedrukt: ze wordt breder als je inzoomt"
-    },
-    "lineWeights_fixed": {
-      "en": "Fixed on screen",
-      "fr": "Fixes à l'écran",
-      "nl": "Vast op het scherm"
-    },
-    "lineWeights_fixedTitle": {
-      "en": "Each line as wide on screen as its weight, whatever the zoom",
-      "fr": "Chaque ligne aussi large à l'écran que son épaisseur, quel que soit le zoom",
-      "nl": "Elke lijn zo breed op het scherm als haar dikte, ongeacht de zoom"
-    },
-    "lineWeights_off": {
-      "en": "Off",
-      "fr": "Désactivées",
-      "nl": "Uit"
-    },
-    "lineWeights_offTitle": {
-      "en": "Every line one pixel wide, whatever its weight",
-      "fr": "Chaque ligne large d'un pixel, quelle que soit son épaisseur",
-      "nl": "Elke lijn één pixel breed, ongeacht haar dikte"
+    "drawingScaleTitle": {
+      "en": "Choose another scale for the drawing",
+      "fr": "Choisir une autre échelle pour le dessin",
+      "nl": "Een andere schaal voor de tekening kiezen"
     },
     "dynAngle": {
       "en": "Angle",
       "fr": "Angle",
       "nl": "Hoek"
     },
+    "dynAngleTitle": {
+      "en": "The angle from the last point",
+      "fr": "L'angle depuis le dernier point",
+      "nl": "De hoek vanaf het vorige punt"
+    },
     "dynDistance": {
       "en": "Distance",
       "fr": "Distance",
       "nl": "Afstand"
     },
+    "dynDistanceTitle": {
+      "en": "The distance from the last point; press Tab for the angle",
+      "fr": "La distance depuis le dernier point ; Tab pour passer à l'angle",
+      "nl": "De afstand vanaf het vorige punt; Tab voor de hoek"
+    },
     "dynValue": {
       "en": "Value",
       "fr": "Valeur",
       "nl": "Waarde"
+    },
+    "dynValueTitle": {
+      "en": "The value the running command asks for",
+      "fr": "La valeur que demande la commande en cours",
+      "nl": "De waarde die de lopende opdracht vraagt"
     },
     "editAsked": {
       "en": "Asked the other tab to hand the drawing over.",
@@ -994,10 +1534,25 @@
       "fr": "Modifier ici",
       "nl": "Hier bewerken"
     },
+    "editorWindowToggleTitle": {
+      "en": "show or hide this window",
+      "fr": "afficher ou masquer cette fenêtre",
+      "nl": "dit venster tonen of verbergen"
+    },
+    "editorWindowsMenuTitle": {
+      "en": "Show, hide or rearrange the tool windows",
+      "fr": "Afficher, masquer ou réorganiser les fenêtres d'outils",
+      "nl": "De werkvensters tonen, verbergen of herschikken"
+    },
     "export": {
       "en": "Export",
       "fr": "Exporter",
       "nl": "Exporteren"
+    },
+    "exportCancelTitle": {
+      "en": "Close without exporting",
+      "fr": "Fermer sans exporter",
+      "nl": "Sluiten zonder te exporteren"
     },
     "exportDone": {
       "en": "The file was saved.",
@@ -1014,6 +1569,11 @@
       "fr": "Un DWG est construit en mémoire : un très grand dessin peut ne pas y tenir. Utilisez DXF dans ce cas.",
       "nl": "Een DWG wordt in het geheugen opgebouwd: een zeer grote tekening past misschien niet. Gebruik dan DXF."
     },
+    "exportDwgTitle": {
+      "en": "Export as a DWG file, built in memory",
+      "fr": "Exporter en fichier DWG, construit en mémoire",
+      "nl": "Exporteren als DWG-bestand, opgebouwd in het geheugen"
+    },
     "exportDxf": {
       "en": "DXF",
       "fr": "DXF",
@@ -1024,10 +1584,20 @@
       "fr": "DXF (binaire)",
       "nl": "DXF (binair)"
     },
+    "exportDxfBinaryTitle": {
+      "en": "Export as a binary DXF file, smaller than the text one",
+      "fr": "Exporter en fichier DXF binaire, plus petit que le fichier texte",
+      "nl": "Exporteren als binair DXF-bestand, kleiner dan het tekstbestand"
+    },
     "exportDxfNote": {
       "en": "A DXF is written as it goes, so a drawing of any size can be exported.",
       "fr": "Un DXF est écrit au fur et à mesure : un dessin de toute taille peut être exporté.",
       "nl": "Een DXF wordt tijdens het schrijven opgeslagen, dus een tekening van elke grootte kan geëxporteerd worden."
+    },
+    "exportDxfTitle": {
+      "en": "Export as a text DXF file, written as it goes",
+      "fr": "Exporter en fichier DXF texte, écrit au fur et à mesure",
+      "nl": "Exporteren als DXF-tekstbestand, tijdens het schrijven opgeslagen"
     },
     "exportFormat": {
       "en": "Format",
@@ -1038,6 +1608,16 @@
       "en": "Export",
       "fr": "Exporter",
       "nl": "Exporteren"
+    },
+    "exportStartTitle": {
+      "en": "Export the drawing to a file in the chosen format",
+      "fr": "Exporter le dessin dans un fichier au format choisi",
+      "nl": "De tekening naar een bestand in het gekozen formaat exporteren"
+    },
+    "exportStopTitle": {
+      "en": "Stop the export",
+      "fr": "Arrêter l'exportation",
+      "nl": "De export stoppen"
     },
     "exportUnsaved": {
       "en": "Changes that are not saved yet are not in the file.",
@@ -1053,6 +1633,11 @@
       "en": "As the drawing came (else AutoCAD 2018)",
       "fr": "Comme le dessin (sinon AutoCAD 2018)",
       "nl": "Zoals de tekening (anders AutoCAD 2018)"
+    },
+    "exportVersionTitle": {
+      "en": "Choose the AutoCAD version the file is written for",
+      "fr": "Choisir la version d'AutoCAD pour laquelle le fichier est écrit",
+      "nl": "De AutoCAD-versie kiezen waarvoor het bestand geschreven wordt"
     },
     "exportWriting": {
       "en": "Reading cells",
@@ -1109,6 +1694,11 @@
       "fr": "Un autre onglet ou appareil demande à modifier ce dessin.",
       "nl": "Een ander tabblad of toestel vraagt om deze tekening te bewerken."
     },
+    "homeMyDrawingsTitle": {
+      "en": "Open the list of your drawings",
+      "fr": "Ouvrir la liste de vos dessins",
+      "nl": "De lijst met je tekeningen openen"
+    },
     "importBlocks": {
       "en": "Blocks",
       "fr": "Blocs",
@@ -1119,15 +1709,30 @@
       "fr": "Éclatés",
       "nl": "Opgeblazen"
     },
+    "importBlocks_explodedTitle": {
+      "en": "Break each block up into the shapes it is made of",
+      "fr": "Décomposer chaque bloc en formes qui le composent",
+      "nl": "Elk blok opdelen in de vormen waaruit het bestaat"
+    },
     "importBlocks_points": {
       "en": "As points",
       "fr": "Comme points",
       "nl": "Als punten"
     },
+    "importBlocks_pointsTitle": {
+      "en": "Turn each block into a plain point",
+      "fr": "Transformer chaque bloc en simple point",
+      "nl": "Elk blok omzetten in een gewoon punt"
+    },
     "importBlocks_symbols": {
       "en": "As symbols",
       "fr": "Comme symboles",
       "nl": "Als symbolen"
+    },
+    "importBlocks_symbolsTitle": {
+      "en": "Turn each block into a symbol that is placed where the block was",
+      "fr": "Transformer chaque bloc en symbole placé là où se trouvait le bloc",
+      "nl": "Elk blok omzetten in een symbool dat geplaatst wordt waar het blok stond"
     },
     "importCells": {
       "en": "Sorting the entities into cells",
@@ -1138,6 +1743,36 @@
       "en": "Saving the drawing",
       "fr": "Enregistrement du dessin",
       "nl": "De tekening opslaan"
+    },
+    "importDialogCancelTitle": {
+      "en": "Close without importing",
+      "fr": "Fermer sans importer",
+      "nl": "Sluiten zonder te importeren"
+    },
+    "importDialogCrsTitle": {
+      "en": "The EPSG code of the file's coordinate system, so it can be converted to the drawing's",
+      "fr": "Le code EPSG du système de coordonnées du fichier, pour le convertir en celui du dessin",
+      "nl": "De EPSG-code van het coördinatenstelsel van het bestand, zodat het naar dat van de tekening omgezet kan worden"
+    },
+    "importDialogFileTitle": {
+      "en": "Choose the DWG, DXF or Pythagoras file to import",
+      "fr": "Choisir le fichier DWG, DXF ou Pythagoras à importer",
+      "nl": "Het DWG-, DXF- of Pythagoras-bestand kiezen om te importeren"
+    },
+    "importDialogStartTitle": {
+      "en": "Import the chosen file into this drawing",
+      "fr": "Importer le fichier choisi dans ce dessin",
+      "nl": "Het gekozen bestand in deze tekening importeren"
+    },
+    "importDialogTextScaleTitle": {
+      "en": "Multiplies the size of the imported texts and symbols",
+      "fr": "Multiplie la taille des textes et des symboles importés",
+      "nl": "Vermenigvuldigt de grootte van de geïmporteerde teksten en symbolen"
+    },
+    "importDialogUnitScaleTitle": {
+      "en": "Multiplies all coordinates of the file, to convert its units",
+      "fr": "Multiplie toutes les coordonnées du fichier, pour convertir ses unités",
+      "nl": "Vermenigvuldigt alle coördinaten van het bestand, om zijn eenheden om te rekenen"
     },
     "importEntities": {
       "en": "Reading the entities",
@@ -1159,15 +1794,30 @@
       "fr": "Éclatées",
       "nl": "Opgeblazen"
     },
+    "importHatches_explodedTitle": {
+      "en": "Break each hatch up into the lines it is made of",
+      "fr": "Décomposer chaque hachure en lignes qui la composent",
+      "nl": "Elke arcering opdelen in de lijnen waaruit ze bestaat"
+    },
     "importHatches_planes": {
       "en": "As planes",
       "fr": "Comme plans",
       "nl": "Als vlakken"
     },
+    "importHatches_planesTitle": {
+      "en": "Turn each hatch into a plane",
+      "fr": "Transformer chaque hachure en surface",
+      "nl": "Elke arcering omzetten in een vlak"
+    },
     "importHatches_skipped": {
       "en": "Left out",
       "fr": "Ignorées",
       "nl": "Weglaten"
+    },
+    "importHatches_skippedTitle": {
+      "en": "Do not import hatches",
+      "fr": "Ne pas importer les hachures",
+      "nl": "Arceringen niet importeren"
     },
     "importHead": {
       "en": "Reading the tables and blocks",
@@ -1223,6 +1873,41 @@
       "en": "Keyboard shortcuts…",
       "fr": "Raccourcis clavier…",
       "nl": "Sneltoetsen…"
+    },
+    "labDwgBenchFileTitle": {
+      "en": "Choose the DWG file to read",
+      "fr": "Choisir le fichier DWG à lire",
+      "nl": "Het DWG-bestand kiezen om te lezen"
+    },
+    "labDwgBenchRunTitle": {
+      "en": "Read the file with the DWG reader and time it",
+      "fr": "Lire le fichier avec le lecteur DWG et mesurer le temps",
+      "nl": "Het bestand met de DWG-lezer lezen en de tijd meten"
+    },
+    "labImportBenchFileTitle": {
+      "en": "Choose the DWG or DXF file to import",
+      "fr": "Choisir le fichier DWG ou DXF à importer",
+      "nl": "Het DWG- of DXF-bestand kiezen om te importeren"
+    },
+    "labImportBenchRunTitle": {
+      "en": "Import the file into a new drawing and time each step",
+      "fr": "Importer le fichier dans un nouveau dessin et mesurer chaque étape",
+      "nl": "Het bestand in een nieuwe tekening importeren en elke stap timen"
+    },
+    "labImportBenchStopTitle": {
+      "en": "Stop the import that is running",
+      "fr": "Arrêter l'importation en cours",
+      "nl": "De lopende import stoppen"
+    },
+    "labRenderBenchRunTitle": {
+      "en": "Fly the renderer over the generated drawing and measure its speed",
+      "fr": "Faire survoler le dessin généré par le moteur de rendu et mesurer sa vitesse",
+      "nl": "De renderer over de gegenereerde tekening laten vliegen en zijn snelheid meten"
+    },
+    "labSnapBenchRunTitle": {
+      "en": "Build the snap index and time the snap queries",
+      "fr": "Construire l'index d'accrochage et mesurer les requêtes d'accrochage",
+      "nl": "De snapindex opbouwen en de snapqueries timen"
     },
     "lassoCancel": {
       "en": "Cancel the polygon",
@@ -1284,15 +1969,35 @@
       "fr": "Calques",
       "nl": "Lagen"
     },
+    "layersColourPickerTitle": {
+      "en": "Pick the layer's colour",
+      "fr": "Choisir la couleur du calque",
+      "nl": "De kleur van de laag kiezen"
+    },
     "layersMode": {
       "en": "State",
       "fr": "État",
       "nl": "Status"
     },
+    "layersModeTitle": {
+      "en": "Choose whether this layer is shown, hidden, frozen or snapped to",
+      "fr": "Choisir si ce calque est affiché, masqué, gelé ou utilisé pour l'accrochage",
+      "nl": "Kiezen of deze laag getoond, verborgen, bevroren of gesnapt wordt"
+    },
     "layersSession": {
       "en": "Changes here last until the drawing is closed.",
       "fr": "Ces changements durent jusqu'à la fermeture du dessin.",
       "nl": "Wijzigingen hier gelden tot de tekening gesloten wordt."
+    },
+    "layersSwatchTitle": {
+      "en": "Choose another colour for this layer",
+      "fr": "Choisir une autre couleur pour ce calque",
+      "nl": "Een andere kleur voor deze laag kiezen"
+    },
+    "layersTitle": {
+      "en": "Show, hide and lock the layers of the drawing",
+      "fr": "Afficher, masquer et verrouiller les calques du dessin",
+      "nl": "De lagen van de tekening tonen, verbergen en vergrendelen"
     },
     "lead": {
       "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
@@ -1303,6 +2008,41 @@
       "en": "Open-source licences",
       "fr": "Licences open source",
       "nl": "Open-sourcelicenties"
+    },
+    "lineWeights": {
+      "en": "Line weights",
+      "fr": "Épaisseurs de ligne",
+      "nl": "Lijndiktes"
+    },
+    "lineWeights_fixed": {
+      "en": "Fixed on screen",
+      "fr": "Fixes à l'écran",
+      "nl": "Vast op het scherm"
+    },
+    "lineWeights_fixedTitle": {
+      "en": "Each line as wide on screen as its weight, whatever the zoom",
+      "fr": "Chaque ligne aussi large à l'écran que son épaisseur, quel que soit le zoom",
+      "nl": "Elke lijn zo breed op het scherm als haar dikte, ongeacht de zoom"
+    },
+    "lineWeights_off": {
+      "en": "Off",
+      "fr": "Désactivées",
+      "nl": "Uit"
+    },
+    "lineWeights_offTitle": {
+      "en": "Every line one pixel wide, whatever its weight",
+      "fr": "Chaque ligne large d'un pixel, quelle que soit son épaisseur",
+      "nl": "Elke lijn één pixel breed, ongeacht haar dikte"
+    },
+    "lineWeights_printed": {
+      "en": "As printed",
+      "fr": "Comme à l'impression",
+      "nl": "Zoals afgedrukt"
+    },
+    "lineWeights_printedTitle": {
+      "en": "Each line as wide as it prints at the drawing's scale: it widens as you zoom in",
+      "fr": "Chaque ligne aussi large qu'à l'impression à l'échelle du dessin : elle s'élargit quand vous zoomez",
+      "nl": "Elke lijn zo breed als ze op de schaal van de tekening wordt afgedrukt: ze wordt breder als je inzoomt"
     },
     "linetypeDashDot": {
       "en": "Dash-dot",
@@ -1389,15 +2129,30 @@
       "fr": "Angle",
       "nl": "Hoek"
     },
+    "measureAngleTitle": {
+      "en": "Measure the angle between two lines from its vertex",
+      "fr": "Mesurer l'angle entre deux droites à partir de son sommet",
+      "nl": "De hoek tussen twee lijnen meten vanaf het hoekpunt"
+    },
     "measureArea": {
       "en": "Area",
       "fr": "Surface",
       "nl": "Oppervlakte"
     },
+    "measureAreaTitle": {
+      "en": "Measure the area enclosed by a series of points",
+      "fr": "Mesurer la surface délimitée par une série de points",
+      "nl": "De oppervlakte binnen een reeks punten meten"
+    },
     "measureDistance": {
       "en": "Distance",
       "fr": "Distance",
       "nl": "Afstand"
+    },
+    "measureDistanceTitle": {
+      "en": "Measure the distance between two points",
+      "fr": "Mesurer la distance entre deux points",
+      "nl": "De afstand tussen twee punten meten"
     },
     "measureEnd": {
       "en": "End",
@@ -1428,6 +2183,11 @@
       "en": "Point",
       "fr": "Point",
       "nl": "Punt"
+    },
+    "measurePointTitle": {
+      "en": "Show the coordinates of a point",
+      "fr": "Afficher les coordonnées d'un point",
+      "nl": "De coördinaten van een punt tonen"
     },
     "messageArrayNothing": {
       "en": "One row and one column make no copies.",
@@ -2278,6 +3038,46 @@
       "en": "Search commands",
       "fr": "Rechercher une commande",
       "nl": "Zoek een opdracht"
+    },
+    "panelFarTitle": {
+      "en": "B: the distance along the shape from the other neighbouring point",
+      "fr": "B : la distance le long de la forme depuis l'autre point voisin",
+      "nl": "B: de afstand langs de vorm vanaf het andere naburige punt"
+    },
+    "panelLengthTitle": {
+      "en": "L: the new line's length from the last point",
+      "fr": "L : la longueur de la nouvelle ligne depuis le dernier point",
+      "nl": "L: de lengte van de nieuwe lijn vanaf het laatste punt"
+    },
+    "panelNearTitle": {
+      "en": "A: the distance along the shape from the nearer neighbouring point",
+      "fr": "A : la distance le long de la forme depuis le point voisin le plus proche",
+      "nl": "A: de afstand langs de vorm vanaf het dichtstbijzijnde naburige punt"
+    },
+    "panelOk": {
+      "en": "OK",
+      "fr": "OK",
+      "nl": "OK"
+    },
+    "panelOkTitle": {
+      "en": "Place the point (Enter)",
+      "fr": "Placer le point (Entrée)",
+      "nl": "Het punt plaatsen (Enter)"
+    },
+    "panelPerpendicularTitle": {
+      "en": "D: the distance from the reference line, at a right angle",
+      "fr": "D : la distance à la ligne de référence, à angle droit",
+      "nl": "D: de afstand tot de referentielijn, onder een rechte hoek"
+    },
+    "panelSplit": {
+      "en": "Split",
+      "fr": "Couper",
+      "nl": "Splitsen"
+    },
+    "panelSplitTitle": {
+      "en": "Place the point and split the shape there (Ctrl+Enter), POINT only",
+      "fr": "Placer le point et couper la forme à cet endroit (Ctrl+Entrée), POINT uniquement",
+      "nl": "Het punt plaatsen en de vorm daar splitsen (Ctrl+Enter), alleen POINT"
     },
     "paperSpace": {
       "en": "Paper",
@@ -3369,6 +4169,11 @@
       "fr": "Objets sélectionnés",
       "nl": "Geselecteerde objecten"
     },
+    "propertiesTitle": {
+      "en": "Show and change the properties of the selected objects",
+      "fr": "Afficher et modifier les propriétés des objets sélectionnés",
+      "nl": "De eigenschappen van de geselecteerde objecten tonen en wijzigen"
+    },
     "propertiesVaries": {
       "en": "*Varies*",
       "fr": "*Varie*",
@@ -3389,6 +4194,16 @@
       "fr": "Sélectionner",
       "nl": "Selecteren"
     },
+    "quickSelectApplyTitle": {
+      "en": "Select the objects that match",
+      "fr": "Sélectionner les objets qui correspondent",
+      "nl": "De overeenkomende objecten selecteren"
+    },
+    "quickSelectCancelTitle": {
+      "en": "Close without changing the selection",
+      "fr": "Fermer sans modifier la sélection",
+      "nl": "Sluiten zonder de selectie te wijzigen"
+    },
     "quickSelectExclude": {
       "en": "Exclude from the selection",
       "fr": "Exclure de la sélection",
@@ -3398,6 +4213,11 @@
       "en": "Apply to",
       "fr": "Appliquer à",
       "nl": "Toepassen op"
+    },
+    "quickSelectModeTitle": {
+      "en": "Whether the result replaces the selection, is added to it or is taken out of it",
+      "fr": "Si le résultat remplace la sélection, s'y ajoute ou en est retiré",
+      "nl": "Of het resultaat de selectie vervangt, eraan wordt toegevoegd of eruit wordt gehaald"
     },
     "quickSelectMultiple": {
       "en": "Multiple",
@@ -3444,10 +4264,20 @@
       "fr": "Opérateur",
       "nl": "Operator"
     },
+    "quickSelectOperatorTitle": {
+      "en": "How the property is compared with the value",
+      "fr": "La façon de comparer la propriété à la valeur",
+      "nl": "Hoe de eigenschap met de waarde vergeleken wordt"
+    },
     "quickSelectProperty": {
       "en": "Property",
       "fr": "Propriété",
       "nl": "Eigenschap"
+    },
+    "quickSelectPropertyTitle": {
+      "en": "The property the objects are filtered on",
+      "fr": "La propriété sur laquelle les objets sont filtrés",
+      "nl": "De eigenschap waarop de objecten gefilterd worden"
     },
     "quickSelectReplace": {
       "en": "Replace the current selection",
@@ -3464,10 +4294,20 @@
       "fr": "Type d'objet",
       "nl": "Objecttype"
     },
+    "quickSelectTypeTitle": {
+      "en": "Select only objects of this type",
+      "fr": "Sélectionner uniquement les objets de ce type",
+      "nl": "Alleen objecten van dit type selecteren"
+    },
     "quickSelectValue": {
       "en": "Value",
       "fr": "Valeur",
       "nl": "Waarde"
+    },
+    "quickSelectValueTitle": {
+      "en": "The value the property is compared with",
+      "fr": "La valeur à laquelle la propriété est comparée",
+      "nl": "De waarde waarmee de eigenschap vergeleken wordt"
     },
     "reportConsent": {
       "en": "I agree to send this file, and I may share it: it may hold personal data of others, such as parcel owners' names.",
@@ -3559,20 +4399,60 @@
       "fr": "Forme",
       "nl": "Vorm"
     },
+    "shellAboutTitle": {
+      "en": "Read what Mercator is",
+      "fr": "Lire ce qu'est Mercator",
+      "nl": "Lezen wat Mercator is"
+    },
+    "shellLicensesTitle": {
+      "en": "See the open-source software Mercator is built on",
+      "fr": "Voir les logiciels libres sur lesquels Mercator est construit",
+      "nl": "De open-sourcesoftware zien waarop Mercator gebouwd is"
+    },
+    "shellPrivacyTitle": {
+      "en": "Read how Mercator handles your data",
+      "fr": "Lire comment Mercator traite vos données",
+      "nl": "Lezen hoe Mercator met je gegevens omgaat"
+    },
+    "shellTermsTitle": {
+      "en": "Read the terms of use",
+      "fr": "Lire les conditions d'utilisation",
+      "nl": "De gebruiksvoorwaarden lezen"
+    },
     "shortcutsAddAlias": {
       "en": "Add alias",
       "fr": "Ajouter un alias",
       "nl": "Afkorting toevoegen"
+    },
+    "shortcutsAddAliasTitle": {
+      "en": "Type a new alias for this command",
+      "fr": "Saisir un nouvel alias pour cette commande",
+      "nl": "Een nieuwe afkorting voor deze opdracht typen"
     },
     "shortcutsAddGesture": {
       "en": "Add double click",
       "fr": "Ajouter un double-clic",
       "nl": "Dubbelklik toevoegen"
     },
+    "shortcutsAddGestureTitle": {
+      "en": "Record a new double click for this command",
+      "fr": "Enregistrer un nouveau double-clic pour cette commande",
+      "nl": "Een nieuwe dubbelklik voor deze opdracht opnemen"
+    },
     "shortcutsAddKey": {
       "en": "Add key",
       "fr": "Ajouter une touche",
       "nl": "Toets toevoegen"
+    },
+    "shortcutsAddKeyTitle": {
+      "en": "Record a new key for this command",
+      "fr": "Enregistrer une nouvelle touche pour cette commande",
+      "nl": "Een nieuwe toets voor deze opdracht opnemen"
+    },
+    "shortcutsAliasFieldTitle": {
+      "en": "Type the alias for this command, then press Enter",
+      "fr": "Saisissez l'alias de cette commande, puis appuyez sur Entrée",
+      "nl": "Typ de afkorting voor deze opdracht en druk op Enter"
     },
     "shortcutsAliasPlaceholder": {
       "en": "Alias, then Enter",
@@ -3584,10 +4464,20 @@
       "fr": "Retour au dessin",
       "nl": "Terug naar de tekening"
     },
+    "shortcutsBackTitle": {
+      "en": "Leave this page and go back to the drawing",
+      "fr": "Quitter cette page et revenir au dessin",
+      "nl": "Deze pagina verlaten en terugkeren naar de tekening"
+    },
     "shortcutsChanged": {
       "en": "Changed",
       "fr": "Modifié",
       "nl": "Gewijzigd"
+    },
+    "shortcutsClashCancelTitle": {
+      "en": "Do not add this shortcut",
+      "fr": "Ne pas ajouter ce raccourci",
+      "nl": "Deze sneltoets niet toevoegen"
     },
     "shortcutsColumnAliases": {
       "en": "Typed aliases",
@@ -3613,6 +4503,11 @@
       "en": "Confirm",
       "fr": "Confirmer",
       "nl": "Bevestigen"
+    },
+    "shortcutsConfirmTitle": {
+      "en": "Reset the shortcuts to the preset, losing your changes",
+      "fr": "Rétablir les raccourcis du préréglage, en perdant vos modifications",
+      "nl": "De sneltoetsen terugzetten naar de voorinstelling, waarbij je wijzigingen verloren gaan"
     },
     "shortcutsGestureNothing": {
       "en": "Acts on empty space.",
@@ -3694,6 +4589,11 @@
       "fr": "Échap annule, Retour arrière efface.",
       "nl": "Escape annuleert, Backspace wist."
     },
+    "shortcutsRecorderTitle": {
+      "en": "Press the key combination to record it for this command",
+      "fr": "Appuyez sur la combinaison de touches pour l'enregistrer pour cette commande",
+      "nl": "Druk op de toetsencombinatie om ze voor deze opdracht op te nemen"
+    },
     "shortcutsRecording": {
       "en": "Press a key…",
       "fr": "Appuyez sur une touche…",
@@ -3719,15 +4619,45 @@
       "fr": "Retirer",
       "nl": "Verwijderen"
     },
+    "shortcutsRemoveAliasTitle": {
+      "en": "Remove this typed alias from the command",
+      "fr": "Retirer cet alias saisi de la commande",
+      "nl": "Deze getypte afkorting van de opdracht verwijderen"
+    },
+    "shortcutsRemoveGestureTitle": {
+      "en": "Remove this double click from the command",
+      "fr": "Retirer ce double-clic de la commande",
+      "nl": "Deze dubbelklik van de opdracht verwijderen"
+    },
+    "shortcutsRemoveKeyTitle": {
+      "en": "Remove this key from the command",
+      "fr": "Retirer cette touche de la commande",
+      "nl": "Deze toets van de opdracht verwijderen"
+    },
     "shortcutsReplace": {
       "en": "Replace",
       "fr": "Remplacer",
       "nl": "Vervangen"
     },
+    "shortcutsReplaceTitle": {
+      "en": "Take the shortcut away from the other command and give it to this one",
+      "fr": "Retirer le raccourci de l'autre commande et l'attribuer à celle-ci",
+      "nl": "De sneltoets bij de andere opdracht weghalen en aan deze toewijzen"
+    },
     "shortcutsResetAutocad": {
       "en": "Reset to AutoCAD",
       "fr": "Revenir à AutoCAD",
       "nl": "Terugzetten naar AutoCAD"
+    },
+    "shortcutsResetAutocadTitle": {
+      "en": "Discard all your changes and use the AutoCAD shortcuts",
+      "fr": "Annuler toutes vos modifications et utiliser les raccourcis d'AutoCAD",
+      "nl": "Al je wijzigingen verwerpen en de sneltoetsen van AutoCAD gebruiken"
+    },
+    "shortcutsResetCancelTitle": {
+      "en": "Keep your shortcuts as they are",
+      "fr": "Conserver vos raccourcis tels quels",
+      "nl": "Je sneltoetsen laten zoals ze zijn"
     },
     "shortcutsResetConfirm": {
       "en": "This removes all your changes and takes the preset as it is.",
@@ -3739,10 +4669,20 @@
       "fr": "Revenir à Pythagoras",
       "nl": "Terugzetten naar Pythagoras"
     },
+    "shortcutsResetPythagorasTitle": {
+      "en": "Discard all your changes and use the Pythagoras shortcuts",
+      "fr": "Annuler toutes vos modifications et utiliser les raccourcis de Pythagoras",
+      "nl": "Al je wijzigingen verwerpen en de sneltoetsen van Pythagoras gebruiken"
+    },
     "shortcutsResetRow": {
       "en": "Reset this row to the preset",
       "fr": "Rétablir cette ligne comme le préréglage",
       "nl": "Deze rij terugzetten naar de voorinstelling"
+    },
+    "shortcutsResetRowTitle": {
+      "en": "Undo your changes to this command and use the preset again",
+      "fr": "Annuler vos modifications de cette commande et reprendre le préréglage",
+      "nl": "Je wijzigingen aan deze opdracht ongedaan maken en de voorinstelling weer gebruiken"
     },
     "shortcutsSave": {
       "en": "Save",
@@ -3754,6 +4694,11 @@
       "fr": "Les raccourcis n’ont pas pu être enregistrés. Réessayez.",
       "nl": "De sneltoetsen konden niet worden opgeslagen. Probeer opnieuw."
     },
+    "shortcutsSaveTitle": {
+      "en": "Save your shortcuts",
+      "fr": "Enregistrer vos raccourcis",
+      "nl": "Je sneltoetsen opslaan"
+    },
     "shortcutsSaved": {
       "en": "Your shortcuts are saved.",
       "fr": "Vos raccourcis sont enregistrés.",
@@ -3763,6 +4708,11 @@
       "en": "Search by command, alias or key",
       "fr": "Rechercher par commande, alias ou touche",
       "nl": "Zoeken op opdracht, afkorting of toets"
+    },
+    "shortcutsSearchTitle": {
+      "en": "Show only the commands that match what you type",
+      "fr": "Afficher seulement les commandes qui correspondent à votre saisie",
+      "nl": "Alleen de opdrachten tonen die overeenkomen met wat je typt"
     },
     "shortcutsTitle": {
       "en": "Keyboard shortcuts",
@@ -3799,40 +4749,90 @@
       "fr": "Centre",
       "nl": "Centrum"
     },
+    "snapCenterTitle": {
+      "en": "Snap to the centre of a circle or arc",
+      "fr": "S'accrocher au centre d'un cercle ou d'un arc",
+      "nl": "Vangen op het middelpunt van een cirkel of boog"
+    },
+    "snapDivision": {
+      "en": "Division",
+      "fr": "Division",
+      "nl": "Verdeling"
+    },
+    "snapDivisionTitle": {
+      "en": "Type /n: the next point takes only the hovered shape at each nth of its length",
+      "fr": "Tapez /n : le point suivant ne prend que les points de la forme survolée à chaque n-ième de sa longueur",
+      "nl": "Typ /n: het volgende punt neemt alleen de punten van de aangewezen vorm op elke n-de van haar lengte"
+    },
     "snapEndpoint": {
       "en": "Endpoint",
       "fr": "Extrémité",
       "nl": "Eindpunt"
+    },
+    "snapEndpointTitle": {
+      "en": "Snap to the end of a line or arc",
+      "fr": "S'accrocher à l'extrémité d'une ligne ou d'un arc",
+      "nl": "Vangen op het uiteinde van een lijn of boog"
     },
     "snapExtension": {
       "en": "Extension",
       "fr": "Prolongement",
       "nl": "Verlenging"
     },
+    "snapExtensionTitle": {
+      "en": "Snap to the extension of a line or arc",
+      "fr": "S'accrocher au prolongement d'une ligne ou d'un arc",
+      "nl": "Vangen op de verlenging van een lijn of boog"
+    },
     "snapInsertion": {
       "en": "Insertion",
       "fr": "Insertion",
       "nl": "Invoegpunt"
+    },
+    "snapInsertionTitle": {
+      "en": "Snap to the insertion point of a block or text",
+      "fr": "S'accrocher au point d'insertion d'un bloc ou d'un texte",
+      "nl": "Vangen op het invoegpunt van een blok of tekst"
     },
     "snapIntersection": {
       "en": "Intersection",
       "fr": "Intersection",
       "nl": "Snijpunt"
     },
+    "snapIntersectionTitle": {
+      "en": "Snap to where two objects cross",
+      "fr": "S'accrocher à l'endroit où deux objets se croisent",
+      "nl": "Vangen op het punt waar twee objecten elkaar kruisen"
+    },
     "snapMidpoint": {
       "en": "Midpoint",
       "fr": "Milieu",
       "nl": "Middelpunt"
+    },
+    "snapMidpointTitle": {
+      "en": "Snap to the middle of a line or arc",
+      "fr": "S'accrocher au milieu d'une ligne ou d'un arc",
+      "nl": "Vangen op het midden van een lijn of boog"
     },
     "snapNearest": {
       "en": "Nearest",
       "fr": "Proche",
       "nl": "Dichtstbijzijnde"
     },
+    "snapNearestTitle": {
+      "en": "Snap to the nearest point on an object",
+      "fr": "S'accrocher au point le plus proche sur un objet",
+      "nl": "Vangen op het dichtstbijzijnde punt van een object"
+    },
     "snapNode": {
       "en": "Node",
       "fr": "Nodal",
       "nl": "Knooppunt"
+    },
+    "snapNodeTitle": {
+      "en": "Snap to a point object",
+      "fr": "S'accrocher à un objet point",
+      "nl": "Vangen op een puntobject"
     },
     "snapOnce": {
       "en": "Snap once",
@@ -3849,20 +4849,40 @@
       "fr": "Parallèle",
       "nl": "Evenwijdig"
     },
+    "snapParallelTitle": {
+      "en": "Snap to a line parallel to an object",
+      "fr": "S'accrocher à une ligne parallèle à un objet",
+      "nl": "Vangen op een lijn evenwijdig aan een object"
+    },
     "snapPerpendicular": {
       "en": "Perpendicular",
       "fr": "Perpendiculaire",
       "nl": "Loodrecht"
+    },
+    "snapPerpendicularTitle": {
+      "en": "Snap to the point that makes a right angle with an object",
+      "fr": "S'accrocher au point qui forme un angle droit avec un objet",
+      "nl": "Vangen op het punt dat een rechte hoek met een object vormt"
     },
     "snapQuadrant": {
       "en": "Quadrant",
       "fr": "Quadrant",
       "nl": "Kwadrant"
     },
+    "snapQuadrantTitle": {
+      "en": "Snap to the top, bottom, left or right of a circle",
+      "fr": "S'accrocher au haut, au bas, à gauche ou à droite d'un cercle",
+      "nl": "Vangen op de boven-, onder-, linker- of rechterkant van een cirkel"
+    },
     "snapTangent": {
       "en": "Tangent",
       "fr": "Tangente",
       "nl": "Raakpunt"
+    },
+    "snapTangentTitle": {
+      "en": "Snap to the point where a line touches a circle or arc",
+      "fr": "S'accrocher au point où une ligne touche un cercle ou un arc",
+      "nl": "Vangen op het punt waar een lijn een cirkel of boog raakt"
     },
     "snapshots": {
       "en": "Snapshots",
@@ -3874,15 +4894,30 @@
       "fr": "automatique",
       "nl": "automatisch"
     },
+    "snapshotsCancelTitle": {
+      "en": "Do not go ahead; leave the snapshot as it is",
+      "fr": "Ne pas poursuivre ; laisser l'instantané tel quel",
+      "nl": "Niet doorgaan; de momentopname laten zoals ze is"
+    },
     "snapshotsClose": {
       "en": "Close",
       "fr": "Fermer",
       "nl": "Sluiten"
     },
+    "snapshotsCloseTitle": {
+      "en": "Close the list of snapshots",
+      "fr": "Fermer la liste des instantanés",
+      "nl": "De lijst met momentopnamen sluiten"
+    },
     "snapshotsConfirm": {
       "en": "Yes",
       "fr": "Oui",
       "nl": "Ja"
+    },
+    "snapshotsConfirmTitle": {
+      "en": "Go ahead with this action",
+      "fr": "Poursuivre cette action",
+      "nl": "Deze actie doorvoeren"
     },
     "snapshotsDate": {
       "en": "Taken",
@@ -3898,6 +4933,11 @@
       "en": "Delete this snapshot? It cannot be brought back.",
       "fr": "Supprimer cet instantané ? Il ne pourra pas être récupéré.",
       "nl": "Deze momentopname verwijderen? Ze kan niet worden teruggehaald."
+    },
+    "snapshotsDeleteTitle": {
+      "en": "Remove this snapshot for good",
+      "fr": "Supprimer définitivement cet instantané",
+      "nl": "Deze momentopname definitief verwijderen"
     },
     "snapshotsEmpty": {
       "en": "No snapshots yet. Take one to be able to come back to the drawing as it is now.",
@@ -3934,15 +4974,35 @@
       "fr": "Nom du nouvel instantané (facultatif)",
       "nl": "Naam van de nieuwe momentopname (optioneel)"
     },
+    "snapshotsNameTitle": {
+      "en": "A name for the new snapshot, so you can find it later",
+      "fr": "Un nom pour le nouvel instantané, pour le retrouver plus tard",
+      "nl": "Een naam voor de nieuwe momentopname, om ze later terug te vinden"
+    },
     "snapshotsRename": {
       "en": "Rename snapshot",
       "fr": "Renommer l'instantané",
       "nl": "Momentopname hernoemen"
     },
+    "snapshotsRenameFieldTitle": {
+      "en": "The new name of this snapshot; Enter saves it",
+      "fr": "Le nouveau nom de cet instantané ; Entrée l'enregistre",
+      "nl": "De nieuwe naam van deze momentopname; Enter slaat ze op"
+    },
     "snapshotsRenameSave": {
       "en": "Save",
       "fr": "Enregistrer",
       "nl": "Opslaan"
+    },
+    "snapshotsRenameSaveTitle": {
+      "en": "Save the new name",
+      "fr": "Enregistrer le nouveau nom",
+      "nl": "De nieuwe naam opslaan"
+    },
+    "snapshotsRenameTitle": {
+      "en": "Give this snapshot another name",
+      "fr": "Donner un autre nom à cet instantané",
+      "nl": "Deze momentopname een andere naam geven"
     },
     "snapshotsRestore": {
       "en": "Restore",
@@ -3954,6 +5014,11 @@
       "fr": "Restaurer cet instantané ? Le dessin actuel est d'abord conservé comme instantané, pour que vous puissiez y revenir.",
       "nl": "Deze momentopname herstellen? De tekening zoals ze nu is wordt eerst als momentopname bewaard, zodat u erheen kunt terugkeren."
     },
+    "snapshotsRestoreTitle": {
+      "en": "Bring the drawing back to this snapshot",
+      "fr": "Ramener le dessin à cet instantané",
+      "nl": "De tekening terugbrengen naar deze momentopname"
+    },
     "snapshotsSize": {
       "en": "Size",
       "fr": "Taille",
@@ -3964,20 +5029,10 @@
       "fr": "Prendre un instantané",
       "nl": "Momentopname nemen"
     },
-    "stationFromFar": {
-      "en": "From the other end",
-      "fr": "Depuis l'autre extrémité",
-      "nl": "Vanaf het andere einde"
-    },
-    "stationFromNear": {
-      "en": "From the nearer end",
-      "fr": "Depuis l'extrémité proche",
-      "nl": "Vanaf het dichtste einde"
-    },
-    "stationPerpendicular": {
-      "en": "Perpendicular distance",
-      "fr": "Distance perpendiculaire",
-      "nl": "Loodrechte afstand"
+    "snapshotsTakeTitle": {
+      "en": "Save the drawing as it is now, to come back to it later",
+      "fr": "Enregistrer le dessin tel qu'il est maintenant, pour y revenir plus tard",
+      "nl": "De tekening opslaan zoals ze nu is, om er later naar terug te keren"
     },
     "styleAdd": {
       "en": "Add layer",
@@ -3998,6 +5053,16 @@
       "en": "Style…",
       "fr": "Style…",
       "nl": "Stijl…"
+    },
+    "styleDialogApplyTitle": {
+      "en": "Apply the changes to the selected objects",
+      "fr": "Appliquer les modifications aux objets sélectionnés",
+      "nl": "De wijzigingen op de geselecteerde objecten toepassen"
+    },
+    "styleDialogCancelTitle": {
+      "en": "Close without changing the styles",
+      "fr": "Fermer sans modifier les styles",
+      "nl": "Sluiten zonder de stijlen te wijzigen"
     },
     "styleDisplayFixed": {
       "en": "Fixed on screen",
@@ -4064,10 +5129,30 @@
       "fr": "Symbole",
       "nl": "Symbool"
     },
+    "styleLayerCancelTitle": {
+      "en": "Close without adding or changing the layer",
+      "fr": "Fermer sans ajouter ni modifier le calque",
+      "nl": "Sluiten zonder de laag toe te voegen of te wijzigen"
+    },
     "styleLayerDisplay": {
       "en": "Display",
       "fr": "Affichage",
       "nl": "Weergave"
+    },
+    "styleLayerDisplay_fixedTitle": {
+      "en": "Show it at the same size on screen, however far you zoom",
+      "fr": "L'afficher à la même taille à l'écran, quel que soit le zoom",
+      "nl": "Op het scherm op dezelfde grootte tonen, hoe ver je ook zoomt"
+    },
+    "styleLayerDisplay_printedMinTitle": {
+      "en": "Show it at its printed size, but never smaller than a minimum on screen",
+      "fr": "L'afficher à sa taille d'impression, mais jamais en dessous d'un minimum à l'écran",
+      "nl": "Tonen op de afdrukgrootte, maar op het scherm nooit kleiner dan een minimum"
+    },
+    "styleLayerDisplay_printedTitle": {
+      "en": "Show it at its printed size",
+      "fr": "L'afficher à sa taille d'impression",
+      "nl": "Tonen op de afdrukgrootte"
     },
     "styleLayerEditTitle": {
       "en": "Layer settings",
@@ -4084,20 +5169,40 @@
       "fr": "Type",
       "nl": "Soort"
     },
+    "styleLayerKindTitle": {
+      "en": "What the layer holds: a symbol, a line style or a pattern",
+      "fr": "Ce que contient le calque : un symbole, un type de ligne ou un motif",
+      "nl": "Wat de laag bevat: een symbool, een lijntype of een patroon"
+    },
     "styleLayerName": {
       "en": "Name",
       "fr": "Nom",
       "nl": "Naam"
+    },
+    "styleLayerNameTitle": {
+      "en": "The layer's name, as the layer list shows it",
+      "fr": "Le nom du calque, tel que la liste des calques l'affiche",
+      "nl": "De naam van de laag, zoals de lagenlijst die toont"
     },
     "styleLayerNorth": {
       "en": "Always north",
       "fr": "Toujours le nord",
       "nl": "Altijd noord"
     },
+    "styleLayerNorthTitle": {
+      "en": "Keep the symbol pointing north, whatever the rotation of the view",
+      "fr": "Garder le symbole orienté vers le nord, quelle que soit la rotation de la vue",
+      "nl": "Het symbool naar het noorden laten wijzen, wat de rotatie van de weergave ook is"
+    },
     "styleLayerOk": {
       "en": "OK",
       "fr": "OK",
       "nl": "OK"
+    },
+    "styleLayerOkTitle": {
+      "en": "Add the layer to the style drawing, or save its settings",
+      "fr": "Ajouter le calque au dessin de styles, ou enregistrer ses paramètres",
+      "nl": "De laag aan de stijltekening toevoegen, of de instellingen opslaan"
     },
     "styleLayerRefusalDuplicate": {
       "en": "A layer with this name exists already.",
@@ -4124,10 +5229,25 @@
       "fr": "Rotatif",
       "nl": "Draaibaar"
     },
+    "styleLayerRotatableTitle": {
+      "en": "Let the symbol be rotated when it is placed",
+      "fr": "Permettre de faire pivoter le symbole lors de sa mise en place",
+      "nl": "Toestaan dat het symbool gedraaid wordt wanneer het geplaatst wordt"
+    },
     "styleLayerSize": {
       "en": "Size",
       "fr": "Taille",
       "nl": "Grootte"
+    },
+    "styleLayerSize_printTitle": {
+      "en": "The size is the size on paper, whatever the drawing's scale",
+      "fr": "La taille est celle sur papier, quelle que soit l'échelle du dessin",
+      "nl": "De grootte is die op papier, ongeacht de schaal van de tekening"
+    },
+    "styleLayerSize_worldTitle": {
+      "en": "The size is in drawing units, so it scales with the drawing",
+      "fr": "La taille est en unités du dessin et suit donc l'échelle du dessin",
+      "nl": "De grootte is in tekeneenheden en schaalt dus mee met de tekening"
     },
     "styleLayerTitle": {
       "en": "Add layer",
@@ -4184,6 +5304,11 @@
       "fr": "Le symbole d'un point est celui du dessin, le même pour tous ses points.",
       "nl": "Het symbool van een punt is dat van de tekening, hetzelfde voor al haar punten."
     },
+    "stylePointSymbolTitle": {
+      "en": "Choose the symbol the drawing shows its points with",
+      "fr": "Choisir le symbole avec lequel le dessin affiche ses points",
+      "nl": "Het symbool kiezen waarmee de tekening haar punten toont"
+    },
     "styleSelectOne": {
       "en": "Select a shape first.",
       "fr": "Sélectionnez d'abord une forme.",
@@ -4219,6 +5344,46 @@
       "fr": "Aucun style pour l'instant.",
       "nl": "Nog geen stijlen."
     },
+    "stylesPanelAddTitle": {
+      "en": "Add a new layer to this style drawing",
+      "fr": "Ajouter une nouvelle couche à ce dessin de styles",
+      "nl": "Een nieuwe laag aan deze stijltekening toevoegen"
+    },
+    "stylesPanelEditTitle": {
+      "en": "Change the name, size and other settings of this layer",
+      "fr": "Modifier le nom, la taille et les autres paramètres de cette couche",
+      "nl": "De naam, grootte en andere instellingen van deze laag wijzigen"
+    },
+    "stylesPanelExportLinTitle": {
+      "en": "Save the line styles as a .lin file",
+      "fr": "Enregistrer les types de ligne dans un fichier .lin",
+      "nl": "De lijntypes opslaan als .lin-bestand"
+    },
+    "stylesPanelExportPatTitle": {
+      "en": "Save the patterns as a .pat file",
+      "fr": "Enregistrer les motifs dans un fichier .pat",
+      "nl": "De patronen opslaan als .pat-bestand"
+    },
+    "stylesPanelImportFileTitle": {
+      "en": "Choose a .lin, .pat or .lib file to import",
+      "fr": "Choisir un fichier .lin, .pat ou .lib à importer",
+      "nl": "Een .lin-, .pat- of .lib-bestand kiezen om te importeren"
+    },
+    "stylesPanelImportTitle": {
+      "en": "Add the styles of a .lin, .pat or Pythagoras .lib file",
+      "fr": "Ajouter les styles d'un fichier .lin, .pat ou .lib de Pythagoras",
+      "nl": "De stijlen van een .lin-, .pat- of Pythagoras-.lib-bestand toevoegen"
+    },
+    "stylesPanelPickTitle": {
+      "en": "Draw new shapes on this layer and zoom to it",
+      "fr": "Dessiner les nouvelles formes sur cette couche et zoomer dessus",
+      "nl": "Nieuwe vormen op deze laag tekenen en erop inzoomen"
+    },
+    "stylesPanelStarterCopyTitle": {
+      "en": "Copy the starter set into your own style drawings, so you can change it",
+      "fr": "Copier la série de départ dans vos dessins de styles, pour pouvoir la modifier",
+      "nl": "De startset kopiëren naar uw eigen stijltekeningen, zodat u ze kunt wijzigen"
+    },
     "symbolNone": {
       "en": "No symbol found.",
       "fr": "Aucun symbole trouvé.",
@@ -4229,6 +5394,11 @@
       "fr": "Tous les symboles",
       "nl": "Alle symbolen"
     },
+    "symbolPickerCancelTitle": {
+      "en": "Close without choosing a symbol",
+      "fr": "Fermer sans choisir de symbole",
+      "nl": "Sluiten zonder een symbool te kiezen"
+    },
     "symbolPickerRecent": {
       "en": "Recent",
       "fr": "Récents",
@@ -4238,6 +5408,11 @@
       "en": "Search symbols",
       "fr": "Rechercher des symboles",
       "nl": "Symbolen zoeken"
+    },
+    "symbolPickerSearchTitle": {
+      "en": "Type to narrow the list of symbols",
+      "fr": "Saisissez du texte pour réduire la liste des symboles",
+      "nl": "Typ om de lijst met symbolen te verkleinen"
     },
     "terms": {
       "en": "Terms of use",
@@ -4263,6 +5438,51 @@
       "en": "Text",
       "fr": "Texte",
       "nl": "Tekst"
+    },
+    "textEditorBoldTitle": {
+      "en": "Make the selected text bold",
+      "fr": "Mettre le texte sélectionné en gras",
+      "nl": "De geselecteerde tekst vet maken"
+    },
+    "textEditorCancelTitle": {
+      "en": "Discard the changes and close the editor",
+      "fr": "Annuler les modifications et fermer l'éditeur",
+      "nl": "De wijzigingen verwerpen en de editor sluiten"
+    },
+    "textEditorColourTitle": {
+      "en": "Colour the selected text",
+      "fr": "Colorer le texte sélectionné",
+      "nl": "De geselecteerde tekst kleuren"
+    },
+    "textEditorDoneTitle": {
+      "en": "Keep the text and close the editor",
+      "fr": "Conserver le texte et fermer l'éditeur",
+      "nl": "De tekst bewaren en de editor sluiten"
+    },
+    "textEditorHeightApplyTitle": {
+      "en": "Give the selected text this height",
+      "fr": "Donner cette hauteur au texte sélectionné",
+      "nl": "De geselecteerde tekst deze hoogte geven"
+    },
+    "textEditorHeightTitle": {
+      "en": "The text height in drawing units; Enter applies it",
+      "fr": "La hauteur du texte en unités du dessin ; Entrée l'applique",
+      "nl": "De teksthoogte in tekeneenheden; Enter past ze toe"
+    },
+    "textEditorItalicTitle": {
+      "en": "Make the selected text italic",
+      "fr": "Mettre le texte sélectionné en italique",
+      "nl": "De geselecteerde tekst cursief maken"
+    },
+    "textEditorLineTitle": {
+      "en": "Edit the text; Enter keeps it and Esc discards the changes",
+      "fr": "Modifier le texte ; Entrée le conserve, Échap annule les modifications",
+      "nl": "De tekst bewerken; Enter bewaart ze en Esc verwerpt de wijzigingen"
+    },
+    "textEditorUnderlineTitle": {
+      "en": "Underline the selected text",
+      "fr": "Souligner le texte sélectionné",
+      "nl": "De geselecteerde tekst onderstrepen"
     },
     "textHeight": {
       "en": "Text height",
@@ -4304,6 +5524,11 @@
       "fr": "Sélectionner (rectangle)",
       "nl": "Selecteren (rechthoek)"
     },
+    "trueColorPickerTitle": {
+      "en": "Pick the colour by dragging in the picker",
+      "fr": "Choisir la couleur en faisant glisser dans le sélecteur",
+      "nl": "De kleur kiezen door in de kiezer te slepen"
+    },
     "ucsDelete": {
       "en": "Delete",
       "fr": "Supprimer",
@@ -4318,6 +5543,46 @@
       "en": "Coordinate systems",
       "fr": "Systèmes de coordonnées",
       "nl": "Coördinatensystemen"
+    },
+    "ucsPanelActivateTitle": {
+      "en": "Make this the active coordinate system",
+      "fr": "Faire de ce système le système de coordonnées actif",
+      "nl": "Dit het actieve coördinatensysteem maken"
+    },
+    "ucsPanelDeleteTitle": {
+      "en": "Remove this coordinate system from the drawing",
+      "fr": "Supprimer ce système de coordonnées du dessin",
+      "nl": "Dit coördinatensysteem uit de tekening verwijderen"
+    },
+    "ucsPanelPlanFollowsTitle": {
+      "en": "Turn the view to the plan view each time you switch system",
+      "fr": "Orienter la vue en plan à chaque changement de système",
+      "nl": "De weergave telkens naar de plattegrond draaien als u van systeem wisselt"
+    },
+    "ucsPanelPlanViewTitle": {
+      "en": "Turn the view to look straight down on the active system",
+      "fr": "Orienter la vue pour regarder le système actif d'en haut",
+      "nl": "De weergave draaien om recht op het actieve systeem neer te kijken"
+    },
+    "ucsPanelRenameFieldTitle": {
+      "en": "The new name of this coordinate system; Enter saves it",
+      "fr": "Le nouveau nom de ce système de coordonnées ; Entrée l'enregistre",
+      "nl": "De nieuwe naam van dit coördinatensysteem; Enter slaat het op"
+    },
+    "ucsPanelRenameSaveTitle": {
+      "en": "Save the new name",
+      "fr": "Enregistrer le nouveau nom",
+      "nl": "De nieuwe naam opslaan"
+    },
+    "ucsPanelRenameTitle": {
+      "en": "Give this coordinate system another name",
+      "fr": "Donner un autre nom à ce système de coordonnées",
+      "nl": "Dit coördinatensysteem een andere naam geven"
+    },
+    "ucsPanelWorldTitle": {
+      "en": "Use the world coordinate system",
+      "fr": "Utiliser le système de coordonnées du monde",
+      "nl": "Het wereldcoördinatensysteem gebruiken"
     },
     "ucsPlanFollows": {
       "en": "Plan view follows the system",
@@ -4366,6 +5631,11 @@
       "fr": "Mettre à jour depuis la bibliothèque",
       "nl": "Bijwerken vanuit bibliotheek"
     },
+    "updateFromLibraryCancelTitle": {
+      "en": "Close without updating the copies",
+      "fr": "Fermer sans mettre à jour les copies",
+      "nl": "Sluiten zonder de kopieën bij te werken"
+    },
     "updateFromLibraryNone": {
       "en": "Every copy is current.",
       "fr": "Toutes les copies sont à jour.",
@@ -4375,6 +5645,11 @@
       "en": "Update",
       "fr": "Mettre à jour",
       "nl": "Bijwerken"
+    },
+    "updateFromLibraryOkTitle": {
+      "en": "Replace the listed copies with the current versions from the library",
+      "fr": "Remplacer les copies listées par les versions actuelles de la bibliothèque",
+      "nl": "De vermelde kopieën vervangen door de actuele versies uit de bibliotheek"
     },
     "uploadLibraryEmpty": {
       "en": "The library holds no symbol, line style or pattern Mercator can read.",
@@ -4396,25 +5671,165 @@
       "fr": "Importer un dessin (DWG, DXF, .pyt de Pythagoras) ou une bibliothèque de Pythagoras (.lib)",
       "nl": "Een tekening (DWG, DXF, Pythagoras-.pyt) of een Pythagoras-bibliotheek (.lib) uploaden"
     },
+    "viewerAngleUnitTitle": {
+      "en": "Choose the unit the angles are shown in",
+      "fr": "Choisir l'unité d'affichage des angles",
+      "nl": "De eenheid kiezen waarin de hoeken getoond worden"
+    },
+    "viewerCommandLineTitle": {
+      "en": "Show or hide the command line",
+      "fr": "Afficher ou masquer la ligne de commande",
+      "nl": "De opdrachtregel tonen of verbergen"
+    },
+    "viewerDrawTitle": {
+      "en": "Draw a new object",
+      "fr": "Dessiner un nouvel objet",
+      "nl": "Een nieuw object tekenen"
+    },
+    "viewerEditHereTitle": {
+      "en": "Ask the other tab or device to hand the drawing over, so you can edit it here",
+      "fr": "Demander à l'autre onglet ou appareil de céder le dessin, pour le modifier ici",
+      "nl": "Het andere tabblad of toestel vragen de tekening af te staan, zodat u ze hier kunt bewerken"
+    },
+    "viewerExportTitle": {
+      "en": "Save the drawing as a file",
+      "fr": "Enregistrer le dessin dans un fichier",
+      "nl": "De tekening als bestand opslaan"
+    },
     "viewerFailed": {
       "en": "The drawing could not be opened:",
       "fr": "Le dessin n'a pas pu être ouvert :",
       "nl": "De tekening kon niet geopend worden:"
+    },
+    "viewerHandOverTitle": {
+      "en": "Stop editing here and let the other tab or device edit the drawing",
+      "fr": "Cesser de modifier ici et laisser l'autre onglet ou appareil modifier le dessin",
+      "nl": "Hier stoppen met bewerken en het andere tabblad of toestel de tekening laten bewerken"
+    },
+    "viewerImportTitle": {
+      "en": "Add the contents of another file to this drawing",
+      "fr": "Ajouter le contenu d'un autre fichier à ce dessin",
+      "nl": "De inhoud van een ander bestand aan deze tekening toevoegen"
+    },
+    "viewerKeepEditingTitle": {
+      "en": "Refuse the request and keep editing here",
+      "fr": "Refuser la demande et continuer à modifier ici",
+      "nl": "De vraag weigeren en hier blijven bewerken"
+    },
+    "viewerLayersTitle": {
+      "en": "Open the layers to show, hide or lock them",
+      "fr": "Ouvrir les couches pour les afficher, les masquer ou les verrouiller",
+      "nl": "De lagen openen om ze te tonen, te verbergen of te vergrendelen"
+    },
+    "viewerLayoutTitle": {
+      "en": "Show this layout of the drawing",
+      "fr": "Afficher cette mise en page du dessin",
+      "nl": "Deze indeling van de tekening tonen"
+    },
+    "viewerMeasureEndTitle": {
+      "en": "Stop measuring",
+      "fr": "Arrêter de mesurer",
+      "nl": "Stoppen met meten"
+    },
+    "viewerMeasureTitle": {
+      "en": "Measure a distance, an angle or an area",
+      "fr": "Mesurer une distance, un angle ou une surface",
+      "nl": "Een afstand, hoek of oppervlakte meten"
+    },
+    "viewerModifyTitle": {
+      "en": "Change the selected objects",
+      "fr": "Modifier les objets sélectionnés",
+      "nl": "De geselecteerde objecten wijzigen"
+    },
+    "viewerNamedViewsTitle": {
+      "en": "Go to a saved view of the drawing",
+      "fr": "Aller à une vue enregistrée du dessin",
+      "nl": "Naar een bewaarde weergave van de tekening gaan"
     },
     "viewerOpening": {
       "en": "Opening the drawing",
       "fr": "Ouverture du dessin",
       "nl": "De tekening wordt geopend"
     },
+    "viewerPaletteTitle": {
+      "en": "Find and run any command",
+      "fr": "Trouver et lancer une commande",
+      "nl": "Een opdracht zoeken en uitvoeren"
+    },
+    "viewerPropertiesTitle": {
+      "en": "Show or hide the properties of the selected objects",
+      "fr": "Afficher ou masquer les propriétés des objets sélectionnés",
+      "nl": "De eigenschappen van de geselecteerde objecten tonen of verbergen"
+    },
+    "viewerRedoTitle": {
+      "en": "Redo the change you undid",
+      "fr": "Rétablir la modification annulée",
+      "nl": "De ongedaan gemaakte wijziging opnieuw uitvoeren"
+    },
+    "viewerReportTitle": {
+      "en": "Send this file to Mercator's administrator to find out why it didn't open right",
+      "fr": "Envoyer ce fichier à l'administrateur de Mercator pour comprendre pourquoi il ne s'est pas ouvert correctement",
+      "nl": "Dit bestand naar de beheerder van Mercator sturen om uit te zoeken waarom het niet goed opende"
+    },
+    "viewerSecondCrsTitle": {
+      "en": "Also show the cursor's coordinates in a second coordinate system",
+      "fr": "Afficher aussi les coordonnées du curseur dans un second système de coordonnées",
+      "nl": "De coördinaten van de cursor ook in een tweede coördinatenstelsel tonen"
+    },
+    "viewerShortcutsTitle": {
+      "en": "Show the keyboard shortcuts",
+      "fr": "Afficher les raccourcis clavier",
+      "nl": "De sneltoetsen tonen"
+    },
+    "viewerSnapOnceNoneTitle": {
+      "en": "Do not snap to anything for the next point",
+      "fr": "Ne s'accrocher à rien pour le prochain point",
+      "nl": "Voor het volgende punt nergens op vangen"
+    },
+    "viewerSnapshotsTitle": {
+      "en": "Take, restore or delete snapshots of the drawing",
+      "fr": "Prendre, restaurer ou supprimer des instantanés du dessin",
+      "nl": "Momentopnamen van de tekening nemen, herstellen of verwijderen"
+    },
+    "viewerUndoTitle": {
+      "en": "Undo the last change",
+      "fr": "Annuler la dernière modification",
+      "nl": "De laatste wijziging ongedaan maken"
+    },
+    "viewerUnisolateTitle": {
+      "en": "Show the hidden objects again",
+      "fr": "Afficher à nouveau les objets masqués",
+      "nl": "De verborgen objecten opnieuw tonen"
+    },
+    "viewerZoomExtentsTitle": {
+      "en": "Zoom to show the whole drawing",
+      "fr": "Zoomer pour afficher tout le dessin",
+      "nl": "Inzoomen om de hele tekening te tonen"
+    },
+    "viewerZoomWindowTitle": {
+      "en": "Zoom in on an area you drag open",
+      "fr": "Zoomer sur une zone que vous délimitez",
+      "nl": "Inzoomen op een gebied dat u opsleept"
+    },
     "windowAids": {
-      "en": "Drafting aids",
-      "fr": "Aides au dessin",
-      "nl": "Tekenhulpen"
+      "en": "Input",
+      "fr": "Saisie",
+      "nl": "Invoer"
+    },
+    "windowAnnotate": {
+      "en": "Annotate",
+      "fr": "Annoter",
+      "nl": "Annoteren"
     },
     "windowClose": {
       "en": "Close {titles}",
       "fr": "Fermer {titles}",
       "nl": "{titles} sluiten"
+    },
+    "windowCoordinateSystems": {
+      "en": "Coordinate systems",
+      "fr": "Systèmes de coordonnées",
+      "nl": "Coördinatenstelsels"
     },
     "windowDrawing": {
       "en": "Drawing",
@@ -4426,15 +5841,20 @@
       "fr": "Présentations",
       "nl": "Indelingen"
     },
-    "windowNavigate": {
-      "en": "Navigate",
-      "fr": "Naviguer",
-      "nl": "Navigeren"
-    },
     "windowOrganise": {
       "en": "Organise",
       "fr": "Organiser",
       "nl": "Ordenen"
+    },
+    "windowProperties": {
+      "en": "Properties",
+      "fr": "Propriétés",
+      "nl": "Eigenschappen"
+    },
+    "windowSelect": {
+      "en": "Select",
+      "fr": "Sélection",
+      "nl": "Selecteren"
     },
     "windowStatus": {
       "en": "Status bar",
@@ -4451,6 +5871,11 @@
       "fr": "Barre d'outils",
       "nl": "Werkbalk"
     },
+    "windowView": {
+      "en": "View",
+      "fr": "Vue",
+      "nl": "Beeld"
+    },
     "windows": {
       "en": "Windows",
       "fr": "Fenêtres",
@@ -4466,1405 +5891,40 @@
       "fr": "Dessin entier",
       "nl": "Hele tekening"
     },
+    "zoomExtentsTitle": {
+      "en": "Zoom to show the whole drawing",
+      "fr": "Zoomer pour afficher le dessin entier",
+      "nl": "Zoomen tot de hele tekening zichtbaar is"
+    },
     "zoomIn": {
       "en": "Zoom in",
       "fr": "Zoom avant",
       "nl": "Inzoomen"
-    },
-    "zoomOut": {
-      "en": "Zoom out",
-      "fr": "Zoom arrière",
-      "nl": "Uitzoomen"
-    },
-    "zoomWindow": {
-      "en": "Zoom window",
-      "fr": "Zoom fenêtre",
-      "nl": "Zoomvenster"
-    },
-    "commandLineInputTitle": {
-      "en": "Type a command, or the point or distance the running command asks for",
-      "fr": "Saisissez une commande, ou le point ou la distance que demande la commande en cours",
-      "nl": "Typ een opdracht, of het punt of de afstand die de lopende opdracht vraagt"
-    },
-    "commandLineEnterTitle": {
-      "en": "Run the command or accept the value typed",
-      "fr": "Exécuter la commande ou valider la valeur saisie",
-      "nl": "De opdracht uitvoeren of de getypte waarde bevestigen"
-    },
-    "commandPaletteSearchTitle": {
-      "en": "Filter the commands by name or alias",
-      "fr": "Filtrer les commandes par nom ou alias",
-      "nl": "De opdrachten filteren op naam of alias"
-    },
-    "commandPaletteCancelTitle": {
-      "en": "Close the list without running a command",
-      "fr": "Fermer la liste sans exécuter de commande",
-      "nl": "De lijst sluiten zonder een opdracht uit te voeren"
-    },
-    "trueColorPickerTitle": {
-      "en": "Pick the colour by dragging in the picker",
-      "fr": "Choisir la couleur en faisant glisser dans le sélecteur",
-      "nl": "De kleur kiezen door in de kiezer te slepen"
-    },
-    "dynStationPerpendicularTitle": {
-      "en": "The distance from the line, at a right angle",
-      "fr": "La distance à la ligne, à angle droit",
-      "nl": "De afstand tot de lijn, onder een rechte hoek"
-    },
-    "dynStationFromNearTitle": {
-      "en": "The distance along the line, from its nearer end",
-      "fr": "La distance le long de la ligne, depuis son extrémité la plus proche",
-      "nl": "De afstand langs de lijn, vanaf het dichtstbijzijnde uiteinde"
-    },
-    "dynStationFromFarTitle": {
-      "en": "The distance along the line, from its other end",
-      "fr": "La distance le long de la ligne, depuis son autre extrémité",
-      "nl": "De afstand langs de lijn, vanaf het andere uiteinde"
-    },
-    "dynDistanceTitle": {
-      "en": "The distance from the last point; press Tab for the angle",
-      "fr": "La distance depuis le dernier point ; Tab pour passer à l'angle",
-      "nl": "De afstand vanaf het vorige punt; Tab voor de hoek"
-    },
-    "dynAngleTitle": {
-      "en": "The angle from the last point",
-      "fr": "L'angle depuis le dernier point",
-      "nl": "De hoek vanaf het vorige punt"
-    },
-    "dynValueTitle": {
-      "en": "The value the running command asks for",
-      "fr": "La valeur que demande la commande en cours",
-      "nl": "De waarde die de lopende opdracht vraagt"
-    },
-    "snapshotsNameTitle": {
-      "en": "A name for the new snapshot, so you can find it later",
-      "fr": "Un nom pour le nouvel instantané, pour le retrouver plus tard",
-      "nl": "Een naam voor de nieuwe momentopname, om ze later terug te vinden"
-    },
-    "snapshotsTakeTitle": {
-      "en": "Save the drawing as it is now, to come back to it later",
-      "fr": "Enregistrer le dessin tel qu'il est maintenant, pour y revenir plus tard",
-      "nl": "De tekening opslaan zoals ze nu is, om er later naar terug te keren"
-    },
-    "snapshotsRenameFieldTitle": {
-      "en": "The new name of this snapshot; Enter saves it",
-      "fr": "Le nouveau nom de cet instantané ; Entrée l'enregistre",
-      "nl": "De nieuwe naam van deze momentopname; Enter slaat ze op"
-    },
-    "snapshotsRenameSaveTitle": {
-      "en": "Save the new name",
-      "fr": "Enregistrer le nouveau nom",
-      "nl": "De nieuwe naam opslaan"
-    },
-    "snapshotsConfirmTitle": {
-      "en": "Go ahead with this action",
-      "fr": "Poursuivre cette action",
-      "nl": "Deze actie doorvoeren"
-    },
-    "snapshotsCancelTitle": {
-      "en": "Do not go ahead; leave the snapshot as it is",
-      "fr": "Ne pas poursuivre ; laisser l'instantané tel quel",
-      "nl": "Niet doorgaan; de momentopname laten zoals ze is"
-    },
-    "snapshotsRestoreTitle": {
-      "en": "Bring the drawing back to this snapshot",
-      "fr": "Ramener le dessin à cet instantané",
-      "nl": "De tekening terugbrengen naar deze momentopname"
-    },
-    "snapshotsRenameTitle": {
-      "en": "Give this snapshot another name",
-      "fr": "Donner un autre nom à cet instantané",
-      "nl": "Deze momentopname een andere naam geven"
-    },
-    "snapshotsDeleteTitle": {
-      "en": "Remove this snapshot for good",
-      "fr": "Supprimer définitivement cet instantané",
-      "nl": "Deze momentopname definitief verwijderen"
-    },
-    "snapshotsCloseTitle": {
-      "en": "Close the list of snapshots",
-      "fr": "Fermer la liste des instantanés",
-      "nl": "De lijst met momentopnamen sluiten"
-    },
-    "ucsPanelPlanViewTitle": {
-      "en": "Turn the view to look straight down on the active system",
-      "fr": "Orienter la vue pour regarder le système actif d'en haut",
-      "nl": "De weergave draaien om recht op het actieve systeem neer te kijken"
-    },
-    "ucsPanelPlanFollowsTitle": {
-      "en": "Turn the view to the plan view each time you switch system",
-      "fr": "Orienter la vue en plan à chaque changement de système",
-      "nl": "De weergave telkens naar de plattegrond draaien als u van systeem wisselt"
-    },
-    "ucsPanelWorldTitle": {
-      "en": "Use the world coordinate system",
-      "fr": "Utiliser le système de coordonnées du monde",
-      "nl": "Het wereldcoördinatensysteem gebruiken"
-    },
-    "ucsPanelRenameFieldTitle": {
-      "en": "The new name of this coordinate system; Enter saves it",
-      "fr": "Le nouveau nom de ce système de coordonnées ; Entrée l'enregistre",
-      "nl": "De nieuwe naam van dit coördinatensysteem; Enter slaat het op"
-    },
-    "ucsPanelRenameSaveTitle": {
-      "en": "Save the new name",
-      "fr": "Enregistrer le nouveau nom",
-      "nl": "De nieuwe naam opslaan"
-    },
-    "ucsPanelActivateTitle": {
-      "en": "Make this the active coordinate system",
-      "fr": "Faire de ce système le système de coordonnées actif",
-      "nl": "Dit het actieve coördinatensysteem maken"
-    },
-    "ucsPanelRenameTitle": {
-      "en": "Give this coordinate system another name",
-      "fr": "Donner un autre nom à ce système de coordonnées",
-      "nl": "Dit coördinatensysteem een andere naam geven"
-    },
-    "ucsPanelDeleteTitle": {
-      "en": "Remove this coordinate system from the drawing",
-      "fr": "Supprimer ce système de coordonnées du dessin",
-      "nl": "Dit coördinatensysteem uit de tekening verwijderen"
-    },
-    "textEditorDoneTitle": {
-      "en": "Keep the text and close the editor",
-      "fr": "Conserver le texte et fermer l'éditeur",
-      "nl": "De tekst bewaren en de editor sluiten"
-    },
-    "textEditorCancelTitle": {
-      "en": "Discard the changes and close the editor",
-      "fr": "Annuler les modifications et fermer l'éditeur",
-      "nl": "De wijzigingen verwerpen en de editor sluiten"
-    },
-    "textEditorBoldTitle": {
-      "en": "Make the selected text bold",
-      "fr": "Mettre le texte sélectionné en gras",
-      "nl": "De geselecteerde tekst vet maken"
-    },
-    "textEditorItalicTitle": {
-      "en": "Make the selected text italic",
-      "fr": "Mettre le texte sélectionné en italique",
-      "nl": "De geselecteerde tekst cursief maken"
-    },
-    "textEditorUnderlineTitle": {
-      "en": "Underline the selected text",
-      "fr": "Souligner le texte sélectionné",
-      "nl": "De geselecteerde tekst onderstrepen"
-    },
-    "textEditorColourTitle": {
-      "en": "Colour the selected text",
-      "fr": "Colorer le texte sélectionné",
-      "nl": "De geselecteerde tekst kleuren"
-    },
-    "textEditorHeightTitle": {
-      "en": "The text height in drawing units; Enter applies it",
-      "fr": "La hauteur du texte en unités du dessin ; Entrée l'applique",
-      "nl": "De teksthoogte in tekeneenheden; Enter past ze toe"
-    },
-    "textEditorHeightApplyTitle": {
-      "en": "Give the selected text this height",
-      "fr": "Donner cette hauteur au texte sélectionné",
-      "nl": "De geselecteerde tekst deze hoogte geven"
-    },
-    "textEditorLineTitle": {
-      "en": "Edit the text; Enter keeps it and Esc discards the changes",
-      "fr": "Modifier le texte ; Entrée le conserve, Échap annule les modifications",
-      "nl": "De tekst bewerken; Enter bewaart ze en Esc verwerpt de wijzigingen"
-    },
-    "stylesPanelStarterCopyTitle": {
-      "en": "Copy the starter set into your own style drawings, so you can change it",
-      "fr": "Copier la série de départ dans vos dessins de styles, pour pouvoir la modifier",
-      "nl": "De startset kopiëren naar uw eigen stijltekeningen, zodat u ze kunt wijzigen"
-    },
-    "stylesPanelAddTitle": {
-      "en": "Add a new layer to this style drawing",
-      "fr": "Ajouter une nouvelle couche à ce dessin de styles",
-      "nl": "Een nieuwe laag aan deze stijltekening toevoegen"
-    },
-    "stylesPanelImportTitle": {
-      "en": "Add the styles of a .lin, .pat or Pythagoras .lib file",
-      "fr": "Ajouter les styles d'un fichier .lin, .pat ou .lib de Pythagoras",
-      "nl": "De stijlen van een .lin-, .pat- of Pythagoras-.lib-bestand toevoegen"
-    },
-    "stylesPanelExportLinTitle": {
-      "en": "Save the line styles as a .lin file",
-      "fr": "Enregistrer les types de ligne dans un fichier .lin",
-      "nl": "De lijntypes opslaan als .lin-bestand"
-    },
-    "stylesPanelExportPatTitle": {
-      "en": "Save the patterns as a .pat file",
-      "fr": "Enregistrer les motifs dans un fichier .pat",
-      "nl": "De patronen opslaan als .pat-bestand"
-    },
-    "stylesPanelImportFileTitle": {
-      "en": "Choose a .lin, .pat or .lib file to import",
-      "fr": "Choisir un fichier .lin, .pat ou .lib à importer",
-      "nl": "Een .lin-, .pat- of .lib-bestand kiezen om te importeren"
-    },
-    "stylesPanelPickTitle": {
-      "en": "Draw new shapes on this layer and zoom to it",
-      "fr": "Dessiner les nouvelles formes sur cette couche et zoomer dessus",
-      "nl": "Nieuwe vormen op deze laag tekenen en erop inzoomen"
-    },
-    "stylesPanelEditTitle": {
-      "en": "Change the name, size and other settings of this layer",
-      "fr": "Modifier le nom, la taille et les autres paramètres de cette couche",
-      "nl": "De naam, grootte en andere instellingen van deze laag wijzigen"
-    },
-    "aidGridTitle": {
-      "en": "Show the grid; right click for its settings",
-      "fr": "Afficher la grille ; clic droit pour ses paramètres",
-      "nl": "Het raster tonen; rechtsklik voor de instellingen"
-    },
-    "aidSnapTitle": {
-      "en": "Let the cursor jump in steps; right click for its settings",
-      "fr": "Faire sauter le curseur par pas ; clic droit pour ses paramètres",
-      "nl": "De cursor in stappen laten springen; rechtsklik voor de instellingen"
-    },
-    "aidOrthoTitle": {
-      "en": "Keep the cursor horizontal or vertical to the last point",
-      "fr": "Garder le curseur à l'horizontale ou à la verticale du dernier point",
-      "nl": "De cursor horizontaal of verticaal ten opzichte van het vorige punt houden"
-    },
-    "aidPolarTitle": {
-      "en": "Make the cursor stick to angle steps; right click for its settings",
-      "fr": "Faire adhérer le curseur aux pas d'angle ; clic droit pour ses paramètres",
-      "nl": "De cursor aan hoekstappen laten kleven; rechtsklik voor de instellingen"
-    },
-    "aidOsnapTitle": {
-      "en": "Snap the cursor to points of objects; right click to choose which",
-      "fr": "Accrocher le curseur aux points des objets ; clic droit pour choisir lesquels",
-      "nl": "De cursor aan punten van objecten vangen; rechtsklik om te kiezen welke"
-    },
-    "aidOtrackTitle": {
-      "en": "Track from the snapped points with guide lines",
-      "fr": "Suivre les points accrochés avec des lignes de guidage",
-      "nl": "Vanaf gevangen punten volgen met hulplijnen"
-    },
-    "aidDynTitle": {
-      "en": "Type values next to the cursor while a command runs",
-      "fr": "Saisir des valeurs près du curseur pendant une commande",
-      "nl": "Waarden naast de cursor typen terwijl een opdracht loopt"
-    },
-    "aidLinkTitle": {
-      "en": "Share the node when snapping to a vertex, instead of copying its coordinate; right click for its settings",
-      "fr": "Partager le nœud en s'accrochant à un sommet, au lieu de copier sa coordonnée ; clic droit pour ses paramètres",
-      "nl": "Het knooppunt delen bij het vangen van een hoekpunt, in plaats van de coördinaat te kopiëren; rechtsklik voor de instellingen"
-    },
-    "aidPolarIncrementTitle": {
-      "en": "Choose the angle step the cursor sticks to",
-      "fr": "Choisir le pas d'angle auquel le curseur adhère",
-      "nl": "De hoekstap kiezen waaraan de cursor kleeft"
-    },
-    "aidGridSpacingTitle": {
-      "en": "The distance between the grid lines, in drawing units",
-      "fr": "La distance entre les lignes de la grille, en unités du dessin",
-      "nl": "De afstand tussen de rasterlijnen, in tekeneenheden"
-    },
-    "aidSnapSpacingTitle": {
-      "en": "The step the cursor jumps by, in drawing units",
-      "fr": "Le pas du saut du curseur, en unités du dessin",
-      "nl": "De stap waarmee de cursor springt, in tekeneenheden"
-    },
-    "aidLinkDefaultTitle": {
-      "en": "New drawings start with LINK on; a drawing keeps its own mode",
-      "fr": "Les nouveaux dessins démarrent avec LINK activé ; un dessin garde son propre mode",
-      "nl": "Nieuwe tekeningen starten met LINK aan; een tekening houdt haar eigen modus"
-    },
-    "snapEndpointTitle": {
-      "en": "Snap to the end of a line or arc",
-      "fr": "S'accrocher à l'extrémité d'une ligne ou d'un arc",
-      "nl": "Vangen op het uiteinde van een lijn of boog"
-    },
-    "snapMidpointTitle": {
-      "en": "Snap to the middle of a line or arc",
-      "fr": "S'accrocher au milieu d'une ligne ou d'un arc",
-      "nl": "Vangen op het midden van een lijn of boog"
-    },
-    "snapCenterTitle": {
-      "en": "Snap to the centre of a circle or arc",
-      "fr": "S'accrocher au centre d'un cercle ou d'un arc",
-      "nl": "Vangen op het middelpunt van een cirkel of boog"
-    },
-    "snapNodeTitle": {
-      "en": "Snap to a point object",
-      "fr": "S'accrocher à un objet point",
-      "nl": "Vangen op een puntobject"
-    },
-    "snapQuadrantTitle": {
-      "en": "Snap to the top, bottom, left or right of a circle",
-      "fr": "S'accrocher au haut, au bas, à gauche ou à droite d'un cercle",
-      "nl": "Vangen op de boven-, onder-, linker- of rechterkant van een cirkel"
-    },
-    "snapIntersectionTitle": {
-      "en": "Snap to where two objects cross",
-      "fr": "S'accrocher à l'endroit où deux objets se croisent",
-      "nl": "Vangen op het punt waar twee objecten elkaar kruisen"
-    },
-    "snapInsertionTitle": {
-      "en": "Snap to the insertion point of a block or text",
-      "fr": "S'accrocher au point d'insertion d'un bloc ou d'un texte",
-      "nl": "Vangen op het invoegpunt van een blok of tekst"
-    },
-    "snapPerpendicularTitle": {
-      "en": "Snap to the point that makes a right angle with an object",
-      "fr": "S'accrocher au point qui forme un angle droit avec un objet",
-      "nl": "Vangen op het punt dat een rechte hoek met een object vormt"
-    },
-    "snapTangentTitle": {
-      "en": "Snap to the point where a line touches a circle or arc",
-      "fr": "S'accrocher au point où une ligne touche un cercle ou un arc",
-      "nl": "Vangen op het punt waar een lijn een cirkel of boog raakt"
-    },
-    "snapNearestTitle": {
-      "en": "Snap to the nearest point on an object",
-      "fr": "S'accrocher au point le plus proche sur un objet",
-      "nl": "Vangen op het dichtstbijzijnde punt van een object"
-    },
-    "snapExtensionTitle": {
-      "en": "Snap to the extension of a line or arc",
-      "fr": "S'accrocher au prolongement d'une ligne ou d'un arc",
-      "nl": "Vangen op de verlenging van een lijn of boog"
-    },
-    "snapParallelTitle": {
-      "en": "Snap to a line parallel to an object",
-      "fr": "S'accrocher à une ligne parallèle à un objet",
-      "nl": "Vangen op een lijn evenwijdig aan een object"
-    },
-    "viewerSnapOnceNoneTitle": {
-      "en": "Do not snap to anything for the next point",
-      "fr": "Ne s'accrocher à rien pour le prochain point",
-      "nl": "Voor het volgende punt nergens op vangen"
-    },
-    "viewerReportTitle": {
-      "en": "Send this file to Mercator's administrator to find out why it didn't open right",
-      "fr": "Envoyer ce fichier à l'administrateur de Mercator pour comprendre pourquoi il ne s'est pas ouvert correctement",
-      "nl": "Dit bestand naar de beheerder van Mercator sturen om uit te zoeken waarom het niet goed opende"
-    },
-    "viewerCommandLineTitle": {
-      "en": "Show or hide the command line",
-      "fr": "Afficher ou masquer la ligne de commande",
-      "nl": "De opdrachtregel tonen of verbergen"
-    },
-    "viewerZoomExtentsTitle": {
-      "en": "Zoom to show the whole drawing",
-      "fr": "Zoomer pour afficher tout le dessin",
-      "nl": "Inzoomen om de hele tekening te tonen"
-    },
-    "viewerZoomWindowTitle": {
-      "en": "Zoom in on an area you drag open",
-      "fr": "Zoomer sur une zone que vous délimitez",
-      "nl": "Inzoomen op een gebied dat u opsleept"
-    },
-    "viewerNamedViewsTitle": {
-      "en": "Go to a saved view of the drawing",
-      "fr": "Aller à une vue enregistrée du dessin",
-      "nl": "Naar een bewaarde weergave van de tekening gaan"
-    },
-    "viewerLayersTitle": {
-      "en": "Open the layers to show, hide or lock them",
-      "fr": "Ouvrir les couches pour les afficher, les masquer ou les verrouiller",
-      "nl": "De lagen openen om ze te tonen, te verbergen of te vergrendelen"
-    },
-    "viewerPropertiesTitle": {
-      "en": "Show or hide the properties of the selected objects",
-      "fr": "Afficher ou masquer les propriétés des objets sélectionnés",
-      "nl": "De eigenschappen van de geselecteerde objecten tonen of verbergen"
-    },
-    "viewerSnapshotsTitle": {
-      "en": "Take, restore or delete snapshots of the drawing",
-      "fr": "Prendre, restaurer ou supprimer des instantanés du dessin",
-      "nl": "Momentopnamen van de tekening nemen, herstellen of verwijderen"
-    },
-    "viewerMeasureTitle": {
-      "en": "Measure a distance, an angle or an area",
-      "fr": "Mesurer une distance, un angle ou une surface",
-      "nl": "Een afstand, hoek of oppervlakte meten"
-    },
-    "viewerDrawTitle": {
-      "en": "Draw a new object",
-      "fr": "Dessiner un nouvel objet",
-      "nl": "Een nieuw object tekenen"
-    },
-    "viewerModifyTitle": {
-      "en": "Change the selected objects",
-      "fr": "Modifier les objets sélectionnés",
-      "nl": "De geselecteerde objecten wijzigen"
-    },
-    "viewerUndoTitle": {
-      "en": "Undo the last change",
-      "fr": "Annuler la dernière modification",
-      "nl": "De laatste wijziging ongedaan maken"
-    },
-    "viewerRedoTitle": {
-      "en": "Redo the change you undid",
-      "fr": "Rétablir la modification annulée",
-      "nl": "De ongedaan gemaakte wijziging opnieuw uitvoeren"
-    },
-    "viewerExportTitle": {
-      "en": "Save the drawing as a file",
-      "fr": "Enregistrer le dessin dans un fichier",
-      "nl": "De tekening als bestand opslaan"
-    },
-    "viewerImportTitle": {
-      "en": "Add the contents of another file to this drawing",
-      "fr": "Ajouter le contenu d'un autre fichier à ce dessin",
-      "nl": "De inhoud van een ander bestand aan deze tekening toevoegen"
-    },
-    "viewerUnisolateTitle": {
-      "en": "Show the hidden objects again",
-      "fr": "Afficher à nouveau les objets masqués",
-      "nl": "De verborgen objecten opnieuw tonen"
-    },
-    "viewerShortcutsTitle": {
-      "en": "Show the keyboard shortcuts",
-      "fr": "Afficher les raccourcis clavier",
-      "nl": "De sneltoetsen tonen"
-    },
-    "viewerEditHereTitle": {
-      "en": "Ask the other tab or device to hand the drawing over, so you can edit it here",
-      "fr": "Demander à l'autre onglet ou appareil de céder le dessin, pour le modifier ici",
-      "nl": "Het andere tabblad of toestel vragen de tekening af te staan, zodat u ze hier kunt bewerken"
-    },
-    "viewerHandOverTitle": {
-      "en": "Stop editing here and let the other tab or device edit the drawing",
-      "fr": "Cesser de modifier ici et laisser l'autre onglet ou appareil modifier le dessin",
-      "nl": "Hier stoppen met bewerken en het andere tabblad of toestel de tekening laten bewerken"
-    },
-    "viewerKeepEditingTitle": {
-      "en": "Refuse the request and keep editing here",
-      "fr": "Refuser la demande et continuer à modifier ici",
-      "nl": "De vraag weigeren en hier blijven bewerken"
-    },
-    "viewerMeasureEndTitle": {
-      "en": "Stop measuring",
-      "fr": "Arrêter de mesurer",
-      "nl": "Stoppen met meten"
-    },
-    "viewerAngleUnitTitle": {
-      "en": "Choose the unit the angles are shown in",
-      "fr": "Choisir l'unité d'affichage des angles",
-      "nl": "De eenheid kiezen waarin de hoeken getoond worden"
-    },
-    "viewerLayoutTitle": {
-      "en": "Show this layout of the drawing",
-      "fr": "Afficher cette mise en page du dessin",
-      "nl": "Deze indeling van de tekening tonen"
-    },
-    "viewerSecondCrsTitle": {
-      "en": "Also show the cursor's coordinates in a second coordinate system",
-      "fr": "Afficher aussi les coordonnées du curseur dans un second système de coordonnées",
-      "nl": "De coördinaten van de cursor ook in een tweede coördinatenstelsel tonen"
-    },
-    "shortcutsResetAutocadTitle": {
-      "en": "Discard all your changes and use the AutoCAD shortcuts",
-      "fr": "Annuler toutes vos modifications et utiliser les raccourcis d'AutoCAD",
-      "nl": "Al je wijzigingen verwerpen en de sneltoetsen van AutoCAD gebruiken"
-    },
-    "shortcutsResetPythagorasTitle": {
-      "en": "Discard all your changes and use the Pythagoras shortcuts",
-      "fr": "Annuler toutes vos modifications et utiliser les raccourcis de Pythagoras",
-      "nl": "Al je wijzigingen verwerpen en de sneltoetsen van Pythagoras gebruiken"
-    },
-    "shortcutsBackTitle": {
-      "en": "Leave this page and go back to the drawing",
-      "fr": "Quitter cette page et revenir au dessin",
-      "nl": "Deze pagina verlaten en terugkeren naar de tekening"
-    },
-    "shortcutsConfirmTitle": {
-      "en": "Reset the shortcuts to the preset, losing your changes",
-      "fr": "Rétablir les raccourcis du préréglage, en perdant vos modifications",
-      "nl": "De sneltoetsen terugzetten naar de voorinstelling, waarbij je wijzigingen verloren gaan"
-    },
-    "shortcutsResetCancelTitle": {
-      "en": "Keep your shortcuts as they are",
-      "fr": "Conserver vos raccourcis tels quels",
-      "nl": "Je sneltoetsen laten zoals ze zijn"
-    },
-    "shortcutsSearchTitle": {
-      "en": "Show only the commands that match what you type",
-      "fr": "Afficher seulement les commandes qui correspondent à votre saisie",
-      "nl": "Alleen de opdrachten tonen die overeenkomen met wat je typt"
-    },
-    "shortcutsRemoveKeyTitle": {
-      "en": "Remove this key from the command",
-      "fr": "Retirer cette touche de la commande",
-      "nl": "Deze toets van de opdracht verwijderen"
-    },
-    "shortcutsRemoveAliasTitle": {
-      "en": "Remove this typed alias from the command",
-      "fr": "Retirer cet alias saisi de la commande",
-      "nl": "Deze getypte afkorting van de opdracht verwijderen"
-    },
-    "shortcutsRemoveGestureTitle": {
-      "en": "Remove this double click from the command",
-      "fr": "Retirer ce double-clic de la commande",
-      "nl": "Deze dubbelklik van de opdracht verwijderen"
-    },
-    "shortcutsRecorderTitle": {
-      "en": "Press the key combination to record it for this command",
-      "fr": "Appuyez sur la combinaison de touches pour l'enregistrer pour cette commande",
-      "nl": "Druk op de toetsencombinatie om ze voor deze opdracht op te nemen"
-    },
-    "shortcutsAliasFieldTitle": {
-      "en": "Type the alias for this command, then press Enter",
-      "fr": "Saisissez l'alias de cette commande, puis appuyez sur Entrée",
-      "nl": "Typ de afkorting voor deze opdracht en druk op Enter"
-    },
-    "shortcutsAddKeyTitle": {
-      "en": "Record a new key for this command",
-      "fr": "Enregistrer une nouvelle touche pour cette commande",
-      "nl": "Een nieuwe toets voor deze opdracht opnemen"
-    },
-    "shortcutsAddAliasTitle": {
-      "en": "Type a new alias for this command",
-      "fr": "Saisir un nouvel alias pour cette commande",
-      "nl": "Een nieuwe afkorting voor deze opdracht typen"
-    },
-    "shortcutsAddGestureTitle": {
-      "en": "Record a new double click for this command",
-      "fr": "Enregistrer un nouveau double-clic pour cette commande",
-      "nl": "Een nieuwe dubbelklik voor deze opdracht opnemen"
-    },
-    "shortcutsResetRowTitle": {
-      "en": "Undo your changes to this command and use the preset again",
-      "fr": "Annuler vos modifications de cette commande et reprendre le préréglage",
-      "nl": "Je wijzigingen aan deze opdracht ongedaan maken en de voorinstelling weer gebruiken"
-    },
-    "shortcutsReplaceTitle": {
-      "en": "Take the shortcut away from the other command and give it to this one",
-      "fr": "Retirer le raccourci de l'autre commande et l'attribuer à celle-ci",
-      "nl": "De sneltoets bij de andere opdracht weghalen en aan deze toewijzen"
-    },
-    "shortcutsClashCancelTitle": {
-      "en": "Do not add this shortcut",
-      "fr": "Ne pas ajouter ce raccourci",
-      "nl": "Deze sneltoets niet toevoegen"
-    },
-    "shortcutsSaveTitle": {
-      "en": "Save your shortcuts",
-      "fr": "Enregistrer vos raccourcis",
-      "nl": "Je sneltoetsen opslaan"
-    },
-    "styleLayerNameTitle": {
-      "en": "The layer's name, as the layer list shows it",
-      "fr": "Le nom du calque, tel que la liste des calques l'affiche",
-      "nl": "De naam van de laag, zoals de lagenlijst die toont"
-    },
-    "styleLayerKindTitle": {
-      "en": "What the layer holds: a symbol, a line style or a pattern",
-      "fr": "Ce que contient le calque : un symbole, un type de ligne ou un motif",
-      "nl": "Wat de laag bevat: een symbool, een lijntype of een patroon"
-    },
-    "styleLayerSize_worldTitle": {
-      "en": "The size is in drawing units, so it scales with the drawing",
-      "fr": "La taille est en unités du dessin et suit donc l'échelle du dessin",
-      "nl": "De grootte is in tekeneenheden en schaalt dus mee met de tekening"
-    },
-    "styleLayerSize_printTitle": {
-      "en": "The size is the size on paper, whatever the drawing's scale",
-      "fr": "La taille est celle sur papier, quelle que soit l'échelle du dessin",
-      "nl": "De grootte is die op papier, ongeacht de schaal van de tekening"
-    },
-    "styleLayerDisplay_printedTitle": {
-      "en": "Show it at its printed size",
-      "fr": "L'afficher à sa taille d'impression",
-      "nl": "Tonen op de afdrukgrootte"
-    },
-    "styleLayerDisplay_fixedTitle": {
-      "en": "Show it at the same size on screen, however far you zoom",
-      "fr": "L'afficher à la même taille à l'écran, quel que soit le zoom",
-      "nl": "Op het scherm op dezelfde grootte tonen, hoe ver je ook zoomt"
-    },
-    "styleLayerDisplay_printedMinTitle": {
-      "en": "Show it at its printed size, but never smaller than a minimum on screen",
-      "fr": "L'afficher à sa taille d'impression, mais jamais en dessous d'un minimum à l'écran",
-      "nl": "Tonen op de afdrukgrootte, maar op het scherm nooit kleiner dan een minimum"
-    },
-    "styleLayerRotatableTitle": {
-      "en": "Let the symbol be rotated when it is placed",
-      "fr": "Permettre de faire pivoter le symbole lors de sa mise en place",
-      "nl": "Toestaan dat het symbool gedraaid wordt wanneer het geplaatst wordt"
-    },
-    "styleLayerNorthTitle": {
-      "en": "Keep the symbol pointing north, whatever the rotation of the view",
-      "fr": "Garder le symbole orienté vers le nord, quelle que soit la rotation de la vue",
-      "nl": "Het symbool naar het noorden laten wijzen, wat de rotatie van de weergave ook is"
-    },
-    "styleLayerCancelTitle": {
-      "en": "Close without adding or changing the layer",
-      "fr": "Fermer sans ajouter ni modifier le calque",
-      "nl": "Sluiten zonder de laag toe te voegen of te wijzigen"
-    },
-    "styleLayerOkTitle": {
-      "en": "Add the layer to the style drawing, or save its settings",
-      "fr": "Ajouter le calque au dessin de styles, ou enregistrer ses paramètres",
-      "nl": "De laag aan de stijltekening toevoegen, of de instellingen opslaan"
-    },
-    "importDialogFileTitle": {
-      "en": "Choose the DWG, DXF or Pythagoras file to import",
-      "fr": "Choisir le fichier DWG, DXF ou Pythagoras à importer",
-      "nl": "Het DWG-, DXF- of Pythagoras-bestand kiezen om te importeren"
-    },
-    "importBlocks_symbolsTitle": {
-      "en": "Turn each block into a symbol that is placed where the block was",
-      "fr": "Transformer chaque bloc en symbole placé là où se trouvait le bloc",
-      "nl": "Elk blok omzetten in een symbool dat geplaatst wordt waar het blok stond"
-    },
-    "importBlocks_pointsTitle": {
-      "en": "Turn each block into a plain point",
-      "fr": "Transformer chaque bloc en simple point",
-      "nl": "Elk blok omzetten in een gewoon punt"
-    },
-    "importBlocks_explodedTitle": {
-      "en": "Break each block up into the shapes it is made of",
-      "fr": "Décomposer chaque bloc en formes qui le composent",
-      "nl": "Elk blok opdelen in de vormen waaruit het bestaat"
-    },
-    "importHatches_planesTitle": {
-      "en": "Turn each hatch into a plane",
-      "fr": "Transformer chaque hachure en surface",
-      "nl": "Elke arcering omzetten in een vlak"
-    },
-    "importHatches_explodedTitle": {
-      "en": "Break each hatch up into the lines it is made of",
-      "fr": "Décomposer chaque hachure en lignes qui la composent",
-      "nl": "Elke arcering opdelen in de lijnen waaruit ze bestaat"
-    },
-    "importHatches_skippedTitle": {
-      "en": "Do not import hatches",
-      "fr": "Ne pas importer les hachures",
-      "nl": "Arceringen niet importeren"
-    },
-    "importDialogTextScaleTitle": {
-      "en": "Multiplies the size of the imported texts and symbols",
-      "fr": "Multiplie la taille des textes et des symboles importés",
-      "nl": "Vermenigvuldigt de grootte van de geïmporteerde teksten en symbolen"
-    },
-    "importDialogUnitScaleTitle": {
-      "en": "Multiplies all coordinates of the file, to convert its units",
-      "fr": "Multiplie toutes les coordonnées du fichier, pour convertir ses unités",
-      "nl": "Vermenigvuldigt alle coördinaten van het bestand, om zijn eenheden om te rekenen"
-    },
-    "importDialogCrsTitle": {
-      "en": "The EPSG code of the file's coordinate system, so it can be converted to the drawing's",
-      "fr": "Le code EPSG du système de coordonnées du fichier, pour le convertir en celui du dessin",
-      "nl": "De EPSG-code van het coördinatenstelsel van het bestand, zodat het naar dat van de tekening omgezet kan worden"
-    },
-    "importDialogCancelTitle": {
-      "en": "Close without importing",
-      "fr": "Fermer sans importer",
-      "nl": "Sluiten zonder te importeren"
-    },
-    "importDialogStartTitle": {
-      "en": "Import the chosen file into this drawing",
-      "fr": "Importer le fichier choisi dans ce dessin",
-      "nl": "Het gekozen bestand in deze tekening importeren"
-    },
-    "quickSelectTypeTitle": {
-      "en": "Select only objects of this type",
-      "fr": "Sélectionner uniquement les objets de ce type",
-      "nl": "Alleen objecten van dit type selecteren"
-    },
-    "quickSelectPropertyTitle": {
-      "en": "The property the objects are filtered on",
-      "fr": "La propriété sur laquelle les objets sont filtrés",
-      "nl": "De eigenschap waarop de objecten gefilterd worden"
-    },
-    "quickSelectOperatorTitle": {
-      "en": "How the property is compared with the value",
-      "fr": "La façon de comparer la propriété à la valeur",
-      "nl": "Hoe de eigenschap met de waarde vergeleken wordt"
-    },
-    "quickSelectValueTitle": {
-      "en": "The value the property is compared with",
-      "fr": "La valeur à laquelle la propriété est comparée",
-      "nl": "De waarde waarmee de eigenschap vergeleken wordt"
-    },
-    "quickSelectModeTitle": {
-      "en": "Whether the result replaces the selection, is added to it or is taken out of it",
-      "fr": "Si le résultat remplace la sélection, s'y ajoute ou en est retiré",
-      "nl": "Of het resultaat de selectie vervangt, eraan wordt toegevoegd of eruit wordt gehaald"
-    },
-    "quickSelectCancelTitle": {
-      "en": "Close without changing the selection",
-      "fr": "Fermer sans modifier la sélection",
-      "nl": "Sluiten zonder de selectie te wijzigen"
-    },
-    "quickSelectApplyTitle": {
-      "en": "Select the objects that match",
-      "fr": "Sélectionner les objets qui correspondent",
-      "nl": "De overeenkomende objecten selecteren"
-    },
-    "exportDwgTitle": {
-      "en": "Export as a DWG file, built in memory",
-      "fr": "Exporter en fichier DWG, construit en mémoire",
-      "nl": "Exporteren als DWG-bestand, opgebouwd in het geheugen"
-    },
-    "exportDxfTitle": {
-      "en": "Export as a text DXF file, written as it goes",
-      "fr": "Exporter en fichier DXF texte, écrit au fur et à mesure",
-      "nl": "Exporteren als DXF-tekstbestand, tijdens het schrijven opgeslagen"
-    },
-    "exportDxfBinaryTitle": {
-      "en": "Export as a binary DXF file, smaller than the text one",
-      "fr": "Exporter en fichier DXF binaire, plus petit que le fichier texte",
-      "nl": "Exporteren als binair DXF-bestand, kleiner dan het tekstbestand"
-    },
-    "exportVersionTitle": {
-      "en": "Choose the AutoCAD version the file is written for",
-      "fr": "Choisir la version d'AutoCAD pour laquelle le fichier est écrit",
-      "nl": "De AutoCAD-versie kiezen waarvoor het bestand geschreven wordt"
-    },
-    "exportStopTitle": {
-      "en": "Stop the export",
-      "fr": "Arrêter l'exportation",
-      "nl": "De export stoppen"
-    },
-    "exportCancelTitle": {
-      "en": "Close without exporting",
-      "fr": "Fermer sans exporter",
-      "nl": "Sluiten zonder te exporteren"
-    },
-    "exportStartTitle": {
-      "en": "Export the drawing to a file in the chosen format",
-      "fr": "Exporter le dessin dans un fichier au format choisi",
-      "nl": "De tekening naar een bestand in het gekozen formaat exporteren"
-    },
-    "stylePointSymbolTitle": {
-      "en": "Choose the symbol the drawing shows its points with",
-      "fr": "Choisir le symbole avec lequel le dessin affiche ses points",
-      "nl": "Het symbool kiezen waarmee de tekening haar punten toont"
-    },
-    "styleDialogCancelTitle": {
-      "en": "Close without changing the styles",
-      "fr": "Fermer sans modifier les styles",
-      "nl": "Sluiten zonder de stijlen te wijzigen"
-    },
-    "styleDialogApplyTitle": {
-      "en": "Apply the changes to the selected objects",
-      "fr": "Appliquer les modifications aux objets sélectionnés",
-      "nl": "De wijzigingen op de geselecteerde objecten toepassen"
-    },
-    "layersSwatchTitle": {
-      "en": "Choose another colour for this layer",
-      "fr": "Choisir une autre couleur pour ce calque",
-      "nl": "Een andere kleur voor deze laag kiezen"
-    },
-    "layersModeTitle": {
-      "en": "Choose whether this layer is shown, hidden, frozen or snapped to",
-      "fr": "Choisir si ce calque est affiché, masqué, gelé ou utilisé pour l'accrochage",
-      "nl": "Kiezen of deze laag getoond, verborgen, bevroren of gesnapt wordt"
-    },
-    "layersColourPickerTitle": {
-      "en": "Pick the layer's colour",
-      "fr": "Choisir la couleur du calque",
-      "nl": "De kleur van de laag kiezen"
-    },
-    "commentTextTitle": {
-      "en": "The comment stored with the selected objects",
-      "fr": "Le commentaire enregistré avec les objets sélectionnés",
-      "nl": "De opmerking die bij de geselecteerde objecten wordt bewaard"
-    },
-    "commentCancelTitle": {
-      "en": "Close without changing the comment",
-      "fr": "Fermer sans modifier le commentaire",
-      "nl": "Sluiten zonder de opmerking te wijzigen"
-    },
-    "commentApplyTitle": {
-      "en": "Store this comment with the selected objects",
-      "fr": "Enregistrer ce commentaire avec les objets sélectionnés",
-      "nl": "Deze opmerking bij de geselecteerde objecten bewaren"
-    },
-    "symbolPickerSearchTitle": {
-      "en": "Type to narrow the list of symbols",
-      "fr": "Saisissez du texte pour réduire la liste des symboles",
-      "nl": "Typ om de lijst met symbolen te verkleinen"
-    },
-    "symbolPickerCancelTitle": {
-      "en": "Close without choosing a symbol",
-      "fr": "Fermer sans choisir de symbole",
-      "nl": "Sluiten zonder een symbool te kiezen"
-    },
-    "updateFromLibraryCancelTitle": {
-      "en": "Close without updating the copies",
-      "fr": "Fermer sans mettre à jour les copies",
-      "nl": "Sluiten zonder de kopieën bij te werken"
-    },
-    "updateFromLibraryOkTitle": {
-      "en": "Replace the listed copies with the current versions from the library",
-      "fr": "Remplacer les copies listées par les versions actuelles de la bibliothèque",
-      "nl": "De vermelde kopieën vervangen door de actuele versies uit de bibliotheek"
-    },
-    "shellPrivacyTitle": {
-      "en": "Read how Mercator handles your data",
-      "fr": "Lire comment Mercator traite vos données",
-      "nl": "Lezen hoe Mercator met je gegevens omgaat"
-    },
-    "shellTermsTitle": {
-      "en": "Read the terms of use",
-      "fr": "Lire les conditions d'utilisation",
-      "nl": "De gebruiksvoorwaarden lezen"
-    },
-    "shellAboutTitle": {
-      "en": "Read what Mercator is",
-      "fr": "Lire ce qu'est Mercator",
-      "nl": "Lezen wat Mercator is"
-    },
-    "shellLicensesTitle": {
-      "en": "See the open-source software Mercator is built on",
-      "fr": "Voir les logiciels libres sur lesquels Mercator est construit",
-      "nl": "De open-sourcesoftware zien waarop Mercator gebouwd is"
-    },
-    "homeMyDrawingsTitle": {
-      "en": "Open the list of your drawings",
-      "fr": "Ouvrir la liste de vos dessins",
-      "nl": "De lijst met je tekeningen openen"
-    },
-    "drawingScaleTitle": {
-      "en": "Choose another scale for the drawing",
-      "fr": "Choisir une autre échelle pour le dessin",
-      "nl": "Een andere schaal voor de tekening kiezen"
-    },
-    "labDwgBenchFileTitle": {
-      "en": "Choose the DWG file to read",
-      "fr": "Choisir le fichier DWG à lire",
-      "nl": "Het DWG-bestand kiezen om te lezen"
-    },
-    "labDwgBenchRunTitle": {
-      "en": "Read the file with the DWG reader and time it",
-      "fr": "Lire le fichier avec le lecteur DWG et mesurer le temps",
-      "nl": "Het bestand met de DWG-lezer lezen en de tijd meten"
-    },
-    "labImportBenchFileTitle": {
-      "en": "Choose the DWG or DXF file to import",
-      "fr": "Choisir le fichier DWG ou DXF à importer",
-      "nl": "Het DWG- of DXF-bestand kiezen om te importeren"
-    },
-    "labImportBenchRunTitle": {
-      "en": "Import the file into a new drawing and time each step",
-      "fr": "Importer le fichier dans un nouveau dessin et mesurer chaque étape",
-      "nl": "Het bestand in een nieuwe tekening importeren en elke stap timen"
-    },
-    "labImportBenchStopTitle": {
-      "en": "Stop the import that is running",
-      "fr": "Arrêter l'importation en cours",
-      "nl": "De lopende import stoppen"
-    },
-    "labRenderBenchRunTitle": {
-      "en": "Fly the renderer over the generated drawing and measure its speed",
-      "fr": "Faire survoler le dessin généré par le moteur de rendu et mesurer sa vitesse",
-      "nl": "De renderer over de gegenereerde tekening laten vliegen en zijn snelheid meten"
-    },
-    "labSnapBenchRunTitle": {
-      "en": "Build the snap index and time the snap queries",
-      "fr": "Construire l'index d'accrochage et mesurer les requêtes d'accrochage",
-      "nl": "De snapindex opbouwen en de snapqueries timen"
-    },
-    "editorWindowToggleTitle": {
-      "en": "show or hide this window",
-      "fr": "afficher ou masquer cette fenêtre",
-      "nl": "dit venster tonen of verbergen"
-    },
-    "editorWindowsMenuTitle": {
-      "en": "Show, hide or rearrange the tool windows",
-      "fr": "Afficher, masquer ou réorganiser les fenêtres d'outils",
-      "nl": "De werkvensters tonen, verbergen of herschikken"
-    },
-    "cmdSelectTitle": {
-      "en": "Select objects by dragging a rectangle",
-      "fr": "Sélectionner des objets en traçant un rectangle",
-      "nl": "Objecten selecteren met een sleeprechthoek"
-    },
-    "cmdLassoTitle": {
-      "en": "Select objects by drawing a freehand loop around them",
-      "fr": "Sélectionner des objets en traçant une boucle à main levée autour d'eux",
-      "nl": "Objecten selecteren met een vrij getekende lus eromheen"
-    },
-    "cmdPanTitle": {
-      "en": "Move the view by dragging the drawing",
-      "fr": "Déplacer la vue en faisant glisser le dessin",
-      "nl": "De weergave verschuiven door de tekening te slepen"
-    },
-    "cmdToggleGroupsTitle": {
-      "en": "Select a whole group when one of its objects is clicked",
-      "fr": "Sélectionner tout le groupe quand on clique sur l'un de ses objets",
-      "nl": "Een hele groep selecteren als een van de objecten wordt aangeklikt"
-    },
-    "cmdSelectAddTitle": {
-      "en": "Touch screen: add the objects you tap to the selection",
-      "fr": "Écran tactile : ajouter à la sélection les objets touchés",
-      "nl": "Aanraakscherm: de aangetikte objecten aan de selectie toevoegen"
-    },
-    "cmdSelectRemoveTitle": {
-      "en": "Touch screen: remove the objects you tap from the selection",
-      "fr": "Écran tactile : retirer de la sélection les objets touchés",
-      "nl": "Aanraakscherm: de aangetikte objecten uit de selectie halen"
     },
     "zoomInTitle": {
       "en": "Zoom in on the drawing",
       "fr": "Agrandir l'affichage du dessin",
       "nl": "Inzoomen op de tekening"
     },
+    "zoomOut": {
+      "en": "Zoom out",
+      "fr": "Zoom arrière",
+      "nl": "Uitzoomen"
+    },
     "zoomOutTitle": {
       "en": "Zoom out from the drawing",
       "fr": "Réduire l'affichage du dessin",
       "nl": "Uitzoomen van de tekening"
     },
+    "zoomWindow": {
+      "en": "Zoom window",
+      "fr": "Zoom fenêtre",
+      "nl": "Zoomvenster"
+    },
     "zoomWindowTitle": {
       "en": "Zoom in on an area drawn as a rectangle",
       "fr": "Zoomer sur une zone tracée sous forme de rectangle",
       "nl": "Inzoomen op een gebied dat als rechthoek wordt getekend"
-    },
-    "zoomExtentsTitle": {
-      "en": "Zoom to show the whole drawing",
-      "fr": "Zoomer pour afficher le dessin entier",
-      "nl": "Zoomen tot de hele tekening zichtbaar is"
-    },
-    "cmdCycleSizeTitle": {
-      "en": "Switch how sizes are shown: as each item says, or one of the three fixed modes",
-      "fr": "Changer l'affichage des tailles : selon chaque élément, ou l'un des trois modes fixes",
-      "nl": "De weergave van groottes wisselen: zoals elk item aangeeft, of een van de drie vaste modi"
-    },
-    "layersTitle": {
-      "en": "Show, hide and lock the layers of the drawing",
-      "fr": "Afficher, masquer et verrouiller les calques du dessin",
-      "nl": "De lagen van de tekening tonen, verbergen en vergrendelen"
-    },
-    "propertiesTitle": {
-      "en": "Show and change the properties of the selected objects",
-      "fr": "Afficher et modifier les propriétés des objets sélectionnés",
-      "nl": "De eigenschappen van de geselecteerde objecten tonen en wijzigen"
-    },
-    "cmdUcsTitle": {
-      "en": "Set a coordinate system by picking points",
-      "fr": "Définir un système de coordonnées en désignant des points",
-      "nl": "Een coördinatensysteem instellen door punten aan te wijzen"
-    },
-    "cmdUcsObjectTitle": {
-      "en": "Set a coordinate system from the direction of an object",
-      "fr": "Définir un système de coordonnées à partir de la direction d'un objet",
-      "nl": "Een coördinatensysteem instellen vanuit de richting van een object"
-    },
-    "cmdUcsTemporaryTitle": {
-      "en": "Use a coordinate system for one command only",
-      "fr": "Utiliser un système de coordonnées pour une seule commande",
-      "nl": "Een coördinatensysteem voor één opdracht gebruiken"
-    },
-    "cmdUcsWorldTitle": {
-      "en": "Go back to the world coordinate system",
-      "fr": "Revenir au système de coordonnées du monde",
-      "nl": "Terugkeren naar het wereldcoördinatensysteem"
-    },
-    "cmdUcsPreviousTitle": {
-      "en": "Go back to the previous coordinate system",
-      "fr": "Revenir au système de coordonnées précédent",
-      "nl": "Terugkeren naar het vorige coördinatensysteem"
-    },
-    "cmdUcsPanelTitle": {
-      "en": "Show the panel with the coordinate systems of the drawing",
-      "fr": "Afficher le panneau des systèmes de coordonnées du dessin",
-      "nl": "Het paneel met de coördinatensystemen van de tekening tonen"
-    },
-    "cmdPlanViewTitle": {
-      "en": "Turn the view to match the current coordinate system",
-      "fr": "Orienter la vue selon le système de coordonnées courant",
-      "nl": "De weergave draaien naar het huidige coördinatensysteem"
-    },
-    "cmdImportIntoTitle": {
-      "en": "Import a file into the open drawing",
-      "fr": "Importer un fichier dans le dessin ouvert",
-      "nl": "Een bestand importeren in de geopende tekening"
-    },
-    "cmdHideobjectsTitle": {
-      "en": "Hide the selected objects",
-      "fr": "Masquer les objets sélectionnés",
-      "nl": "De geselecteerde objecten verbergen"
-    },
-    "cmdIsolateobjectsTitle": {
-      "en": "Show only the selected objects and hide the rest",
-      "fr": "Afficher uniquement les objets sélectionnés et masquer les autres",
-      "nl": "Alleen de geselecteerde objecten tonen en de rest verbergen"
-    },
-    "cmdUnisolateobjectsTitle": {
-      "en": "Show all hidden objects again",
-      "fr": "Afficher à nouveau tous les objets masqués",
-      "nl": "Alle verborgen objecten weer tonen"
-    },
-    "measureDistanceTitle": {
-      "en": "Measure the distance between two points",
-      "fr": "Mesurer la distance entre deux points",
-      "nl": "De afstand tussen twee punten meten"
-    },
-    "measureAreaTitle": {
-      "en": "Measure the area enclosed by a series of points",
-      "fr": "Mesurer la surface délimitée par une série de points",
-      "nl": "De oppervlakte binnen een reeks punten meten"
-    },
-    "measureAngleTitle": {
-      "en": "Measure the angle between two lines from its vertex",
-      "fr": "Mesurer l'angle entre deux droites à partir de son sommet",
-      "nl": "De hoek tussen twee lijnen meten vanaf het hoekpunt"
-    },
-    "measurePointTitle": {
-      "en": "Show the coordinates of a point",
-      "fr": "Afficher les coordonnées d'un point",
-      "nl": "De coördinaten van een punt tonen"
-    },
-    "cmdLineTitle": {
-      "en": "Draw a straight line from point to point",
-      "fr": "Tracer une ligne droite de point en point",
-      "nl": "Een rechte lijn van punt naar punt tekenen"
-    },
-    "cmdPolylineTitle": {
-      "en": "Draw a connected series of line and arc segments as one object",
-      "fr": "Tracer une série connectée de segments droits et d'arcs comme un seul objet",
-      "nl": "Een aaneengesloten reeks lijn- en boogsegmenten als één object tekenen"
-    },
-    "cmdRectangleTitle": {
-      "en": "Draw a rectangle from two opposite corners",
-      "fr": "Tracer un rectangle à partir de deux coins opposés",
-      "nl": "Een rechthoek tekenen vanuit twee overstaande hoeken"
-    },
-    "cmdPolygonTitle": {
-      "en": "Draw a regular polygon with a chosen number of sides",
-      "fr": "Tracer un polygone régulier avec un nombre de côtés donné",
-      "nl": "Een regelmatige veelhoek met een gekozen aantal zijden tekenen"
-    },
-    "cmdCircleTitle": {
-      "en": "Draw a circle from its center and radius",
-      "fr": "Tracer un cercle à partir de son centre et de son rayon",
-      "nl": "Een cirkel tekenen vanuit het middelpunt en de straal"
-    },
-    "cmdCircle2pTitle": {
-      "en": "Draw a circle through the two end points of its diameter",
-      "fr": "Tracer un cercle à partir des deux extrémités de son diamètre",
-      "nl": "Een cirkel tekenen door de twee eindpunten van de middellijn"
-    },
-    "cmdCircle3pTitle": {
-      "en": "Draw a circle through three points",
-      "fr": "Tracer un cercle passant par trois points",
-      "nl": "Een cirkel tekenen door drie punten"
-    },
-    "cmdCircleTtrTitle": {
-      "en": "Draw a circle that touches two objects, with a given radius",
-      "fr": "Tracer un cercle tangent à deux objets, avec un rayon donné",
-      "nl": "Een cirkel tekenen die twee objecten raakt, met een opgegeven straal"
-    },
-    "cmdCircleTttTitle": {
-      "en": "Draw a circle that touches three objects",
-      "fr": "Tracer un cercle tangent à trois objets",
-      "nl": "Een cirkel tekenen die drie objecten raakt"
-    },
-    "cmdArcTitle": {
-      "en": "Draw an arc through three points",
-      "fr": "Tracer un arc passant par trois points",
-      "nl": "Een boog tekenen door drie punten"
-    },
-    "cmdArcSceTitle": {
-      "en": "Draw an arc from its start, center and end",
-      "fr": "Tracer un arc à partir de son début, de son centre et de sa fin",
-      "nl": "Een boog tekenen vanuit het begin, het middelpunt en het einde"
-    },
-    "cmdArcSerTitle": {
-      "en": "Draw an arc from its start, end and radius",
-      "fr": "Tracer un arc à partir de son début, de sa fin et de son rayon",
-      "nl": "Een boog tekenen vanuit het begin, het einde en de straal"
-    },
-    "cmdArcContinueTitle": {
-      "en": "Draw an arc that continues the last line or arc",
-      "fr": "Tracer un arc dans le prolongement de la dernière ligne ou du dernier arc",
-      "nl": "Een boog tekenen die de laatste lijn of boog voortzet"
-    },
-    "cmdEllipseTitle": {
-      "en": "Draw an ellipse from one axis and the length of the other",
-      "fr": "Tracer une ellipse à partir d'un axe et de la longueur de l'autre",
-      "nl": "Een ellips tekenen vanuit één as en de lengte van de andere"
-    },
-    "cmdEllipseCenterTitle": {
-      "en": "Draw an ellipse from its center and its two axes",
-      "fr": "Tracer une ellipse à partir de son centre et de ses deux axes",
-      "nl": "Een ellips tekenen vanuit het middelpunt en de twee assen"
-    },
-    "cmdEllipseArcTitle": {
-      "en": "Draw part of an ellipse between two angles",
-      "fr": "Tracer une partie d'ellipse entre deux angles",
-      "nl": "Een deel van een ellips tussen twee hoeken tekenen"
-    },
-    "cmdSplineTitle": {
-      "en": "Draw a smooth curve through a series of points",
-      "fr": "Tracer une courbe lisse passant par une série de points",
-      "nl": "Een vloeiende kromme door een reeks punten tekenen"
-    },
-    "cmdXlineTitle": {
-      "en": "Draw a construction line that extends infinitely in both directions",
-      "fr": "Tracer une droite de construction qui se prolonge à l'infini dans les deux sens",
-      "nl": "Een constructielijn tekenen die in beide richtingen oneindig doorloopt"
-    },
-    "cmdRayTitle": {
-      "en": "Draw a construction line that extends infinitely in one direction",
-      "fr": "Tracer une droite de construction qui se prolonge à l'infini dans un sens",
-      "nl": "Een constructielijn tekenen die in één richting oneindig doorloopt"
-    },
-    "cmdParallelTitle": {
-      "en": "Draw a line parallel to an existing line or tangent to an arc",
-      "fr": "Tracer une ligne parallèle à une ligne existante ou tangente à un arc",
-      "nl": "Een lijn tekenen evenwijdig aan een bestaande lijn of rakend aan een boog"
-    },
-    "cmdPerpendicularTitle": {
-      "en": "Draw a line perpendicular to an existing line, or along a radius of an arc",
-      "fr": "Tracer une ligne perpendiculaire à une ligne existante, ou suivant un rayon d'arc",
-      "nl": "Een lijn tekenen loodrecht op een bestaande lijn, of langs een straal van een boog"
-    },
-    "cmdBisectorTitle": {
-      "en": "Draw a construction line that halves an angle",
-      "fr": "Tracer une droite de construction qui divise un angle en deux",
-      "nl": "Een constructielijn tekenen die een hoek middendoor deelt"
-    },
-    "cmdPointTitle": {
-      "en": "Place a point",
-      "fr": "Placer un point",
-      "nl": "Een punt plaatsen"
-    },
-    "cmdHotspotTitle": {
-      "en": "Mark the point of a symbol that is placed on the insertion point",
-      "fr": "Marquer le point d'un symbole qui se place sur le point d'insertion",
-      "nl": "Het punt van een symbool markeren dat op het invoegpunt komt te liggen"
-    },
-    "cmdSnapPointTitle": {
-      "en": "Mark a point of a symbol that others can snap to",
-      "fr": "Marquer un point d'un symbole sur lequel on peut s'accrocher",
-      "nl": "Een punt van een symbool markeren waarop anderen kunnen vangen"
-    },
-    "cmdInsertSymbolTitle": {
-      "en": "Place a symbol from the library in the drawing",
-      "fr": "Placer un symbole de la bibliothèque dans le dessin",
-      "nl": "Een symbool uit de bibliotheek in de tekening plaatsen"
-    },
-    "cmdDrawParallelTitle": {
-      "en": "Draw lines whose points are held to the direction of a chosen line",
-      "fr": "Tracer des lignes dont les points restent dans la direction d'une ligne choisie",
-      "nl": "Lijnen tekenen waarvan de punten in de richting van een gekozen lijn blijven"
-    },
-    "cmdTextTitle": {
-      "en": "Place a single line of text",
-      "fr": "Placer une ligne de texte",
-      "nl": "Een enkele regel tekst plaatsen"
-    },
-    "cmdMtextTitle": {
-      "en": "Place a block of text with several lines",
-      "fr": "Placer un bloc de texte de plusieurs lignes",
-      "nl": "Een tekstblok met meerdere regels plaatsen"
-    },
-    "cmdPlaneTitle": {
-      "en": "Make a filled plane from the lines and arcs that bound it",
-      "fr": "Créer un plan rempli à partir des lignes et arcs qui le délimitent",
-      "nl": "Een gevuld vlak maken van de lijnen en bogen eromheen"
-    },
-    "cmdEraseTitle": {
-      "en": "Delete the selected objects",
-      "fr": "Supprimer les objets sélectionnés",
-      "nl": "De geselecteerde objecten verwijderen"
-    },
-    "cmdMoveTitle": {
-      "en": "Move the selected objects from one point to another",
-      "fr": "Déplacer les objets sélectionnés d'un point à un autre",
-      "nl": "De geselecteerde objecten van het ene punt naar het andere verplaatsen"
-    },
-    "cmdCopyTitle": {
-      "en": "Make copies of the selected objects at other points",
-      "fr": "Copier les objets sélectionnés à d'autres endroits",
-      "nl": "Kopieën van de geselecteerde objecten op andere punten maken"
-    },
-    "cmdRotateTitle": {
-      "en": "Turn the selected objects around a point",
-      "fr": "Faire pivoter les objets sélectionnés autour d'un point",
-      "nl": "De geselecteerde objecten rond een punt draaien"
-    },
-    "cmdScaleTitle": {
-      "en": "Make the selected objects larger or smaller from a base point",
-      "fr": "Agrandir ou réduire les objets sélectionnés à partir d'un point de base",
-      "nl": "De geselecteerde objecten vanuit een basispunt groter of kleiner maken"
-    },
-    "cmdMirrorTitle": {
-      "en": "Flip the selected objects across a line",
-      "fr": "Retourner les objets sélectionnés par rapport à une ligne",
-      "nl": "De geselecteerde objecten spiegelen om een lijn"
-    },
-    "cmdOffsetTitle": {
-      "en": "Make a parallel copy of an object at a given distance",
-      "fr": "Créer une copie parallèle d'un objet à une distance donnée",
-      "nl": "Een evenwijdige kopie van een object op een opgegeven afstand maken"
-    },
-    "cmdTrimTitle": {
-      "en": "Cut objects back to where they cross a boundary",
-      "fr": "Couper des objets à l'endroit où ils croisent une limite",
-      "nl": "Objecten afknippen op de plaats waar ze een grens kruisen"
-    },
-    "cmdExtendTitle": {
-      "en": "Extend objects until they reach a boundary",
-      "fr": "Prolonger des objets jusqu'à ce qu'ils atteignent une limite",
-      "nl": "Objecten verlengen tot ze een grens bereiken"
-    },
-    "cmdFilletTitle": {
-      "en": "Round the corner between two lines with an arc",
-      "fr": "Arrondir l'angle entre deux lignes avec un arc",
-      "nl": "De hoek tussen twee lijnen afronden met een boog"
-    },
-    "cmdBreakTitle": {
-      "en": "Cut an object in two at a point, or remove a part of it",
-      "fr": "Couper un objet en deux en un point, ou en supprimer une partie",
-      "nl": "Een object op een punt in tweeën knippen, of een deel ervan wegnemen"
-    },
-    "cmdJoinTitle": {
-      "en": "Join lines, arcs and polylines that touch into one object",
-      "fr": "Joindre en un seul objet des lignes, arcs et polylignes qui se touchent",
-      "nl": "Lijnen, bogen en polylijnen die elkaar raken samenvoegen tot één object"
-    },
-    "cmdExplodeTitle": {
-      "en": "Break an object up into its simple parts",
-      "fr": "Décomposer un objet en ses éléments simples",
-      "nl": "Een object ontbinden in zijn eenvoudige delen"
-    },
-    "cmdArrayTitle": {
-      "en": "Repeat the selected objects in a pattern",
-      "fr": "Répéter les objets sélectionnés selon un motif",
-      "nl": "De geselecteerde objecten herhalen in een patroon"
-    },
-    "cmdArrayrectTitle": {
-      "en": "Repeat the selected objects in rows and columns",
-      "fr": "Répéter les objets sélectionnés en lignes et en colonnes",
-      "nl": "De geselecteerde objecten herhalen in rijen en kolommen"
-    },
-    "cmdArraypolarTitle": {
-      "en": "Repeat the selected objects around a center point",
-      "fr": "Répéter les objets sélectionnés autour d'un point central",
-      "nl": "De geselecteerde objecten herhalen rond een middelpunt"
-    },
-    "cmdArraypathTitle": {
-      "en": "Repeat the selected objects along a path",
-      "fr": "Répéter les objets sélectionnés le long d'un chemin",
-      "nl": "De geselecteerde objecten herhalen langs een pad"
-    },
-    "cmdChamferTitle": {
-      "en": "Bevel the corner between two lines with a straight cut",
-      "fr": "Biseauter l'angle entre deux lignes par une coupe droite",
-      "nl": "De hoek tussen twee lijnen afschuinen met een rechte snede"
-    },
-    "cmdStretchTitle": {
-      "en": "Move the points inside a crossing window, stretching the objects attached to them",
-      "fr": "Déplacer les points d'une fenêtre de capture en étirant les objets qui y sont attachés",
-      "nl": "De punten binnen een kruisvenster verplaatsen en de eraan vastzittende objecten rekken"
-    },
-    "cmdLengthenTitle": {
-      "en": "Make a line or arc longer or shorter",
-      "fr": "Allonger ou raccourcir une ligne ou un arc",
-      "nl": "Een lijn of boog langer of korter maken"
-    },
-    "cmdReverseTitle": {
-      "en": "Reverse the direction of a line or polyline",
-      "fr": "Inverser le sens d'une ligne ou d'une polyligne",
-      "nl": "De richting van een lijn of polylijn omkeren"
-    },
-    "cmdAlignTitle": {
-      "en": "Move and turn objects so that chosen points meet other points",
-      "fr": "Déplacer et faire pivoter des objets pour que des points choisis rejoignent d'autres points",
-      "nl": "Objecten verplaatsen en draaien zodat gekozen punten op andere punten vallen"
-    },
-    "cmdDivideTitle": {
-      "en": "Place points that divide an object into equal parts",
-      "fr": "Placer des points qui divisent un objet en parties égales",
-      "nl": "Punten plaatsen die een object in gelijke delen verdelen"
-    },
-    "cmdMeasureTitle": {
-      "en": "Place points at a given distance along an object",
-      "fr": "Placer des points à une distance donnée le long d'un objet",
-      "nl": "Punten op een opgegeven afstand langs een object plaatsen"
-    },
-    "cmdOverkillTitle": {
-      "en": "Delete duplicate objects and merge overlapping lines and arcs",
-      "fr": "Supprimer les objets en double et fusionner les lignes et arcs qui se chevauchent",
-      "nl": "Dubbele objecten verwijderen en overlappende lijnen en bogen samenvoegen"
-    },
-    "cmdLengthenLineTitle": {
-      "en": "Make selected lines longer or shorter by a given length",
-      "fr": "Allonger ou raccourcir les lignes sélectionnées d'une longueur donnée",
-      "nl": "Geselecteerde lijnen met een opgegeven lengte verlengen of verkorten"
-    },
-    "cmdExtendSelectedTitle": {
-      "en": "Extend the selected lines and arcs up to a boundary",
-      "fr": "Prolonger les lignes et arcs sélectionnés jusqu'à une limite",
-      "nl": "De geselecteerde lijnen en bogen verlengen tot een grens"
-    },
-    "cmdTrimSelectedTitle": {
-      "en": "Cut the selected lines and arcs back to a boundary",
-      "fr": "Couper les lignes et arcs sélectionnés jusqu'à une limite",
-      "nl": "De geselecteerde lijnen en bogen afknippen op een grens"
-    },
-    "cmdConnectTrimTitle": {
-      "en": "Bring a line to the point where it meets another object",
-      "fr": "Amener une ligne au point où elle rencontre un autre objet",
-      "nl": "Een lijn tot het punt brengen waar ze een ander object ontmoet"
-    },
-    "cmdMatchPropertiesTitle": {
-      "en": "Copy the properties of one object onto other objects",
-      "fr": "Copier les propriétés d'un objet sur d'autres objets",
-      "nl": "De eigenschappen van een object overnemen op andere objecten"
-    },
-    "cmdDraworderTitle": {
-      "en": "Move objects in front of or behind other objects",
-      "fr": "Placer des objets devant ou derrière d'autres objets",
-      "nl": "Objecten voor of achter andere objecten plaatsen"
-    },
-    "cmdTexttofrontTitle": {
-      "en": "Bring all text in front of the other objects",
-      "fr": "Placer tous les textes devant les autres objets",
-      "nl": "Alle tekst vóór de andere objecten brengen"
-    },
-    "cmdGroupTitle": {
-      "en": "Combine the selected objects into a group",
-      "fr": "Réunir les objets sélectionnés dans un groupe",
-      "nl": "De geselecteerde objecten combineren tot een groep"
-    },
-    "cmdUngroupTitle": {
-      "en": "Dissolve a group into separate objects",
-      "fr": "Dissoudre un groupe en objets distincts",
-      "nl": "Een groep opheffen tot afzonderlijke objecten"
-    },
-    "cmdGroupeditTitle": {
-      "en": "Add or remove objects of a group, or change its name and settings",
-      "fr": "Ajouter ou retirer des objets d'un groupe, ou en modifier le nom et les réglages",
-      "nl": "Objecten aan een groep toevoegen of eruit halen, of de naam en instellingen wijzigen"
-    },
-    "cmdQuickSelectTitle": {
-      "en": "Select all objects that match a property or a value",
-      "fr": "Sélectionner tous les objets qui correspondent à une propriété ou à une valeur",
-      "nl": "Alle objecten selecteren die overeenkomen met een eigenschap of waarde"
-    },
-    "cmdUpdateFromLibraryTitle": {
-      "en": "Replace the symbols and styles of the drawing with the current ones from the library",
-      "fr": "Remplacer les symboles et styles du dessin par les versions actuelles de la bibliothèque",
-      "nl": "De symbolen en stijlen van de tekening vervangen door de huidige uit de bibliotheek"
-    },
-    "cmdDetachTitle": {
-      "en": "Free chosen vertices from the nodes they share",
-      "fr": "Libérer des sommets choisis des nœuds qu'ils partagent",
-      "nl": "Gekozen hoekpunten losmaken van de knooppunten die ze delen"
-    },
-    "cmdLinkVerticesTitle": {
-      "en": "Link the selected vertices that lie at the same point to one node",
-      "fr": "Lier à un même nœud les sommets sélectionnés situés au même point",
-      "nl": "De geselecteerde hoekpunten die op hetzelfde punt liggen koppelen aan één knooppunt"
-    },
-    "cmdDetachAllTitle": {
-      "en": "Free every vertex of the selection from its node",
-      "fr": "Libérer de leur nœud tous les sommets de la sélection",
-      "nl": "Alle hoekpunten van de selectie losmaken van hun knooppunt"
-    },
-    "cmdCheckNodesTitle": {
-      "en": "Select the objects with a vertex that no longer sits on its node",
-      "fr": "Sélectionner les objets dont un sommet ne se trouve plus sur son nœud",
-      "nl": "De objecten selecteren met een hoekpunt dat niet meer op zijn knooppunt ligt"
     }
   },
   "model": {

@@ -14,6 +14,19 @@
   pointer-events: auto;
 }
 
+/* Near the canvas's edges the panel sits on the other side of its point (point-on-shape PRD D20). */
+.dyn-box.flip-x {
+  transform: translateX(-100%);
+}
+
+.dyn-box.flip-y {
+  transform: translateY(-100%);
+}
+
+.dyn-box.flip-x.flip-y {
+  transform: translate(-100%, -100%);
+}
+
 .dyn-prompt {
   white-space: nowrap;
   overflow: hidden;
@@ -21,14 +34,40 @@
   padding-bottom: 0.125rem;
 }
 
-/* Styles PRD D40: the three station fields of a PAR or PERP start on a line, one above the other. */
-.dyn-stations {
+.dyn-fields {
   display: flex;
-  flex-direction: column;
   gap: 0.25rem;
 }
 
-.dyn-fields {
+/* Point-on-shape PRD D11: the boxes A and B, and D or L, one above the other, each with its letter. */
+.panel-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+
+.panel-row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+
+  &.disabled {
+    opacity: 0.45;
+  }
+}
+
+.panel-letter {
+  width: 1rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+input.invalid {
+  outline: 2px solid #e5484d;
+}
+
+.panel-buttons {
   display: flex;
   gap: 0.25rem;
 }

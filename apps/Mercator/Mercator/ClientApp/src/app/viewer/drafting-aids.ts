@@ -13,6 +13,8 @@ export interface DraftingAids {
   osnap: boolean;
   otrack: boolean;
   dyn: boolean;
+  /** "Confirm a point on a shape" (point-on-shape PRD D6): a click on a shape holds the point for the panel. */
+  confirm: boolean;
   /** The polar step, in the readout's unit. */
   polarStep: number;
   gridSpacing: number;
@@ -52,6 +54,7 @@ export const DEFAULT_AIDS: DraftingAids = {
   osnap: true,
   otrack: false,
   dyn: false,
+  confirm: true,
   polarStep: 45,
   gridSpacing: 10,
   snapSpacing: 10,
@@ -76,6 +79,7 @@ export function loadAids(): DraftingAids {
       osnap: flag(stored.osnap, DEFAULT_AIDS.osnap),
       otrack: flag(stored.otrack, DEFAULT_AIDS.otrack),
       dyn: flag(stored.dyn, DEFAULT_AIDS.dyn),
+      confirm: flag(stored.confirm, DEFAULT_AIDS.confirm),
       polarStep: number(stored.polarStep, DEFAULT_AIDS.polarStep),
       gridSpacing: number(stored.gridSpacing, DEFAULT_AIDS.gridSpacing),
       snapSpacing: number(stored.snapSpacing, DEFAULT_AIDS.snapSpacing),
@@ -105,6 +109,7 @@ export function inputSettings(aids: DraftingAids, unit: AngleUnit | 'dms'): Inpu
     extension: aids.kinds.includes('extension'),
     parallel: aids.kinds.includes('parallel'),
     gridSnap: aids.snap,
+    confirm: aids.confirm,
     snapSpacing: aids.snapSpacing,
   };
 }
