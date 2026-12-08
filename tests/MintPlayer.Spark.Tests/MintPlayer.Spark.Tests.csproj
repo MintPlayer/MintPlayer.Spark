@@ -88,7 +88,7 @@
     <ProjectReference Include="..\..\libs\organizations\MintPlayer.Spark.Organizations\MintPlayer.Spark.Organizations.csproj" />
     <ProjectReference Include="..\..\libs\webpush\MintPlayer.Spark.WebPush\MintPlayer.Spark.WebPush.csproj" />
     <ProjectReference Include="..\..\libs\notifications\MintPlayer.Spark.Notifications\MintPlayer.Spark.Notifications.csproj" />
-    <ProjectReference Include="..\..\libs\apps\MintPlayer.Spark.Apps\MintPlayer.Spark.Apps.csproj" />
+    <ProjectReference Include="..\..\libs\webhooks\MintPlayer.Spark.Apps\MintPlayer.Spark.Apps.csproj" />
     <ProjectReference Include="..\..\libs\editor_hosting\MintPlayer.Spark.EditorHosting\MintPlayer.Spark.EditorHosting.csproj" />
     <ProjectReference Include="..\..\libs\files\MintPlayer.Spark.Files\MintPlayer.Spark.Files.csproj" />
     <ProjectReference Include="..\..\libs\files\MintPlayer.Spark.Files.AzureBlob\MintPlayer.Spark.Files.AzureBlob.csproj" />
