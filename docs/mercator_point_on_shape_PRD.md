@@ -447,6 +447,35 @@ distance. Pythagoras alone asks after the click.
     - guards that passed before and after: the switch off; `CEN`.
 - **D23 — The re-group map in S6 is approved as posted** (Q14, "Build it as posted"). It amends
   `docs/mercator_lasso_select_PRD.md` D1: Pan moves to View, apart from Select and Lasso.
+  - **Measured after the build:** the four default stacks need about 924 px of height, from `tool-windows.ts`'s
+    measures:
+    - Draw and Modify start each group on a new row: 7 and 6 rows;
+    - the fourth window adds its frame and tabs.
+  - **Available:** about 694 px at the E2E desktop (1520 × 860), and about 914 at 1920 × 1080. So the windows wrap into a
+    second column that covers about 40% of the drawing. The three stacks before needed about 663 px and fitted one
+    column.
+  - **The owner (Q16):** "The panel content scrolls anyway. So i don't really consider it problematic." Kept as built.
+
+### Claude's, after the build (2026-12-08)
+
+- **D24 — The point panel keeps clear of what lies over the canvas.**
+  - **Found in the browser:** at 1280 × 800, a point held near the windows' columns put its panel under the Modify and
+    Properties windows, out of sight. The flip (D20) knew only the canvas's edges.
+  - **Now:** the edges choose first. Then the first of the four placements is taken that stays on the canvas, above the
+    ↵ strip, and under nothing but the viewer's own elements: `document.elementFromPoint` at the panel's corners and
+    middle.
+  - **The size** is the panel's own once shown (measured 176 × 190), not the estimate (190 × 150), the open point the
+    page's agent left. Its first showing is placed by the estimate, and placed again once drawn (`afterNextRender`).
+  - **A phone's canvas** is about as narrow as the panel beside its point, so neither side fits. The panel slides across
+    to stay on the canvas, still 18 px above or below the point, which stays in sight. Found by the phone E2E: once D25
+    let the panel show, it ran off the canvas's width.
+  - **Test:** the PERP E2E asserts that the held panel overlaps no `.dock-floating`.
+- **D25 — A tap's preview outlives the finger's lift.** A touch pointer leaves the canvas as it lifts, and the gestures
+  report that as a hover of nothing. That cleared the hover the tap had just set, and with it the panel, while the marker
+  stayed.
+  - **Now:** while a tap's preview is up, a leave is ignored.
+  - **The preview's end** clears a finger's hover.
+  - **Found by** the phone E2E, red on its first run.
 
 ### Questions and answers (grilled 2026-12-08)
 
@@ -469,6 +498,7 @@ The first draft's table (Q1–Q10) is replaced by the questions as they were ask
 | Q13 | Dividers (Pythagoras' digits)? | B: a one-off snap `/n` (D16) |
 | Q14 | Build S6's re-group map as posted? | "Build it as posted" (D23) |
 | Q15 | What wins on a circle's curve, the centre or the distances? | "Centre only at the centre, when confirm is on" (D22) |
+| Q16 | The four default stacks wrap into two columns: what should the default be? | "Not really problematic": a window's content scrolls; kept as built (D23) |
 
 ## 4. Scenarios
 
@@ -687,7 +717,7 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 | M3 | The session: `nearest` waits and a well-known point places (D5); the switch (D6); the hold, Enter, Escape, a click elsewhere, typing (D17); every point request (S4); PERP's and PAR's two clicks with D first (D9, D10); the grip's two-click way (D14); POINT's split (D15); `/n` (D16) | M2 | Unit, through `command-drive.testing.ts`: SC1–SC6, SC8, SC10–SC12, SC17, SC19–SC23 | Done (`e8ce4cc70`; D22 `ae558784e`) |
 | M4 | The panel at the cursor (D11, D18), its focus and keys (S3), the canvas legs and marker (D19), DYN's box merged, the switch in the snap settings, the translations | M0 | App spec: the panel's boxes by context, the first focus, Tab, Escape not ending the command, Ctrl+Enter | Written (`5778b061b`); browser check open |
 | M5 | Touch (D13, D20): the preview, the tap on the marker, the panel's flip near the edges | M4 | E2E (phone): a tap previews, a tap on the marker holds, a typed distance, ↵ | Written (`5778b061b`) |
-| M6 | The re-group (D12), by S6's approved map: panes, windows and the top bar; the saved layouts | S6 | Unit: the tool windows' lists. E2E: the moved tools in their new places | In progress |
+| M6 | The re-group (D12), by S6's approved map: panes, windows and the top bar; the saved layouts | S6 | Unit: the tool windows' lists. E2E: the moved tools in their new places | Done (`a9dcd98ac`) |
 | M7 | E2E: F4's hollow test replaced; the owner's sequence (D9) end to end; SC1, SC8, SC11, SC19, SC21, SC22; the tests that clicked a point on a line adapted (F7) | M3–M6 | — | Written (`5778b061b`) |
 | M8 | Docs: pointers in `mercator_PRD.md` §5.24, §5.34, §5.39 and §5.50–§5.54, in the styles PRD's D40 and the lasso PRD's D1; this file's log; the one build and test run; the pull request | all | — | Pointers and log written |
 
@@ -767,3 +797,47 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
   - The snap library's suite, once after the fixes: 51 files, 776 passed, 1 skipped.
   - The pointers went into `mercator_PRD.md` §5.24, §5.34, §5.39 and §5.50–§5.54, the styles PRD's D40 and the lasso
     PRD's D1.
+  - **The `/n` suggestions** were listed under every point prompt, before anything was typed: nine lines under LINE's
+    Undo and Close. A suggestion can now be `typedOnly`, listed once its hint is typed (`optionsFor`,
+    `command-line.component.spec.ts`). It was not run red: a single spec file needs the whole app build, and the code
+    plainly lacked the filter. It ran green in the one app run below.
+  - **M6, the re-group, by an agent in a worktree** (`a9dcd98ac`, cherry-picked unchanged):
+    - **The windows** are S6's map. Two commands the map left out went into Modify's shape group: DIVIDE and MEASURE.
+      Export joined the top bar's drawing group, beside Import into.
+    - **The View window keeps the pane id `navigate`;** only its title changed.
+    - **The size toggle** is an item of the Windows menu (`data-tool-window-size`).
+    - **A saved layout that lacks a new window,** open or closed, is not restored (`restoreToolLayout`): the new default
+      opens once and is saved from then on.
+    - **It did not keep to TDD:** it wrote `tool-windows.spec.ts` after the code.
+    - **Its one E2E build ran `npm install` in the worktree,** which has no `node_modules`. It was still installing five
+      minutes in, when the main thread stopped the build and then the agent. The agent then reported the install's exit
+      code 1, most likely from that stop. The build compiled nothing. The 20 workspace junctions the install left
+      pointed inside the worktree, and were removed before it.
+    - **E2E edits:**
+      - `MercatorDraftingTests`: Select's and Lasso's window; the View tab clicked before Zoom and Pan; four floating
+        windows, the right-edge bound 0.5 of the width.
+      - `MercatorDraftingStylesTests`: Layers in Properties.
+      - `MercatorSymbolsTests`: the size toggle in the Windows menu.
+      - `MercatorViewerTests`: a phone opens on Select.
+  - **The one integration run, in the main checkout** (the Mercator host stopped first, with the owner's go):
+    - `nx run @spark-apps/mercator:test -c local`, which builds the production bundle first: 32 files, 224 tests passed.
+    - `dotnet build tests/MintPlayer.Spark.E2E.Tests`: 0 errors.
+  - **`MercatorPointOnShapeTests`, run alone, four times:**
+    1. **All 8 failed at once.** `localStorage` was written before the page had left `about:blank`. Now the test opens
+       the app's page first.
+    2. **6 passed and 2 failed:**
+       - **PERP:** the reference click on the bottom line landed on the command line's strip, which covers the
+         canvas's foot. And `line.dxf`'s three lines are parallel, so D was rightly disabled on X. The test now clicks the
+         top line, draws an upright X across the three, and types both D and the last distance. The browser showed the
+         same values: D 13.855 to 10 gives 12.320 and 12.680; the last distance 5 gives 20.000.
+       - **The phone:** D25.
+    3. **7 passed:** the phone's panel ran off the canvas's width (D24's slide).
+    4. **8 passed.**
+  - **The browser check** (a dev host, the scratch drawing `line.dxf`, deleted afterwards):
+    - the owner's sequence end to end in Dutch;
+    - Tab from D to A to B;
+    - the panel under the windows (D24) and the two columns (Q16).
+  - **Found on the way, not this work's:** Spark's `delete-many` answers 204 with a JSON body, so Kestrel throws after
+    the delete. Deleting the scratch drawing hit it. Filed as #803.
+  - **Not run here:** the E2E classes M6 changed (`MercatorDraftingTests`, `MercatorDraftingStylesTests`,
+    `MercatorSymbolsTests`, `MercatorViewerTests`). They are left to the pull request's checks.

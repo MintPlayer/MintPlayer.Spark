@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, TemplateRef, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, TemplateRef, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
 import { ColorIndexRendererComponent } from './color-index-renderer.component';
@@ -255,7 +255,7 @@ export interface ViewerMetrics {
 /** The object snaps' aperture, AutoCAD's APERTURE default, in CSS pixels (§5.24). */
 const SNAP_APERTURE = 10;
 
-/** The panel at the cursor (point-on-shape PRD D18, D20): its offset from the point, its size for the flip, and the strip kept clear at the bottom (the ↵ button). */
+/** The panel at the cursor (point-on-shape PRD D18, D20): its offset from the point, its size until it is first shown, and the strip kept clear at the bottom (the ↵ button). */
 const PANEL_OFFSET = 18;
 const PANEL_WIDTH = 190;
 const PANEL_HEIGHT = 150;
@@ -929,6 +929,7 @@ export class DrawingViewerComponent {
   );
   /** The viewer's element: the shape menu's right clicks are decided on it first (§5.54). */
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   private readonly imports = inject(DrawingImportService);
   private readonly starters = inject(StarterService);
   private readonly spark = inject(SparkService);
@@ -2962,6 +2963,8 @@ export class DrawingViewerComponent {
     clearTimeout(this.tapPreviewTimer);
     this.tapPreviewTimer = setTimeout(() => {
       this.tapPreview = null;
+      // The finger lifted long ago: with the preview, its hover goes.
+      if (this.lastPointerType === 'touch') this.hoverCss = null;
       this.updateMeasure();
     }, TAP_PREVIEW_MS);
     return null;
@@ -3239,8 +3242,8 @@ export class DrawingViewerComponent {
     const panel = tool.panel();
     const anchor = panel === null ? null : panel.held ? css(panel.point) : this.hoverCss;
     if (panel !== null && anchor !== null) {
-      const [flipX, flipY] = this.panelFlip(anchor, canvas);
-      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x: anchor[0], y: anchor[1], flipX, flipY, panel, showDyn: dynWanted && !panel.held });
+      const { x, flipX, flipY } = this.panelPlace(anchor, canvas);
+      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x, y: anchor[1], flipX, flipY, panel, showDyn: dynWanted && !panel.held });
     } else if (dynWanted && cursor !== null && this.hoverCss !== null) {
       this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x: this.hoverCss[0], y: this.hoverCss[1], flipX: false, flipY: false, panel: null, showDyn: true });
     } else if (this.dyn() !== null) {
@@ -3288,9 +3291,40 @@ export class DrawingViewerComponent {
     };
   }
 
-  /** Whether the panel sits left of / above its point (D20): near the right and bottom edges, which keep clear of the ↵ button. */
-  private panelFlip(anchor: readonly [number, number], canvas: HTMLCanvasElement): [boolean, boolean] {
-    return [anchor[0] + PANEL_OFFSET + PANEL_WIDTH > canvas.clientWidth, anchor[1] + PANEL_OFFSET + PANEL_HEIGHT > canvas.clientHeight - PANEL_BOTTOM_CLEAR];
+  /**
+   * Where the panel stands by its point (D20, D24): whether it sits left of / above the point, and the point's x it is
+   * placed from. The edges choose first: near the right and the bottom, which keeps clear of the ↵ button, it flips. A
+   * canvas narrower than the panel beside its point (a phone's) slides it across to stay on the canvas, still above or
+   * below the point. A tool window over the drawing hides the panel as an edge would, so the first of the four placements
+   * that stays above the ↵ strip and under nothing but the viewer's own is taken. The panel's size is its own once shown.
+   */
+  private panelPlace(anchor: readonly [number, number], canvas: HTMLCanvasElement): { x: number; flipX: boolean; flipY: boolean } {
+    const box = this.host.querySelector<HTMLElement>('[data-viewer-panel]');
+    // Its first showing is placed by the estimate: once drawn, it is placed again by its own size.
+    if (box === null) afterNextRender(() => this.scheduleMeasure(), { injector: this.injector });
+    const width = box?.offsetWidth || PANEL_WIDTH;
+    const height = box?.offsetHeight || PANEL_HEIGHT;
+    const bottom = canvas.clientHeight - PANEL_BOTTOM_CLEAR;
+    const edges: [boolean, boolean] = [anchor[0] + PANEL_OFFSET + width > canvas.clientWidth, anchor[1] + PANEL_OFFSET + height > bottom];
+    const rect = canvas.getBoundingClientRect();
+    const place = ([flipX, flipY]: readonly [boolean, boolean]) => {
+      const beside = flipX ? anchor[0] - PANEL_OFFSET - width : anchor[0] + PANEL_OFFSET;
+      const left = Math.min(Math.max(beside, 0), Math.max(0, canvas.clientWidth - width));
+      const top = flipY ? anchor[1] - PANEL_OFFSET - height : anchor[1] + PANEL_OFFSET;
+      // Its corners, a pixel in, and its middle.
+      const points = [[left + 1, top + 1], [left + width - 1, top + 1], [left + 1, top + height - 1], [left + width - 1, top + height - 1], [left + width / 2, top + height / 2]];
+      const clear =
+        top >= 0 &&
+        top + height <= bottom &&
+        points.every(([x, y]) => {
+          const over = document.elementFromPoint(rect.left + x, rect.top + y);
+          return over === null || this.host.contains(over);
+        });
+      return { x: anchor[0] + left - beside, flipX, flipY, clear };
+    };
+    const placements = ([edges, [!edges[0], edges[1]], [edges[0], !edges[1]], [!edges[0], !edges[1]]] as const).map(place);
+    const { x, flipX, flipY } = placements.find((p) => p.clear) ?? placements[0];
+    return { x, flipX, flipY };
   }
 
   /**
@@ -3500,6 +3534,9 @@ export class DrawingViewerComponent {
       grab: (from, to, done) => this.grabDrag(from, to, done),
       hover: (point) => {
         if (!this.tool && !this.editSession.editing) return;
+        // A finger leaves the canvas as it lifts after its tap: the tap's preview keeps the hover at its marker, and the
+        // panel its values, until the preview goes (point-on-shape PRD D13, D20).
+        if (point === null && this.tapPreview !== null) return;
         this.hoverCss = point?.css ?? null;
         this.scheduleMeasure();
       },

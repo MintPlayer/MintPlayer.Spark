@@ -27,9 +27,10 @@ public class MercatorPointOnShapeTests : MercatorBrowserTest
     private async Task<(IPage Page, Func<double, double, (double X, double Y)> Screen)> OpenAsync(string name, string device = "desktop", bool confirm = true)
     {
         var page = await SignedInPageAsync(Devices[device], name);
+        // The app's origin first: a page that has not navigated (about:blank) has no localStorage to write to.
+        await page.GotoAsync("/query/my-drawings");
         var drafting = $$"""{"kinds":["endpoint","nearest"],"osnap":true,"confirm":{{(confirm ? "true" : "false")}}}""";
         await page.EvaluateAsync("(json) => localStorage.setItem('mercator.drafting', json)", drafting);
-        await page.GotoAsync("/query/my-drawings");
         await RunActionAsync(page, "UploadDrawing");
         await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
@@ -73,25 +74,45 @@ public class MercatorPointOnShapeTests : MercatorBrowserTest
     [Fact]
     public async Task A_perpendicular_is_started_from_a_point_held_on_another_line_at_a_typed_distance()
     {
-        // The owner's sequence (D9), 2026-12-08, replacing #778's test that tested nothing.
+        // The owner's sequence (D9), 2026-12-08, replacing #778's test that tested nothing. line.dxf's three lines are
+        // parallel, and a point on a line parallel to P lies at one distance from it, so D would be disabled: X is drawn
+        // across them first, upright at x = 152007 from 168000 to 168025.
         var (page, screen) = await OpenAsync("perp");
         var prompt = page.Locator("[data-viewer-command-prompt]");
+        await RunAsync(page, "LINE", "152007,168000", "@0,25", "");
+        await Pw.Expect(prompt).ToHaveTextAsync("›", new() { Timeout = Timeout });
         await RunAsync(page, "PERP");
 
-        // 1. The base line P is clicked (the bottom line).
-        await ClickAtAsync(page, screen(152003, 168001.5));
+        // 1. The base line P is clicked: the top line. The bottom one lies under the command line at the canvas's foot.
+        await ClickAtAsync(page, screen(152003, 168021.5));
         await Pw.Expect(prompt).ToContainTextAsync("Start point", new() { Timeout = Timeout });
 
-        // 2. A click on another line X holds the point there, and asks for the distance to X1 or X2: D is focused first.
-        await ClickAtAsync(page, screen(152003, 168011.5));
+        // 2. A click on X holds the point there, and asks for its distances: D, to P, is focused first, and X's two
+        //    distances, to its ends, beside it.
+        await ClickAtAsync(page, screen(152007, 168008));
         await Pw.Expect(Panel(page, "held")).ToBeVisibleAsync();
         await Pw.Expect(Box(page, "perpendicular")).ToBeFocusedAsync();
         await Pw.Expect(Box(page, "near")).ToBeEnabledAsync();
         await Pw.Expect(Box(page, "far")).ToBeEnabledAsync();
 
-        // 3. A distance typed, the last one: the point moves along X, and the other box follows.
-        await Box(page, "far").FillAsync("2");
-        await Pw.Expect(Box(page, "near")).ToHaveValueAsync("9.180");
+        // 3. D typed: the point moves along X to 10 from P, and X's distances follow.
+        await Box(page, "perpendicular").FillAsync("10");
+        await Pw.Expect(Box(page, "near")).ToHaveValueAsync("12.320");
+        await Pw.Expect(Box(page, "far")).ToHaveValueAsync("12.680");
+
+        // The panel stands clear of the tool windows over the drawing (D20): a window would hide it, as an edge would.
+        var panelBox = (await Panel(page, "held").BoundingBoxAsync())!;
+        foreach (var window in await page.Locator(".dock-floating").AllAsync())
+        {
+            var w = (await window.BoundingBoxAsync())!;
+            var overlaps = panelBox.X < w.X + w.Width && w.X < panelBox.X + panelBox.Width && panelBox.Y < w.Y + w.Height && w.Y < panelBox.Y + panelBox.Height;
+            overlaps.Should().BeFalse("a tool window over the drawing would hide the panel");
+        }
+
+        // Or the last distance typed (the owner: "the user enters either the first or last distance value"): 5 from X's
+        // top end, 20 from its foot.
+        await Box(page, "far").FillAsync("5");
+        await Pw.Expect(Box(page, "near")).ToHaveValueAsync("20.000");
 
         // Enter places the start; the new line's end follows the mouse with its preview.
         await Box(page, "far").PressAsync("Enter");
