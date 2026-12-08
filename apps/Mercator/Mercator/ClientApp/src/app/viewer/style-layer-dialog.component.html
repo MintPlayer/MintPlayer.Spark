@@ -1,4 +1,4 @@
-<bs-modal [open]="open()" (openChange)="$event || cancel()">
+<bs-modal [open]="open()" (openChange)="$event || cancel()" size="lg">
   <ng-container *bsModalHeader>{{ (editing() ? 'app.styleLayerEditTitle' : 'app.styleLayerTitle') | t }}</ng-container>
   @if (open()) {
     <!-- bs-modal renders at the end of <body>: the controls need their own <bs-form> for their styles. A row per setting
