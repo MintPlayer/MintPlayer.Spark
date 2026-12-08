@@ -2104,7 +2104,9 @@ and builds a `CadDocument`.
   - an image's pixels, an MLINE's elements and an underlay's content (Stage 4: only the image's frame and the MLINE's
     reference line draw);
   - shapes, tolerances, meshes, regions and 3D solids;
-  - a per-entity linetype scale (the renderer has one global scale; the viewer, S17).
+  - ~~a per-entity linetype scale (the renderer has one global scale; the viewer, S17).~~ Drawn since the styles PRD
+    (`docs/mercator_styles_symbols_PRD.md` D55): each line's linetype scale times `$LTSCALE`, and its lineweight, shown
+    as each user chooses (as printed, fixed or off), with round ends and joins (D56).
 - **The libraries now check with the app's strictness** (`noPropertyAccessFromIndexSignature`, `noImplicitReturns`,
   `noFallthroughCasesInSwitch`). Schema 2's decoder had passed the library's own check but failed the app's build.
 

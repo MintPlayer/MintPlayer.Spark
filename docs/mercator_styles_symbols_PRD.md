@@ -3,7 +3,8 @@
 **Status (2026-12-08):** built, M1–M18 (§6's status column says what each leaves open). Branch
 `feat/778-mercator-styles-symbols`, **one pull request for all of it** (D19). D1–D19 (§3) are the owner's, from the grill
 of 2026-12-07; D20–D47 are Claude's, taken from the evidence below and open to the owner's override; D48 and D49 (the
-Pythagoras imports) are the owner's goals of that night. Spikes S1–S12 (§5), milestones M1–M18 (§6).
+Pythagoras imports) are the owner's goals of that night. D50–D52 came from S7 and the `.pyt` checks; D53–D57 from the
+owner's review in the browser on 2026-12-08. Spikes S1–S12 (§5), milestones M1–M18 (§6).
 
 This file is both the PRD and the plan. It covers:
 - #770 (linetypes);
@@ -1228,7 +1229,7 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 | M14 | `.lin` and `.pat` import into a style drawing; a style drawing's export | M6, M7 | Unit: both parsers on hand-written files of our own | Done |
 | M15 | The starter style drawing (D17, D46) | S10, M4, M6, M7 | Unit: the seeder; read-only access. E2E: a new user sees the starter and copies it | Done |
 | M16 | Docs: pointers in `mercator_PRD.md` (§5.18, §5.21, §5.35, §5.37, §5.40, §5.54, §5.55, §6, grill Q24), this file's log; then the one build and test run, and the pull request | all | — | Pointers and log done. The local E2E run of the Mercator classes found two defects and three test faults, fixed (§9, 2026-12-08); rerun locally, all 18 pass. The pull request: open |
-| M17 | Import Pythagoras' `PYTHAGOR.LIB` into a style drawing: its symbols, line styles and patterns (D48) | S11, M3, M14 | Unit: the parser over synthetic bytes, one per kind and flag | Done: the Styles panel's Import takes `.lib`, and the upload makes one style drawing per group (19 from the owner's library, checked in the browser), its items laid out in rows; fills as solid hatches, colours kept. Open: the 21 undecoded objects, the 262 texts |
+| M17 | Import Pythagoras' `PYTHAGOR.LIB` into a style drawing: its symbols, line styles and patterns (D48) | S11, M3, M14 | Unit: the parser over synthetic bytes, one per kind and flag | Done: the Styles panel's Import takes `.lib`, and the upload makes one style drawing per group (19 from the owner's library, checked in the browser), its items laid out in rows; fills as solid hatches, colours kept. 2026-12-08: pen widths as line weights (D56) and paper-size line styles (D57). Open: the 21 undecoded objects, the 262 texts, line styles of two or three lines, a print-size symbol's unit (D57) |
 | M18 | Import a Pythagoras drawing (`.pyt`) as a new drawing and into an open one (D49) | S12, S11, M13 | Unit: the decoder over synthetic bytes. Checked by hand against the three DWG exports | Done: the upload and Import into take `.pyt`; the three surveys uploaded and checked against their DWGs (S12's table). 2026-12-08: the automatic labels (D51) and the planes' outlines (D52) too, each checked one by one against two DWG exports. Open: what S12's table leaves out (sheet layout, raster images, text boxes, dimensions), and D51's third decimal [U] |
 
 ## 7. Out of scope
@@ -1511,3 +1512,18 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     script outside the repo; the library stays out of it). Tests (snap): the parser reads the size flag; a style without
     it imports print-size, a 6 mm period and a 4 mm dash becoming 6 and 4, its pen kept; a symbol without it is scaled
     the same.
+  - **Before the merge: the docs and the coverage** (owner: "Are the PRD/Plan files up-to-date? Is the documentation
+    up-to-date? How's the code-coverage?").
+    - `mercator_plan.md` had no entry for this pull request: it has one now, and its Stage 3 and Stage 4 checklists
+      mark what came here (point styles; `.lin` and `.pat` linetypes and patterns; TEXT and MTEXT). `mercator_PRD.md`
+      no longer lists a per-entity linetype scale as not drawn (D55). This file's status names D50–D57.
+    - Patch coverage at D56's commit: 55.2 % of the measured added lines (2,504 of 4,538); the branch 87.2 % overall.
+      Most of the rest is the editor's UI (`drawing-viewer.component.ts`, `view.worker.ts`, the styles services),
+      which the Mercator E2E classes drive, and E2E runs are not measured.
+    - **One gap was the measurement's:** `lib-format.ts` showed 176 lines unrun, because its parser's tests lived in
+      snap, whose coverage counts snap's files only. They moved to cad (`pythagoras/lib-format.test.ts`); the byte
+      writer they share with snap's import tests is cad's `pythagoras/lib-synthetic.ts`, exported as
+      `pythagorasLibSynthetic`, as `synthetic.ts` is for the benches.
+    - Left for the owner: the privacy policy and terms still name "DWG or DXF" uploads, not a Pythagoras drawing or
+      library, and list no user settings (the shortcuts, since #763, and the Display page). A legal text's change bumps
+      its version and effective date.

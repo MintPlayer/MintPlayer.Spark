@@ -1453,11 +1453,25 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     first. It also tripped ng-spark's form-control guard on the shortcuts page (#763), now fixed.
   - **S3's emulated half** (390 × 844, touch): ✓ and ✕ stay clear of the command line's ↵ and of the finger. A phone
     E2E test keeps that. It also found the Lasso and Pan icons drawn filled under `<spark-icon>`'s `fill`, now fixed.
+- **2026-12-07 to 2026-12-08, PR #801 (#770, #771, #778, #752, #757): styles, symbols, planes, the drafting tools and
+  the Pythagoras imports**, one pull request. Its PRD and plan in one: `docs/mercator_styles_symbols_PRD.md`
+  (decisions D1–D57, spikes S1–S12, milestones M1–M18, its own log); `mercator_PRD.md` points there from each section
+  it amends.
+  - **Built:** the ISO 128 linetypes; style drawings of symbols, line styles and fill patterns, with a shared starter;
+    Insert symbol and a point's symbol, both an INSERT; planes as associative hatches; user coordinate systems; TEXT and
+    MTEXT; PAR, PERP and Draw parallel; extend, trim and connect; comments; four saved layer states; Import into; `.lin`
+    and `.pat` import; and Pythagoras' `PYTHAGOR.LIB` and `.pyt` imports.
+  - **The owner's review in the browser (2026-12-08)** added D53–D57: the style drawing's dialogs, the Layers window in
+    an ordinary drawing, line weights drawn per user (a Display page), round line ends and joins, and the library's
+    pen widths and paper-size line styles.
+  - **Open, from its PRD:** S8 (Pythagoras opening our files: the PC was locked); the library's 21 undecoded objects,
+    262 texts and line styles of two or three lines; a print-size library symbol's unit (none in the library to check);
+    what S12's table leaves out of a `.pyt` (sheet layout, raster images, text boxes, dimensions).
 - **NEXT:**
   - #760's S3: the owner checks the lasso's ✓ and ✕ on their own phone; the emulated check passed.
   - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
-    the phone tray's check above. Then #752 (custom styles), and creating a plane's border (#753 D10, its own issue),
-    which S7 says three planes in four lack.
+    the phone tray's check above. ~~Then #752 (custom styles),~~ (#801, above) and creating a plane's border (#753 D10,
+    its own issue), which S7 says three planes in four lack.
   - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
     Its design goes into the PRD first, then a pull request of its own, after #744.
   - Stage 2 is complete but for S5 (the owner's touch prototype).
@@ -1988,6 +2002,8 @@ modify tools, then the rest.
 - [ ] **S11** constraint solver at CAD scale (needs #699 on master).
 - [ ] Survey points, the points grid, renumbering, duplicate checks.
 - [ ] Point styles and labels (number, code, Z), label placement.
+      - [x] Point styles: a point's symbol from a style drawing, placed as an INSERT (#801, styles PRD D6, D28). The
+            labels and their placement stay here; they become the INSERT's ATTRIBs (D6).
 - [ ] Field-data import (D22) and code tables with automatic linework.
 - [ ] COGO tools (PRD §6, Stage 3).
 - [ ] Helmert and affine transformations with residuals.
@@ -2004,11 +2020,13 @@ modify tools, then the rest.
 
 ## Stage 4: styles, annotation and plotting (PR 5)
 
-- [ ] Linetypes with symbols (`.lin`), hatch patterns (`.pat`).
+- [x] Linetypes with symbols (`.lin`), hatch patterns (`.pat`): pulled into #801 (styles PRD M1, M6, M7, M14): the
+      ISO 128 set, complex line styles drawn, every hatch family drawn, `.lin` and `.pat` imported into a style drawing.
 - [ ] S7 carry-over: SHX/Hershey stroke text, TTF outlines (opentype.js), linetypes with shapes and text, hatch
       patterns, side by side with DWG TrueView.
 - [ ] S3 carry-over: a viewer's latency on the live channel under 500 ms.
 - [ ] Text styles (TTF/OTF/SHX), multiline text, dimensions and dimension styles, leaders.
+      - [x] Drafting TEXT and MTEXT (#801, styles PRD D11, D39). Text styles, dimensions and leaders stay here.
 - [ ] Tables and the coordinate table.
 - [ ] Blocks with attributes, external references.
 - [ ] Raster images and PDF underlays.
