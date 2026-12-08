@@ -350,14 +350,19 @@ const isUnsupportedType = (typeName: string): boolean => typeName === 'RasterIma
 /**
  * The shapes a paste can write, and what it leaves out (D32), counted by type name in the order first met: images and
  * underlays, and an insert whose block the target lacks by name (case-insensitively; `blocks` are the target's block names,
- * and an insert whose block the payload does not name is skipped too). The shapes keep their order.
+ * and an insert whose block the payload does not name is skipped too). The shapes keep their order, and `places` says
+ * where each was in the payload's: the payload's records are copies, so a cut finds the shapes it erases by their place.
  */
-export function skipUnsupported(payload: ClipboardPayload, blocks: Iterable<string>): { shapes: ClipboardShape[]; skipped: SkippedShapes[] } {
+export function skipUnsupported(
+  payload: ClipboardPayload,
+  blocks: Iterable<string>,
+): { shapes: ClipboardShape[]; places: number[]; skipped: SkippedShapes[] } {
   const have = new Set([...blocks].map(upper));
   const names = new Map(payload.heads.blocks.map((block) => [block.handle, block.name]));
   const kept: ClipboardShape[] = [];
+  const places: number[] = [];
   const counts = new Map<string, number>();
-  for (const shape of payload.shapes) {
+  for (const [place, shape] of payload.shapes.entries()) {
     const record = shape[0]?.[1];
     if (record === undefined) continue;
     let skip = isUnsupportedType(record.$t);
@@ -369,7 +374,10 @@ export function skipUnsupported(payload: ClipboardPayload, blocks: Iterable<stri
       skip = name === undefined || (!have.has(upper(name)) && block?.entities == null);
     }
     if (skip) counts.set(record.$t, (counts.get(record.$t) ?? 0) + 1);
-    else kept.push(shape);
+    else {
+      kept.push(shape);
+      places.push(place);
+    }
   }
-  return { shapes: kept, skipped: [...counts].map(([typeName, n]) => ({ typeName, n })) };
+  return { shapes: kept, places, skipped: [...counts].map(([typeName, n]) => ({ typeName, n })) };
 }

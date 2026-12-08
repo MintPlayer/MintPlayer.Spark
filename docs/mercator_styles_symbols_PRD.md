@@ -1155,3 +1155,12 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     does.
   - **The reruns, locally:** the five classes 16 of 18 after the first fixes, then the two classes left, 8 of 8. The cad,
     render and snap unit suites pass with the `load` change (382, 264 and 704 tests).
+- **2026-12-08, a cut erased nothing (a regression of S7's paste fix, found by the pull request's E2E).**
+  - `MercatorDraftingTests.A_cut_line_is_erased_in_one_command…` found 3 entities after the cut, not 2. The class was
+    not among the five run locally.
+  - **The cause:** since the S7 fix, `buildClipboardPayload` stores copies of the shapes' records
+    (`withoutOutsideReactors`). The worker's cut chose the shapes to erase with `shapes.includes(f.records)`, by
+    identity, so it found none. It still said "1 shape cut".
+  - **The fix:** `skipUnsupported` also says where each kept shape was (`places`), and the cut erases by place.
+    Red test first: `clipboard.test.ts`, "says where each kept shape was among the ones given". Checked in the browser:
+    3 entities, 2 after the cut, 3 after Undo. `MercatorDraftingTests` rerun locally: 34 of 34.

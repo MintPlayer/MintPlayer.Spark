@@ -1692,8 +1692,10 @@ async function copiedPayload(
     return { base: [block.blockEntity.basePoint.x, block.blockEntity.basePoint.y], entities };
   };
   const whole = buildClipboardPayload(id, source, null, found.map((f) => f.records), heads, definitionOf);
-  const { shapes, skipped } = skipUnsupported(whole, document.blockRecords.entries().map((block) => block.name));
-  const kept = found.filter((f) => shapes.includes(f.records));
+  const { shapes, places, skipped } = skipUnsupported(whole, document.blockRecords.entries().map((block) => block.name));
+  // By place: the payload's records are copies (a reactor outside the shape leaves), so a cut erased nothing when it
+  // looked for its own records among them.
+  const kept = places.map((place) => found[place]);
   const context = measureContextOf(document);
   const extents = extentsOf(kept.map((f) => importMeasure(f.entity, context, new BlockBoxes(), []).box));
   const payload = skipped.length === 0 ? whole : buildClipboardPayload(id, source, null, shapes, heads, definitionOf);

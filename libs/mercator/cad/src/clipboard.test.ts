@@ -164,6 +164,14 @@ describe('what a paste leaves out (D32)', () => {
     expect(kept.shapes).toEqual([insert, insert]);
     expect(kept.skipped).toEqual([{ typeName: 'RasterImage', n: 3 }]);
   });
+
+  // A cut erases the shapes the payload kept. The payload's records are copies (a reactor outside the shape leaves), so
+  // the worker finds them by their place, not by the records it was given.
+  it('says where each kept shape was among the ones given', () => {
+    const p = buildClipboardPayload('c3', { drawingKey: 'd', crs: '' }, null, [image, insert, image, insert], heads);
+    expect(skipUnsupported(p, ['TREE']).places).toEqual([1, 3]);
+    expect(skipUnsupported(p, []).places).toEqual([]);
+  });
 });
 
 // The table's record as a drawing stores it, and a stand-in for the edit layer: the operations applied to a map of records.
