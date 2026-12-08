@@ -94,12 +94,15 @@ apps/CodeCoverage/ops/* text eol=lf
 
 ###############################################################################
 # Files the tools regenerate: the model synchronize (App_Data) and SPARK_UPDATE_GOLDEN
-# (the layering goldens), SPARK_UPDATE_ROUTE_SNAPSHOT (the route tables). eol=lf keeps a regenerated file from showing up as
-# modified when only its line endings differ from the checkout.
+# (the layering goldens), SPARK_UPDATE_ROUTE_SNAPSHOT (the route tables). A fixed eol keeps a regenerated file from
+# showing up as modified when only its line endings differ from the checkout.
+# The App_Data JSON is CRLF (owner, 2026-12-08, docs/mercator_point_on_shape_PRD.md D26), as the synchronize writes a
+# new file on Windows. It keeps the line endings a file already has, so a run on Linux keeps CRLF too. The repository
+# still stores LF. The security baseline (.txt) stays LF: its writer writes \n itself.
 ###############################################################################
-apps/*/*/App_Data/**/*.json text eol=lf
+apps/*/*/App_Data/**/*.json text eol=crlf
 apps/*/*/App_Data/**/*.txt text eol=lf
-benchmarks/*/App_Data/**/*.json text eol=lf
+benchmarks/*/App_Data/**/*.json text eol=crlf
 tests/MintPlayer.Spark.Tests/Layering/Golden/*.txt text eol=lf
 **/RouteSnapshots/*.txt text eol=lf
 # `spark webhooks generate` output, rewritten by WebhookReceiverRoundTripTests under SPARK_UPDATE_GOLDEN (#691).

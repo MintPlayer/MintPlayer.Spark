@@ -477,6 +477,51 @@ distance. Pythagoras alone asks after the click.
   - **The preview's end** clears a finger's hover.
   - **Found by** the phone E2E, red on its first run.
 
+### The owner's, after the pull request was queued (2026-12-08)
+
+- **D26 — A synchronize writes each file in the line endings it already has.**
+  - **Found by the owner's question**, "does running the synchronize change the JSON files?". On this branch Mercator's
+    `--spark-synchronize-model` rewrote three files:
+    - `translations.json`: key order only (the seeder's ordinal order, `description` before `label`). Its parsed
+      content was identical. Committed.
+    - `Model/Drawing.json` and `modelHashes.json`: line endings alone. Git normalizes them away on add.
+  - **The cause:** `.gitattributes` checks `apps/*/*/App_Data/**/*.json` out as LF (`eol=lf`, which beats this machine's
+    `core.autocrlf=true`), and `.editorconfig` says LF too. But on Windows the writers wrote CRLF:
+    - the model files (`ModelSynchronizer.WriteModelFile`) and `modelHashes.json` (`ModelHashFile.Write`) took
+      System.Text.Json's `Environment.NewLine`;
+    - the translations seeder meant to keep the file's own ending, but for an LF file it fell back to
+      `Environment.NewLine`.
+    - So every synchronize on Windows listed the files in `git status` though nothing had changed. That is what
+      `.gitattributes`' `eol=lf` comment says it prevents.
+  - **The owner chose, in two steps:**
+    1. "Fix the writers", from three options. The other two were to change `.gitattributes`, or to file an issue only.
+    2. Then: "The gitattributes method is still the most reliable. So the crlf for the model-json files should be set
+       correctly, and we can run it on all applications in this repo this one time to normalize all json files."
+  - **Built, the writers:** `SparkTextFile` (Abstractions, internal).
+    - The three writers write in the line ending the file already has: CRLF if it has any, LF if it has lines without
+      one.
+    - A new file takes the platform's ending, as before.
+    - It is kept beside step 2: without it, a synchronize on Linux (a developer's, CI's) would write LF into the CRLF
+      checkout, the same churn the other way round.
+    - The security baseline already writes `\n` and is left alone. `SparkJson.Write`, a library delta, writes `\n`, and
+      is now converted like the rest.
+  - **Built, the attributes:**
+    - `.gitattributes`: `apps/*/*/App_Data/**/*.json` and `benchmarks/*/App_Data/**/*.json` are `eol=crlf`. The
+      security baseline `.txt` stays `eol=lf`.
+    - `.editorconfig` follows, as does the repository CLAUDE.md's section, now "Regenerated files have a fixed line
+      ending".
+    - The repository stores LF as before, so no committed file changes by the attribute alone.
+    - The model hashes are structural (`ModelFileShape`, `ConfigFileShape` parse the JSON), so a CRLF checkout in an
+      app's image changes no hash and cannot stop a deployed app.
+    - The merge queue's regenerate step builds its patch through `git add`, which normalizes line endings.
+  - **The one-time normalization:**
+    - The 165 App_Data JSON files were checked out again: 72 had been CRLF on this machine, 93 LF, all LF in the
+      repository.
+    - Then every app was built and synchronized once.
+  - **Test:** `SynchronizeLineEndingsTests`, LF and CRLF for the model and hash files and for a seed. The LF cases are red
+    on Windows before the change (2 of 4 failed), and the model files' CRLF case on Linux. With the change, it and the
+    synchronize classes passed: 228 tests.
+
 ### Questions and answers (grilled 2026-12-08)
 
 The first draft's table (Q1–Q10) is replaced by the questions as they were asked.

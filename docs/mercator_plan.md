@@ -1484,6 +1484,11 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - D22: while the switch is on, the centre snaps near the centre alone.
     - D23: S6's map, as posted.
     - Q16: the default windows wrap into two columns; accepted, since a window scrolls.
+    - D26: line endings of the App_Data JSON.
+      - On Windows, the synchronize used to rewrite the LF checkout as CRLF, so `git status` listed unchanged files.
+      - Now the App_Data JSON is `eol=crlf`, and the synchronize keeps the line endings a file already has. That is a
+        library fix in `MintPlayer.Spark` and `MintPlayer.Spark.Abstractions`.
+      - Every app was synchronized once to normalize.
   - **Open, from its PRD:**
     - S1, watching Pythagoras side by side, which needs the owner's go.
     - The E2E classes the re-group changed, left to the pull request's checks.
