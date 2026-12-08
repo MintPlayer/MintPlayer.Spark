@@ -2463,7 +2463,9 @@ export class DrawingViewerComponent {
     this.commandPrompt.set(this.promptOf(request));
     // Point-on-shape PRD D16: `/n` at a point prompt takes the hovered shape's points at each nth of its length, for one point.
     const divisions: CommandSuggestion[] =
-      request.kind === 'point' ? DIVISIONS.map((n) => ({ value: `/${n}`, label: `${this.lang.t(SNAP_LABELS.division)} 1/${n}`, hint: `/${n}` })) : [];
+      request.kind === 'point'
+        ? DIVISIONS.map((n) => ({ value: `/${n}`, label: `${this.lang.t(SNAP_LABELS.division)} 1/${n}`, hint: `/${n}`, typedOnly: true }))
+        : [];
     this.commandOptions.set([
       ...(request.options ?? []).map((option) => ({ value: option.alias, label: this.lang.t(keyOf('option', option.key)), hint: option.alias })),
       ...divisions,
