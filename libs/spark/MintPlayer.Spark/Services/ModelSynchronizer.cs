@@ -831,7 +831,7 @@ internal partial class ModelSynchronizer : IModelSynchronizer
             Console.WriteLine($"Library model: {entityTypeFile.PersistentObject.Name} is {library.Library}'s; only the delta is written.");
         }
 
-        File.WriteAllText(fileName, SparkSchemaReference.CarryOver(fileName, json));
+        SparkTextFile.Write(fileName, SparkSchemaReference.CarryOver(fileName, json));
         return true;
     }
 
