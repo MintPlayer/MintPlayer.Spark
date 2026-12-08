@@ -31,7 +31,7 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
       </ng-container>
       <router-outlet />
       <footer data-legal-links>
-        <a href="/privacy">{{ 'app.privacy' | t }}</a> · <a href="/terms">{{ 'app.terms' | t }}</a> · <a href="/about">{{ 'app.about' | t }}</a> · <a href="/licenses">{{ 'app.licenses' | t }}</a>
+        <a href="/privacy" [title]="'app.shellPrivacyTitle' | t">{{ 'app.privacy' | t }}</a> · <a href="/terms" [title]="'app.shellTermsTitle' | t">{{ 'app.terms' | t }}</a> · <a href="/about" [title]="'app.shellAboutTitle' | t">{{ 'app.about' | t }}</a> · <a href="/licenses" [title]="'app.shellLicensesTitle' | t">{{ 'app.licenses' | t }}</a>
       </footer>
     </spark-shell>
   `,

@@ -253,6 +253,29 @@ describe('SparkQueryListComponent', () => {
       expect(shown()).toEqual([]);
     });
 
+    it('shows an action\'s description as its tooltip, and why it is unavailable instead while it is', async () => {
+      const actions = [
+        { name: 'New', label: { en: 'New' }, description: { en: 'Start an empty drawing' }, showedOn: 'both', offset: 0, isDefault: true },
+        // Disabled until a row is selected: its description still says what it does.
+        { name: 'Archive', label: { en: 'Archive' }, description: { en: 'Move the rows to the archive' }, showedOn: 'query', selectionRule: '>0', offset: 0 },
+        // Its client code is not registered on this page: the reason wins over the description.
+        { name: 'Print', label: { en: 'Print' }, description: { en: 'Print the rows' }, showedOn: 'query', offset: 0, requiresClient: 'test.print' },
+        { name: 'Plain', label: { en: 'Plain' }, showedOn: 'query', offset: 0 },
+      ];
+      const { harness } = await setup({
+        getCustomActions: vi.fn().mockResolvedValue(actions),
+        getQuery: vi.fn().mockResolvedValue({ ...allPeopleQuery, selectionMode: 'multiple' }),
+      });
+      await navigate(harness, '/query/q-all');
+      const title = (name: string) => (harness.fixture.nativeElement as HTMLElement).querySelector(`.spark-actionbar [data-action="${name}"]`)?.getAttribute('title');
+
+      expect(title('New')).toBe('Start an empty drawing');
+      expect(title('Archive')).toBe('Move the rows to the archive');
+      expect(title('Print')).not.toBe('Print the rows');
+      expect(title('Print')).toBeTruthy();
+      expect(title('Plain')).toBeNull();
+    });
+
     it('shows the caption from the resolved query', async () => {
       const { harness } = await setup({
         getQuery: vi.fn().mockResolvedValue({ ...allPeopleQuery, label: { en: 'Everyone' } }),

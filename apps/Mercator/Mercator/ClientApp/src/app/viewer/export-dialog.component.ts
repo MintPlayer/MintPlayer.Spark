@@ -54,6 +54,7 @@ export class ExportDialogComponent {
   protected readonly colors = Color;
   protected readonly formats: readonly ExportFormat[] = ['dwg', 'dxf', 'dxf-binary'];
   protected readonly formatLabels: Record<ExportFormat, string> = { dwg: 'app.exportDwg', dxf: 'app.exportDxf', 'dxf-binary': 'app.exportDxfBinary' };
+  protected readonly formatTitles: Record<ExportFormat, string> = { dwg: 'app.exportDwgTitle', dxf: 'app.exportDxfTitle', 'dxf-binary': 'app.exportDxfBinaryTitle' };
   protected readonly format = signal<ExportFormat>('dwg');
   /** The chosen version, or null for the drawing's own. */
   protected readonly version = signal<number | null>(null);

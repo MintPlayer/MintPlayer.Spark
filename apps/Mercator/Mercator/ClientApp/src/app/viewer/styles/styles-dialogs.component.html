@@ -15,6 +15,7 @@
             autocomplete="off"
             spellcheck="false"
             [placeholder]="'app.symbolPickerSearch' | t"
+            [title]="'app.symbolPickerSearchTitle' | t"
             [value]="query()"
             (input)="query.set($any($event.target).value)"
             (keydown)="keyDown($event)"
@@ -51,7 +52,7 @@
     </div>
   }
   <ng-container *bsModalFooter>
-    <button type="button" [color]="colors.secondary" (click)="page().dismissPicker()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.secondary" [title]="'app.symbolPickerCancelTitle' | t" (click)="page().dismissPicker()">{{ 'common.cancel' | t }}</button>
   </ng-container>
 </bs-modal>
 
@@ -66,7 +67,7 @@
     </ul>
   }
   <ng-container *bsModalFooter>
-    <button type="button" [color]="colors.secondary" (click)="page().updateOpen.set(false)">{{ 'common.cancel' | t }}</button>
-    <button type="button" [color]="colors.primary" (click)="page().confirmUpdate()" data-update-ok>{{ 'app.updateFromLibraryOk' | t }}</button>
+    <button type="button" [color]="colors.secondary" [title]="'app.updateFromLibraryCancelTitle' | t" (click)="page().updateOpen.set(false)">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [title]="'app.updateFromLibraryOkTitle' | t" (click)="page().confirmUpdate()" data-update-ok>{{ 'app.updateFromLibraryOk' | t }}</button>
   </ng-container>
 </bs-modal>

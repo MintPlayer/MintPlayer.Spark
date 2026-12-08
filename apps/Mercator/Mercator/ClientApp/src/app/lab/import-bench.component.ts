@@ -4,6 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { SparkProgress, SparkProgressComponent } from '@mintplayer/ng-spark/files';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { firstValueFrom } from 'rxjs';
 import { DrawingImportService, withImportDirectory } from '../import/drawing-import.service';
 import type { RasterLimits, StreamImportProgress } from '../import/import.protocol';
@@ -32,13 +33,13 @@ function rasterLimitsOf(value: string | null): RasterLimits[] | undefined {
  */
 @Component({
   selector: 'app-import-bench',
-  imports: [BsButtonTypeDirective, SparkProgressComponent],
+  imports: [BsButtonTypeDirective, SparkProgressComponent, TranslateKeyPipe],
   template: `
     <main class="p-3">
       <div class="d-flex flex-wrap gap-2 align-items-center">
-        <input type="file" accept=".dwg,.dxf" (change)="picked($event)" data-import-file />
-        <button type="button" [color]="colors.primary" [disabled]="running() || !source()" (click)="run()" data-import-run>Import</button>
-        <button type="button" [color]="colors.secondary" [disabled]="!running()" (click)="stop()" data-import-stop>Stop</button>
+        <input type="file" accept=".dwg,.dxf" [title]="'app.labImportBenchFileTitle' | t" (change)="picked($event)" data-import-file />
+        <button type="button" [color]="colors.primary" [title]="'app.labImportBenchRunTitle' | t" [disabled]="running() || !source()" (click)="run()" data-import-run>Import</button>
+        <button type="button" [color]="colors.secondary" [title]="'app.labImportBenchStopTitle' | t" [disabled]="!running()" (click)="stop()" data-import-stop>Stop</button>
         <span data-import-status>{{ status() }}</span>
       </div>
       @if (progress(); as p) {

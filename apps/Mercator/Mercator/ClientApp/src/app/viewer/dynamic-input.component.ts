@@ -44,6 +44,11 @@ export class DynamicInputComponent {
     fromNear: 'app.stationFromNear',
     fromFar: 'app.stationFromFar',
   };
+  protected readonly stationTitles: Readonly<Record<StationField, string>> = {
+    perpendicular: 'app.dynStationPerpendicularTitle',
+    fromNear: 'app.dynStationFromNearTitle',
+    fromFar: 'app.dynStationFromFarTitle',
+  };
   protected readonly angle = signal('');
   protected readonly value = signal('');
   private readonly first = viewChild<ElementRef<HTMLInputElement>>('first');

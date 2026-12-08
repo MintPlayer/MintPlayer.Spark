@@ -13,6 +13,7 @@
               type="text"
               autocomplete="off"
               maxlength="255"
+              [title]="'app.styleLayerNameTitle' | t"
               [value]="name()"
               [disabled]="editing()"
               (input)="name.set($any($event.target).value)"
@@ -24,7 +25,7 @@
         <div bsRow class="field">
           <label [xxs]="12" [sm]="4" for="style-layer-kind">{{ 'app.styleLayerKind' | t }}</label>
           <div [xxs]="12" [sm]="8">
-            <bs-select id="style-layer-kind" [ngModel]="kind()" (ngModelChange)="kind.set($event)" data-style-layer-kind>
+            <bs-select id="style-layer-kind" [title]="'app.styleLayerKindTitle' | t" [ngModel]="kind()" (ngModelChange)="kind.set($event)" data-style-layer-kind>
               @for (item of kinds; track item.value) {
                 <option [ngValue]="item.value">{{ item.label | t }}</option>
               }
@@ -35,7 +36,7 @@
           <span [xxs]="12" [sm]="4" class="heading">{{ 'app.styleLayerSize' | t }}</span>
           <div [xxs]="12" [sm]="8" class="choices" role="radiogroup">
             @for (item of sizes; track item.value) {
-              <bs-radio name="style-layer-size" [value]="item.value" [checked]="size() === item.value" (checkedChange)="size.set(item.value)" [attr.data-style-layer-size]="item.value">
+              <bs-radio name="style-layer-size" [title]="('app.styleLayerSize_' + item.value + 'Title') | t" [value]="item.value" [checked]="size() === item.value" (checkedChange)="size.set(item.value)" [attr.data-style-layer-size]="item.value">
                 {{ item.label | t }}
               </bs-radio>
             }
@@ -45,7 +46,7 @@
           <span [xxs]="12" [sm]="4" class="heading">{{ 'app.styleLayerDisplay' | t }}</span>
           <div [xxs]="12" [sm]="8" class="choices" role="radiogroup">
             @for (item of displays; track item.value) {
-              <bs-radio name="style-layer-display" [value]="item.value" [checked]="display() === item.value" (checkedChange)="display.set(item.value)" [attr.data-style-layer-display]="item.value">
+              <bs-radio name="style-layer-display" [title]="('app.styleLayerDisplay_' + item.value + 'Title') | t" [value]="item.value" [checked]="display() === item.value" (checkedChange)="display.set(item.value)" [attr.data-style-layer-display]="item.value">
                 {{ item.label | t }}
               </bs-radio>
             }
@@ -55,8 +56,8 @@
           <div bsRow class="field">
             <span [xxs]="12" [sm]="4" class="heading">{{ 'app.styleLayerFlags' | t }}</span>
             <div [xxs]="12" [sm]="8" class="choices">
-              <bs-checkbox [checked]="rotatable()" (checkedChange)="rotatable.set($event === true)" data-style-layer-rotatable>{{ 'app.styleLayerRotatable' | t }}</bs-checkbox>
-              <bs-checkbox [checked]="north()" (checkedChange)="north.set($event === true)" data-style-layer-north>{{ 'app.styleLayerNorth' | t }}</bs-checkbox>
+              <bs-checkbox [title]="'app.styleLayerRotatableTitle' | t" [checked]="rotatable()" (checkedChange)="rotatable.set($event === true)" data-style-layer-rotatable>{{ 'app.styleLayerRotatable' | t }}</bs-checkbox>
+              <bs-checkbox [title]="'app.styleLayerNorthTitle' | t" [checked]="north()" (checkedChange)="north.set($event === true)" data-style-layer-north>{{ 'app.styleLayerNorth' | t }}</bs-checkbox>
             </div>
           </div>
         }
@@ -67,7 +68,7 @@
     </bs-form>
   }
   <ng-container *bsModalFooter>
-    <button type="button" [color]="colors.secondary" (click)="cancel()">{{ 'common.cancel' | t }}</button>
-    <button type="button" [color]="colors.primary" (click)="ok()" data-style-layer-ok>{{ 'app.styleLayerOk' | t }}</button>
+    <button type="button" [color]="colors.secondary" [title]="'app.styleLayerCancelTitle' | t" (click)="cancel()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [title]="'app.styleLayerOkTitle' | t" (click)="ok()" data-style-layer-ok>{{ 'app.styleLayerOk' | t }}</button>
   </ng-container>
 </bs-modal>

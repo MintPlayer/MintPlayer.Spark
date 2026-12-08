@@ -2,6 +2,7 @@ import { afterNextRender, ChangeDetectionStrategy, Component, inject, signal } f
 import { ActivatedRoute } from '@angular/router';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { DwgBenchRequest, DwgBenchResponse } from './dwg-bench.protocol';
 
 type DwgBenchResult = DwgBenchResponse & { file: string; bytes: number; userAgent: string };
@@ -14,12 +15,12 @@ type DwgBenchResult = DwgBenchResponse & { file: string; bytes: number; userAgen
  */
 @Component({
   selector: 'app-dwg-bench',
-  imports: [BsButtonTypeDirective],
+  imports: [BsButtonTypeDirective, TranslateKeyPipe],
   template: `
     <main class="p-3">
       <div class="d-flex flex-wrap gap-2 align-items-center">
-        <input type="file" accept=".dwg" (change)="picked($event)" data-bench-file />
-        <button type="button" [color]="colors.primary" [disabled]="running() || !source()" (click)="run()" data-bench-run>Read ({{ runs }}×)</button>
+        <input type="file" accept=".dwg" [title]="'app.labDwgBenchFileTitle' | t" (change)="picked($event)" data-bench-file />
+        <button type="button" [color]="colors.primary" [title]="'app.labDwgBenchRunTitle' | t" [disabled]="running() || !source()" (click)="run()" data-bench-run>Read ({{ runs }}×)</button>
         <span data-bench-status>{{ status() }}</span>
       </div>
       @if (result(); as r) {

@@ -22,7 +22,7 @@
               <!-- The symbol is the drawing's, one for all its points (§5.18): shown, not set (#752). -->
               <p class="note" data-style-point-symbol>{{ 'app.stylePointSymbol' | t }} (PDMODE {{ style.pointMode }})</p>
               <!-- Styles PRD D28: a library symbol, or $PDMODE again, for the selected points. -->
-              <button type="button" [color]="colors.secondary" (click)="pointSymbol.emit()" data-style-point-symbol-choose>{{ 'app.pointSymbol' | t }}</button>
+              <button type="button" [color]="colors.secondary" [title]="'app.stylePointSymbolTitle' | t" (click)="pointSymbol.emit()" data-style-point-symbol-choose>{{ 'app.pointSymbol' | t }}</button>
             }
             @if (tab.kind === 'plane' && style.rows.borderless > 0) {
               <!-- A plane's border is its associative boundary entities (#753 D10): one without them has none to set. -->
@@ -37,7 +37,7 @@
     </div>
   }
   <ng-container *bsModalFooter>
-    <button type="button" [color]="colors.secondary" (click)="open.set(false)">{{ 'common.cancel' | t }}</button>
-    <button type="button" [color]="colors.primary" [disabled]="!changed()" (click)="ok()" data-style-ok>{{ 'app.styleApply' | t }}</button>
+    <button type="button" [color]="colors.secondary" [title]="'app.styleDialogCancelTitle' | t" (click)="open.set(false)">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [title]="'app.styleDialogApplyTitle' | t" [disabled]="!changed()" (click)="ok()" data-style-ok>{{ 'app.styleApply' | t }}</button>
   </ng-container>
 </bs-modal>

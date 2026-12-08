@@ -47,7 +47,7 @@ const SHOWN_MAX = 100;
   template: `
     <button type="button" cdkOverlayOrigin #origin="cdkOverlayOrigin" #toggle
             class="btn btn-link position-relative spark-notification-bell-toggle"
-            aria-haspopup="menu" [attr.aria-expanded]="open()" [attr.aria-label]="ariaLabel()"
+            aria-haspopup="menu" [attr.aria-expanded]="open()" [attr.aria-label]="ariaLabel()" [attr.title]="ariaLabel()"
             (click)="setOpen(!open())">
       <spark-icon name="bell" />
       @if (notifications.unreadCount() > 0) {

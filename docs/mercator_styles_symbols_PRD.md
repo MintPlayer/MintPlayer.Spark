@@ -718,6 +718,22 @@ The questions as asked, with Claude's recommendation each time:
     weight and layer. The colours agree (blue as index 5, yellow as 2, grey 188 the same), one grey plane's ByLayer
     aside. No plane of the second kind with v1 = 3 gets one, as in the DWG.
   - **Not known:** what v1 means to Pythagoras (a setting of the plane, by the look of it).
+- **D53 — Every control says what it does, in a translated tooltip** (owner, 2026-12-08: "add or correct the title
+  attribute on all <input> elements and buttons … Use translations"; asked, the owner chose the whole app and a text
+  that says what the control does over a repeat of its label).
+  - **Mercator's own templates:** every input, button, select, checkbox, radio, toggle and link has
+    `[title]="'app.…Title' | t"`, 285 new texts in en, fr and nl. A title that shows data (a layer name, a colour
+    index, a CRS code) stays; a literal or a repeated label became a what-it-does text. A palette tool's title is what
+    it does plus its aliases ("Draw a straight line from point to point (L)").
+  - **Accessible names unchanged:** an icon-only button whose title named it got that name as its `aria-label` first,
+    and the palette keeps "Line (L)" as its `aria-label`. No spec or E2E finds a control by its title.
+  - **Spark's buttons:** an action's translated description (`actions.{name}.description`, which reached the client
+    but was shown nowhere) is now its button's tooltip in ng-spark: the query page, the query card, the row menu and
+    the detail page, Edit and Delete included. Why it cannot run (a missing `requiresClient` method) still wins.
+    Mercator describes New, Edit, Delete, Upload, New style drawing, Report a file, Copy style and Paste style.
+  - **Left:** ng-bootstrap's own buttons (the menu toggle, the theme switch, the dock's tabs) belong to the other
+    repository. The notification bell's tooltip is its label, which no translations file translates
+    (`notifications.spa.*` falls back to English in every app).
 
 ## 4. Where each piece lands
 
@@ -1316,3 +1332,9 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     in the sheet's metres. The DWG export writes it as one MTEXT with formatting codes, top left, its rectangle d3 ÷ the
     sheet's scale (0.0667 at 1:100 is the DWG's 6.673). One of the two is on the sheet layout. Reading the runs (fonts,
     line breaks) is the work left.
+- **2026-12-08, the owner's review in the browser:** the style drawing's Add layer dialog is a large modal (`size="lg"`),
+  and every control got a translated what-it-does tooltip (D53).
+  - **Checked in the browser** (Dutch): in a style drawing, 170 controls and 99 palette tools, none showing a raw key.
+    On My drawings, New, Edit, Delete, Upload, New style drawing and Report a file show their descriptions.
+  - **Test:** ng-spark's query list shows an action's description as its tooltip, also while a selection rule disables
+    it; a missing client method's reason wins; an action without one has no title.

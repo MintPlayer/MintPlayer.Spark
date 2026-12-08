@@ -548,6 +548,8 @@ export class DrawingViewerComponent {
   };
   protected readonly measureHints = MEASURE_HINTS;
   protected readonly snapLabels = SNAP_LABELS;
+  /** What each snap mode's button of the once-menu does, as its tooltip. */
+  protected readonly snapTitles = Object.fromEntries(Object.entries(SNAP_LABELS).map(([kind, key]) => [kind, `${key}Title`])) as Readonly<Record<SnapKind, string>>;
   protected readonly angleUnits = ANGLE_UNITS;
   /** The armed measuring tool (§5.24), or null. */
   readonly measureKind = signal<MeasureKind | null>(null);

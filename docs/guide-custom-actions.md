@@ -174,7 +174,11 @@ The file holds no translated text (#467, D1). The label, the description and the
 }
 ```
 
-An untranslated label shows the humanized name (`CarCopy` → `Car Copy`). The confirmation is asked
+An untranslated label shows the humanized name (`CarCopy` → `Car Copy`). The description is the button's
+tooltip (its `title`) on the query page, the query card, the row menu and the detail page, also while a
+selection rule disables it; only an action that cannot run on this page (its `requiresClient` method is not
+registered) shows why instead. The built-in New, Edit and Delete take one too: an app gives them
+`actions.New.description` and so on in its own `translations.json`. The confirmation is asked
 only when `actions.{Name}.confirmation` is translated, or when the file names a `confirmation` key;
 `{count}` is replaced with the number of rows the action is about to act on. The file refuses
 embedded text, and the pre-#467 `displayName` and `confirmationMessageKey` properties, with a

@@ -13,7 +13,7 @@ import { scaleChoices } from './size-mode';
   selector: 'app-drawing-scale',
   imports: [BsButtonTypeDirective, BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent, TranslateKeyPipe],
   template: `
-    <button type="button" [color]="colors.secondary" [title]="'app.drawingScale' | t" [disabled]="!editable()" data-drawing-scale>
+    <button type="button" [color]="colors.secondary" [title]="'app.drawingScaleTitle' | t" [disabled]="!editable()" data-drawing-scale>
       1:{{ scale() }}
       <bs-dropdown-menu *bsDropdown (itemSelect)="choose($event.value)">
         @for (choice of choices(); track choice) {

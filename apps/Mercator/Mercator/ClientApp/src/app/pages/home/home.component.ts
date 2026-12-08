@@ -11,7 +11,7 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
     <section class="py-4">
       <h1>{{ 'app.title' | t }}</h1>
       <p class="lead">{{ 'app.lead' | t }}</p>
-      <a [color]="colors.primary" routerLink="/query/my-drawings">{{ 'programUnits.myDrawings' | t }}</a>
+      <a [color]="colors.primary" [title]="'app.homeMyDrawingsTitle' | t" routerLink="/query/my-drawings">{{ 'programUnits.myDrawings' | t }}</a>
     </section>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush

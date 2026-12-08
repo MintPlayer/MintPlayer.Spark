@@ -11,6 +11,7 @@
             spellcheck="false"
             [attr.placeholder]="stationLabels[field] | t"
             [attr.aria-label]="stationLabels[field] | t"
+            [title]="stationTitles[field] | t"
             (keydown)="acceptStation(field, $event)"
             [attr.data-viewer-dyn-station]="field"
           />
@@ -26,6 +27,7 @@
           [value]="distance()"
           [placeholder]="liveDistance()"
           [attr.aria-label]="'app.dynDistance' | t"
+          [title]="'app.dynDistanceTitle' | t"
           (input)="typed('distance', $event)"
           (keydown)="key($event)"
           data-viewer-dyn-distance
@@ -37,6 +39,7 @@
           [value]="angle()"
           [placeholder]="liveAngle()"
           [attr.aria-label]="'app.dynAngle' | t"
+          [title]="'app.dynAngleTitle' | t"
           (input)="typed('angle', $event)"
           (keydown)="key($event)"
           data-viewer-dyn-angle
@@ -51,6 +54,7 @@
         [value]="value()"
         [placeholder]="liveDistance()"
         [attr.aria-label]="'app.dynValue' | t"
+        [title]="'app.dynValueTitle' | t"
         (input)="typed('value', $event)"
         (keydown)="key($event)"
         data-viewer-dyn-value

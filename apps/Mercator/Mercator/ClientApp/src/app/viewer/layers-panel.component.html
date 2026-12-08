@@ -11,6 +11,7 @@
               class="swatch"
               [style.background]="hex(layer.rgb)"
               [attr.aria-label]="('app.layerColour' | t) + ' ' + layer.name"
+              [title]="'app.layersSwatchTitle' | t"
               [attr.aria-expanded]="picking() === i"
               (click)="pick(i)"
               data-layer-colour
@@ -19,6 +20,7 @@
             <!-- Styles PRD D14, D43: one dropdown of four states replaces the on, freeze and lock toggles. -->
             <bs-select
               class="mode"
+              [title]="'app.layersModeTitle' | t"
               [ngModel]="layer.mode"
               (ngModelChange)="set(i, { mode: $event })"
               [attr.aria-label]="('app.layerMode' | t) + ' ' + layer.name"
@@ -31,7 +33,7 @@
           </li>
           @if (picking() === i) {
             <li class="picker">
-              <bs-color-picker [value]="hex(layer.rgb)" (valueChange)="colour(i, $event)" [size]="200" />
+              <bs-color-picker [title]="'app.layersColourPickerTitle' | t" [value]="hex(layer.rgb)" (valueChange)="colour(i, $event)" [size]="200" />
             </li>
           }
         }

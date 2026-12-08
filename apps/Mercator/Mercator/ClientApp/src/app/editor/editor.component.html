@@ -20,7 +20,7 @@
             <button
               type="button"
               class="tool"
-              [title]="tools.title | t"
+              [title]="(tools.title | t) + ': ' + ('app.editorWindowToggleTitle' | t)"
               [attr.aria-label]="tools.title | t"
               [attr.aria-pressed]="open().has(tools.pane)"
               (click)="windowChosen(tools.pane)"
@@ -30,7 +30,7 @@
             </button>
           }
           <!-- The Windows menu: a window closed opens again, or the arrangement goes back to its default. -->
-          <button type="button" class="tool menu" [title]="'app.windows' | t" [attr.aria-label]="'app.windows' | t" data-tool-windows>
+          <button type="button" class="tool menu" [title]="'app.editorWindowsMenuTitle' | t" [attr.aria-label]="'app.windows' | t" data-tool-windows>
             <spark-icon name="window-stack" />
             <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="windowChosen($event.value)">
               @for (tools of visiblePanes(); track tools.pane) {
