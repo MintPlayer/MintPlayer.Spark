@@ -4,13 +4,14 @@
 `feat/778-mercator-styles-symbols`, **one pull request for all of it** (D19). D1–D19 (§3) are the owner's, from the grill
 of 2026-12-07; D20–D47 are Claude's, taken from the evidence below and open to the owner's override; D48 and D49 (the
 Pythagoras imports) are the owner's goals of that night. D50–D52 came from S7 and the `.pyt` checks; D53–D57 from the
-owner's review in the browser on 2026-12-08. Spikes S1–S12 (§5), milestones M1–M18 (§6).
+owner's review in the browser on 2026-12-08. Spikes S1–S12 (§5), milestones M1–M18 (§6). What the pull request leaves
+open is gathered in **#802**.
 
 This file is both the PRD and the plan. It covers:
 - #770 (linetypes);
 - #771 (fill styles);
-- #778 (Mercator features), except its point-cloud item (D1);
-- #752 (custom point, line and hatch styles);
+- #778 (Mercator features), except its point-cloud item (D1), carried to #762;
+- #752 (custom point, line and hatch styles), except the point labels, which stay in Stage 3;
 - #757 (custom symbols library).
 
 It amends `docs/mercator_PRD.md`:
@@ -1234,7 +1235,7 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 
 ## 7. Out of scope
 
-- **Point clouds** and #778's section item (D1; #762, Stage 7).
+- **Point clouds** and #778's section item (D1; #762, Stage 7). The section item is a comment on #762.
 - **#758** (CSV/XML import through the symbol library) and **#759** (projections).
 - ~~**`.PYT`** (D3 of the main PRD).~~ In scope since D49 (the owner, 2026-12-07).
 - **Pythagoras' layer groups and per-layer scale ranges.**
@@ -1527,3 +1528,14 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     - Left for the owner: the privacy policy and terms still name "DWG or DXF" uploads, not a Pythagoras drawing or
       library, and list no user settings (the shortcuts, since #763, and the Display page). A legal text's change bumps
       its version and effective date.
+  - **The linked issues checked against the build** (owner: "Check if the linked issues are actually resolved").
+    - #770, #771 and #757 are built whole. #771 includes a circle, an ellipse or a closed polyline made a plane with one
+      click (`plane.ts`).
+    - #752 is built except the point labels (number, code, Z) and their placement. They need Stage 3's survey points
+      (§7), and a comment on #752 says so.
+    - #778 is built except the point-cloud slice (D1). Its ask, a slice of a given thickness exported to DXF, is now a
+      comment on #762.
+    - **Every leftover is one issue, #802:** these two, §6's open items, the `.pyt` and `.lib` parts not decoded, the
+      checks not run (S8), and two questions for the owner: the legal texts, and style drawings counting toward the
+      drawing quota. A `.lib` upload makes one style drawing per group and checks no quota up front, so at the quota it
+      stops halfway (`uploadLibrary`).
