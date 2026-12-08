@@ -1356,6 +1356,11 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     the floating window (145 px, its content 196 px) the bottom items were cut off with no scroll bar. The panel now
     fills its pane and scrolls there (checked: 145 px tall, scrolls the 51 px left, its bottom on the pane's).
   - **An ordinary drawing's Styles window is its Layers window** (D54).
+  - **The Layers window scrolls sideways** (owner: "make the layers panel horizontally scrollable"). It had a minimum
+    width of 18rem in a pane the dock clips, so a narrower window cut off the state dropdowns. Now the window takes
+    the pane's width and scrolls both ways, and its list is as wide as its widest row (full names, no ellipsis; the
+    side panel keeps its ellipsis). Checked: at 215 px both rows fit; narrowed to 120 px, it scrolls 117 px, and
+    the dropdown's right edge meets the window's.
   - **The text editor's height input opts out of `BsFormControlDirective`** (`no-form-control`): it styles itself
     outside any `<bs-form>`. ng-spark's guard (`form-control-directive-imports.spec.ts`) scans the apps' templates too,
     and runs only when ng-spark is affected, which D53 made it.

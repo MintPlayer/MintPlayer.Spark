@@ -15,6 +15,13 @@
   padding: 0;
 }
 
+// In the editor's Layers window (D54), which scrolls sideways, a row keeps its full name and its state beside it: the
+// list is as wide as its widest row, or the window if that is wider.
+:host(.layers-window) .layers {
+  width: max-content;
+  min-width: 100%;
+}
+
 .layer {
   display: flex;
   gap: 0.375rem;
