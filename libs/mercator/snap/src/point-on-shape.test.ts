@@ -455,6 +455,49 @@ describe('a polyline\'s straight segment (SC12, D7)', () => {
   });
 });
 
+describe('the centre snaps near the centre alone while the switch is on (D22)', () => {
+  it('with Center ticked, a plain spot on a circle crossed twice holds the point for its distances', async () => {
+    const c = world([
+      ['c', circle(0, 0, 2)],
+      ['1', line(-3, 0, 3, 0)],
+    ]);
+    await drive(run('point'), [
+      (s) => {
+        s.pick(polarAt([0, 0], 2.01, 1), c);
+        expect(s.panel()?.held).toBe(true);
+        s.escape();
+      },
+    ]);
+  });
+
+  it('an arc\'s centre still snaps near the centre, on either side of the arc', async () => {
+    const c = world([['a', arc(0, 0, 2, 0, Math.PI / 2)]]);
+    const { drawn } = await drive(run('point'), [(s) => s.pick([-0.03, -0.02], c), (s) => s.escape()]);
+    near(pointAt(drawn[0]), [0, 0]);
+  });
+
+  it('with the switch off, the centre is offered from the curve, as AutoCAD does', async () => {
+    const c = world([['c', circle(0, 0, 2)]], { confirm: false });
+    const { drawn } = await drive(run('point'), [(s) => s.pick(polarAt([0, 0], 2.01, 1), c), (s) => s.escape()]);
+    near(pointAt(drawn[0]), [0, 0]);
+  });
+
+  it('a typed CEN finds the centre from the curve for its one point', async () => {
+    const c = world([
+      ['c', circle(0, 0, 2)],
+      ['1', line(-3, 0, 3, 0)],
+    ]);
+    const { drawn } = await drive(run('point'), [
+      (s) => {
+        expect(s.type('CEN', () => null)).toBe(true);
+        s.pick(polarAt([0, 0], 2.01, 1), c);
+      },
+      (s) => s.escape(),
+    ]);
+    near(pointAt(drawn[0]), [0, 0]);
+  });
+});
+
 describe('a circle or an ellipse, between its nearest crossings (SC11, D7)', () => {
   it('crossed by nothing: there is nothing to measure from, a click places at once', async () => {
     const c = world([['c', circle(0, 0, 2)]], {}, true);
@@ -546,6 +589,21 @@ describe('a circle or an ellipse, between its nearest crossings (SC11, D7)', () 
         expect(s.typePanel('near', '1')).toBe(true);
         const point = s.panel()!.point;
         expect((point[0] / 3) ** 2 + point[1] ** 2).toBeCloseTo(1, 2);
+        s.escape();
+      },
+    ]);
+  });
+
+  it('a closed ellipse offers no intersection where its chain of chords closes', async () => {
+    // The chain starts and ends at (3, 0); its first and last chords meet there, which is no crossing.
+    const c = world([
+      ['e', ellipse(0, 0, 3, 1 / 3)],
+      ['1', line(0, -5, 0, 5)],
+    ]);
+    await drive(run('point'), [
+      (s) => {
+        s.pick([3.01, 0.005], c);
+        expect(s.panel()?.held).toBe(true);
         s.escape();
       },
     ]);

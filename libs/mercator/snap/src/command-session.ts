@@ -1082,7 +1082,13 @@ export class CommandSession {
     const confirms = this.request?.kind === 'point' && this.request.raw !== true && context.input?.settings.confirm !== false;
     const kinds = running !== null && confirms && !running.has('nearest') ? new Set<SnapKind>([...running, 'nearest']) : running;
     const index = once === 'extension' || once === 'parallel' || once === 'none' || once === 'division' ? null : once !== null ? new Set<SnapKind>([once]) : kinds;
-    const options: SnapOptions = { ...(from === undefined ? {} : { from }), ...(index === null ? {} : { kinds: index }) };
+    const options: SnapOptions = {
+      ...(from === undefined ? {} : { from }),
+      ...(index === null ? {} : { kinds: index }),
+      // D22: while the switch is on, a curve gives its distances; the centre snaps near the centre alone. A typed CEN keeps
+      // AutoCAD's centre from the curve for its point.
+      ...(confirms && once === null ? { centerFromCurve: false } : {}),
+    };
     // `/n` (D16): only the hovered shape's division points.
     const snap = !found
       ? null

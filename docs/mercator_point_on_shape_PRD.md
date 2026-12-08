@@ -415,6 +415,38 @@ distance. Pythagoras alone asks after the click.
   - **A tap elsewhere** moves the preview there.
   - **As today:** a drag pans, and a long press aims with the loupe.
   - **Near the screen's edges** the panel flips to the other side of the point, and keeps clear of the ↵ (S5).
+- **D21 — D6's switch brings the on-shape snap with it.** The default OSNAP set leaves `nearest` out, as AutoCAD's does
+  (`app/viewer/drafting-aids.ts:61-62`), so D5's wait would never be seen by most users.
+  - **Switch on:** a point request offers the on-shape position on a shape under the cursor, kind `nearest`, whether or
+    not Nearest is ticked.
+    - It stays the fallback it already is: `snapAmong` returns `best ?? nearest` (`snap-index.ts:307`), so every exact
+      snap within the aperture still wins.
+    - A one-off snap (`END`, `/3`, `NON` …) still decides its point alone.
+  - **Switch off:** `nearest` comes only from the running kinds, as today.
+  - **Why not tick Nearest by default instead:** a browser that already saved its drafting settings would keep its old
+    set, so the feature would not reach an existing user.
+
+### The owner's, after the grill (2026-12-08)
+
+- **D22 — While D6's switch is on, a circle's or an arc's centre snaps near the centre alone.**
+  - **The conflict:**
+    - Mercator offers the centre from anywhere on the curve, as AutoCAD does (`docs/mercator_PRD.md` §5.24;
+      `snap-index.ts:284`, measured as `min(toCurve, toCentre)`).
+    - The centre is well known (D5), so on a circle or an arc it always beat the plain spot. The plain spot is only
+      the fallback.
+    - So the owner's "the circumference of a circle asks for distances" never showed while Center was ticked, and it is
+      ticked by default.
+  - **The owner chose** "Centre only at the centre, when confirm is on", from three options. The other two were always
+    at the centre, or keep it from the curve.
+  - **Built:** `SnapOptions.centerFromCurve`.
+    - The session sets it false while the switch is on and no one-off snap is typed.
+    - A typed `CEN` keeps AutoCAD's centre from the curve for its one point.
+    - With the switch off, nothing changes.
+  - **Tests:** four in `point-on-shape.test.ts`:
+    - red without the change: a circle's curve holds; an arc's centre is found from the arc's far side;
+    - guards that passed before and after: the switch off; `CEN`.
+- **D23 — The re-group map in S6 is approved as posted** (Q14, "Build it as posted"). It amends
+  `docs/mercator_lasso_select_PRD.md` D1: Pan moves to View, apart from Select and Lasso.
 
 ### Questions and answers (grilled 2026-12-08)
 
@@ -497,17 +529,70 @@ evidence written here.
   - the cursor at a polyline's vertex, near an intersection, and on a bulge;
   - a circle crossed by nothing, once, twice and many times; an ellipse;
   - one hover's cost unchanged in `bench.ts`, and a circle's crossings in a dense drawing costing about one snap query.
+
+  **Findings (2026-12-08, `e8ce4cc70`, the library's agent):**
+  - **The snap carries its shape:** `SnapResult.on`, from the same query; `lineAt` is gone. `station-finder.ts` builds
+    the station shape. An ellipse's chords carry an `ellipse` pack tag (`cell-snaps.ts`), so it is a chain of chords
+    measured along.
+  - **Cost** (`benchStations`: 20,000 entities in a 150 m square, a circle of radius 60):
+    - one hover's snap: p50 0.33 ms, the same with the station on a line;
+    - `benchSnap` against `f2150d4e6`: p50 0.010–0.023 ms before, 0.011–0.024 ms after;
+    - a circle's crossings: about 7 ms (p95 11 ms) on the first hover over it, then 0.6 ms while the cursor stays on it.
+  - **Missed the target** of "about one snap query": the crossings cost about 20 snaps, once per shape. That is accepted:
+    7 ms happens once, when the cursor first reaches a circle.
+  - **Found, and fixed:** a closed ellipse offered an `intersection` at its chain's start vertex, which placed at once.
+    - **The cause:** an entity's primitives are indexed in runs of 32, so one curve of chords is several index items.
+      `snapAmong` skips only neighbouring primitives within one item.
+    - **So it also offered crossings** where two chords of one curve meet across items: the chain's close, and every
+      run boundary.
+    - **The fix:** `chordsShare` in `snap-index.ts` skips a crossing at a vertex two chords of the same entity share.
+    - **Test:** `point-on-shape.test.ts`, "a closed ellipse offers no intersection where its chain of chords closes".
+      It was red first, and its first fix (the same item only) stayed red until the items of one entity were matched by
+      id.
 - **S3 — Focus and keys** (in M4): a key table for D17 (key, where the focus is, what happens), checked in the browser
   against:
   - the keymap, `steer`, `measureKey` and the command line;
   - wheel zoom and pan while a point is held;
   - a click on the canvas while a box has focus.
+
+  **As built (`5778b061b`, the page's agent; the browser check is still to do).** With the focus in a box, once a point
+  is held:
+
+  | Key | Effect |
+  |---|---|
+  | typing | `typePanel` moves the point live; text that gives no point marks the box `aria-invalid` |
+  | Tab, Shift+Tab | the next or previous enabled box, wrapping |
+  | Enter | `placeHeld()` |
+  | Ctrl+Enter | `placeHeld({ split: true })`, only where the panel `splits` |
+  | Escape | `releaseHeld()`; the key is stopped only when that returned true, so the command keeps running |
+  | Space | a character |
+
+  - **With the focus on the canvas:** Enter places a held point, and otherwise is `enter()` as before. The first Escape
+    lets a held point go; the second ends the command.
+  - **While hovering with DYN on,** DYN's fields stay under the panel's boxes, so typing still reaches them. With DYN
+    off, typing goes to the command line.
 - **S4 — The opt-outs.** Every point request (F6) is listed as "waits" or "places at once", with the reason for each
   opt-out:
   - PLANE's `raw`;
   - a grip's drag (D14);
   - the distance and angle requests (a radius picked on a line);
   - the UCS points.
+
+  **Findings (2026-12-08, `e8ce4cc70`):**
+  - **Holds on a plain spot**, with the switch on:
+    - every drafting and modify point request, but those below;
+    - the grips' two-click prompts;
+    - `detachVertex`;
+    - the UCS points.
+  - **Places at once:**
+    - any snap but `nearest`, and no snap;
+    - a request already tied to a line, with `hold`, `constrain` or Draw parallel's lock: PERP's and PAR's end, Draw
+      parallel;
+    - `raw` (PLANE);
+    - a drag's release (`PickKeys.drag`);
+    - the distance and angle requests;
+    - a typed one-off snap, `/n` included.
+  - **Changed by it:** `modify-commands.test.ts`'s BREAK test picked on a line, which now holds. It gained Enter steps.
 - **S5 — The panel and the touch preview on three screens** (in M5): the panel's placement and flip, and the red marker,
   on a desktop, a tablet and a phone.
 

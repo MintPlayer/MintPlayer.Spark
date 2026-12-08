@@ -5,6 +5,7 @@ import {
   circleIntersections,
   closestOnSegment,
   distance,
+  GEOMETRY_TOLERANCE,
   lineCircleIntersections,
   polar,
   projectOnLine,
@@ -42,6 +43,12 @@ export interface SnapOptions {
   kinds?: ReadonlySet<SnapKind>;
   /** The previous point of the command, which perpendicular and tangent snaps are measured from. */
   from?: Vec2;
+  /**
+   * Whether a circle's or an arc's centre is offered from its curve, as AutoCAD does (PRD §5.24); true when absent. False
+   * while "Confirm a point on a shape" is on (point-on-shape PRD D22): the curve gives its distances, and the centre
+   * snaps only near the centre itself.
+   */
+  centerFromCurve?: boolean;
 }
 
 export interface SnapResult {
@@ -280,8 +287,10 @@ export function snapAmong(cursor: Vec2, radius: number, options: SnapOptions, ne
         offer('endpoint', polar(p.c, p.end, p.r), ids, p);
         offer('midpoint', polar(p.c, arcMiddle(p.start, p.end), p.r), ids, p);
       }
+      // D22: with the centre not offered from the curve, it is offered near the centre alone, on any arc's side.
+      if (options.centerFromCurve === false) offer('center', p.c, ids, p, CENTER_PENALTY * radius);
       if (onArc(angleOf(sub(cursor, p.c)))) {
-        offer('center', p.c, ids, p, CENTER_PENALTY * radius, Math.min(toCurve, distance(cursor, p.c)));
+        if (options.centerFromCurve !== false) offer('center', p.c, ids, p, CENTER_PENALTY * radius, Math.min(toCurve, distance(cursor, p.c)));
         offer('nearest', polar(p.c, angleOf(sub(cursor, p.c)), p.r), ids, p);
       }
       for (let q = 0; q < 4; q++) if (onArc((q * Math.PI) / 2)) offer('quadrant', polar(p.c, (q * Math.PI) / 2, p.r), ids, p);
@@ -310,7 +319,12 @@ export function snapAmong(cursor: Vec2, radius: number, options: SnapOptions, ne
           for (let t = i === j ? s + 2 : 0; t < b.primitives.length; t++) {
             {
               const first = a.primitives[s];
-              for (const point of intersect(first, b.primitives[t])) offer('intersection', point, i === j ? [a.id] : [a.id, b.id], first.k === 'point' ? undefined : first);
+              for (const point of intersect(first, b.primitives[t])) {
+                // A curve drawn as chords (an ellipse, a spline) meets itself where its chain closes, and where one run of
+                // 32 primitives hands over to the next (two items of one entity): no crossing there (point-on-shape PRD S2).
+                if (a.id === b.id && chordsShare(first, b.primitives[t], point)) continue;
+                offer('intersection', point, i === j ? [a.id] : [a.id, b.id], first.k === 'point' ? undefined : first);
+              }
             }
           }
         }
@@ -319,6 +333,13 @@ export function snapAmong(cursor: Vec2, radius: number, options: SnapOptions, ne
   }
 
   return best ?? nearest;
+}
+
+/** Whether `point` is an end both chords share: two chords of one curve meeting at a vertex of its chain. */
+function chordsShare(p: Primitive, q: Primitive, point: Vec2): boolean {
+  if (p.k !== 'segment' || q.k !== 'segment' || p.chord !== true || q.chord !== true) return false;
+  const at = (end: Vec2) => distance(end, point) <= GEOMETRY_TOLERANCE;
+  return (at(p.a) || at(p.b)) && (at(q.a) || at(q.b));
 }
 
 /** A curve picked under the cursor (PRD §5.35): a segment, or an arc or circle, of an entity. */
