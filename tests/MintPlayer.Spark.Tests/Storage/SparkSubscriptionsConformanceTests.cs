@@ -136,6 +136,55 @@ public abstract class SparkSubscriptionsConformanceTests : IAsyncLifetime
         runner.Received.Should().BeEquivalentTo(["subdocs/match", "subdocs/marker"]);
     }
 
+    /// <summary>
+    /// #800 D13: whether <c>EnsureAsync</c> translates the filter for the store (RavenDB's RQL). The cursor providers only
+    /// register the name, and run the filter in process for each document.
+    /// </summary>
+    protected virtual bool TranslatesFilter => false;
+
+    /// <summary>
+    /// #800 D13: the provider's subscriptions over a database that does not exist, or null where none can be missing here:
+    /// in memory there is no database, and a relational database that is missing fails <c>UseSpark</c>'s schema step
+    /// before any subscription starts (#800 S5).
+    /// </summary>
+    protected virtual Task<ISparkSubscriptions?> CreateOverMissingDatabaseAsync() => Task.FromResult<ISparkSubscriptions?>(null);
+
+    /// <summary>
+    /// #800 D13: a filter the store cannot translate is wrong code, so <c>EnsureAsync</c> refuses it with
+    /// <see cref="SparkSubscriptionException"/>, which fails the start. Where the filter runs in process it is accepted.
+    /// <para>
+    /// The RavenDB client refuses an instance method it does not know, such as <c>Normalize</c>, with a
+    /// <see cref="NotSupportedException"/> (measured in #800 M6). A static method, a delegate or a <c>new</c> it turns into
+    /// JavaScript the server accepts, and that fails only when a document runs through it: in <c>RunAsync</c>.
+    /// </para>
+    /// </summary>
+    [SkippableFact]
+    public async Task EnsureAsync_refuses_a_filter_the_store_cannot_translate()
+    {
+        var definition = new SparkSubscriptionDefinition<SubDoc>("conf-untranslatable", x => x.Name.Normalize() == x.Name);
+        // Outside the lambda: on a provider with no server, Subscriptions skips the test, and NotThrowAsync would see that.
+        var subscriptions = Subscriptions;
+        var ensure = () => subscriptions.EnsureAsync(definition);
+
+        if (TranslatesFilter)
+            await ensure.Should().ThrowAsync<SparkSubscriptionException>();
+        else
+            await ensure.Should().NotThrowAsync("the filter runs in process for each document");
+    }
+
+    /// <summary>#800 D13: a missing database is wrong configuration: <c>EnsureAsync</c> refuses it.</summary>
+    [SkippableFact]
+    public async Task EnsureAsync_refuses_a_missing_database()
+    {
+        _ = Subscriptions;
+        var missing = await CreateOverMissingDatabaseAsync();
+        Skip.If(missing is null, "No database can be missing on this provider.");
+
+        var ensure = () => missing!.EnsureAsync(new SparkSubscriptionDefinition<SubDoc>("conf-missing-database"));
+
+        await ensure.Should().ThrowAsync<SparkSubscriptionException>();
+    }
+
     [SkippableFact]
     public async Task A_batch_whose_handler_threw_is_delivered_again()
     {

@@ -123,6 +123,15 @@ nothing to call after `Build()`. It does not depend on any Spark CRUD types.
 generator. It discovers all `IRecipient<T>` implementations in your project and registers them
 automatically.
 
+Each recipient is built when its handler runs, in the message's scope, from its own registration: one whose
+constructor throws fails only itself. A recipient registered by hand with a factory
+(`AddScoped<IRecipient<T>>(sp => …)`) is known by the type the factory declares; several of those for one message type
+are told apart by their order, so keep that order stable between deployments, or register by type.
+
+Messaging disposes a recipient it built (`IAsyncDisposable` or `IDisposable`) after its handler, and the message's
+scope after all of them, asynchronously, so a scoped service that disposes only asynchronously is disposed too. A
+singleton or instance recipient stays DI's. A dispose that fails is logged and changes nothing: the handler ran.
+
 ### 4. Broadcast Messages
 
 Inject `IMessageBus` into your Actions class (or any other service) and call `BroadcastAsync` or `DelayBroadcastAsync`:
@@ -227,6 +236,30 @@ rather than handled late.
 `SparkMessagingOptions.Queues`; anything else throws at publish. An undeclared name would produce
 documents no worker ever selects, whereas a declared queue is known to both sides (in
 `SubscriptionPerQueue` mode it gets its own worker).
+
+#### Coalescing: a message that sets state
+
+`CoalesceKey` merges messages about the same thing into one. When a message with a key is picked up, every open
+message of that key before it (pending, or parked after a failure) is merged into it through the message type's
+`IMessageCoalescer<T>`, and marked `Superseded`. A publish with a key and no coalescer is refused.
+
+```csharp
+public sealed class SetDisplayNameCoalescer : IMessageCoalescer<SetDisplayName>
+{
+    // Older first, newer wins: for "set a value" the merge is the newer message.
+    public SetDisplayName Merge(SetDisplayName older, SetDisplayName newer) => newer;
+}
+
+await messageBus.BroadcastAsync(new SetDisplayName(userId, name), new BroadcastOptions { CoalesceKey = $"display-name:{userId}" });
+```
+
+**A message that sets state must carry a coalesce key.** A failing message does not hold its queue, so a newer
+message about the same thing runs first. Without a key, the older one keeps its retries: if its fault was transient, a
+later retry writes the **old** value over the newer one, with no error anywhere. With a key, the newer message merges
+the older one into itself, and the old value never comes back.
+
+A `Merge` that throws is a defect in the code over these payloads, and fails the same way on every retry: the message
+is dead-lettered at once (`NonRetryable`), with the error.
 
 #### Publishing inside your own transaction (outbox)
 
@@ -362,6 +395,23 @@ After the maximum number of attempts (default 5), the handler is **dead-lettered
 
 When multiple handlers have different attempt counts, the message comes back when its slowest failed handler may run again: the backoff for the highest `AttemptCount`, or a longer rate-limit park.
 
+#### What is charged, and to whom
+
+A failure is judged by the step it happens in, not by its exception type: the store reports an outage with the same
+exception types a bug in your code throws.
+
+1. **Reading the message:** the type allow-list, the type itself, the payload, and a coalescer's `Merge`. The same
+   stored text fails the same way every time, so the message is dead-lettered at once (`NonRetryable`), with the error.
+2. **Running one handler:** building its recipient, then `HandleAsync`. A failure here is that handler's, and is
+   charged to its budget. A recipient whose constructor throws is charged like a handler that throws; its siblings
+   still run.
+3. **Store work:** loading, admission, listing the handlers, and saving an outcome. An outage is not the message's
+   fault nor a handler's: the message is parked with the queue's backoff, and nobody is charged. A handler that
+   succeeded is never run again for it once the store has recorded its success.
+
+When the store cannot record anything at all, the claim lapses and the sweeper reclaims the message (see *Crash
+recovery*).
+
 #### Rate limits: `RetryAfterException`
 
 A recipient that was told to come back later — a 429, a rate-limit 403, a `Retry-After` header —
@@ -375,8 +425,12 @@ if (response.StatusCode == HttpStatusCode.TooManyRequests)
 The handler is parked for `max(backoff delay for its current AttemptCount, hint)` and its
 `RateLimitParks` is incremented instead of `AttemptCount`. `HandlerExecution.RateLimitedUntilUtc`
 and `SparkMessage.RateLimitedUntilUtc` say until when it waits. The message's `ExpiresAtUtc` still
-applies: a park that would end after it dead-letters the message as `Expired`. Recognised thrown
-synchronously, from the task, or as an inner exception, like `NonRetryableException`.
+applies: a park that would end after it dead-letters the message as `Expired`.
+
+`RetryAfterException` and `NonRetryableException` are recognised through every wrapper: thrown synchronously or from
+the task, as an inner exception at any depth, or inside an `AggregateException`. A `NonRetryableException` anywhere
+wins. A `RetryAfterException` counts only when everything the handler threw carries one, and then the longest hint;
+beside an ordinary failure it is an ordinary failure.
 
 #### Retry budget
 
@@ -423,6 +477,29 @@ Other handlers for the same message are unaffected -- they continue to execute n
 
 Messages in different queues cannot block each other. For example, a failing message in the `ValidateBuild` queue will not prevent messages in the `PersonEvents` queue from being processed.
 
+### Failure handling
+
+No exception in a handler, in the store or in messaging's own plumbing stops the host or leaves a queue silently dead.
+
+- **The store fails under the lease.** An error while acquiring or renewing the messaging lease counts as "not
+  acquired" or "not renewed": a standby stays on standby, and a leader tears its feeder and lanes down and competes
+  again on the next round. Anything else that escapes a round of the lease loop is logged, messaging is torn down,
+  and the loop goes round again after `StandbyPollInterval` (5 s).
+- **A subscription ends while this host leads.** The manager watches the feeder (and, in `SubscriptionPerQueue` mode,
+  every queue's worker). One that ends is logged as an error and replaced, alone, after 30 s; the lanes and the other
+  queues keep running. When the third replacement in a row ends within 5 minutes too, the manager tears messaging down,
+  releases the lease, and competes for it again, so another host can take over.
+- **The store refuses a subscription at its first start**: a licence cap, a missing database, a filter the store
+  cannot translate. That is wrong code or configuration, which no restart mends: messaging is torn down, the lease
+  released, and the refusal stops the host, as it does for any `SparkSubscriptionWorker`. Any other error while
+  creating the subscription is retried every 30 s for up to 5 minutes, after which the worker ends and is replaced.
+- **A message fails outside its handlers** (in `SubscriptionPerQueue` mode). It is logged, its claim lapses into the
+  sweeper's reclaim, and the next message of the batch still runs.
+- **A handler ignores its cancellation token.** `HandlerTimeout` cancels the token. A handler still running 30 seconds
+  later is abandoned: it is charged one attempt with `LastError` "did not honour its cancellation token", the message
+  is parked, and the lane moves on. The abandoned run keeps its scope until it ends, its outcome is logged, and a
+  retry of that handler waits, uncharged, until it has ended: two runs of one handler never overlap.
+
 ## Configuration
 
 ```csharp
@@ -439,7 +516,7 @@ spark.AddMessaging(options =>
         TimeSpan.FromMinutes(10),
         TimeSpan.FromHours(1),
     };
-    options.HandlerTimeout = TimeSpan.FromMinutes(10);        // Cancels a hung handler (both subscription modes); a queue may set its own
+    options.HandlerTimeout = TimeSpan.FromMinutes(10);        // Cancels a hung handler (both subscription modes); one that ignores its token is abandoned 30 s later. A queue may set its own
 });
 ```
 
@@ -608,7 +685,7 @@ public partial class SendCampaignRecipient : IRecipient<Campaign>
 
 A dead-lettered message carries `DeadLetterReason`: `MaxAttempts` (a handler spent its retry budget,
 mostly on failures or reclaims), `RateLimited` (it spent it mostly on rate-limit parks), `NonRetryable` (`NonRetryableException`, or an unusable message — type outside the
-allow-list, unresolvable, empty payload) or `Expired` (`ExpiresAtUtc` passed, or the next retry or
+allow-list, unresolvable, empty or malformed payload, a coalescer's `Merge` that throws) or `Expired` (`ExpiresAtUtc` passed, or the next retry or
 throttle slot would have fallen after it). The status stays `DeadLettered`; there is no new status.
 
 ## Document Model

@@ -11,6 +11,7 @@ namespace MintPlayer.Spark.Tests.Storage;
 public sealed class RavenSubscriptionsConformanceTests : SparkSubscriptionsConformanceTests
 {
     private readonly Driver driver = new();
+    private IDocumentStore? missingDatabase;
 
     protected override async Task<(ISparkStore Store, ISparkSubscriptions Subscriptions)?> CreateAsync()
     {
@@ -18,7 +19,23 @@ public sealed class RavenSubscriptionsConformanceTests : SparkSubscriptionsConfo
         return (new RavenSparkStore(driver.DocumentStore), new RavenSparkSubscriptions(driver.DocumentStore));
     }
 
-    public override async Task DisposeAsync() => await driver.DisposeAsync();
+    protected override bool TranslatesFilter => true;
+
+    protected override Task<ISparkSubscriptions?> CreateOverMissingDatabaseAsync()
+    {
+        missingDatabase = new DocumentStore
+        {
+            Urls = driver.DocumentStore.Urls,
+            Database = $"spark-missing-{Guid.NewGuid():N}",
+        }.Initialize();
+        return Task.FromResult<ISparkSubscriptions?>(new RavenSparkSubscriptions(missingDatabase));
+    }
+
+    public override async Task DisposeAsync()
+    {
+        missingDatabase?.Dispose();
+        await driver.DisposeAsync();
+    }
 
     private sealed class Driver : RavenSparkTestDriver
     {

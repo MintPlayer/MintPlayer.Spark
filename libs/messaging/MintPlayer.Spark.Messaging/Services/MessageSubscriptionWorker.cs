@@ -88,38 +88,67 @@ internal sealed class MessageSubscriptionWorker : SparkSubscriptionWorker<SparkM
 
         foreach (var item in batch.Items)
         {
-            using var session = _store.OpenSession();
-            session.OptimisticConcurrency = true;
-
-            var message = await session.LoadAsync<SparkMessage>(item.Id, cancellationToken);
-            if (message is null)
+            if (await TryClaimAsync(item.Id, cancellationToken) is not { } messageId)
                 continue;
 
-            if (message.Status == EMessageStatus.Processing)
+            // #800 D5: claimed, so a failure from here on is this message's alone, as in a single-subscription pump
+            // (MessageQueueRouter). It is logged, the claim is left to lapse into the sweeper's reclaim, and the batch goes on.
+            // Thrown out of the batch instead, it made the store deliver the batch again after RetryDelay, which found
+            // the message still Processing and skipped it: the queue stalled for nothing, and a store error that lasted
+            // MaxDownTime ended the worker.
+            try
             {
-                Logger.LogDebug("Message {MessageId} is already claimed by {OwnerId}; skipping",
-                    message.Id, message.OwnerId ?? "<none>");
-                continue;
+                // The same guards as a single-subscription pump: renew the claim while the handlers run,
+                // and cancel a handler that exceeds HandlerTimeout. This path used to run the handlers
+                // with neither, so a handler slower than ClaimTtl was reclaimed by the sweeper and handled
+                // twice, and a hung handler held this queue's subscription for ever.
+                await ClaimedExecution.RunAsync(
+                    _store, _options, Logger, messageId, _options.HandlerTimeoutFor(_queueName),
+                    token => processor.ProcessAsync(messageId, MessageClaims.NodeId, token, cancellationToken),
+                    cancellationToken);
             }
-
-            // Claim before handling, and save before any handler runs, for the same reason as the
-            // feeder: a process that dies mid-handler must leave a record that says so, or the
-            // message strands at Processing with nothing able to see it.
-            if (!await MessageClaims.TryClaimAsync(session, message, MessageClaims.NodeId, _options.ClaimTtl, cancellationToken))
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                Logger.LogDebug("Lost the race to claim message {MessageId}", message.Id);
-                continue;
+                Logger.LogError(ex,
+                    "Message {MessageId} (queue: {QueueName}) failed outside its handlers; its claim lapses and the sweeper requeues it",
+                    messageId, _queueName);
             }
-
-            // The same guards as a single-subscription pump: renew the claim while the handlers run,
-            // and cancel a handler that exceeds HandlerTimeout. This path used to run the handlers
-            // with neither, so a handler slower than ClaimTtl was reclaimed by the sweeper and handled
-            // twice, and a hung handler held this queue's subscription for ever.
-            var messageId = message.Id!;
-            await ClaimedExecution.RunAsync(
-                _store, _options, Logger, messageId, _options.HandlerTimeoutFor(_queueName),
-                token => processor.ProcessAsync(messageId, MessageClaims.NodeId, token, cancellationToken),
-                cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Loads and claims one delivered message. Returns its id once the claim is saved, or <see langword="null"/> when there
+    /// is nothing to run: gone, claimed already, or the race lost.
+    /// <para>
+    /// A failure here is not caught (D5): the claim is not known to be saved, and a message still unclaimed is delivered
+    /// again only if the batch fails. Caught and skipped, it would stay Pending with nothing left to deliver it.
+    /// </para>
+    /// </summary>
+    private async Task<string?> TryClaimAsync(string id, CancellationToken cancellationToken)
+    {
+        using var session = _store.OpenSession();
+        session.OptimisticConcurrency = true;
+
+        var message = await session.LoadAsync<SparkMessage>(id, cancellationToken);
+        if (message is null)
+            return null;
+
+        if (message.Status == EMessageStatus.Processing)
+        {
+            Logger.LogDebug("Message {MessageId} is already claimed by {OwnerId}; skipping",
+                message.Id, message.OwnerId ?? "<none>");
+            return null;
+        }
+
+        // Claim before handling, and save before any handler runs, for the same reason as the
+        // feeder: a process that dies mid-handler must leave a record that says so, or the
+        // message strands at Processing with nothing able to see it.
+        if (!await MessageClaims.TryClaimAsync(session, message, MessageClaims.NodeId, _options.ClaimTtl, cancellationToken))
+        {
+            Logger.LogDebug("Lost the race to claim message {MessageId}", message.Id);
+            return null;
+        }
+
+        return message.Id!;
     }
 }

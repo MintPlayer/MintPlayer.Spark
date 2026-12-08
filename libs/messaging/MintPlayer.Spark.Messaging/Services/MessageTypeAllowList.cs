@@ -46,9 +46,9 @@ internal sealed class MessageTypeAllowList : IMessageTypeAllowList
 
             // Allowed handler types: the registered implementation. We accept any
             // class that's been wired to satisfy IRecipient<T> in this app.
-            var implType = descriptor.ImplementationType
-                ?? descriptor.ImplementationInstance?.GetType()
-                ?? descriptor.KeyedImplementationType;
+            // The same rule the processor lists pairs by (#800 F17: reading KeyedImplementationType of a factory
+            // registration threw here, and failed every message).
+            var implType = MessageRecipientRegistry.HandlerTypeOf(descriptor);
             if (implType?.AssemblyQualifiedName is { } hAqn)
                 _allowedHandlerTypes.Add(hAqn);
         }

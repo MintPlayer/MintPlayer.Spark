@@ -1,6 +1,9 @@
+using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Messaging.Models;
+using MintPlayer.Spark.SubscriptionWorker;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -45,6 +48,24 @@ internal sealed partial class MessageSubscriptionManager : BackgroundService
     /// <summary>The running feeder, while this host leads in <see cref="ESubscriptionMode.SingleSubscription"/> mode. For spikes and diagnostics.</summary>
     internal MessageFeeder? Feeder => feeder;
 
+    /// <summary>#800 D4: how long after the feeder or a per-queue worker ends before it is replaced. Settable for tests.</summary>
+    internal TimeSpan RestartDelay { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>#800 D4: how long a replacement must stay up before its failed restarts are forgotten. Settable for tests.</summary>
+    internal TimeSpan StableUptime { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>#800 D4: the failed restarts in a row of one worker after which the host releases the lease.</summary>
+    internal const int MaxFailedRestarts = 3;
+
+    /// <summary>
+    /// #800 D4: what this host runs while it leads, the feeder or one worker per queue, each watched for an ending. Only
+    /// the lease loop touches the list: <see cref="StartMessagingAsync"/> fills it and supervision reads it.
+    /// </summary>
+    private readonly List<SupervisedWorker> supervised = new();
+
+    /// <summary>The lease lifetime's token, for a replacement started after <see cref="StartMessagingAsync"/>.</summary>
+    private CancellationToken leaseToken;
+
     private SparkMessagingOptions Options => options.Value;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -60,7 +81,10 @@ internal sealed partial class MessageSubscriptionManager : BackgroundService
         // loop holds the lease.
         await storeReadiness.WaitAsync(loopToken);
 
-        await legacyCleanup.RunAsync(loopToken);
+        // #800 D9: single-subscription mode only. The legacy names are SparkMessaging-{queue}, which is exactly what
+        // per-queue mode names its live subscriptions: a host starting in that mode deleted its own leader's.
+        if (Options.SubscriptionMode == ESubscriptionMode.SingleSubscription)
+            await legacyCleanup.RunAsync(loopToken);
 
         // Declared queues count too: a BroadcastOptions.Queue override may only name a declared queue,
         // and in per-queue mode a queue with no worker is a queue nobody drains.
@@ -96,59 +120,118 @@ internal sealed partial class MessageSubscriptionManager : BackgroundService
         // teardown's release instead of starting anything.
         while (!loopToken.IsCancellationRequested)
         {
-            if (!isLeader)
+            try
             {
-                if (await leaseManager.TryAcquireAsync(stoppingToken))
-                {
-                    if (loopToken.IsCancellationRequested)
-                        break; // Stopping: StopAsync releases the lease we just took.
-
-                    isLeader = true;
-                    leaseManager.IsHeld = true;
-                    await StartMessagingAsync(queueNames, stoppingToken);
-                }
-                else
-                {
-                    // Standby. Nothing runs here: no feeder, no pumps, no sweeper. The subscription
-                    // itself would tolerate a second worker — WaitForFree parks it — but N sweepers
-                    // patching the same documents and N hosts deploying the same indexes are worth
-                    // avoiding.
-                    await SafeDelayAsync(MessagingLeaseManager.StandbyPollInterval, loopToken);
-                    continue;
-                }
+                await RunRoundAsync(queueNames, loopToken, stoppingToken);
             }
-
-            await SafeDelayAsync(MessagingLeaseManager.RenewInterval, loopToken);
-            if (loopToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (loopToken.IsCancellationRequested)
+            {
                 break;
-
-            var renewed = await leaseManager.TryRenewAsync(stoppingToken);
-            if (loopToken.IsCancellationRequested)
-                break; // Stopping: StopAsync tears down and releases; a failed renewal here is not an eviction.
-
-            if (!renewed)
-            {
-                // Evicted, or the lease lapsed while we were busy. Tear down immediately rather
-                // than keep feeding without a lease: the new holder is already starting, and while
-                // the server stops us both feeding at once, two hosts running sweepers and index
-                // deployments is exactly what the lease exists to prevent.
-                logger.LogWarning("Lost the messaging lease; stopping the feeder and pumps");
-                isLeader = false;
-                leaseManager.IsHeld = false;
-                await StopMessagingAsync(stoppingToken);
             }
+            catch (SubscriptionRefusedException refused)
+            {
+                // #800 D13: the store refused a subscription at its first start: wrong code or configuration, which no
+                // restart mends. Messaging is torn down and the lease released, and the refusal stops the host
+                // (BackgroundServiceExceptionBehavior.StopHost), as it does for a hosted subscription worker.
+                logger.LogCritical(refused.Refusal, "{Worker} was refused by the store at its first start; messaging stops the host",
+                    refused.Worker);
+                await TearDownAfterFailureAsync(stoppingToken);
+                ExceptionDispatchInfo.Throw(refused.Refusal);
+            }
+            catch (Exception ex)
+            {
+                // #800 D3, the last line. A store error on the lease never gets here (D2 makes it an answer), nor does
+                // a feeder that ends (D4 supervises it). Whatever else escapes a round must not end this loop: an
+                // exception out of ExecuteAsync stops the whole host (BackgroundServiceExceptionBehavior.StopHost).
+                logger.LogError(ex, "The messaging lease loop failed; tearing messaging down if it runs, and trying again in {Delay}",
+                    MessagingLeaseManager.StandbyPollInterval);
+                await TearDownAfterFailureAsync(stoppingToken);
+                await SafeDelayAsync(MessagingLeaseManager.StandbyPollInterval, loopToken);
+            }
+        }
+    }
+
+    /// <summary>One round of the lease loop: acquire on standby, or renew while leading.</summary>
+    private async Task RunRoundAsync(List<string> queueNames, CancellationToken loopToken, CancellationToken stoppingToken)
+    {
+        if (!isLeader)
+        {
+            if (await leaseManager.TryAcquireAsync(stoppingToken))
+            {
+                if (loopToken.IsCancellationRequested)
+                    return; // Stopping: StopAsync releases the lease we just took.
+
+                isLeader = true;
+                leaseManager.IsHeld = true;
+                await StartMessagingAsync(queueNames, stoppingToken);
+            }
+            else
+            {
+                // Standby. Nothing runs here: no feeder, no pumps, no sweeper. The subscription
+                // itself would tolerate a second worker — WaitForFree parks it — but N sweepers
+                // patching the same documents and N hosts deploying the same indexes are worth
+                // avoiding.
+                await SafeDelayAsync(MessagingLeaseManager.StandbyPollInterval, loopToken);
+                return;
+            }
+        }
+
+        // Until the renewal falls due, watch what runs (D4): an ending is noticed when it happens, not at the renewal.
+        await SuperviseUntilAsync(DateTimeOffset.UtcNow + MessagingLeaseManager.RenewInterval, loopToken, stoppingToken);
+        if (loopToken.IsCancellationRequested || !isLeader)
+            return; // Stopping, or supervision escalated: the lease was released and the next round competes again.
+
+        var renewed = await leaseManager.TryRenewAsync(stoppingToken);
+        if (loopToken.IsCancellationRequested)
+            return; // Stopping: StopAsync tears down and releases; a failed renewal here is not an eviction.
+
+        if (!renewed)
+        {
+            // Evicted, the lease lapsed while we were busy, or the store failed (D2). Tear down immediately rather
+            // than keep feeding without a lease: the new holder is already starting, and while
+            // the server stops us both feeding at once, two hosts running sweepers and index
+            // deployments is exactly what the lease exists to prevent.
+            logger.LogWarning("Lost the messaging lease; stopping the feeder and pumps");
+            isLeader = false;
+            leaseManager.IsHeld = false;
+            await StopMessagingAsync(stoppingToken);
+        }
+    }
+
+    /// <summary>
+    /// After a round failed (D3): stop whatever runs, by the eviction path, so the next round starts from standby. A
+    /// teardown that fails as well is logged; the next acquire starts messaging afresh either way.
+    /// </summary>
+    private async Task TearDownAfterFailureAsync(CancellationToken stoppingToken)
+    {
+        if (!isLeader)
+            return;
+
+        isLeader = false;
+        leaseManager.IsHeld = false;
+        try
+        {
+            await StopMessagingAsync(stoppingToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Tearing messaging down after a failed round failed too");
         }
     }
 
     private async Task StartMessagingAsync(List<string> queueNames, CancellationToken stoppingToken)
     {
         leaseLifetime = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        leaseToken = leaseLifetime.Token;
+        supervised.Clear();
 
         if (Options.SubscriptionMode == ESubscriptionMode.SingleSubscription)
         {
-            router.Start(leaseLifetime.Token);
-            feeder = new MessageFeeder(router, processor.Admission, subscriptions, documentStore, options, loggerFactory, storeReadiness);
-            feederTask = feeder.StartAsync(leaseLifetime.Token);
+            router.Start(leaseToken);
+            feeder = NewFeeder();
+            var slot = new SupervisedWorker("The message feeder", feeder);
+            supervised.Add(slot);
+            feederTask = StartFirstAsync(slot);
             await feederTask;
             logger.LogInformation(
                 "Messaging started: one subscription '{SubscriptionName}' feeding {Count} in-process queue lane(s)",
@@ -158,12 +241,202 @@ internal sealed partial class MessageSubscriptionManager : BackgroundService
 
         foreach (var queueName in queueNames)
         {
-            var worker = new MessageSubscriptionWorker(
-                queueName, subscriptions, documentStore, serviceProvider, options, loggerFactory, storeReadiness);
+            var worker = NewQueueWorker(queueName);
             lock (perQueueWorkers) perQueueWorkers.Add(worker);
+            var slot = new SupervisedWorker($"The subscription worker for queue '{queueName}'", worker, queueName);
+            supervised.Add(slot);
             logger.LogInformation("Starting subscription worker for queue '{QueueName}'", queueName);
-            await worker.StartAsync(leaseLifetime.Token);
+            await StartFirstAsync(slot);
         }
+    }
+
+    /// <summary>
+    /// #800 D13: a worker's first start. A refusal that comes before the worker's first await, StartAsync throws itself;
+    /// one that comes later, <see cref="SuperviseAsync"/> finds in the ended worker.
+    /// </summary>
+    private async Task StartFirstAsync(SupervisedWorker slot)
+    {
+        try
+        {
+            await slot.Worker.StartAsync(leaseToken);
+        }
+        catch (SparkSubscriptionException refusal)
+        {
+            throw new SubscriptionRefusedException(slot.Name, refusal);
+        }
+    }
+
+    private MessageFeeder NewFeeder()
+        => new(router, processor.Admission, subscriptions, documentStore, options, loggerFactory, storeReadiness);
+
+    private MessageSubscriptionWorker NewQueueWorker(string queueName)
+        => new(queueName, subscriptions, documentStore, serviceProvider, options, loggerFactory, storeReadiness);
+
+    /// <summary>
+    /// #800 D4: while leading, waits for <paramref name="renewAt"/>, waking early when a supervised worker ends or a
+    /// replacement falls due. Returns at <paramref name="renewAt"/>, on a stop, or once supervision escalated.
+    /// </summary>
+    private async Task SuperviseUntilAsync(DateTimeOffset renewAt, CancellationToken loopToken, CancellationToken stoppingToken)
+    {
+        while (!loopToken.IsCancellationRequested && isLeader)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (now >= renewAt)
+                return;
+
+            var wakeAt = renewAt;
+            var waits = new List<Task>();
+            foreach (var slot in supervised)
+            {
+                if (slot.ReplaceAt is { } due)
+                    wakeAt = due < wakeAt ? due : wakeAt;
+                else if (slot.Worker.ExecuteTask is { } run)
+                    waits.Add(run); // One already ended or waiting for its replacement is not waited on: it would wake at once.
+            }
+
+            using var wake = CancellationTokenSource.CreateLinkedTokenSource(loopToken);
+            var delay = wakeAt > now ? wakeAt - now : TimeSpan.Zero;
+            waits.Add(Task.Delay(delay, wake.Token));
+            await Task.WhenAny(waits);
+            await wake.CancelAsync();
+
+            if (loopToken.IsCancellationRequested)
+                return;
+            await SuperviseAsync(loopToken, stoppingToken);
+        }
+    }
+
+    /// <summary>
+    /// #800 D4, one pass: an ending is logged and its replacement scheduled after <see cref="RestartDelay"/>, unless it is
+    /// the <see cref="MaxFailedRestarts"/>th replacement in a row that ended, which escalates. A replacement that is due
+    /// is started.
+    /// </summary>
+    private async Task SuperviseAsync(CancellationToken loopToken, CancellationToken stoppingToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var slot in supervised)
+        {
+            if (slot.ReplaceAt is not null || slot.Worker.ExecuteTask is not { IsCompleted: true } run)
+                continue;
+
+            // #800 D13: the store refused the subscription at its first start. A worker faults only on a refusal from
+            // EnsureAsync, and no restart mends wrong code or configuration.
+            if (!slot.IsReplacement && run.Exception?.InnerException is SparkSubscriptionException refusal)
+                throw new SubscriptionRefusedException(slot.Name, refusal);
+
+            // An ending counts against the worker only when a replacement ended before it was up StableUptime: an idle
+            // queue may never see a batch, so a processed batch could not be the test.
+            slot.FailedRestarts = slot.IsReplacement && now - slot.StartedAt < StableUptime ? slot.FailedRestarts + 1 : 0;
+            var cause = run.Exception?.GetBaseException();
+            if (slot.FailedRestarts >= MaxFailedRestarts)
+            {
+                logger.LogError(cause,
+                    "{Worker} ended again ({Status}), after {Count} restarts in a row; tearing messaging down and releasing the lease",
+                    slot.Name, run.Status, slot.FailedRestarts);
+                await EscalateAsync(loopToken, stoppingToken);
+                return;
+            }
+
+            logger.LogError(cause, "{Worker} ended while this host leads ({Status}); replacing it in {Delay}",
+                slot.Name, run.Status, RestartDelay);
+            slot.ReplaceAt = now + RestartDelay;
+        }
+
+        foreach (var slot in supervised)
+        {
+            if (slot.ReplaceAt is { } due && due <= now)
+                await ReplaceAsync(slot);
+        }
+    }
+
+    /// <summary>
+    /// Starts a new worker in place of the one that ended. Only that one: the router, its pumps and the other queues keep
+    /// running. A teardown that took the ended worker away meanwhile wins, and the replacement is dropped.
+    /// </summary>
+    private async Task ReplaceAsync(SupervisedWorker slot)
+    {
+        var ended = slot.Worker;
+        SparkSubscriptionWorker<SparkMessage> replacement;
+        if (ended is MessageFeeder endedFeeder)
+        {
+            var next = NewFeeder();
+            if (Interlocked.CompareExchange(ref feeder, next, endedFeeder) != endedFeeder)
+            {
+                next.Dispose();
+                return;
+            }
+            replacement = next;
+        }
+        else
+        {
+            var next = NewQueueWorker(slot.QueueName!);
+            lock (perQueueWorkers)
+            {
+                var index = perQueueWorkers.IndexOf((MessageSubscriptionWorker)ended);
+                if (index < 0)
+                {
+                    next.Dispose();
+                    return;
+                }
+                perQueueWorkers[index] = next;
+            }
+            replacement = next;
+        }
+
+        ended.Dispose();
+        slot.Worker = replacement;
+        slot.StartedAt = DateTimeOffset.UtcNow;
+        slot.IsReplacement = true;
+        slot.ReplaceAt = null;
+        logger.LogInformation("Restarting {Worker} (failed restarts in a row so far: {Count})", slot.Name, slot.FailedRestarts);
+        await replacement.StartAsync(leaseToken);
+    }
+
+    /// <summary>
+    /// #800 D4.2: tears down as after an eviction, which releases the lease, and then waits two standby polls before the
+    /// next round competes again. On RavenDB a subscription runs over its own TCP connection while the lease goes over
+    /// HTTP, so a fault on this host can break the one and not the other: the pause lets a standby, which polls every
+    /// <see cref="MessagingLeaseManager.StandbyPollInterval"/>, take over. With no standby, this host acquires again and
+    /// starts afresh.
+    /// </summary>
+    private async Task EscalateAsync(CancellationToken loopToken, CancellationToken stoppingToken)
+    {
+        isLeader = false;
+        leaseManager.IsHeld = false;
+        await StopMessagingAsync(stoppingToken);
+        await SafeDelayAsync(MessagingLeaseManager.StandbyPollInterval * 2, loopToken);
+    }
+
+    /// <summary>#800 D13: the store refused <paramref name="worker"/>'s subscription at its first start.</summary>
+    private sealed class SubscriptionRefusedException(string worker, SparkSubscriptionException refusal)
+        : Exception($"{worker} cannot start: {refusal.Message}", refusal)
+    {
+        public string Worker { get; } = worker;
+
+        public SparkSubscriptionException Refusal { get; } = refusal;
+    }
+
+    /// <summary>One worker the manager supervises (D4), with what its restarts have come to.</summary>
+    private sealed class SupervisedWorker(string name, SparkSubscriptionWorker<SparkMessage> worker, string? queueName = null)
+    {
+        /// <summary>How the logs name it.</summary>
+        public string Name { get; } = name;
+
+        /// <summary>The queue of a per-queue worker; <see langword="null"/> for the feeder.</summary>
+        public string? QueueName { get; } = queueName;
+
+        public SparkSubscriptionWorker<SparkMessage> Worker { get; set; } = worker;
+
+        public DateTimeOffset StartedAt { get; set; } = DateTimeOffset.UtcNow;
+
+        /// <summary>Whether <see cref="Worker"/> is a replacement rather than the one messaging started with.</summary>
+        public bool IsReplacement { get; set; }
+
+        /// <summary>The replacements in a row that ended before they were up <see cref="StableUptime"/>.</summary>
+        public int FailedRestarts { get; set; }
+
+        /// <summary>When the ended <see cref="Worker"/> is to be replaced; <see langword="null"/> while it runs.</summary>
+        public DateTimeOffset? ReplaceAt { get; set; }
     }
 
     /// <summary>

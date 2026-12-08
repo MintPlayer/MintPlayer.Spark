@@ -51,6 +51,8 @@ public class RetryAfterTests : MessagingTestDriver
         var services = new ServiceCollection();
         services.AddSingleton<IMessageTypeAllowList>(new AllowAll());
         services.AddSingleton<IRecipient<Call>>(recipient);
+        services.AddSingleton<IServiceCollectionAccessor>(new ServiceCollectionAccessor(services));
+        services.AddSingleton<MessageRecipientRegistry>();
         return services.BuildServiceProvider();
     }
 

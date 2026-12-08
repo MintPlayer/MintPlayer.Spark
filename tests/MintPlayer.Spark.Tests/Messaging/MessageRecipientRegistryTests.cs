@@ -2,6 +2,7 @@ using MintPlayer.Spark;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
+using MintPlayer.Spark.Messaging.Services;
 
 namespace MintPlayer.Spark.Tests.Messaging;
 
@@ -48,6 +49,24 @@ public class MessageRecipientRegistryTests
 
         registry.HasRecipient<ConsumedMessage>().Should().BeTrue();
         registry.HasRecipient(typeof(ConsumedMessage)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_keyed_recipient_is_not_a_pair_and_does_not_shift_the_others_index()
+    {
+        // The processor gets a singleton recipient by its index among GetServices<IRecipient<T>>(), which leaves keyed
+        // services out: counting a keyed registration would make that index point at the wrong recipient.
+        using var provider = BuildProvider(s =>
+        {
+            s.AddKeyedScoped<IRecipient<ConsumedMessage>, ConsumedRecipient>("keyed");
+            s.AddScoped<IRecipient<ConsumedMessage>, ConsumedRecipient>();
+        });
+        var registry = provider.GetRequiredService<MessageRecipientRegistry>();
+
+        var registrations = registry.RegistrationsFor(typeof(ConsumedMessage));
+        registrations.Should().ContainSingle();
+        registrations[0].Descriptor.IsKeyedService.Should().BeFalse();
+        registrations[0].Index.Should().Be(0);
     }
 
     [Fact]
