@@ -1373,6 +1373,11 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     the pane's width and scrolls both ways, and its list is as wide as its widest row (full names, no ellipsis; the
     side panel keeps its ellipsis). Checked: at 215 px both rows fit; narrowed to 120 px, it scrolls 117 px, and
     the dropdown's right edge meets the window's.
+  - **The Styles window scrolls sideways too** (owner, 2026-12-08, asked: yes). Its column takes the window's width
+    and its items keep 17rem (the panel's 18rem less its padding), so a narrower window scrolls to their edit
+    buttons. Its items are not as wide as their widest, as the Layers rows are: an invalid item's reason is a sentence
+    that wraps. Checked: 288 px wide as it opens, nothing to scroll; narrowed to 150 px, it scrolls 138 px and the
+    edit buttons end inside the window.
   - **The text editor's height input opts out of `BsFormControlDirective`** (`no-form-control`): it styles itself
     outside any `<bs-form>`. ng-spark's guard (`form-control-directive-imports.spec.ts`) scans the apps' templates too,
     and runs only when ng-spark is affected, which D53 made it.
