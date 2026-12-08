@@ -331,6 +331,8 @@ session scratchpad. Their conclusions are copied into this file, because the scr
     - drags, the right click, the middle button and the wheel;
     - touch, because a finger has no modifiers (the Add and Remove toggles stand in for them).
   - **What a gesture can run:** a command that declares it takes the shape under the pointer, or nothing.
+    - **#811** (`docs/mercator_style_editor_PRD.md` D6): `styleDialog` is gone with the Style dialog; `properties` took
+      its place, and on a shape it selects that shape and opens the properties panel.
     - On a shape: `copyStyle`, `pasteStyle`, `takeCurrentProperties`, `applyCurrentProperties`, `styleDialog`,
       `toggleProperties` (AutoCAD opens Quick Properties on a double click).
     - On nothing: `zoomExtents`.
@@ -454,7 +456,7 @@ The style clipboard stays, reached through the shape menu and the keys: Pythagor
 |---|---|---|---|
 | palette | Mod+K | | **Mod+Shift+K** (Ctrl+K is Kleur; owner: good. Mod+Shift+P was the first choice, but Firefox reserves Ctrl+Shift+P, S1) |
 | toggleProperties | Mod+1 | | |
-| styleDialog | — | | **Mod+K** (Kleur; owner: good) |
+| styleDialog | — | | **Mod+K** (Kleur; owner: good). Gone since #811: Mod+K runs `properties` (`docs/mercator_style_editor_PRD.md` D6) |
 | selectAll | Mod+A | | |
 | undo | Mod+Z | | |
 | redo | Mod+Y, Mod+Shift+Z | | + **Mod+E** (Pythagoras' menu says Ctrl+E, its undo history Ctrl+Y: both work) |

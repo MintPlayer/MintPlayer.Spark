@@ -3,3 +3,9 @@
   font-size: 0.875rem;
   opacity: 0.75;
 }
+
+/* #811 D2: a tab's form, below the tabs, a little apart. */
+bs-tab-control .shape-form {
+  display: block;
+  padding-top: 0.75rem;
+}

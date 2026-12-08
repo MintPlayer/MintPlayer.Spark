@@ -101,8 +101,9 @@ import {
   type PropertyRow,
   type QuickSelectRequest,
   type SelectedEntity,
+  type KindRows,
+  type ShapeKind,
   type SnapKind,
-  type StyleChanges,
 } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
@@ -118,9 +119,8 @@ import { SPARK_AUTH_STATE } from '@mintplayer/ng-spark';
 import { SparkClientCustomActions } from '@mintplayer/ng-spark/client-objects';
 import { NotificationKind, type CustomActionDefinition } from '@mintplayer/ng-spark/models';
 import { ResolveTranslationPipe, TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
-import { shapeActions, type StyleCopyContext } from './shape-object';
+import { shapeActions, type PatternOption, type StyleCopyContext } from './shape-object';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
-import type { PatternOption } from './style-objects';
 import { DrawingImportService } from '../import/drawing-import.service';
 import { menuHeight } from '../menu-height';
 import { openReportDialog } from '../import/report-file';
@@ -154,11 +154,10 @@ import type { TextOp } from './worker/text-ops';
 import type { UcsRefusal } from './worker/ucs-protocol';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
 import { planeFillOf, planeSourcesNear } from './plane-host';
-import { PropertiesPanelComponent } from './properties-panel.component';
+import { PropertiesPanelComponent, type PanelEdit } from './properties-panel.component';
 import { QuickSelectComponent } from './quick-select.component';
 import { CommentDialogComponent } from './comment-dialog.component';
 import { SnapshotsDialogComponent } from './snapshots-dialog.component';
-import { StyleDialogComponent, type StyleDialogData } from './style-dialog.component';
 import { Router } from '@angular/router';
 import { KeymapService } from '../keymap/keymap.service';
 import { DisplayPreferencesService } from '../preferences/display-preferences.service';
@@ -469,7 +468,6 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     CommentDialogComponent,
     SnapshotsDialogComponent,
     SparkIconComponent,
-    StyleDialogComponent,
     StyleLayerDialogComponent,
     StylesDialogsComponent,
     ResolveTranslationPipe,
@@ -480,7 +478,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [
     DrawingEditSession,
-    // The colour's renderers (#753 D14) for the properties sidebar and the Style dialog alike (§5.55, D77), here and
+    // The colour's renderers (#753 D14) for the properties sidebar, the Fill and the Border alike (§5.55, D77), here and
     // not in provideSpark: they and the colour picker stay in the editor's chunk.
     provideAttributeRenderers([
       {
@@ -664,20 +662,23 @@ export class DrawingViewerComponent {
    * the next modify command (noun-verb, D30) or gathered at a command's "Select objects".
    */
   private readonly selection = new SelectionSet();
-  /** The properties panel (§5.38): open or not, its rows, how many entities they are of, and the names it offers. */
+  /**
+   * The properties panel (§5.38), since #811 the one place to edit a shape (docs/mercator_style_editor_PRD.md D1): open
+   * or not, its rows, how many entities they are of, each kind's rows with several kinds (D2), the selection's one kind,
+   * its planes' Border (D3), and the names it offers.
+   */
   protected readonly propertiesOpen = signal(false);
   protected readonly propertyRows = signal<readonly PropertyRow[]>([]);
   protected readonly propertySelected = signal(0);
+  protected readonly propertyKinds = signal<KindRows | undefined>(undefined);
+  protected readonly propertyKind = signal<ShapeKind | null>(null);
+  protected readonly propertyPlanes = signal(0);
+  protected readonly propertyBorder = signal<readonly PropertyRow[]>([]);
+  protected readonly propertyBorderless = signal(0);
+  protected readonly propertyPointMode = signal(0);
   protected readonly propertyLayers = signal<readonly string[]>([]);
-  protected readonly propertyLinetypes = signal<readonly string[]>([]);
   /** Styles PRD D43: the layers that take no new shapes; the Layer pickers mark them. */
   protected readonly closedLayers = computed(() => new Set(this.layers().filter((layer) => layer.mode !== 'edit').map((layer) => layer.name)));
-  /** The Style dialog (§5.54): what the worker last answered for the entities it was opened for, or null before that. */
-  protected readonly styleDialog = signal<StyleDialogData | null>(null);
-  /** Whether the Style dialog shows: it stays mounted, so its modal animates in and out. */
-  protected readonly styleOpen = signal(false);
-  /** The entities the Style dialog was opened for: OK changes them. */
-  private styleEntities: SelectedEntity[] = [];
   /**
    * A style copied with Ctrl+Shift+double click or the shape's menu (§5.54): its changes and the type it came from. It
    * lives as long as the page, as a clipboard does, and Ctrl+double click pastes it.
@@ -718,7 +719,6 @@ export class DrawingViewerComponent {
   /** The answers wanted: the newest grips and rows, and the quick selects waiting. */
   private gripSeq = 0;
   private propertySeq = 0;
-  private styleSeq = 0;
   private copySeq = 0;
   private quickSeq = 0;
   private readonly quickSelects = new Map<number, (found: SelectedEntity[]) => void>();
@@ -1197,6 +1197,8 @@ export class DrawingViewerComponent {
       };
       const hidden = (): void => {
         if (document.visibilityState === 'hidden') this.editSession.saveNow();
+        // #811 D7: a style drawing edited in another tab meanwhile; its line styles and patterns join the lists.
+        else this.stylesPage.shown();
       };
       addEventListener('beforeunload', unload);
       document.addEventListener('visibilitychange', hidden);
@@ -1314,15 +1316,16 @@ export class DrawingViewerComponent {
   }
 
   /**
-   * Styles PRD D34: the Plane tab's Pattern list, the built-in patterns and then the style drawings'. Undefined while
-   * there are none of the latter, or the built-in ones are not fetched yet: the form then lists the lookup's alone.
+   * Styles PRD D34: the panel's Pattern list, the built-in patterns and then the style drawings'. Undefined while there
+   * are none of the latter, or the built-in ones are not fetched yet: the form then lists the lookup's alone. It follows
+   * the style library, so a pattern read after the drawing opened joins the list (#811 D7).
    */
-  private planePatterns(): PatternOption[] | undefined {
+  protected readonly planePatterns = computed<readonly PatternOption[] | undefined>(() => {
     const library = this.stylesPage.patternOptions();
     const builtIn = this.builtInPatterns();
     if (library.length === 0 || builtIn === null) return undefined;
     return [...builtIn, ...library.map((option) => ({ key: option.key, label: { en: option.label, fr: option.label, nl: option.label } }))];
-  }
+  });
 
   /** The user's current style (#761 §4.4), which new shapes take and the panel shows with nothing selected; none yet: undefined. */
   private currentStyleChanges(): PropertyChange[] | undefined {
@@ -1778,10 +1781,21 @@ export class DrawingViewerComponent {
     this.propertiesOpen.update((open) => !open);
   }
 
-  /** A row of the panel edited: one command for the selection (§5.38). */
-  protected editProperty(change: PropertyChange): void {
+  /**
+   * A field of the panel committed: one command for the selection (§5.38), one undo step (#811 D5). The "all" form's
+   * change goes to every selected shape; a kind's tab changes only that kind's shapes, and the Border the planes'
+   * boundary entities, as the Style dialog's OK did (D2).
+   */
+  protected editProperty(edit: PanelEdit): void {
     const entities = this.selection.entities();
-    if (entities.length > 0) this.modify('properties', entities, { kind: 'properties', changes: [change] });
+    if (entities.length === 0 || edit.changes.length === 0) return;
+    if (edit.target === 'all') this.modify('properties', entities, { kind: 'properties', changes: [...edit.changes] });
+    else this.modify('properties', entities, { kind: 'style', changes: { [edit.target]: edit.changes } });
+  }
+
+  /** The panel's Symbol button (styles PRD D28, #811 D4): the picker for the selected points. */
+  protected chooseSymbolForPoints(): void {
+    this.stylesPage.chooseForPoints(this.selection.entities());
   }
 
   /**
@@ -1884,18 +1898,14 @@ export class DrawingViewerComponent {
   }
 
   /**
-   * The shape's menu (§5.54): Style… and the properties panel are the viewer's own; the others are `MercatorShape`'s
-   * client custom actions this caller may run (§5.55, D75), Copy style on the shape the menu is on and Paste style on the
-   * selection.
+   * The shape's menu (§5.54): the properties panel and the comment are the viewer's own; the others are
+   * `MercatorShape`'s client custom actions this caller may run (§5.55, D75), Copy style on the shape the menu is on and
+   * Paste style on the selection. Its Style… item went with the Style dialog (#811 D6).
    */
   protected shapeMenuChosen(item: unknown): void {
     switch (item) {
-      case 'style':
-        this.openStyle();
-        return;
       case 'properties':
-        this.propertiesOpen.set(true);
-        this.refreshSelectionData();
+        this.openProperties();
         return;
       case 'comment':
         // Styles PRD D42: one comment for the whole selection.
@@ -1945,24 +1955,14 @@ export class DrawingViewerComponent {
     await this.clientCustomActions.run('MercatorShape', name, { actions: shapeActions, context });
   }
 
-  /** The Style dialog's Point tab Symbol button (styles PRD D28): the picker for the points the dialog was opened for. */
-  protected chooseSymbolForPoints(): void {
-    this.styleOpen.set(false);
-    this.stylesPage.chooseForPoints(this.styleEntities);
-  }
-
-  /** Opens the Style dialog for the selection (§5.54): the worker answers its rows by kind. */
-  openStyle(entities: SelectedEntity[] = this.selection.entities()): void {
-    if (entities.length === 0 || !this.editSession.editing) return;
-    this.styleEntities = entities;
-    this.send({ type: 'style', seq: ++this.styleSeq, entities });
-  }
-
-  /** The Style dialog's OK (§5.54): one command for the entities it was opened for, each taking its own kind's changes. */
-  protected applyStyle(changes: StyleChanges): void {
-    if (Object.values(changes).some((list) => list !== undefined && list.length > 0)) {
-      this.modify('style', this.styleEntities, { kind: 'style', changes });
-    }
+  /**
+   * Opens the properties panel (§5.38) and asks for its rows. On a gesture's shape that is not selected (#811 D6: the
+   * Style dialog's Mod+K and gesture), that shape becomes the selection first, as the dialog was opened for it alone.
+   */
+  openProperties(shape: SelectedEntity | null = null): void {
+    if (shape !== null && !this.selection.handles.has(shape.handle)) this.selection.apply([shape], 'replace');
+    this.propertiesOpen.set(true);
+    this.refreshSelectionData();
   }
 
   /** Copies a shape's style (§5.54): the worker answers it, and the command line says so. */
@@ -2222,9 +2222,6 @@ export class DrawingViewerComponent {
       case 'commandLine':
         this.toggleCommandLine();
         return;
-      case 'styleDialog':
-        this.openStyle(this.gestureShape === null ? undefined : [this.gestureShape]);
-        return;
       case 'copyStyle': {
         const shape = this.styleSubject();
         if (shape === null) this.log(this.lang.t('app.styleSelectOne'));
@@ -2318,7 +2315,8 @@ export class DrawingViewerComponent {
         else this.layersOpen.set(true);
         return;
       case 'properties':
-        this.propertiesOpen.set(true);
+        // #811 D6: also Pythagoras' Mod+K and the gesture the Style dialog had, which open it on their shape.
+        this.openProperties(this.gestureShape);
         return;
       case 'ucsPanel':
         this.ucsOpen.set(!this.ucsOpen());
@@ -3019,7 +3017,7 @@ export class DrawingViewerComponent {
     }
     const typing = typesItself(e.target);
     const prompting = this.tool !== undefined || this.windowArmed();
-    const modal = this.paletteOpen() || this.styleOpen() || this.exportOpen() || this.snapshotsOpen() || this.commandHelpOpen() || this.dialog() !== null;
+    const modal = this.paletteOpen() || this.exportOpen() || this.snapshotsOpen() || this.commandHelpOpen() || this.dialog() !== null;
     const keymap = this.keymap();
     const command = commandOfKey(keymap, e, { typing, prompting, modal });
     if (command !== null) {
@@ -3919,26 +3917,15 @@ export class DrawingViewerComponent {
         if (message.seq === this.propertySeq) {
           this.propertyRows.set(message.rows);
           this.propertySelected.set(message.selected);
+          this.propertyKinds.set(message.kinds);
+          this.propertyKind.set(message.kind);
+          this.propertyPlanes.set(message.planes);
+          this.propertyBorder.set(message.border);
+          this.propertyBorderless.set(message.borderless);
+          this.propertyPointMode.set(message.pointMode);
           this.propertyLayers.set(message.layers);
-          this.propertyLinetypes.set(this.stylesPage.linetypes(message.linetypes));
-        }
-        return;
-      case 'style':
-        // The newest answer only, and none when a command started meanwhile (§5.54).
-        if (message.seq === this.styleSeq && this.tool === undefined) {
-          if (message.rows.point === undefined && message.rows.line === undefined && message.rows.plane === undefined) {
-            this.log(this.lang.t('app.styleNone'));
-          } else {
-            this.styleDialog.set({
-              rows: message.rows,
-              layers: message.layers,
-              linetypes: this.stylesPage.linetypes(message.linetypes),
-              closedLayers: this.closedLayers(),
-              patterns: this.planePatterns(),
-              pointMode: message.pointMode,
-            });
-            this.styleOpen.set(true);
-          }
+          // #811 D7: the drawing's own linetypes; the style library's line styles join them as it is read.
+          this.stylesPage.ownLinetypes.set(message.linetypes);
         }
         return;
       case 'styleOf':

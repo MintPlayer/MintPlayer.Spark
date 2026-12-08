@@ -406,6 +406,8 @@ The questions as asked, with Claude's recommendation each time:
   - **Labels in the list (en, fr, nl):** Solid (Continuous), Dashed (02), Dotted (07), Dash-dot (10), Dash-dot-dot (12),
     Long dash-dot (04) and Long dash-dot-dot (05). The rest follow under their ISO descriptions.
 - **D21 — The linetype list offers every linetype a user can have,** grouped:
+  - **#811** (`docs/mercator_style_editor_PRD.md` D7): the list is the properties panel's alone, and it follows the
+    library, which loads with the drawing; before, it listed only what was read when it was made, often no library.
   - the drawing's own;
   - the built-in ones;
   - the line styles of the user's style drawings, and of the starter (D46).
@@ -455,6 +457,8 @@ The questions as asked, with Claude's recommendation each time:
   - **Ctrl cycles the insertion point** through the hotspot and the snap points, as AutoCAD's dynamic blocks do (F11).
     This is Claude's addition, and the owner may drop it.
 - **D28 — A point's symbol** (the Point tab):
+  - **#811** (`docs/mercator_style_editor_PRD.md` D4): the Style dialog is gone; the properties panel shows the Symbol
+    button when its form's shapes are points.
   - "Symbol" is the drawing's `$PDMODE` or a library symbol.
   - **Choosing a symbol** replaces each selected POINT by an INSERT at the same place, with its layer, colour and comment
     (D6). A node that links linework to the point moves to the INSERT's insertion point (S4).
@@ -482,6 +486,8 @@ The questions as asked, with Claude's recommendation each time:
   - Whether an associative hatch may name entities that only part of the boundary uses, as AutoCAD's pick-point hatches
     do, is S4's question.
 - **D34 — The Plane tab:**
+  - **#811** (`docs/mercator_style_editor_PRD.md` D3): the Plane tab is gone; its Fill and Border are `MercatorShape`'s,
+    on the properties panel, and the Pattern list follows the library (D7).
   - **Fill:** Solid, Pattern or Shading (12–100 %).
   - **Pattern:** chosen from the built-in ones (D36) or the user's libraries.
   - **Fill colour:** ByLayer, ByBlock, Index or True colour (D72 of the main PRD).

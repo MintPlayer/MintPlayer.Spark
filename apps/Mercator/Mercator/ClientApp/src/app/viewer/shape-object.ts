@@ -20,9 +20,10 @@ import { STYLE_MODE_MESSAGES, loadStyleMode, showStyleModeField, specificLinetyp
  * rights come from the server like a stored type's; their lifecycle is here.
  *
  * Colour, linetype, lineweight and transparency are each a mode first (ByLayer, ByBlock, …) and then the field the mode
- * shows (docs/mercator_PRD.md §5.55, D72): the snap library's style mode groups. The Style dialog's types
- * (`style-objects.ts`) load and save their rows with the same functions; the plane's Fill and Border attributes carry
- * those words before their names (a prefix), each prefix with its own rows.
+ * shows (docs/mercator_PRD.md §5.55, D72): the snap library's style mode groups. Since #811 the shape is the one place
+ * to edit a style (docs/mercator_style_editor_PRD.md D1, D3): a plane's Fill and Border attributes, which the Style
+ * dialog had, carry those words before their names (a prefix), the Fill on the shapes' own rows and the Border on their
+ * boundary entities' rows.
  */
 
 /** Why the drawing refused a new layer; null when it added it. */
@@ -31,6 +32,12 @@ export type LayerRefusal = 'empty' | 'invalid' | 'duplicate' | 'readOnly' | 'can
 /** What adds a layer to the drawing, as an undoable, saved command (D13): the Layer field's Add new. */
 export interface LayerHost {
   readonly addLayer: (name: string) => Promise<LayerRefusal | null>;
+}
+
+/** A Pattern list entry: a built-in pattern's lookup key, or a style drawing's `group$name` key, with the name it shows. */
+export interface PatternOption {
+  readonly key: string;
+  readonly label: TranslatedString;
 }
 
 /** What the shape is loaded from: the worker's answer and the page's readout, and where its changes go. */
@@ -43,9 +50,24 @@ export interface ShapeContext extends LayerHost {
   readonly closedLayers?: ReadonlySet<string>;
   /** The readout's angle unit: angles are shown and typed in it, and sent in radians. */
   readonly angleUnit: 'deg' | 'gon';
-  /** Applies a row change to the selection (or to the drawing's current properties). */
+  /**
+   * #811 D3: whether the shapes hold planes. Their Border group then shows: from `borderRows`, or read-only and empty
+   * when they have no boundary entities (#753 D10).
+   */
+  readonly planes?: boolean;
+  /** The planes' Border: their boundary entities' rows (§5.55, M-e). */
+  readonly borderRows?: readonly PropertyRow[];
+  /** Styles PRD D34: the Pattern list, the built-in patterns and the style drawings'; absent, the lookup's. */
+  readonly patterns?: readonly PatternOption[];
+  /** Applies a row change to the shapes (or to the drawing's current properties). */
   readonly edit: (change: PropertyChange) => void;
+  /** Applies the Border's changes to the planes' boundary entities (#811 D3). */
+  readonly editBorder?: (changes: readonly PropertyChange[]) => void;
 }
+
+/** The plane's Fill attributes are the shapes' own rows; its Border attributes are their boundary's (#811 D3). */
+const PREFIXES: readonly string[] = ['Fill', 'Border', ''];
+const shapeRowsOf = (context: ShapeContext): RowsOf => (prefix) => (prefix === 'Border' ? (context.borderRows ?? []) : context.rows);
 
 /** The attribute that stands for a row key, and back: `startX` is `StartX`. */
 export const attributeNameOf = (key: string): string => key.charAt(0).toUpperCase() + key.slice(1);
@@ -235,19 +257,45 @@ export function rowChanges(
 const isRefusal = (result: Map<string, PropertyChange[]> | SparkClientRefusal): result is SparkClientRefusal => !(result instanceof Map);
 export { isRefusal as isRowChangesRefusal };
 
+/**
+ * Planes without a border (#753 D10): the Border group shows, read-only and empty, and the panel's note says the planes
+ * have none. Its modes and its linetype scale show; a mode's field does not, as no mode is chosen.
+ */
+function showNoBorder(object: PersistentObject): void {
+  for (const attribute of object.attributes) {
+    if (!attribute.name.startsWith('Border')) continue;
+    const bare = attribute.name.slice('Border'.length);
+    if (STYLE_MODE_GROUPS.some((group) => group.fields.includes(bare))) continue;
+    attribute.showedOn = 'PersistentObject';
+    attribute.isReadOnly = true;
+    attribute.value = null;
+  }
+}
+
+/** The Pattern list (styles PRD D34): given entries replace the lookup's, which the form then does not fetch. */
+function patternOptions(object: PersistentObject, patterns: readonly PatternOption[] | undefined): void {
+  if (patterns === undefined) return;
+  const attribute = object.attributes.find((a) => a.name === 'FillPattern');
+  if (attribute !== undefined) attribute.options = patterns.map((p) => ({ key: p.key, label: p.label }));
+}
+
 /** The shape the rows describe: each row's attribute shown with its value, the others hidden (D16). */
 export function shapeObject(entityType: EntityType, context: ShapeContext): PersistentObject {
   // properties-model.test.ts holds the model to the rows; a row that still has no attribute would vanish unannounced.
   for (const row of context.rows) {
     const name = STYLE_MODE_GROUPS.find((group) => group.row === row.key)?.mode ?? attributeNameOf(row.key);
-    if (!entityType.attributes.some((attribute) => attribute.name === name)) console.error(`[mercator] the properties row '${row.key}' has no MercatorShape attribute.`);
+    const named = (candidate: string) => entityType.attributes.some((attribute) => attribute.name === candidate);
+    if (!named(name) && !named(`Fill${name}`)) console.error(`[mercator] the properties row '${row.key}' has no MercatorShape attribute.`);
   }
+  const rowsOf = shapeRowsOf(context);
   const object = scaffoldPersistentObject(entityType, {}, 'selection');
-  loadRows(object, () => context.rows, context.angleUnit);
+  loadRows(object, rowsOf, context.angleUnit, PREFIXES);
+  if (context.planes === true && (context.borderRows ?? []).length === 0) showNoBorder(object);
   referenceOptions(object, context.layers, context.linetypes, context.closedLayers);
+  patternOptions(object, context.patterns);
   const type = context.rows.find((row) => row.key === 'type');
   object.breadcrumb = type === undefined || type.varies ? undefined : String(type.value);
-  object.isBulkEdit = context.rows.some((row) => row.varies);
+  object.isBulkEdit = [...context.rows, ...(context.borderRows ?? [])].some((row) => row.varies);
   return object;
 }
 
@@ -273,14 +321,18 @@ export const shapeActions: SparkClientActions<ShapeContext, StyleCopyContext> = 
   onLoad: ({ entityType, context }) => shapeObject(entityType, context),
   /** The form posts the values alone, as it does to the server, so the answer is the whole shape again with them in it. */
   onRefresh: ({ entityType, object, context }) => {
-    const shaped = refreshRows(shapeObject(entityType, context), object, () => context.rows);
+    const shaped = refreshRows(shapeObject(entityType, context), object, shapeRowsOf(context), PREFIXES);
     referenceOptions(shaped, context.layers, context.linetypes, context.closedLayers);
+    patternOptions(shaped, context.patterns);
     return shaped;
   },
   onSave: ({ object, changed, context }) => {
-    const changes = rowChanges(object, changed, () => context.rows, context.angleUnit);
+    const changes = rowChanges(object, changed, shapeRowsOf(context), context.angleUnit, PREFIXES);
     if (isRefusal(changes)) return changes;
-    for (const change of changes.get('') ?? []) context.edit(change);
+    // The Fill is the shapes' own (#811 D3); the Border goes to their planes' boundary entities.
+    for (const change of [...(changes.get('') ?? []), ...(changes.get('Fill') ?? [])]) context.edit(change);
+    const border = changes.get('Border') ?? [];
+    if (border.length > 0) context.editBorder?.(border);
     // The worker answers with new rows, and the new context loads the shape again.
     return undefined;
   },
@@ -306,8 +358,8 @@ const namedObject = (entityType: EntityType, name: string): PersistentObject => 
 });
 
 /**
- * `MercatorLayer`: Add new on a Layer field (D13), a layer added to the drawing at once, as its own undo step, from the
- * sidebar and from the Style dialog alike (§5.55, D78).
+ * `MercatorLayer`: Add new on a Layer field (D13), a layer added to the drawing at once, as its own undo step, from any
+ * of the panel's forms (§5.55, D78).
  */
 export const layerActions: SparkClientActions<LayerHost> = {
   onLoad: ({ entityType }) => namedObject(entityType, ''),

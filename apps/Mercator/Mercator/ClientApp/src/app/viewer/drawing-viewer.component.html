@@ -13,7 +13,6 @@
        `shapeMenuGate` decides, before the menu sees the click, whether it opens. -->
   <ng-template bsContextMenu [label]="'app.shapeMenu' | t">
     <bs-dropdown-menu (itemSelect)="shapeMenuChosen($event.value)" data-viewer-shape-menu>
-      <bs-dropdown-item value="style" data-shape-menu="style">{{ 'app.styleDialog' | t }}</bs-dropdown-item>
       <!-- MercatorShape's client custom actions this caller may run (§5.55, D75): Copy style, Paste style. -->
       @for (action of shapeMenuActions(); track action.name) {
         <bs-dropdown-item [value]="action.name" [disabled]="!shapeActionEnabled(action.name)" [attr.data-shape-menu]="action.name">
@@ -25,8 +24,6 @@
     </bs-dropdown-menu>
   </ng-template>
 </canvas>
-<!-- Always mounted, so its modal animates (§5.54). -->
-<app-style-dialog [(open)]="styleOpen" [data]="styleDialog()" [angleUnit]="angleUnit()" [addLayer]="addLayer" (applied)="applyStyle($event)" (pointSymbol)="chooseSymbolForPoints()" />
 @if (axesLines(); as axes) {
   <!-- The axes of the active system drawn on the drawing (D38), labelled X and Y. -->
   <svg class="axes-overlay" data-viewer-axes-overlay>
@@ -650,8 +647,15 @@
   [(open)]="propertiesOpen"
   [rows]="propertyRows()"
   [selected]="propertySelected()"
+  [kinds]="propertyKinds()"
+  [kind]="propertyKind()"
+  [planes]="propertyPlanes()"
+  [border]="propertyBorder()"
+  [borderless]="propertyBorderless()"
+  [pointMode]="propertyPointMode()"
+  [patterns]="planePatterns()"
   [layers]="propertyLayers()"
-  [linetypes]="propertyLinetypes()"
+  [linetypes]="stylesPage.linetypeNames()"
   [closedLayers]="closedLayers()"
   [angleUnit]="angleUnit()"
   [addLayer]="addLayer"
@@ -659,6 +663,7 @@
   [scaleEditable]="toolState().editing"
   (scaleChosen)="stylesPage.setScale($event)"
   (edited)="editProperty($event)"
+  (pointSymbol)="chooseSymbolForPoints()"
 />
 <!-- Styles PRD D25, D27, D28: the symbol picker and the update from library list. -->
 <app-styles-dialogs [page]="stylesPage" />

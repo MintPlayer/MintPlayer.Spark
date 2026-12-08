@@ -1,4 +1,4 @@
-<!-- Styles PRD D27, D28: the symbol picker. Always mounted and opened through the page's signal, as the Style dialog is. -->
+<!-- Styles PRD D27, D28: the symbol picker. Always mounted and opened through the page's signal, so its modal animates. -->
 <bs-modal [open]="page().pickerOpen()" (openChange)="$event ? null : page().dismissPicker()">
   <ng-container *bsModalHeader>{{ 'app.cmdInsertSymbol' | t }}</ng-container>
   @if (page().pickerOpen()) {

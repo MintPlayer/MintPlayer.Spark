@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { QUICK_SELECT_TYPES, quickSelectProperties, type PropertyKind } from './properties';
 import { STYLE_MODE_GROUPS, styleModeGroupOfRow } from './style-modes';
+import { BORDER_KEYS, FILL_KEYS } from './styles';
 
 // The properties sidebar renders these rows as Spark's MercatorShape (docs/spark_client_objects_PRD.md D7, M8): a
 // JSON-only virtual type of the Mercator app, one attribute per row key. A row without its attribute would vanish from
@@ -36,14 +37,23 @@ const attributesOfRow = (key: string): string[] => {
   return group === undefined ? [attributeOf(key)] : [group.mode, ...group.fields];
 };
 
+/**
+ * #811 D3 (docs/mercator_style_editor_PRD.md): a plane's Fill rows and its Border, its boundary entities' rows, carry
+ * their group's name before their attribute's.
+ */
+const prefixed = [
+  ...FILL_KEYS.map((key) => `Fill${attributeOf(key)}`),
+  ...BORDER_KEYS.flatMap((key) => attributesOfRow(key).map((name) => `Border${name}`)),
+];
+
 describe('MercatorShape and the properties rows', () => {
   it('has an attribute for every row', () => {
-    const missing = [...rows.keys()].flatMap(attributesOfRow).filter((name) => !attributes.has(name));
+    const missing = [...[...rows.keys()].flatMap(attributesOfRow), ...prefixed].filter((name) => !attributes.has(name));
     expect(missing).toEqual([]);
   });
 
   it('has a row for every attribute', () => {
-    const known = new Set([...rows.keys()].flatMap(attributesOfRow));
+    const known = new Set([...[...rows.keys()].flatMap(attributesOfRow), ...prefixed]);
     const orphans = [...attributes.keys()].filter((name) => !known.has(name));
     expect(orphans).toEqual([]);
   });

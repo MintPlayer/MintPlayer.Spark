@@ -1,9 +1,11 @@
-import { Color, Hatch, HatchPattern, Solid, STYLE_APP, readKeyValues, type Entity } from '@mintplayer/mercator-cad';
+import { Color, Hatch, HatchPattern, Line, Solid, STYLE_APP, readKeyValues, type Entity } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { patternLines, type PlaneFill, type PlaneFillKind } from './fill-patterns';
-import { applyPlaneFill, applyStyle, DEFAULT_PRINT_SCALE, fillOf, PLANE_KEYS, styleRows } from './styles';
+import { applyProperties } from './properties';
+import { applyPlaneFill, applyShapeChanges, applyStyle, DEFAULT_PRINT_SCALE, FILL_KEYS, fillOf, shapeRows, styleOf } from './styles';
 
-// The Plane tab (styles PRD D34, D36): fill, pattern, shading, fill and background colour, transparency, scale, angle.
+// A plane's fill (styles PRD D34, D36): fill, pattern, shading, fill and background colour, transparency, scale, angle.
+// Since #811 the Properties panel shows these rows (docs/mercator_style_editor_PRD.md D3).
 
 const tables = { layer: () => null, lineType: () => null };
 const fill: PlaneFill = { kind: 'pattern', pattern: 'DIAGONAL', shading: 50, patternScale: 1, patternAngle: 0, color: null, background: null, transparency: null };
@@ -14,13 +16,13 @@ function hatchWith(kind: PlaneFillKind, extra: Partial<PlaneFill> = {}): Hatch {
   return hatch;
 }
 
-const row = (entities: Entity[], key: string) => styleRows(entities).plane!.rows.find((r) => r.key === key);
+const row = (entities: Entity[], key: string) => shapeRows(entities).find((r) => r.key === key);
 
-describe('the Plane tab', () => {
-  it('lists the keys in the tab\'s order', () => {
-    expect(PLANE_KEYS).toEqual(['fill', 'pattern', 'shading', 'color', 'backgroundColor', 'transparency', 'patternScale', 'patternAngle']);
-    const keys = styleRows([hatchWith('pattern')]).plane!.rows.map((r) => r.key);
-    expect(keys).toEqual(['layer', ...PLANE_KEYS]);
+describe('a plane\'s fill', () => {
+  it('has the fill rows, beside its colour, transparency, scale and angle', () => {
+    expect(FILL_KEYS).toEqual(['fill', 'pattern', 'shading', 'backgroundColor']);
+    const keys = shapeRows([hatchWith('pattern')]).map((r) => r.key);
+    for (const key of ['layer', 'color', 'transparency', 'patternScale', 'patternAngle', ...FILL_KEYS]) expect(keys).toContain(key);
   });
 
   it('reads each fill back: pattern, solid, shading (a solid with transparency 100 less), none', () => {
@@ -149,7 +151,7 @@ describe('the Plane tab', () => {
     const b = hatchWith('solid');
     expect(row([a, b], 'fill')).toMatchObject({ varies: true, value: null });
     const solid = new Solid();
-    const keys = styleRows([solid]).plane!.rows.map((r) => r.key);
+    const keys = shapeRows([solid]).map((r) => r.key);
     expect(keys).not.toContain('fill');
   });
 
@@ -159,5 +161,47 @@ describe('the Plane tab', () => {
     expect(hatch.transparency.value).toBe(20);
     expect(row([hatch], 'backgroundColor')?.value).toBe(7);
     expect(new Color(3).value).toBe(3);
+  });
+});
+
+// #811 D8: Paste style, Apply current properties and the panel's "all" form send a plane's fill as a properties change.
+describe('a properties change on a plane', () => {
+  it('applyProperties alone refuses the fill keys: why Paste style dropped a plane\'s fill', () => {
+    const hatch = hatchWith('pattern');
+    expect(applyProperties(hatch, [{ key: 'fill', value: 'solid' }], tables)).toEqual(['fill']);
+    expect(fillOf(hatch)).toBe('pattern');
+  });
+
+  it('applies the fill a copied style carries', () => {
+    const hatch = hatchWith('pattern');
+    const copied = styleOf(hatchWith('shading', { shading: 25 }));
+    expect(applyShapeChanges(hatch, copied, tables)).toBe(true);
+    expect(fillOf(hatch)).toBe('shading');
+    expect(hatch.transparency.value).toBe(75);
+  });
+
+  it('applies a background colour and a solid fill', () => {
+    const hatch = hatchWith('pattern');
+    expect(applyShapeChanges(hatch, [{ key: 'fill', value: 'solid' }, { key: 'backgroundColor', value: 5 }], tables)).toBe(true);
+    expect(fillOf(hatch)).toBe('solid');
+    expect(readKeyValues(hatch, STYLE_APP).get('background')).toBe(5);
+  });
+
+  it('a pattern change is drawn at the drawing\'s scale', () => {
+    const hatch = hatchWith('solid');
+    expect(applyShapeChanges(hatch, [{ key: 'pattern', value: 'CROSS' }], tables, 1000)).toBe(true);
+    expect(hatch.pattern.name).toBe('CROSS');
+    expect(readKeyValues(hatch, STYLE_APP).get('printScale')).toBe(1000);
+  });
+
+  it('a shape that is not a plane takes the rows it has and ignores the fill', () => {
+    const line = new Line();
+    expect(applyShapeChanges(line, [{ key: 'fill', value: 'solid' }], tables)).toBe(false);
+    expect(applyShapeChanges(line, [{ key: 'fill', value: 'solid' }, { key: 'thickness', value: 2 }], tables)).toBe(true);
+    expect(line.thickness).toBe(2);
+  });
+
+  it('a fill the plane already has changes nothing', () => {
+    expect(applyShapeChanges(hatchWith('solid'), [{ key: 'fill', value: 'solid' }], tables)).toBe(false);
   });
 });

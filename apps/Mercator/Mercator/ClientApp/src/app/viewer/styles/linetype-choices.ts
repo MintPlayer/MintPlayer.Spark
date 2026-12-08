@@ -1,7 +1,7 @@
 import { BUILT_IN_LINETYPES } from '@mintplayer/mercator-render';
 import type { PropertyChange, StyleChanges } from '@mintplayer/mercator-snap';
 
-// The linetype list of the properties panel and the Style dialog (styles PRD D21): the drawing's own linetypes, then the
+// The linetype list of the properties panel (styles PRD D21, #811 D7): the drawing's own linetypes, then the
 // built-in ones, then the line styles of the style drawings. A choice the drawing lacks is added in the command that
 // uses it (`StyleUses`), so the list is only names: the own ones as they are, a built-in one by its record name, a
 // library one by its `group$name` key.
@@ -42,12 +42,12 @@ export function linetypeChoices(own: readonly string[], library: readonly string
   return { names, labels, builtIn, library: fromLibrary };
 }
 
-/** The linetype names a change sets, whatever its form (the panel's one row, the Style dialog's by kind, MATCHPROP's list). */
+/** The linetype names a change sets, whatever its form (the panel's one row, a tab's or paste style's by kind, MATCHPROP's list). */
 export function linetypesOf(change: { readonly kind: string }): string[] {
   return valuesOf(change, 'linetype');
 }
 
-/** The text values a properties or style change sets for `key`, in every list it holds (a Style dialog's tabs). */
+/** The text values a properties or style change sets for `key`, in every list it holds (each kind's and the Border's). */
 export function valuesOf(change: { readonly kind: string }, key: string): string[] {
   const own = change as { kind: string; changes?: readonly PropertyChange[] | StyleChanges };
   const lists: (readonly PropertyChange[])[] = [];

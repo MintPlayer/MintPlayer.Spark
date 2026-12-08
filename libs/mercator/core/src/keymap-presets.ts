@@ -66,7 +66,8 @@ export const PYTHAGORAS_PRESET: Preset = {
   id: 'pythagoras',
   bindings: [
     key('palette', 'Mod+Shift+K'),
-    key('styleDialog', 'Mod+K'),
+    // "Bewerk kenmerken": the properties panel, since #811 the one style editor (docs/mercator_style_editor_PRD.md D6).
+    key('properties', 'Mod+K'),
     key('redo', 'Mod+E'),
     key('copyStyle', 'Mod+Shift+C'),
     key('pasteStyle', 'Mod+Shift+V'),
@@ -111,7 +112,7 @@ const WHEN: Readonly<Record<string, When>> = {
   pasteStyle: 'idle',
   takeCurrentProperties: 'idle',
   applyCurrentProperties: 'idle',
-  styleDialog: 'idle',
+  properties: 'idle',
   // Acts during a command: undo and redo (as today); every other command defaults to this.
   undo: 'prompt',
   redo: 'prompt',
@@ -129,7 +130,7 @@ export const GESTURE_COMMANDS: ReadonlySet<string> = new Set([
   'pasteStyle',
   'takeCurrentProperties',
   'applyCurrentProperties',
-  'styleDialog',
+  'properties',
   'toggleProperties',
   'zoomExtents',
 ]);

@@ -23,33 +23,35 @@ import {
 } from '@mintplayer/mercator-cad';
 import { symbolInsert } from './point-symbols';
 import { BUILT_IN_PATTERNS, DEFAULT_PLANE_FILL, patternLines, SHADING_LEVELS, type PlaneFill, type PlaneFillKind, type ShadingLevel } from './fill-patterns';
-import { applyProperties, generalChanges, keyedRows, propertyValue, type PropertyChange, type PropertyRow, type PropertyTables, type PropertyValue } from './properties';
+import {
+  applyProperties,
+  generalChanges,
+  keyedRows,
+  propertyValue,
+  selectionProperties,
+  type PropertyChange,
+  type PropertyRow,
+  type PropertyTables,
+  type PropertyValue,
+} from './properties';
 
-// An entity's style: what the Style dialog edits and what copy and paste style carry (docs/mercator_PRD.md §5.54).
+// An entity's style: what the Properties panel edits by kind and what copy and paste style carry (docs/mercator_PRD.md
+// §5.54; since #811 the panel is the one place, docs/mercator_style_editor_PRD.md).
 
 /** What kind of style an entity has: a point, a line (anything drawn as a stroke) or a plane (a hatch or a solid). */
 export type StyleKind = 'point' | 'line' | 'plane';
 
-/**
- * The Plane tab's rows, in its order (styles PRD D34): the fill, its pattern or shading level, the fill colour (the
- * entity's colour), the background colour, the transparency, and the pattern's scale and angle.
- */
-export const PLANE_KEYS: readonly string[] = ['fill', 'pattern', 'shading', 'color', 'backgroundColor', 'transparency', 'patternScale', 'patternAngle'];
+/** The panel's kinds (#811 D2): a style kind, or other, an entity with none (a text, an insert, a dimension). */
+export type ShapeKind = StyleKind | 'other';
 
-/** The rows each kind's style has. */
-export const STYLE_KEYS: Record<StyleKind, readonly string[]> = {
-  point: ['layer', 'color', 'transparency'],
-  line: ['layer', 'color', 'linetype', 'linetypeScale', 'lineweight', 'transparency'],
-  plane: ['layer', ...PLANE_KEYS],
-};
+/** The kinds in the panel's tab order. */
+export const SHAPE_KINDS: readonly ShapeKind[] = ['point', 'line', 'plane', 'other'];
 
 /**
  * The rows of a plane's border (§5.55, M-e): its boundary entities' stroke. The border's layer is not offered: a
  * boundary entity's layer is its own, not the plane's style.
  */
 export const BORDER_KEYS: readonly string[] = ['color', 'linetype', 'linetypeScale', 'lineweight', 'transparency'];
-
-const KINDS: readonly StyleKind[] = ['point', 'line', 'plane'];
 
 /**
  * A plane's border (#753 D10): the handles of an associative hatch's boundary entities, each once, as the records write
@@ -85,6 +87,9 @@ export function styleKindOf(entity: Entity): StyleKind | null {
   return null;
 }
 
+/** The panel's kind of an entity (#811 D2): its style kind, or other. */
+export const shapeKindOf = (entity: Entity): ShapeKind => styleKindOf(entity) ?? 'other';
+
 /** What copy style takes from an entity: MATCHPROP's set, layer included, and a hatch's fill, scale and angle. */
 export function styleOf(entity: Entity): PropertyChange[] {
   const changes = generalChanges(entity);
@@ -96,13 +101,13 @@ export function styleOf(entity: Entity): PropertyChange[] {
   return changes;
 }
 
-// ---- The Plane tab: a hatch's fill (styles PRD D34, D36) -------------------------------------------------------------
+// ---- A plane's fill (styles PRD D34, D36; the panel's Fill group since #811 D3) --------------------------------------
 
 /** The drawing's scale `1:n` when nothing says another (D29). */
 export const DEFAULT_PRINT_SCALE = 500;
 
-/** The keys the Plane tab owns: a hatch's fill is not one property of the entity but how its pattern and flags are set. */
-const FILL_KEYS: readonly string[] = ['fill', 'pattern', 'shading', 'backgroundColor'];
+/** The fill's own keys: a hatch's fill is not one property of the entity but how its pattern and flags are set. */
+export const FILL_KEYS: readonly string[] = ['fill', 'pattern', 'shading', 'backgroundColor'];
 
 /** A background colour that is not set: AutoCAD's HPBACKGROUNDCOLOR of "none" (DXF 63 absent). */
 const NO_BACKGROUND = -1;
@@ -274,42 +279,67 @@ function applyFillChanges(hatch: Hatch, changes: readonly PropertyChange[], prin
 const signatureOf = (hatch: Hatch): string =>
   JSON.stringify([hatch.isSolid, hatch.pattern.name, hatch.pattern.lines.map((l) => [l.angle, l.offset.x, l.offset.y]), hatch.transparency.value, hatch.patternScale, hatch.patternAngle, backgroundOf(hatch), readKeyValues(hatch, STYLE_APP).get('fill')]);
 
-export interface StyleGroup {
+// ---- The Properties panel's rows (#811 D2, D3, D10) -------------------------------------------------------------------
+
+/**
+ * The panel's rows for shapes (#811 D3): the properties rows (`selectionProperties`), and the fill rows over the hatches
+ * among them.
+ */
+export function shapeRows(entities: readonly Entity[]): PropertyRow[] {
+  const rows = selectionProperties(entities);
+  if (rows.length === 0) return rows;
+  return [...rows, ...FILL_KEYS.flatMap((key) => fillRow(entities, key))];
+}
+
+/** One kind's shapes in the panel: how many, and their rows. */
+export interface KindGroup {
   readonly count: number;
   readonly rows: PropertyRow[];
 }
 
-/** The dialog's rows: for each kind in the selection, how many entities it has and that kind's rows. */
-export interface StyleRows {
-  point?: StyleGroup;
-  line?: StyleGroup;
-  plane?: StyleGroup;
-  /** The planes' border: their boundary entities' rows (§5.55, M-e); absent when no plane has one. */
-  border?: StyleGroup;
-  /** The entities with no style kind. */
-  others: number;
-  /** The planes without a border (#753 D10): a hatch that is not associative, or a SOLID. */
-  borderless: number;
-}
+/** The panel's tabs' rows by kind (#811 D2). */
+export type KindRows = Partial<Record<ShapeKind, KindGroup>>;
 
-/** The dialog's rows for `entities`; `boundary` is their planes' boundary entities, which the caller loads. */
-export function styleRows(entities: readonly Entity[], boundary: readonly Entity[] = []): StyleRows {
-  const result: StyleRows = { others: 0, borderless: 0 };
-  for (const kind of KINDS) {
-    const of = entities.filter((e) => styleKindOf(e) === kind);
-    if (of.length > 0) result[kind] = { count: of.length, rows: STYLE_KEYS[kind].flatMap((key) => (FILL_KEYS.includes(key) ? fillRow(of, key) : keyedRows(of, [key]))) };
+/**
+ * The rows of each kind among the shapes, for the panel's tabs (#811 D2, as Pythagoras' "Bewerk kenmerken"): undefined
+ * when they are all one kind, which needs no tabs.
+ */
+export function kindRows(entities: readonly Entity[]): KindRows | undefined {
+  const kinds = SHAPE_KINDS.filter((kind) => entities.some((e) => shapeKindOf(e) === kind));
+  if (kinds.length < 2) return undefined;
+  const result: KindRows = {};
+  for (const kind of kinds) {
+    const of = entities.filter((e) => shapeKindOf(e) === kind);
+    result[kind] = { count: of.length, rows: shapeRows(of) };
   }
-  if (boundary.length > 0) result.border = { count: boundary.length, rows: keyedRows(boundary, BORDER_KEYS) };
-  result.others = entities.filter((e) => styleKindOf(e) === null).length;
-  result.borderless = entities.filter((e) => styleKindOf(e) === 'plane' && boundaryHandles(e).length === 0).length;
   return result;
 }
 
+/** The planes' Border rows (§5.55, M-e): their boundary entities' stroke; none without boundary entities. */
+export const borderRows = (boundary: readonly Entity[]): PropertyRow[] => (boundary.length === 0 ? [] : keyedRows(boundary, BORDER_KEYS));
+
+/** The planes without a border (#753 D10): a hatch that is not associative, or a SOLID. */
+export const borderlessCount = (entities: readonly Entity[]): number =>
+  entities.filter((e) => styleKindOf(e) === 'plane' && boundaryHandles(e).length === 0).length;
+
 /** Where a change goes: the entities of a kind, or the planes' boundary entities. */
-export type StyleTarget = StyleKind | 'border';
+export type StyleTarget = ShapeKind | 'border';
 
 /** The changes to apply, by the kind of entity they are for, and the planes' border's. */
 export type StyleChanges = Partial<Record<StyleTarget, readonly PropertyChange[]>>;
+
+/**
+ * Applies a properties change to a shape, in place (#811 D8): a hatch's fill keys through its fill, at the drawing's
+ * scale `1:printScale`, and the rest as rows. True when the shape took any of it. Paste style, Apply current properties
+ * and the panel's "all objects" form send a plane's fill this way; `applyProperties` alone refused those keys.
+ */
+export function applyShapeChanges(entity: Entity, changes: readonly PropertyChange[], tables: PropertyTables, printScale = DEFAULT_PRINT_SCALE): boolean {
+  if (!(entity instanceof Hatch)) return applyProperties(entity, changes, tables).length < changes.length;
+  const filled = signatureOf(entity);
+  const rest = applyFillChanges(entity, changes, printScale, tables);
+  const taken = rest.length > 0 && applyProperties(entity, rest, tables).length < rest.length;
+  return taken || signatureOf(entity) !== filled;
+}
 
 /**
  * Applies the changes of the entity's own kind, in place, and with `border`, as a selected plane's boundary entity, the
@@ -317,8 +347,8 @@ export type StyleChanges = Partial<Record<StyleTarget, readonly PropertyChange[]
  * at the drawing's scale `1:printScale` (D29), which patterns are written at.
  */
 export function applyStyle(entity: Entity, changes: StyleChanges, tables: PropertyTables, border = false, printScale = DEFAULT_PRINT_SCALE): boolean {
-  const kind = styleKindOf(entity);
-  const given = [...((kind === null ? undefined : changes[kind]) ?? []), ...((border ? changes.border : undefined) ?? [])];
+  const kind = shapeKindOf(entity);
+  const given = [...(changes[kind] ?? []), ...((border ? changes.border : undefined) ?? [])];
   if (given.length === 0) return false;
   const hatch = entity instanceof Hatch ? entity : null;
   const filled = hatch === null ? null : signatureOf(hatch);

@@ -15,6 +15,42 @@
         <app-drawing-scale [scale]="drawingScale()!" [editable]="scaleEditable()" (scaleChange)="scaleChosen.emit($event)" />
       </p>
     }
-    <spark-client-object-form data-properties-panel type="MercatorShape" [context]="context()" [actions]="actions" />
+    @if (forms().length === 1) {
+      <ng-container [ngTemplateOutlet]="formBlock" [ngTemplateOutletContext]="{ $implicit: forms()[0] }" />
+    } @else {
+      <!-- #811 D2: several kinds selected, "All objects" first and a tab per kind, as Pythagoras' "Bewerk kenmerken". -->
+      <bs-tab-control [border]="true" data-properties-tabs>
+        @for (form of forms(); track form.target) {
+          <bs-tab-page [tabId]="form.target" [attr.data-properties-tab]="form.target">
+            <ng-container *bsTabPageHeader>{{ form.label | t }} ({{ form.count }})</ng-container>
+            <ng-container [ngTemplateOutlet]="formBlock" [ngTemplateOutletContext]="{ $implicit: form }" />
+          </bs-tab-page>
+        }
+      </bs-tab-control>
+    }
   }
 </bs-offcanvas>
+
+<ng-template #formBlock let-form>
+  <!-- bs-tab-control renders a page's content in a pane of its own, outside bs-tab-page, so the form carries its target
+       itself. -->
+  <spark-client-object-form
+    class="shape-form"
+    data-properties-panel
+    [attr.data-properties-form]="form.target"
+    type="MercatorShape"
+    [context]="form.context"
+    [actions]="actions"
+  />
+  @if (form.points) {
+    <!-- Styles PRD D28, #811 D4: the symbol is the drawing's (§5.18), or a library symbol for the selected points. -->
+    <p class="note" data-properties-point-symbol>{{ 'app.stylePointSymbol' | t }} (PDMODE {{ pointMode() }})</p>
+    <button type="button" [color]="colors.secondary" [title]="'app.stylePointSymbolTitle' | t" (click)="pointSymbol.emit()" data-properties-point-symbol-choose>
+      {{ 'app.pointSymbol' | t }}
+    </button>
+  }
+  @if (form.borderless > 0) {
+    <!-- A plane's border is its associative boundary entities (#753 D10): one without them has none to set. -->
+    <p class="note" data-properties-no-border>{{ 'app.styleNoBorder' | t }} ({{ form.borderless }})</p>
+  }
+</ng-template>

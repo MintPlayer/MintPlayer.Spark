@@ -6398,6 +6398,9 @@ drag = select elements inside a rectangular region".
 > **Re-grouped** by `docs/mercator_point_on_shape_PRD.md` D12 and D23: Match properties and Update from library moved to
 > the Properties window, beside layers and properties.
 
+> **Superseded in part by #811** (`docs/mercator_style_editor_PRD.md` D1, D6): the Style dialog, its command and the
+> shape menu's Style… item are gone. The properties panel is the one place to edit a shape's style.
+
 > **The styles PRD** (`docs/mercator_styles_symbols_PRD.md` D20–D22) makes the linetype list every linetype a user can
 > have, grouped: the drawing's, the built-in ISO 128 set and the style drawings' line styles. One that the drawing lacks
 > is added in the same command as the change.
@@ -6623,6 +6626,10 @@ drawing already has.
   the browser.
 
 ### 5.55 The Style dialog, copy and paste style, and the ByLayer/ByBlock modes on Spark's client objects (#753 adopted, design of 2026-12-04)
+
+> **The Style dialog is gone since #811** (`docs/mercator_style_editor_PRD.md` D1–D5, D9): D70 and D71 are superseded.
+> Its three client objects went; their Fill and Border are `MercatorShape`'s, on the properties panel, where each field
+> commits on its own. Copy and paste style and the modes (D72–D78) stand.
 
 > **The Plane tab, since the styles PRD** (`docs/mercator_styles_symbols_PRD.md` D34, D36): Fill is Solid, Pattern,
 > Shading (12–100 %) or None; Pattern lists the built-in patterns and the style drawings'; plus a background colour.

@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { Renderer } from '@mintplayer/mercator-render';
 import { describe, expect, it, vi } from 'vitest';
 import type { ViewRequest } from '../view.protocol';
@@ -23,11 +24,16 @@ function setup(selected: string[] = []) {
   const modified: unknown[] = [];
   let editing = true;
   const chosen = { key: 'Survey$Pole', item: { key: 'Survey$Pole', size: 'print', rotatable: true, north: false, hotspots: [[0, 0]], snapPoints: [], shapes: [] } } as unknown as LibraryEntry;
+  // The library's lists are signals, as the service's are: the page's lists follow them (#811 D7).
+  const lineStyles = signal<{ key: string }[]>([{ key: 'Starter$Fence' }]);
+  const patterns = signal<{ key: string }[]>([]);
+  const refresh = vi.fn(() => Promise.resolve());
   const library = {
-    lineStyles: () => [{ key: 'Starter$Fence' }],
+    lineStyles,
+    patterns,
     symbols: () => [chosen],
     drawingData: () => [],
-    refresh: () => Promise.resolve(),
+    refresh,
     remember: vi.fn(),
     symbolChoice: (entry: LibraryEntry, scale: number) => ({ item: entry.key, drawingScale: scale }),
     insertScaleOf: () => 0.5,
@@ -43,7 +49,7 @@ function setup(selected: string[] = []) {
     translate: (key) => key,
     modify: (...args) => modified.push(args),
   };
-  return { page: new StylesPage(host, library), renderer, sent, said, modified, chosen, library, noEdit: () => (editing = false) };
+  return { page: new StylesPage(host, library), renderer, sent, said, modified, chosen, library, lineStyles, patterns, refresh, noEdit: () => (editing = false) };
 }
 
 const instancesOf = (call: unknown[]): { count: number; flags: number[] } => {
@@ -128,15 +134,32 @@ describe('print-size symbols as instances (D31)', () => {
 describe('the linetype list and what a change needs (D21)', () => {
   it('lists the built-in and library linetypes after the drawing\'s own', () => {
     const { page } = setup();
-    const names = page.linetypes(['ByLayer', 'Continuous']);
+    page.ownLinetypes.set(['ByLayer', 'Continuous']);
+    const names = page.linetypeNames();
     expect(names.slice(0, 2)).toEqual(['ByLayer', 'Continuous']);
     expect(names).toContain('ISO02W100');
     expect(names.at(-1)).toBe('Starter$Fence');
   });
 
+  it('follows the library: a line style read after the list was made joins it (#811 D7)', () => {
+    const { page, lineStyles } = setup();
+    page.ownLinetypes.set(['ByLayer', 'Continuous']);
+    expect(page.linetypeNames()).not.toContain('Survey$Hedge');
+    lineStyles.set([{ key: 'Starter$Fence' }, { key: 'Survey$Hedge' }]);
+    expect(page.linetypeNames()).toContain('Survey$Hedge');
+    // A change that picks it now asks for the library item.
+    expect(page.usesOf({ kind: 'properties', changes: [{ key: 'linetype', value: 'Survey$Hedge' }] } as never)?.library).toHaveLength(1);
+  });
+
+  it('reads the library when a drawing opens, so the lists hold it from the start (#811 D7)', () => {
+    const { page, refresh } = setup();
+    page.attach();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('asks for a built-in linetype the drawing lacks, and for nothing when the drawing has it', () => {
     const { page } = setup();
-    page.linetypes(['ByLayer', 'ISO12W100']);
+    page.ownLinetypes.set(['ByLayer', 'ISO12W100']);
     const set = (value: string) => ({ kind: 'properties', changes: [{ key: 'linetype', value }] });
     expect(page.usesOf(set('ISO02W100'))?.builtIn).toEqual(['ISO02W100']);
     expect(page.usesOf(set('ISO12W100'))).toBeUndefined();
