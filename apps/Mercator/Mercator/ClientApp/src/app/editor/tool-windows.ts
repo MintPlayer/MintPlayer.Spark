@@ -154,6 +154,8 @@ const CAPTION = 25;
 const TABS = 30;
 const TRAY = 47;
 const WINDOW_WIDTH = COLUMNS * BUTTON + (COLUMNS - 1) * GAP + 2 * PADDING + FRAME;
+/** The Styles window's (Layers in an ordinary drawing, D54), at its panel's least: 18rem. */
+const PANEL_WINDOW_WIDTH = 288 + FRAME;
 
 /** From this width up, the windows float over the drawing; on a tablet's or a phone's, they are tabs below it (§5.53). */
 export const WIDE_DOCK = 992;
@@ -273,9 +275,16 @@ export function withToolPane(
     const beside = TOOL_PANES.find((p) => docked.has(p.pane))?.pane;
     return openDockPane(layout, pane, panes, beside !== undefined ? { kind: 'stack', with: beside } : { kind: 'beside', pane: DRAWING_PANE, zone: 'bottom' });
   }
-  const home = placed(DEFAULT_WINDOWS, Math.max(width, WIDE_DOCK), height)[DEFAULT_WINDOWS.findIndex((p) => p.includes(pane))];
-  const left = home?.bounds.left ?? width - MARGIN - WINDOW_WIDTH;
-  const bounds = { left: Math.max(0, Math.min(left, width - WINDOW_WIDTH)), top: home?.bounds.top ?? TOP };
+  const defaults = placed(DEFAULT_WINDOWS, Math.max(width, WIDE_DOCK), height);
+  const home = defaults[DEFAULT_WINDOWS.findIndex((p) => p.includes(pane))];
+  if (home === undefined) {
+    // Styles PRD D54: the Styles window (Layers in an ordinary drawing) has no default place. It opens left of the
+    // default windows' columns, under the toolbar, so it covers none of their tools: in the corner, it covered
+    // Navigate's, the Layers command among them.
+    const left = Math.min(...defaults.map((window) => window.bounds.left)) - MARGIN - PANEL_WINDOW_WIDTH;
+    return openDockPane(layout, pane, panes, { kind: 'floating', bounds: { left: Math.max(0, left), top: TOP } });
+  }
+  const bounds = { left: Math.max(0, Math.min(home.bounds.left, width - WINDOW_WIDTH)), top: home.bounds.top };
   return openDockPane(layout, pane, panes, { kind: 'floating', bounds });
 }
 

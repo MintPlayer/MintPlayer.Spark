@@ -301,6 +301,17 @@ canvas.loupe {
   }
 }
 
+// The readout is read, not touched (owner, 2026-12-08, styles PRD D54): a touch or click on it reaches the drawing under
+// it, so a finger aims there too. On a phone it covered the drawing's middle and swallowed the touch. Its buttons (End,
+// the angle unit and its menu) still take theirs.
+.side-notes > .measure-readout {
+  pointer-events: none;
+
+  button {
+    pointer-events: auto;
+  }
+}
+
 .measure-readout {
   min-width: 15rem;
   font-size: 0.875rem;

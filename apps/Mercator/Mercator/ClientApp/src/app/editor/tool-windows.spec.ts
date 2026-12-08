@@ -1,6 +1,6 @@
 import { dockOpenPanes, type DockLayoutSnapshot } from '@mintplayer/ng-bootstrap/dock';
 import { describe, expect, it } from 'vitest';
-import { DRAWING_PANE, STYLES_PANE, TOOL_PANES, toolPaneOptions, toolPaneTitle, withToolPaneShown } from './tool-windows';
+import { defaultToolLayout, DRAWING_PANE, STYLES_PANE, TOOL_PANES, toolPaneOptions, toolPaneTitle, withToolPaneShown } from './tool-windows';
 
 const t = (key: string) => key;
 const styles = TOOL_PANES.find((p) => p.pane === STYLES_PANE)!;
@@ -40,5 +40,14 @@ describe('withToolPaneShown', () => {
     const closed: DockLayoutSnapshot = { root: { kind: 'stack', panes: [DRAWING_PANE] }, floating: [] };
     const shown = withToolPaneShown(closed, STYLES_PANE, toolPaneOptions(t, false), 1600, 900);
     expect(dockOpenPanes(shown)).toContain(STYLES_PANE);
+  });
+
+  it('opens it left of the default windows on a wide screen, covering none of their tools', () => {
+    const start = defaultToolLayout(1600, 900);
+    const shown = withToolPaneShown(start, STYLES_PANE, toolPaneOptions(t, false), 1600, 900);
+    const window = shown.floating.find((w) => w.root?.kind === 'stack' && w.root.panes.includes(STYLES_PANE));
+    const tools = Math.min(...start.floating.map((w) => w.bounds?.left ?? Infinity));
+    expect(window?.bounds?.left).toBeGreaterThanOrEqual(0);
+    expect((window?.bounds?.left ?? Infinity) + 290).toBeLessThanOrEqual(tools);
   });
 });

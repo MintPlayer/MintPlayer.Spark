@@ -752,6 +752,18 @@ The questions as asked, with Claude's recommendation each time:
     toggle closes and opens it, and the command opens it closed or open without the side panel; in a style drawing
     the window is Styles and the command opens the side panel (6 layers). The E2E's layer test opens Layers by the
     command, and finds the same list in the window.
+  - **Where it opens:** on a wide screen, left of the default windows' columns, under the toolbar. It has no default
+    place, and `withToolPane` put it in the top right corner, over the Navigate window, whose Layers tool it then hid:
+    the E2E's layer test could not click it after a reload (the window's state dropdown took the click). Checked at
+    1280 by 800: the window at x 536–780, Navigate at 1058–1272, and the tool clicks after a reload; the same for a
+    style drawing's Styles window. On a narrow screen it is a tab below the drawing, as before.
+  - **The Measure readout lets touches through** (owner, 2026-12-08, asked: "Card lets touches through"). The new
+    toggle wraps a phone's top bar one row taller on CI, so the canvas lost about 34 px. The readout card (top left,
+    +16 to +158 px) then covered the canvas's middle, at +154 px of 308 (before, +171 of 342), and took the touch the
+    E2E's phone test aims there: no loupe. A surveyor's finger would have been swallowed the same way. The card now
+    passes touches and clicks to the drawing; its buttons (End, the angle unit and its menu) keep theirs, and its text
+    can no longer be selected. Checked at 390 by 844: a held touch under the card shows the loupe and places the
+    point, and End still ends the measuring.
 
 ## 4. Where each piece lands
 
