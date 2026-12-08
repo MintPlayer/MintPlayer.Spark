@@ -1,16 +1,15 @@
 @use '../tool-button' as *;
 
 /*
- * The tools as a grid of 32-pixel buttons (§5.50), as many a row as the window is wide. A window the dock sizes to its
- * content (§5.52) asks the palette for its width, which a grid of `auto-fill` columns can't give: the intrinsic width
- * says six columns, and the window opens that wide. A window the user resized keeps its width, and the buttons fill it.
- * (`tool-windows.ts` places the windows by these numbers.)
+ * The tools as groups of 32-pixel buttons (§5.50), each group a grid, as many a row as the window is wide, with a rule
+ * between two groups (the re-group, D12). A window the dock sizes to its content (§5.52) asks the palette for its width,
+ * which a grid of `auto-fill` columns can't give: the intrinsic width says six columns, and the window opens that wide.
+ * A window the user resized keeps its width, and the buttons fill it. (`tool-windows.ts` places the windows by these
+ * numbers: 6 px of space and a 1 px rule make its SEPARATOR of 9.)
  */
 :host {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, 32px);
-  grid-auto-rows: 32px;
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
   align-content: start;
   padding: 6px;
   overflow: auto;
@@ -18,12 +17,39 @@
   contain-intrinsic-inline-size: calc(6 * 32px + 5 * 2px);
 }
 
+.group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 32px);
+  grid-auto-rows: 32px;
+  gap: 2px;
+  align-content: start;
+}
+
+.separator {
+  flex: none;
+  height: 1px;
+  margin: 4px 0 4px;
+  background: currentColor;
+  opacity: 0.25;
+}
+
 // Docked above or below the drawing: one row, as tall as its buttons, which scrolls along when the dock is narrower.
 :host(.row) {
-  grid-template-columns: none;
-  grid-auto-flow: column;
-  grid-auto-columns: 32px;
+  flex-direction: row;
+  align-items: center;
   contain: none;
+
+  .group {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 32px;
+  }
+
+  .separator {
+    width: 1px;
+    height: 24px;
+    margin: 0 4px;
+  }
 }
 
 .tool {

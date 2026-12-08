@@ -4392,9 +4392,9 @@
       "nl": "De tekening wordt geopend"
     },
     "windowAids": {
-      "en": "Drafting aids",
-      "fr": "Aides au dessin",
-      "nl": "Tekenhulpen"
+      "en": "Input",
+      "fr": "Saisie",
+      "nl": "Invoer"
     },
     "windowClose": {
       "en": "Close {titles}",
@@ -4410,11 +4410,6 @@
       "en": "Layouts",
       "fr": "Présentations",
       "nl": "Indelingen"
-    },
-    "windowNavigate": {
-      "en": "Navigate",
-      "fr": "Naviguer",
-      "nl": "Navigeren"
     },
     "windowOrganise": {
       "en": "Organise",
@@ -5900,6 +5895,36 @@
       "en": "Place the point and split the shape there (Ctrl+Enter), POINT only",
       "fr": "Placer le point et couper la forme à cet endroit (Ctrl+Entrée), POINT uniquement",
       "nl": "Het punt plaatsen en de vorm daar splitsen (Ctrl+Enter), alleen POINT"
+    },
+    "windowSelect": {
+      "en": "Select",
+      "fr": "Sélection",
+      "nl": "Selecteren"
+    },
+    "windowView": {
+      "en": "View",
+      "fr": "Vue",
+      "nl": "Beeld"
+    },
+    "windowAnnotate": {
+      "en": "Annotate",
+      "fr": "Annoter",
+      "nl": "Annoteren"
+    },
+    "windowProperties": {
+      "en": "Properties",
+      "fr": "Propriétés",
+      "nl": "Eigenschappen"
+    },
+    "windowCoordinateSystems": {
+      "en": "Coordinate systems",
+      "fr": "Systèmes de coordonnées",
+      "nl": "Coördinatenstelsels"
+    },
+    "viewerPaletteTitle": {
+      "en": "Find and run any command",
+      "fr": "Trouver et lancer une commande",
+      "nl": "Een opdracht zoeken en uitvoeren"
     }
   },
   "model": {

@@ -23,6 +23,8 @@
           @if (viewer()?.topBar(); as bar) {
             <ng-container [ngTemplateOutlet]="bar" />
           }
+          <!-- The toolbar in three groups (the re-group, D12): the drawing's (above), the windows', the input. -->
+          <span class="bar-separator" role="separator"></span>
           <!-- A toggle per tool window (owner, §5.53): pressed while it is open; a click closes it, or brings it back where it
                stood. A closed window is one click away. -->
           @for (tools of visiblePanes(); track tools.pane) {
@@ -48,9 +50,18 @@
                   {{ tools.title | t }}
                 </bs-dropdown-item>
               }
+              <!-- The palettes' size (styles PRD D30), moved here from Navigate by the re-group (D12). -->
+              <bs-dropdown-item [value]="sizeToggle" data-tool-window-size [attr.aria-pressed]="sizePressed()">
+                <spark-icon name="tool-cycleSize" />
+                {{ 'app.cmdCycleSize' | t }}
+              </bs-dropdown-item>
               <bs-dropdown-item [value]="reset" data-tool-windows-reset>{{ 'app.windowsReset' | t }}</bs-dropdown-item>
             </bs-dropdown-menu>
           </button>
+          <span class="bar-separator" role="separator"></span>
+          @if (viewer()?.inputBar(); as input) {
+            <ng-container [ngTemplateOutlet]="input" />
+          }
         </div>
       </div>
     } @else if (pane === layoutsPane || pane === aidsPane) {
@@ -92,7 +103,7 @@
       }
     } @else {
       <app-tool-palette
-        [tools]="toolsOf(pane)"
+        [groups]="groupsOf(pane)"
         [state]="viewer()?.toolState()"
         [row]="orientation === 'horizontal' && !floating"
         (chosen)="viewer()?.runTool($event)"

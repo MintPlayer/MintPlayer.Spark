@@ -230,6 +230,8 @@
     }
     @case ('ready') {
       <span class="name" data-viewer-status="ready">{{ name() }}</span>
+      <!-- The drawing's group (the re-group, D12): Save, Undo, Redo, Import into, Report, Snapshots. The editor's toolbar
+           follows it with the windows' group and the input group (`inputBar`), a separator between two groups. -->
       @if (editable()) {
         <!-- The saves (§5.36): saved, waiting, on their way, failed (tried again), or a conflict. Its place is kept, empty
              until the lease is ours, and its width fixed: the toolbar keeps its rows as the saves come and go (§5.51). -->
@@ -241,66 +243,40 @@
           >{{ editing ? (saveLabels[editSession.save()] | t) : '' }}</span
         >
       }
-      <!-- The drawing's tools as the tool windows' buttons (owner, §5.51): an icon each, named by its tooltip; a mode
-           that is on, or a running tool, in a blue frame. A button with a menu has a corner mark. -->
-      @if (barsOutside()) {
-        <!-- The command strip on demand (owner, §5.54): shown and focused, or hidden again. A command that prompts shows it
-             by itself. -->
-        <button
-          type="button"
-          class="tool"
-          [title]="('app.viewerCommandLineTitle' | t) + keyTip('commandLine')"
-          [attr.aria-label]="'app.commandLine' | t"
-          [attr.aria-pressed]="commandShown()"
-          (click)="toggleCommandLine()"
-          data-viewer-command-toggle
-        >
-          <spark-icon name="terminal" />
+      <!-- Undo and Redo (D12). -->
+      <button
+        type="button"
+        class="tool"
+        [disabled]="history().undo === null || editSession.lease() !== 'editing'"
+        [title]="('app.viewerUndoTitle' | t) + keyTip('undo')"
+        [attr.aria-label]="'app.cmdUndo' | t"
+        (click)="undo()"
+        data-viewer-undo
+      >
+        <spark-icon name="arrow-counterclockwise" />
+      </button>
+      <button
+        type="button"
+        class="tool"
+        [disabled]="history().redo === null || editSession.lease() !== 'editing'"
+        [title]="('app.viewerRedoTitle' | t) + keyTip('redo')"
+        [attr.aria-label]="'app.cmdRedo' | t"
+        (click)="redo()"
+        data-viewer-redo
+      >
+        <spark-icon name="arrow-clockwise" />
+      </button>
+      @if (editable()) {
+        <button type="button" class="tool" [title]="'app.viewerImportTitle' | t" [attr.aria-label]="'app.importInto' | t" (click)="runCommand('importInto')" data-viewer-import>
+          <spark-icon name="tool-importInto" />
         </button>
       }
-      @if (!barsOutside()) {
-        <!-- Without tool windows (the lab's viewers), the bar keeps the windows' tools; the editor's are in its windows. -->
-        <button type="button" class="tool" [title]="('app.viewerZoomExtentsTitle' | t) + keyTip('zoomExtents')" [attr.aria-label]="'app.zoomExtents' | t" (click)="zoomExtents()" data-viewer-extents>
-          <spark-icon name="tool-zoomExtents" />
-        </button>
-        <button
-          type="button"
-          class="tool"
-          [title]="'app.viewerZoomWindowTitle' | t"
-          [attr.aria-label]="'app.zoomWindow' | t"
-          [attr.aria-pressed]="windowArmed()"
-          (click)="zoomWindow(!windowArmed())"
-          data-viewer-zoom-window
-        >
-          <spark-icon name="tool-zoomWindow" />
-        </button>
-      }
-      @if (namedViews().length > 0) {
-        <button type="button" class="tool menu" [title]="'app.viewerNamedViewsTitle' | t" [attr.aria-label]="'app.namedViews' | t" data-viewer-views>
-          <spark-icon name="bookmark" />
-          <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="showNamedView($event.value)">
-            @for (view of namedViews(); track $index; let i = $index) {
-              <bs-dropdown-item [value]="i" [attr.data-named-view]="view.name">{{ view.name }}</bs-dropdown-item>
-            }
-          </bs-dropdown-menu>
-        </button>
-      }
-      @if (!barsOutside()) {
-        <button type="button" class="tool" [title]="'app.viewerLayersTitle' | t" [attr.aria-label]="'app.layers' | t" (click)="layersOpen.set(true)" data-viewer-layers>
-          <spark-icon name="tool-layers" />
-        </button>
-        <button
-          type="button"
-          class="tool"
-          [title]="'app.viewerPropertiesTitle' | t"
-          [attr.aria-label]="'app.properties' | t"
-          [attr.aria-pressed]="propertiesOpen()"
-          (click)="propertiesOpen.set(!propertiesOpen())"
-          data-viewer-properties
-        >
-          <spark-icon name="tool-properties" />
-        </button>
-      }
+      <button type="button" class="tool" [title]="'app.viewerExportTitle' | t" [attr.aria-label]="'app.export' | t" (click)="exportOpen.set(true)" data-viewer-export>
+        <spark-icon name="download" />
+      </button>
+      <button type="button" class="tool" [title]="'app.viewerReportTitle' | t" [attr.aria-label]="'app.reportViewer' | t" (click)="reportFile()" data-viewer-report>
+        <spark-icon name="flag" />
+      </button>
       @if (editable()) {
         <!-- Snapshots (D35, §5.44): the page saves, then the dialog takes, renames, restores and deletes them. -->
         <button
@@ -315,7 +291,48 @@
           <spark-icon name="clock-history" />
         </button>
       }
+      @if (namedViews().length > 0) {
+        <button type="button" class="tool menu" [title]="'app.viewerNamedViewsTitle' | t" [attr.aria-label]="'app.namedViews' | t" data-viewer-views>
+          <spark-icon name="bookmark" />
+          <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="showNamedView($event.value)">
+            @for (view of namedViews(); track $index; let i = $index) {
+              <bs-dropdown-item [value]="i" [attr.data-named-view]="view.name">{{ view.name }}</bs-dropdown-item>
+            }
+          </bs-dropdown-menu>
+        </button>
+      }
+      <app-axis-indicator [ucs]="ucs.active()" [rotations]="axisRotations()" [pressed]="ucs.axesShown()" (toggled)="toggleAxes()" />
       @if (!barsOutside()) {
+        <!-- Without tool windows (the lab's viewers), the bar keeps the windows' tools; the editor's are in its windows. -->
+        <span class="bar-separator" role="separator"></span>
+        <button type="button" class="tool" [title]="('app.viewerZoomExtentsTitle' | t) + keyTip('zoomExtents')" [attr.aria-label]="'app.zoomExtents' | t" (click)="zoomExtents()" data-viewer-extents>
+          <spark-icon name="tool-zoomExtents" />
+        </button>
+        <button
+          type="button"
+          class="tool"
+          [title]="'app.viewerZoomWindowTitle' | t"
+          [attr.aria-label]="'app.zoomWindow' | t"
+          [attr.aria-pressed]="windowArmed()"
+          (click)="zoomWindow(!windowArmed())"
+          data-viewer-zoom-window
+        >
+          <spark-icon name="tool-zoomWindow" />
+        </button>
+        <button type="button" class="tool" [title]="'app.viewerLayersTitle' | t" [attr.aria-label]="'app.layers' | t" (click)="layersOpen.set(true)" data-viewer-layers>
+          <spark-icon name="tool-layers" />
+        </button>
+        <button
+          type="button"
+          class="tool"
+          [title]="'app.viewerPropertiesTitle' | t"
+          [attr.aria-label]="'app.properties' | t"
+          [attr.aria-pressed]="propertiesOpen()"
+          (click)="propertiesOpen.set(!propertiesOpen())"
+          data-viewer-properties
+        >
+          <spark-icon name="tool-properties" />
+        </button>
         <button type="button" class="tool menu" [title]="'app.viewerMeasureTitle' | t" [attr.aria-label]="'app.measure' | t" data-viewer-measure>
           <spark-icon name="rulers" />
           <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="measure($event.value)">
@@ -362,59 +379,57 @@
             }
           </bs-dropdown-menu>
         </button>
+        <!-- What HIDEOBJECTS and ISOLATEOBJECTS hid shows again (§5.41); the editor's View window has it. -->
+        @if (hiding()) {
+          <button
+            type="button"
+            class="tool"
+            [title]="'app.viewerUnisolateTitle' | t"
+            [attr.aria-label]="'app.cmdUnisolateobjects' | t"
+            (click)="runCommand('unisolateobjects')"
+            data-viewer-unisolate
+          >
+            <spark-icon name="eye-slash" />
+          </button>
+        }
+        <span class="bar-separator" role="separator"></span>
+        <ng-container [ngTemplateOutlet]="inputBar" />
       }
-      <!-- Undo and Redo (D12). -->
+    }
+  }
+</ng-template>
+<!-- The input group of the bar (the re-group, D12): the command line's toggle, the palette (Ctrl+K) and the shortcuts.
+     The editor's toolbar shows it after its windows' group; the lab's bar ends with it. -->
+<ng-template #inputBar>
+  @if (state() === 'ready') {
+    @if (barsOutside()) {
+      <!-- The command strip on demand (owner, §5.54): shown and focused, or hidden again. A command that prompts shows it
+           by itself. -->
       <button
         type="button"
         class="tool"
-        [disabled]="history().undo === null || editSession.lease() !== 'editing'"
-        [title]="('app.viewerUndoTitle' | t) + keyTip('undo')"
-        [attr.aria-label]="'app.cmdUndo' | t"
-        (click)="undo()"
-        data-viewer-undo
+        [title]="('app.viewerCommandLineTitle' | t) + keyTip('commandLine')"
+        [attr.aria-label]="'app.commandLine' | t"
+        [attr.aria-pressed]="commandShown()"
+        (click)="toggleCommandLine()"
+        data-viewer-command-toggle
       >
-        <spark-icon name="arrow-counterclockwise" />
-      </button>
-      <button
-        type="button"
-        class="tool"
-        [disabled]="history().redo === null || editSession.lease() !== 'editing'"
-        [title]="('app.viewerRedoTitle' | t) + keyTip('redo')"
-        [attr.aria-label]="'app.cmdRedo' | t"
-        (click)="redo()"
-        data-viewer-redo
-      >
-        <spark-icon name="arrow-clockwise" />
-      </button>
-      <button type="button" class="tool" [title]="'app.viewerExportTitle' | t" [attr.aria-label]="'app.export' | t" (click)="exportOpen.set(true)" data-viewer-export>
-        <spark-icon name="download" />
-      </button>
-      @if (editable()) {
-        <button type="button" class="tool" [title]="'app.viewerImportTitle' | t" [attr.aria-label]="'app.importInto' | t" (click)="runCommand('importInto')" data-viewer-import>
-          <spark-icon name="tool-importInto" />
-        </button>
-      }
-      <app-axis-indicator [ucs]="ucs.active()" [rotations]="axisRotations()" [pressed]="ucs.axesShown()" (toggled)="toggleAxes()" />
-      <!-- What HIDEOBJECTS and ISOLATEOBJECTS hid shows again (§5.41); the editor's Navigate window has it. -->
-      @if (hiding() && !barsOutside()) {
-        <button
-          type="button"
-          class="tool"
-          [title]="'app.viewerUnisolateTitle' | t"
-          [attr.aria-label]="'app.cmdUnisolateobjects' | t"
-          (click)="runCommand('unisolateobjects')"
-          data-viewer-unisolate
-        >
-          <spark-icon name="eye-slash" />
-        </button>
-      }
-      <button type="button" class="tool" [title]="'app.viewerShortcutsTitle' | t" [attr.aria-label]="'app.keyboardShortcuts' | t" (click)="openShortcuts()" data-viewer-shortcuts>
-        <spark-icon name="keyboard" />
-      </button>
-      <button type="button" class="tool" [title]="'app.viewerReportTitle' | t" [attr.aria-label]="'app.reportViewer' | t" (click)="reportFile()" data-viewer-report>
-        <spark-icon name="flag" />
+        <spark-icon name="terminal" />
       </button>
     }
+    <button
+      type="button"
+      class="tool"
+      [title]="('app.viewerPaletteTitle' | t) + keyTip('palette')"
+      [attr.aria-label]="'app.cmdPalette' | t"
+      (click)="paletteOpen.set(true)"
+      data-viewer-palette
+    >
+      <spark-icon name="search" />
+    </button>
+    <button type="button" class="tool" [title]="'app.viewerShortcutsTitle' | t" [attr.aria-label]="'app.keyboardShortcuts' | t" (click)="openShortcuts()" data-viewer-shortcuts>
+      <spark-icon name="keyboard" />
+    </button>
   }
 </ng-template>
 <!--

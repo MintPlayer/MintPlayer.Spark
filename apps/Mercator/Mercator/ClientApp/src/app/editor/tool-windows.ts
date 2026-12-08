@@ -7,7 +7,7 @@ import {
   type DockLayoutSnapshot,
   type DockPanesOptions,
 } from '@mintplayer/ng-bootstrap/dock';
-import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
+import { DRAFTING_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
 import { VIEWER_COMMANDS, type ViewerCommand } from '../viewer/drawing-viewer.component';
 
 /*
@@ -41,12 +41,14 @@ const KEPT_PANES = [DRAWING_PANE, TOOLBAR_PANE, STATUS_PANE, LAYOUTS_PANE, AIDS_
 export const STYLES_PANE = 'styles';
 
 /**
- * A tool window's pane: its title's translation key, its tools by their commands' ids, and the icon of its toggle in
- * the top bar (§5.53), one of its own tools'.
+ * A tool window's pane: its title's translation key, its tools by their commands' ids in groups (the palette draws a
+ * separator between two groups), and the icon of its toggle in the top bar (§5.53), one of its own tools'.
  */
 export interface ToolPane {
   readonly pane: string;
   readonly title: string;
+  readonly groups: readonly (readonly ViewerCommand[])[];
+  /** Every tool of the window, its groups in a row. */
   readonly tools: readonly ViewerCommand[];
   readonly icon: string;
 }
@@ -58,71 +60,46 @@ const commands = (ids: readonly string[]): readonly ViewerCommand[] =>
     return command;
   });
 
+const toolPane = (pane: string, title: string, icon: string, groups: readonly (readonly string[])[]): ToolPane => {
+  const grouped = groups.map((ids) => commands(ids));
+  return { pane, title, icon, groups: grouped, tools: grouped.flat() };
+};
+
+const drafting = (group: string): string[] => DRAFTING_COMMANDS.filter((c) => c.group === group).map((c) => c.id);
+const organise = (view: boolean): string[] => ORGANISE_COMMANDS.filter((c) => (c.group === 'view') === view).map((c) => c.id);
+
+/** The Select window, which holds the pointer's tools and the selecting modes (the re-group, D12). */
+export const SELECT_PANE = 'select';
+
 /**
- * The panes, in the Windows menu's order. Navigate and Measure share a window, as Modify and Organise do; Draw has its
- * own. Every command of the registry is in one, but Undo and Redo, which the bar keeps beside the drawing's name.
+ * The panes, in the Windows menu's order, by the owner's map of 2026-12-08 (docs/mercator_point_on_shape_PRD.md S6, D12):
+ * one task to a window. Every command a window shows is in exactly one. The rest are the keyboard's and the bars' (Undo
+ * and Redo, Import into, the size toggle in the Windows menu, ...).
  */
 export const TOOL_PANES: readonly ToolPane[] = [
-  {
-    pane: 'navigate',
-    title: 'app.windowNavigate',
-    icon: 'tool-zoomExtents',
-    tools: commands([
-      // The pointer's tools, then the selecting modes (docs/mercator_lasso_select_PRD.md D1, D2, D13).
-      'select',
-      'lasso',
-      'pan',
-      'toggleGroups',
-      'selectAdd',
-      'selectRemove',
-      'zoomIn',
-      'zoomOut',
-      'zoomWindow',
-      'zoomExtents',
-      // Styles PRD D30: the size toggle.
-      'cycleSize',
-      'layers',
-      'properties',
-      // Styles PRD D37: the coordinate systems and Plan view; D45: import into the open drawing.
-      ...UCS_COMMANDS.map((c) => c.id),
-      'ucsPanel',
-      'planView',
-      'importInto',
-      ...ORGANISE_COMMANDS.filter((c) => c.group === 'view').map((c) => c.id),
-    ]),
-  },
-  {
-    pane: 'measure',
-    title: 'app.measure',
-    icon: 'tool-measureDistance',
-    tools: commands(['measureDistance', 'measureArea', 'measureAngle', 'measurePoint']),
-  },
-  {
-    pane: 'draw',
-    title: 'app.draw',
-    icon: 'tool-line',
-    tools: commands(DRAFTING_COMMANDS.map((c) => c.id)),
-  },
-  {
-    pane: 'modify',
-    title: 'app.modify',
-    icon: 'tool-move',
-    tools: commands([...MODIFY_COMMANDS.map((c) => c.id), 'matchProperties']),
-  },
-  {
-    pane: 'organise',
-    title: 'app.windowOrganise',
-    icon: 'tool-group',
-    tools: commands([
-      ...ORGANISE_COMMANDS.filter((c) => c.group !== 'view').map((c) => c.id),
-      'quickSelect',
-      // Styles PRD D25.
-      'updateFromLibrary',
-      ...NODE_COMMANDS.map((c) => c.id),
-    ]),
-  },
+  toolPane(SELECT_PANE, 'app.windowSelect', 'tool-select', [['select', 'lasso', 'selectAdd', 'selectRemove', 'toggleGroups', 'quickSelect']]),
+  // The Navigate window, titled View: Pan (the map moves it here from the lasso PRD D1's Select window, the newer
+  // approval winning), the zooms, Plan view and the commands that hide objects.
+  toolPane('navigate', 'app.windowView', 'tool-zoomExtents', [['pan', 'zoomIn', 'zoomOut', 'zoomWindow', 'zoomExtents', 'planView', ...organise(true)]]),
+  toolPane('measure', 'app.measure', 'tool-measureDistance', [['measureDistance', 'measureArea', 'measureAngle', 'measurePoint']]),
+  toolPane('draw', 'app.draw', 'tool-line', [
+    ['line', 'polyline', 'xline', 'ray'],
+    ['circle', 'circle2p', 'circle3p', 'circleTtr', 'circleTtt', 'arc', 'arcSce', 'arcSer', 'arcContinue', 'ellipse', 'ellipseCenter', 'ellipseArc', 'spline'],
+    ['parallel', 'perpendicular', 'drawParallel', 'bisector'],
+    ['rectangle', 'polygon', 'plane'],
+    ['point', 'insertSymbol', 'hotspot', 'snapPoint'],
+  ]),
+  toolPane('annotate', 'app.windowAnnotate', 'tool-text', [drafting('annotate')]),
+  toolPane('modify', 'app.modify', 'tool-move', [
+    ['move', 'copy', 'rotate', 'scale', 'mirror', 'align', 'stretch', 'array', 'arrayrect', 'arraypolar', 'arraypath'],
+    ['offset', 'trim', 'extend', 'extendSelected', 'trimSelected', 'connectTrim', 'lengthen', 'lengthenLine', 'break', 'join', 'fillet', 'chamfer', 'divide', 'measure'],
+    ['erase', 'explode', 'overkill', 'reverse'],
+  ]),
+  toolPane('organise', 'app.windowOrganise', 'tool-group', [[...organise(false), ...NODE_COMMANDS.map((c) => c.id)]]),
+  toolPane('properties', 'app.windowProperties', 'tool-properties', [['layers', 'properties', 'matchProperties', 'updateFromLibrary']]),
+  toolPane('ucs', 'app.windowCoordinateSystems', 'tool-ucs', [[...UCS_COMMANDS.map((c) => c.id), 'ucsPanel']]),
   // Styles PRD D23, D54: no palette of tools: the editor shows `app-styles-panel` in it, or the layers in an ordinary drawing.
-  { pane: STYLES_PANE, title: 'app.windowStyles', icon: 'layers', tools: [] },
+  { pane: STYLES_PANE, title: 'app.windowStyles', icon: 'layers', groups: [], tools: [] },
 ];
 
 /** A tool window's title key: the Styles window is the Layers window in a drawing that is not a style drawing (D54). */
@@ -134,7 +111,7 @@ export function toolPaneTitle(pane: ToolPane, styleDrawing: boolean): string {
 export const needsEditing = (command: ViewerCommand): boolean => command.run !== undefined || command.group === 'edit';
 
 /** The windows a wide screen opens with, top down along the drawing's right edge. */
-const DEFAULT_WINDOWS: readonly (readonly string[])[] = [['navigate', 'measure'], ['draw'], ['modify', 'organise']];
+const DEFAULT_WINDOWS: readonly (readonly string[])[] = [['select', 'navigate', 'measure'], ['draw', 'annotate'], ['modify', 'organise'], ['properties', 'ucs']];
 
 /**
  * The palette's measures (`tool-palette.component.scss`): six 32-pixel buttons a row, 2 apart, 6 from its edge. The
@@ -164,10 +141,19 @@ const MARGIN = 8;
 const TOP = TRAY + MARGIN;
 const BOTTOM = TRAY + MARGIN;
 
+/** A separator between two groups of a palette: its rule, with the space `tool-palette.component.scss` gives it. */
+const SEPARATOR = 9;
+
+/** A palette's height: each group's rows, with a separator between two groups. */
+const paletteHeight = (pane: string): number => {
+  const groups = TOOL_PANES.find((p) => p.pane === pane)?.groups ?? [];
+  const rows = groups.reduce((sum, group) => sum + Math.ceil(group.length / COLUMNS), 0);
+  return rows * BUTTON + Math.max(0, rows - 1) * GAP + Math.max(0, groups.length - 1) * SEPARATOR;
+};
+
 const windowHeight = (panes: readonly string[]): number => {
-  const tools = Math.max(...panes.map((pane) => TOOL_PANES.find((p) => p.pane === pane)?.tools.length ?? 0));
-  const rows = Math.max(1, Math.ceil(tools / COLUMNS));
-  return FRAME + CAPTION + (panes.length > 1 ? TABS : 0) + 2 * PADDING + rows * BUTTON + (rows - 1) * GAP;
+  const palette = Math.max(BUTTON, ...panes.map(paletteHeight));
+  return FRAME + CAPTION + (panes.length > 1 ? TABS : 0) + 2 * PADDING + palette;
 };
 
 /**
@@ -212,8 +198,8 @@ export function toolPaneOptions(t: (key: string) => string, styleDrawing: boolea
   };
 }
 
-/** The window a narrow screen shows in front of its tabs: Navigate, which holds Select, Lasso and Pan (lasso PRD D9). */
-const NARROW_FRONT = 'navigate';
+/** The window a narrow screen shows in front of its tabs: Select (lasso PRD D9; the re-group's map moved Pan to View). */
+const NARROW_FRONT = SELECT_PANE;
 
 /**
  * The layout a drawing opens with on a dock this large: the drawing, the toolbar in the top tray, and in the bottom one
@@ -351,6 +337,11 @@ export function restoreToolLayout(saved: unknown, width: number, height: number)
     const known = new Set([...KEPT_PANES, ...TOOL_PANES.map((p) => p.pane)]);
     const panes = panesOf(layout as DockLayoutSnapshot);
     if (KEPT_PANES.some((p) => !panes.includes(p)) || new Set(panes).size !== panes.length || panes.some((p) => !known.has(p))) return null;
+    // The re-group (D12): a layout kept before it lacks the windows it added (Select, Annotate, Properties, Coordinate
+    // systems), neither open nor closed. It is not restored: the new default opens once, and is kept from then on. The
+    // Styles window is opened by its drawing, so it may be absent.
+    const closed = new Set((layout.closed ?? []).map((c) => (c as { pane?: string }).pane));
+    if (TOOL_PANES.some((p) => p.pane !== STYLES_PANE && !panes.includes(p.pane) && !closed.has(p.pane))) return null;
     return {
       root: layout.root,
       floating: layout.floating.map((window) => {

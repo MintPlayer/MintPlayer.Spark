@@ -52,10 +52,10 @@ public class MercatorViewerTests : MercatorBrowserTest
         Math.Abs(canvas.Width - main.Width).Should().BeLessThanOrEqualTo(1, "the canvas is as wide as the shell's main area");
         if (name == "phone") Math.Abs(canvas.Width - device.Width).Should().BeLessThanOrEqualTo(1, "a phone's menu is a drawer");
 
-        // A tablet and a phone open with Navigate in front of the tabs below the drawing (lasso PRD D9), and not Draw.
+        // A tablet and a phone open with Select in front of the tabs below the drawing (lasso PRD D9, the re-group's map), and not Draw.
         if (name != "desktop")
         {
-            await Pw.Expect(page.Locator("[data-tool-window='navigate']")).ToBeVisibleAsync();
+            await Pw.Expect(page.Locator("[data-tool-window='select']")).ToBeVisibleAsync();
             await Pw.Expect(page.Locator("[data-tool-window='draw']")).ToBeHiddenAsync();
         }
 

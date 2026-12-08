@@ -81,3 +81,18 @@ app-layer-list.layers-window {
 .tool {
   @include tool-button;
 }
+
+// A rule between two groups of the toolbar (the re-group, D12): drawing, windows, input.
+.bar-separator {
+  align-self: stretch;
+  width: 1px;
+  margin: 2px 4px;
+  background: currentColor;
+  opacity: 0.3;
+}
+
+.pane-bar[data-orientation="vertical"] .bar-separator {
+  width: auto;
+  height: 1px;
+  margin: 4px 2px;
+}

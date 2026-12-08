@@ -550,3 +550,12 @@ canvas.loupe {
 .failed {
   color: #f88;
 }
+
+/* A rule between two groups of the bar (the re-group, D12). */
+.bar-separator {
+  align-self: stretch;
+  width: 1px;
+  margin: 2px 4px;
+  background: currentColor;
+  opacity: 0.3;
+}

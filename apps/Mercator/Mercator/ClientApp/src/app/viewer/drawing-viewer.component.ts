@@ -504,6 +504,8 @@ export class DrawingViewerComponent {
   readonly barsOutside = input(false);
   /** The bar over the drawing: its name, its saves and the drawing's buttons and menus. */
   readonly topBar = viewChild<TemplateRef<unknown>>('topBar');
+  /** The bar's input group: the command line's toggle, the palette and the shortcuts (the re-group, D12). */
+  readonly inputBar = viewChild<TemplateRef<unknown>>('inputBar');
   /** The layouts, as pills (§5.54): a toolbar of the editor's dock. */
   readonly layoutsBar = viewChild<TemplateRef<unknown>>('layoutsBar');
   /** The drafting aids (§5.54): a toolbar of the editor's dock. */

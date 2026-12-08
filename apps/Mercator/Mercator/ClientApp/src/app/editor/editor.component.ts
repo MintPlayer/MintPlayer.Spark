@@ -22,6 +22,7 @@ import { isStarterKey } from '../viewer/local-source';
 import { STYLE_DRAWING_COMMANDS } from '../viewer/style-protocol';
 import { StylesPanelComponent } from '../viewer/styles-panel.component';
 import { ToolPaletteComponent } from './tool-palette.component';
+import { modePressed } from './tool-modes';
 import {
   AIDS_PANE,
   defaultToolLayout,
@@ -54,6 +55,7 @@ const LAYOUT_KEY = 'mercator.toolWindows';
 
 /** The Windows menu's last item: the default arrangement again. */
 const RESET = 'reset';
+const SIZE = 'cycleSize';
 
 /**
  * The editor's route, Drawing's own (`d/{id}`, Stage 1): the drawing, drawn by tiles (S17), its tool windows (§5.50)
@@ -110,6 +112,12 @@ export default class EditorComponent {
     return TOOL_PANES.map((p) => ({ ...p, title: toolPaneTitle(p, styleDrawing) }));
   });
   protected readonly reset = RESET;
+  protected readonly sizeToggle = SIZE;
+  /** Whether the palettes' size toggle is on (the Windows menu's item shows it pressed). */
+  protected readonly sizePressed = computed(() => {
+    const state = this.viewer()?.toolState();
+    return state !== undefined && modePressed(SIZE, state) ? 'true' : 'false';
+  });
   private readonly dock = viewChild.required(BsDockManagerComponent);
   /** The viewer in the drawing's pane: the windows run its commands and show its tool, the bars' panes show its bars. */
   protected readonly viewer = viewChild(DrawingViewerComponent);
@@ -167,10 +175,11 @@ export default class EditorComponent {
     });
   }
 
-  protected toolsOf(pane: string) {
-    const tools = TOOL_PANES.find((p) => p.pane === pane)?.tools ?? [];
+  protected groupsOf(pane: string) {
+    const groups = TOOL_PANES.find((p) => p.pane === pane)?.groups ?? [];
     // Styles PRD D23: Hotspot and Snap point are offered in a style drawing only.
-    return this.styleDrawing() ? tools : tools.filter((tool) => !STYLE_DRAWING_COMMANDS.includes(tool.id));
+    if (this.styleDrawing()) return groups;
+    return groups.map((group) => group.filter((tool) => !STYLE_DRAWING_COMMANDS.includes(tool.id))).filter((group) => group.length > 0);
   }
 
   /**
@@ -179,6 +188,10 @@ export default class EditorComponent {
    */
   protected windowChosen(value: unknown): void {
     const { width, height } = this.dockSize();
+    if (value === SIZE) {
+      this.viewer()?.runTool(SIZE);
+      return;
+    }
     if (value === RESET) {
       this.layout.set(defaultToolLayout(width, height));
       return;
