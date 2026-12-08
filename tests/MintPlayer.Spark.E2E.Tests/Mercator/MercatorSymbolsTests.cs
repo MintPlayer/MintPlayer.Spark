@@ -43,29 +43,29 @@ public class MercatorSymbolsTests : MercatorBrowserTest
     public async Task The_size_toggle_cycles_four_states_and_the_browser_remembers_it()
     {
         var page = await OpenLineDrawingAsync("size-toggle");
-        // The size toggle is an item of the Windows menu (the re-group, D12), which closes after each press.
+        // The size toggle is an item of the Windows menu (the re-group, D12). The menu closes after a choice, and keeps its
+        // items in the page, hidden: so it is opened for each press, and a closed menu is one whose item is hidden.
         var toggle = page.Locator("[data-tool-window-size]");
-        async Task PressAsync(string pressed)
+        async Task PressAsync(string pressed, string mode)
         {
             await page.Locator("[data-tool-windows]").ClickAsync();
             await Pw.Expect(toggle).ToHaveAttributeAsync("aria-pressed", pressed);
             await toggle.ClickAsync();
+            await Pw.Expect(toggle).ToBeHiddenAsync();
+            await page.WaitForFunctionAsync("mode => localStorage.getItem('mercator.sizeMode') === mode", mode, new() { Timeout = Timeout });
         }
 
         // "As each item says" is not pressed; the three overrides are.
-        foreach (var (mode, pressed) in new[] { ("printed", "false"), ("fixed", "true"), ("printedMin", "true") })
-        {
-            await PressAsync(pressed);
-            await Pw.Expect(page.Locator("[data-tool-window-size]")).ToHaveCountAsync(0);
-            (await page.EvaluateAsync<string>("() => localStorage.getItem('mercator.sizeMode')")).Should().Be(mode);
-        }
+        await PressAsync("false", "printed");
+        await PressAsync("true", "fixed");
+        await PressAsync("true", "printedMin");
 
         // The fourth press is back to "as each item says".
-        await PressAsync("true");
-        (await page.EvaluateAsync<string>("() => localStorage.getItem('mercator.sizeMode')")).Should().Be("item");
+        await PressAsync("true", "item");
         await page.Locator("[data-tool-windows]").ClickAsync();
         await Pw.Expect(toggle).ToHaveAttributeAsync("aria-pressed", "false");
         await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(toggle).ToBeHiddenAsync();
     }
 
     [Fact]

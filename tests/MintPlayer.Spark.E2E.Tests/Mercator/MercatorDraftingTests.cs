@@ -60,6 +60,8 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await page.Locator("[data-tool-window='navigate'] [data-tool='zoomOut']").ClickAsync();
         // The top line where it is drawn now: before the zoom, that spot lay between the middle line and the top one.
         await WaitForPixelsAsync(page, Around(Zoomed, 152004, 168022), lit => lit > 0, "the view zoomed out");
+        // Select back in front, as the stack opened: the callers arm the lasso, which View's tab hides.
+        await page.Locator(".dock-tab[data-pane='select']").ClickAsync();
         return Zoomed;
     }
 

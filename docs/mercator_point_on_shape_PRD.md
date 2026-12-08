@@ -886,3 +886,11 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     the delete. Deleting the scratch drawing hit it. Filed as #803.
   - **Not run here:** the E2E classes M6 changed (`MercatorDraftingTests`, `MercatorDraftingStylesTests`,
     `MercatorSymbolsTests`, `MercatorViewerTests`). They are left to the pull request's checks.
+  - **Two faults in M6's E2E edits**, which the pull request's checks found (4 tests):
+    - **The size toggle:** the Windows menu closes after a choice, as the test assumed. But it keeps its items in the
+      page, hidden, so the test's check that the item was gone (a count of 0) never held. Run locally, a first fix that
+      kept the menu open failed: the item was hidden at the second press. The test now checks that the item is hidden,
+      and waits for each mode in `localStorage`.
+    - **The lasso:** three tests zoom out first through `ZoomOutAsync`, which now clicks View's tab. View then stays in
+      front of Select, in the same stack, so the Lasso button is hidden. The helper brings Select back to the front.
+      The phone's lasso test does not zoom, and passed.
