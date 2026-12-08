@@ -1,32 +1,79 @@
 import { NO_LAYER } from './layers';
-import { MAX_ELEMENTS, MAX_LINETYPES } from './linetypes';
+import { MAX_ELEMENTS, MIN_ELEMENT_PX, PX_PER_MM } from './linetypes';
 
 /**
  * The view uniforms every pass shares. `u_origin` is the tile's origin minus the view centre, subtracted in Float64 on
  * the CPU (D10): the GPU only ever adds two small Float32 numbers, so Lambert magnitudes never reach it.
+ *
+ * `u_view` is the one view matrix (styles PRD D9, `viewMatrix`): a world offset from the view centre to clip space,
+ * scaled by the canvas and turned by the view's rotation. Every vertex shader transforms with it. `u_ndcPixel` is a
+ * device pixel in clip space, for what stays upright on a turned screen (point symbols, print-size symbols).
  */
 const VIEW = /* glsl */ `
 uniform vec2 u_origin;
-uniform vec2 u_scale;
+uniform mat2 u_view;
+uniform vec2 u_ndcPixel;
 uniform float u_pixel;
 uniform float u_width;
 `;
 
+/**
+ * How big a print-size pattern is (styles PRD D4, D31): world units per millimetre on paper, by display mode. `own` is the
+ * item's mode (1 printed, 2 fixed, 3 as printed but at least 8 px; 0 is a world-size item, which has no unit here) and
+ * `u_display` the view's override of it (0 leaves it). `u_printUnit` is the drawing's scale over 1000. The same rule as
+ * `worldPerMm` in linetypes.ts.
+ */
+const SIZING = /* glsl */ `
+uniform float u_printUnit;
+uniform int u_display;
+
+// factor: a line's linetype scale (styles PRD D55), 1 for the rest.
+float sizeUnit(int own, float smallestMm, float factor) {
+  int mode = u_display > 0 ? u_display : own;
+  if (mode == 1) return u_printUnit * factor;
+  if (mode == 2) return u_pixel * ${PX_PER_MM} * factor;
+  return max(u_printUnit * factor, ${MIN_ELEMENT_PX}.0 * u_pixel / max(smallestMm, 0.000001));
+}
+`;
+
+/**
+ * A line's width in pixels (styles PRD D55): its weight in millimetres as the user's display shows it (`u_weights`: 0
+ * off, 1 as printed, 2 fixed), never thinner than `u_width`. The same rule as `lineWidthPx` in linetypes.ts.
+ */
+const WEIGHTS = /* glsl */ `
+uniform int u_weights;
+uniform float u_weightUnit;
+
+float lineWidthPx(float weightMm) {
+  if (u_weights == 1) return max(u_width, weightMm * u_weightUnit / u_pixel);
+  if (u_weights == 2) return max(u_width, weightMm * ${PX_PER_MM});
+  return u_width;
+}
+`;
+
 /** Dashes along the line, continuous across a polyline's vertices because the distance is (D16). */
 const DASH = /* glsl */ `
-uniform float u_dash[${MAX_LINETYPES * (MAX_ELEMENTS + 1)}];
+${SIZING}
+uniform highp sampler2D u_dash;
 uniform float u_ltscale;
 
-bool inGap(int lt, float dist) {
+// The data texture (D22): a row per linetype, RGBA32F texels: its total length, element count, mode and smallest
+// element, then the elements four to a texel. A print-size row is in millimetres, scaled by its display mode. factor:
+// the line's own linetype scale times the drawing's (styles PRD D55).
+bool inGap(int lt, float dist, float factor) {
   if (lt == 0) return false;
-  int row = lt * ${MAX_ELEMENTS + 1};
-  float total = u_dash[row] * u_ltscale;
+  vec4 head = texelFetch(u_dash, ivec2(0, lt), 0);
+  int own = int(head.z + 0.5);
+  float unit = own == 0 ? u_ltscale * factor : sizeUnit(own, head.w, factor);
+  float total = head.x * unit;
   // A pattern under two pixels reads as a continuous line, as in AutoCAD.
   if (total < 2.0 * u_pixel) return false;
   float m = mod(dist, total);
   float at = 0.0;
+  int count = int(head.y + 0.5);
   for (int i = 0; i < ${MAX_ELEMENTS}; i++) {
-    float e = u_dash[row + 1 + i] * u_ltscale;
+    if (i >= count) break;
+    float e = texelFetch(u_dash, ivec2(1 + i / 4, lt), 0)[i & 3] * unit;
     float len = e == 0.0 ? u_pixel : abs(e);
     if (m < at + len) return e < 0.0;
     at += len;
@@ -38,17 +85,24 @@ bool inGap(int lt, float dist) {
 
 /**
  * An instance whose box misses the view collapses all its vertices onto one point outside the clip volume: the GPU
- * skips its fragments, and a tile drawn whole at a deep zoom costs only its vertex work.
+ * skips its fragments, and a tile drawn whole at a deep zoom costs only its vertex work. The box is turned with the
+ * view and boxed again in clip space: its centre by `u_view`, its half extent by the matrix's absolute values.
  */
 const CULL = /* glsl */ `
 bool offscreen(vec2 lo, vec2 hi) {
-  return any(greaterThan(lo * u_scale, vec2(1.0))) || any(lessThan(hi * u_scale, vec2(-1.0)));
+  vec2 centre = u_view * ((lo + hi) * 0.5);
+  vec2 reach = mat2(abs(u_view[0]), abs(u_view[1])) * ((hi - lo) * 0.5);
+  return any(greaterThan(abs(centre) - reach, vec2(1.0)));
 }
 `;
 
 const COVERAGE = /* glsl */ `
 float coverage(float sidePx) {
   return clamp(u_width * 0.5 + 0.5 - abs(sidePx), 0.0, 1.0);
+}
+// A line of its own width (styles PRD D55).
+float coverageOf(float sidePx, float widthPx) {
+  return clamp(widthPx * 0.5 + 0.5 - abs(sidePx), 0.0, 1.0);
 }
 `;
 
@@ -104,14 +158,25 @@ precision highp float;
 ${VIEW}
 ${CULL}
 ${LAYERS}
+${WEIGHTS}
 layout(location = 0) in vec2 a_a;
 layout(location = 1) in vec2 a_b;
 layout(location = 2) in float a_dist;
 layout(location = 3) in vec4 a_color;
 layout(location = 4) in uvec4 a_layer;
+// Its pen (styles PRD D55): its weight in millimetres and its linetype's factor.
+layout(location = 5) in vec2 a_pen;
 out float v_side;
 out float v_dist;
+// Where the fragment is along the segment, in pixels from its start, and the segment's length: past an end is the round
+// cap (styles PRD D56).
+out float v_along;
+flat out float v_length;
+// The distances at its ends: a cap past an end takes the dash or gap at that end (styles PRD D55).
+flat out vec2 v_range;
 flat out vec4 v_color;
+flat out float v_width;
+flat out float v_factor;
 
 void main() {
   vec4 color = layered(a_color, a_layer);
@@ -121,7 +186,8 @@ void main() {
   }
   vec2 a = a_a + u_origin;
   vec2 b = a_b + u_origin;
-  float halfPx = u_width * 0.5 + 1.0;
+  float width = lineWidthPx(a_pen.x);
+  float halfPx = width * 0.5 + 1.0;
   float halfW = halfPx * u_pixel;
   if (offscreen(min(a, b) - halfW, max(a, b) + halfW)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -135,10 +201,15 @@ void main() {
   float side = (gl_VertexID & 1) == 0 ? -1.0 : 1.0;
   float along = (t * 2.0 - 1.0) * halfW;
   vec2 p = mix(a, b, t) + dir * along + n * side * halfW;
-  gl_Position = vec4(p * u_scale, 0.0, 1.0);
+  gl_Position = vec4(u_view * p, 0.0, 1.0);
   v_side = side * halfPx;
   v_dist = a_dist + t * len + along;
+  v_along = (t * len + along) / u_pixel;
+  v_length = len / u_pixel;
+  v_range = vec2(a_dist, a_dist + len);
   v_color = color;
+  v_width = width;
+  v_factor = a_pen.y;
 }`;
 
 export const SEGMENT_FS = /* glsl */ `#version 300 es
@@ -149,12 +220,21 @@ ${COVERAGE}
 ${SHADE}
 in float v_side;
 in float v_dist;
+in float v_along;
+flat in float v_length;
+flat in vec2 v_range;
 flat in vec4 v_color;
+flat in float v_width;
+flat in float v_factor;
 out vec4 o_color;
 
 void main() {
-  if (inGap(int(v_color.a * 255.0 + 0.5), v_dist)) discard;
-  float c = coverage(v_side);
+  // Half a pixel inside its ends: a cap continues what the line drew last, even where a new dash would start.
+  float inset = min(u_pixel * 0.5, (v_range.y - v_range.x) * 0.5);
+  if (inGap(int(v_color.a * 255.0 + 0.5), clamp(v_dist, v_range.x + inset, v_range.y - inset), v_factor)) discard;
+  // The distance to the segment, not to its line: round caps, and where two segments meet a round join (styles PRD D56).
+  float past = max(-v_along, 0.0) + max(v_along - v_length, 0.0);
+  float c = coverageOf(length(vec2(past, v_side)), v_width);
   if (c <= 0.0) discard;
   o_color = shade(v_color.rgb, c);
 }`;
@@ -168,6 +248,7 @@ precision highp float;
 ${VIEW}
 ${CULL}
 ${LAYERS}
+${WEIGHTS}
 uniform int u_steps;
 layout(location = 0) in vec2 a_center;
 layout(location = 1) in float a_radius;
@@ -176,10 +257,17 @@ layout(location = 3) in float a_sweep;
 layout(location = 4) in float a_dist;
 layout(location = 5) in vec4 a_color;
 layout(location = 6) in uvec4 a_layer;
+// Its pen (styles PRD D55): its weight in millimetres and its linetype's factor.
+layout(location = 7) in vec2 a_pen;
 out vec2 v_local;
-out float v_dist;
 flat out float v_radius;
+// Its start angle, its sweep and the distance at its start: the fragment shader finds where along the arc it is.
+flat out vec3 v_arc;
 flat out vec4 v_color;
+flat out float v_width;
+flat out float v_factor;
+
+const float TAU = 6.283185307;
 
 void main() {
   vec4 color = layered(a_color, a_layer);
@@ -188,8 +276,12 @@ void main() {
     return;
   }
   vec2 center = a_center + u_origin;
-  float halfW = (u_width * 0.5 + 1.0) * u_pixel;
-  float dTheta = abs(a_sweep) / float(u_steps);
+  float width = lineWidthPx(a_pen.x);
+  float halfW = (width * 0.5 + 1.0) * u_pixel;
+  // The strip reaches past each end by the round cap's angle (styles PRD D56), and never more than a full turn.
+  float cap = halfW < a_radius ? asin(halfW / a_radius) : TAU;
+  float span = min(abs(a_sweep) + 2.0 * cap, TAU);
+  float dTheta = span / float(u_steps);
   float reach = (a_radius + halfW) / cos(dTheta * 0.5);
   if (offscreen(center - reach, center + reach)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -198,14 +290,17 @@ void main() {
   int k = gl_VertexID >> 1;
   bool outer = (gl_VertexID & 1) == 1;
   float t = float(k) / float(u_steps);
-  float angle = a_start + a_sweep * t;
+  float turn = a_sweep < 0.0 ? -1.0 : 1.0;
+  float angle = a_start + turn * (span * t - (span - abs(a_sweep)) * 0.5);
   float r = outer ? reach : max(a_radius - halfW, 0.0);
   vec2 local = vec2(cos(angle), sin(angle)) * r;
-  gl_Position = vec4((center + local) * u_scale, 0.0, 1.0);
+  gl_Position = vec4(u_view * (center + local), 0.0, 1.0);
   v_local = local;
-  v_dist = a_dist + a_radius * abs(a_sweep) * t;
   v_radius = a_radius;
+  v_arc = vec3(a_start, a_sweep, a_dist);
   v_color = color;
+  v_width = width;
+  v_factor = a_pen.y;
 }`;
 
 export const ARC_FS = /* glsl */ `#version 300 es
@@ -215,14 +310,39 @@ ${DASH}
 ${COVERAGE}
 ${SHADE}
 in vec2 v_local;
-in float v_dist;
 flat in float v_radius;
+flat in vec3 v_arc;
 flat in vec4 v_color;
+flat in float v_width;
+flat in float v_factor;
 out vec4 o_color;
 
+const float TAU = 6.283185307;
+
 void main() {
-  if (inGap(int(v_color.a * 255.0 + 0.5), v_dist)) discard;
-  float c = coverage((length(v_local) - v_radius) / u_pixel);
+  float start = v_arc.x;
+  float sweep = abs(v_arc.y);
+  float arcLength = v_radius * sweep;
+  // How far round from the start the fragment is, in the arc's own direction.
+  float angle = atan(v_local.y, v_local.x);
+  float turned = mod(v_arc.y < 0.0 ? start - angle : angle - start, TAU);
+  float along;
+  float sidePx;
+  if (turned <= sweep) {
+    along = turned * v_radius;
+    sidePx = (length(v_local) - v_radius) / u_pixel;
+  } else {
+    // Past an end: the round cap of the nearer one (styles PRD D56).
+    float end = start + v_arc.y;
+    float toStart = length(v_local - vec2(cos(start), sin(start)) * v_radius);
+    float toEnd = length(v_local - vec2(cos(end), sin(end)) * v_radius);
+    along = toStart < toEnd ? 0.0 : arcLength;
+    sidePx = min(toStart, toEnd) / u_pixel;
+  }
+  // Half a pixel inside its ends, as a segment's: a cap continues what the arc drew last.
+  float inset = min(u_pixel * 0.5, arcLength * 0.5);
+  if (inGap(int(v_color.a * 255.0 + 0.5), v_arc.z + clamp(along, inset, arcLength - inset), v_factor)) discard;
+  float c = coverageOf(sidePx, v_width);
   if (c <= 0.0) discard;
   o_color = shade(v_color.rgb, c);
 }`;
@@ -250,7 +370,8 @@ void main() {
   }
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
   float halfPx = u_pointSize * 0.5 + 1.0;
-  gl_Position = vec4((a_at + u_origin + corner * halfPx * u_pixel) * u_scale, 0.0, 1.0);
+  // The quad is a screen square at the point's place: a symbol stays upright on a turned view.
+  gl_Position = vec4(u_view * (a_at + u_origin) + corner * halfPx * u_ndcPixel, 0.0, 1.0);
   v_px = corner * halfPx;
   v_color = color;
 }`;
@@ -337,7 +458,7 @@ void main() {
   float c = cos(a_rotation);
   float s = sin(a_rotation);
   vec2 rotated = vec2(local.x * c - local.y * s, local.x * s + local.y * c);
-  gl_Position = vec4((a_at + u_origin + rotated) * u_scale, 0.0, 1.0);
+  gl_Position = vec4(u_view * (a_at + u_origin + rotated), 0.0, 1.0);
   float column = mod(a_cell, u_atlasCells.x);
   float row = floor(a_cell / u_atlasCells.x);
   v_uv = (vec2(column, row) + vec2(corner.x, 1.0 - corner.y)) / u_atlasCells;
@@ -367,7 +488,7 @@ void main() {
 export const IMPOSTOR_VS = /* glsl */ `#version 300 es
 precision highp float;
 uniform vec2 u_origin;
-uniform vec2 u_scale;
+uniform mat2 u_view;
 uniform vec2 u_size;
 // The texture's part the quad shows: its corners' coordinates (u0, v0) and (u1, v1), from the quad's bottom left.
 uniform vec4 u_crop;
@@ -375,7 +496,7 @@ out vec2 v_uv;
 
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  gl_Position = vec4((u_origin + corner * u_size) * u_scale, 0.0, 1.0);
+  gl_Position = vec4(u_view * (u_origin + corner * u_size), 0.0, 1.0);
   v_uv = mix(u_crop.xy, u_crop.zw, corner);
 }`;
 
@@ -436,6 +557,7 @@ void main() {
 export const HATCH_VS = /* glsl */ `#version 300 es
 precision highp float;
 ${VIEW}
+${SIZING}
 ${LAYERS}
 layout(location = 0) in vec2 a_pos;
 layout(location = 1) in float a_angle;
@@ -445,6 +567,7 @@ layout(location = 4) in vec4 a_color;
 layout(location = 5) in uvec4 a_layer;
 out float v_phase;
 flat out float v_spacing;
+flat out float v_alpha;
 flat out vec4 v_color;
 
 void main() {
@@ -454,10 +577,16 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
-  gl_Position = vec4((a_pos + u_origin) * u_scale, 0.0, 1.0);
+  gl_Position = vec4(u_view * (a_pos + u_origin), 0.0, 1.0);
+  // The fourth byte (fillByte in hatch.ts): the display mode of a print-size fill, whose spacing is then millimetres on
+  // paper, and an explicit opacity in 1/63 (0: the default look).
+  int code = int(a_color.a * 255.0 + 0.5);
+  int mode = code & 3;
+  float spacing = mode == 0 ? a_spacing : a_spacing * sizeUnit(mode, a_spacing, 1.0);
   vec2 n = vec2(-sin(a_angle), cos(a_angle));
-  v_phase = a_spacing > 0.0 ? a_phase + dot(a_pos, n) / a_spacing : 0.0;
-  v_spacing = a_spacing;
+  v_phase = spacing > 0.0 ? a_phase + dot(a_pos, n) / spacing : 0.0;
+  v_spacing = spacing;
+  v_alpha = float(code >> 2) / 63.0;
   v_color = color;
 }`;
 
@@ -467,21 +596,109 @@ ${VIEW}
 ${SHADE}
 in float v_phase;
 flat in float v_spacing;
+flat in float v_alpha;
 flat in vec4 v_color;
 out vec4 o_color;
 
 void main() {
+  // A solid is a light wash unless the drawing gave it an opacity (a background colour, a shading, D34, D36).
   if (v_spacing <= 0.0) {
-    o_color = wash(v_color.rgb, 0.35);
+    o_color = wash(v_color.rgb, v_alpha > 0.0 ? v_alpha : 0.35);
     return;
   }
   // Lines closer than three pixels would be a grey wash: draw them as a light fill instead.
   if (v_spacing < 3.0 * u_pixel) {
-    o_color = wash(v_color.rgb, 0.2);
+    o_color = wash(v_color.rgb, v_alpha > 0.0 ? 0.2 * v_alpha : 0.2);
     return;
   }
   float px = abs(fract(v_phase + 0.5) - 0.5) * v_spacing / u_pixel;
-  float c = clamp(u_width * 0.5 + 0.5 - px, 0.0, 1.0);
+  float c = clamp(u_width * 0.5 + 0.5 - px, 0.0, 1.0) * (v_alpha > 0.0 ? v_alpha : 1.0);
+  if (c <= 0.0) discard;
+  o_color = shade(v_color.rgb, c);
+}`;
+
+/**
+ * Print-size symbols (styles PRD D31): instances of one geometry in millimetres, placed by the GPU each frame. A
+ * symbol's vertex gives a segment's two ends and which corner of its quad it is (kind 0–3: bit 0 the end, bit 1 the
+ * side), or a filled triangle's corner (kind 4). `u_mmWorld` is the world units of a millimetre in the mode the symbol is
+ * drawn in (`symbolWorldPerMm`), `u_angle` how its angle is taken: the instance's own, or one for all (upright on screen,
+ * or north). The segment's ends are turned into pixels, so its width is a pixel count whatever the size and the turn.
+ */
+export const SYMBOL_VS = /* glsl */ `#version 300 es
+precision highp float;
+${VIEW}
+${CULL}
+${LAYERS}
+uniform float u_mmWorld;
+uniform float u_extentMm;
+/** Whether the instance's own rotation is used (1), or u_angle for every instance (0). */
+uniform float u_ownAngle;
+uniform float u_angle;
+uniform vec3 u_selectColor;
+layout(location = 0) in vec4 a_geom;
+layout(location = 1) in float a_kind;
+layout(location = 2) in vec4 a_inst;
+layout(location = 3) in vec4 a_color;
+layout(location = 4) in uvec4 a_layer;
+layout(location = 5) in uvec4 a_flags;
+out float v_side;
+flat out vec4 v_color;
+
+vec2 turn(vec2 v, float c, float s) {
+  return vec2(v.x * c - v.y * s, v.x * s + v.y * c);
+}
+
+void main() {
+  vec4 color = layered(a_color, a_layer);
+  if (color.a < 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  float halfPx = u_width * 0.5 + 1.0;
+  float k = u_mmWorld * a_inst.w;
+  vec2 centre = a_inst.xy + u_origin;
+  float reach = u_extentMm * k + halfPx * u_pixel;
+  if (offscreen(centre - reach, centre + reach)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  float angle = u_ownAngle > 0.5 ? a_inst.z : u_angle;
+  float c = cos(angle);
+  float s = sin(angle);
+  vec2 at = u_view * centre;
+  vec2 a = at + u_view * turn(a_geom.xy, c, s) * k;
+  v_color = vec4(a_flags.x != 0u ? u_selectColor : color.rgb, 1.0);
+  if (a_kind >= 4.0) {
+    v_side = 0.0;
+    gl_Position = vec4(a, 0.0, 1.0);
+    return;
+  }
+  // A segment: both ends in pixels from the view centre, then its quad's corner a pixel and a half out.
+  vec2 b = at + u_view * turn(a_geom.zw, c, s) * k;
+  vec2 pa = a / u_ndcPixel;
+  vec2 pb = b / u_ndcPixel;
+  vec2 d = pb - pa;
+  float len = length(d);
+  vec2 dir = len > 0.0 ? d / len : vec2(1.0, 0.0);
+  vec2 n = vec2(-dir.y, dir.x);
+  float t = mod(a_kind, 2.0);
+  float side = a_kind >= 2.0 ? 1.0 : -1.0;
+  vec2 p = mix(pa, pb, t) + dir * (t * 2.0 - 1.0) * halfPx + n * side * halfPx;
+  gl_Position = vec4(p * u_ndcPixel, 0.0, 1.0);
+  v_side = side * halfPx;
+}`;
+
+export const SYMBOL_FS = /* glsl */ `#version 300 es
+precision highp float;
+${VIEW}
+${COVERAGE}
+${SHADE}
+in float v_side;
+flat in vec4 v_color;
+out vec4 o_color;
+
+void main() {
+  float c = coverage(v_side);
   if (c <= 0.0) discard;
   o_color = shade(v_color.rgb, c);
 }`;

@@ -1,7 +1,7 @@
 import Flatbush from 'flatbush';
 import { arcSegment, ccwSweep, type Segment, type Vec2 } from '@mintplayer/mercator-core';
 import type { Entity } from '@mintplayer/mercator-cad';
-import type { LayerState } from '@mintplayer/mercator-render';
+import type { LayerStateMode, LayerState } from '@mintplayer/mercator-render';
 import type { Box, EntityGeometry, Primitive } from './primitives';
 import { Loop } from './lasso';
 import { boxInside, crossesRect, pickEntityAmong, type PickCandidate, type SelectedEntity } from './selection';
@@ -38,13 +38,27 @@ const POINT_KINDS = ['node', 'insertion', 'endpoint'] as const;
 /** Whether a primitive on these layers is hidden: by the layers' index in the drawing. */
 export type LayerFilter = (layer: number, top: number) => boolean;
 
-/** The session's layer state as a filter, as the GPU hides (§5.21): own layer off or frozen, top-level layer frozen. */
-export function layerFilter(states: readonly LayerState[]): LayerFilter {
-  return (layer, top) => {
-    const own = states[layer];
-    const parent = states[top];
-    return (own !== undefined && (!own.on || own.frozen)) || (parent !== undefined && parent.frozen);
-  };
+/**
+ * What a layer's state is asked for (styles PRD D43): `draw` is everything but Hidden layers (what the GPU shows); `snap`
+ * is Edit and Snap layers, and what extend and trim take as boundaries; `pick` is Edit layers only, for picking,
+ * selecting and every modify command.
+ */
+export type LayerPurpose = 'draw' | 'snap' | 'pick';
+
+const ALLOWED: Readonly<Record<LayerPurpose, readonly LayerStateMode[]>> = {
+  draw: ['edit', 'snap', 'frozen'],
+  snap: ['edit', 'snap'],
+  pick: ['edit'],
+};
+
+/**
+ * The session's layer state as a filter for one purpose: hides what the state does not allow it. A primitive's own
+ * layer and its top-level layer (the INSERT's, §5.21) must both allow it.
+ */
+export function layerFilter(states: readonly LayerState[], purpose: LayerPurpose): LayerFilter {
+  const allowed = ALLOWED[purpose];
+  const barred = (state: LayerState | undefined): boolean => state !== undefined && !allowed.includes(state.mode);
+  return (layer, top) => barred(states[layer]) || barred(states[top]);
 }
 
 /** Packs the snaps of a cell's entities, drawn by `geometry` (whose `layers` should be `'all'`). */
@@ -79,6 +93,18 @@ export function packSnaps(geometry: EntityGeometry, entities: Iterable<readonly 
     starts: Int32Array.from(starts),
     data: Float64Array.from(data),
   };
+}
+
+/** Which of a selection's items `eachPrimitiveOf` gives, and how (styles PRD S7). */
+export interface PrimitiveWalk {
+  /** Only the items whose box reaches into this window of the drawing. */
+  window?: Box;
+  /**
+   * An item smaller than this in both directions is not given as its primitives: `small` gets the centre of its box, if
+   * a layer `hidden` leaves shown holds any of it. Zoomed out, such a shape is a pixel or two on screen.
+   */
+  under?: number;
+  small?: (x: number, y: number) => void;
 }
 
 /** A cell's snaps on the page: its pack, indexed by a Flatbush of its items' boxes in doubles. */
@@ -191,12 +217,26 @@ export class CellSnaps {
 
   /** The primitives of these entities: what draws a selection highlighted. */
   primitivesOf(handles: ReadonlySet<string>, hidden?: LayerFilter): Primitive[] {
-    const { ids, itemEntity, starts, data } = this.packed;
     const primitives: Primitive[] = [];
-    for (let i = 0; i < itemEntity.length; i++) {
-      if (handles.has(ids[itemEntity[i]])) for (const p of decode(data, starts[i], starts[i + 1], hidden)) primitives.push(p);
-    }
+    this.eachPrimitiveOf(handles, hidden, {}, (p) => primitives.push(p));
     return primitives;
+  }
+
+  /** Each primitive of these entities, item by item, none of them kept (styles PRD S7); `walk` says which items. */
+  eachPrimitiveOf(handles: ReadonlySet<string>, hidden: LayerFilter | undefined, walk: PrimitiveWalk, visit: (primitive: Primitive) => void): void {
+    const { ids, itemEntity, starts, data, boxes } = this.packed;
+    const { window, under = 0, small } = walk;
+    for (let i = 0; i < itemEntity.length; i++) {
+      if (!handles.has(ids[itemEntity[i]])) continue;
+      const b = i * 4;
+      if (window !== undefined && (boxes[b] > window[2] || boxes[b + 1] > window[3] || boxes[b + 2] < window[0] || boxes[b + 3] < window[1])) continue;
+      if (small !== undefined && boxes[b + 2] - boxes[b] < under && boxes[b + 3] - boxes[b + 1] < under) {
+        // Nothing decoded: decoding was nine tenths of drawing an imported survey's selection (S7).
+        if (anyShown(data, starts[i], starts[i + 1], hidden)) small((boxes[b] + boxes[b + 2]) / 2, (boxes[b + 1] + boxes[b + 3]) / 2);
+        continue;
+      }
+      for (const p of decode(data, starts[i], starts[i + 1], hidden)) visit(p);
+    }
   }
 
   /** The box of an entity's items together; null when this cell holds none of it. */
@@ -251,6 +291,15 @@ export class SnapCellSet {
   private readonly cells = new Map<number, CellSnaps>();
   private readonly asked = new Set<number>();
   private readonly edits = new Map<string, CellSnaps>();
+  private changes = 0;
+
+  /**
+   * Moves with each change of the snaps it holds, and only then: what the page draws from them (a selection's outlines,
+   * styles PRD S7) is kept while it stays.
+   */
+  get revision(): number {
+    return this.changes;
+  }
 
   /** The cells of `drawn` it neither holds nor has asked for, now asked for. */
   ask(drawn: Iterable<number>): number[] {
@@ -266,6 +315,7 @@ export class SnapCellSet {
   add(cell: number, packed: PackedSnaps): void {
     this.asked.delete(cell);
     this.cells.set(cell, new CellSnaps(packed));
+    this.changes++;
   }
 
   /** Whether it holds a cell's snaps. */
@@ -280,7 +330,11 @@ export class SnapCellSet {
 
   /** Keeps the snaps of the cells the view still holds, and lets go of the others. */
   retain(held: (cell: number) => boolean): void {
-    for (const cell of [...this.cells.keys()]) if (!held(cell)) this.cells.delete(cell);
+    for (const cell of [...this.cells.keys()]) {
+      if (held(cell)) continue;
+      this.cells.delete(cell);
+      this.changes++;
+    }
   }
 
   /**
@@ -289,12 +343,14 @@ export class SnapCellSet {
   clear(): void {
     this.cells.clear();
     this.asked.clear();
+    this.changes++;
   }
 
   /** A layout's edit layer (its block record's handle), in place of the one before; null when it has none. */
   setEdits(owner: string, packed: PackedSnaps | null): void {
     if (packed === null) this.edits.delete(owner);
     else this.edits.set(owner, new CellSnaps(packed));
+    this.changes++;
   }
 
   /** What it holds, in bytes. */
@@ -392,12 +448,46 @@ export class SnapCellSet {
     return found;
   }
 
+  /**
+   * The primitives of each of `handles`, in the order its items hold them, with what `hidden` hides left out: the curves a
+   * plane's boundary is found among (styles PRD D33). One pass over the items, whatever the number of handles.
+   */
+  primitivesByEntity(handles: ReadonlySet<string>, drawn: Iterable<number>, edits?: string, hidden?: LayerFilter): Map<string, Primitive[]> {
+    const found = new Map<string, Primitive[]>();
+    for (const cell of this.among(drawn, edits)) {
+      const { ids, itemEntity, starts, data } = cell.packed;
+      for (let i = 0; i < itemEntity.length; i++) {
+        const handle = ids[itemEntity[i]];
+        if (!handles.has(handle)) continue;
+        let list = found.get(handle);
+        if (list === undefined) found.set(handle, (list = []));
+        for (const p of decode(data, starts[i], starts[i + 1], hidden)) list.push(p);
+      }
+    }
+    return found;
+  }
+
   /** The primitives of a selection, to draw it highlighted. */
   primitivesOf(handles: ReadonlySet<string>, drawn: Iterable<number>, edits?: string, hidden?: LayerFilter): Primitive[] {
     const primitives: Primitive[] = [];
-    if (handles.size === 0) return primitives;
-    for (const cell of this.among(drawn, edits)) for (const p of cell.primitivesOf(handles, hidden)) primitives.push(p);
+    this.eachPrimitiveOf(handles, drawn, edits, hidden, {}, (p) => primitives.push(p));
     return primitives;
+  }
+
+  /**
+   * The primitives of a selection one at a time, none of them kept, in `primitivesOf`'s order: how a selection of
+   * hundreds of thousands of shapes is drawn (styles PRD S7). `walk` says which items, and which come as a dot.
+   */
+  eachPrimitiveOf(
+    handles: ReadonlySet<string>,
+    drawn: Iterable<number>,
+    edits: string | undefined,
+    hidden: LayerFilter | undefined,
+    walk: PrimitiveWalk,
+    visit: (primitive: Primitive) => void,
+  ): void {
+    if (handles.size === 0) return;
+    for (const cell of this.among(drawn, edits)) cell.eachPrimitiveOf(handles, hidden, walk, visit);
   }
 
   private among(drawn: Iterable<number>, edits?: string): CellSnaps[] {
@@ -442,6 +532,19 @@ export function primitiveSegments(p: Primitive): Segment[] {
   return [...Array(parts).keys()].map((i) => arcSegment(p.c, p.r, p.start + (sweep * i) / parts, sweep / parts));
 }
 
+/** Whether a layer `hidden` leaves shown holds any of an item's primitives: `decode`'s test, with nothing decoded. */
+function anyShown(data: Float64Array, from: number, to: number, hidden?: LayerFilter): boolean {
+  if (hidden === undefined) return from < to;
+  let i = from;
+  while (i < to) {
+    const tag = data[i];
+    const layer = data[i + 1];
+    if (layer < 0 || !hidden(layer, data[i + 2])) return true;
+    i += 3 + (tag <= ENDPOINT ? 2 : tag === SEGMENT || tag === CHORD ? 4 : 5);
+  }
+  return false;
+}
+
 function decode(data: Float64Array, from: number, to: number, hidden?: LayerFilter): Primitive[] {
   const primitives: Primitive[] = [];
   let i = from;
@@ -456,8 +559,10 @@ function decode(data: Float64Array, from: number, to: number, hidden?: LayerFilt
       i += 2;
     } else if (tag === SEGMENT || tag === CHORD) {
       if (keep) {
-        const segment: Primitive = { k: 'segment', a: [data[i], data[i + 1]], b: [data[i + 2], data[i + 3]] };
-        primitives.push(tag === CHORD ? { ...segment, chord: true } : segment);
+        const a: Vec2 = [data[i], data[i + 1]];
+        const b: Vec2 = [data[i + 2], data[i + 3]];
+        // No spread: a selection's outlines decode millions of these (styles PRD S7).
+        primitives.push(tag === CHORD ? { k: 'segment', a, b, chord: true } : { k: 'segment', a, b });
       }
       i += 4;
     } else {

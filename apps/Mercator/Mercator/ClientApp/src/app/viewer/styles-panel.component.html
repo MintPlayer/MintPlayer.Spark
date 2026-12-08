@@ -1,0 +1,54 @@
+<div class="styles" data-styles-panel>
+  @if (starter()) {
+    <!-- The starter is shared and read-only (D46): a copy is the user's own. -->
+    <bs-alert color="info" data-starter-notice>{{ 'app.styleStarterNotice' | t }}</bs-alert>
+    <button type="button" [color]="colors.primary" [disabled]="copying()" (click)="copy()" [title]="'app.stylesPanelStarterCopyTitle' | t" data-starter-copy>
+      <spark-icon name="plus-square" />
+      {{ 'app.styleStarterCopy' | t }}
+    </button>
+    @if (error(); as message) {
+      <bs-alert color="danger" data-starter-error>{{ message }}</bs-alert>
+    }
+  } @else {
+    <bs-button-group class="toolbar">
+      <button type="button" [color]="colors.secondary" [title]="'app.stylesPanelAddTitle' | t" [attr.aria-label]="'app.styleAdd' | t" (click)="add()" data-style-add>
+        <spark-icon name="plus-square" />
+      </button>
+      <button type="button" [color]="colors.secondary" [title]="'app.stylesPanelImportTitle' | t" [attr.aria-label]="'app.styleImport' | t" (click)="pick()" data-style-import>
+        <spark-icon name="upload" />
+      </button>
+      <button type="button" [color]="colors.secondary" (click)="download('lin')" [title]="'app.stylesPanelExportLinTitle' | t" data-style-export="lin">
+        <spark-icon name="download" />
+        .lin
+      </button>
+      <button type="button" [color]="colors.secondary" (click)="download('pat')" [title]="'app.stylesPanelExportPatTitle' | t" data-style-export="pat">
+        <spark-icon name="download" />
+        .pat
+      </button>
+    </bs-button-group>
+    <input #file type="file" accept=".lin,.pat,.lib" hidden [title]="'app.stylesPanelImportFileTitle' | t" (change)="chosen($event)" data-style-file />
+  }
+  @if (host().rows().length === 0) {
+    <p class="empty" data-styles-empty>{{ 'app.stylesEmpty' | t }}</p>
+  } @else {
+    <ul class="items">
+      @for (row of host().rows(); track row.key) {
+        <li class="item" [attr.data-style-item]="row.name" [attr.data-style-state]="row.invalid === null ? 'valid' : 'invalid'">
+          <button type="button" class="pick" (click)="choose(row)" [title]="'app.stylesPanelPickTitle' | t">
+            <spark-icon [name]="row.invalid === null ? 'check-lg' : 'x-lg'" />
+            <span class="name" [title]="row.key">{{ row.name }}</span>
+            <span class="kind">{{ kindLabels[row.kind] | t }}</span>
+          </button>
+          @if (!starter()) {
+            <button type="button" class="edit" [title]="'app.stylesPanelEditTitle' | t" [attr.aria-label]="'app.styleEdit' | t" (click)="host().editLayer(row)" data-style-edit>
+              <spark-icon name="pencil" />
+            </button>
+          }
+          @if (row.invalid; as reason) {
+            <span class="reason" data-style-reason>{{ reason | t }}</span>
+          }
+        </li>
+      }
+    </ul>
+  }
+</div>

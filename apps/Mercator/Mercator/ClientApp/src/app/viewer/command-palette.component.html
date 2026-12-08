@@ -12,6 +12,7 @@
           type="text"
           autocomplete="off"
           spellcheck="false"
+          [title]="'app.commandPaletteSearchTitle' | t"
           [placeholder]="'app.paletteSearch' | t"
           [value]="query()"
           (input)="type($any($event.target).value)"
@@ -37,6 +38,6 @@
     </bs-form>
   }
   <ng-container *bsModalFooter>
-    <button type="button" [color]="colors.secondary" (click)="open.set(false)">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.secondary" (click)="open.set(false)" [title]="'app.commandPaletteCancelTitle' | t">{{ 'common.cancel' | t }}</button>
   </ng-container>
 </bs-modal>

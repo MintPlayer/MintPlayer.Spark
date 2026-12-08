@@ -5,6 +5,7 @@ import {
   NODE_COMMANDS,
   ORGANISE_COMMANDS,
   SELECTION_COMMANDS,
+  UCS_COMMANDS,
   type CommandRun,
 } from '@mintplayer/mercator-snap';
 
@@ -22,6 +23,9 @@ export interface ViewerCommand extends CommandInfo {
   readonly touchOnly?: boolean;
 }
 
+/** The UCS commands' ids: they run without the lease, as a system the tab does not store is the page's own (D37). */
+export const UCS_COMMAND_IDS: ReadonlySet<string> = new Set(UCS_COMMANDS.map((command) => command.id));
+
 /**
  * The libraries' keys as translation keys (§5.35): a command's name is `app.cmd<Id>`, a prompt `app.prompt<Key>`, an
  * option `app.option<Key>`, a command's message `app.message<Key>`.
@@ -38,6 +42,11 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...NODE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  // Styles PRD D37: the UCS commands, then the panel and Plan view; D45: import into the open drawing.
+  ...UCS_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  { id: 'ucsPanel', group: 'view', aliases: [], name: keyOf('cmd', 'ucsPanel') },
+  { id: 'planView', group: 'view', aliases: ['PLAN'], name: keyOf('cmd', 'planView') },
+  { id: 'importInto', group: 'edit', aliases: ['IMPORT'], name: keyOf('cmd', 'importInto') },
   { id: 'properties', group: 'view', aliases: ['PR'], name: 'app.properties' },
   { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
   { id: 'redo', group: 'edit', aliases: [], name: 'app.cmdRedo' },
@@ -79,6 +88,9 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'saveNow', group: 'edit', aliases: [], name: keyOf('cmd', 'saveNow') },
   { id: 'openLibrary', group: 'view', aliases: [], name: keyOf('cmd', 'openLibrary') },
   { id: 'repeat', group: 'view', aliases: [], name: keyOf('cmd', 'repeat') },
+  // Styles PRD D25, D30: the Navigate size toggle, and update from library (edits the drawing, so it needs the lease).
+  { id: 'cycleSize', group: 'view', aliases: [], name: keyOf('cmd', 'cycleSize') },
+  { id: 'updateFromLibrary', group: 'edit', aliases: [], name: keyOf('cmd', 'updateFromLibrary') },
   { id: 'toggleOsnap', group: 'view', aliases: [], name: keyOf('cmd', 'toggleOsnap') },
   { id: 'toggleLink', group: 'view', aliases: [], name: keyOf('cmd', 'toggleLink') },
   { id: 'toggleGrid', group: 'view', aliases: [], name: keyOf('cmd', 'toggleGrid') },

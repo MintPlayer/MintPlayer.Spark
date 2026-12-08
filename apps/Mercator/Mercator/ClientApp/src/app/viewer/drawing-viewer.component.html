@@ -20,18 +20,30 @@
           {{ action.label | resolveTranslation }}<span class="alias">{{ shapeActionAlias(action.name) }}</span>
         </bs-dropdown-item>
       }
+      <bs-dropdown-item value="comment" data-shape-menu="comment">{{ 'app.cmdComment' | t }}</bs-dropdown-item>
       <bs-dropdown-item value="properties" data-shape-menu="properties">{{ 'app.properties' | t }}</bs-dropdown-item>
     </bs-dropdown-menu>
   </ng-template>
 </canvas>
 <!-- Always mounted, so its modal animates (§5.54). -->
-<app-style-dialog [(open)]="styleOpen" [data]="styleDialog()" [angleUnit]="angleUnit()" [addLayer]="addLayer" (applied)="applyStyle($event)" />
+<app-style-dialog [(open)]="styleOpen" [data]="styleDialog()" [angleUnit]="angleUnit()" [addLayer]="addLayer" (applied)="applyStyle($event)" (pointSymbol)="chooseSymbolForPoints()" />
+@if (axesLines(); as axes) {
+  <!-- The axes of the active system drawn on the drawing (D38), labelled X and Y. -->
+  <svg class="axes-overlay" data-viewer-axes-overlay>
+    <path class="axis-x" [attr.d]="axes.x" />
+    <path class="axis-y" [attr.d]="axes.y" />
+    <text class="axis-label axis-x" [attr.x]="axes.xLabel[0]" [attr.y]="axes.xLabel[1]">X</text>
+    <text class="axis-label axis-y" [attr.x]="axes.yLabel[0]" [attr.y]="axes.yLabel[1]">Y</text>
+  </svg>
+}
 @if (gridPath()) {
   <!-- The grid (§5.39): its lines, thinned by powers of ten until they are twelve pixels apart. -->
   <svg class="grid-overlay" data-viewer-grid>
     <path [attr.d]="gridPath()" />
   </svg>
 }
+<!-- A selection of more shapes than the overlay draws an element each for (styles PRD S7): its outlines, drawn here. -->
+<canvas #selectionLayer class="selection-layer" data-viewer-selection-layer aria-hidden="true"></canvas>
 @if (overlay(); as o) {
   <!-- Measuring (§5.24): the rubber band, the points picked, and the object snap's marker with its name. A drafting
        command's preview too (§5.34). -->
@@ -159,17 +171,23 @@
     [relative]="d.relative"
     [liveDistance]="d.distance"
     [liveAngle]="d.angle"
+    [stations]="d.stations"
     (submitted)="submitCommand($event)"
+    (stationTyped)="submitStation($event)"
   />
+}
+@if (commentTip(); as tip) {
+  <!-- Styles PRD D42: a shape's comment on hover (desktop). -->
+  <div class="comment-tip" [style.left.px]="tip.x + 14" [style.top.px]="tip.y + 22" role="tooltip" data-viewer-comment-tip>{{ tip.text }}</div>
 }
 @if (snapMenu(); as m) {
   <!-- Shift + right click (§5.39): the object snap for the next point only. -->
   <bs-card class="snap-menu" data-bs-theme="dark" [style.left.px]="m.x" [style.top.px]="m.y" data-viewer-snap-menu>
     <bs-card-body>
       @for (kind of onceKinds; track kind) {
-        <button type="button" [color]="colors.secondary" (click)="chooseOnce(kind)" [attr.data-snap-once]="kind">{{ snapLabels[kind] | t }}</button>
+        <button type="button" [color]="colors.secondary" (click)="chooseOnce(kind)" [title]="snapTitles[kind] | t" [attr.data-snap-once]="kind">{{ snapLabels[kind] | t }}</button>
       }
-      <button type="button" [color]="colors.secondary" (click)="chooseOnce('none')" data-snap-once="none">{{ 'app.snapOnceNone' | t }}</button>
+      <button type="button" [color]="colors.secondary" (click)="chooseOnce('none')" [title]="'app.viewerSnapOnceNoneTitle' | t" data-snap-once="none">{{ 'app.snapOnceNone' | t }}</button>
     </bs-card-body>
   </bs-card>
 }
@@ -189,7 +207,7 @@
     }
     @case ('failed') {
       <span class="failed" data-viewer-status="failed">{{ 'app.viewerFailed' | t }} {{ error() }}</span>
-      <button type="button" [color]="colors.secondary" (click)="reportFile()" data-viewer-report>
+      <button type="button" [color]="colors.secondary" (click)="reportFile()" [title]="'app.viewerReportTitle' | t" data-viewer-report>
         <spark-icon name="flag" />
         {{ 'app.reportViewer' | t }}
       </button>
@@ -215,7 +233,7 @@
         <button
           type="button"
           class="tool"
-          [title]="('app.commandLine' | t) + keyTip('commandLine')"
+          [title]="('app.viewerCommandLineTitle' | t) + keyTip('commandLine')"
           [attr.aria-label]="'app.commandLine' | t"
           [attr.aria-pressed]="commandShown()"
           (click)="toggleCommandLine()"
@@ -226,13 +244,13 @@
       }
       @if (!barsOutside()) {
         <!-- Without tool windows (the lab's viewers), the bar keeps the windows' tools; the editor's are in its windows. -->
-        <button type="button" class="tool" [title]="('app.zoomExtents' | t) + keyTip('zoomExtents')" [attr.aria-label]="'app.zoomExtents' | t" (click)="zoomExtents()" data-viewer-extents>
+        <button type="button" class="tool" [title]="('app.viewerZoomExtentsTitle' | t) + keyTip('zoomExtents')" [attr.aria-label]="'app.zoomExtents' | t" (click)="zoomExtents()" data-viewer-extents>
           <spark-icon name="tool-zoomExtents" />
         </button>
         <button
           type="button"
           class="tool"
-          [title]="'app.zoomWindow' | t"
+          [title]="'app.viewerZoomWindowTitle' | t"
           [attr.aria-label]="'app.zoomWindow' | t"
           [attr.aria-pressed]="windowArmed()"
           (click)="zoomWindow(!windowArmed())"
@@ -242,7 +260,7 @@
         </button>
       }
       @if (namedViews().length > 0) {
-        <button type="button" class="tool menu" [title]="'app.namedViews' | t" [attr.aria-label]="'app.namedViews' | t" data-viewer-views>
+        <button type="button" class="tool menu" [title]="'app.viewerNamedViewsTitle' | t" [attr.aria-label]="'app.namedViews' | t" data-viewer-views>
           <spark-icon name="bookmark" />
           <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="showNamedView($event.value)">
             @for (view of namedViews(); track $index; let i = $index) {
@@ -252,13 +270,13 @@
         </button>
       }
       @if (!barsOutside()) {
-        <button type="button" class="tool" [title]="'app.layers' | t" [attr.aria-label]="'app.layers' | t" (click)="layersOpen.set(true)" data-viewer-layers>
+        <button type="button" class="tool" [title]="'app.viewerLayersTitle' | t" [attr.aria-label]="'app.layers' | t" (click)="layersOpen.set(true)" data-viewer-layers>
           <spark-icon name="tool-layers" />
         </button>
         <button
           type="button"
           class="tool"
-          [title]="'app.properties' | t"
+          [title]="'app.viewerPropertiesTitle' | t"
           [attr.aria-label]="'app.properties' | t"
           [attr.aria-pressed]="propertiesOpen()"
           (click)="propertiesOpen.set(!propertiesOpen())"
@@ -272,7 +290,7 @@
         <button
           type="button"
           class="tool"
-          [title]="'app.snapshots' | t"
+          [title]="'app.viewerSnapshotsTitle' | t"
           [attr.aria-label]="'app.snapshots' | t"
           [disabled]="editSession.lease() !== 'editing'"
           (click)="openSnapshots()"
@@ -282,7 +300,7 @@
         </button>
       }
       @if (!barsOutside()) {
-        <button type="button" class="tool menu" [title]="'app.measure' | t" [attr.aria-label]="'app.measure' | t" data-viewer-measure>
+        <button type="button" class="tool menu" [title]="'app.viewerMeasureTitle' | t" [attr.aria-label]="'app.measure' | t" data-viewer-measure>
           <spark-icon name="rulers" />
           <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="measure($event.value)">
             @for (kind of measureKinds; track kind) {
@@ -294,7 +312,7 @@
         <button
           type="button"
           class="tool menu"
-          [title]="'app.draw' | t"
+          [title]="'app.viewerDrawTitle' | t"
           [attr.aria-label]="'app.draw' | t"
           [disabled]="editSession.lease() !== 'editing'"
           data-viewer-draw
@@ -313,7 +331,7 @@
         <button
           type="button"
           class="tool menu"
-          [title]="'app.modify' | t"
+          [title]="'app.viewerModifyTitle' | t"
           [attr.aria-label]="'app.modify' | t"
           [disabled]="editSession.lease() !== 'editing'"
           data-viewer-modify
@@ -334,7 +352,7 @@
         type="button"
         class="tool"
         [disabled]="history().undo === null || editSession.lease() !== 'editing'"
-        [title]="('app.cmdUndo' | t) + keyTip('undo')"
+        [title]="('app.viewerUndoTitle' | t) + keyTip('undo')"
         [attr.aria-label]="'app.cmdUndo' | t"
         (click)="undo()"
         data-viewer-undo
@@ -345,22 +363,28 @@
         type="button"
         class="tool"
         [disabled]="history().redo === null || editSession.lease() !== 'editing'"
-        [title]="('app.cmdRedo' | t) + keyTip('redo')"
+        [title]="('app.viewerRedoTitle' | t) + keyTip('redo')"
         [attr.aria-label]="'app.cmdRedo' | t"
         (click)="redo()"
         data-viewer-redo
       >
         <spark-icon name="arrow-clockwise" />
       </button>
-      <button type="button" class="tool" [title]="'app.export' | t" [attr.aria-label]="'app.export' | t" (click)="exportOpen.set(true)" data-viewer-export>
+      <button type="button" class="tool" [title]="'app.viewerExportTitle' | t" [attr.aria-label]="'app.export' | t" (click)="exportOpen.set(true)" data-viewer-export>
         <spark-icon name="download" />
       </button>
+      @if (editable()) {
+        <button type="button" class="tool" [title]="'app.viewerImportTitle' | t" [attr.aria-label]="'app.importInto' | t" (click)="runCommand('importInto')" data-viewer-import>
+          <spark-icon name="tool-importInto" />
+        </button>
+      }
+      <app-axis-indicator [ucs]="ucs.active()" [rotations]="axisRotations()" [pressed]="ucs.axesShown()" (toggled)="toggleAxes()" />
       <!-- What HIDEOBJECTS and ISOLATEOBJECTS hid shows again (§5.41); the editor's Navigate window has it. -->
       @if (hiding() && !barsOutside()) {
         <button
           type="button"
           class="tool"
-          [title]="'app.cmdUnisolateobjects' | t"
+          [title]="'app.viewerUnisolateTitle' | t"
           [attr.aria-label]="'app.cmdUnisolateobjects' | t"
           (click)="runCommand('unisolateobjects')"
           data-viewer-unisolate
@@ -368,10 +392,10 @@
           <spark-icon name="eye-slash" />
         </button>
       }
-      <button type="button" class="tool" [title]="'app.keyboardShortcuts' | t" [attr.aria-label]="'app.keyboardShortcuts' | t" (click)="openShortcuts()" data-viewer-shortcuts>
+      <button type="button" class="tool" [title]="'app.viewerShortcutsTitle' | t" [attr.aria-label]="'app.keyboardShortcuts' | t" (click)="openShortcuts()" data-viewer-shortcuts>
         <spark-icon name="keyboard" />
       </button>
-      <button type="button" class="tool" [title]="'app.reportViewer' | t" [attr.aria-label]="'app.reportViewer' | t" (click)="reportFile()" data-viewer-report>
+      <button type="button" class="tool" [title]="'app.viewerReportTitle' | t" [attr.aria-label]="'app.reportViewer' | t" (click)="reportFile()" data-viewer-report>
         <spark-icon name="flag" />
       </button>
     }
@@ -389,7 +413,7 @@
         @case ('elsewhere') {
           <bs-alert color="warning" data-viewer-lease="elsewhere">
             {{ 'app.editElsewhere' | t }}
-            <button type="button" [color]="colors.primary" (click)="editSession.askToEdit()" data-viewer-edit-here>{{ 'app.editHere' | t }}</button>
+            <button type="button" [color]="colors.primary" (click)="editSession.askToEdit()" [title]="'app.viewerEditHereTitle' | t" data-viewer-edit-here>{{ 'app.editHere' | t }}</button>
           </bs-alert>
         }
         @case ('asking') {
@@ -399,8 +423,8 @@
       @if (editSession.handOverAsked()) {
         <bs-alert color="info" data-viewer-hand-over>
           {{ 'app.handOverAsked' | t }}
-          <button type="button" [color]="colors.primary" (click)="editSession.handOver()" data-viewer-hand-over-yes>{{ 'app.handOver' | t }}</button>
-          <button type="button" [color]="colors.secondary" (click)="editSession.keepEditing()" data-viewer-hand-over-no>{{ 'app.keepEditing' | t }}</button>
+          <button type="button" [color]="colors.primary" (click)="editSession.handOver()" [title]="'app.viewerHandOverTitle' | t" data-viewer-hand-over-yes>{{ 'app.handOver' | t }}</button>
+          <button type="button" [color]="colors.secondary" (click)="editSession.keepEditing()" [title]="'app.viewerKeepEditingTitle' | t" data-viewer-hand-over-no>{{ 'app.keepEditing' | t }}</button>
         </bs-alert>
       }
       @if (editSession.save() === 'conflict') {
@@ -414,7 +438,7 @@
       <bs-card-body>
         <div class="measure-head">
           <strong>{{ measureLabels[kind] | t }}</strong>
-          <button type="button" [color]="colors.secondary" (click)="endMeasure()" data-viewer-measure-end>{{ 'app.measureEnd' | t }}</button>
+          <button type="button" [color]="colors.secondary" (click)="endMeasure()" [title]="'app.viewerMeasureEndTitle' | t" data-viewer-measure-end>{{ 'app.measureEnd' | t }}</button>
         </div>
         <div class="measure-hint">{{ measureHints[kind] | t }}</div>
         @for (row of readout(); track row.label) {
@@ -424,7 +448,7 @@
           </div>
         }
         @if (kind === 'distance' || kind === 'angle') {
-          <button type="button" [color]="colors.secondary" data-viewer-angle-unit>
+          <button type="button" [color]="colors.secondary" [title]="'app.viewerAngleUnitTitle' | t" data-viewer-angle-unit>
             {{ angleUnitLabel() }}
             <bs-dropdown-menu *bsDropdown (itemSelect)="setAngleUnit($event.value)">
               @for (unit of angleUnits; track unit.unit) {
@@ -475,6 +499,7 @@
             [class.active]="i === activeLayout()"
             [attr.aria-current]="i === activeLayout() ? 'true' : null"
             (click)="openLayout(layout.owner)"
+            [title]="'app.viewerLayoutTitle' | t"
             [attr.data-layout]="layout.owner"
           >
             {{ layout.model ? ('app.modelSpace' | t) : layout.name }}
@@ -514,6 +539,11 @@
           }
         </span>
       }
+      @if (readoutName(); as system) {
+        <span class="coordinate" data-coordinate-system>{{ system }}</span>
+      }
+      <!-- Styles PRD D29: the drawing's scale. -->
+      <app-drawing-scale [scale]="stylesPage.scale()" [editable]="toolState().editing" (scaleChange)="stylesPage.setScale($event)" data-viewer-scale />
       @if (coordinates(); as at) {
         @for (row of at.own; track row.label) {
           <span class="coordinate" [attr.data-coordinate]="row.label"><span class="axis">{{ row.label }}</span>{{ row.value }}</span>
@@ -525,7 +555,7 @@
         <span class="coordinate"></span>
       }
       @if (!inPaper() && secondChoices().length > 0) {
-        <button type="button" [color]="colors.secondary" [title]="'app.secondCrs' | t" data-viewer-second-crs>
+        <button type="button" [color]="colors.secondary" [title]="'app.viewerSecondCrsTitle' | t" data-viewer-second-crs>
           {{ secondName() ?? ('app.secondCrsNone' | t) }}
           <bs-dropdown-menu *bsDropdown (itemSelect)="setSecondCrs($event.value)">
             @for (choice of secondChoices(); track choice.code) {
@@ -555,6 +585,23 @@
     </div>
   }
 </ng-template>
+<!-- Styles PRD D5: Add layer in a style drawing asks the item's kind, size and display. -->
+<app-style-layer-dialog [host]="styles" />
+<app-text-editor [target]="textTarget()" [view]="editorView()" [canvas]="editorCanvas()" (committed)="textCommitted($event)" (cancelled)="textCancelled()" />
+<app-ucs-panel
+  [(open)]="ucsOpen"
+  [systems]="ucs.named()"
+  [active]="ucs.active()"
+  [planFollows]="ucs.planFollows()"
+  [editable]="editSession.editing"
+  [rename]="renameUcs"
+  (activated)="ucs.activate($event)"
+  (world)="runCommand('ucsWorld')"
+  (deleted)="ucs.remove($event)"
+  (plan)="ucs.plan()"
+  (planFollowsChange)="ucs.setPlanFollows($event)"
+/>
+<app-import-dialog [(open)]="importOpen" [running]="importRunning()" [message]="importMessage()" (start)="startImport($event)" />
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />
 @if (editable()) {
   <app-snapshots-dialog [(open)]="snapshotsOpen" [key]="key()" [origin]="editSession.origin" (restored)="reopenDrawing()" />
@@ -574,8 +621,15 @@
   [selected]="propertySelected()"
   [layers]="propertyLayers()"
   [linetypes]="propertyLinetypes()"
+  [closedLayers]="closedLayers()"
   [angleUnit]="angleUnit()"
   [addLayer]="addLayer"
+  [drawingScale]="stylesPage.scale()"
+  [scaleEditable]="toolState().editing"
+  (scaleChosen)="stylesPage.setScale($event)"
   (edited)="editProperty($event)"
 />
+<!-- Styles PRD D25, D27, D28: the symbol picker and the update from library list. -->
+<app-styles-dialogs [page]="stylesPage" />
+<app-comment-dialog [open]="commentOpen()" (submitted)="setComment($event)" (dismissed)="commentOpen.set(false)" />
 <app-quick-select [open]="dialog() === quickSelectDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />

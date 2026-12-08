@@ -80,6 +80,24 @@ public sealed class UserSettingsTests : MercatorTest
         body.GetProperty("linkedByDefault").GetBoolean().Should().BeTrue();
         body.GetProperty("shortcutPreset").GetString().Should().Be("pythagoras");
         body.GetProperty("shortcutChanges").GetArrayLength().Should().Be(0);
+        body.GetProperty("lineWeightDisplay").GetString().Should().Be("printed");
+    }
+
+    [Fact]
+    public async Task The_line_weight_display_is_stored_alone_and_anything_else_is_refused()
+    {
+        var sp = Container();
+        await Put(sp, new UserSettingsRequest(false, "autocad"));
+
+        Status(await Put(sp, new UserSettingsRequest(null, LineWeightDisplay: "fixed"))).Should().Be(200);
+        Body(await Get(sp)).GetProperty("lineWeightDisplay").GetString().Should().Be("fixed");
+        var stored = await StoredAsync();
+        stored!.LineWeightDisplay.Should().Be("fixed");
+        stored.LinkedByDefault.Should().BeFalse();
+        stored.ShortcutPreset.Should().Be("autocad");
+
+        Status(await Put(sp, new UserSettingsRequest(null, LineWeightDisplay: "thick"))).Should().Be(400);
+        (await StoredAsync())!.LineWeightDisplay.Should().Be("fixed");
     }
 
     [Fact]

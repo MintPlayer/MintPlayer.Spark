@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, effect, input, signal } from '@angular/core';
 import { BsColorPickerComponent } from '@mintplayer/ng-bootstrap/color-picker';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { EntityAttributeDefinition } from '@mintplayer/ng-spark/models';
 import type { SparkAttributeEditRenderer } from '@mintplayer/ng-spark/renderers';
 
@@ -10,7 +11,7 @@ import type { SparkAttributeEditRenderer } from '@mintplayer/ng-spark/renderers'
  */
 @Component({
   selector: 'app-true-color-renderer',
-  imports: [BsColorPickerComponent],
+  imports: [BsColorPickerComponent, TranslateKeyPipe],
   templateUrl: './true-color-renderer.component.html',
   styleUrl: './true-color-renderer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

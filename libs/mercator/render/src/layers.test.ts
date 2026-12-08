@@ -1,6 +1,6 @@
-import { CadDocument, Color, Layer, LayerFlags } from '@mintplayer/mercator-cad';
+import { CadDocument, Color, Layer, LayerFlags, LAYER_APP, readKeyValues } from '@mintplayer/mercator-cad';
 import { DrawContext } from './draw';
-import { LAYER_FROZEN, LAYER_OFF, LAYER_SHOWN, LAYER_TEXTURE_WIDTH, layerStatePixels, layerStatesOf } from './layers';
+import { LAYER_HIDDEN, LAYER_SHOWN, LAYER_TEXTURE_WIDTH, applyLayerMode, layerAcceptsShapes, layerModeOf, layerStatePixels, layerStatesOf } from './layers';
 
 function layered(): CadDocument {
   const document = new CadDocument();
@@ -17,28 +17,70 @@ function layered(): CadDocument {
   locked.layerFlags = LayerFlags.Locked;
   locked.color = Color.fromRgb(10, 20, 30);
   document.layers.add(locked);
+  const noSnap = new Layer('Vast');
+  noSnap.layerFlags = LayerFlags.Locked;
+  applyLayerMode(noSnap, 'frozen');
+  document.layers.add(noSnap);
   return document;
 }
 
-describe('the layer state (§5.21)', () => {
+describe('the layer state (§5.21, styles PRD D43)', () => {
   it('reads each layer as the drawing has it, in the draw context’s order, ACI 7 following the background', () => {
     const states = layerStatesOf(new DrawContext(layered(), { background: 'light' }));
     expect(states).toEqual([
-      { name: '0', rgb: [0, 0, 0], on: true, frozen: false, locked: false },
-      { name: 'Uit', rgb: [255, 0, 0], on: false, frozen: false, locked: false },
-      { name: 'Bevroren', rgb: [0, 0, 0], on: false, frozen: true, locked: false },
-      { name: 'Slot', rgb: [10, 20, 30], on: true, frozen: false, locked: true },
+      { name: '0', rgb: [0, 0, 0], mode: 'edit' },
+      { name: 'Uit', rgb: [255, 0, 0], mode: 'hidden' },
+      { name: 'Bevroren', rgb: [0, 0, 0], mode: 'hidden' },
+      { name: 'Slot', rgb: [10, 20, 30], mode: 'snap' },
+      { name: 'Vast', rgb: [0, 0, 0], mode: 'frozen' },
     ]);
   });
 
-  it('packs it into a texture, a row per 256 layers: the colour, then shown, off or frozen', () => {
+  it('packs it into a texture, a row per 256 layers: the colour, then shown or hidden', () => {
     const pixels = layerStatePixels(layerStatesOf(new DrawContext(layered())));
     expect(pixels).toHaveLength(LAYER_TEXTURE_WIDTH * 4);
     expect([...pixels.subarray(0, 4)]).toEqual([255, 255, 255, LAYER_SHOWN]);
-    expect([...pixels.subarray(4, 8)]).toEqual([255, 0, 0, LAYER_OFF]);
-    // Frozen hides more than off: a block's whole content.
-    expect(pixels[11]).toBe(LAYER_FROZEN);
+    expect([...pixels.subarray(4, 8)]).toEqual([255, 0, 0, LAYER_HIDDEN]);
+    expect(pixels[11]).toBe(LAYER_HIDDEN);
+    // Snap and Frozen are drawn.
     expect([...pixels.subarray(12, 16)]).toEqual([10, 20, 30, LAYER_SHOWN]);
-    expect(layerStatePixels(Array.from({ length: 257 }, () => ({ name: '', rgb: [0, 0, 0], on: true, frozen: false, locked: false })))).toHaveLength(2 * LAYER_TEXTURE_WIDTH * 4);
+    expect(pixels[19]).toBe(LAYER_SHOWN);
+    expect(layerStatePixels(Array.from({ length: 257 }, () => ({ name: '', rgb: [0, 0, 0], mode: 'edit' as const })))).toHaveLength(2 * LAYER_TEXTURE_WIDTH * 4);
+  });
+
+  it('writes a mode as the drawing stores it: Snap is Locked, Frozen is Locked with noSnap, Hidden is Frozen', () => {
+    const layer = new Layer('L');
+    applyLayerMode(layer, 'snap');
+    expect([layer.isOn, layer.layerFlags]).toEqual([true, LayerFlags.Locked]);
+    expect(readKeyValues(layer, LAYER_APP).size).toBe(0);
+    applyLayerMode(layer, 'frozen');
+    expect(layer.layerFlags).toBe(LayerFlags.Locked);
+    expect(readKeyValues(layer, LAYER_APP).get('noSnap')).toBe(true);
+    expect(layerModeOf(layer)).toBe('frozen');
+    applyLayerMode(layer, 'hidden');
+    expect(layer.layerFlags & LayerFlags.Frozen).toBe(LayerFlags.Frozen);
+    expect(layerModeOf(layer)).toBe('hidden');
+    applyLayerMode(layer, 'edit');
+    expect([layer.isOn, layer.layerFlags]).toEqual([true, 0]);
+    expect(readKeyValues(layer, LAYER_APP).size).toBe(0);
+    expect(layerModeOf(layer)).toBe('edit');
+  });
+
+  it('keeps the other flags when it changes the mode', () => {
+    const layer = new Layer('L');
+    layer.layerFlags = LayerFlags.FrozenNewViewports;
+    applyLayerMode(layer, 'snap');
+    expect(layer.layerFlags).toBe(LayerFlags.FrozenNewViewports | LayerFlags.Locked);
+    applyLayerMode(layer, 'edit');
+    expect(layer.layerFlags).toBe(LayerFlags.FrozenNewViewports);
+  });
+
+  it('lets new shapes go on Edit layers only', () => {
+    const state = (mode: 'edit' | 'snap' | 'frozen' | 'hidden') => ({ name: 'L', rgb: [0, 0, 0] as [number, number, number], mode });
+    expect(layerAcceptsShapes(state('edit'))).toBe(true);
+    expect(layerAcceptsShapes(state('snap'))).toBe(false);
+    expect(layerAcceptsShapes(state('frozen'))).toBe(false);
+    expect(layerAcceptsShapes(state('hidden'))).toBe(false);
+    expect(layerAcceptsShapes(undefined)).toBe(true);
   });
 });

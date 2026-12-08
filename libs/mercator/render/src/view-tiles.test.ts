@@ -86,6 +86,24 @@ describe('the tiles of a view (D33, PRD §5.17)', () => {
     });
   });
 
+  it('draws only the nodes a turned view reaches, not those of its bounding box (styles PRD D9, S5)', () => {
+    // A strip of 400 × 4 pixels at 4 units a pixel, turned 45° and centred where its line crosses no grid corner.
+    const view: ViewRect = { x: 1536, y: 1836, pixel: 4, width: 400, height: 4, rotation: Math.PI / 4 };
+    const reached = new Set<string>();
+    for (let u = -800; u <= 800; u += 2) {
+      for (let v = -8; v <= 8; v += 2) {
+        const x = 1536 + (u - v) * Math.SQRT1_2;
+        const y = 1836 + (u + v) * Math.SQRT1_2;
+        reached.add(cellKey(at(10, Math.floor(x / 1024), Math.floor(y / 1024))));
+      }
+    }
+    const plan = planView(index(), view);
+    expect(plan.level).toBe(10);
+    expect(new Set(keys(plan.tiles))).toEqual(reached);
+    // Its bounding box, x from 965 to 2,107 and y from 1,265 to 2,407, holds six nodes.
+    expect(reached.size).toBeLessThan(6);
+  });
+
   it('stands a node in with the part of its nearest ancestor\'s raster that covers it', () => {
     const view = index();
     // The level-10 node east of the origin lies in the south-east quarter of its parent's square.

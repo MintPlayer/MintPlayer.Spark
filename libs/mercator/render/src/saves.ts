@@ -76,6 +76,8 @@ interface Flight {
   boxes: Box[];
   /** The former boxes it took, which a failure gives back. */
   former: Map<string, Box[]>;
+  /** Whether it carries a header change (styles PRD D29, D37), which a failure gives back. */
+  head: boolean;
 }
 
 const nodeOfName = (name: string): { owner: string; node: CellNode } | null => {
@@ -117,6 +119,9 @@ export class EditSaves {
   private entities = 0;
   private seed: number;
   private savedSeed: number;
+  // A command changed the header (the drawing's scale, its user coordinate systems: styles PRD D29, D37). The header is
+  // the head's, so the next save sends the head, as it does when the handle seed moved.
+  private headChanged = false;
 
   constructor(index: { version: number; cells: readonly CellNumbers[] }, seed: number) {
     this.version = index.version;
@@ -174,6 +179,10 @@ export class EditSaves {
   /** Operations the session applied (a command, an undo, a redo), and the header's handle seed after them. */
   note(operations: readonly Operation[], seed: number): void {
     for (const operation of operations) {
+      if (operation.op === 'header') {
+        this.headChanged = true;
+        continue;
+      }
       this.pending.delete(operation.handle);
       this.pending.set(operation.handle, operation);
     }
@@ -182,7 +191,7 @@ export class EditSaves {
 
   /** Whether there are edits not saved, or on their way. */
   get unsaved(): boolean {
-    return this.pending.size > 0 || this.flight !== null;
+    return this.pending.size > 0 || this.headChanged || this.flight !== null;
   }
 
   /** Whether a save is on its way. */
@@ -198,8 +207,9 @@ export class EditSaves {
    * goes in several saves, one after another, and the head goes with the first.
    */
   take(head: (seed: number) => unknown, max = MAX_OPS_PER_SAVE, maxBytes = MAX_BYTES_PER_SAVE): SaveBatch | null {
-    if (this.flight !== null || this.pending.size === 0) return null;
-    const room = Math.max(1, this.seed !== this.savedSeed ? max - 1 : max);
+    if (this.flight !== null || (this.pending.size === 0 && !this.headChanged)) return null;
+    const sendsHead = this.seed !== this.savedSeed || this.headChanged;
+    const room = Math.max(1, sendsHead ? max - 1 : max);
     const taken = new Map<string, Operation>();
     const ops: SaveOp[] = [];
     const numbers = new Map<string, CellNumbers>();
@@ -270,10 +280,12 @@ export class EditSaves {
       if (place.entity) entities--;
     }
     for (const handle of taken.keys()) this.pending.delete(handle);
-    // Only removals of records never saved: nothing to send.
-    if (ops.length === 0) return null;
-    if (this.seed !== this.savedSeed) ops.push({ op: 'head', value: head(this.seed) });
-    this.flight = { operations: taken, numbers, entities, seed: this.seed, added, removed, cells, boxes, former };
+    // Only removals of records never saved, and no header change: nothing to send.
+    if (ops.length === 0 && !this.headChanged) return null;
+    if (sendsHead) ops.push({ op: 'head', value: head(this.seed) });
+    const headTaken = this.headChanged;
+    this.headChanged = false;
+    this.flight = { operations: taken, numbers, entities, seed: this.seed, added, removed, cells, boxes, former, head: headTaken };
     return { version: this.version, ops, cells: [...numbers.values()], entityCount: entities };
   }
 
@@ -308,6 +320,7 @@ export class EditSaves {
       merged.set(handle, operation);
     }
     this.pending = merged;
+    if (flight.head) this.headChanged = true;
     for (const [handle, boxes] of flight.former) this.former.set(handle, [...boxes, ...(this.former.get(handle) ?? [])]);
   }
 

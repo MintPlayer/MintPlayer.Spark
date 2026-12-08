@@ -5,7 +5,7 @@
     <button
       type="button"
       class="tool aid"
-      [title]="(keyFor(t.id) ? keyFor(t.id) + ' · ' : '') + ('app.aidSettings' | t)"
+      [title]="(keyFor(t.id) ? keyFor(t.id) + ' · ' : '') + (titleOf(t.id) | t)"
       [attr.aria-pressed]="aids()[t.id]"
       (click)="toggle(t.id, !aids()[t.id])"
       (contextmenu)="openSettings($event, t.id)"
@@ -21,7 +21,7 @@
   <button
     type="button"
     class="tool aid"
-    [title]="(keyFor('link') ? keyFor('link') + ' · ' : '') + ('app.aidSettings' | t)"
+    [title]="(keyFor('link') ? keyFor('link') + ' · ' : '') + (titleOf('link') | t)"
     [attr.aria-pressed]="link()"
     (click)="linkChange.emit(!link())"
     (contextmenu)="openSettings($event, 'link')"
@@ -44,6 +44,7 @@
             <bs-toggle-button
               color="outline-secondary"
               [name]="'aid-kind-' + kind"
+              [title]="kindTitleOf(kind) | t"
               [checked]="aids().kinds.includes(kind)"
               (checkedChange)="setKind(kind, $event === true)"
               [attr.data-viewer-aid-kind]="kind"
@@ -54,7 +55,7 @@
         }
         @case ('polar') {
           <p class="note">{{ 'app.aidPolarIncrement' | t }}</p>
-          <button type="button" [color]="colors.secondary" data-viewer-aid-step>
+          <button type="button" [color]="colors.secondary" [title]="'app.aidPolarIncrementTitle' | t" data-viewer-aid-step>
             {{ aids().polarStep }}
             <bs-dropdown-menu *bsDropdown (itemSelect)="setStep($event.value)">
               @for (step of steps(); track step) {
@@ -66,13 +67,13 @@
         @case ('grid') {
           <p class="note">{{ 'app.aidGridSpacing' | t }}</p>
           <bs-form>
-            <input type="number" min="0" step="any" [value]="aids().gridSpacing" (change)="setNumber('gridSpacing', $any($event.target).value)" data-viewer-aid-spacing="grid" />
+            <input type="number" min="0" step="any" [title]="'app.aidGridSpacingTitle' | t" [value]="aids().gridSpacing" (change)="setNumber('gridSpacing', $any($event.target).value)" data-viewer-aid-spacing="grid" />
           </bs-form>
         }
         @case ('snap') {
           <p class="note">{{ 'app.aidSnapSpacing' | t }}</p>
           <bs-form>
-            <input type="number" min="0" step="any" [value]="aids().snapSpacing" (change)="setNumber('snapSpacing', $any($event.target).value)" data-viewer-aid-spacing="snap" />
+            <input type="number" min="0" step="any" [title]="'app.aidSnapSpacingTitle' | t" [value]="aids().snapSpacing" (change)="setNumber('snapSpacing', $any($event.target).value)" data-viewer-aid-spacing="snap" />
           </bs-form>
         }
         @case ('link') {
@@ -80,6 +81,7 @@
           <bs-toggle-button
             color="outline-secondary"
             name="aid-link-default"
+            [title]="'app.aidLinkDefaultTitle' | t"
             [checked]="linkedByDefault()"
             (checkedChange)="linkedByDefaultChange.emit($event === true)"
             data-viewer-aid-link-default

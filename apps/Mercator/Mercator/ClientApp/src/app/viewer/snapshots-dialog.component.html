@@ -9,12 +9,13 @@
           autocomplete="off"
           maxlength="100"
           [placeholder]="'app.snapshotsNamePlaceholder' | t"
+          [title]="'app.snapshotsNameTitle' | t"
           [value]="name()"
           (input)="name.set($any($event.target).value)"
           (keydown.enter)="take()"
           data-snapshot-name
         />
-        <button type="button" [color]="colors.primary" [disabled]="busy() || full()" (click)="take()" data-snapshot-take>
+        <button type="button" [color]="colors.primary" [disabled]="busy() || full()" (click)="take()" [title]="'app.snapshotsTakeTitle' | t" data-snapshot-take>
           <spark-icon name="clock-history" />
           {{ 'app.snapshotsTake' | t }}
         </button>
@@ -45,6 +46,7 @@
                     type="text"
                     autocomplete="off"
                     maxlength="100"
+                    [title]="'app.snapshotsRenameFieldTitle' | t"
                     [value]="draftName()"
                     (input)="renameDraft($any($event.target).value)"
                     (keydown.enter)="confirm()"
@@ -62,19 +64,19 @@
             <td class="size">{{ size(row.bytes) }}</td>
             <td class="actions">
               @if (isPending(row, 'restore') || isPending(row, 'delete') || isPending(row, 'rename')) {
-                <button type="button" [color]="colors.primary" [disabled]="busy()" (click)="confirm()" data-snapshot-confirm>
+                <button type="button" [color]="colors.primary" [disabled]="busy()" (click)="confirm()" [title]="(isPending(row, 'rename') ? 'app.snapshotsRenameSaveTitle' : 'app.snapshotsConfirmTitle') | t" data-snapshot-confirm>
                   {{ (isPending(row, 'rename') ? 'app.snapshotsRenameSave' : 'app.snapshotsConfirm') | t }}
                 </button>
-                <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="pending.set(null)" data-snapshot-cancel>{{ 'common.cancel' | t }}</button>
+                <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="pending.set(null)" [title]="'app.snapshotsCancelTitle' | t" data-snapshot-cancel>{{ 'common.cancel' | t }}</button>
               } @else {
-                <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="ask({ kind: 'restore', id: row.id })" data-snapshot-restore>
+                <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="ask({ kind: 'restore', id: row.id })" [title]="'app.snapshotsRestoreTitle' | t" data-snapshot-restore>
                   <spark-icon name="arrow-counterclockwise" />
                   {{ 'app.snapshotsRestore' | t }}
                 </button>
-                <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="rename(row)" [title]="'app.snapshotsRename' | t" data-snapshot-rename>
+                <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="rename(row)" [attr.aria-label]="'app.snapshotsRename' | t" [title]="'app.snapshotsRenameTitle' | t" data-snapshot-rename>
                   <spark-icon name="pencil" />
                 </button>
-                <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="ask({ kind: 'delete', id: row.id })" [title]="'app.snapshotsDelete' | t" data-snapshot-delete>
+                <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="ask({ kind: 'delete', id: row.id })" [attr.aria-label]="'app.snapshotsDelete' | t" [title]="'app.snapshotsDeleteTitle' | t" data-snapshot-delete>
                   <spark-icon name="trash" />
                 </button>
               }
@@ -98,6 +100,6 @@
     </bs-table>
   }
   <ng-container *bsModalFooter>
-    <button type="button" [color]="colors.secondary" (click)="open.set(false)">{{ 'app.snapshotsClose' | t }}</button>
+    <button type="button" [color]="colors.secondary" (click)="open.set(false)" [title]="'app.snapshotsCloseTitle' | t">{{ 'app.snapshotsClose' | t }}</button>
   </ng-container>
 </bs-modal>

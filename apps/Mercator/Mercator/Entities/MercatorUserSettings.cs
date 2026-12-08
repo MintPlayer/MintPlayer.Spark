@@ -27,6 +27,12 @@ public class MercatorUserSettings
     /// <summary>The user's diff over the preset (D13): at most 500, in the stored form of §4.1a.</summary>
     public List<ShortcutChange> ShortcutChanges { get; set; } = [];
 
+    /// <summary>
+    /// How the drawings show their lines' weights (docs/mercator_styles_symbols_PRD.md D55): <c>printed</c> at the
+    /// drawing's scale, <c>fixed</c> on the screen, or <c>off</c>. Absent means <c>printed</c>.
+    /// </summary>
+    public string? LineWeightDisplay { get; set; }
+
     /// <summary>The document's id for a user.</summary>
     public static string IdOf(string userId) => $"MercatorUserSettings/{userId}";
 }

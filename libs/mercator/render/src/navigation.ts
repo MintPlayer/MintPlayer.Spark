@@ -6,11 +6,43 @@ export const FIT_MARGIN = 1.05;
 
 /**
  * The view that shows a box whole in a canvas of `width` × `height` device pixels: centred on it, at the scale of its
- * tighter side, with 5 % to spare. Zoom extents, the zoom window and named views all fit this way (§5.22).
+ * tighter side, with 5 % to spare. Zoom extents, the zoom window and named views all fit this way (§5.22). Under a
+ * turned view (`rotation`, styles PRD D9) the box is fitted in the turned screen, so its corners may reach further.
  */
-export function fitView(box: readonly number[], width: number, height: number): View {
+export function fitView(box: readonly number[], width: number, height: number, rotation = 0): View {
+  if (rotation !== 0) {
+    return fitPoints([[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]], width, height, rotation);
+  }
   const pixel = Math.max((box[2] - box[0]) / width, (box[3] - box[1]) / height, 1e-6) * FIT_MARGIN;
   return { x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2, pixel };
+}
+
+/**
+ * The view, turned by `rotation`, that shows these points whole. A zoom window's polygon under a turned view is a
+ * rectangle of the screen, and it fits as one.
+ */
+export function fitPoints(points: readonly (readonly [number, number])[], width: number, height: number, rotation: number): View {
+  const c = Math.cos(rotation);
+  const s = Math.sin(rotation);
+  // Measured from the first point, so a Lambert magnitude does not eat the precision.
+  const [ox, oy] = points[0];
+  let u0 = Infinity;
+  let u1 = -Infinity;
+  let v0 = Infinity;
+  let v1 = -Infinity;
+  for (const [x, y] of points) {
+    const u = (x - ox) * c + (y - oy) * s;
+    const v = -(x - ox) * s + (y - oy) * c;
+    u0 = Math.min(u0, u);
+    u1 = Math.max(u1, u);
+    v0 = Math.min(v0, v);
+    v1 = Math.max(v1, v);
+  }
+  const pixel = Math.max((u1 - u0) / width, (v1 - v0) / height, 1e-6) * FIT_MARGIN;
+  const u = (u0 + u1) / 2;
+  const v = (v0 + v1) / 2;
+  const view: View = { x: ox + u * c - v * s, y: oy + u * s + v * c, pixel };
+  return rotation === 0 ? view : { ...view, rotation };
 }
 
 /** A named view of model space (the VIEW table, §5.22): its name and the box it shows. */

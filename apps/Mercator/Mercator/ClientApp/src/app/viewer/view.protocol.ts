@@ -1,17 +1,26 @@
 import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, SkippedShapes } from '@mintplayer/mercator-cad';
-import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
+import type { LayerState, LayerStateMode, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type {
   Grip,
   HiddenState,
   Modification,
   OrganiseChange,
   PackedSnaps,
+  PlaneDraft,
+  PlaneFill,
   PropertyChange,
   PropertyRow,
   QuickSelectQuery,
   SelectedEntity,
   StyleRows,
 } from '@mintplayer/mercator-snap';
+import type { ImportIntoViewRequest, ImportPlacedResponse } from '../import/import-into.protocol';
+import type { TextOp } from './worker/text-ops';
+import type { UcsAckResponse, UcsRequest, UcsStateResponse } from './worker/ucs-protocol';
+import type { StyleUses } from './styles/style-uses';
+import type { StylesRequest, StylesResponse } from './styles/styles-protocol';
+
+import type { DrawingKind, StyleOp, StyleResult } from './style-protocol';
 
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
@@ -30,6 +39,11 @@ export interface DrawingIndex extends DrawingContent {
   version: number;
   generation: string;
   complete: boolean;
+  /** Styles PRD D23: the drawing's kind; and D46: the starter is read-only, with the DXF source the client converts. */
+  kind?: DrawingKind;
+  readOnly?: boolean;
+  source?: string;
+  sourceVersion?: string;
   cells: { cell: string; entities: number; primitives: number; records: number; bytes: number; gzipBytes: number; version: number; box: [number, number, number, number] | null }[];
   rasters: { raster: string; count: number; type: string; version: number }[];
 }
@@ -50,7 +64,10 @@ export interface OpenedLayout extends LayoutTab {
 export type ClipboardPasteMode = 'offset' | 'original' | { at: [number, number] };
 
 export type ViewRequest =
-  | { type: 'open'; key: string; cache: boolean }
+  // `local` (styles PRD D46): the OPFS directory of a converted import the worker serves instead of the server (the starter).
+  | { type: 'open'; key: string; cache: boolean; local?: string }
+  // Styles PRD D5, D23, M3, M14: a style drawing's items, its layers and its .lin/.pat files (style-protocol.ts).
+  | { type: 'styles'; seq: number; op: StyleOp }
   /** What the views lack, nearest first: the cells by their number in the worker's list, the rasters by `owner/cellKey`. */
   | { type: 'want'; cells: number[]; rasters: string[] }
   /** A layout's viewports, from all of its cells (§5.23). */
@@ -62,12 +79,20 @@ export type ViewRequest =
    * the points the tool snapped to a vertex in linked mode: a new vertex there shares a node (§5.42). `current` is the
    * user's current style, which the new entities take (#761 §4.4).
    */
-  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; links?: [number, number][]; current?: PropertyChange[] }
+  // Styles PRD D39: `texts` are TEXT's and MTEXT's ops, made into entities with the current text style; `scale` is the drawing's 1:n.
+  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; texts?: TextOp[]; scale?: number; links?: [number, number][]; current?: PropertyChange[] }
+  // Styles PRD D37: the coordinate systems; D45: import into the open drawing.
+  | UcsRequest
+  | ImportIntoViewRequest
   /**
    * A modify command's change to selected entities, as one undoable command (§5.37): each by its handle and the cell
    * its snaps came from (null for the edit layer's).
    */
-  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange> }
+  // Styles PRD D21, D25: `styles` are the linetypes and library items the change needs the drawing to gain, in the same command.
+  // `current`: the user's current style, which a change that adds a shape (Insert symbol, Hotspot, Snap point) gives it, as `draw` does.
+  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange>; styles?: StyleUses; current?: PropertyChange[] }
+  // Styles PRD D25, D29: the drawing's scale, update from library, which copies are stale.
+  | StylesRequest
   /** The grips of the selected entities, by their handles (§5.38); the worker answers with none past 100 entities. */
   | { type: 'grips'; seq: number; entities: SelectedEntity[] }
   /**
@@ -96,11 +121,17 @@ export type ViewRequest =
    * LINK toggle is. Answered by `layerAdded` with the same `seq`.
    */
   | { type: 'addLayer'; seq: number; name: string; command: string }
+  /** Styles PRD D33: a plane, the associative hatch of a boundary the page found, in the fill style `fill` at `1:printScale`. */
+  | { type: 'plane'; owner: string; name: string; draft: PlaneDraft; fill: PlaneFill; printScale: number; current?: PropertyChange[] }
+  /** Styles PRD D43: a layer's state (the layer by its name) as an undoable, saved command of the head. */
+  | { type: 'layerMode'; name: string; layer: string; mode: LayerStateMode }
   /**
    * The linked vertices of the cells the page holds as vectors (their numbers in the worker's list) and of the layout
    * `owner`'s edit layer, which the overlay marks while a command or grips are active (§5.42).
    */
   | { type: 'linkMarks'; seq: number; owner: string; cells: number[] }
+  /** Styles PRD D42: the comment of one shape, for the tooltip on hover. */
+  | { type: 'commentOf'; seq: number; entity: SelectedEntity }
   /**
    * The shape clipboard's copy (docs/mercator_shortcuts_PRD.md D29-D34): the worker reads the entities' records and the head
    * rows they name, writes the payload to IndexedDB itself and answers `shapesCopied` with the metadata only. With `cut` it
@@ -197,9 +228,13 @@ export type ViewResponse =
       groups: GroupInfo[];
       /** The LINK mode the drawing stores (§5.42); null when it stores none, and the user's default applies. */
       linkMode: boolean | null;
+      /** Styles PRD D23: a style drawing has the Styles panel and the Hotspot and Snap point commands. */
+      kind: DrawingKind;
       capPx: number;
       stats: ViewOpenStats;
     }
+  // Styles PRD D5, D23, M3, M14: the answer to a `styles` request (style-protocol.ts).
+  | { type: 'styles'; seq: number; result: StyleResult }
   | { type: 'atlas'; pixels: Uint8Array; version: number }
   | { type: 'cells'; cells: { cell: number; tiles: Tile[] }[]; stats: ViewBatchStats }
   /** A raster's images, by `owner/cellKey`: its colours, and its layer ids (§5.21). */
@@ -268,6 +303,7 @@ export type ViewResponse =
   | { type: 'linetypes'; linetypes: Float32Array }
   /** The linked vertices asked for by `seq`, as points of the drawing (§5.42). */
   | { type: 'linkMarks'; seq: number; points: [number, number][] }
+  | { type: 'commentOf'; seq: number; text: string }
   /** What the session hides after HIDEOBJECTS, ISOLATEOBJECTS or UNISOLATEOBJECTS (§5.41). */
   | { type: 'hidden'; state: HiddenState }
   /** A command that could do nothing, by its message's key: the command line says why (§5.41). */
@@ -294,4 +330,10 @@ export type ViewResponse =
   /** The export is done: its file as a Blob when the worker had no file to write to. */
   | { type: 'exported'; bytes: number; blob: Blob | null; notes: number }
   /** The export stopped: `cancelled` when the user did it, else with the reason. */
-  | { type: 'exportFailed'; message: string; cancelled: boolean };
+  | { type: 'exportFailed'; message: string; cancelled: boolean }
+  // Styles PRD D29, D31: the drawing's scale, the print-size symbols' instances, the stale copies.
+  | StylesResponse
+  // Styles PRD D37: the drawing's coordinate systems and the active one; D45: how an import into the drawing was placed.
+  | UcsStateResponse
+  | UcsAckResponse
+  | ImportPlacedResponse;

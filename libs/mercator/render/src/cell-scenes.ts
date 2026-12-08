@@ -166,7 +166,10 @@ export class CellSceneBuilder {
 
   /** Applies a command's operations, or its inverses, to the edit layer and to the open document (D12). */
   apply(operations: readonly Operation[]): void {
-    for (const operation of operations) this.edits.set(operation.handle, operation.op === 'put' ? operation.record : null);
+    // A header operation (styles PRD D29, D37) has no record: the open document takes it below.
+    for (const operation of operations) {
+      if (operation.op !== 'header') this.edits.set(operation.handle, operation.op === 'put' ? operation.record : null);
+    }
     if (this.partial !== null) applyOperations(this.partial, operations);
   }
 

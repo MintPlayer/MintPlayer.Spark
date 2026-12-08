@@ -5,7 +5,7 @@
     type="button"
     class="tool"
     [class.touch-only]="tool.touchOnly === true"
-    [title]="title"
+    [title]="((tool.name + 'Title') | t) + (tool.aliases.length > 0 ? ' (' + tool.aliases.join(', ') + ')' : '')"
     [attr.aria-label]="title"
     [attr.aria-pressed]="pressed(tool) ? 'true' : 'false'"
     [disabled]="!enabled(tool)"

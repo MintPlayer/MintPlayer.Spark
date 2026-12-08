@@ -7,13 +7,17 @@ import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } f
 import { SparkClientObjectFormComponent } from '@mintplayer/ng-spark/client-objects';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { LayerRefusal } from './shape-object';
-import { STYLE_TYPES, mercatorStyleActions, type StyleContext } from './style-objects';
+import { STYLE_TYPES, mercatorStyleActions, type PatternOption, type StyleContext } from './style-objects';
 
 /** What the dialog shows (§5.54): the worker's rows by kind, the names it offers, and the drawing's point symbol. */
 export interface StyleDialogData {
   readonly rows: StyleRows;
   readonly layers: readonly string[];
   readonly linetypes: readonly string[];
+  /** Styles PRD D43: the layers that take no new shapes (not Edit), marked in the Layer picker. */
+  readonly closedLayers?: ReadonlySet<string>;
+  /** Styles PRD D34: the Plane tab's Pattern list, the built-in patterns and the style drawings'; absent, the lookup's. */
+  readonly patterns?: readonly PatternOption[];
   /** The drawing's `$PDMODE`: one symbol for all its points, shown and not set here (#752). */
   readonly pointMode: number;
 }
@@ -58,6 +62,8 @@ export class StyleDialogComponent {
   readonly addLayer = input<(name: string) => Promise<LayerRefusal | null>>(() => Promise.resolve('readOnly'));
   /** OK: the changes made, by kind. */
   readonly applied = output<StyleChanges>();
+  /** Styles PRD D28: the Point tab's Symbol button; the viewer opens the symbol picker for the points. */
+  readonly pointSymbol = output<void>();
 
   protected readonly colors = Color;
   protected readonly actions = mercatorStyleActions;
@@ -81,6 +87,8 @@ export class StyleDialogComponent {
         borderRows: kind === 'plane' ? (data.rows.border?.rows ?? []) : [],
         layers: data.layers,
         linetypes: data.linetypes,
+        closedLayers: data.closedLayers,
+        patterns: data.patterns,
         angleUnit,
         addLayer,
         collect: (target, changes) => this.collect(target, changes),

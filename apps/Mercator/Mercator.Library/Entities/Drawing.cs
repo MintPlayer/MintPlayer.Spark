@@ -36,6 +36,14 @@ public partial class Drawing : IAuditable
     /// <summary>Linked (Pythagoras) or free (AutoCAD) linework (D11).</summary>
     public LineworkMode Linework { get; set; } = LineworkMode.Linked;
 
+    /// <summary>
+    /// A drawing or a style drawing (styles PRD D23). Set when the drawing is made and never changed: a style drawing's
+    /// layers are items, and a plan's are not. A style drawing is owner-only like any drawing and counts against the
+    /// quota; only the starter (<c>MercatorStarter</c>, D46) is shared.
+    /// </summary>
+    [LookupReference(typeof(LookupReferences.MercatorDrawingKind))]
+    public LookupReferences.EMercatorDrawingKind Kind { get; set; }
+
     /// <summary>The number of entities.</summary>
     // As the editor counts them, for the list: the server never parses a record (D32), so an import's cells state their
     // entities and a save states the new total. Nothing caps it (D33).

@@ -1,3 +1,8 @@
+/* A block in the side panel's body, which scrolls; in a tool window (D54) the editor makes it fill the window and scroll. */
+:host {
+  display: block;
+}
+
 .note {
   margin: 0 0 0.75rem;
   font-size: 0.875rem;
@@ -8,6 +13,13 @@
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+// In the editor's Layers window (D54), which scrolls sideways, a row keeps its full name and its state beside it: the
+// list is as wide as its widest row, or the window if that is wider.
+:host(.layers-window) .layers {
+  width: max-content;
+  min-width: 100%;
 }
 
 .layer {
@@ -37,6 +49,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mode {
+  flex: none;
+  width: 8rem;
 }
 
 .picker {

@@ -17,6 +17,18 @@
         "isArray": false,
         "showedOn": "PersistentObject",
         "rules": []
+      },
+      {
+        "id": "5d2b8c40-6e1a-4f93-8a57-1c0e9b7d3a26",
+        "name": "Mode",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "lookupReferenceType": "MercatorLayerMode"
       }
     ]
   },

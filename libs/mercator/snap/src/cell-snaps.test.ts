@@ -65,7 +65,7 @@ function drawing() {
 }
 
 const states = (hidden: Partial<Record<number, Partial<LayerState>>> = {}): LayerState[] =>
-  [0, 1, 2].map((i) => ({ name: `${i}`, rgb: [255, 255, 255], on: true, frozen: false, locked: false, ...hidden[i] }));
+  [0, 1, 2].map((i) => ({ name: `${i}`, rgb: [255, 255, 255], mode: 'edit' as const, ...hidden[i] }));
 
 describe('a cell\'s snaps (PRD §5.24)', () => {
   const { pairs, index, geometry } = drawing();
@@ -100,14 +100,27 @@ describe('a cell\'s snaps (PRD §5.24)', () => {
     expect([...result!.ids].sort()).toEqual(['1', '2']);
   });
 
-  it('leaves out what the session\'s layer state hides: an own layer off or frozen, a top-level layer frozen', () => {
-    expect(snapCells([cell], [X + 50.01, Y], 0.1, only('endpoint'), layerFilter(states()))?.ids).toEqual(['6']);
-    expect(snapCells([cell], [X + 50.01, Y], 0.1, only('endpoint'), layerFilter(states({ 1: { on: false } })))).toBeNull();
-    expect(snapCells([cell], [X + 50.01, Y], 0.1, only('endpoint'), layerFilter(states({ 1: { frozen: true } })))).toBeNull();
-    // The INSERT's post is on "Kadaster", under "Kader": "Kader" off leaves it, "Kader" frozen hides it, as AutoCAD (a
-    // block's layer-0 entities take the INSERT's layer, so they would go with "Kader" off as well).
-    expect(snapCells([cell], [X + 59.02, Y], 0.1, only('endpoint'), layerFilter(states({ 2: { on: false } })))?.ids).toEqual(['7']);
-    expect(snapCells([cell], [X + 59.02, Y], 0.1, only('endpoint'), layerFilter(states({ 2: { frozen: true } })))).toBeNull();
+  it('snaps on Edit and Snap layers, and not on Frozen or Hidden ones (styles PRD D43)', () => {
+    const at = (mode: LayerState['mode']) => snapCells([cell], [X + 50.01, Y], 0.1, only('endpoint'), layerFilter(states({ 1: { mode } }), 'snap'))?.ids ?? null;
+    expect(at('edit')).toEqual(['6']);
+    expect(at('snap')).toEqual(['6']);
+    expect(at('frozen')).toBeNull();
+    expect(at('hidden')).toBeNull();
+    // The INSERT's post is on "Kadaster", under "Kader": the top-level layer decides too, as AutoCAD (a block's layer-0
+    // entities take the INSERT's layer).
+    const post = (mode: LayerState['mode']) => snapCells([cell], [X + 59.02, Y], 0.1, only('endpoint'), layerFilter(states({ 2: { mode } }), 'snap'))?.ids ?? null;
+    expect(post('snap')).toEqual(['7']);
+    expect(post('frozen')).toBeNull();
+    expect(post('hidden')).toBeNull();
+  });
+
+  it('picks only on Edit layers, and draws all but Hidden ones', () => {
+    for (const mode of ['edit', 'snap', 'frozen', 'hidden'] as const) {
+      const filters = (purpose: 'draw' | 'snap' | 'pick') => layerFilter(states({ 1: { mode } }), purpose)(1, 0);
+      expect(filters('pick')).toBe(mode !== 'edit');
+      expect(filters('snap')).toBe(mode === 'frozen' || mode === 'hidden');
+      expect(filters('draw')).toBe(mode === 'hidden');
+    }
   });
 });
 
@@ -139,6 +152,68 @@ describe('the page\'s cells\' snaps (PRD §5.24)', () => {
     expect(set.ask([3])).toEqual([3]);
     set.clear();
     expect(set.bytes).toBe(0);
+  });
+
+  // A large selection is drawn one primitive at a time, never all of them at once (styles PRD S7).
+  it('visits a selection\'s primitives as primitivesOf gives them, and in a window only the items that reach into it', () => {
+    const set = new SnapCellSet();
+    set.add(3, packed('1', '2', '3'));
+    set.setEdits('1F', packed('4', '7'));
+    const handles = new Set(['1', '3', '4', '7']);
+    const visited: unknown[] = [];
+    set.eachPrimitiveOf(handles, [3], '1F', undefined, {}, (primitive) => visited.push(primitive));
+    expect(visited).toEqual(set.primitivesOf(handles, [3], '1F'));
+    expect(visited.length).toBeGreaterThan(3);
+    // A window around the circle alone (X + 20, Y, radius 2): the line from X to X + 12 and the arc at X + 30 stay out.
+    const near: unknown[] = [];
+    set.eachPrimitiveOf(handles, [3], '1F', undefined, { window: [X + 17, Y - 3, X + 23, Y + 3] }, (primitive) => near.push(primitive));
+    expect(near).toEqual(set.primitivesOf(new Set(['3']), [3]));
+  });
+
+  // Zoomed out, a shape a pixel or two across is drawn as a dot: its primitives are not walked (styles PRD S7).
+  it('gives an item smaller than `under` both ways as the centre of its box, and the larger ones as primitives', () => {
+    const set = new SnapCellSet();
+    set.add(3, packed('1', '2', '3', '5'));
+    const handles = new Set(['1', '2', '3', '5']);
+    const visited: unknown[] = [];
+    const small: [number, number][] = [];
+    set.eachPrimitiveOf(handles, [3], undefined, undefined, { under: 5, small: (x, y) => small.push([x, y]) }, (primitive) => visited.push(primitive));
+    // The lines are 12 and 8 long; the circle is 4 across and the point has no size.
+    expect(visited).toEqual(set.primitivesOf(new Set(['1', '2']), [3]));
+    expect(small).toEqual([
+      [X + 20, Y],
+      [X + 40, Y],
+    ]);
+    // An item on a hidden layer gives no dot either.
+    const none: unknown[] = [];
+    set.eachPrimitiveOf(handles, [3], undefined, () => true, { under: 5, small: (x, y) => none.push([x, y]) }, () => undefined);
+    expect(none).toEqual([]);
+  });
+
+  // What the page draws from it (a selection's outlines) is kept while nothing it holds changed (styles PRD S7).
+  it('counts each change of what it holds, and nothing else', () => {
+    const set = new SnapCellSet();
+    const seen = [set.revision];
+    const moved = () => {
+      expect(seen).not.toContain(set.revision);
+      seen.push(set.revision);
+    };
+    set.add(3, packed('1'));
+    moved();
+    set.add(4, packed('2'));
+    moved();
+    set.ask([5]);
+    set.failed();
+    set.retain(() => true);
+    expect(set.revision).toBe(seen.at(-1));
+    set.retain((cell) => cell === 4);
+    moved();
+    set.setEdits('1F', packed('2'));
+    moved();
+    set.setEdits('1F', null);
+    moved();
+    set.clear();
+    moved();
   });
 
   it('snaps to the layout\'s edit layer everywhere, over rasters too, and keeps it after the tool (PRD §5.33)', () => {

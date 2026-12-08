@@ -10,6 +10,8 @@ import {
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import {
   IMPORT_RASTERS,
+  importFormatOfHead,
+  type ImportFormat,
   type ImportManifest,
   type ImportManifestCell,
   type RasterLimits,
@@ -45,10 +47,10 @@ export interface ImportOptions {
 
 /**
  * The import's phases (D34). A DXF is read front to back twice, so both passes count its bytes; a DWG is read by pages
- * on demand, so its reading counts entities, with no total. `<spark-progress>` shows a label as given, so `t` translates
- * each one (the `app.import*` keys of translations.json).
+ * on demand, and a Pythagoras drawing whole, so their reading counts entities, with no total. `<spark-progress>` shows a
+ * label as given, so `t` translates each one (the `app.import*` keys of translations.json).
  */
-export function importPhases(format: 'dwg' | 'dxf', fileBytes: number, t: (key: string) => string): SparkProgressPhaseDefinition[] {
+export function importPhases(format: ImportFormat, fileBytes: number, t: (key: string) => string): SparkProgressPhaseDefinition[] {
   const reading: SparkProgressPhaseDefinition[] =
     format === 'dxf'
       ? [
@@ -65,10 +67,9 @@ export function importPhases(format: 'dwg' | 'dxf', fileBytes: number, t: (key: 
   ];
 }
 
-/** A DWG starts with its version, `AC1015` and on; anything else is read as a DXF. */
-export async function importFormatOf(file: Blob): Promise<'dwg' | 'dxf'> {
-  const head = new TextDecoder('latin1').decode(await file.slice(0, 6).arrayBuffer());
-  return /^AC\d{4}/.test(head) ? 'dwg' : 'dxf';
+/** The format of a file, by its first bytes (`importFormatOfHead`). */
+export async function importFormatOf(file: Blob): Promise<ImportFormat> {
+  return importFormatOfHead(new TextDecoder('latin1').decode(await file.slice(0, 8).arrayBuffer()));
 }
 
 /** The Web Lock an import holds on its OPFS directory while it uses it; the browser releases it when the tab closes. */

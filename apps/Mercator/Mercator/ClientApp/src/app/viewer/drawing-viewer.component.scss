@@ -51,6 +51,45 @@ canvas.loupe {
 }
 
 /* The grid (§5.39): under the overlay, over the canvas. */
+/* The axes of the active system drawn on the drawing (styles PRD D38): X red, Y green, labelled. */
+.axes-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+
+  path {
+    fill: none;
+    stroke-width: 1.5;
+    opacity: 0.85;
+  }
+
+  .axis-x {
+    stroke: #d9302c;
+  }
+
+  .axis-y {
+    stroke: #2a9d3f;
+  }
+
+  text {
+    font-size: 13px;
+    font-weight: 700;
+    text-anchor: middle;
+    dominant-baseline: middle;
+    stroke: none;
+  }
+
+  text.axis-x {
+    fill: #d9302c;
+  }
+
+  text.axis-y {
+    fill: #2a9d3f;
+  }
+}
+
 .grid-overlay {
   position: absolute;
   inset: 0;
@@ -64,6 +103,19 @@ canvas.loupe {
     stroke-width: 1;
     shape-rendering: crispEdges;
   }
+}
+
+/* A shape's comment on hover (styles PRD D42): over the canvas, never in the way of its pointer. */
+.comment-tip {
+  position: absolute;
+  z-index: 4;
+  max-width: 20rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8125rem;
+  color: #eee;
+  white-space: pre-wrap;
+  pointer-events: none;
+  background: rgb(0 0 0 / 0.75);
 }
 
 /* The one-off snap menu (§5.39), where Shift + right click was. */
@@ -80,6 +132,13 @@ canvas.loupe {
 }
 
 /* Measuring (§5.24): drawn over the canvas, never in the way of its pointer. */
+/* A large selection's outlines (styles PRD S7), drawn as the overlay's `.selected` below look. */
+.selection-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .measure-overlay {
   position: absolute;
   inset: 0;
@@ -238,6 +297,17 @@ canvas.loupe {
   pointer-events: none;
 
   > * {
+    pointer-events: auto;
+  }
+}
+
+// The readout is read, not touched (owner, 2026-12-08, styles PRD D54): a touch or click on it reaches the drawing under
+// it, so a finger aims there too. On a phone it covered the drawing's middle and swallowed the touch. Its buttons (End,
+// the angle unit and its menu) still take theirs.
+.side-notes > .measure-readout {
+  pointer-events: none;
+
+  button {
     pointer-events: auto;
   }
 }

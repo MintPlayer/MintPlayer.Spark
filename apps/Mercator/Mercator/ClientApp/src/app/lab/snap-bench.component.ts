@@ -4,6 +4,7 @@ import { syntheticSurvey } from '@mintplayer/mercator-cad';
 import { benchSnap, type SnapBenchResult } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 
 /**
  * S2's bench in the browser (PRD §5): builds the snap index over a synthetic survey (`?n=`, default a million
@@ -12,11 +13,11 @@ import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
  */
 @Component({
   selector: 'app-snap-bench',
-  imports: [BsButtonTypeDirective],
+  imports: [BsButtonTypeDirective, TranslateKeyPipe],
   template: `
     <main class="p-3">
       <div class="d-flex gap-2 align-items-center">
-        <button type="button" [color]="colors.primary" [disabled]="running()" (click)="run()" data-bench-run>Run ({{ count().toLocaleString() }})</button>
+        <button type="button" [color]="colors.primary" [title]="'app.labSnapBenchRunTitle' | t" [disabled]="running()" (click)="run()" data-bench-run>Run ({{ count().toLocaleString() }})</button>
         <span data-bench-status>{{ status() }}</span>
       </div>
       @if (result(); as r) {

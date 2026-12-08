@@ -35,7 +35,7 @@ function after(records: Map<string, RecordObject>, command: Command, inverses = 
   const map = new Map(records);
   for (const operation of inverses ? command.inverses : command.operations) {
     if (operation.op === 'put') map.set(operation.handle, operation.record);
-    else map.delete(operation.handle);
+    else if (operation.op === 'remove') map.delete(operation.handle);
   }
   return map;
 }

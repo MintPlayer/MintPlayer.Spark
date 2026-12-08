@@ -159,7 +159,7 @@
                 @for (action of rowActions(); track action.name) {
                   @let unavailable = actionUnavailableReason(action.definition);
                   <bs-dropdown-item class="spark-row-action" [attr.data-action]="action.name"
-                      [disabled]="unavailable !== null" [attr.title]="unavailable"
+                      [disabled]="unavailable !== null" [attr.title]="unavailable ?? ((action.definition.description | resolveTranslation) || null)"
                       (click)="chooseRowAction(action, row)">
                     {{ action.definition.label | resolveTranslation }}
                   </bs-dropdown-item>

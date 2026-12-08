@@ -46,6 +46,7 @@
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"
+        [title]="'app.commandLineInputTitle' | t"
         role="combobox"
         aria-autocomplete="list"
         [attr.aria-expanded]="suggestions().length > 0"
@@ -55,7 +56,7 @@
         (keydown)="key($event)"
         data-viewer-command-input
       />
-      <button type="button" [color]="colors.secondary" (click)="submit()" title="Enter" data-viewer-command-enter>↵</button>
+      <button type="button" [color]="colors.secondary" (click)="submit()" [title]="'app.commandLineEnterTitle' | t" data-viewer-command-enter>↵</button>
     </bs-input-group>
   </bs-form>
 </div>

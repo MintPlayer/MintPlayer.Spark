@@ -404,14 +404,14 @@ public sealed class DrawingServiceTests : MercatorTest
         await CreateAsync(sp);
 
         list = await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
-        // Upload makes a drawing too (PRD §5.26).
-        list.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
+        // Upload makes a drawing too (PRD §5.26), and so does a new style drawing (styles PRD D23).
+        list.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing", "NewStyleDrawing"]);
         var notice = list.Notifications.Should().ContainSingle().Which;
         notice.Kind.Should().Be(NotificationKind.Warning);
         notice.Message.GetValue("en").Should().Be("You have 1 drawings, the most allowed is 1. Delete one first.");
 
         var create = await AskAsync(sp, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "New");
-        create.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
+        create.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing", "NewStyleDrawing"]);
         // Upload makes nothing itself: the browser's create does, and the API refuses it past the quota. Asked at submit,
         // the hook would refuse the browser's answer whenever the drawing it just made reached the quota (seen
         // 2026-12-03: the fifth drawing of five was made, and opening it was refused with 403).
@@ -435,11 +435,11 @@ public sealed class DrawingServiceTests : MercatorTest
         // flight overshoot it, §5.15).
         var lowered = Container(new User("users/1"), q => q.MaxStorageBytes = 1);
         var list = await AskAsync(lowered, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
-        list.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
+        list.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing", "NewStyleDrawing"]);
         var notice = list.Notifications.Should().ContainSingle().Which;
         notice.Kind.Should().Be(NotificationKind.Warning);
         notice.Message.GetValue("en").Should().StartWith("Your drawings may use at most");
-        (await AskAsync(lowered, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "New")).Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
+        (await AskAsync(lowered, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "New")).Disabled.Should().BeEquivalentTo(["New", "UploadDrawing", "NewStyleDrawing"]);
 
         // The API's create refuses as well: it is what refuses an upload.
         Status(await Call(lowered, s => s.CreateAsync(new CreateDrawingRequest("x", null, null, null), default))).Should().Be(413);

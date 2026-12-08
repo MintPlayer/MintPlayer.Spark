@@ -3,6 +3,7 @@ import type { PropertyChange, PropertyRow } from '@mintplayer/mercator-snap';
 import { BsOffcanvasComponent, BsOffcanvasHeaderDirective } from '@mintplayer/ng-bootstrap/offcanvas';
 import { SparkClientObjectFormComponent } from '@mintplayer/ng-spark/client-objects';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { DrawingScaleComponent } from './styles/drawing-scale.component';
 import { mercatorShapeActions, type LayerRefusal, type ShapeContext } from './shape-object';
 
 /**
@@ -14,7 +15,7 @@ import { mercatorShapeActions, type LayerRefusal, type ShapeContext } from './sh
  */
 @Component({
   selector: 'app-properties-panel',
-  imports: [BsOffcanvasComponent, BsOffcanvasHeaderDirective, SparkClientObjectFormComponent, TranslateKeyPipe],
+  imports: [BsOffcanvasComponent, BsOffcanvasHeaderDirective, DrawingScaleComponent, SparkClientObjectFormComponent, TranslateKeyPipe],
   // The colour's renderers (D14) come from the viewer, which the Style dialog shares (§5.55, D77).
   templateUrl: './properties-panel.component.html',
   styleUrl: './properties-panel.component.scss',
@@ -29,9 +30,15 @@ export class PropertiesPanelComponent {
   readonly layers = input<readonly string[]>([]);
   readonly linetypes = input<readonly string[]>([]);
   readonly angleUnit = input<string>('deg');
+  /** Styles PRD D43: the layers that take no new shapes, marked in the Layer field. */
+  readonly closedLayers = input<ReadonlySet<string>>(new Set());
   /** Adds a layer to the drawing: the Layer field's Add new (D13). */
   readonly addLayer = input<(name: string) => Promise<LayerRefusal | null>>(() => Promise.resolve('readOnly'));
   readonly edited = output<PropertyChange>();
+  /** Styles PRD D29: the drawing's scale, shown with nothing selected, where the panel is the drawing's own. */
+  readonly drawingScale = input<number | null>(null);
+  readonly scaleEditable = input(false);
+  readonly scaleChosen = output<number>();
 
   protected readonly actions = mercatorShapeActions;
 
@@ -40,6 +47,7 @@ export class PropertiesPanelComponent {
     rows: this.rows(),
     layers: this.layers(),
     linetypes: this.linetypes(),
+    closedLayers: this.closedLayers(),
     angleUnit: this.angleUnit() === 'gon' ? 'gon' : 'deg',
     edit: (change) => this.edited.emit(change),
     addLayer: this.addLayer(),

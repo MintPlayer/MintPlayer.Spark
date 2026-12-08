@@ -1,0 +1,17 @@
+.choice {
+  margin-bottom: 1rem;
+
+  legend {
+    font-size: 1.25rem;
+  }
+
+  bs-radio {
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+}
+
+.hint {
+  display: block;
+  color: var(--bs-secondary-color);
+}

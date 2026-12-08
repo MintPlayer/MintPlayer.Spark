@@ -78,6 +78,10 @@ class DwgDocumentBuilder : CadDocumentBuilder {
     header.dimensionLineType = this.entryName(handles.dimltype) ?? header.dimensionLineType
     header.dimensionTex1 = this.entryName(handles.dimltex1) ?? header.dimensionTex1
     header.dimensionTex2 = this.entryName(handles.dimltex2) ?? header.dimensionTex2
+    // The active model space UCS and its base: a DWG holds their names as handles of the UCS table's records (styles PRD
+    // D37), which the DXF's $UCSNAME and $UCSBASE hold as names.
+    header.ucsName = this.entryName(handles.ucsnameMspace) ?? header.ucsName
+    header.ucsBaseName = this.entryName(handles.ucsbase) ?? header.ucsBaseName
   }
 
   private fn entryName(handle: i53?): string? {

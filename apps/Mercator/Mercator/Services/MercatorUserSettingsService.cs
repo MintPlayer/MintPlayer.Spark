@@ -12,16 +12,22 @@ public sealed record ShortcutChangeRequest(string? Command, string? Kind, string
 /// What the caller may change of their settings: a member left out (null) is left as it is. An empty
 /// <paramref name="ShortcutChanges"/> clears the changes.
 /// </summary>
-public sealed record UserSettingsRequest(bool? LinkedByDefault, string? ShortcutPreset = null, List<ShortcutChangeRequest>? ShortcutChanges = null);
+public sealed record UserSettingsRequest(
+    bool? LinkedByDefault,
+    string? ShortcutPreset = null,
+    List<ShortcutChangeRequest>? ShortcutChanges = null,
+    string? LineWeightDisplay = null);
 
 /// <summary>
-/// The caller's own settings (docs/mercator_PRD.md D11, §5.42; docs/mercator_shortcuts_PRD.md D23): the LINK mode a
-/// drawing without one of its own takes, and the keyboard preset with the user's changes over it.
+/// The caller's own settings (docs/mercator_PRD.md D11, §5.42; docs/mercator_shortcuts_PRD.md D23;
+/// docs/mercator_styles_symbols_PRD.md D55): the LINK mode a drawing without one of its own takes, the keyboard preset
+/// with the user's changes over it, and how lines show their weights.
 /// Each call is about the signed-in user and no other, so there is no id in the request to forge.
 /// </summary>
 public sealed partial class MercatorUserSettingsService
 {
     public const string DefaultPreset = "pythagoras";
+    public const string DefaultLineWeightDisplay = "printed";
     public const int MaxShortcutChanges = 500;
 
     [Inject] private readonly ISparkSession session;
@@ -68,6 +74,7 @@ public sealed partial class MercatorUserSettingsService
         }
         if (request.LinkedByDefault is { } linked) settings.LinkedByDefault = linked;
         if (request.ShortcutPreset is { } preset) settings.ShortcutPreset = preset;
+        if (request.LineWeightDisplay is { } weights) settings.LineWeightDisplay = weights;
         if (request.ShortcutChanges is { } changes)
         {
             settings.ShortcutChanges = changes
@@ -89,6 +96,7 @@ public sealed partial class MercatorUserSettingsService
     {
         linkedByDefault = settings?.LinkedByDefault ?? true,
         shortcutPreset = settings?.ShortcutPreset ?? DefaultPreset,
+        lineWeightDisplay = settings?.LineWeightDisplay ?? DefaultLineWeightDisplay,
         shortcutChanges = (settings?.ShortcutChanges ?? [])
             .Select(c => new { command = c.Command, kind = c.Kind, op = c.Op, value = c.Value })
             .ToList(),
@@ -98,6 +106,8 @@ public sealed partial class MercatorUserSettingsService
     {
         if (request.ShortcutPreset is { } preset && preset is not ("autocad" or "pythagoras"))
             return DrawingService.Problem(400, "settings.shortcutPreset", "The keyboard preset is autocad or pythagoras.");
+        if (request.LineWeightDisplay is { } weights && weights is not ("printed" or "fixed" or "off"))
+            return DrawingService.Problem(400, "settings.lineWeightDisplay", "Line weights show printed, fixed or off.");
         if (request.ShortcutChanges is not { } changes) return null;
         if (changes.Count > MaxShortcutChanges)
             return DrawingService.Problem(400, "settings.shortcutChanges", $"At most {MaxShortcutChanges} shortcut changes can be stored.");

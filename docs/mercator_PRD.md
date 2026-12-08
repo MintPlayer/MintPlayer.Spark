@@ -85,7 +85,7 @@ and must be checked before anything depends on them.
 | DWG | LibreDWG and its WASM ports (`@mlightcad/libredwg-web`) | GPL-3.0 | Reads all versions; writes R2000, reliable up to R2004 | Rejected: GPL |
 | DWG | Aspose.CAD | Commercial | From about $783 per developer [U]; write "partially supported" | Rejected (D1) |
 | DXF | netDxf | MIT | DXF 2000–2018 | Rejected: archived October 2023 |
-| PYT | none | n/a | No specification | Dropped (D3) |
+| PYT | none | n/a | No specification | Read since D49 of the styles PRD (D3 reversed for reading) |
 | DXF spec | Autodesk DXF Reference | Published by Autodesk, free online | Official, one per AutoCAD release | The reference for generated samples (S4) |
 | DWG spec | ODA "Open Design Specification for .dwg files" | Free PDF from opendesign.com; terms [U] | Reverse-engineered, R13–2018 (exact version [U]); Autodesk publishes none | The reference for generated samples (S4); ACadSharp and LibreDWG build on it |
 | CRS | PROJ via SharpProj (.NET) | Apache-2.0 [U] | Full PROJ (9.5.x) with grids; native binaries for Windows only | ~~Use on the server~~ **No-go (S6)**: the browser transforms instead (D20) |
@@ -191,7 +191,7 @@ and must be checked before anything depends on them.
 |---|---|---|
 | D1 | **Free public app.** There is no budget for paid SDKs or services. The ODA Drawings SDK (from $3,000 a year) and Aspose.CAD are out; every dependency is free and permissively licensed (MIT, BSD, Apache, BSL, ISC). LGPL is allowed only behind an interface in a separate package, and GPL/AGPL never (owner's licence policy). The one exception is a GPL tool that runs on CI as a separate test tool, never linked or shipped: LibreDWG's `dwgread` (D9, grill Q23). | Owner, grill Q1 (2026-11-29). Rejected: commercial SaaS (that would justify ODA); one office's tool; an open engine with monetisation later. |
 | D2 | **Scope: everything we can offer, in one PRD, with one pull request per stage (§6).** For this app, the owner's word lifts the one-PR-per-task rule: each stage is its own PR, merged and usable on its own. | Owner, grill Q2. Rejected: 2D only in one PR; 2D plus DTM in one PR; full parity in one PR. |
-| D3 | **No `.PYT` support.** DWG and DXF are the only bridge to Pythagoras, which reads and writes both (§2.1). | Owner, grill Q3. Rejected: read-only PYT import decoded from sample files (EU law doesn't protect file formats as such, CJEU C-406/10, but it needs a licensed Pythagoras and survives no format change); full PYT read and write; asking ADW Software for the spec. |
+| D3 | **No `.PYT` support.** DWG and DXF are the only bridge to Pythagoras, which reads and writes both (§2.1). **Reversed 2026-12-07 for reading:** a `.pyt` drawing and the `PYTHAGOR.LIB` symbol library are imported (`mercator_styles_symbols_PRD.md`, D48, D49, S12); writing stays out. | Owner, grill Q3. Rejected: read-only PYT import decoded from sample files (EU law doesn't protect file formats as such, CJEU C-406/10, but it needs a licensed Pythagoras and survives no format change); full PYT read and write; asking ADW Software for the spec. |
 | D4 | **One editor per drawing; others watch live.**<ul><li>The editor holds a **lease**: a heartbeat every 30 s and expiry after 2 minutes without one. A viewer can ask to take over, and the holder gets a prompt.</li><li>Viewers receive the editor's operations over the WebSocket (§2.5) and see them live, read-only. That comes with sharing in Stage 4 (D26). The lease itself comes in Stage 2, because one user can open a drawing in two tabs or on two devices.</li><li>Edits are **per-entity operations** keyed by entity id (upsert, delete, plus table edits). That granularity is what a CRDT needs, so real-time co-editing can come later without migrating drawings.</li></ul> | Owner, grill Q4. Rejected: real-time co-editing now (a CRDT at 1M entities is a memory and sync risk, §2.4); private drawings only. |
 | D5 | **Full editing on desktop, tablet and phone; online only.**<ul><li>Pointer Events everywhere; pinch zoom and two-finger pan; long-press for the context menu.</li><li>On phones, panels are bottom sheets.</li><li>Touch gets an **offset loupe** for snapping, and the snap tolerance is in screen pixels per input type, as in Iconic D18.</li><li>Desktop keeps the AutoCAD-style command line and dynamic input. On touch, the command line becomes a tool palette with a numeric pad.</li><li>IndexedDB caches drawings so they reopen fast, but there is no offline editing. (*Revised by D33:* the browser's private file system caches a drawing's cells and rasters, within a budget.)</li><li>The E2E suite has a phone and a tablet viewport.</li></ul> | Owner, grill Q5. Rejected: desktop first (my recommendation); offline editing as a PWA (it conflicts with the lease of D4). |
 | D6 | **The core takes any coordinate system; Belgium comes first.**<ul><li>A drawing has one horizontal CRS (any EPSG code) and an optional vertical datum.</li><li>The **Belgium pack**: Lambert 72 (EPSG:31370), Lambert 2008 (EPSG:3812), NGI's NTv2 grid, hBG18 and TAW/DNG; the GRB, Waltopo/PICC and UrbIS deliverables; Belgian WMS/WMTS sources.</li><li>The **Netherlands pack** (RD New, NAP, RDNAPTRANS) comes next (Stage 9).</li><li>Only CRSs that have a pack are guaranteed, each with test points.</li><li>The UI is in Dutch, French and English.</li></ul> | Owner, grill Q6. Rejected: Belgium only; worldwide with equal priority. |
@@ -2104,7 +2104,9 @@ and builds a `CadDocument`.
   - an image's pixels, an MLINE's elements and an underlay's content (Stage 4: only the image's frame and the MLINE's
     reference line draw);
   - shapes, tolerances, meshes, regions and 3D solids;
-  - a per-entity linetype scale (the renderer has one global scale; the viewer, S17).
+  - ~~a per-entity linetype scale (the renderer has one global scale; the viewer, S17).~~ Drawn since the styles PRD
+    (`docs/mercator_styles_symbols_PRD.md` D55): each line's linetype scale times `$LTSCALE`, and its lineweight, shown
+    as each user chooses (as printed, fixed or off), with round ends and joins (D56).
 - **The libraries now check with the app's strictness** (`noPropertyAccessFromIndexSignature`, `noImplicitReturns`,
   `noFallthroughCasesInSwitch`). Schema 2's decoder had passed the library's own check but failed the app's build.
 
@@ -2892,6 +2894,10 @@ design it measures. The viewer built here is Stage 1's viewer, not a lab page.
 
 ### 5.18 Point symbols (Stage 1, 2026-12-03)
 
+> **Amended by the styles PRD** (`docs/mercator_styles_symbols_PRD.md`, #752, #757): a point may take a symbol from a
+> style drawing (D28), placed as an INSERT (D6). Its size is in print millimetres at the drawing's scale or in world
+> units, shown in one of three display modes (D4, D29–D31), which replaces Q24's one fixed size.
+
 D16 and Q24 fix a point symbol's size on screen: 0.25rem, whatever the scale. Until now every POINT was drawn as a cross
 in a circle, 9 device pixels across.
 
@@ -3057,6 +3063,10 @@ exempts its files rather than drop the option, which is not D31's to decide. *De
 repo's PWA guard requires every app to register it, so Mercator now does, and it still caches no data.
 
 ### 5.21 Layers (Stage 1, built 2026-12-03)
+
+> **Superseded in part by the styles PRD** (`docs/mercator_styles_symbols_PRD.md` D14, D43): one dropdown of four states,
+> Edit, Snap, Frozen and Hidden, saved with the drawing (DWG: Snap = locked, Frozen = locked + no snap in Mercator's
+> xdata, Hidden = frozen), in place of the session-only on/off, freeze and lock.
 
 The layers panel (§6, Stage 1): on/off, freeze, lock, colour. D33 already set how rasters take part: a raster's layer
 image holds each pixel's layer and a ByLayer flag, and the shader hides and recolours by it. What follows decides the
@@ -4591,6 +4601,10 @@ check of M1. M3 adds the other drawing tools.
 
 ### 5.35 The drawing tools (Stage 2, M3)
 
+> **Extended by the styles PRD** (`docs/mercator_styles_symbols_PRD.md`, #778): Plane (D7, D33), TEXT and MTEXT (D11,
+> D39), Pythagoras' PERP, PAR and Draw parallel (D12, D40, D41), Insert symbol (D27), Hotspot and Snap point (D3), and
+> the coordinate systems every point entry follows (D37).
+
 M3 adds the drawing tools of §6's Stage 2 list on M2's session, except the ellipse and the spline, which come with the
 modify tools' curve work (M5). They only add entities, so the edit layer shows them, and they last until the page
 closes (M4 saves).
@@ -4856,6 +4870,9 @@ that open, and M4c comes in the same PR.
 - A cell's older versions stay in the viewer's cache until the drawing's generation changes.
 
 ### 5.37 Selection and the modify tools (Stage 2, M5, design of 2026-12-03)
+
+> **Since the styles PRD** (`docs/mercator_styles_symbols_PRD.md` D35, S4): a command that changes a plane's boundary
+> regenerates its associative hatch in the same command; one that breaks the boundary open detaches it.
 
 > **Since #760** (`docs/mercator_lasso_select_PRD.md`): besides the window and the crossing, a lasso selects by a
 > freehand loop or a tapped polygon, by the nonzero winding rule (D14), exact per primitive where an item straddles it
@@ -5280,6 +5297,9 @@ only primitives, so the worker answers from the real entities and does the edits
   - Firefox on Windows may show its own menu on Shift + right click.
 
 ### 5.40 The rest of the modify set (Stage 2, M5e, design of 2026-12-03)
+
+> **Extended by the styles PRD** (`docs/mercator_styles_symbols_PRD.md` D15, D44): Pythagoras' Lengthen line, Extend and
+> Trim selected lines, and Connect/trim. The vertex-linking command `connect` is now `linkVertices`.
 
 Stage 2's list (§6) after M5a–M5d: ARRAY, CHAMFER, STRETCH, LENGTHEN, REVERSE, ALIGN, DIVIDE, MEASURE and OVERKILL. They
 build on M5b's transforms, M5c's kernel bridge (`entityPolyline`, `polylineEntities`, the `kernel` modification) and
@@ -6347,6 +6367,10 @@ drag = select elements inside a rectangular region".
 
 ### 5.54 Styles by gesture and by dialog, the status bar in three toolbars, Licenses, and a command strip on demand (#750, design of 2026-12-04)
 
+> **The styles PRD** (`docs/mercator_styles_symbols_PRD.md` D20–D22) makes the linetype list every linetype a user can
+> have, grouped: the drawing's, the built-in ISO 128 set and the style drawings' line styles. One that the drawing lacks
+> is added in the same command as the change.
+
 > **Superseded in part by #761** (`docs/mercator_shortcuts_PRD.md` §4.4, D12a, D28). The gestures below were improvised.
 > - **Gestures are bindings** a user can change. By default, in both presets:
 >   - Ctrl+Shift+double click takes the shape's properties as the current ones;
@@ -6569,6 +6593,9 @@ drawing already has.
 
 ### 5.55 The Style dialog, copy and paste style, and the ByLayer/ByBlock modes on Spark's client objects (#753 adopted, design of 2026-12-04)
 
+> **The Plane tab, since the styles PRD** (`docs/mercator_styles_symbols_PRD.md` D34, D36): Fill is Solid, Pattern,
+> Shading (12–100 %) or None; Pattern lists the built-in patterns and the style drawings'; plus a background colour.
+
 #754 (#753) merged into master as `ff2e34679`. It added **client objects**: an object that lives in the browser is a
 persistent object on a JSON-only virtual type, rendered by `spark-po-form`, its lifecycle run by client actions and
 gated by `security.json` (`docs/spark_client_objects_PRD.md`, `docs/guide-client-objects.md`). The properties sidebar
@@ -6713,6 +6740,10 @@ A three-agent investigation (2026-12-04) read the rebased branch. Its findings b
     its locator, which waits until nothing covers the point.
 
 ## 6. Scope by stage
+
+> **Pulled forward** by the styles PRD (`docs/mercator_styles_symbols_PRD.md`, one pull request for #770, #771, #778,
+> #752 and #757): line and fill styles, symbols and style drawings, planes, coordinate systems, TEXT and MTEXT, layer
+> states, comments and import into a drawing.
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys
 (D26). Stage *n* builds on stage *n−1*; nothing in a stage waits for a later one.
@@ -6990,7 +7021,7 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 | Q21 | Where do import and export run? | Browser only. The owner asked what the 100 MB limit was: our own `RequestSizeLimit` on the full replace | D9, S13 |
 | Q22 | How does a 121 MB drawing reach the server? | gzip, with a cap on the decompressed size | D13 |
 | Q23 | What proves our DWG opens in AutoCAD? | CI tools (ezdxf, LibreDWG) plus the owner's manual TrueView/ODA check | D9, D1 |
-| Q24 | How big is a point symbol? | "always a fixed size (eg 0.25rem) - printing should also result in a fixed size, no matter the scale. Note that we can have custom-drawn point styles, so these should also scale the same way" | D16 |
+| Q24 | How big is a point symbol? | "always a fixed size (eg 0.25rem) - printing should also result in a fixed size, no matter the scale. Note that we can have custom-drawn point styles, so these should also scale the same way" | D16; amended by the styles PRD's D4 (Q4 there): print size at the drawing's scale, in three display modes |
 | Q25 | Frame budget at overview? | Gate at 100k entities; 1M best-effort | D16, Stage 5 |
 | Q26 | The lab pages in production? | Dev builds only | D31 |
 | Q27 | How does the browser get NGI's grids (CC BY 4.0)? | Download at build, pin the SHA | D20 |

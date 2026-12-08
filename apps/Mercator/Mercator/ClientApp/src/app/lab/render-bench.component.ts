@@ -4,6 +4,7 @@ import { syntheticSurvey } from '@mintplayer/mercator-cad';
 import { attachViewGestures, benchRender, GlyphAtlas, pointSizeInPixels, Renderer, withHatches, type RenderBenchResult } from '@mintplayer/mercator-render';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 
 /**
  * S1 and S7's bench (PRD §5): generates a synthetic survey in the browser (`?n=`, default a million entities), flies
@@ -12,13 +13,13 @@ import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
  */
 @Component({
   selector: 'app-render-bench',
-  imports: [BsButtonTypeDirective],
+  imports: [BsButtonTypeDirective, TranslateKeyPipe],
   template: `
     <div class="lab">
       <canvas #canvas data-bench-canvas></canvas>
       <aside class="lab-panel p-2 small">
         <div class="d-flex gap-2 align-items-center">
-          <button type="button" [color]="colors.primary" [disabled]="running()" (click)="run()" data-bench-run>Run ({{ count().toLocaleString() }})</button>
+          <button type="button" [color]="colors.primary" [title]="'app.labRenderBenchRunTitle' | t" [disabled]="running()" (click)="run()" data-bench-run>Run ({{ count().toLocaleString() }})</button>
           <span data-bench-status>{{ status() }}</span>
         </div>
         @if (result(); as r) {

@@ -23,12 +23,12 @@
         </button>
         <!-- Edit and Delete are the composed catalogue's (#467, D8): label, icon and variant included. -->
         @if (editAction(); as edit) {
-          <button *sparkPriorityNavItem="2" [class]="builtInActionClass(edit, 'primary')" (click)="onEdit()">
+          <button *sparkPriorityNavItem="2" [class]="builtInActionClass(edit, 'primary')" [attr.title]="(edit.description | resolveTranslation) || null" (click)="onEdit()">
             @if (edit.icon) { <spark-icon [name]="edit.icon" /> } {{ edit.label | resolveTranslation }}
           </button>
         }
         @if (deleteAction(); as del) {
-          <button *sparkPriorityNavItem="3" [class]="builtInActionClass(del, 'danger')" (click)="onDelete()">
+          <button *sparkPriorityNavItem="3" [class]="builtInActionClass(del, 'danger')" [attr.title]="(del.description | resolveTranslation) || null" (click)="onDelete()">
             @if (del.icon) { <spark-icon [name]="del.icon" /> } {{ del.label | resolveTranslation }}
           </button>
         }
@@ -36,7 +36,7 @@
           @for (action of visibleCustomActions(); track action.name) {
             @let unavailable = customActionUnavailableReason(action);
             <button *sparkPriorityNavItem="10 + action.offset" [class]="customActionClass(action)" [attr.data-action]="action.name"
-                    [disabled]="runningAction() !== null || unavailable !== null" [attr.title]="unavailable" (click)="onCustomAction(action)">
+                    [disabled]="runningAction() !== null || unavailable !== null" [attr.title]="unavailable ?? ((action.description | resolveTranslation) || null)" (click)="onCustomAction(action)">
               {{ action.label | resolveTranslation }}
             </button>
           }

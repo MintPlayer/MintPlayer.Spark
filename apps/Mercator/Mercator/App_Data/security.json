@@ -2,6 +2,8 @@
   "$schema": "../../../../schemas/security.schema.json",
   "_comment": [
     "A drawing is its creator's (docs/mercator_PRD.md D26; CreatedBy, stamped by History): DrawingActions.GetRowFilterAsync",
+    "except the starter style drawing (docs/mercator_styles_symbols_PRD.md D46): everyone reads it, nobody edits it, and it is",
+    "copied through POST /api/mercator/starter/copy; its read paths are DrawingService.LoadReadableAsync, not rights here.",
     "narrows every right below to the caller's own drawings (an administrator sees all). New is granted to signed-in users;",
     "DrawingActions.OnNewAsync refuses it past the drawing quota (D29), which the create page shows.",
     "Anonymous visitors draw with a draft in IndexedDB (D15). The properties sidebar shows the selection as the JSON-only virtual",
@@ -46,6 +48,12 @@
     {
       "key": "3e01ffff-0000-4000-8000-000000000012",
       "resource": "New/Drawing",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000042",
+      "resource": "NewStyleDrawing/Drawing",
       "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     },

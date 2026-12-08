@@ -93,11 +93,23 @@ export interface StreamImportProgress {
   candidate?: number;
 }
 
+/** The formats an import reads: AutoCAD's two, and Pythagoras' drawing (styles PRD D49). */
+export type ImportFormat = 'dwg' | 'dxf' | 'pyt';
+
+/**
+ * The format of a file by its first bytes, as Latin-1 text: a DWG starts with its version, `AC1015` and on, and a
+ * Pythagoras drawing with `SFS_ADW1` (styles PRD S12); anything else is read as a DXF.
+ */
+export function importFormatOfHead(head: string): ImportFormat {
+  if (head.startsWith('SFS_ADW1')) return 'pyt';
+  return /^AC\d{4}/.test(head) ? 'dwg' : 'dxf';
+}
+
 /** What a streaming import made and took. Counts and sizes only: a real survey's names stay out of it. */
 export type StreamImportResponse =
   | {
       ok: true;
-      format: 'dwg' | 'dxf';
+      format: ImportFormat;
       directory: string | null;
       entityCount: number;
       // Block records with entities: those with a tree (the layouts and the large blocks), and the packed small blocks.
@@ -175,7 +187,7 @@ export interface ImportManifestChunk {
  * any node draws over T primitives, `rasters` (each raster's two images, one after another, §5.16).
  */
 export interface ImportManifest {
-  format: 'dwg' | 'dxf';
+  format: ImportFormat;
   owners: { handle: string; entities: number; bytes: number; tree: boolean }[];
   cells: ImportManifestCell[];
   chunkDepth: number;

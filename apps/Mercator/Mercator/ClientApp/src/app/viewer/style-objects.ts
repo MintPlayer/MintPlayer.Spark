@@ -1,5 +1,5 @@
 import { STYLE_MODE_GROUPS, type PropertyChange, type PropertyRow, type StyleKind, type StyleTarget } from '@mintplayer/mercator-snap';
-import { scaffoldPersistentObject, type EntityType, type PersistentObject, type SparkClientActions } from '@mintplayer/ng-spark/models';
+import { scaffoldPersistentObject, type EntityType, type PersistentObject, type SparkClientActions, type TranslatedString } from '@mintplayer/ng-spark/models';
 import {
   isRowChangesRefusal,
   layerActions,
@@ -31,6 +31,10 @@ export interface StyleContext extends LayerHost {
   /** The drawing's layers and linetypes, by name: the Layer and Linetype references' candidates. */
   readonly layers: readonly string[];
   readonly linetypes: readonly string[];
+  /** Styles PRD D43: the layers that take no new shapes (not Edit); the picker marks them. */
+  readonly closedLayers?: ReadonlySet<string>;
+  /** Styles PRD D34: the Plane tab's Pattern list; absent, the MercatorFillPattern lookup's built-in patterns. */
+  readonly patterns?: readonly PatternOption[];
   readonly angleUnit: 'deg' | 'gon';
   /** Keeps a tab's saved changes until OK writes them (D71). */
   readonly collect: (target: StyleTarget, changes: readonly PropertyChange[]) => void;
@@ -62,11 +66,25 @@ function showNoBorder(object: PersistentObject): void {
   }
 }
 
+/** A Pattern list entry: a built-in pattern's lookup key, or a style drawing's `group$name` key, with the name it shows. */
+export interface PatternOption {
+  readonly key: string;
+  readonly label: TranslatedString;
+}
+
+/** The Plane tab's Pattern list (D34): given ones replace the lookup's, which the form then does not fetch. */
+function patternOptions(object: PersistentObject, patterns: readonly PatternOption[] | undefined): void {
+  if (patterns === undefined) return;
+  const attribute = object.attributes.find((a) => a.name === 'FillPattern');
+  if (attribute !== undefined) attribute.options = patterns.map((p) => ({ key: p.key, label: p.label }));
+}
+
 function styleObject(entityType: EntityType, context: StyleContext): PersistentObject {
   const object = scaffoldPersistentObject(entityType, {}, context.kind);
   loadRows(object, rowsOf(context), context.angleUnit, PREFIXES);
   if (context.kind === 'plane' && context.borderRows.length === 0) showNoBorder(object);
-  referenceOptions(object, context.layers, context.linetypes);
+  referenceOptions(object, context.layers, context.linetypes, context.closedLayers);
+  patternOptions(object, context.patterns);
   object.isBulkEdit = [...context.rows, ...context.borderRows].some((row) => row.varies);
   return object;
 }
@@ -76,7 +94,8 @@ export const styleActions: SparkClientActions<StyleContext> = {
   onLoad: ({ entityType, context }) => styleObject(entityType, context),
   onRefresh: ({ entityType, object, context }) => {
     const shaped = refreshRows(styleObject(entityType, context), object, rowsOf(context), PREFIXES);
-    referenceOptions(shaped, context.layers, context.linetypes);
+    referenceOptions(shaped, context.layers, context.linetypes, context.closedLayers);
+    patternOptions(shaped, context.patterns);
     return shaped;
   },
   onSave: ({ object, changed, context }) => {

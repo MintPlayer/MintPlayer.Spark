@@ -68,24 +68,8 @@ public class MercatorAccountTests : MercatorBrowserTest
         await page.GotoAsync("/query/my-drawings");
         await RunActionAsync(page, "UploadDrawing");
 
-        // The new drawing's key, read from the API's answer while the route passes it on. Reading it afterwards from
-        // DevTools is not reliable: Chromium answered once that it kept no body for that response (CI run 47439462289,
-        // "No data found for resource with given identifier") while the import was uploading.
-        var created = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        await page.RouteAsync("**/api/mercator/drawings", async route =>
-        {
-            if (route.Request.Method != "POST")
-            {
-                await route.ContinueAsync();
-                return;
-            }
-            var answer = await route.FetchAsync();
-            created.TrySetResult((await answer.JsonAsync())!.Value.GetProperty("key").GetString()!);
-            await route.FulfillAsync(new() { Response = answer });
-        });
         await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(ManyLinesFile(200_000));
-        var key = await created.Task.WaitAsync(TimeSpan.FromMilliseconds(Timeout));
-        var id = $"Drawings/{key}";
+        var id = $"Drawings/{await CreatedDrawingAsync(page, "many-lines")}";
         (await Fixture.Host.LoadAsync<object>(id)).Should().NotBeNull("the upload made the drawing it imports into");
 
         // Cancel while the import runs.
@@ -181,6 +165,36 @@ public class MercatorAccountTests : MercatorBrowserTest
 
         (await Fixture.Host.LoadAsync<object>(id)).Should().BeNull("deleting an account deletes its drawings");
         (await Fixture.Host.LoadAsync<object>(user.UserId)).Should().BeNull("the account is deleted");
+    }
+
+    /// <summary>
+    /// The key of the caller's drawing named <paramref name="name"/>, from the API's list, once the upload has made it.
+    /// <list type="bullet">
+    /// <item>A route on the page does not see the upload's POST once the service worker controls the page: the worker makes
+    /// the request itself (a fast local run, 2026-12-08; CI's slower runs had no worker yet).</item>
+    /// <item>DevTools once kept no body for that response (CI run 47439462289, "No data found for resource with given
+    /// identifier").</item>
+    /// </list>
+    /// The list is read again until the drawing is in it, from C#: a wait for an async predicate settles on its first answer.
+    /// </summary>
+    private static async Task<string> CreatedDrawingAsync(IPage page, string name)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(Timeout);
+        while (true)
+        {
+            var key = await page.EvaluateAsync<string?>(
+                """
+                async (name) => {
+                  const response = await fetch('/api/mercator/drawings');
+                  if (!response.ok) return null;
+                  return (await response.json()).drawings.find((drawing) => drawing.name === name)?.key ?? null;
+                }
+                """,
+                name);
+            if (key is not null) return key;
+            if (DateTime.UtcNow > deadline) throw new TimeoutException($"The upload made no drawing named {name}.");
+            await Task.Delay(100);
+        }
     }
 
     /// <summary>

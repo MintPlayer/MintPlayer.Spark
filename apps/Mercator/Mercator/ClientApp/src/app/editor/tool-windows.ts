@@ -1,4 +1,5 @@
 import {
+  dockOpenPanes,
   openDockPane,
   type DockFloatingStackLayout,
   type DockLayoutInput,
@@ -6,7 +7,7 @@ import {
   type DockLayoutSnapshot,
   type DockPanesOptions,
 } from '@mintplayer/ng-bootstrap/dock';
-import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS } from '@mintplayer/mercator-snap';
+import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
 import { VIEWER_COMMANDS, type ViewerCommand } from '../viewer/drawing-viewer.component';
 
 /*
@@ -31,6 +32,13 @@ export const AIDS_PANE = 'aids';
  * before §5.54 had the layouts and the aids in its status bar.
  */
 const KEPT_PANES = [DRAWING_PANE, TOOLBAR_PANE, STATUS_PANE, LAYOUTS_PANE, AIDS_PANE];
+
+/**
+ * Styles PRD D23, D54: the Styles panel's window in a style drawing, and the same window as the Layers window in an
+ * ordinary drawing (its layers' colours and states, which the Layers command opens there). One pane, so a kept
+ * arrangement holds one window whatever the drawing it was kept in.
+ */
+export const STYLES_PANE = 'styles';
 
 /**
  * A tool window's pane: its title's translation key, its tools by their commands' ids, and the icon of its toggle in
@@ -71,8 +79,15 @@ export const TOOL_PANES: readonly ToolPane[] = [
       'zoomOut',
       'zoomWindow',
       'zoomExtents',
+      // Styles PRD D30: the size toggle.
+      'cycleSize',
       'layers',
       'properties',
+      // Styles PRD D37: the coordinate systems and Plan view; D45: import into the open drawing.
+      ...UCS_COMMANDS.map((c) => c.id),
+      'ucsPanel',
+      'planView',
+      'importInto',
       ...ORGANISE_COMMANDS.filter((c) => c.group === 'view').map((c) => c.id),
     ]),
   },
@@ -101,10 +116,19 @@ export const TOOL_PANES: readonly ToolPane[] = [
     tools: commands([
       ...ORGANISE_COMMANDS.filter((c) => c.group !== 'view').map((c) => c.id),
       'quickSelect',
+      // Styles PRD D25.
+      'updateFromLibrary',
       ...NODE_COMMANDS.map((c) => c.id),
     ]),
   },
+  // Styles PRD D23, D54: no palette of tools: the editor shows `app-styles-panel` in it, or the layers in an ordinary drawing.
+  { pane: STYLES_PANE, title: 'app.windowStyles', icon: 'layers', tools: [] },
 ];
+
+/** A tool window's title key: the Styles window is the Layers window in a drawing that is not a style drawing (D54). */
+export function toolPaneTitle(pane: ToolPane, styleDrawing: boolean): string {
+  return pane.pane === STYLES_PANE && !styleDrawing ? 'app.layers' : pane.title;
+}
 
 /** Whether a command needs the lease (§5.36), as `runCommand` decides: a drafting command, or one of the edit group. */
 export const needsEditing = (command: ViewerCommand): boolean => command.run !== undefined || command.group === 'edit';
@@ -130,6 +154,8 @@ const CAPTION = 25;
 const TABS = 30;
 const TRAY = 47;
 const WINDOW_WIDTH = COLUMNS * BUTTON + (COLUMNS - 1) * GAP + 2 * PADDING + FRAME;
+/** The Styles window's (Layers in an ordinary drawing, D54), at its panel's least: 18rem. */
+const PANEL_WINDOW_WIDTH = 288 + FRAME;
 
 /** From this width up, the windows float over the drawing; on a tablet's or a phone's, they are tabs below it (§5.53). */
 export const WIDE_DOCK = 992;
@@ -175,14 +201,14 @@ function placed(windows: readonly (readonly string[])[], width: number, height: 
  * - the tool windows, each with a caption to move it by and a ×, as wide (docked beside the drawing) or as tall (above
  *   or below it) as its palette.
  */
-export function toolPaneOptions(t: (key: string) => string): DockPanesOptions {
+export function toolPaneOptions(t: (key: string) => string, styleDrawing: boolean): DockPanesOptions {
   return {
     [DRAWING_PANE]: { title: t('app.windowDrawing'), chrome: 'none', closable: false, movable: false, floatable: false },
     [TOOLBAR_PANE]: { title: t('app.windowToolbar'), kind: 'toolbar', closable: false },
     [STATUS_PANE]: { title: t('app.windowStatus'), kind: 'toolbar', closable: false },
     [LAYOUTS_PANE]: { title: t('app.windowLayouts'), kind: 'toolbar', closable: false },
     [AIDS_PANE]: { title: t('app.windowAids'), kind: 'toolbar', closable: false },
-    ...Object.fromEntries(TOOL_PANES.map((p) => [p.pane, { title: t(p.title), kind: 'tool' as const, size: 'auto' as const }])),
+    ...Object.fromEntries(TOOL_PANES.map((p) => [p.pane, { title: t(toolPaneTitle(p, styleDrawing)), kind: 'tool' as const, size: 'auto' as const }])),
   };
 }
 
@@ -210,7 +236,8 @@ export function defaultToolLayout(width: number, height: number): DockLayoutSnap
         direction: 'vertical',
         children: [
           { kind: 'stack', panes: [DRAWING_PANE] },
-          { kind: 'stack', panes: TOOL_PANES.map((p) => p.pane), activePane: NARROW_FRONT },
+          // The Styles panel opens when a style drawing does (the editor), not with the tools.
+          { kind: 'stack', panes: TOOL_PANES.filter((p) => p.pane !== STYLES_PANE).map((p) => p.pane), activePane: NARROW_FRONT },
         ],
       },
       floating: [],
@@ -248,10 +275,44 @@ export function withToolPane(
     const beside = TOOL_PANES.find((p) => docked.has(p.pane))?.pane;
     return openDockPane(layout, pane, panes, beside !== undefined ? { kind: 'stack', with: beside } : { kind: 'beside', pane: DRAWING_PANE, zone: 'bottom' });
   }
-  const home = placed(DEFAULT_WINDOWS, Math.max(width, WIDE_DOCK), height)[DEFAULT_WINDOWS.findIndex((p) => p.includes(pane))];
-  const left = home?.bounds.left ?? width - MARGIN - WINDOW_WIDTH;
-  const bounds = { left: Math.max(0, Math.min(left, width - WINDOW_WIDTH)), top: home?.bounds.top ?? TOP };
+  const defaults = placed(DEFAULT_WINDOWS, Math.max(width, WIDE_DOCK), height);
+  const home = defaults[DEFAULT_WINDOWS.findIndex((p) => p.includes(pane))];
+  if (home === undefined) {
+    // Styles PRD D54: the Styles window (Layers in an ordinary drawing) has no default place. It opens left of the
+    // default windows' columns, under the toolbar, so it covers none of their tools: in the corner, it covered
+    // Navigate's, the Layers command among them.
+    const left = Math.min(...defaults.map((window) => window.bounds.left)) - MARGIN - PANEL_WINDOW_WIDTH;
+    return openDockPane(layout, pane, panes, { kind: 'floating', bounds: { left: Math.max(0, left), top: TOP } });
+  }
+  const bounds = { left: Math.max(0, Math.min(home.bounds.left, width - WINDOW_WIDTH)), top: home.bounds.top };
   return openDockPane(layout, pane, panes, { kind: 'floating', bounds });
+}
+
+/**
+ * A tool window shown, as a command shows one (D54: Layers in an ordinary drawing): opened when it is closed, as the
+ * Windows menu opens it, or brought to the front of its stack when it is open. Unlike the menu's toggle it never closes
+ * the window.
+ */
+export function withToolPaneShown(
+  layout: DockLayoutSnapshot,
+  pane: string,
+  panes: DockPanesOptions,
+  width: number,
+  height: number,
+): DockLayoutSnapshot {
+  if (!dockOpenPanes(layout).includes(pane)) return withToolPane(layout, pane, panes, width, height);
+  const holds = (node: DockLayoutNode | null): boolean =>
+    node !== null && (node.kind === 'stack' ? node.panes.includes(pane) : node.children.some(holds));
+  const front = (node: DockLayoutNode | null): DockLayoutNode | null => {
+    if (node === null) return null;
+    if (node.kind === 'stack') return node.panes.includes(pane) ? { ...node, activePane: pane } : node;
+    return { ...node, children: node.children.map((child) => front(child) ?? child) };
+  };
+  return {
+    ...layout,
+    root: front(layout.root),
+    floating: layout.floating.map((window) => (holds(window.root) ? { ...window, root: front(window.root), activePane: pane } : window)),
+  };
 }
 
 /** Any layout the dock takes or writes back, as a snapshot: the dock writes back snapshots, but takes a bare node too. */

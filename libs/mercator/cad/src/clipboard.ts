@@ -6,7 +6,8 @@ import type { RecordObject, RecordValue } from './records';
 //
 // - A shape is a group of records as `builder.entityRecords` returns them: the entity's own record first, then what
 //   travels with it (extended data, extension dictionary, an insert's attributes).
-// - A record refers to a head row (a layer, linetype, text style, dimension style, block) by handle, {"$h": handle}, and a
+// - A record refers to a head row (a layer, linetype, text style, dimension style, block, and the application id an extended
+//   data group names) by handle, {"$h": handle}, and a
 //   handle means nothing in another drawing. The payload therefore also holds those rows, and a paste maps each reference
 //   BY NAME to the target's handle (`remapHeadReferences`), case-insensitively as `layerNameRefusal` compares.
 // - "$k" (the entity's place in its block's list) and "$d" (its draw-order sorter, which names the source block's sort
@@ -14,8 +15,8 @@ import type { RecordObject, RecordValue } from './records';
 //   encodes each pasted entity again at the place above everything (2^40 + its new handle), and the encoder writes a new
 //   sorter when the block has a draw-order table. `withoutPlacement` removes them for a caller that wants records free of them.
 
-/** The payload's format; a reader refuses another version. */
-export const CLIPBOARD_VERSION = 1;
+/** The payload's format; a reader refuses another version. 2: the heads carry the application ids (styles PRD S7). */
+export const CLIPBOARD_VERSION = 2;
 
 /** One shape: the entity's record first, then what travels with it. */
 export type ClipboardShape = readonly (readonly [string, RecordObject])[];
@@ -33,10 +34,23 @@ export interface ClipboardRow {
   readonly record: RecordObject;
 }
 
-/** A block the shapes refer to: only its name travels, an insert needs the target to have a block of that name (D32). */
+/**
+ * A block the shapes refer to. Its name always travels; since D45 (docs/mercator_styles_symbols_PRD.md) its definition does
+ * too: `entities` are the records of the shapes in the block, as `builder.entityRecords` returns them (null when the copy
+ * had no way to read the definition), and `base` its base point, so a paste into a drawing without the block can create it.
+ * A block the definition's entities insert is in the payload's list as well (nested definitions).
+ */
 export interface ClipboardBlock {
   readonly handle: string;
   readonly name: string;
+  readonly base: readonly [number, number];
+  readonly entities: readonly ClipboardShape[] | null;
+}
+
+/** What a copy can tell about a block: its base point and its entities' shapes. */
+export interface BlockDefinition {
+  readonly base: readonly [number, number];
+  readonly entities: readonly ClipboardShape[];
 }
 
 /** The head rows the shapes refer to, by name. */
@@ -46,6 +60,8 @@ export interface ClipboardHeads {
   readonly textStyles: readonly ClipboardRow[];
   readonly dimStyles: readonly ClipboardRow[];
   readonly blocks: readonly ClipboardBlock[];
+  /** The application ids the shapes' extended data names: a file's xdata refers to its APPID table's record by handle. */
+  readonly appIds: readonly ClipboardRow[];
 }
 
 /** What a copy leaves on the clipboard. */
@@ -68,6 +84,7 @@ const KIND_OF_CLASS: Readonly<Record<string, HeadKind>> = {
   TextStyle: 'textStyles',
   DimensionStyle: 'dimStyles',
   BlockRecord: 'blocks',
+  AppId: 'appIds',
 };
 
 const upper = (name: string): string => name.toUpperCase();
@@ -88,6 +105,23 @@ function eachReference(value: RecordValue | undefined, visit: (handle: string) =
 }
 
 /**
+ * The shape without the reactors that point outside it (S7). A reactor is a back-pointer from an object that watches the
+ * entity (an associative network, a proxy application's object); the copy has no such watcher, as AutoCAD's COPY drops
+ * persistent reactors, and in another drawing the handle means nothing: its decoding failed the import of a survey DWG
+ * ("Record D5141558 is referred to, but missing"). A reactor inside the shape (its extension dictionary's, back to the
+ * entity) stays. A record without a change is the same object.
+ */
+export function withoutOutsideReactors(shape: ClipboardShape): ClipboardShape {
+  const keys = new Set(shape.map(([key]) => key));
+  const inside = (item: RecordValue): boolean => isObject(item) && typeof item['$h'] === 'string' && keys.has(item['$h']);
+  return shape.map(([key, record]): readonly [string, RecordObject] => {
+    const reactors = record['reactors'];
+    if (!Array.isArray(reactors) || reactors.every(inside)) return [key, record];
+    return [key, { ...record, reactors: reactors.filter(inside) }];
+  });
+}
+
+/**
  * The payload of a copy. `heads` are the drawing's head records by handle (at least the layers, linetypes, styles and
  * block records the shapes can name); the rows the shapes refer to, and the rows those refer to (a layer's linetype, a
  * linetype's text style), are taken into the payload. A reference to a handle `heads` lacks is not a head row and stays as
@@ -99,9 +133,11 @@ export function buildClipboardPayload(
   extents: ClipboardExtents | null,
   shapes: readonly ClipboardShape[],
   heads: ReadonlyMap<string, RecordObject>,
+  definitionOf?: (blockHandle: string) => BlockDefinition | undefined,
 ): ClipboardPayload {
   const taken = new Map<string, HeadKind>();
   const pending: RecordValue[] = [];
+  const definitions = new Map<string, BlockDefinition>();
   const visit = (handle: string): void => {
     if (taken.has(handle)) return;
     const record = heads.get(handle);
@@ -109,8 +145,20 @@ export function buildClipboardPayload(
     if (record === undefined || kind === undefined || typeof record['name'] !== 'string') return;
     taken.set(handle, kind);
     if (kind !== 'blocks') pending.push(record);
+    else {
+      // The definition's entities refer to layers, linetypes and nested blocks, which travel too.
+      const definition = definitionWithin?.(handle);
+      if (definition === undefined) return;
+      definitions.set(handle, definition);
+      for (const shape of definition.entities) for (const [, entity] of shape) pending.push(entity);
+    }
   };
-  for (const shape of shapes) for (const [, record] of shape) eachReference(record, visit);
+  const copied = shapes.map(withoutOutsideReactors);
+  const definitionWithin = definitionOf === undefined ? undefined : (handle: string): BlockDefinition | undefined => {
+    const definition = definitionOf(handle);
+    return definition === undefined ? undefined : { base: definition.base, entities: definition.entities.map(withoutOutsideReactors) };
+  };
+  for (const shape of copied) for (const [, record] of shape) eachReference(record, visit);
   for (let i = 0; i < pending.length; i++) eachReference(pending[i], visit);
 
   const layers: ClipboardRow[] = [];
@@ -118,20 +166,24 @@ export function buildClipboardPayload(
   const textStyles: ClipboardRow[] = [];
   const dimStyles: ClipboardRow[] = [];
   const blocks: ClipboardBlock[] = [];
+  const appIds: ClipboardRow[] = [];
   for (const [handle, kind] of taken) {
     const record = heads.get(handle)!;
     const name = record['name'] as string;
-    if (kind === 'blocks') blocks.push({ handle, name });
-    else ({ layers, lineTypes, textStyles, dimStyles }[kind] as ClipboardRow[]).push({ handle, name, record });
+    if (kind === 'blocks') {
+      const definition = definitions.get(handle);
+      blocks.push({ handle, name, base: definition?.base ?? [0, 0], entities: definition?.entities ?? null });
+    }
+    else ({ layers, lineTypes, textStyles, dimStyles, appIds }[kind] as ClipboardRow[]).push({ handle, name, record });
   }
   return {
     version: CLIPBOARD_VERSION,
     id,
     source: { drawingKey: source.drawingKey, crs: source.crs },
-    count: shapes.length,
+    count: copied.length,
     extents,
-    shapes,
-    heads: { layers, lineTypes, textStyles, dimStyles, blocks },
+    shapes: copied,
+    heads: { layers, lineTypes, textStyles, dimStyles, blocks, appIds },
   };
 }
 
@@ -147,6 +199,8 @@ export interface MissingHeads {
   readonly dimStyles: readonly ClipboardRow[];
   /** The blocks that cannot be created here: an insert of one is skipped (D32). */
   readonly blocks: readonly ClipboardBlock[];
+  /** The application ids to register in the target's APPID table, so the extended data keeps its group. */
+  readonly appIds: readonly ClipboardRow[];
 }
 
 /** The head rows of the payload that the target lacks, compared by name, case-insensitively. */
@@ -161,6 +215,7 @@ export function missingHeads(heads: ClipboardHeads, target: HeadNames): MissingH
     layers: lacking(heads.layers, target.layers),
     dimStyles: lacking(heads.dimStyles, target.dimStyles),
     blocks: lacking(heads.blocks, target.blocks),
+    appIds: lacking(heads.appIds, target.appIds),
   };
 }
 
@@ -189,24 +244,40 @@ export interface UnmappedReference {
  *
  * Apply it to the shapes' records and to a head row's record before it is added (a layer's linetype, a linetype segment's
  * text style). The input is not changed.
+ *
+ * With `inside` (a paste into another drawing, S7), a reference that is neither a head row nor one of the `inside` handles
+ * (the shape's own records) is dropped too, the member removed and an array item left out, and not reported: in the
+ * target it names nothing (a survey DWG's import failed on a proxy object an insert's reactor named, then on others), or
+ * worse, another record that happens to have the same handle. A record of another pasted shape is not inside either: each
+ * shape is decoded on its own.
  */
-export function remapHeadReferences<T extends RecordValue>(value: T, heads: ClipboardHeads, targets: HeadTargets): { value: T; unmapped: UnmappedReference[] } {
+export function remapHeadReferences<T extends RecordValue>(
+  value: T,
+  heads: ClipboardHeads,
+  targets: HeadTargets,
+  inside?: ReadonlySet<string>,
+): { value: T; unmapped: UnmappedReference[] } {
   const sources = new Map<string, { kind: HeadKind; name: string }>();
-  for (const kind of ['layers', 'lineTypes', 'textStyles', 'dimStyles', 'blocks'] as const) {
+  for (const kind of ['layers', 'lineTypes', 'textStyles', 'dimStyles', 'blocks', 'appIds'] as const) {
     for (const row of heads[kind]) sources.set(row.handle, { kind, name: row.name });
   }
   const unmapped: UnmappedReference[] = [];
   const seen = new Set<string>();
   const NONE = Symbol('none');
-  const walk = (node: RecordValue): RecordValue | typeof NONE => {
-    if (Array.isArray(node)) return node.map((item) => {
-      const mapped = walk(item);
-      return mapped === NONE ? null : mapped;
-    });
+  const FOREIGN = Symbol('foreign');
+  const walk = (node: RecordValue): RecordValue | typeof NONE | typeof FOREIGN => {
+    if (Array.isArray(node)) {
+      const items: RecordValue[] = [];
+      for (const item of node) {
+        const mapped = walk(item);
+        if (mapped !== FOREIGN) items.push(mapped === NONE ? null : mapped);
+      }
+      return items;
+    }
     if (!isObject(node)) return node;
     if (typeof node['$h'] === 'string') {
       const source = sources.get(node['$h']);
-      if (source === undefined) return node;
+      if (source === undefined) return inside === undefined || inside.has(node['$h']) ? node : FOREIGN;
       const handle = targets[source.kind].get(upper(source.name));
       if (handle === undefined) {
         if (!seen.has(`${source.kind}\0${upper(source.name)}`)) {
@@ -224,12 +295,12 @@ export function remapHeadReferences<T extends RecordValue>(value: T, heads: Clip
         continue;
       }
       const mapped = walk(member);
-      if (mapped !== NONE) copy[key] = mapped;
+      if (mapped !== NONE && mapped !== FOREIGN) copy[key] = mapped;
     }
     return copy;
   };
   const result = walk(value);
-  return { value: (result === NONE ? null : result) as T, unmapped };
+  return { value: (result === NONE || result === FOREIGN ? null : result) as T, unmapped };
 }
 
 /** The shape's records without the source's place ("$k") and draw-order sorter ("$d"); see the header for why a paste does not need them. */
@@ -240,6 +311,31 @@ export function withoutPlacement(shape: ClipboardShape): ClipboardShape {
     delete copy['$d'];
     return [handle, copy] as const;
   });
+}
+
+/**
+ * The blocks to create in the target, in the order to create them (D45): of the `missing` blocks, those with a definition,
+ * a nested block before the block that inserts it (a cycle cannot occur in a drawing; one met anyway is broken at the second
+ * visit). Blocks without a definition are left out: they stay what `missingHeads` says, unusable.
+ */
+export function blocksInCreationOrder(missing: readonly ClipboardBlock[]): ClipboardBlock[] {
+  const byHandle = new Map(missing.filter((block) => block.entities !== null).map((block) => [block.handle, block]));
+  const ordered: ClipboardBlock[] = [];
+  const state = new Map<string, 'visiting' | 'done'>();
+  const visit = (block: ClipboardBlock): void => {
+    if (state.has(block.handle)) return;
+    state.set(block.handle, 'visiting');
+    for (const shape of block.entities ?? []) {
+      const record = shape[0]?.[1];
+      const reference = record?.$t === 'Insert' ? record['block'] : undefined;
+      const nested = isObject(reference) && typeof reference['$h'] === 'string' ? byHandle.get(reference['$h']) : undefined;
+      if (nested !== undefined) visit(nested);
+    }
+    state.set(block.handle, 'done');
+    ordered.push(block);
+  };
+  for (const block of byHandle.values()) visit(block);
+  return ordered;
 }
 
 /** How many shapes of one type a paste leaves out. */
@@ -254,24 +350,34 @@ const isUnsupportedType = (typeName: string): boolean => typeName === 'RasterIma
 /**
  * The shapes a paste can write, and what it leaves out (D32), counted by type name in the order first met: images and
  * underlays, and an insert whose block the target lacks by name (case-insensitively; `blocks` are the target's block names,
- * and an insert whose block the payload does not name is skipped too). The shapes keep their order.
+ * and an insert whose block the payload does not name is skipped too). The shapes keep their order, and `places` says
+ * where each was in the payload's: the payload's records are copies, so a cut finds the shapes it erases by their place.
  */
-export function skipUnsupported(payload: ClipboardPayload, blocks: Iterable<string>): { shapes: ClipboardShape[]; skipped: SkippedShapes[] } {
+export function skipUnsupported(
+  payload: ClipboardPayload,
+  blocks: Iterable<string>,
+): { shapes: ClipboardShape[]; places: number[]; skipped: SkippedShapes[] } {
   const have = new Set([...blocks].map(upper));
   const names = new Map(payload.heads.blocks.map((block) => [block.handle, block.name]));
   const kept: ClipboardShape[] = [];
+  const places: number[] = [];
   const counts = new Map<string, number>();
-  for (const shape of payload.shapes) {
+  for (const [place, shape] of payload.shapes.entries()) {
     const record = shape[0]?.[1];
     if (record === undefined) continue;
     let skip = isUnsupportedType(record.$t);
     if (!skip && record.$t === 'Insert') {
       const reference = record['block'];
       const name = isObject(reference) && typeof reference['$h'] === 'string' ? names.get(reference['$h']) : undefined;
-      skip = name === undefined || !have.has(upper(name));
+      const block = payload.heads.blocks.find((candidate) => candidate.handle === (isObject(reference) ? reference['$h'] : undefined));
+      // D45: a block the target lacks is created from the payload's definition, so only a name-only block is a loss.
+      skip = name === undefined || (!have.has(upper(name)) && block?.entities == null);
     }
     if (skip) counts.set(record.$t, (counts.get(record.$t) ?? 0) + 1);
-    else kept.push(shape);
+    else {
+      kept.push(shape);
+      places.push(place);
+    }
   }
-  return { shapes: kept, skipped: [...counts].map(([typeName, n]) => ({ typeName, n })) };
+  return { shapes: kept, places, skipped: [...counts].map(([typeName, n]) => ({ typeName, n })) };
 }

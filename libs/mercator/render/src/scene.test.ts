@@ -1,12 +1,13 @@
 import {
   BlockRecord, blockModelSpaceName, CadDocument, Circle, Color, Entity, Hatch, HatchBoundaryPath, HatchPattern, HatchPolylineEdge,
-  Insert, Layer, LayerFlags, Line, LineType, LwPolyline, LwPolylineFlags, LwPolylineVertex, Point, TextEntity, XY, XYZ,
+  HatchPatternLine, Insert, Layer, LayerFlags, Line, LineType, LineWeightType, LwPolyline, LwPolylineFlags, LwPolylineVertex, Point, STYLE_APP,
+  TextEntity, Transparency, XY, XYZ, writeKeyValues,
 } from '@mintplayer/mercator-cad';
 import { DrawContext } from './draw';
 import { arcSteps } from './renderer';
 import { percentiles, withHatches } from './bench';
 import { signedDistance } from './glyph-atlas';
-import { triangulateFill } from './hatch';
+import { fillByte, triangulateFill } from './hatch';
 import { LinetypeTable } from './linetypes';
 import { ARC_FLOATS, buildScene, GLYPH_FLOATS, LAYER_BY_LAYER, LAYER_OWN_COLOUR, PRIMITIVE_BYTES, SEGMENT_FLOATS, TILE_SIZE, tileBytes } from './scene';
 import { layoutLine, type GlyphSource } from './text';
@@ -128,6 +129,21 @@ describe('buildScene', () => {
     expect(tile.segmentBytes[3]).toBeGreaterThan(0);
   });
 
+  it('gives each segment and arc its pen after its geometry: its weight in millimetres and its linetype factor (D55)', () => {
+    const p = polyline([
+      [X, Y, 0],
+      [X + 10, Y, Math.tan(Math.PI / 8)],
+      [X + 15, Y + 5, 0],
+    ]);
+    p.lineWeight = LineWeightType.W35;
+    p.lineTypeScale = 0.2;
+    const document = documentOf(p);
+    document.header.lineTypeScale = 2;
+    const tile = buildScene(document, { glyphs }).tiles[0];
+    expect([tile.segments[5], tile.segments[6]].map((v) => Number(v.toFixed(6)))).toEqual([0.35, 0.4]);
+    expect([tile.arcs[6], tile.arcs[7]].map((v) => Number(v.toFixed(6)))).toEqual([0.35, 0.4]);
+  });
+
   it('stores a clockwise bulge as a negative sweep from its start vertex', () => {
     const tile = buildScene(documentOf(polyline([[X, Y, -1], [X + 2, Y, 0]])), { glyphs }).tiles[0];
     expect(tile.arcs[4]).toBeCloseTo(-Math.PI, 6);
@@ -181,6 +197,25 @@ describe('buildScene', () => {
     const tile = buildScene(documentOf(hatch), { glyphs }).tiles[0];
     expect(area(tile.hatchVertices, 4, tile.hatchIndices)).toBeCloseTo(10000 - 400 - 100, 2);
     expect(tile.hatchSpacing[0]).toBeGreaterThan(0);
+  });
+
+  it('gives a print-size hatch its millimetres, its display mode and its opacity in the vertex bytes (D31)', () => {
+    const hatch = new Hatch();
+    const edge = new HatchPolylineEdge();
+    edge.isClosed = true;
+    edge.vertices = [new XYZ(X, Y, 0), new XYZ(X + 10, Y, 0), new XYZ(X + 10, Y + 10, 0), new XYZ(X, Y + 10, 0)];
+    const path = new HatchBoundaryPath();
+    path.edges.push(edge);
+    hatch.paths.push(path);
+    const family = new HatchPatternLine();
+    family.offset = new XY(0, 1);
+    hatch.pattern = new HatchPattern('LINES');
+    hatch.pattern.lines.push(family);
+    writeKeyValues(hatch, STYLE_APP, { size: 'print', printScale: 500, display: 'fixed' });
+    hatch.transparency = Transparency.of(50);
+    const tile = buildScene(documentOf(hatch), { glyphs }).tiles[0];
+    expect(tile.hatchSpacing[0]).toBeCloseTo(2, 6);
+    expect(tile.hatchBytes[3]).toBe(fillByte('fixed', 0.5));
   });
 
   it('draws the given entities instead of the model space when asked', () => {

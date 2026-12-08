@@ -60,6 +60,19 @@ describe('a save (§5.36)', () => {
     expect(s.take(head)!.ops.some((op) => op.op === 'head')).toBe(false);
   });
 
+  it('sends the head alone for a header change (styles PRD D29, D37), and again after the save failed', () => {
+    const s = saves();
+    s.note([{ op: 'header', set: { userCoordinateSystemName: 'Survey' }, unset: [] }], 100);
+    expect(s.unsaved).toBe(true);
+    expect(s.take(head)!.ops).toEqual([{ op: 'head', value: head(100) }]);
+    expect(s.unsaved).toBe(true);
+    s.failed();
+    expect(s.take(head)!.ops).toEqual([{ op: 'head', value: head(100) }]);
+    s.saved(4);
+    expect(s.unsaved).toBe(false);
+    expect(s.take(head)).toBeNull();
+  });
+
   it('sends nothing for an entity undone before it was saved, and deletes one undone after', () => {
     const s = saves();
     const cell = draw(s, 100, [20, 20, 30, 25], 4);

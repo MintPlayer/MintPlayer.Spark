@@ -2,6 +2,7 @@
   <bs-color-picker
     [size]="options()?.['size'] ?? 140"
     [allowAlpha]="false"
+    [title]="'app.trueColorPickerTitle' | t"
     [value]="shown()"
     (valueChange)="track($event)"
   ></bs-color-picker>

@@ -66,6 +66,18 @@
         "rules": []
       },
       {
+        "id": "cffc824f-e946-49f7-a11f-6cf358fbca9b",
+        "name": "Kind",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 12,
+        "isArray": false,
+        "lookupReferenceType": "MercatorDrawingKind",
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
         "id": "45b0f6fb-aa88-4892-9b4f-2b58faacb852",
         "name": "Linework",
         "dataType": "string",

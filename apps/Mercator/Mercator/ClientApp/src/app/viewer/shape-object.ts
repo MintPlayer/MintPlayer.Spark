@@ -1,3 +1,4 @@
+import { Color } from '@mintplayer/mercator-cad';
 import { fromRadians, toRadians } from '@mintplayer/mercator-core';
 import { STYLE_MODE_GROUPS, styleModeGroupOf, type PropertyChange, type PropertyRow, type PropertyValue } from '@mintplayer/mercator-snap';
 import {
@@ -9,6 +10,7 @@ import {
   type SparkClientRefusal,
   type TranslatedString,
 } from '@mintplayer/ng-spark/models';
+import { linetypeLabel } from './styles/linetype-labels';
 import { STYLE_MODE_MESSAGES, loadStyleMode, showStyleModeField, specificLinetypes, styleModeRefusalAttribute, styleModeValue } from './style-mode-fields';
 
 /**
@@ -24,7 +26,7 @@ import { STYLE_MODE_MESSAGES, loadStyleMode, showStyleModeField, specificLinetyp
  */
 
 /** Why the drawing refused a new layer; null when it added it. */
-export type LayerRefusal = 'empty' | 'invalid' | 'duplicate' | 'readOnly';
+export type LayerRefusal = 'empty' | 'invalid' | 'duplicate' | 'readOnly' | 'cancelled';
 
 /** What adds a layer to the drawing, as an undoable, saved command (D13): the Layer field's Add new. */
 export interface LayerHost {
@@ -37,6 +39,8 @@ export interface ShapeContext extends LayerHost {
   /** The drawing's layers and linetypes, by name: the Layer and Linetype references' candidates. */
   readonly layers: readonly string[];
   readonly linetypes: readonly string[];
+  /** Styles PRD D43: the layers that take no new shapes (not Edit); the picker marks them. */
+  readonly closedLayers?: ReadonlySet<string>;
   /** The readout's angle unit: angles are shown and typed in it, and sent in radians. */
   readonly angleUnit: 'deg' | 'gon';
   /** Applies a row change to the selection (or to the drawing's current properties). */
@@ -59,9 +63,45 @@ function splitName(name: string, prefixes: readonly string[]): { prefix: string;
 /** A number as the form shows it: no float noise past the sixth decimal. */
 const shownNumber = (value: number): number => Math.round(value * 1e6) / 1e6;
 
+const pascalOf = (snake: string): string => snake.split('_').map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join('');
+const snakeOf = (pascal: string): string => pascal.replace(/(?<=[a-z])(?=[A-Z])/g, '_').toUpperCase();
+const hex2 = (n: number): string => n.toString(16).padStart(2, '0');
+
+/**
+ * The Plane tab's fill rows against their lookups and colour control (styles PRD D34): the fill kind (`solid`) is the
+ * lookup key (`Solid`), a pattern (`DIAGONAL_BACK`) is `DiagonalBack`, and a background (an index, or 0xRRGGBB, -1 for
+ * none) is `#rrggbb` or empty.
+ */
+function planeShown(key: string, value: PropertyValue): unknown {
+  if (key === 'fill' && typeof value === 'string') return value.charAt(0).toUpperCase() + value.slice(1);
+  // A style drawing's pattern (D34) is shown by its `group$name` key, as its list entry is.
+  if (key === 'pattern' && typeof value === 'string') return value.includes('$') ? value : pascalOf(value);
+  if (key === 'backgroundColor' && typeof value === 'number') {
+    if (value < 0) return null;
+    if (value > 255) return `#${hex2((value >> 16) & 255)}${hex2((value >> 8) & 255)}${hex2(value & 255)}`;
+    const color = new Color(value);
+    return `#${hex2(color.r)}${hex2(color.g)}${hex2(color.b)}`;
+  }
+  return value;
+}
+
+/** What `planeShown` shows, back as the row's value. */
+function planeStored(key: string, raw: PropertyValue | null): PropertyValue | null {
+  if (key === 'fill' && typeof raw === 'string') return raw.charAt(0).toLowerCase() + raw.slice(1);
+  if (key === 'pattern' && typeof raw === 'string') return raw.includes('$') ? raw : snakeOf(raw);
+  if (key === 'backgroundColor') {
+    const hex = typeof raw === 'string' ? /^#([0-9a-f]{6})$/i.exec(raw) : null;
+    return hex === null ? -1 : Math.max(256, parseInt(hex[1], 16));
+  }
+  return raw;
+}
+
+const PLANE_ROWS: ReadonlySet<string> = new Set(['fill', 'pattern', 'backgroundColor']);
+
 /** A row's value as its attribute holds it: an angle in the readout's unit. */
 function shownValue(row: PropertyRow, unit: 'deg' | 'gon'): unknown {
   if (row.value === null) return null;
+  if (PLANE_ROWS.has(row.key)) return planeShown(row.key, row.value);
   if (row.kind === 'angle') return shownNumber(fromRadians(row.value as number, unit));
   if (row.kind === 'number') return shownNumber(row.value as number);
   return row.value;
@@ -110,22 +150,35 @@ export function refreshRows(loaded: PersistentObject, posted: PersistentObject, 
   return loaded;
 }
 
+/** The mark after the name of a layer that is not in Edit (styles PRD D43): a circled slash, "no new shapes here". */
+export const CLOSED_LAYER_MARK = '⊘';
+
 /**
  * The Layer and Linetype references' candidates and shown names: the drawing's layers, and its linetypes but ByLayer and
  * ByBlock, which are modes (D72).
  */
-export function referenceOptions(object: PersistentObject, layers: readonly string[], linetypes: readonly string[]): void {
+export function referenceOptions(object: PersistentObject, layers: readonly string[], linetypes: readonly string[], closedLayers: ReadonlySet<string> = new Set()): void {
   for (const attribute of object.attributes) {
     const isLayer = attribute.name === 'Layer';
     if (!isLayer && !(attribute.dataType === 'Reference' && attribute.name.endsWith('Linetype'))) continue;
-    attribute.options = (isLayer ? layers : specificLinetypes(linetypes)).map((name) => ({ key: name }));
+    // Styles PRD D21: a built-in or library linetype shows its translated label. D43: a layer that takes no new shapes
+    // shows a mark after its name, the same in every language.
+    attribute.options = (isLayer ? layers : specificLinetypes(linetypes)).map((name) => {
+      if (!isLayer) return { key: name, label: linetypeLabel(name) };
+      if (!closedLayers.has(name)) return { key: name };
+      const label = `${name} ${CLOSED_LAYER_MARK}`;
+      return { key: name, label: { en: label, fr: label, nl: label } };
+    });
     attribute.breadcrumb = typeof attribute.value === 'string' ? attribute.value : undefined;
   }
 }
 
 /** A plain attribute's value as its row's change; null when the value is no value for it. */
 function changeOf(raw: PropertyValue | null, row: PropertyRow | undefined, unit: 'deg' | 'gon'): PropertyChange | null {
+  // An empty background is "none"; an empty fill or pattern is no value.
+  if (row?.key === 'backgroundColor') return { key: row.key, value: planeStored(row.key, raw) as PropertyValue };
   if (row === undefined || raw === null || raw === '') return null;
+  if (PLANE_ROWS.has(row.key)) return { key: row.key, value: planeStored(row.key, raw) as PropertyValue };
   switch (row.kind) {
     case 'bool':
       return { key: row.key, value: raw === true };
@@ -191,7 +244,7 @@ export function shapeObject(entityType: EntityType, context: ShapeContext): Pers
   }
   const object = scaffoldPersistentObject(entityType, {}, 'selection');
   loadRows(object, () => context.rows, context.angleUnit);
-  referenceOptions(object, context.layers, context.linetypes);
+  referenceOptions(object, context.layers, context.linetypes, context.closedLayers);
   const type = context.rows.find((row) => row.key === 'type');
   object.breadcrumb = type === undefined || type.varies ? undefined : String(type.value);
   object.isBulkEdit = context.rows.some((row) => row.varies);
@@ -221,7 +274,7 @@ export const shapeActions: SparkClientActions<ShapeContext, StyleCopyContext> = 
   /** The form posts the values alone, as it does to the server, so the answer is the whole shape again with them in it. */
   onRefresh: ({ entityType, object, context }) => {
     const shaped = refreshRows(shapeObject(entityType, context), object, () => context.rows);
-    referenceOptions(shaped, context.layers, context.linetypes);
+    referenceOptions(shaped, context.layers, context.linetypes, context.closedLayers);
     return shaped;
   },
   onSave: ({ object, changed, context }) => {
@@ -242,6 +295,8 @@ const LAYER_REFUSALS: Record<LayerRefusal, TranslatedString> = {
   },
   duplicate: { en: 'The drawing already has a layer with this name.', fr: 'Le dessin a déjà un calque de ce nom.', nl: 'De tekening heeft al een laag met deze naam.' },
   readOnly: { en: 'This drawing cannot be changed.', fr: 'Ce dessin ne peut pas être modifié.', nl: 'Deze tekening kan niet gewijzigd worden.' },
+  // Styles PRD D5: the style drawing's Add layer dialog was closed without a layer.
+  cancelled: { en: 'No layer was added.', fr: "Aucun calque n'a été ajouté.", nl: 'Er is geen laag toegevoegd.' },
 };
 
 /** A named table entry as an object: its id and breadcrumb are its name. */

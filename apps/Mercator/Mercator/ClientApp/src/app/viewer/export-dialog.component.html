@@ -12,7 +12,7 @@
           <span [xxs]="12" [sm]="4" class="export-heading" id="export-format-label">{{ 'app.exportFormat' | t }}</span>
           <div [xxs]="12" [sm]="8" class="export-formats" role="radiogroup" aria-labelledby="export-format-label">
             @for (item of formats; track item) {
-              <bs-radio name="export-format" [value]="item" [checked]="format() === item" [disabled]="running()" (checkedChange)="choose(item)" [attr.data-export-format]="item">
+              <bs-radio name="export-format" [title]="formatTitles[item] | t" [value]="item" [checked]="format() === item" [disabled]="running()" (checkedChange)="choose(item)" [attr.data-export-format]="item">
                 {{ formatLabels[item] | t }}
               </bs-radio>
             }
@@ -21,7 +21,7 @@
         <div bsRow class="export-row">
           <span [xxs]="12" [sm]="4" class="export-heading">{{ 'app.exportVersion' | t }}</span>
           <div [xxs]="12" [sm]="8">
-            <button type="button" [color]="colors.secondary" [disabled]="running()" data-export-version>
+            <button type="button" [color]="colors.secondary" [title]="'app.exportVersionTitle' | t" [disabled]="running()" data-export-version>
               {{ versionLabel() ?? ('app.exportVersionOwn' | t) }}
               <bs-dropdown-menu *bsDropdown (itemSelect)="chooseVersion($event.value)">
                 <bs-dropdown-item [value]="null" data-export-version-option="own">{{ 'app.exportVersionOwn' | t }}</bs-dropdown-item>
@@ -44,10 +44,10 @@
   }
   <ng-container *bsModalFooter>
     @if (running()) {
-      <button type="button" [color]="colors.secondary" (click)="cancel.emit()" data-export-cancel>{{ 'common.cancel' | t }}</button>
+      <button type="button" [color]="colors.secondary" [title]="'app.exportStopTitle' | t" (click)="cancel.emit()" data-export-cancel>{{ 'common.cancel' | t }}</button>
     } @else {
-      <button type="button" [color]="colors.secondary" (click)="open.set(false)">{{ 'common.cancel' | t }}</button>
-      <button type="button" [color]="colors.primary" (click)="go()" data-export-start>{{ 'app.exportStart' | t }}</button>
+      <button type="button" [color]="colors.secondary" [title]="'app.exportCancelTitle' | t" (click)="open.set(false)">{{ 'common.cancel' | t }}</button>
+      <button type="button" [color]="colors.primary" [title]="'app.exportStartTitle' | t" (click)="go()" data-export-start>{{ 'app.exportStart' | t }}</button>
     }
   </ng-container>
 </bs-modal>

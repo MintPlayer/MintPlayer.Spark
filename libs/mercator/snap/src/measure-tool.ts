@@ -11,7 +11,10 @@ export interface MeasureContext {
   radius: number;
   snaps: SnapCellSet;
   drawn: Iterable<number>;
+  /** What picking, selecting and editing leave out: `layerFilter(states, 'pick')`, Edit layers only (styles PRD D43). */
   hidden?: LayerFilter;
+  /** What snaps and extend or trim boundaries leave out: `layerFilter(states, 'snap')`, Edit and Snap layers. */
+  snapHidden?: LayerFilter;
   edits?: string;
   /** The drafting aids (§5.39): ortho, polar, tracking and the grid snap; a command session applies them. */
   input?: InputContext;
@@ -85,7 +88,7 @@ export class MeasureTool {
       return { point: picked[0], snap: null, closes: true };
     }
     const options = picked.length > 0 ? { from: picked[picked.length - 1] } : {};
-    const snap = this.snapping ? context.snaps.snap(world, context.radius, options, context.drawn, context.hidden, context.edits) : null;
+    const snap = this.snapping ? context.snaps.snap(world, context.radius, options, context.drawn, context.snapHidden, context.edits) : null;
     return { point: snap?.point ?? world, snap, closes: false };
   }
 }

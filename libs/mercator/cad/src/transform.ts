@@ -1,6 +1,7 @@
 import { Ellipse, Ray, Spline, XLine } from './generated/entities/curves';
 import { Entity } from './generated/entities/entity';
 import { AttachmentPointType, TextHorizontalAlignment, TextVerticalAlignmentType } from './generated/entities/entityenums';
+import { Hatch, HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge } from './generated/entities/hatch';
 import { Insert } from './generated/entities/insert';
 import { Arc, Circle, Line, Point } from './generated/entities/line';
 import { LwPolyline } from './generated/entities/lwpolyline';
@@ -159,7 +160,7 @@ function refusal(entity: Entity): TransformRefused | null {
   if (entity instanceof Face3D || entity instanceof Polyline3D || entity instanceof PolyfaceMesh || entity instanceof PolygonMesh) return null;
   if (entity instanceof MText) return null;
   const planar = entity instanceof Circle || entity instanceof Ellipse || entity instanceof LwPolyline || entity instanceof Polyline2D
-    || entity instanceof Solid || entity instanceof TextEntity || entity instanceof Insert;
+    || entity instanceof Solid || entity instanceof TextEntity || entity instanceof Insert || entity instanceof Hatch;
   if (!planar) return new TransformRefused(name);
   if (!isPlan(normalOf(entity))) return new TransformRefused(name, 'tilted out of the plan has no transform');
   if (entity instanceof Insert) {
@@ -266,6 +267,8 @@ function planar(entity: Entity, m: Mapping): void {
     text(entity, m);
   } else if (entity instanceof Insert) {
     insert(entity, m);
+  } else if (entity instanceof Hatch) {
+    hatch(entity, m);
   }
 }
 
@@ -367,6 +370,62 @@ function insert(entity: Insert, m: Mapping): void {
   entity.rowSpacing *= s;
   for (const attribute of entity.attributes) planar(attribute, attributeMapping(m, entity, attribute));
 }
+
+// A plane (styles PRD D33, D35): its boundary's edges, its seed points and its pattern's lines, all in the hatch's OCS. A
+// copy's `path.entities` still name the originals: the caller drops them (a copy is not associative).
+function hatch(entity: Hatch, m: Mapping): void {
+  const s = m.parts.scale;
+  const turned = (angle: number): number => normalizedAngle(m.angle(angle));
+  for (const path of entity.paths) {
+    for (const edge of path.edges) {
+      if (edge instanceof HatchLineEdge) {
+        edge.start = m.point2(edge.start);
+        edge.end = m.point2(edge.end);
+      } else if (edge instanceof HatchArcEdge) {
+        // A clockwise edge keeps its angles negated (`edgeOf` in the snap library): its true angles run the other way.
+        const ccw = edge.counterClockWise;
+        const from = turned(ccw ? edge.startAngle : -edge.startAngle);
+        const to = turned(ccw ? edge.endAngle : -edge.endAngle);
+        edge.center = m.point2(edge.center);
+        edge.radius *= s;
+        edge.counterClockWise = m.parts.mirrored ? !ccw : ccw;
+        edge.startAngle = edge.counterClockWise ? from : normalizedAngle(-from);
+        edge.endAngle = edge.counterClockWise ? to : normalizedAngle(-to);
+      } else if (edge instanceof HatchEllipseEdge) {
+        edge.center = m.point2(edge.center);
+        const major = m.vector(new XYZ(edge.majorAxisEndPoint.x, edge.majorAxisEndPoint.y, 0));
+        edge.majorAxisEndPoint = new XY(major.x, major.y);
+        if (m.parts.mirrored) [edge.startAngle, edge.endAngle] = [normalizedAngle(-edge.endAngle), normalizedAngle(-edge.startAngle)];
+      } else if (edge instanceof HatchPolylineEdge) {
+        edge.vertices = edge.vertices.map((v) => new XYZ(m.xy(v.x, v.y)[0], m.xy(v.x, v.y)[1], m.parts.mirrored ? -v.z : v.z));
+      } else if (edge instanceof HatchSplineEdge) {
+        edge.controlPoints = edge.controlPoints.map((p) => m.point(p));
+        edge.fitPoints = edge.fitPoints.map((p) => m.point2(p));
+        const start = m.direction(new XYZ(edge.startTangent.x, edge.startTangent.y, 0));
+        const end = m.direction(new XYZ(edge.endTangent.x, edge.endTangent.y, 0));
+        edge.startTangent = new XY(start.x, start.y);
+        edge.endTangent = new XY(end.x, end.y);
+      }
+    }
+  }
+  entity.seedPoints = entity.seedPoints.map((p) => m.point2(p));
+  for (const line of entity.pattern.lines) {
+    line.angle = m.angle(line.angle);
+    line.basePoint = m.point2(line.basePoint);
+    const offset = m.vector(new XYZ(line.offset.x, line.offset.y, 0));
+    line.offset = new XY(offset.x, offset.y);
+    line.dashLengths = line.dashLengths.map((d) => d * s);
+  }
+  entity.patternAngle = m.angle(entity.patternAngle);
+  entity.patternScale *= s;
+  entity.pixelSize *= s;
+}
+
+const normalizedAngle = (angle: number): number => {
+  const turn = 2 * Math.PI;
+  const a = angle % turn;
+  return a < 0 ? a + turn : a;
+};
 
 // An attribute's OCS against its insert's: the same, unless their normals point opposite ways.
 function attributeMapping(m: Mapping, insert: Insert, attribute: TextEntity): Mapping {

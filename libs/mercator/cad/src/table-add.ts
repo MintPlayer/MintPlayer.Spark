@@ -32,8 +32,11 @@ function ownRecord(source: RecordObject, table: readonly [string, RecordObject])
   return record;
 }
 
-/** The command that puts `record` under `handle` and appends its entry to the table, or the refusal its name earns. */
-function entryCommand(commandName: string, table: readonly [string, RecordObject], record: RecordObject, handle: number): Command | { refused: TableNameRefusal } {
+/**
+ * The command that puts `record` (which names the table as its owner) under `handle` and appends its entry to the table, or
+ * the refusal its name earns. The other table commands of the library (a new linetype, a UCS) are built on it.
+ */
+export function entryCommand(commandName: string, table: readonly [string, RecordObject], record: RecordObject, handle: number): Command | { refused: TableNameRefusal } {
   const name = typeof record['name'] === 'string' ? record['name'] : '';
   const pairs = pairsOf(table[1]);
   const refused = layerNameRefusal(name, pairs.map(([key]) => String(key)));

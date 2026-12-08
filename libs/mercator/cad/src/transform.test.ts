@@ -6,7 +6,12 @@ import {
   Circle,
   Ellipse,
   Hatch,
+  HatchArcEdge,
+  HatchBoundaryPath,
+  HatchLineEdge,
+  HatchPatternLine,
   Insert,
+  Leader,
   Line,
   LwPolyline,
   LwPolylineVertex,
@@ -250,15 +255,76 @@ describe('transformEntity (§5.37)', () => {
   });
 
   it('refuses a type it has no rules for, by its name', () => {
-    const hatch = new Hatch();
+    const leader = new Leader();
     let refused: unknown = null;
     try {
-      transformEntity(hatch, translation(1, 0));
+      transformEntity(leader, translation(1, 0));
     } catch (error) {
       refused = error;
     }
     expect(refused).toBeInstanceOf(TransformRefused);
-    expect((refused as TransformRefused).typeName).toBe('HATCH');
+    expect((refused as TransformRefused).typeName).toBe(leader.objectName());
+  });
+
+  // Styles PRD D33, D35: a plane moves, turns, scales and mirrors with its edges, seeds and pattern.
+  const plane = (): Hatch => {
+    const hatch = new Hatch();
+    const path = new HatchBoundaryPath();
+    const side = new HatchLineEdge();
+    side.start = new XY(0, 0);
+    side.end = new XY(2, 0);
+    const arc = new HatchArcEdge();
+    arc.center = new XY(2, 1);
+    arc.radius = 1;
+    arc.counterClockWise = true;
+    arc.startAngle = -Math.PI / 2;
+    arc.endAngle = Math.PI / 2;
+    path.edges.push(side, arc);
+    hatch.paths.push(path);
+    hatch.seedPoints.push(new XY(1, 0.5));
+    const line = new HatchPatternLine();
+    line.angle = 0;
+    line.offset = new XY(0, 0.5);
+    line.dashLengths = [1, -1];
+    hatch.pattern.lines.push(line);
+    hatch.patternScale = 1;
+    return hatch;
+  };
+
+  it('moves a plane: edges, seed and pattern base', () => {
+    const hatch = plane();
+    transformEntity(hatch, translation(10, 20));
+    const [side, arc] = hatch.paths[0].edges as [HatchLineEdge, HatchArcEdge];
+    point(side.start, 10, 20);
+    point(side.end, 12, 20);
+    point(arc.center, 12, 21);
+    point(hatch.seedPoints[0], 11, 20.5);
+    point(hatch.pattern.lines[0].offset, 0, 0.5);
+  });
+
+  it('turns and scales a plane: the radius, the pattern line and its dashes follow', () => {
+    const hatch = plane();
+    transformEntity(hatch, rotationAbout([0, 0], Math.PI / 2));
+    const [side, arc] = hatch.paths[0].edges as [HatchLineEdge, HatchArcEdge];
+    point(side.end, 0, 2);
+    angle(arc.startAngle, 0);
+    angle(arc.endAngle, Math.PI);
+    angle(hatch.pattern.lines[0].angle, Math.PI / 2);
+    point(hatch.pattern.lines[0].offset, -0.5, 0);
+    transformEntity(hatch, scalingAbout([0, 0], 2));
+    close(arc.radius, 2);
+    close(hatch.pattern.lines[0].dashLengths[0], 2);
+    close(hatch.patternScale, 2);
+  });
+
+  it('mirrors a plane: its arc edge runs the other way round, and its bulging side is reflected', () => {
+    const hatch = plane();
+    transformEntity(hatch, mirrorY);
+    const [side, arc] = hatch.paths[0].edges as [HatchLineEdge, HatchArcEdge];
+    point(side.end, -2, 0);
+    point(arc.center, -2, 1);
+    expect(arc.counterClockWise).toBe(false);
+    point(hatch.seedPoints[0], -1, 0.5);
   });
 });
 

@@ -65,6 +65,16 @@ export class DraftingTogglesComponent {
     return `app.snap${kind[0].toUpperCase()}${kind.slice(1)}`;
   }
 
+  /** The key of what an aid's button does, for its tooltip: `app.aidGridTitle` … `app.aidLinkTitle`. */
+  protected titleOf(id: string): string {
+    return `app.aid${id[0].toUpperCase()}${id.slice(1)}Title`;
+  }
+
+  /** The key of what a snap mode's button does, for its tooltip: `app.snapEndpointTitle` … */
+  protected kindTitleOf(kind: SnapKind): string {
+    return `${this.labelOf(kind)}Title`;
+  }
+
   protected toggle(id: AidToggle, on: boolean): void {
     this.set(id, on);
   }
