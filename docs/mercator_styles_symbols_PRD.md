@@ -655,8 +655,9 @@ The questions as asked, with Claude's recommendation each time:
     - **No library needed.** Every drawing stores every symbol it uses: 0 of 24.4 million points in the owner's 124
       drawings name a symbol the drawing does not hold. The built-in symbols (CROSS, SQUARE, TRIANGLE, …, INVISIBLE) are
       drawn from shapes measured off the DWG export.
-    - **Left out, and noted on the upload:** the sheet layout (frame, legend, scale box: in paper space in the DWG), the
-      automatic labels, raster images, text boxes, dimensions, and the symbol part of a complex line style (S12's table).
+    - **Left out, and noted on the upload:** the sheet layout (frame, legend, scale box: in paper space in the DWG), raster
+      images, text boxes, dimensions, and the symbol part of a complex line style (S12's table). The automatic labels
+      are read since D51.
   - **The library (`.lib`) in the same upload:** one style drawing per group (D48). The items of a group are laid out in
     rows beside one another (`layoutSeeds`), so a group's 50 symbols no longer lie on top of each other at the origin.
   - **Ground truth:**
@@ -681,6 +682,28 @@ The questions as asked, with Claude's recommendation each time:
   - **Either way, the outlines are drawn again only when the selection, the snaps (`SnapCellSet.revision`), the view or
     the hidden layers changed.** A pointer move draws none.
   - **Not changed:** what a paste selects, and how a selection looks.
+- **D51 — A Pythagoras label is imported as the text it shows** (S12, 2026-12-08, the agent's call while the owner slept;
+  the owner reviews it with the pull request).
+  - **What a label is:** Pythagoras' automatic text of another object: a point's number, Z or comment, or a line's
+    length (group 17, `PytLabel`). The two surveys with a DWG export hold 152 and 224 labels; one of each is on the sheet
+    layout and stays out, as the sheet's objects do.
+  - **How:** an MTEXT on the label's layer, centred on its place. It is as high as a text of the label's size (its
+    text style's v4, 10 when left out) on the current sheet. It lies along the label's own angle (d24, written only for
+    a label along its object), or else along the drawing's rotation, and is never turned half a turn. Its colour is
+    the text style's, and black or none is index 7.
+  - **Checked against the DWG export:** all 151 and 223 labels match in place (under 1 mm), height, direction, layer
+    and centring. The colours agree: magenta as index 6, blue as 5, (104, 25, 0) as 26, none as 7. On one survey the
+    DWG writes 98 magenta labels ByLayer instead; the `.pyt` holds no layer colours to compare.
+  - **The text is the one the file stores,** as Pythagoras keeps it. For a Z or a line length, that has two decimals,
+    and the DWG export writes the value worked out again from the point or line to three (127 and 124 labels). Which
+    of the two Pythagoras shows on screen is not checked [U]. Switching to three decimals would mean working the value
+    out from the labelled object.
+  - **Not kept:**
+    - **The link to the labelled object.** In Pythagoras a label follows its object; here the text stays as imported
+      when the point moves or its Z changes.
+    - **The `*D` block** the DWG export puts each label in. In AutoCAD that is a dimension's block. A plain MTEXT is
+      what Mercator edits as a text.
+    - **The `\Ftxt.shx|b0;` font prefix** of the DWG's MTEXTs: the text takes the drawing's default style.
 
 ## 4. Where each piece lands
 
@@ -868,6 +891,24 @@ Each spike ends with its findings written into this file, with their evidence.
       therefore do not travel through DWG to be mapped.
   - **Not done:** our own DXF and DWG of symbols, comments, layer states, user systems and planes opened in Pythagoras
     through windows-mcp. D42, D43 and D37's mappings are confirmed only by our own round trips.
+    - **2026-12-08, the files are ready, the check is not.** A throwaway test (deleted, not committed) built one
+      synthetic drawing through the libraries' own paths and wrote it with our DWG (AC1032) and DXF writers:
+      - four survey points read from synthetic Pythagoras bytes, so four INSERTs with Pointnumber, Code and Z ATTRIBs;
+      - a comment on the first, so also an invisible `COMMENT` ATTRIB (flags 1), and a comment on a line (xdata only);
+      - the layer states through `applyLayerMode`: Edit, Snap (Locked), Frozen (Locked + `noSnap`), Hidden (Frozen);
+      - two named user systems in the UCS table, one turned 45°, and that one active in the header;
+      - a plane: a HATCH over four lines.
+
+      The files were not built by the app's export (`exportDrawing`). The handles of the new ATTRIBs and APPIDs were
+      given by hand.
+    - **Blocked:** the PC was locked when Pythagoras was to be driven, so nothing was opened. The owner's Pythagoras
+      tab was left alone. The files are handed over in the final report of 2026-12-08.
+    - **What to look at in Pythagoras:**
+      - each point's number, code and Z;
+      - the comment in the first point's comment field;
+      - the layers' lock, freeze and off;
+      - the two systems;
+      - the plane's fill.
 - **S9 — The ISO 128 lengths.**
   - **Read** the element lengths of line types 02–15 from a primary source (ISO 128-2 or a published table of it). The
     investigator's were from memory [U].
@@ -995,7 +1036,8 @@ Each spike ends with its findings written into this file, with their evidence.
     | Polylines | 1,374 of the DWG's 1,484 by their vertices, closed as the DWG closes them | 58 closed polylines on the planes' corners that we do not write (the planes' outlines, by the look of it); about 50 curved ones sampled at other points (not checked one by one) |
     | Planes (hatches) | 182 of 182 on one survey | 11 hatches of a complex line style's symbol part on another |
     | Texts | 49 of 49 matched: place, height, angle, centring | One text box (kind 12) not decoded |
-    | Left out | — | Sheet layout, 151 and 223 automatic labels (more INSERTs in the DWG), raster images, dimensions (kind 5), kinds 7 and 14 |
+    | Labels (D51, 2026-12-08) | All 151 and 223: place, height, direction, layer, centring; colours the same | The DWG puts each in a `*D` block, we write a plain MTEXT; a Z or length has three decimals in the DWG, two in the file and here (127 and 124 labels) |
+    | Left out | — | Sheet layout, raster images, dimensions (kind 5), kinds 7 and 14 |
   - **Speed:** uploading as a new drawing took 1.8 s, 12.0 s and 5.7 s for the three `.pyt` files, against 1.0 s,
     79.4 s and 31.5 s for their DWGs.
 
@@ -1012,7 +1054,7 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 
 | # | Milestone | Depends on | Red tests first | Status (2026-12-07) |
 |---|---|---|---|---|
-| M0 | Spikes S1–S12 | — | — | Done: S1–S6, S9–S12 (S11's and S12's findings in §5). S7: three paste defects and a quadratic apply fixed, and the selection a paste leaves drawn on a canvas past 2,000 shapes (D50); the 177,151-entity DWG imports in about a minute, the page's longest task 398 ms (§9). S8: Pythagoras' exports read in Mercator; our files in Pythagoras not opened. |
+| M0 | Spikes S1–S12 | — | — | Done: S1–S6, S9–S12 (S11's and S12's findings in §5). S7: three paste defects and a quadratic apply fixed, and the selection a paste leaves drawn on a canvas past 2,000 shapes (D50); the 177,151-entity DWG imports in about a minute, the page's longest task 398 ms (§9). S8: Pythagoras' exports read in Mercator; our files for Pythagoras written (2026-12-08), not opened: the PC was locked. |
 | M1 | Linetypes (#770): the built-in set, the data texture, the grouped list, a record added on choice (D20–D22) | S9 | Unit: `LinetypeTable` past 16 types and 6 elements; the list's groups; the style command adds the record and one undo removes both. E2E: Dash-dot-dot set on a line of a drawing that lacks it | Done |
 | M2 | The four layer states, saved (D14, D43) | — | Unit: the filters per purpose; the DWG mapping both ways. E2E: a Snap layer's line snaps but can't be picked; a Frozen one neither; Hidden doesn't draw; the state survives a reload | Done |
 | M3 | Style drawings: `Kind`, New style drawing, the Add layer dialog, Hotspot and Snap point, the Styles panel and its checks (D2, D3, D5, D23) | — | Unit: item validation. E2E: a symbol layer with two hotspots is refused, and with one is listed | Done |
@@ -1221,3 +1263,16 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     - The layer itself was checked in the browser, by numbers rather than screenshots (the survey is client data): its
       box and size match the drawing's canvas, it draws in the selection colour, it redraws with the view, and it
       empties on Escape.
+- **2026-12-08, Pythagoras' labels read (D51).** The largest gap S12's table left in the `.pyt` import.
+  - **What the DWG export does with a label:** one anonymous `*D` block per label, holding one MTEXT (`\Ftxt.shx|b0;`
+    and the text), inserted once on the label's layer (151 and 223 INSERTs; the two labels on the sheet layout are not
+    in model space). A probe of the two surveys' label objects against those MTEXTs, by counts only, gave the fields:
+    the text style g20 holds the size (v4) and the colour (g5), and d24 is the angle, not a height as the decoder had
+    named it.
+  - **Built:** `PytLabel` has `size`, `angle` and `color`, and the reader writes each label as an MTEXT through the
+    text's own path (`centred`). The note "automatic labels are not carried over" is gone.
+  - **Tests (synthetic):** the parser reads a label's fields and the defaults; the reader places, sizes, turns and
+    colours two labels, and leaves the sheet's out. Both written red first.
+  - **Checked against the DWG export** of both surveys: D51's numbers. The 11 and 41 texts still match as before, and
+    the one DWG MTEXT left unmatched is the text box (kind 12), still not decoded.
+- **2026-12-08, S8's Pythagoras check not run.** The files for it were written, but the PC was locked (S8).

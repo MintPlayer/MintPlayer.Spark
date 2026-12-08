@@ -42,8 +42,13 @@
 // An object of any kind whose header writes v6 (255) belongs to the sheet layout (frame, legend, scale box), in the sheet's
 // metres: in two surveys every object under 1000 units writes it, and no other object does.
 // Strings are UTF-8 ("ë" is C3 AB); a plane's member list is the one binary string.
-//   group 17  label:   an automatic text of another object: g1 header, v2 the parent's sequence number, g4 {d1 x, d2 y}, d24
-//                      height, g25 {s1 "^PointNumber" and the like, s2 the text shown}.
+//   group 17  label:   an automatic text of another object: g1 header, v2 the parent's sequence number, g4 {d1 x, d2 y} its
+//                      centre, g20 its text style {v4 the size on paper (10 left out), g5 {v1 r, v2 g, v3 b} its colour},
+//                      d24 the angle in radians (with v22 = 255; only a label along its object, such as a line's length,
+//                      writes it), g25 {s1 "^PointNumber", "^Z", "^Comment", "^LineLength" and the like, s2 the text}.
+//                      The DWG export writes each as an MTEXT in a *D block, centred there, as high as a text of that
+//                      size, along d24 or else the drawing's rotation; all 374 labels of two surveys (styles PRD S12).
+//                      g6, g7, g11 and g12 (a frame or leader, by the look of them) are not read.
 //   group 9   plane:   g1 header, g6 {centroid}, d7 area, g9 {s2 a blob of u32 little-endian numbers: the boundary}, g10 pen.
 //   group 10  raster image, 3 (a sheet box), 5, 12, 14: read as `unread` (counted, not decoded).
 // A drawing keeps no handle: the sequence number is the identity.
@@ -164,13 +169,23 @@ export interface PytText extends PytObjectBase {
   readonly color: PytColor;
 }
 
+/** An automatic label: a text another object shows, such as a point's number or Z, or a line's length. */
 export interface PytLabel extends PytObjectBase {
   readonly kind: 'label';
+  /** Its centre (g4). */
   readonly x: number;
   readonly y: number;
+  /** What it shows (g25's s1): `^PointNumber`, `^Z`, `^Comment`, `^LineLength` and the like. */
   readonly name: string;
+  /** The text as the file stores it (g25's s2). */
   readonly text: string;
-  readonly height: number | null;
+  /** The size on paper (its text style g20's v4; 10 when left out), as a text's. */
+  readonly size: number;
+  /** The angle in radians in the model (d24), written only for a label along its object; null when it lies along the sheet. */
+  readonly angle: number | null;
+  /** Its colour (g20's g5), null when the text style has none. */
+  readonly color: PytColor;
+  /** The sequence number of the object it labels (v2). */
   readonly parent: number;
 }
 
@@ -547,7 +562,19 @@ function decodeObject(object: Group, unread: Record<number, number>): PytObject 
       const at = sub(object, 4);
       const label = sub(object, 25);
       if (at === undefined || label === undefined) return null;
-      return { kind: 'label', ...base(h), x: num(at, 'd', 1) ?? 0, y: num(at, 'd', 2) ?? 0, name: str(label, 1) ?? '', text: str(label, 2) ?? '', height: num(object, 'd', 24) ?? null, parent: num(object, 'v', 2) ?? 0 };
+      const style = sub(object, 20);
+      return {
+        kind: 'label',
+        ...base(h),
+        x: num(at, 'd', 1) ?? 0,
+        y: num(at, 'd', 2) ?? 0,
+        name: str(label, 1) ?? '',
+        text: str(label, 2) ?? '',
+        size: (style === undefined ? undefined : num(style, 'v', 4)) ?? 10,
+        angle: num(object, 'd', 24) ?? null,
+        color: style === undefined ? null : colorOf(sub(style, 5)),
+        parent: num(object, 'v', 2) ?? 0,
+      };
     }
     case 9:
     case 3: {

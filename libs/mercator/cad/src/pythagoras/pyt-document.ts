@@ -18,6 +18,7 @@ import {
   parsePythagorasDrawing,
   type PytArc,
   type PytColor,
+  type PytLabel,
   type PytLine,
   type PytPen,
   type PytPlane,
@@ -31,11 +32,12 @@ import {
 // A Pythagoras drawing as the library's own model, built as Pythagoras' DWG export builds it (its help,
 // "export_autocad_drawing"): a layer per Pythagoras layer, one block per symbol the drawing uses, a point as an INSERT of
 // its symbol's block with ATTRIBs (the point number, the height Z, the code), lines, polylines and arcs as LINE, LWPOLYLINE
-// and ARC, texts as MTEXT, and a line style as an LTYPE of its dashes.
+// and ARC, texts and automatic labels as MTEXT (styles PRD D51), planes as solid HATCHes, and a line style as an LTYPE of
+// its dashes.
 //
-// What is not carried over, and said so in `notes`: the symbol part of a complex line style, planes (their boundary
-// is not resolved), raster images, the automatic labels of objects (their value is already an attribute of the point), texts
-// of the sheet layout, the coordinate system, and the layers' own colours (the file's objects carry their own).
+// What is not carried over, and said so in `notes`: the symbol part of a complex line style, a plane whose boundary is not
+// resolved, raster images, the objects of the sheet layout, the coordinate system, and the layers' own colours (the
+// file's objects carry their own).
 
 export interface PytReadOptions {
   /** PYTHAGOR.LIB, parsed: the symbols the drawing uses by id (32 and up) but does not store. */
@@ -477,7 +479,6 @@ class Builder {
   /** Streams the model space's entities, in the drawing's order. */
   model_(): void {
     let sheetObjects = 0;
-    let labels = 0;
     let planes = 0;
     // The objects a plane's boundary names: its points and arcs, by sequence number.
     const wanted = new Set<number>();
@@ -512,7 +513,7 @@ class Builder {
           this.text(o);
           break;
         case 'label':
-          labels++;
+          this.label(o);
           break;
         case 'plane':
           if (!this.plane(o, anchors)) planes++;
@@ -520,7 +521,6 @@ class Builder {
       }
     }
     if (sheetObjects > 0) this.notes.push(`${sheetObjects} objects of the sheet layout (frames, legend, scale box) are not carried over`);
-    if (labels > 0) this.notes.push(`${labels} automatic labels (the text an object shows) are not carried over`);
     if (planes > 0) this.notes.push(`${planes} planes are not carried over: their boundaries could not be resolved`);
     for (const [group, count] of Object.entries(this.drawing.unread)) this.notes.push(`${count} objects of kind ${group} (images, sheet boxes, ...) are not decoded`);
     this.document.header.handleSeed = this.handle;
@@ -631,15 +631,31 @@ class Builder {
    * would read upside down on the sheet, which is turned by the drawing's rotation.
    */
   private text(t: PytText): void {
-    const text = new MText();
-    text.value = t.text;
-    text.insertPoint = new XYZ(t.x, t.y, 0);
-    const sheet = this.drawing.sheets[this.drawing.currentSheet];
-    text.height = (t.size * TEXT_HEIGHT_PER_SIZE) / (sheet !== undefined && sheet.scale > 0 ? sheet.scale : DEFAULT_SHEET_SCALE);
-    text.attachmentPoint = AttachmentPointType.MiddleCenter;
     const angle = Math.abs(signedAngle(t.angle - this.drawing.rotation)) > Math.PI / 2 ? t.angle + Math.PI : t.angle;
+    this.put(this.centred(t.text, t.x, t.y, t.size, angle), this.layerOf(t.layer), null, t.color);
+  }
+
+  /**
+   * An automatic label as the text it shows, as the DWG export writes one (S12, 374 labels of two surveys): centred on its
+   * place, along its own angle or else the drawing's, never turned half a turn. Black, or no colour, is index 7: black on
+   * paper, as the export writes it. The text is the one the file stores, not worked out again from the labelled object.
+   */
+  private label(l: PytLabel): void {
+    const text = this.centred(l.text, l.x, l.y, l.size, l.angle ?? this.drawing.rotation);
+    if (l.color === null || l.color === 0) text.color = Color.fromIndex(7);
+    this.put(text, this.layerOf(l.layer), null, l.color === 0 ? null : l.color);
+  }
+
+  /** A text centred on (x, y), as high as Pythagoras draws a text of `size` on the current sheet, along `angle`. */
+  private centred(value: string, x: number, y: number, size: number, angle: number): MText {
+    const text = new MText();
+    text.value = value;
+    text.insertPoint = new XYZ(x, y, 0);
+    const sheet = this.drawing.sheets[this.drawing.currentSheet];
+    text.height = (size * TEXT_HEIGHT_PER_SIZE) / (sheet !== undefined && sheet.scale > 0 ? sheet.scale : DEFAULT_SHEET_SCALE);
+    text.attachmentPoint = AttachmentPointType.MiddleCenter;
     text.alignmentPoint = new XYZ(Math.cos(angle), Math.sin(angle), 0);
-    this.put(text, this.layerOf(t.layer), null, t.color);
+    return text;
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsePythagorasDrawing, readPytDirectory, type PytArc, type PytLine, type PytPlane, type PytPoint, type PytPolyline, type PytText } from './pyt-format';
-import { arc, definitionsStream, drawingBytes, d, g, header, line, lineStyleDefinition, objectStream, plane, point, polyline, s, settingsStream, symbolDefinition, text, v } from './pyt-synthetic';
+import { arc, definitionsStream, drawingBytes, d, g, header, label, line, lineStyleDefinition, objectStream, plane, point, polyline, s, settingsStream, symbolDefinition, text, v } from './pyt-synthetic';
 
 // Synthetic drawings: invented names and coordinates, written by pyt-synthetic.ts in the format pyt-format.ts documents.
 
@@ -118,6 +118,21 @@ describe('parsePythagorasDrawing', () => {
     const t = objects[5] as PytText;
     expect(t).toMatchObject({ text: 'a label', size: 16, angle: -0.6, color: (255 << 16) | 127, onSheet: false });
     expect(objects[6]).toMatchObject({ size: 10, angle: 0, color: null, onSheet: true });
+  });
+
+  it('reads a label: what it shows, its text, its size and colour from its text style, and its angle when it has one', () => {
+    const { objects } = parsePythagorasDrawing(
+      drawingBytes([
+        objectStream(1, [
+          point(1, 1000, 2000, 7.5, 0),
+          label(2, 1, [1000.5, 2000.5], '^Z', '7.50', { layer: 1, size: 6, rgb: [255, 0, 255] }),
+          label(3, 1, [1001, 2001], '^LineLength', '12.34', { angle: 0.25 }),
+        ]),
+      ]),
+    );
+    expect(objects[1]).toEqual({ kind: 'label', seq: 2, id: 1002, layer: 1, onSheet: false, x: 1000.5, y: 2000.5, name: '^Z', text: '7.50', size: 6, angle: null, color: (255 << 16) | 255, parent: 1 });
+    // The size is 10 and the colour none when the text style leaves them out.
+    expect(objects[2]).toMatchObject({ name: '^LineLength', size: 10, angle: 0.25, color: null });
   });
 
   it('reads strings as UTF-8, and a string that is not UTF-8 as Windows-1252', () => {

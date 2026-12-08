@@ -91,6 +91,35 @@ export const text = (seq: number, at: readonly [number, number], value: string, 
     s(20, value),
   );
 
+/**
+ * An automatic label (group 17) of the object `parent`, showing `name` (`^Z`, `^PointNumber`, ...) as `value`. Its text
+ * style g20 holds the size (v4) and the colour (g5); d24 its angle, written only for a label along its object.
+ */
+export const label = (
+  seq: number,
+  parent: number,
+  at: readonly [number, number],
+  name: string,
+  value: string,
+  options: { layer?: number; sheet?: boolean; size?: number; angle?: number; rgb?: readonly [number, number, number] } = {},
+): Bytes =>
+  g(
+    17,
+    header(seq, seq + 1000, options.layer ?? null, null, options.sheet ?? false),
+    v(2, parent),
+    v(3, 16777216),
+    g(4, d(1, at[0]), d(2, at[1])),
+    g(
+      20,
+      v(1, 2),
+      v(2, 1),
+      ...(options.size === undefined ? [] : [v(4, options.size)]),
+      ...(options.rgb === undefined ? [] : [g(5, ...options.rgb.flatMap((c, i): Bytes[] => (c === 0 ? [] : [v(i + 1, c)])))]),
+    ),
+    ...(options.angle === undefined ? [] : [v(22, 255), d(24, options.angle)]),
+    g(25, s(1, name), s(2, value)),
+  );
+
 export const plane = (seq: number, members: readonly number[]): Bytes =>
   g(9, header(seq, seq + 1000), v(5, members.length), g(6, d(1, 0), d(2, 0)), d(7, 1), g(9, s(2, members.map((m) => String.fromCharCode(m & 255, (m >> 8) & 255, (m >> 16) & 255, (m >>> 24) & 255)).join(''))), g(10, g(2, v(3, 255)), v(3, 20), d(4, 1)));
 

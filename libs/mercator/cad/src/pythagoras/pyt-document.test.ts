@@ -9,7 +9,7 @@ import { LwPolyline } from '../generated/entities/lwpolyline';
 import { MText } from '../generated/entities/text';
 import { Hatch } from '../generated/entities/hatch';
 import { PYT_BUILTIN_SYMBOLS, readPythagorasDrawing, streamPyt } from './pyt';
-import { arc, definitionsStream, drawingBytes, line, lineStyleDefinition, objectStream, plane, point, polyline, settingsStream, symbolDefinition, text } from './pyt-synthetic';
+import { arc, definitionsStream, drawingBytes, label, line, lineStyleDefinition, objectStream, plane, point, polyline, settingsStream, symbolDefinition, text } from './pyt-synthetic';
 
 const sample = (): Uint8Array =>
   drawingBytes([
@@ -182,6 +182,35 @@ describe('readPythagorasDrawing', () => {
     // Without a sheet the texts are sized at 1:200.
     const alone = modelOf(drawingBytes([objectStream(1, [text(1, [10, 10], 'alone')])])).entities.find((e): e is MText => e instanceof MText)!;
     expect(alone.height).toBeCloseTo(0.3775, 9);
+  });
+
+  it('writes an automatic label as the text it shows: centred on its place, sized by the current sheet, along the drawing or its own angle', () => {
+    // As Pythagoras' DWG export writes one (styles PRD S12): an MTEXT on the label's layer, size × 0.18875 mm on paper.
+    const turned = 0.4;
+    const bytes = drawingBytes([
+      settingsStream(['Alpha', 'Beta'], turned, { scales: [0.005, 0.01], current: 1 }),
+      objectStream(1, [
+        point(1, 1000, 2000, 7.5, 0, { number: '12' }),
+        line(2, [1000, 2000], [1010, 2000]),
+        label(3, 1, [1000.5, 2000.5], '^Z', '7.50', { layer: 1, size: 6, rgb: [255, 0, 255] }),
+        label(4, 2, [1005, 2000.2], '^LineLength', '10.00', { angle: 0.25 }),
+        label(5, 1, [0.1, 0.1], '^PointNumber', '12', { sheet: true }),
+      ]),
+    ]);
+    const { entities, notes } = modelOf(bytes);
+    const [z, length] = entities.filter((e): e is MText => e instanceof MText);
+    expect(entities.filter((e) => e instanceof MText)).toHaveLength(2);
+    expect([z.value, z.insertPoint.x, z.insertPoint.y, z.layer?.name]).toEqual(['7.50', 1000.5, 2000.5, 'Beta']);
+    expect(z.attachmentPoint).toBe(AttachmentPointType.MiddleCenter);
+    expect(z.height).toBeCloseTo(6 * 0.018875, 9);
+    expect(Math.atan2(z.alignmentPoint.y, z.alignmentPoint.x)).toBeCloseTo(turned, 9);
+    expect([z.color.r, z.color.g, z.color.b]).toEqual([255, 0, 255]);
+    expect([length.value, length.layer?.name]).toEqual(['10.00', 'Alpha']);
+    expect(length.height).toBeCloseTo(0.18875, 9);
+    expect(Math.atan2(length.alignmentPoint.y, length.alignmentPoint.x)).toBeCloseTo(0.25, 9);
+    // A label without a colour of its own is black on paper: index 7, as the DWG export writes it.
+    expect(length.color.index).toBe(7);
+    expect(notes.some((n) => n.includes('label'))).toBe(false);
   });
 
   it('gives every entity an owner, a layer and a unique handle below the handle seed', () => {
