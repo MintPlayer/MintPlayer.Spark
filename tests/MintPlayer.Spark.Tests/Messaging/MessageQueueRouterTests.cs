@@ -97,6 +97,8 @@ public class MessageQueueRouterTests : MessagingTestDriver
         var services = new ServiceCollection();
         services.AddSingleton<IMessageTypeAllowList>(new AllowAll());
         services.AddSingleton<IRecipient<Job>>(_recipient);
+        services.AddSingleton<IServiceCollectionAccessor>(new ServiceCollectionAccessor(services));
+        services.AddSingleton<MessageRecipientRegistry>();
         var provider = services.BuildServiceProvider();
         _cleanup.Add(provider);
 

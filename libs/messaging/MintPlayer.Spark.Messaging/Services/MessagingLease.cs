@@ -67,8 +67,50 @@ internal sealed partial class MessagingLeaseManager
     /// Attempts to take the lease. Succeeds when it is unheld, when it is already ours (a restart
     /// with the same identity, which cannot happen given the per-process GUID, but is harmless), or
     /// when the current holder's lease has expired.
+    /// <para>
+    /// A store error is an answer, not a crash (#800 D2): it means "not acquired", and the caller stays on standby and
+    /// asks again next round. Only a cancellation of <paramref name="cancellationToken"/> is thrown.
+    /// </para>
     /// </summary>
     public async Task<bool> TryAcquireAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await AcquireAsync(cancellationToken);
+        }
+        catch (Exception ex) when (!IsCancellationOf(ex, cancellationToken))
+        {
+            logger.LogWarning(ex, "Could not read or write the messaging lease while acquiring it; staying on standby");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Extends our lease. Returns false if it is no longer ours, which the caller must treat as
+    /// eviction: tear the feeder and pumps down at once rather than keep running unleased.
+    /// <para>
+    /// A store error counts as "not renewed" (#800 D2): the caller tears down as for an eviction and acquires again
+    /// next round. Only a cancellation of <paramref name="cancellationToken"/> is thrown.
+    /// </para>
+    /// </summary>
+    public async Task<bool> TryRenewAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await RenewAsync(cancellationToken);
+        }
+        catch (Exception ex) when (!IsCancellationOf(ex, cancellationToken))
+        {
+            logger.LogWarning(ex, "Could not read or write the messaging lease while renewing it; treating it as lost");
+            return false;
+        }
+    }
+
+    /// <summary>The caller's own cancellation, which ends the loop; any other <see cref="OperationCanceledException"/>, such as an HTTP timeout, is a store error.</summary>
+    private static bool IsCancellationOf(Exception ex, CancellationToken cancellationToken)
+        => ex is OperationCanceledException && cancellationToken.IsCancellationRequested;
+
+    private async Task<bool> AcquireAsync(CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         var current = await GetAsync(cancellationToken);
@@ -86,7 +128,7 @@ internal sealed partial class MessagingLeaseManager
         }
 
         if (current.Value.NodeId == MessageClaims.NodeId)
-            return await TryRenewAsync(cancellationToken);
+            return await RenewAsync(cancellationToken);
 
         if (current.Value.ExpiresAtUtc > now)
             return false; // Someone else holds a live lease.
@@ -105,11 +147,7 @@ internal sealed partial class MessagingLeaseManager
         return result is not null;
     }
 
-    /// <summary>
-    /// Extends our lease. Returns false if it is no longer ours, which the caller must treat as
-    /// eviction: tear the feeder and pumps down at once rather than keep running unleased.
-    /// </summary>
-    public async Task<bool> TryRenewAsync(CancellationToken cancellationToken)
+    private async Task<bool> RenewAsync(CancellationToken cancellationToken)
     {
         var current = await GetAsync(cancellationToken);
         if (current is null)

@@ -61,6 +61,8 @@ public class MessageReclaimDeadLetterTests : MessagingTestDriver
         var services = new ServiceCollection();
         services.AddSingleton<IMessageTypeAllowList>(new AllowAll());
         services.AddSingleton<IRecipient<Crash>>(recipient);
+        services.AddSingleton<IServiceCollectionAccessor>(new ServiceCollectionAccessor(services));
+        services.AddSingleton<MessageRecipientRegistry>();
         return services.BuildServiceProvider();
     }
 

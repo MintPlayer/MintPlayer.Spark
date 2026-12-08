@@ -197,6 +197,7 @@ public class MessageSubscriptionWorkerE2ETests : MessagingTestDriver
         // reads its set from registered IRecipient<T> services via IServiceCollectionAccessor, so
         // both are wired with the same ServiceCollection.
         services.AddSingleton<IMessageTypeAllowList, MessageTypeAllowList>();
+        services.AddSingleton<MessageRecipientRegistry>();
         AddStore(services); // #536 D40: the case's store (#777)
         services.AddSingleton(Options.Create(options ?? new SparkMessagingOptions { MaxAttempts = 5 }));
         services.AddLogging();
@@ -285,6 +286,8 @@ public class MessageSubscriptionWorkerE2ETests : MessagingTestDriver
             return new ServiceCollectionAccessor(inner);
         });
         services.AddSingleton<IMessageTypeAllowList, MessageTypeAllowList>();
+        // The processor lists recipients from the registry (#800 D6): one that knows none.
+        services.AddSingleton(new MessageRecipientRegistry(accessor: null));
         // Everything the worker needs beyond its recipients. This test builds its provider inline
         // rather than through the shared helper — because it deliberately makes the allow-list and
         // the resolvable recipients disagree — so the rest has to be added explicitly. Without

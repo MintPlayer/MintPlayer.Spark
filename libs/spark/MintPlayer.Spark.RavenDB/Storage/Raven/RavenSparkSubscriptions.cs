@@ -27,8 +27,20 @@ internal sealed partial class RavenSparkSubscriptions : ISparkSubscriptions
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentException.ThrowIfNullOrEmpty(definition.Name);
-        var typed = new SubscriptionCreationOptions<T> { Name = definition.Name, Filter = definition.Filter };
-        var query = typed.ToSubscriptionCreationOptions(store.Conventions).Query;
+        string query;
+        try
+        {
+            var typed = new SubscriptionCreationOptions<T> { Name = definition.Name, Filter = definition.Filter };
+            query = typed.ToSubscriptionCreationOptions(store.Conventions).Query;
+        }
+        catch (Exception ex)
+        {
+            // #800 D13: the filter is code, and one the client cannot translate (an instance method it does not know, such as
+            // Normalize: NotSupportedException) fails the same way every time. A refusal, like the licence's.
+            throw new SparkSubscriptionException(
+                $"Subscription '{definition.Name}' cannot be created: RavenDB cannot translate its filter ({ex.Message}).", ex);
+        }
+
         for (var attempt = 1; ; attempt++)
         {
             try

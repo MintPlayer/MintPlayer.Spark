@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
@@ -36,6 +37,22 @@ internal sealed partial class MessageProcessor
     /// singleton both subscription modes share, and admission is part of the per-message contract.
     /// </summary>
     internal QueueAdmission Admission { get; } = new();
+
+    /// <summary>
+    /// #800 D15: how long a handler may run on after <c>HandlerTimeout</c> cancelled its token before it is abandoned. An
+    /// internal constant like <see cref="MessageQueueRouter.PumpStopTimeout"/>; settable for tests.
+    /// </summary>
+    internal TimeSpan AbandonGrace { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// #800 D15: the runs abandoned after <see cref="AbandonGrace"/> that are still alive, by message and pair. In process
+    /// only: after a lease handover the new leader knows none, and the old leader's run ends with its host's teardown, or its
+    /// claim lapses into the sweeper's reclaim.
+    /// </summary>
+    private readonly ConcurrentDictionary<(string MessageId, int HandlerIndex), Task> abandonedRuns = new();
+
+    /// <summary>The abandoned runs still alive, for tests and diagnostics.</summary>
+    internal int AbandonedRunCount => abandonedRuns.Count;
 
     /// <summary>
     /// Loads the message, verifies this process still owns the claim, and runs the handlers.
@@ -152,39 +169,54 @@ internal sealed partial class MessageProcessor
             // only types that have an IRecipient<T> registration; an attacker who can write into
             // SparkMessages can no longer route through Type.GetType to instantiate arbitrary
             // types (Newtonsoft gadgets, etc.).
+            // #800 D8, reading the message: its type, its payload, a coalescer's Merge. A failure here is a defect in the
+            // message, and the same stored text fails the same way on every retry, so it is dead-lettered at once.
             var allowList = serviceProvider.GetRequiredService<IMessageTypeAllowList>();
             if (!allowList.IsAllowedMessageType(sparkMessage.MessageType))
             {
-                logger.LogError(
-                    "Message type {MessageType} is not in the allow-list (no registered IRecipient<>) — dead-lettering {MessageId}",
-                    sparkMessage.MessageType, sparkMessage.Id);
-                DeadLetter(session, sparkMessage, EDeadLetterReason.NonRetryable);
-                await session.SaveChangesAsync(cancellationToken);
+                await DeadLetterUnreadableAsync(session, sparkMessage,
+                    $"Message type not in allow-list (no registered IRecipient<>): {sparkMessage.MessageType}", null, cancellationToken);
                 return;
             }
 
-            var clrType = Type.GetType(sparkMessage.MessageType);
+            var clrType = ResolveType(sparkMessage.MessageType);
             if (clrType == null)
             {
-                logger.LogError("Cannot resolve type {MessageType} for message {MessageId}", sparkMessage.MessageType, sparkMessage.Id);
-                DeadLetter(session, sparkMessage, EDeadLetterReason.NonRetryable);
-                await session.SaveChangesAsync(cancellationToken);
+                await DeadLetterUnreadableAsync(session, sparkMessage, $"Cannot resolve message type: {sparkMessage.MessageType}", null, cancellationToken);
                 return;
             }
 
-            var payload = JsonConvert.DeserializeObject(sparkMessage.PayloadJson, clrType);
+            object? payload;
+            try
+            {
+                payload = JsonConvert.DeserializeObject(sparkMessage.PayloadJson, clrType);
+            }
+            catch (Exception ex)
+            {
+                await DeadLetterUnreadableAsync(session, sparkMessage, $"Cannot read the payload as {clrType.Name}: {ex.Message}", ex, cancellationToken);
+                return;
+            }
+
             if (payload == null)
             {
-                logger.LogError("Failed to deserialize payload for message {MessageId}", sparkMessage.Id);
-                DeadLetter(session, sparkMessage, EDeadLetterReason.NonRetryable);
-                await session.SaveChangesAsync(cancellationToken);
+                await DeadLetterUnreadableAsync(session, sparkMessage, "The payload is empty", null, cancellationToken);
                 return;
             }
 
             // #766 D7: the open messages with this one's key are merged into it before any handler runs.
             if (sparkMessage.CoalesceKey is not null)
             {
-                var coalesced = await CoalesceAsync(session, sparkMessage, clrType, payload, cancellationToken);
+                object? coalesced;
+                try
+                {
+                    coalesced = await CoalesceAsync(session, sparkMessage, clrType, payload, cancellationToken);
+                }
+                catch (UnreadableMessageException ex)
+                {
+                    await DeadLetterUnreadableAsync(session, sparkMessage, ex.Message, ex.InnerException, cancellationToken);
+                    return;
+                }
+
                 if (coalesced is null)
                     return;
                 payload = coalesced;
@@ -199,17 +231,24 @@ internal sealed partial class MessageProcessor
                 ("MessageProcessor.CheckpointRecipientInterface", clrType),
                 static k => typeof(ICheckpointRecipient<>).MakeGenericType(k.Type));
 
-            using (var scope = serviceProvider.CreateScope())
+            // #800 D6: each pair's recipient is built from its own registration, when the pair runs.
+            var registrations = serviceProvider.GetRequiredService<MessageRecipientRegistry>().RegistrationsFor(clrType);
+
+            // Not a using: an abandoned run (D15) keeps the scope it runs in, and disposes it when it ends. An async scope, so a
+            // scoped service that disposes only asynchronously is disposed too (DisposeScopeAsync).
+            var scope = serviceProvider.CreateAsyncScope();
+            var scopeHandedOver = false;
+            try
             {
-                // Populate handler list on first pickup
+                // Populate handler list on first pickup, from the registrations: nothing is built here, so a recipient that
+                // cannot be built is still a pair, charged when it runs, instead of failing the whole message.
                 if (sparkMessage.Handlers.Count == 0)
                 {
-                    var recipients = scope.ServiceProvider.GetServices(recipientInterfaceType).ToList();
-                    foreach (var recipient in recipients)
+                    foreach (var registration in registrations)
                     {
                         sparkMessage.Handlers.Add(new HandlerExecution
                         {
-                            HandlerType = recipient!.GetType().AssemblyQualifiedName!,
+                            HandlerType = registration.HandlerType.AssemblyQualifiedName!,
                             Status = EHandlerStatus.Pending,
                         });
                     }
@@ -247,7 +286,7 @@ internal sealed partial class MessageProcessor
                         continue;
                     }
 
-                    var handlerType = Type.GetType(handler.HandlerType);
+                    var handlerType = ResolveType(handler.HandlerType);
                     if (handlerType == null)
                     {
                         logger.LogError("Cannot resolve handler type {HandlerType} for message {MessageId}", handler.HandlerType, sparkMessage.Id);
@@ -257,10 +296,15 @@ internal sealed partial class MessageProcessor
                         continue;
                     }
 
-                    var recipientInstance = scope.ServiceProvider.GetServices(recipientInterfaceType)
-                        .FirstOrDefault(r => r!.GetType() == handlerType);
-
-                    if (recipientInstance == null)
+                    // The k-th pair of a type is the k-th registration of it: factories that declare one type share it.
+                    var occurrence = 0;
+                    for (var earlier = 0; earlier < handlerIndex; earlier++)
+                    {
+                        if (sparkMessage.Handlers[earlier].HandlerType == handler.HandlerType)
+                            occurrence++;
+                    }
+                    var registration = registrations.Where(r => r.HandlerType == handlerType).ElementAtOrDefault(occurrence);
+                    if (registration == null)
                     {
                         logger.LogError("Handler {HandlerType} not found in DI for message {MessageId}", handlerType.Name, sparkMessage.Id);
                         handler.Status = EHandlerStatus.DeadLettered;
@@ -269,14 +313,32 @@ internal sealed partial class MessageProcessor
                         continue;
                     }
 
+                    // #800 D15: the pair's earlier run was abandoned and still runs. Never two runs of one pair at once:
+                    // this retry waits, uncharged, and the roll-up parks the message for the pair's backoff.
+                    var runKey = (sparkMessage.Id!, handlerIndex);
+                    if (abandonedRuns.ContainsKey(runKey))
+                    {
+                        logger.LogWarning(
+                            "Handler {HandlerType} for message {MessageId} still runs from an abandoned attempt; its retry waits, uncharged",
+                            handlerType.Name, sparkMessage.Id);
+                        continue;
+                    }
+
                     checkpoint?.SetContext(session, handler);
                     progress?.SetContext(session, sparkMessage, handler, handlerIndex);
 
+                    // #800, running one pair: building its recipient (D6), then HandleAsync. Only these are in the try:
+                    // a failure here is the pair's, charged to its budget. Recording the outcome is store work (D7).
+                    object? recipientInstance = null;
+                    var ownsRecipient = false;
+                    Task? abandonedRun = null;
                     try
                     {
+                        recipientInstance = BuildRecipient(scope.ServiceProvider, registration, recipientInterfaceType, out ownsRecipient);
                         logger.LogDebug("Invoking {HandlerType}.HandleAsync for message {MessageId}", handlerType.Name, sparkMessage.Id);
 
-                        if (handler.Checkpoint != null && checkpointInterfaceType.IsAssignableFrom(handlerType))
+                        Task run;
+                        if (handler.Checkpoint != null && checkpointInterfaceType.IsInstanceOfType(recipientInstance))
                         {
                             var checkpointInterface = checkpointInterfaceType;
                             var msgType = clrType;
@@ -285,7 +347,7 @@ internal sealed partial class MessageProcessor
                                 _ => checkpointInterface.GetMethod(
                                     nameof(ICheckpointRecipient<object>.HandleAsync),
                                     [msgType, typeof(string), typeof(CancellationToken)]));
-                            await (Task)checkpointHandleMethod!.Invoke(recipientInstance, [payload, handler.Checkpoint, cancellationToken])!;
+                            run = (Task)checkpointHandleMethod!.Invoke(recipientInstance, [payload, handler.Checkpoint, cancellationToken])!;
                         }
                         else
                         {
@@ -293,42 +355,40 @@ internal sealed partial class MessageProcessor
                             var handleMethod = ReflectionCache.GetOrAdd<(string Op, Type Type), MethodInfo?>(
                                 ("MessageProcessor.RecipientHandleAsync", clrType),
                                 _ => recipientInterface.GetMethod(nameof(IRecipient<object>.HandleAsync)));
-                            await (Task)handleMethod!.Invoke(recipientInstance, [payload, cancellationToken])!;
+                            run = (Task)handleMethod!.Invoke(recipientInstance, [payload, cancellationToken])!;
                         }
+
+                        if (!await EndsInTimeAsync(run, cancellationToken, stoppingToken))
+                        {
+                            abandonedRun = run;
+                            throw new HandlerAbandonedException(
+                                $"The handler did not honour its cancellation token: it still ran {AbandonGrace} after its HandlerTimeout, and was abandoned.");
+                        }
+                        await run;
 
                         handler.Status = EHandlerStatus.Completed;
                         handler.CompletedAtUtc = DateTime.UtcNow;
                         handler.RateLimitedUntilUtc = null;
-                        await session.SaveChangesAsync(cancellationToken);
-
                         logger.LogDebug("Handler {HandlerType} completed for message {MessageId}", handlerType.Name, sparkMessage.Id);
                     }
-                    catch (Exception ex) when (stoppingToken.IsCancellationRequested && Unwrap(ex) is OperationCanceledException)
+                    // #800 D12: what the handler threw is read through every wrapper (HandlerExceptions).
+                    catch (Exception ex) when (stoppingToken.IsCancellationRequested && HandlerExceptions.IsCancellation(ex))
                     {
                         // The host is shutting down, so the handler was interrupted, not failed: no
                         // attempt is charged. The outer catch parks the message for the next leader.
                         throw;
                     }
-                    catch (TargetInvocationException ex) when (IsNonRetryable(ex.InnerException!))
+                    catch (Exception ex) when (HandlerExceptions.Classify(ex) is { Kind: HandlerFailureKind.NonRetryable } nonRetryable)
                     {
-                        logger.LogWarning(ex.InnerException, "Non-retryable error in handler {HandlerType} for message {MessageId}, dead-lettering handler",
+                        logger.LogWarning(nonRetryable.Cause, "Non-retryable error in handler {HandlerType} for message {MessageId}, dead-lettering handler",
                             handlerType.Name, sparkMessage.Id);
 
                         handler.Status = EHandlerStatus.DeadLettered;
-                        handler.LastError = ex.InnerException!.Message;
-                        await session.SaveChangesAsync(cancellationToken);
+                        handler.LastError = nonRetryable.Cause.Message;
                     }
-                    catch (Exception ex) when (IsNonRetryable(ex))
+                    catch (Exception ex) when (HandlerExceptions.Classify(ex) is { Kind: HandlerFailureKind.RetryAfter } rateLimited)
                     {
-                        logger.LogWarning(ex, "Non-retryable error in handler {HandlerType} for message {MessageId}, dead-lettering handler",
-                            handlerType.Name, sparkMessage.Id);
-
-                        handler.Status = EHandlerStatus.DeadLettered;
-                        handler.LastError = ex.Message;
-                        await session.SaveChangesAsync(cancellationToken);
-                    }
-                    catch (Exception ex) when (AsRetryAfter(ex) is { } retryAfter)
-                    {
+                        var retryAfter = (RetryAfterException)rateLimited.Cause;
                         // R30: told to come back later, which is not a failure. A park costs a fraction
                         // of an attempt (RetryBudget), and the handler waits for the longer of its
                         // backoff and the hint; the roll-up below parks the message accordingly.
@@ -352,12 +412,10 @@ internal sealed partial class MessageProcessor
                                 "Handler {HandlerType} was rate-limited for message {MessageId}; parked until {Until} (park {Parks})",
                                 handlerType.Name, sparkMessage.Id, handler.RateLimitedUntilUtc, handler.RateLimitParks);
                         }
-
-                        await session.SaveChangesAsync(cancellationToken);
                     }
                     catch (Exception ex)
                     {
-                        var actualException = ex is TargetInvocationException tie ? tie.InnerException! : ex;
+                        var actualException = HandlerExceptions.Unwrap(ex);
 
                         logger.LogError(actualException, "Error in handler {HandlerType} for message {MessageId}", handlerType.Name, sparkMessage.Id);
 
@@ -375,10 +433,35 @@ internal sealed partial class MessageProcessor
                         {
                             handler.Status = EHandlerStatus.Failed;
                         }
-
-                        await session.SaveChangesAsync(cancellationToken);
                     }
+                    finally
+                    {
+                        if (abandonedRun is not null)
+                        {
+                            // D15: the run keeps its recipient and its scope, and disposes them when it ends at last.
+                            scopeHandedOver = true;
+                            ForgetWhenItEnds(abandonedRun, runKey, scope, ownsRecipient ? recipientInstance : null, handlerType);
+                        }
+                        else if (ownsRecipient)
+                        {
+                            // DI does not track what ActivatorUtilities or a factory called directly built (D6).
+                            await DisposeRecipientAsync(recipientInstance, handlerType, sparkMessage.Id);
+                        }
+                    }
+
+                    // HandlerTimeout fired: the message's time is up. The pairs not run yet wait for the retry, uncharged; the
+                    // outer catch parks the message, and its save records this pair's outcome.
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    // #800 D7: store work, outside the pair's try. A save that fails is not the pair's failure: the outer
+                    // catch parks the message uncharged, and that park also stores the outcome this session holds.
+                    await session.SaveChangesAsync(cancellationToken);
                 }
+            }
+            finally
+            {
+                if (!scopeHandedOver)
+                    await DisposeScopeAsync(scope, sparkMessage.Id);
             }
 
             RollupMessageStatus(sparkMessage, session);
@@ -391,7 +474,7 @@ internal sealed partial class MessageProcessor
         }
         catch (Exception ex)
         {
-            if (stoppingToken.IsCancellationRequested && Unwrap(ex) is OperationCanceledException)
+            if (stoppingToken.IsCancellationRequested && HandlerExceptions.IsCancellation(ex))
             {
                 // Shutdown, not a failure: no handler was charged, and the message is due at once for
                 // whichever host takes over (the sweeper wakes it on its next tick).
@@ -399,10 +482,21 @@ internal sealed partial class MessageProcessor
                     sparkMessage.Id, sparkMessage.QueueName);
                 ParkForRetry(session, sparkMessage, DateTime.UtcNow);
             }
+            else if (cancellationToken.IsCancellationRequested && HandlerExceptions.IsCancellation(ex))
+            {
+                // HandlerTimeout: the pair that ran past it was charged (or, ignoring its token, abandoned: D15), and the
+                // message is parked for its backoff. ClaimedExecution freed the lane.
+                logger.LogWarning("Message {MessageId} (queue: {QueueName}) ran past its HandlerTimeout; parked for a retry",
+                    sparkMessage.Id, sparkMessage.QueueName);
+                ParkForRetry(session, sparkMessage, DateTime.UtcNow + BackoffDelay(sparkMessage.QueueName, sparkMessage.AttemptCount));
+            }
             else
             {
-                // Unexpected error outside the handler loop (deserialization, DI, etc.)
-                logger.LogError(ex, "Unexpected error processing message {MessageId} (queue: {QueueName})", sparkMessage.Id, sparkMessage.QueueName);
+                // #800 D8, store work: admission, the list of pairs, an outcome save. Infrastructure, not the message's
+                // fault nor a pair's: the message is parked with the queue's backoff, and no pair is charged. Reading the
+                // message and running a pair have their own catches above.
+                logger.LogError(ex, "Unexpected error processing message {MessageId} (queue: {QueueName}); parked, no handler charged",
+                    sparkMessage.Id, sparkMessage.QueueName);
                 ParkForRetry(session, sparkMessage, DateTime.UtcNow + BackoffDelay(sparkMessage.QueueName, sparkMessage.AttemptCount));
             }
 
@@ -507,15 +601,24 @@ internal sealed partial class MessageProcessor
             }
 
             object? merged = null;
-            foreach (var message in others.Append(self).OrderBy(m => m.QueuedAtUtc ?? DateTime.MaxValue).ThenBy(m => m.CreatedAtUtc).ThenBy(m => m.Id, StringComparer.Ordinal))
+            try
             {
-                var part = ReferenceEquals(message, self) ? payload : DeserializeOrNull(message, clrType);
-                if (part is null)
-                    continue;
-                merged = merged is null ? part : merge.Invoke(coalescer, [merged, part]);
-            }
+                foreach (var message in others.Append(self).OrderBy(m => m.QueuedAtUtc ?? DateTime.MaxValue).ThenBy(m => m.CreatedAtUtc).ThenBy(m => m.Id, StringComparer.Ordinal))
+                {
+                    var part = ReferenceEquals(message, self) ? payload : DeserializeOrNull(message, clrType);
+                    if (part is null)
+                        continue;
+                    merged = merged is null ? part : merge.Invoke(coalescer, [merged, part]);
+                }
 
-            self.PayloadJson = JsonConvert.SerializeObject(merged);
+                self.PayloadJson = JsonConvert.SerializeObject(merged);
+            }
+            catch (Exception ex)
+            {
+                // #800 D8: the app's Merge, over these payloads, fails the same way on every retry. Nothing is saved yet.
+                var cause = HandlerExceptions.Unwrap(ex);
+                throw new UnreadableMessageException($"The coalescer's Merge failed: {cause.Message}", cause);
+            }
             // A handler that finished an earlier round runs again: the merged payload carries what it has not seen.
             foreach (var handler in self.Handlers.Where(h => h.Status == EHandlerStatus.Completed))
                 handler.Status = EHandlerStatus.Pending;
@@ -548,6 +651,163 @@ internal sealed partial class MessageProcessor
 
         return null;
     }
+
+    /// <summary>
+    /// #800 D8: dead-letters a message that cannot be read (its type, its payload, a coalescer's <c>Merge</c>). No retry can
+    /// read it, so nothing is scheduled; each unfinished pair carries the reason.
+    /// </summary>
+    private async Task DeadLetterUnreadableAsync(
+        MessageSession session, SparkMessage sparkMessage, string reason, Exception? error, CancellationToken cancellationToken)
+    {
+        logger.LogError(error, "Message {MessageId} (queue: {QueueName}) cannot be read, so no retry can succeed; dead-lettering it: {Reason}",
+            sparkMessage.Id, sparkMessage.QueueName, reason);
+
+        foreach (var handler in sparkMessage.Handlers.Where(h => h.Status is not (EHandlerStatus.Completed or EHandlerStatus.DeadLettered)))
+        {
+            handler.Status = EHandlerStatus.DeadLettered;
+            handler.LastError = reason;
+        }
+
+        sparkMessage.NextAttemptAtUtc = null;
+        DeadLetter(session, sparkMessage, EDeadLetterReason.NonRetryable);
+        await session.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// A stored type name, resolved. It never throws: the allow-list, asked first, admits only the names of the registered
+    /// types, which are loaded. A malformed name, which <see cref="Type.GetType(string, bool)"/> throws for, never gets here.
+    /// </summary>
+    private static Type? ResolveType(string assemblyQualifiedName) => Type.GetType(assemblyQualifiedName, throwOnError: false);
+
+    /// <summary>
+    /// #800 D6: one pair's recipient, from its own registration, in the message's scope. An instance registration is used as
+    /// it is, and a singleton is DI's to build and keep. Anything else is built here, by <see cref="ActivatorUtilities"/> or by
+    /// calling its factory against the scope, so its scoped dependencies (the session) come from that scope; DI does not
+    /// track it, so <paramref name="owned"/> tells the caller to dispose it.
+    /// </summary>
+    private static object BuildRecipient(IServiceProvider scope, RecipientRegistration registration, Type recipientInterfaceType, out bool owned)
+    {
+        var descriptor = registration.Descriptor;
+        if (descriptor.ImplementationInstance is { } instance)
+        {
+            owned = false;
+            return instance;
+        }
+
+        if (descriptor.Lifetime == ServiceLifetime.Singleton)
+        {
+            // GetServices returns the registrations in order. It builds the scoped siblings too, but only for a
+            // singleton recipient, which no Spark registration makes.
+            owned = false;
+            return scope.GetServices(recipientInterfaceType).ElementAt(registration.Index)!;
+        }
+
+        owned = true;
+        return descriptor.ImplementationType is { } type
+            ? ActivatorUtilities.CreateInstance(scope, type)
+            : descriptor.ImplementationFactory!(scope);
+    }
+
+    private async Task DisposeRecipientAsync(object? recipient, Type handlerType, string? messageId)
+    {
+        try
+        {
+            if (recipient is IAsyncDisposable asyncDisposable)
+                await asyncDisposable.DisposeAsync();
+            else if (recipient is IDisposable disposable)
+                disposable.Dispose();
+        }
+        catch (Exception ex)
+        {
+            // The pair's outcome stands: its handler ran. Only the clean-up failed.
+            logger.LogWarning(ex, "Disposing recipient {HandlerType} after message {MessageId} failed", handlerType.Name, messageId);
+        }
+    }
+
+    /// <summary>
+    /// Disposes a message's scope. A scoped service that fails to dispose is logged and changes no outcome: the handlers ran,
+    /// and a synchronous <c>Dispose</c>, which throws for a service that disposes only asynchronously, used to turn every
+    /// message of its recipient into a store failure (F18). DI stops at the first failing service, so the ones created
+    /// before it stay undisposed.
+    /// </summary>
+    private async Task DisposeScopeAsync(AsyncServiceScope scope, string? messageId)
+    {
+        try
+        {
+            await scope.DisposeAsync();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Disposing the scope of message {MessageId} failed", messageId);
+        }
+    }
+
+    /// <summary>
+    /// #800 D15: waits for a handler's run. False when <c>HandlerTimeout</c> cancelled its token and it still ran
+    /// <see cref="AbandonGrace"/> later. A stop is not a timeout: the run is waited for, as before.
+    /// </summary>
+    private async Task<bool> EndsInTimeAsync(Task run, CancellationToken cancellationToken, CancellationToken stoppingToken)
+    {
+        if (run.IsCompleted)
+            return true;
+
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using (cancellationToken.Register(static state => ((TaskCompletionSource)state!).TrySetResult(), cancelled))
+        {
+            if (await Task.WhenAny(run, cancelled.Task) == run)
+                return true;
+        }
+
+        if (!stoppingToken.IsCancellationRequested)
+        {
+            using var grace = new CancellationTokenSource();
+            var endedInGrace = await Task.WhenAny(run, Task.Delay(AbandonGrace, grace.Token)) == run;
+            await grace.CancelAsync();
+            if (endedInGrace || !stoppingToken.IsCancellationRequested)
+                return endedInGrace;
+        }
+
+        await Task.WhenAny(run);
+        return true;
+    }
+
+    /// <summary>
+    /// #800 D15: records an abandoned run until it ends, so a retry of its pair waits for it; then logs how it ended, which
+    /// observes its exception, and disposes what it ran with.
+    /// </summary>
+    private void ForgetWhenItEnds(Task run, (string MessageId, int HandlerIndex) key, AsyncServiceScope scope, object? ownedRecipient, Type handlerType)
+    {
+        abandonedRuns[key] = run;
+        _ = ObserveAsync();
+
+        async Task ObserveAsync()
+        {
+            try
+            {
+                await run;
+                logger.LogWarning("The abandoned run of handler {HandlerType} for message {MessageId} ended at last, without an error",
+                    handlerType.Name, key.MessageId);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(HandlerExceptions.Unwrap(ex), "The abandoned run of handler {HandlerType} for message {MessageId} ended at last, failing",
+                    handlerType.Name, key.MessageId);
+            }
+            finally
+            {
+                if (ownedRecipient is not null)
+                    await DisposeRecipientAsync(ownedRecipient, handlerType, key.MessageId);
+                await DisposeScopeAsync(scope, key.MessageId);
+                abandonedRuns.TryRemove(key, out _);
+            }
+        }
+    }
+
+    /// <summary>#800 D15: what a pair is charged with when its handler ignored the token <c>HandlerTimeout</c> cancelled.</summary>
+    private sealed class HandlerAbandonedException(string message) : Exception(message);
+
+    /// <summary>A message that cannot be read, found inside a step that is not the read step itself (the coalescing).</summary>
+    private sealed class UnreadableMessageException(string message, Exception innerException) : Exception(message, innerException);
 
     private object? DeserializeOrNull(SparkMessage message, Type clrType)
     {
@@ -830,25 +1090,5 @@ internal sealed partial class MessageProcessor
         RollupMessageStatus(sparkMessage, session);
         await session.SaveChangesAsync(cancellationToken);
         return true;
-    }
-
-    private static bool IsNonRetryable(Exception ex)
-    {
-        return ex is NonRetryableException
-            || ex.InnerException is NonRetryableException;
-    }
-
-    /// <summary>The handler's own exception: reflection wraps a synchronous throw in a <see cref="TargetInvocationException"/>.</summary>
-    private static Exception Unwrap(Exception ex)
-        => ex is TargetInvocationException { InnerException: { } inner } ? inner : ex;
-
-    /// <summary>
-    /// The <see cref="RetryAfterException"/> a handler threw, wrapped by reflection or not, or carried as
-    /// the inner exception — the same shapes <see cref="IsNonRetryable"/> recognises.
-    /// </summary>
-    private static RetryAfterException? AsRetryAfter(Exception ex)
-    {
-        var actual = Unwrap(ex);
-        return actual as RetryAfterException ?? actual.InnerException as RetryAfterException;
     }
 }

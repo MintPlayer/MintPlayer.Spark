@@ -14,9 +14,16 @@ namespace MintPlayer.Spark.SubscriptionWorker;
 /// <remarks>
 /// A handler that throws gets the same batch again after <see cref="RetryDelay"/>. A subscription that cannot run
 /// (deleted under the worker, a missing database, refused authorization) ends the worker through
-/// <see cref="OnNonRecoverableErrorAsync"/> without faulting the host. A definition the store refuses at startup (a
-/// licence cap) is thrown on purpose: a running application whose queue is silently dead is worse than one that will
-/// not start.
+/// <see cref="OnNonRecoverableErrorAsync"/> without faulting the host. Creating the subscription has two outcomes
+/// (#800 D13):
+/// <list type="bullet">
+/// <item>A definition the store refuses (a <see cref="SparkSubscriptionException"/>: a licence cap, a missing database,
+/// a filter it cannot translate) is wrong code or configuration, and is thrown on purpose: a running application whose
+/// queue is silently dead is worse than one that will not start.</item>
+/// <item>Any other error is transient: it is retried every <see cref="RetryDelay"/>, and once it lasted
+/// <see cref="MaxDownTime"/> it ends the worker as a subscription that cannot run does.</item>
+/// </list>
+/// Nothing else leaves <c>ExecuteAsync</c>, because an exception there stops the whole host.
 /// </remarks>
 public abstract partial class SparkSubscriptionWorker<T> : BackgroundService where T : class
 {
@@ -82,8 +89,8 @@ public abstract partial class SparkSubscriptionWorker<T> : BackgroundService whe
         }
 
         var definition = new SparkSubscriptionDefinition<T>(SubscriptionName, Filter);
-        // Outside the catch below on purpose: a definition the store refuses fails startup.
-        await Subscriptions.EnsureAsync(definition, stoppingToken);
+        if (!await EnsureSubscriptionAsync(definition, stoppingToken))
+            return;
         await OnWorkerStartedAsync();
 
         Logger.LogInformation("Subscription worker '{Name}' started", SubscriptionName);
@@ -108,13 +115,63 @@ public abstract partial class SparkSubscriptionWorker<T> : BackgroundService whe
             Logger.LogError(cause, "Subscription '{Name}' cannot run (non-recoverable)", SubscriptionName);
             await OnNonRecoverableErrorAsync(cause);
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (Exception) when (stoppingToken.IsCancellationRequested)
         {
+            // A stop tears the store connection down under the run: whatever that throws is the teardown.
+        }
+        catch (Exception ex)
+        {
+            // #800 D13: the providers retry what they can inside RunAsync, so what escapes it is unexpected. It ends the
+            // worker as a subscription that cannot run does: an exception out of ExecuteAsync stops the whole host.
+            Logger.LogError(ex, "Subscription '{Name}' failed unexpectedly (non-recoverable)", SubscriptionName);
+            await OnNonRecoverableErrorAsync(ex);
         }
         finally
         {
             await OnWorkerStoppedAsync();
             Logger.LogInformation("Subscription worker '{Name}' stopped", SubscriptionName);
+        }
+    }
+
+    /// <summary>
+    /// #800 D13: creates or updates the subscription. The store's refusal (<see cref="SparkSubscriptionException"/>) is not
+    /// caught, so it fails the start. Any other error is retried every <see cref="RetryDelay"/> until it lasted
+    /// <see cref="MaxDownTime"/>, which ends the worker as a subscription that cannot run does.
+    /// </summary>
+    /// <returns>Whether the subscription exists: false once the worker gave up, or on a stop.</returns>
+    private async Task<bool> EnsureSubscriptionAsync(SparkSubscriptionDefinition<T> definition, CancellationToken stoppingToken)
+    {
+        var since = DateTimeOffset.UtcNow;
+        while (true)
+        {
+            try
+            {
+                await Subscriptions.EnsureAsync(definition, stoppingToken);
+                return true;
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return false;
+            }
+            catch (Exception ex) when (ex is not SparkSubscriptionException)
+            {
+                if (DateTimeOffset.UtcNow - since >= MaxDownTime)
+                {
+                    Logger.LogError(ex, "Subscription '{Name}' could not be created for {MaxDownTime} (non-recoverable)", SubscriptionName, MaxDownTime);
+                    await OnNonRecoverableErrorAsync(ex);
+                    return false;
+                }
+                Logger.LogWarning(ex, "Subscription '{Name}' could not be created, retrying in {Delay}", SubscriptionName, RetryDelay);
+            }
+
+            try
+            {
+                await Task.Delay(RetryDelay, stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
         }
     }
 }

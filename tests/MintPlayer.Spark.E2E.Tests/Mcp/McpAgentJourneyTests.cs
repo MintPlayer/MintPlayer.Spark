@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using System.Web;
 using Microsoft.Playwright;
 using MintPlayer.Spark.E2E.Tests._Infrastructure;
+using MintPlayer.Spark.Testing;
 
 namespace MintPlayer.Spark.E2E.Tests.Mcp;
 
@@ -95,10 +96,11 @@ public sealed class McpAgentJourneyTests(FleetMcpE2EFixture fixture) : IAsyncLif
         (await page.ContentAsync()).Should().Contain("data-agent-trust=\"unverified\"", "a dynamically registered agent is labelled unverified (D5)");
         await allow.ClickAsync();
         var callback = await loopback.CallbackAsync.WaitAsync(TimeSpan.FromSeconds(30));
-        // The browser landed on the redirect: committing the navigation says so. The default waits for the loopback
-        // page's `load` too, which is not what this asserts; CI run 42258276477 waited 30 s for it after the callback
-        // had arrived (Playwright logged networkidle, never load).
-        await page.WaitForURLAsync(url => url.StartsWith(redirect, StringComparison.Ordinal), new() { WaitUntil = WaitUntilState.Commit });
+        // The browser landed on the redirect: its URL says so once the navigation commits. The loopback page never fires
+        // `load` (Playwright logs networkidle, never load), so nothing may wait for it. WaitForURLAsync does when the URL
+        // already matches, as it usually does once the callback has arrived: it then waits for the page's load state,
+        // `load` even with WaitUntilState.Commit (CI runs 42258276477 and 48013493739: 30 s on Frame.WaitForLoadStateAsync).
+        await AsyncWait.UntilAsync(() => page.Url.StartsWith(redirect, StringComparison.Ordinal), "the browser to land on the redirect", TimeSpan.FromSeconds(30));
 
         var answer = HttpUtility.ParseQueryString(new Uri(callback).Query);
         answer["state"].Should().Be(state);

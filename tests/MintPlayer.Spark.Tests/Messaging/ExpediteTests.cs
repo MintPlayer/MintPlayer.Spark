@@ -287,6 +287,8 @@ public class ExpediteTests(ITestOutputHelper output) : MessagingTestDriver
         var services = new ServiceCollection();
         services.AddSingleton<IMessageTypeAllowList>(new AllowAll());
         services.AddSingleton<IRecipient<Job>>(recipient);
+        services.AddSingleton<IServiceCollectionAccessor>(new ServiceCollectionAccessor(services));
+        services.AddSingleton<MessageRecipientRegistry>();
         await using var provider = services.BuildServiceProvider();
         var options = Options.Create(new SparkMessagingOptions { ClaimTtl = TimeSpan.FromMinutes(5), HandlerTimeout = TimeSpan.FromMinutes(1) });
         var processor = new MessageProcessor(provider, Store, options, NullLogger<MessageProcessor>.Instance);

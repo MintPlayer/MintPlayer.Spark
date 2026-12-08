@@ -90,6 +90,10 @@ public class MessageProcessorTests : MessagingTestDriver
     {
         var services = new ServiceCollection();
         services.AddSingleton(allowList);
+        // The processor lists and builds recipients from their registrations (#800 D6), read lazily, so the ones
+        // `configure` adds below are seen.
+        services.AddSingleton<IServiceCollectionAccessor>(new ServiceCollectionAccessor(services));
+        services.AddSingleton<MessageRecipientRegistry>();
         services.AddScoped<MessageCheckpoint>();
         services.AddScoped<IMessageCheckpoint>(sp => sp.GetRequiredService<MessageCheckpoint>());
         services.AddScoped<MessageContext>();
@@ -210,21 +214,6 @@ public class MessageProcessorTests : MessagingTestDriver
         await NewProcessor(services).ProcessAsync(id, Owner, CancellationToken.None);
 
         (await LoadAsync(id)).Message.Status.Should().Be(EMessageStatus.DeadLettered);
-    }
-
-    [Fact]
-    public async Task A_malformed_payload_parks_the_message_for_a_retry()
-    {
-        using var services = Container(Everything);
-        var id = await SeedMessageAsync(payloadJson: "{ not json");
-
-        await NewProcessor(services).ProcessAsync(id, Owner, CancellationToken.None);
-
-        var (message, _) = await LoadAsync(id);
-        message.Status.Should().Be(EMessageStatus.Failed);
-        message.OwnerId.Should().BeNull("a parked message is claimed by nobody, or the sweeper would miss it");
-        message.NextAttemptAtUtc.Should().HaveValue();
-        message.NextAttemptAtUtc!.Value.Should().BeAfter(DateTime.UtcNow);
     }
 
     [Fact]

@@ -40,8 +40,9 @@ public sealed class WebPushDeliveryMessage
 
 /// <summary>
 /// Sends a <see cref="WebPushDeliveryMessage"/> through the SSRF-safe client (X2). 404/410 deletes the
-/// subscription; 429/5xx throws, so Messaging retries with the queue's backoff; any other refusal is a
-/// configuration problem (VAPID keys, payload) and parks the message as failed.
+/// subscription; 429/5xx throws, so Messaging retries, after the push service's <c>Retry-After</c> when it gave one and
+/// with the queue's backoff otherwise (#800 D10); any other refusal is a configuration problem (VAPID keys, payload) and
+/// parks the message as failed.
 /// </summary>
 internal sealed partial class WebPushDeliveryHandler : IRecipient<WebPushDeliveryMessage>
 {
@@ -84,11 +85,21 @@ internal sealed partial class WebPushDeliveryHandler : IRecipient<WebPushDeliver
                 logger.LogInformation("Push subscription {SubscriptionId} is gone ({Status}); deleted.", message.SubscriptionId, (int)result.StatusCode);
                 return;
             case WebPushOutcome.RetryLater:
-                throw new HttpRequestException($"The push service answered {(int)result.StatusCode}; retrying (Retry-After {result.RetryAfter?.TotalSeconds.ToString() ?? "none"}).");
+                throw RetryLater(result);
             default:
                 throw new NonRetryableException($"The push service refused the message with {(int)result.StatusCode}: {result.Reason}");
         }
     }
+
+    /// <summary>
+    /// What a 429 or 5xx throws, so Messaging retries it. #800 D10: with a <c>Retry-After</c> the push service asked to be
+    /// left alone that long, and a <see cref="RetryAfterException"/> parks the message for it at a fraction of an
+    /// attempt. Without one it is an ordinary failure, with the queue's backoff.
+    /// </summary>
+    internal static Exception RetryLater(WebPushResult result)
+        => result.RetryAfter is { } hint
+            ? new RetryAfterException(hint, $"The push service answered {(int)result.StatusCode}; retrying after its Retry-After of {hint.TotalSeconds} s.")
+            : new HttpRequestException($"The push service answered {(int)result.StatusCode}; retrying with the queue's backoff (no Retry-After).");
 }
 
 /// <summary>The one <see cref="WebPushClient"/> of the application, null while VAPID is not configured.</summary>
