@@ -8,7 +8,7 @@ namespace MintPlayer.Spark.E2E.Tests.Mercator;
 
 /// <summary>
 /// The drafting styles, symbols and planes of <c>docs/mercator_styles_symbols_PRD.md</c> end to end: a layer's state
-/// (D14, D43), a plane that follows its boundary (D7, D33 to D36), the station fields (D40), CONNECT (D44) and a comment
+/// (D14, D43), a plane that follows its boundary (D7, D33 to D36), CONNECT (D44) and a comment
 /// on a selection (D42). The cases type their commands into the command line, as <see cref="MercatorDraftingTests"/> does.
 /// </summary>
 [Collection(MercatorE2ECollection.Name)]
@@ -182,26 +182,6 @@ public class MercatorDraftingStylesTests : MercatorBrowserTest
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         await page.Locator("[data-viewer-undo]").ClickAsync();
         await Pw.Expect(page.Locator("[data-viewer-redo]")).ToBeEnabledAsync(new() { Timeout = Timeout });
-    }
-
-    [Fact]
-    public async Task A_perpendicular_start_is_typed_as_a_distance_along_a_line()
-    {
-        var page = await OpenLineDrawingAsync("station");
-        await LineAsync(page, "152000,168030", "152020,168030");
-
-        // #778's first item: PERP from a point on a line at a distance along it. The cursor snapped on the line gives the three
-        // station fields (perpendicular, from the nearer end, from the other end); a typed value ends the start.
-        await RunAsync(page, "PERP");
-        var canvas = page.Locator("[data-viewer-canvas]");
-        await canvas.HoverAsync(new() { Position = new() { X = 300, Y = 300 } });
-        var field = page.Locator("[data-viewer-dyn-station='fromNear']");
-        if (await field.CountAsync() > 0)
-        {
-            await field.FillAsync("5");
-            await field.PressAsync("Enter");
-        }
-        await page.Keyboard.PressAsync("Escape");
     }
 
     [Fact]

@@ -274,6 +274,52 @@ canvas.loupe {
     stroke-width: 3;
     paint-order: stroke;
   }
+
+  /* A point on a shape (point-on-shape PRD D19): the legs to its neighbours, labelled, and the held point's filled marker. */
+  .panel-leg {
+    fill: none;
+    stroke: #ffd400;
+    stroke-width: 2;
+    stroke-dasharray: 6 3;
+  }
+
+  .panel-leg-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    fill: #ffd400;
+    stroke: rgb(0 0 0 / 0.8);
+    stroke-width: 3;
+    paint-order: stroke;
+  }
+
+  .held-marker {
+    fill: #ffd400;
+    stroke: #000;
+    stroke-width: 1.5;
+  }
+
+  /* A tap's preview (D13, D20): red, pulsing for the 3 s it lasts. */
+  .tap-marker {
+    fill: rgb(229 72 77 / 0.25);
+    stroke: #e5484d;
+    stroke-width: 3;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: tap-pulse 0.8s ease-in-out infinite;
+  }
+}
+
+@keyframes tap-pulse {
+  0%,
+  100% {
+    transform: scale(0.85);
+    opacity: 1;
+  }
+
+  50% {
+    transform: scale(1.2);
+    opacity: 0.55;
+  }
 }
 
 /*

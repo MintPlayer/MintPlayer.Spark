@@ -109,6 +109,18 @@
     @for (p of o.points; track $index) {
       <circle class="picked" [attr.cx]="p[0]" [attr.cy]="p[1]" r="3" />
     }
+    <!-- A point on a shape (point-on-shape PRD D19): the two legs to its neighbours, labelled A and B, the held point's own
+         filled marker, and a tap's preview (D13, D20). -->
+    @for (leg of o.legs; track leg.id) {
+      <polyline class="panel-leg" [attr.points]="leg.points" [attr.data-viewer-panel-leg]="leg.id" />
+      <text class="panel-leg-label" [attr.x]="leg.label.x" [attr.y]="leg.label.y" [attr.data-viewer-panel-leg-label]="leg.id">{{ leg.label.text }}</text>
+    }
+    @if (o.held; as h) {
+      <circle class="held-marker" [attr.cx]="h.x" [attr.cy]="h.y" r="5" data-viewer-panel-held />
+    }
+    @if (o.tapMarker; as t) {
+      <circle class="tap-marker" [attr.cx]="t.x" [attr.cy]="t.y" r="14" data-viewer-tap-preview />
+    }
     @if (o.marker; as m) {
       <path class="marker" [attr.d]="m.d" [attr.transform]="'translate(' + m.x + ' ' + m.y + ')'" [attr.data-snap]="m.kind" />
       <text class="marker-name" [attr.x]="m.x + 12" [attr.y]="m.y - 12">{{ snapLabels[m.kind] | t }}</text>
@@ -171,9 +183,13 @@
     [relative]="d.relative"
     [liveDistance]="d.distance"
     [liveAngle]="d.angle"
-    [stations]="d.stations"
+    [flipX]="d.flipX"
+    [flipY]="d.flipY"
+    [panel]="d.panel"
+    [dyn]="d.showDyn"
+    [session]="panelSession()"
     (submitted)="submitCommand($event)"
-    (stationTyped)="submitStation($event)"
+    (changed)="panelChanged()"
   />
 }
 @if (commentTip(); as tip) {
@@ -472,7 +488,7 @@
     }
     <app-command-line
       [shown]="commandShown()"
-      [steer]="dyn() === null"
+      [steer]="dyn() === null || !dyn()!.showDyn"
       [prompt]="commandPrompt()"
       [options]="commandOptions()"
       [lines]="commandLines()"

@@ -52,6 +52,17 @@
               {{ labelOf(kind) | t }}
             </bs-toggle-button>
           }
+          <!-- Point-on-shape PRD D6: Pythagoras' Puntenbevestiging; off, a click on a shape places at once. -->
+          <bs-toggle-button
+            color="outline-secondary"
+            name="aid-confirm"
+            [title]="'app.aidConfirmTitle' | t"
+            [checked]="aids().confirm"
+            (checkedChange)="setConfirm($event === true)"
+            data-viewer-aid-confirm
+          >
+            {{ 'app.aidConfirm' | t }}
+          </bs-toggle-button>
         }
         @case ('polar') {
           <p class="note">{{ 'app.aidPolarIncrement' | t }}</p>

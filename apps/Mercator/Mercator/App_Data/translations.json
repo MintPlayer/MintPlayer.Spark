@@ -3964,21 +3964,6 @@
       "fr": "Prendre un instantané",
       "nl": "Momentopname nemen"
     },
-    "stationFromFar": {
-      "en": "From the other end",
-      "fr": "Depuis l'autre extrémité",
-      "nl": "Vanaf het andere einde"
-    },
-    "stationFromNear": {
-      "en": "From the nearer end",
-      "fr": "Depuis l'extrémité proche",
-      "nl": "Vanaf het dichtste einde"
-    },
-    "stationPerpendicular": {
-      "en": "Perpendicular distance",
-      "fr": "Distance perpendiculaire",
-      "nl": "Loodrechte afstand"
-    },
     "styleAdd": {
       "en": "Add layer",
       "fr": "Ajouter un calque",
@@ -4505,21 +4490,6 @@
       "en": "Pick the colour by dragging in the picker",
       "fr": "Choisir la couleur en faisant glisser dans le sélecteur",
       "nl": "De kleur kiezen door in de kiezer te slepen"
-    },
-    "dynStationPerpendicularTitle": {
-      "en": "The distance from the line, at a right angle",
-      "fr": "La distance à la ligne, à angle droit",
-      "nl": "De afstand tot de lijn, onder een rechte hoek"
-    },
-    "dynStationFromNearTitle": {
-      "en": "The distance along the line, from its nearer end",
-      "fr": "La distance le long de la ligne, depuis son extrémité la plus proche",
-      "nl": "De afstand langs de lijn, vanaf het dichtstbijzijnde uiteinde"
-    },
-    "dynStationFromFarTitle": {
-      "en": "The distance along the line, from its other end",
-      "fr": "La distance le long de la ligne, depuis son autre extrémité",
-      "nl": "De afstand langs de lijn, vanaf het andere uiteinde"
     },
     "dynDistanceTitle": {
       "en": "The distance from the last point; press Tab for the angle",
@@ -5865,6 +5835,71 @@
       "en": "Select the objects with a vertex that no longer sits on its node",
       "fr": "Sélectionner les objets dont un sommet ne se trouve plus sur son nœud",
       "nl": "De objecten selecteren met een hoekpunt dat niet meer op zijn knooppunt ligt"
+    },
+    "aidConfirm": {
+      "en": "Confirm a point on a shape",
+      "fr": "Confirmer un point sur une forme",
+      "nl": "Een punt op een vorm bevestigen"
+    },
+    "aidConfirmTitle": {
+      "en": "A click on a shape holds the point and asks for its distances; Enter places it. Off, the click places it at once.",
+      "fr": "Un clic sur une forme retient le point et demande ses distances ; Entrée le place. Désactivé, le clic le place aussitôt.",
+      "nl": "Een klik op een vorm houdt het punt vast en vraagt zijn afstanden; Enter plaatst het. Uit, dan plaatst de klik het meteen."
+    },
+    "snapDivision": {
+      "en": "Division",
+      "fr": "Division",
+      "nl": "Verdeling"
+    },
+    "snapDivisionTitle": {
+      "en": "Type /n: the next point takes only the hovered shape at each nth of its length",
+      "fr": "Tapez /n : le point suivant ne prend que les points de la forme survolée à chaque n-ième de sa longueur",
+      "nl": "Typ /n: het volgende punt neemt alleen de punten van de aangewezen vorm op elke n-de van haar lengte"
+    },
+    "commandHelpDivide": {
+      "en": "At a point prompt: the next point takes only the hovered shape at each nth of its length (n from 2 to 19).",
+      "fr": "À une invite de point : le point suivant ne prend que la forme survolée à chaque n-ième de sa longueur (n de 2 à 19).",
+      "nl": "Bij een puntvraag: het volgende punt neemt alleen de aangewezen vorm op elke n-de van haar lengte (n van 2 tot 19)."
+    },
+    "panelNearTitle": {
+      "en": "A: the distance along the shape from the nearer neighbouring point",
+      "fr": "A : la distance le long de la forme depuis le point voisin le plus proche",
+      "nl": "A: de afstand langs de vorm vanaf het dichtstbijzijnde naburige punt"
+    },
+    "panelFarTitle": {
+      "en": "B: the distance along the shape from the other neighbouring point",
+      "fr": "B : la distance le long de la forme depuis l'autre point voisin",
+      "nl": "B: de afstand langs de vorm vanaf het andere naburige punt"
+    },
+    "panelPerpendicularTitle": {
+      "en": "D: the distance from the reference line, at a right angle",
+      "fr": "D : la distance à la ligne de référence, à angle droit",
+      "nl": "D: de afstand tot de referentielijn, onder een rechte hoek"
+    },
+    "panelLengthTitle": {
+      "en": "L: the new line's length from the last point",
+      "fr": "L : la longueur de la nouvelle ligne depuis le dernier point",
+      "nl": "L: de lengte van de nieuwe lijn vanaf het laatste punt"
+    },
+    "panelOk": {
+      "en": "OK",
+      "fr": "OK",
+      "nl": "OK"
+    },
+    "panelOkTitle": {
+      "en": "Place the point (Enter)",
+      "fr": "Placer le point (Entrée)",
+      "nl": "Het punt plaatsen (Enter)"
+    },
+    "panelSplit": {
+      "en": "Split",
+      "fr": "Couper",
+      "nl": "Splitsen"
+    },
+    "panelSplitTitle": {
+      "en": "Place the point and split the shape there (Ctrl+Enter), POINT only",
+      "fr": "Placer le point et couper la forme à cet endroit (Ctrl+Entrée), POINT uniquement",
+      "nl": "Het punt plaatsen en de vorm daar splitsen (Ctrl+Enter), alleen POINT"
     }
   },
   "model": {

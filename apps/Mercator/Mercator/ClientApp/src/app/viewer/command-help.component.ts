@@ -21,6 +21,7 @@ const ROWS: readonly HelpRow[] = [
   { input: '@dx,dy', key: 'app.commandHelpRelative' },
   { input: '@d<a', key: 'app.commandHelpPolar' },
   { input: 'd', key: 'app.commandHelpDistance' },
+  { input: '/3', key: 'app.commandHelpDivide' },
 ];
 
 /**
