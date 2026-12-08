@@ -98,7 +98,8 @@ public static class MergeQueueCheckRenderer
             summary.AppendLine(entry.StuckChecks.Any(m => m.Required)
                 ? (entry.StuckCommented ? "The repository's managers are notified in CodeCoverage. " : string.Empty)
                     + "Running \"Set up rulesets\" there brings the rulesets in line; the queue picks the fix up by itself at its next look."
-                : "A check that reported on the pull request before it was queued is waited for until it reports here too.");
+                : "A check that reported on the pull request before it was queued is waited for until it reports here too."
+                    + (entry.RequiredChecks.Count == 0 ? " " + MergeQueueEngine.ExpectedNameFix : string.Empty));
             summary.AppendLine();
         }
         // #714 Dec9: expected names the base's workflow change removed.
@@ -152,6 +153,9 @@ public static class MergeQueueCheckRenderer
             foreach (var warning in entry.Warnings)
                 summary.AppendLine(CultureInfo.InvariantCulture, $"- {warning}");
         }
+
+        summary.AppendLine();
+        summary.AppendLine(MustReport(entry));
 
         summary.AppendLine();
         summary.AppendLine("**Checks not waited for** (organization or repository setting; a check a ruleset requires is always waited for): "
@@ -211,6 +215,23 @@ public static class MergeQueueCheckRenderer
         {
             PullRequestNumber = number,
         };
+
+    /// <summary>
+    /// #809 D5: the minimum, what must report on the queue's commit even if it has not started yet: the required checks, or
+    /// on a branch that requires none, the queued head's (D45). An entry queued before #809 may carry both.
+    /// </summary>
+    private static string MustReport(MergeQueueEntry entry)
+    {
+        static string Names(IEnumerable<string> names) => string.Join(", ", names.Take(50).Select(name => $"`{Cell(name)}`"));
+
+        const string Heading = "**Must report on the queue's commit**";
+        if (entry.RequiredChecks.Count == 0)
+            return entry.ExpectedChecks.Count == 0
+                ? $"{Heading}: nothing beyond the checks that report (the branch requires no check, and none had reported on the queued head)"
+                : $"{Heading} (reported on the queued head; the branch requires no check): {Names(entry.ExpectedChecks)}";
+        return $"{Heading} (required by the branch): {Names(entry.RequiredChecks)}"
+            + (entry.ExpectedChecks.Count == 0 ? string.Empty : $"; reported on the queued head: {Names(entry.ExpectedChecks)}");
+    }
 
     private static string ShortSha(string sha) => sha.Length > 7 ? sha[..7] : sha;
 

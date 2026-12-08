@@ -200,6 +200,68 @@ public class MergeQueueStuckCheckTests : CoverageTest
         (await NoticeAsync(h, ERulesetNoticeKind.MissingCheck)).Should().BeNull("Dec5: only a rule's drift is for the managers");
     }
 
+    // ── #809: the required checks are the minimum (docs/merge_queue_required_checks_minimum_PRD.md) ──────────
+
+    /// <summary>A rebase the queue publishes as <see cref="MergeQueueHarness.Final"/>, whose checks are <paramref name="final"/>.</summary>
+    private static void PublishesFinal(MergeQueueHarness h, ForgeCheckState final)
+    {
+        h.Writer.PrepareResults.Enqueue(FakeGitWriter.Prepared(BaseSha, Head, Prepared));
+        h.Writer.PublishResults.Enqueue(FakeGitWriter.Published(Final));
+        h.Queue.CheckStates[Final] = final;
+    }
+
+    /// <summary>
+    /// #807's case, under any name: a check something other than a push started (a label, an edit, a review) reported on
+    /// the queued head and never reports on the queue's commit. The branch requires checks, so those are what the queue
+    /// waits for.
+    /// </summary>
+    [Fact]
+    public async Task A_branch_that_requires_checks_waits_for_those_and_not_for_a_check_only_the_queued_head_carried()
+    {
+        var (h, _) = await HarnessAsync(mergeBase: OldBase);
+        h.Queue.Rules = RequiringNames("build");
+        h.Queue.CheckNames[Head] = ["build", "labelled"];
+        PublishesFinal(h, Green(Final));
+
+        await h.EnqueueAsync();
+        await h.DrainAsync();
+
+        var entry = await h.EntryAsync();
+        entry.State.Should().Be(EMergeQueueEntryState.Merged, "D1: every required check passed, and `labelled` is not one");
+        entry.RequiredChecks.Should().Equal(["build"]);
+        entry.ExpectedChecks.Should().BeEmpty("D1: a branch that requires checks gets no expected names from the queued head");
+        entry.ExpectedCheckApps.Should().BeEmpty();
+        h.Queue.Comments.Should().BeEmpty();
+        h.Queue.QueueChecks.Should().Contain(q => q.Check.Summary.Contains("**Must report on the queue's commit** (required by the branch): `build`", StringComparison.Ordinal),
+            "D5: the check names what the wait needs");
+
+        h.Raised.OfType<ForgeWebhookMessage<CheckReported>>().Select(m => m.Event.Name).Should().Contain("labelled",
+            "D4: the queued head is still read for the repository's known checks, the exclusion pickers' source");
+    }
+
+    [Fact]
+    public async Task Without_a_required_check_a_check_only_the_queued_head_carried_is_still_waited_for_and_the_advice_names_the_fix()
+    {
+        var (h, time) = await HarnessAsync(mergeBase: OldBase);
+        h.Queue.CheckNames[Head] = ["build", "labelled"];
+        PublishesFinal(h, Green(Final));
+
+        await h.EnqueueAsync();
+        await h.DrainAsync();
+        await PollAsync(h, time);
+
+        var entry = await h.EntryAsync();
+        entry.State.Should().Be(EMergeQueueEntryState.AwaitingChecks, "D2: with nothing required, the queued head's checks are the only sign a late check is coming");
+        entry.ExpectedChecks.Should().Equal(["build", "labelled"]);
+        entry.StuckChecks.Select(m => m.Name).Should().Equal(["labelled"]);
+        var comment = h.Queue.Comments.Should().ContainSingle().Which.Body;
+        comment.Should().Contain("waited for until it reports on the queue's commit too").And.Contain("one summary job",
+            "D3: the generic fix, whatever the check is called");
+        var summary = h.Queue.QueueChecks.Last().Check.Summary;
+        summary.Should().Contain("one summary job");
+        summary.Should().Contain("**Must report on the queue's commit** (reported on the queued head; the branch requires no check): `build`, `labelled`");
+    }
+
     // ── C4 (Dec9): an expected name the base's workflow change removed ─────────────────────────────────────
 
     /// <summary>
