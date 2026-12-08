@@ -24,6 +24,8 @@ export interface SeedShape {
   readonly draft: Draft | SeedFill;
   readonly role: 'hotspot' | 'snap' | null;
   readonly color?: number;
+  /** Its own line weight, in hundredths of a millimetre (one of AutoCAD's); without one it takes its layer's, then the INSERT's. */
+  readonly weight?: number;
 }
 
 /** An item to add to a style drawing: its layer's name and settings, and the shapes on it. */

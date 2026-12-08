@@ -8,6 +8,8 @@ import { Insert } from '../generated/entities/insert';
 import { LwPolyline } from '../generated/entities/lwpolyline';
 import { MText } from '../generated/entities/text';
 import { Hatch } from '../generated/entities/hatch';
+import { LineWeightType } from '../generated/lineweight';
+import { pythagorasLineWeight, type PythagorasLib, type PythagorasSymbol } from './lib-format';
 import { PYT_BUILTIN_SYMBOLS, readPythagorasDrawing, streamPyt } from './pyt';
 import { arc, definitionsStream, drawingBytes, g, header, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, settingsStream, symbolDefinition, text } from './pyt-synthetic';
 
@@ -266,6 +268,32 @@ describe('readPythagorasDrawing', () => {
       seen.add(e.handle);
       expect(e.handle).toBeLessThan(document.header.handleSeed);
     }
+  });
+
+  it('draws a given library symbol\'s lines at their pens\' weights, in hundredths of a millimetre (styles PRD D56)', () => {
+    const well: PythagorasSymbol = {
+      kind: 'symbol',
+      id: 40,
+      group: 'Group',
+      name: 'Well',
+      offset: 0,
+      rotatable: true,
+      north: false,
+      sizeFlag: true,
+      bounds: { minX: -0.5, minY: -0.5, maxX: 0.5, maxY: 0.5 },
+      shapes: [
+        { kind: 'path', points: [[0, 0], [0, 0.5], [0.5, 0.5]], pen: { width: 10, color: null } },
+        { kind: 'circle', center: [0, 0], radius: 0.5, sweep: 0, pen: { width: 35, color: null } },
+      ],
+    };
+    const library: PythagorasLib = { items: [well], errors: [], counts: { symbol: 1, lineStyle: 0, pattern: 0, undecoded: 0 } };
+    const { document } = readPythagorasDrawing(drawingBytes([objectStream(1, [point(1, 1, 2, 3, 40)])]), { library });
+    const block = document.blockRecord('Well')!;
+    expect(block.entities.filter((e) => e instanceof Line).map((e) => e.lineWeight)).toEqual([LineWeightType.W9, LineWeightType.W9]);
+    expect(block.entities.filter((e) => e instanceof Circle).map((e) => e.lineWeight)).toEqual([LineWeightType.W35]);
+    expect(pythagorasLineWeight(1)).toBe(LineWeightType.W0);
+    expect(pythagorasLineWeight(15)).toBe(LineWeightType.W15);
+    expect(pythagorasLineWeight(255)).toBe(LineWeightType.W211);
   });
 
   it('notes a library symbol that was not given, and does not throw on junk', () => {

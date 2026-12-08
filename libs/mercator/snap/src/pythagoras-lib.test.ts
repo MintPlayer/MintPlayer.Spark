@@ -184,6 +184,19 @@ describe('PYTHAGOR.LIB reader', () => {
     ]);
   });
 
+  it('gives each line its pen width as its own weight, the nearest of AutoCAD\'s (styles PRD D56)', () => {
+    // The path's pen is the gap before its first drawn vertex, the circle's the gap before it.
+    const parts: Units = { elements: [vertex(0, 0, 0, gap(10)), vertex(1, 1, 0.5, gap(25)), circle(0.25)], units: 3 };
+    const result = importPythagorasLib(library([item('Group', 'Well', symbolBody(parts))]));
+    expect(result.problems).toEqual([]);
+    const shapes = result.seeds[0].shapes;
+    expect(shapes[0]).toEqual({ draft: { kind: 'point', at: [0, 0] }, role: 'hotspot' });
+    expect(shapes.slice(1).map((s) => [s.draft.kind, s.weight])).toEqual([
+      ['line', 9],
+      ['circle', 25],
+    ]);
+  });
+
   it('turns a path of two points into a line, and the flags off into a print-size symbol that cannot rotate', () => {
     const parts: Units = { elements: [vertex(0, 0, 0), vertex(1, 0, 3)], units: 2 };
     const result = importPythagorasLib(library([item('Group', 'Bar', symbolBody(parts, { rotatable: false, size: false }))]));

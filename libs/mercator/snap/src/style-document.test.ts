@@ -1,4 +1,4 @@
-import { BlockRecord, blockModelSpaceName, CadDictionary, CadDocument, Hatch, Layer, readCadFile, readKeyValues, STYLE_APP, writeDxf } from '@mintplayer/mercator-cad';
+import { BlockRecord, blockModelSpaceName, CadDictionary, CadDocument, Hatch, Layer, Line, LineWeightType, readCadFile, readKeyValues, STYLE_APP, writeDxf } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import type { StyleItemSeed } from './style-files';
 import { addStyleItems, seedsByGroup } from './style-document';
@@ -64,6 +64,19 @@ describe('style items added to a document', () => {
     const hatch = back.modelSpace()!.entities.find((entity) => entity instanceof Hatch) as Hatch;
     expect(hatch.isSolid).toBe(true);
     expect([hatch.color.r, hatch.color.g, hatch.color.b]).toEqual([255, 0, 0]);
+  });
+
+  it('keeps a shape\'s own line weight through the file; a shape without one leaves it to its layer (styles PRD D56)', () => {
+    const document = template();
+    const well: StyleItemSeed = {
+      ...FLAG,
+      name: 'Well',
+      shapes: [hotspot(0, 0), { draft: { kind: 'line', from: [0, 0], to: [0, 2] }, role: null, weight: 9 }, { draft: { kind: 'line', from: [0, 0], to: [2, 0] }, role: null }],
+    };
+    addStyleItems(document, [well]);
+    const back = readCadFile(writeDxf(document).data).document;
+    const lines = back.modelSpace()!.entities.filter((entity) => entity instanceof Line);
+    expect(lines.map((line) => line.lineWeight)).toEqual([LineWeightType.W9, LineWeightType.ByLayer]);
   });
 
   it('gives a name a layer has a suffix, and registers the application id once', () => {

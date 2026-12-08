@@ -18,6 +18,7 @@ import {
   type Command,
   type Entity,
   type LayerNameRefusal,
+  type LineWeightType,
   type Operation,
   type RecordObject,
   type XDataValue,
@@ -129,6 +130,7 @@ export function styleItemCommand(
     const entities = shapes.map((shape) => {
       const entity = shape.draft.kind === 'fill' ? fillEntity(shape.draft) : draftEntity(shape.draft);
       if (shape.color !== undefined) entity.color = seedColor(shape.color);
+      if (shape.weight !== undefined) entity.lineWeight = shape.weight as LineWeightType;
       entity.handle = host.take();
       entity.owner = owner;
       entity.layer = layer;

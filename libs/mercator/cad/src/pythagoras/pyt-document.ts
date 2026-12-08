@@ -13,7 +13,7 @@ import { LineWeightType } from '../generated/lineweight';
 import { XY, XYZ } from '../generated/math/points';
 import { Layer } from '../generated/tables/layer';
 import { LineType, LineTypeSegment } from '../generated/tables/linetype';
-import type { PythagorasLib } from './lib-format';
+import { pythagorasLineWeight, type PythagorasLib } from './lib-format';
 import {
   parsePythagorasDrawing,
   type PytArc,
@@ -124,14 +124,7 @@ const TEXT_HEIGHT_PER_SIZE = 0.00018875;
 /** The scale a drawing without a sheet sizes its texts by: 1:200, the scale of the surveys we have. */
 const DEFAULT_SHEET_SCALE = 0.005;
 
-const WEIGHTS = [0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];
-
-/** The standard line weight nearest a pen width: the DWG export draws a symbol's width 10 at 0.09 mm and 15 at 0.15 mm. */
-function weightOf(width: number): LineWeightType {
-  let best = WEIGHTS[0];
-  for (const w of WEIGHTS) if (Math.abs(w - width) < Math.abs(best - width)) best = w;
-  return best as LineWeightType;
-}
+const weightOf = pythagorasLineWeight;
 
 function lineWeightOf(pen: PytPen): number {
   if (pen.width === 10) return LineWeightType.ByLayer;
@@ -438,13 +431,17 @@ class Builder {
 
   private librarySymbol(shapes: readonly import('./lib-format').PythagorasShape[], owner: BlockRecord): void {
     for (const shape of shapes) {
+      // Each line at its pen's weight (styles PRD D56).
       if (shape.kind === 'path') {
-        for (let i = 0; i + 1 < shape.points.length; i++) this.line(owner, shape.points[i][1], shape.points[i][0], shape.points[i + 1][1], shape.points[i + 1][0]);
-      } else if (shape.kind === 'segment') this.line(owner, shape.from[1], shape.from[0], shape.to[1], shape.to[0]);
+        for (let i = 0; i + 1 < shape.points.length; i++) {
+          this.line(owner, shape.points[i][1], shape.points[i][0], shape.points[i + 1][1], shape.points[i + 1][0]).lineWeight = weightOf(shape.pen.width);
+        }
+      } else if (shape.kind === 'segment') this.line(owner, shape.from[1], shape.from[0], shape.to[1], shape.to[0]).lineWeight = weightOf(shape.pen.width);
       else if (shape.kind === 'circle') {
         const circle = new Circle();
         circle.center = new XYZ(shape.center[1], shape.center[0], 0);
         circle.radius = shape.radius;
+        circle.lineWeight = weightOf(shape.pen.width);
         this.addBlockEntity(circle, owner);
       } else if (shape.kind === 'fill') for (const ring of shape.rings) this.solid(owner, ring.map(([py, px]) => [px, py] as const));
     }

@@ -1,4 +1,4 @@
-import { AppId, draftEntity, Layer, layerNameRefusal, STYLE_APP, writeKeyValues, type CadDocument, type Entity } from '@mintplayer/mercator-cad';
+import { AppId, draftEntity, Layer, layerNameRefusal, STYLE_APP, writeKeyValues, type CadDocument, type Entity, type LineWeightType } from '@mintplayer/mercator-cad';
 import { fillEntity, seedColor, styleSettingsPairs } from './style-item-command';
 import type { StyleItemSeed } from './style-files';
 
@@ -57,6 +57,7 @@ export function addStyleItems(document: CadDocument, seeds: readonly StyleItemSe
     for (const shape of seed.shapes) {
       const entity: Entity = shape.draft.kind === 'fill' ? fillEntity(shape.draft) : draftEntity(shape.draft);
       if (shape.color !== undefined) entity.color = seedColor(shape.color);
+      if (shape.weight !== undefined) entity.lineWeight = shape.weight as LineWeightType;
       if (shape.role !== null) writeKeyValues(entity, STYLE_APP, { role: shape.role });
       entity.handle = take();
       entity.owner = model;

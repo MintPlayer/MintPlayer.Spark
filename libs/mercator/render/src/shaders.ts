@@ -168,7 +168,11 @@ layout(location = 4) in uvec4 a_layer;
 layout(location = 5) in vec2 a_pen;
 out float v_side;
 out float v_dist;
-// The distances at its ends: a square cap past an end takes the dash or gap at that end (styles PRD D55).
+// Where the fragment is along the segment, in pixels from its start, and the segment's length: past an end is the round
+// cap (styles PRD D56).
+out float v_along;
+flat out float v_length;
+// The distances at its ends: a cap past an end takes the dash or gap at that end (styles PRD D55).
 flat out vec2 v_range;
 flat out vec4 v_color;
 flat out float v_width;
@@ -200,6 +204,8 @@ void main() {
   gl_Position = vec4(u_view * p, 0.0, 1.0);
   v_side = side * halfPx;
   v_dist = a_dist + t * len + along;
+  v_along = (t * len + along) / u_pixel;
+  v_length = len / u_pixel;
   v_range = vec2(a_dist, a_dist + len);
   v_color = color;
   v_width = width;
@@ -214,6 +220,8 @@ ${COVERAGE}
 ${SHADE}
 in float v_side;
 in float v_dist;
+in float v_along;
+flat in float v_length;
 flat in vec2 v_range;
 flat in vec4 v_color;
 flat in float v_width;
@@ -224,7 +232,9 @@ void main() {
   // Half a pixel inside its ends: a cap continues what the line drew last, even where a new dash would start.
   float inset = min(u_pixel * 0.5, (v_range.y - v_range.x) * 0.5);
   if (inGap(int(v_color.a * 255.0 + 0.5), clamp(v_dist, v_range.x + inset, v_range.y - inset), v_factor)) discard;
-  float c = coverageOf(v_side, v_width);
+  // The distance to the segment, not to its line: round caps, and where two segments meet a round join (styles PRD D56).
+  float past = max(-v_along, 0.0) + max(v_along - v_length, 0.0);
+  float c = coverageOf(length(vec2(past, v_side)), v_width);
   if (c <= 0.0) discard;
   o_color = shade(v_color.rgb, c);
 }`;
@@ -250,11 +260,14 @@ layout(location = 6) in uvec4 a_layer;
 // Its pen (styles PRD D55): its weight in millimetres and its linetype's factor.
 layout(location = 7) in vec2 a_pen;
 out vec2 v_local;
-out float v_dist;
 flat out float v_radius;
+// Its start angle, its sweep and the distance at its start: the fragment shader finds where along the arc it is.
+flat out vec3 v_arc;
 flat out vec4 v_color;
 flat out float v_width;
 flat out float v_factor;
+
+const float TAU = 6.283185307;
 
 void main() {
   vec4 color = layered(a_color, a_layer);
@@ -265,7 +278,10 @@ void main() {
   vec2 center = a_center + u_origin;
   float width = lineWidthPx(a_pen.x);
   float halfW = (width * 0.5 + 1.0) * u_pixel;
-  float dTheta = abs(a_sweep) / float(u_steps);
+  // The strip reaches past each end by the round cap's angle (styles PRD D56), and never more than a full turn.
+  float cap = halfW < a_radius ? asin(halfW / a_radius) : TAU;
+  float span = min(abs(a_sweep) + 2.0 * cap, TAU);
+  float dTheta = span / float(u_steps);
   float reach = (a_radius + halfW) / cos(dTheta * 0.5);
   if (offscreen(center - reach, center + reach)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -274,13 +290,14 @@ void main() {
   int k = gl_VertexID >> 1;
   bool outer = (gl_VertexID & 1) == 1;
   float t = float(k) / float(u_steps);
-  float angle = a_start + a_sweep * t;
+  float turn = a_sweep < 0.0 ? -1.0 : 1.0;
+  float angle = a_start + turn * (span * t - (span - abs(a_sweep)) * 0.5);
   float r = outer ? reach : max(a_radius - halfW, 0.0);
   vec2 local = vec2(cos(angle), sin(angle)) * r;
   gl_Position = vec4(u_view * (center + local), 0.0, 1.0);
   v_local = local;
-  v_dist = a_dist + a_radius * abs(a_sweep) * t;
   v_radius = a_radius;
+  v_arc = vec3(a_start, a_sweep, a_dist);
   v_color = color;
   v_width = width;
   v_factor = a_pen.y;
@@ -293,16 +310,39 @@ ${DASH}
 ${COVERAGE}
 ${SHADE}
 in vec2 v_local;
-in float v_dist;
 flat in float v_radius;
+flat in vec3 v_arc;
 flat in vec4 v_color;
 flat in float v_width;
 flat in float v_factor;
 out vec4 o_color;
 
+const float TAU = 6.283185307;
+
 void main() {
-  if (inGap(int(v_color.a * 255.0 + 0.5), v_dist, v_factor)) discard;
-  float c = coverageOf((length(v_local) - v_radius) / u_pixel, v_width);
+  float start = v_arc.x;
+  float sweep = abs(v_arc.y);
+  float arcLength = v_radius * sweep;
+  // How far round from the start the fragment is, in the arc's own direction.
+  float angle = atan(v_local.y, v_local.x);
+  float turned = mod(v_arc.y < 0.0 ? start - angle : angle - start, TAU);
+  float along;
+  float sidePx;
+  if (turned <= sweep) {
+    along = turned * v_radius;
+    sidePx = (length(v_local) - v_radius) / u_pixel;
+  } else {
+    // Past an end: the round cap of the nearer one (styles PRD D56).
+    float end = start + v_arc.y;
+    float toStart = length(v_local - vec2(cos(start), sin(start)) * v_radius);
+    float toEnd = length(v_local - vec2(cos(end), sin(end)) * v_radius);
+    along = toStart < toEnd ? 0.0 : arcLength;
+    sidePx = min(toStart, toEnd) / u_pixel;
+  }
+  // Half a pixel inside its ends, as a segment's: a cap continues what the arc drew last.
+  float inset = min(u_pixel * 0.5, arcLength * 0.5);
+  if (inGap(int(v_color.a * 255.0 + 0.5), v_arc.z + clamp(along, inset, arcLength - inset), v_factor)) discard;
+  float c = coverageOf(sidePx, v_width);
   if (c <= 0.0) discard;
   o_color = shade(v_color.rgb, c);
 }`;

@@ -633,7 +633,8 @@ The questions as asked, with Claude's recommendation each time:
     - **Colours:** a shape keeps its pen colour as a true colour. Black (0, 0, 0) means "the item's own" in
       Pythagoras, so that shape stays ByLayer, which a block turns into ByBlock.
     - **Texts:** 262, dropped and counted. The parser does not find a text's position.
-    - **Pen widths:** decoded, not used. Their unit is unknown (S11).
+    - **Pen widths:** decoded. Their unit was unknown (S11); it is hundredths of a millimetre, and since D56 each line
+      takes its pen's width as its weight.
   - **Test data:** the owner exported their own library to a local folder. It is read-only, never copied into the
     repository; the tests use synthetic bytes.
   - **Still out of scope:** the `.PYT` drawing format (§7). **Reversed by D49.**
@@ -806,6 +807,40 @@ The questions as asked, with Claude's recommendation each time:
       shows the three choices with their descriptions, "As printed" chosen for a user who never chose.
     - Setting the 20 m line's lineweight to 0.5 mm in the Properties panel redrew it a quarter as wide, and the
       drawing saved.
+- **D56 — A Pythagoras symbol's lines keep their pens' widths, and every wide line has round ends and joins** (owner,
+  2026-12-08, on the style drawings of a real `PYTHAGOR.LIB` in daily use: "The lines seem too wide, Maybe there should
+  be a line-cap specified to rounded too?"). Three read-only passes: Pythagoras' manual, the import's code with the
+  library itself, and the renderer with AutoCAD's documentation.
+  - **Why the lines were too wide:** the `.lib` import kept each pen's colour and dropped its width (`draftsOf`), so every
+    line of a symbol fell back to ByLayer, then ByBlock, then Default: 0.25 mm, 0.125 m at 1:500, on symbols about a
+    metre across. A `.pyt`'s library symbols (`librarySymbol`) dropped it too. The symbols' size is right: their
+    coordinates are metres (the "Inspectieput" circles have radii 0.5 and 0.7, every symbol of the library is scale
+    dependent, and the median symbol is 5 m across).
+  - **A pen width is hundredths of a millimetre on paper.** The manual (`line_page.htm`): "De mogelijke waardes moeten
+    tussen 0.01mm en 2.55mm liggen, met sprongen van 0.01mm", one byte. The DWG export agrees: it draws width 10 at
+    0.09 mm and 15 at 0.15 mm (D52). In the owner's library 11,106 elements have width 10 and 6,708 width 1; 25, 35,
+    20, 9 and 0 are rare. Line thickness is one of Pythagoras' scale-independent attributes (`viewports.htm`), so it
+    does not grow with a symbol's scale factor, as a DWG lineweight does not.
+  - **Now each line, polyline and circle of a symbol has its pen's weight**, the nearest of AutoCAD's
+    (`pythagorasLineWeight`, shared by both formats): width 10 is 0.09 mm (4.5 cm at 1:500), width 1 and 0 the thinnest
+    line. A `SeedShape` carries it as `weight`; a style drawing's entity keeps it, and so does the block a placed symbol
+    becomes (only a ByLayer weight turns ByBlock). Fills keep no weight. A library imported before this keeps its
+    0.25 mm lines: import it again.
+  - **Round ends and joins.** A segment drew a square cap (its quad runs half the width past each end, and the coverage
+    was the distance to its line), so a thick polyline showed a notch at every outer corner. An arc ended flat.
+    - AutoCAD's plot styles default to the object's end and join style, which Autodesk describes as round
+      ([DWG TrueView 2023](https://help.autodesk.com/cloudhelp/2023/ENU/DWGTrueView/files/GUID-1778B6B5-3356-4CA8-912A-794EC0C56D71.htm)).
+      DXF stores no cap or join per entity. QCAD draws lineweights with round corners.
+    - A segment's coverage is now the distance to the segment, not to its line: a capsule, so two segments that meet
+      make a round join. Blending is opaque inside a line, so the overlap at a join adds nothing.
+    - An arc's strip reaches past each end by the cap's angle (never more than a full turn). Its fragment shader finds
+      how far round the arc it is from the angle, and past an end measures to the nearer end point. The dash distance is
+      taken from that angle too, exact instead of interpolated along the strip.
+    - Dashes keep square ends inside a line; a line's own ends take the dash or gap at that end, as in D55.
+    - Pythagoras' manual says nothing about line ends or about how its screen shows a thickness.
+  - **Checked in the browser** (a DXF of a closed triangle at 2 mm, a V of two 1 mm lines, an open quarter arc at 2 mm and
+    a 0.5 mm circle; 1:500, as printed): the triangle's corners and the V's tip are round, the free ends are half discs,
+    the arc's two ends are round, and the circle has no seam. No shader error.
 
 ## 4. Where each piece lands
 
@@ -1444,3 +1479,11 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     table. `min-height: 0` is now the virtual list's alone; a paged list keeps its rows' height and still grows, so a
     short one keeps the footer at the bottom. Checked (1536 by 674, Dutch): ten rows, the footer 94 px under the last
     row and the pager; one row, the footer at the window's bottom, nothing to scroll.
+  - **D56: a Pythagoras symbol's thin lines, and round line ends** (owner, on their library's style drawings: "The lines
+    seem too wide"). Three read-only agents read Pythagoras' manual, traced the import over the library itself, and read
+    the renderer beside AutoCAD's documentation. Tests:
+    - cad: a `.pyt`'s library symbol draws its path at 0.09 mm and its circle at 0.35 mm; widths 1, 15 and 255 map to
+      0, 0.15 and 2.11 mm.
+    - snap: a `.lib` symbol's seeds carry their pens' weights (10 to 0.09 mm, 25 to 0.25 mm); a style drawing keeps a
+      shape's own weight through DXF, and a shape without one stays ByLayer.
+    - The shaders have no unit tests; the round ends and joins were checked in the browser (D56).

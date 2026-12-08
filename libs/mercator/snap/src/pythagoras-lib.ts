@@ -1,4 +1,14 @@
-import { parsePythagorasLib, type PythagorasLib, type PythagorasLineStyle, type PythagorasPattern, type PythagorasShape, type PythagorasError, type PythagorasPoint } from '@mintplayer/mercator-cad';
+import {
+  parsePythagorasLib,
+  pythagorasLineWeight,
+  type PythagorasLib,
+  type PythagorasLineStyle,
+  type PythagorasPattern,
+  type PythagorasPen,
+  type PythagorasShape,
+  type PythagorasError,
+  type PythagorasPoint,
+} from '@mintplayer/mercator-cad';
 import { MAX_TILE_SHAPES, type SeedRefusal, type SeedShape, type StyleFileImport, type StyleItemSeed } from './style-files';
 
 // Pythagoras' symbol library as items of a style drawing (D48, M17). The file's format is read by the library's parser
@@ -22,7 +32,10 @@ export interface PythagorasImport extends StyleFileImport {
 const hotspot = (x: number, y: number): SeedShape => ({ draft: { kind: 'point', at: [x, y] }, role: 'hotspot' });
 
 /** A pen's colour as a shape's own, or none for "the item's" (black, 0, 0, 0 in the file). */
-const colorOf = (pen: { readonly color: number | null }): { color?: number } => (pen.color === null ? {} : { color: pen.color });
+const colorOf = (pen: PythagorasPen): { color?: number } => (pen.color === null ? {} : { color: pen.color });
+
+/** A line's pen: its colour, and its width as the line's own weight (styles PRD D56), so a symbol keeps the file's thin lines. */
+const lineOf = (pen: PythagorasPen): { color?: number; weight: number } => ({ ...colorOf(pen), weight: pythagorasLineWeight(pen.width) });
 
 function draftsOf(shapes: readonly PythagorasShape[]): { shapes: SeedShape[]; fills: number; texts: number } {
   const out: SeedShape[] = [];
@@ -30,12 +43,12 @@ function draftsOf(shapes: readonly PythagorasShape[]): { shapes: SeedShape[]; fi
   let texts = 0;
   for (const shape of shapes) {
     if (shape.kind === 'path') {
-      if (shape.points.length === 2) out.push({ draft: { kind: 'line', from: [shape.points[0][1], shape.points[0][0]], to: [shape.points[1][1], shape.points[1][0]] }, role: null, ...colorOf(shape.pen) });
-      else out.push({ draft: { kind: 'polyline', vertices: shape.points.map(([y, x]) => [x, y, 0] as const), closed: false }, role: null, ...colorOf(shape.pen) });
+      if (shape.points.length === 2) out.push({ draft: { kind: 'line', from: [shape.points[0][1], shape.points[0][0]], to: [shape.points[1][1], shape.points[1][0]] }, role: null, ...lineOf(shape.pen) });
+      else out.push({ draft: { kind: 'polyline', vertices: shape.points.map(([y, x]) => [x, y, 0] as const), closed: false }, role: null, ...lineOf(shape.pen) });
     } else if (shape.kind === 'segment') {
-      out.push({ draft: { kind: 'line', from: [shape.from[1], shape.from[0]], to: [shape.to[1], shape.to[0]] }, role: null, ...colorOf(shape.pen) });
+      out.push({ draft: { kind: 'line', from: [shape.from[1], shape.from[0]], to: [shape.to[1], shape.to[0]] }, role: null, ...lineOf(shape.pen) });
     } else if (shape.kind === 'circle') {
-      out.push({ draft: { kind: 'circle', center: [shape.center[1], shape.center[0]], radius: shape.radius }, role: null, ...colorOf(shape.pen) });
+      out.push({ draft: { kind: 'circle', center: [shape.center[1], shape.center[0]], radius: shape.radius }, role: null, ...lineOf(shape.pen) });
     } else if (shape.kind === 'fill') {
       fills++;
       const rings = shape.rings.filter((ring) => ring.length >= 3).map((ring) => ring.map(([y, x]) => [x, y] as const));

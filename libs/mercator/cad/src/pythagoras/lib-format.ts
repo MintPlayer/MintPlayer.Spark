@@ -20,7 +20,7 @@
 //             vertices), 8 reserved bytes, then m vertices written as in an element stream, and a closing u16.
 //
 //   elements  Each element starts with a tag byte. After tag 0, 1 and 4 come 10 attribute bytes (the "gap"), after tag 2 and 3
-//             8 bytes (a double, always 0 so far). The gap is 5 zero bytes, the pen width (0x0a = 10 and 0x01 are common),
+//             8 bytes (a double, always 0 so far). The gap is 5 zero bytes, the pen width (0x0a = 10 and 0x01 are common; 0.01 mm),
 //             a colour as 3 bytes R, G, B (0, 0, 0 means "the item's own"), and a zero. A gap sets the pen of what FOLLOWS it.
 //             The last element of an item is cut short by 8 bytes (its gap keeps only 2), unless text follows.
 //     0, 1    u8 tag, double y, double x: a polyline vertex. 0 lifts the pen (move to), 1 draws from the previous point.
@@ -35,7 +35,22 @@
 //             bytes, ..., double angle, 3 bytes, then a u8 length and that many characters: 58 bytes + 1 + length. Another
 //             8 bytes and the next text come after it, and none after the last.
 
+import { LineWeightType } from '../generated/lineweight';
 import { decodePytText } from './pyt-text';
+
+/** AutoCAD's line weights, in hundredths of a millimetre: a DWG or DXF entity holds one of these. */
+const LINE_WEIGHTS = [0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];
+
+/**
+ * The line weight of a pen width, in both of Pythagoras' formats: the width is a thickness on paper in hundredths of a
+ * millimetre (the manual: 0.01 to 2.55 mm in steps of 0.01 mm, styles PRD D56), so the nearest of AutoCAD's weights. The
+ * DWG export agrees: it draws a symbol's width 10 at 0.09 mm and 15 at 0.15 mm.
+ */
+export function pythagorasLineWeight(width: number): LineWeightType {
+  let best = LINE_WEIGHTS[0];
+  for (const w of LINE_WEIGHTS) if (Math.abs(w - width) < Math.abs(best - width)) best = w;
+  return best as LineWeightType;
+}
 
 /** Where an item that could not be read is, and why. `offset` is a file offset. */
 export interface PythagorasError {
@@ -44,7 +59,7 @@ export interface PythagorasError {
   readonly message: string;
 }
 
-/** A pen: the width byte (tenths of a unit in the file's own scale) and the colour as 0xRRGGBB, or null for "the item's". */
+/** A pen: the width byte (hundredths of a millimetre on paper, `pythagorasLineWeight`) and the colour as 0xRRGGBB, or null for "the item's". */
 export interface PythagorasPen {
   readonly width: number;
   readonly color: number | null;
