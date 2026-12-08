@@ -1,6 +1,6 @@
 # PRD and plan: a point on a shape, placed by its distances, and the tools re-grouped
 
-**Status (2026-12-08):** grilled, being built.
+**Status (2026-12-08):** grilled and built (M0–M8); S1 (Pythagoras watched) not run.
 - D1–D16 (§3) are the owner's: the request (§1) and the grill's Q1–Q13. D17–D20 are Claude's, from the evidence in §2.
 - The owner asked to go straight on to the spikes and the implementation, the goal a green pull request.
 - S1 waits for the PC to be free. S6's map waits for the owner's approval.
@@ -715,11 +715,11 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 | M1 | The geometry: a station shape (segment, arc, circle or ellipse between crossings); the two distances along it, past its neighbours; D to a line or a circle; L from a last point; the live values; the `/n` division points | M0 | Unit: each field on a segment and an arc, both ways; a circle with one and two crossings; an ellipse; negative and past a neighbour; L with two meetings and none; D parallel; `/n` on a line and an arc | Done (`e8ce4cc70`) |
 | M2 | The snap carries its shape (S2); the crossings of a circle or an ellipse; `lineAt` goes | M1 | Unit: S2's cases | Done (`e8ce4cc70`, `ae558784e`) |
 | M3 | The session: `nearest` waits and a well-known point places (D5); the switch (D6); the hold, Enter, Escape, a click elsewhere, typing (D17); every point request (S4); PERP's and PAR's two clicks with D first (D9, D10); the grip's two-click way (D14); POINT's split (D15); `/n` (D16) | M2 | Unit, through `command-drive.testing.ts`: SC1–SC6, SC8, SC10–SC12, SC17, SC19–SC23 | Done (`e8ce4cc70`; D22 `ae558784e`) |
-| M4 | The panel at the cursor (D11, D18), its focus and keys (S3), the canvas legs and marker (D19), DYN's box merged, the switch in the snap settings, the translations | M0 | App spec: the panel's boxes by context, the first focus, Tab, Escape not ending the command, Ctrl+Enter | Written (`5778b061b`); browser check open |
-| M5 | Touch (D13, D20): the preview, the tap on the marker, the panel's flip near the edges | M4 | E2E (phone): a tap previews, a tap on the marker holds, a typed distance, ↵ | Written (`5778b061b`) |
+| M4 | The panel at the cursor (D11, D18), its focus and keys (S3), the canvas legs and marker (D19), DYN's box merged, the switch in the snap settings, the translations | M0 | App spec: the panel's boxes by context, the first focus, Tab, Escape not ending the command, Ctrl+Enter | Done (`5778b061b`; D24 `396e3132b`) |
+| M5 | Touch (D13, D20): the preview, the tap on the marker, the panel's flip near the edges | M4 | E2E (phone): a tap previews, a tap on the marker holds, a typed distance, ↵ | Done (`5778b061b`; D25 `396e3132b`) |
 | M6 | The re-group (D12), by S6's approved map: panes, windows and the top bar; the saved layouts | S6 | Unit: the tool windows' lists. E2E: the moved tools in their new places | Done (`a9dcd98ac`) |
-| M7 | E2E: F4's hollow test replaced; the owner's sequence (D9) end to end; SC1, SC8, SC11, SC19, SC21, SC22; the tests that clicked a point on a line adapted (F7) | M3–M6 | — | Written (`5778b061b`) |
-| M8 | Docs: pointers in `mercator_PRD.md` §5.24, §5.34, §5.39 and §5.50–§5.54, in the styles PRD's D40 and the lasso PRD's D1; this file's log; the one build and test run; the pull request | all | — | Pointers and log written |
+| M7 | E2E: F4's hollow test replaced; the owner's sequence (D9) end to end; SC1, SC8, SC11, SC19, SC21, SC22; the tests that clicked a point on a line adapted (F7) | M3–M6 | — | Done (`5778b061b`, `396e3132b`); M6's changed classes not run locally |
+| M8 | Docs: pointers in `mercator_PRD.md` §5.24, §5.34, §5.39 and §5.50–§5.54, in the styles PRD's D40 and the lasso PRD's D1; this file's log; the one build and test run; the pull request | all | — | Done: pointers, log, the app build and specs, the point-on-shape E2E class, the browser check |
 
 ## 7. Out of scope
 
