@@ -42,6 +42,8 @@
     <path [attr.d]="gridPath()" />
   </svg>
 }
+<!-- A selection of more shapes than the overlay draws an element each for (styles PRD S7): its outlines, drawn here. -->
+<canvas #selectionLayer class="selection-layer" data-viewer-selection-layer aria-hidden="true"></canvas>
 @if (overlay(); as o) {
   <!-- Measuring (§5.24): the rubber band, the points picked, and the object snap's marker with its name. A drafting
        command's preview too (§5.34). -->

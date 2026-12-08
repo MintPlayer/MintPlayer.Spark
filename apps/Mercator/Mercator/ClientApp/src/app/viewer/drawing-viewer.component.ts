@@ -20,10 +20,13 @@ import {
   LOUPE_SIZE,
   LOUPE_ZOOM,
   cssAt,
+  cssMapper,
   loupeBox,
   viewIndexOf,
   viewportPass,
+  viewWorldBox,
   worldAt,
+  worldToDevice,
   type FrameStats,
   type LayerState,
   type NamedView,
@@ -189,6 +192,16 @@ const GRIP_HIT = 7;
  * Zooming in brings them back.
  */
 const NODE_MARK_LIMIT = 2000;
+
+/**
+ * Past this many selected shapes, the selection is drawn on its own canvas, not an overlay element per outline (styles
+ * PRD S7): an element each cost the page about 1 KB of heap and 9 µs per outline, and an imported survey of 177,151 shapes
+ * took it past 9 GB. It looks the same either way.
+ */
+const SELECTION_ELEMENT_LIMIT = 2000;
+
+/** The selection's colour, the overlay's `.selected` (the component's styles). */
+const SELECTED_COLOUR = '#6ea8fe';
 
 /** A lasso keeps a point of its path when it lies at least this many CSS pixels from the last kept one (lasso PRD D16). */
 const LASSO_STEP = 2;
@@ -975,6 +988,12 @@ export class DrawingViewerComponent {
   private readonly snaps = new SnapCellSet();
   /** The cells the last frame drew as vectors in the measured layout, by their number in the worker's list. */
   private measuredCells: number[] = [];
+  /** Moves with each change of the selection: the outlines below are kept while it, the snaps and the view stay. */
+  private selectionRevision = 0;
+  /** The selection's outlines as last drawn, and what they were drawn from (styles PRD S7). */
+  private selectionOutlines: { key: string; hidden: unknown; selected: string[]; selectedDots: [number, number][] } | null = null;
+  /** What the selection layer was last drawn from; null while it is empty. */
+  private selectionLayerDrawn: { key: string; hidden: unknown } | null = null;
   /** The cursor over the canvas, in CSS pixels: its point in the drawing follows the view. */
   private hoverCss: [number, number] | null = null;
   /** Where a held finger aims, in CSS pixels, while it does (§5.29): the loupe shows what is under it. */
@@ -998,6 +1017,8 @@ export class DrawingViewerComponent {
   complete = false;
 
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  /** A large selection's outlines (styles PRD S7), over the drawing and under the overlay. */
+  private readonly selectionLayer = viewChild.required<ElementRef<HTMLCanvasElement>>('selectionLayer');
   private worker?: Worker;
   private renderer?: Renderer;
   /** Model space's view: kept while a paper layout is open, as its viewports show it. */
@@ -1636,6 +1657,7 @@ export class DrawingViewerComponent {
 
   /** The selection changed: the grips and the rows are asked for again when the entities are other ones (§5.38). */
   private selectionChanged(): void {
+    this.selectionRevision++;
     this.scheduleMeasure();
     const key = [...this.selection.handles].sort().join(',');
     if (key === this.selectionKey) return;
@@ -3012,7 +3034,8 @@ export class DrawingViewerComponent {
       return;
     }
     tool.hover(this.hoverCss === null ? null : worldAt(view, canvas, this.hoverCss), this.measureContext());
-    const css = (point: readonly [number, number]) => cssAt(view, canvas, point);
+    // A command's preview can be every outline of a large selection (Move after an import): one mapper per frame (S7).
+    const css = cssMapper(view, canvas);
     const cursor = tool.cursor;
     // The first point of an area closes it: its marker is an endpoint's.
     const kind: SnapKind | null = cursor?.snap?.kind ?? (cursor?.closes ? 'endpoint' : null) ?? (cursor?.guide ? guideSnapKind(cursor.guide) : null);
@@ -3057,7 +3080,7 @@ export class DrawingViewerComponent {
    * point, and dynamic input's box. Resting the cursor on a snap acquires it, and resting again releases it.
    */
   private aidsOverlay(tool: CommandSession, view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'guides' | 'acquired' | 'tip'> {
-    const css = (point: readonly [number, number]) => cssAt(view, canvas, point);
+    const css = cssMapper(view, canvas);
     const aids = this.aids();
     const cursor = tool.cursor;
     const request = tool.request;
@@ -3124,16 +3147,47 @@ export class DrawingViewerComponent {
     if (!this.editSession.editing) selection.clear();
     // A finger's rectangle from its first tap, or a mouse's window from its press (§5.53), to the cursor.
     const corner = selection.corner ?? this.dragFrom;
-    const css = (point: readonly [number, number]) => cssAt(view, canvas, point);
+    // Every outline point of the selection, each frame: the pixel ratio and the canvas's size are read once (S7: per
+    // point, they cost an imported survey's 80,000 outlines about 60 ms a frame).
+    const css = cssMapper(view, canvas);
     let selected: string[] = [];
     let selectedDots: [number, number][] = [];
     if (selection.size > 0) {
       const context = this.measureContext();
-      const drafts = primitiveDrafts(this.snaps.primitivesOf(selection.handles, context.drawn, context.edits, context.hidden));
-      const outlines = previewOutlines(drafts, 0);
-      selected = outlines.filter((outline) => outline.length > 1).map((outline) => outline.map((point) => css(point).join(',')).join(' '));
-      selectedDots = outlines.filter((outline) => outline.length === 1).map((outline) => css(outline[0]));
+      // The outlines are drawn again only when what they come from changed: a pointer move changes none of it (S7: an
+      // imported survey's 80,000 outlines took about 100 ms to build, on each move).
+      const key = [
+        this.selectionRevision,
+        this.snaps.revision,
+        context.edits ?? '',
+        view.x,
+        view.y,
+        view.pixel,
+        view.rotation ?? 0,
+        canvas.width,
+        canvas.height,
+        devicePixelRatio,
+        this.measuredCells.join(','),
+      ].join(' ');
+      if (selection.size > SELECTION_ELEMENT_LIMIT) {
+        // Too many for an element each (S7: an imported survey's 177,151 shapes took the page past 9 GB): the layer.
+        const drawn = this.selectionLayerDrawn;
+        if (drawn === null || drawn.key !== key || drawn.hidden !== context.hidden) this.drawSelectionLayer(view, canvas, context, key);
+      } else {
+        const kept = this.selectionOutlines;
+        if (kept !== null && kept.key === key && kept.hidden === context.hidden) {
+          selected = kept.selected;
+          selectedDots = kept.selectedDots;
+        } else {
+          const drafts = primitiveDrafts(this.snaps.primitivesOf(selection.handles, context.drawn, context.edits, context.hidden));
+          const outlines = previewOutlines(drafts, 0);
+          selected = outlines.filter((outline) => outline.length > 1).map((outline) => outline.map((point) => css(point).join(',')).join(' '));
+          selectedDots = outlines.filter((outline) => outline.length === 1).map((outline) => css(outline[0]));
+          this.selectionOutlines = { key, hidden: context.hidden, selected, selectedDots };
+        }
+      }
     }
+    if (selection.size <= SELECTION_ELEMENT_LIMIT && this.selectionLayerDrawn !== null) this.drawSelectionLayer(view, canvas, null, null);
     // The grips (§5.38): shown with no command running, and while a hot grip's modes do; cold, under the cursor, or hot.
     const grips: MeasureOverlay['grips'] = [];
     if (selection.size > 0 && (this.tool === undefined || this.drafting() === 'grip')) {
@@ -3199,6 +3253,71 @@ export class DrawingViewerComponent {
       };
     }
     return { selected, selectedDots, linkDots, grips, window, lasso };
+  }
+
+  /**
+   * A selection of more shapes than the overlay draws an element each for (styles PRD S7), on the selection layer and
+   * as the overlay's `.selected` outlines and `.selected-dot`s look. One primitive at a time, none of them kept, and only
+   * the items that reach into the view. Without a context, the layer is emptied.
+   */
+  private drawSelectionLayer(view: View, canvas: HTMLCanvasElement, context: MeasureContext | null, key: string | null): void {
+    const layer = this.selectionLayer().nativeElement;
+    if (layer.width !== canvas.width) layer.width = canvas.width;
+    if (layer.height !== canvas.height) layer.height = canvas.height;
+    const { width, height } = layer;
+    this.selectionLayerDrawn = context === null || key === null ? null : { key, hidden: context.hidden };
+    const g = layer.getContext('2d');
+    if (g === null) return;
+    g.clearRect(0, 0, width, height);
+    let outlines = 0;
+    let squares = 0;
+    if (context !== null) {
+      const ratio = devicePixelRatio;
+      // The overlay's `.selected` and `.selected-dot` (the component's styles), in device pixels.
+      g.strokeStyle = SELECTED_COLOUR;
+      g.fillStyle = SELECTED_COLOUR;
+      g.lineWidth = 2 * ratio;
+      g.setLineDash([5 * ratio, 3 * ratio]);
+      const dot = 3 * ratio;
+      const dots = new Path2D();
+      const at = (point: readonly [number, number]) => worldToDevice(view, width, height, point);
+      // Zoomed out, a shape under two pixels across is a square of two (S7: an imported survey's 2 million outlines in
+      // view took 20 s to draw; tessellating and mapping each was the cost, not the canvas).
+      const walk = {
+        window: viewWorldBox(view, width, height),
+        under: 2 * ratio * view.pixel,
+        small: (x: number, y: number) => {
+          const [px, py] = at([x, y]);
+          g.fillRect(px - ratio, py - ratio, 2 * ratio, 2 * ratio);
+          squares++;
+        },
+      };
+      g.beginPath();
+      this.snaps.eachPrimitiveOf(this.selection.handles, context.drawn, context.edits, context.hidden, walk, (primitive) => {
+        for (const outline of previewOutlines(primitiveDrafts([primitive]), 0)) {
+          const [x, y] = at(outline[0]);
+          if (outline.length === 1) {
+            dots.moveTo(x + dot, y);
+            dots.arc(x, y, dot, 0, 2 * Math.PI);
+          } else {
+            g.moveTo(x, y);
+            for (let i = 1; i < outline.length; i++) {
+              const [px, py] = at(outline[i]);
+              g.lineTo(px, py);
+            }
+          }
+          // A path of millions of segments costs the browser more than strokes of ten thousand each.
+          if (++outlines % 10_000 === 0) {
+            g.stroke();
+            g.beginPath();
+          }
+        }
+      });
+      g.stroke();
+      g.fill(dots);
+    }
+    layer.dataset['outlines'] = String(outlines);
+    layer.dataset['squares'] = String(squares);
   }
 
   private fit(box: readonly number[]): void {

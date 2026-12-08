@@ -667,6 +667,20 @@ The questions as asked, with Claude's recommendation each time:
   - **First look:** the file starts `SFS_ADW1`, then a u16 3 and `STI FT1P`. The library starts `STI FT3P` (S11), so the
     two are of one family. A drawing stores every symbol it uses (Pythagoras' help), so S11's symbol decoder applies.
   - **The spike is S12; the milestone M18.**
+- **D50 — A selection of more than 2,000 shapes is drawn on a canvas of its own** (S7, 2026-12-08, the agent's call while
+  the owner slept; the owner reviews it with the pull request).
+  - **Why:** a paste selects what it pasted (shortcuts PRD D11), so an Import into leaves the whole file selected. The
+    page drew a selection as an SVG element per outline. Measured on S7's surveys (§9): about 1 KB of heap and 9 µs per
+    outline, and the 177,151-shape survey took the page past 9.5 GB.
+  - **How:** up to 2,000 shapes, the overlay's elements as before (and the E2E tests that count them). Past that, the
+    `selection-layer` canvas, between the drawing and the overlay. It is drawn one primitive at a time
+    (`SnapCellSet.eachPrimitiveOf`), only the items that reach into the view, in the overlay's colour, width and dashes.
+    Nothing per outline is kept.
+  - **A shape under two pixels across is a square of two pixels,** from its box, its primitives not decoded. Zoomed out
+    over a survey, its outlines would cover the same pixels; drawing them was 18 to 20 s a frame.
+  - **Either way, the outlines are drawn again only when the selection, the snaps (`SnapCellSet.revision`), the view or
+    the hidden layers changed.** A pointer move draws none.
+  - **Not changed:** what a paste selects, and how a selection looks.
 
 ## 4. Where each piece lands
 
@@ -821,10 +835,12 @@ Each spike ends with its findings written into this file, with their evidence.
       - Undo after 5.8 s, saved after 9.1 s, 15,414 shapes pasted.
     - **One command, 177,151 entities:** the worker was still busy after 8 minutes. The cause is quadratic:
       `applyOperations` checked each put against the batch with `puts.some(…)`, about 2·10¹⁰ comparisons here. A set
-      of the batch's handles makes it linear; `applyEdit` on the smaller file fell to 763 ms. **The large file's time
-      after the fix is still to be measured** (this file is updated when it is).
-    - **The decision between one command and a chunked append waits for that number.** M13 stands as built until
-      then.
+      of the batch's handles makes it linear; `applyEdit` on the smaller file fell to 763 ms.
+    - **The large file after that fix, measured 2026-12-08** (§9): Undo after 40 s, saved after about 60 s, the page's
+      longest task 398 ms, the browser's largest process at most 3.6 GB. That needed a fix in how the page draws the
+      selection the paste leaves (D50): before it, the page passed 9.5 GB and never finished.
+    - **One command it stays** for a file of this size: the worker held it, and the save went through. A chunked append
+      is not built; a file several times larger is still untested.
     - The page's heap stayed at 143–186 MB during the paste; the worker's heap cannot be read from the page.
 - **S8 — The round trip through Pythagoras.**
   - **Open in Pythagoras** our DXF and DWG of symbols (INSERT and ATTRIBs), comments, layer states, user systems and
@@ -996,7 +1012,7 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 
 | # | Milestone | Depends on | Red tests first | Status (2026-12-07) |
 |---|---|---|---|---|
-| M0 | Spikes S1–S12 | — | — | Done: S1–S6, S9–S12 (S11's and S12's findings in §5). S7: three paste defects and a quadratic apply fixed; after the fix the 177,151-entity DWG pasted in under a minute, its longest task 14.4 s; profiling that task is open (§9). S8: Pythagoras' exports read in Mercator; our files in Pythagoras not opened. |
+| M0 | Spikes S1–S12 | — | — | Done: S1–S6, S9–S12 (S11's and S12's findings in §5). S7: three paste defects and a quadratic apply fixed, and the selection a paste leaves drawn on a canvas past 2,000 shapes (D50); the 177,151-entity DWG imports in about a minute, the page's longest task 398 ms (§9). S8: Pythagoras' exports read in Mercator; our files in Pythagoras not opened. |
 | M1 | Linetypes (#770): the built-in set, the data texture, the grouped list, a record added on choice (D20–D22) | S9 | Unit: `LinetypeTable` past 16 types and 6 elements; the list's groups; the style command adds the record and one undo removes both. E2E: Dash-dot-dot set on a line of a drawing that lacks it | Done |
 | M2 | The four layer states, saved (D14, D43) | — | Unit: the filters per purpose; the DWG mapping both ways. E2E: a Snap layer's line snaps but can't be picked; a Frozen one neither; Hidden doesn't draw; the state survives a reload | Done |
 | M3 | Style drawings: `Kind`, New style drawing, the Add layer dialog, Hotspot and Snap point, the Styles panel and its checks (D2, D3, D5, D23) | — | Unit: item validation. E2E: a symbol layer with two hotspots is refused, and with one is listed | Done |
@@ -1164,3 +1180,44 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
   - **The fix:** `skipUnsupported` also says where each kept shape was (`places`), and the cut erases by place.
     Red test first: `clipboard.test.ts`, "says where each kept shape was among the ones given". Checked in the browser:
     3 entities, 2 after the cut, 3 after Undo. `MercatorDraftingTests` rerun locally: 34 of 34.
+- **2026-12-08, S7's large import, profiled (D50).** Chrome, the dev build, through the browser tool. The survey DWGs stay
+  in the session's scratch folder, outside the repository.
+  - **What a paste leaves:** every pasted shape selected (shortcuts PRD D11). The page drew a selection as an SVG
+    element per outline (an Angular `@for`), and built the outlines again on every pointer move.
+  - **The 15,521-entity DWG** (79,855 outlines when all selected):
+    - A pointer move cost about 130 ms in `selectionOverlay`. A third of it was `cssAt` reading `devicePixelRatio` and
+      the canvas's size for each point. The rest was the outline strings and the primitives decoded again.
+    - Drawing the selection was a 733 ms task and 69 MB of heap. The sampling heap profiler put 60 % of the 244 MB it
+      allocated in the outline pipeline: 94 MB the template's views, 38 MB `decode`.
+  - **The 177,151-entity DWG** imported into a new drawing:
+    - The worker's part stayed under 1.3 GB. Then the page climbed about 0.3 GB/s, to 9.5 GB in two and a half minutes,
+      without finishing.
+    - A watchdog (free memory under 4 GB) stopped the browser. It is the browser tool's own Chrome; the owner's was not
+      running.
+    - The first try, with the CPU profiler on, reached 11 GB before it was stopped by hand.
+  - **The changes:**
+    - `cssMapper` (render): the pixel ratio and the canvas's size are read once a frame.
+    - The selection's outlines are kept while the selection, the snaps (`SnapCellSet.revision`), the view and the
+      hidden layers stay. A pointer move builds none; on the 15,521-entity file the overlay left the profile.
+    - Past 2,000 shapes, the selection layer (D50): one primitive at a time (`eachPrimitiveOf`), only the items in
+      view. On the 15,521-entity file the selection drew in a 203 ms task with 27 MB of heap, and 5 elements instead of
+      79,860.
+    - **Shapes under two pixels as squares.** Zoomed out over the whole survey, the layer first drew 2,007,806
+      outlines, 18.7 to 20.7 s a frame. A CPU profile put 93 % of that in `decode`, mostly the spread of a chord's
+      segment. Now:
+      - a small item is a square from its box (`PrimitiveWalk.under`);
+      - its layers are read from the packed headers (`anyShown`), and nothing is decoded;
+      - `decode` builds a chord without a spread.
+      Selecting the whole survey (153,570 squares) is now a 287 ms task, and a zoom step redraws it in about 60 ms.
+  - **The large import after the changes:** Undo after 40 s, saved after about 60 s, the longest task 398 ms. The
+    browser's largest process peaked at 3.6 GB during the worker's part and came back to about 1.5 GB.
+  - **Open:** a file several times larger. While the selection is all in view and larger than a pixel or two (zoomed in
+    on a dense part), each redraw still costs about 10 µs per outline.
+  - **Tests:**
+    - render: `cssMapper`;
+    - snap: `revision`, `eachPrimitiveOf` (window, small items, hidden layers).
+    - The E2E classes that count the overlay's outlines, `MercatorDraftingTests` and `MercatorDraftingStylesTests`,
+      rerun locally: 39 of 39.
+    - The layer itself was checked in the browser, by numbers rather than screenshots (the survey is client data): its
+      box and size match the drawing's canvas, it draws in the selection colour, it redraws with the view, and it
+      empties on Escape.

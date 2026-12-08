@@ -132,6 +132,13 @@ canvas.loupe {
 }
 
 /* Measuring (§5.24): drawn over the canvas, never in the way of its pointer. */
+/* A large selection's outlines (styles PRD S7), drawn as the overlay's `.selected` below look. */
+.selection-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .measure-overlay {
   position: absolute;
   inset: 0;

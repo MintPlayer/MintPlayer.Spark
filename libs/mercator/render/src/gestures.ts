@@ -65,6 +65,19 @@ export function cssAt(view: View, canvas: CanvasSize, world: readonly [number, n
   return [x / ratio, y / ratio];
 }
 
+/**
+ * `cssAt` for the many points of one frame (a selection's outlines, styles PRD S7): the pixel ratio and the canvas's size
+ * are read once. Read per point they cost a selection of 80,000 outlines about 60 ms a frame: they are the browser's.
+ */
+export function cssMapper(view: View, canvas: CanvasSize): (world: readonly [number, number]) => [number, number] {
+  const ratio = pixelRatio();
+  const { width, height } = canvas;
+  return (world) => {
+    const [x, y] = worldToDevice(view, width, height, world);
+    return [x / ratio, y / ratio];
+  };
+}
+
 /** A point on the canvas: in CSS pixels from its top left, and in the drawing. */
 export interface PickedPoint {
   css: [number, number];

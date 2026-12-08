@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { attachViewGestures, attachZoomWindow, cssAt, HOLD_MS, loupeBox, worldAt, type GestureCanvas, type GestureOptions, type PickedPoint } from './gestures';
+import { attachViewGestures, attachZoomWindow, cssAt, cssMapper, HOLD_MS, loupeBox, worldAt, type GestureCanvas, type GestureOptions, type PickedPoint } from './gestures';
 import type { View } from './renderer';
 
 interface FakeEvent {
@@ -369,6 +369,27 @@ describe('the gestures under a turned view (styles PRD D9, S5)', () => {
     near(worldAt(quarter, canvas, [100, 70]), [1010, 2000]);
     near(cssAt(quarter, canvas, [1000, 2010]), [120, 50]);
     near(cssAt(quarter, canvas, [1010, 2000]), [100, 70]);
+  });
+
+  // An overlay maps every point of a selection's outlines in one frame (styles PRD S7): the mapper reads the pixel ratio
+  // and the canvas's size once, and gives the points cssAt gives.
+  it('maps many points as cssAt does, reading the canvas once', () => {
+    const { canvas } = fakeCanvas();
+    let reads = 0;
+    const counted = {
+      get width() {
+        reads++;
+        return canvas.width;
+      },
+      get height() {
+        reads++;
+        return canvas.height;
+      },
+    };
+    const css = cssMapper(quarter, counted);
+    const points: [number, number][] = [[1000, 2010], [1010, 2000], [990, 1995]];
+    for (const point of points) near(css(point), cssAt(quarter, canvas, point));
+    expect(reads).toBe(2);
   });
 
   it('pans the world with the finger: dragging right moves the drawing right on screen', () => {
