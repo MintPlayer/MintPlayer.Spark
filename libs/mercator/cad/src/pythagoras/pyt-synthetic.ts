@@ -120,6 +120,32 @@ export const label = (
     g(25, s(1, name), s(2, value)),
   );
 
+const memberBlob = (members: readonly number[]): string => members.map((m) => String.fromCharCode(m & 255, (m >> 8) & 255, (m >> 16) & 255, (m >>> 24) & 255)).join('');
+const rgbOf = (rgb: readonly [number, number, number]): Bytes[] => rgb.flatMap((c, i): Bytes[] => (c === 0 ? [] : [v(i + 1, c)]));
+
+/**
+ * A plane of the second kind (group 3): its outline colour g7, a corner g8, its fill g16, and its members in g20, whose v1
+ * is 2 for a plane the DWG export outlines and 3 for one it does not (styles PRD S12).
+ */
+export const plane3 = (
+  seq: number,
+  members: readonly number[],
+  options: { outlined: boolean; outline: readonly [number, number, number]; fill: readonly [number, number, number] },
+): Bytes =>
+  g(
+    3,
+    header(seq, seq + 1000),
+    v(5, members.length),
+    v(6, 11),
+    g(7, ...rgbOf(options.outline)),
+    g(8, d(1, 0), d(2, 0)),
+    d(9, 1),
+    d(10, 1),
+    g(14),
+    g(16, ...rgbOf(options.fill)),
+    g(20, v(1, options.outlined ? 2 : 3), s(2, memberBlob(members))),
+  );
+
 export const plane = (seq: number, members: readonly number[]): Bytes =>
   g(9, header(seq, seq + 1000), v(5, members.length), g(6, d(1, 0), d(2, 0)), d(7, 1), g(9, s(2, members.map((m) => String.fromCharCode(m & 255, (m >> 8) & 255, (m >> 16) & 255, (m >>> 24) & 255)).join(''))), g(10, g(2, v(3, 255)), v(3, 20), d(4, 1)));
 

@@ -50,6 +50,10 @@
 //                      size, along d24 or else the drawing's rotation; all 374 labels of two surveys (styles PRD S12).
 //                      g6, g7, g11 and g12 (a frame or leader, by the look of them) are not read.
 //   group 9   plane:   g1 header, g6 {centroid}, d7 area, g9 {s2 a blob of u32 little-endian numbers: the boundary}, g10 pen.
+//                      The DWG export draws its outline in that pen, as a polyline over its members, an arc a bulge.
+//   group 3   plane, the second kind: g1 header, v5 the member count, g7 {colour} its outline's, g8 a corner, g16 {colour}
+//                      its fill, g20 {v1, s2 the members}. The DWG export outlines it (g7's colour, 0.05 mm) when v1 is 2;
+//                      when v1 is 3 the plane lies on a polyline the drawing holds anyway (182 planes of a survey).
 //   group 10  raster image, 3 (a sheet box), 5, 12, 14: read as `unread` (counted, not decoded).
 // A drawing keeps no handle: the sequence number is the identity.
 //
@@ -197,6 +201,11 @@ export interface PytPlane extends PytObjectBase {
   /** The boundary: numbers the blob holds (what they refer to is not known). */
   readonly boundary: readonly number[];
   readonly pen: PytPen;
+  /**
+   * The pen its outline is drawn in, as the DWG export draws one (styles PRD D52), or null when it has none: a plane of the
+   * first kind always has one, its own pen; one of the second kind only when its member list's v1 is 2, in its colour g7.
+   */
+  readonly outline: PytPen | null;
 }
 
 export type PytObject = PytPoint | PytLine | PytPolyline | PytArc | PytText | PytLabel | PytPlane;
@@ -589,7 +598,10 @@ function decodeObject(object: Group, unread: Record<number, number>): PytObject 
       }
       const fill = sub(object, 16);
       const pen = object.g === 9 ? penOf(sub(object, 10)) : { lineStyle: null, color: colorOf(fill), width: 10, scale: 1 };
-      return { kind: 'plane', ...base(h), x: c === undefined ? 0 : (num(c, 'd', 1) ?? 0), y: c === undefined ? 0 : (num(c, 'd', 2) ?? 0), area: num(object, 'd', 7) ?? 0, boundary: members, pen };
+      // The DWG export outlines a plane of the first kind in its pen, and one of the second kind whose members' v1 is 2 in
+      // g7's colour at 0.05 mm; one whose v1 is 3 lies on a polyline the drawing has anyway (S12, D52).
+      const outline = object.g === 9 ? pen : blob !== undefined && num(blob, 'v', 1) === 2 ? { lineStyle: null, color: colorOf(sub(object, 7)), width: 5, scale: 1 } : null;
+      return { kind: 'plane', ...base(h), x: c === undefined ? 0 : (num(c, 'd', 1) ?? 0), y: c === undefined ? 0 : (num(c, 'd', 2) ?? 0), area: num(object, 'd', 7) ?? 0, boundary: members, pen, outline };
     }
     default:
       unread[object.g] = (unread[object.g] ?? 0) + 1;

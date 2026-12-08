@@ -32,8 +32,8 @@ import {
 // A Pythagoras drawing as the library's own model, built as Pythagoras' DWG export builds it (its help,
 // "export_autocad_drawing"): a layer per Pythagoras layer, one block per symbol the drawing uses, a point as an INSERT of
 // its symbol's block with ATTRIBs (the point number, the height Z, the code), lines, polylines and arcs as LINE, LWPOLYLINE
-// and ARC, texts and automatic labels as MTEXT (styles PRD D51), planes as solid HATCHes, and a line style as an LTYPE of
-// its dashes.
+// and ARC, texts and automatic labels as MTEXT (styles PRD D51), planes as solid HATCHes with the outline the export draws
+// (D52), and a line style as an LTYPE of its dashes.
 //
 // What is not carried over, and said so in `notes`: the symbol part of a complex line style, a plane whose boundary is not
 // resolved, raster images, the objects of the sheet layout, the coordinate system, and the layers' own colours (the
@@ -528,22 +528,33 @@ class Builder {
 
   /** A plane as a solid HATCH over its boundary: the member points in order, an arc member sampled between its ends. */
   private plane(plane: PytPlane, anchors: ReadonlyMap<number, PytPoint | PytArc | PytLine | PytPolyline>): boolean {
+    // The fill's ring, an arc sampled; and the outline's corners, an arc a bulge on the corner it starts from.
     const ring: [number, number][] = [];
+    const corners: { x: number; y: number; bulge: number }[] = [];
     const add = (x: number, y: number): void => {
       const last = ring[ring.length - 1];
       if (last === undefined || Math.hypot(last[0] - x, last[1] - y) > 1e-9) ring.push([x, y]);
+    };
+    const corner = (x: number, y: number): { bulge: number } => {
+      const last = corners[corners.length - 1];
+      if (last !== undefined && Math.hypot(last.x - x, last.y - y) <= 1e-9) return last;
+      const made = { x, y, bulge: 0 };
+      corners.push(made);
+      return made;
     };
     for (const member of plane.boundary) {
       const a = anchors.get(member);
       if (a === undefined) continue;
       if (a.kind === 'point') {
         add(a.x, a.y);
+        corner(a.x, a.y);
         continue;
       }
       let pieces: [number, number][];
+      let sweep = 0;
       if (a.kind === 'arc') {
         if (a.startAngle === null || a.endAngle === null) continue;
-        let sweep = a.endAngle - a.startAngle;
+        sweep = a.endAngle - a.startAngle;
         if (sweep <= 0) sweep += 2 * Math.PI;
         pieces = [];
         for (let i = 0; i <= ARC_SAMPLES; i++) {
@@ -554,8 +565,15 @@ class Builder {
       else pieces = a.vertices.map((v) => [v.x, v.y] as [number, number]);
       const last = ring[ring.length - 1];
       const end = pieces[pieces.length - 1];
-      if (last !== undefined && Math.hypot(last[0] - pieces[0][0], last[1] - pieces[0][1]) > Math.hypot(last[0] - end[0], last[1] - end[1])) pieces.reverse();
+      const reversed = last !== undefined && Math.hypot(last[0] - pieces[0][0], last[1] - pieces[0][1]) > Math.hypot(last[0] - end[0], last[1] - end[1]);
+      if (reversed) pieces.reverse();
       for (const [x, y] of pieces) add(x, y);
+      if (a.kind === 'arc') {
+        // Counter-clockwise from its start, so clockwise when the boundary runs it backwards.
+        const [head, tail] = [pieces[0], pieces[pieces.length - 1]];
+        corner(head[0], head[1]).bulge = (reversed ? -1 : 1) * Math.tan(sweep / 4);
+        corner(tail[0], tail[1]);
+      } else for (const [x, y] of pieces) corner(x, y);
     }
     if (ring.length < 3) return false;
     const hatch = new Hatch();
@@ -571,7 +589,29 @@ class Builder {
     hatch.isSolid = true;
     hatch.patternType = HatchPatternType.SolidFill;
     this.put(hatch, this.layerOf(plane.layer), null, plane.pen.color);
+    if (plane.outline !== null) this.outline(corners, plane.layer, plane.outline);
     return true;
+  }
+
+  /**
+   * A plane's outline, drawn over its fill as the DWG export draws it (styles PRD D52): a closed polyline over the corners,
+   * in the outline's colour, as heavy as its width (a width of 10 is 0.09 mm here, not ByLayer as a line's).
+   */
+  private outline(corners: readonly { x: number; y: number; bulge: number }[], layer: number, pen: PytPen): void {
+    const first = corners[0];
+    const last = corners[corners.length - 1];
+    // A boundary that comes back to its start (a plane of the first kind names its first member again) closes on it.
+    const kept = corners.length > 1 && Math.hypot(first.x - last.x, first.y - last.y) <= 1e-9 ? corners.slice(0, -1) : corners;
+    if (kept.length < 2) return;
+    const polyline = new LwPolyline();
+    for (const c of kept) {
+      const vertex = new LwPolylineVertex(new XY(c.x, c.y));
+      vertex.bulge = c.bulge;
+      polyline.vertices.push(vertex);
+    }
+    polyline.isClosed = true;
+    polyline.lineWeight = weightOf(pen.width);
+    this.put(polyline, this.layerOf(layer), null, pen.color);
   }
 
   private insert(p: PytPoint): void {

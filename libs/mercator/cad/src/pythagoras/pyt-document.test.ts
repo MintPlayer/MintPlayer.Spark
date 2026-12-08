@@ -9,7 +9,7 @@ import { LwPolyline } from '../generated/entities/lwpolyline';
 import { MText } from '../generated/entities/text';
 import { Hatch } from '../generated/entities/hatch';
 import { PYT_BUILTIN_SYMBOLS, readPythagorasDrawing, streamPyt } from './pyt';
-import { arc, definitionsStream, drawingBytes, label, line, lineStyleDefinition, objectStream, plane, point, polyline, settingsStream, symbolDefinition, text } from './pyt-synthetic';
+import { arc, definitionsStream, drawingBytes, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, settingsStream, symbolDefinition, text } from './pyt-synthetic';
 
 const sample = (): Uint8Array =>
   drawingBytes([
@@ -213,6 +213,38 @@ describe('readPythagorasDrawing', () => {
     expect(notes.some((n) => n.includes('label'))).toBe(false);
   });
 
+  it('outlines a plane as the DWG export does: always in a plane\'s pen, the second kind only when its members say so', () => {
+    // A square with a half circle on its top side, CCW from (10, 10) to (0, 10): a bulge of 1 on that corner.
+    const bytes = drawingBytes([
+      settingsStream(['Alpha', 'Beta'], 0),
+      objectStream(1, [
+        point(1, 0, 0, null, 0),
+        point(2, 10, 0, null, 0),
+        point(3, 10, 10, null, 0),
+        point(4, 0, 10, null, 0),
+        arc(5, [5, 10], 5, 3, 4),
+        plane(6, [1, 2, 3, 5, 4, 1]),
+        plane3(7, [1, 2, 3, 4], { outlined: true, outline: [188, 188, 188], fill: [255, 255, 255] }),
+        plane3(8, [1, 2, 3, 4], { outlined: false, outline: [188, 188, 188], fill: [255, 255, 255] }),
+      ]),
+    ]);
+    const { entities } = modelOf(bytes);
+    expect(entities.filter((e) => e instanceof Hatch)).toHaveLength(3);
+    const outlines = entities.filter((e): e is LwPolyline => e instanceof LwPolyline);
+    expect(outlines).toHaveLength(2);
+    const [first, second] = outlines;
+    // The first kind: in its pen (blue, width 20 = 0.20 mm), the arc a bulge, closed without repeating its start.
+    expect(first.isClosed).toBe(true);
+    expect(first.vertices.map((vx) => [vx.location.x, vx.location.y, vx.bulge])).toEqual([[0, 0, 0], [10, 0, 0], [10, 10, expect.closeTo(1, 9)], [0, 10, 0]]);
+    expect([first.color.r, first.color.g, first.color.b, first.lineWeight]).toEqual([0, 0, 255, 20]);
+    // The second kind: in its outline colour g7, 0.05 mm, as the export draws it.
+    expect(second.isClosed).toBe(true);
+    expect(second.vertices.map((vx) => [vx.location.x, vx.location.y, vx.bulge])).toEqual([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]]);
+    expect([second.color.r, second.color.g, second.color.b, second.lineWeight]).toEqual([188, 188, 188, 5]);
+    // The outline is drawn over its fill.
+    expect(entities.indexOf(first)).toBeGreaterThan(entities.indexOf(entities.find((e) => e instanceof Hatch)!));
+  });
+
   it('gives every entity an owner, a layer and a unique handle below the handle seed', () => {
     const { document, entities } = modelOf(sample());
     const seen = new Set<number>();
@@ -262,7 +294,8 @@ describe('streamPyt', () => {
     expect(events.filter((e) => e === 'Insert')).toHaveLength(4);
     expect(events.indexOf('Insert')).toBeGreaterThan(events.indexOf('Line'));
     for (const list of places.values()) expect(list).toEqual(list.map((_, i) => i));
-    expect(places.get('*Model_Space')!.length).toBe(4 + 1 + 1 + 1 + 1 + 1);
+    // 4 points, a line, a polyline, an arc, a text, and a plane with its outline.
+    expect(places.get('*Model_Space')!.length).toBe(4 + 1 + 1 + 1 + 1 + 2);
     expect(document.header.handleSeed).toBeGreaterThan(0x100);
   });
 

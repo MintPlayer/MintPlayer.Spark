@@ -704,6 +704,20 @@ The questions as asked, with Claude's recommendation each time:
     - **The `*D` block** the DWG export puts each label in. In AutoCAD that is a dimension's block. A plain MTEXT is
       what Mercator edits as a text.
     - **The `\Ftxt.shx|b0;` font prefix** of the DWG's MTEXTs: the text takes the drawing's default style.
+- **D52 — A Pythagoras plane gets its outline, where the DWG export draws one** (S12, 2026-12-08, the agent's call while
+  the owner slept).
+  - **What the DWG export does:** besides the fill, a polyline over the plane's members (an arc member is a bulge), on
+    the plane's layer:
+    - **a plane of the first kind** (group 9): always, in its pen's colour and width (10 → 0.09 mm, 20 → 0.20 mm);
+    - **one of the second kind** (group 3): when its member list's v1 is 2, in its colour g7, at 0.05 mm. When v1 is
+      3 there is none, and the plane lies on a polyline the drawing holds anyway (all 58 such planes of a survey).
+  - **How:** the reader writes that polyline closed, after the hatch so it draws over the fill. Its corners are the
+    members with an arc's bulge, where the fill samples the arc. A boundary that names its first member again closes on
+    it; the DWG writes that one open, with the first vertex repeated.
+  - **Checked against the DWG export:** all 6 and 124 outlines of two surveys match in corners, bulges (3 with arcs),
+    weight and layer. The colours agree (blue as index 5, yellow as 2, grey 188 the same), one grey plane's ByLayer
+    aside. No plane of the second kind with v1 = 3 gets one, as in the DWG.
+  - **Not known:** what v1 means to Pythagoras (a setting of the plane, by the look of it).
 
 ## 4. Where each piece lands
 
@@ -1033,8 +1047,9 @@ Each spike ends with its findings written into this file, with their evidence.
     | Points (INSERTs) | Every position exactly; rotation, layer and attribute values on at least 99.9 % | The DWG names the code attribute `Comment`, Mercator `Code` (D6). The DWG gives a point its layer's colour; we keep its symbol's own colours |
     | Stored symbols (blocks) | All 18, 16 and 22 blocks, element by element | The north arrow's red fill: a true colour for us, index 1 in the DWG |
     | Lines, arcs | 1,132 of 1,132 and 67 of 67 on one survey; 153 of 161 lines on another (to the mm) | — |
-    | Polylines | 1,374 of the DWG's 1,484 by their vertices, closed as the DWG closes them | 58 closed polylines on the planes' corners that we do not write (the planes' outlines, by the look of it); about 50 curved ones sampled at other points (not checked one by one) |
+    | Polylines | 1,374 of the DWG's 1,484 have one of ours on the same corners, closed as the DWG closes them; all 26 of 26 on another survey (2026-12-08, the planes' outlines included) | 110 do not: 62 closed, none with an arc (not checked one by one; curved ones sampled at other points, by the look of it) |
     | Planes (hatches) | 182 of 182 on one survey | 11 hatches of a complex line style's symbol part on another |
+    | Planes' outlines (D52, 2026-12-08) | All 124 and 6: corners, bulges, weight, layer; colours the same | — |
     | Texts | 49 of 49 matched: place, height, angle, centring | One text box (kind 12) not decoded |
     | Labels (D51, 2026-12-08) | All 151 and 223: place, height, direction, layer, centring; colours the same | The DWG puts each in a `*D` block, we write a plain MTEXT; a Z or length has three decimals in the DWG, two in the file and here (127 and 124 labels) |
     | Left out | — | Sheet layout, raster images, dimensions (kind 5), kinds 7 and 14 |
@@ -1276,3 +1291,12 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
   - **Checked against the DWG export** of both surveys: D51's numbers. The 11 and 41 texts still match as before, and
     the one DWG MTEXT left unmatched is the text box (kind 12), still not decoded.
 - **2026-12-08, S8's Pythagoras check not run.** The files for it were written, but the PC was locked (S8).
+- **2026-12-08, Pythagoras' plane outlines (D52).** S12's table had about 58 DWG polylines on planes' corners that the
+  import did not write.
+  - **Probed** per plane: our hatch's ring against the DWG's 2D polylines by their corners, and the plane's raw fields.
+    The member list's v1 split the second kind exactly (2: 124 outlined, 3: 58 not), and the first kind's pen gave the
+    colour and width.
+  - **Built:** `PytPlane.outline`, and the reader's `outline` after each plane's hatch, the corners with bulges.
+  - **Tests (synthetic):** a plane of each kind, outlined or not, with an arc member as a bulge; `plane3` writes the
+    second kind. Red first. The stream test's model count rose by one: the sample's plane has its outline now.
+  - **Checked against the DWG export:** D52's numbers.
