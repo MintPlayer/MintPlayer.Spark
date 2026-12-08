@@ -1334,6 +1334,9 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     line breaks) is the work left.
 - **2026-12-08, the owner's review in the browser:** the style drawing's Add layer dialog is a large modal (`size="lg"`),
   and every control got a translated what-it-does tooltip (D53).
+  - **The Styles panel scrolls inside its window.** Its column was capped at 60vh and the dock clips its pane, so in
+    the floating window (145 px, its content 196 px) the bottom items were cut off with no scroll bar. The panel now
+    fills its pane and scrolls there (checked: 145 px tall, scrolls the 51 px left, its bottom on the pane's).
   - **Checked in the browser** (Dutch): in a style drawing, 170 controls and 99 palette tools, none showing a raw key.
     On My drawings, New, Edit, Delete, Upload, New style drawing and Report a file show their descriptions.
   - **Test:** ng-spark's query list shows an action's description as its tooltip, also while a selection rule disables
