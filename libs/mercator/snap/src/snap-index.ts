@@ -51,6 +51,17 @@ export interface SnapResult {
   ids: string[];
   /** How far the cursor is from the snap, in drawing units. */
   distance: number;
+  /**
+   * The curve the snap lies on (an intersection's first one); none for a snap on a point (node, insertion, a tracked
+   * point). A station is built on it, so one query gives the snap and its shape (point-on-shape PRD S2).
+   */
+  on?: SnapOn;
+}
+
+/** The curve a snap lies on: its entity and the primitive. */
+export interface SnapOn {
+  id: string;
+  primitive: Extract<Primitive, { k: 'segment' | 'arc' }>;
 }
 
 /**
@@ -226,17 +237,17 @@ export function snapAmong(cursor: Vec2, radius: number, options: SnapOptions, ne
   let best: SnapResult | null = null;
   let bestScore = Infinity;
   let nearest: SnapResult | null = null;
-  const offer = (kind: SnapKind, point: Vec2, ids: string[], penalty = 0, measured?: number) => {
+  const offer = (kind: SnapKind, point: Vec2, ids: string[], curve?: SnapOn['primitive'], penalty = 0, measured?: number) => {
     if (!kinds.has(kind)) return;
     const d = measured ?? distance(cursor, point);
     if (d > radius) return;
     if (kind === 'nearest') {
-      if (!nearest || d < nearest.distance) nearest = { kind, point, ids, distance: d };
+      if (!nearest || d < nearest.distance) nearest = curve === undefined ? { kind, point, ids, distance: d } : { kind, point, ids, distance: d, on: { id: ids[0], primitive: curve } };
       return;
     }
     if (d + penalty < bestScore) {
       bestScore = d + penalty;
-      best = { kind, point, ids, distance: distance(cursor, point) };
+      best = curve === undefined ? { kind, point, ids, distance: distance(cursor, point) } : { kind, point, ids, distance: distance(cursor, point), on: { id: ids[0], primitive: curve } };
     }
   };
 
@@ -250,14 +261,14 @@ export function snapAmong(cursor: Vec2, radius: number, options: SnapOptions, ne
       if (p.k === 'segment') {
         // A chord's ends and middle are not the curve's.
         if (!p.chord) {
-          offer('endpoint', p.a, ids);
-          offer('endpoint', p.b, ids);
-          offer('midpoint', [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], ids);
+          offer('endpoint', p.a, ids, p);
+          offer('endpoint', p.b, ids, p);
+          offer('midpoint', [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], ids, p);
         }
-        offer('nearest', closestOnSegment(cursor, p.a, p.b), ids);
+        offer('nearest', closestOnSegment(cursor, p.a, p.b), ids, p);
         if (options.from) {
           const foot = projectOnLine(options.from, p.a, p.b);
-          if (distance(closestOnSegment(foot, p.a, p.b), foot) < 1e-9) offer('perpendicular', foot, ids);
+          if (distance(closestOnSegment(foot, p.a, p.b), foot) < 1e-9) offer('perpendicular', foot, ids, p);
         }
         continue;
       }
@@ -265,23 +276,23 @@ export function snapAmong(cursor: Vec2, radius: number, options: SnapOptions, ne
       const toCurve = Math.abs(distance(cursor, p.c) - p.r);
       const onArc = (angle: number) => p.full || angleOnArc(angle, p.start, p.end);
       if (!p.full) {
-        offer('endpoint', polar(p.c, p.start, p.r), ids);
-        offer('endpoint', polar(p.c, p.end, p.r), ids);
-        offer('midpoint', polar(p.c, arcMiddle(p.start, p.end), p.r), ids);
+        offer('endpoint', polar(p.c, p.start, p.r), ids, p);
+        offer('endpoint', polar(p.c, p.end, p.r), ids, p);
+        offer('midpoint', polar(p.c, arcMiddle(p.start, p.end), p.r), ids, p);
       }
       if (onArc(angleOf(sub(cursor, p.c)))) {
-        offer('center', p.c, ids, CENTER_PENALTY * radius, Math.min(toCurve, distance(cursor, p.c)));
-        offer('nearest', polar(p.c, angleOf(sub(cursor, p.c)), p.r), ids);
+        offer('center', p.c, ids, p, CENTER_PENALTY * radius, Math.min(toCurve, distance(cursor, p.c)));
+        offer('nearest', polar(p.c, angleOf(sub(cursor, p.c)), p.r), ids, p);
       }
-      for (let q = 0; q < 4; q++) if (onArc((q * Math.PI) / 2)) offer('quadrant', polar(p.c, (q * Math.PI) / 2, p.r), ids);
+      for (let q = 0; q < 4; q++) if (onArc((q * Math.PI) / 2)) offer('quadrant', polar(p.c, (q * Math.PI) / 2, p.r), ids, p);
       if (options.from) {
         const toFrom = sub(options.from, p.c);
         const d = Math.hypot(toFrom[0], toFrom[1]);
         const a = angleOf(toFrom);
-        for (const angle of [a, a + Math.PI]) if (onArc(angle)) offer('perpendicular', polar(p.c, angle, p.r), ids);
+        for (const angle of [a, a + Math.PI]) if (onArc(angle)) offer('perpendicular', polar(p.c, angle, p.r), ids, p);
         if (d > p.r) {
           const beta = Math.acos(p.r / d);
-          for (const angle of [a + beta, a - beta]) if (onArc(angle)) offer('tangent', polar(p.c, angle, p.r), ids);
+          for (const angle of [a + beta, a - beta]) if (onArc(angle)) offer('tangent', polar(p.c, angle, p.r), ids, p);
         }
       }
     }
@@ -297,7 +308,10 @@ export function snapAmong(cursor: Vec2, radius: number, options: SnapOptions, ne
           // Within one item, only different primitives: consecutive segments meet at their shared vertex, which is an
           // endpoint already.
           for (let t = i === j ? s + 2 : 0; t < b.primitives.length; t++) {
-            for (const point of intersect(a.primitives[s], b.primitives[t])) offer('intersection', point, i === j ? [a.id] : [a.id, b.id]);
+            {
+              const first = a.primitives[s];
+              for (const point of intersect(first, b.primitives[t])) offer('intersection', point, i === j ? [a.id] : [a.id, b.id], first.k === 'point' ? undefined : first);
+            }
           }
         }
       }
@@ -374,7 +388,7 @@ export function boxDistance(cursor: Vec2, box: readonly [number, number, number,
 }
 
 /** Where two primitives cross. */
-function intersect(p: Primitive, q: Primitive): Vec2[] {
+export function intersect(p: Primitive, q: Primitive): Vec2[] {
   if (p.k === 'point' || q.k === 'point') return [];
   if (p.k === 'segment' && q.k === 'segment') {
     const x = segmentIntersection(p.a, p.b, q.a, q.b);

@@ -422,10 +422,27 @@ export const SNAP_ALIASES: Readonly<Record<string, SnapKind | 'none'>> = {
 /** The one-off snap a typed word names (its alias, as AutoCAD's, or its full name), or null for any other text. */
 export function snapOverride(text: string): SnapKind | 'none' | null {
   const t = text.trim().toUpperCase();
+  // `/3` is the divisions snap (D16): the session reads its n with `divisionOverride`.
+  if (divisionOverride(t) !== null) return 'division';
   const alias = SNAP_ALIASES[t];
   if (alias !== undefined) return alias;
   const kinds = Object.values(SNAP_ALIASES);
   return kinds.find((kind) => kind !== 'none' && kind.toUpperCase() === t) ?? null;
+}
+
+/** The divisions a `/n` can name (point-on-shape PRD D16): 2 to 19, as Pythagoras' digits. */
+export const MIN_DIVISIONS = 2;
+export const MAX_DIVISIONS = 19;
+
+/**
+ * The `n` of a typed `/n` (D16): the next point takes only the hovered shape's points at each nth of its length, which
+ * is the one-off snap `division`. Null for any other text, and for an n outside 2 to 19.
+ */
+export function divisionOverride(text: string): number | null {
+  const match = /^\/(\d{1,2})$/.exec(text.trim());
+  if (match === null) return null;
+  const n = Number(match[1]);
+  return n >= MIN_DIVISIONS && n <= MAX_DIVISIONS ? n : null;
 }
 
 /** The angle of a guide in the readout's unit, for the tooltip. */

@@ -33,6 +33,8 @@ const SEGMENT = 3;
 const CHORD = 4;
 const ARC = 5;
 const CIRCLE = 6;
+// A chord of an ELLIPSE entity (point-on-shape PRD D7): a chord, which a station follows as one chain.
+const ELLIPSE = 7;
 const POINT_KINDS = ['node', 'insertion', 'endpoint'] as const;
 
 /** Whether a primitive on these layers is hidden: by the layers' index in the drawing. */
@@ -80,7 +82,7 @@ export function packSnaps(geometry: EntityGeometry, entities: Iterable<readonly 
       for (const p of geometry.primitives(entity, sub)) {
         const layers = [p.layer ?? -1, p.top ?? -1];
         if (p.k === 'point') data.push(POINT_KINDS.indexOf(p.kind), ...layers, p.p[0], p.p[1]);
-        else if (p.k === 'segment') data.push(p.chord ? CHORD : SEGMENT, ...layers, p.a[0], p.a[1], p.b[0], p.b[1]);
+        else if (p.k === 'segment') data.push(p.chord ? (p.ellipse ? ELLIPSE : CHORD) : SEGMENT, ...layers, p.a[0], p.a[1], p.b[0], p.b[1]);
         else data.push(p.full ? CIRCLE : ARC, ...layers, p.c[0], p.c[1], p.r, p.start, p.end);
       }
     }
@@ -205,6 +207,23 @@ export class CellSnaps {
       for (const [entity, count] of inside) if (count === counts[entity]) found.add(entity);
     }
     return [...found].map((entity) => ids[entity]);
+  }
+
+  /**
+   * The primitives of the items whose box meets `window` and passes `accept` (a ring's test, which leaves out the boxes
+   * inside it), the entity `except` and what `hidden` hides left out: what crosses a circle or an ellipse (point-on-shape
+   * PRD D7). The boxes are tested before anything is decoded.
+   */
+  within(window: Box, accept: (box: Box) => boolean, except: string, hidden?: LayerFilter): Primitive[] {
+    if (this.tree === null) return [];
+    const { ids, itemEntity, boxes, starts, data } = this.packed;
+    const found: Primitive[] = [];
+    for (const i of this.tree.search(window[0], window[1], window[2], window[3])) {
+      if (ids[itemEntity[i]] === except) continue;
+      if (!accept([boxes[i * 4], boxes[i * 4 + 1], boxes[i * 4 + 2], boxes[i * 4 + 3]])) continue;
+      for (const p of decode(data, starts[i], starts[i + 1], hidden)) found.push(p);
+    }
+    return found;
   }
 
   /** Whether the cell holds an entity with snaps, by its handle. */
@@ -391,6 +410,17 @@ export class SnapCellSet {
     return handle === null ? null : { handle, cell: cellOf.get(handle) ?? null };
   }
 
+  /**
+   * The primitives of the other entities near a circle or an ellipse (point-on-shape PRD D7), among the same cells and edit
+   * layer: those of the items whose box meets `window` and passes `accept`. `hidden` is the snap filter, so what cannot be
+   * snapped is no crossing.
+   */
+  primitivesIn(window: Box, accept: (box: Box) => boolean, except: string, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): Primitive[] {
+    const found: Primitive[] = [];
+    for (const cell of this.among(drawn, edits)) for (const p of cell.within(window, accept, except, hidden)) found.push(p);
+    return found;
+  }
+
   /** The entities a window selects (§5.37), by window or crossing, among the same cells and edit layer. */
   select(window: Box, crossing: boolean, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): SelectedEntity[] {
     const selected = new Map<string, number | null>();
@@ -540,7 +570,7 @@ function anyShown(data: Float64Array, from: number, to: number, hidden?: LayerFi
     const tag = data[i];
     const layer = data[i + 1];
     if (layer < 0 || !hidden(layer, data[i + 2])) return true;
-    i += 3 + (tag <= ENDPOINT ? 2 : tag === SEGMENT || tag === CHORD ? 4 : 5);
+    i += 3 + (tag <= ENDPOINT ? 2 : tag === SEGMENT || tag === CHORD || tag === ELLIPSE ? 4 : 5);
   }
   return false;
 }
@@ -557,12 +587,12 @@ function decode(data: Float64Array, from: number, to: number, hidden?: LayerFilt
     if (tag <= ENDPOINT) {
       if (keep) primitives.push({ k: 'point', p: [data[i], data[i + 1]], kind: POINT_KINDS[tag] });
       i += 2;
-    } else if (tag === SEGMENT || tag === CHORD) {
+    } else if (tag === SEGMENT || tag === CHORD || tag === ELLIPSE) {
       if (keep) {
         const a: Vec2 = [data[i], data[i + 1]];
         const b: Vec2 = [data[i + 2], data[i + 3]];
         // No spread: a selection's outlines decode millions of these (styles PRD S7).
-        primitives.push(tag === CHORD ? { k: 'segment', a, b, chord: true } : { k: 'segment', a, b });
+        primitives.push(tag === SEGMENT ? { k: 'segment', a, b } : tag === CHORD ? { k: 'segment', a, b, chord: true } : { k: 'segment', a, b, chord: true, ellipse: true });
       }
       i += 4;
     } else {

@@ -337,10 +337,10 @@ describe("the kernel's tools (PRD §5.37, M5c)", () => {
     expect(same.modified).toEqual([]);
   });
 
-  it('BREAK: the pick is the first point, `First` picks it again, `@0,0` breaks at the point', async () => {
-    const plain = await drive('break', [(s) => s.pick([X + 1, Y], where), (s) => s.pick([X + 3, Y], where)]);
+  it('BREAK: the pick is the first point; the second, held on the line (point-on-shape D1), is placed by Enter;, `First` picks it again, `@0,0` breaks at the point', async () => {
+    const plain = await drive('break', [(s) => s.pick([X + 1, Y], where), (s) => s.pick([X + 3, Y], where), (s) => s.enter()]);
     expect(kernelOf(plain.modified)).toEqual([['break', ['1@4'], { op: 'break', first: [X + 1, Y], second: [X + 3, Y] }]]);
-    const first = await drive('break', [(s) => s.pick([X + 1, Y], where), (s) => s.type('F', () => null), (s) => s.pick([X + 0.5, Y], where), (s) => s.pick([X + 3, Y], where)]);
+    const first = await drive('break', [(s) => s.pick([X + 1, Y], where), (s) => s.type('F', () => null), (s) => s.pick([X + 0.5, Y], where), (s) => s.enter(), (s) => s.pick([X + 3, Y], where), (s) => s.enter()]);
     expect(kernelOf(first.modified)).toEqual([['break', ['1@4'], { op: 'break', first: [X + 0.5, Y], second: [X + 3, Y] }]]);
     const point = await drive('break', [(s) => s.pick([X + 1, Y], where), (s) => s.type('@0,0', () => null)]);
     expect(kernelOf(point.modified)).toEqual([['break', ['1@4'], { op: 'break', first: [X + 1, Y], second: [X + 1, Y] }]]);
