@@ -1437,3 +1437,10 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     - server: the display defaults to printed, is stored alone, and anything else is refused.
     - client: the service's default for a visitor, a user's load, a failed load and a save.
     - E2E: a user turns the weights off on the Display page, and the choice survives a reload.
+  - **The legal footer no longer overlaps My drawings' table** (owner: "why isn't it all the way at the bottom").
+    ng-spark's query list gave its host `flex: 1; min-height: 0` on every list. That is right for a virtual-scrolling
+    list, which fills `main` and scrolls its own viewport, but a paged list was then squeezed to the space left in
+    `main` (502 px of its 835), its rows spilled out of the box, and the footer followed the squeezed box, over the
+    table. `min-height: 0` is now the virtual list's alone; a paged list keeps its rows' height and still grows, so a
+    short one keeps the footer at the bottom. Checked (1536 by 674, Dutch): ten rows, the footer 94 px under the last
+    row and the pager; one row, the footer at the window's bottom, nothing to scroll.
