@@ -534,6 +534,10 @@ The questions as asked, with Claude's recommendation each time:
      marker shows. Elsewhere it takes a typed length.
 
   That is #778's first item exactly.
+
+  > **Superseded in part** by `docs/mercator_point_on_shape_PRD.md` D9 and D10: the start takes two clicks. A click on a
+  > line holds the start, and a panel at the cursor asks for D (first) and the distances along that line; Enter places
+  > it. The station fields in dynamic input are gone. D40's E2E test tested nothing (that PRD's F4) and was replaced.
 - **D41 — Draw parallel** (`drawParallel`): pick a line, then LINE or PLINE is held to its direction until the command
   ends. It is a direction lock, like ortho along any axis.
 - **D42 — The comment:**

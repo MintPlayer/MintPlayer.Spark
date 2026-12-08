@@ -170,6 +170,10 @@ front (`tool-windows.ts:183`).
 ### The owner's (grilled 2026-12-05)
 
 - **D1 — Navigate only.** Select, Lasso and Pan are the Navigate window's first three tools, and they leave the toolbar.
+
+  > **Amended** by `docs/mercator_point_on_shape_PRD.md` D23 (the owner, 2026-12-08): Select and Lasso lead a Select
+  > window of their own, and Pan moved to View, as the Navigate window is now called. A phone's front window is Select.
+
   The toolbar keeps:
   - the window toggles;
   - the drawing's name and save state;

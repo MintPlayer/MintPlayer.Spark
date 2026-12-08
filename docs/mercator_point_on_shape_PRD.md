@@ -467,6 +467,8 @@ The first draft's table (Q1–Q10) is replaced by the questions as they were ask
 | Q11 | Does a grip's new position wait? | A: the two-click way waits, a drag does not (D14) |
 | Q12 | Split at the point (Pythagoras' Ctrl)? | B: in POINT only, Ctrl+Enter, a Split button on touch (D15) |
 | Q13 | Dividers (Pythagoras' digits)? | B: a one-off snap `/n` (D16) |
+| Q14 | Build S6's re-group map as posted? | "Build it as posted" (D23) |
+| Q15 | What wins on a circle's curve, the centre or the distances? | "Centre only at the centre, when confirm is on" (D22) |
 
 ## 4. Scenarios
 
@@ -679,15 +681,15 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 
 | # | Milestone | Depends on | Red tests first | Status (2026-12-08) |
 |---|---|---|---|---|
-| M0 | The library's API stubbed on the branch; S6's audit for the owner | — | — | Not started |
-| M1 | The geometry: a station shape (segment, arc, circle or ellipse between crossings); the two distances along it, past its neighbours; D to a line or a circle; L from a last point; the live values; the `/n` division points | M0 | Unit: each field on a segment and an arc, both ways; a circle with one and two crossings; an ellipse; negative and past a neighbour; L with two meetings and none; D parallel; `/n` on a line and an arc | Not started |
-| M2 | The snap carries its shape (S2); the crossings of a circle or an ellipse; `lineAt` goes | M1 | Unit: S2's cases | Not started |
-| M3 | The session: `nearest` waits and a well-known point places (D5); the switch (D6); the hold, Enter, Escape, a click elsewhere, typing (D17); every point request (S4); PERP's and PAR's two clicks with D first (D9, D10); the grip's two-click way (D14); POINT's split (D15); `/n` (D16) | M2 | Unit, through `command-drive.testing.ts`: SC1–SC6, SC8, SC10–SC12, SC17, SC19–SC23 | Not started |
-| M4 | The panel at the cursor (D11, D18), its focus and keys (S3), the canvas legs and marker (D19), DYN's box merged, the switch in the snap settings, the translations | M0 | App spec: the panel's boxes by context, the first focus, Tab, Escape not ending the command, Ctrl+Enter | Not started |
-| M5 | Touch (D13, D20): the preview, the tap on the marker, the panel's flip near the edges | M4 | E2E (phone): a tap previews, a tap on the marker holds, a typed distance, ↵ | Not started |
-| M6 | The re-group (D12), by S6's approved map: panes, windows and the top bar; the saved layouts | S6 | Unit: the tool windows' lists. E2E: the moved tools in their new places | Not started |
-| M7 | E2E: F4's hollow test replaced; the owner's sequence (D9) end to end; SC1, SC8, SC11, SC19, SC21, SC22; the tests that clicked a point on a line adapted (F7) | M3–M6 | — | Not started |
-| M8 | Docs: pointers in `mercator_PRD.md` §5.34, §5.39 and §5.50–§5.54 and in the styles PRD's D40; this file's log; the one build and test run; the pull request | all | — | Not started |
+| M0 | The library's API stubbed on the branch; S6's audit for the owner | — | — | Done (`f2150d4e6`, `a02f7a69e`) |
+| M1 | The geometry: a station shape (segment, arc, circle or ellipse between crossings); the two distances along it, past its neighbours; D to a line or a circle; L from a last point; the live values; the `/n` division points | M0 | Unit: each field on a segment and an arc, both ways; a circle with one and two crossings; an ellipse; negative and past a neighbour; L with two meetings and none; D parallel; `/n` on a line and an arc | Done (`e8ce4cc70`) |
+| M2 | The snap carries its shape (S2); the crossings of a circle or an ellipse; `lineAt` goes | M1 | Unit: S2's cases | Done (`e8ce4cc70`, `ae558784e`) |
+| M3 | The session: `nearest` waits and a well-known point places (D5); the switch (D6); the hold, Enter, Escape, a click elsewhere, typing (D17); every point request (S4); PERP's and PAR's two clicks with D first (D9, D10); the grip's two-click way (D14); POINT's split (D15); `/n` (D16) | M2 | Unit, through `command-drive.testing.ts`: SC1–SC6, SC8, SC10–SC12, SC17, SC19–SC23 | Done (`e8ce4cc70`; D22 `ae558784e`) |
+| M4 | The panel at the cursor (D11, D18), its focus and keys (S3), the canvas legs and marker (D19), DYN's box merged, the switch in the snap settings, the translations | M0 | App spec: the panel's boxes by context, the first focus, Tab, Escape not ending the command, Ctrl+Enter | Written (`5778b061b`); browser check open |
+| M5 | Touch (D13, D20): the preview, the tap on the marker, the panel's flip near the edges | M4 | E2E (phone): a tap previews, a tap on the marker holds, a typed distance, ↵ | Written (`5778b061b`) |
+| M6 | The re-group (D12), by S6's approved map: panes, windows and the top bar; the saved layouts | S6 | Unit: the tool windows' lists. E2E: the moved tools in their new places | In progress |
+| M7 | E2E: F4's hollow test replaced; the owner's sequence (D9) end to end; SC1, SC8, SC11, SC19, SC21, SC22; the tests that clicked a point on a line adapted (F7) | M3–M6 | — | Written (`5778b061b`) |
+| M8 | Docs: pointers in `mercator_PRD.md` §5.24, §5.34, §5.39 and §5.50–§5.54, in the styles PRD's D40 and the lasso PRD's D1; this file's log; the one build and test run; the pull request | all | — | Pointers and log written |
 
 ## 7. Out of scope
 
@@ -744,3 +746,24 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 
     The decisions were renumbered D1–D20.
   - The owner: "You can immediately move to the spikes + implementation", the goal a green pull request.
+  - **M0:** the API stubbed (`f2150d4e6`); S6's audit and map written (`a02f7a69e`).
+  - **Two agents built in worktrees, in parallel:** the library (M1–M3) and the page (M4, M5, M7). Their commits were
+    cherry-picked unchanged: `e8ce4cc70` and `5778b061b`.
+    - **The library's agent did not keep to TDD or the run limit:** it wrote tests and code together. One existing test
+      broke on the new behaviour, BREAK's pick on a line, and gained Enter steps (S4's findings).
+    - **The page's agent could not build in its worktree:** it had no .NET restore and no installed `node_modules`.
+      It ran the app's specs with `--excludeTaskDependencies` and a junction to the main checkout's `node_modules`.
+      Three runs beyond the limit: two failed on that environment, and one passed (212 tests, 31 files). The junction
+      was removed before the worktree.
+    - **Its E2E tests were compiled, not run,** and against the stubs: the panel showed nothing until the library
+      landed.
+  - **Found while merging:**
+    - Nearest is off in the default snaps, so the panel would never show. D21: the switch brings it.
+    - The centre snap from a circle's curve outranked the curve. The owner chose D22.
+    - A closed ellipse offered a crossing at its own start (S2's findings).
+
+    Both fixes were red first: `ae558784e`.
+  - **The owner approved S6's map as posted** (D23). M6 went to an agent in a worktree.
+  - The snap library's suite, once after the fixes: 51 files, 776 passed, 1 skipped.
+  - The pointers went into `mercator_PRD.md` §5.24, §5.34, §5.39 and §5.50–§5.54, the styles PRD's D40 and the lasso
+    PRD's D1.

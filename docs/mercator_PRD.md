@@ -3313,6 +3313,11 @@ space alone.
 
 ### 5.24 Measuring and object snaps (Stage 1, built 2026-12-03)
 
+> **Since the point-on-shape work** (`docs/mercator_point_on_shape_PRD.md` D22), the centre below is offered from a
+> circle's or an arc's curve only while "Confirm a point on a shape" is off, or for a typed `CEN`. With the switch on, the
+> curve gives its distances and the centre snaps near the centre alone. A snap also carries the shape it lies on
+> (`SnapResult.on`).
+
 Distance, area, angle, point coordinates and the inverse, on object snaps: endpoint, midpoint, centre, node,
 quadrant, intersection, perpendicular, tangent, nearest, and insertion (§6, Stage 1). Stage 0 built the snapping
 (`SnapIndex`, S2, §5.1) over a whole loaded document. Since D33 the page holds no entities, only the GPU's tiles: Float32
@@ -4520,6 +4525,11 @@ until the page is closed.
 
 ### 5.34 The command registry, the command line and point entry (Stage 2, M2, design of 2026-12-03)
 
+> **Since the point-on-shape work** (`docs/mercator_point_on_shape_PRD.md` D1–D17), a click on a plain spot of a shape no
+> longer answers a point request: it holds the point, and a panel at the cursor asks for its distances to the shape's
+> neighbouring points. Enter places it; a well-known point (an end, a midpoint, an intersection, a centre) still places at
+> once. Which requests hold is that PRD's S4.
+
 D30 asks for one registry shown three ways: the toolbar, the command line and the Ctrl+K palette. M2 builds the three,
 and the point entry every drafting command uses. LINE and POINT come with it, as the first commands and as the browser
 check of M1. M3 adds the other drawing tools.
@@ -5239,6 +5249,11 @@ only primitives, so the worker answers from the real entities and does the edits
 > Every preset keeps them, and a user can rebind them on `account/shortcuts`. The keymap is the authority on which key
 > does what; this section keeps the toggles' behaviour.
 
+> **Since the point-on-shape work** (`docs/mercator_point_on_shape_PRD.md` D6, D11, D16, D18, D21), dynamic input's box
+> is also the point panel: on a shape it shows the live distances, and on a held point its boxes take the focus. The
+> settings gain "Confirm a point on a shape" (on by default), which also offers the on-shape position where Nearest is
+> unticked. `/2`…`/19` is a one-off snap to the hovered shape's division points.
+
 **Decided (mine):**
 - **The status bar gets AutoCAD's drafting toggles,** each a button with its function key: GRID (F7), SNAP (F9),
   ORTHO (F8), POLAR (F10), OSNAP (F3), OTRACK (F11) and DYN (F12). A right click (a long press on touch) opens a toggle's
@@ -5947,6 +5962,10 @@ topbar and the menu were gone. The owner wants them in place.
 
 ### 5.50 The tools in windows, as Pythagoras has them (2026-12-03)
 
+> **Re-grouped** by `docs/mercator_point_on_shape_PRD.md` D12 and D23 (the map in its S6): nine windows, one job each
+> (Select, View, Measure, Draw, Annotate, Modify, Organise, Properties, Coordinate systems). The windows below are the
+> first arrangement; §5.51–§5.54 carry the same note where they name a window or the top bar.
+
 The owner: "I want the UI to be more intuitive and match the pythagoras UI more. … I would love to see the drawing tools
 shown in a draggable "window" and modify tools in another … We may even use the bs-dock component", and "You don't need to
 remove existing tools you already implemented". Screenshots of Pythagoras's palette (not in the repository) show this:
@@ -6013,6 +6032,9 @@ run alongside it (the New drawing test, refactored to share its opening, and `Me
 canvas's width and the measuring readout that moved) passed.
 
 ### 5.51 The toolbar in the dock, the status bar below it, with the windows' buttons (2026-12-03)
+
+> **Re-grouped** by `docs/mercator_point_on_shape_PRD.md` D12 and D23: the top bar is in three groups (the drawing; the
+> windows; the input), and the aids pane is titled Input.
 
 The owner, on seeing §5.50: "the top-bar and bottom-bar (grid/snap/...) should also move to a dock-panel", and then:
 "rather than using bootstrap buttons we should probably use buttons similar to the ones rendered in the
@@ -6094,6 +6116,9 @@ its buttons.
 
 ### 5.52 The dock's own toolbars and tool windows (ng-bootstrap#474, 2026-12-04)
 
+> **Re-grouped** by `docs/mercator_point_on_shape_PRD.md` D12 and D23: the windows and the default stacks named below
+> changed; the dock's mechanics did not.
+
 The owner judged that §5.50 and §5.51 worked around what the dock lacked, and had the gaps filed as
 MintPlayer/mintplayer-ng-bootstrap#474. The dock gained them in PR #475 (`@mintplayer/ng-bootstrap` 22.36). Its PRD's
 §9 lists what each of Mercator's workarounds becomes, and its plan's M13 is this change. Every workaround is gone:
@@ -6161,6 +6186,9 @@ demo after the release:
 - the small tabs' height (30 px) comes from the dock's stylesheet, since the demo has no tool window of two panes.
 
 ### 5.53 The select tool, points first, and a top bar without the windows' tools (#750, design of 2026-12-04)
+
+> **Re-grouped** by `docs/mercator_point_on_shape_PRD.md` D12 and D23: the select tools have their own Select window,
+> and Pan moved to View.
 
 > **Since #761** (`docs/mercator_shortcuts_PRD.md`):
 > - The keys named below (Ctrl+1, Ctrl+Shift+A, Ctrl+A) come from a per-user keymap with AutoCAD and Pythagoras presets.
@@ -6366,6 +6394,9 @@ drag = select elements inside a rectangular region".
   - A one-finger drag panned, and kept the selection.
 
 ### 5.54 Styles by gesture and by dialog, the status bar in three toolbars, Licenses, and a command strip on demand (#750, design of 2026-12-04)
+
+> **Re-grouped** by `docs/mercator_point_on_shape_PRD.md` D12 and D23: Match properties and Update from library moved to
+> the Properties window, beside layers and properties.
 
 > **The styles PRD** (`docs/mercator_styles_symbols_PRD.md` D20–D22) makes the linetype list every linetype a user can
 > have, grouped: the drawing's, the built-in ISO 128 set and the style drawings' line styles. One that the drawing lacks
