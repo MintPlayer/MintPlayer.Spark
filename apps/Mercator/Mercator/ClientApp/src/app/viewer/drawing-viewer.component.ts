@@ -526,6 +526,13 @@ export class DrawingViewerComponent {
   protected readonly snapshotsOpen = signal(false);
   /** A snapshot was restored, here or in another tab: the host opens the drawing again (it is a new generation). */
   readonly reopen = output<void>();
+  /**
+   * Styles PRD D54: whether the host shows an ordinary drawing's layers in a window of its own (the editor does). The
+   * Layers command then asks for it (`layersRequested`); a style drawing, and a host without one (the lab), keep the side
+   * panel.
+   */
+  readonly layersWindow = input(false);
+  readonly layersRequested = output<void>();
   private reopening = false;
   /** The layouts' tabs, model space first (§5.23). */
   readonly layouts = signal<readonly OpenedLayout[]>([]);
@@ -2255,7 +2262,8 @@ export class DrawingViewerComponent {
         this.zoomBy(ZOOM_STEP);
         return;
       case 'layers':
-        this.layersOpen.set(true);
+        if (this.layersWindow() && !this.styles.isStyleDrawing()) this.layersRequested.emit();
+        else this.layersOpen.set(true);
         return;
       case 'properties':
         this.propertiesOpen.set(true);

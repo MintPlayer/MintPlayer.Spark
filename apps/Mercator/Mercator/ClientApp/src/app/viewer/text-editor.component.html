@@ -26,7 +26,7 @@
         <input type="color" class="swatch" [attr.aria-label]="'app.textColour' | t" [title]="'app.textEditorColourTitle' | t" (input)="colour($any($event.target).value)" data-text-colour />
         <input
           type="number"
-          class="height"
+          class="height no-form-control"
           min="0"
           step="any"
           [attr.aria-label]="'app.textHeight' | t"

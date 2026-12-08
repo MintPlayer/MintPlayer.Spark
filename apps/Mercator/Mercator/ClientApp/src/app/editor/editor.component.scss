@@ -17,6 +17,16 @@ bs-dock-manager {
   container-type: inline-size;
 }
 
+// Styles PRD D54: an ordinary drawing's Layers window. As the Styles panel does, the list fills its window and scrolls
+// inside it, since the dock clips a pane's overflow.
+app-layer-list.layers-window {
+  flex: 1 1 auto;
+  min-width: 18rem;
+  min-height: 0;
+  padding: 0.5rem;
+  overflow-y: auto;
+}
+
 // The viewer's bars (§5.51), in the canvas's dark as they were over it: the toolbar in the dock's top tray and the
 // status bar in its bottom one (§5.52).
 .pane-bar {

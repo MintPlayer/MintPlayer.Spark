@@ -734,6 +734,24 @@ The questions as asked, with Claude's recommendation each time:
   - **Left:** ng-bootstrap's own buttons (the menu toggle, the theme switch, the dock's tabs) belong to the other
     repository. The notification bell's tooltip is its label, which no translations file translates
     (`notifications.spa.*` falls back to English in every app).
+- **D54 — An ordinary drawing's Styles window is its Layers window** (owner, 2026-12-08: the Styles window showed in a
+  normal drawing, "a normal drawing should just have layers, so I guess for normal drawings that panel should be
+  rebranded according to normal drawings/layers"; asked, the owner chose a Layers window, and that it replaces the side
+  panel there).
+  - **Why the Styles window showed:** the windows' arrangement is kept once for every drawing (§5.50), so the Styles
+    window a style drawing opened stood in the next ordinary drawing too, with the style drawing's panel in it. The
+    Windows menu and the top bar left it out, so it could not even be closed from there.
+  - **Now:** one pane (`styles`), two faces. In a style drawing it is the Styles window (D23); in an ordinary drawing
+    it is titled Layers and holds the drawing's layers, their colours and states (`app-layer-list`, the side panel's
+    list, which now lives in a component of its own). The Windows menu and the top bar list it in both. One pane, so a
+    kept arrangement holds one window whatever the drawing it was kept in.
+  - **The Layers command** shows that window in an ordinary drawing: opened when it is closed, brought to the front
+    of its stack when it is open, never closed (`withToolPaneShown`). A style drawing keeps the side panel (its
+    layers are its styles), and so does a viewer without the editor (the lab's).
+  - **Checked in the browser:** in an ordinary drawing the window is titled Layers with its 2 layers, the top bar's
+    toggle closes and opens it, and the command opens it closed or open without the side panel; in a style drawing
+    the window is Styles and the command opens the side panel (6 layers). The E2E's layer test opens Layers by the
+    command, and finds the same list in the window.
 
 ## 4. Where each piece lands
 
@@ -1337,6 +1355,10 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
   - **The Styles panel scrolls inside its window.** Its column was capped at 60vh and the dock clips its pane, so in
     the floating window (145 px, its content 196 px) the bottom items were cut off with no scroll bar. The panel now
     fills its pane and scrolls there (checked: 145 px tall, scrolls the 51 px left, its bottom on the pane's).
+  - **An ordinary drawing's Styles window is its Layers window** (D54).
+  - **The text editor's height input opts out of `BsFormControlDirective`** (`no-form-control`): it styles itself
+    outside any `<bs-form>`. ng-spark's guard (`form-control-directive-imports.spec.ts`) scans the apps' templates too,
+    and runs only when ng-spark is affected, which D53 made it.
   - **Checked in the browser** (Dutch): in a style drawing, 170 controls and 99 palette tools, none showing a raw key.
     On My drawings, New, Edit, Delete, Upload, New style drawing and Report a file show their descriptions.
   - **Test:** ng-spark's query list shows an action's description as its tooltip, also while a selection rule disables

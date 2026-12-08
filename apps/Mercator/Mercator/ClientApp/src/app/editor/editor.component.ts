@@ -17,6 +17,7 @@ import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { map } from 'rxjs';
 import { menuHeight } from '../menu-height';
 import { DrawingViewerComponent } from '../viewer/drawing-viewer.component';
+import { LayerListComponent } from '../viewer/layer-list.component';
 import { isStarterKey } from '../viewer/local-source';
 import { STYLE_DRAWING_COMMANDS } from '../viewer/style-protocol';
 import { StylesPanelComponent } from '../viewer/styles-panel.component';
@@ -32,8 +33,10 @@ import {
   STYLES_PANE,
   TOOL_PANES,
   toolPaneOptions,
+  toolPaneTitle,
   TOOLBAR_PANE,
   withToolPane,
+  withToolPaneShown,
 } from './tool-windows';
 
 /**
@@ -67,6 +70,7 @@ const RESET = 'reset';
     BsDropdownItemComponent,
     BsDropdownMenuComponent,
     DrawingViewerComponent,
+    LayerListComponent,
     NgTemplateOutlet,
     SparkIconComponent,
     StylesPanelComponent,
@@ -96,9 +100,15 @@ export default class EditorComponent {
   protected readonly stylesPane = STYLES_PANE;
   protected readonly isStarter = isStarterKey;
   /** Styles PRD D23: whether the open drawing is a style drawing, which has the Styles panel and the Hotspot tools. */
-  private readonly styleDrawing = computed(() => this.viewer()?.styles.isStyleDrawing() ?? false);
-  /** The windows of the top bar and the Windows menu: the Styles panel is a style drawing's alone. */
-  protected readonly visiblePanes = computed(() => TOOL_PANES.filter((p) => p.pane !== STYLES_PANE || this.styleDrawing()));
+  protected readonly styleDrawing = computed(() => this.viewer()?.styles.isStyleDrawing() ?? false);
+  /**
+   * The windows of the top bar and the Windows menu, with their titles' keys: the Styles window is the Layers window in
+   * an ordinary drawing (styles PRD D54).
+   */
+  protected readonly visiblePanes = computed(() => {
+    const styleDrawing = this.styleDrawing();
+    return TOOL_PANES.map((p) => ({ ...p, title: toolPaneTitle(p, styleDrawing) }));
+  });
   protected readonly reset = RESET;
   private readonly dock = viewChild.required(BsDockManagerComponent);
   /** The viewer in the drawing's pane: the windows run its commands and show its tool, the bars' panes show its bars. */
@@ -107,7 +117,7 @@ export default class EditorComponent {
   /** What each pane is (§5.52), with its title in the page's language: the windows' captions and tabs. */
   protected readonly paneOptions = computed(() => {
     this.lang.language();
-    return toolPaneOptions((key) => this.lang.t(key));
+    return toolPaneOptions((key) => this.lang.t(key), this.styleDrawing());
   });
   /** The dock's own words, in the page's language; a list of windows ("Draw, Modify and Organise") too. */
   protected readonly labels = computed<Partial<DockLabels>>(() => ({
@@ -181,6 +191,12 @@ export default class EditorComponent {
         ? closeDockPane(layout, pane, this.paneOptions())
         : withToolPane(layout, pane, this.paneOptions(), width, height),
     );
+  }
+
+  /** Styles PRD D54: an ordinary drawing's Layers command shows its Layers window: opened, or in front if it is open. */
+  protected showWindow(pane: string): void {
+    const { width, height } = this.dockSize();
+    this.layout.set(withToolPaneShown(snapshotOf(this.layout()), pane, this.paneOptions(), width, height));
   }
 
   private dockSize(): { width: number; height: number } {

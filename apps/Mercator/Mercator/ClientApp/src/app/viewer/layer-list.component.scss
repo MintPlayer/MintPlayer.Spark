@@ -1,3 +1,8 @@
+/* A block in the side panel's body, which scrolls; in a tool window (D54) the editor makes it fill the window and scroll. */
+:host {
+  display: block;
+}
+
 .note {
   margin: 0 0 0.75rem;
   font-size: 0.875rem;

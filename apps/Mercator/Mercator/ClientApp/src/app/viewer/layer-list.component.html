@@ -1,0 +1,38 @@
+<p class="note">{{ 'app.layersMode' | t }}</p>
+<bs-form>
+  <ul class="layers" data-layers-panel>
+    @for (layer of layers(); track $index; let i = $index) {
+      <li class="layer" [class.hidden]="layer.mode === 'hidden'" [attr.data-layer]="layer.name" [attr.data-layer-mode]="layer.mode">
+        <button
+          type="button"
+          class="swatch"
+          [style.background]="hex(layer.rgb)"
+          [attr.aria-label]="('app.layerColour' | t) + ' ' + layer.name"
+          [title]="'app.layersSwatchTitle' | t"
+          [attr.aria-expanded]="picking() === i"
+          (click)="pick(i)"
+          data-layer-colour
+        ></button>
+        <span class="name" [title]="layer.name">{{ layer.name }}</span>
+        <!-- Styles PRD D14, D43: one dropdown of four states replaces the on, freeze and lock toggles. -->
+        <bs-select
+          class="mode"
+          [title]="'app.layersModeTitle' | t"
+          [ngModel]="layer.mode"
+          (ngModelChange)="set(i, { mode: $event })"
+          [attr.aria-label]="('app.layerMode' | t) + ' ' + layer.name"
+          data-layer-mode-select
+        >
+          @for (m of modes; track m.mode) {
+            <option [ngValue]="m.mode">{{ m.key | t }}</option>
+          }
+        </bs-select>
+      </li>
+      @if (picking() === i) {
+        <li class="picker">
+          <bs-color-picker [title]="'app.layersColourPickerTitle' | t" [value]="hex(layer.rgb)" (valueChange)="colour(i, $event)" [size]="200" />
+        </li>
+      }
+    }
+  </ul>
+</bs-form>

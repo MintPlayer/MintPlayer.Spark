@@ -59,7 +59,10 @@ public class MercatorDraftingStylesTests : MercatorBrowserTest
         await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToHaveTextAsync("›", new() { Timeout = Timeout });
     }
 
-    /// <summary>The editor's Layers panel: its tool in the Navigate window (the lab's viewer keeps a bar button instead).</summary>
+    /// <summary>
+    /// The editor's Layers: its tool in the Navigate window, which shows an ordinary drawing's Layers window (styles PRD
+    /// D54) and never closes it; the list is the same as the side panel's (the lab's viewer keeps a bar button instead).
+    /// </summary>
     private static async Task OpenLayersAsync(IPage page)
     {
         await page.Locator("[data-tool-window='navigate'] [data-tool='layers']").ClickAsync();
