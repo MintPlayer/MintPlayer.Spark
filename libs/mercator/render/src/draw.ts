@@ -1,7 +1,7 @@
 import {
   Arc, AttributeDefinition, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, Dimension, Ellipse, Entity, Face3D, Hatch,
   HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags, Leader, Line,
-  LineType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MText, MultiLeader, Point, PolyfaceMesh, Polyline, Polyline2D,
+  LineType, LineWeightType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MText, MultiLeader, Point, PolyfaceMesh, Polyline, Polyline2D,
   Polyline3D, PolylineFlags, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment, TextVerticalAlignmentType,
   STYLE_APP, VertexFlags, Viewport, Wipeout, XLine, XYZ, readKeyValues, type CadObject, type Transparency, type XDataValue,
 } from '@mintplayer/mercator-cad';
@@ -33,6 +33,13 @@ export type Vec2 = readonly [x: number, y: number];
 export interface DrawStyle {
   rgb: Rgb;
   linetype: number;
+  /**
+   * Its lineweight in millimetres, ByLayer, ByBlock and Default resolved as AutoCAD does (styles PRD D55); 0 is the
+   * thinnest line.
+   */
+  weight: number;
+  /** What its linetype's pattern is scaled by: its own linetype scale times the drawing's `$LTSCALE` (D55). */
+  pattern: number;
   layer: number;
   byLayer: boolean;
   top: number;
@@ -137,6 +144,8 @@ export interface DrawOptions {
 export class DrawContext {
   readonly layers: Layer[] = [];
   readonly linetypes: LinetypeTable;
+  /** The drawing's `$LTSCALE`, which every linetype's pattern is scaled by (styles PRD D55). */
+  readonly lineTypeScale: number;
   readonly background: 'dark' | 'light';
   readonly glyphs: GlyphSource;
   private readonly layerIndex = new Map<Layer, number>();
@@ -151,6 +160,8 @@ export class DrawContext {
     }
     this.layer0 = document.layer('0');
     this.linetypes = new LinetypeTable(document.lineTypes.entries().map(linetypeRecord));
+    const ltScale = document.header.lineTypeScale;
+    this.lineTypeScale = Number.isFinite(ltScale) && ltScale > 0 ? ltScale : 1;
   }
 
   /**
@@ -259,14 +270,16 @@ class ShapeSink implements DrawSink {
     if (sink.block) this.block = (record, matrix) => sink.block!(record, matrix);
   }
 
+  // The period and the geometry follow the line's linetype factor, as its dashes do (styles PRD D55).
   segment(a: Vec2, b: Vec2, dist: number, style: DrawStyle, chord?: boolean): void {
     this.sink.segment(a, b, dist, style, chord);
     const shape = this.context.linetypes.shape(style.linetype);
     if (!shape) return;
+    const period = shape.period * style.pattern;
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (length === 0 || length / shape.period > MAX_SHAPES) return;
+    if (length === 0 || length / period > MAX_SHAPES) return;
     const [dx, dy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-    for (let at = Math.ceil(dist / shape.period - 1e-9) * shape.period - dist; at < length - 1e-9; at += shape.period) {
+    for (let at = Math.ceil(dist / period - 1e-9) * period - dist; at < length - 1e-9; at += period) {
       this.place(shape.block, a[0] + dx * Math.max(at, 0), a[1] + dy * Math.max(at, 0), dx, dy, style);
     }
   }
@@ -274,10 +287,12 @@ class ShapeSink implements DrawSink {
   arc(center: Vec2, radius: number, start: number, sweep: number, dist: number, style: DrawStyle): void {
     this.sink.arc(center, radius, start, sweep, dist, style);
     const shape = this.context.linetypes.shape(style.linetype);
+    if (!shape) return;
+    const period = shape.period * style.pattern;
     const length = radius * Math.abs(sweep);
-    if (!shape || length === 0 || length / shape.period > MAX_SHAPES) return;
+    if (length === 0 || length / period > MAX_SHAPES) return;
     const direction = Math.sign(sweep);
-    for (let at = Math.ceil(dist / shape.period - 1e-9) * shape.period - dist; at < length - 1e-9; at += shape.period) {
+    for (let at = Math.ceil(dist / period - 1e-9) * period - dist; at < length - 1e-9; at += period) {
       const angle = start + (direction * Math.max(at, 0)) / radius;
       this.place(shape.block, center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle), -direction * Math.sin(angle), direction * Math.cos(angle), style);
     }
@@ -295,12 +310,13 @@ class ShapeSink implements DrawSink {
     this.sink.fill(loops, style, pattern, alpha);
   }
 
-  /** One period's geometry at (x, y), its X axis along (dx, dy). */
+  /** One period's geometry at (x, y), its X axis along (dx, dy), scaled by the line's linetype factor. */
   private place(name: string, x: number, y: number, dx: number, dy: number, style: DrawStyle): void {
     const record = this.context.document.blockRecords.get(name);
     if (!record) return;
     const base = record.begin.basePoint;
-    const matrix = multiply([dx, dy, -dy, dx, x, y], translate(-base.x, -base.y));
+    const s = style.pattern;
+    const matrix = multiply([dx * s, dy * s, -dy * s, dx * s, x, y], translate(-base.x, -base.y));
     const layer = this.context.layers[style.layer] ?? null;
     const top = this.context.layers[style.top] ?? null;
     block(record, matrix, this.sink, this.context, { ...TOP, top }, layer, { ...style, linetype: 0 }, null);
@@ -486,16 +502,31 @@ function styleOf(entity: Entity, layer: Layer | null, lineType: LineType | null,
   const index = context.indexOf(layer);
   // The model-space entity's layer: this entity's own at the top, its INSERT's inside a block.
   const top = context.indexOf(parent.top ?? layer);
+  const weight = weightOf(entity.lineWeight, layer, parent);
+  const pattern = (entity.lineTypeScale > 0 ? entity.lineTypeScale : 1) * context.lineTypeScale;
   if (entity.color.isByBlock) {
     // The INSERT's colour; it still follows a layer only when that layer is this entity's own.
     return parent.style !== null
-      ? { rgb: parent.style.rgb, linetype, layer: index, byLayer: parent.style.byLayer && parent.style.layer === index, top }
-      : { rgb: context.rgbOf(Color.fromIndex(7))!, linetype, layer: index, byLayer: false, top };
+      ? { rgb: parent.style.rgb, linetype, weight, pattern, layer: index, byLayer: parent.style.byLayer && parent.style.layer === index, top }
+      : { rgb: context.rgbOf(Color.fromIndex(7))!, linetype, weight, pattern, layer: index, byLayer: false, top };
   }
   const own = context.rgbOf(entity.color);
-  if (own !== null) return { rgb: own, linetype, layer: index, byLayer: false, top };
+  if (own !== null) return { rgb: own, linetype, weight, pattern, layer: index, byLayer: false, top };
   const fromLayer = layer === null ? null : context.rgbOf(layer.color);
-  return { rgb: fromLayer ?? context.rgbOf(Color.fromIndex(7))!, linetype, layer: index, byLayer: true, top };
+  return { rgb: fromLayer ?? context.rgbOf(Color.fromIndex(7))!, linetype, weight, pattern, layer: index, byLayer: true, top };
+}
+
+/** AutoCAD's `$LWDEFAULT`, the weight Default stands for: 0.25 mm. */
+export const DEFAULT_LINE_WEIGHT_MM = 0.25;
+
+/**
+ * An entity's lineweight in millimetres (styles PRD D55): its own, its layer's for ByLayer, its INSERT's for ByBlock (the
+ * default at the top), and Default's 0.25 mm. A layer holds a weight or Default, never ByLayer or ByBlock.
+ */
+export function weightOf(own: number, layer: Layer | null, parent: { readonly style: DrawStyle | null }): number {
+  if (own === LineWeightType.ByBlock) return parent.style?.weight ?? DEFAULT_LINE_WEIGHT_MM;
+  const weight = own === LineWeightType.ByLayer ? layer?.lineWeight ?? LineWeightType.Default : own;
+  return weight >= 0 ? weight / 100 : DEFAULT_LINE_WEIGHT_MM;
 }
 
 // An INSERT: its block through its transform, once per row and column.

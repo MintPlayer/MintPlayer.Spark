@@ -27,11 +27,27 @@ const SIZING = /* glsl */ `
 uniform float u_printUnit;
 uniform int u_display;
 
-float sizeUnit(int own, float smallestMm) {
+// factor: a line's linetype scale (styles PRD D55), 1 for the rest.
+float sizeUnit(int own, float smallestMm, float factor) {
   int mode = u_display > 0 ? u_display : own;
-  if (mode == 1) return u_printUnit;
-  if (mode == 2) return u_pixel * ${PX_PER_MM};
-  return max(u_printUnit, ${MIN_ELEMENT_PX}.0 * u_pixel / max(smallestMm, 0.000001));
+  if (mode == 1) return u_printUnit * factor;
+  if (mode == 2) return u_pixel * ${PX_PER_MM} * factor;
+  return max(u_printUnit * factor, ${MIN_ELEMENT_PX}.0 * u_pixel / max(smallestMm, 0.000001));
+}
+`;
+
+/**
+ * A line's width in pixels (styles PRD D55): its weight in millimetres as the user's display shows it (`u_weights`: 0
+ * off, 1 as printed, 2 fixed), never thinner than `u_width`. The same rule as `lineWidthPx` in linetypes.ts.
+ */
+const WEIGHTS = /* glsl */ `
+uniform int u_weights;
+uniform float u_weightUnit;
+
+float lineWidthPx(float weightMm) {
+  if (u_weights == 1) return max(u_width, weightMm * u_weightUnit / u_pixel);
+  if (u_weights == 2) return max(u_width, weightMm * ${PX_PER_MM});
+  return u_width;
 }
 `;
 
@@ -42,12 +58,13 @@ uniform highp sampler2D u_dash;
 uniform float u_ltscale;
 
 // The data texture (D22): a row per linetype, RGBA32F texels: its total length, element count, mode and smallest
-// element, then the elements four to a texel. A print-size row is in millimetres, scaled by its display mode.
-bool inGap(int lt, float dist) {
+// element, then the elements four to a texel. A print-size row is in millimetres, scaled by its display mode. factor:
+// the line's own linetype scale times the drawing's (styles PRD D55).
+bool inGap(int lt, float dist, float factor) {
   if (lt == 0) return false;
   vec4 head = texelFetch(u_dash, ivec2(0, lt), 0);
   int own = int(head.z + 0.5);
-  float unit = own == 0 ? u_ltscale : sizeUnit(own, head.w);
+  float unit = own == 0 ? u_ltscale * factor : sizeUnit(own, head.w, factor);
   float total = head.x * unit;
   // A pattern under two pixels reads as a continuous line, as in AutoCAD.
   if (total < 2.0 * u_pixel) return false;
@@ -82,6 +99,10 @@ bool offscreen(vec2 lo, vec2 hi) {
 const COVERAGE = /* glsl */ `
 float coverage(float sidePx) {
   return clamp(u_width * 0.5 + 0.5 - abs(sidePx), 0.0, 1.0);
+}
+// A line of its own width (styles PRD D55).
+float coverageOf(float sidePx, float widthPx) {
+  return clamp(widthPx * 0.5 + 0.5 - abs(sidePx), 0.0, 1.0);
 }
 `;
 
@@ -137,14 +158,21 @@ precision highp float;
 ${VIEW}
 ${CULL}
 ${LAYERS}
+${WEIGHTS}
 layout(location = 0) in vec2 a_a;
 layout(location = 1) in vec2 a_b;
 layout(location = 2) in float a_dist;
 layout(location = 3) in vec4 a_color;
 layout(location = 4) in uvec4 a_layer;
+// Its pen (styles PRD D55): its weight in millimetres and its linetype's factor.
+layout(location = 5) in vec2 a_pen;
 out float v_side;
 out float v_dist;
+// The distances at its ends: a square cap past an end takes the dash or gap at that end (styles PRD D55).
+flat out vec2 v_range;
 flat out vec4 v_color;
+flat out float v_width;
+flat out float v_factor;
 
 void main() {
   vec4 color = layered(a_color, a_layer);
@@ -154,7 +182,8 @@ void main() {
   }
   vec2 a = a_a + u_origin;
   vec2 b = a_b + u_origin;
-  float halfPx = u_width * 0.5 + 1.0;
+  float width = lineWidthPx(a_pen.x);
+  float halfPx = width * 0.5 + 1.0;
   float halfW = halfPx * u_pixel;
   if (offscreen(min(a, b) - halfW, max(a, b) + halfW)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -171,7 +200,10 @@ void main() {
   gl_Position = vec4(u_view * p, 0.0, 1.0);
   v_side = side * halfPx;
   v_dist = a_dist + t * len + along;
+  v_range = vec2(a_dist, a_dist + len);
   v_color = color;
+  v_width = width;
+  v_factor = a_pen.y;
 }`;
 
 export const SEGMENT_FS = /* glsl */ `#version 300 es
@@ -182,12 +214,17 @@ ${COVERAGE}
 ${SHADE}
 in float v_side;
 in float v_dist;
+flat in vec2 v_range;
 flat in vec4 v_color;
+flat in float v_width;
+flat in float v_factor;
 out vec4 o_color;
 
 void main() {
-  if (inGap(int(v_color.a * 255.0 + 0.5), v_dist)) discard;
-  float c = coverage(v_side);
+  // Half a pixel inside its ends: a cap continues what the line drew last, even where a new dash would start.
+  float inset = min(u_pixel * 0.5, (v_range.y - v_range.x) * 0.5);
+  if (inGap(int(v_color.a * 255.0 + 0.5), clamp(v_dist, v_range.x + inset, v_range.y - inset), v_factor)) discard;
+  float c = coverageOf(v_side, v_width);
   if (c <= 0.0) discard;
   o_color = shade(v_color.rgb, c);
 }`;
@@ -201,6 +238,7 @@ precision highp float;
 ${VIEW}
 ${CULL}
 ${LAYERS}
+${WEIGHTS}
 uniform int u_steps;
 layout(location = 0) in vec2 a_center;
 layout(location = 1) in float a_radius;
@@ -209,10 +247,14 @@ layout(location = 3) in float a_sweep;
 layout(location = 4) in float a_dist;
 layout(location = 5) in vec4 a_color;
 layout(location = 6) in uvec4 a_layer;
+// Its pen (styles PRD D55): its weight in millimetres and its linetype's factor.
+layout(location = 7) in vec2 a_pen;
 out vec2 v_local;
 out float v_dist;
 flat out float v_radius;
 flat out vec4 v_color;
+flat out float v_width;
+flat out float v_factor;
 
 void main() {
   vec4 color = layered(a_color, a_layer);
@@ -221,7 +263,8 @@ void main() {
     return;
   }
   vec2 center = a_center + u_origin;
-  float halfW = (u_width * 0.5 + 1.0) * u_pixel;
+  float width = lineWidthPx(a_pen.x);
+  float halfW = (width * 0.5 + 1.0) * u_pixel;
   float dTheta = abs(a_sweep) / float(u_steps);
   float reach = (a_radius + halfW) / cos(dTheta * 0.5);
   if (offscreen(center - reach, center + reach)) {
@@ -239,6 +282,8 @@ void main() {
   v_dist = a_dist + a_radius * abs(a_sweep) * t;
   v_radius = a_radius;
   v_color = color;
+  v_width = width;
+  v_factor = a_pen.y;
 }`;
 
 export const ARC_FS = /* glsl */ `#version 300 es
@@ -251,11 +296,13 @@ in vec2 v_local;
 in float v_dist;
 flat in float v_radius;
 flat in vec4 v_color;
+flat in float v_width;
+flat in float v_factor;
 out vec4 o_color;
 
 void main() {
-  if (inGap(int(v_color.a * 255.0 + 0.5), v_dist)) discard;
-  float c = coverage((length(v_local) - v_radius) / u_pixel);
+  if (inGap(int(v_color.a * 255.0 + 0.5), v_dist, v_factor)) discard;
+  float c = coverageOf((length(v_local) - v_radius) / u_pixel, v_width);
   if (c <= 0.0) discard;
   o_color = shade(v_color.rgb, c);
 }`;
@@ -495,7 +542,7 @@ void main() {
   // paper, and an explicit opacity in 1/63 (0: the default look).
   int code = int(a_color.a * 255.0 + 0.5);
   int mode = code & 3;
-  float spacing = mode == 0 ? a_spacing : a_spacing * sizeUnit(mode, a_spacing);
+  float spacing = mode == 0 ? a_spacing : a_spacing * sizeUnit(mode, a_spacing, 1.0);
   vec2 n = vec2(-sin(a_angle), cos(a_angle));
   v_phase = spacing > 0.0 ? a_phase + dot(a_pos, n) / spacing : 0.0;
   v_spacing = spacing;

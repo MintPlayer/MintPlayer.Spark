@@ -1,6 +1,6 @@
 import {
   BlockRecord, blockModelSpaceName, CadDocument, Circle, Color, Entity, Hatch, HatchBoundaryPath, HatchPattern, HatchPolylineEdge,
-  HatchPatternLine, Insert, Layer, LayerFlags, Line, LineType, LwPolyline, LwPolylineFlags, LwPolylineVertex, Point, STYLE_APP,
+  HatchPatternLine, Insert, Layer, LayerFlags, Line, LineType, LineWeightType, LwPolyline, LwPolylineFlags, LwPolylineVertex, Point, STYLE_APP,
   TextEntity, Transparency, XY, XYZ, writeKeyValues,
 } from '@mintplayer/mercator-cad';
 import { DrawContext } from './draw';
@@ -127,6 +127,21 @@ describe('buildScene', () => {
     expect(tile.segments[SEGMENT_FLOATS + 4]).toBeCloseTo(10 + (5 * Math.PI) / 2, 3);
     expect(tile.segmentBytes[3]).toBe(new LinetypeTable().index('ISO02W100'));
     expect(tile.segmentBytes[3]).toBeGreaterThan(0);
+  });
+
+  it('gives each segment and arc its pen after its geometry: its weight in millimetres and its linetype factor (D55)', () => {
+    const p = polyline([
+      [X, Y, 0],
+      [X + 10, Y, Math.tan(Math.PI / 8)],
+      [X + 15, Y + 5, 0],
+    ]);
+    p.lineWeight = LineWeightType.W35;
+    p.lineTypeScale = 0.2;
+    const document = documentOf(p);
+    document.header.lineTypeScale = 2;
+    const tile = buildScene(document, { glyphs }).tiles[0];
+    expect([tile.segments[5], tile.segments[6]].map((v) => Number(v.toFixed(6)))).toEqual([0.35, 0.4]);
+    expect([tile.arcs[6], tile.arcs[7]].map((v) => Number(v.toFixed(6)))).toEqual([0.35, 0.4]);
   });
 
   it('stores a clockwise bulge as a negative sweep from its start vertex', () => {

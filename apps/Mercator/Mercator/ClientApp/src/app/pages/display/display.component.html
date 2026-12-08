@@ -1,0 +1,33 @@
+<section class="py-4" data-display-page>
+  <h1>{{ 'app.displayTitle' | t }}</h1>
+  <p class="lead">{{ 'app.displayLead' | t }}</p>
+
+  <bs-form>
+    <fieldset class="choice" role="radiogroup" aria-labelledby="display-line-weights-label">
+      <legend id="display-line-weights-label">{{ 'app.lineWeights' | t }}</legend>
+      @for (item of choices; track item) {
+        <bs-radio
+          name="display-line-weights"
+          [title]="('app.lineWeights_' + item + 'Title') | t"
+          [value]="item"
+          [checked]="lineWeights() === item"
+          [disabled]="status() === 'saving'"
+          (checkedChange)="$event && chooseLineWeights(item)"
+          [attr.data-display-line-weights]="item"
+        >
+          {{ 'app.lineWeights_' + item | t }}
+          <small class="hint">{{ ('app.lineWeights_' + item + 'Title') | t }}</small>
+        </bs-radio>
+      }
+    </fieldset>
+  </bs-form>
+
+  @switch (status()) {
+    @case ('saved') {
+      <bs-alert color="success" data-display-saved>{{ 'app.displaySaved' | t }}</bs-alert>
+    }
+    @case ('failed') {
+      <bs-alert color="danger" data-display-failed>{{ 'app.displaySaveFailed' | t }}</bs-alert>
+    }
+  }
+</section>

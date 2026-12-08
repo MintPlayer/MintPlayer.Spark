@@ -19,6 +19,13 @@ const withShortcuts = (): SparkAuthRoutesFeature => ({
   accountLinks: [{ key: 'shortcuts', path: '/account/shortcuts', label: { en: 'Keyboard shortcuts', fr: 'Raccourcis clavier', nl: 'Sneltoetsen' } }],
 });
 
+/** The Display page (docs/mercator_styles_symbols_PRD.md D55): how the drawings look on screen, beside the shortcuts. */
+const withDisplay = (): SparkAuthRoutesFeature => ({
+  paths: {},
+  children: [{ path: 'account/display', canActivate: [sparkAuthGuard], loadComponent: () => import('./pages/display/display.component') }],
+  accountLinks: [{ key: 'display', path: '/account/display', label: { en: 'Display', fr: 'Affichage', nl: 'Weergave' } }],
+});
+
 export const routes: Routes = [
   // The spike benches, in dev builds only (D31): production replaces them with none.
   ...labRoutes,
@@ -39,6 +46,7 @@ export const routes: Routes = [
         withExternalLogin(microsoftProvider(), githubProvider(), googleProvider()),
         withAccount(),
         withShortcuts(),
+        withDisplay(),
       ),
       { path: 'home', loadComponent: () => import('./pages/home/home.component') },
       // The editor, inside the shell (owner, 2026-12-03: the topbar and the menu stay), filling its main area. It is

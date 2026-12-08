@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BUILT_IN_LINETYPES, DEFAULT_DRAWING_SCALE, LinetypeTable, MAX_ELEMENTS, MAX_PATTERNS, MIN_ELEMENT_PX, PX_PER_MM, ROW_FLOATS,
-  builtInElements, worldPerMm,
+  BUILT_IN_LINETYPES, DEFAULT_DRAWING_SCALE, LinetypeTable, MAX_ELEMENTS, MAX_LINE_WEIGHT_MM, MAX_PATTERNS, MIN_ELEMENT_PX, PX_PER_MM,
+  ROW_FLOATS, builtInElements, lineWidthPx, worldPerMm,
 } from './linetypes';
 
 /** A row of the table's texels: its header (total, count, mode, smallest) and its elements. */
@@ -149,5 +149,29 @@ describe('print sizes per display mode (D4, D31)', () => {
     expect(worldPerMm('printed', 'fixed', scale, pixel, 3)).toBeCloseTo(PX_PER_MM * pixel, 12);
     expect(worldPerMm('printed', 'printedMin', scale, pixel, 3)).toBeCloseTo((MIN_ELEMENT_PX * pixel) / 3, 12);
     expect(worldPerMm('fixed', 'item', scale, pixel, 3)).toBeCloseTo(PX_PER_MM * pixel, 12);
+  });
+  it('scales a line’s pattern by its linetype factor, and keeps the 8 px floor for the scaled pattern (D55)', () => {
+    expect(worldPerMm('printed', 'item', scale, pixel, 3, 0.2)).toBeCloseTo(0.1, 12);
+    expect(worldPerMm('fixed', 'item', scale, pixel, 3, 2)).toBeCloseTo(2 * PX_PER_MM * pixel, 12);
+    // Zoomed in, the scaled 3 mm element is 0.3 m = 30 px: as printed, scaled.
+    expect(worldPerMm('printedMin', 'item', scale, 0.01, 3, 0.2)).toBeCloseTo(0.1, 12);
+    // Zoomed out, the floor is the same whatever the factor: the smallest element drawn stays 8 px.
+    expect(worldPerMm('printedMin', 'item', scale, pixel, 3, 0.2)).toBeCloseTo((MIN_ELEMENT_PX * pixel) / 3, 12);
+  });
+});
+
+describe('line weights (D55)', () => {
+  it('draws a weight as printed at the drawing’s scale: 0.5 mm at 1:500 is 0.25 m, 25 px at 1 cm a pixel', () => {
+    expect(lineWidthPx('printed', 0.5, 500, 0.01, 1)).toBeCloseTo(25, 9);
+    // Zoomed out, it never goes under the thinnest line.
+    expect(lineWidthPx('printed', 0.5, 500, 1, 1)).toBe(1);
+  });
+  it('draws a weight fixed on screen at 96 dpi, whatever the zoom', () => {
+    expect(lineWidthPx('fixed', 0.5, 500, 0.01, 1)).toBeCloseTo(0.5 * PX_PER_MM, 9);
+    expect(lineWidthPx('fixed', 0.5, 500, 10, 1)).toBeCloseTo(0.5 * PX_PER_MM, 9);
+    expect(lineWidthPx('fixed', 0.05, 500, 10, 1)).toBe(1);
+  });
+  it('draws every line as thin as the renderer’s when weights are off', () => {
+    expect(lineWidthPx('off', MAX_LINE_WEIGHT_MM, 500, 0.001, 1.5)).toBe(1.5);
   });
 });

@@ -161,6 +161,7 @@ import { SnapshotsDialogComponent } from './snapshots-dialog.component';
 import { StyleDialogComponent, type StyleDialogData } from './style-dialog.component';
 import { Router } from '@angular/router';
 import { KeymapService } from '../keymap/keymap.service';
+import { DisplayPreferencesService } from '../preferences/display-preferences.service';
 import type { PointerTool, ToolState } from '../editor/tool-modes';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
 import { AID_COMMANDS, keyOf, UCS_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
@@ -768,6 +769,7 @@ export class DrawingViewerComponent {
   /** The last command run: Enter on an empty command line runs it again. */
   private lastCommand: string | null = null;
   private readonly keymapService = inject(KeymapService);
+  private readonly displayPreferences = inject(DisplayPreferencesService);
   private readonly router = inject(Router);
   /** The effective keys, aliases and gestures of the user (PRD §4): the one place every key comes from. */
   protected readonly keymap = this.keymapService.keymap;
@@ -1055,6 +1057,15 @@ export class DrawingViewerComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    // How lines show their weights, the user's choice (styles PRD D55): a change on the Display page redraws at once.
+    effect(() => {
+      const display = this.displayPreferences.lineWeights();
+      untracked(() => {
+        if (this.renderer === undefined) return;
+        this.renderer.setLineWeights(display);
+        this.schedule();
+      });
+    });
     effect(() => {
       if (this.stylesPage.patternOptions().length === 0 || untracked(this.builtInPatterns) !== null) return;
       void this.spark.getLookupReference('MercatorFillPattern').then(
@@ -3559,6 +3570,7 @@ export class DrawingViewerComponent {
         this.secondCrs.set(secondCrsChoices(message.crs)[0] ?? null);
         this.atlas = { pixels: new Uint8Array(ATLAS_SIZE * ATLAS_SIZE), version: 0, capPx: message.capPx };
         const renderer = new Renderer(this.canvas().nativeElement, this.atlas, { pointSize: this.pointSize });
+        renderer.setLineWeights(this.displayPreferences.lineWeights());
         renderer.setLinetypes({ data: message.linetypes });
         renderer.setPointSymbol(message.pointSymbol);
         renderer.setLayers(message.layers);

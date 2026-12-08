@@ -764,6 +764,48 @@ The questions as asked, with Claude's recommendation each time:
     passes touches and clicks to the drawing; its buttons (End, the angle unit and its menu) keep theirs, and its text
     can no longer be selected. Checked at 390 by 844: a held touch under the card shows the loupe and places the
     point, and End still ends the measuring.
+- **D55 — Lines show their weights, as each user chooses, and a line's linetype scale scales its dashes** (owner,
+  2026-12-08: "I changed the dash-style of the currently selected line. However, It doesn't seem to apply. dashstyle,
+  line-width... Nothing is rendered"; asked, the owner chose "Let the user choose, through his global
+  settings/preferences", in this pull request).
+  - **Why nothing showed** (found on a drawing of a 20 m and a 3 m line):
+    - The renderer drew every line one width (`u_width`, its `lineWidth` option), so a lineweight was stored and
+      never drawn.
+    - A line's Linetype scale and the drawing's `$LTSCALE` were stored and never applied. The shader's `u_ltscale` was
+      one renderer option, never set, and only for world-size patterns.
+    - The built-in ISO linetypes are print-size (D20): ISO02W100 is a 12 mm dash and a 3 mm gap, 6 m and 1.5 m at
+      1:500, so the 3 m line was one dash and looked continuous. That is how it prints; the 20 m line was dashed.
+  - **Now each segment and arc carries its pen**, after its geometry: its weight in millimetres and its linetype factor
+    (`SEGMENT_FLOATS` 7, `ARC_FLOATS` 8). Both are resolved where the colour is (`styleOf`):
+    - **Weight** as AutoCAD resolves it: the line's own; ByLayer is its layer's; ByBlock is its INSERT's (Default at
+      the top); Default is 0.25 mm, `$LWDEFAULT`'s default (Mercator's header holds no `$LWDEFAULT`). W0 is the
+      thinnest line.
+    - **Linetype factor:** the line's Linetype scale times the drawing's `$LTSCALE`, for world-size and print-size
+      patterns alike, and for a shaped linetype's period and geometry (D32). Under "as printed, at least 8 px" the
+      floor is the scaled pattern's, so the smallest dash drawn stays 8 px.
+  - **The display is each user's, in their settings** (`MercatorUserSettings.LineWeightDisplay`, on every device they
+    sign in on), chosen on a new **Display** page in the account area, beside Keyboard shortcuts:
+    - **As printed** (the default): the weight at the drawing's scale, 0.5 mm at 1:500 is 0.25 m, so a line widens as
+      the user zooms in, as on paper.
+    - **Fixed on screen:** the weight's millimetres at 96 dpi, whatever the zoom.
+    - **Off:** every line one pixel, as before.
+    - A line is never thinner than the renderer's line width. An open editor follows a choice at once (a broadcast
+      channel, as the shortcuts do). The drawing's own `$LWDISPLAY` is not read: the user's choice decides.
+  - **What stays without weights:** a stored raster's image and the lab benches. The renderer's option defaults to off,
+    and only the editor's view sets the user's display. A tile's box is widened for culling and for its overview raster
+    by the widest weight, 2.11 mm, as the display shows it.
+  - **A dashed segment's square caps take the dash or gap at its ends**, half a pixel inside them. A cap's distance ran
+    past the segment and wrapped into the pattern: invisible at one pixel, but at 1 m wide the 3 m line showed a
+    stray 0.2 m piece of dash before its start, and a 0.5 m one after its last gap (it is exactly two periods long).
+  - **Checked in the browser** (a 20 m and a 3 m line, both 2 mm, ISO02W100, the 3 m one at Linetype scale 0.2; 1:500,
+    device-pixel ratio 1.25):
+    - **As printed:** both lines are 1 m wide; the 20 m line has 6 m dashes and 1.5 m gaps, the 3 m line 1.2 m and
+      0.3 m, and it ends on its gap.
+    - **Fixed** draws both about 7.6 device pixels wide, and **off** one pixel, the dashes the same.
+    - Each choice was saved through the service the page uses, and the open editor redrew with it at once. The page
+      shows the three choices with their descriptions, "As printed" chosen for a user who never chose.
+    - Setting the 20 m line's lineweight to 0.5 mm in the Properties panel redrew it a quarter as wide, and the
+      drawing saved.
 
 ## 4. Where each piece lands
 
@@ -1385,3 +1427,13 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     On My drawings, New, Edit, Delete, Upload, New style drawing and Report a file show their descriptions.
   - **Test:** ng-spark's query list shows an action's description as its tooltip, also while a selection rule disables
     it; a missing client method's reason wins; an action without one has no title.
+  - **Line weights drawn, and a line's linetype scale applied to its dashes** (D55; owner: the dash style and line
+    width of a selected line changed nothing on screen). The weight display is each user's, on a new Display page.
+  - **Tests:**
+    - render: the weight resolves as AutoCAD's (own, ByLayer, ByBlock, Default, W0); the linetype factor is the
+      line's scale times `$LTSCALE`; a shaped linetype's posts come twice as often and half as tall at scale 0.5;
+      a tile's segment and arc carry the weight and the factor after their geometry; a weight's pixels per display;
+      `worldPerMm` with a factor keeps the 8 px floor.
+    - server: the display defaults to printed, is stored alone, and anything else is refused.
+    - client: the service's default for a visitor, a user's load, a failed load and a save.
+    - E2E: a user turns the weights off on the Display page, and the choice survives a reload.

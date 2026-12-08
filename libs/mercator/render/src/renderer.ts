@@ -1,6 +1,16 @@
 import { ATLAS_SIZE, CELL, CELL_ORIGIN, CELLS_PER_ROW, type GlyphAtlas } from './glyph-atlas';
 import { LAYER_TEXTURE_WIDTH, layerStatePixels, type LayerState } from './layers';
-import { DEFAULT_DRAWING_SCALE, LinetypeTable, OVERRIDE_CODES, ROW_FLOATS, type DisplayOverride } from './linetypes';
+import {
+  DEFAULT_DRAWING_SCALE,
+  LINE_WEIGHT_CODES,
+  lineWidthPx,
+  LinetypeTable,
+  MAX_LINE_WEIGHT_MM,
+  OVERRIDE_CODES,
+  ROW_FLOATS,
+  type DisplayOverride,
+  type LineWeightDisplay,
+} from './linetypes';
 import { DEFAULT_POINT_SIZE, DOT, type PointSymbol } from './points';
 import {
   packSymbolGeometry,
@@ -43,8 +53,13 @@ export interface RenderCanvas {
 
 export interface RendererOptions {
   background?: 'dark' | 'light';
-  /** Line width in device pixels. */
+  /** Line width in device pixels: every line's, or with weights shown, the thinnest one's. */
   lineWidth?: number;
+  /**
+   * How lines show their weights (styles PRD D55): `off` by default, every line `lineWidth` wide, as rasters and the
+   * lab draw them. The editor's view shows them as its user chose (`setLineWeights`).
+   */
+  lineWeights?: LineWeightDisplay;
   /**
    * A point symbol's size in device pixels: 0.25rem on a page (`pointSizeInPixels`, D16), `DEFAULT_POINT_SIZE` when
    * unset, as a raster is drawn.
@@ -250,6 +265,7 @@ export class Renderer {
   /** `setSizing`'s: they win over the options', which are the renderer's first. */
   private drawingScale?: number;
   private displayMode?: DisplayOverride;
+  private lineWeights?: LineWeightDisplay;
   private readonly sets = new Map<string, TileSet>();
   private setBytes = 0;
   private readonly rasters = new Map<string, RasterTexture>();
@@ -624,7 +640,7 @@ export class Renderer {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
 
-    const margin = ((this.options.lineWidth ?? 1) + this.pointSize) * pixel;
+    const margin = (this.widestLine(pixel) + this.pointSize) * pixel;
     const visible = this.tiles.filter((t) => boxTouchesView(this.view, width, height, t.tile.bounds, margin));
     stats.tiles = visible.length;
     if (visible.length && this.scene) {
@@ -709,7 +725,7 @@ export class Renderer {
     const gl = this.gl;
     const [bx0, by0, bx1, by1] = t.tile.bounds;
     // Room for line widths and point symbols that reach past the entities' own box.
-    const pad = ((this.options.lineWidth ?? 1) + this.pointSize) * lod;
+    const pad = (this.widestLine(lod) + this.pointSize) * lod;
     const width = Math.ceil((bx1 - bx0 + 2 * pad) / lod);
     const height = Math.ceil((by1 - by0 + 2 * pad) / lod);
     const key = impostorKey(t, lod);
@@ -772,7 +788,7 @@ export class Renderer {
 
   /** The tiles of these sets that reach into the view, with a margin for the widest line and point. */
   private visibleTiles(sets: readonly string[], view: View, width: number, height: number): GpuTile[] {
-    const margin = ((this.options.lineWidth ?? 1) + this.pointSize) * view.pixel;
+    const margin = (this.widestLine(view.pixel) + this.pointSize) * view.pixel;
     const visible: GpuTile[] = [];
     for (const key of sets) {
       for (const t of this.sets.get(key)?.tiles ?? []) {
@@ -817,6 +833,9 @@ export class Renderer {
       sizing(p);
       gl.uniform1i(p.uniform('u_dash'), DASH_UNIT);
       gl.uniform1f(p.uniform('u_ltscale'), this.options.linetypeScale ?? 1);
+      // Each line's own width (styles PRD D55), as the user shows weights.
+      gl.uniform1i(p.uniform('u_weights'), LINE_WEIGHT_CODES[this.lineWeightDisplay]);
+      gl.uniform1f(p.uniform('u_weightUnit'), this.scaleN / 1000);
     };
     // The tile origin minus the view centre, in Float64: the one subtraction that must not happen on the GPU (D10).
     const origin = (p: Pass, t: GpuTile): void => gl.uniform2f(p.uniform('u_origin'), t.tile.ox - x, t.tile.oy - y);
@@ -980,6 +999,26 @@ export class Renderer {
   setDrawingScale(n: number): void {
     this.drawingScale = n;
     for (const key of [...this.impostors.keys()]) this.releaseImpostor(key);
+  }
+
+  /** How lines show their weights (styles PRD D55): the user's choice, from their settings. */
+  setLineWeights(display: LineWeightDisplay): void {
+    if (display === this.lineWeightDisplay) return;
+    this.lineWeights = display;
+    for (const key of [...this.impostors.keys()]) this.releaseImpostor(key);
+  }
+
+  private get lineWeightDisplay(): LineWeightDisplay {
+    return this.lineWeights ?? this.options.lineWeights ?? 'off';
+  }
+
+  private get scaleN(): number {
+    return this.drawingScale ?? this.options.drawingScale ?? DEFAULT_DRAWING_SCALE;
+  }
+
+  /** The widest line in pixels at `pixel` metres a pixel: the margin a tile's box needs for its lines (D55). */
+  private widestLine(pixel: number): number {
+    return lineWidthPx(this.lineWeightDisplay, MAX_LINE_WEIGHT_MM, this.scaleN, pixel, this.options.lineWidth ?? 1);
   }
 
   /** The Navigate toggle (D30): one mode for every symbol, or "item" for each symbol's own. */
@@ -1182,11 +1221,12 @@ export class Renderer {
 
   private upload(tile: Tile): GpuTile {
     const gl = this.gl;
-    const arcs = this.instanced(tile.arcs, tile.arcBytes, ARC_FLOATS, [[0, 2], [1, 1], [2, 1], [3, 1], [4, 1]], 5, tile.arcClasses);
+    // A segment's and an arc's pen (styles PRD D55) after their geometry, at the location past their colour and layers.
+    const arcs = this.instanced(tile.arcs, tile.arcBytes, ARC_FLOATS, [[0, 2], [1, 1], [2, 1], [3, 1], [4, 1], [7, 2]], 5, tile.arcClasses);
     const gpu: GpuTile = {
       // What drawing reads of the tile: not its arrays, which are on the GPU now and go with the caller's tile.
       tile: { key: tile.key, bounds: tile.bounds, ox: tile.ox, oy: tile.oy, maxTextHeight: tile.maxTextHeight },
-      segments: this.instanced(tile.segments, tile.segmentBytes, SEGMENT_FLOATS, [[0, 2], [1, 2], [2, 1]], 3)[0],
+      segments: this.instanced(tile.segments, tile.segmentBytes, SEGMENT_FLOATS, [[0, 2], [1, 2], [2, 1], [5, 2]], 3)[0],
       arcs: arcs.map((batch, i) => ({ ...batch, maxRadius: tile.arcClasses[i].maxRadius })),
       points: this.instanced(tile.points, tile.pointBytes, POINT_FLOATS, [[0, 2]], 1)[0],
       glyphs: this.instanced(tile.glyphs, tile.glyphBytes, GLYPH_FLOATS, [[0, 2], [1, 1], [2, 1], [3, 1], [4, 1]], 5)[0],

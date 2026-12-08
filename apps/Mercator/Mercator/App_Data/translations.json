@@ -909,6 +909,61 @@
       "fr": "Échelle du dessin",
       "nl": "Tekenschaal"
     },
+    "displayTitle": {
+      "en": "Display",
+      "fr": "Affichage",
+      "nl": "Weergave"
+    },
+    "displayLead": {
+      "en": "How your drawings look on this screen, on every device you sign in on. It changes nothing in the drawings themselves.",
+      "fr": "L'aspect de vos dessins à l'écran, sur chaque appareil où vous vous connectez. Cela ne modifie rien dans les dessins eux-mêmes.",
+      "nl": "Hoe je tekeningen er op het scherm uitzien, op elk toestel waarop je aanmeldt. Het verandert niets aan de tekeningen zelf."
+    },
+    "displaySaved": {
+      "en": "Saved.",
+      "fr": "Enregistré.",
+      "nl": "Opgeslagen."
+    },
+    "displaySaveFailed": {
+      "en": "Your choice could not be saved. Try again.",
+      "fr": "Votre choix n'a pas pu être enregistré. Réessayez.",
+      "nl": "Je keuze kon niet worden opgeslagen. Probeer het opnieuw."
+    },
+    "lineWeights": {
+      "en": "Line weights",
+      "fr": "Épaisseurs de ligne",
+      "nl": "Lijndiktes"
+    },
+    "lineWeights_printed": {
+      "en": "As printed",
+      "fr": "Comme à l'impression",
+      "nl": "Zoals afgedrukt"
+    },
+    "lineWeights_printedTitle": {
+      "en": "Each line as wide as it prints at the drawing's scale: it widens as you zoom in",
+      "fr": "Chaque ligne aussi large qu'à l'impression à l'échelle du dessin : elle s'élargit quand vous zoomez",
+      "nl": "Elke lijn zo breed als ze op de schaal van de tekening wordt afgedrukt: ze wordt breder als je inzoomt"
+    },
+    "lineWeights_fixed": {
+      "en": "Fixed on screen",
+      "fr": "Fixes à l'écran",
+      "nl": "Vast op het scherm"
+    },
+    "lineWeights_fixedTitle": {
+      "en": "Each line as wide on screen as its weight, whatever the zoom",
+      "fr": "Chaque ligne aussi large à l'écran que son épaisseur, quel que soit le zoom",
+      "nl": "Elke lijn zo breed op het scherm als haar dikte, ongeacht de zoom"
+    },
+    "lineWeights_off": {
+      "en": "Off",
+      "fr": "Désactivées",
+      "nl": "Uit"
+    },
+    "lineWeights_offTitle": {
+      "en": "Every line one pixel wide, whatever its weight",
+      "fr": "Chaque ligne large d'un pixel, quelle que soit son épaisseur",
+      "nl": "Elke lijn één pixel breed, ongeacht haar dikte"
+    },
     "dynAngle": {
       "en": "Angle",
       "fr": "Angle",

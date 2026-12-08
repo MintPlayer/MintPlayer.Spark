@@ -20,8 +20,9 @@ export const TILE_SIZE = 512;
 export const PRIMITIVE_BYTES = 8;
 
 /** Floats per instance of each pass, and the byte attributes that go with them ({@link PRIMITIVE_BYTES}). */
-export const SEGMENT_FLOATS = 5; // ax, ay, bx, by, distance along the line at a
-export const ARC_FLOATS = 6; // cx, cy, radius, start angle, signed sweep, distance at the start
+// A segment's and an arc's last two: its pen (styles PRD D55), its weight in millimetres and its linetype's factor.
+export const SEGMENT_FLOATS = 7; // ax, ay, bx, by, distance along the line at a, weight, linetype factor
+export const ARC_FLOATS = 8; // cx, cy, radius, start angle, signed sweep, distance at the start, weight, linetype factor
 export const POINT_FLOATS = 2; // x, y
 export const GLYPH_FLOATS = 6; // x, y (glyph origin), height, rotation, width factor, atlas cell
 export const HATCH_FLOATS = 4; // x, y, pattern angle, pattern phase at the tile origin (spacing in the bytes' pass)
@@ -162,13 +163,13 @@ class TileBuilder {
   }
 
   segment(a: Vec2, b: Vec2, dist: number, style: DrawStyle): void {
-    this.segments.push(a[0] - this.ox, a[1] - this.oy, b[0] - this.ox, b[1] - this.oy, dist);
+    this.segments.push(a[0] - this.ox, a[1] - this.oy, b[0] - this.ox, b[1] - this.oy, dist, style.weight, style.pattern);
     this.colour(this.segmentBytes, style, style.linetype);
     this.extend(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]));
   }
 
   arc(center: Vec2, radius: number, start: number, sweep: number, dist: number, style: DrawStyle): void {
-    this.arcs.push(center[0] - this.ox, center[1] - this.oy, radius, start, sweep, dist);
+    this.arcs.push(center[0] - this.ox, center[1] - this.oy, radius, start, sweep, dist, style.weight, style.pattern);
     this.colour(this.arcBytes, style, style.linetype);
     const box = new BoundsSink();
     box.arc(center, radius, start, sweep);

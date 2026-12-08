@@ -21,13 +21,40 @@ export const MIN_ELEMENT_PX = 8;
  * World units (metres) per millimetre of a print-size pattern, for the view's `pixel` (metres per pixel). The shader's
  * `sizeUnit` is this function, so a test here is a test of what is drawn.
  * `smallestMm`: the pattern's smallest element in millimetres.
+ * `factor`: what a line's linetype pattern is scaled by, its own linetype scale times the drawing's (styles PRD D55);
+ * the 8 px floor of `printedMin` is the scaled pattern's, so it stays readable.
  */
-export function worldPerMm(own: DisplayMode, override: DisplayOverride, scale: number, pixel: number, smallestMm: number): number {
+export function worldPerMm(own: DisplayMode, override: DisplayOverride, scale: number, pixel: number, smallestMm: number, factor = 1): number {
   const mode = override === 'item' ? own : override;
-  const printed = scale / 1000;
+  const printed = (scale / 1000) * factor;
   if (mode === 'printed') return printed;
-  if (mode === 'fixed') return PX_PER_MM * pixel;
+  if (mode === 'fixed') return PX_PER_MM * pixel * factor;
   return Math.max(printed, (MIN_ELEMENT_PX * pixel) / (smallestMm > 0 ? smallestMm : 1));
+}
+
+/**
+ * How lines show their weights (styles PRD D55), each user's own choice, kept in their settings: as printed at the
+ * drawing's scale, so a weight zooms with the drawing; fixed, its millimetres on a 96 dpi screen whatever the zoom; or
+ * off, every line as thin as the renderer draws one.
+ */
+export type LineWeightDisplay = 'printed' | 'fixed' | 'off';
+export const LINE_WEIGHT_DISPLAYS: readonly LineWeightDisplay[] = ['printed', 'fixed', 'off'];
+/** A user who never chose sees the weights as printed. */
+export const DEFAULT_LINE_WEIGHT_DISPLAY: LineWeightDisplay = 'printed';
+/** The display as the shader's `u_weights`. */
+export const LINE_WEIGHT_CODES: Readonly<Record<LineWeightDisplay, number>> = { off: 0, printed: 1, fixed: 2 };
+/** The widest weight a drawing can hold, 2.11 mm: the margin a tile's box needs for its lines. */
+export const MAX_LINE_WEIGHT_MM = 2.11;
+
+/**
+ * A line's width in pixels (D55): its weight in millimetres as the display shows it, never thinner than `thinnest`, the
+ * renderer's line width. `scale` is the drawing's `1:n`, `pixel` the view's metres per pixel. The shader's `lineWidthPx`
+ * is this function.
+ */
+export function lineWidthPx(display: LineWeightDisplay, weightMm: number, scale: number, pixel: number, thinnest: number): number {
+  if (display === 'printed') return Math.max(thinnest, (weightMm * scale) / 1000 / pixel);
+  if (display === 'fixed') return Math.max(thinnest, weightMm * PX_PER_MM);
+  return thinnest;
 }
 
 /** The code of a mode in the data texture and in a hatch's bytes; 0 is a world-size pattern, which no mode touches. */
