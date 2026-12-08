@@ -1311,3 +1311,8 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
   - **Kind 7** on one survey is a red pen and two points; every DWG LINE of both surveys has one of ours, so it is not
     a line in the export. Left as it is.
   - Tests: a group is neither an object nor counted; the notes name raster images and say nothing of groups.
+  - **Kind 12, the text box, looked at and left** (one on each survey with a DWG export): rich text, a run list
+    (g13's g4, one g1 per run, over a hundred for a short note) next to g2 {its place}, d3 its width and d4 its height
+    in the sheet's metres. The DWG export writes it as one MTEXT with formatting codes, top left, its rectangle d3 ÷ the
+    sheet's scale (0.0667 at 1:100 is the DWG's 6.673). One of the two is on the sheet layout. Reading the runs (fonts,
+    line breaks) is the work left.
