@@ -28,7 +28,9 @@ export type SnapKind =
   | 'nearest'
   // Tracked, not found in the index: along an acquired end's extension, or parallel to an acquired line (§5.39).
   | 'extension'
-  | 'parallel';
+  | 'parallel'
+  // A one-off only (point-on-shape PRD D16): `/n` typed, the hovered shape's points at each nth of its length.
+  | 'division';
 
 /** The kinds the index finds; `extension` and `parallel` come from `tracking.ts`. */
 export const ALL_SNAPS: ReadonlySet<SnapKind> = new Set<SnapKind>([

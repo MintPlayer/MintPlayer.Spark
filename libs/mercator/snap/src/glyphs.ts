@@ -20,4 +20,6 @@ export const SNAP_GLYPHS: Readonly<Record<SnapKind, string>> = {
   // A dotted-line cross with a dash through it, and two parallel strokes.
   extension: 'M-6,0H-2M2,0H6M0,-3V3',
   parallel: 'M-6,2L2,-6M-2,6L6,-2',
+  // Point-on-shape PRD D16: a line with three ticks, the shape cut in parts.
+  division: 'M-7,0H7M-4,-4V4M0,-4V4M4,-4V4',
 };

@@ -6,6 +6,7 @@ import type { MeasureContext, MeasureCursor } from './measure-tool';
 import type { NodeOp } from './nodes';
 import type { OrganiseChange } from './order-groups';
 import type { PlaneDraft, PlaneSource } from './plane-region';
+import type { PanelField, PointPanel } from './point-panel';
 import type { PropertyChange, QuickSelectQuery } from './properties';
 import type { StyleChanges } from './styles';
 import type { SymbolChoice, SymbolOp } from './styles-library';
@@ -385,6 +386,11 @@ export interface PickKeys {
    * units (24 CSS px). At a select prompt the tap places a polygon's vertex and never picks.
    */
   readonly lasso?: number;
+  /**
+   * The release of a drag (a grip dragged and let go, point-on-shape PRD D14): the point places at once, even on a plain
+   * spot on a shape, where a click would hold it.
+   */
+  readonly drag?: boolean;
 }
 
 /** The keys of a point's pick, and the aperture it was picked with, in drawing units. */
@@ -851,6 +857,42 @@ export class CommandSession {
     if (point === null) return false;
     this.respondPoint(request, point);
     return true;
+  }
+
+  /**
+   * The panel at the cursor (point-on-shape PRD D2, D11, D18): while the cursor is snapped on a shape with two
+   * neighbouring points, or once a click holds a point (D1); null otherwise. The page reads it after each hover and pick.
+   */
+  panel(): PointPanel | null {
+    // M0 stub: M1–M3 build it.
+    return null;
+  }
+
+  /**
+   * A box typed while a point is held (D17): the point moves to where the box says, and the other boxes follow. Nothing
+   * is placed. False when nothing is held, the box is disabled, or the text gives no point (the page marks the box).
+   */
+  typePanel(field: PanelField, text: string): boolean {
+    void field;
+    void text;
+    return false;
+  }
+
+  /**
+   * Enter, or the panel's OK (D17): places the held point as the prompt's answer. `split` (Ctrl+Enter, or Split on touch,
+   * at a prompt whose panel `splits`, D15) also splits the shape there. False when nothing is held.
+   */
+  placeHeld(options: { readonly split?: boolean } = {}): boolean {
+    void options;
+    return false;
+  }
+
+  /**
+   * Escape while a point is held (D17): lets it go; the prompt stays and the cursor hovers again. False when nothing is
+   * held: the page's Escape then ends the command, as before.
+   */
+  releaseHeld(): boolean {
+    return false;
   }
 
   /** A request's line: its `constrain`, or the line `hold` gives for the point. */

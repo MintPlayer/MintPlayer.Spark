@@ -280,6 +280,11 @@ export interface InputSettings {
    * as ortho along any axis. It beats ortho and polar; null for none.
    */
   lock: Vec2 | null;
+  /**
+   * "Confirm a point on a shape" (point-on-shape PRD D6, Pythagoras' Puntenbevestiging): a click on a plain spot on a
+   * shape holds the point for the panel's boxes, and Enter places it. Off, it places at once. On when absent.
+   */
+  confirm?: boolean;
 }
 
 export const DEFAULT_INPUT: InputSettings = {

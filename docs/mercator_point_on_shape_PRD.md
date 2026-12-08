@@ -1,13 +1,16 @@
-# PRD and plan: a point on a shape, placed by its distances (the station bar)
+# PRD and plan: a point on a shape, placed by its distances, and the tools re-grouped
 
-**Status (2026-12-08):** investigated, not built. The owner's request (§1) has not been grilled yet: decisions D1–D14
-(§3) are Claude's, taken from the evidence in §2. They answer the open questions Q1–Q10 with a recommendation each,
-and the owner may override any of them. Spikes S1–S5 (§5) come first, then M1–M7 (§6).
+**Status (2026-12-08):** grilled, being built.
+- D1–D16 (§3) are the owner's: the request (§1) and the grill's Q1–Q13. D17–D20 are Claude's, from the evidence in §2.
+- The owner asked to go straight on to the spikes and the implementation, the goal a green pull request.
+- S1 waits for the PC to be free. S6's map waits for the owner's approval.
 
 This file is both the PRD and the plan. It widens the styles PRD's D40 (`docs/mercator_styles_symbols_PRD.md`: PERP's
-and PAR's three station fields) from those two commands to every point a command asks for. It amends
-`docs/mercator_PRD.md` §5.34 (point entry) and §5.39 (dynamic input). Each of those sections gets a pointer here once
-the work lands.
+and PAR's three station fields) from those two commands to every point a command asks for. It amends:
+- `docs/mercator_PRD.md` §5.34 (point entry) and §5.39 (dynamic input);
+- §5.50–§5.54 (the tool windows, the toolbar, the status bar), through the re-group (D12).
+
+Each of those sections gets a pointer here once the work lands.
 
 The topic is user experience. The geometry is mostly there (F2). What is missing is how the point is held, shown,
 typed and confirmed (F3–F5).
@@ -268,120 +271,170 @@ distance. Pythagoras alone asks after the click.
 
 ## 3. Decisions
 
-### The owner's (from the request, §1; to confirm when grilled)
+### The owner's (asked and grilled 2026-12-08)
 
-- **D1 — A click on a shape holds the point and focuses the first box; Enter places it.** Typing a number first moves
-  the point. A click on an existing point places it at once ("click an already-existing point").
-- **D2 — The boxes show the distances to the shape's two neighbouring points, live while hovering,** and sit in a
-  toolbar, not at the cursor.
-- **D3 — This holds in every tool that asks for a point**, PERP and PAR included ("while drawing a shape").
-- **D4 — PERP and PAR take three starts after the reference A:** a point held on a line B, the new line still
-  perpendicular or parallel to A; an existing point; and (D40) coordinates.
+- **D1 — A click on a plain spot on a shape holds the point and focuses the panel's first box; Enter places it.**
+  - Typing a number first moves the point along the shape.
+  - The owner confirmed §1's summary: "exactly".
+- **D2 — The boxes show the distances to the shape's two neighbouring points,** live while the cursor hovers. Where they
+  sit: D11.
+- **D3 — Every command that asks for a point takes part,** PERP and PAR included.
+- **D4 — PERP and PAR take a reference P first, then a start:**
+  - held on P;
+  - held on another line X, the new line still perpendicular or parallel to P;
+  - or at an existing point.
+
+  The owner's sequence is D9.
+- **D5 — A well-known point never asks** (Q1). The owner: "If the cursor snapped to a well-known point, the app doesn't
+  need to ask for distances or x/y coordinates."
+  - **Placed at once:** every named snap:
+    - endpoint, node and insertion;
+    - intersection;
+    - centre (the owner's example: "the center of a 3-point circle");
+    - midpoint, perpendicular, tangent and quadrant;
+    - the tracked points and the divisions (D16).
+  - **Waits:** `nearest` alone, a plain spot on a shape. That includes a circle's or an ellipse's circumference: "if the
+    cursor just snapped to the circumference of a circle/ellipse, you can ask for the distance to the neighboring lines".
+  - **No snap** (OSNAP off): the click places where it is, as today.
+  - **Hovering a well-known point on a shape,** the panel may still show its distances; the click does not wait.
+- **D6 — The wait can be switched off** (Q2, B).
+  - The switch is "Confirm a point on a shape", among the snap settings (a right click or a long press on OSNAP).
+  - It is kept per browser with the other drafting toggles (`mercator.drafting`), and is on by default.
+  - It is Pythagoras' Puntenbevestiging (F1).
+  - Off, a click on a shape places at once, and the panel only shows the distances.
+- **D7 — The neighbouring points** (Q3, A):
+  - **An open shape measures to its own ends:**
+    - a line's ends;
+    - a polyline segment's two vertices, a closed polyline's too;
+    - an arc's or a bulge's ends.
+  - **A circle or an ellipse,** which has no ends, measures to the nearest crossing shape on either side, along it:
+    - crossed once: both boxes count from that crossing, one each way round;
+    - crossed by nothing: there is nothing to measure from, so a click places at once;
+    - only shapes that can be snapped count: a layer set to Frozen or Hidden gives no neighbour.
+  - **Other points lying on an open shape** (POINTs, symbols, other shapes' crossings) **do not count,** as in
+    Pythagoras (F1).
+- **D8 — Along the curve** (Q4, A): on an arc, a bulge, a circle and an ellipse the distance runs along the curve, so
+  the two boxes add up to the curve's length between its neighbours. Straight (taped) distances are not offered.
+- **D9 — PERP and PAR take two clicks, as in Pythagoras** (Q5, B). The owner's sequence:
+  1. "You click the base-line P you want to draw perpendicular to - the line is marked with a ⟂ symbol".
+  2. "You click anywhere else in the drawing, for example on another straight line X (between X1 and X2), the position
+     of the point isn't well know, so the app asks for the distance to X1 or X2".
+  3. "The user enters either the first or last distance value. The point is repositioned along the line X". Enter
+     places it (D1).
+  4. "The user moves the cursor, a preview line is drawn, starting from X perpendicular to P".
+
+  More:
+  - A click on P itself holds the start on P.
+  - A click on a well-known point places the start there at once (D5).
+  - PAR is the same, held parallel.
+- **D10 — A third box, D or L, in one place** (Q6, C: "C is fine. Otherwise B"):
+  - **D,** the perpendicular distance to P, applies when PERP's or PAR's start is on another shape than P.
+    - D is focused first, as in Pythagoras and D40.
+    - On P itself D is 0 and disabled, and the first distance is focused.
+  - **L,** the new line's length, applies when the request has a last point (LINE's second point, a PLINE vertex, MOVE's
+    second point).
+    - The point is where the circle of radius L round the last point meets the shape: the meeting nearer the held
+      point.
+    - L comes after the distances in the Tab order. S1 checks Pythagoras' order.
+  - D and L never apply together, so they share one place, as Pythagoras' L/D field does.
+- **D11 — The panel floats at the cursor** (Q7). The owner, on "your eyes travel from the cursor to the bottom of the
+  screen and back for every number": "Oh indeed, you placed the inputs in a floating overlay panel. Yes, I think i like
+  that more actually when the user is drawing". D18 gives its details.
+- **D12 — Re-group every tool, button and input to its logical place, in this pull request** (Q8, A). The owner:
+  "Re-group all tools/buttons/inputs to their logical place".
+  - Spike S6 audits every one and proposes a map.
+  - The owner approves the map.
+  - M6 builds it.
+- **D13 — Touch: a first tap previews, and a tap on its marker clicks.** The owner: "tap on a line should probably first
+  show a red sparkling icon which disappears after 3 seconds, tapping that red icon again means actually clicking".
+  - Which taps preview (Q9, Q10, B): a tap that snapped to something, a well-known point or a shape.
+  - A tap on empty space places at once, as today.
+  - D20 gives the details.
+- **D14 — Grips** (Q11, A):
+  - **The two-click grip edit waits** like any other point: click the grip, release, move, then click a plain spot on a
+    shape.
+  - **A drag released on a shape places at once.**
+  - **Enter, during a grip edit:** with a point held it places the point; with none held it still goes to the next mode.
+- **D15 — Split at the point, in POINT only** (Q12, B), as in Pythagoras' point tool:
+  - Ctrl+Enter in the panel places the point and splits the shape there.
+  - Both pieces keep the colour, layer and style.
+  - On touch, a Split button in the panel does the same.
+  - The tooltip says POINT only.
+- **D16 — Dividers as a one-off snap, `/n`** (Q13, B):
+  - `/3` typed at a point prompt makes the next point take only the hovered shape's points at thirds, along it (D8).
+  - n runs from 2 to 19.
+  - Like END, MID and INT, it serves one point.
+  - A division point is well known, so it places at once (D5).
+  - The help and the command line's suggestions show it.
 
 ### Claude's (from the evidence; the owner may override)
 
-- **D5 — Which snaps hold, and which place at once** (Q2):
-  - **Hold:** `nearest`, the on-shape snap. Its marker is what the user sees on the shape, and it is the only snap whose
-    position is not already exact.
-  - **Place at once:** every exact point:
-    - `VERTEX_SNAPS` (endpoint, node, insertion);
-    - intersection, midpoint, centre, quadrant;
-    - perpendicular and tangent (measured from the last point);
-    - the tracked ones.
-
-    These are "an already-existing point" (D1), or a construction the user already chose.
-  - **No snap, no hold:** with OSNAP off, a click places where it is, as today.
-- **D6 — A per-user switch, "Confirm a point on a shape", on by default** (Q1). It is Pythagoras' Puntenbevestiging
-  (F1). Off, a click on a shape places at once and the bar only shows the distances.
-  - It lives with the drafting aids (`mercator.drafting` in `localStorage`, `docs/mercator_PRD.md` §5.39).
-  - If the owner wants it saved per account, it moves to `MercatorUserSettings` with the display settings (#801 D55).
-- **D7 — The shapes and their neighbouring points** (Q3, Q4):
-  - **A line:** its two ends.
-  - **A polyline:** the clicked segment's two vertices. A polyline is a chain of Pythagoras' lines (F1).
-  - **An arc, or a polyline's bulge:** its two ends, measured **along the arc**. A chord distance would mean a different
-    point for the same number on a different radius; along the arc is what a surveyor's stationing measures. S1 checks
-    what Pythagoras does.
-  - **A full circle:** no ends, so no A or B: the bar shows nothing to type, and a click on a circle places at once.
-  - **An ellipse, a spline or a hatch edge:** none in this work. They are chords in the index (F2), and a distance
-    along a chord is not along the shape.
-  - **Other points lying on a shape** (POINTs, symbols, other shapes' crossings) **do not count,** as in Pythagoras
-    (F1). A user who wants one of them uses its snap.
-- **D8 — The bar's fields:**
-  - **A:** the distance from the end nearer to the click, along the shape.
-  - **B:** the distance from the other end.
-  - **D or L, in one place** (Pythagoras' L/D, F1):
-    - **D:** the perpendicular distance to PERP's or PAR's reference, when the point is on another shape than the
-      reference (D40).
-    - **L:** the new line's length, when the request has a last point. LINE's second point, a PLINE vertex and MOVE's
-      second point are examples. The point is then where the circle of radius L round the last point meets the shape,
-      the meeting nearer the held point.
-  - **Nearer end, frozen:** A's end is fixed at the click. It does not flip when the typed value passes the middle.
-  - **First field:** D when D applies (Pythagoras: "het eerste veld … is dat van de loodrechte afstand"), otherwise A.
-    S1 checks L against Pythagoras' line tool.
-  - **Values:** A + B is the shape's length.
-    - A field typed moves the point at once and recomputes the others. Pythagoras recomputes on Tab; a web page can do
-      it on every key.
-    - A negative value, or one past the other end, puts the point on the extension (F1). On an arc it continues round
-      the arc's circle, up to a full turn.
-  - **Number format:** a decimal point or comma (`typedNumber`). Distances show in the drawing's unit, to 3 decimals as
+- **D17 — The hold, and the keys while it lasts:**
+  - **The held point stays put** while the mouse moves on. The crosshair follows the mouse, and wheel zoom and pan still
+    work (Pythagoras, `line2.htm`).
+  - **The preview** is drawn with the held point: LINE's rubber band ends there, and PERP's perpendicular passes
+    through it.
+  - **The first distance counts from the neighbour nearer the click,** fixed at the click. It does not flip when a
+    typed value passes the middle.
+  - **A box typed** moves the point at once and recomputes the others.
+    - The two distances add up to the length between the neighbours.
+    - A negative value, or one past the other neighbour, continues along the shape: on a line's extension (F1), round
+      an arc's or a circle's curve, up to a full turn.
+    - A text that gives no point marks its box as invalid, and the point stays where it was.
+  - **Number format:** a decimal point or comma (`typedNumber`). The values show in the drawing's unit, to 3 decimals as
     DYN does (DV `:3144`).
-- **D9 — The hold, and the keys while it lasts:**
-  - **The held point stays put** while the mouse moves on. The crosshair still follows the mouse, and wheel zoom and
-    pan still work (Pythagoras, F1).
-  - **The preview** is drawn with the held point. LINE's rubber band ends there; PERP's perpendicular passes through it.
-  - **Enter, or OK in the bar,** places the held point. Enter with nothing typed places it where it was clicked, so a
-    click and Enter is the owner's "hits <enter>".
-  - **Tab and Shift+Tab** move between the fields. Pythagoras' Shift+Tab default field is left out (§7).
-  - **Escape** lets the point go: hovering again, the command still running. A second Escape ends the command.
-    - The box stops the key, which also fixes F4's double Escape.
-  - **A click elsewhere repositions:**
-    - on a shape, it holds again there (the owner's "placed or repositioned");
-    - on an existing point, it places there at once;
+  - **Enter, or OK in the panel,** places the held point. Enter with nothing typed places it where it was clicked.
+  - **Tab and Shift+Tab** move between the boxes. Pythagoras' Shift+Tab default field is left out (§7).
+  - **Escape** lets the point go: hovering again, the command still running. A second Escape ends the command. The panel
+    stops the key, which also fixes F4's double Escape.
+  - **A click elsewhere** depends on where it lands:
+    - on a plain spot on a shape, it holds again there;
+    - on a well-known point, it places there;
     - on nothing, it places there.
-  - **Space** is a character in a box, not Enter. A typed value must not be lost to a stray Space.
-- **D10 — The bar lives in the dock, next to the command line** (Q5).
-  - It is always present while a command runs, so the layout does not jump.
-  - Its fields are disabled (empty, greyed) when the cursor is on no shape.
-  - It is a dock pane like the drafting aids and the status bar (F5), so the user can move it.
-  - S5 places it on a tablet and a phone.
-- **D11 — DYN loses its station fields** (Q5). One place for the distances; DYN keeps its distance and angle at the
-  cursor.
-- **D12 — The canvas shows which end is which** (S3 checks it):
-  - two dimension-like legs along the shape, from A's end to the point and from the point to B's end;
-  - each leg labelled with its box's letter and value;
+  - **Space** is a character in a box, not Enter.
+  - **Typing while only hovering** (nothing held) goes where it goes today: DYN's box or the command line, as a
+    coordinate or a direct distance. The panel's boxes take keys only once a point is held. A direct distance typed
+    while the cursor happens to cross a line keeps its meaning.
+- **D18 — The panel at the cursor** (D11's details):
+  - **One panel, with DYN on or off.** Q2's switch already decides the wait.
+  - **While hovering** it follows the cursor, 18 px off as DYN's box does, and shows the live distances.
+    - Off a shape it shows DYN's distance and angle when DYN is on, and nothing otherwise.
+  - **Once a point is held** it stops following and pins beside the held point, in world coordinates. It stays with the
+    point when the user zooms or pans, and the mouse can reach it.
+  - **DYN's box and D40's three fields become this one panel.**
+- **D19 — The canvas shows which end is which:**
+  - two dimension-like legs along the shape, from the first neighbour to the point and from the point to the second;
+  - each leg labelled with its box's letter and value, so the values can be read at the cursor;
   - the held point drawn with its own marker, filled where the hover marker is hollow.
+- **D20 — The touch preview's details:**
+  - The red marker pulses for 3 seconds. Its target is at least 44 px.
+  - During the preview the panel shows the live distances.
+  - **A tap on the marker is the click:**
+    - a well-known point places;
+    - a plain spot holds the point and focuses the first box. The keyboard opens, and its Enter places the point.
+  - **A tap elsewhere** moves the preview there.
+  - **As today:** a drag pans, and a long press aims with the loupe.
+  - **Near the screen's edges** the panel flips to the other side of the point, and keeps clear of the ↵ (S5).
 
-  The boxes alone cannot say which end is "nearer" once the user zooms.
-- **D13 — PERP and PAR: one click on the reference holds the start on it** (Q6). The owner's second example: "clicks
-  on the line, the first textbox is focused … The point is placed".
-  - The reference click picks A and also holds the start on A at the click, with D disabled since D is 0 on A itself.
-  - From there:
-    - Enter places the start on A;
-    - a click on a line B holds the start on B, the reference staying A, with D first (the owner's third example);
-    - a click on an existing point places the start there (the fourth);
-    - coordinates typed place it there.
-  - Pythagoras takes two clicks, the reference and then the start (F1). This saves the second click on the same line
-    and loses nothing.
-- **D14 — On touch, a tap holds the point and shows the bar, without focusing a box** (Q9).
-  - The phone's keyboard would cover half the drawing (F9).
-  - A tap on a box focuses it.
-  - The page's ↵ places the held point.
-  - A long press (the loupe) shows the live distances while it aims.
+### Questions and answers (grilled 2026-12-08)
 
-### Open questions for the owner (each has a recommendation above)
+The first draft's table (Q1–Q10) is replaced by the questions as they were asked.
 
-| # | Question | Recommendation |
+| # | Question | The owner's answer |
 |---|---|---|
-| Q1 | Confirming a point on a shape: always, or a per-user switch? On by default? | D6: a switch, on by default |
-| Q2 | Which snaps hold the point for the bar, and which place at once? | D5: `nearest` holds; every exact point places |
-| Q3 | Arcs: distance along the arc or along the chord? A full circle: no fields? | D7: along the arc; a circle has no fields |
-| Q4 | "Neighbouring points": the shape's ends (a polyline segment's vertices), or also other points lying on it? | D7: the ends only, as Pythagoras |
-| Q5 | Where does the bar sit: a dock pane by the command line, a top toolbar, or at the cursor? Does DYN lose its station fields? | D10, D11: a dock pane; DYN loses them |
-| Q6 | PERP and PAR: does the reference click also hold the start on it (one click), or is the start a second click as in Pythagoras? | D13: one click |
-| Q7 | Pythagoras' Ctrl at the confirmation splits the shape at the point. Wanted, and in which commands? | Out of this work (§7); POINT and BREAK first if wanted |
-| Q8 | Pythagoras' digits 2–9 divide a shape and snap to the division points. Mercator's digits start typed input. Wanted, and on which key? | Out of this work (§7) |
-| Q9 | On touch, does a tap focus the box (opening the keyboard), or only show the bar? | D14: show only; a tap on the box focuses it |
-| Q10 | Grip drags (a grip dropped on a line): hold for the bar too, or place at once? | Place at once; S4 confirms |
+| Q1 | Which clicks wait for the distances? | A well-known point never asks; a plain spot on a shape waits, a circle's or an ellipse's circumference included (D5) |
+| Q2 | Can the wait be switched off? | B: a switch among the snap settings, per browser, on by default (D6) |
+| Q3 | What counts as a neighbouring point? | A: an open shape's own ends; a circle's or an ellipse's nearest crossings (D7) |
+| Q4 | On a curve, along it or straight? | A: along (D8) |
+| Q5 | PERP and PAR: one click or two before the start? | B: two, with the owner's sequence (D9) |
+| Q6 | A third box besides the two distances? | C: D or L, D first in PERP and PAR (D10) |
+| Q7 | Where do the boxes sit? | A floating panel at the cursor (D11) |
+| Q8 | The re-group: in this work or separately? | A: in this pull request, after an audit (D12) |
+| Q9 | Touch: does a tap open the keyboard? | A first tap previews with a red marker for 3 s; a tap on it clicks (D13) |
+| Q10 | Which taps preview? | B: a tap that snapped to something (D13) |
+| Q11 | Does a grip's new position wait? | A: the two-click way waits, a drag does not (D14) |
+| Q12 | Split at the point (Pythagoras' Ctrl)? | B: in POINT only, Ctrl+Enter, a Split button on touch (D15) |
+| Q13 | Dividers (Pythagoras' digits)? | B: a one-off snap `/n` (D16) |
 
 ## 4. Scenarios
 
@@ -391,74 +444,90 @@ Each comes with its source and its place in the work. "Free" means it follows fr
 |---|---|---|---|
 | SC1 | A point on a line at a distance from one of its ends, in any command (POINT, LINE, MOVE's base …) | owner, F1 | M3 |
 | SC2 | The same past an end: a negative distance, or one longer than the line | F1 | M1 |
-| SC3 | PERP from a point on its own reference, at a distance along it | owner (2nd example) | M3 (D13) |
-| SC4 | PERP with reference A, its start on line B, by a distance along B or the perpendicular distance D to A | owner (3rd), D40 | M3 |
-| SC5 | PERP with reference A, its start an existing point | owner (4th) | M3 (works today) |
+| SC3 | PERP from a point on its own reference P (click P, then P again) | owner | M3 |
+| SC4 | PERP with reference P, its start on line X, by a distance along X or the perpendicular distance D to P | owner (D9), D40 | M3 |
+| SC5 | PERP with reference P, its start an existing point | owner | works today |
 | SC6 | SC3–SC5 for PAR | owner | M3 |
 | SC7 | PAR on an arc or circle (a tangent), PERP on one (a radius) | F1, D40 | built |
 | SC8 | A line's end on another line, by the new line's length L | F1 (`line2.htm`) | M1, M3 |
 | SC9 | PERP's and PAR's end at the first line met, or at a typed length | D40 | built |
-| SC10 | A point on an arc or a polyline's bulge, along it | owner ("arc"), Q3 | M1 |
-| SC11 | A point on a full circle | owner ("circle"), Q3 | no fields (D7) |
+| SC10 | A point on an arc or a polyline's bulge, along it | owner, D8 | M1 |
+| SC11 | A point on a circle or an ellipse, between its nearest crossings | owner (Q1), D7 | M1, M2 |
 | SC12 | A polyline: the point between the clicked segment's vertices | D7 | M2 |
 | SC13 | A symbol inserted at a distance along a line (a manhole 12.30 m along a kerb) | F6 | free |
 | SC14 | MOVE or COPY to a point at a distance along a line | F6 | free |
 | SC15 | BREAK at a distance along a line | F6 | free |
-| SC16 | Several points along one line in a row (Pythagoras' Shift lock) | F1 | free (POINT repeats) |
-| SC17 | Repositioning: a second click elsewhere before Enter | owner ("placed or repositioned") | M3 (D9) |
-| SC18 | A tap on a phone, then a typed distance | F9 | M5 |
-| SC19 | Split the shape at the placed point (Pythagoras' Ctrl) | F1 | Q7, §7 |
-| SC20 | Divide a shape into n parts and take a division point (Pythagoras' digits, MicroStation's divisor) | F1, F11 | Q8, §7 |
-| SC21 | A point on a chain by cumulative distance and offset (Pythagoras' CDZ on a path) | F1 | §7 |
-| SC22 | The new point's Z, interpolated along the line | F1 | §7 (Stage 3's points) |
+| SC16 | Several points along one line in a row (Pythagoras' Shift lock) | F1 | free: POINT repeats (`drafting-commands.ts:551-557`) |
+| SC17 | Repositioning: a second click elsewhere before Enter | owner | M3 (D17) |
+| SC18 | A tap previews, a tap on the red marker clicks, then a typed distance | owner (D13) | M5 |
+| SC19 | POINT splits the shape at the point: Ctrl+Enter, or Split on touch | owner (D15) | M3, M4 |
+| SC20 | `/3`: the next point at a third of the hovered shape | owner (D16) | M1, M3 |
+| SC21 | A grip moved to a distance along a line, the two-click way | owner (D14) | M3 |
+| SC22 | A well-known point placed at once: an end, an intersection, a 3-point circle's centre | owner (D5) | M3 (a regression test) |
+| SC23 | The wait switched off: a click on a shape places at once | owner (D6) | M3 |
+| SC24 | A point on a chain by cumulative distance and offset (Pythagoras' CDZ on a path) | F1 | §7 |
+| SC25 | The new point's Z, interpolated along the line | F1 | §7 (Stage 3's points) |
 
 ## 5. Spikes
 
-Each spike ends with its findings written into this file, with their evidence.
+Each spike ends with its findings written into this file, with their evidence. The owner asked to go straight on to
+the spikes and the implementation (2026-12-08). S2, S3 and S5 are therefore done inside their milestones, with their
+evidence written here.
 
-- **S1 — Pythagoras, watched.** The help leaves these open:
+- **S1 — Pythagoras, watched.** The help and the grill leave these open:
   - which end is the first distance field;
-  - whether a click on the reference also asks for the start (D13);
-  - whether an arc's distance is along it or its chord (D7);
-  - which field comes first for a line's end on a line: the distances or L (D8);
   - whether the mouse moves a held point;
+  - which comes first for a line's end on a line: the distances or L;
+  - whether the digits stay active for several points;
   - where the control panel sits.
 
-  **How:** the owner shows it, or Claude drives Pythagoras through `windows-mcp`, in a new tab on a drawing Claude
-  makes, leaving the owner's tabs alone. It needs the owner's go, and an unlocked PC.
+  **How:** Claude drives Pythagoras through `windows-mcp`, in a new tab on a drawing Claude makes, leaving the owner's
+  tabs alone. This takes over the mouse and the keyboard, so it runs only while the owner is away from the PC, with the
+  owner's go. Until then D17 and D10 stand.
 
-  **Done when:** a table of the six answers, each with a screenshot (scrubbed) or the owner's word.
-- **S2 — One query for the snap and its shape.**
-  - `SnapResult` carries the shape it lies on, from the same query: a segment `{a, b}`, or an arc
-    `{center, radius, start, sweep}` in the polyline's own direction.
-  - `lineAt`'s second query goes (F3).
+  **Done when:** a table of the five answers, each with a scrubbed screenshot.
+- **S2 — One query for the snap and its shape** (in M1 and M2):
+  - The cursor's snap carries the shape it lies on, from the same query: a segment, an arc, or a circle or an ellipse
+    between its crossings. `lineAt`'s second query goes (F3).
+  - The crossings of a circle or an ellipse come only from shapes that can be snapped.
+  - A bulge's arc does not need its polyline's direction (F8). The first distance counts from the neighbour nearer the
+    click, whichever way the arc was stored.
 
   **Done when:** red tests, then green:
-  - the cursor at a polyline's vertex, near an intersection, and on a bulge drawn clockwise;
-  - the cost of one hover unchanged in `bench.ts`.
-- **S3 — The hold, focus and keys, in a throwaway prototype on the viewer.** A click holds and focuses a box in the
-  dock; typing moves the point; Enter, Escape and Tab behave as D9 says. Checked against:
-  - the keymap;
-  - `steer`;
-  - `measureKey`;
-  - the command line's focus;
-  - wheel zoom and pan while held;
+  - the cursor at a polyline's vertex, near an intersection, and on a bulge;
+  - a circle crossed by nothing, once, twice and many times; an ellipse;
+  - one hover's cost unchanged in `bench.ts`, and a circle's crossings in a dense drawing costing about one snap query.
+- **S3 — Focus and keys** (in M4): a key table for D17 (key, where the focus is, what happens), checked in the browser
+  against:
+  - the keymap, `steer`, `measureKey` and the command line;
+  - wheel zoom and pan while a point is held;
   - a click on the canvas while a box has focus.
-
-  **Done when:** a key table (key, where focus is, what happens) in this file, and D12's legs looked at by the owner.
-- **S4 — The opt-outs.** Every point request (F6) is listed with "holds" or "places at once":
+- **S4 — The opt-outs.** Every point request (F6) is listed as "waits" or "places at once", with the reason for each
+  opt-out:
   - PLANE's `raw`;
-  - grip drags (Q10);
+  - a grip's drag (D14);
   - the distance and angle requests (a radius picked on a line);
-  - UCS points.
-
-  **Done when:** the list is in §4's table or a new one, with the reason for each opt-out.
-- **S5 — The bar on three screens.** The bar's three fields and its OK in the dock:
-  - on a desktop;
-  - on a tablet;
-  - on a phone, where the bottom bar is narrow and the keyboard covers half the screen.
+  - the UCS points.
+- **S5 — The panel and the touch preview on three screens** (in M5): the panel's placement and flip, and the red marker,
+  on a desktop, a tablet and a phone.
 
   **Done when:** an emulated E2E screenshot of each, and the owner's look on their own phone.
+- **S6 — The re-group audit** (D12). It lists every tool, button and input, wherever it is:
+  - the top bar;
+  - the tool windows;
+  - the bottom tray's panes;
+  - the cursor panel;
+  - the menus.
+
+  For each: where it is, where it belongs by task, and what moving it changes in the E2E tests and the saved dock
+  layouts. The grill's first look:
+  - Import into sits in Navigate.
+  - Layers and Properties are in both the top bar and Navigate.
+  - The UCS panel and Plan view sit in Navigate.
+  - Measure shares Navigate's window, and Quick select sits in Organise.
+  - The input aids are spread over three places.
+
+  **Done when:** the owner approves the map. Nothing moves before that.
 
 ## 6. Plan
 
@@ -467,30 +536,33 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 - Agents write each milestone's code and tests in worktrees, and run only their own unit-test files.
 - The main thread merges, then runs the Nx app build and the E2E tests once, at the end.
 - Shared files (`translations.json`, the viewer, this PRD) are written by one agent at a time, or in the main thread.
+- **The library's new API is stubbed on the branch first** (`point-panel.ts`, the session's methods), so the page's
+  agent types against it. A worktree resolves `@mintplayer/mercator-snap` from the main checkout.
 - **New keys in `apps/Mercator/Mercator/App_Data/translations.json` move no golden.**
   `tests/MintPlayer.Spark.Tests/Layering/Golden/` holds CodeCoverage's and QnA's translations only.
 
 | # | Milestone | Depends on | Red tests first | Status (2026-12-08) |
 |---|---|---|---|---|
-| M0 | Spikes S1–S5 | — | — | Not started |
-| M1 | The geometry: a `StationShape` (segment, arc with its direction); A and B along it, past its ends too; D to a line or a circle; L from a last point; the live values of a point | S2 | Unit: each field on a segment and an arc, both directions; negative and past the end; L with two meetings and none; D parallel (no point) | Not started |
-| M2 | The snap carries its shape (S2); `lineAt` goes | M1 | Unit: S2's cases | Not started |
-| M3 | The session's hold: `nearest` holds (D5), the switch (D6), Enter, Escape, a click elsewhere (D9), typing moves the point, every point request (S4's list), PERP and PAR's one click (D13) | M2, S1, S4 | Unit, through `command-drive.testing.ts`: SC1–SC6, SC8, SC10, SC12, SC17; a vertex places at once; the switch off places at once | Not started |
-| M4 | The station bar in the dock (D10), its focus and keys (D9, S3), D12's legs and marker, DYN loses its fields (D11), the translations and their golden | M3, S3, S5 | App spec: the bar's fields, enabled by context, first focus, Tab, Escape not ending the command | Not started |
-| M5 | Touch (D14): a tap holds without focus, ↵ places, the loupe shows the values | M4 | E2E (phone): a tap on a line, a tap on A, 5, ↵ | Not started |
-| M6 | E2E: replace F4's hollow test; the owner's four examples (SC1, SC3, SC4, SC5) and SC8; adapt the tests that clicked a point on a line (F7) | M4, M5 | — | Not started |
-| M7 | Docs: pointers in `mercator_PRD.md` §5.34 and §5.39 and in the styles PRD's D40, this file's log; then the one build and test run; the pull request | all | — | Not started |
+| M0 | The library's API stubbed on the branch; S6's audit for the owner | — | — | Not started |
+| M1 | The geometry: a station shape (segment, arc, circle or ellipse between crossings); the two distances along it, past its neighbours; D to a line or a circle; L from a last point; the live values; the `/n` division points | M0 | Unit: each field on a segment and an arc, both ways; a circle with one and two crossings; an ellipse; negative and past a neighbour; L with two meetings and none; D parallel; `/n` on a line and an arc | Not started |
+| M2 | The snap carries its shape (S2); the crossings of a circle or an ellipse; `lineAt` goes | M1 | Unit: S2's cases | Not started |
+| M3 | The session: `nearest` waits and a well-known point places (D5); the switch (D6); the hold, Enter, Escape, a click elsewhere, typing (D17); every point request (S4); PERP's and PAR's two clicks with D first (D9, D10); the grip's two-click way (D14); POINT's split (D15); `/n` (D16) | M2 | Unit, through `command-drive.testing.ts`: SC1–SC6, SC8, SC10–SC12, SC17, SC19–SC23 | Not started |
+| M4 | The panel at the cursor (D11, D18), its focus and keys (S3), the canvas legs and marker (D19), DYN's box merged, the switch in the snap settings, the translations | M0 | App spec: the panel's boxes by context, the first focus, Tab, Escape not ending the command, Ctrl+Enter | Not started |
+| M5 | Touch (D13, D20): the preview, the tap on the marker, the panel's flip near the edges | M4 | E2E (phone): a tap previews, a tap on the marker holds, a typed distance, ↵ | Not started |
+| M6 | The re-group (D12), by S6's approved map: panes, windows and the top bar; the saved layouts | S6 | Unit: the tool windows' lists. E2E: the moved tools in their new places | Not started |
+| M7 | E2E: F4's hollow test replaced; the owner's sequence (D9) end to end; SC1, SC8, SC11, SC19, SC21, SC22; the tests that clicked a point on a line adapted (F7) | M3–M6 | — | Not started |
+| M8 | Docs: pointers in `mercator_PRD.md` §5.34, §5.39 and §5.50–§5.54 and in the styles PRD's D40; this file's log; the one build and test run; the pull request | all | — | Not started |
 
 ## 7. Out of scope
 
-- **Splitting the shape at the placed point,** Pythagoras' Ctrl (SC19, Q7).
-- **Dividers:** Pythagoras' digits 2–9 and MicroStation's divisor (SC20, Q8). In Mercator a digit starts typed input
-  (F10), so a divider needs a key of its own first.
-- **A chain's cumulative distance and offset,** Pythagoras' CDZ on a path (SC21). It belongs with alignments and
+- **A chain's cumulative distance and offset,** Pythagoras' CDZ on a path (SC24). It belongs with alignments and
   stationing, if they come.
-- **The new point's Z** (SC22). Mercator's drawn points have no survey Z until Stage 3.
-- **Ellipses, splines and hatch edges** (D7): no distance along them until the index keeps them as curves.
-- **Other points lying on a shape as neighbours** (D7, Q4).
+- **The new point's Z** (SC25). Mercator's drawn points have no survey Z until Stage 3.
+- **Splines and hatch edges:** no distance along them until the index keeps them as curves.
+- **Other points lying on an open shape as neighbours** (D7).
+- **A split in any command but POINT** (Q12's C), and a running divider (Q13's C).
+- **A touch way to choose a one-off snap,** an existing gap (`docs/mercator_PRD.md` §5.39). `/n` is typed, so a phone
+  has no dividers.
 - **Pythagoras' Shift+Tab default field.**
 - **The control panel's coordinate fields.** DYN and the command line take coordinates already.
 - **AutoCAD's FROM and temporary tracking point** (F11).
@@ -501,16 +573,19 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 
 - **The click changes for every drawing command.** A user used to AutoCAD expects a click on a line to place the
   point.
-  - D6's switch is the way out. Its default is Q1.
-  - The tests that click on lines change with it (F7, M6).
-- **Focus moving from the canvas to the dock** must not swallow the next click or key. S3 proves the key table first.
-- **Escape's meaning changes** while a point is held (D9). The first Escape no longer ends the command.
-- **A phone's bar:**
-  - the bottom bar is already full;
-  - the keyboard covers the drawing.
-
-  S5 and M5 address both, and the owner's phone has the last word, as with the lasso (#760, S3).
-- **Arc stations in the polyline's direction** depend on S2 recovering a bulge's direction (F8).
+  - D6's switch is the way out.
+  - The tests that click on lines change with it (F7, M7).
+- **Focus moving from the canvas into the panel** must not swallow the next click or key (S3).
+- **Escape changes meaning** while a point is held (D17): the first Escape no longer ends the command.
+- **Enter means two things during a grip edit** (D14).
+- **Almost every tap previews.** In a dense survey nearly every tap snaps to something, so most touch points take two
+  taps (D13).
+- **The re-group (D12):**
+  - saved dock layouts may reset once;
+  - many E2E tests click tools by their window;
+  - the pull request mixes two changes.
+- **A circle's or an ellipse's crossings** are searched on every hover in a dense drawing (S2).
+- **A phone:** the panel's placement and the keyboard (S5).
 
 ## 9. Log
 
@@ -522,4 +597,14 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
   - Four Pythagoras pages were read by hand (F1). Its Puntenbevestiging switch (F1) became D6.
   - Found by hand: #778's E2E test for D40 tests nothing (F4). The station fields are in DYN's box only, follow the
     cursor and are never focused.
-  - This file was written: D1–D4 from the owner's request, D5–D14 Claude's, Q1–Q10 open for the owner.
+  - The first draft was written (`7d399c6d0`): D1–D4 from the owner's request, Claude's D5–D14, Q1–Q10 open.
+  - **The owner confirmed §1's summary and was grilled: Q1–Q13** (§3). Changed from the first draft:
+    - the boxes float at the cursor, not in a dock pane;
+    - circles and ellipses measure to their nearest crossings; the draft had no boxes on them;
+    - PERP and PAR take two clicks, as in Pythagoras;
+    - the split (POINT only) and the dividers (`/n`) came into scope;
+    - touch got the owner's preview tap;
+    - the re-group of every tool, button and input joined this pull request (S6, M6).
+
+    The decisions were renumbered D1–D20.
+  - The owner: "You can immediately move to the spikes + implementation", the goal a green pull request.
