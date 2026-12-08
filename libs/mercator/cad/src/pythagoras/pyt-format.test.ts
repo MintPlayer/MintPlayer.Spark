@@ -180,11 +180,19 @@ describe('parsePythagorasDrawing', () => {
   });
 
   it('counts the objects it does not decode', () => {
-    const odd = g(14, header(1, 99));
+    const odd = g(5, header(1, 99));
     const bytes = drawingBytes([objectStream(1, [odd, odd, point(2, 1, 2, 0, 0)])]);
     const drawing = parsePythagorasDrawing(bytes);
-    expect(drawing.unread[14]).toBe(2);
+    expect(drawing.unread[5]).toBe(2);
     expect(drawing.objects).toHaveLength(1);
+  });
+
+  it('passes over a group (kind 14): a header the other objects name as their parent, with nothing to draw', () => {
+    const group = g(14, header(1, 99, 4095));
+    const bytes = drawingBytes([objectStream(1, [group, point(2, 1, 2, 0, 0)])]);
+    const drawing = parsePythagorasDrawing(bytes);
+    expect(drawing.unread).toEqual({});
+    expect(drawing.objects.map((o) => o.kind)).toEqual(['point']);
   });
 
   it('skips bytes that are not an object and reads on', () => {

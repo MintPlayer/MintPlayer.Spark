@@ -54,7 +54,10 @@
 //   group 3   plane, the second kind: g1 header, v5 the member count, g7 {colour} its outline's, g8 a corner, g16 {colour}
 //                      its fill, g20 {v1, s2 the members}. The DWG export outlines it (g7's colour, 0.05 mm) when v1 is 2;
 //                      when v1 is 3 the plane lies on a polyline the drawing holds anyway (182 planes of a survey).
-//   group 10  raster image, 3 (a sheet box), 5, 12, 14: read as `unread` (counted, not decoded).
+//   group 14  a group: a header alone (layer 4095); the other objects name it in their header's v11. Two surveys: every
+//                      object with a v11 names one (125,364 and 254,004). Nothing to draw, so it is passed over, not counted.
+//   group 10  raster image, 5, 7, 12: read as `unread` (counted, not decoded). Over the owner's 123 drawings: 153, 133,
+//                      236 and 82 objects; a group 3 is the second kind of plane.
 // A drawing keeps no handle: the sequence number is the identity.
 //
 // SETTINGS (1/1). The layer table is a group 5 whose first child is a group 2 of 4094 slots; slot i is a group 1 with a
@@ -603,6 +606,9 @@ function decodeObject(object: Group, unread: Record<number, number>): PytObject 
       const outline = object.g === 9 ? pen : blob !== undefined && num(blob, 'v', 1) === 2 ? { lineStyle: null, color: colorOf(sub(object, 7)), width: 5, scale: 1 } : null;
       return { kind: 'plane', ...base(h), x: c === undefined ? 0 : (num(c, 'd', 1) ?? 0), y: c === undefined ? 0 : (num(c, 'd', 2) ?? 0), area: num(object, 'd', 7) ?? 0, boundary: members, pen, outline };
     }
+    case 14:
+      // A group: nothing to draw (see the format notes above).
+      return null;
     default:
       unread[object.g] = (unread[object.g] ?? 0) + 1;
       return null;

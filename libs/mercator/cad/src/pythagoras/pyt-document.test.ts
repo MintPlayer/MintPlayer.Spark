@@ -9,7 +9,7 @@ import { LwPolyline } from '../generated/entities/lwpolyline';
 import { MText } from '../generated/entities/text';
 import { Hatch } from '../generated/entities/hatch';
 import { PYT_BUILTIN_SYMBOLS, readPythagorasDrawing, streamPyt } from './pyt';
-import { arc, definitionsStream, drawingBytes, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, settingsStream, symbolDefinition, text } from './pyt-synthetic';
+import { arc, definitionsStream, drawingBytes, g, header, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, settingsStream, symbolDefinition, text } from './pyt-synthetic';
 
 const sample = (): Uint8Array =>
   drawingBytes([
@@ -243,6 +243,14 @@ describe('readPythagorasDrawing', () => {
     expect([second.color.r, second.color.g, second.color.b, second.lineWeight]).toEqual([188, 188, 188, 5]);
     // The outline is drawn over its fill.
     expect(entities.indexOf(first)).toBeGreaterThan(entities.indexOf(entities.find((e) => e instanceof Hatch)!));
+  });
+
+  it('names in its notes the kinds it does not carry over, and says nothing of a group', () => {
+    const bytes = drawingBytes([objectStream(1, [g(10, header(1, 99)), g(10, header(2, 99)), g(7, header(3, 99)), g(14, header(4, 99, 4095)), point(5, 1, 2, 0, 0)])]);
+    const { notes } = modelOf(bytes);
+    expect(notes).toContain('2 raster images are not carried over');
+    expect(notes).toContain('1 object of kind 7 is not carried over');
+    expect(notes.some((n) => n.includes('14'))).toBe(false);
   });
 
   it('gives every entity an owner, a layer and a unique handle below the handle seed', () => {

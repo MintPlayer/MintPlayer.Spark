@@ -141,6 +141,12 @@ function lineWeightOf(pen: PytPen): number {
 const colorOf = (color: PytColor): Color | null => (color === null ? null : Color.fromRgb((color >> 16) & 255, (color >> 8) & 255, color & 255));
 
 const ARC_SAMPLES = 8;
+/** The kinds the decoder counts but does not read, by what they are (styles PRD S12): one, many. */
+const UNREAD_KINDS: Readonly<Record<string, readonly [string, string]>> = {
+  '5': ['dimension', 'dimensions'],
+  '10': ['raster image', 'raster images'],
+  '12': ['text box', 'text boxes'],
+};
 const ATTRIBUTE_TAGS = ['Pointnumber', 'Code', 'Z'] as const;
 /** The dashes of the stock line types the DWG export always has (after the standard AutoCAD ones). */
 const STOCK_LINETYPES: readonly (readonly [string, readonly number[]])[] = [
@@ -522,7 +528,11 @@ class Builder {
     }
     if (sheetObjects > 0) this.notes.push(`${sheetObjects} objects of the sheet layout (frames, legend, scale box) are not carried over`);
     if (planes > 0) this.notes.push(`${planes} planes are not carried over: their boundaries could not be resolved`);
-    for (const [group, count] of Object.entries(this.drawing.unread)) this.notes.push(`${count} objects of kind ${group} (images, sheet boxes, ...) are not decoded`);
+    for (const [group, count] of Object.entries(this.drawing.unread)) {
+      const named = UNREAD_KINDS[group];
+      const what = named === undefined ? `${count === 1 ? 'object' : 'objects'} of kind ${group}` : count === 1 ? named[0] : named[1];
+      this.notes.push(`${count} ${what} ${count === 1 ? 'is' : 'are'} not carried over`);
+    }
     this.document.header.handleSeed = this.handle;
   }
 

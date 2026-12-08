@@ -1300,3 +1300,14 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
   - **Tests (synthetic):** a plane of each kind, outlined or not, with an arc member as a bulge; `plane3` writes the
     second kind. Red first. The stream test's model count rose by one: the sample's plane has its outline now.
   - **Checked against the DWG export:** D52's numbers.
+- **2026-12-08, what the import still leaves, counted over the owner's 123 drawings** (33.8 million objects; counts by
+  kind only): 8,027 labels and 10,362 planes, both read now. Not decoded: kind 14, 1,003 objects in 72 drawings; kind 7,
+  236 in 21; raster images (10), 153 in 41; dimensions (5), 133 in 54; text boxes (12), 82 in 20.
+  - **Kind 14 is a group,** not a drawing object: a header alone, on layer 4095, and every object with a parent (header
+    v11) names one (125,364 and 254,004 on the two surveys with a DWG export). The decoder passes over it, so 72
+    drawings no longer note "objects of kind 14 are not decoded".
+  - **The upload's note names the kinds it knows** ("2 raster images are not carried over"), instead of "(images,
+    sheet boxes, ...)", which kind 3 (a plane) and 14 (a group) had made wrong.
+  - **Kind 7** on one survey is a red pen and two points; every DWG LINE of both surveys has one of ours, so it is not
+    a line in the export. Left as it is.
+  - Tests: a group is neither an object nor counted; the notes name raster images and say nothing of groups.
