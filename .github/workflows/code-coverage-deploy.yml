@@ -54,12 +54,19 @@ on:
       - 'libs/source_generators/MintPlayer.Spark.LibraryGenerators/**'
       - 'libs/socket_extensions/MintPlayer.Dotnet.SocketExtensions/**'
       # Outgoing webhooks (#691), missing here until #700 M11.
-      - 'libs/apps/MintPlayer.Spark.Apps/**'
+      - 'libs/webhooks/MintPlayer.Spark.Apps/**'
+      # Apps' own references, the notifications with their web push, and the file system store (#756):
+      # missing here until #739.
+      - 'libs/webhooks/MintPlayer.Webhooks.Receiver/**'
+      - 'libs/organizations/MintPlayer.Spark.Organizations/**'
+      - 'libs/notifications/MintPlayer.Spark.Notifications/**'
+      - 'libs/webpush/MintPlayer.Spark.WebPush/**'
       # File attributes (#700 M11): custom avatars, stored in Garage (S3), scanned by clamd, re-encoded by SkiaSharp.
       - 'libs/files/MintPlayer.Spark.Files/**'
       - 'libs/files/MintPlayer.Spark.Files.S3/**'
       - 'libs/files/MintPlayer.Spark.Files.ClamAV/**'
       - 'libs/files/MintPlayer.Spark.Files.Images.SkiaSharp/**'
+      - 'libs/files/MintPlayer.Spark.Files.FileSystem/**'
       # Angular libraries baked into the image via `nx run @spark-apps/code-coverage:build`.
       - 'libs/node_packages/ng-spark/**'
       # Workspace-level files that affect the build.

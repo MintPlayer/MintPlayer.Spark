@@ -63,13 +63,20 @@ COPY ["libs/source_generators/MintPlayer.Spark.SourceGenerators/MintPlayer.Spark
 COPY ["libs/source_generators/MintPlayer.Spark.LibraryGenerators/MintPlayer.Spark.LibraryGenerators.csproj", "libs/source_generators/MintPlayer.Spark.LibraryGenerators/"]
 COPY ["libs/socket_extensions/MintPlayer.Dotnet.SocketExtensions/MintPlayer.Dotnet.SocketExtensions.csproj", "libs/socket_extensions/MintPlayer.Dotnet.SocketExtensions/"]
 # Outgoing webhooks (#691); missing from this list until #700 M11, when only the publish's second restore found it.
-COPY ["libs/apps/MintPlayer.Spark.Apps/MintPlayer.Spark.Apps.csproj", "libs/apps/MintPlayer.Spark.Apps/"]
+COPY ["libs/webhooks/MintPlayer.Spark.Apps/MintPlayer.Spark.Apps.csproj", "libs/webhooks/MintPlayer.Spark.Apps/"]
+# Apps' own references, and the notifications with their web push: missing from this list until #739.
+COPY ["libs/webhooks/MintPlayer.Webhooks.Receiver/MintPlayer.Webhooks.Receiver.csproj", "libs/webhooks/MintPlayer.Webhooks.Receiver/"]
+COPY ["libs/organizations/MintPlayer.Spark.Organizations/MintPlayer.Spark.Organizations.csproj", "libs/organizations/MintPlayer.Spark.Organizations/"]
+COPY ["libs/notifications/MintPlayer.Spark.Notifications/MintPlayer.Spark.Notifications.csproj", "libs/notifications/MintPlayer.Spark.Notifications/"]
+COPY ["libs/webpush/MintPlayer.Spark.WebPush/MintPlayer.Spark.WebPush.csproj", "libs/webpush/MintPlayer.Spark.WebPush/"]
 # File attributes (#700 M11). SkiaSharp's Linux native library is the NoDependencies build: the aspnet base image needs
 # no extra OS packages for it.
 COPY ["libs/files/MintPlayer.Spark.Files/MintPlayer.Spark.Files.csproj", "libs/files/MintPlayer.Spark.Files/"]
 COPY ["libs/files/MintPlayer.Spark.Files.S3/MintPlayer.Spark.Files.S3.csproj", "libs/files/MintPlayer.Spark.Files.S3/"]
 COPY ["libs/files/MintPlayer.Spark.Files.ClamAV/MintPlayer.Spark.Files.ClamAV.csproj", "libs/files/MintPlayer.Spark.Files.ClamAV/"]
 COPY ["libs/files/MintPlayer.Spark.Files.Images.SkiaSharp/MintPlayer.Spark.Files.Images.SkiaSharp.csproj", "libs/files/MintPlayer.Spark.Files.Images.SkiaSharp/"]
+# The file system store (#756); missing from this list until #739.
+COPY ["libs/files/MintPlayer.Spark.Files.FileSystem/MintPlayer.Spark.Files.FileSystem.csproj", "libs/files/MintPlayer.Spark.Files.FileSystem/"]
 # The same runtime and ReadyToRun as the publish, so this layer holds the runtime and crossgen packs it needs.
 RUN dotnet restore "./apps/CodeCoverage/CodeCoverage/CodeCoverage.csproj" -a "$TARGETARCH" -p:PublishReadyToRun=true
 COPY . .
