@@ -529,6 +529,57 @@ evidence written here.
 
   **Done when:** the owner approves the map. Nothing moves before that.
 
+  **Findings (2026-12-08, read by hand at `f2150d4e6`):**
+  - **The tool windows** (`app/editor/tool-windows.ts:65-124`; default stacks Navigate + Measure, Draw, Modify +
+    Organise, `:58`):
+    - **Navigate** holds five jobs:
+      - the pointer and the selection: Select, Lasso, Pan, Groups whole, Add, Remove;
+      - the view: the zooms, Plan view, Hide, Isolate, End isolation;
+      - two panels: Layers and Properties;
+      - the coordinate systems: the UCS commands and the UCS panel;
+      - a file action, Import into;
+      - plus the palettes' own size toggle (`cycleSize`).
+    - **Draw** holds every drafting command, text included, in one run: about 30.
+    - **Modify** holds every modify command and Match properties.
+    - **Organise** holds draw order and groups, Quick select, Update from library and the node commands.
+    - **Styles/Layers** is a panel, with no tools.
+  - **The editor's top toolbar** holds:
+    - the progress, Report, Save and the command-line toggle;
+    - the window toggles, and the Windows menu with Reset.
+
+    Its zoom, Layers and Properties buttons show only outside the editor (`!barsOutside()`,
+    `viewer/drawing-viewer.component.html:245, 272`). Named views and Snapshots show in both.
+  - **The bottom tray** holds the layouts, the drafting aids (GRID … LINK) and the status (coordinates, CRS, second CRS,
+    scale). The command line opens on demand. DYN's box sits at the cursor.
+  - **Keyboard and menu only:** Select all, the clipboard, Duplicate, the style dialog, copy and paste style, the current
+    properties, Open library, the palette (Ctrl+K) (`viewer/viewer-commands.ts:39-120`).
+
+  **Proposed map:** one task per window, in the Windows menu's order. The commands keep their ids, keys and icons.
+
+  | Window | Holds | From |
+  |---|---|---|
+  | **Select** (new) | Select, Lasso, Add, Remove, Groups whole, Quick select | Navigate; Quick select from Organise |
+  | **View** (Navigate, renamed) | Pan, Zoom in, Zoom out, Zoom window, Zoom extents, Plan view, Hide, Isolate, End isolation | Navigate |
+  | **Measure** | unchanged | — |
+  | **Draw** | five groups with a separator between them:<br>• lines: Line, Polyline, Construction line, Ray<br>• curves: the arcs, circles and ellipses, Spline<br>• construction: Parallel, Perpendicular, Draw parallel, Bisector<br>• areas: Rectangle, Polygon, Plane<br>• points: Point, Insert symbol (Hotspot and Snap point in a style drawing) | Draw |
+  | **Annotate** (new) | Text, MText; the home of dimensions and labels later | Draw |
+  | **Modify** | three groups with a separator between them:<br>• transform: Move, Copy, Rotate, Scale, Mirror, Align, Stretch, the arrays<br>• shape: Offset, Trim, Extend, Pythagoras' three, Lengthen, Lengthen line, Break, Join, Fillet, Chamfer<br>• clean-up: Erase, Explode, Overkill, Reverse | Modify |
+  | **Organise** | Draw order, Text to front, Group, Ungroup, Group edit, the node commands | Organise |
+  | **Properties** (new) | Layers, Properties, Match properties, Update from library | Navigate, Modify, Organise |
+  | **Coordinate systems** (new) | the UCS commands, the UCS panel | Navigate |
+
+  **Outside the windows:**
+  - **The top toolbar,** in three groups:
+    - drawing: Save, Undo, Redo, Import into (from Navigate), Report, Snapshots;
+    - windows: the toggles, and the Windows menu with the palettes' size (from Navigate) and Reset;
+    - input: the command line's toggle and the palette (Ctrl+K).
+  - **The bottom tray:**
+    - Input: the drafting aids, with D6's switch in OSNAP's settings;
+    - Status: coordinates, CRS, second CRS and scale;
+    - Layouts: unchanged.
+  - **At the cursor:** the point panel (D11).
+  - **Default stacks:** Select + View + Measure; Draw + Annotate; Modify + Organise; Properties + Coordinate systems.
+
 ## 6. Plan
 
 TDD: a red test first for every behaviour. By the owner's Mercator rule
