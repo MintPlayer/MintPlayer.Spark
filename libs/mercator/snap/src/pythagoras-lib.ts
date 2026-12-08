@@ -37,6 +37,23 @@ const colorOf = (pen: PythagorasPen): { color?: number } => (pen.color === null 
 /** A line's pen: its colour, and its width as the line's own weight (styles PRD D56), so a symbol keeps the file's thin lines. */
 const lineOf = (pen: PythagorasPen): { color?: number; weight: number } => ({ ...colorOf(pen), weight: pythagorasLineWeight(pen.width) });
 
+/** A shape `k` times as large about the origin (its pen's width is a thickness on paper, so it stays). */
+function scaled(shape: PythagorasShape, k: number): PythagorasShape {
+  const at = ([y, x]: PythagorasPoint): PythagorasPoint => [y * k, x * k];
+  switch (shape.kind) {
+    case 'path':
+      return { ...shape, points: shape.points.map(at) };
+    case 'segment':
+      return { ...shape, from: at(shape.from), to: at(shape.to) };
+    case 'circle':
+      return { ...shape, center: at(shape.center), radius: shape.radius * k };
+    case 'fill':
+      return { ...shape, rings: shape.rings.map((ring) => ring.map(at)) };
+    default:
+      return shape;
+  }
+}
+
 function draftsOf(shapes: readonly PythagorasShape[]): { shapes: SeedShape[]; fills: number; texts: number } {
   const out: SeedShape[] = [];
   let fills = 0;
@@ -140,7 +157,9 @@ export function importPythagorasLib(bytes: Uint8Array): PythagorasImport {
       else refused.push({ name: label, reason: made.refused });
       continue;
     }
-    const drawn = draftsOf(item.shapes);
+    // A print-size item of Mercator's is in millimetres on paper; Pythagoras' is in metres on paper (styles PRD D57).
+    const k = item.sizeFlag ? 1 : 1000;
+    const drawn = draftsOf(k === 1 ? item.shapes : item.shapes.map((shape) => scaled(shape, k)));
     fills += drawn.fills;
     texts += drawn.texts;
     dropped += drawn.texts;
@@ -148,10 +167,11 @@ export function importPythagorasLib(bytes: Uint8Array): PythagorasImport {
       refused.push({ name: label, reason: item.kind === 'lineStyle' ? 'noLength' : 'noTile' });
       continue;
     }
+    const size = item.sizeFlag ? 'world' : 'print';
     if (item.kind === 'symbol') {
-      seeds.push({ name: item.name, group: item.group, kind: 'symbol', size: item.sizeFlag ? 'world' : 'print', display: 'printed', rotatable: item.rotatable, north: item.north, shapes: [hotspot(0, 0), ...drawn.shapes] });
+      seeds.push({ name: item.name, group: item.group, kind: 'symbol', size, display: 'printed', rotatable: item.rotatable, north: item.north, shapes: [hotspot(0, 0), ...drawn.shapes] });
     } else if (item.period > EPS) {
-      seeds.push({ name: item.name, group: item.group, kind: 'lineStyle', size: 'world', display: 'printed', rotatable: false, north: false, shapes: [hotspot(0, 0), hotspot(item.period, 0), ...drawn.shapes] });
+      seeds.push({ name: item.name, group: item.group, kind: 'lineStyle', size, display: 'printed', rotatable: false, north: false, shapes: [hotspot(0, 0), hotspot(item.period * k, 0), ...drawn.shapes] });
     } else {
       refused.push({ name: label, reason: 'noLength' });
     }

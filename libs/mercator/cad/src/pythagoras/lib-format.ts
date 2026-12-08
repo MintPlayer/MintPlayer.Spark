@@ -12,9 +12,10 @@
 //   symbol    u16 rotatable, u16 B (see PythagorasSymbol.sizeFlag), u32 north (1 = north oriented), 8 doubles (the
 //             bounding box as 4 corners), 1 double (extent radius), u16 N (the number of drawing units), then the
 //             element stream (below). 82 header bytes; the stream starts with its first 10-byte attribute gap.
-//   line      u16 flag, 2 doubles, u16 M (the number of lines of the style, 1 to 3), u32 1, u16 N, 24 zero bytes, a double
-//             (the period: where the second hotspot is) and a double (the height), 8 zero bytes: 74 bytes, then the
-//             element stream of the one line. Only M = 1 is decoded; styles of 2 or 3 lines are reported as errors.
+//   line      u16 flag, 2 doubles, u16 M (the number of lines of the style, 1 to 3), u32 1, u16 N, 20 zero bytes, u16 S
+//             (1 = scale dependent, see PythagorasLineStyle.sizeFlag), u16 (1 with S), a double (the period: where the
+//             second hotspot is) and a double (the height), 8 zero bytes: 74 bytes, then the element stream of the one
+//             line. Only M = 1 is decoded; styles of 2 or 3 lines are reported as errors.
 //   pattern   u16 1, u16 0, u16 F (families), u16 N (vertices); then F families, each: 3 doubles (angle in radians,
 //             origin y, origin x), 3 doubles (a shift, the tile's second and first side, see PythagorasPattern), u16 m (its
 //             vertices), 8 reserved bytes, then m vertices written as in an element stream, and a closing u16.
@@ -89,7 +90,10 @@ export interface PythagorasSymbol extends ItemBase {
   readonly rotatable: boolean;
   /** The third header flag (u32): north oriented. Seen on the north arrows only. */
   readonly north: boolean;
-  /** The second header flag, 1 on nearly every symbol: probably "scale dependent" (real size). Not yet confirmed. */
+  /**
+   * The second header flag, 1 on every symbol of the library studied: probably "scale dependent" (real size), as a line
+   * style's (styles PRD D57). Without it the symbol is taken to be sized on paper, in metres on paper, as a line style.
+   */
   readonly sizeFlag: boolean;
   readonly bounds: { readonly minX: number; readonly minY: number; readonly maxX: number; readonly maxY: number };
 }
@@ -99,6 +103,11 @@ export interface PythagorasLineStyle extends ItemBase {
   /** The length of one segment: the second hotspot is at (period, 0). */
   readonly period: number;
   readonly height: number;
+  /**
+   * The u16 at body + 46: scale dependent (real size, in metres). Without it the style is sized on paper, its lengths in
+   * metres on paper (styles PRD D57). In the library studied the u16 at + 48 is 1 exactly when this one is, meaning unknown.
+   */
+  readonly sizeFlag: boolean;
 }
 
 export interface PythagorasFamily {
@@ -381,7 +390,7 @@ export function parsePythagorasLib(bytes: Uint8Array): PythagorasLib {
           const lines = r.u16(body + 18);
           if (lines !== 1) throw new RangeError(`a line style of ${lines} lines is not decoded`);
           const stream = readStream(r, body + 74, r.u16(body + 24), isNext);
-          item = { ...base, kind, period: r.f64(body + 50), height: r.f64(body + 58), shapes: stream.shapes };
+          item = { ...base, kind, period: r.f64(body + 50), height: r.f64(body + 58), sizeFlag: r.u16(body + 46) !== 0, shapes: stream.shapes };
           end = stream.end;
         } else {
           const pattern = readPattern(r, body, isNext);

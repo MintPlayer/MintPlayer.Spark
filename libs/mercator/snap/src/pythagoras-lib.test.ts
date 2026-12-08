@@ -100,9 +100,11 @@ function symbolBody(parts: Units, flags: SymbolFlags = {}): Bytes {
   return bytes.add(stream(parts));
 }
 
-function lineStyleBody(parts: Units, period: number, height: number, lines = 1): Bytes {
+function lineStyleBody(parts: Units, period: number, height: number, lines = 1, size = true): Bytes {
   const header = new Bytes().u16(0).f64(0).f64(0).u16(lines).u32(1).u16(parts.units).zeros(74 - 26);
   const patched = header.out.slice();
+  // Scale dependent: the u16 at 46, and the u16 at 48 the library sets with it.
+  if (size) patched[47] = patched[49] = 1;
   const view = new DataView(new ArrayBuffer(16));
   view.setFloat64(0, period);
   view.setFloat64(8, height);
@@ -198,7 +200,8 @@ describe('PYTHAGOR.LIB reader', () => {
   });
 
   it('turns a path of two points into a line, and the flags off into a print-size symbol that cannot rotate', () => {
-    const parts: Units = { elements: [vertex(0, 0, 0), vertex(1, 0, 3)], units: 2 };
+    // Sized on paper: metres on paper in the file, millimetres in a print-size item (styles PRD D57).
+    const parts: Units = { elements: [vertex(0, 0, 0), vertex(1, 0, 0.003)], units: 2 };
     const result = importPythagorasLib(library([item('Group', 'Bar', symbolBody(parts, { rotatable: false, size: false }))]));
     expect(result.seeds[0]).toMatchObject({ size: 'print', rotatable: false, north: false });
     expect(result.seeds[0].shapes[1].draft).toEqual({ kind: 'line', from: [0, 0], to: [3, 0] });
@@ -246,7 +249,7 @@ describe('PYTHAGOR.LIB reader', () => {
     const lib = parsePythagorasLib(library([], [item('Group', 'Dashed', lineStyleBody(parts, 1, 0))]));
     expect(lib.errors).toEqual([]);
     const style = lib.items[0] as PythagorasLineStyle;
-    expect(style).toMatchObject({ kind: 'lineStyle', name: 'Dashed', period: 1, height: 0 });
+    expect(style).toMatchObject({ kind: 'lineStyle', name: 'Dashed', period: 1, height: 0, sizeFlag: true });
     const result = importPythagorasLib(library([], [item('Group', 'Dashed', lineStyleBody(parts, 1, 0))]));
     expect(result.seeds[0]).toMatchObject({ kind: 'lineStyle', group: 'Group', name: 'Dashed', size: 'world' });
     expect(result.seeds[0].shapes.map((s) => s.draft)).toEqual([
@@ -255,6 +258,20 @@ describe('PYTHAGOR.LIB reader', () => {
       { kind: 'line', from: [0, 0], to: [0.5, 0] },
     ]);
     expect(result.seeds[0].shapes.map((s) => s.role)).toEqual(['hotspot', 'hotspot', null]);
+  });
+
+  it('makes a line style that is not scale dependent print-size, its metres on paper as millimetres (styles PRD D57)', () => {
+    // A sewer line as the library has them: a 6 mm period on paper, its dash drawn with a 0.40 mm pen.
+    const parts: Units = { elements: [vertex(0, 0, 0, gap(40)), vertex(1, 0, 0.004)], units: 2 };
+    const lib = parsePythagorasLib(library([], [item('Group', 'Sewer', lineStyleBody(parts, 0.006, 0, 1, false))]));
+    expect((lib.items[0] as PythagorasLineStyle).sizeFlag).toBe(false);
+    const result = importPythagorasLib(library([], [item('Group', 'Sewer', lineStyleBody(parts, 0.006, 0, 1, false))]));
+    expect(result.seeds[0]).toMatchObject({ kind: 'lineStyle', name: 'Sewer', size: 'print' });
+    expect(result.seeds[0].shapes.map((s) => [s.draft, s.weight])).toEqual([
+      [{ kind: 'point', at: [0, 0] }, undefined],
+      [{ kind: 'point', at: [6, 0] }, undefined],
+      [{ kind: 'line', from: [0, 0], to: [4, 0] }, 40],
+    ]);
   });
 
   it('refuses a line style without a period', () => {

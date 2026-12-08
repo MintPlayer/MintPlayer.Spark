@@ -841,6 +841,25 @@ The questions as asked, with Claude's recommendation each time:
   - **Checked in the browser** (a DXF of a closed triangle at 2 mm, a V of two 1 mm lines, an open quarter arc at 2 mm and
     a 0.5 mm circle; 1:500, as printed): the triangle's corners and the V's tip are round, the free ends are half discs,
     the arc's two ends are round, and the circle has no seam. No shader error.
+- **D57 — A Pythagoras line style that is not scale dependent is print-size, its lengths metres on paper** (owner,
+  2026-12-08, after importing the library again with D56: "what the massive white bowl is that's currently in the center
+  of the window? There seem to be many lines inside it too").
+  - **The bowl was the line style "Riool gemengd"**: a 6 mm period, its dash drawn with a 0.40 mm pen. The import made
+    every line style world-size, so the item was 6 mm long in the world, under a line 0.2 m wide at 1:500. "Riool
+    regenwater" (3.5 mm, also 0.40 mm) is the same.
+  - **A line style's header holds the flag.** Our parser read the 24 bytes before the period as zeros. Over the 24
+    decoded line styles of the library, the u16s at body + 46 and + 48 are both 1 on the 12 whose periods are metres
+    (0.15 to 5 m: "Draad", "RioDWA", "Dashed 1-1", ...) and both 0 on the 12 of the group "Voorbeeld", whose periods are
+    1 to 22 mm and whose heights 0.5 to 1 mm. Lengths like those are only sensible on paper: a 10 mm period is 5 m at
+    1:500. The manual gives line styles the same "schaalafhankelijk" option as symbols (`create_line_styles.htm`).
+    `sizeFlag` is the u16 at + 46; what the one at + 48 means is not known, it was 1 exactly when + 46 was.
+  - **Now such a style imports print-size**, its geometry and its period times 1000: Mercator's print-size item is in
+    millimetres on paper (`unitsOf`: scale / 1000 per unit). A pen width stays a thickness on paper.
+  - **A symbol without its size flag is scaled the same way.** It was already print-size, but unscaled, so it would
+    have been a thousandth of its size. The library has no such symbol: this follows the line styles, unverified.
+  - **Not decoded:** the first u16 and the two doubles after it are 1, 0.5 and 0.5 on five of the Voorbeeld styles (the
+    sewer lines) and 0 elsewhere; perhaps a dash pattern. Each of those five has one element.
+  - A library imported before this keeps its world-size line styles: import it again.
 
 ## 4. Where each piece lands
 
@@ -1487,3 +1506,8 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     - snap: a `.lib` symbol's seeds carry their pens' weights (10 to 0.09 mm, 25 to 0.25 mm); a style drawing keeps a
       shape's own weight through DXF, and a shape without one stays ByLayer.
     - The shaders have no unit tests; the round ends and joins were checked in the browser (D56).
+  - **D57: the "white bowl" in the re-imported library was a print-size line style imported as world-size** (owner:
+    "what the massive white bowl is"). Found by reading the library's 24 line-style headers with the repo's parser (a
+    script outside the repo; the library stays out of it). Tests (snap): the parser reads the size flag; a style without
+    it imports print-size, a 6 mm period and a 4 mm dash becoming 6 and 4, its pen kept; a symbol without it is scaled
+    the same.
