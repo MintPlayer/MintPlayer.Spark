@@ -231,7 +231,7 @@ function fillRow(entities: readonly Entity[], key: string): PropertyRow[] {
 }
 
 /**
- * Applies the Plane tab's changes to a hatch, in place: the fill, pattern, shading level and background through one
+ * Applies a plane's Fill changes to a hatch, in place (the properties panel's, #811 D3): the fill, pattern, shading level and background through one
  * rebuild of the fill (D34), and a scale or angle too where the pattern is built in. The changes it leaves, a colour
  * or a layer or a library pattern's scale, come back for the ordinary rows; a shading's transparency is not among them,
  * because the level owns it.

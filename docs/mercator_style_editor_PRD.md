@@ -185,20 +185,43 @@ From three read-only investigations and checks by hand on 2026-12-08, at master 
 - **D10 — The worker's `properties` answer gains what the dialog's had:**
   - the rows per kind, when there is more than one;
   - the Border rows (`BORDER_KEYS` over the boundary entities) and the count of planes without a border;
-  - the drawing's point display mode.
+  - the drawing's point display mode;
+  - the selection's one kind, or null with none or several (`kind`). The panel needs it for D4: with one kind there are
+    no tabs, so the rows alone would not say the shapes are points.
+
+Taken while building it:
+
+- **D11 — Pattern scale and pattern angle move from the Geometry group to the Fill group.** They are the hatch's fill,
+  as the dialog's Plane tab showed them; beside Fill and Pattern they read as one group. Their attribute names and rows
+  are unchanged (`PatternScale`, `PatternAngle`), so `properties-model.test.ts` needs nothing for them.
+- **D12 — The Fill's colour is the shape's own `Color`, not a `FillColor…` group.** `MercatorShape` already has the
+  colour, transparency and their modes in General, and a hatch's colour is its fill's. The dialog's `FillColorMode`,
+  `FillColorIndex`, `FillTrueColor` and `FillTransparency…` were the same rows under another name; they are not copied.
+  Only `FillFill`, `FillPattern`, `FillShading` and `FillBackgroundColor` are new, plus the Border's ten.
+- **D13 — "Alle objecten" shows the Fill and the Border too, when the selection holds planes.** Its Fill rows go to
+  every shape as a `properties` change, where only the hatches take them (D8); its Border goes to the planes' boundary
+  entities, as the Vlak tab's does (target `border`). The alternative, hiding them from "all", would make a user switch
+  tabs for the one plane in a mixed selection.
+- **D14 — A mode and then its field are two undo steps.** The form commits each field (D5): choosing "Index colour"
+  writes the default index, 7, and the swatch writes the chosen one. The E2E tests that undo a colour set this way undo
+  twice. Merging the two would need the form to hold a mode back until its field is set, which the panel's other rows
+  do not do either (§5.38).
+- **D15 — The E2E tests close the panel with Ctrl+1 before the next press on the canvas.** The panel has no backdrop
+  and stays open (D1), and on the desktop's 1280 px it covers the drawing's right side, where the styles test's plane
+  is. Playwright's press waits until nothing covers its point, so an open panel would time it out.
 
 ## 5. Plan
 
 | | Milestone | Tests | Status |
 |-|-|-|-|
 | M0 | Issue #811, this PRD, the branch | — | Done |
-| M1 | The library loads with the drawing and on a visible tab; the Linetype and Pattern lists follow it (D7) | Unit, red first: the list gains a library line style that loads after it was built; `attach()` refreshes the library | |
-| M2 | A `properties` change applies a hatch's fill (D8) | Unit (snap), red first: a hatch's fill keys under `applyShapeChanges` | |
-| M3 | Snap and worker: rows per kind, Border rows, the `other` target, the answer of D10 | Unit (snap): `kindRows` and `applyStyle` with `other` | |
-| M4 | `MercatorShape` gains Fill and Border; `shape-object.ts` loads them; the three style types go (D3, D9); model re-stamped (S5) | Unit: `properties-model.test.ts`; `--spark-verify-model`, `--spark-verify-security` | |
-| M5 | The panel's tabs and point symbol; the dialog, its command and its menu item go; Mod+K and the gesture (D2, D4, D6) | Unit: keymap presets; the Nx app build | |
-| M6 | E2E: the dialog's tests drive the panel; a new test picks a starter line style from the Linetype list | E2E on CI | |
-| M7 | The older docs marked superseded (§5.54, §5.55 D70/D71, styles PRD D21/D28/D34, shortcuts PRD Ctrl+K and D28, point-on-shape D12/D23); push, pull request, queue | CI | |
+| M1 | The library loads with the drawing and on a visible tab; the Linetype and Pattern lists follow it (D7) | Unit, red first: the list gains a library line style that loads after it was built; `attach()` refreshes the library | Done |
+| M2 | A `properties` change applies a hatch's fill (D8) | Unit (snap), red first: a hatch's fill keys under `applyShapeChanges` | Done |
+| M3 | Snap and worker: rows per kind, Border rows, the `other` target, the answer of D10 | Unit (snap): `kindRows` and `applyStyle` with `other` | Done |
+| M4 | `MercatorShape` gains Fill and Border; `shape-object.ts` loads them; the three style types go (D3, D9); model re-stamped (S5) | Unit: `properties-model.test.ts`; `--spark-verify-model`, `--spark-verify-security` | Done |
+| M5 | The panel's tabs and point symbol; the dialog, its command and its menu item go; Mod+K and the gesture (D2, D4, D6) | Unit: keymap presets; the Nx app build | Done |
+| M6 | E2E: the dialog's tests drive the panel; a new test picks a starter line style from the Linetype list | E2E on CI | Written |
+| M7 | The older docs marked superseded (§5.54, §5.55 D70/D71, styles PRD D21/D28/D34, shortcuts PRD Ctrl+K and D28); push, pull request, queue | CI | Docs done |
 
 Order: M1 and M2 are independent. M3, M4 and M5 build on each other. M6 needs M5's selectors.
 
@@ -211,3 +234,29 @@ Order: M1 and M2 are independent. M3, M4 and M5 build on each other. M6 needs M5
 
 - **2026-12-08:** M0. Issue #811 created; three read-only investigations (the library, the two UIs' code, their
   documented decisions); F1–F12 and S1–S6 written; D1–D10 taken.
+- **2026-12-08:** M1–M7 built; D11–D15 taken on the way.
+  - **Red first.** The characterization test found Paste style's dropped fill: `applyProperties` returns `fill` as refused.
+    `applyShapeChanges` then made the 19 red snap cases green, 37 of 37 in the two style test files.
+  - **S5 answered.**
+    - `--spark-synchronize-model` re-stamped `modelHashes.json`. The three style types left it, and `MercatorShape`'s
+      hash moved.
+    - `--spark-synchronize-security` dropped the six rights from `securityPosture.txt`. `--spark-verify-security`
+      passes.
+    - Both ran with `--no-build` beside the owner's running host: no C# changed, and the Spark command returns before
+      `UseSpa`, so no second dev server starts.
+  - **A finding older than #811: `--spark-verify-model` fails on Mercator.**
+    - The cause is `MercatorShape`'s refresh triggers: `ColorMode` and the other modes, and now `FillFill` and the
+      Border modes. No C# `MercatorShapeActions.OnRefreshAsync` implements them; the client object's `onRefresh` does.
+    - The check does not know client objects (`SparkDevelopmentExtensions.VerifyRefreshTriggersAreImplemented`).
+    - CI's "Verify Spark models are in sync" step does not run Mercator. Left as it was.
+  - **Local checks, once at the end:**
+    - snap: `properties-model.test.ts` and the style tests;
+    - core: keymap and commands, 85 tests;
+    - `tsc` over snap and core;
+    - the Mercator Nx build and its unit tests, 31 files and 223 tests;
+    - the E2E project's build.
+
+    The Angular build and tests ran in a separate worktree, so the owner's dev server and its `.angular/cache` stayed
+    untouched. The E2E tests themselves are CI's.
+  - **The point-on-shape PRD's mention of the style dialog stays.** It is that PRD's inventory of the time, not a
+    decision.
