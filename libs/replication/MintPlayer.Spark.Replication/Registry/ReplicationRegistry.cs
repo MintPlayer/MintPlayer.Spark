@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Registry;
 
@@ -26,6 +27,7 @@ internal interface IReplicationRegistry
     Task<PairState> UpdatePairAsync(string owner, string consumer, Func<PairState?, PairState> update, CancellationToken cancellationToken = default);
 }
 
+[Register(typeof(IReplicationRegistry), ServiceLifetime.Singleton)]
 internal sealed partial class ReplicationRegistry : IReplicationRegistry
 {
     [Inject] private readonly RegistryStore store;

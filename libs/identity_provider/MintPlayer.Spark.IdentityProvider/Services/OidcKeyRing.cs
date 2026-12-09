@@ -6,6 +6,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -26,6 +28,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// </list>
 /// Every instance reloads the ring every five minutes, so a rotation by one host reaches the others.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed class OidcKeyRing(
     ISparkStore store,
     IDataProtectionProvider dataProtection,

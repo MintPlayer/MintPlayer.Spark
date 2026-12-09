@@ -41,9 +41,8 @@ public static class SparkSoftDeleteExtensions
 
         builder.Services.AddSparkRowPolicy<SoftDeleteRowPolicy>();
         builder.Services.AddSparkInterceptor<SoftDeleteInterceptor>();
-        builder.Services.TryAddScoped<SoftDeleteRequestState>();
-        builder.Services.TryAddScoped<ISparkSoftDelete, SparkSoftDelete>();
-        builder.Services.TryAddSingleton<ISoftDeleteRevisions, SoftDeleteRevisions>();
+        // The request state, ISparkSoftDelete and ISoftDeleteRevisions: [Register] on each class, all TryAdd.
+        builder.Services.AddSparkSoftDeleteServices();
 
         builder.Registry.AddMiddleware(app => SoftDeleteStartupCheck.Run(app.ApplicationServices));
         // The per-library method the Endpoints generator emits for this assembly (AssemblyInfo.cs).

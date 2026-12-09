@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.MailManager.Deliveries;
 
@@ -91,6 +92,7 @@ public sealed partial class SparkMailSuppression
 }
 
 /// <inheritdoc />
+[Register(typeof(ISparkMailSuppressions), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkMailSuppressions : ISparkMailSuppressions
 {
     [Inject] private readonly ISparkStore store;
@@ -142,6 +144,7 @@ internal sealed partial class SparkMailSuppressions : ISparkMailSuppressions
 }
 
 /// <summary>Writes <see cref="SparkMailDelivery"/> records.</summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkMailDeliveryStore
 {
     [Inject] private readonly ISparkStore store;

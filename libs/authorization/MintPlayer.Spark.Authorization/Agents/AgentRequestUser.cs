@@ -2,6 +2,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Authorization.Agents;
 
@@ -10,6 +11,7 @@ namespace MintPlayer.Spark.Authorization.Agents;
 /// lockout) and the store-backed groups (PRD §4.6) share the read. Scoped, so nothing outlives the request:
 /// a role removal or a stamp change applies to the next call.
 /// </summary>
+[Register(ServiceLifetime.Scoped, "SparkAgentAccessServices", Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class AgentRequestUser
 {
     [Inject] private readonly ISparkStore store;

@@ -9,6 +9,7 @@ using Microsoft.Net.Http.Headers;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Files.Sessions;
 
@@ -19,6 +20,7 @@ internal sealed record UploadPartDeclaration(string? Name, long Size, JsonElemen
 /// Upload sessions (D34 of docs/mercator_PRD.md, §5.15): opens them for the signed-in user, streams each batch's parts to
 /// the kind's handler, commits and aborts them, and sweeps the idle ones. A session answers 404 to anyone but its user.
 /// </summary>
+[Register(ServiceLifetime.Scoped, "SparkUploadSessionsServices")]
 internal sealed partial class UploadSessionService
 {
     /// <summary>The <c>parts</c> field's JSON.</summary>

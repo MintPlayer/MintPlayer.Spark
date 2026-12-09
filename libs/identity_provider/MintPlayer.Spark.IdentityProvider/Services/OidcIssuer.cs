@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -18,6 +19,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// <c>HttpContext.RequestServices</c> on every call (M4).
 /// </para>
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcIssuer
 {
     [Inject] private readonly SparkIdentityProviderOptions options;

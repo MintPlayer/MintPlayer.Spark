@@ -135,10 +135,9 @@ public static class SparkBuilderAuthorizationExtensions
             .AddScheme<AuthenticationSchemeOptions, PersonalAccessTokenHandler>(PersonalAccessTokens.Scheme, _ => { });
 
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton<AgentGrantStore>();
-        services.TryAddScoped<AgentRequestUser>();
-        services.TryAddScoped<AgentGrantsAccount>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAgentCredentialScheme, PersonalAccessTokenScheme>());
+        // The grant store, the agent's request user, the grants account and the personal access token scheme:
+        // [Register] on each class (SparkAgentAccessServices).
+        services.AddSparkAgentAccessServices();
 
         // PRD §4.6: an agent token carries no groups; they come from the user store on every request.
         builder.AddGroupMembershipProvider<AgentStoreGroupMembership>();

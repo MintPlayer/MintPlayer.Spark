@@ -85,10 +85,10 @@ internal static class SparkAuthenticationExtensions
         builder.Services.TryAddSingleton<SparkUserBackfill<TUser>>();
         builder.Services.AddHostedService<SparkUserBackfillHostedService<TUser>>();
 
-        // #460 D16: where mailed confirmation/reset links point (the SPA's pages, not the server's
-        // plain-text confirmEmail). Replaceable.
-        builder.Services.TryAddSingleton<ISparkAuthLinkBuilder, SparkAuthLinkBuilder>();
-        builder.Services.TryAddSingleton<SparkQrCodeRenderer>();
+        // [Register] on each class: #460 D16, where mailed confirmation/reset links point (the SPA's pages, not the
+        // server's plain-text confirmEmail; replaceable, TryAdd), the QR code renderer, and the prerender contributor,
+        // inert unless the app server-renders (AddPrerendering).
+        builder.Services.AddSparkAuthorizationServices();
         builder.Services.TryAddScoped<SparkAccountMail<TUser>>();
 
         // #460 M8: account mail through MailManager. Identity's AddIdentityApiEndpoints TryAdds its no-op
@@ -106,8 +106,6 @@ internal static class SparkAuthenticationExtensions
                 ? new SparkMailLinkConfirmationSender<TUser>(mailer, sp.GetRequiredService<TimeProvider>())
                 : null!);
         builder.Services.TryAddEnumerable(ServiceDescriptor.Scoped<MailManager.ISparkMailRecipientCulture, SparkUserMailCulture<TUser>>());
-        // Inert unless the app server-renders (AddPrerendering).
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Scoped<MintPlayer.Spark.Abstractions.Prerendering.ISparkPrerenderContributor, MintPlayer.Spark.Authorization.Prerendering.SparkAuthPrerenderContributor>());
         // The account mails' default templates; an app's Templates/Mail/SparkAuth/*.mjml overrides them.
         // Anchored on SparkAuthMailTemplates, which lives in this assembly with the embedded templates. Not
         // SparkUser: it moved to Authorization.Abstractions (#388), which has no templates, and every

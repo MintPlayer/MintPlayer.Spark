@@ -5,6 +5,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Settings.Quotas;
 
@@ -31,6 +32,7 @@ public interface ISparkQuotas
             : "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
 }
 
+[Register(typeof(ISparkQuotas), ServiceLifetime.Singleton, "SparkQuotasServices", Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkQuotas : ISparkQuotas
 {
     [Inject] private readonly ISparkStore store;
@@ -162,6 +164,7 @@ internal sealed class SparkQuotaCatalog
 }
 
 /// <summary>Applies <see cref="SparkQuotaAttribute"/> to custom actions, after every authorization gate.</summary>
+[Register(typeof(MintPlayer.Spark.Abstractions.Actions.ISparkCustomActionGate), ServiceLifetime.Scoped, "SparkQuotasServices", Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class SparkQuotaGate : ISparkCustomActionGate
 {
     [Inject] private readonly ISparkQuotas quotas;

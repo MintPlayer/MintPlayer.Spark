@@ -1,4 +1,6 @@
 using QRCoder;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Authorization.Identity;
 
@@ -14,6 +16,7 @@ namespace MintPlayer.Spark.Authorization.Identity;
 /// conventionally use.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 public sealed class SparkQrCodeRenderer
 {
     /// <summary>An SVG document encoding <paramref name="text"/> (dark modules on a white background, 4-module quiet zone).</summary>

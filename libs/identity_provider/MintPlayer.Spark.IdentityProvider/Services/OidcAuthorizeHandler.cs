@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -22,6 +23,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// Errors that cannot be trusted to a redirect URI (unknown client, unregistered redirect) are answered
 /// here; every other error goes back to the client.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 internal sealed partial class OidcAuthorizeHandler
 {
     [Inject] private readonly ISparkStore store;

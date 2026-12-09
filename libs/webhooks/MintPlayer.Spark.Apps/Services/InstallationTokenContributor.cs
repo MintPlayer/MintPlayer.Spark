@@ -4,6 +4,7 @@ using MintPlayer.Spark.Apps.Models;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Apps.Services;
 
@@ -12,6 +13,7 @@ namespace MintPlayer.Spark.Apps.Services;
 /// with a <c>private_key_jwt</c> assertion, and gets a token whose scopes are what that installation granted. Requests
 /// without <c>installation_id</c> are not this contributor's.
 /// </summary>
+[Register(typeof(MintPlayer.Spark.IdentityProvider.Services.IOidcClientCredentialsContributor), ServiceLifetime.Scoped, "SparkAppsEnabledServices", Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class InstallationTokenContributor : IOidcClientCredentialsContributor
 {
     public const string InstallationIdParameter = "installation_id";

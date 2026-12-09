@@ -23,7 +23,7 @@ public static class SparkSitemapExtensions
         // registers MVC with views for its output formatter, which a Spark app does not use (SparkSitemapXml.Write).
         builder.Services.Configure<SitemapXmlOptions>(o => o.StylesheetUrl = options.StylesheetUrl ?? "");
         builder.Services.AddSingleton(options);
-        builder.Services.AddSingleton<SparkSitemapReader>();
+        builder.Services.AddSparkSitemapServices();
         builder.Registry.AddEndpoints(endpoints =>
         {
             // The index and its pages are this library's generator endpoints (SitemapEndpoints.cs); the stylesheet is

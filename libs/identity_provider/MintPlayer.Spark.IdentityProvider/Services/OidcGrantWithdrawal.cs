@@ -1,5 +1,6 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -13,6 +14,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// <c>openid</c> (or nothing) is a withdrawal of the whole grant.
 /// </para>
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcGrantWithdrawal
 {
     [Inject] private readonly ISparkStore store;

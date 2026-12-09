@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Http;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Mcp.Http;
 
@@ -13,6 +15,7 @@ namespace MintPlayer.Spark.Mcp.Http;
 /// whatever limiter the application runs. In memory, per process: a call counter is not worth a database write
 /// per call, which is what the persistent quota mechanism (<c>SparkQuota</c>) costs.
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
 internal sealed class McpRateLimiter : IDisposable
 {
     private readonly PartitionedRateLimiter<string> limiter;

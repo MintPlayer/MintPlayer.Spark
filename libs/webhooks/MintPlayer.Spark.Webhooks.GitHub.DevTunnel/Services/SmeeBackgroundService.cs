@@ -2,6 +2,8 @@ using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Webhooks.GitHub.DevTunnel.Configuration;
 using Octokit.Webhooks;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace MintPlayer.Spark.Webhooks.GitHub.DevTunnel.Services;
 
@@ -13,6 +15,7 @@ namespace MintPlayer.Spark.Webhooks.GitHub.DevTunnel.Services;
 /// <see cref="SmeeBodyReader"/> for why no library that hands back a parsed body can be used here.
 /// </para>
 /// </summary>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, "SmeeDevTunnelServices", Mode = ERegistrationMode.TryAddEnumerable)]
 internal partial class SmeeBackgroundService : BackgroundService
 {
     [Options] private readonly IOptions<SmeeOptions> _options;

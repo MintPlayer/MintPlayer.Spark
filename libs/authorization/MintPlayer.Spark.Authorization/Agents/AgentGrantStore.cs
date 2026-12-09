@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Authorization.Agents;
 
@@ -21,6 +22,7 @@ namespace MintPlayer.Spark.Authorization.Agents;
 /// (<c>LoadStartingWith</c>), consistent the moment they are written.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Singleton, "SparkAgentAccessServices", Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class AgentGrantStore
 {
     [Inject] private readonly ISparkStore store;

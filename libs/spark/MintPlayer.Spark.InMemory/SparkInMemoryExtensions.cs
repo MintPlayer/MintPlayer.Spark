@@ -5,6 +5,8 @@ using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.InMemory;
 using MintPlayer.Spark.Storage.InMemory;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark;
 
@@ -46,17 +48,16 @@ public static class SparkInMemoryExtensions
 
         var services = builder.Services;
         services.AddSingleton(options);
-        services.TryAddSingleton<InMemoryDatabase>();
         services.AddScoped<ISparkSession>(sp => sp.GetRequiredService<ISparkStore>().OpenSession());
 
-        // Store, query provider and change feed ([Register]ed in this package).
+        // The database, store, query provider, change feed and seeder ([Register]ed in this package).
         services.AddSparkInMemoryServices();
-        services.AddHostedService<InMemorySeeder>();
         return builder;
     }
 }
 
 /// <summary>Announces the store and runs the seeds, before the host serves its first request.</summary>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class InMemorySeeder : IHostedService
 {
     [MintPlayer.SourceGenerators.Attributes.Inject] private readonly ISparkStore store;

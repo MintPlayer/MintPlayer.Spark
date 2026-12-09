@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.SoftDelete;
 
@@ -25,6 +26,7 @@ internal interface ISoftDeleteRevisions
 /// <inheritdoc />
 /// <remarks>Over the store's <see cref="ISparkRevisions"/> (#536 S8): RavenDB's probe is the real operation on an id that
 /// names nothing; the relational and in-memory stores write their own revisions and may always delete them.</remarks>
+[Register(typeof(ISoftDeleteRevisions), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SoftDeleteRevisions : ISoftDeleteRevisions
 {
     [Inject] private readonly ISparkRevisions revisions;

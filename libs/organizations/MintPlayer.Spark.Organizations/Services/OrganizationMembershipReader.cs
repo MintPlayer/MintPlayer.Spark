@@ -1,6 +1,7 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Organizations.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Organizations.Services;
 
@@ -20,6 +21,7 @@ namespace MintPlayer.Spark.Organizations.Services;
 /// (<see cref="Invalidate"/>), so an organization created in a request is readable in its response.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class OrganizationMembershipReader
 {
     [Inject] private readonly ISparkStore store;

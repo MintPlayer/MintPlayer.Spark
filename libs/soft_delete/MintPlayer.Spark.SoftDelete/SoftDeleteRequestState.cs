@@ -1,3 +1,6 @@
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace MintPlayer.Spark.SoftDelete;
 
 /// <summary>
@@ -10,6 +13,7 @@ namespace MintPlayer.Spark.SoftDelete;
 /// whether it purged anything, and only the interceptor's after-hook — which runs only when the
 /// delete really happened — can tell it.
 /// </remarks>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed class SoftDeleteRequestState
 {
     public string? PendingReason { get; set; }

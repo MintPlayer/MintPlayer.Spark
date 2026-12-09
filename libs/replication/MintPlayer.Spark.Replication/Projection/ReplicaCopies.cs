@@ -6,6 +6,7 @@ using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Replication.Abstractions;
 using MintPlayer.Spark.Replication.Registry;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Projection;
 
@@ -30,6 +31,7 @@ internal sealed record ReplicaCopy(Type Type, string SourceModule, string Collec
 internal sealed record ReplicaMember(PropertyInfo Property, string Source);
 
 /// <summary>The <c>[Replicated]</c> copies of this module, found once in <see cref="SparkReplicationOptions.AssembliesToScan"/>.</summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class ReplicaCopies
 {
     [Inject] private readonly IOptions<SparkReplicationOptions> options;

@@ -48,8 +48,8 @@ public static class SparkHistoryExtensions
             builder.Services.PostConfigure<SparkHistoryOptions>(options => ApplyRevisionConfiguration(section, options));
 
         builder.Services.AddSparkInterceptor<HistoryInterceptor>();
-        builder.Services.TryAddScoped<HistoryRequestState>();
-        builder.Services.TryAddScoped<ISparkHistory, SparkHistory>();
+        // The request state and ISparkHistory: [Register] on each class, both TryAdd.
+        builder.Services.AddSparkHistoryServices();
 
         builder.Registry.AddMiddleware(app => AuditStartupCheck.Run(app.ApplicationServices));
         builder.Registry.AddMiddleware(app =>

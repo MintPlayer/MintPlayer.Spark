@@ -4,6 +4,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -20,6 +21,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// expiry. Accepting requires being signed in as the account the address belongs to.
 /// </para>
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcInvitations
 {
     [Inject] private readonly ISparkStore store;

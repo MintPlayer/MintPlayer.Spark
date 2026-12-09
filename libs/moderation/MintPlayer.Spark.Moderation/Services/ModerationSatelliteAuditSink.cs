@@ -1,5 +1,6 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Moderation.Services;
 
@@ -8,6 +9,7 @@ namespace MintPlayer.Spark.Moderation.Services;
 /// version, a revert): one append-only <c>ModerationAuditEntry</c> per action, actor = the caller.
 /// <c>Details</c> lists every document the action hid or deleted.
 /// </summary>
+[Register(typeof(ISatelliteAuditSink), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class ModerationSatelliteAuditSink : ISatelliteAuditSink
 {
     [Inject] private readonly ModerationAudit audit;

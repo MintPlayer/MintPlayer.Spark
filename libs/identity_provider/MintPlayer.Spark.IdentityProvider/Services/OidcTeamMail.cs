@@ -3,10 +3,12 @@ using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
 /// <summary>The team mails: the invitation link (D3).</summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcTeamMail
 {
     [Inject] private readonly OidcPortalMail mail;

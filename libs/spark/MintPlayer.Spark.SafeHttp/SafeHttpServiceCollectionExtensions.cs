@@ -1,6 +1,8 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+// The [Register] generator writes AddSafeHttpServices() in the project's root namespace.
+using MintPlayer.Spark.SafeHttp;
 
 namespace MintPlayer.Spark.Http;
 
@@ -29,8 +31,8 @@ public static class SafeHttpServiceCollectionExtensions
         IConfiguration? configuration = null,
         Action<SafeHttpOptions>? configure = null)
     {
-        services.TryAddSingleton<ISafeHttpDnsResolver, SystemDnsResolver>();
-        services.TryAddSingleton<ISafeHttpSockets, SafeHttpSockets>();
+        // The DNS resolver and the sockets, once for every client: [Register] on each class, both TryAdd.
+        services.AddSafeHttpServices();
         var options = services.AddOptions<SafeHttpOptions>(name);
         if (configuration is not null)
         {

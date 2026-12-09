@@ -1,5 +1,6 @@
 using MintPlayer.SourceGenerators.Attributes;
 using Spectre.Console;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Cli.Services;
 
@@ -8,6 +9,7 @@ namespace MintPlayer.Spark.Cli.Services;
 /// classes. The model JSON is never written by hand, so <c>spark add</c> and <c>spark new</c> run the synchronizer
 /// rather than emitting it themselves.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class ModelSynchronizer
 {
     [Inject] private readonly ProcessRunner runner;

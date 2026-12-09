@@ -13,6 +13,7 @@ internal sealed record DashboardSnapshot(IReadOnlyDictionary<string, object?> Va
 /// Runs a dashboard's providers. A viewer's reading is shared for <see cref="SparkDashboardsOptions.CacheDuration"/>, so
 /// concurrent viewers and the live hub's re-reads cost one run; the sampler's reading is never cached.
 /// </summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class DashboardReader
 {
     [Inject] private readonly IServiceScopeFactory scopes;

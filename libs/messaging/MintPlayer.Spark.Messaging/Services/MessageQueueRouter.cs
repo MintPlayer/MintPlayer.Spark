@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -27,6 +28,7 @@ namespace MintPlayer.Spark.Messaging.Services;
 /// remains available for deployments that want that back and have the licence headroom.
 /// </para>
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class MessageQueueRouter : IAsyncDisposable
 {
     /// <summary>

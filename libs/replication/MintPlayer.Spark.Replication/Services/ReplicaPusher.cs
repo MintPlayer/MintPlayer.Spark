@@ -4,6 +4,7 @@ using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Replication.Capture;
 using MintPlayer.Spark.Replication.Messages;
 using MintPlayer.Spark.Replication.Projection;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Services;
 
@@ -12,6 +13,7 @@ namespace MintPlayer.Spark.Replication.Services;
 /// write-back (D12, on ETL pairs too), when a consumer lacks a row an update named, and for reconciliation's repairs
 /// (D8). Values are read now, and the message is published in a session of its own.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 internal sealed partial class ReplicaPusher
 {
     [Inject] private readonly OwnerFeeds feeds;

@@ -1,5 +1,6 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Moderation.Services;
 
@@ -9,6 +10,7 @@ namespace MintPlayer.Spark.Moderation.Services;
 /// withdrawn by those the lock binds. Refuses exactly as a PO save is refused. The interceptor's own
 /// checks, so the two answers never drift.
 /// </summary>
+[Register(typeof(ISatelliteWriteGuard), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class ModerationSatelliteWriteGuard : ISatelliteWriteGuard
 {
     [Inject] private readonly ModerationInterceptor interceptor;

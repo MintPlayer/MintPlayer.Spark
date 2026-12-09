@@ -2,6 +2,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Dashboards.Services;
 
@@ -21,6 +22,8 @@ namespace MintPlayer.Spark.Dashboards.Services;
 /// nothing is sampled, because a series without a retention policy grows for ever.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable, Forward = true)]
 internal sealed partial class DashboardSampler : BackgroundService
 {
     [Inject] private readonly DashboardCatalog catalog;

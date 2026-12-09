@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Services;
 
@@ -22,6 +23,7 @@ internal interface IReplicationHttpClientProvider
     HttpClient GetClient(string targetModule);
 }
 
+[Register(typeof(IReplicationHttpClientProvider), ServiceLifetime.Singleton)]
 internal sealed partial class ReplicationHttpClientProvider : IReplicationHttpClientProvider, IDisposable
 {
     [Inject] private readonly IOptions<SparkReplicationOptions> _optionsAccessor;

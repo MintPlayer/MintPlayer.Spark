@@ -7,6 +7,7 @@ using MintPlayer.Spark.Http;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Mcp;
 
@@ -29,6 +30,7 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// <see cref="SparkIdentityProviderMcpOptions.MetadataDocumentCacheFor"/>.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Singleton, "OidcAgentServices")]
 internal sealed partial class OidcClientMetadataDocuments
 {
     [Inject] private readonly ISparkStore store;

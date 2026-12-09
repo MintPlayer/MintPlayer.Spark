@@ -1,11 +1,14 @@
 using MintPlayer.Spark.Cli.Webhooks;
 using Spectre.Console;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Cli.Services;
 
 public sealed record WebhookGenerateOptions(string Catalog, string Lang, string? Name, string? Namespace, string? Output);
 
 /// <summary><c>spark webhooks generate</c> (D8): read the catalog, emit C# or TypeScript.</summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed class WebhookGenerator
 {
     public async Task<int> GenerateAsync(WebhookGenerateOptions options, CancellationToken cancellationToken)

@@ -6,6 +6,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Apps.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Apps.Services;
 
@@ -32,6 +33,7 @@ public sealed record AppInstallInput(string? Slug, string? TargetKind, string? T
 /// receives whatever events it subscribed to. Each installation holds an identity provider grant; its tokens die with
 /// the grant (suspend withdraws it, uninstall revokes it).
 /// </summary>
+[Register(ServiceLifetime.Scoped, "SparkAppsEnabledServices", Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class AppInstallationManager
 {
     private static readonly Regex InstallationIdShape = new("^in_[0-9a-f]{24}$", RegexOptions.CultureInvariant);

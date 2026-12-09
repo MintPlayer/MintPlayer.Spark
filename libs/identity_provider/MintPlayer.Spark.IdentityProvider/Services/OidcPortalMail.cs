@@ -19,6 +19,7 @@ public static class OidcPortalMailTemplates
 /// Sends the portal's mails through MailManager when the application registered it, and logs that a
 /// mail was discarded otherwise, the way the account mails do (<c>SparkMailEmailSender</c>).
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcPortalMail
 {
     [Inject] private readonly IServiceProvider services;

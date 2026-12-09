@@ -80,7 +80,6 @@ public static class SparkFilesExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(new FileSniffer(files.Signatures));
-        services.AddSingleton<UploadRateLimiter>();
         if (files.StoreFactory is { } factory)
             services.AddSingleton(factory);
         else
@@ -89,16 +88,15 @@ public static class SparkFilesExtensions
         else
             services.AddSingleton<IFileStore>(sp => DefaultStore(sp.GetRequiredService<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>()));
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Staging.SparkFileUpload>(services);
+        // [Register] on each class, among them the upload rate limiter and two hosted services: the reconcile service,
+        // which sweeps a store outside RavenDB for what a crash between commit and store left behind, and the deferred
+        // scan (D6), whose first sweep waits for the schema (#536 D41). Each idles when it has nothing to do.
         services.AddSparkFilesServices();
         global::MintPlayer.Spark.Abstractions.Commands.SparkCommandServiceCollectionExtensions.AddSparkCommand<Images.SparkImageVariantCommand>(
             services, Images.SparkImageVariantCommand.Flag,
             "--spark-regenerate-variants [--force]: remakes the stored images' variants that no longer match the configuration.");
         builder.AddInterceptor<FileStoreInterceptor>();
-        // A store outside RavenDB is swept for what a crash between commit and store left behind; the service idles otherwise.
-        services.AddHostedService<FilesReconcileService>();
-        // Deferred scanning only (D6); idles otherwise. Its first sweep waits for the schema (#536 D41).
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoreReadinessServiceCollectionExtensions.AddSparkStoreReadiness(services);
-        services.AddHostedService<DeferredFileScanService>();
 
         // Staging documents expire (IExpiring), and their RavenDB attachments with them.
         builder.Registry.RequireDocumentExpiration("Spark.Files staging");

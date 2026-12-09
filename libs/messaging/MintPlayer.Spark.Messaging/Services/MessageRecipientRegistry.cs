@@ -1,4 +1,6 @@
 using MintPlayer.Spark.Messaging.Abstractions;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -17,6 +19,8 @@ namespace MintPlayer.Spark.Messaging.Services;
 /// nothing registered after the first query is.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
+[Register(typeof(IMessageRecipientRegistry), ServiceLifetime.Singleton, Forward = true)]
 internal sealed class MessageRecipientRegistry : IMessageRecipientRegistry
 {
     private readonly IServiceCollectionAccessor? accessor;

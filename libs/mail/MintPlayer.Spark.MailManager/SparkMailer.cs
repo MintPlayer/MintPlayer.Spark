@@ -9,10 +9,12 @@ using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.MailManager.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.MailManager;
 
 /// <summary>Data Protection for queued template data (#460, T4).</summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed class SparkMailPayloadProtector(IDataProtectionProvider provider)
 {
     private const string Prefix = "sdp1:";
@@ -26,6 +28,8 @@ internal sealed class SparkMailPayloadProtector(IDataProtectionProvider provider
 }
 
 /// <inheritdoc />
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
+[Register(typeof(ISparkMailer), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd, Forward = true)]
 internal sealed partial class SparkMailer : ISparkMailer
 {
     [Inject] private readonly IMessageBus bus;

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -9,6 +10,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// <c>Spark:IdentityProvider:Keys</c>). Every instance runs it; the schedule's steps are idempotent, so
 /// two instances agree on what is due.
 /// </summary>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class OidcKeyRotationService : BackgroundService
 {
     [Inject] private readonly OidcKeyRing ring;

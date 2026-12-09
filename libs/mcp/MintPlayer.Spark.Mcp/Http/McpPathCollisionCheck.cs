@@ -22,6 +22,7 @@ namespace MintPlayer.Spark.Mcp.Http;
 /// says so).
 /// </para>
 /// </remarks>
+[Register(typeof(Microsoft.AspNetCore.Hosting.IStartupFilter), ServiceLifetime.Transient)]
 internal sealed partial class McpPathCollisionCheck : IStartupFilter
 {
     [Inject] private readonly SparkMcpOptions options;

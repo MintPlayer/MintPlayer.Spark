@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Win32.SafeHandles;
 using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.MailManager.Transports;
 
@@ -29,6 +30,7 @@ namespace MintPlayer.Spark.MailManager.Transports;
 /// labelled container this process created or started is stopped.
 /// </para>
 /// </remarks>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, "SparkMailpitServices", Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class MailpitAutoStart : IHostedService
 {
     [Inject] private readonly IOptions<SparkMailOptions> options;
@@ -216,6 +218,7 @@ internal interface IMailpitLauncher
     Task<MailpitCommandResult?> DockerAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken);
 }
 
+[Register(typeof(IMailpitLauncher), ServiceLifetime.Singleton, "SparkMailpitServices", Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class MailpitLauncher : IMailpitLauncher
 {
     [Inject] private readonly ILogger<MailpitLauncher> logger;

@@ -10,6 +10,7 @@ using MintPlayer.Spark.Abstractions.Storage;
 namespace MintPlayer.Spark.Boards.Services;
 
 /// <summary>The registered kinds for this request: the built-in four and the application's (<see cref="SparkBoardsOptions.AddKind{TKind}"/>).</summary>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkTileKindRegistry
 {
     [Inject] private readonly IServiceProvider services;
@@ -43,6 +44,7 @@ internal enum BoardSaveOutcome { Saved, NotFound, Unauthorized, Forbidden, Inval
 internal sealed record BoardSaveResult(BoardSaveOutcome Outcome, string? Error = null, SparkBoardView? Board = null);
 
 /// <summary>Reads, saves and resets a caller's board. Every tile passes its kind's access check on every read and save.</summary>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkBoardService
 {
     [Inject] private readonly SparkBoardRegistry registry;

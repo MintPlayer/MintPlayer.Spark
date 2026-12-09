@@ -4,6 +4,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.IdentityProvider.Actions;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -13,6 +14,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// what each role may do there. An identity-provider administrator (<c>ManageAll/IdentityProvider</c>)
 /// may do everything.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 internal sealed partial class OidcPortalAccess
 {
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;

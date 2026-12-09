@@ -74,10 +74,11 @@ public static class SparkNotificationsExtensions
 
         services.AddHttpContextAccessor();
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton<SparkWebPushSender>();
-        services.TryAddScoped<SparkNotifier>();
-        services.TryAddScoped<ISparkNotifier>(sp => sp.GetRequiredService<SparkNotifier>());
-        services.TryAddScoped<NotificationInbox>();
+        // [Register] on each class: the Web Push sender, the notifier (one instance as ISparkNotifier) and the inbox,
+        // TryAdd; the Web Push delivery and fan-out handlers (a notification's pushes and mails, once the caller's save
+        // committed it, #536 D50: the notifier never saves); and the account hooks an account library calls (deletion,
+        // personal data, and the sign-in that keeps a visitor's notifications, PRD R7), TryAddEnumerable.
+        services.AddSparkNotificationsServices();
 
         services.Configure<SparkMessagingOptions>(messaging =>
         {
@@ -85,18 +86,9 @@ public static class SparkNotificationsExtensions
             TimeSpan[] backoff = [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(30), TimeSpan.FromHours(1), TimeSpan.FromHours(3), TimeSpan.FromHours(6)];
             messaging.Queues.TryAdd(SparkNotificationQueues.WebPush, new SparkQueueOptions { MaxAttempts = 8, Backoff = backoff, MaxConcurrency = 4 });
         });
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecipient<WebPushDeliveryMessage>, WebPushDeliveryHandler>());
-        // A notification's pushes and mails, once the caller's save committed it (#536 D50): the notifier never saves.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecipient<NotificationFanOutMessage>, NotificationFanOutHandler>());
 
         builder.AddInterceptor<NotificationInterceptors>();
         builder.AddInterceptor<NotificationPreferenceInterceptors>();
-
-        // The account hooks: an account library (Authorization) calls them; without one they are never called.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISparkAccountDeletionHandler, NotificationAccountDeletion>());
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISparkPersonalDataContributor, NotificationPersonalData>());
-        // A visitor who signs in keeps their notifications (PRD R7).
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISparkSignedInHandler, NotificationVisitorClaim>());
 
         MintPlayer.Spark.MailManager.SparkMailTemplateServiceCollectionExtensions.AddSparkMailTemplates(
             services, typeof(SparkNotificationsExtensions).Assembly, "SparkMail/");

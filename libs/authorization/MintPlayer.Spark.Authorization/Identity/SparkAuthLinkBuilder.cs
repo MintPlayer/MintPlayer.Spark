@@ -3,6 +3,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Authorization.Configuration;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Authorization.Identity;
 
@@ -35,6 +37,7 @@ public interface ISparkAuthLinkBuilder
 /// choose, and a reset token mailed in a link to the attacker's host is a takeover (password-reset
 /// poisoning). Callers log the refusal and send nothing.
 /// </remarks>
+[Register(typeof(ISparkAuthLinkBuilder), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 public sealed class SparkAuthLinkBuilder : ISparkAuthLinkBuilder
 {
     private readonly SparkAuthLinkOptions links;

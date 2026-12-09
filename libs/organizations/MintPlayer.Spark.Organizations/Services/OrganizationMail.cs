@@ -40,6 +40,7 @@ public static class OrganizationMailTemplates
 /// account mails are.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class OrganizationMail
 {
     [Inject] private readonly IServiceProvider services;

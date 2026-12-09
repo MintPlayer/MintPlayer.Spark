@@ -1,10 +1,12 @@
 using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Apps.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Apps.Endpoints;
 
 /// <summary>Registered by <see cref="AppsBuilder.EnableApps"/>; the App endpoints are mapped only when it is.</summary>
+[Register(ServiceLifetime.Singleton, "SparkAppsEnabledServices")]
 internal sealed class SparkAppsFeature
 {
     public static bool IsOn(IServiceProvider services) => services.GetService(typeof(SparkAppsFeature)) is not null;

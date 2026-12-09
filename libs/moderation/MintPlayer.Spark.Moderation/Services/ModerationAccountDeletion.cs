@@ -3,6 +3,7 @@ using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Moderation.Documents;
 using MintPlayer.Spark.Moderation.Indexes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Moderation.Services;
 
@@ -14,6 +15,7 @@ namespace MintPlayer.Spark.Moderation.Services;
 /// <see cref="ModerationIds.DeletedUser"/> instead of the account.
 /// </summary>
 /// <remarks>Idempotent, as <see cref="ISparkAccountDeletionHandler"/> requires: a retry repeats nothing that already happened.</remarks>
+[Register(typeof(ISparkAccountDeletionHandler), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class ModerationAccountDeletionHandler : ISparkAccountDeletionHandler
 {
     [Inject] private readonly ISparkStore store;
@@ -90,6 +92,7 @@ internal static class ModerationAccountEraser
 }
 
 /// <summary>The account's moderation data in the personal-data export (D8).</summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class ModerationPersonalDataContributor : ISparkPersonalDataContributor
 {
     [Inject] private readonly ISparkStore store;

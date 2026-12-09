@@ -2,10 +2,12 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Notifications.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Notifications.Identity;
 
 /// <summary>Deleting an account deletes its notifications, devices and preferences (D26).</summary>
+[Register(typeof(ISparkAccountDeletionHandler), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class NotificationAccountDeletion : ISparkAccountDeletionHandler
 {
     [Inject] private readonly ISparkStore store;
@@ -28,6 +30,7 @@ internal sealed partial class NotificationAccountDeletion : ISparkAccountDeletio
 }
 
 /// <summary>The personal-data export's <c>notifications</c> section: notifications, devices (without their endpoints' secrets) and preferences.</summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class NotificationPersonalData : ISparkPersonalDataContributor
 {
     [Inject] private readonly ISparkStore store;

@@ -7,6 +7,7 @@ using MintPlayer.Spark.Replication.Endpoints;
 using MintPlayer.Spark.Replication.Messages;
 using MintPlayer.Spark.Replication.Projection;
 using MintPlayer.Spark.Replication.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Feeds;
 
@@ -20,6 +21,7 @@ internal sealed record ReconcileResult(IReadOnlyList<string> Repaired);
 /// compared row by row. A row that differs is sent whole, a row the owner lacks is deleted, both through the consumer's
 /// apply endpoint, where a pending write-back still wins (D17).
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 internal sealed partial class Reconciler
 {
     [Inject] private readonly ModuleClient client;

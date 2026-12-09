@@ -47,11 +47,9 @@ public static class SparkBoardsExtensions
         if (configure is not null)
             services.Configure(configure);
 
-        services.TryAddSingleton<SparkBoardRegistry>();
-        services.TryAddScoped<SparkTileKindRegistry>();
-        services.TryAddScoped<SparkBoardService>();
-        services.TryAddScoped<SparkBoardCatalogBuilder>();
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISparkPrerenderContributor, SparkBoardsPrerenderContributor>());
+        // The registry, tile kinds, board service and catalog builder (TryAdd), and the prerender contributor
+        // (TryAddEnumerable): [Register] on each class.
+        services.AddSparkBoardsServices();
 
         builder.Registry.AddMiddleware(app => ValidateStartup(app.ApplicationServices));
         builder.Registry.AddEndpoints(endpoints => endpoints.MapSparkBoardsEndpoints());

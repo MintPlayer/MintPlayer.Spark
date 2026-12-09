@@ -13,6 +13,7 @@ using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.MailManager.Deliveries;
 using MintPlayer.Spark.MailManager.Messaging;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.MailManager.Bounces;
 
@@ -53,6 +54,7 @@ public interface ISparkMailBounceParser
 /// RFC 3464 delivery status notifications and RFC 5965 feedback reports (complaints, #460 M16), through
 /// MimeKit.
 /// </summary>
+[Register(typeof(ISparkMailBounceParser), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed class DsnBounceParser : ISparkMailBounceParser
 {
     public async Task<IReadOnlyList<SparkMailBounce>> ParseAsync(Stream body, string? envelopeRecipient, CancellationToken cancellationToken)
@@ -136,6 +138,7 @@ internal sealed class DsnBounceParser : ISparkMailBounceParser
 }
 
 /// <summary>Applies parsed bounces: marks deliveries and suppresses permanent failures.</summary>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkMailBounceProcessor
 {
     [Inject] private readonly SparkMailDeliveryStore deliveries;
@@ -316,6 +319,7 @@ internal sealed partial class ReceiveBounce : IPostEndpoint
 }
 
 /// <summary>One-click unsubscribe tokens (RFC 8058): Data Protection, time-limited.</summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed class SparkMailUnsubscribeTokens(IDataProtectionProvider provider, IOptions<SparkMailOptions> options, IConfiguration configuration)
 {
     internal static readonly TimeSpan Lifetime = TimeSpan.FromDays(90);

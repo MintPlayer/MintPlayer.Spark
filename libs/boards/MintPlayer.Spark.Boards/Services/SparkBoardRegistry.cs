@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Boards.Services;
 
@@ -13,6 +14,7 @@ namespace MintPlayer.Spark.Boards.Services;
 /// The boards the application ships: <c>App_Data/boards.json</c> and <see cref="SparkBoardsOptions.Boards"/> (D11).
 /// Read once and validated at startup; a malformed file refuses startup instead of failing every request.
 /// </summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkBoardRegistry
 {
     public const string FileName = "boards.json";

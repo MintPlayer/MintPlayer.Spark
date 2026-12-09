@@ -1,5 +1,6 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -32,6 +33,7 @@ public sealed record MessagingLease(string NodeId, DateTime AcquiredAtUtc, DateT
 /// token on the side effects, and why a clock skew between hosts cannot cause double-processing.
 /// </para>
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class MessagingLeaseManager
 {
     // #536 D40: an atomic value holding the lease as JSON. A new key: the RavenDB-only build stored a typed

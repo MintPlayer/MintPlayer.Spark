@@ -8,6 +8,7 @@ using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Moderation.Documents;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Moderation.Services;
 
@@ -34,6 +35,7 @@ internal sealed class ModerationUserSnapshot
 /// request — never an index, never a TTL cache (§3.12). Also records activity (the minActiveDays
 /// gate) and the network observation, at most once per user and day.
 /// </summary>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class ModerationUserState
 {
     // Process-wide memo, per store (database), of the (user, day) and network observations already recorded, so an

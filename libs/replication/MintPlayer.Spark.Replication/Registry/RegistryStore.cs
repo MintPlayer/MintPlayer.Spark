@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Registry;
 
@@ -11,6 +12,7 @@ namespace MintPlayer.Spark.Replication.Registry;
 /// provider call the app passes to <see cref="SparkReplicationOptions.UseRegistry"/>, or a process-wide dictionary
 /// (<see cref="SparkReplicationOptions.UseInMemoryRegistry"/>). Only its <see cref="ISparkAtomicValues"/> are used.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class RegistryStore : IAsyncDisposable
 {
     private static readonly ConcurrentDictionary<string, InMemoryRegistryValues> InMemory = new(StringComparer.Ordinal);

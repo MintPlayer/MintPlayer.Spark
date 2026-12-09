@@ -1,5 +1,7 @@
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Messaging.Models;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -7,6 +9,8 @@ namespace MintPlayer.Spark.Messaging.Services;
 /// Scoped <see cref="IMessageContext"/>. <see cref="MessageProcessor"/> fills it for the scope it
 /// creates per message, before any handler runs.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
+[Register(typeof(IMessageContext), ServiceLifetime.Scoped, Forward = true)]
 internal sealed class MessageContext : IMessageContext
 {
     private SparkMessage? message;

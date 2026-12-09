@@ -38,7 +38,8 @@ public static class SparkResourceServerExtensions
                 "AddSparkResourceServer requires an audience. Without it this application accepts every token the "
                 + "issuer has minted, including ones obtained for an entirely different resource.");
 
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, SparkScopeRequirementHandler>());
+        // The [RequireScope] handler: [Register] on the class (SparkResourceServerServices).
+        builder.Services.AddSparkResourceServerServices();
         AddTokenScheme(builder.Services, SparkJwtBearerExtensions.Scheme, options);
 
         // A bearer or DPoP token is not ambient, so the caller is exempt from the antiforgery gate (D2).

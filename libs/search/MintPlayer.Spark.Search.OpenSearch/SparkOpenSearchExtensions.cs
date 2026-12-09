@@ -1,6 +1,7 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Search.OpenSearch;
 
@@ -35,10 +36,8 @@ public static class SparkOpenSearchExtensions
                 client.BaseAddress = options.Uri!.AbsoluteUri.EndsWith('/') ? options.Uri : new Uri(options.Uri.AbsoluteUri + "/");
                 client.Timeout = options.RequestTimeout;
             });
-            services.AddSingleton<OpenSearchEngine>();
-            services.AddSingleton<OpenSearchSync>();
-            services.AddHostedService(sp => sp.GetRequiredService<OpenSearchSync>());
-            services.AddSingleton<ISparkSearchReindex, OpenSearchReindex>();
+            // [Register] on each class: the engine, the sync (one instance, also the hosted service) and the reindex.
+            services.AddSparkOpenSearchServices();
             services.AddSparkInterceptor<OpenSearchDeleteInterceptor>();
         });
     }
@@ -51,6 +50,7 @@ public interface ISparkSearchReindex
     Task ReindexAsync(CancellationToken cancellationToken = default);
 }
 
+[Register(typeof(ISparkSearchReindex), ServiceLifetime.Singleton)]
 internal sealed partial class OpenSearchReindex : ISparkSearchReindex
 {
     [Inject] private readonly OpenSearchEngine engine;

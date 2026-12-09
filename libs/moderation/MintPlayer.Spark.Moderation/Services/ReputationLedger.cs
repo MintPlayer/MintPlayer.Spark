@@ -3,6 +3,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Moderation.Documents;
 using MintPlayer.Spark.Moderation.Indexes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Moderation.Services;
 
@@ -10,6 +11,7 @@ namespace MintPlayer.Spark.Moderation.Services;
 /// The ledger's write rules outside the vote path: compensating reversals (fraud measure 7),
 /// crediting (measure 5) and recomputing the summaries the privilege provider reads (measure 2).
 /// </summary>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class ReputationLedger
 {
     /// <summary>How long a read that must include every committed write waits for RavenDB's indexes.</summary>

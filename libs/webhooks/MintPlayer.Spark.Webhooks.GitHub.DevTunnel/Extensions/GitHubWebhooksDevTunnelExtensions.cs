@@ -27,7 +27,7 @@ public static class GitHubWebhooksDevTunnelExtensions
             // Information ("Start processing HTTP request GET https://smee.io/…") and as a scope.
             // Removed for this named client alone (SmeeChannelLoggingTests).
             services.AddHttpClient(SmeeBackgroundService.HttpClientName).RemoveAllLoggers();
-            services.AddHostedService<SmeeBackgroundService>();
+            services.AddSmeeDevTunnelServices();
         });
 
         return options;
@@ -51,7 +51,7 @@ public static class GitHubWebhooksDevTunnelExtensions
                 opt.GitHubToken = githubToken;
             });
 
-            services.AddHostedService<WebSocketDevClientService>();
+            services.AddWebSocketDevTunnelServices();
         });
 
         return options;

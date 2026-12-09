@@ -19,46 +19,20 @@ internal static class SparkReplicationExtensions
     internal static IServiceCollection AddSparkReplication(this IServiceCollection services, Action<SparkReplicationOptions> configure)
     {
         services.Configure(configure);
+        // [Register] on each class: the registry (D11) and the module's own view of what it copies and what it feeds;
+        // the outbound calls, which carry this module's certificate (R2-C1/C2), one client per target; the module
+        // endpoints' caller, checked against the registry's pin (D11); delivery (D7), coalesced per row and retried for
+        // as long as it takes; and the feed manager (one instance as ISparkReplicationControl and the hosted service).
         services.AddMintPlayerSparkReplication();
         services.TryAddSingleton(TimeProvider.System);
 
         // D7: the replication queues are named per peer module, so Messaging creates them as messages arrive.
         services.Configure<SparkMessagingOptions>(o => o.DynamicQueuePrefixes.Add(ReplicationQueues.Prefix));
 
-        // Registry (D11) and the module's own view of what it copies and what it feeds.
-        services.AddSingleton<RegistryStore>();
-        services.AddSingleton<IReplicationRegistry, ReplicationRegistry>();
-        services.AddSingleton<ReplicaCopies>();
-        services.AddSingleton<OwnerFeeds>();
-        services.AddSingleton<OwnerSources>();
-        services.AddSingleton<EtlFeeds>();
-        services.AddSingleton<FeedAuthorization>();
-        services.AddSingleton<WriteBackRefusals>();
-
-        // Outbound calls carry this module's certificate (R2-C1/C2), one client per target, honouring per-target overrides.
-        services.AddSingleton<IReplicationHttpClientProvider, ReplicationHttpClientProvider>();
-        services.AddSingleton<ModuleClient>();
-
-        // The module endpoints' caller: the certificate against the registry's pin (D11).
-        services.AddScoped<ModuleAuthentication>();
-        services.AddScoped<ReplicaValues>();
-        services.AddScoped<ReplicaPusher>();
-        services.AddScoped<Reconciler>();
-
         // Capture (D6): the save pipeline, and the writes that go around it.
         services.AddSparkInterceptor<ReplicaCapture>();
         services.AddScoped<ISparkUncheckedWriteObserver>(sp => sp.GetRequiredService<ReplicaCapture>());
         services.AddSparkInterceptor<RefusalBadge>();
-
-        // Delivery (D7): coalesced per row, retried for as long as it takes.
-        services.AddSingleton<IMessageCoalescer<ReplicaWriteBack>, ReplicaWriteBackCoalescer>();
-        services.AddSingleton<IMessageCoalescer<ReplicaPush>, ReplicaPushCoalescer>();
-        services.AddScoped<IRecipient<ReplicaWriteBack>, WriteBackRecipient>();
-        services.AddScoped<IRecipient<ReplicaPush>, PushRecipient>();
-
-        services.AddSingleton<FeedManager>();
-        services.AddSingleton<ISparkReplicationControl>(sp => sp.GetRequiredService<FeedManager>());
-        services.AddHostedService(sp => sp.GetRequiredService<FeedManager>());
 
         return services;
     }

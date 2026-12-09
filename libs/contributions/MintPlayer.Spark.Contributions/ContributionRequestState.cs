@@ -4,6 +4,7 @@ using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Services;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace MintPlayer.Spark.Contributions;
 
@@ -12,6 +13,7 @@ namespace MintPlayer.Spark.Contributions;
 /// are only sent after the commit — a notice on a save that then answers 409 would describe a write
 /// that never happened, and so would an audit entry.
 /// </summary>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed class ContributionRequestState
 {
     public List<(TranslatedString Message, NotificationKind Kind)> Notices { get; } = [];

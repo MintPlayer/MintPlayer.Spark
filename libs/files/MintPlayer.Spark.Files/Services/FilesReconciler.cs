@@ -9,6 +9,7 @@ using MintPlayer.Spark.Abstractions.Storage;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Commands;
 using Sparrow.Json;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Files.Services;
 
@@ -236,6 +237,7 @@ internal sealed partial class FilesReconciler
 }
 
 /// <summary>Runs <see cref="FilesReconciler"/> every <see cref="SparkFilesOptions.ReconcileInterval"/>, for a store outside RavenDB.</summary>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class FilesReconcileService : BackgroundService
 {
     [Inject] private readonly FilesReconciler reconciler;

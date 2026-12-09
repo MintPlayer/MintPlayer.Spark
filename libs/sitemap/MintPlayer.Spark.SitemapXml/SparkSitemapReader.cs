@@ -5,6 +5,7 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Endpoints.Queries;
 using MintPlayer.Spark.Prerendering;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.SitemapXml;
 
@@ -13,6 +14,7 @@ namespace MintPlayer.Spark.SitemapXml;
 /// anonymous visitor whoever asks, so a signed-in owner never sees their private objects in it. Each request reads one
 /// page of one list, or each list's count for the index. A singleton: every read gets a scope of its own.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class SparkSitemapReader
 {
     [Inject] private readonly IServiceScopeFactory scopes;

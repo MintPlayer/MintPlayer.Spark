@@ -67,16 +67,11 @@ public static class SparkMailManagerExtensions
             messaging.Queues.TryAdd(SparkMailQueues.Bulk, new SparkQueueOptions { MaxPerInterval = 20, Interval = TimeSpan.FromMinutes(1), MaxAttempts = 10, Backoff = backoff, Priority = SparkQueuePriority.Low });
         });
 
-        services.TryAddSingleton<ISparkMailTemplateResolver, SparkMailTemplateResolver>();
-        services.TryAddSingleton<SparkMailRenderer>();
-        services.TryAddSingleton<SparkMailPayloadProtector>();
-        services.TryAddSingleton<SparkMailUnsubscribeTokens>();
-        services.TryAddSingleton<ISparkMailSuppressions, SparkMailSuppressions>();
-        services.TryAddSingleton<SparkMailDeliveryStore>();
-        services.TryAddSingleton<ISparkMailBounceParser, DsnBounceParser>();
-        services.TryAddScoped<SparkMailBounceProcessor>();
-        services.TryAddScoped<SparkMailer>();
-        services.TryAddScoped<ISparkMailer>(sp => sp.GetRequiredService<SparkMailer>());
+        // [Register] on each class, all TryAdd: the template resolver, renderer, payload protector, unsubscribe tokens,
+        // suppressions, delivery store, bounce parser and processor, and the mailer (one instance as ISparkMailer). And
+        // the handlers: plain IRecipient<T> registrations (TryAddEnumerable, ImplementationType set), which is what
+        // Messaging discovers queues and the type allow-list from.
+        services.AddSparkMailManagerServices();
 
         // The fallback when no transport is registered: the one the configuration names. Use*Transport()
         // and AddMailTransport<T>() replace it (in either order: TryAdd).
@@ -87,11 +82,6 @@ public static class SparkMailManagerExtensions
                 ? ActivatorUtilities.CreateInstance<SmtpMailTransport>(sp)
                 : ActivatorUtilities.CreateInstance<PickupFolderMailTransport>(sp);
         });
-
-        // Handlers: plain IRecipient<T> registrations (ImplementationType set), which is what Messaging
-        // discovers queues and the type allow-list from.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecipient<SparkMailMessage>, SparkMailHandler>());
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecipient<SparkMailCampaignMessage>, SparkMailCampaignHandler>());
 
         builder.Registry.AddMiddleware(app => SparkMailStartup.Validate(app.ApplicationServices));
         // SparkMailDeliveries/{id} records expire (IExpiring, DeliveryRetentionDays). Declared here rather than
@@ -126,9 +116,9 @@ public static class SparkMailManagerExtensions
     {
         if (configure is not null)
             builder.Services.PostConfigure<SparkMailOptions>(o => configure(o.Mailpit));
-        // Spark:Mail:Mailpit:AutoStart (Development only); a no-op hosted service otherwise.
-        builder.Services.TryAddSingleton<IMailpitLauncher, MailpitLauncher>();
-        builder.Services.AddHostedService<MailpitAutoStart>();
+        // Spark:Mail:Mailpit:AutoStart (Development only); a no-op hosted service otherwise. The launcher and the hosted
+        // service ([Register], SparkMailpitServices).
+        builder.Services.AddSparkMailpitServices();
         return builder.RegisterMailTransport<MailpitMailTransport>(nameof(UseMailpitTransport));
     }
 

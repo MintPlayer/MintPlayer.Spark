@@ -1,5 +1,6 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -21,6 +22,7 @@ namespace MintPlayer.Spark.Messaging.Services;
 /// straight-line async code in one method, so the ordering needs no argument to defend it.
 /// </para>
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class LegacySubscriptionCleanup
 {
     /// <summary>

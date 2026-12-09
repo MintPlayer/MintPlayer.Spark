@@ -1,4 +1,6 @@
 using MintPlayer.Spark.Replication.Registry;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Capture;
 
@@ -13,6 +15,7 @@ internal sealed record OwnerFeed(string Consumer, Type SourceType, RegisteredFee
 /// This module's consumers, refreshed by the feed manager from the registry. The capture reads it on every save of a
 /// source type; only pairs in <see cref="ReplicationMode.Http"/> are pushed to, ETL feeds the others (D13).
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed class OwnerFeeds
 {
     private volatile IReadOnlyList<OwnerFeed> feeds = [];

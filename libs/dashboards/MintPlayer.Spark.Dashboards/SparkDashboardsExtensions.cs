@@ -58,12 +58,10 @@ public static class SparkDashboardsExtensions
                 options => sp.GetService<IConfiguration>()?.GetSection(SparkDashboardsOptions.SectionName).Bind(options)));
 
             services.TryAddSingleton(TimeProvider.System);
-            services.TryAddSingleton<SparkCpuUsage>();
+            // The CPU usage, the reader, the sampler (one instance, also the hosted service) and the notifier:
+            // [Register] on each class.
+            services.AddSparkDashboardsServices();
             services.AddDashboardHistory();
-            services.TryAddSingleton<DashboardReader>();
-            services.TryAddSingleton<DashboardSampler>();
-            services.AddHostedService(sp => sp.GetRequiredService<DashboardSampler>());
-            services.AddHostedService<DashboardNotifier>();
             builder.Registry.AddMiddleware(app => DashboardStartup.Verify(app.ApplicationServices, catalog));
 
             new SparkDashboardsBuilder(catalog).Add(DatabaseStatistics, d => d
@@ -94,14 +92,13 @@ internal static class DashboardHistoryRegistration
     /// </summary>
     public static IServiceCollection AddDashboardHistory(this IServiceCollection services)
     {
-        services.TryAddSingleton<DashboardStorage>();
-        services.TryAddSingleton<StoreDashboardHistory>();
+        // Both histories and the lease: [Register] on each class (TryAdd, SparkDashboardHistoryServices).
+        services.AddSparkDashboardHistoryServices();
         services.TryAddSingleton<IDashboardHistory>(sp =>
             sp.GetRequiredService<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>().ProviderName == global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb
                 ? sp.GetRequiredService<DashboardStorage>()
                 : sp.GetRequiredService<StoreDashboardHistory>());
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<SparkDashboardSample>(services);
-        services.TryAddSingleton<DashboardSamplerLease>();
         return services;
     }
 }

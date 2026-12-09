@@ -1,5 +1,7 @@
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Messaging.Models;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -8,6 +10,8 @@ namespace MintPlayer.Spark.Messaging.Services;
 /// handler before each invocation, like <see cref="MessageCheckpoint"/>, and it writes through the
 /// processor's session.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
+[Register(typeof(IMessageProgress), ServiceLifetime.Scoped, Forward = true)]
 internal sealed class MessageProgress : IMessageProgress
 {
     private MessageSession? session;

@@ -14,6 +14,7 @@ using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Endpoints.PersistentObject;
 using MintPlayer.Spark.Exceptions;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Mcp.Plans;
 
@@ -67,6 +68,7 @@ internal sealed class McpPlanRefusal(string message) : Exception(message);
 /// runs code the framework cannot hold back, so a custom action is always a plan of its own.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Scoped)]
 internal sealed partial class McpPlanner
 {
     [Inject] private readonly IModelLoader modelLoader;

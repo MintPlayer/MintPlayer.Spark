@@ -4,6 +4,7 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Exceptions;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Mcp;
 
@@ -60,6 +61,7 @@ public enum SparkMcpActionStatus
 public sealed record SparkMcpActionOutcome(SparkMcpActionStatus Status, object? Result = null, string? Message = null, TimeSpan? RetryAfter = null);
 
 /// <summary>The web's custom-action sequence (<c>ICustomActionExecution</c>), mapped as <c>ExecuteCustomAction</c> maps it to HTTP.</summary>
+[Register(typeof(ISparkMcpActions), ServiceLifetime.Scoped)]
 internal sealed partial class McpCustomActions : ISparkMcpActions
 {
     [Inject] private readonly IModelLoader modelLoader;

@@ -4,9 +4,11 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Webhooks.GitHub.Configuration;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Webhooks.GitHub.Services;
 
+[Register(typeof(IDevWebSocketService), ServiceLifetime.Singleton)]
 internal partial class DevWebSocketService : IDevWebSocketService
 {
     // R2-M8: bare List<T> was mutated from concurrent Add/Remove (one task per

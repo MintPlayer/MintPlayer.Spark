@@ -4,6 +4,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -14,6 +15,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// <b>Written</b> into the caller's session, so the status change commits together with its audit event.
 /// </para>
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class OidcDevelopers
 {
     [Inject] private readonly ISparkStore store;

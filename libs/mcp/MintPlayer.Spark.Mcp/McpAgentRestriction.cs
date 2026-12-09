@@ -3,6 +3,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Mcp;
 
@@ -40,6 +41,7 @@ namespace MintPlayer.Spark.Mcp;
 /// <c>security.json</c> or row security.
 /// </para>
 /// </remarks>
+[Register(typeof(IAgentRequestRestriction), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class McpAgentRestriction : IAgentRequestRestriction
 {
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;

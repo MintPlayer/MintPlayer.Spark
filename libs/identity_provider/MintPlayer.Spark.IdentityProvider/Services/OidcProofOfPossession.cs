@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.ResourceServer;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -28,6 +29,7 @@ internal sealed record OidcPossession(IReadOnlyDictionary<string, object>? Confi
 /// certificate (<c>cnf.x5t#S256</c>).</item>
 /// </list>
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcProofOfPossession
 {
     [Inject] private readonly ISparkStore store;

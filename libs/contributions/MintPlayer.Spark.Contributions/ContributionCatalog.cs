@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Contributions;
 
@@ -27,6 +29,7 @@ namespace MintPlayer.Spark.Contributions;
 /// </list>
 /// <para>The one reflection call is <c>MakeGenericType</c>, once per declaration.</para>
 /// </remarks>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed class ContributionCatalog
 {
     private const string AbstractionsAssemblyName = "MintPlayer.Spark.Contributions.Abstractions";
