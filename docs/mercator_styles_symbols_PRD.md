@@ -337,6 +337,10 @@ is [A].
     - a click on a circle makes it a plane;
     - a click inside an enclosed area finds its boundary, and Ctrl finds its islands.
   - **The fill style** is then set in the Style dialog's Plane tab.
+    - **Since #811**, the properties panel's Fill group sets it.
+    - **Proposed 2026-12-09:** a closed shape's own panel offers it too, and makes the plane
+      (`docs/mercator_style_editor_PRD.md` §7, D16–D17). The owner did not find the Plane command: "I still don't see an
+      option in the styling offcanvas that allows the user to pick a fill-style and fill-colors".
   - **The hatch stays on its boundary** through every edit (D35).
 - **D8 — User coordinate systems** (Q8). The owner: "It's pure about rotations when drawing text and mirroring actions
   etc."
@@ -488,6 +492,12 @@ The questions as asked, with Claude's recommendation each time:
 - **D34 — The Plane tab:**
   - **#811** (`docs/mercator_style_editor_PRD.md` D3): the Plane tab is gone; its Fill and Border are `MercatorShape`'s,
     on the properties panel, and the Pattern list follows the library (D7).
+  - **2026-12-09** (`docs/mercator_style_editor_PRD.md` §7, F19, F20, F22, F25): three of the lines below no longer hold.
+    - **Fill colour:** since #811 D12, the fill colour is the hatch's own colour. A Fill colour row for a closed shape
+      is proposed in D18 there.
+    - **Transparency:** the fill's own transparency was never built. Shading writes the hatch's transparency.
+    - **Background colour:** it is MERCATOR_STYLE xdata, not DXF group 63, which is a gradient's colour. Where AutoCAD
+      keeps it is S8 there.
   - **Fill:** Solid, Pattern or Shading (12–100 %).
   - **Pattern:** chosen from the built-in ones (D36) or the user's libraries.
   - **Fill colour:** ByLayer, ByBlock, Index or True colour (D72 of the main PRD).

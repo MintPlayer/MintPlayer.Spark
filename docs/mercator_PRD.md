@@ -6630,6 +6630,8 @@ drawing already has.
 > **The Style dialog is gone since #811** (`docs/mercator_style_editor_PRD.md` D1–D5, D9): D70 and D71 are superseded.
 > Its three client objects went; their Fill and Border are `MercatorShape`'s, on the properties panel, where each field
 > commits on its own. Copy and paste style and the modes (D72–D78) stand.
+> D72's "the plane's Fill … colour" has been the hatch's own colour since #811 D12. A Fill colour for a closed shape is
+> proposed in that PRD's §7 (D18, 2026-12-09).
 
 > **The Plane tab, since the styles PRD** (`docs/mercator_styles_symbols_PRD.md` D34, D36): Fill is Solid, Pattern,
 > Shading (12–100 %) or None; Pattern lists the built-in patterns and the style drawings'; plus a background colour.
