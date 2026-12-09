@@ -9,6 +9,7 @@ using MintPlayer.Spark.Abstractions;
 using Mjml.Net;
 using Scriban;
 using Scriban.Runtime;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.MailManager.Templates;
 
@@ -38,6 +39,7 @@ public sealed class SparkMailTemplateException(string message, Exception? inner 
 /// <c>mj-include</c> paths resolve relative to the including file, through the same culture chain and
 /// the same Scriban context, so a partial may use the template's variables.
 /// </summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 public sealed partial class SparkMailRenderer
 {
     [Inject] private readonly ISparkMailTemplateResolver resolver;

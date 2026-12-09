@@ -15,6 +15,7 @@ namespace MintPlayer.Spark.Cron;
 /// a cluster-wide atomic claim for that occurrence (the store's compare-exchange), so a job fires exactly
 /// once across all nodes.
 /// </summary>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class SparkCronScheduler : BackgroundService
 {
     [Inject] private readonly SparkCronJobRegistry registry;

@@ -42,6 +42,7 @@ internal static class ExternalAgentServer
 /// principal carries the <b>local</b> user id as <c>sub</c> (the handler maps it through the linked login), so it
 /// declares <see cref="SubjectIsLocalUserId"/> truthfully and the user's groups come from the store per request (§4.6).
 /// </summary>
+[Register(typeof(IAgentCredentialScheme), ServiceLifetime.Singleton, "SparkExternalAgentServerServices", Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class ExternalAgentServerScheme : IAgentCredentialScheme
 {
     [Inject] private readonly SparkExternalAgentServerOptions options;

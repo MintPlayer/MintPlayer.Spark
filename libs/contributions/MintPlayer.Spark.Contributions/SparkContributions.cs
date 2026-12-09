@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Contributions;
 
@@ -8,6 +9,7 @@ namespace MintPlayer.Spark.Contributions;
 /// <see cref="IContributions"/>: repairs the current-document cache from the contributions. Each run uses
 /// its own session (never the request's), and a concurrent write is retried with fresh reads.
 /// </summary>
+[Register(typeof(IContributions), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkContributions : IContributions
 {
     [Inject] private readonly ISparkStore store;

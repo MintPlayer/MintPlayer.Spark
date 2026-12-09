@@ -1,6 +1,7 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Replication.Authentication;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Feeds;
 
@@ -10,6 +11,7 @@ namespace MintPlayer.Spark.Replication.Feeds;
 /// what it copies in the registry; only the owner decides what it shares. Without this, any module able to register
 /// could read any collection, the users included.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class FeedAuthorization
 {
     [Inject] private readonly IServiceScopeFactory scopeFactory;

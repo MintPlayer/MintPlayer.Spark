@@ -5,6 +5,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Prerendering;
 using MintPlayer.Spark.Configuration;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Prerendering;
 
@@ -17,6 +18,7 @@ namespace MintPlayer.Spark.Prerendering;
 /// uncacheable (D7).
 /// </para>
 /// </summary>
+[Register(typeof(ISpaPrerenderingService), ServiceLifetime.Scoped, "SparkPrerenderingServices", EGeneratedAccessibility.Internal, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkPrerenderingService : ISpaPrerenderingService
 {
     /// <summary>The cookie ng-spark keeps the chosen language in (spark-language.service.ts).</summary>

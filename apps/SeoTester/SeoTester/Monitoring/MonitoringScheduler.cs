@@ -16,6 +16,7 @@ namespace SeoTester.Monitoring;
 /// <c>ManifestScanScheduler</c> pattern) and their next slot. The message's recipient starts the audit through
 /// <c>AuditStarter</c>, under the same gates, quota and cool-down as a member's click.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class MonitoringScheduler
 {
     [Inject] private readonly ISparkStore store;

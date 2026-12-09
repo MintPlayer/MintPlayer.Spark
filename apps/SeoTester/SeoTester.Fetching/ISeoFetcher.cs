@@ -70,6 +70,7 @@ public static class SeoFetcherExtensions
 }
 
 /// <summary>In this process: the SSRF-safe clients (<see cref="PageFetcher"/>), <see cref="ITlsProber"/> and <see cref="ISeoDns"/>.</summary>
+[Register(typeof(ISeoFetcher), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 public sealed partial class LocalSeoFetcher : ISeoFetcher
 {
     [Inject] private readonly PageFetcher pages;

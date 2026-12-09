@@ -162,27 +162,20 @@ public static class SparkExtensions
 
         // Live updates (seo_analyzer_PRD X4): always available, opt-in per type and query in the model
         // ("live": true). The hub is the notifier, so an app's explicit calls and the change sources meet in
-        // one place.
+        // one place: one LiveHub, also as ISparkLiveNotifier ([Register], AddSparkServices() above).
         services.AddSparkConfigurationSection<Live.SparkLiveOptions>(Live.SparkLiveOptions.SectionName);
-        services.AddSingleton<Live.LiveHub>();
-        services.AddSingleton<Abstractions.Live.ISparkLiveNotifier>(sp => sp.GetRequiredService<Live.LiveHub>());
         services.AddSparkRowPolicy<Expiration.ExpirationRowPolicy>();
         // ExpiresAtUtc is the framework's on pipeline writes (D41): a client can neither extend nor clear it.
         Abstractions.Interceptors.SparkBuilderInterceptorExtensions.AddSparkInterceptor<Expiration.ExpirationInterceptor>(services);
 
         // Share links (seo_analyzer_PRD X6): always available, nothing shareable until AddShareLinks declares a
-        // type. ShareTokenHash is the framework's on pipeline writes, like ExpiresAtUtc.
+        // type. ShareTokenHash is the framework's on pipeline writes, like ExpiresAtUtc. The grant, the links (one
+        // instance, also as ISparkShareLinks) and the rate limiter: [Register], AddSparkServices() above.
         services.AddSparkConfigurationSection<Sharing.SparkShareOptions>(Sharing.SparkShareOptions.SectionName);
-        services.AddScoped<Sharing.SparkShareGrant>();
-        services.AddScoped<Sharing.SparkShareLinks>();
-        services.AddScoped<Sharing.ISparkShareLinks>(sp => sp.GetRequiredService<Sharing.SparkShareLinks>());
-        services.AddSingleton<Endpoints.Share.SparkShareRateLimiter>();
         Abstractions.Interceptors.SparkBuilderInterceptorExtensions.AddSparkInterceptor<Sharing.ShareTokenInterceptor>(services);
 
-        // The per-request group-membership snapshot SecurityFileAccessControl and the
-        // [SparkAuthorize] group handler share (#460, D12). A concrete class, which the [Register]
-        // generator does not register as itself, so it is wired here too.
-        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<Services.SparkGroupMembership>(services);
+        // The per-request group-membership snapshot SecurityFileAccessControl and the [SparkAuthorize] group
+        // handler share (#460, D12) is SparkGroupMembership: [Register], TryAdd, AddSparkServices() above.
 
         // The model synchronizer rewrites App_Data/Model/*.json from the entity classes. It is a
         // build-time tool, so outside Development it is not in the container at all — there is
@@ -204,11 +197,10 @@ public static class SparkExtensions
         // now. There is no three-way default any more: authorization is not opt-in, so there is no
         // "neither opt-in was called" state to have a fallback for.
         //
-        // [SparkAuthorize] on a controller action or minimal-API endpoint is wired here rather than
-        // by the Controllers module, because the attribute belongs to whoever owns security.json and
-        // it applies equally to a RequireAuthorization(). Singleton is ASP.NET Core's convention for
-        // authorization handlers; the handler resolves the scoped IAccessControl per evaluation.
-        services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, Services.SparkAuthorizeHandler>();
+        // [SparkAuthorize] on a controller action or minimal-API endpoint is wired in core too (SparkAuthorizeHandler,
+        // [Register]) rather than by the Controllers module, because the attribute belongs to whoever owns
+        // security.json and it applies equally to a RequireAuthorization(). Singleton is ASP.NET Core's convention
+        // for authorization handlers; the handler resolves the scoped IAccessControl per evaluation.
 
         // The store provider (#551 D17/D18) registers the store, its sessions and the storage seam: UseRavenDb() in
         // MintPlayer.Spark.RavenDB, or another provider, from configure() below. A host that boots this application to

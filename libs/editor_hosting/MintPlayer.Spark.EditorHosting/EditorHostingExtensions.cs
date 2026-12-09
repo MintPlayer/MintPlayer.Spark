@@ -21,7 +21,7 @@ public static class EditorHostingExtensions
         var options = services.AddOptions<EditorSnapshotOptions>();
         if (configure is not null) options.Configure(configure);
         services.TryAddSingleton(TimeProvider.System);
-        services.AddScoped<EditorSnapshotService>();
+        services.AddSparkEditorHostingServices();
         // A store with a schema gets a table for the snapshots (#756 M7); RavenDB needs none.
         services.AddSparkStoredType<EditorSnapshot>();
         return services;

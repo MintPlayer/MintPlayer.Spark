@@ -40,6 +40,7 @@ public sealed class PageSpeedOptions
 /// header (never in the URL, so neither a log line nor a stored URL can hold it), a field mask that keeps the answer
 /// to the parts SeoTester reads, and only the summary kept (cached a day in <c>LookupCaches/psi/…</c>).
 /// </summary>
+[Register(ServiceLifetime.Scoped, Crawler.SeoCrawlerServices.ServicesMethod)]
 public sealed partial class PageSpeedClient
 {
     [Inject] private readonly ISparkStore store;

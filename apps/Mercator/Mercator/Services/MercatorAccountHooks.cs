@@ -13,6 +13,7 @@ namespace Mercator.Services;
 /// content is left, so nothing is orphaned. Drawings keep no revisions, so nothing of them stays behind.
 /// </para>
 /// </summary>
+[Register(typeof(ISparkAccountDeletionHandler), ServiceLifetime.Scoped)]
 public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeletionHandler
 {
     [Inject] private readonly ISparkStore store;
@@ -46,6 +47,7 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
 /// The account's drawings in "Download my data" (§5.27): what each is, not its content. The content can be any size
 /// (D33), and the user uploaded it; its export as DWG or DXF comes with Stage 2's export.
 /// </summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
 public sealed partial class MercatorPersonalData : ISparkPersonalDataContributor
 {
     [Inject] private readonly ISparkStore store;
@@ -74,6 +76,7 @@ public sealed partial class MercatorPersonalData : ISparkPersonalDataContributor
 /// The account's settings in "Download my data" (docs/mercator_shortcuts_PRD.md D24): the LINK default, the keyboard
 /// preset and the changes over it, or the defaults when the user never saved any.
 /// </summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
 public sealed partial class MercatorSettingsPersonalData : ISparkPersonalDataContributor
 {
     [Inject] private readonly ISparkStore store;
@@ -89,6 +92,7 @@ public sealed partial class MercatorSettingsPersonalData : ISparkPersonalDataCon
 }
 
 /// <summary>The account's "didn't open right" reports in "Download my data" (§5.28): what each is, not the file.</summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
 public sealed partial class MercatorReportsPersonalData : ISparkPersonalDataContributor
 {
     [Inject] private readonly ISparkStore store;

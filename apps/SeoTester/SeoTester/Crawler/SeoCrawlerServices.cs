@@ -6,6 +6,10 @@ namespace SeoTester.Crawler;
 /// <summary>The crawl pipeline's services (<c>docs/seo_analyzer_PRD.md</c> §4.3, M9).</summary>
 public static class SeoCrawlerServices
 {
+    /// <summary>The method hint of the pipeline's <c>[Register]</c>s: their own generated method,
+    /// <c>AddSeoCrawlerServices()</c>, which only <see cref="AddSeoCrawler"/> calls.</summary>
+    internal const string ServicesMethod = "SeoCrawlerServices";
+
     /// <summary>
     /// The pipeline's services and the <see cref="ISeoFetcher"/> it sends target traffic through (D54):
     /// <list type="bullet">
@@ -24,16 +28,11 @@ public static class SeoCrawlerServices
             services.AddSeoFetching(configuration);
 
         services.AddOptions<Rendering.BrowserOptions>().Bind(configuration.GetSection("SeoTester:Browser"));
-        services.AddSingleton<Rendering.ChromiumBrowser>();
-        services.AddSingleton<Rendering.RenderGate>();
-        services.AddSingleton<Rendering.PageRenderer>();
         services.AddOptions<PageSpeed.PageSpeedOptions>().Bind(configuration.GetSection("SeoTester:PageSpeed"));
-        services.AddScoped<PageSpeed.PageSpeedClient>();
-
         services.AddOptions<CrawlOptions>().Bind(configuration.GetSection("SeoTester:Crawl"));
-        services.AddScoped<ExternalLookups>();
-        services.AddScoped<SiteProber>();
-        services.AddScoped<RunPipeline>();
+        // The browser, the render gate and the renderer, the PageSpeed client, the external lookups, the prober and the
+        // pipeline ([Register] on each, with this class's method hint).
+        services.AddSeoCrawlerServices();
         services.TryAddSingleton(TimeProvider.System);
         return services;
     }

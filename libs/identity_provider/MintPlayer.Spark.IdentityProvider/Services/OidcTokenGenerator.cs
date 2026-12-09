@@ -5,9 +5,11 @@ using Microsoft.IdentityModel.Tokens;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
+[Register(ServiceLifetime.Singleton)]
 internal partial class OidcTokenGenerator
 {
     [Inject] private readonly OidcKeyRing _signingKeyService;

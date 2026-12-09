@@ -12,6 +12,7 @@ namespace MintPlayer.Spark.Files.Sessions;
 /// Nothing runs when a document expires (<c>IExpiring</c>), and an idle session's parts are the app's, so the library
 /// sweeps them itself. Each session ends in a scope of its own.
 /// </summary>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, "SparkUploadSessionsServices", Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class UploadSessionSweeper : BackgroundService
 {
     [Inject] private readonly IServiceScopeFactory scopes;

@@ -20,6 +20,7 @@ public sealed record TagsJob(string Repo, Uri CloneUrl, GitCredential Credential
 /// action's local host makes; this job only supplies the repository: an empty bare one into which the allowed branches
 /// are fetched blob-less, so a commit on none of them is not even present and is refused as unreachable.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class TagService
 {
     [Inject] private readonly JobRunner jobs;

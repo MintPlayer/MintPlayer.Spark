@@ -1,5 +1,7 @@
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Messaging.Models;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -8,6 +10,8 @@ namespace MintPlayer.Spark.Messaging.Services;
 /// on the SparkMessage document. The active handler execution is set by
 /// MessageSubscriptionWorker before invoking each handler.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
+[Register(typeof(IMessageCheckpoint), ServiceLifetime.Scoped, Forward = true)]
 internal sealed class MessageCheckpoint : IMessageCheckpoint
 {
     private MessageSession? _session;

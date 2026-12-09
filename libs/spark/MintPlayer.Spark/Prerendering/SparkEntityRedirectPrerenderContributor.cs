@@ -2,6 +2,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Links;
 using MintPlayer.Spark.Abstractions.Prerendering;
 using MintPlayer.Spark.Endpoints;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Prerendering;
 
@@ -11,6 +12,7 @@ namespace MintPlayer.Spark.Prerendering;
 /// like any page's object (probed, so nothing of it reaches the page), and a readable one is a 301 to its <c>href</c>. Everything else (no object, a missing one,
 /// a denied one) is the uniform refusal: 404, or 401 for an anonymous caller in an app that can sign in.
 /// </summary>
+[Register(typeof(ISparkPrerenderContributor), ServiceLifetime.Scoped, "SparkPrerenderingServices", EGeneratedAccessibility.Internal, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class SparkEntityRedirectPrerenderContributor : ISparkPrerenderContributor
 {
     [Inject] private readonly IEnumerable<ISparkEntityRedirect> redirects;

@@ -19,6 +19,7 @@ namespace SeoTester.Monitoring;
 /// monitoring gate (D11: "scheduled monitoring + alerts", verified-only by default) and the site's schedule: a site
 /// without monitoring gets the run's ordinary completion notice only.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class SiteAlerter
 {
     [Inject] private readonly ISparkStore store;

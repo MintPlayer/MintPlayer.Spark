@@ -3,6 +3,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Replication.Registry;
 using MintPlayer.Spark.Replication.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Messages;
 
@@ -11,6 +12,7 @@ namespace MintPlayer.Spark.Replication.Messages;
 /// copy is marked refused, the app hears of it, and the owner's own row comes back over HTTP. Anything else retries,
 /// backing off to the queue's last delay, never dead-lettering (D7).
 /// </summary>
+[Register(typeof(IRecipient<ReplicaWriteBack>), ServiceLifetime.Scoped)]
 internal sealed partial class WriteBackRecipient : IRecipient<ReplicaWriteBack>
 {
     [Inject] private readonly ModuleClient client;
@@ -51,6 +53,7 @@ internal sealed partial class WriteBackRecipient : IRecipient<ReplicaWriteBack>
 }
 
 /// <summary>Sends an owner's change to a consumer fed over HTTP (D2), and the whole row when the consumer lacks it.</summary>
+[Register(typeof(IRecipient<ReplicaPush>), ServiceLifetime.Scoped)]
 internal sealed partial class PushRecipient : IRecipient<ReplicaPush>
 {
     [Inject] private readonly ModuleClient client;

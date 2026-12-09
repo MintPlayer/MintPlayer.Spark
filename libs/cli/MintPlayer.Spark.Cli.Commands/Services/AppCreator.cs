@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Templates.Build;
 using Spectre.Console;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Cli.Services;
 
@@ -26,6 +27,7 @@ public sealed record NewOptions(
 /// authority, instantiates spark-app, installs the client's packages and synchronizes the model once, so the first
 /// <c>dotnet run</c> starts a working app (docs/templates_dnx_terminal_PRD.md §6).
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class AppCreator
 {
     [Inject] private readonly ProcessRunner runner;

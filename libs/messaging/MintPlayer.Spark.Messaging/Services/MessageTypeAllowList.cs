@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Messaging.Abstractions;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -23,6 +24,7 @@ internal interface IMessageTypeAllowList
     bool IsAllowedHandlerType(string? assemblyQualifiedName);
 }
 
+[Register(typeof(IMessageTypeAllowList), ServiceLifetime.Singleton)]
 internal sealed class MessageTypeAllowList : IMessageTypeAllowList
 {
     private readonly HashSet<string> _allowedMessageTypes = new(StringComparer.Ordinal);

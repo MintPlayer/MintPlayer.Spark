@@ -39,6 +39,7 @@ public sealed record VerifyResult(VerifyOutcome Outcome, string? Method, string?
 /// the periodic re-check. Writes go through raw sessions: the verification fields are the server's
 /// (<see cref="Interceptors.SiteSaveInterceptor"/> keeps them on every persistent-object write).
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class SiteVerification
 {
     [Inject] private readonly ISparkStore store;

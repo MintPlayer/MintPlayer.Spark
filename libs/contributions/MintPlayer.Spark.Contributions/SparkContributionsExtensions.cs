@@ -42,11 +42,10 @@ public static class SparkContributionsExtensions
             ContributionCatalog.EnsureInitialized(assembly);
         ContributionCatalog.EnsureEntryAssembliesInitialized();
 
-        builder.Services.TryAddSingleton<ContributionCatalog>();
-        builder.Services.TryAddScoped<IContributions, SparkContributions>();
-        builder.Services.TryAddScoped<ContributionRequestState>();
+        // The catalog, IContributions and the request state (TryAdd), and the shape check (a hosted service): [Register]
+        // on each class.
+        builder.Services.AddSparkContributionsServices();
         builder.AddInterceptor<ContributionsInterceptor>();
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ContributionShapeCheck>());
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoreReadinessServiceCollectionExtensions.AddSparkStoreReadiness(builder.Services);
 
         // #536 D36: a store with a schema needs a table per document type Contributions keeps.

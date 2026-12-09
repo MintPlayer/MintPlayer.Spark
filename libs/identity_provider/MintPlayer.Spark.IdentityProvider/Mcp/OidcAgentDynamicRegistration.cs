@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Mcp;
 
@@ -18,6 +19,7 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// gets no registration access token (nothing to manage), and is deleted after
 /// <see cref="SparkIdentityProviderMcpOptions.UnusedClientLifetime"/> without use.
 /// </remarks>
+[Register(ServiceLifetime.Singleton, "OidcAgentServices")]
 internal sealed partial class OidcAgentDynamicRegistration
 {
     [Inject] private readonly ISparkStore store;

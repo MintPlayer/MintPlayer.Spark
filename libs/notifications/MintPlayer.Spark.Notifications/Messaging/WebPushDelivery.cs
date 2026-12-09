@@ -7,6 +7,7 @@ using MintPlayer.Spark.Notifications.Models;
 using MintPlayer.Spark.Notifications.Services;
 using MintPlayer.Spark.WebPush;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Notifications.Messaging;
 
@@ -44,6 +45,7 @@ public sealed class WebPushDeliveryMessage
 /// with the queue's backoff otherwise (#800 D10); any other refusal is a configuration problem (VAPID keys, payload) and
 /// parks the message as failed.
 /// </summary>
+[Register(typeof(IRecipient<WebPushDeliveryMessage>), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class WebPushDeliveryHandler : IRecipient<WebPushDeliveryMessage>
 {
     [Inject] private readonly ISparkStore store;
@@ -103,6 +105,7 @@ internal sealed partial class WebPushDeliveryHandler : IRecipient<WebPushDeliver
 }
 
 /// <summary>The one <see cref="WebPushClient"/> of the application, null while VAPID is not configured.</summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed class SparkWebPushSender : IDisposable
 {
     private readonly VapidAuthorization? vapid;

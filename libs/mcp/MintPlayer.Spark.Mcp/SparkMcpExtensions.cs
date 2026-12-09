@@ -55,19 +55,12 @@ public static class SparkMcpExtensions
         Validate(options);
 
         services.AddSingleton(options);
-        services.AddSingleton<McpAuthentication>();
-        services.AddSingleton<McpRateLimiter>();
         services.AddHttpContextAccessor();
-        services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, McpPathCollisionCheck>();
-
-        // D13: the agent layers narrow every rights decision of an /mcp request, generic tool or not.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAgentRequestRestriction, McpAgentRestriction>());
-
-        // What the account page and the consent screen may offer a user to grant (Abstractions seam, decision log M3a).
-        services.AddScoped<MintPlayer.Spark.Abstractions.IAgentExposure, McpAgentExposure>();
-
-        // An application tool runs a custom action through the web's own gates (D9; decision log, M5).
-        services.AddScoped<ISparkMcpActions, McpCustomActions>();
+        // [Register] on each class: the authentication, the rate limiter and the path collision check; the agent layers
+        // that narrow every rights decision of an /mcp request, generic tool or not (D13); what the account page and the
+        // consent screen may offer a user to grant (Abstractions seam, decision log M3a); the application tools, which
+        // run a custom action through the web's own gates (D9; decision log, M5); and the planner of the writes (D8).
+        services.AddSparkMcpServices();
 
         services.AddMcpServer(server =>
             {
@@ -89,7 +82,6 @@ public static class SparkMcpExtensions
         // Writes (D8): propose_changes / apply_changes over plans in the McpPlans collection, which carry @expires
         // (10 minutes proposed, PlanRetention once applied). UseSpark() enables document expiration on the database;
         // a plan read checks its own expiry too, since the sweep may run long after it.
-        services.AddScoped<Plans.McpPlanner>();
         builder.Registry.RequireDocumentExpiration("Mcp");
 
         McpToolRegistration.Register(services, options.ToolPrefix, [typeof(SparkGenericTools), typeof(SparkWriteTools), .. options.ToolTypes]);

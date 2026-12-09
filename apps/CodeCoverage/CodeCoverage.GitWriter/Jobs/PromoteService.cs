@@ -47,6 +47,7 @@ public sealed record PromoteLine(string Branch, string Ecosystem, int Major, boo
 /// version refuses its line, so a release never ships at a version nobody asked for; a line with a version moves even
 /// when its ecosystem did not change.</para>
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class PromoteService
 {
     [Inject] private readonly JobRunner jobs;

@@ -1,4 +1,6 @@
 using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Storage.InMemory;
 
@@ -7,6 +9,7 @@ namespace MintPlayer.Spark.Storage.InMemory;
 /// (strings are immutable), and a commit applies all its writes under one lock after checking every expected
 /// version, so a unit of work is atomic and a concurrency failure changes nothing.
 /// </summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed class InMemoryDatabase
 {
     private readonly Dictionary<string, Entry> documents = new(StringComparer.OrdinalIgnoreCase);

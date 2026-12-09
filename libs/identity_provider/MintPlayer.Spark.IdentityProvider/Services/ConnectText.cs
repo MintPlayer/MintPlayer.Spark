@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -14,6 +15,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// when the application supports it (<c>culture.json</c>).
 /// </para>
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 internal sealed partial class ConnectText
 {
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;

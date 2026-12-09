@@ -8,10 +8,12 @@ using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Retry;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Authorization.OneShotOAuth;
 
 /// <inheritdoc cref="ISparkOneShotOAuth"/>
+[Register(typeof(ISparkOneShotOAuth), ServiceLifetime.Scoped, "SparkOneShotOAuthServices", Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkOneShotOAuth : ISparkOneShotOAuth
 {
     /// <summary>The client method <c>ng-spark/auth</c> registers.</summary>

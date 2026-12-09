@@ -10,6 +10,7 @@ using MintPlayer.Spark.Abstractions.Sharing;
 using MintPlayer.Spark.Endpoints.PersistentObject;
 using MintPlayer.Spark.Endpoints.Queries;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Sharing;
 
@@ -59,6 +60,8 @@ public sealed record SharedObject(
     IReadOnlyDictionary<string, QueryResult> Queries,
     IReadOnlyDictionary<string, TranslatedString?> QueryLabels);
 
+[Register(ServiceLifetime.Scoped)]
+[Register(typeof(ISparkShareLinks), ServiceLifetime.Scoped, Forward = true)]
 internal sealed partial class SparkShareLinks : ISparkShareLinks
 {
     [Inject] private readonly Abstractions.Storage.ISparkStore store;

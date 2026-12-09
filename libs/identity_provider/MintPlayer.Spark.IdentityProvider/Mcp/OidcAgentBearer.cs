@@ -9,6 +9,7 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Authorization.Agents;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Mcp;
 
@@ -16,6 +17,7 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// Setup 3 for the Mcp package (MCP PRD D4): the embedded authorization server's access tokens on <c>/mcp</c>. The
 /// token's <c>sub</c> is the local user id, so the user's groups come from the store per request (§4.6).
 /// </summary>
+[Register(typeof(MintPlayer.Spark.Abstractions.IAgentCredentialScheme), ServiceLifetime.Singleton, "OidcMcpLocalEndpointServices", Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class OidcAgentCredentialScheme : IAgentCredentialScheme
 {
     [Inject] private readonly AgentGrantStore grants;

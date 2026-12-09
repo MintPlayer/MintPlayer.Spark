@@ -4,10 +4,12 @@ using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Notifications.Actions;
 using MintPlayer.Spark.Notifications.Models;
 using MintPlayer.Spark.WebPush;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Notifications.Services;
 
 /// <summary>What a caller does with their own notifications (user or visitor) and devices (users only): the <c>/spark/notifications</c> endpoints.</summary>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class NotificationInbox
 {
     [Inject] private readonly ISparkStore store;

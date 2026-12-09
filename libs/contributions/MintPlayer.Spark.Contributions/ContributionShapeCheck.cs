@@ -39,6 +39,7 @@ internal sealed partial class ContributionShapeMarker
 /// <see cref="SparkContributions.MaxAttempts"/> attempts; the host's start-up cancellation stops it, and
 /// the marker is written only after the whole rebuild, so an interrupted one runs again.
 /// </remarks>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class ContributionShapeCheck : IHostedService
 {
     [Inject] private readonly IServiceProvider services;

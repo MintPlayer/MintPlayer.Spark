@@ -74,10 +74,8 @@ public static class SeoFetchingServices
             o.Timeout = TimeSpan.FromSeconds(15);
         });
 
-        services.TryAddSingleton<PageFetcher>();
-        services.TryAddSingleton<ITlsProber, TlsProber>();
-        services.TryAddSingleton<ISeoDns, DnsClientSeoDns>();
-        services.TryAddSingleton<ISeoFetcher, LocalSeoFetcher>();
+        // The page fetcher, the TLS prober, DNS and the local ISeoFetcher: [Register] on each, as TryAdd.
+        services.AddSeoTesterFetching();
         return services;
     }
 

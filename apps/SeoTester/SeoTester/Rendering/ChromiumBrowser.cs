@@ -54,6 +54,7 @@ public sealed class BrowserOptions
 /// the browser went away (a container restart), and tears it down when a close of it hangs
 /// (<see cref="BrowserOptions.CloseTimeout"/>).
 /// </summary>
+[Register(ServiceLifetime.Singleton, Crawler.SeoCrawlerServices.ServicesMethod)]
 public sealed partial class ChromiumBrowser : IAsyncDisposable
 {
     [Inject] private readonly IOptions<BrowserOptions> options;
@@ -219,6 +220,7 @@ public sealed partial class ChromiumBrowser : IAsyncDisposable
 /// At most <c>SeoTester:Limits:ConcurrentRenders</c> renders at a time in this process (§6: one, global). Read per
 /// render, so an administrator's change applies to the next one.
 /// </summary>
+[Register(ServiceLifetime.Singleton, Crawler.SeoCrawlerServices.ServicesMethod)]
 public sealed class RenderGate
 {
     private readonly object sync = new();

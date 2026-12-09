@@ -28,12 +28,14 @@ public static class SparkBuilderLegalExtensions
             section?.Bind(options);
             configure?.Invoke(options);
         });
-        builder.Services.AddHostedService<SparkLegalConfigurationCheck>();
+        // The configuration check, a hosted service: [Register] on the class (SparkLegalServices).
+        builder.Services.AddSparkLegalServices();
         return builder;
     }
 }
 
 /// <summary>Logs, in production, which <see cref="SparkLegalOptions"/> values the legal pages still show as "to be completed". A warning, never a failure.</summary>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, "SparkLegalServices", EGeneratedAccessibility.Internal, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class SparkLegalConfigurationCheck : IHostedService
 {
     [Inject] private readonly IOptions<SparkLegalOptions> options;

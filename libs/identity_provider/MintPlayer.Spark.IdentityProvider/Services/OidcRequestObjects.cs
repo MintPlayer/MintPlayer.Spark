@@ -5,6 +5,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Extensions.Primitives;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -28,6 +29,7 @@ internal sealed record OidcResolvedRequest(
 /// </list>
 /// A request object can itself be pushed: PAR validates it at push time.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcRequestObjects
 {
     [Inject] private readonly ISparkStore store;

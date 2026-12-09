@@ -18,6 +18,7 @@ namespace MintPlayer.Spark.Authorization.Agents;
 /// not silently trimmed, so what the page shows is what was stored. The call still intersects every layer again
 /// (D6): the grant only ever narrows.
 /// </remarks>
+[Register(ServiceLifetime.Scoped, "SparkAgentAccessServices", Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class AgentGrantsAccount
 {
     [Inject] private readonly AgentGrantStore grants;

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -14,6 +15,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// a refusal. A link built from the Host header of an invitation request would let its sender point
 /// the invitee anywhere.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcPortalLinks
 {
     [Inject] private readonly IOptions<SparkAuthenticationOptions> authOptions;

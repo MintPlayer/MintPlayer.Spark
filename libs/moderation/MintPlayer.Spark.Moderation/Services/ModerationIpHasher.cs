@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Moderation.Documents;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Moderation.Services;
 
@@ -30,6 +31,7 @@ namespace MintPlayer.Spark.Moderation.Services;
 /// created within an hour of each other.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class ModerationIpHasher
 {
     private const string Purpose = "MintPlayer.Spark.Moderation.IpHashKey.v1";

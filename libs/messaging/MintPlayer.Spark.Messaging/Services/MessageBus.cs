@@ -6,9 +6,13 @@ using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Abstractions.Storage;
 using Newtonsoft.Json;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
+[Register(ServiceLifetime.Scoped)]
+[Register(typeof(IMessageBus), ServiceLifetime.Scoped, Forward = true)]
+[Register(typeof(IMessageOutbox), ServiceLifetime.Scoped, Forward = true)]
 internal partial class MessageBus : IMessageBus, IMessageOutbox
 {
     /// <summary>

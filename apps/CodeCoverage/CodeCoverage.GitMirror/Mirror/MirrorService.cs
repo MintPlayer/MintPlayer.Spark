@@ -21,6 +21,7 @@ namespace CodeCoverage.GitMirror.Mirror;
 /// the directory.</item>
 /// </list>
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class MirrorService
 {
     [Inject] private readonly GitRunner git;

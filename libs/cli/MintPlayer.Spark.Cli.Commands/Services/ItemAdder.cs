@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using MintPlayer.SourceGenerators.Attributes;
 using Spectre.Console;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Cli.Services;
 
@@ -12,6 +13,7 @@ public sealed record AddOptions(string Item, string Name, string? Entity, string
 /// (the context root, the security right, the actions.json entry) and synchronizes the model. Every edit is computed
 /// before anything is written, so a refusal leaves the app as it was.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class ItemAdder
 {
     [Inject] private readonly ProcessRunner runner;

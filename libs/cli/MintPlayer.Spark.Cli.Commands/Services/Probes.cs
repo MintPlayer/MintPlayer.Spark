@@ -1,9 +1,13 @@
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace MintPlayer.Spark.Cli.Services;
 
 /// <summary>
 /// The two reachability checks <c>spark new</c> makes before it writes anything: the local RavenDB the template points
 /// at, and the OIDC authority's discovery document. Either only warns; neither is needed to generate the app.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed class Probes
 {
     /// <summary>The server the template's appsettings.json names.</summary>

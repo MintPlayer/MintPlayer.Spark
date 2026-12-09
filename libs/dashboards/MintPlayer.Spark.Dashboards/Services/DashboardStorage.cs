@@ -8,6 +8,7 @@ using Raven.Client.Documents.Operations.TimeSeries;
 using Raven.Client.Documents.Queries.TimeSeries;
 using Raven.Client.ServerWide.Operations;
 using Sparrow;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Dashboards.Services;
 
@@ -36,6 +37,7 @@ internal sealed partial class SparkDashboard
 /// (S11), so a sample is one <see cref="double"/> per series; there is no other way to append.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Singleton, "SparkDashboardHistoryServices", Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class DashboardStorage : IDashboardHistory
 {
     [Inject] private readonly IDocumentStore store;

@@ -4,6 +4,7 @@ using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Moderation.Documents;
 using MintPlayer.Spark.Moderation.Indexes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Moderation.Services;
 
@@ -50,6 +51,7 @@ public sealed record ModerationFlagView(string FlaggerId, string Reason, DateTim
 public sealed record ModerationReputationLine(string Label, string Kind, int Points, string? TargetId, string? TargetType, DateTime AtUtc, bool Pending);
 
 /// <summary>The read side: the review queue, a case's evidence, the audit log and a user's own history.</summary>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class ModerationReview
 {
     [Inject] private readonly ISparkStore store;

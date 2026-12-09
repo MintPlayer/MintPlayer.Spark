@@ -2,6 +2,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Mcp.Authentication;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Mcp;
 
@@ -10,6 +11,7 @@ namespace MintPlayer.Spark.Mcp;
 /// (Connected applications, the consent screen): the layers the Mcp package owns, app(agent) and type, so the
 /// page offers exactly what a call could use (MCP PRD D6, §4.6).
 /// </summary>
+[Register(typeof(MintPlayer.Spark.Abstractions.IAgentExposure), ServiceLifetime.Scoped)]
 internal sealed partial class McpAgentExposure : IAgentExposure
 {
     [Inject] private readonly ISparkCatalogue catalogue;

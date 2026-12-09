@@ -3,10 +3,12 @@ using System.Reflection;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Projection;
 
 /// <summary>An owner's source types: the entity type of its model that a collection holds.</summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OwnerSources
 {
     [Inject] private readonly IModelLoader modelLoader;

@@ -3,6 +3,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Settings.Models;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Settings.Services;
 
@@ -16,6 +18,7 @@ namespace MintPlayer.Spark.Settings.Services;
 /// settings administrator override any configuration key (connection strings, OAuth secrets) and would
 /// read configuration-only values until the store existed. Only declared keys are read here.
 /// </remarks>
+[Register(typeof(ISparkSettings), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed class SparkSettings(
     ISparkStore store,
     SparkSettingsCatalog catalog,

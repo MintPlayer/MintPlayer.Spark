@@ -5,6 +5,7 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Moderation.Documents;
 using MintPlayer.Spark.Moderation.Indexes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Moderation.Services;
 
@@ -32,6 +33,7 @@ public sealed class FraudDetectionReport
 /// Idempotent: case ids are deterministic per (rule, accounts); an open case is refreshed, a decided
 /// one is left alone, and a reversal writes nothing for an entry that already has its compensation.
 /// </remarks>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class FraudDetector
 {
     [Inject] private readonly ISparkStore store;

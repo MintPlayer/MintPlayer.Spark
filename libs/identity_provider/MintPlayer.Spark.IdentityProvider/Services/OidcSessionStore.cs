@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using MintPlayer.Spark.IdentityProvider.Extensions;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -22,6 +23,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// cookies can stop it from reaching the client's session.</item>
 /// </list>
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcSessionStore
 {
     [Inject] private readonly ISparkStore store;

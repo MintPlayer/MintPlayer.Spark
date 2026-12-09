@@ -1,10 +1,12 @@
 using System.Net.Http.Json;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Replication.Registry;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Services;
 
 /// <summary>A call to another module, at the URL the registry holds for it, with this module's certificate.</summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class ModuleClient
 {
     [Inject] private readonly IReplicationRegistry registry;

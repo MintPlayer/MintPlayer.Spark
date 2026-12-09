@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Services;
 
@@ -10,6 +11,7 @@ internal sealed record WriteBackRefusal(string Owner, string Reason, DateTime Re
 /// <summary>
 /// The consumer's refused write-backs, as compare-and-swap values of its own store: no schema on any provider.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class WriteBackRefusals
 {
     [Inject] private readonly ISparkAtomicValues values;

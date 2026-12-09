@@ -10,6 +10,7 @@ namespace CodeCoverage.GitMirror.Graph;
 /// a snapshot (D27). Least recently used snapshots are dropped first; the one a request is using is never dropped under
 /// it. Concurrent requests for the same key share one creation.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class SnapshotCache : IAsyncDisposable
 {
     [Inject] private readonly GitRunner git;

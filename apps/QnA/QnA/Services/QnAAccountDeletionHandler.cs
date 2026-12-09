@@ -16,6 +16,7 @@ namespace QnA.Services;
 /// delete, so a deletion stopped by a handler or refused by the store never mails a goodbye to a live
 /// account. The deduplication key keeps it to one mail.
 /// </remarks>
+[Register(typeof(ISparkAccountDeletedHandler), ServiceLifetime.Scoped)]
 public sealed partial class QnAAccountDeletionHandler : ISparkAccountDeletedHandler
 {
     [Inject] private readonly ISparkMailer mailer;

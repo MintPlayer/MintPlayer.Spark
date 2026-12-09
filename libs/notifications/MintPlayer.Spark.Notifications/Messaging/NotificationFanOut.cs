@@ -8,6 +8,7 @@ using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Notifications.Models;
 using MintPlayer.Spark.Notifications.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Notifications.Messaging;
 
@@ -58,6 +59,7 @@ public sealed class NotificationFanOutRecipient
 /// a retry queues none twice. Then one <see cref="WebPushDeliveryMessage"/> per device goes to the outbox, saved in one
 /// commit. The accounts are read again: an account deleted or unconfirmed since gets no mail.
 /// </summary>
+[Register(typeof(IRecipient<NotificationFanOutMessage>), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class NotificationFanOutHandler : IRecipient<NotificationFanOutMessage>
 {
     [Inject] private readonly ISparkSession session;

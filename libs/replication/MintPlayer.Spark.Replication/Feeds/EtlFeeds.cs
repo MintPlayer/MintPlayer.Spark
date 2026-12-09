@@ -10,6 +10,8 @@ using Raven.Client.Documents.Operations.OngoingTasks;
 using Raven.Client.Http;
 using Raven.Client.ServerWide.Operations;
 using Sparrow.Json;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Feeds;
 
@@ -18,6 +20,7 @@ namespace MintPlayer.Spark.Replication.Feeds;
 /// <c>spark-etl-{consumer}</c>, with one transformation per collection the consumer copies. Only an owner on RavenDB has
 /// one; every other owner feeds its consumers over HTTP.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed class EtlFeeds
 {
     internal const string TaskPrefix = "spark-etl-";

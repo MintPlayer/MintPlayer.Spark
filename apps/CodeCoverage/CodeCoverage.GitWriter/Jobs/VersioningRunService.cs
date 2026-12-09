@@ -49,6 +49,7 @@ public sealed record VersioningEcosystemsJob(
 /// configuration off and no credential anywhere. Everything that reaches the forge goes through the job's
 /// <see cref="GitRunner"/>, as in <see cref="TagService"/>.
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class VersioningRunService
 {
     [Inject] private readonly JobRunner jobs;

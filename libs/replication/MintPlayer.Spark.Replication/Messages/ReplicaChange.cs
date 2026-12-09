@@ -1,4 +1,6 @@
 using MintPlayer.Spark.Messaging.Abstractions;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Messages;
 
@@ -108,12 +110,14 @@ internal sealed class ReplicaPush
     public static string Key(string consumer, string collection, string id) => $"push|{consumer.ToLowerInvariant()}|{collection.ToLowerInvariant()}|{id}";
 }
 
+[Register(typeof(IMessageCoalescer<ReplicaWriteBack>), ServiceLifetime.Singleton)]
 internal sealed class ReplicaWriteBackCoalescer : IMessageCoalescer<ReplicaWriteBack>
 {
     public ReplicaWriteBack Merge(ReplicaWriteBack older, ReplicaWriteBack newer)
         => new() { Owner = newer.Owner, Change = ReplicaChange.Merge(older.Change, newer.Change) };
 }
 
+[Register(typeof(IMessageCoalescer<ReplicaPush>), ServiceLifetime.Singleton)]
 internal sealed class ReplicaPushCoalescer : IMessageCoalescer<ReplicaPush>
 {
     public ReplicaPush Merge(ReplicaPush older, ReplicaPush newer)

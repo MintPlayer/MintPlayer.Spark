@@ -7,6 +7,7 @@ using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Abstractions.Storage;
 using Newtonsoft.Json;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -23,6 +24,7 @@ namespace MintPlayer.Spark.Messaging.Services;
 /// message is handled, only in how it is delivered.
 /// </para>
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class MessageProcessor
 {
     [Inject] private readonly IServiceProvider serviceProvider;

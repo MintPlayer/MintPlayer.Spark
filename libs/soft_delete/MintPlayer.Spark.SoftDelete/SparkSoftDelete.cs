@@ -3,10 +3,12 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.SoftDelete;
 
 /// <inheritdoc />
+[Register(typeof(ISparkSoftDelete), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkSoftDelete : ISparkSoftDelete
 {
     [Inject] private readonly IDatabaseAccess databaseAccess;

@@ -9,6 +9,7 @@ using MintPlayer.Spark.Organizations.Identity;
 using MintPlayer.Spark.Organizations.Models;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Organizations.Services;
 
@@ -17,6 +18,8 @@ namespace MintPlayer.Spark.Organizations.Services;
 /// Each public operation is a unit of work of its own, in a session it opens and saves: on the request session it would
 /// also commit whatever its caller has pending. Only <see cref="DeleteDependentsAsync"/> writes into the caller's.
 /// </remarks>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
+[Register(typeof(ISparkOrganizations), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd, Forward = true)]
 internal sealed partial class SparkOrganizations : ISparkOrganizations
 {
     [Inject] private readonly ISparkStore store;

@@ -8,6 +8,7 @@ using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Replication.Capture;
 using MintPlayer.Spark.Replication.Projection;
 using MintPlayer.Spark.Replication.Registry;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Feeds;
 
@@ -23,6 +24,9 @@ namespace MintPlayer.Spark.Replication.Feeds;
 /// </list>
 /// The pair's mode, its reason and its errors are written to the registry.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
+[Register(typeof(ISparkReplicationControl), ServiceLifetime.Singleton, Forward = true)]
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable, Forward = true)]
 internal sealed partial class FeedManager : BackgroundService, ISparkReplicationControl
 {
     [Inject] private readonly IOptions<SparkReplicationOptions> options;

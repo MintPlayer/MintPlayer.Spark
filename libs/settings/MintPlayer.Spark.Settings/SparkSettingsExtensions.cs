@@ -51,8 +51,8 @@ public static class SparkSettingsExtensions
                 Options.DefaultName,
                 options => sp.GetService<IConfiguration>()?.GetSection(SparkSettingsOptions.SectionName).Bind(options)));
 
-            services.TryAddSingleton<ISparkSettings, SparkSettings>();
-            services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, SettingsSeeder>());
+            // ISparkSettings (TryAdd) and the seeder (a hosted service): [Register] on each class.
+            services.AddSparkSettingsServices();
             builder.AddInterceptor<SettingInterceptors>();
         }
 
@@ -79,8 +79,8 @@ public static class SparkSettingsExtensions
             quotaCatalog = new Quotas.SparkQuotaCatalog();
             services.AddSingleton(quotaCatalog);
             services.TryAddSingleton(TimeProvider.System);
-            services.TryAddSingleton<Quotas.ISparkQuotas, Quotas.SparkQuotas>();
-            services.TryAddEnumerable(ServiceDescriptor.Scoped<MintPlayer.Spark.Abstractions.Actions.ISparkCustomActionGate, Quotas.SparkQuotaGate>());
+            // ISparkQuotas (TryAdd) and the gate that applies [SparkQuota] (TryAddEnumerable): [Register] on each class.
+            services.AddSparkQuotasServices();
             // Usage documents carry @expires (their last use + the window), so the database must expire documents.
             builder.Registry.RequireDocumentExpiration("Settings quotas");
             builder.Registry.AddMiddleware(_ => Quotas.SparkQuotaStartup.VerifyAttributes(quotaCatalog));

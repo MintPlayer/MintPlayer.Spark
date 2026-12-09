@@ -4,6 +4,7 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Moderation.Services;
 
@@ -20,6 +21,7 @@ internal sealed record ModerationTarget(string Id, EntityTypeDefinition Definiti
 /// that is not <see cref="IModeratable"/>, and an id that names nothing are the same refusal (#453:
 /// missing ≡ no access).
 /// </summary>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class ModerationTargets
 {
     [Inject] private readonly IDatabaseAccess databaseAccess;

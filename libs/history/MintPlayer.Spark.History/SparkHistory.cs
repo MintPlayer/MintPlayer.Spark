@@ -6,10 +6,12 @@ using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Abstractions.Reflection;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.History;
 
 /// <inheritdoc />
+[Register(typeof(ISparkHistory), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkHistory : ISparkHistory
 {
     /// <summary>Most revisions one list call returns.</summary>

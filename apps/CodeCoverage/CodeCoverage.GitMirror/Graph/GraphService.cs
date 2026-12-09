@@ -42,6 +42,7 @@ public abstract record GraphOutcome
 }
 
 /// <summary>Serves graph pages from the snapshot of the mirror's current refs (PRD §4.3, D21).</summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class GraphService
 {
     [Inject] private readonly GitRunner git;

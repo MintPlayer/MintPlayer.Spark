@@ -34,6 +34,7 @@ internal sealed record OidcMcpEndpoint(string Audience, string ResourceId, strin
 /// request's <c>Host</c> is the token-passthrough hole the MCP spec forbids, so startup refuses without it. Another
 /// application's URL is configured here, and checked at startup.
 /// </remarks>
+[Register(ServiceLifetime.Singleton, "OidcAgentServices")]
 internal sealed partial class OidcMcpResources
 {
     [Inject] private readonly SparkIdentityProviderOptions options;

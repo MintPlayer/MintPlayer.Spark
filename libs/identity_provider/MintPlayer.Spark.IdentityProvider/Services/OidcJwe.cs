@@ -2,6 +2,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -14,6 +15,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// Spike S2: Wilson encrypts content with the <c>A*CBC-HS*</c> algorithms only, so those are what
 /// discovery advertises; <c>A256GCM</c> is refused at registration rather than failing at issuance.
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcJwe
 {
     [Inject] private readonly OidcClientKeys clientKeys;

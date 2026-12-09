@@ -5,10 +5,12 @@ using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Organizations.Models;
 using MintPlayer.Spark.Organizations.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Organizations.Identity;
 
 /// <summary>Creates the user's personal organization on sign-in (D21): one load by id when it exists.</summary>
+[Register(typeof(ISparkSignedInHandler), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class PersonalOrganizationOnSignIn : ISparkSignedInHandler
 {
     [Inject] private readonly ISparkOrganizations organizations;
@@ -27,6 +29,7 @@ internal sealed partial class PersonalOrganizationOnSignIn : ISparkSignedInHandl
 /// deletion stops with the account intact until ownership is transferred: an organization needs an Owner.
 /// </summary>
 /// <remarks>Checks everything before deleting anything, so a refusal leaves no half-deleted state; idempotent for the retry.</remarks>
+[Register(typeof(ISparkAccountDeletionHandler), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class OrganizationAccountDeletion : ISparkAccountDeletionHandler
 {
     [Inject] private readonly ISparkStore store;
@@ -88,6 +91,7 @@ internal sealed partial class OrganizationAccountDeletion : ISparkAccountDeletio
 /// The <c>organizations</c> section of the personal-data export (D26): each membership, and for every
 /// organization the user owns, what each <see cref="IOrganizationDataHandler"/> exports.
 /// </summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class OrganizationPersonalData : ISparkPersonalDataContributor
 {
     [Inject] private readonly ISparkStore store;

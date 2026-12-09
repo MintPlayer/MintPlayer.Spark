@@ -1,6 +1,7 @@
 using System.Reflection;
 using MintPlayer.SourceGenerators.Attributes;
 using Spectre.Console;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Cli.Services;
 
@@ -10,6 +11,7 @@ namespace MintPlayer.Spark.Cli.Services;
 /// <c>--force</c> when a different one (or none) is installed. A development build (no released version) uses what
 /// is installed, or the nupkg passed as <c>--template</c>.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class TemplateInstaller
 {
     [Inject] private readonly ProcessRunner runner;

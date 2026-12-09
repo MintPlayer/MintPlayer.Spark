@@ -3,6 +3,7 @@ using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Notifications.Models;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Notifications.Identity;
 
@@ -25,6 +26,7 @@ namespace MintPlayer.Spark.Notifications.Identity;
 /// whose cookie is gone; that notification is never shown and expires with the visitor's lifetime.
 /// </para>
 /// </remarks>
+[Register(typeof(ISparkSignedInHandler), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class NotificationVisitorClaim : ISparkSignedInHandler
 {
     internal const int PageSize = 512;

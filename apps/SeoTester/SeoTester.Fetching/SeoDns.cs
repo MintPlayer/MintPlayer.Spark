@@ -37,6 +37,7 @@ public interface ISeoDns
 }
 
 /// <summary>The system resolvers through DnsClient: short timeouts, one retry, no cache (TTLs matter for re-checks).</summary>
+[Register(typeof(ISeoDns), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class DnsClientSeoDns : ISeoDns
 {
     [Inject] private readonly ILogger<DnsClientSeoDns> logger;

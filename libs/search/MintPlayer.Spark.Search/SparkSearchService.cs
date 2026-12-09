@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Search;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Search;
 
@@ -10,6 +11,7 @@ namespace MintPlayer.Spark.Search;
 /// <see cref="SearchReadPath"/> keeps the ones the caller may see and renders their labels, and namesakes get the
 /// type's label, and a number among the namesakes of one type, so every string handed to a browser names one object.
 /// </summary>
+[Register(typeof(ISparkSearch), ServiceLifetime.Scoped)]
 internal sealed partial class SparkSearchService : ISparkSearch
 {
     /// <summary>Candidates asked per wanted hit: some are dropped by the security re-read.</summary>

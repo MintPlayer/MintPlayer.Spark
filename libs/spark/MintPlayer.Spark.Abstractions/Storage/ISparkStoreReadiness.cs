@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace MintPlayer.Spark.Abstractions.Storage;
 
@@ -17,6 +18,8 @@ public interface ISparkStoreReadiness
 }
 
 /// <summary>The readiness signal (<see cref="ISparkStoreReadiness"/>). <c>UseSpark</c> completes it after the schema step.</summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
+[Register(typeof(ISparkStoreReadiness), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd, Forward = true)]
 public sealed class SparkStoreReadiness : ISparkStoreReadiness
 {
     private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -44,8 +47,8 @@ public static class SparkStoreReadinessServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddSparkStoreReadiness(this IServiceCollection services)
     {
-        services.TryAddSingleton<SparkStoreReadiness>();
-        services.TryAddSingleton<ISparkStoreReadiness>(sp => sp.GetRequiredService<SparkStoreReadiness>());
+        // One instance, also as ISparkStoreReadiness: [Register] on the class, both TryAdd.
+        services.AddSparkAbstractionsServices();
         return services;
     }
 }

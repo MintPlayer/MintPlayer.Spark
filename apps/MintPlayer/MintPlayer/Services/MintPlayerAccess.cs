@@ -5,6 +5,7 @@ using MintPlayer.Spark.Abstractions.Authorization;
 namespace MintPlayer.Services;
 
 /// <summary>Who the caller is, for the rules that depend on ownership.</summary>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class MintPlayerAccess
 {
     /// <summary>The legacy role, kept as the group name (security.json).</summary>

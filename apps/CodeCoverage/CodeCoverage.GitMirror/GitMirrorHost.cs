@@ -31,10 +31,8 @@ public static class GitMirrorHost
         builder.Services.Configure<GitMirrorOptions>(builder.Configuration.GetSection(GitMirrorOptions.Section));
         builder.Services.AddSingleton(sp => new MirrorPaths(sp.GetRequiredService<IOptions<GitMirrorOptions>>().Value.Root));
         builder.Services.AddSingleton(sp => new GitRunner(sp.GetRequiredService<IOptions<GitMirrorOptions>>().Value.ToRunnerOptions(), sp.GetRequiredService<ILogger<GitRunner>>()));
-        builder.Services.AddSingleton<DiskGuard>();
-        builder.Services.AddSingleton<SnapshotCache>();
-        builder.Services.AddSingleton<MirrorService>();
-        builder.Services.AddSingleton<GraphService>();
+        // The [Register] services of this assembly: the disk guard, the snapshot cache, the mirror and the graph.
+        builder.Services.AddCodeCoverageGitMirror();
         builder.Services.AddHostedService<IdleReaderSweeper>();
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
         return builder;

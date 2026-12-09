@@ -62,11 +62,9 @@ public static class SparkOrganizationsExtensions
 
         services.AddHttpContextAccessor();
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddScoped<OrganizationMembershipReader>();
-        services.TryAddScoped<CurrentOrganization>();
-        services.TryAddScoped<SparkOrganizations>();
-        services.TryAddScoped<ISparkOrganizations>(sp => sp.GetRequiredService<SparkOrganizations>());
-        services.TryAddScoped<OrganizationMail>();
+        // [Register] on each class: the membership reader, the current organization, SparkOrganizations (one instance as
+        // ISparkOrganizations) and the mail, TryAdd; the account hooks (sign-in, deletion, personal data), TryAddEnumerable.
+        services.AddSparkOrganizationsServices();
         // The embedded SparkOrganizations/* templates (MailManager reads them; an app's own file of the same name wins).
         MintPlayer.Spark.MailManager.SparkMailTemplateServiceCollectionExtensions.AddSparkMailTemplates(
             services, typeof(OrganizationMailTemplates).Assembly, "SparkMail/");
@@ -75,11 +73,6 @@ public static class SparkOrganizationsExtensions
         builder.AddInterceptor<OrganizationInterceptors>();
         builder.AddInterceptor<OrganizationMembershipInterceptors>();
         builder.AddInterceptor<OrganizationOwnedDefaults>();
-
-        // Open generics: they close over whichever user type AddAuthentication<TUser>() registered.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(ISparkSignedInHandler), typeof(PersonalOrganizationOnSignIn)));
-        services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(ISparkAccountDeletionHandler), typeof(OrganizationAccountDeletion)));
-        services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(ISparkPersonalDataContributor), typeof(OrganizationPersonalData)));
 
         builder.Registry.AddEndpoints(endpoints => endpoints.MapSparkOrganizationsEndpoints());
 

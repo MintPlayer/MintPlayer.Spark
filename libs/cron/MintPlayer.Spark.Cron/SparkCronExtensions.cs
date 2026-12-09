@@ -48,7 +48,8 @@ public static class SparkCronExtensions
 
             var registry = new SparkCronJobRegistry();
             services.AddSingleton(registry);
-            services.AddHostedService<SparkCronScheduler>();
+            // The scheduler, a hosted service: [Register] on the class.
+            services.AddSparkCronServices();
             return registry;
         }
     }

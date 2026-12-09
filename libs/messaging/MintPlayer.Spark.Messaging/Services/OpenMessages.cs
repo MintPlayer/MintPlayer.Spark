@@ -4,10 +4,12 @@ using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Messaging.Models;
 using Newtonsoft.Json;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
 /// <inheritdoc cref="IOpenMessages"/>
+[Register(typeof(IOpenMessages), ServiceLifetime.Singleton)]
 internal sealed partial class OpenMessages : IOpenMessages
 {
     [Inject] private readonly ISparkStore store;

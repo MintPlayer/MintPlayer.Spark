@@ -64,28 +64,17 @@ public static class SparkModerationExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
-        services.TryAddScoped<ModerationTargets>();
-        services.TryAddScoped<ModerationUserState>();
-        services.TryAddScoped<ReputationLedger>();
-        services.TryAddScoped<ModerationAudit>();
-        services.TryAddScoped<ModerationIpHasher>();
-        services.TryAddScoped<FraudDetector>();
-        services.TryAddScoped<ModerationReview>();
-        services.TryAddScoped<ISparkModeration, SparkModeration>();
-        services.TryAddScoped<ISparkModerationJobs, SparkModerationJobs>();
+        // [Register] on each class, all TryAdd: the targets, user state, reputation ledger, audit, IP hasher, fraud
+        // detector, review, ISparkModeration and ISparkModerationJobs. The account hooks (deletion, personal data) and,
+        // for documents written on the caller's behalf that are not PO saves (contributions M5, M5b), the satellite
+        // write guard and audit sink are TryAddEnumerable.
+        services.AddSparkModerationServices();
         services.TryAddScoped<IModerationAccounts, IdentityModerationAccounts<TUser>>();
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISparkAccountDeletionHandler, ModerationAccountDeletionHandler>());
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISparkPersonalDataContributor, ModerationPersonalDataContributor>());
 
         builder.AddGroupMembershipProvider<ModerationPrivilegeProvider>();
         builder.AddInterceptor<ModerationInterceptor>();
         // Durable (#482, D17): needs spark.AddMessaging(), refused at startup without it.
         builder.AddInterceptor<ModerationVoteReversal>();
-        // The same suspension and lock checks for documents written on the caller's behalf that are not
-        // PO saves (a contribution written while the caller saves its target, contributions M5).
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISatelliteWriteGuard, ModerationSatelliteWriteGuard>());
-        // ...and the audit of moderator actions on them (a removed version, a revert; contributions M5b).
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISatelliteAuditSink, ModerationSatelliteAuditSink>());
         builder.AddIndexesFrom(typeof(SparkModerationExtensions).Assembly);
 
         // Schedules are read at registration (the Cron registry needs them now): code, then configuration.

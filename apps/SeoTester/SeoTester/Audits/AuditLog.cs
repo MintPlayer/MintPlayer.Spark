@@ -11,6 +11,7 @@ namespace SeoTester.Audits;
 /// after <see cref="SeoSettings.AuditLogRetention"/>. Its own session and commit, so a refusal is logged even though the
 /// request then fails.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class AuditLog
 {
     [Inject] private readonly ISparkStore store;

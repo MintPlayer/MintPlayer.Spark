@@ -19,6 +19,7 @@ namespace MintPlayer.Spark.EditorHosting;
 /// runs on any store Spark runs on. On RavenDB that is the request's own session, the one the application's content
 /// writes through, so they share one unit of work.
 /// </remarks>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class EditorSnapshotService
 {
     [Inject] private readonly ISparkSession session;

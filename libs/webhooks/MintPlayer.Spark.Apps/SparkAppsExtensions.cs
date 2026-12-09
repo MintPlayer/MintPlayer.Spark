@@ -89,11 +89,9 @@ public static class SparkAppsExtensions
         services.AddSparkAppsServices();
         if (apps.AppsEnabled)
         {
-            services.AddSingleton<SparkAppsFeature>();
-            services.TryAddScoped<SparkAppManager>();
-            services.TryAddScoped<AppInstallationManager>();
-            // D16: installation tokens; D17: their scopes map to security.json groups.
-            services.TryAddEnumerable(ServiceDescriptor.Scoped<MintPlayer.Spark.IdentityProvider.Services.IOidcClientCredentialsContributor, InstallationTokenContributor>());
+            // [Register] on each class (SparkAppsEnabledServices): the feature, the app and installation managers, and the
+            // installation tokens (D16), whose scopes map to security.json groups (D17).
+            services.AddSparkAppsEnabledServices();
             services.AddSingleton(new AppPermissionGroups(apps.PermissionGroups.ToDictionary(e => e.Key, e => e.Value.Distinct(StringComparer.Ordinal).ToList(), StringComparer.Ordinal)));
             MintPlayer.Spark.Extensions.SparkGroupMembershipCompositionExtensions.AddGroupMembershipProvider<InstallationGroupMembership>(builder);
         }

@@ -9,6 +9,7 @@ using Microsoft.IdentityModel.Tokens;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -69,6 +70,7 @@ public static class OidcClientAuthMethods
 /// is no oracle.</item>
 /// </list>
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcClientAuthenticator
 {
     [Inject] private readonly ISparkStore store;

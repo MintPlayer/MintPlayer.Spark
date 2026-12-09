@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace MintPlayer.Webhooks;
 
@@ -34,13 +35,14 @@ public static class WebhookReceiverServiceCollectionExtensions
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         services.Configure(name, configure);
-        services.TryAddSingleton<WebhookReceiverCache>();
+        services.AddWebhookReceiverServices();
         return services;
     }
 
     internal static string OptionsName<TProcessor>() => typeof(TProcessor).FullName!;
 }
 
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class WebhookReceiverCache
 {
     [MintPlayer.SourceGenerators.Attributes.Inject] private readonly IOptionsMonitor<WebhookReceiverOptions> options;

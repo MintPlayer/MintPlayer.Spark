@@ -3,6 +3,7 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Boards.Kinds;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Boards.Services;
 
@@ -27,6 +28,7 @@ public sealed class SparkBoardCatalog
 }
 
 /// <summary>What the caller may add (§4.4): the menu entries and the queries they can open. Nothing they cannot.</summary>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkBoardCatalogBuilder
 {
     [Inject] private readonly IProgramUnitsLoader programUnitsLoader;

@@ -7,6 +7,7 @@ using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Moderation.Documents;
 using MintPlayer.Spark.Moderation.Indexes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Moderation.Services;
 
@@ -15,6 +16,7 @@ namespace MintPlayer.Spark.Moderation.Services;
 /// counters — is one optimistic-concurrency transaction (spike S-MOD-E), retried on a fresh session
 /// when a concurrent vote on the same target or by the same voter won the race.
 /// </summary>
+[Register(typeof(ISparkModeration), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkModeration : ISparkModeration
 {
     private const int MaxAttempts = 4;

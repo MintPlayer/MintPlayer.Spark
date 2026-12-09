@@ -16,6 +16,7 @@ using MintPlayer.Spark.Files.Staging;
 using MintPlayer.Spark.Files.Storage;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Files.Services;
 
@@ -481,6 +482,7 @@ internal sealed partial class FileUploadService
 }
 
 /// <summary>Prepared files per user per minute (#700 §4.4).</summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed class UploadRateLimiter : IDisposable
 {
     private readonly PartitionedRateLimiter<string>? limiter;

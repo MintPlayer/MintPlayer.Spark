@@ -24,6 +24,7 @@ public sealed record UserSettingsRequest(
 /// with the user's changes over it, and how lines show their weights.
 /// Each call is about the signed-in user and no other, so there is no id in the request to forge.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class MercatorUserSettingsService
 {
     public const string DefaultPreset = "pythagoras";

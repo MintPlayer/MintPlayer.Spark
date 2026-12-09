@@ -36,11 +36,11 @@
 
 	<ItemGroup>
 		<!-- [Inject] on readonly fields: the generator writes the constructor (#776). -->
-		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.0.0">
+		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.1.0">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="13.1.2" />
+		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="14.1.0" />
 	</ItemGroup>
 
 	<ItemGroup>

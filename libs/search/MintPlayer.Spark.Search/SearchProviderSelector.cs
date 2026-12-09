@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Search;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Search;
 
@@ -12,6 +13,7 @@ namespace MintPlayer.Spark.Search;
 /// failed call per period instead of a timeout per keystroke. The RavenDB index is always deployed, so the fallback is
 /// always current.
 /// </summary>
+[Register(typeof(ISparkSearchProvider), ServiceLifetime.Scoped)]
 internal sealed partial class SearchProviderSelector
     : ISparkSearchProvider
 {
@@ -52,6 +54,7 @@ internal sealed partial class SearchProviderSelector
 }
 
 /// <summary>The engine circuit's state, one per application.</summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class SearchCircuit
 {
     [Inject] private readonly TimeProvider time;

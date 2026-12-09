@@ -26,6 +26,7 @@ public sealed record ProbeOutcome(RobotsTxt Robots, RobotsFacts RobotsFacts, Sit
 /// probes for exposed files run only when the run was granted them (verified sites by default, D11). A failing
 /// measurement makes its checks "error" (never a fail) and the probe carries on.
 /// </summary>
+[Register(ServiceLifetime.Scoped, SeoCrawlerServices.ServicesMethod)]
 public sealed partial class SiteProber
 {
     [Inject] private readonly ISeoFetcher fetcher;

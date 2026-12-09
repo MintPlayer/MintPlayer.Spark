@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Settings.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Settings.Services;
 
@@ -23,6 +24,7 @@ namespace MintPlayer.Spark.Settings.Services;
 /// overwriting the value. A document whose key is no longer declared is left alone; reads ignore it.
 /// </para>
 /// </remarks>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class SettingsSeeder : IHostedLifecycleService
 {
     [Inject] private readonly ISparkStore store;

@@ -90,6 +90,7 @@ public sealed record FetchResult(
 /// encoding traced (<see cref="SafeHttpTrace"/>). It never throws for what the target does; a failure is a
 /// <see cref="FetchResult"/> with status 0 and an error that names no internal detail.
 /// </summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 public sealed partial class PageFetcher
 {
     [Inject] private readonly IHttpClientFactory httpClients;

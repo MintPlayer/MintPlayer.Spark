@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -20,6 +21,7 @@ namespace MintPlayer.Spark.Messaging.Services;
 /// itself bumps the change vector that triggers re-evaluation. Redelivery granularity is
 /// therefore <see cref="SparkMessagingOptions.FallbackPollInterval"/> (default 30s).
 /// </summary>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class MessageRetrySweeper : BackgroundService
 {
     // Bounds a single sweep; a larger backlog drains over subsequent sweeps.

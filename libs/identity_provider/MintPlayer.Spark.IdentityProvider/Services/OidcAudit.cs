@@ -1,6 +1,7 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -9,6 +10,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// caller's session, so an event is committed exactly when the change it records is: a refused save
 /// leaves no event behind, and a saved change never lacks one.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class OidcAudit
 {
     [Inject] private readonly SparkIdentityProviderOptions options;

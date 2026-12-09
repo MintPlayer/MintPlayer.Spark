@@ -4,6 +4,8 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.SubscriptionWorker;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -13,6 +15,7 @@ namespace MintPlayer.Spark.Messaging.Services;
 /// (<see cref="ESubscriptionMode.SingleSubscription"/>) or one worker per queue
 /// (<see cref="ESubscriptionMode.SubscriptionPerQueue"/>).
 /// </summary>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class MessageSubscriptionManager : BackgroundService
 {
     [Inject] private readonly IServiceProvider serviceProvider;

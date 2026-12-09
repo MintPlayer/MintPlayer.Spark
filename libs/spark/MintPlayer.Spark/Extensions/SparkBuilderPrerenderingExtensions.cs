@@ -32,10 +32,9 @@ public static class SparkBuilderPrerenderingExtensions
             builder.Services.Configure(configure);
         else
             builder.Services.AddOptions<SparkPrerenderingOptions>();
-        builder.Services.TryAddSingleton<SparkPrerenderDispatcher>();
-        builder.Services.TryAddScoped<ISpaPrerenderingService, SparkPrerenderingService>();
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ISparkPrerenderContributor, SparkRoutesPrerenderContributor>());
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ISparkPrerenderContributor, SparkEntityRedirectPrerenderContributor>());
+        // The dispatcher and ISpaPrerenderingService (TryAdd), and core's two contributors (TryAddEnumerable): [Register]
+        // on each class (SparkPrerenderingServices).
+        builder.Services.AddSparkPrerenderingServices();
         return builder;
     }
 

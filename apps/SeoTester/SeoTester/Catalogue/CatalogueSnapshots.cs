@@ -13,6 +13,7 @@ namespace SeoTester.Catalogue;
 /// weights from the settings and every enabled <see cref="CheckDefinition"/> as stored now. Domain has no weight
 /// (an information panel).
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class CatalogueSnapshots
 {
     [Inject] private readonly ISparkSettings settings;

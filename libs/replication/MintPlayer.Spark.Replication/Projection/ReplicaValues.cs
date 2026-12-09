@@ -4,6 +4,7 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Reflection;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Projection;
 
@@ -14,6 +15,7 @@ namespace MintPlayer.Spark.Replication.Projection;
 /// through its save pipeline as it would a browser's edit, and the consumer through the same conversions. Two stores
 /// never exchange their own serialization.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 internal sealed partial class ReplicaValues
 {
     [Inject] private readonly IEntityMapper entityMapper;

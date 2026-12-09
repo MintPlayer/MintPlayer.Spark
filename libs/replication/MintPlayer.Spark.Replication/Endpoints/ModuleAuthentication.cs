@@ -1,6 +1,7 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Replication.Authentication;
 using MintPlayer.Spark.Replication.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Endpoints;
 
@@ -8,6 +9,7 @@ namespace MintPlayer.Spark.Replication.Endpoints;
 /// Who is calling a module endpoint (<c>/spark/sync/apply</c>, <c>/spark/replication/apply</c>,
 /// <c>/spark/replication/digest</c>): the calling module's certificate, checked against its pin in the registry.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 internal sealed partial class ModuleAuthentication
 {
     [Inject] private readonly IModuleCertificateValidator validator;

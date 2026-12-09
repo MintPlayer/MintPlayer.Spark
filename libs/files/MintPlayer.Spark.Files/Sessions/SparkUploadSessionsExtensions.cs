@@ -63,10 +63,10 @@ public static class SparkUploadSessionsExtensions
         configure?.Invoke(new UploadSessionsBuilder(services));
 
         services.TryAddSingleton(TimeProvider.System);
-        services.AddScoped<UploadSessionService>();
+        // The session service and the sweeper (a hosted service): [Register] on each class (SparkUploadSessionsServices).
+        services.AddSparkUploadSessionsServices();
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<SparkUploadSession>(services);
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoreReadinessServiceCollectionExtensions.AddSparkStoreReadiness(services);
-        services.AddHostedService<UploadSessionSweeper>();
 
         // A session's document expires a day after it went idle, should the sweeper never have reached it.
         builder.Registry.RequireDocumentExpiration("Spark.Files upload sessions");

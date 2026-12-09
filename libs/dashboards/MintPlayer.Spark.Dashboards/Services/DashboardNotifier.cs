@@ -2,6 +2,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Live;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Dashboards.Services;
 
@@ -10,6 +11,7 @@ namespace MintPlayer.Spark.Dashboards.Services;
 /// has no document whose change the live hub could see, so this is its change source. A notification is only a dirty
 /// bit; each subscriber re-reads under its own rights, and a viewer without them gets no frame.
 /// </summary>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class DashboardNotifier : BackgroundService
 {
     [Inject] private readonly DashboardCatalog catalog;

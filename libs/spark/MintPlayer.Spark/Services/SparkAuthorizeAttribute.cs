@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Services;
 
@@ -123,6 +124,7 @@ public sealed class SparkAuthorizeAttribute : AuthorizeAttribute, IAuthorization
 /// <c>HubInvocationContext.Context.GetHttpContext()?.RequestServices</c> before falling back.
 /// </para>
 /// </remarks>
+[Register(typeof(Microsoft.AspNetCore.Authorization.IAuthorizationHandler), ServiceLifetime.Singleton)]
 internal sealed partial class SparkAuthorizeHandler
     : AuthorizationHandler<SparkAuthorizeAttribute>
 {

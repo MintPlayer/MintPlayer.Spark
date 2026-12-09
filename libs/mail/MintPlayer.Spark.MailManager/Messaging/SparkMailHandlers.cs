@@ -13,10 +13,12 @@ using MintPlayer.Spark.MailManager.Deliveries;
 using MintPlayer.Spark.MailManager.Templates;
 using MintPlayer.Spark.MailManager.Transports;
 using MintPlayer.Spark.Messaging.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.MailManager.Messaging;
 
 /// <summary>Renders and sends one <see cref="SparkMailMessage"/>.</summary>
+[Register(typeof(IRecipient<SparkMailMessage>), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class SparkMailHandler : IRecipient<SparkMailMessage>
 {
     [Inject] private readonly SparkMailRenderer renderer;
@@ -138,6 +140,7 @@ internal sealed partial class SparkMailHandler : IRecipient<SparkMailMessage>
 }
 
 /// <summary>Fans a campaign out into one bulk mail per recipient.</summary>
+[Register(typeof(IRecipient<SparkMailCampaignMessage>), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class SparkMailCampaignHandler : IRecipient<SparkMailCampaignMessage>
 {
     [Inject] private readonly IMessageBus bus;

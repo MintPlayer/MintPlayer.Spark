@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Search;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Search.OpenSearch;
 
@@ -18,6 +19,7 @@ namespace MintPlayer.Spark.Search.OpenSearch;
 /// search filters on the searchable types). So wiping the engine's volume, or deleting the index, also forgets the
 /// checkpoint and the next sync copies everything again.
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OpenSearchEngine
 {
     [Inject] private readonly IHttpClientFactory httpClients;

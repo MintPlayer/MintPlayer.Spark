@@ -56,6 +56,7 @@ public sealed record DeleteQueueBranchJob(string Repo, Uri CloneUrl, GitCredenti
 /// differs from the base's itself (<c>fork-touches-workflows</c>), behind the saga's own rule.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class WriterService
 {
     [Inject] private readonly GitRunner git;

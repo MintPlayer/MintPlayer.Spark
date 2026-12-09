@@ -8,6 +8,7 @@ using MintPlayer.Spark.Abstractions.Reflection;
 using MintPlayer.Spark.Abstractions.Search;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Search;
 
@@ -23,6 +24,7 @@ namespace MintPlayer.Spark.Search;
 /// strings. Soft-deleted rows (<c>IsDeleted</c>) never match. No typo tolerance: fuzzy search needs RavenDB's index.
 /// Results come best first: more words matched whole, then the type's order, then natural id order.
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class StoreSearchProvider : ISparkSearchProvider
 {
     /// <summary>Rows read first per wanted candidate: a substring that is not a whole word is dropped after the read.</summary>

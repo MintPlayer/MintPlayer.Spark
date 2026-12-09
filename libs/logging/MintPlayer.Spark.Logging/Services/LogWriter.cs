@@ -1,6 +1,7 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Logging.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Logging.Services;
 
@@ -9,6 +10,7 @@ namespace MintPlayer.Spark.Logging.Services;
 /// and start over when another writer got there first. The storage abstraction has no patch, so this is the append.
 /// Its own session: the request's may be rolled back, and the log must survive exactly that.
 /// </summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class LogWriter
 {
     internal const int MaxAttempts = 5;

@@ -10,6 +10,7 @@ using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
 using MintPlayer.Webhooks;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Apps.Services;
 
@@ -46,6 +47,7 @@ public sealed record SparkAppChange(
 /// else's App answers NotFound, slugs and key ids are shape-checked before any load. An App's webhook gets a <c>ping</c>
 /// when it is created and whenever its URL changes (§4.3 flow 5).
 /// </summary>
+[Register(ServiceLifetime.Scoped, "SparkAppsEnabledServices", Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkAppManager
 {
     private static readonly Regex SlugShape = new("^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$", RegexOptions.CultureInvariant);

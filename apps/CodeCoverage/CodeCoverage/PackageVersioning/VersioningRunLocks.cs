@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -11,6 +12,7 @@ namespace CodeCoverage.PackageVersioning;
 /// clones per repository too, so a second instance would cost a wait there, never a wrong tag: the tag writer refuses an
 /// existing tag that points elsewhere.
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
 public sealed class VersioningRunLocks
 {
     /// <summary>How long a run waits behind another before the caller is told to retry (503).</summary>

@@ -29,21 +29,17 @@ public static class SparkSearchExtensions
 
         builder.Services.AddSingleton(options);
         builder.Services.TryAddSingleton(TimeProvider.System);
-        builder.Services.AddSingleton<SearchCircuit>();
-        builder.Services.AddSingleton<SearchRateLimiter>();
+        // [Register] on each class: the circuit, the rate limiter, the store's own provider, the provider selector, the
+        // read path, ISparkSearch and the prerender contributor (TryAddEnumerable).
+        builder.Services.AddSparkSearchServices();
         // Built on first use, and only on RavenDB (SearchProviderSelector): a factory, so a host on another store that
         // validates its services on build (Development) does not ask for an IDocumentStore it has none of (#777).
         builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<RavenSearchProvider>(sp));
-        builder.Services.AddSingleton<StoreSearchProvider>();
         if (options.EngineProviderType is { } engine)
         {
             options.EngineServices?.Invoke(builder.Services);
             builder.Services.TryAdd(ServiceDescriptor.Singleton(engine, engine));
         }
-        builder.Services.AddScoped<ISparkSearchProvider, SearchProviderSelector>();
-        builder.Services.AddScoped<SearchReadPath>();
-        builder.Services.AddScoped<ISparkSearch, SparkSearchService>();
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ISparkPrerenderContributor, SearchPrerenderContributor>());
 
         builder.Registry.AddEndpoints(endpoints => endpoints.MapSparkSearchEndpoints());
         return builder;

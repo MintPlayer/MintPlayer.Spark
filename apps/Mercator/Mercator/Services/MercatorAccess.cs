@@ -5,6 +5,7 @@ using MintPlayer.Spark.Abstractions.Authorization;
 namespace Mercator.Services;
 
 /// <summary>Who the caller is, for the rules that depend on ownership (docs/mercator_PRD.md D26).</summary>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class MercatorAccess
 {
     /// <summary>The group that sees every drawing in the query page (security.json).</summary>

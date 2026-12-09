@@ -4,6 +4,7 @@ using Microsoft.IdentityModel.Tokens;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Extensions;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -13,6 +14,7 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// cached for five minutes. Used to verify <c>private_key_jwt</c> client assertions and signed
 /// request objects (JAR), and to encrypt id_tokens and userinfo responses for the client.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcClientKeys
 {
     [Inject] private readonly IHttpClientFactory httpClientFactory;

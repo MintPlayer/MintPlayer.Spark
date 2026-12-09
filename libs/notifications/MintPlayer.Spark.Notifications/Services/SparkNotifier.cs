@@ -11,6 +11,7 @@ using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Notifications.Messaging;
 using MintPlayer.Spark.Notifications.Models;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Notifications.Services;
 
@@ -25,6 +26,8 @@ namespace MintPlayer.Spark.Notifications.Services;
 /// retry drops them. The caller's session pays one request per call: every user's preferences in one load.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
+[Register(typeof(ISparkNotifier), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd, Forward = true)]
 internal sealed partial class SparkNotifier : ISparkNotifier
 {
     internal const int MaxTitle = 200;

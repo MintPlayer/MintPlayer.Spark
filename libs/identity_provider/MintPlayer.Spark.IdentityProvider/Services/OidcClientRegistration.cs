@@ -3,6 +3,7 @@ using MintPlayer.Spark.Abstractions;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http;
 using MintPlayer.Spark.IdentityProvider.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -49,6 +50,7 @@ public sealed record OidcClientMetadata
 /// (from the portal). A registered application is that developer's, Admin role, in Development mode,
 /// and passes exactly the rules the admin screen applies.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class OidcClientRegistration
 {
     [Inject] private readonly Configuration.SparkIdentityProviderOptions options;

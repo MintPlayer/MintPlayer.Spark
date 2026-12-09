@@ -8,6 +8,7 @@ using MintPlayer.Spark.Files.Staging;
 using MintPlayer.Spark.Files.Storage;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Files.Scanning;
 
@@ -114,6 +115,7 @@ internal sealed partial class DeferredFileScanner
 }
 
 /// <summary>Drains <see cref="DeferredFileScanner"/>'s queue and sweeps every <see cref="SparkFilesOptions.ScanSweepInterval"/>; idles unless deferred with a scanner.</summary>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class DeferredFileScanService : BackgroundService
 {
     [Inject] private readonly DeferredFileScanner scanner;

@@ -1,6 +1,7 @@
 using System.Text;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Prerendering;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Search;
 
@@ -10,6 +11,7 @@ namespace MintPlayer.Spark.Search;
 /// that <c>SparkSearchPageComponent</c> sends, so the page renders with its results and the browser does not fetch them
 /// again. The URL must equal the page's byte for byte: the term trimmed and escaped as <c>encodeURIComponent</c> does.
 /// </summary>
+[Register(typeof(ISparkPrerenderContributor), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class SearchPrerenderContributor : ISparkPrerenderContributor
 {
     [Inject] private readonly SparkSearchOptions options;

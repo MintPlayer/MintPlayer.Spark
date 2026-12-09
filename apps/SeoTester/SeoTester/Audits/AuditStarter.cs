@@ -32,6 +32,7 @@ public sealed record AuditStartResult(string RunId, bool Joined);
 /// </list>
 /// Every start, join and refusal is written to the abuse log.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class AuditStarter
 {
     [Inject] private readonly ISparkSession session;

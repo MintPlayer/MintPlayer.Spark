@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Organizations.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Organizations.Services;
 
@@ -23,6 +24,7 @@ namespace MintPlayer.Spark.Organizations.Services;
 /// Nothing is stored server-side: switching writes no document and adds no load per request.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class CurrentOrganization
 {
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;
