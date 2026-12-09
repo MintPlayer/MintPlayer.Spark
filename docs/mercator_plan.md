@@ -1495,7 +1495,33 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - #803, Spark's `delete-many` answering 204 with a body, found on the way.
     - Mercator's `--spark-verify-model` fails on master (the style entities' refresh triggers). CI's verify step leaves
       Mercator out.
+- **2026-12-08 to 2026-12-09, PR #812 (#811): one style editor, and the style library in its lists.** Its PRD and plan
+  are in one file: `docs/mercator_style_editor_PRD.md` (decisions D1–D15, milestones M0–M7).
+  - **The Style dialog is gone.** The Properties panel edits every shape:
+    - with one tab per kind for a mixed selection;
+    - with the plane's Fill and Border;
+    - with the point's symbol.
+  - **The library loads with the drawing,** and the Linetype and Pattern lists follow it.
+  - **Paste style keeps a plane's fill.**
+- **2026-12-09: a fill for a circle, a polygon and every other closed shape.** Investigated, not built:
+  `docs/mercator_style_editor_PRD.md` §7. The owner: "I still don't see an option in the styling offcanvas that allows
+  the user to pick a fill-style and fill-colors".
+  - **The cause:** the panel's Fill rows come from hatches only, and a closed shape counts as a line (F13–F15).
+    - This is by design (styles PRD D7): a circle's fill is a separate plane, made with the Plane command.
+    - Nothing in the panel leads to that command.
+  - **Proposed:**
+    - the shape's own panel shows its plane and makes one (D16, D17);
+    - a Fill colour and a Background colour (D18);
+    - an ellipse or a spline bounds its plane with its own curve (D20);
+    - a background colour that AutoCAD can read (D21, S8);
+    - a shape's plane goes along with the shape (D22).
+  - **Found on the way:**
+    - the background colour is Mercator's own xdata, which AutoCAD never sees (F20);
+    - gradients are read but never drawn (F21);
+    - Shading and Transparency write the same field (F22).
 - **NEXT:**
+  - The owner: Q1–Q3 of `docs/mercator_style_editor_PRD.md` §7 (a closed shape's fill, issue #815). Then M9–M14, in
+    one pull request on `feat/mercator-closed-shape-fill`. Parked by the owner on 2026-12-09, until after #799.
   - #804 (the owner, 2026-12-08): fewer, more capable tools, as Pythagoras' Verleng and Verbind/verkort, in place of
     several of today's extend, trim and lengthen tools.
   - #760's S3: the owner checks the lasso's ✓ and ✕ on their own phone; the emulated check passed.

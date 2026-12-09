@@ -8,6 +8,10 @@ owner's (2026-12-08): "resolve the fact that at the moment we have an 'Eigenscha
 both do essentially the same thing", and the Linetype list that "only shows the built-ins" for an account that imported
 a Pythagoras styles file.
 
+**§7 is a follow-up of 2026-12-09, issue [#815](https://github.com/MintPlayer/MintPlayer.Spark/issues/815):** a fill for
+a circle, a polygon and every other closed shape, on the shape's own panel. It is investigated but not built. Q1–Q3 wait
+for the owner.
+
 ## 1. The problems
 
 1. **The Linetype list never offers the style drawings' line styles.** Styles PRD D21
@@ -198,6 +202,8 @@ Taken while building it:
   colour, transparency and their modes in General, and a hatch's colour is its fill's. The dialog's `FillColorMode`,
   `FillColorIndex`, `FillTrueColor` and `FillTransparency…` were the same rows under another name; they are not copied.
   Only `FillFill`, `FillPattern`, `FillShading` and `FillBackgroundColor` are new, plus the Border's ten.
+  - **Amended by D18 (§7, proposed 2026-12-09):** on a closed shape, General's colour is the outline's, so its fill's
+    colour needs rows of its own. Over hatches alone, D12 stands.
 - **D13 — "Alle objecten" shows the Fill and the Border too, when the selection holds planes.** Its Fill rows go to
   every shape as a `properties` change, where only the hatches take them (D8); its Border goes to the planes' boundary
   entities, as the Vlak tab's does (target `border`). The alternative, hiding them from "all", would make a user switch
@@ -260,3 +266,223 @@ Order: M1 and M2 are independent. M3, M4 and M5 build on each other. M6 needs M5
     untouched. The E2E tests themselves are CI's.
   - **The point-on-shape PRD's mention of the style dialog stays.** It is that PRD's inventory of the time, not a
     decision.
+- **2026-12-09: the follow-up of §7.**
+  - **The owner's report:** a circle or a polygon still has no fill style or fill colours in the panel.
+  - **The investigation:** three read-only investigations, checked by hand at master `f06e3942`:
+    - the panel's rows;
+    - the HATCH model, the renderer and the Plane command;
+    - the decisions in the docs, and Pythagoras' help.
+  - **Written:** F13–F25, S7–S9, Q1–Q3, and the proposals D16–D22 with milestones M8–M14. Nothing is built.
+
+## 7. Follow-up: a fill for a circle, a polygon and every other closed shape (2026-12-09)
+
+The owner (2026-12-09), after #811 merged: "For shapes like a circle/polygon/..., I still don't see an option in the
+styling offcanvas that allows the user to pick a fill-style and fill-colors." This is #771's ask again. The styles PRD
+quotes it at `docs/mercator_styles_symbols_PRD.md:32`: "I don't think the user can set the fill-style for a plane
+(polygon, circle, ellips, ...)".
+
+**Status:** investigated, not built. The decisions D16–D22 are Claude's proposals. Q1–Q3 are the owner's, and wait for an
+answer before M9.
+
+### 7.1 Findings
+
+Paths under `apps/Mercator/Mercator/ClientApp/src/app/viewer/` unless they say otherwise, at master `f06e3942`.
+
+**Why the panel has no fill for a circle**
+
+- **F13 — Only a HATCH has Fill rows.**
+  - `fillRow` keeps the hatches among the shapes. With none, it gives no row (`libs/mercator/snap/src/styles.ts:225-227`).
+  - The HATCH rows (pattern scale and angle) also test for a hatch (`libs/mercator/snap/src/properties.ts:366-371`).
+  - `loadRows` hides an attribute that has no row (`shape-object.ts:144-146`). So the Fill group never shows for a
+    circle.
+- **F14 — A closed shape is a line.**
+  - `styleKindOf` makes a circle, an ellipse, a polyline and a spline `'line'`, closed or open
+    (`libs/mercator/snap/src/styles.ts:69-88`).
+  - A fill key sent to one is refused (`libs/mercator/snap/src/properties.ts:473`).
+  - `styles-plane.test.ts:197-199` pins this.
+- **F15 — That is the design, not a broken check.**
+  - Styles PRD F2 (`:112-113`): "A closed polyline, circle or ellipse is a line, with no fill".
+  - Styles PRD D7 (`:329-340`, the owner's Q6): a plane is an associative HATCH, made by the Plane command, and "a click on
+    a circle makes it a plane".
+  - So a circle gets a fill only through the Plane command, and nothing on the circle's panel leads there. The owner did
+    not find it.
+
+**What already exists**
+
+- **F16 — A closed shape becomes a plane in one call.**
+  - Three snap functions make the associative hatch of a closed source, in a given fill:
+    - `planeSourceOf` (`libs/mercator/snap/src/plane.ts:50-60`);
+    - `wholeLoop` (`:171-177`);
+    - `hatchFromDraft` (`:224-237`).
+  - The Plane command uses them when a closed shape is clicked (`:329-334`).
+  - The worker adds the hatch and registers MERCATOR_STYLE in one command (`addPlane`, `view.worker.ts:791-814`).
+- **F17 — An ellipse or a spline cannot be a plane in the app.**
+  - **On the page:** the plane sources leave out every shape drawn in chords, ellipses included (`plane-host.ts:22-28`).
+  - **In snap:** an ellipse becomes 128 chords, and a spline gives no source (`libs/mercator/snap/src/plane.ts:47-59`).
+  - **The edges:** `edgeOf` writes line and arc edges only (`plane.ts:243-260`). The model also has elliptic-arc and
+    spline edges (`libs/mercator/cad/src/generated/entities/hatch.ts:15-75`), and the renderer draws all five
+    (`libs/mercator/render/src/draw.ts:834-935`).
+- **F18 — A shape's planes can be found.**
+  - Mercator writes no reactors.
+  - `withAssociates` still finds the associative hatches that name a handle: it searches the cells that meet the changed
+    entities' boxes (`view.worker.ts:822-862`, the search at `:841`).
+  - The properties answer can search the same way. S7 measures what that costs.
+
+**The colours**
+
+- **F19 — A fill has two colours today, as in Pythagoras.**
+  - The pattern or the solid is drawn in the hatch's own colour (#811 D12; `applyPlaneFill`,
+    `libs/mercator/snap/src/styles.ts:176`).
+  - The background colour is `FillBackgroundColor`, kept as MERCATOR_STYLE xdata `background` (`styles.ts:115-128`). The
+    renderer draws it as an opaque solid under the pattern (`libs/mercator/render/src/draw.ts:900-901`, `:950-954`).
+  - On a lone hatch, General's colour is the fill colour, so D12 holds there. On a circle, General's colour is the
+    outline's, and its fill's colour needs a row of its own.
+- **F20 — The background colour is Mercator's alone.**
+  - Styles PRD D34 gives it as "DXF group 63, AutoCAD's HPBACKGROUNDCOLOR". That is not what was built.
+    - The model has no such field (`libs/mercator/snap/src/styles.ts:115-118`).
+    - The DXF reader reads group 63 only as a gradient's colour
+      (`libs/mercator/cad/src/generated/io/dxf/dxfentityreader.ts:1064-1067`).
+  - So AutoCAD and Pythagoras never see a background colour that Mercator sets, and Mercator never shows one that AutoCAD
+    set. S8 finds where AutoCAD keeps it.
+- **F21 — Gradients are read but never drawn.**
+  - The model keeps a hatch's `gradientColor` and its colours (`libs/mercator/cad/src/generated/entities/hatch.ts:113-129`).
+  - `libs/mercator/render/src` never mentions gradients, and no row sets one.
+  - Pythagoras has no gradients (F24).
+- **F22 — Shading and Transparency write the same field.**
+  - Shading is a solid at transparency 100 − level (styles PRD D36; `libs/mercator/snap/src/styles.ts:178`).
+  - General's Transparency row writes the same field.
+  - So setting Transparency on a shaded plane changes its shading. No document says which one wins.
+- **F23 — The current fill style has no row.**
+  - A new plane takes the fill of the user's current style (`planeFillOf`, `plane-host.ts:56-72`).
+  - Only Take current properties from a plane sets that style (`drawing-viewer.component.ts:2237-2240`).
+  - With nothing selected, the panel shows four rows, all read-only: layer, colour, linetype and lineweight
+    (`currentProperties`, `libs/mercator/snap/src/properties.ts:428-447`).
+
+**Pythagoras** (its help in `C:\Program Files\Pythagoras 2025\Manuals\`, read 2026-12-09)
+
+- **F24 — The fill belongs to the polygon object.**
+  - **The object:** a *polygoon* is an object of its own, built over points, lines and arcs. A click on a circle makes
+    one (`polygons.htm`, `polygon4.htm`).
+  - **Where its fill is set:** the Polygoon tab of Bewerk kenmerken (`polygon_page.htm`, `edit_attributes.htm`). The
+    fields:
+    - patroon: geen, horizontaal, ±45°, kruis, the *bies* variants, 100/75/50/25/12 % inkleuring, or a library or
+      document pattern;
+    - schaalfactor, rotatie, houd horizontaal and rand;
+    - **one Kleur and an Achtergrond**.
+  - **No transparency** on that tab.
+  - **Patterns are for polygons only:** "Patronen bijvoorbeeld kunnen enkel geselecteerd worden voor polygonen"
+    (`graphical_attributes.htm`).
+  - **The defaults** are on the Polygoon tab of Standaardinstellingen (`default_attributes.htm`).
+  - **DWG export** writes a HATCH, or an anonymous block when that fails (`export_autocad_drawing.htm`).
+
+**Stale lines in the docs**
+
+- **F25 — The fill colour is described as the plane's own in two older places.**
+  - **Styles PRD D34** still lists a fill colour and a transparency of the plane's own.
+  - **The main PRD's D72** (§5.55) names "the plane's Fill and Border colour".
+  - **#811 D12** replaced that fill colour with the shape's own colour.
+  - Both places are marked in this edit.
+
+### 7.2 Spikes
+
+| | Question | How |
+|-|-|-|
+| S7 | How long does it take to find the planes of the selected closed shapes on every selection change, on the densest survey, for 1 shape and for 2,000? | Time F18's cell search in the worker. Above 50 ms at 2,000 shapes, keep an index from boundary to plane in the worker instead. |
+| S8 | Where do AutoCAD and Pythagoras keep a hatch's background colour, in DXF and in DWG? | Two sample files: a hatch with a background colour from AutoCAD, and Pythagoras' DWG export of a polygon with an Achtergrond (from the owner's `.pyt` files). Read both with our reader and with ezdxf. |
+| S9 | Does an associative hatch with an elliptic-arc or spline edge regenerate, export and reopen? | Red tests in snap, the DXF round trip, and CI's ezdxf and LibreDWG audit. |
+
+### 7.3 Questions for the owner
+
+| | Question | Recommended |
+|-|-|-|
+| Q1 | Where does a circle's fill live? | In its associative plane, shown and made on the circle's own panel (D16). |
+| Q2 | Should fills also offer AutoCAD's two-colour gradients? | Not in this piece. Pythagoras has none, and the fill colour and background colour are already the two colours (F19, F24). Gradients get an issue of their own. |
+| Q3 | Do Copy, Mirror, Array and Erase of a filled shape take its plane along? | Yes (D22). |
+
+### 7.4 Decisions (proposed)
+
+- **D16 — A closed shape's fill is its plane, and the shape's panel shows it (Q1).**
+  - **Closed shapes:**
+    - a circle;
+    - a closed polyline, so POLYGON's result too;
+    - a whole ellipse;
+    - a closed spline.
+  - **Its plane:** an associative hatch whose outer loop names that shape alone. A plane whose outline runs over several
+    shapes, such as one the Plane command made over lines, is not any one shape's fill. It stays on its own panel.
+  - **The plane stays an associative HATCH** (styles PRD D7, the owner's Q6). DWG and DXF know that entity, and
+    Pythagoras' own export writes it (F24).
+  - **Rejected: a fill property on the shape itself.**
+    - AutoCAD and Pythagoras would see no fill.
+    - The renderer, the snaps and the export would have two kinds of fill to handle.
+  - **Rejected: a "make a plane" button that runs the Plane command.** It keeps the fill out of the panel, and the panel
+    is where the owner asked for it.
+- **D17 — The Fill rows on a closed shape.**
+  - **The rows:**
+    - Fill: None, Solid, Pattern or Shading;
+    - Pattern, Shading, Pattern scale and Pattern angle;
+    - Fill colour and Background colour (D18).
+  - **A shape with no plane yet:**
+    - Fill reads None.
+    - Choosing Solid, Pattern or Shading makes the plane (F16) with the rows' values, on the shape's layer.
+    - That is one undo step.
+  - **A shape with a plane:** the rows read and write that plane. With several closed shapes selected, each has its own
+    plane.
+  - **None on a shape that has a plane:**
+    - It sets the plane's fill to None (styles PRD D34).
+    - The plane stays, as an object of its own, with its area, comment and Border. Pythagoras' polygon with pattern
+      *geen* stays too.
+    - Erasing the plane removes it.
+  - **Rejected: None erases the plane.** It would erase what the Plane command made, comment included, from the panel of
+    a shape the user did not erase.
+  - **Where the rows show:** wherever the form's shapes include a closed shape. That is the one-kind form, the Lijn tab,
+    and "Alle objecten", by D13's rule.
+- **D18 — A fill's colours are the Fill colour and the Background colour.** This amends D12.
+  - **Fill colour:**
+    - A mode group, `FillColorMode`, `FillColorIndex` and `FillTrueColor`: ByLayer, ByBlock, Index or True colour, as
+      in the main PRD's D72.
+    - It shows when the form's shapes include a closed shape.
+    - It sets the colour of their planes, and of any hatches selected with them.
+  - **Over hatches alone, D12 stands:** General's colour is the fill colour, with no second row.
+  - **A new plane starts in the shape's colour,** so a red circle fills red. After that, changing one colour leaves the
+    other as it is.
+  - **Background colour:** `FillBackgroundColor`, as today, now also over closed shapes.
+  - **The fill has no transparency of its own:**
+    - Pythagoras has none (F24).
+    - Shading is the half-tone (styles PRD D36).
+- **D19 — Shading owns its plane's transparency (F22).**
+  - While a plane's Fill is Shading, its Transparency rows do not show, on the plane's own panel or through its shape.
+  - Leaving Shading for Solid or Pattern sets the plane's transparency back to ByLayer, so the half-tone does not stay
+    behind. M9 first tests what `applyFillChanges` does today.
+- **D20 — An ellipse or a closed spline bounds its plane with its own curve (F17).**
+  - A whole ellipse gives one elliptic-arc edge, and a closed spline one spline edge.
+  - The panel's route runs in the worker, which holds the entity, so the page's chord filter (`plane-host.ts:22-28`) is
+    not in the way.
+  - The Plane command still cannot pick an ellipse or a spline: the page would need to know an entity's type, and this
+    piece does not add that.
+- **D21 — The background colour goes where AutoCAD reads it (S8).**
+  - The writer writes it there and the reader reads it, so a background colour survives in both directions.
+  - Styles PRD D34's "DXF group 63" is struck (F20).
+- **D22 — A shape's plane goes along with the shape (Q3).**
+  - Copy, Move, Mirror, Rotate, Scale, Array and Erase take the planes of the closed shapes they are given, as if those
+    planes were selected too.
+  - **Today:** Erase leaves the plane behind, detached (styles PRD D35, AutoCAD's way), and Copy leaves it out.
+  - **Rejected: AutoCAD's way, D35 as it stands.** The panel shows the fill as the shape's own (D16), so a copy without it
+    would look like a bug.
+  - Only a plane that belongs to one shape (D16) goes along. A plane over several lines keeps D35.
+- **Left out: the current fill style (F23).**
+  - The panel's current rows are read-only by #761 §4.4's design, and Take current properties sets them.
+  - Whether the owner wants a row for it is a separate question.
+
+### 7.5 Plan
+
+| | Milestone | Tests | Status |
+|-|-|-|-|
+| M8 | The owner answers Q1–Q3; issue #815; the branch `feat/mercator-closed-shape-fill` (this PRD's update is its first commit), as a draft pull request | — | Issue and branch made; the work is parked (the owner, 2026-12-09) |
+| M9 | Snap: `closedShapeOf`, a shape's plane, Fill rows over closed shapes, `applyShapeChanges` makes or edits the plane (D16, D17, D19); ellipse and spline edges (D20) | Unit, red first: a circle's rows list Fill; choosing Solid makes one associative hatch; an ellipse's plane has one elliptic-arc edge and follows a move (S9) | Open |
+| M10 | Worker and protocol: the properties answer finds the shapes' planes (S7 first); the change makes the plane in one command with its application id | Unit (snap); S7's timing written here | Open |
+| M11 | `MercatorShape`: the Fill colour group (D18) and D19's rule. Synchronize the model, then add the translations (en, fr, nl) and the layering golden in the same commit | `properties-model.test.ts`; the Nx app build | Open |
+| M12 | S8, then the background colour in the DXF and DWG readers and writers (D21) | Round-trip tests; CI's ezdxf and LibreDWG audit | Open |
+| M13 | D22, if the answer to Q3 is yes | Unit: copying and erasing a filled circle | Open |
+| M14 | E2E: fill a circle solid from its panel, then with a pattern and a background colour, and undo; fill a closed polyline. Mark the older docs; push; open the pull request | E2E on CI | Open |
+
+Order: M8 first. M9 and M12 are independent of each other. M10 needs M9, M11 needs M10, and M14 needs M11.
