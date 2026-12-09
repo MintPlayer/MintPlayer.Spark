@@ -29,7 +29,7 @@ const event = (key: string, code: string, modifiers: Partial<KeyEventLike> = {})
 });
 
 const COMMANDS = [
-  'palette', 'toggleProperties', 'styleDialog', 'selectAll', 'undo', 'redo', 'toggleGroups', 'erase', 'clipboardCopy',
+  'palette', 'toggleProperties', 'properties', 'selectAll', 'undo', 'redo', 'toggleGroups', 'erase', 'clipboardCopy',
   'clipboardCut', 'clipboardPaste', 'clipboardCopyBase', 'copyStyle', 'pasteStyle', 'pan', 'move', 'rotate', 'duplicate',
   'layers', 'quickSelect', 'repeat', 'commandLine', 'saveNow', 'openLibrary', 'toggleOsnap', 'toggleLink', 'toggleGrid',
   'toggleOrtho', 'toggleSnap', 'togglePolar', 'toggleOtrack', 'toggleDyn', 'zoomIn', 'zoomOut', 'zoomExtents',
@@ -156,9 +156,9 @@ describe('the presets', () => {
     }
   });
 
-  it('the Pythagoras preset wins a clash with the base: Mod+K is the Style dialog, the palette moves', () => {
+  it('the Pythagoras preset wins a clash with the base: Mod+K is the properties panel (#811 D6), the palette moves', () => {
     const keymap = resolve({ commands: withAliases, preset: 'pythagoras', platform: 'windows' });
-    expect(keymap.of('styleDialog').keys).toEqual(['Mod+K']);
+    expect(keymap.of('properties').keys).toEqual(['Mod+K']);
     expect(keymap.of('palette').keys).toEqual(['Mod+Shift+K']);
     expect(keymap.of('redo').keys).toEqual(expect.arrayContaining(['Mod+Y', 'Mod+Shift+Z', 'Mod+E']));
     expect(keymap.of('pan').keys).toEqual(['Mod+H']);

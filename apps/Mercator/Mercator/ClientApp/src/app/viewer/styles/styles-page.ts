@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { packSymbolInstances, type DisplayOverride, type Renderer, type SymbolInstance } from '@mintplayer/mercator-render';
 import type { Modification, SelectedEntity, StaleItem, SymbolChoice } from '@mintplayer/mercator-snap';
 import type { ViewRequest } from '../view.protocol';
@@ -59,7 +59,28 @@ export class StylesPage {
   /** The symbol Insert symbol places: the picker's last choice. */
   private readonly chosen = signal<LibraryEntry | null>(null);
 
-  private choices: LinetypeChoices = linetypeChoices([], [], (key) => key);
+  /** The drawing's own linetype names, as the worker's last properties answer gave them (D21). */
+  readonly ownLinetypes = signal<readonly string[]>([]);
+  /**
+   * The linetype list (D21): the drawing's own, then the built-in ones and the library's line styles. It follows the
+   * library, which may be read after the list was first made (#811 D7).
+   */
+  private readonly choices = computed<LinetypeChoices>(() =>
+    linetypeChoices(
+      this.ownLinetypes(),
+      this.library.lineStyles().map((entry) => entry.key),
+      (key) => this.host.translate(key),
+    ),
+  );
+  /** The list's names; its built-in and library entries' shown texts go to `linetypeLabel` with it. */
+  readonly linetypeNames = computed<readonly string[]>(() => {
+    const choices = this.choices();
+    setLinetypeLabels(choices.labels);
+    return [...choices.names];
+  });
+  /** Styles PRD D34: the Pattern list's entries from the style drawings, which follow the library as the linetypes do. */
+  readonly patternOptions = computed(() => this.library.patterns().map((entry) => ({ key: entry.key, label: entry.key.replace('$', ' – ') })));
+
   private readonly blocks = new Map<string, SymbolBlockInfo>();
   private readonly byBlock = new Map<string, Map<string, SymbolInstanceData>>();
   private readonly blockOf = new Map<string, string>();
@@ -75,13 +96,25 @@ export class StylesPage {
     this.library = library;
   }
 
-  /** A drawing opened with this renderer (a reopen makes a new one): nothing is known of its symbols yet. */
+  /**
+   * A drawing opened with this renderer (a reopen makes a new one): nothing is known of its symbols yet. The library is
+   * read now (#811 D7), so the linetype and pattern lists hold the style drawings' items from the start.
+   */
   attach(): void {
     this.blocks.clear();
     this.byBlock.clear();
     this.blockOf.clear();
     this.lastSelected = new Set();
     this.applySizing();
+    void this.library.refresh();
+  }
+
+  /**
+   * The tab shows again (#811 D7): a style drawing saved in another tab meanwhile is read. That tab saves when it is
+   * hidden, and the library reads only the drawings whose stamp changed.
+   */
+  shown(): void {
+    void this.library.refresh();
   }
 
   /** The worker's styles messages: the scale, the print-size symbols' blocks and instances, the stale copies. */
@@ -190,14 +223,7 @@ export class StylesPage {
     this.host.send({ type: 'drawingScale', name: this.host.translate('app.drawingScale'), scale });
   }
 
-  // The linetype list (D21, M6).
-
-  /** The drawing's linetype names, with the built-in ones and the library's line styles after them. */
-  linetypes(own: readonly string[]): string[] {
-    this.choices = linetypeChoices(own, this.library.lineStyles().map((entry) => entry.key), (key) => this.host.translate(key));
-    setLinetypeLabels(this.choices.labels);
-    return [...this.choices.names];
-  }
+  // The linetype list (D21, M6): `ownLinetypes`, `linetypeNames`.
 
   /** What a change that sets linetypes needs the drawing to gain, to go with it in the same command. */
   usesOf(change: { readonly kind: string }): StyleUses | undefined {
@@ -206,17 +232,12 @@ export class StylesPage {
       const uses = op.op === 'insert' || op.op === 'toSymbol' ? this.library.usesOf([op.item]) : undefined;
       return hasUses(uses) ? uses : undefined;
     }
-    const needed = neededLinetypes(change, this.choices);
+    const needed = neededLinetypes(change, this.choices());
     // D34: a style drawing's pattern chosen in the Plane tab travels with the change; the worker draws it into the hatch.
     const patterns = valuesOf(change, 'pattern').filter((key) => this.library.entry(key)?.item.kind === 'pattern');
     const library = [...new Set([...needed.library, ...patterns])];
     if (needed.builtIn.length === 0 && library.length === 0) return undefined;
     return this.library.usesOf(library, needed.builtIn);
-  }
-
-  /** The Plane tab's patterns from the user's style drawings (D34), as the Pattern list's options: the key, and the name shown. */
-  patternOptions(): { key: string; label: string }[] {
-    return this.library.patterns().map((entry) => ({ key: entry.key, label: entry.key.replace('$', ' – ') }));
   }
 
   // Insert symbol and the Point tab's Symbol (D27, D28).

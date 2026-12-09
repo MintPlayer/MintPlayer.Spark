@@ -1,9 +1,10 @@
 import { Arc, Circle, Color, Hatch, HatchBoundaryPath, HatchPatternLine, Layer, Line, LineType, Point, Solid, TextEntity, XY, XYZ, type Entity } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import type { PropertyTables } from './properties';
-import { applyStyle, BORDER_KEYS, boundaryHandles, STYLE_KEYS, styleKindOf, styleOf, styleRows } from './styles';
+import { applyStyle, BORDER_KEYS, borderlessCount, borderRows, boundaryHandles, FILL_KEYS, kindRows, shapeKindOf, shapeRows, styleKindOf, styleOf } from './styles';
 
-// The style of an entity: its kind, what copy style takes, the dialog's rows and how a style is applied (PRD §5.54).
+// The style of an entity: its kind, what copy style takes, the Properties panel's rows by kind and how a style is
+// applied (PRD §5.54; #811: the panel is the one place, docs/mercator_style_editor_PRD.md).
 
 const layers = new Map(['0', 'Kadaster', 'Kader'].map((name) => [name, new Layer(name)]));
 const tables: PropertyTables = {
@@ -64,13 +65,10 @@ describe('styleKindOf', () => {
     expect(styleKindOf(new Solid())).toBe('plane');
     expect(styleKindOf(new TextEntity())).toBeNull();
   });
-});
 
-describe('STYLE_KEYS', () => {
-  it('lists what each kind shows', () => {
-    expect(STYLE_KEYS.point).toEqual(['layer', 'color', 'transparency']);
-    expect(STYLE_KEYS.line).toEqual(['layer', 'color', 'linetype', 'linetypeScale', 'lineweight', 'transparency']);
-    expect(STYLE_KEYS.plane).toEqual(['layer', 'fill', 'pattern', 'shading', 'color', 'backgroundColor', 'transparency', 'patternScale', 'patternAngle']);
+  it('the panel calls an entity of no style kind other (#811 D2)', () => {
+    expect(shapeKindOf(new TextEntity())).toBe('other');
+    expect(shapeKindOf(line())).toBe('line');
   });
 });
 
@@ -90,38 +88,58 @@ describe('styleOf', () => {
   });
 });
 
-describe('styleRows', () => {
-  it('groups the selection by kind, with only that kind rows and the others counted', () => {
-    const rows = styleRows([line('Kadaster'), line('Kader'), new Point(), patternHatch(), new TextEntity()]);
+describe('shapeRows (#811 D3)', () => {
+  it('a plane adds its fill rows to the properties rows', () => {
+    const rows = keys(shapeRows([patternHatch()]));
+    expect(rows).toContain('layer');
+    expect(rows).toContain('patternScale');
+    for (const key of FILL_KEYS) expect(rows).toContain(key);
+  });
+
+  it('a line has no fill rows, and the fill rows of a mixed selection are over its planes alone', () => {
+    expect(keys(shapeRows([line()])).some((key) => FILL_KEYS.includes(key))).toBe(false);
+    const mixed = shapeRows([line(), solidHatch()]);
+    expect(mixed.find((r) => r.key === 'fill')).toMatchObject({ value: 'solid', varies: false });
+  });
+
+  it('no shapes, no rows', () => {
+    expect(shapeRows([])).toEqual([]);
+  });
+});
+
+describe('kindRows (#811 D2)', () => {
+  it('groups the selection by kind, each kind with its count and its own rows', () => {
+    const rows = kindRows([line('Kadaster'), line('Kader'), new Point(), patternHatch(), new TextEntity()])!;
     expect(rows.line?.count).toBe(2);
-    expect(keys(rows.line!.rows)).toEqual(STYLE_KEYS.line);
     expect(rows.line!.rows.find((r) => r.key === 'layer')).toMatchObject({ varies: true, value: null });
+    // Two lines are one type: their geometry rows show too.
+    expect(keys(rows.line!.rows)).toContain('length');
     expect(rows.point?.count).toBe(1);
-    expect(keys(rows.point!.rows)).toEqual(STYLE_KEYS.point);
     expect(rows.plane?.count).toBe(1);
-    expect(keys(rows.plane!.rows)).toEqual(STYLE_KEYS.plane);
-    expect(rows.others).toBe(1);
+    expect(keys(rows.plane!.rows)).toContain('fill');
+    expect(rows.other?.count).toBe(1);
   });
 
-  it('a kind without entities is absent', () => {
-    const rows = styleRows([line()]);
-    expect(rows.point).toBeUndefined();
-    expect(rows.plane).toBeUndefined();
-    expect(rows.border).toBeUndefined();
-    expect(rows.others).toBe(0);
-    expect(rows.borderless).toBe(0);
+  it('one kind needs no tabs: none', () => {
+    expect(kindRows([line(), new Arc()])).toBeUndefined();
+    expect(kindRows([])).toBeUndefined();
   });
+});
 
+describe('borderRows and borderlessCount', () => {
   it('the planes border is the rows of their boundary entities, and the planes without one are counted', () => {
     const red = line();
     red.color = new Color(1);
     const blue = line();
     blue.color = new Color(5);
-    const rows = styleRows([boundedHatch([[red]]), boundedHatch([], false), new Solid()], [red, blue]);
-    expect(rows.border?.count).toBe(2);
-    expect(keys(rows.border!.rows)).toEqual(BORDER_KEYS);
-    expect(rows.border!.rows.find((r) => r.key === 'color')).toMatchObject({ varies: true });
-    expect(rows.borderless).toBe(2);
+    const rows = borderRows([red, blue]);
+    expect(keys(rows)).toEqual(BORDER_KEYS);
+    expect(rows.find((r) => r.key === 'color')).toMatchObject({ varies: true });
+    expect(borderlessCount([boundedHatch([[red]]), boundedHatch([], false), new Solid(), line()])).toBe(2);
+  });
+
+  it('no boundary entities, no rows', () => {
+    expect(borderRows([])).toEqual([]);
   });
 });
 
@@ -164,9 +182,13 @@ describe('applyStyle', () => {
     expect(l.lineType?.name).toBe('DASHED');
   });
 
-  it('an entity of no kind is left alone', () => {
+  it('an entity of no style kind takes the other tab\'s changes alone (#811 D2)', () => {
     const t: Entity = new TextEntity();
     expect(applyStyle(t, { line: [{ key: 'layer', value: 'Kader' }] }, tables)).toBe(false);
+    expect(applyStyle(t, { other: [{ key: 'layer', value: 'Kader' }] }, tables)).toBe(true);
+    expect(t.layer?.name).toBe('Kader');
+    const l = line();
+    expect(applyStyle(l, { other: [{ key: 'layer', value: 'Kader' }] }, tables)).toBe(false);
   });
 
   it('a border entity takes the border changes, after its own kind changes; any other entity ignores them', () => {

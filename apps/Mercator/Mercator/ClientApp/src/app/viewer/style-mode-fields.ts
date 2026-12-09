@@ -4,7 +4,7 @@ import { attributeValue, type PersistentObject, type PersistentObjectAttribute, 
 /**
  * A ByLayer/ByBlock property on a client object (docs/mercator_PRD.md §5.55, D72): its mode attribute first, then the
  * one field the mode shows. The values come from the snap library's `StyleModeGroup`. The properties sidebar names the
- * attributes as the group does; the Style dialog's plane puts `Fill` or `Border` before them (`prefix`).
+ * attributes as the group does; a plane's Border puts `Border` before them (`prefix`, #811 D3).
  */
 
 const attributeNamed = (object: PersistentObject, name: string): PersistentObjectAttribute | undefined =>

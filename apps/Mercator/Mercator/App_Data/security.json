@@ -6,10 +6,10 @@
     "copied through POST /api/mercator/starter/copy; its read paths are DrawingService.LoadReadableAsync, not rights here.",
     "narrows every right below to the caller's own drawings (an administrator sees all). New is granted to signed-in users;",
     "DrawingActions.OnNewAsync refuses it past the drawing quota (D29), which the create page shows.",
-    "Anonymous visitors draw with a draft in IndexedDB (D15). The properties sidebar shows the selection as the JSON-only virtual",
-    "types MercatorShape, MercatorLayer and MercatorLinetype, and the Style dialog its tabs as MercatorPointStyle, MercatorLineStyle",
-    "and MercatorPlaneStyle (docs/mercator_PRD.md §5.55, D70); they live in the browser only (docs/spark_client_objects_PRD.md D11):",
-    "their client actions are gated by these rights, for anonymous visitors and signed-in users alike. No stored data is behind them."
+    "Anonymous visitors draw with a draft in IndexedDB (D15). The Properties panel shows the selection as the JSON-only virtual",
+    "types MercatorShape, MercatorLayer and MercatorLinetype (docs/mercator_PRD.md §5.55, D70; since #811 the one place to edit a",
+    "shape, docs/mercator_style_editor_PRD.md); they live in the browser only (docs/spark_client_objects_PRD.md D11): their client",
+    "actions are gated by these rights, for anonymous visitors and signed-in users alike. No stored data is behind them."
   ],
   "wellKnown": {
     "anonymous": "00000000-0000-0000-0000-000000000000",
@@ -112,18 +112,6 @@
       "isDenied": false
     },
     {
-      "key": "3e01ffff-0000-4000-8000-00000000003a",
-      "resource": "QueryReadEdit/MercatorLineStyle",
-      "groupId": "00000000-0000-0000-0000-000000000000",
-      "isDenied": false
-    },
-    {
-      "key": "3e01ffff-0000-4000-8000-00000000003b",
-      "resource": "QueryReadEdit/MercatorLineStyle",
-      "groupId": "3e010000-0000-4000-8000-00000000000f",
-      "isDenied": false
-    },
-    {
       "key": "3e01ffff-0000-4000-8000-000000000037",
       "resource": "QueryRead/MercatorLinetype",
       "groupId": "00000000-0000-0000-0000-000000000000",
@@ -132,30 +120,6 @@
     {
       "key": "3e01ffff-0000-4000-8000-000000000036",
       "resource": "QueryRead/MercatorLinetype",
-      "groupId": "3e010000-0000-4000-8000-00000000000f",
-      "isDenied": false
-    },
-    {
-      "key": "3e01ffff-0000-4000-8000-00000000003c",
-      "resource": "QueryReadEdit/MercatorPlaneStyle",
-      "groupId": "00000000-0000-0000-0000-000000000000",
-      "isDenied": false
-    },
-    {
-      "key": "3e01ffff-0000-4000-8000-00000000003d",
-      "resource": "QueryReadEdit/MercatorPlaneStyle",
-      "groupId": "3e010000-0000-4000-8000-00000000000f",
-      "isDenied": false
-    },
-    {
-      "key": "3e01ffff-0000-4000-8000-000000000038",
-      "resource": "QueryReadEdit/MercatorPointStyle",
-      "groupId": "00000000-0000-0000-0000-000000000000",
-      "isDenied": false
-    },
-    {
-      "key": "3e01ffff-0000-4000-8000-000000000039",
-      "resource": "QueryReadEdit/MercatorPointStyle",
       "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     },

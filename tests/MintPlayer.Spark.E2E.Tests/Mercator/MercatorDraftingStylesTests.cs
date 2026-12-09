@@ -140,34 +140,24 @@ public class MercatorDraftingStylesTests : MercatorBrowserTest
         await Pw.Expect(prompt).ToHaveTextAsync("›", new() { Timeout = Timeout });
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
 
-        // The Plane tab of the Style dialog: Pattern, then a pattern of the list. A right click just inside the right edge
-        // picks the plane: its edge is as near as the line's, and its box holds the point (the nearer box comes first).
-        var field = (string name) => page.Locator($"[data-style-dialog] [data-style-form='plane'] [data-spark-attribute='{name}']");
-        async Task<ILocator> OpenPlaneStyleAsync()
-        {
-            await canvas.ClickAsync(new() { Button = MouseButton.Right, Position = At(152019.8, 168009) });
-            var menu = page.Locator("[data-viewer-shape-menu]");
-            await Pw.Expect(menu).ToBeVisibleAsync();
-            await menu.Locator("[data-shape-menu='style']").ClickAsync();
-            var opened = page.Locator("[data-style-dialog]");
-            await Pw.Expect(opened.Locator("[data-style-tab]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
-            await Pw.Expect(opened.Locator("[data-style-tab='plane']")).ToHaveCountAsync(1);
-            return opened;
-        }
-        var dialog = await OpenPlaneStyleAsync();
+        // The plane's Fill on the properties panel (docs/mercator_style_editor_PRD.md D3): Pattern, then a pattern of the
+        // list, each an edit (D5). A right click just inside the right edge picks the plane: its edge is as near as the
+        // line's, and its box holds the point (the nearer box comes first). One kind selected: no tabs (D2).
+        var field = (string name) => PropertiesField(page, name);
+        await OpenPropertiesAsync(page, At(152019.8, 168009));
+        await Pw.Expect(page.Locator("[data-properties-tabs]")).ToHaveCountAsync(0);
         await field("FillFill").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Pattern" });
         var pattern = field("FillPattern").Locator("select");
         await Pw.Expect(pattern).ToBeVisibleAsync(new() { Timeout = Timeout });
         await pattern.SelectOptionAsync(new SelectOptionValue { Index = 1 });
         var chosen = await pattern.InputValueAsync();
         chosen.Should().NotBeNullOrEmpty();
-        await page.Locator("[data-style-ok]").ClickAsync();
-        await Pw.Expect(dialog).ToHaveCountAsync(0);
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
-        dialog = await OpenPlaneStyleAsync();
+        await ClosePropertiesAsync(page);
+        await OpenPropertiesAsync(page, At(152019.8, 168009));
         await Pw.Expect(field("FillPattern").Locator("select")).ToHaveValueAsync(chosen, new() { Timeout = Timeout });
-        await page.Keyboard.PressAsync("Escape");
-        await Pw.Expect(dialog).ToHaveCountAsync(0);
+        // The panel stays beside the drawing, over the plane's right: closed before the next press there.
+        await ClosePropertiesAsync(page);
 
         // A boundary line moved: the bottom line, picked left of the plane where it runs past, moves a unit down, and the
         // plane follows it in the same command; one Undo takes both back.

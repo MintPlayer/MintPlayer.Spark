@@ -73,7 +73,6 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'toggleProperties', group: 'view', aliases: [], name: keyOf('cmd', 'toggleProperties') },
   { id: 'palette', group: 'view', aliases: [], name: keyOf('cmd', 'palette') },
   { id: 'commandLine', group: 'view', aliases: [], name: keyOf('cmd', 'commandLine') },
-  { id: 'styleDialog', group: 'edit', aliases: [], name: keyOf('cmd', 'styleDialog') },
   { id: 'copyStyle', group: 'view', aliases: [], name: keyOf('cmd', 'copyStyle') },
   { id: 'pasteStyle', group: 'edit', aliases: [], name: keyOf('cmd', 'pasteStyle') },
   { id: 'takeCurrentProperties', group: 'view', aliases: [], name: keyOf('cmd', 'takeCurrentProperties') },

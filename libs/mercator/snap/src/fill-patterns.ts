@@ -19,7 +19,7 @@ export interface PatternFamily {
 }
 
 export interface FillPattern {
-  /** The hatch's pattern name, which the Style dialog lists (translated by `app.pattern<Name>`). */
+  /** The hatch's pattern name, which the properties panel's Pattern field lists (translated by `app.pattern<Name>`). */
   readonly name: string;
   readonly families: readonly PatternFamily[];
 }

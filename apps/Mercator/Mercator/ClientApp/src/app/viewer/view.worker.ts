@@ -110,12 +110,16 @@ import {
   hatchFromDraft,
   updateAssociative,
   annotationKind,
-  applyProperties,
+  applyShapeChanges,
   applyStyle,
+  borderlessCount,
+  borderRows,
   boundaryHandles,
   cellChainAt,
+  kindRows,
+  shapeKindOf,
+  shapeRows,
   styleOf,
-  styleRows,
   connectVertices,
   copyPlan,
   currentProperties,
@@ -141,7 +145,6 @@ import {
   orderPlaces,
   packSnaps,
   runKernel,
-  selectionProperties,
   syncLinks,
   vertexSlots,
   type KernelOp,
@@ -986,7 +989,7 @@ async function changeEntities(
     matched = generalChanges(source.entity);
   }
   const copy = change.kind === 'grip' && change.copy;
-  // The Style dialog's Border (§5.55, M-e): the selected planes' boundary entities take it.
+  // The Properties panel's Border (§5.55, M-e; #811): the selected planes' boundary entities take it.
   const border = change.kind === 'style' ? (change.changes.border ?? []) : [];
   const borders = new Set(border.length === 0 ? [] : found.flatMap((f) => boundaryHandles(f.entity)));
   const changed: { records: [string, RecordObject][]; entity: Entity }[] = [];
@@ -1011,12 +1014,13 @@ async function changeEntities(
       }
       if (done && copy) detachVertices(entity, null);
     } else if (change.kind === 'style') {
-      // The Style dialog (§5.54): each entity takes its own kind's changes, in one command, and a selected plane's
+      // A tab of the Properties panel (#811 D2): each entity takes its own kind's changes, and a selected plane's
       // boundary entity the Border's too.
       done = applyStyle(entity, change.changes, tables, borders.has(records[0][0]), printScale);
     } else {
       const changes = change.kind === 'properties' ? change.changes : matched;
-      done = applyProperties(entity, changes, tables).length < changes.length;
+      // #811 D8: a hatch's fill keys (Paste style, Apply current properties, the panel) go through its fill.
+      done = applyShapeChanges(entity, changes, tables, printScale);
       if (done) detachMoved(entity, GEOMETRY_TOLERANCE);
     }
     items.push({ records, entity, done });
@@ -1066,7 +1070,11 @@ async function answerGrips(view: Opened, request: Extract<ViewRequest, { type: '
   post({ type: 'grips', seq: request.seq, grips });
 }
 
-/** The properties panel's rows for the selected entities, or the drawing's current ones with none (§5.38). */
+/**
+ * The properties panel's rows for the selected entities, or the drawing's current ones with none (§5.38). Since #811
+ * (docs/mercator_style_editor_PRD.md D10) also what the Style dialog's answer had: each kind's rows when the selection
+ * holds more than one, the planes' Border (their boundary entities' rows, M-e) and the drawing's `$PDMODE` (§5.18).
+ */
 async function answerProperties(view: Opened, request: Extract<ViewRequest, { type: 'properties' }>): Promise<void> {
   const { document } = view.builder.entities([]);
   const loaded = new Map<string, Promise<CellRecords>>();
@@ -1075,36 +1083,21 @@ async function answerProperties(view: Opened, request: Extract<ViewRequest, { ty
     const found = await liveEntity(view, selected, loaded);
     if (found !== null) entities.push(found.entity);
   }
+  const planes = entities.filter((entity) => shapeKindOf(entity) === 'plane');
+  const boundary = planes.length === 0 ? [] : await boundaryEntities(view, planes, new Set());
+  const kinds = new Set(entities.map(shapeKindOf));
   post({
     type: 'properties',
     seq: request.seq,
-    rows: entities.length === 0 ? currentProperties(document.header, request.current) : selectionProperties(entities),
+    rows: entities.length === 0 ? currentProperties(document.header, request.current) : shapeRows(entities),
     selected: entities.length,
     layers: document.layers.entries().map((layer) => layer.name),
     linetypes: document.lineTypes.entries().map((lineType) => lineType.name),
-  });
-}
-
-/**
- * The Style dialog's rows (§5.54): the selected entities by kind, each kind's style rows, and the drawing's layers and
- * linetypes to choose from. A point's symbol is the drawing's (`$PDMODE`, §5.18): it is shown, not set (#752).
- */
-async function answerStyle(view: Opened, request: Extract<ViewRequest, { type: 'style' }>): Promise<void> {
-  const { document } = view.builder.entities([]);
-  const loaded = new Map<string, Promise<CellRecords>>();
-  const entities: Entity[] = [];
-  for (const selected of request.entities) {
-    const found = await liveEntity(view, selected, loaded);
-    if (found !== null) entities.push(found.entity);
-  }
-  // The planes' Border (M-e): their boundary entities' rows.
-  const boundary = await boundaryEntities(view, entities, new Set());
-  post({
-    type: 'style',
-    seq: request.seq,
-    rows: styleRows(entities, boundary.map((b) => b.entity)),
-    layers: document.layers.entries().map((layer) => layer.name),
-    linetypes: document.lineTypes.entries().map((lineType) => lineType.name),
+    kinds: kindRows(entities),
+    kind: kinds.size === 1 ? [...kinds][0] : null,
+    planes: planes.length,
+    border: borderRows(boundary.map((b) => b.entity)),
+    borderless: borderlessCount(planes),
     pointMode: document.header.pointDisplayMode,
   });
 }
@@ -2536,7 +2529,6 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     data.type === 'quickSelect' ||
     data.type === 'linkMarks' ||
     data.type === 'commentOf' ||
-    data.type === 'style' ||
     data.type === 'styleOf' ||
     // Styles PRD D5, D23, M14: a style drawing's request.
     data.type === 'styles'
@@ -2554,8 +2546,6 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
               ? answerLinkMarks(view, data)
               : data.type === 'commentOf'
                 ? answerComment(view, data)
-                : data.type === 'style'
-                ? answerStyle(view, data)
                 : data.type === 'styleOf'
                   ? answerStyleOf(view, data)
                   : data.type === 'styles'

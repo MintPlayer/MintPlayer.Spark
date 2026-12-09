@@ -169,9 +169,126 @@ describe('shapeActions.onRefresh', () => {
   });
 });
 
+/** A solid hatch's rows as the worker answers them since #811 (D3): its properties rows and its fill rows. */
+const PLANE_ROWS: readonly PropertyRow[] = [
+  row('type', 'type', 'Hatch', { readOnly: true }),
+  row('layer', 'layer', '0'),
+  row('color', 'color', 2),
+  row('transparency', 'transparency', -1),
+  row('patternScale', 'number', 1, { section: 'geometry' }),
+  row('patternAngle', 'angle', 0, { section: 'geometry' }),
+  row('fill', 'text', 'solid', { section: 'geometry' }),
+  row('pattern', 'text', 'SOLID', { section: 'geometry' }),
+  row('shading', 'number', 100, { section: 'geometry' }),
+  row('backgroundColor', 'color', -1, { section: 'geometry' }),
+];
+
+/** The planes' boundary entities' rows (the Border): ByLayer throughout. */
+const BORDER_ROWS: readonly PropertyRow[] = [
+  row('color', 'color', 256),
+  row('linetype', 'linetype', 'ByLayer'),
+  row('linetypeScale', 'number', 1),
+  row('lineweight', 'lineweight', -1),
+  row('transparency', 'transparency', -1),
+];
+
+const planeContext = (extra: Partial<ShapeContext> = {}): ShapeContext =>
+  context(PLANE_ROWS, { planes: true, borderRows: BORDER_ROWS, editBorder: vi.fn(), ...extra });
+
+const saveShape = (ctx: ShapeContext, values: Readonly<Record<string, unknown>>) =>
+  shapeActions.onSave!({ entityType: SHAPE, context: ctx, object: posted(load(ctx), values), changed: Object.keys(values), isNew: false });
+
+// #811 D3 (docs/mercator_style_editor_PRD.md): the Style dialog's Plane tab, Fill and Border, is part of the shape.
+describe('a plane on the shape', () => {
+  it('loads its Fill from its own rows and its Border from its boundary rows', () => {
+    const plane = load(planeContext());
+    expect(attribute(plane, 'FillFill').value).toBe('Solid');
+    expect(attribute(plane, 'FillFill').showedOn).toBe('PersistentObject');
+    expect(attribute(plane, 'FillPattern').value).toBe('Solid');
+    expect(attribute(plane, 'FillBackgroundColor').value).toBeNull();
+    expect(attribute(plane, 'ColorMode').value).toBe('Index');
+    expect(attribute(plane, 'ColorIndex').value).toBe(2);
+    expect(attribute(plane, 'PatternScale').value).toBe(1);
+    expect(attribute(plane, 'BorderColorMode').value).toBe('ByLayer');
+    expect(attribute(plane, 'BorderColorIndex').showedOn).toBe('None');
+    expect(attribute(plane, 'BorderLinetypeMode').value).toBe('ByLayer');
+    expect(attribute(plane, 'BorderLinetypeScale').value).toBe(1);
+    expect(attribute(plane, 'BorderLinetypeMode').isReadOnly).toBe(false);
+  });
+
+  it('a line has neither Fill nor Border', () => {
+    const line = load(context());
+    for (const name of ['FillFill', 'FillPattern', 'FillShading', 'FillBackgroundColor', 'BorderColorMode', 'BorderLinetypeScale']) {
+      expect(attribute(line, name).showedOn, name).toBe('None');
+    }
+  });
+
+  it('is in bulk edit when its boundary rows differ', () => {
+    const varying = BORDER_ROWS.map((r) => (r.key === 'color' ? row('color', 'color', null, { varies: true }) : r));
+    expect(load(planeContext({ borderRows: varying })).isBulkEdit).toBe(true);
+    expect(load(planeContext()).isBulkEdit).toBe(false);
+  });
+
+  it('sends the Fill as the shapes\' own change, and the Border to their boundary', async () => {
+    const ctx = planeContext();
+    expect(await saveShape(ctx, { FillFill: 'Pattern', PatternScale: 2, BorderColorMode: 'Index', BorderColorIndex: 3 })).toBeUndefined();
+    expect(ctx.edit).toHaveBeenCalledWith({ key: 'fill', value: 'pattern' });
+    expect(ctx.edit).toHaveBeenCalledWith({ key: 'patternScale', value: 2 });
+    expect(ctx.editBorder).toHaveBeenCalledTimes(1);
+    expect(ctx.editBorder).toHaveBeenCalledWith([{ key: 'color', value: 3 }]);
+  });
+
+  it('sends only the Border when only the Border changed', async () => {
+    const ctx = planeContext();
+    await saveShape(ctx, { BorderLineweightMode: 'Value', BorderLineweight: 0.5 });
+    expect(ctx.edit).not.toHaveBeenCalled();
+    expect(ctx.editBorder).toHaveBeenCalledWith([{ key: 'lineweight', value: 50 }]);
+  });
+
+  it('refuses a Border mode without its value under the Border field', async () => {
+    const ctx = planeContext();
+    const refused = (await saveShape(ctx, { BorderLineweightMode: 'Value', BorderLineweight: '' })) as SparkClientRefusal;
+    expect(refused.validationErrors[0].attributeName).toBe('BorderLineweight');
+    expect(ctx.editBorder).not.toHaveBeenCalled();
+  });
+
+  it('shows the Border field a chosen mode needs on refresh, with the linetype candidates', () => {
+    const ctx = planeContext();
+    const plane = shapeActions.onRefresh!({
+      entityType: SHAPE,
+      context: ctx,
+      object: posted(load(ctx), { BorderLinetypeMode: 'Value' }),
+      triggeredBy: 'BorderLinetypeMode',
+    }) as PersistentObject;
+    expect(attribute(plane, 'BorderLinetype').showedOn).toBe('PersistentObject');
+    expect(attribute(plane, 'BorderLinetype').value).toBe('Continuous');
+    expect(attribute(plane, 'BorderLinetype').options?.map((o) => o.key)).toEqual(['Continuous', 'DASHED']);
+    expect(attribute(plane, 'ColorIndex').value).toBe(2);
+  });
+
+  it('without a border, shows the Border read-only and empty, and no mode field (#753 D10)', () => {
+    const plane = load(planeContext({ borderRows: [] }));
+    for (const name of ['BorderColorMode', 'BorderLinetypeMode', 'BorderLinetypeScale', 'BorderLineweightMode', 'BorderTransparencyMode']) {
+      expect(attribute(plane, name).showedOn, name).toBe('PersistentObject');
+      expect(attribute(plane, name).isReadOnly, name).toBe(true);
+      expect(attribute(plane, name).value, name).toBeNull();
+    }
+    for (const name of ['BorderColorIndex', 'BorderTrueColor', 'BorderLinetype', 'BorderLineweight', 'BorderTransparency']) {
+      expect(attribute(plane, name).showedOn, name).toBe('None');
+    }
+    // The Fill is still the shape's own.
+    expect(attribute(plane, 'FillFill').isReadOnly).toBe(false);
+  });
+
+  it('offers the given patterns, a style drawing\'s among them (styles PRD D34)', () => {
+    const label = { en: 'Survey – Brick', fr: 'Survey – Brick', nl: 'Survey – Brick' };
+    const plane = load(planeContext({ patterns: [{ key: 'Solid', label: { en: 'Solid', fr: 'Plein', nl: 'Vol' } }, { key: 'Survey$Brick', label }] }));
+    expect(attribute(plane, 'FillPattern').options?.map((o) => o.key)).toEqual(['Solid', 'Survey$Brick']);
+  });
+});
+
 describe('shapeActions.onSave', () => {
-  const save = (ctx: ShapeContext, values: Readonly<Record<string, unknown>>) =>
-    shapeActions.onSave!({ entityType: SHAPE, context: ctx, object: posted(load(ctx), values), changed: Object.keys(values), isNew: false });
+  const save = saveShape;
 
   it('sends a mode and its field as one change of their row', async () => {
     const ctx = context();

@@ -3,7 +3,7 @@ import { formatColor, nearestLineWeight, parseColor, type PropertyValue } from '
 
 /**
  * The style properties that can be ByLayer or ByBlock, each shown as a mode first and then the field the mode needs
- * (docs/mercator_PRD.md §5.55, D72/D73): the properties sidebar's `MercatorShape` and the Style dialog's types name
+ * (docs/mercator_PRD.md §5.55, D72/D73): the properties sidebar's `MercatorShape` and its Border (#811 D3) name
  * their attributes after this table, and `properties-model.test.ts` holds the model to it. A mode's value is never also
  * an entry of its field.
  *
@@ -157,7 +157,7 @@ export function styleModeGroupOfRow(row: string): StyleModeGroup | undefined {
   return STYLE_MODE_GROUPS.find((group) => group.row === row);
 }
 
-/** The group an attribute belongs to, its mode or one of its fields, named with `prefix` (the Style dialog's Fill, Border). */
+/** The group an attribute belongs to, its mode or one of its fields, named with `prefix` (the shape's Border, #811 D3). */
 export function styleModeGroupOf(name: string, prefix = ''): StyleModeGroup | undefined {
   if (!name.startsWith(prefix)) return undefined;
   const bare = name.slice(prefix.length);

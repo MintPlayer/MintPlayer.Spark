@@ -237,7 +237,7 @@ export type Modification =
   | { readonly kind: 'grip'; readonly grips: readonly GripMove[]; readonly copy: boolean }
   | { readonly kind: 'properties'; readonly changes: readonly PropertyChange[] }
   | { readonly kind: 'match'; readonly source: SelectedEntity }
-  // The Style dialog and paste style (§5.54): each entity takes the changes of its own style kind.
+  // A properties panel tab (#811 D2) and its planes' Border: each entity takes the changes of its own kind.
   | { readonly kind: 'style'; readonly changes: StyleChanges }
   // Node commands (§5.42): which vertices share a node; no vertex moves.
   | { readonly kind: 'node'; readonly op: NodeOp }

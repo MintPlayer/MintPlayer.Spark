@@ -237,6 +237,36 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
 
     protected async Task<IPage> SignedInPageAsync(Device device, string name) => (await SignInNewUserAsync(device, name)).Page;
 
+    /// <summary>
+    /// The properties panel of the shape at a canvas position, the one place to edit a shape's style
+    /// (<c>docs/mercator_style_editor_PRD.md</c> D1): the menu of a right click on the shape, then Properties. A right click
+    /// on a shape not selected makes it the selection. The panel has no backdrop and stays beside the drawing, where it can
+    /// cover the next shape a test presses: <see cref="ClosePropertiesAsync"/> closes it first.
+    /// </summary>
+    protected static async Task OpenPropertiesAsync(IPage page, Position at)
+    {
+        await page.Locator("[data-viewer-canvas]").ClickAsync(new() { Button = MouseButton.Right, Position = at });
+        var menu = page.Locator("[data-viewer-shape-menu]");
+        await Pw.Expect(menu).ToBeVisibleAsync();
+        await menu.Locator("[data-shape-menu='properties']").ClickAsync();
+        await Pw.Expect(page.Locator("[data-properties-panel]").First).ToBeVisibleAsync(new() { Timeout = Timeout });
+    }
+
+    /// <summary>
+    /// A field of the properties panel: of its form over the whole selection (<c>all</c>), or with several kinds selected of
+    /// a kind's tab (<c>point</c>, <c>line</c>, <c>plane</c>, <c>other</c>; D2). bs-tab-control renders a tab's content
+    /// outside its bs-tab-page, so the form carries its target itself.
+    /// </summary>
+    protected static ILocator PropertiesField(IPage page, string name, string form = "all") =>
+        page.Locator($"[data-properties-form='{form}'] [data-spark-attribute='{name}']");
+
+    /// <summary>Closes the properties panel with Ctrl+1, its own key (§5.38), which acts from a field of the panel too.</summary>
+    protected static async Task ClosePropertiesAsync(IPage page)
+    {
+        await page.Keyboard.PressAsync("Control+1");
+        await Pw.Expect(page.Locator("[data-properties-panel]")).ToHaveCountAsync(0);
+    }
+
     /// <summary>Runs a list action: from the action bar, or from its "More" menu on a narrow screen.</summary>
     protected static async Task RunActionAsync(IPage page, string action)
     {

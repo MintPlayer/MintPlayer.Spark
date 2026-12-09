@@ -12,8 +12,29 @@ import type {
   PropertyRow,
   QuickSelectQuery,
   SelectedEntity,
-  StyleRows,
+  KindRows,
+  ShapeKind,
 } from '@mintplayer/mercator-snap';
+
+/**
+ * The Properties panel's data (§5.38; #811, docs/mercator_style_editor_PRD.md D10): the selection's rows, how many
+ * entities they are of, and the names the drawing's layers and linetypes offer. Since the panel took the Style dialog's
+ * place it also has what the dialog's answer had: each kind's rows when the selection holds more than one (its tabs),
+ * how many planes it holds, their Border rows and how many have none, and the drawing's `$PDMODE`.
+ */
+export interface PropertiesAnswer {
+  readonly rows: PropertyRow[];
+  readonly selected: number;
+  readonly layers: string[];
+  readonly linetypes: string[];
+  readonly kinds?: KindRows;
+  /** The selection's one kind, when it has one; null with none or several. */
+  readonly kind: ShapeKind | null;
+  readonly planes: number;
+  readonly border: PropertyRow[];
+  readonly borderless: number;
+  readonly pointMode: number;
+}
 import type { ImportIntoViewRequest, ImportPlacedResponse } from '../import/import-into.protocol';
 import type { TextOp } from './worker/text-ops';
 import type { UcsAckResponse, UcsRequest, UcsStateResponse } from './worker/ucs-protocol';
@@ -100,8 +121,6 @@ export type ViewRequest =
    * style (`current`, #761 §4.4) over the drawing's header.
    */
   | { type: 'properties'; seq: number; entities: SelectedEntity[]; current?: PropertyChange[] }
-  /** The Style dialog's rows for the selection (§5.54). */
-  | { type: 'style'; seq: number; entities: SelectedEntity[] }
   /** One entity's style, to copy (§5.54). */
   | { type: 'styleOf'; seq: number; entity: SelectedEntity }
   /**
@@ -262,10 +281,8 @@ export type ViewResponse =
     }
   /** The grips asked for by `seq` (§5.38). */
   | { type: 'grips'; seq: number; grips: GripPoint[] }
-  /** The panel's rows (§5.38), how many entities they are of, and the names the drawing's layers and linetypes offer. */
-  | { type: 'properties'; seq: number; rows: PropertyRow[]; selected: number; layers: string[]; linetypes: string[] }
-  /** The Style dialog's rows by kind, the drawing's layers and linetypes, and its `$PDMODE` (§5.54). */
-  | { type: 'style'; seq: number; rows: StyleRows; layers: string[]; linetypes: string[]; pointMode: number }
+  /** The panel's rows (§5.38) and what goes with them (`PropertiesAnswer`). */
+  | ({ type: 'properties'; seq: number } & PropertiesAnswer)
   /** An entity's style as changes, and its type; null and none when it is gone (§5.54). */
   | { type: 'styleOf'; seq: number; name: string | null; changes: PropertyChange[] }
   /** The entities a quick select found (§5.38). */

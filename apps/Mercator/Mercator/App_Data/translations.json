@@ -1084,11 +1084,6 @@
       "fr": "Déplacer les points d'une fenêtre de capture en étirant les objets qui y sont attachés",
       "nl": "De punten binnen een kruisvenster verplaatsen en de eraan vastzittende objecten rekken"
     },
-    "cmdStyleDialog": {
-      "en": "Style…",
-      "fr": "Style…",
-      "nl": "Stijl…"
-    },
     "cmdTakeCurrentProperties": {
       "en": "Take current properties",
       "fr": "Prendre les propriétés courantes",
@@ -4154,6 +4149,11 @@
       "fr": "Propriétés",
       "nl": "Eigenschappen"
     },
+    "propertiesAll": {
+      "en": "All objects",
+      "fr": "Tous les objets",
+      "nl": "Alle objecten"
+    },
     "propertiesCurrent": {
       "en": "Nothing selected: the current properties of new objects",
       "fr": "Aucune sélection : propriétés courantes des nouveaux objets",
@@ -4163,6 +4163,11 @@
       "en": "No",
       "fr": "Non",
       "nl": "Nee"
+    },
+    "propertiesOther": {
+      "en": "Other",
+      "fr": "Autres",
+      "nl": "Overige"
     },
     "propertiesSelected": {
       "en": "Selected objects",
@@ -5039,30 +5044,10 @@
       "fr": "Ajouter un calque",
       "nl": "Laag toevoegen"
     },
-    "styleApply": {
-      "en": "Apply",
-      "fr": "Appliquer",
-      "nl": "Toepassen"
-    },
     "styleCopied": {
       "en": "Style copied from",
       "fr": "Style copié de",
       "nl": "Stijl gekopieerd van"
-    },
-    "styleDialog": {
-      "en": "Style…",
-      "fr": "Style…",
-      "nl": "Stijl…"
-    },
-    "styleDialogApplyTitle": {
-      "en": "Apply the changes to the selected objects",
-      "fr": "Appliquer les modifications aux objets sélectionnés",
-      "nl": "De wijzigingen op de geselecteerde objecten toepassen"
-    },
-    "styleDialogCancelTitle": {
-      "en": "Close without changing the styles",
-      "fr": "Fermer sans modifier les styles",
-      "nl": "Sluiten zonder de stijlen te wijzigen"
     },
     "styleDisplayFixed": {
       "en": "Fixed on screen",
@@ -5269,11 +5254,6 @@
       "fr": "Aucune propriété courante prise pour le moment.",
       "nl": "Nog geen huidige eigenschappen overgenomen."
     },
-    "styleNone": {
-      "en": "The selection has no point, line or plane style.",
-      "fr": "La sélection n'a pas de style de point, de ligne ou de surface.",
-      "nl": "De selectie heeft geen punt-, lijn- of vlakstijl."
-    },
     "styleNothingCopied": {
       "en": "No style copied yet: copy a shape's style first, from its menu.",
       "fr": "Aucun style copié : copiez d'abord le style d'une forme, depuis son menu.",
@@ -5283,11 +5263,6 @@
       "en": "This command is for style drawings only.",
       "fr": "Cette commande est réservée aux dessins de styles.",
       "nl": "Dit commando is alleen voor stijltekeningen."
-    },
-    "styleOthers": {
-      "en": "Shapes without a point, line or plane style (text, blocks) are left as they are",
-      "fr": "Les formes sans style de point, de ligne ou de surface (textes, blocs) restent telles quelles",
-      "nl": "Vormen zonder punt-, lijn- of vlakstijl (teksten, blokken) blijven zoals ze zijn"
     },
     "stylePlane": {
       "en": "Plane",
@@ -6156,101 +6131,6 @@
         "nl": "Laag"
       }
     },
-    "MercatorLineStyle": {
-      "attributes": {
-        "ColorIndex": {
-          "label": {
-            "en": "Index colour",
-            "fr": "Couleur d'index",
-            "nl": "Indexkleur"
-          }
-        },
-        "ColorMode": {
-          "label": {
-            "en": "Colour",
-            "fr": "Couleur",
-            "nl": "Kleur"
-          }
-        },
-        "Layer": {
-          "label": {
-            "en": "Layer",
-            "fr": "Calque",
-            "nl": "Laag"
-          }
-        },
-        "Linetype": {
-          "label": {
-            "en": "Specific linetype",
-            "fr": "Type de ligne spécifique",
-            "nl": "Specifiek lijntype"
-          }
-        },
-        "LinetypeMode": {
-          "label": {
-            "en": "Linetype",
-            "fr": "Type de ligne",
-            "nl": "Lijntype"
-          }
-        },
-        "LinetypeScale": {
-          "label": {
-            "en": "Linetype scale",
-            "fr": "Échelle du type de ligne",
-            "nl": "Lijntypeschaal"
-          }
-        },
-        "Lineweight": {
-          "label": {
-            "en": "Lineweight (mm)",
-            "fr": "Épaisseur de ligne (mm)",
-            "nl": "Lijndikte (mm)"
-          }
-        },
-        "LineweightMode": {
-          "label": {
-            "en": "Lineweight",
-            "fr": "Épaisseur de ligne",
-            "nl": "Lijndikte"
-          }
-        },
-        "Transparency": {
-          "label": {
-            "en": "Transparency (%)",
-            "fr": "Transparence (%)",
-            "nl": "Transparantie (%)"
-          }
-        },
-        "TransparencyMode": {
-          "label": {
-            "en": "Transparency",
-            "fr": "Transparence",
-            "nl": "Transparantie"
-          }
-        },
-        "TrueColor": {
-          "label": {
-            "en": "True colour",
-            "fr": "Couleur vraie",
-            "nl": "Echte kleur"
-          }
-        }
-      },
-      "groups": {
-        "General": {
-          "label": {
-            "en": "General",
-            "fr": "Général",
-            "nl": "Algemeen"
-          }
-        }
-      },
-      "label": {
-        "en": "Line style",
-        "fr": "Style de ligne",
-        "nl": "Lijnstijl"
-      }
-    },
     "MercatorLinetype": {
       "attributes": {
         "Name": {
@@ -6267,8 +6147,36 @@
         "nl": "Lijntype"
       }
     },
-    "MercatorPlaneStyle": {
+    "MercatorShape": {
       "attributes": {
+        "Angle": {
+          "label": {
+            "en": "Angle",
+            "fr": "Angle",
+            "nl": "Hoek"
+          }
+        },
+        "ArcLength": {
+          "label": {
+            "en": "Arc length",
+            "fr": "Longueur d'arc",
+            "nl": "Booglengte"
+          }
+        },
+        "Area": {
+          "label": {
+            "en": "Area",
+            "fr": "Aire",
+            "nl": "Oppervlakte"
+          }
+        },
+        "Block": {
+          "label": {
+            "en": "Block",
+            "fr": "Bloc",
+            "nl": "Blok"
+          }
+        },
         "BorderColorIndex": {
           "label": {
             "en": "Index colour",
@@ -6337,210 +6245,6 @@
             "en": "True colour",
             "fr": "Couleur vraie",
             "nl": "Echte kleur"
-          }
-        },
-        "FillBackgroundColor": {
-          "label": {
-            "en": "Background colour",
-            "fr": "Couleur de fond",
-            "nl": "Achtergrondkleur"
-          }
-        },
-        "FillColorIndex": {
-          "label": {
-            "en": "Index colour",
-            "fr": "Couleur d'index",
-            "nl": "Indexkleur"
-          }
-        },
-        "FillColorMode": {
-          "label": {
-            "en": "Colour",
-            "fr": "Couleur",
-            "nl": "Kleur"
-          }
-        },
-        "FillFill": {
-          "label": {
-            "en": "Fill",
-            "fr": "Remplissage",
-            "nl": "Vulling"
-          }
-        },
-        "FillPattern": {
-          "label": {
-            "en": "Pattern",
-            "fr": "Motif",
-            "nl": "Patroon"
-          }
-        },
-        "FillShading": {
-          "label": {
-            "en": "Shading (%)",
-            "fr": "Grisé (%)",
-            "nl": "Arcering (%)"
-          }
-        },
-        "FillTransparency": {
-          "label": {
-            "en": "Transparency (%)",
-            "fr": "Transparence (%)",
-            "nl": "Transparantie (%)"
-          }
-        },
-        "FillTransparencyMode": {
-          "label": {
-            "en": "Transparency",
-            "fr": "Transparence",
-            "nl": "Transparantie"
-          }
-        },
-        "FillTrueColor": {
-          "label": {
-            "en": "True colour",
-            "fr": "Couleur vraie",
-            "nl": "Echte kleur"
-          }
-        },
-        "Layer": {
-          "label": {
-            "en": "Layer",
-            "fr": "Calque",
-            "nl": "Laag"
-          }
-        },
-        "PatternAngle": {
-          "label": {
-            "en": "Pattern angle",
-            "fr": "Angle du motif",
-            "nl": "Patroonhoek"
-          }
-        },
-        "PatternScale": {
-          "label": {
-            "en": "Pattern scale",
-            "fr": "Échelle du motif",
-            "nl": "Patroonschaal"
-          }
-        }
-      },
-      "groups": {
-        "Border": {
-          "label": {
-            "en": "Border",
-            "fr": "Bordure",
-            "nl": "Rand"
-          }
-        },
-        "Fill": {
-          "label": {
-            "en": "Fill",
-            "fr": "Remplissage",
-            "nl": "Vulling"
-          }
-        },
-        "General": {
-          "label": {
-            "en": "General",
-            "fr": "Général",
-            "nl": "Algemeen"
-          }
-        }
-      },
-      "label": {
-        "en": "Plane style",
-        "fr": "Style de surface",
-        "nl": "Vlakstijl"
-      }
-    },
-    "MercatorPointStyle": {
-      "attributes": {
-        "ColorIndex": {
-          "label": {
-            "en": "Index colour",
-            "fr": "Couleur d'index",
-            "nl": "Indexkleur"
-          }
-        },
-        "ColorMode": {
-          "label": {
-            "en": "Colour",
-            "fr": "Couleur",
-            "nl": "Kleur"
-          }
-        },
-        "Layer": {
-          "label": {
-            "en": "Layer",
-            "fr": "Calque",
-            "nl": "Laag"
-          }
-        },
-        "Transparency": {
-          "label": {
-            "en": "Transparency (%)",
-            "fr": "Transparence (%)",
-            "nl": "Transparantie (%)"
-          }
-        },
-        "TransparencyMode": {
-          "label": {
-            "en": "Transparency",
-            "fr": "Transparence",
-            "nl": "Transparantie"
-          }
-        },
-        "TrueColor": {
-          "label": {
-            "en": "True colour",
-            "fr": "Couleur vraie",
-            "nl": "Echte kleur"
-          }
-        }
-      },
-      "groups": {
-        "General": {
-          "label": {
-            "en": "General",
-            "fr": "Général",
-            "nl": "Algemeen"
-          }
-        }
-      },
-      "label": {
-        "en": "Point style",
-        "fr": "Style de point",
-        "nl": "Puntstijl"
-      }
-    },
-    "MercatorShape": {
-      "attributes": {
-        "Angle": {
-          "label": {
-            "en": "Angle",
-            "fr": "Angle",
-            "nl": "Hoek"
-          }
-        },
-        "ArcLength": {
-          "label": {
-            "en": "Arc length",
-            "fr": "Longueur d'arc",
-            "nl": "Booglengte"
-          }
-        },
-        "Area": {
-          "label": {
-            "en": "Area",
-            "fr": "Aire",
-            "nl": "Oppervlakte"
-          }
-        },
-        "Block": {
-          "label": {
-            "en": "Block",
-            "fr": "Bloc",
-            "nl": "Blok"
           }
         },
         "CenterX": {
@@ -6632,6 +6336,34 @@
             "en": "End Y",
             "fr": "Fin Y",
             "nl": "Eind Y"
+          }
+        },
+        "FillBackgroundColor": {
+          "label": {
+            "en": "Background colour",
+            "fr": "Couleur de fond",
+            "nl": "Achtergrondkleur"
+          }
+        },
+        "FillFill": {
+          "label": {
+            "en": "Fill",
+            "fr": "Remplissage",
+            "nl": "Vulling"
+          }
+        },
+        "FillPattern": {
+          "label": {
+            "en": "Pattern",
+            "fr": "Motif",
+            "nl": "Patroon"
+          }
+        },
+        "FillShading": {
+          "label": {
+            "en": "Shading (%)",
+            "fr": "Grisé (%)",
+            "nl": "Arcering (%)"
           }
         },
         "GlobalWidth": {
@@ -6853,6 +6585,20 @@
         }
       },
       "groups": {
+        "Border": {
+          "label": {
+            "en": "Border",
+            "fr": "Bordure",
+            "nl": "Rand"
+          }
+        },
+        "Fill": {
+          "label": {
+            "en": "Fill",
+            "fr": "Remplissage",
+            "nl": "Vulling"
+          }
+        },
         "General": {
           "label": {
             "en": "General",
