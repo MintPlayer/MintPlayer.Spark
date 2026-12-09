@@ -1520,8 +1520,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - gradients are read but never drawn (F21);
     - Shading and Transparency write the same field (F22).
 - **NEXT:**
-  - The owner: Q1–Q3 of `docs/mercator_style_editor_PRD.md` §7 (a closed shape's fill). Then M9–M14, in one pull
-    request on `feat/mercator-closed-shape-fill`.
+  - The owner: Q1–Q3 of `docs/mercator_style_editor_PRD.md` §7 (a closed shape's fill, issue #815). Then M9–M14, in
+    one pull request on `feat/mercator-closed-shape-fill`. Parked by the owner on 2026-12-09, until after #799.
   - #804 (the owner, 2026-12-08): fewer, more capable tools, as Pythagoras' Verleng and Verbind/verkort, in place of
     several of today's extend, trim and lengthen tools.
   - #760's S3: the owner checks the lasso's ✓ and ✕ on their own phone; the emulated check passed.

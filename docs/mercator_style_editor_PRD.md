@@ -8,8 +8,9 @@ owner's (2026-12-08): "resolve the fact that at the moment we have an 'Eigenscha
 both do essentially the same thing", and the Linetype list that "only shows the built-ins" for an account that imported
 a Pythagoras styles file.
 
-**§7 is a follow-up of 2026-12-09:** a fill for a circle, a polygon and every other closed shape, on the shape's own
-panel. It is investigated but not built. Q1–Q3 wait for the owner.
+**§7 is a follow-up of 2026-12-09, issue [#815](https://github.com/MintPlayer/MintPlayer.Spark/issues/815):** a fill for
+a circle, a polygon and every other closed shape, on the shape's own panel. It is investigated but not built. Q1–Q3 wait
+for the owner.
 
 ## 1. The problems
 
@@ -476,7 +477,7 @@ Paths under `apps/Mercator/Mercator/ClientApp/src/app/viewer/` unless they say o
 
 | | Milestone | Tests | Status |
 |-|-|-|-|
-| M8 | The owner answers Q1–Q3; the issue; the branch `feat/mercator-closed-shape-fill` (this PRD's update is its first commit) | — | Branch made |
+| M8 | The owner answers Q1–Q3; issue #815; the branch `feat/mercator-closed-shape-fill` (this PRD's update is its first commit), as a draft pull request | — | Issue and branch made; the work is parked (the owner, 2026-12-09) |
 | M9 | Snap: `closedShapeOf`, a shape's plane, Fill rows over closed shapes, `applyShapeChanges` makes or edits the plane (D16, D17, D19); ellipse and spline edges (D20) | Unit, red first: a circle's rows list Fill; choosing Solid makes one associative hatch; an ellipse's plane has one elliptic-arc edge and follows a move (S9) | Open |
 | M10 | Worker and protocol: the properties answer finds the shapes' planes (S7 first); the change makes the plane in one command with its application id | Unit (snap); S7's timing written here | Open |
 | M11 | `MercatorShape`: the Fill colour group (D18) and D19's rule. Synchronize the model, then add the translations (en, fr, nl) and the layering golden in the same commit | `properties-model.test.ts`; the Nx app build | Open |
