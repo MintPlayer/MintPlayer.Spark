@@ -19,11 +19,11 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.0.0">
+		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.1.0">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="13.1.2" GeneratePathProperty="true" />
+		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="14.1.0" GeneratePathProperty="true" />
 	</ItemGroup>
 
 	<!-- #536 D39: workers run on ISparkSubscriptions, so any store provider keeps them. -->

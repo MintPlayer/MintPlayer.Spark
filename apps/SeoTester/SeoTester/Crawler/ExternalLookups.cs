@@ -13,6 +13,7 @@ namespace SeoTester.Crawler;
 /// Spike S4 decided: RDAP through the bootstrap only, no WHOIS, no hard-coded endpoints; a registry without RDAP or
 /// without an expiry is "not published", never an error.
 /// </summary>
+[Register(ServiceLifetime.Scoped, SeoCrawlerServices.ServicesMethod)]
 public sealed partial class ExternalLookups
 {
     [Inject] private readonly ISparkStore store;

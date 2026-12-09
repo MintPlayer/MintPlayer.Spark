@@ -22,6 +22,7 @@ namespace Mercator.Services;
 /// <see cref="Batch"/> documents at a time, spending none of the request session's 30 requests. Every write commits
 /// before the drawing's save, and a failed one is undone by deleting the generation it began.
 /// </remarks>
+[Register(typeof(IEditorSnapshotContent), ServiceLifetime.Scoped)]
 public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
 {
     /// <summary>Documents per write, plus their attachment copies: two requests of the session's thirty.</summary>
@@ -256,6 +257,7 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
 /// Who may use a drawing's snapshots (D26, D4): the owner only, and the owner's other tabs are refused a take or a restore
 /// while one holds the editing lease, as they are refused a save.
 /// </summary>
+[Register(typeof(IEditorSnapshotAccess), ServiceLifetime.Scoped)]
 public sealed partial class MercatorSnapshotAccess : IEditorSnapshotAccess
 {
     [Inject] private readonly DrawingService drawings;
@@ -275,6 +277,7 @@ public sealed partial class MercatorSnapshotAccess : IEditorSnapshotAccess
 }
 
 /// <summary>The snapshots count in the storage allowance of D29, with the drawings' content (<see cref="DrawingService.StorageBytesAsync"/>).</summary>
+[Register(typeof(IEditorSnapshotQuota), ServiceLifetime.Scoped)]
 public sealed partial class MercatorSnapshotQuota : IEditorSnapshotQuota
 {
     [Inject] private readonly DrawingService drawings;

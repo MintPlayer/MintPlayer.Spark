@@ -164,6 +164,7 @@ public sealed partial class ImportReportUploadHandler : ISparkUploadSessionHandl
 }
 
 /// <summary>Reading, streaming and deleting reports (§5.28), for the administrator's download and the account hooks.</summary>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class ImportReportService
 {
     public const string Prefix = "ImportReports/";

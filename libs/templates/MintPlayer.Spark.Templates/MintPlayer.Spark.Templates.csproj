@@ -133,7 +133,7 @@
 	<!-- Third-party packages the generated app references. Bumped by hand (or by the dependency bot) like any other. -->
 	<ItemGroup>
 		<SparkTemplateExternalPackage Include="MintPlayer.AspNetCore.SpaServices" Version="11.0.0" />
-		<SparkTemplateExternalPackage Include="MintPlayer.SourceGenerators" Version="14.0.0" />
+		<SparkTemplateExternalPackage Include="MintPlayer.SourceGenerators" Version="14.1.0" />
 		<!-- SparkApp.Tests. xunit stays on v2: MintPlayer.Spark.Testing is built on it. -->
 		<SparkTemplateExternalPackage Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
 		<SparkTemplateExternalPackage Include="xunit" Version="2.9.3" />

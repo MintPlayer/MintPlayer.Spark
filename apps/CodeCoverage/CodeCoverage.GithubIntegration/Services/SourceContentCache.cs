@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Caching.Memory;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.Services;
 
@@ -44,6 +45,7 @@ public interface ISourceContentCache
     Task<string?> GetOrFetchAsync(string key, Func<Task<string?>> fetch, TimeSpan duration, CancellationToken cancellationToken = default);
 }
 
+[Register(typeof(ISourceContentCache), ServiceLifetime.Singleton)]
 public sealed class SourceContentCache : ISourceContentCache, IDisposable
 {
     /// <summary>

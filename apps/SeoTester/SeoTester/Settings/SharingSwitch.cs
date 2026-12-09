@@ -16,6 +16,7 @@ namespace SeoTester.Settings;
 /// <item><c>AllSites</c> (the default, D11) shares any site.</item>
 /// </list>
 /// </summary>
+[Register(typeof(ISparkShareGate), ServiceLifetime.Scoped)]
 internal sealed partial class SharingSwitch : ISparkShareGate
 {
     [Inject] private readonly ISparkSettings settings;

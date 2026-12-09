@@ -23,6 +23,7 @@ public interface IMediaThumbnailResolver
 /// YouTube's thumbnails are at a fixed address. <c>hqdefault</c> (480×360) exists for every video;
 /// <c>maxresdefault</c> is a 404 for older uploads (S3).
 /// </summary>
+[Register(typeof(IMediaThumbnailResolver), ServiceLifetime.Scoped, MediaThumbnailServiceCollectionExtensions.ResolversMethod)]
 public sealed class YouTubeThumbnailResolver : IMediaThumbnailResolver
 {
     public string Platform => MediaUrl.YouTube;
@@ -32,6 +33,7 @@ public sealed class YouTubeThumbnailResolver : IMediaThumbnailResolver
 }
 
 /// <summary>Dailymotion redirects its fixed thumbnail address to the current image (S3).</summary>
+[Register(typeof(IMediaThumbnailResolver), ServiceLifetime.Scoped, MediaThumbnailServiceCollectionExtensions.ResolversMethod)]
 public sealed class DailymotionThumbnailResolver : IMediaThumbnailResolver
 {
     public string Platform => MediaUrl.Dailymotion;
@@ -90,6 +92,7 @@ public sealed partial class OEmbedClient
     }
 }
 
+[Register(typeof(IMediaThumbnailResolver), ServiceLifetime.Scoped, MediaThumbnailServiceCollectionExtensions.ResolversMethod)]
 public sealed partial class VimeoThumbnailResolver : IMediaThumbnailResolver
 {
     [Inject] private readonly OEmbedClient oEmbed;
@@ -103,6 +106,7 @@ public sealed partial class VimeoThumbnailResolver : IMediaThumbnailResolver
 }
 
 /// <summary>SoundCloud's id is the whole track URL (the plugin plays the page itself).</summary>
+[Register(typeof(IMediaThumbnailResolver), ServiceLifetime.Scoped, MediaThumbnailServiceCollectionExtensions.ResolversMethod)]
 public sealed partial class SoundCloudThumbnailResolver : IMediaThumbnailResolver
 {
     [Inject] private readonly OEmbedClient oEmbed;
@@ -115,6 +119,7 @@ public sealed partial class SoundCloudThumbnailResolver : IMediaThumbnailResolve
 }
 
 /// <summary>Spotify's id is <c>track:{id}</c> or <c>episode:{id}</c>; its page is <c>open.spotify.com/{type}/{id}</c>.</summary>
+[Register(typeof(IMediaThumbnailResolver), ServiceLifetime.Scoped, MediaThumbnailServiceCollectionExtensions.ResolversMethod)]
 public sealed partial class SpotifyThumbnailResolver : IMediaThumbnailResolver
 {
     [Inject] private readonly OEmbedClient oEmbed;

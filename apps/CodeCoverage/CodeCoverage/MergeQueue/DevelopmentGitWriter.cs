@@ -2,6 +2,7 @@
 using CodeCoverage.GitWriter;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.MergeQueue;
 
@@ -17,7 +18,11 @@ namespace CodeCoverage.MergeQueue;
 /// <c>coverage-git-writer</c> sidecar, so the app container never holds the push code (owner, 2026-11-06). The writer
 /// runs as <c>Production</c> with its own application name and an empty content root, so it reads neither this app's
 /// appsettings nor its user secrets.
+/// <para>Registered only when it applies, by <c>AddDevelopmentGitWriter()</c> (MergeQueueServiceCollectionExtensions):
+/// one instance, which is the hosted service (a forward) and makes the git writer client's handler.</para>
 /// </remarks>
+[Register(ServiceLifetime.Singleton, "DevelopmentGitWriter")]
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, "DevelopmentGitWriter", Mode = ERegistrationMode.TryAddEnumerable, Forward = true)]
 internal sealed class DevelopmentGitWriter(IOptions<MergeQueueOptions> options, ILogger<DevelopmentGitWriter> logger) : IHostedService, IAsyncDisposable
 {
     private WebApplication? writer;

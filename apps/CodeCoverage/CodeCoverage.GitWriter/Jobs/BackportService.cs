@@ -47,6 +47,7 @@ public sealed record BackportTrialTarget(string Branch, IReadOnlyList<AutoResolv
 /// applied as one commit. The message is built here: the title and pull request, then one
 /// <c>(cherry picked from commit …)</c> trailer per original commit, the same trailer <c>git cherry-pick -x</c> writes.
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class BackportService
 {
     [Inject] private readonly JobRunner jobs;

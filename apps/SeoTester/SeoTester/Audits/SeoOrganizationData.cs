@@ -11,6 +11,7 @@ namespace SeoTester.Audits;
 /// sites and runs. The abuse log stays (D28, administrators', expiring after a year), and so do the per-host cool-downs
 /// (they belong to the target, not to an organization).
 /// </summary>
+[Register(typeof(IOrganizationDataHandler), ServiceLifetime.Scoped)]
 internal sealed partial class SeoOrganizationData : IOrganizationDataHandler
 {
     [Inject] private readonly ISparkStore store;

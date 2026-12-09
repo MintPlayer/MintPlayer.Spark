@@ -35,6 +35,7 @@ public sealed class CrawlOptions
 /// (<c>CancelRequested</c>), and the live push (X4, "live": true) sees each change. Also the run's endings that are
 /// not a score: cancelled, blocked by robots.txt, failed.
 /// </summary>
+[Register(ServiceLifetime.Scoped, SeoCrawlerServices.ServicesMethod)]
 public sealed partial class RunPipeline
 {
     [Inject] private readonly ISparkStore store;

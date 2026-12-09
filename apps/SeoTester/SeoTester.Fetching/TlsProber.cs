@@ -21,6 +21,7 @@ public interface ITlsProber
 /// through <see cref="ISafeHttpSockets"/> under the crawler client's rules: the same address allow-list, no DNS
 /// rebinding, the same ports. HTTP/3 is read from <c>Alt-Svc</c> only (no <c>libmsquic</c> in the image, S2 decision).
 /// </summary>
+[Register(typeof(ITlsProber), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 public sealed partial class TlsProber : ITlsProber
 {
     [Inject] private readonly ISafeHttpSockets sockets;

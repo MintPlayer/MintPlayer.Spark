@@ -14,11 +14,11 @@
 		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
 		<PackageReference Include="MintPlayer.AspNetCore.Endpoints" Version="11.4.1" />
 		<PackageReference Include="MintPlayer.AspNetCore.SpaServices" Version="11.0.0" />
-		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.0.0">
+		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.1.0">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="13.1.2" GeneratePathProperty="true" />
+		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="14.1.0" GeneratePathProperty="true" />
 		<PackageReference Include="YamlDotNet" Version="18.1.0" />
 		<!-- The dependency-update contract (docs/code-coverage/dependency-updates-PRD.md §13.11.2): every document a runner
 		     returns is validated against its schema before it is deserialized, and every plan the bot writes before it is

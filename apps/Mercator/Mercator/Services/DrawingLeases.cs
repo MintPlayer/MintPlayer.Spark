@@ -12,6 +12,7 @@ public sealed record LeaseState(bool Held, DateTimeOffset Expires);
 /// <see cref="Duration"/> after the last renewal, or when it lets it go. In memory, beside the live channel
 /// (<see cref="DrawingChannels"/>): Mercator runs as one instance.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class DrawingLeases
 {
     [Inject] private readonly TimeProvider time;

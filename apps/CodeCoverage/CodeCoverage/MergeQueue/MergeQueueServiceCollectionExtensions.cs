@@ -28,8 +28,8 @@ public static class MergeQueueServiceCollectionExtensions
 #if DEBUG
         if (inProcess)
         {
-            services.AddSingleton<DevelopmentGitWriter>();
-            services.AddHostedService(sp => sp.GetRequiredService<DevelopmentGitWriter>());
+            // The writer, and the hosted service that forwards to that same instance ([Register] on the class).
+            services.AddDevelopmentGitWriter();
             client.ConfigurePrimaryHttpMessageHandler(sp => sp.GetRequiredService<DevelopmentGitWriter>().CreateHandler());
         }
 #endif

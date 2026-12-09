@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text.Json;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace Mercator.Services;
 
@@ -9,6 +10,7 @@ namespace Mercator.Services;
 /// another tab or device sees it at once. Until sharing (Stage 4) only the owner connects. In memory: Mercator runs as
 /// one instance.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed class DrawingChannels
 {
     private sealed class Listener(WebSocket socket)

@@ -60,6 +60,7 @@ public sealed record RasterPut(long? Version, long? Count, long? ColourBytes, st
 /// objects of Files' store (RavenDB: attachments, as before). Every value reaches the store as a parameter; nothing is
 /// spliced into a query (CLAUDE.md, "RavenDB queries").
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class DrawingService
 {
     [Inject] private readonly ISparkSession session;

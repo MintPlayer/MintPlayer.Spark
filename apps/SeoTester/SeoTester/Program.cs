@@ -176,21 +176,15 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddRateLimiter();
 });
 
-builder.Services.AddScoped<ISparkShareGate, SharingSwitch>();
+// SeoTester's services, each with its lifetime in [Register] above the class: the sharing switch; M8's verification (F3),
+// the audit start (§4.3), the catalogue (D32), the abuse log (D28) and D26's cascade; M12's scheduled monitoring (F9:
+// the 15-minute sweep, Monitoring/) and its alerts (F10). The crawl pipeline's are opt-in, through AddSeoCrawler below.
+builder.Services.AddSeoTester();
 
-// M8: verification (F3), the audit start (§4.3), the catalogue (D32), the abuse log (D28) and D26's cascade.
 // D54: every request to a target (crawl, probe, TLS, DNS, registries, PageSpeed, verification proofs, og:image, the
 // browser's routed requests) goes through ISeoFetcher: in this process outside Production, the seo-fetcher container
 // in Production (SeoTester:Fetcher, which refuses InProcess there).
 builder.Services.AddSeoCrawler(builder.Configuration, SeoFetchingServices.ResolveMode(builder.Configuration, builder.Environment));
-builder.Services.AddScoped<SiteVerification>();
-builder.Services.AddScoped<AuditStarter>();
-builder.Services.AddScoped<AuditLog>();
-builder.Services.AddScoped<CatalogueSnapshots>();
-builder.Services.AddScoped<IOrganizationDataHandler, SeoOrganizationData>();
-// M12: scheduled monitoring (F9: the 15-minute sweep, Monitoring/) and its alerts (F10).
-builder.Services.AddScoped<MonitoringScheduler>();
-builder.Services.AddScoped<SiteAlerter>();
 // D47: /privacy and /terms (Legal/); the operator's identity is configuration, and production warns while it is missing.
 builder.Services.Configure<SeoLegalOptions>(builder.Configuration.GetSection(SeoLegalOptions.SectionName));
 builder.Services.AddHostedService<LegalConfigurationCheck>();

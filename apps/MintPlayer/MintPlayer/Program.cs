@@ -85,7 +85,9 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddOpenSearchDescription(o => o.ShortName = "MintPlayer");
 });
 
-builder.Services.AddScoped<MintPlayerAccess>();
+// MintPlayer's services, each with its lifetime in [Register] above the class; the thumbnail resolvers are opt-in,
+// through AddMediaThumbnails().
+builder.Services.AddMintPlayer();
 builder.Services.AddMediaThumbnails();
 // Liveness for the compose healthcheck and the deploy: no checks registered, so it depends on nothing that can be
 // misconfigured, and a bad secret cannot restart-loop the container.

@@ -22,6 +22,7 @@ public sealed record PageRender(RenderedPageFacts Facts, string? ServiceWorkerUr
 /// with another page or run) with service workers blocked, closed afterwards. A page that hangs is closed at
 /// <see cref="BrowserOptions.PageBudget"/>.
 /// </summary>
+[Register(ServiceLifetime.Singleton, Crawler.SeoCrawlerServices.ServicesMethod)]
 public sealed partial class PageRenderer
 {
     [Inject] private readonly ChromiumBrowser chromium;

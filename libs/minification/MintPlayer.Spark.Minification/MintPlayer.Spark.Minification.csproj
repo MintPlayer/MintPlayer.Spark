@@ -30,11 +30,11 @@
 
 	<ItemGroup>
 		<!-- Apache-2.0. Ships net8/net9/net10 only; it loads on net11 (docs/html_minification_PRD.md SP4). -->
-		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.0.0">
+		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.1.0">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="13.1.2" />
+		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="14.1.0" />
 		<PackageReference Include="WebMarkupMin.AspNetCoreLatest" Version="2.24.0" />
 	</ItemGroup>
 
