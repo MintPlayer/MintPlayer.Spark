@@ -726,8 +726,13 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var linetype = PropertiesField(page, "Linetype");
         await PropertiesField(page, "LinetypeMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Specific value" });
         await Pw.Expect(linetype.Locator("input")).ToHaveValueAsync("Continuous", new() { Timeout = Timeout });
-        // The picker's grid lists the candidates: the starter's Fence is a library line style ("Starter › Fence").
+        // The picker's grid lists the candidates: the starter's Fence is a library line style ("Starter › Fence"). The
+        // library's line styles come after the drawing's own linetype and the 14 built-in ones, so past the grid's first
+        // page of 10: the search finds it, as a user would.
         await linetype.Locator("button").First.ClickAsync();
+        var search = page.Locator(".reference-modal spark-search-box input");
+        await search.WaitForAsync(new() { Timeout = Timeout });
+        await search.FillAsync("Fence");
         await page.Locator(".reference-modal tbody tr", new() { HasText = "Fence" }).First.ClickAsync(new() { Timeout = Timeout });
         await Pw.Expect(linetype.Locator("input")).ToHaveValueAsync(new Regex("Fence"), new() { Timeout = Timeout });
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
