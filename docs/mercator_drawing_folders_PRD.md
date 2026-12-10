@@ -8,7 +8,9 @@ PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer
   [MintPlayer/mintplayer-ng-bootstrap#479](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/479), which the
   owner works on before this pull request. They are implemented in ng-bootstrap PR #480, and D3 needs its new
   `namesClash` input.
-- **Open:** Q2–Q6 await the owner; the spikes S1–S5 are not run.
+- **Open:** Q2–Q5 await the owner (Q6 is settled by S5's findings).
+- **M0:** ng-bootstrap 22.37.0 is in `package.json`. S3 and S5 are read in the code (§7). S1, S2 and S4 need code and
+  are not run.
 - **D1–D11** are Claude's, from the evidence below, and open to the owner's override.
 
 It amends `docs/mercator_PRD.md` §5.26 (the drawing list and Upload) and the styles PRD's D48 (where a `.lib` upload's
@@ -170,7 +172,7 @@ S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone
 | Q3 | Delete a folder that holds drawings | (a) refuse until it is empty; (b) delete everything inside, after a confirmation that names the counts ("the folder Gent, 2 folders and 12 drawings in it"); (c) move its content up one level, then delete it | **(b)**: one action for a library's 19 style drawings, and the confirmation says what goes. It needs ng-bootstrap#479 item 16 |
 | Q4 | Where the file manager lives | (a) a generic ng-spark hook, `SPARK_QUERY_VIEWS`, that replaces the grid of the queries it matches and keeps the rest of the page, as `SPARK_DETAIL_LAYOUTS` does on detail pages (F8); (b) Mercator's own page on the route `query/my-drawings`, before `sparkRoutes()` | **(a)**: the action bar, the quota notification (F6), the URL handling and the 8 E2E classes' `RunActionAsync` (F7) stay. Spark is generic: the hook is the framework's, the folders stay Mercator's |
 | Q5 | Several files at once, and OS drops into a folder | (a) in this pull request; (b) later | Decide after S4, which measures it: Spark.Files' task dialog takes one file (F11) |
-| Q6 | Drag to move | (a) wait for ng-bootstrap#479 item 12; (b) ship with cut and paste, and add dragging when ng-bootstrap releases it | **(b)** if item 12 is not ready when the rest is |
+| Q6 | Drag to move | (a) wait for ng-bootstrap#479 item 12; (b) ship with cut and paste, and add dragging when ng-bootstrap releases it | **Moot:** item 12 shipped in ng-bootstrap 22.37.0, so drag to move comes with the rest (S5) |
 
 ## 6. Claude's decisions
 
@@ -214,7 +216,7 @@ S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone
   - A DWG, DXF or PYT upload still opens its drawing.
 - **D8 — The open folder is in the URL.**
   - Reload, back and a shared link keep it, and `?lang` and the fragment survive every rebuilt URL.
-  - The parameter's shape comes from S3: Spark's parent scope (F9), or a parameter of its own.
+  - The parameter is Spark's parent scope, `?parentId=folders/<key>&parentType=Folder` (S3's findings).
 - **D9 — The kind is shown by an icon** (`iconKey` per Kind) **and a column.** The list keeps today's columns (F2):
   - through ng-bootstrap#479 item 6;
   - default sort newest change first (item 7);
@@ -256,6 +258,35 @@ PRD §5.20).
     - how Spark's New fills `FolderId` when `OnNewAsync` skips the base (F10);
     - whether the client method can read the open folder from the page instead.
   - **Output:** D8's parameter, and how New, New style drawing and Upload get the folder.
+  - **Findings (2026-12-10, read in the code; nothing run):**
+    - **Custom actions get the open folder, proven.** The grid sends the URL's `parentId`/`parentType` with every custom
+      action (`spark-query-grid.component.ts:1240-1250`). The server loads it through the parent type's own read gate
+      and hands it over as `args.QueryParent` / `QueryParentType` (`CustomActionExecution.cs:251-270`, `:381-382`); a
+      folder the caller may not read refuses the request. `OnDisableActionsAsync` sees it too (`:366-367`,
+      `:476-477`). UploadDrawing and NewStyleDrawing therefore get the folder with D2's ownership check for free.
+    - **The query gets it, and may ignore it.** `QueryReadPath.cs:210-226` resolves the parent the same way and
+      passes it as `args.Parent`. `My_Drawings` ignores it (`DrawingActions.cs:79-86`), so the whole tree still
+      loads at once (D4).
+    - **The page shows it as a filter.** With a parent in the URL, the query list shows "Filtered by … Clear filters"
+      (`spark-query-list.component.html:82-97`), and Clear drops the parent (`spark-query-list.component.ts:257-261`).
+      A folder is not a filter: S2's hook must let a view own the scope and hide that bar.
+    - **New drops it, and the server would refuse it anyway.**
+      - The query list's New goes to `/po/<type>/new` without the scope (`spark-query-list.component.ts:330-334`).
+      - The create page already takes `parentId`/`parentType`/`queryId` (`spark-po-create.component.ts:103-113`).
+        But the server accepts that parent only from a query that is one of the parent type's sub-queries and lists
+        the new object's type (`SubQueryNewParent.cs:21-50`).
+      - New in a folder therefore needs two things:
+        - ng-spark's query list forwarding its URL scope and query id on New (generic, with M3);
+        - `My_Drawings` listed among Folder's sub-queries.
+      - `OnNewAsync` then reads `args.Parent` (`SparkNewArgs.cs:33`) and sets `FolderId` itself, as it calls no base
+        (`DrawingActions.cs:71`).
+    - **The client method needs nothing from the page.** The server already has the folder. `UploadDrawingAction`
+      can pass its key to `mercator.uploadDrawing` and check it again at the end, as it already checks the drawing's key
+      (`UploadDrawingAction.cs:48-49`).
+    - **Outcome for D8:** Spark's parent scope, `?parentId=folders/<key>&parentType=Folder`. A parameter of Mercator's
+      own would lose the read-gated `QueryParent`, and every action would check ownership itself.
+    - **Open:** the virtual "Shared with me" folder (D6) is no entity, so it has no `parentId`. S1 picks how its open
+      state reaches the URL.
 - **S4 — The upload flows, tried by the owner (Q2, Q5).**
   - **Prototypes:** A, B and C on S1's lab route, on a desktop and a phone.
   - **Three cases:**
@@ -273,6 +304,26 @@ PRD §5.20).
     - D5's cycle check;
     - the 30-request session cap with 100 drawings moved at once.
   - **Output:** the move action's contract, and Q6 once ng-bootstrap#479 item 12's state is known.
+  - **Findings (2026-12-10, read in the code; nothing run):**
+    - **Not a Spark custom action.** A custom action's selection is rows of its own entity type, rebuilt from the query
+      (`CustomActionExecution.cs:291-293`). A paste of folders and drawings together cannot be one Drawing action.
+    - **One Mercator endpoint:** `POST /api/mercator/library/move` with `{ sourceIds, targetFolderId }`. It is a
+      generator endpoint class like the others, antiforgery included (`MercatorEndpoints.cs:17-58`,
+      `MercatorEndpoint.Mutation`). As a new endpoint it changes the route snapshot and `CsrfSurfaceTests` (M6).
+    - **Three store requests for 100 drawings,** well under the cap of 30:
+      - one query for the user's folders (≤ 200), which D5's cycle walk then uses in memory;
+      - one batch load of the named drawings (`ISparkSession.LoadAsync<T>(IEnumerable<string>)`,
+        `ISparkSession.cs:55`);
+      - one save.
+      M2's test asserts the count; it is not measured yet.
+    - **Folders' own operations need no endpoint.** New, rename and delete are Spark's create, update and delete of
+      the Folder entity (D1). Their rules sit in `FolderActions`: D3's unique name and D4's quota. Only the move, which
+      spans two types, is Mercator's.
+    - **Q6 no longer needs an answer:** drag to move shipped in ng-bootstrap 22.37.0 (#479 item 12, PR #480). A drag
+      arrives as the same cut `paste` event.
+    - **A risk for Q3 (b), outside S5:** deleting a folder deletes each drawing's content
+      (`DrawingActions.cs:75-76`, `DeleteContentAsync`). M2 must count its requests for a library of 19 drawings
+      against the cap.
 
 ## 8. Plan
 
@@ -340,3 +391,7 @@ The checks: one build and test run at the end, then the pull request, whose chec
       Upload is used, Q5 is in effect "yes".
     - The server render's time zone is already sent by `withSparkTimezone()`, as `X-Spark-Timezone` and the
       `spark-timezone` cookie.
+  - M0's version raise: ng-bootstrap `^22.37.0` (`ui-core` 1.12.0 comes with it). The exact `ng-animations` pin moved
+    from 22.1.1 to 22.1.2, because 22.37.0 requires `^22.1.2`; #555 moved it alongside ng-bootstrap the same way.
+  - S3 and S5 read in the code (§7): D8's parameter is Spark's parent scope, the move is one Mercator endpoint, and Q6
+    is settled.
