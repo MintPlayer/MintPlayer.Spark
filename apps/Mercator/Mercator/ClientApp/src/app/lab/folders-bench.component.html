@@ -1,0 +1,106 @@
+<!-- A dev-only bench (D31): its text is English and untranslated, as it never reaches a user. -->
+<main class="p-3 folders-bench">
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+    <span>Upload flow:</span>
+    @for (f of flows; track f.key) {
+      <button
+        type="button"
+        [color]="flow() === f.key ? colors.primary : colors.secondary"
+        [title]="f.title"
+        [attr.aria-pressed]="flow() === f.key"
+        (click)="setFlow(f.key)"
+        [attr.data-bench-flow]="f.key"
+      >
+        {{ f.label }}
+      </button>
+    }
+    <span data-bench-status>{{ status() }}</span>
+    @if (firstRender(); as r) {
+      <span data-bench-first-render>First render {{ r.rendered }} ms, painted {{ r.painted }} ms, {{ r.elements }} elements</span>
+    }
+    @if (notice(); as n) {
+      <span data-bench-notice>{{ n }}</span>
+    }
+  </div>
+
+  <bs-file-manager
+    [nodes]="nodes()"
+    [(currentFolderId)]="folderId"
+    [(selectedIds)]="selectedIds"
+    [(sortColumns)]="sort"
+    [(uploads)]="uploads"
+    selectionMode="multiple"
+    searchScope="all"
+    nameComparison="case-insensitive"
+    [namesClash]="namesClash"
+    [columns]="columns"
+    [locale]="locale()"
+    [timeZone]="timeZone"
+    [allowOperations]="allowOperations"
+    [allowUpload]="flow() === 'a'"
+    [accept]="accept"
+    [uploadNameOf]="uploadNameOf"
+    [hrefFor]="hrefFor"
+    [iconResolver]="iconResolver"
+    [commands]="commands()"
+    [dialogResolver]="dialogResolver"
+    [conflictResolver]="conflictResolver"
+    (operation)="apply($event)"
+    (nodeOpen)="open($event)"
+    (uploadRequest)="uploadA($event)"
+    (uploadCancel)="cancel($event.id)"
+    (command)="onCommand($event)"
+    (errorReported)="notice.set($event.message)"
+  />
+
+  @if (attempts().length > 0) {
+    <table class="mt-2 folders-bench-attempts" data-bench-attempts>
+      <thead>
+        <tr><th>Flow</th><th>File</th><th>Clicks</th><th>Dialogs</th><th>Into</th></tr>
+      </thead>
+      <tbody>
+        @for (a of attempts(); track $index) {
+          <tr><td>{{ a.flow }}</td><td>{{ a.file }}</td><td>{{ a.clicks }}</td><td>{{ a.dialogs }}</td><td>{{ a.into }}</td></tr>
+        }
+      </tbody>
+    </table>
+  }
+</main>
+
+<bs-modal [open]="dialogOpen()" (openChange)="$event || cancelDialog()">
+  <ng-container *bsModalHeader>Upload</ng-container>
+  @if (dialogOpen()) {
+    <div class="folders-bench-dialog" data-bench-dialog>
+      <p>
+        File: <strong data-bench-dialog-file>{{ dialogFile()?.name ?? '—' }}</strong>
+        <button type="button" [color]="colors.secondary" title="Choose the file to upload" (click)="pickFile()" data-bench-dialog-pick>Choose file…</button>
+      </p>
+      <p>
+        Into: <strong data-bench-dialog-target>{{ dialogTargetPath() }}</strong>
+        @if (!treeShown()) {
+          <button type="button" [color]="colors.secondary" title="Choose another folder" (click)="changeTarget()" data-bench-dialog-change>Change…</button>
+        }
+      </p>
+      @if (treeShown()) {
+        <div class="d-flex gap-2 mb-2">
+          <button type="button" [color]="colors.secondary" title="Upload into Home" (click)="dialogTarget.set(null)" data-bench-dialog-home>Home</button>
+          <button type="button" [color]="colors.secondary" title="Make a folder in the chosen one" (click)="newFolderInDialog()" data-bench-dialog-new-folder>New folder…</button>
+        </div>
+        <div class="folders-bench-tree">
+          <bs-treeview
+            [items]="folderTree()"
+            [selectedIds]="dialogTreeSelected()"
+            [(expandedIds)]="dialogExpanded"
+            selectionMode="single"
+            inputLabel="Folders"
+            (nodeSelect)="chooseTarget($event)"
+          />
+        </div>
+      }
+    </div>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" title="Close without uploading" (click)="cancelDialog()" data-bench-dialog-cancel>Cancel</button>
+    <button type="button" [color]="colors.primary" title="Upload the file into the chosen folder" [disabled]="!dialogFile()" (click)="confirmDialog()" data-bench-dialog-upload>Upload</button>
+  </ng-container>
+</bs-modal>

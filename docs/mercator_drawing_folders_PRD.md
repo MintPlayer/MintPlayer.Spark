@@ -3,14 +3,16 @@
 PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer.Spark/issues/819). Branch:
 `feat/819-mercator-drawing-folders`. Started 2026-12-10.
 
-**Status (2026-12-10):** investigated, nothing built.
+**Status (2026-12-10):** investigated and spiked. The feature itself is not built; only a dev-only bench exists.
 - **Decided:** the component, `<bs-file-manager>` (Q1, the owner). Its fixes come first, in
   [MintPlayer/mintplayer-ng-bootstrap#479](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/479), which the
   owner works on before this pull request. They are implemented in ng-bootstrap PR #480, and D3 needs its new
   `namesClash` input.
 - **Open:** Q2–Q5 await the owner (Q6 is settled by S5's findings).
-- **M0:** ng-bootstrap 22.37.0 is in `package.json`. S2, S3 and S5 are read in the code (§7). S1 and S4 need code and
-  a running Mercator, and are not run.
+- **M0:** ng-bootstrap 22.37.0 is in `package.json`.
+- **Spikes (§7):** S2, S3 and S5 are read in the code. S1 and S4 ran on a dev-only bench, `lab/folders`. S1 confirmed
+  D4 and filed four component gaps as ng-bootstrap#481. S4's counts are ready for the owner to try before answering
+  Q2 and Q5.
 - **D1–D11** are Claude's, from the evidence below, and open to the owner's override.
 
 It amends `docs/mercator_PRD.md` §5.26 (the drawing list and Upload) and the styles PRD's D48 (where a `.lib` upload's
@@ -242,6 +244,64 @@ PRD §5.20).
   - **Look at it:** in dark mode, prerendered, and on the E2E host's three devices (main PRD §5.30).
   - **Output:** D4's "load at once" confirmed, and anything missing from ng-bootstrap#479 added there.
   - Can start on 22.36.0; repeat on #479's release.
+  - **Findings (2026-12-10, on 22.37.0, the lab route `lab/folders`; Chromium through Playwright, the dev build):**
+    - **The bench** (`ClientApp/src/app/lab/folders-bench.component.*`, dev builds only, D31):
+      - It generates the library at D4's scale (`?folders=200&depth=6&drawings=100&seed=1`): one chain 6 deep, the
+        rest spread at random, and "Shared with me" holding the starter (D6). `?real=1` lists the user's own drawings
+        from `GET /api/mercator/drawings` instead, over the same generated folders.
+      - Every operation is applied to the bench's own nodes; nothing reaches the server. "Each operation's event against
+        the server's answer" therefore waits for M2's endpoints. S5 counted their store requests.
+      - It binds what D3, D6, D7, D9 and D10 ask:
+        - `nameComparison` and `namesClash`;
+        - per-node `allowOperations`, `hrefFor` and the locale;
+        - a `conflictResolver` that renames a moved folder to the first free " (n)", D7's rule.
+    - **D4's "load at once" holds.** The first render of 302 nodes took 935 elements in the page, measured from setting
+      `nodes` to `afterNextRender` and to the next animation frame. Medians of 5 loads each:
+      | Size (the E2E host's) | Rendered | Painted |
+      |---|---|---|
+      | Desktop 1280 × 800 | 64 ms | 82 ms |
+      | Tablet 820 × 1180 | 58 ms | 71 ms |
+      | Phone 390 × 844 | 43 ms | 52 ms |
+      These were viewport sizes on this machine's Chromium, not real devices, and a dev build. The tree draws only
+      its open levels (34 tree items in the page at Home, of 201 folders), so the 200 folders cost little until they
+      are expanded.
+    - **`nodeOpen` → `/d/{key}`:** Enter and double-click emit `nodeOpen`, which D10 sends through the router. A plain
+      click on a drawing's link (`hrefFor`) selects it and does not navigate, so there is no full page load. The link
+      is there for a new tab and for the server render.
+    - **The operations, each checked in the page:**
+      - New folder with a sibling folder's name in another case ("bRUGGE" beside "Brugge"): refused.
+      - Renaming a drawing to another drawing's name: allowed (F5).
+      - Renaming a folder to a sibling folder's name: refused, and the editor stays open.
+      - Deleting "Level 1": `deleteConfirm` named 89 folders and 31 drawings, and they all went.
+      - Cut and Paste, and dragging a drawing onto a folder: moved.
+      - Moving "Survey" into a folder that holds "survey": it arrived as "Survey (2)".
+    - **The starter's folder (D6):**
+      - Inside "Shared with me", New folder, Rename, Delete, Cut and Paste are disabled. F2 and Delete do nothing.
+      - Dropping a drawing on it is refused.
+      - The consumer's own Upload command stayed enabled at first. A custom command's `enabled` gets the selection,
+        not the open folder, so the bench rebuilds `commands` from `currentFolderId`, and M4 does the same.
+    - **Looked at:**
+      - Dark (Mercator's default) and light both read correctly.
+      - Below 36rem the tree becomes the Folders drawer, and a six-level breadcrumb wraps onto two lines without
+        overflowing.
+      - Mercator should pass its own folder and drawing glyphs through `iconResolver` (M4): the built-in folder glyph
+        is a heavy filled shape, mostly in the icons view.
+      - "Prerendered" does not apply: Mercator has no server render.
+    - **Four gaps, filed as
+      [ng-bootstrap#481](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/481)** (#479 was closed by #480):
+      1. Opening a folder with Enter or a double-click leaves focus on `<body>`, so Ctrl+V, F2, Delete and the
+         arrows stop working until the next click.
+      2. The breadcrumb draws "/ ›": the breadcrumb's own stylesheet
+         (`.breadcrumb-item:where([data-mps], …) + .breadcrumb-item::before`) matches the file manager's
+         `span.breadcrumb-item`.
+      3. A refused name is only announced to screen readers:
+         - the New folder prompt asks again with the same label, and the `dialogResolver` request has no field for the
+           reason;
+         - the rename editor gets no `aria-invalid`;
+         - no `errorReported` is emitted.
+      4. The tree pane opens at half the width and has no input for it. At 1280 px the list's six columns overflow.
+         Also asked there: the open folder passed to a command's `enabled`.
+    - None of the four blocks M4. Items 1 and 3 do bear on its E2E checks, so M4 takes the release that fixes them.
 - **S2 — A per-query view in ng-spark (Q4).**
   - **The hook:** `SPARK_QUERY_VIEWS`, `{ id, component, matches(query, entityType) }`. It replaces
     `<spark-query-grid>` for the queries it matches; the action bar, title, notifications and URL scope stay.
@@ -363,6 +423,51 @@ PRD §5.20).
   - **Also settle where the target sits:** a generic part of Spark.Files' task dialog (a `target` with a label, a
     Change… callback and the tree), or Mercator's own `<bs-modal>` before it (F11).
   - **Output:** the owner answers Q2 and Q5 from the prototypes.
+  - **Findings (2026-12-10, S1's bench with `?flow=a|b|c`; for the owner to try at `https://localhost:5021/lab/folders`
+    on a desktop and a phone):**
+    - **What the prototypes do:**
+      - **A:** the file manager's own Upload (and OS drops) into the open folder, with progress in its upload panel.
+      - **B:** a command opens the file picker first, then Mercator's `<bs-modal>` with the folder tree, New folder
+        and Home. The tree starts at the open folder.
+      - **C:** the same modal, shaped like Spark.Files' task dialog: the file is chosen inside it, and "Into: Home ›
+        Gent" names the open folder, with Change… for the tree.
+      - Nothing is uploaded: each upload's progress is played back. A `.lib` is read in the browser for its groups,
+        so case 2 used the owner's real `PYTHAGOR.LIB` (19 groups), read from its own folder and never committed.
+    - **How it counted:** the bench counts the user's (trusted) clicks from the press on Upload, and the dialogs, the
+      OS picker included. Opening the folder before pressing Upload is counted apart. Every case started at Home.
+      | Case | A | B | C |
+      |---|---|---|---|
+      | 1. One DWG into Level 1 › 2 › 3 | 3 opens + 1 click, 1 dialog | 5 clicks, 2 dialogs, plus scrolling the tree to "Level 1" | 7 clicks, 2 dialogs (through Change…) |
+      | 2. A `.lib` of 19 groups (D7's new folder) at Home | 1 click, 1 dialog | 2 clicks, 2 dialogs | 3 clicks, 2 dialogs |
+      | 3. Five DXFs into Level 3 | 3 opens + 1 click, 1 dialog (one pick of five) | 3 opens + 10 clicks, 10 dialogs* | 3 opens + 15 clicks, 10 dialogs* |
+      \* Computed as 5 × the measured count for one file into the open folder (B: 2 clicks; C: 3). B and C take one
+      file per dialog, as Spark.Files' task dialog does (F11).
+    - **D7 worked in all three flows.** The library made the folder "PYTHAGOR" in the target and opened it, with its
+      19 style drawings selected.
+    - **The target:**
+      - A shows it only in the breadcrumb above the list. The upload panel names the file, not the folder.
+      - B's tree lists 33 top-level folders in numeric order, with no filter. Reaching a folder three deep took 2
+        expands and a select, after scrolling.
+      - C hides the tree until Change…, so an upload into the open folder never sees it.
+    - **On a phone (390 × 844)** the B/C dialog, with the tree open, measured 344 × 730, scrolled inside, and did not
+      overflow. A was not tried at that size.
+    - **Several files (Q5):** A takes them already: the component's picker is always `multiple`, and OS drops land in
+      the folder they are dropped on. For B or C, Spark.Files' task dialog would need to take several files.
+    - **Where the target sits:**
+      - With C, it belongs in Spark.Files' task dialog: a generic `target` with a label, a Change… callback and the
+        tree. Mercator's own modal before it would make a third dialog, because the task dialog already shows the
+        phases.
+      - With A, no dialog is needed. The file manager's upload panel shows progress and phases
+        (`reportUploadProgress`, `phase`).
+      - But A's uploads arrive as `uploadRequest`, not through the `UploadDrawing` custom action. The 8 E2E classes'
+        `RunActionAsync(page, "UploadDrawing")` would have to move to the file manager's Upload (M6). The storage line
+        the action passes to the dialog (the main PRD's D29) would need another place. The quota itself stays where it is enforced,
+        in `POST /api/mercator/drawings`.
+    - **Claude's reading:**
+      - The counts favour A: per upload, C costs 2 more clicks and 1 more dialog.
+      - A's risk, the implicit target, is softened by the breadcrumb directly above the list, and by dragging a
+        wrong upload to its folder (S5).
+      - The recommendation in §4 stays C only if the owner, having tried both, wants the target named in a dialog.
 - **S5 — Moving.**
   - **Check:**
     - a paste of mixed folders and drawings (`operation` kind `paste`, `sourceIds`, `targetFolderId`) as one server
@@ -465,3 +570,10 @@ The checks: one build and test run at the end, then the pull request, whose chec
     and the datatable) and keeps the grid's state. It writes the grid's two-way selection, takes Spark's fetch for its
     rows, and gets a reload token. `ownsSearch` and `ownsParentScope` hide the page's search box and "Filtered by"
     bar.
+  - S1 and S4 on the bench `lab/folders` (§7):
+    - D4's "load at once" holds: 43–64 ms to the first render at the three E2E sizes.
+    - Every operation and D6's read-only folder behave as specified.
+    - Four component gaps were filed as ng-bootstrap#481: focus after opening a folder, a double breadcrumb
+      separator, refused names shown only to screen readers, and the tree's width.
+    - S4 counted the clicks and dialogs of flows A, B and C over the three cases, using the owner's real
+      `PYTHAGOR.LIB` for case 2.
