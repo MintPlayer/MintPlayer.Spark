@@ -10,7 +10,10 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Actions;
+using MintPlayer.Spark.Queries;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 
@@ -181,6 +184,68 @@ public sealed class FolderTests : MercatorTest
         (await RefusalAsync(() => SaveAsync(Bob, new Folder { Name = "Three" }, quotas: TwoFolders))).Should().BeNull();
 
         new MercatorQuotas().MaxFolders.Should().Be(200);
+    }
+
+    private async Task<DrawingServiceTests.Target> AskAsync(User user, DisableActionsPhase phase, DisableActionsTargetKind kind, string? actionName, Action<MercatorQuotas>? quotas = null)
+    {
+        using var scope = Container(user, quotas).CreateScope();
+        var target = new DrawingServiceTests.Target();
+        await ActivatorUtilities.CreateInstance<FolderActions>(scope.ServiceProvider).OnDisableActionsAsync(target, new DisableActionsContext
+        {
+            Phase = phase,
+            TargetKind = kind,
+            ActionName = actionName,
+        });
+        return target;
+    }
+
+    [Fact]
+    public async Task Past_the_folder_quota_the_folder_list_withholds_New_and_says_why()
+    {
+        void TwoFolders(MercatorQuotas q) => q.MaxFolders = 2;
+        await SeedFolderAsync("folders/one", "One", Alice.Id!);
+
+        var list = await AskAsync(Alice, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null, TwoFolders);
+        list.Disabled.Should().BeEmpty();
+        list.Notifications.Should().BeEmpty();
+
+        await SeedFolderAsync("folders/two", "Two", Alice.Id!);
+
+        list = await AskAsync(Alice, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null, TwoFolders);
+        list.Disabled.Should().BeEquivalentTo(["New"]);
+        var notice = list.Notifications.Should().ContainSingle().Which;
+        notice.Kind.Should().Be(NotificationKind.Warning);
+        notice.Message.GetValue("en").Should().Be("You have 2 folders, the most allowed is 2. Delete one first.");
+        var create = await AskAsync(Alice, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "New", TwoFolders);
+        create.Disabled.Should().BeEquivalentTo(["New"]);
+        create.Notifications.Should().BeEmpty();
+        (await AskAsync(Bob, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null, TwoFolders)).Disabled.Should().BeEmpty();
+    }
+
+    // ---- M4: what the file manager lists ---------------------------------------------------------------------------
+
+    /// <summary>The ids <c>My_Folders</c> lists for <paramref name="user"/>, once the store has caught up with the seeds.</summary>
+    private async Task<List<string>> MyFoldersAsync(User user)
+    {
+        await Store.WaitForConsistencyAsync(null, [Store.GetCollectionName(typeof(Folder))], DrawingService.IndexWait, null, default);
+        using var scope = Container(user).CreateScope();
+        var actions = ActivatorUtilities.CreateInstance<FolderActions>(scope.ServiceProvider);
+        var session = scope.ServiceProvider.GetRequiredService<ISparkSession>();
+        var args = new CustomQueryArgs { Query = new SparkQuery { Id = Guid.NewGuid(), Name = "My_Folders", Source = "Custom.My_Folders" } };
+        return [.. (await session.ToListAsync(await actions.My_Folders(args))).Select(f => f.Id!)];
+    }
+
+    [Fact]
+    public async Task My_folders_lists_the_callers_own_folders_even_for_an_administrator()
+    {
+        await SeedFolderAsync("folders/a", "Gent", Alice.Id!);
+        await SeedFolderAsync("folders/b", "Gent", Bob.Id!);
+        await SeedFolderAsync("folders/c", "Leuven", "users/admin");
+
+        (await MyFoldersAsync(Alice)).Should().BeEquivalentTo(["folders/a"]);
+        // The library is the caller's own: an administrator's row filter shows every folder, the file manager does not.
+        (await MyFoldersAsync(new User("users/admin", MercatorAccess.AdministratorGroup))).Should().BeEquivalentTo(["folders/c"]);
+        (await MyFoldersAsync(new User(null))).Should().BeEmpty();
     }
 
     // ---- D2: nothing is filed into another user's folder ----------------------------------------------------------

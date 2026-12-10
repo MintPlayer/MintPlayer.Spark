@@ -6,6 +6,7 @@ import {
   EntityType,
   PersistentObject,
   SparkDeletedFilter,
+  QueryColumn,
   QueryResultItem,
   SparkQuery,
   type SparkSelectionMode,
@@ -184,6 +185,15 @@ export interface SparkQueryViewContext {
   fetch: DatatableFetch<QueryResultItem>;
   /** Bumped by every reload of the grid (an action's `refreshOnCompleted`, the page's `reload()`): fetch again. */
   reloadToken: Signal<number>;
+  /** The result's columns (`ShowedOn.Query`), in their order; empty until the first page. */
+  columns: Signal<QueryColumn[]>;
+  /**
+   * What the grid draws in `row`'s `column`: a lookup's translated label, a reference's breadcrumb, a `Date` for a
+   * date, '' when unset. Read in a computed, it follows the lookups as they load.
+   */
+  cellValue(row: QueryResultItem, column: QueryColumn): unknown;
+  /** Shows `message` in the grid's alert, as a failed fetch or action does; null clears it. */
+  showError(message: string | null): void;
   /** Where a row opens: its detail page, the host's `rowRoute`, or null when it has none or the type is not readable. */
   rowLink(row: QueryResultItem): UrlTree | unknown[] | null;
   /** Opens a row as a click on it would. */

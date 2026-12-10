@@ -4,8 +4,11 @@ using Mercator.Entities;
 using Mercator.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
+using MintPlayer.Spark.Queries;
 
 namespace Mercator.Actions;
 
@@ -16,6 +19,7 @@ namespace Mercator.Actions;
 public partial class FolderActions : DefaultPersistentObjectActions<Folder>, IBeforeSave<Folder>, IBeforeDelete<Folder>, IAfterDelete<Folder>
 {
     [Inject] private readonly MercatorAccess access;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly FolderService folders;
     [Inject] private readonly DrawingService drawings;
 
@@ -41,6 +45,38 @@ public partial class FolderActions : DefaultPersistentObjectActions<Folder>, IBe
         if (!deletedDrawings.TryGetValue(context, out var ids)) return;
         foreach (var id in ids)
             await drawings.DeleteContentAsync(id, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// The caller's own folders, for the file manager on My drawings (docs/mercator_drawing_folders_PRD.md M4). An
+    /// administrator's row filter lets every user's folders through, and those belong in no one's library. Source:
+    /// "Custom.My_Folders".
+    /// </summary>
+    public Task<IQueryable<Folder>> My_Folders(CustomQueryArgs args)
+    {
+        var userId = access.UserId;
+        IQueryable<Folder> query = userId is null
+            ? Enumerable.Empty<Folder>().AsQueryable()
+            : session.Query<Folder>().Where(f => f.CreatedBy == userId);
+        return Task.FromResult(query);
+    }
+
+    /// <summary>
+    /// Past the folder quota (D4) a folder list no longer offers New and says why, as a drawing list does past its own
+    /// (#735). Asked at load for a query's result, and at submit for New, which a create past the quota then fails with
+    /// 403; the before-save hook would refuse it too.
+    /// </summary>
+    public override async Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
+    {
+        var asks = context.Phase == DisableActionsPhase.Load
+            ? context.TargetKind == DisableActionsTargetKind.Query
+            : context.ActionName == "New";
+        if (!asks || access.UserId is not { } userId) return;
+        if (await folders.NewFolderRefusalAsync(userId, CancellationToken.None) is not { } refusal) return;
+
+        target.DisableActions("New");
+        if (context.Phase == DisableActionsPhase.Load)
+            target.AddNotification(refusal, NotificationKind.Warning);
     }
 
     /// <summary>The owner's folders, every action alike (D2). WITH CHECK holds a create to the same rule.</summary>

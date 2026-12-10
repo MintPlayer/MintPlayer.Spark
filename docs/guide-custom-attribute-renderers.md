@@ -539,6 +539,9 @@ that matches wins. The grid keeps its spinner, its alert, the page notifications
 - `fetch`, Spark's own page fetch, which also records the result count, the withheld actions and the
   notifications;
 - `reloadToken`, to fetch again when it moves: an action's `refreshOnCompleted`, a new search or filter;
+- `columns` and `cellValue(row, column)`: the result's columns, and what the grid would draw in a cell (a
+  lookup's label, a reference's breadcrumb, a `Date`);
+- `showError(message)`, which shows a failure in the grid's alert;
 - `rowLink(row)` and `openRow(row)`.
 
 Two flags change the query page around it:

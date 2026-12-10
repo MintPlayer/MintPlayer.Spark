@@ -371,7 +371,7 @@ public sealed class DrawingServiceTests : MercatorTest
     }
 
     /// <summary>What <c>OnDisableActionsAsync</c> withheld and said, as the query result or object would carry it.</summary>
-    private sealed class Target : IDisablable
+    internal sealed class Target : IDisablable
     {
         public List<string> Disabled { get; } = [];
         public List<PageNotification> Notifications { get; } = [];

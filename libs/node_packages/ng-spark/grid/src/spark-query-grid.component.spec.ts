@@ -1661,6 +1661,38 @@ describe('SparkQueryGridComponent query views (SPARK_QUERY_VIEWS)', () => {
     expect(context().reloadToken()).toBe(before + 2);
   });
 
+  it("the context carries the columns, each cell as the grid draws it, and an error for the grid's alert", async () => {
+    const { fixture, el } = await setupWith([pageView()], { viewHost: 'page' });
+    await context().fetch(page);
+    fixture.detectChanges();
+
+    const [column] = context().columns();
+    expect(column.name).toBe('FirstName');
+    expect(context().cellValue(samplePage.items[0], column)).toBe('Alice');
+
+    context().showError('That folder does not exist.');
+    fixture.detectChanges();
+    expect(el.querySelector('bs-alert')?.textContent).toContain('That folder does not exist.');
+    context().showError(null);
+    fixture.detectChanges();
+    expect(el.querySelector('bs-alert')).toBeNull();
+  });
+
+  it('a preset filter that names no attribute reloads nothing; one that does, reloads', async () => {
+    const { fixture } = await setupWith([pageView()], { viewHost: 'page' });
+    const before = context().reloadToken();
+
+    fixture.componentRef.setInput('presetFilters', [{ name: 'shared', includes: ['1'] }]);
+    fixture.detectChanges();
+    await settle(fixture);
+    expect(context().reloadToken()).toBe(before);
+
+    fixture.componentRef.setInput('presetFilters', [{ name: 'FirstName', includes: ['Alice'] }]);
+    fixture.detectChanges();
+    await settle(fixture);
+    expect(context().reloadToken()).toBe(before + 1);
+  });
+
   it('opens a row where its link points, with the list as the way back', async () => {
     const { c } = await setupWith([pageView()], { viewHost: 'page' });
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);

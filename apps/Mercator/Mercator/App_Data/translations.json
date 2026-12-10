@@ -6726,6 +6726,13 @@
         "fr": "Mes dessins",
         "nl": "Mijn tekeningen"
       }
+    },
+    "My_Folders": {
+      "label": {
+        "en": "My folders",
+        "fr": "Mes dossiers",
+        "nl": "Mijn mappen"
+      }
     }
   },
   "styleItem": {

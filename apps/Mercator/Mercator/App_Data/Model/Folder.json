@@ -73,7 +73,7 @@
         "query": "GetFolders",
         "referenceType": "Mercator.Entities.Folder",
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "Query",
         "rules": []
       }
     ],
@@ -84,6 +84,20 @@
       "id": "c723df95-66bc-4fbf-87d6-35628c7fda94",
       "name": "GetFolders",
       "source": "Database.Folders",
+      "sortColumns": [
+        {
+          "property": "Name",
+          "direction": "asc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "Folder"
+    },
+    {
+      "id": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000002",
+      "name": "My_Folders",
+      "source": "Custom.My_Folders",
+      "alias": "my-folders",
       "sortColumns": [
         {
           "property": "Name",

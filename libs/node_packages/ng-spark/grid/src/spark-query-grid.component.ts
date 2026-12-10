@@ -134,6 +134,9 @@ export class SparkQueryGridComponent {
   private readonly viewReloads = signal(0);
   private readonly viewReloadToken = this.viewReloads.asReadonly();
   private readonly viewSelection = computed(() => this.selection());
+  private readonly viewColumns = computed(() => this.allColumns());
+  /** The cell text the template draws through `queryCellValue`; the pipe is pure, so one instance serves every call. */
+  private readonly cellPipe = new QueryCellValuePipe();
 
   /** What the active view is told; null while the query, its type or its fetch are not there yet. */
   protected readonly viewContext = computed((): SparkQueryViewContext | null => {
@@ -154,6 +157,9 @@ export class SparkQueryGridComponent {
       setSelection: rows => this.selection.set([...rows]),
       fetch,
       reloadToken: this.viewReloadToken,
+      columns: this.viewColumns,
+      cellValue: (row, column) => this.cellPipe.transform(column, row, this.lookupReferenceOptions()),
+      showError: message => this.errorMessage.set(message),
       rowLink: row => this.canRead() ? this.rowLinkFor(row) : null,
       openRow: row => this.openRow(row),
     };
@@ -982,6 +988,9 @@ export class SparkQueryGridComponent {
       if (firstPreset) { firstPreset = false; return; }
       untracked(() => {
         const next = applicablePresetFilters(presetFilters, this.entityType());
+        // A URL parameter that names no attribute (a query view's own state, #819's `?shared=1`) leaves the
+        // applied filters as they were: the same rows, so nothing to fetch and no selection to drop.
+        if (JSON.stringify(next) === JSON.stringify(this.appliedPresetFilters())) return;
         const previous = new Set(this.appliedPresetFilters().map(f => f.name));
         const replaced = new Set(next.map(f => f.name));
         this.appliedPresetFilters.set(next);

@@ -75,7 +75,7 @@
         "query": "GetFolders",
         "referenceType": "Mercator.Entities.Folder",
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "Query",
         "rules": []
       },
       {
