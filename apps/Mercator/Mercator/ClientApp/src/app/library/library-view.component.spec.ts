@@ -98,7 +98,7 @@ describe('LibraryViewComponent', () => {
     fixture.detectChanges();
   };
 
-  const mount = async (parent: SparkQueryViewContext['parent'] = null, url = '/'): Promise<void> => {
+  const mount = async (parent: SparkQueryViewContext['parent'] = null, url = '/', template = ''): Promise<void> => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -108,7 +108,7 @@ describe('LibraryViewComponent', () => {
       ],
     });
     // The file manager is a web component; the spec drives the view's own logic, not its rendering.
-    TestBed.overrideComponent(LibraryViewComponent, { set: { template: '', imports: [] } });
+    TestBed.overrideComponent(LibraryViewComponent, { set: { template, imports: [] } });
     await TestBed.inject(Router).navigateByUrl(url);
     context = makeContext(parent);
     fixture = TestBed.createComponent(LibraryViewComponent);
@@ -278,6 +278,22 @@ describe('LibraryViewComponent', () => {
     expect(Object.fromEntries(created.attributes.map((a) => [a.name, a.value]))).toEqual({ Name: 'Survey', ParentId: 'folders/f1' });
     await settle();
     expect(context.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("puts the caret in a prompt's field, its name selected, after the modal has focused its close button", async () => {
+    await mount(null, '/', '@if (dialog()?.prompt) { <button type="button">×</button><input #prompt data-library-prompt [value]="dialog()!.value" /> }');
+    document.body.appendChild(fixture.nativeElement);
+
+    void view.dialogResolver({ kind: 'prompt', intent: 'new-folder', label: 'Folder name', defaultValue: 'New folder' });
+    await settle();
+    // What the modal's focus trap does as it opens: the first focusable element, its close button.
+    (fixture.nativeElement as HTMLElement).querySelector('button')!.focus();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    const field = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('[data-library-prompt]')!;
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 'New folder'.length]);
+    fixture.nativeElement.remove();
   });
 
   it('renames a folder and a drawing through Spark, each under its own type', async () => {

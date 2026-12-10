@@ -768,6 +768,16 @@ The checks: one build and test run at the end, then the pull request, whose chec
       bundle, the editor's included: 1.56 MB, 333 kB transferred, against 1.41 MB and 301 kB on 2026-12-08. A host
       component registers instead and defers the view (`@defer (on immediate)`): 1.42 MB and 306 kB, and the view is a
       chunk of 113 kB (29 kB) that only My drawings loads. Both builds pass; the 1 MB budget was exceeded before #819.
+    - **Checked in the browser** (dev host, a new account):
+      - New folder, a folder inside it, cut and paste of a style drawing into it, and its URL with `?lang` kept;
+      - the toolbar's Edit on for a selected drawing and off for a folder;
+      - delete asking "This also deletes what is inside: 1 folder and 1 drawing." and leaving nothing on the server;
+      - the texts in Dutch.
+
+      One defect came up: the prompt opened with focus on the modal's close button, because its focus trap takes the
+      first focusable element. The view now focuses its field, name selected, once per opening. A 19th test failed
+      first on that, then passed with the 18 others; the browser then showed the field focused with "New folder"
+      selected.
     - **Not this pull request's:** CI's model and security verify loops leave Mercator out, and Mercator's model fails
       the verify on `MercatorShape`'s refresh triggers, which nothing implements. Filed as #821.
     - The E2E test (`MercatorLibraryTests`) makes a folder, renames it, and cuts a drawing into it. It compiles, and

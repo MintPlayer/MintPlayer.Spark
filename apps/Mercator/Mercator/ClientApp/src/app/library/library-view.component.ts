@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, PendingTasks, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, PendingTasks, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, UrlTree } from '@angular/router';
 import { Color } from '@mintplayer/ng-bootstrap';
@@ -117,6 +117,9 @@ export class LibraryViewComponent {
   protected readonly treeSize = signal<number | string | null | undefined>(320);
   protected readonly pending = signal<Readonly<Record<string, OperationKind>>>({});
   protected readonly dialog = signal<LibraryDialog | null>(null);
+  private readonly promptField = viewChild<ElementRef<HTMLInputElement>>('prompt');
+  /** The prompt the field was last focused for: typing re-creates the dialog, and must not select the text again. */
+  private focusedPrompt: LibraryDialog['resolve'] | null = null;
 
   protected readonly locale = computed(() => this.lang.language() || 'en');
   protected readonly timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -240,6 +243,20 @@ export class LibraryViewComponent {
           this.pushed = [];
           this.selectedIds.set([]);
         }
+      });
+    });
+    // The modal's focus trap puts focus on its close button as it opens. A prompt takes it, its text selected, so a
+    // name can be typed at once; the timeout runs after that render.
+    effect(() => {
+      const d = this.dialog();
+      untracked(() => {
+        if (!d?.prompt || d.resolve === this.focusedPrompt) return;
+        this.focusedPrompt = d.resolve;
+        setTimeout(() => {
+          const field = this.promptField()?.nativeElement;
+          field?.focus();
+          field?.select();
+        });
       });
     });
   }
