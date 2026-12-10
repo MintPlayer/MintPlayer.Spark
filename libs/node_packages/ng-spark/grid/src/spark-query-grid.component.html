@@ -26,6 +26,15 @@
   <spark-page-notifications [notifications]="notifications()" />
 
   <!--
+    A query view (SPARK_QUERY_VIEWS, #819) draws instead of the selection bar and the datatable: the
+    spinner, the alert and the notifications above stay the grid's, and so does every action.
+  -->
+  @if (activeView(); as view) {
+    @if (viewContext(); as context) {
+      <ng-container *ngComponentOutlet="view.component; inputs: { context: context }" />
+    }
+  } @else {
+  <!--
     One datatable, two row sources. `[data]` and `[fetch]` are mutually exclusive in
     ng-bootstrap — binding both makes `[fetch]` win silently — so exactly one is ever non-null
     here: `fetchFn` is left null whenever `data` is bound. A live grid still uses `[fetch]`: its pages
@@ -171,6 +180,7 @@
       }
     </ng-template>
   </bs-datatable>
+  }
 } @else {
   <!-- The query could not be resolved. Rendering something keeps the host's layout intact and,
        crucially, makes the failure visible: this branch used to render nothing at all. -->

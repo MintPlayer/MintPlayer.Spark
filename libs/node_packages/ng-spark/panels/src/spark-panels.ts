@@ -1,4 +1,6 @@
-import { InjectionToken, Type } from '@angular/core';
+import { InjectionToken, Signal, Type } from '@angular/core';
+import type { UrlTree } from '@angular/router';
+import type { DatatableFetch } from '@mintplayer/ng-bootstrap/datatable';
 import {
   EntityPermissions,
   EntityType,
@@ -6,6 +8,7 @@ import {
   SparkDeletedFilter,
   QueryResultItem,
   SparkQuery,
+  type SparkSelectionMode,
 } from '@mintplayer/ng-spark/models';
 
 /**
@@ -149,6 +152,70 @@ export interface SparkDetailLayout {
 
 /** Multi-provider: layouts that replace the attribute cards of the routed detail page for the objects they match. */
 export const SPARK_DETAIL_LAYOUTS = new InjectionToken<SparkDetailLayout[]>('SparkDetailLayouts');
+
+/** Where a Spark grid is drawn: the routed query page, or a card (a detail page's sub-query, a board tile). */
+export type SparkQueryViewHost = 'page' | 'card';
+
+/**
+ * What a query view (`SPARK_QUERY_VIEWS`) is told about the list it draws. The grid hands it a new object
+ * whenever the query, its type, its rights, the parent or the fetch change; `selection` and `reloadToken` are
+ * signals within it.
+ */
+export interface SparkQueryViewContext {
+  query: SparkQuery;
+  entityType: EntityType;
+  /** Type-level rights of `entityType`; null while they load. */
+  permissions: EntityPermissions | null;
+  /** The parent the list is scoped to (a sub-query's container, or the URL's `?parentId=&parentType=`). */
+  parent: { id: string; type: string } | null;
+  /** The grid's soft-deletion mode (null when the grid sends none). */
+  deleted: SparkDeletedFilter | null;
+  /** Whether rows may be ticked here: `'none'` when no action on the toolbar takes a selection. */
+  selectionMode: Signal<SparkSelectionMode>;
+  /** The ticked rows. The toolbar's rules, Edit, Delete and the custom actions all act on these. */
+  selection: Signal<QueryResultItem[]>;
+  /** Ticks exactly `rows`: what a view does as its user selects. */
+  setSelection(rows: readonly QueryResultItem[]): void;
+  /**
+   * Runs the query, as the datatable would: the parent, the deleted mode and the preset filters, its
+   * page's count, columns, withheld actions and notifications recorded on the grid. A failure is shown in
+   * the grid's alert and answers an empty page.
+   */
+  fetch: DatatableFetch<QueryResultItem>;
+  /** Bumped by every reload of the grid (an action's `refreshOnCompleted`, the page's `reload()`): fetch again. */
+  reloadToken: Signal<number>;
+  /** Where a row opens: its detail page, the host's `rowRoute`, or null when it has none or the type is not readable. */
+  rowLink(row: QueryResultItem): UrlTree | unknown[] | null;
+  /** Opens a row as a click on it would. */
+  openRow(row: QueryResultItem): void;
+}
+
+/**
+ * A component drawn in place of a Spark grid's selection bar and datatable, for the queries it `matches`
+ * (#819): Mercator's file manager over its drawings. It must declare
+ * `context = input.required<SparkQueryViewContext>()`. The grid's loading state, its alert, the page
+ * notifications and every action stay the grid's; the first matching view wins.
+ *
+ * A live query is not followed in a view: its pushes refresh the datatable, which a view replaces.
+ */
+export interface SparkQueryView {
+  /** Unique name; a second registration with the same id replaces the first. */
+  id: string;
+  component: Type<unknown>;
+  /** Whether this view draws `query` here. Read in a computed, so keep it cheap. */
+  matches(query: SparkQuery, entityType: EntityType, host: SparkQueryViewHost): boolean;
+  /** The view has a search of its own: the query page hides Spark's search box. */
+  ownsSearch?: boolean;
+  /**
+   * The view keeps the URL's parent as its own state (an open folder). The query page hides it from
+   * "Filtered by", its New creates inside it, and a new parent keeps the grid and the view: only
+   * `context.parent` and `context.fetch` change, and the view fetches again if it needs to.
+   */
+  ownsParentScope?: boolean;
+}
+
+/** Multi-provider: views that replace the body of every Spark grid whose query they match. */
+export const SPARK_QUERY_VIEWS = new InjectionToken<SparkQueryView[]>('SparkQueryViews');
 
 /** Multi-provider: panels under the attributes of the routed detail page. */
 export const SPARK_DETAIL_PANELS = new InjectionToken<SparkDetailPanel[]>('SparkDetailPanels');

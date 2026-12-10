@@ -16,6 +16,8 @@ PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer
   before-save hook, with `FolderTests`. Nothing in the browser yet.
 - **M2:** the folder operations on the server: the move endpoint (S5, D5), Q3 (b)'s delete, and the account's folders
   (D12). Still nothing in the browser.
+- **M3:** ng-spark's `SPARK_QUERY_VIEWS` (`withQueryViews`, S2, D13), with its guide entry. No app registers a view
+  yet.
 - **Spikes (§7):** S2, S3 and S5 are read in the code. S1 and S4 ran on a dev-only bench, `lab/folders`. S1 confirmed
   D4 and filed four component gaps as ng-bootstrap#481, fixed by ng-bootstrap PR #482 and released in 22.38.0. S4's
   counts are ready for the owner to try before answering Q2 and Q5.
@@ -279,6 +281,17 @@ S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone
   ng-bootstrap#479 item 15 lands.
 - **D11 — Copy is off.** Copying a drawing copies its content, which is a feature of its own. `allowOperations.copy` is
   false; Cut and Paste move.
+- **D13 — A query view that owns the parent scope keeps it as the page's state** (M3, `ownsParentScope`).
+  - **A new parent keeps the grid and the view.** Opening a folder must not resolve the query, its type, rights and
+    actions again: that is four requests and the spinner per folder, and the spinner would destroy the file manager
+    with its tree state. The grid swaps only the fetch, and drops the selection, which named the old folder's rows.
+    Another query, or a load still running or failed, still loads in full.
+  - **New creates inside it,** as a sub-query card's New does: the query page forwards the URL's parent and the query
+    id. It does so only under such a view. A parent that is a filter, as the History link's is, is left behind: its
+    query is not one of the parent type's sub-queries, so the server would refuse it (`SubQueryNewParent.cs:21-50`).
+  - "Filtered by" does not show that parent, and Clear filters keeps it.
+  - **The grid's `viewHost` defaults to `'card'`.** Only the query page says `'page'`, so a grid host added later
+    never draws a page-only view by accident.
 
 ## 7. Spikes
 
@@ -467,11 +480,16 @@ PRD §5.20).
       Ordered and replaced by id through `orderSparkExtensions`; the first match wins. The grid resolves the active
       view, and the page reads `grid().activeView()` for the two flags.
     - **Not covered in v1:** following a live query in a view. `My_Drawings` is not live.
-    - **Still to prove in M3,** red test first:
-      - a matching view replaces the body;
+    - **Proven in M3,** red test first (`SparkQueryGridComponent query views`, 8 tests; `SparkQueryListComponent query
+      views`, 3 tests):
+      - a matching view replaces the body, and the notifications stay;
+      - the view's rows come from Spark's fetch, with the parent, and its notifications reach the page;
       - the toolbar's rules follow `setSelection`;
-      - `refreshOnCompleted` bumps `reloadToken`;
-      - a non-matching query, and a card when the view says `'page'` only, keep the datatable.
+      - a reload and `refreshOnCompleted` bump `reloadToken`;
+      - a non-matching query, and a card when the view says `'page'` only, keep the datatable;
+      - `ownsSearch` hides the search box, and `ownsParentScope` behaves as D13 says.
+    - **As built,** the context also carries `deleted`, `selectionMode` and `openRow(row)`, and `rowLink(row)` (a
+      `UrlTree` or a route, or null) replaces `rowRoute`. The contract is in `panels/src/spark-panels.ts`.
 - **S3 — How the open folder reaches the server.**
   - **Compare:** Spark's parent scope (`?parentId=&parentType=Folder`, `args.Parent`, F9) with a parameter of
     Mercator's own.
@@ -700,3 +718,8 @@ The checks: one build and test run at the end, then the pull request, whose chec
     read once per request it passes (D12).
     - The move endpoint adds a line to Mercator's route snapshot.
     - Mercator has no CSRF surface test (only CodeCoverage has one) and no translation golden.
+  - M3, by TDD, in ng-spark. With the token and stubs in place, the 8 view tests that need a drawn view failed: no view
+    was drawn. The 3 that keep the datatable passed, as they should. With the view drawn, the grid's and the query
+    page's spec files pass, 145 of 145, and the specs' type-check (`tsconfig.spec.json`, CI's gate) is clean. Two
+    choices went beyond S2's contract and are recorded as D13: a new parent under the view keeps the grid, and New
+    forwards the parent only under such a view.

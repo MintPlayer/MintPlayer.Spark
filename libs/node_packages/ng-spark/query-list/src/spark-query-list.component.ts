@@ -105,6 +105,13 @@ export class SparkQueryListComponent {
   protected readonly canCreate = computed(() => this.grid()?.offersCreate() ?? false);
   protected readonly resultCount = computed(() => this.grid()?.resultCount() ?? null);
   protected readonly isVirtualScrolling = computed(() => this.grid()?.isVirtualScrolling() ?? false);
+  /** The query view the grid draws instead of its datatable (`SPARK_QUERY_VIEWS`, #819), if any. */
+  protected readonly activeView = computed(() => this.grid()?.activeView() ?? null);
+  /**
+   * The view keeps the URL's parent as its own state (an open folder): no "Filtered by" for it, Clear keeps
+   * it, and New creates inside it.
+   */
+  protected readonly viewOwnsParentScope = computed(() => !!this.activeView()?.ownsParentScope);
   protected readonly gridError = computed(() => this.grid()?.errorMessage() ?? null);
   /** Whether the grid follows the query over `/spark/live` right now: the LIVE badge. */
   protected readonly isLive = computed(() => this.grid()?.isLive() ?? false);
@@ -253,9 +260,9 @@ export class SparkQueryListComponent {
     this.router.navigate([], { relativeTo: this.route, queryParams: { [name]: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
-  /** Drops the parent and every URL filter. */
+  /** Drops every URL filter, and the parent unless a query view keeps it as its own state. */
   protected clearUrlScope(): void {
-    const queryParams: Record<string, null> = { parentId: null, parentType: null };
+    const queryParams: Record<string, null> = this.viewOwnsParentScope() ? {} : { parentId: null, parentType: null };
     for (const filter of this.urlFilters()) queryParams[filter.name] = null;
     this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true });
   }
@@ -330,7 +337,17 @@ export class SparkQueryListComponent {
   protected onCreate(): void {
     this.createClicked.emit();
     const et = this.entityType();
-    if (et) this.router.navigate(['/po', et.alias || et.id, 'new']);
+    if (!et) return;
+    // Inside the parent a query view keeps as its state (#819: the open folder), the way a sub-query card's
+    // New creates under its container. The server accepts that parent only when this query is one of the
+    // parent type's sub-queries; a parent that is merely a filter (the History link) is left behind.
+    const parentId = this.urlParentId();
+    const parentType = this.urlParentType();
+    const query = this.grid()?.query();
+    const queryParams = this.viewOwnsParentScope() && parentId && parentType && query
+      ? { parentId, parentType, queryId: query.alias || query.id }
+      : undefined;
+    this.router.navigate(['/po', et.alias || et.id, 'new'], { queryParams });
   }
 
   protected clearSearch(): void {

@@ -519,6 +519,7 @@ multi-provider tokens in `@mintplayer/ng-spark/panels`:
 | `SPARK_DETAIL_ACTIONS` (`withDetailActions`) | the detail page's action bar | `context = input.required<SparkDetailContext>()` |
 | `SPARK_QUERY_LIST_ACTIONS` (`withQueryListActions`) | the query page's action bar | `context = input.required<SparkQueryListContext>()` |
 | `SPARK_QUERY_ROW_ACTIONS` (`withQueryRowActions`) | every Spark grid's per-row `⋮` menu (query page and sub-query card) | not a component: a `SparkQueryRowAction` (`id`, `labelKey`, `isOffered(scope)`, `run(context)`; `run` executes in the grid's injection context, a rejection shows in the grid's alert) |
+| `SPARK_QUERY_VIEWS` (`withQueryViews`) | instead of the selection bar and datatable of every Spark grid whose query it matches (`matches(query, entityType, host)`, `host` being `'page'` or `'card'`) | `context = input.required<SparkQueryViewContext>()` |
 
 `SparkDetailContext` carries the route's `type` and `id`, the loaded `item`, its `entityType`, the
 type-level `permissions` (`null` while loading), the `deleted` mode the row was loaded with, and
@@ -527,6 +528,28 @@ type-level `permissions` (`null` while loading), the `deleted` mode the row was 
 object is passed whenever the page changes, so read it as a value. Each component checks its own
 rights and renders nothing when it does not apply. Registering the same `id` again replaces an entry
 in its original slot. `order` (panels) and `priority` (actions, default 60) sort them.
+
+A query view draws a list its own way: Mercator's file manager over its drawings (#819). The first view
+that matches wins. The grid keeps its spinner, its alert, the page notifications and every action.
+`SparkQueryViewContext` gives the view:
+
+- the `query`, `entityType`, `permissions`, `parent` and `deleted` mode;
+- `selectionMode`, and the `selection` with `setSelection(rows)`: the toolbar's selection rules, Edit,
+  Delete and the custom actions act on it;
+- `fetch`, Spark's own page fetch, which also records the result count, the withheld actions and the
+  notifications;
+- `reloadToken`, to fetch again when it moves: an action's `refreshOnCompleted`, a new search or filter;
+- `rowLink(row)` and `openRow(row)`.
+
+Two flags change the query page around it:
+
+- `ownsSearch` hides Spark's search box.
+- `ownsParentScope` keeps the URL's `?parentId=&parentType=` as the view's own state, an open folder.
+  It is not shown under "Filtered by", and Clear keeps it. New creates inside it, which the server
+  accepts only when the query is one of the parent type's sub-queries. A new parent keeps the grid and
+  the view: only `context.parent` and `context.fetch` change.
+
+A view does not follow a live query: the live pushes refresh the datatable it replaces.
 
 `withHistory()` (`@mintplayer/ng-spark/history`) and `withSoftDelete()`
 (`@mintplayer/ng-spark/soft-delete`) are built this way; see the History and SoftDelete package
