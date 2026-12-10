@@ -8,7 +8,9 @@ PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer
   [MintPlayer/mintplayer-ng-bootstrap#479](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/479), which the
   owner works on before this pull request. They are implemented in ng-bootstrap PR #480, and D3 needs its new
   `namesClash` input.
-- **Open:** Q2–Q5 await the owner (Q6 is settled by S5's findings).
+- **Answered:** Q2 A, Q3 (b), Q4 (a), Q5 (a), all on 2026-12-10 (§5). Q6 is settled by S5's findings. With A, M5 moves
+  the upload off the `UploadDrawing` action: the 8 E2E classes and the storage line of the main PRD's D29 move with it
+  (S4's findings).
 - **M0:** ng-bootstrap 22.38.0 (ui-core 1.13.0) is in `package.json`, with #481's fixes.
 - **Spikes (§7):** S2, S3 and S5 are read in the code. S1 and S4 ran on a dev-only bench, `lab/folders`. S1 confirmed
   D4 and filed four component gaps as ng-bootstrap#481, fixed by ng-bootstrap PR #482 and released in 22.38.0. S4's
@@ -158,9 +160,9 @@ Mercator paths are under `apps/Mercator/Mercator/` unless they say otherwise.
 
 | Flow | How | For | Against |
 |---|---|---|---|
-| **A — folder first** | Open the folder, press Upload, pick the file | No extra step; how file managers work (`uploadRequest.targetFolderId` is the open folder) | The target is implicit: easy to upload into the wrong folder. A new folder must exist before the upload |
+| **A — folder first** (chosen, Q2) | Open the folder, press Upload, pick the file | No extra step; how file managers work (`uploadRequest.targetFolderId` is the open folder) | The target is implicit: easy to upload into the wrong folder. A new folder must exist before the upload |
 | **B — file first** | Press Upload, pick the file, then choose a folder (or make one) in a `<bs-modal>` with the tree | Explicit; works from any folder | One more dialog on every upload, even from the right folder. The file is read before the target is known |
-| **C — A, shown and changeable** (recommended) | Upload uses the open folder, and the dialog names it ("Into: Home › Gent › 2026") with a Change… button: a `bs-treeview` with New folder, inside the same dialog. A `.lib` of several groups makes its own folder there (D7) | A's speed, B's safety. A `.lib` needs no folder made beforehand | Spark.Files' task dialog needs a generic place for the target (F11, S4) |
+| **C — A, shown and changeable** (recommended before S4) | Upload uses the open folder, and the dialog names it ("Into: Home › Gent › 2026") with a Change… button: a `bs-treeview` with New folder, inside the same dialog. A `.lib` of several groups makes its own folder there (D7) | A's speed, B's safety. A `.lib` needs no folder made beforehand | Spark.Files' task dialog needs a generic place for the target (F11, S4) |
 | **D — move afterwards** | Upload anywhere, then select the drawings, Cut, open the folder, Paste (or drag, once ng-bootstrap#479 item 12 lands) | Needs nothing new | Not a flow on its own; it comes with the file manager anyway |
 
 S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone, before Q2 is answered.
@@ -170,10 +172,10 @@ S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone
 | # | Question | Options | Recommended |
 |---|---|---|---|
 | Q1 | Which component? | Datatable tree mode; file manager | **Answered:** the file manager, after ng-bootstrap#479 |
-| Q2 | The upload flow (§4) | A, B, C | **C**, after the owner tries S4's prototypes |
-| Q3 | Delete a folder that holds drawings | (a) refuse until it is empty; (b) delete everything inside, after a confirmation that names the counts ("the folder Gent, 2 folders and 12 drawings in it"); (c) move its content up one level, then delete it | **(b)**: one action for a library's 19 style drawings, and the confirmation says what goes. It needs ng-bootstrap#479 item 16 |
-| Q4 | Where the file manager lives | (a) a generic ng-spark hook, `SPARK_QUERY_VIEWS`, that replaces the grid of the queries it matches and keeps the rest of the page, as `SPARK_DETAIL_LAYOUTS` does on detail pages (F8); (b) Mercator's own page on the route `query/my-drawings`, before `sparkRoutes()` | **(a)**: the action bar, the quota notification (F6), the URL handling and the 8 E2E classes' `RunActionAsync` (F7) stay. Spark is generic: the hook is the framework's, the folders stay Mercator's |
-| Q5 | Several files at once, and OS drops into a folder | (a) in this pull request; (b) later | Decide after S4, which measures it: Spark.Files' task dialog takes one file (F11) |
+| Q2 | The upload flow (§4) | A, B, C | **Answered (the owner, 2026-12-10): A**, the file manager's own Upload into the open folder. S4 counted it cheapest: 1 click and 1 dialog per file |
+| Q3 | Delete a folder that holds drawings | (a) refuse until it is empty; (b) delete everything inside, after a confirmation that names the counts ("the folder Gent, 2 folders and 12 drawings in it"); (c) move its content up one level, then delete it | **Answered (the owner, 2026-12-10): (b)**. One action clears a library's 19 style drawings, and the confirmation says what goes |
+| Q4 | Where the file manager lives | (a) a generic ng-spark hook, `SPARK_QUERY_VIEWS`, that replaces the grid of the queries it matches and keeps the rest of the page, as `SPARK_DETAIL_LAYOUTS` does on detail pages (F8); (b) Mercator's own page on the route `query/my-drawings`, before `sparkRoutes()` | **Answered (the owner, 2026-12-10): (a)**. The action bar, the quota notification (F6) and the URL handling stay. Spark is generic: the hook is the framework's, the folders stay Mercator's |
+| Q5 | Several files at once, and OS drops into a folder | (a) in this pull request; (b) later | **Answered (the owner, 2026-12-10): (a)**. With A, the file manager's picker already takes several files, and an OS drop lands in the folder it is dropped on |
 | Q6 | Drag to move | (a) wait for ng-bootstrap#479 item 12; (b) ship with cut and paste, and add dragging when ng-bootstrap releases it | **Moot:** item 12 shipped in ng-bootstrap 22.37.0, so drag to move comes with the rest (S5) |
 
 ## 6. Claude's decisions
@@ -635,3 +637,4 @@ The checks: one build and test run at the end, then the pull request, whose chec
   - ng-bootstrap PR #482 fixed #481. I reviewed it in its thread and queued it on the owner's standing order. It
     released as ng-bootstrap 22.38.0 with ui-core 1.13.0, and both are raised here. The bench now uses `treeSize`,
     the prompt's `error` and a command's `context`.
+  - The owner checked #481's fixes on the bench by hand, then answered Q2–Q5 (§5): A, (b), (a), (a). M1 starts.
