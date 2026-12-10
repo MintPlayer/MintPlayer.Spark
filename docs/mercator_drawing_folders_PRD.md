@@ -9,8 +9,8 @@ PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer
   owner works on before this pull request. They are implemented in ng-bootstrap PR #480, and D3 needs its new
   `namesClash` input.
 - **Open:** Q2–Q5 await the owner (Q6 is settled by S5's findings).
-- **M0:** ng-bootstrap 22.37.0 is in `package.json`. S3 and S5 are read in the code (§7). S1, S2 and S4 need code and
-  are not run.
+- **M0:** ng-bootstrap 22.37.0 is in `package.json`. S2, S3 and S5 are read in the code (§7). S1 and S4 need code and
+  a running Mercator, and are not run.
 - **D1–D11** are Claude's, from the evidence below, and open to the owner's override.
 
 It amends `docs/mercator_PRD.md` §5.26 (the drawing list and Upload) and the styles PRD's D48 (where a `.lib` upload's
@@ -250,6 +250,72 @@ PRD §5.20).
     - selection-based custom actions (`selectionRule`) seeing the view's selection;
     - the reload after an action (`refreshOnCompleted`, `gridReloadToken`).
   - **Output:** the hook's contract and its guide entry, or Q4 (b) if it cannot hold.
+  - **Findings (2026-12-10, read in the code; no prototype yet). Q4 (a) holds, with the view inside the grid, not
+    the page:**
+    - **The page is chrome, and the grid is the state.** `SparkQueryListComponent` reads everything from
+      `<spark-query-grid>`: the query, type, permissions, toolbar model, enabled rules, custom actions and live
+      state (`spark-query-list.component.ts:94-193`). It also runs every action through it (`:326-328`).
+      Replacing the grid would mean re-implementing all of that, so the view replaces only the grid's **body**: the
+      selection bar and `<bs-datatable>` (`spark-query-grid.component.html:44-173`).
+    - **What stays, unchanged:**
+      - the loading spinner and the error;
+      - `<spark-page-notifications>`, which carries Mercator's quota warning (`:14-26`);
+      - the action bar and the toolbar model;
+      - running actions with the URL's parent and the query id (`spark-query-grid.component.ts:1229-1257`).
+      The 8 E2E classes' `RunActionAsync(page, "UploadDrawing")` clicks a toolbar button, so it keeps working. Their
+      other steps that touch grid rows are M6's to check.
+    - **The selection drives the toolbar.** `selection` is a two-way `model<QueryResultItem[]>`
+      (`spark-query-grid.component.ts:297`). Every enabled rule reads only `selection()` (`:554-556`, `:839-842`),
+      and Edit, Delete and the custom actions act on it (`:559-573`). A view that writes the selection therefore
+      drives the whole action bar. The file manager passes the selected drawings' rows, so a folder in the selection
+      counts for nothing. Whether a folder in the selection should disable the drawing actions is M4's call.
+    - **Rows come from Spark's own fetch.** `makeFetch(query, parentId, parentType)` is the grid's query execution:
+      parent, deleted mode, preset filters and the live transport. The grid keeps it in `fetchFn`
+      (`:963-970`, `:1356`), so the view calls it for its rows.
+    - **Reload has no datatable to reach.** Without a datatable, `reload()` swaps `fetchFn` (`:1031-1039`).
+      With a view, it bumps a token the view watches instead. That serves `refreshOnCompleted` (`:1252`) and the
+      page's `context.reload()` (`spark-query-list.component.ts:122-138`).
+    - **Search and the parent bar:**
+      - `bs-file-manager` has its own search box and no input to hide it, so Spark's box must go: a view that
+        declares `ownsSearch` hides the page's `<spark-search-box>`.
+      - A view that declares `ownsParentScope` hides the "Filtered by" bar (S3).
+    - **The same grid renders sub-query cards,** and S3 makes `My_Drawings` a sub-query of Folder. `matches` is
+      therefore told where the grid is (`'page' | 'card'`), so the file manager can stay off a folder's detail page.
+    - **The contract, mirroring `SPARK_DETAIL_LAYOUTS` (`spark-panels.ts:137-151`) beside `SPARK_QUERY_ROW_ACTIONS`,
+      which the grid already reads:**
+      ```ts
+      export interface SparkQueryView {
+        id: string;
+        /** Drawn in place of the grid's selection bar and datatable; declares `context = input.required<SparkQueryViewContext>()`. */
+        component: Type<unknown>;
+        matches(query: SparkQuery, entityType: EntityType, host: 'page' | 'card'): boolean;
+        /** The view has its own search: the query page hides Spark's box. */
+        ownsSearch?: boolean;
+        /** The view reads the URL's parent as its own state (an open folder): the page hides "Filtered by". */
+        ownsParentScope?: boolean;
+      }
+      export const SPARK_QUERY_VIEWS = new InjectionToken<SparkQueryView[]>('SparkQueryViews');
+
+      export interface SparkQueryViewContext {
+        query: SparkQuery;
+        entityType: EntityType;
+        permissions: EntityPermissions | null;
+        parent: { id: string; type: string } | null;
+        selection: Signal<QueryResultItem[]>;
+        setSelection(rows: QueryResultItem[]): void;
+        fetch: DatatableFetch<QueryResultItem>;
+        reloadToken: Signal<number>;
+        rowRoute(row: QueryResultItem): unknown[] | null;
+      }
+      ```
+      Ordered and replaced by id through `orderSparkExtensions`; the first match wins. The grid resolves the active
+      view, and the page reads `grid().activeView()` for the two flags.
+    - **Not covered in v1:** following a live query in a view. `My_Drawings` is not live.
+    - **Still to prove in M3,** red test first:
+      - a matching view replaces the body;
+      - the toolbar's rules follow `setSelection`;
+      - `refreshOnCompleted` bumps `reloadToken`;
+      - a non-matching query, and a card when the view says `'page'` only, keep the datatable.
 - **S3 — How the open folder reaches the server.**
   - **Compare:** Spark's parent scope (`?parentId=&parentType=Folder`, `args.Parent`, F9) with a parameter of
     Mercator's own.
@@ -395,3 +461,7 @@ The checks: one build and test run at the end, then the pull request, whose chec
     from 22.1.1 to 22.1.2, because 22.37.0 requires `^22.1.2`; #555 moved it alongside ng-bootstrap the same way.
   - S3 and S5 read in the code (§7): D8's parameter is Spark's parent scope, the move is one Mercator endpoint, and Q6
     is settled.
+  - S2 read in the code (§7): Q4 (a) holds. A `SPARK_QUERY_VIEWS` view replaces the grid's body (the selection bar
+    and the datatable) and keeps the grid's state. It writes the grid's two-way selection, takes Spark's fetch for its
+    rows, and gets a reload token. `ownsSearch` and `ownsParentScope` hide the page's search box and "Filtered by"
+    bar.
