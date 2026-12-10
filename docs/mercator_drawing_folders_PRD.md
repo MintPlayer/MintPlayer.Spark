@@ -338,6 +338,21 @@ PRD §5.20).
       - **Commands:** `enabled(selection, context)` gets the open folder (`context.allows('upload')`).
       - M4's dialog resolver shows `error` beside its field and handles the `rename` intent. The bench already binds
         `treeSize`, shows `error` and uses `context.allows('upload')`.
+      - **Checked on the bench with 22.38.0** (2026-12-10, 1280 × 800):
+        - **By Claude, through Playwright:**
+          - the tree starts at 320 px;
+          - the breadcrumb draws one "›", which screen readers skip;
+          - Enter on "Level 1" and on "Shared with me" focuses the folder's first row;
+          - New folder with a taken name asks again with the reason;
+          - the Upload command is disabled in "Shared with me".
+          - Focus arrived about 1 s after the folder opened, because the automated browser's window drew a frame
+            only every ~323 ms and the focus waits a few frames.
+        - **By the owner, by hand:** the rest works as expected:
+          - #481's own case (cut, Enter on an empty folder, Ctrl+V);
+          - the refused rename's message, cleared by typing;
+          - the icons view's rename prompt;
+          - Alt+↑;
+          - a divider drag writing the width back.
 - **S2 — A per-query view in ng-spark (Q4).**
   - **The hook:** `SPARK_QUERY_VIEWS`, `{ id, component, matches(query, entityType) }`. It replaces
     `<spark-query-grid>` for the queries it matches; the action bar, title, notifications and URL scope stay.
