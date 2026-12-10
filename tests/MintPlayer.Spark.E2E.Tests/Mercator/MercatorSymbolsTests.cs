@@ -62,6 +62,8 @@ public class MercatorSymbolsTests : MercatorBrowserTest
         // The fourth press is back to "as each item says".
         await PressAsync("true", "item");
         await page.Locator("[data-tool-windows]").ClickAsync();
+        // The hidden item has the attribute too: Escape waits for the menu to be open, or it comes before the menu listens.
+        await Pw.Expect(toggle).ToBeVisibleAsync();
         await Pw.Expect(toggle).ToHaveAttributeAsync("aria-pressed", "false");
         await page.Keyboard.PressAsync("Escape");
         await Pw.Expect(toggle).ToBeHiddenAsync();
