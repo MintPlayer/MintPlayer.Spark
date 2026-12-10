@@ -51,4 +51,10 @@ public partial class Drawing : IAuditable
 
     /// <summary>The stored size of the tables and entities in bytes, against the storage quota (D29).</summary>
     public long ContentBytes { get; set; }
+
+    // The folder the drawing is filed in, or null at the top level (docs/mercator_drawing_folders_PRD.md D1). Always a folder
+    // of the drawing's owner (D2). Drawings stored before folders have no such field: never select the top level with
+    // `FolderId == null` in a query, which RavenDB does not match on an absent field.
+    [Reference(typeof(Folder))]
+    public string? FolderId { get; set; }
 }

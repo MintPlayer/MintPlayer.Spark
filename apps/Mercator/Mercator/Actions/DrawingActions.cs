@@ -17,11 +17,24 @@ namespace Mercator.Actions;
 /// renames and deletes it through Spark, and an administrator sees every one. Spark's New makes a drawing on the list,
 /// within the drawing quota (D29); the editor's <c>/api/mercator</c> makes one too, under the same quota.
 /// </summary>
-public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, IAfterDelete<Drawing>
+public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, IBeforeSave<Drawing>, IAfterDelete<Drawing>
 {
     [Inject] private readonly MercatorAccess access;
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly DrawingService drawings;
+    [Inject] private readonly FolderService folders;
+
+    /// <summary>
+    /// A drawing is filed only into a folder of its owner's (docs/mercator_drawing_folders_PRD.md D2), on a create and on
+    /// an edit that files it elsewhere. An administrator's edit is held to the drawing's owner, not to the administrator.
+    /// </summary>
+    public async ValueTask OnBeforeSaveAsync(Drawing entity, SaveContext context)
+    {
+        if (entity.FolderId is null || entity.FolderId == (context.Before as Drawing)?.FolderId) return;
+        var owner = entity.CreatedBy ?? access.UserId;
+        if (owner is null || !await folders.IsOwnersFolderAsync(entity.FolderId, owner, CancellationToken.None))
+            throw new SparkValidationException(FolderService.NoSuchFolder, nameof(Drawing.FolderId));
+    }
 
     /// <summary>
     /// The starter style drawing (styles PRD D46) is the one drawing that is not its creator's: everyone reads it, and

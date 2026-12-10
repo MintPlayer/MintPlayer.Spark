@@ -12,6 +12,8 @@ PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer
   the upload off the `UploadDrawing` action: the 8 E2E classes and the storage line of the main PRD's D29 move with it
   (S4's findings).
 - **M0:** ng-bootstrap 22.38.0 (ui-core 1.13.0) is in `package.json`, with #481's fixes.
+- **M1:** the `Folder` entity and its rules on the server (D1–D4): `FolderActions`, `FolderService` and `DrawingActions`'
+  before-save hook, with `FolderTests`. Nothing in the browser yet.
 - **Spikes (§7):** S2, S3 and S5 are read in the code. S1 and S4 ran on a dev-only bench, `lab/folders`. S1 confirmed
   D4 and filed four component gaps as ng-bootstrap#481, fixed by ng-bootstrap PR #482 and released in 22.38.0. S4's
   counts are ready for the owner to try before answering Q2 and Q5.
@@ -191,8 +193,18 @@ S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone
   - `FolderActions.GetRowFilterAsync` is `DrawingActions`' rule (F6).
   - A drawing or folder may be filed only into a folder of its owner's. Every write checks that on the server: the
     browser's folder id is its word, not proof (as `UploadDrawingAction.cs:48` says of a key).
+  - M1: `FolderService.IsOwnersFolderAsync` is that check, for every write path. A missing folder, another user's and a
+    document of another collection under that id all get the same message, so a refusal never tells whether someone
+    else's folder exists. Spark's own reference check (`ReferenceTargetValidation`) refuses only a missing target: it
+    does not know owners.
+  - M1: an administrator files only into the owner's folders, not the administrator's own: the owner is the drawing's
+    or folder's `CreatedBy`, and the caller only for a new one.
 - **D3 — Names.**
   - A folder's name is unique among its siblings, case-insensitively. It is trimmed, 1 to 200 characters.
+  - M1: the server compares as the browser does. `'case-insensitive'` is `localeCompare` with sensitivity `'accent'`:
+    case is ignored and accents are not, so "Gënt" is free beside "Gent". The server's equivalent is
+    `CompareInfo.Compare(a, b, CompareOptions.IgnoreCase)` in the invariant culture (`FolderService.SameName`). Renaming
+    a folder to its own name in another case is allowed.
   - Drawings keep F5: names may repeat. A folder may be named like a drawing.
   - In the browser: `<bs-file-manager>` binds `nameComparison: 'case-insensitive'` and
     `namesClash: (a, b) => a.type === 'folder' && b.type === 'folder'`. The owner chose this (option (b) of the review of
@@ -208,6 +220,8 @@ S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone
     in the browser.
   - The check loads the user's folders in one query (≤ 200) and walks them in memory, never one load per level: a
     session takes 30 requests.
+  - M1: a Spark save never moves a folder. An edit that changes `ParentId` is refused, so the move endpoint (M2) is the
+    only way to move one, and the cycle check has one place to live. A new folder may still be made inside a folder.
 - **D6 — The starter style drawing sits in a read-only folder.**
   - The folder is virtual, "Shared with me", at the top level. Stage 4's sharing (D26 of the main PRD) will use it too.
   - Nothing in it can be renamed, moved or deleted, and nothing can be pasted or uploaded into it (per-node
@@ -638,3 +652,16 @@ The checks: one build and test run at the end, then the pull request, whose chec
     released as ng-bootstrap 22.38.0 with ui-core 1.13.0, and both are raised here. The bench now uses `treeSize`,
     the prompt's `error` and a command's `context`.
   - The owner checked #481's fixes on the bench by hand, then answered Q2–Q5 (§5): A, (b), (a), (a). M1 starts.
+  - M1, by TDD. `FolderTests` has 7 store-neutral tests. Before the rules existed, all 7 failed on their own assertions,
+    not on setup. With the rules, they pass, and so do the two `DrawingActions` tests whose containers now register
+    `FolderService`. What M1 settled is recorded under D2, D3 and D5. The model comes from the synchronize, which
+    keeps three hand-editable fields set here:
+    - `Folder.Name` is required;
+    - `Folder.ParentId` and `Drawing.FolderId` are `showedOn: None`, because the file manager shows the place, not a
+      column.
+
+    The Folder rights mirror Drawing's:
+    - signed-in users get QueryReadEdit, New and Delete;
+    - the Administrator group gets QueryReadEdit and Delete.
+
+    The row filter narrows both to the owner's folders.

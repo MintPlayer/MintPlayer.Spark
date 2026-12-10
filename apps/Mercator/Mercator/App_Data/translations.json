@@ -5949,6 +5949,13 @@
             "nl": "Entiteiten"
           }
         },
+        "FolderId": {
+          "label": {
+            "en": "Folder",
+            "fr": "Dossier",
+            "nl": "Map"
+          }
+        },
         "Kind": {
           "description": {
             "en": "A drawing or a style drawing (D23).",
@@ -6007,6 +6014,57 @@
         "en": "Drawing",
         "fr": "Dessin",
         "nl": "Tekening"
+      }
+    },
+    "Folder": {
+      "attributes": {
+        "CreatedAt": {
+          "label": {
+            "en": "Created",
+            "fr": "Créé",
+            "nl": "Aangemaakt"
+          }
+        },
+        "CreatedBy": {
+          "label": {
+            "en": "Created by",
+            "fr": "Créé par",
+            "nl": "Aangemaakt door"
+          }
+        },
+        "ModifiedAt": {
+          "label": {
+            "en": "Modified",
+            "fr": "Modifié",
+            "nl": "Gewijzigd"
+          }
+        },
+        "ModifiedBy": {
+          "label": {
+            "en": "Modified by",
+            "fr": "Modifié par",
+            "nl": "Gewijzigd door"
+          }
+        },
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "ParentId": {
+          "label": {
+            "en": "Parent folder",
+            "fr": "Dossier parent",
+            "nl": "Bovenliggende map"
+          }
+        }
+      },
+      "label": {
+        "en": "Folder",
+        "fr": "Dossier",
+        "nl": "Map"
       }
     },
     "ImportReport": {
@@ -6646,6 +6704,13 @@
         "en": "Drawings",
         "fr": "Dessins",
         "nl": "Tekeningen"
+      }
+    },
+    "GetFolders": {
+      "label": {
+        "en": "Folders",
+        "fr": "Dossiers",
+        "nl": "Mappen"
       }
     },
     "GetImportReports": {

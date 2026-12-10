@@ -53,6 +53,7 @@ public sealed class DrawingServiceTests : MercatorTest
         services.AddSingleton<DrawingLeases>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
+        services.AddScoped<FolderService>();
         services.AddScoped<DrawingUploadHandler>();
         // DrawingActions' base takes a mapper; the quota hook never uses it.
         services.AddScoped(_ => DispatchProxy.Create<IEntityMapper, Unused>());

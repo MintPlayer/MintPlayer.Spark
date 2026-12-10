@@ -1,0 +1,97 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "68d42b88-a2a5-41ee-9158-c6c6517531f4",
+    "name": "Folder",
+    "clrType": "Mercator.Entities.Folder",
+    "breadcrumb": "{Name}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "6d7a3ff9-2efa-4e99-bb0f-5875664b6425",
+        "name": "CreatedAt",
+        "dataType": "datetime",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "3b8b6e59-7b7c-4d5b-832d-ad05426e2747",
+        "name": "CreatedBy",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "43f693c1-fa84-42da-a7be-9e44a887abd5",
+        "name": "ModifiedAt",
+        "dataType": "datetime",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 6,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "6ac30d43-c4f7-4de2-88cb-a1f61787fa2c",
+        "name": "ModifiedBy",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 5,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "306730f1-d9f1-476a-a42b-f2825860d394",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "6da31446-773d-427a-b6c2-c8dfd7d5f6b6",
+        "name": "ParentId",
+        "dataType": "Reference",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "query": "GetFolders",
+        "referenceType": "Mercator.Entities.Folder",
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": [
+    {
+      "id": "c723df95-66bc-4fbf-87d6-35628c7fda94",
+      "name": "GetFolders",
+      "source": "Database.Folders",
+      "sortColumns": [
+        {
+          "property": "Name",
+          "direction": "asc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "Folder"
+    }
+  ]
+}

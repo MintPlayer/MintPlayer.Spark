@@ -45,6 +45,7 @@ public sealed class StarterStyleDrawingTests : MercatorTest
         services.AddSingleton<DrawingLeases>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
+        services.AddScoped<FolderService>();
         services.AddScoped(_ => DispatchProxy.Create<IEntityMapper, DrawingServiceTests.Unused>());
         return services.BuildServiceProvider();
     }

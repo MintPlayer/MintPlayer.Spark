@@ -9,7 +9,10 @@
     "Anonymous visitors draw with a draft in IndexedDB (D15). The Properties panel shows the selection as the JSON-only virtual",
     "types MercatorShape, MercatorLayer and MercatorLinetype (docs/mercator_PRD.md §5.55, D70; since #811 the one place to edit a",
     "shape, docs/mercator_style_editor_PRD.md); they live in the browser only (docs/spark_client_objects_PRD.md D11): their client",
-    "actions are gated by these rights, for anonymous visitors and signed-in users alike. No stored data is behind them."
+    "actions are gated by these rights, for anonymous visitors and signed-in users alike. No stored data is behind them.",
+    "A folder of a drawing library is its creator's too (docs/mercator_drawing_folders_PRD.md D2): FolderActions.GetRowFilterAsync",
+    "narrows the Folder rights to the caller's own folders (an administrator sees all), and its before-save hook keeps names",
+    "unique among sibling folders, holds the folder quota (D4) and files folders and drawings only into the owner's folders."
   ],
   "wellKnown": {
     "anonymous": "00000000-0000-0000-0000-000000000000",
@@ -72,6 +75,36 @@
     {
       "key": "3e01ffff-0000-4000-8000-000000000013",
       "resource": "UploadDrawing/Drawing",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000051",
+      "resource": "Delete/Folder",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000050",
+      "resource": "QueryReadEdit/Folder",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000054",
+      "resource": "Delete/Folder",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000053",
+      "resource": "New/Folder",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000052",
+      "resource": "QueryReadEdit/Folder",
       "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     },
