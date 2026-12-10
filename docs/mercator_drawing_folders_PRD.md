@@ -1,0 +1,329 @@
+# Mercator: folders on My drawings, and uploads into a folder (#819)
+
+PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer.Spark/issues/819). Branch:
+`feat/819-mercator-drawing-folders`. Started 2026-12-10.
+
+**Status (2026-12-10):** investigated, nothing built.
+- **Decided:** the component, `<bs-file-manager>` (Q1, the owner). Its fixes come first, in
+  [MintPlayer/mintplayer-ng-bootstrap#479](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/479), which the
+  owner works on before this pull request.
+- **Open:** Q2–Q6 await the owner; the spikes S1–S5 are not run.
+- **D1–D11** are Claude's, from the evidence below, and open to the owner's override.
+
+It amends `docs/mercator_PRD.md` §5.26 (the drawing list and Upload) and the styles PRD's D48 (where a `.lib` upload's
+style drawings land); both get a pointer here in M7.
+
+## 1. The ask
+
+The owner, 2026-12-10:
+- "At the moment https://mercator.mintplayer.com/query/my-drawings just renders a plain list of drawings. I want to let
+  the user group the drawings into a folder structure."
+- "When 'Upload'ing a pythagoras lib file, the web-app creates a style-drawing document per group of symbols. So if the
+  user selects a folder (before or after the upload), all these style-drawings inside a lib file can be grouped in that
+  folder."
+- Not yet known: does the user pick the folder first and then the file, or the file first and then a folder (or a new
+  one) in a `<bs-modal>`, or something else (§4)?
+- The datatable's tree mode was the first idea. Then: "we may also be able to use the `<bs-file-manager>` component
+  instead", and "We can make some changes to the file-manager component first".
+
+## 2. Findings
+
+From three read-only investigations (the datatable's tree mode, Spark's query page, Mercator's list and upload), then
+checks by hand on 2026-12-10:
+- at master `2b3ef23ba`;
+- in the installed `@mintplayer/ng-bootstrap` 22.36.0 (`package.json:49`, `^22.36.0`) and `@mintplayer/ui-core` 1.11.0;
+- in the local ng-bootstrap checkout at `master` `3dcdf7923` (= `origin/master`).
+
+Mercator paths are under `apps/Mercator/Mercator/` unless they say otherwise.
+
+**Mercator today**
+
+- **F1 — The drawing.** `Drawing` (`apps/Mercator/Mercator.Library/Entities/Drawing.cs:25-53`) holds:
+  - Name, Crs, VerticalDatum, Linework, EntityCount and ContentBytes;
+  - Kind, `Drawing` or `StyleDrawing`, set once (`:44-45`);
+  - the audit fields from `IAuditable`. `CreatedBy` is the owner.
+
+  Ids are `Drawings/{key}` (`Services/DrawingService.cs:158,167`). There is no folder, group, tag or category field,
+  index or API.
+- **F2 — The list is Spark's generic query page.**
+  - `My_Drawings` (`App_Data/Model/Drawing.json:154-165`, alias `my-drawings`, `Pagination`, ModifiedAt descending) is a
+    custom query: `session.Query<Drawing>().Where(d => d.CreatedBy == userId)` (`Actions/DrawingActions.cs:79-86`).
+  - Its columns are Name, Crs, Linework, EntityCount, ModifiedAt and Kind. Mercator has no component of its own for it;
+    `sparkRoutes()` serves it (`ClientApp/src/app/app.routes.ts:61`).
+- **F3 — Upload, New style drawing and New are Spark actions on the query page.**
+  - Upload and New style drawing are in `App_Data/actions.json:3-15`; their rights are in `security.json`.
+  - Upload is a server action (`CustomActions/UploadDrawingAction.cs`) whose browser half is the client method
+    `mercator.uploadDrawing`. That method opens Spark.Files' one-file task dialog with
+    `accept: '.dwg,.dxf,.pyt,.lib'` (`ClientApp/src/app/import/upload-drawing.ts:41`).
+  - The server opens the drawing the browser answers, after checking it is the caller's (`UploadDrawingAction.cs:49-54`).
+- **F4 — A `.lib` becomes one style drawing per group, made in the browser one after another.**
+  - `uploadLibrary` (`upload-drawing.ts:75-115`) groups the seeds (`seedsByGroup`, `libs/mercator/snap/src/style-document.ts:73`).
+    Items without a group go under the file's name.
+  - Per group, one create request (`POST /api/mercator/drawings` with `kind: 'StyleDrawing'`) and one import.
+  - A failing group deletes its own drawing (`:107`); the groups made before it stay. On success the first style
+    drawing opens.
+  - The owner's library gave 19 groups (styles PRD M17).
+- **F5 — Names may repeat.** `CleanName` (`DrawingService.cs:1087`) only trims, cuts to 200 characters and names an
+  empty one "Untitled".
+- **F6 — Owner-only, and the quotas.**
+  - `DrawingActions.GetRowFilterAsync` (`:30-38`) gives the owner their own drawings. Everyone also reads the starter
+    style drawing (styles PRD D46). An administrator reads all.
+  - The quotas are 100 drawings (5 in Development) and 500 MB (`Services/MercatorQuotas.cs:11,17`).
+  - Past a quota, New, Upload and New style drawing are withheld, with a notification above the list
+    (`DrawingActions.cs:50-61`, Spark #735).
+- **F7 — Eight E2E classes go through this page.** They visit `/query/my-drawings` 14 times, in:
+  - MercatorAccountTests, MercatorDraftingStylesTests, MercatorDraftingTests, MercatorPointOnShapeTests;
+  - MercatorStyleDrawingTests, MercatorSymbolsTests, MercatorUcsTextImportTests, MercatorViewerTests.
+
+  They upload through Spark's action bar and the task dialog: `RunActionAsync(page, "UploadDrawing")`, then
+  `.spark-file-task input[type='file']` (`tests/MintPlayer.Spark.E2E.Tests/Mercator/MercatorViewerTests.cs:30-31`).
+  Nothing tests `uploadLibrary`, `seedsByGroup` or `drawingNameOf` in a unit test.
+
+**Spark's query page**
+
+- **F8 — One page for every query, with no hook per query.**
+  - `query/:queryId` loads `SparkQueryListComponent` (`libs/node_packages/ng-spark/routes/src/spark-routes.ts:22-23`). It
+    holds the action bar, title, search, notifications and URL filter chips, then `<spark-query-grid>`
+    (`query-list/src/spark-query-list.component.html:100-111`).
+  - The render modes are `Pagination` and `VirtualScrolling` only
+    (`libs/spark/MintPlayer.Spark.Abstractions/SparkQueryRenderMode.cs:4-10`).
+  - `sparkRoutes({ queryList })` swaps the page for every query at once. `SPARK_QUERY_LIST_ACTIONS` only adds buttons.
+  - The detail page does have a per-object hook: `SPARK_DETAIL_LAYOUTS`, with
+    `{ id, component, matches(item, entityType) }`, replaces the attribute cards and keeps the action bar
+    (`panels/src/spark-panels.ts:143-151`). The query page has no equivalent.
+- **F9 — Hierarchy in Spark today.**
+  - No tree query or tree grid exists.
+  - There is the URL parent scope: `?parentId=&parentType=` reaches a custom query as `args.Parent`. MintPlayer's
+    `Tag.ParentId` and `Tag_Children` use it (`apps/MintPlayer/MintPlayer.Library/Entities/Tag.cs:17-18`,
+    `apps/MintPlayer/MintPlayer/Actions/TagActions.cs:25-30`).
+  - `?Attr=value` filters reach `CustomQueryArgs.Columns`, which Spark applies itself
+    (`libs/spark/MintPlayer.Spark/Queries/CustomQueryArgs.cs:51-70`).
+  - Row security applies to custom queries too (`Services/QueryExecutor.cs:1389-1394`).
+- **F10 — Spark's New on a drawing skips the base.** `DrawingActions.OnNewAsync` says why (`:71`): "the base only fills a
+  sub-query parent's reference". A folder passed as the parent would not reach a new drawing by itself.
+- **F11 — The task dialog takes one file.**
+  - `SparkFileTask` has a title, a message line, `accept`, an optional note box and an optional consent checkbox
+    (`libs/node_packages/ng-spark/files/src/spark-file-task-dialog.ts:46-65`).
+  - The drop zone is `[multiple]="false"` (`:243`). Nothing in it can show or choose a target.
+
+**ng-bootstrap's components**
+
+- **F12 — `<bs-datatable>`'s tree mode does not fit folders.**
+  - It is switched on with `tree`, `idKey` and `childCountKey`
+    (`ng-bootstrap/types/mintplayer-ng-bootstrap-datatable.d.ts:137-141`). Children come only from `fetch` with
+    `parentId` (`ui-core/datatable/src/types/tree.d.ts`); local `data` loads no children.
+  - A row counts as a folder only when its child count is above 0, so an empty folder draws as a drawing.
+  - The pager is off in tree mode, and a node's children are fetched once, page 1 only.
+  - It offers no drag and drop, new folder, rename or move.
+- **F13 — `<bs-file-manager>` is built for this.** Entry `@mintplayer/ng-bootstrap/file-manager`
+  (`ui-core/file-manager/src/file-manager.d.ts`) gives:
+  - a folder tree (`bs-treeview`), a breadcrumb, a toolbar, search, and the folder's content as a list (`bs-datatable`)
+    or as icon cards, in a splitter;
+  - `nodes` as one flat `FileSystemNode { id, parentId, name, type: 'folder' | 'file', size, modifiedAt, iconKey,
+    allowOperations, meta }[]`, or lazy `loadChildren`;
+  - the operations rename, delete, new folder and paste (cut or copy), emitted as `operation` for the consumer to apply;
+  - Upload: a toolbar button and an OS file drop, emitted as `uploadRequest { files, targetFolderId }`;
+  - `nodeOpen` on double-click or Enter, two-way `currentFolderId` and `selectedIds`, per-node `allowOperations`, and
+    `dialogResolver` and `conflictResolver` to replace the browser's dialogs;
+  - rendering without script and on the server, through `afterNextRender`, with no zone.
+
+  What it lacks or gets wrong for Mercator is ng-bootstrap#479. The items that matter most here:
+  - a folder can be pasted into its own descendant;
+  - Paste and New folder ignore a read-only folder;
+  - the columns are fixed (name, size, modified, type);
+  - there is no sort input and no narrow-screen layout;
+  - drag to move was deferred upstream to a v2 (`docs/issue_329_PRD.md:52`, Q4).
+- **F14 — `<bs-treeview>`** (`items`, `loadChildren`, two-way `expandedIds` and `selectedIds`, `selectionMode: 'single'`)
+  is the folder picker for a dialog.
+
+## 3. The component (Q1, answered)
+
+| | `<bs-datatable>` tree mode | `<bs-file-manager>` |
+|---|---|---|
+| Folder vs drawing | child count > 0 only; an empty folder looks like a drawing (F12) | `type`, an icon per `iconKey` |
+| Data | lazy `fetch` per parent, page 1 only, pager off | flat `nodes`; Mercator's ≤ 100 drawings fit at once |
+| New folder, rename, delete, move | none: all ours | built in, emitted as `operation`; move by cut and paste |
+| Upload into a folder | none | Upload button and OS drop, with `targetFolderId` |
+| Breadcrumb, folder pane | none | yes |
+| On Spark's query page | already there: `spark-query-grid` uses it with `fetch` | needs a view of its own on the page (Q4, S2) |
+
+**Answer (the owner, 2026-12-10): the file manager**, fixed and extended first in ng-bootstrap#479.
+
+## 4. The upload flow (Q2)
+
+| Flow | How | For | Against |
+|---|---|---|---|
+| **A — folder first** | Open the folder, press Upload, pick the file | No extra step; how file managers work (`uploadRequest.targetFolderId` is the open folder) | The target is implicit: easy to upload into the wrong folder. A new folder must exist before the upload |
+| **B — file first** | Press Upload, pick the file, then choose a folder (or make one) in a `<bs-modal>` with the tree | Explicit; works from any folder | One more dialog on every upload, even from the right folder. The file is read before the target is known |
+| **C — A, shown and changeable** (recommended) | Upload uses the open folder, and the dialog names it ("Into: Home › Gent › 2026") with a Change… button: a `bs-treeview` with New folder, inside the same dialog. A `.lib` of several groups makes its own folder there (D7) | A's speed, B's safety. A `.lib` needs no folder made beforehand | Spark.Files' task dialog needs a generic place for the target (F11, S4) |
+| **D — move afterwards** | Upload anywhere, then select the drawings, Cut, open the folder, Paste (or drag, once ng-bootstrap#479 item 12 lands) | Needs nothing new | Not a flow on its own; it comes with the file manager anyway |
+
+S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone, before Q2 is answered.
+
+## 5. Questions for the owner
+
+| # | Question | Options | Recommended |
+|---|---|---|---|
+| Q1 | Which component? | Datatable tree mode; file manager | **Answered:** the file manager, after ng-bootstrap#479 |
+| Q2 | The upload flow (§4) | A, B, C | **C**, after the owner tries S4's prototypes |
+| Q3 | Delete a folder that holds drawings | (a) refuse until it is empty; (b) delete everything inside, after a confirmation that names the counts ("the folder Gent, 2 folders and 12 drawings in it"); (c) move its content up one level, then delete it | **(b)**: one action for a library's 19 style drawings, and the confirmation says what goes. It needs ng-bootstrap#479 item 16 |
+| Q4 | Where the file manager lives | (a) a generic ng-spark hook, `SPARK_QUERY_VIEWS`, that replaces the grid of the queries it matches and keeps the rest of the page, as `SPARK_DETAIL_LAYOUTS` does on detail pages (F8); (b) Mercator's own page on the route `query/my-drawings`, before `sparkRoutes()` | **(a)**: the action bar, the quota notification (F6), the URL handling and the 8 E2E classes' `RunActionAsync` (F7) stay. Spark is generic: the hook is the framework's, the folders stay Mercator's |
+| Q5 | Several files at once, and OS drops into a folder | (a) in this pull request; (b) later | Decide after S4, which measures it: Spark.Files' task dialog takes one file (F11) |
+| Q6 | Drag to move | (a) wait for ng-bootstrap#479 item 12; (b) ship with cut and paste, and add dragging when ng-bootstrap releases it | **(b)** if item 12 is not ready when the rest is |
+
+## 6. Claude's decisions
+
+- **D1 — A folder is a Spark entity of Mercator's.**
+  - `Folder { Id, Name, ParentId }` with the audit fields; `CreatedBy` is the owner. Ids are `folders/<key>`, lower case,
+    on every store.
+  - `Drawing.FolderId` is null at the top level.
+  - The model JSON comes from `--spark-synchronize-model`, never by hand; the rights from synchronize and
+    verify-security.
+  - Store-neutral: no `Raven.*` type, and its tests derive from `SparkTestDriver`.
+- **D2 — Folders are owner-only, as drawings are.**
+  - `FolderActions.GetRowFilterAsync` is `DrawingActions`' rule (F6).
+  - A drawing or folder may be filed only into a folder of its owner's. Every write checks that on the server: the
+    browser's folder id is its word, not proof (as `UploadDrawingAction.cs:48` says of a key).
+- **D3 — Names.**
+  - A folder's name is unique among its siblings, case-insensitively. It is trimmed, 1 to 200 characters.
+  - Drawings keep F5: names may repeat.
+- **D4 — A folder quota: 200 folders per user, which take no storage.**
+  - Past it, New folder is withheld with the reason, as #735 does for drawings.
+  - With at most 100 drawings (F6) and 200 folders, the page loads the whole tree in one request. There is no lazy
+    loading and no paging.
+- **D5 — No cycles.**
+  - Moving a folder into itself or below itself is refused on the server, even after ng-bootstrap#479 item 1 refuses it
+    in the browser.
+  - The check loads the user's folders in one query (≤ 200) and walks them in memory, never one load per level: a
+    session takes 30 requests.
+- **D6 — The starter style drawing sits in a read-only folder.**
+  - The folder is virtual, "Shared with me", at the top level. Stage 4's sharing (D26 of the main PRD) will use it too.
+  - Nothing in it can be renamed, moved or deleted, and nothing can be pasted or uploaded into it (per-node
+    `allowOperations`, ng-bootstrap#479 item 2).
+- **D7 — A `.lib` of more than one group lands in a new folder.**
+  - The folder is named after the file (`drawingNameOf`) and made inside the target. A clash among the siblings gets
+    " (2)".
+  - A `.lib` of one group goes straight into the target.
+  - Afterwards the list opens that folder with the new style drawings selected, instead of opening the first one (F4).
+  - A DWG, DXF or PYT upload still opens its drawing.
+- **D8 — The open folder is in the URL.**
+  - Reload, back and a shared link keep it, and `?lang` and the fragment survive every rebuilt URL.
+  - The parameter's shape comes from S3: Spark's parent scope (F9), or a parameter of its own.
+- **D9 — The kind is shown by an icon** (`iconKey` per Kind) **and a column.** The list keeps today's columns (F2):
+  - through ng-bootstrap#479 item 6;
+  - default sort newest change first (item 7);
+  - folders first (item 3).
+- **D10 — Opening a drawing.** Double-click or Enter opens `/d/{key}` (`nodeOpen`), and the name is a link once
+  ng-bootstrap#479 item 15 lands.
+- **D11 — Copy is off.** Copying a drawing copies its content, which is a feature of its own. `allowOperations.copy` is
+  false; Cut and Paste move.
+
+## 7. Spikes
+
+Each spike ends with its findings written into this file, with their evidence. Lab routes exist in dev builds only (main
+PRD §5.20).
+
+- **S1 — The file manager over Mercator's data.**
+  - **Setup:** a lab route fed from `My_Drawings` and a folder query, at the scale D4 allows: 100 drawings and 200
+    folders, nested 6 deep.
+  - **Measure:**
+    - the first render's time;
+    - `nodeOpen` to `/d/{key}`;
+    - each operation's event against the server's answer;
+    - the starter's read-only folder.
+  - **Look at it:** in dark mode, prerendered, and on the E2E host's three devices (main PRD §5.30).
+  - **Output:** D4's "load at once" confirmed, and anything missing from ng-bootstrap#479 added there.
+  - Can start on 22.36.0; repeat on #479's release.
+- **S2 — A per-query view in ng-spark (Q4).**
+  - **The hook:** `SPARK_QUERY_VIEWS`, `{ id, component, matches(query, entityType) }`. It replaces
+    `<spark-query-grid>` for the queries it matches; the action bar, title, notifications and URL scope stay.
+  - **Check:**
+    - Spark's search box against the file manager's own (one must go);
+    - selection-based custom actions (`selectionRule`) seeing the view's selection;
+    - the reload after an action (`refreshOnCompleted`, `gridReloadToken`).
+  - **Output:** the hook's contract and its guide entry, or Q4 (b) if it cannot hold.
+- **S3 — How the open folder reaches the server.**
+  - **Compare:** Spark's parent scope (`?parentId=&parentType=Folder`, `args.Parent`, F9) with a parameter of
+    Mercator's own.
+  - **Check:**
+    - whether a query page's custom action (UploadDrawing, NewStyleDrawing) receives the parent;
+    - how Spark's New fills `FolderId` when `OnNewAsync` skips the base (F10);
+    - whether the client method can read the open folder from the page instead.
+  - **Output:** D8's parameter, and how New, New style drawing and Upload get the folder.
+- **S4 — The upload flows, tried by the owner (Q2, Q5).**
+  - **Prototypes:** A, B and C on S1's lab route, on a desktop and a phone.
+  - **Three cases:**
+    - one DWG into a folder three deep;
+    - a `.lib` of 19 groups into a new folder;
+    - five DXFs at once.
+  - **Count** the clicks and the dialogs per flow and case.
+  - **Also settle where the target sits:** a generic part of Spark.Files' task dialog (a `target` with a label, a
+    Change… callback and the tree), or Mercator's own `<bs-modal>` before it (F11).
+  - **Output:** the owner answers Q2 and Q5 from the prototypes.
+- **S5 — Moving.**
+  - **Check:**
+    - a paste of mixed folders and drawings (`operation` kind `paste`, `sourceIds`, `targetFolderId`) as one server
+      request;
+    - D5's cycle check;
+    - the 30-request session cap with 100 drawings moved at once.
+  - **Output:** the move action's contract, and Q6 once ng-bootstrap#479 item 12's state is known.
+
+## 8. Plan
+
+The order:
+1. ng-bootstrap#479 ships, by the owner.
+2. The spikes.
+3. The milestones, TDD: a red test first for every behaviour.
+
+Who writes what:
+- By the owner's Mercator rule, agents may write the Mercator milestones in worktrees.
+- M3 is ng-spark, a library every app uses: the main thread writes it.
+- The shared files (`translations.json`, `security.json`, this PRD) are written by one hand at a time.
+
+The checks: one build and test run at the end, then the pull request, whose checks are the sweep.
+
+| # | Milestone | Depends on | Red tests first |
+|---|---|---|---|
+| M0 | ng-bootstrap#479 released; `@mintplayer/ng-bootstrap` raised in `package.json`. Spikes S1–S5, findings here | — | — |
+| M1 | `Folder`, `Drawing.FolderId`, row filter, folder quota, synchronize and verify-security (D1–D4) | S3 | Neutral class: folders are the owner's; a sibling name clash refused, case-insensitively; past 200 refused; filing into another user's folder refused |
+| M2 | Folder operations on the server: new, rename, move (paste), delete per Q3 (D5) | M1, S5 | Each operation; a move into a descendant refused; 100 drawings moved in one request; delete per Q3, with the drawings' content (`OnAfterDeleteAsync`) |
+| M3 | ng-spark: `SPARK_QUERY_VIEWS` (Q4), with its guide entry | S2 | The query list's spec: a matching view replaces the grid; the action bar and the notification stay; a non-matching query keeps the grid |
+| M4 | Mercator's file-manager view: the tree and list from the queries, open, kinds, columns, the starter's folder, the operations wired, translations (D6, D9–D11) | M2, M3, S1 | Component spec over a fake server. E2E: make a folder, rename it, cut a drawing into it |
+| M5 | Upload into the open folder by Q2's flow; a `.lib` into a new folder (D7); New and New style drawing in the open folder | M4, S4 | Unit: `uploadLibrary` files every group into the new folder; `drawingNameOf`. E2E: a `.lib` makes one folder holding its style drawings; a DWG uploaded inside a folder opens and is filed there |
+| M6 | The rest of the suite: the 8 E2E classes (F7); the route snapshot and CSRF surface if an endpoint is added; the translation golden (`SPARK_UPDATE_GOLDEN`) in the same commit as `translations.json` | M5 | — |
+| M7 | Docs: pointers in `mercator_PRD.md` §5.26 and the styles PRD's D48, this file's log; the one build and test run; the pull request ready | all | — |
+
+## 9. Out of scope
+
+- **Sharing a folder** with other users: Stage 4 (D26 of the main PRD). D6 only gives shared drawings a place.
+- **Folders in other apps.** M3's hook is generic, while the folders stay Mercator's.
+- **Tags, colours or icons per folder**, and search across folders beyond ng-bootstrap#479 item 17.
+- **Copying drawings** (D11).
+- **The datatable's tree mode** (Q1). Its gaps (F12) stay unfiled unless another use needs them.
+
+## 10. Risks
+
+- **Another repository goes first.** This waits on ng-bootstrap#479 and its release. Mitigation:
+  - S2–S5 can run on 22.36.0;
+  - Q6 lets dragging follow later.
+- **The page changes under 8 E2E classes** (F7). Q4 (a) keeps their `RunActionAsync(page, "UploadDrawing")` path working.
+- **Two panes on a phone.** The file manager has no narrow layout yet (ng-bootstrap#479 item 8); S1 looks at all three
+  devices.
+- **Deleting a folder deletes drawings** (Q3 (b)). The confirmation must name the counts, and the deletion takes each
+  drawing's content with it.
+- **A `.lib` that fails half-way** leaves the groups made before the failure (F4). With D7 they stay together in their
+  new folder, which is easy to find and delete.
+- **The quota is more visible:** a 19-group library takes 19 of 100 drawings (5 in Development). Nothing changes there,
+  but folders make libraries easier to keep around.
+
+## 11. Log
+
+- 2026-12-10:
+  - The owner's ask (§1).
+  - Three read-only investigators: the datatable's tree mode, then the file manager on the owner's word; Spark's query
+    page; Mercator's list and upload.
+  - Checked by hand in the installed packages, in the local ng-bootstrap checkout, and in Mercator's and ng-spark's
+    source (§2).
+  - The owner chose the file manager and will fix it first. Its gaps were filed as ng-bootstrap#479: 5 defects,
+    13 additions.
+  - Issue #819 and this file, on `feat/819-mercator-drawing-folders`.
