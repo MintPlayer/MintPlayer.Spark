@@ -14,6 +14,8 @@ PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer
 - **M0:** ng-bootstrap 22.38.0 (ui-core 1.13.0) is in `package.json`, with #481's fixes.
 - **M1:** the `Folder` entity and its rules on the server (D1–D4): `FolderActions`, `FolderService` and `DrawingActions`'
   before-save hook, with `FolderTests`. Nothing in the browser yet.
+- **M2:** the folder operations on the server: the move endpoint (S5, D5), Q3 (b)'s delete, and the account's folders
+  (D12). Still nothing in the browser.
 - **Spikes (§7):** S2, S3 and S5 are read in the code. S1 and S4 ran on a dev-only bench, `lab/folders`. S1 confirmed
   D4 and filed four component gaps as ng-bootstrap#481, fixed by ng-bootstrap PR #482 and released in 22.38.0. S4's
   counts are ready for the owner to try before answering Q2 and Q5.
@@ -222,6 +224,33 @@ S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone
     session takes 30 requests.
   - M1: a Spark save never moves a folder. An edit that changes `ParentId` is refused, so the move endpoint (M2) is the
     only way to move one, and the cycle check has one place to live. A new folder may still be made inside a folder.
+  - M2, the move: `POST /api/mercator/library/move`, body `{ sourceIds, targetFolderId }` (null for the top level),
+    antiforgery and the per-user save limit, as a drawing's own writes have. All or nothing. It answers:
+    - 204 when everything moved;
+    - 400 `move.sources` for no items, or more than the two quotas together;
+    - 400 `folder.cycle` for a folder moved into itself or below it;
+    - 404 when an item or the target is not the caller's, or is missing, or is of the wrong kind (a folder's id given as
+      a drawing's): the same answer for all, as for a drawing (main PRD D26);
+    - 409 `folder.name` when a moved folder's name clashes with a folder already in the target, or with another moved
+      folder (D3). Names that already clash among the folders staying there are not the move's to refuse.
+    - 401 for an anonymous caller.
+
+    `FolderTests` asserts S5's count: 100 drawings and a folder move in at most 3 requests. A move does not touch
+    `ModifiedAt`: the folder's or drawing's own content did not change, as a file manager on a disk has it.
+- **D12 — Deleting a folder deletes everything inside it (Q3 (b)), in one commit** (M2).
+  - It is Spark's delete of the folder. `FolderActions`' before-delete hook runs after Spark's gates (the Delete right and
+    the row filter). In the same commit it deletes the folders below and the owner's drawings filed in any of them. Each
+    drawing's content goes after the commit, in its own sessions. That is the order a drawing's own delete has
+    (`DrawingActions.OnAfterDeleteAsync`), so the commit decides, and a failure in it leaves every drawing whole.
+  - The drawings are deleted directly, as an account's are (`MercatorAccountDeletionHandler`), not through Spark's delete
+    of each: that would commit each row on its own. The cost is that a drawing's own delete hooks do not run, so no
+    revision records it. Mercator's drawings keep none (main PRD §5.27).
+  - The hook reads the owner's folders and drawings once per request, 2 requests. Spark's bulk delete runs every
+    selected row's before-delete in one session before its one commit. Reading per folder would spend the session's
+    30 requests at 15 folders; `FolderTests` deletes 21.
+  - The confirmation's counts come from the browser, which holds the whole library (D4).
+  - An account's deletion deletes its folders too, and "Download my data" lists them, under `folders`, as paths of
+    names from the top, with each drawing's `folder` path.
 - **D6 — The starter style drawing sits in a read-only folder.**
   - The folder is virtual, "Shared with me", at the top level. Stage 4's sharing (D26 of the main PRD) will use it too.
   - Nothing in it can be renamed, moved or deleted, and nothing can be pasted or uploaded into it (per-node
@@ -665,3 +694,9 @@ The checks: one build and test run at the end, then the pull request, whose chec
     - the Administrator group gets QueryReadEdit and Delete.
 
     The row filter narrows both to the owner's folders.
+  - M2, by TDD. Before the operations existed, the 8 new tests all failed on their own assertions. Writing them showed
+    that a bulk delete would run out of requests: Spark runs every selected row's before-delete hook in one session
+    before one commit. A ninth test, which deletes 21 folders, failed on the session's 30-request cap. With the library
+    read once per request it passes (D12).
+    - The move endpoint adds a line to Mercator's route snapshot.
+    - Mercator has no CSRF surface test (only CodeCoverage has one) and no translation golden.

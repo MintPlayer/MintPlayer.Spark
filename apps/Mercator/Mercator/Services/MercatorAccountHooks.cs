@@ -31,6 +31,14 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
             await settings.SaveChangesAsync(cancellationToken);
         }
 
+        // And the user's folders (docs/mercator_drawing_folders_PRD.md D1), which hold no content of their own.
+        using (var folders = store.OpenSession())
+        {
+            foreach (var folder in (await MercatorAccountData.FoldersAsync(folders, account.Id, cancellationToken)).Values)
+                folders.Delete(folder);
+            await folders.SaveChangesAsync(cancellationToken);
+        }
+
         var ids = await MercatorAccountData.DrawingIdsAsync(store, account.Id, cancellationToken);
         foreach (var id in ids)
             await drawings.DeleteContentAsync(id, cancellationToken);
@@ -55,10 +63,16 @@ public sealed partial class MercatorPersonalData : ISparkPersonalDataContributor
     public string Name => "drawings";
 
     public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
-        => (await MercatorAccountData.DrawingsAsync(store, account.Id, cancellationToken))
+    {
+        IReadOnlyDictionary<string, Folder> folders;
+        using (var session = store.OpenSession())
+            folders = await MercatorAccountData.FoldersAsync(session, account.Id, cancellationToken);
+        return (await MercatorAccountData.DrawingsAsync(store, account.Id, cancellationToken))
             .Select(d => new
             {
                 name = d.Name,
+                // Where it is filed, as folder names from the top (docs/mercator_drawing_folders_PRD.md D1); empty at the top.
+                folder = MercatorAccountData.PathOf(d.FolderId, folders),
                 kind = d.Kind.ToString(),
                 crs = d.Crs,
                 verticalDatum = d.VerticalDatum,
@@ -70,6 +84,29 @@ public sealed partial class MercatorPersonalData : ISparkPersonalDataContributor
                 link = DrawingService.ViewerPath(d.Id!["Drawings/".Length..]),
             })
             .ToList();
+    }
+}
+
+/// <summary>
+/// The account's folders in "Download my data" (docs/mercator_drawing_folders_PRD.md D1): each as its path of names from
+/// the top, which a folder's id would not tell a person.
+/// </summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class MercatorFoldersPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+
+    public string Name => "folders";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        using var session = store.OpenSession();
+        var folders = await MercatorAccountData.FoldersAsync(session, account.Id, cancellationToken);
+        return folders.Values
+            .Select(f => new { path = MercatorAccountData.PathOf(f.Id, folders), createdAt = f.CreatedAt, modifiedAt = f.ModifiedAt })
+            .OrderBy(f => string.Join('\u0000', f.path), StringComparer.Ordinal)
+            .ToList();
+    }
 }
 
 /// <summary>
@@ -138,4 +175,25 @@ internal static class MercatorAccountData
     /// <summary>Every drawing id of <paramref name="ownerId"/>.</summary>
     public static async Task<IReadOnlyList<string>> DrawingIdsAsync(ISparkStore store, string ownerId, CancellationToken ct)
         => (await DrawingsAsync(store, ownerId, ct)).Select(d => d.Id!).ToList();
+
+    /// <summary>Every folder of <paramref name="ownerId"/>, by id: at most the folder quota, so one request.</summary>
+    public static async Task<IReadOnlyDictionary<string, Folder>> FoldersAsync(ISparkSession session, string ownerId, CancellationToken ct)
+        => (await session.ToListAsync(session.Query<Folder>(DrawingService.IndexWait).Where(f => f.CreatedBy == ownerId), ct))
+            .ToDictionary(f => f.Id!, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The names from the top down to <paramref name="folderId"/>; empty for the top level or a folder that is gone. The
+    /// walk stops after as many steps as there are folders, so parents that loop never hang it.
+    /// </summary>
+    public static string[] PathOf(string? folderId, IReadOnlyDictionary<string, Folder> folders)
+    {
+        var path = new List<string>();
+        while (folderId is not null && path.Count < folders.Count && folders.TryGetValue(folderId, out var folder))
+        {
+            path.Add(folder.Name);
+            folderId = folder.ParentId;
+        }
+        path.Reverse();
+        return [.. path];
+    }
 }
