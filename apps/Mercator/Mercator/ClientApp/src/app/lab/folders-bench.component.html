@@ -15,6 +15,7 @@
       </button>
     }
     <span data-bench-status>{{ status() }}</span>
+    <span data-bench-tree-size>Tree: {{ treeSize() ?? 'half' }}</span>
     @if (firstRender(); as r) {
       <span data-bench-first-render>First render {{ r.rendered }} ms, painted {{ r.painted }} ms, {{ r.elements }} elements</span>
     }
@@ -29,6 +30,7 @@
     [(selectedIds)]="selectedIds"
     [(sortColumns)]="sort"
     [(uploads)]="uploads"
+    [(treeSize)]="treeSize"
     selectionMode="multiple"
     searchScope="all"
     nameComparison="case-insensitive"

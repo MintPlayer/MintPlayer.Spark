@@ -9,10 +9,10 @@ PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer
   owner works on before this pull request. They are implemented in ng-bootstrap PR #480, and D3 needs its new
   `namesClash` input.
 - **Open:** Q2–Q5 await the owner (Q6 is settled by S5's findings).
-- **M0:** ng-bootstrap 22.37.0 is in `package.json`.
+- **M0:** ng-bootstrap 22.38.0 (ui-core 1.13.0) is in `package.json`, with #481's fixes.
 - **Spikes (§7):** S2, S3 and S5 are read in the code. S1 and S4 ran on a dev-only bench, `lab/folders`. S1 confirmed
-  D4 and filed four component gaps as ng-bootstrap#481. S4's counts are ready for the owner to try before answering
-  Q2 and Q5.
+  D4 and filed four component gaps as ng-bootstrap#481, fixed by ng-bootstrap PR #482 and released in 22.38.0. S4's
+  counts are ready for the owner to try before answering Q2 and Q5.
 - **D1–D11** are Claude's, from the evidence below, and open to the owner's override.
 
 It amends `docs/mercator_PRD.md` §5.26 (the drawing list and Upload) and the styles PRD's D48 (where a `.lib` upload's
@@ -324,6 +324,20 @@ PRD §5.20).
       - **New, checked:** Rename does nothing in the icons view. The button is enabled, but neither it nor F2 opens
         an editor: only the list has one. S1's renames above were all in the list view.
     - None of the four blocks M4. Items 1 and 3 do bear on its E2E checks, so M4 takes the release that fixes them.
+    - **Fixed in ng-bootstrap 22.38.0 (ui-core 1.13.0), by PR #482**, reviewed against #481 by reading its code and
+      tests:
+      - **Focus:** opening a folder from the content focuses its first row or card, or the content pane when it is
+        empty. Alt+↑ goes up.
+      - **Breadcrumb:** one divider, from the composed `bs-breadcrumb`.
+      - **Refused names:**
+        - A prompt asked again carries `error`.
+        - The rename editor gets `aria-invalid` and a visible message.
+        - The icons view renames through `dialogResolver` (`intent: 'rename'`, with `nodeId`).
+        - A name an edit gives up is reported as `errorReported` `name-taken`.
+      - **Tree width:** `treeSize`, two-way.
+      - **Commands:** `enabled(selection, context)` gets the open folder (`context.allows('upload')`).
+      - M4's dialog resolver shows `error` beside its field and handles the `rename` intent. The bench already binds
+        `treeSize`, shows `error` and uses `context.allows('upload')`.
 - **S2 — A per-query view in ng-spark (Q4).**
   - **The hook:** `SPARK_QUERY_VIEWS`, `{ id, component, matches(query, entityType) }`. It replaces
     `<spark-query-grid>` for the queries it matches; the action bar, title, notifications and URL scope stay.
@@ -603,3 +617,6 @@ The checks: one build and test run at the end, then the pull request, whose chec
     S1). The two that could be seen on the bench were checked there.
   - ng-bootstrap's PRD asked whether a narrow list should drop columns by priority. Neither #479 nor #481 asked for
     that. The owner's answer: no, a narrow list scrolls sideways, as it already does (D9).
+  - ng-bootstrap PR #482 fixed #481. I reviewed it in its thread and queued it on the owner's standing order. It
+    released as ng-bootstrap 22.38.0 with ui-core 1.13.0, and both are raised here. The bench now uses `treeSize`,
+    the prompt's `error` and a command's `context`.

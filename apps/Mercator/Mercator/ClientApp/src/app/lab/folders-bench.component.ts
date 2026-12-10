@@ -190,14 +190,16 @@ export default class FoldersBenchComponent {
     'size',
     'modifiedAt',
   ];
-  // Flows B and C upload through a command of their own; A through the file manager's Upload (and OS drops). A command's
-  // `enabled` gets the selection only, not the open folder: recomputing the list on the folder keeps it off in the
-  // read-only "Shared with me" (D6), as `allowOperations.upload` does for the built-in Upload.
-  protected readonly commands = computed<FileManagerCustomCommand[]>(() => {
-    if (this.flow() === 'a') return [];
-    const writable = this.folderId() !== SHARED_ID;
-    return [{ key: 'upload', label: 'Upload…', iconKey: 'upload', placement: 'toolbar', enabled: () => writable }];
-  });
+  // Flows B and C upload through a command of their own; A through the file manager's Upload (and OS drops). The command
+  // follows the open folder's `upload` right as the built-in Upload does, so it is off in "Shared with me" (D6).
+  protected readonly commands = computed<FileManagerCustomCommand[]>(() =>
+    this.flow() === 'a'
+      ? []
+      : [{ key: 'upload', label: 'Upload…', iconKey: 'upload', placement: 'toolbar', enabled: (_selection, context) => context.allows('upload') }],
+  );
+  // The tree's width (ng-bootstrap#481): a third of the 1280 px desktop leaves the list room for its six columns. A divider
+  // move writes the px back.
+  protected readonly treeSize = signal<number | string | null | undefined>(320);
 
   // The dialogs of flows B and C.
   protected readonly dialogOpen = signal(false);
@@ -323,7 +325,8 @@ export default class FoldersBenchComponent {
   // ─── Operations (all in memory) ──────────────────────────────────────────────
 
   protected readonly dialogResolver: DialogResolver = async (request) => {
-    if (request.kind === 'prompt') return window.prompt(request.label, request.defaultValue ?? '');
+    // A prompt asked again after a refused name carries the reason (ng-bootstrap#481), as does the icons view's rename.
+    if (request.kind === 'prompt') return window.prompt(request.error ? `${request.error}\n\n${request.label}` : request.label, request.defaultValue ?? '');
     // Q3 (b): the confirmation names what goes with a folder.
     const chosen = request.nodeIds.map((id) => this.nodes().find((n) => n.id === id)).filter((n): n is FileSystemNode => !!n);
     const below = chosen.filter((n) => n.type === 'folder').flatMap((n) => descendantsOf(this.nodes(), n.id));

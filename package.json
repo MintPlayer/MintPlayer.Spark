@@ -46,7 +46,7 @@
     "@mintplayer/dailymotion-player": "^20.1.0",
     "@mintplayer/file-player": "^20.1.0",
     "@mintplayer/ng-animations": "22.1.2",
-    "@mintplayer/ng-bootstrap": "^22.37.0",
+    "@mintplayer/ng-bootstrap": "^22.38.0",
     "@mintplayer/ng-click-outside": "^22.2.1",
     "@mintplayer/ng-focus-on-load": "^22.1.2",
     "@mintplayer/ng-video-player": "^22.3.0",
