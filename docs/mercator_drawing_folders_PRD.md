@@ -301,6 +301,21 @@ PRD §5.20).
          - no `errorReported` is emitted.
       4. The tree pane opens at half the width and has no input for it. At 1280 px the list's six columns overflow.
          Also asked there: the open folder passed to a command's `enabled`.
+    - **Corrected by the ng-bootstrap session's reading of #481 (2026-12-10).** The two points marked "checked" were
+      checked again on the bench:
+      - **Item 2, checked:** the "/" shows on every page. The file manager loads Bootstrap's breadcrumb styles itself,
+        so no other breadcrumb is needed: the bench page has none.
+        - #481's first suggested fix, scoping the rule to the breadcrumb's own elements, would break every component
+          that renders another's markup, so ng-bootstrap rejects it.
+        - The code snippet's "Copied" notice (Bootstrap's toast class) and the hierarchy chart (breadcrumb) collide
+          the same way. ng-bootstrap adds a test that fails on such a collision.
+      - **Item 4:** `bs-splitter-panel`'s `size` would pin the tree and stop the dividers, so `treeSize` needs a new
+        panel input, `initialSize`: a starting width that the user can still drag.
+      - **Item 1:**
+        - Opening a folder from the breadcrumb or the tree already keeps focus. #481 had not checked these.
+        - An empty folder has nothing to focus. #481's own example (cut, open the target, Ctrl+V) often lands there.
+      - **New, checked:** Rename does nothing in the icons view. The button is enabled, but neither it nor F2 opens
+        an editor: only the list has one. S1's renames above were all in the list view.
     - None of the four blocks M4. Items 1 and 3 do bear on its E2E checks, so M4 takes the release that fixes them.
 - **S2 — A per-query view in ng-spark (Q4).**
   - **The hook:** `SPARK_QUERY_VIEWS`, `{ id, component, matches(query, entityType) }`. It replaces
@@ -577,3 +592,5 @@ The checks: one build and test run at the end, then the pull request, whose chec
       separator, refused names shown only to screen readers, and the tree's width.
     - S4 counted the clicks and dialogs of flows A, B and C over the three cases, using the owner's real
       `PYTHAGOR.LIB` for case 2.
+  - The ng-bootstrap session's reading of #481 corrected four of its points and added Rename in the icons view (§7,
+    S1). The two that could be seen on the bench were checked there.
