@@ -62,6 +62,8 @@
     <Content Include="Ssr\Data\*.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- #700: the real files the Files integration tests sniff, shared rather than copied. -->
     <Content Include="..\MintPlayer.Spark.Tests\Files\Fixtures\*" Link="Files\Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- #819: the owner's PYTHAGOR.LIB (19 groups), the library a .lib upload is tested with. -->
+    <Content Include="Mercator\Fixtures\PYTHAGOR.LIB" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!--

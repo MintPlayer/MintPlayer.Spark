@@ -27,8 +27,7 @@ public class MercatorViewerTests : MercatorBrowserTest
         var page = await SignedInPageAsync(device, $"viewer-{name}");
 
         await page.GotoAsync("/query/my-drawings");
-        await RunActionAsync(page, "UploadDrawing");
-        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
+        await UploadAsync(page, LineFile());
 
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);

@@ -50,6 +50,7 @@ public sealed class ImportReportTests : MercatorTest
         services.AddSingleton<DrawingLeases>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
+        services.AddScoped<FolderService>();
         services.AddScoped<ImportReportService>();
         services.AddScoped<ImportReportUploadHandler>();
         return services.BuildServiceProvider();

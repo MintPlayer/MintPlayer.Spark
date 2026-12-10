@@ -66,6 +66,19 @@
         "rules": []
       },
       {
+        "id": "9016ccac-5c52-4a25-b510-0a44a552fdf5",
+        "name": "FolderId",
+        "dataType": "Reference",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 13,
+        "query": "GetFolders",
+        "referenceType": "Mercator.Entities.Folder",
+        "isArray": false,
+        "showedOn": "Query",
+        "rules": []
+      },
+      {
         "id": "cffc824f-e946-49f7-a11f-6cf358fbca9b",
         "name": "Kind",
         "dataType": "string",

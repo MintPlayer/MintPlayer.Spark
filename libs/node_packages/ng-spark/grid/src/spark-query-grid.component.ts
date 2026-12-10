@@ -54,7 +54,7 @@ import { applicablePresetFilters } from './preset-filters';
 import { SparkGridRenderers } from './spark-grid-renderers';
 import { SparkGridCellComponent } from './spark-grid-cell.component';
 import { SparkQueryToolbarAction, sparkActionClass } from './spark-query-toolbar';
-import { SPARK_QUERY_ROW_ACTIONS, SparkQueryRowAction, orderSparkExtensions } from '@mintplayer/ng-spark/panels';
+import { SPARK_QUERY_ROW_ACTIONS, SPARK_QUERY_VIEWS, SparkQueryRowAction, SparkQueryView, SparkQueryViewContext, SparkQueryViewHost, orderSparkExtensions } from '@mintplayer/ng-spark/panels';
 import { LiveGridSession } from './live-grid-session';
 
 /** The HTTP status `/spark/queries/execute` gives for the same refusal, per live error code (guide-live-updates.md). */
@@ -112,6 +112,59 @@ export class SparkQueryGridComponent {
   private readonly injector = inject(Injector);
   /** Add-on row-menu entries (`SPARK_QUERY_ROW_ACTIONS`), e.g. Contributions' revert. */
   private readonly addonRowActions = orderSparkExtensions(inject(SPARK_QUERY_ROW_ACTIONS, { optional: true }), a => a.priority ?? 50);
+  /** Views that replace this grid's body for the queries they match (`SPARK_QUERY_VIEWS`, #819), in registration order. */
+  private readonly views = orderSparkExtensions(inject(SPARK_QUERY_VIEWS, { optional: true }), () => undefined);
+
+  /** Where this grid is drawn, for a view's `matches`: the query page says `'page'`; every other host is a card. */
+  viewHost = input<SparkQueryViewHost>('card');
+
+  /**
+   * The view drawn in place of the selection bar and datatable; null draws the datatable. Rows the host
+   * hands in (`data`) keep the datatable: a view fetches its own.
+   */
+  readonly activeView = computed((): SparkQueryView | null => {
+    const query = this.query();
+    const entityType = this.entityType();
+    if (!query || !entityType || this.hasExternalData()) return null;
+    const host = this.viewHost();
+    return this.views.find(view => view.matches(query, entityType, host)) ?? null;
+  });
+
+  /** Bumped by `reload()` while a view is drawn: the view has no datatable to reload, so it fetches again itself. */
+  private readonly viewReloads = signal(0);
+  private readonly viewReloadToken = this.viewReloads.asReadonly();
+  private readonly viewSelection = computed(() => this.selection());
+  private readonly viewColumns = computed(() => this.allColumns());
+  /** The cell text the template draws through `queryCellValue`; the pipe is pure, so one instance serves every call. */
+  private readonly cellPipe = new QueryCellValuePipe();
+
+  /** What the active view is told; null while the query, its type or its fetch are not there yet. */
+  protected readonly viewContext = computed((): SparkQueryViewContext | null => {
+    const query = this.query();
+    const entityType = this.entityType();
+    const fetch = this.fetchFn();
+    if (!query || !entityType || !fetch) return null;
+    const parentId = this.parentId();
+    const parentType = this.parentType();
+    return {
+      query,
+      entityType,
+      permissions: this.permissions(),
+      offersCreate: this.offersCreate,
+      parent: parentId && parentType ? { id: parentId, type: parentType } : null,
+      deleted: this.effectiveDeleted() ?? null,
+      selectionMode: this.selectionMode,
+      selection: this.viewSelection,
+      setSelection: rows => this.selection.set([...rows]),
+      fetch,
+      reloadToken: this.viewReloadToken,
+      columns: this.viewColumns,
+      cellValue: (row, column) => this.cellPipe.transform(column, row, this.lookupReferenceOptions()),
+      showError: message => this.errorMessage.set(message),
+      rowLink: row => this.canRead() ? this.rowLinkFor(row) : null,
+      openRow: row => this.openRow(row),
+    };
+  });
   readonly lang = inject(SparkLanguageService);
   private readonly clientMethods = inject(SparkClientMethodRegistry);
 
@@ -271,7 +324,16 @@ export class SparkQueryGridComponent {
     const target = original?.target as Element | null | undefined;
     if (target?.closest?.('a, button, input, select, textarea, label, [role="button"], .checkbox-cell')) return;
     if (original && (original.ctrlKey || original.metaKey || original.shiftKey || original.button === 1)) return;
-    if (!row || !this.canRead()) return;
+    if (row) this.openRow(row);
+  }
+
+  /**
+   * Opens `row` where its link points, its detail page or the host's `rowRoute`, as a click on it does; a
+   * query view (#819) opens its rows through this. Nothing happens when the row has no link or the type is
+   * not readable.
+   */
+  openRow(row: QueryResultItem): void {
+    if (!this.canRead()) return;
     const link = this.rowLinkFor(row);
     if (!link) return;
     this.rowClicked.emit(row);
@@ -858,6 +920,7 @@ export class SparkQueryGridComponent {
       // Only the query id is required. Requiring a parent here is what made a standalone grid
       // silently render nothing.
       if (qId) {
+        if (untracked(() => this.moveWithinView(qId, pId, pType))) return;
         this.loadData(qId, pId, pType);
       } else {
         // No query id at all. `loading` starts true, so without this the component would spin
@@ -926,6 +989,9 @@ export class SparkQueryGridComponent {
       if (firstPreset) { firstPreset = false; return; }
       untracked(() => {
         const next = applicablePresetFilters(presetFilters, this.entityType());
+        // A URL parameter that names no attribute (a query view's own state, #819's `?shared=1`) leaves the
+        // applied filters as they were: the same rows, so nothing to fetch and no selection to drop.
+        if (JSON.stringify(next) === JSON.stringify(this.appliedPresetFilters())) return;
         const previous = new Set(this.appliedPresetFilters().map(f => f.name));
         const replaced = new Set(next.map(f => f.name));
         this.appliedPresetFilters.set(next);
@@ -972,6 +1038,24 @@ export class SparkQueryGridComponent {
     });
 
     inject(DestroyRef).onDestroy(() => this.disposeLive());
+  }
+
+  /** The query id `loadData` was last asked for. */
+  private loadedQueryId: string | null = null;
+
+  /**
+   * A new parent under a view that keeps the parent as its own state (#819: the open folder): the same list
+   * at another place, so the query, its type, rights and actions stay, and the view stays drawn. Only the
+   * fetch changes, and the selection, which named the old place's rows. False when the grid must load
+   * instead: another query, a load still running or failed, or no such view.
+   */
+  private moveWithinView(queryId: string, parentId: string, parentType: string): boolean {
+    const query = this.query();
+    if (this.loading() || this.loadedQueryId !== queryId || !query || !this.activeView()?.ownsParentScope) return false;
+    this.disposeLive();
+    this.selection.set([]);
+    this.fetchFn.set(this.makeFetch(query, parentId, parentType));
+    return true;
   }
 
   /** The live subscription of the query loaded now, while the grid is live. */
@@ -1032,6 +1116,11 @@ export class SparkQueryGridComponent {
     if (this.hasExternalData()) return;
     const q = this.query();
     if (!q) return;
+    // A view (#819) draws instead of the datatable, and fetches itself when the token moves.
+    if (untracked(() => this.activeView())) {
+      this.viewReloads.update(n => n + 1);
+      return;
+    }
 
     const datatable = this.datatable();
     if (datatable && this.fetchFn()) datatable.reload(options);
@@ -1278,6 +1367,7 @@ export class SparkQueryGridComponent {
   }
 
   private async loadData(queryId: string, parentId: string, parentType: string): Promise<void> {
+    this.loadedQueryId = queryId;
     this.loading.set(true);
     this.errorMessage.set(null);
     this.fetchFn.set(null);

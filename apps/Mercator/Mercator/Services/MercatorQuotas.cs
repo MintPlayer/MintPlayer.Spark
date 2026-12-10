@@ -11,6 +11,12 @@ public sealed class MercatorQuotas
     public int MaxDrawings { get; set; } = 100;
 
     /// <summary>
+    /// Folders per user (docs/mercator_drawing_folders_PRD.md D4). A folder takes no storage; with at most 100 drawings, 200
+    /// folders let the library load whole in one request.
+    /// </summary>
+    public int MaxFolders { get; set; } = 200;
+
+    /// <summary>
     /// Stored content over all of a user's drawings (500 MB): the cells gzip'd, the head and its chunks as JSON, and an
     /// open import's parts. The corpus's largest DXF (818 MB, 6.85M entities) takes 219 MB.
     /// </summary>

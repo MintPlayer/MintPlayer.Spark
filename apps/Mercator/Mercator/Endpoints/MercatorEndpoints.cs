@@ -273,6 +273,27 @@ internal sealed partial class LiveDrawingEndpoint : IEndpoint
     }
 }
 
+/// <summary>The caller's drawing library: its folders and where each drawing is filed (docs/mercator_drawing_folders_PRD.md).</summary>
+internal sealed class MercatorLibraryGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/library";
+}
+
+/// <summary>
+/// <c>POST /api/mercator/library/move</c>: a paste of cut folders and drawings, or a drag, into one of the caller's folders
+/// or the top level (S5, D5). Spark's own saves never move a folder; this is the one way.
+/// </summary>
+[MemberOf<MercatorLibraryGroup>]
+internal sealed partial class MoveLibraryItemsEndpoint : IPostEndpoint<MoveRequest>
+{
+    public static string Path => "/move";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly FolderService folders;
+
+    public override Task<IResult> HandleAsync(MoveRequest request, CancellationToken cancellationToken)
+        => folders.MoveAsync(request, cancellationToken);
+}
+
 /// <summary>The starter style drawing (docs/mercator_styles_symbols_PRD.md D46, S10): read by everyone, copied by users.</summary>
 internal sealed class MercatorStarterGroup : IEndpointGroup
 {

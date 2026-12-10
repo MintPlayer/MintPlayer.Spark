@@ -1,3 +1,4 @@
+using Mercator.Entities;
 using Mercator.LookupReferences;
 using Mercator.Services;
 using MintPlayer.SourceGenerators.Attributes;
@@ -11,7 +12,8 @@ namespace Mercator.CustomActions;
 /// <summary>
 /// "New style drawing" on My drawings (docs/mercator_styles_symbols_PRD.md D23): makes an empty style drawing for the
 /// caller and opens it in the viewer. It counts against the drawing quota and the storage quota like any drawing (D29 of
-/// the main PRD), and <c>DrawingActions.OnDisableActionsAsync</c> withholds it past them with New and Upload.
+/// the main PRD), and <c>DrawingActions.OnDisableActionsAsync</c> withholds it past them with New. In the open folder
+/// it is made there (folders PRD D17).
 /// </summary>
 public partial class NewStyleDrawingAction : SparkCustomAction
 {
@@ -35,7 +37,9 @@ public partial class NewStyleDrawingAction : SparkCustomAction
             return;
         }
 
-        var (drawing, _) = await drawings.MakeAsync(new CreateDrawingRequest(DefaultName, null, null, null, EMercatorDrawingKind.StyleDrawing), cancellationToken);
+        // In the open folder (folders PRD D17): the query page sends it, and Spark has read it through its gate.
+        var folderId = args.QueryParentType == nameof(Folder) ? args.QueryParent?.Id : null;
+        var (drawing, _) = await drawings.MakeAsync(new CreateDrawingRequest(DefaultName, null, null, null, EMercatorDrawingKind.StyleDrawing, folderId), cancellationToken);
         if (drawing is null)
         {
             manager.Client.Notify("The style drawing could not be made.", NotificationKind.Error);

@@ -31,8 +31,7 @@ public class MercatorPointOnShapeTests : MercatorBrowserTest
         await page.GotoAsync("/query/my-drawings");
         var drafting = $$"""{"kinds":["endpoint","nearest"],"osnap":true,"confirm":{{(confirm ? "true" : "false")}}}""";
         await page.EvaluateAsync("(json) => localStorage.setItem('mercator.drafting', json)", drafting);
-        await RunActionAsync(page, "UploadDrawing");
-        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
+        await UploadAsync(page, LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
         await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });

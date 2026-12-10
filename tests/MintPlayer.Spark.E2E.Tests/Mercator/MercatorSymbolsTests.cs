@@ -21,8 +21,7 @@ public class MercatorSymbolsTests : MercatorBrowserTest
     {
         var page = await SignedInPageAsync(Devices["desktop"], name);
         await page.GotoAsync("/query/my-drawings");
-        await RunActionAsync(page, "UploadDrawing");
-        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
+        await UploadAsync(page, LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
         await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
@@ -63,6 +62,8 @@ public class MercatorSymbolsTests : MercatorBrowserTest
         // The fourth press is back to "as each item says".
         await PressAsync("true", "item");
         await page.Locator("[data-tool-windows]").ClickAsync();
+        // The hidden item has the attribute too: Escape waits for the menu to be open, or it comes before the menu listens.
+        await Pw.Expect(toggle).ToBeVisibleAsync();
         await Pw.Expect(toggle).ToHaveAttributeAsync("aria-pressed", "false");
         await page.Keyboard.PressAsync("Escape");
         await Pw.Expect(toggle).ToBeHiddenAsync();

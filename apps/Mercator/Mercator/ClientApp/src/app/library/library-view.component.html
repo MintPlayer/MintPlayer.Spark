@@ -1,0 +1,72 @@
+<!-- Past the folder quota (D4): why New folder is off. The drawing list's own notices are the grid's, above this view. -->
+<spark-page-notifications [notifications]="folderNotices()" />
+
+<bs-file-manager
+  [nodes]="nodes()"
+  [(currentFolderId)]="folderId"
+  [(selectedIds)]="selectedIds"
+  [(sortColumns)]="sort"
+  [(treeSize)]="treeSize"
+  [(pending)]="pending"
+  selectionMode="multiple"
+  searchScope="all"
+  nameComparison="case-insensitive"
+  [namesClash]="namesClash"
+  [columns]="columns()"
+  [messages]="messages()"
+  [locale]="locale()"
+  [timeZone]="timeZone"
+  [allowOperations]="allowOperations()"
+  [allowUpload]="uploadable()"
+  [accept]="accept"
+  [uploadNameOf]="uploadName"
+  [(uploads)]="uploads"
+  [hrefFor]="hrefFor()"
+  [iconResolver]="iconResolver"
+  [dialogResolver]="dialogResolver"
+  [conflictResolver]="conflictResolver"
+  (operation)="apply($event)"
+  (uploadRequest)="upload($event)"
+  (uploadCancel)="cancelUpload($event)"
+  (navigate)="navigateTo($event.folderId)"
+  (nodeOpen)="open($event)"
+  (errorReported)="context().showError($event.message)"
+  data-library
+/>
+
+@if (storageText(); as storage) {
+  <p class="library-storage" data-library-storage>{{ storage }}</p>
+}
+
+<bs-modal [open]="dialog() !== null" (openChange)="$event || closeDialog(null)">
+  <ng-container *bsModalHeader>{{ dialog()?.title }}</ng-container>
+  @if (dialog(); as d) {
+    @if (d.prompt) {
+      <!-- bs-modal renders at the end of <body>: the field needs its own <bs-form> for its styles. -->
+      <bs-form>
+        <label for="library-prompt">{{ d.label }}</label>
+        <input
+          #prompt
+          id="library-prompt"
+          type="text"
+          [value]="d.value"
+          [attr.aria-describedby]="d.error ? 'library-prompt-error' : null"
+          (input)="typed($event)"
+          (keydown.enter)="confirmDialog()"
+          data-library-prompt
+        />
+      </bs-form>
+      @if (d.error) {
+        <bs-alert color="danger" id="library-prompt-error" data-library-prompt-error>{{ d.error }}</bs-alert>
+      }
+    } @else {
+      <p data-library-confirm>{{ d.message }}</p>
+    }
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="closeDialog(null)" data-library-dialog-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="dialog()?.prompt === false ? colors.danger : colors.primary" (click)="confirmDialog()" data-library-dialog-ok>
+      {{ dialog()?.ok }}
+    </button>
+  </ng-container>
+</bs-modal>

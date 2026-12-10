@@ -1,3 +1,4 @@
+import { Component, EnvironmentProviders, Provider, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -11,6 +12,8 @@ import { SparkQueryListComponent } from './spark-query-list.component';
 import { SparkService, SparkLiveService, SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { SPARK_ATTRIBUTE_RENDERERS } from '@mintplayer/ng-spark/renderers';
 import { EntityType, ShowedOn, SparkQuery } from '@mintplayer/ng-spark/models';
+import { SparkQueryView, SparkQueryViewContext, withQueryViews } from '@mintplayer/ng-spark/panels';
+import { provideSpark } from '@mintplayer/ng-spark';
 import { StubComponent, nextNavigationEnd, settle } from '../../src/test-utils';
 
 /**
@@ -53,7 +56,7 @@ const routes: Routes = [
 
 const langStub = { t: (k: string) => k, resolve: (v: any) => (typeof v === 'string' ? v : v?.en ?? '') };
 
-async function setup(serviceOverrides: Record<string, unknown> = {}) {
+async function setup(serviceOverrides: Record<string, unknown> = {}, providers: (Provider | EnvironmentProviders)[] = []) {
   const service: any = {
     getEntityTypes: vi.fn().mockResolvedValue([personType]),
     getQueries: vi.fn().mockResolvedValue([allPeopleQuery]),
@@ -77,6 +80,7 @@ async function setup(serviceOverrides: Record<string, unknown> = {}) {
       { provide: SparkLiveService, useValue: live },
       { provide: SparkLanguageService, useValue: langStub },
       { provide: SPARK_ATTRIBUTE_RENDERERS, useValue: [] },
+      ...providers,
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -398,5 +402,56 @@ describe('SparkQueryListComponent URL scope', () => {
     c.clearUrlScope();
     await settle(harness.fixture, { rounds: 6 });
     expect(TestBed.inject(Router).url).toBe('/query/q-all');
+  });
+});
+
+@Component({ selector: 'spark-test-list-view', template: '<div class="test-list-view"></div>' })
+class TestListView {
+  readonly context = input.required<SparkQueryViewContext>();
+}
+
+// #819 M3: a query view (SPARK_QUERY_VIEWS) that owns the search or the parent scope.
+describe('SparkQueryListComponent query views', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  function view(overrides: Partial<SparkQueryView> = {}): SparkQueryView {
+    return { id: 'test-list-view', component: TestListView, matches: (_q, _t, host) => host === 'page', ...overrides };
+  }
+
+  it('draws the view on the query page, and hides the search box when the view owns the search', async () => {
+    const owns = await setup({}, [provideSpark(withQueryViews(view({ ownsSearch: true })))]);
+    await navigate(owns.harness, '/query/q-all');
+    let el = owns.harness.routeNativeElement as HTMLElement;
+    expect(el.querySelector('.test-list-view')).not.toBeNull();
+    expect(el.querySelector('spark-search-box')).toBeNull();
+
+    TestBed.resetTestingModule();
+    const keeps = await setup({}, [provideSpark(withQueryViews(view()))]);
+    await navigate(keeps.harness, '/query/q-all');
+    el = keeps.harness.routeNativeElement as HTMLElement;
+    expect(el.querySelector('.test-list-view')).not.toBeNull();
+    expect(el.querySelector('spark-search-box')).not.toBeNull();
+  });
+
+  it('a view that owns the parent scope hides it from "Filtered by", and New creates inside it', async () => {
+    const { harness } = await setup({}, [provideSpark(withQueryViews(view({ ownsParentScope: true })))]);
+    const c = await navigate(harness, '/query/q-all?parentId=folders%2Fa&parentType=Folder');
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.querySelector('.spark-url-filters')).toBeNull();
+
+    c.onCreate();
+    await settle(harness.fixture, { rounds: 6 });
+    expect(TestBed.inject(Router).url).toBe('/po/person/new?parentId=folders%2Fa&parentType=Folder&queryId=allpeople');
+  });
+
+  it('without such a view the parent stays a filter, and New creates at the top as before', async () => {
+    const { harness } = await setup();
+    const c = await navigate(harness, '/query/q-all?parentId=folders%2Fa&parentType=Folder');
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.querySelector('.spark-url-filters')).not.toBeNull();
+
+    c.onCreate();
+    await settle(harness.fixture, { rounds: 6 });
+    expect(TestBed.inject(Router).url).toBe('/po/person/new');
   });
 });

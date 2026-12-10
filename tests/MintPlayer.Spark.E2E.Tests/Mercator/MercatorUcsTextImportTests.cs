@@ -23,8 +23,7 @@ public class MercatorUcsTextImportTests : MercatorBrowserTest
     {
         var page = await SignedInPageAsync(Devices["desktop"], name);
         await page.GotoAsync("/query/my-drawings");
-        await RunActionAsync(page, "UploadDrawing");
-        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
+        await UploadAsync(page, LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
         await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });

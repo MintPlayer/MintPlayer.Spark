@@ -627,6 +627,8 @@ The questions as asked, with Claude's recommendation each time:
   - **Into the account, one style drawing per group** (decided 2026-12-07 without the owner, who was asleep; their goal
     names "into the user's account"):
     - My drawings' Upload takes a `.lib` too. It makes one style drawing per Pythagoras group, named after the group.
+      **Amended by #819** (`docs/mercator_drawing_folders_PRD.md` D7, 2026-12-10): a library of several groups puts its
+      style drawings in one new folder named after the file, which opens once they are imported.
     - The reason is D23: a style drawing's name is its group, so an item keeps the key `<group>$<name>` (D24) it has in
       Pythagoras.
     - How: each group is the new-drawing template with the group's items added (`addStyleItems`, snap), written as DXF

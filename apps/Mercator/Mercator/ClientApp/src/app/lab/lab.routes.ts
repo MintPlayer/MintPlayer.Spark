@@ -18,4 +18,7 @@ export const labRoutes: Routes = [
   // S17 and the frame gate: a stored drawing opened by tiles, cold or from the viewer's cache, then a scripted zoom
   // and pan, and with ?gate=1 a sweep over every zoom (PRD §5.17, §5.19).
   { path: 'lab/view', loadComponent: () => import('./view-bench.component') },
+  // #819's S1 and S4: the file manager over a drawing library at the folder quota's scale, and the three upload flows
+  // (docs/mercator_drawing_folders_PRD.md §7).
+  { path: 'lab/folders', loadComponent: () => import('./folders-bench.component') },
 ];
