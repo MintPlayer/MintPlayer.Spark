@@ -3,7 +3,7 @@
 PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer.Spark/issues/819). Branch:
 `feat/819-mercator-drawing-folders`. Started 2026-12-10.
 
-**Status (2026-12-10):** M0–M4 built. Uploads into a folder (M5), the E2E suite (M6) and the docs (M7) remain.
+**Status (2026-12-10):** M0–M7 built: folders on My drawings, uploads into them, the E2E suite and the docs.
 - **Decided:** the component, `<bs-file-manager>` (Q1, the owner). Its fixes come first, in
   [MintPlayer/mintplayer-ng-bootstrap#479](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/479), which the
   owner works on before this pull request. They are implemented in ng-bootstrap PR #480, and D3 needs its new
@@ -19,7 +19,12 @@ PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer
 - **M3:** ng-spark's `SPARK_QUERY_VIEWS` (`withQueryViews`, S2, D13), with its guide entry. No app registers a view
   yet.
 - **M4:** My drawings is a file manager (D14, D15): folders, the starter in "Shared with me", new folder, rename, move
-  and delete. New and New style drawing inside a folder are refused until M5; uploads are M5's too.
+  and delete.
+- **M5:** the file manager's Upload, into the open folder (D16), and New and New style drawing there (D17). The
+  `UploadDrawing` action is gone.
+- **M6:** the E2E classes upload with the file manager's Upload, and two new tests upload into a folder: a drawing, and
+  the owner's `PYTHAGOR.LIB`, now a fixture of the E2E project.
+- **M7:** the main PRD's §5.26 and the styles PRD's D48 point here.
 - **Spikes (§7):** S2, S3 and S5 are read in the code. S1 and S4 ran on a dev-only bench, `lab/folders`. S1 confirmed
   D4 and filed four component gaps as ng-bootstrap#481, fixed by ng-bootstrap PR #482 and released in 22.38.0. S4's
   counts are ready for the owner to try before answering Q2 and Q5.
@@ -319,9 +324,38 @@ S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone
     parent before anything else.
   - **Past the folder quota** `FolderActions.OnDisableActionsAsync` withholds New on the folder query, with a notice, as
     `DrawingActions` does for drawings. The view turns New folder off and shows the notice above the list.
-  - **New and New style drawing inside a folder wait for M5.** Under D13 the query page forwards the open folder, and
-    the server refuses a parent whose type does not list the query as a sub-query (`SubQueryNewParent.cs`). At the top
-    level they work as before.
+  - **New and New style drawing inside a folder waited for M5.** Under D13 the query page forwards the open folder, and
+    the server refuses a parent whose type does not list the query as a sub-query (`SubQueryNewParent.cs`). M5 lifts
+    that (D17).
+- **D16 — Upload is the file manager's, and the `UploadDrawing` action goes** (M5, Q2 A, Q5 (a)).
+  - **One Upload on the page.** The file manager's Upload and OS drops take several files into the open folder, or
+    into the folder they are dropped on. The toolbar's `UploadDrawing` action, its client method and Spark.Files' task
+    dialog go: two Upload buttons on one page would do the same thing two ways. The 8 E2E classes move to the file
+    manager's Upload (M6).
+  - **Upload follows New.** Upload makes drawings, as New does. The view offers it only while the drawing list offers
+    New: the grid's `offersCreate`, the right minus a withheld `New`, which `DrawingActions` withholds past either
+    quota. The context hands it to the view. The browser must also have workers and OPFS, as the action required.
+  - **The files go one at a time.** An import holds a worker and an OPFS spool (D33 of the main PRD); several at once
+    would multiply the memory a large drawing already takes. Each file's phases show in the file manager's upload
+    panel as text with their figures ("Reading 12 MB / 40 MB"). A failed file shows the server's reason and the next
+    one goes on; Cancel aborts the file under way.
+  - **The create files the drawing.** `POST /api/mercator/drawings` takes a `folderId`, refused unless it is a folder of
+    the caller's (D2). The drawing is never stored outside its folder first.
+  - **Afterwards (D7):** one DWG, DXF or PYT opens its drawing, as before. A `.lib` of several groups opens its new
+    folder; a `.lib` of one group stays in the target. Several files stay in the folder. In each case the new
+    drawings are selected.
+  - **The storage line moves under the list.** The task dialog said "Storage: 12 MB / 500 MB" (D29 of the main PRD).
+    Without the dialog, the view says it below the file manager. It loads `GET /api/mercator/drawings`, which answers
+    the usage and the starter together, in place of `GET /api/mercator/starter`.
+- **D17 — New and New style drawing in the open folder** (M5).
+  - **New:** `My_Drawings` is listed among Folder's sub-queries, so the server accepts the open folder as the new
+    drawing's parent (`SubQueryNewParent.cs`). `DrawingActions` files the drawing there on the create, from the parent
+    the save receives, and checks it is the caller's (D2). `OnNewAsync` fills the reference too, as the base would.
+  - **The cost:** a folder's detail page, which nothing links to, shows `My_Drawings` as a card, and the query ignores
+    its parent (D4), so the card lists every drawing. A parent-aware query would break the view, which loads the whole
+    library under any open folder.
+  - **New style drawing** reads the open folder from the action's `QueryParent` and passes it to the create, under
+    the same check.
 
 ## 7. Spikes
 
@@ -782,3 +816,40 @@ The checks: one build and test run at the end, then the pull request, whose chec
       the verify on `MercatorShape`'s refresh triggers, which nothing implements. Filed as #821.
     - The E2E test (`MercatorLibraryTests`) makes a folder, renames it, and cuts a drawing into it. It compiles, and
       runs in CI: no local sweep.
+  - M5, by TDD, in three parts.
+    - **The server:** the create takes a `folderId`, New files the drawing in the open folder, and New style drawing
+      reads it from `QueryParent` (D16, D17). Their 3 new `FolderTests` failed on their assertions, with `FolderId`
+      null. They pass, and so do `DrawingServiceTests` and `StarterStyleDrawingTests`: 83 of 83.
+      - The quota tests now expect `New` and `NewStyleDrawing` withheld, not `UploadDrawing`. They failed first.
+      - The `UploadDrawing` action, its right and its posture line are gone, written by the synchronize and
+        `--spark-synchronize-security`.
+      - A trap on the way: a query in a store-neutral test must wait for the store first. The first test passed only by
+        timing; `DrawingsOfAsync` now waits.
+    - **ng-spark:** the view's context gained `offersCreate`, the grid's own New. The new test failed against a stub
+      that answered the right alone; the grid's and the query list's spec files pass, 148 of 148.
+    - **Mercator's view:**
+      - The client method became `DrawingUploadService`. It files each drawing in the target and makes a library's
+        folder through a callback from the view. Its 6 tests failed on the folder, 3 of them, then passed.
+      - The view's 9 new tests failed first: Upload offered or not, files one at a time, what opens afterwards, a
+        library's folder, a failure, Cancel, the phase text, the storage line. So did the 2 starter tests, once the stub
+        answered `GET /api/mercator/drawings`. All 28 pass.
+      - One defect came up in the view's own code: `PendingTasks.run` answers `void`, so awaiting it did not wait for
+        the reload, and a single upload found no row to open. The view awaits the load itself.
+      - The unused `app.uploadTitle` text is gone.
+    - The app's build passes: the initial bundle is 1.42 MB (305 kB transferred), as after M4. The upload code is in the
+      view's deferred chunk.
+  - M6, the E2E suite.
+    - The 12 uploads in 8 classes went through the `UploadDrawing` action's task dialog. They now use the file manager's
+      Upload (`UploadAsync`, in `MercatorBrowserTest`): its button opens the browser's file chooser.
+    - The cancel test presses Cancel in the file's row of the upload panel. The drawing goes once the import has
+      stopped, so the test waits for the store to lose it.
+    - Two new tests in `MercatorLibraryTests`:
+      - a drawing uploaded inside a new folder opens, and is stored in that folder;
+      - `PYTHAGOR.LIB` uploaded at Home makes one folder, `PYTHAGOR`, which opens holding the 19 style drawings.
+    - The owner's `PYTHAGOR.LIB` (1.18 MB, 19 groups) is in `tests/MintPlayer.Spark.E2E.Tests/Mercator/Fixtures`, on
+      the owner's word (2026-12-10: "You can include the pythagoras .lib file we've used always for the e2e tests").
+      It was read from its own folder until now (S4).
+    - No endpoint was added, so the route snapshot stays. The E2E suite runs in CI, not locally.
+    - On the owner's word (2026-12-10), the build and the tests ran once after all the code and tests were written,
+      not after each step.
+  - M7: the main PRD's §5.26 and the styles PRD's D48 point here.

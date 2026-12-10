@@ -3530,6 +3530,10 @@ S6 measured proj4js with NGI's grid, read by geotiff.js, within 0.064 mm of PROJ
 
 ### 5.26 The library: the drawing list, upload, quotas and the cache (Stage 1, built 2026-12-03)
 
+> **Amended by #819** (`docs/mercator_drawing_folders_PRD.md`, 2026-12-10): My drawings is a file manager with folders,
+> and Upload is the file manager's, into the open folder (its D16). The `UploadDrawing` action and its task dialog below
+> are gone; the storage line shows below the list.
+
 Stage 1's library (§6; D26, D29, D33). Much of it is already in place:
 - the list is Spark's query page "My drawings", with New (D26 revised);
 - the drawing quota withholds New and says why (#735);

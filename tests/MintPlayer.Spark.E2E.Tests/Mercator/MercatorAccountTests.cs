@@ -66,21 +66,24 @@ public class MercatorAccountTests : MercatorBrowserTest
     {
         var page = await SignedInPageAsync(Devices["desktop"], "cancel");
         await page.GotoAsync("/query/my-drawings");
-        await RunActionAsync(page, "UploadDrawing");
-
-        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(ManyLinesFile(200_000));
+        await UploadAsync(page, ManyLinesFile(200_000));
         var id = $"Drawings/{await CreatedDrawingAsync(page, "many-lines")}";
         (await Fixture.Host.LoadAsync<object>(id)).Should().NotBeNull("the upload made the drawing it imports into");
 
-        // Cancel while the import runs.
-        var running = page.Locator("[data-spark-file-task='running'] .spark-progress-phase[data-state='active']");
+        // Cancel while the import runs: the file's row in the file manager's upload panel (D16 of the folders PRD).
+        var running = page.Locator("bs-file-manager .upload-item[data-status='uploading'] [data-fm-upload-cancel]");
         await Pw.Expect(running).ToBeVisibleAsync(new() { Timeout = Timeout });
-        await page.Locator(".spark-file-task-cancel").ClickAsync();
+        await running.ClickAsync();
+        await Pw.Expect(page.Locator("bs-file-manager .upload-item[data-status='cancelled']")).ToBeVisibleAsync(new() { Timeout = Timeout });
 
-        // The dialog answers once the task has settled and removed what it made.
-        await Pw.Expect(page.Locator(".spark-file-task")).ToBeHiddenAsync(new() { Timeout = Timeout });
-        page.Url.Should().NotContain("/d/", "a cancel ends the action quietly");
-        (await Fixture.Host.LoadAsync<object>(id)).Should().BeNull("a cancelled upload deletes the drawing it made");
+        // The import stops, and its drawing goes again.
+        var deadline = DateTime.UtcNow.AddMilliseconds(Timeout);
+        while (await Fixture.Host.LoadAsync<object>(id) is not null)
+        {
+            if (DateTime.UtcNow > deadline) throw new Xunit.Sdk.XunitException("A cancelled upload kept the drawing it made.");
+            await Task.Delay(100);
+        }
+        page.Url.Should().NotContain("/d/", "a cancel ends the upload quietly");
     }
 
     [Fact]
@@ -88,8 +91,7 @@ public class MercatorAccountTests : MercatorBrowserTest
     {
         var page = await SignedInPageAsync(Devices["desktop"], "cache");
         await page.GotoAsync("/query/my-drawings");
-        await RunActionAsync(page, "UploadDrawing");
-        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
+        await UploadAsync(page, LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
 
@@ -147,8 +149,7 @@ public class MercatorAccountTests : MercatorBrowserTest
         var user = await SignInNewUserAsync(Devices["desktop"], "leaver");
         var page = user.Page;
         await page.GotoAsync("/query/my-drawings");
-        await RunActionAsync(page, "UploadDrawing");
-        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
+        await UploadAsync(page, LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
 
         // The viewer's path names the drawing by its document id (/d/Drawings%2F<key>).

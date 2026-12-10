@@ -27,8 +27,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
     {
         var page = await SignedInPageAsync(Devices[device], name);
         await page.GotoAsync("/query/my-drawings");
-        await RunActionAsync(page, "UploadDrawing");
-        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(file ?? LineFile());
+        await UploadAsync(page, file ?? LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
         await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeDisabledAsync();
@@ -283,8 +282,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         // 6,000 lines: the import keeps a raster over their top node (over T = 4,096 primitives, §5.16).
         var page = await SignedInPageAsync(Devices["desktop"], "rasters");
         await page.GotoAsync("/query/my-drawings");
-        await RunActionAsync(page, "UploadDrawing");
-        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(ManyLinesFile(6000));
+        await UploadAsync(page, ManyLinesFile(6000));
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
         await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
@@ -1424,8 +1422,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
 
         // Another drawing (the same file): the paste keeps the coordinates, and the clipboard survived the page change.
         await page.GotoAsync("/query/my-drawings");
-        await RunActionAsync(page, "UploadDrawing");
-        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
+        await UploadAsync(page, LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });

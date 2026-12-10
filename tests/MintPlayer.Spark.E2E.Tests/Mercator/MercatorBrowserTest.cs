@@ -267,6 +267,19 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         await Pw.Expect(page.Locator("[data-properties-panel]")).ToHaveCountAsync(0);
     }
 
+    /// <summary>
+    /// Uploads <paramref name="files"/> into the folder open on My drawings with the file manager's Upload
+    /// (<c>docs/mercator_drawing_folders_PRD.md</c> D16): its button opens the browser's file chooser. One drawing file opens
+    /// its drawing once it is imported (D7).
+    /// </summary>
+    protected static async Task UploadAsync(IPage page, params FilePayload[] files)
+    {
+        var upload = page.Locator("bs-file-manager [data-fm-command='upload']");
+        await Pw.Expect(upload).ToBeEnabledAsync(new() { Timeout = Timeout });
+        var chooser = await page.RunAndWaitForFileChooserAsync(() => upload.ClickAsync());
+        await chooser.SetFilesAsync(files);
+    }
+
     /// <summary>Runs a list action: from the action bar, or from its "More" menu on a narrow screen.</summary>
     protected static async Task RunActionAsync(IPage page, string action)
     {
