@@ -976,6 +976,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - A row of My drawings opens the viewer: Drawing's model route `d/{id}`, without a slug.
   - Upload, beside New: the server's `UploadDrawing` action asks the browser through `mercator.uploadDrawing`. The
     browser makes the drawing, imports it with its progress, and answers its key, and the action opens it.
+    **Replaced by #819 (2026-12-10):** Upload is the file manager's, into the open folder
+    (`docs/mercator_drawing_folders_PRD.md` D16); the action and its client method are gone.
   - Both quotas withhold New and Upload on the list, and the API's create refuses past either.
   - The drawing caches belong to the signed-in account.
   - Generic parts went into ng-spark:
@@ -1890,7 +1892,7 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - [x] A row opens the viewer: Drawing's `route` `d/{id}`, no slug; `sparkObjectRoute` mounts the viewer.
   - [x] Upload on My drawings: the `UploadDrawing` custom action ("Upload"), the `mercator.uploadDrawing` client
     method on ng-spark's new `SparkFileTaskDialogService` (file, progress, Cancel); the browser makes and imports the
-    drawing, the action opens it. Test first.
+    drawing, the action opens it. Test first. Replaced by #819's file manager Upload (folders PRD D16).
   - [x] Both quotas (drawings, storage) withhold New and Upload, saying why; the API's create refuses past either.
     Test first.
   - [x] The cache belongs to one account: ng-spark's new `provideSparkAccountScope` (and `SparkAuthService.settled`)

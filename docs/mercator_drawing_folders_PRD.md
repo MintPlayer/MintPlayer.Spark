@@ -27,7 +27,7 @@ PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer
 - **M7:** the main PRD's §5.26 and the styles PRD's D48 point here.
 - **Spikes (§7):** S2, S3 and S5 are read in the code. S1 and S4 ran on a dev-only bench, `lab/folders`. S1 confirmed
   D4 and filed four component gaps as ng-bootstrap#481, fixed by ng-bootstrap PR #482 and released in 22.38.0. S4's
-  counts are ready for the owner to try before answering Q2 and Q5.
+  counts were in hand when the owner answered Q2 and Q5.
 - **D1–D15** are Claude's, from the evidence below, and open to the owner's override.
 
 It amends `docs/mercator_PRD.md` §5.26 (the drawing list and Upload) and the styles PRD's D48 (where a `.lib` upload's
@@ -679,7 +679,8 @@ PRD §5.20).
 The order:
 1. ng-bootstrap#479 ships, by the owner.
 2. The spikes.
-3. The milestones, TDD: a red test first for every behaviour.
+3. The milestones, TDD: a red test first for every behaviour. From M5 on, on the owner's word (2026-12-10), the tests
+   are written with the code and run once at the end (§11).
 
 Who writes what:
 - By the owner's Mercator rule, agents may write the Mercator milestones in worktrees.
@@ -695,7 +696,7 @@ The checks: one build and test run at the end, then the pull request, whose chec
 | M2 | Folder operations on the server: new, rename, move (paste), delete per Q3 (D5) | M1, S5 | Each operation; a move into a descendant refused; 100 drawings moved in one request; delete per Q3, with the drawings' content (`OnAfterDeleteAsync`) |
 | M3 | ng-spark: `SPARK_QUERY_VIEWS` (Q4), with its guide entry | S2 | The query list's spec: a matching view replaces the grid; the action bar and the notification stay; a non-matching query keeps the grid |
 | M4 | Mercator's file-manager view: the tree and list from the queries, open, kinds, columns, the starter's folder, the operations wired, translations (D6, D9–D11) | M2, M3, S1 | Component spec over a fake server. E2E: make a folder, rename it, cut a drawing into it |
-| M5 | Upload into the open folder by Q2's flow; a `.lib` into a new folder (D7); New and New style drawing in the open folder | M4, S4 | Unit: `uploadLibrary` files every group into the new folder; `drawingNameOf`. E2E: a `.lib` makes one folder holding its style drawings; a DWG uploaded inside a folder opens and is filed there |
+| M5 | Upload into the open folder by Q2's flow; a `.lib` into a new folder (D7); New and New style drawing in the open folder | M4, S4 | Unit: `uploadLibrary` files every group into the new folder; `drawingNameOf`. E2E: a `.lib` makes one folder holding its style drawings; a drawing (the suite's DXF) uploaded inside a folder opens and is filed there |
 | M6 | The rest of the suite: the 8 E2E classes (F7); the route snapshot and CSRF surface if an endpoint is added; the translation golden (`SPARK_UPDATE_GOLDEN`) in the same commit as `translations.json` | M5 | — |
 | M7 | Docs: pointers in `mercator_PRD.md` §5.26 and the styles PRD's D48, this file's log; the one build and test run; the pull request ready | all | — |
 
