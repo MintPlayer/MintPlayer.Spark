@@ -223,6 +223,13 @@ S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone
   - through ng-bootstrap#479 item 6;
   - default sort newest change first (item 7);
   - folders first (item 3).
+  - The columns are the query's own. The model's `showedOn` makes an attribute a column (`Drawing.json`), and a
+    `QueryRead/Drawing/{Attribute}` right in `security.json` hides one from a user
+    (`docs/guide-authorization.md:98-114`).
+  - **No column is hidden by the list's width** (owner, 2026-12-10). A column dropped on a small screen hides its
+    information from that user for good. The list already scrolls sideways: on the bench at 390 px, the datatable
+    (`overflow-x: auto`) holds all six columns in 741 px of content and 349 px of width, and the page itself does not
+    overflow.
 - **D10 — Opening a drawing.** Double-click or Enter opens `/d/{key}` (`nodeOpen`), and the name is a link once
   ng-bootstrap#479 item 15 lands.
 - **D11 — Copy is off.** Copying a drawing copies its content, which is a feature of its own. `allowOperations.copy` is
@@ -594,3 +601,5 @@ The checks: one build and test run at the end, then the pull request, whose chec
       `PYTHAGOR.LIB` for case 2.
   - The ng-bootstrap session's reading of #481 corrected four of its points and added Rename in the icons view (§7,
     S1). The two that could be seen on the bench were checked there.
+  - ng-bootstrap's PRD asked whether a narrow list should drop columns by priority. Neither #479 nor #481 asked for
+    that. The owner's answer: no, a narrow list scrolls sideways, as it already does (D9).
