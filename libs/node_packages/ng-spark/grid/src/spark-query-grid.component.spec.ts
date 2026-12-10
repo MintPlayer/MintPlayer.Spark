@@ -1678,6 +1678,18 @@ describe('SparkQueryGridComponent query views (SPARK_QUERY_VIEWS)', () => {
     expect(el.querySelector('bs-alert')).toBeNull();
   });
 
+  it('the context offers New as the grid does: not once the fetched result withholds it', async () => {
+    const executeQuery = vi.fn().mockResolvedValue({ ...samplePage, disabledActions: ['New'] });
+    await setupWith([pageView()], { viewHost: 'page' }, { executeQuery });
+
+    await context().fetch(page);
+    expect(context().offersCreate()).toBe(false);
+
+    executeQuery.mockResolvedValue(samplePage);
+    await context().fetch(page);
+    expect(context().offersCreate()).toBe(true);
+  });
+
   it('a preset filter that names no attribute reloads nothing; one that does, reloads', async () => {
     const { fixture } = await setupWith([pageView()], { viewHost: 'page' });
     const before = context().reloadToken();

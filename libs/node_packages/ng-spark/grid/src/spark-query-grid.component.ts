@@ -150,6 +150,7 @@ export class SparkQueryGridComponent {
       query,
       entityType,
       permissions: this.permissions(),
+      offersCreate: this.offersCreate,
       parent: parentId && parentType ? { id: parentId, type: parentType } : null,
       deleted: this.effectiveDeleted() ?? null,
       selectionMode: this.selectionMode,

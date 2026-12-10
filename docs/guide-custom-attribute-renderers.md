@@ -534,6 +534,8 @@ that matches wins. The grid keeps its spinner, its alert, the page notifications
 `SparkQueryViewContext` gives the view:
 
 - the `query`, `entityType`, `permissions`, `parent` and `deleted` mode;
+- `offersCreate`, whether the toolbar offers New: the right, unless the last result withheld `New` (a quota, say). A
+  view that makes rows its own way, as Mercator's upload does, follows it;
 - `selectionMode`, and the `selection` with `setSelection(rows)`: the toolbar's selection rules, Edit,
   Delete and the custom actions act on it;
 - `fetch`, Spark's own page fetch, which also records the result count, the withheld actions and the

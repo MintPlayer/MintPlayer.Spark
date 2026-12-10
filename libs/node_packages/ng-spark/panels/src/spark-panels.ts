@@ -167,6 +167,11 @@ export interface SparkQueryViewContext {
   entityType: EntityType;
   /** Type-level rights of `entityType`; null while they load. */
   permissions: EntityPermissions | null;
+  /**
+   * Whether the toolbar offers New: the right to create, unless the last fetched result withholds `New` or `Save` (the
+   * server's `OnDisableActionsAsync`, a quota say). A view that makes rows its own way, such as an upload, follows it.
+   */
+  offersCreate: Signal<boolean>;
   /** The parent the list is scoped to (a sub-query's container, or the URL's `?parentId=&parentType=`). */
   parent: { id: string; type: string } | null;
   /** The grid's soft-deletion mode (null when the grid sends none). */
