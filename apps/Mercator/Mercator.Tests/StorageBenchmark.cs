@@ -56,6 +56,7 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : MercatorTest
         services.AddSingleton<DrawingLeases>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
+        services.AddScoped<FolderService>();
         services.AddScoped<DrawingUploadHandler>();
         return services.BuildServiceProvider();
     }

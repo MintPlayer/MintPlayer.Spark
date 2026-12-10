@@ -1,50 +1,34 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
-import { SparkFileTaskDialogService, SparkProgress } from '@mintplayer/ng-spark/files';
-import { type SparkClientMethodMap } from '@mintplayer/ng-spark/client-operations';
-import { formatFileSize } from '@mintplayer/ng-spark/models';
+import { inject, Injectable } from '@angular/core';
+import { SparkProgress } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
-import { DrawingImportService } from './drawing-import.service';
+import { firstValueFrom } from 'rxjs';
+import { DrawingImportService, type ImportOptions } from './drawing-import.service';
 
-/** The client method Upload on My drawings invokes (`UploadDrawingAction.ClientMethod` on the server). */
-export const UPLOAD_DRAWING_METHOD = 'mercator.uploadDrawing';
+/** What Upload takes: a drawing, or a Pythagoras library. */
+export const UPLOAD_ACCEPT = '.dwg,.dxf,.pyt,.lib';
 
-/** What the action passes: the storage the user's drawings take, and the quota (D29). */
-interface UploadArguments {
-  storageBytes?: number;
-  maxStorageBytes?: number;
+/** What one file's upload made: its drawings' keys, and the folder a library of several groups made (D7), else null. */
+export interface UploadOutcome {
+  keys: string[];
+  folderId: string | null;
 }
 
-/**
- * Upload's browser half (docs/mercator_PRD.md §5.26): Spark.Files' file-task dialog asks for a DWG or DXF, and the task
- * makes a drawing named after the file, imports into it with its phases in the dialog, and answers its key. A failed or
- * cancelled import deletes the drawing. The import needs OPFS and workers; without them the action is shown disabled.
- */
-export function uploadDrawingMethod(): SparkClientMethodMap {
-  return {
-    [UPLOAD_DRAWING_METHOD]: {
-      supported: () => typeof Worker !== 'undefined' && typeof navigator !== 'undefined' && !!navigator.storage?.getDirectory,
-      invoke: (args) => {
-        const dialog = inject(SparkFileTaskDialogService);
-        const http = inject(HttpClient);
-        const imports = inject(DrawingImportService);
-        const lang = inject(SparkLanguageService);
-        const { storageBytes, maxStorageBytes } = (args ?? {}) as UploadArguments;
-        const storage =
-          storageBytes !== undefined && maxStorageBytes !== undefined
-            ? `${lang.t('app.uploadStorage')} ${formatFileSize(storageBytes)} / ${formatFileSize(maxStorageBytes)}`
-            : undefined;
-        return dialog.open({
-          title: lang.t('app.uploadTitle'),
-          message: storage,
-          accept: '.dwg,.dxf,.pyt,.lib',
-          run: (file, { signal, progress }) =>
-            isLibrary(file.name) ? uploadLibrary(http, imports, lang, file, signal, progress) : uploadDrawing(http, imports, file, signal, progress),
-        });
-      },
-    },
-  };
+/** Makes a folder named `name`, or the first free " (n)" after it, in `parentId`, and answers its id (D7). */
+export type MakeFolder = (name: string, parentId: string | null) => Promise<string>;
+
+/** One style drawing of a library: its group's name, and the DXF of its items, written when it is made. */
+export interface LibraryGroup {
+  name: string;
+  dxf(): Blob;
+}
+
+export interface UploadOptions {
+  /** Aborting it stops the import under way and deletes its drawing. */
+  signal: AbortSignal;
+  /** Called with each new set of phases: the import's, or a library's groups. */
+  progress(progress: SparkProgress): void;
+  makeFolder: MakeFolder;
 }
 
 /** A drawing's name from its file's: without the extension, or the whole name when that leaves nothing. */
@@ -54,79 +38,102 @@ export function drawingNameOf(fileName: string): string {
   return name === '' ? fileName : name;
 }
 
-/** Whether a file is a Pythagoras symbol library: by its name, as the dialog's `accept` offers it. */
+/** Whether a file is a Pythagoras symbol library: by its name, as Upload's `accept` offers it. */
 export const isLibrary = (fileName: string): boolean => /\.lib$/i.test(fileName);
 
-/** A new drawing of the caller's, or the API's refusal (a quota) as the error's message. */
-async function createDrawing(http: HttpClient, body: { name: string; kind?: 'StyleDrawing' }): Promise<{ key: string; version: number }> {
-  try {
-    return await firstValueFrom(http.post<{ key: string; version: number }>('/api/mercator/drawings', body));
-  } catch (error) {
-    const response = error instanceof HttpErrorResponse ? (error.error as { message?: string } | null) : null;
-    throw new Error(response?.message ?? (error instanceof Error ? error.message : String(error)));
-  }
-}
-
 /**
- * A Pythagoras library (styles PRD D48): one style drawing per group of the library, named after the group (D23: a style
- * drawing's name is its group), each the new-drawing template with the group's items, imported as a DXF. A group whose
- * import fails is deleted again; the groups made before it stay. Answers the first style drawing's key, which opens.
+ * Upload on My drawings (docs/mercator_drawing_folders_PRD.md D16; it was a dialog, docs/mercator_PRD.md §5.26). A DWG,
+ * DXF or PYT becomes a drawing named after the file; a Pythagoras library a style drawing per group (styles PRD D48). The
+ * browser does the work: the API's create makes each drawing under the quotas, in the open folder, then the import fills
+ * it. A failed or cancelled import deletes its drawing again. The import needs workers and OPFS.
  */
-async function uploadLibrary(
-  http: HttpClient,
-  imports: DrawingImportService,
-  lang: SparkLanguageService,
-  file: File,
-  signal: AbortSignal,
-  progress: (progress: SparkProgress) => void,
-): Promise<{ key: string }> {
-  // Loaded on demand: this file is in the app's first bundle, the CAD libraries are not.
-  const [{ readCadFile, writeDxf }, { addStyleItems, importPythagorasLib, layoutSeeds, seedsByGroup }] = await Promise.all([
-    import('@mintplayer/mercator-cad'),
-    import('@mintplayer/mercator-snap'),
-  ]);
-  const { seeds } = importPythagorasLib(new Uint8Array(await file.arrayBuffer()));
-  if (seeds.length === 0) throw new Error(lang.t('app.uploadLibraryEmpty'));
-  const response = await fetch('/templates/new-drawing.dxf');
-  if (!response.ok) throw new Error(`The new-drawing template answered ${response.status}.`);
-  const template = new Uint8Array(await response.arrayBuffer());
-  const groups = seedsByGroup(seeds, drawingNameOf(file.name));
-  const shown = new SparkProgress([{ key: 'groups', label: lang.t('app.uploadLibraryGroups'), unit: 'items', total: groups.size }]);
-  progress(shown);
-  let first: string | null = null;
-  let done = 0;
-  for (const [group, items] of groups) {
+@Injectable({ providedIn: 'root' })
+export class DrawingUploadService {
+  private readonly http = inject(HttpClient);
+  private readonly imports = inject(DrawingImportService);
+  private readonly lang = inject(SparkLanguageService);
+
+  /** Whether this browser can import: workers and OPFS. */
+  supported(): boolean {
+    return typeof Worker !== 'undefined' && typeof navigator !== 'undefined' && !!navigator.storage?.getDirectory;
+  }
+
+  /** Uploads `file` into `folderId`, or at the top level when it is null. */
+  upload(file: File, folderId: string | null, options: UploadOptions): Promise<UploadOutcome> {
+    return isLibrary(file.name) ? this.uploadLibrary(file, folderId, options) : this.uploadDrawing(file, folderId, options);
+  }
+
+  /**
+   * The groups of a Pythagoras library, items without a group under the file's name: each the new-drawing template with
+   * the group's items (D23: a style drawing's name is its group).
+   */
+  async libraryGroups(file: File): Promise<LibraryGroup[]> {
+    // Loaded on demand: the CAD libraries are not in the app's first bundle.
+    const [{ readCadFile, writeDxf }, { addStyleItems, importPythagorasLib, layoutSeeds, seedsByGroup }] = await Promise.all([
+      import('@mintplayer/mercator-cad'),
+      import('@mintplayer/mercator-snap'),
+    ]);
+    const { seeds } = importPythagorasLib(new Uint8Array(await file.arrayBuffer()));
+    if (seeds.length === 0) return [];
+    const response = await fetch('/templates/new-drawing.dxf');
+    if (!response.ok) throw new Error(`The new-drawing template answered ${response.status}.`);
+    const template = new Uint8Array(await response.arrayBuffer());
+    return [...seedsByGroup(seeds, drawingNameOf(file.name))].map(([name, items]) => ({
+      name,
+      dxf: () => {
+        const document = readCadFile(template).document;
+        addStyleItems(document, layoutSeeds(items));
+        return new Blob([writeDxf(document).data as BlobPart]);
+      },
+    }));
+  }
+
+  /**
+   * A library: one style drawing per group, imported as a DXF. Several groups go into a new folder named after the file,
+   * made in `folderId`; one group goes into `folderId` itself (D7). A group whose import fails is deleted again; the
+   * groups made before it stay, together.
+   */
+  private async uploadLibrary(file: File, folderId: string | null, { signal, progress, makeFolder }: UploadOptions): Promise<UploadOutcome> {
+    const groups = await this.libraryGroups(file);
+    if (groups.length === 0) throw new Error(this.lang.t('app.uploadLibraryEmpty'));
     signal.throwIfAborted();
-    const document = readCadFile(template).document;
-    addStyleItems(document, layoutSeeds(items));
-    const dxf = new Blob([writeDxf(document).data as BlobPart]);
-    const created = await createDrawing(http, { name: group, kind: 'StyleDrawing' });
+    const folder = groups.length > 1 ? await makeFolder(drawingNameOf(file.name), folderId) : null;
+    const shown = new SparkProgress([{ key: 'groups', label: this.lang.t('app.uploadLibraryGroups'), unit: 'items', total: groups.length }]);
+    progress(shown);
+    const keys: string[] = [];
+    for (const group of groups) {
+      signal.throwIfAborted();
+      const created = await this.createDrawing({ name: group.name, kind: 'StyleDrawing', folderId: folder ?? folderId });
+      await this.importOrDelete(created, group.dxf(), { signal });
+      keys.push(created.key);
+      shown.report('groups', keys.length, groups.length);
+    }
+    shown.finish('groups');
+    return { keys, folderId: folder };
+  }
+
+  private async uploadDrawing(file: File, folderId: string | null, { signal, progress }: UploadOptions): Promise<UploadOutcome> {
+    const created = await this.createDrawing({ name: drawingNameOf(file.name), folderId });
+    await this.importOrDelete(created, file, { signal, progress });
+    return { keys: [created.key], folderId: null };
+  }
+
+  private async importOrDelete(created: { key: string; version: number }, content: Blob, options: ImportOptions): Promise<void> {
     try {
-      await imports.import(created.key, created.version, dxf, { signal });
+      await this.imports.import(created.key, created.version, content, options);
     } catch (error) {
-      await firstValueFrom(http.delete(`/api/mercator/drawings/${encodeURIComponent(created.key)}`)).catch(() => undefined);
+      await firstValueFrom(this.http.delete(`/api/mercator/drawings/${encodeURIComponent(created.key)}`)).catch(() => undefined);
       throw error;
     }
-    first ??= created.key;
-    shown.report('groups', ++done, groups.size);
   }
-  shown.finish('groups');
-  return { key: first! };
-}
 
-async function uploadDrawing(
-  http: HttpClient,
-  imports: DrawingImportService,
-  file: File,
-  signal: AbortSignal,
-  progress: (progress: SparkProgress) => void,
-): Promise<{ key: string }> {
-  const created = await createDrawing(http, { name: drawingNameOf(file.name) });
-  try {
-    await imports.import(created.key, created.version, file, { signal, progress });
-    return { key: created.key };
-  } catch (error) {
-    await firstValueFrom(http.delete(`/api/mercator/drawings/${encodeURIComponent(created.key)}`)).catch(() => undefined);
-    throw error;
+  /** A new drawing of the caller's, or the API's refusal (a quota, a folder that is gone) as the error's message. */
+  private async createDrawing(body: { name: string; kind?: 'StyleDrawing'; folderId?: string | null }): Promise<{ key: string; version: number }> {
+    try {
+      return await firstValueFrom(this.http.post<{ key: string; version: number }>('/api/mercator/drawings', body));
+    } catch (error) {
+      const response = error instanceof HttpErrorResponse ? (error.error as { message?: string } | null) : null;
+      throw new Error(response?.message ?? (error instanceof Error ? error.message : String(error)));
+    }
   }
 }

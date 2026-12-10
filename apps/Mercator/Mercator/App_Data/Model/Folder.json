@@ -77,7 +77,9 @@
         "rules": []
       }
     ],
-    "queries": []
+    "queries": [
+      "my-drawings"
+    ]
   },
   "queries": [
     {

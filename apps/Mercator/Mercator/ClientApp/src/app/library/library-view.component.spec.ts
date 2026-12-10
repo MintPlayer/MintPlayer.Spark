@@ -2,12 +2,25 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { signal, type Signal, type WritableSignal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import type { DialogResolver, FileManagerColumn, FileManagerColumnDef, FileSystemNode, NodeOpenEventDetail, OperationEventDetail, OperationFlags } from '@mintplayer/ng-bootstrap/file-manager';
-import type { EntityType, PageNotification, PersistentObject, QueryColumn, QueryResultItem, SparkQuery } from '@mintplayer/ng-spark/models';
+import type {
+  DialogResolver,
+  FileManagerColumn,
+  FileManagerColumnDef,
+  FileSystemNode,
+  NodeOpenEventDetail,
+  OperationEventDetail,
+  OperationFlags,
+  UploadCancelEventDetail,
+  UploadEntry,
+  UploadRequestEventDetail,
+} from '@mintplayer/ng-bootstrap/file-manager';
+import { SparkProgress } from '@mintplayer/ng-spark/files';
+import { formatFileSize, type EntityType, type PageNotification, type PersistentObject, type QueryColumn, type QueryResultItem, type SparkQuery } from '@mintplayer/ng-spark/models';
 import type { SparkQueryViewContext } from '@mintplayer/ng-spark/panels';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DrawingUploadService, type UploadOptions, type UploadOutcome } from '../import/drawing-upload.service';
 import { NOTHING, rowValue, SHARED_ID, STARTER_ID } from './library-nodes';
 import { LibraryViewComponent } from './library-view.component';
 
@@ -26,6 +39,11 @@ interface View {
   apply(op: OperationEventDetail): Promise<void>;
   navigateTo(folderId: string | null): void;
   open(event: NodeOpenEventDetail): void;
+  uploads: WritableSignal<readonly UploadEntry[]>;
+  uploadable: Signal<boolean>;
+  storageText: Signal<string | null>;
+  upload(event: UploadRequestEventDetail): Promise<void>;
+  cancelUpload(event: UploadCancelEventDetail): void;
 }
 
 /** The file manager on My drawings (docs/mercator_drawing_folders_PRD.md M4), over a stubbed grid and Spark. */
@@ -54,7 +72,9 @@ describe('LibraryViewComponent', () => {
     'app.libFolderCount': '{0} folders',
     'app.libDrawingCountOne': '1 drawing',
     'app.libDrawingCount': '{0} drawings',
+    'app.uploadStorage': 'Storage:',
   };
+  const MB = 1024 * 1024;
 
   let folders: QueryResultItem[];
   let drawings: QueryResultItem[];
@@ -68,6 +88,8 @@ describe('LibraryViewComponent', () => {
     deleteMany: ReturnType<typeof vi.fn>;
   };
   let http: { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> };
+  let uploader: { supported: ReturnType<typeof vi.fn>; upload: ReturnType<typeof vi.fn> };
+  let offersCreate: WritableSignal<boolean>;
   let selection: WritableSignal<QueryResultItem[]>;
   let reloadToken: WritableSignal<number>;
   let context: SparkQueryViewContext;
@@ -78,6 +100,7 @@ describe('LibraryViewComponent', () => {
     query: { id: 'q-drawings', name: 'My_Drawings', source: 'Custom.My_Drawings', sortColumns: [] } as SparkQuery,
     entityType: { id: 't-drawing', name: 'Drawing' } as EntityType,
     permissions: { canQuery: true, canRead: true, canCreate: true, canEdit: true, canDelete: true },
+    offersCreate,
     parent,
     deleted: null,
     selectionMode: signal('multiple'),
@@ -104,6 +127,7 @@ describe('LibraryViewComponent', () => {
         provideRouter([]),
         { provide: HttpClient, useValue: http },
         { provide: SparkService, useValue: spark },
+        { provide: DrawingUploadService, useValue: uploader },
         { provide: SparkLanguageService, useValue: { language: signal('en'), t: (key: string) => texts[key] ?? key, resolve: (ts?: Record<string, string>) => ts?.['en'] ?? '' } },
       ],
     });
@@ -136,7 +160,10 @@ describe('LibraryViewComponent', () => {
       update: vi.fn(async (_type: string, _id: string, data: PersistentObject) => data),
       deleteMany: vi.fn(async () => undefined),
     };
-    http = { get: vi.fn(() => of(starter)), post: vi.fn(() => of(null)) };
+    // GET /api/mercator/drawings: the starter, and the storage the drawings take.
+    http = { get: vi.fn(() => of({ drawings: [], starter, storageBytes: 12 * MB, maxStorageBytes: 500 * MB, maxDrawings: 100 })), post: vi.fn(() => of(null)) };
+    uploader = { supported: vi.fn(() => true), upload: vi.fn() };
+    offersCreate = signal(true);
     selection = signal<QueryResultItem[]>([]);
     reloadToken = signal(0);
   });
@@ -377,5 +404,172 @@ describe('LibraryViewComponent', () => {
     expect(view.hrefFor()(node(STARTER_ID)!)).toBe('/d/drawings%2F00000000-0000-4000-8000-000000000d46');
     expect(view.hrefFor()(node('drawings/d1')!)).toBe('/d/drawings%2Fd1');
     expect(view.hrefFor()(node('folders/f1')!)).toBeNull();
+  });
+
+  // ─── Upload (D16, D7) ──────────────────────────────────────────────────────────
+
+  /** What the file manager adds to `uploads`, then asks for: the files, pending, into a folder. */
+  const request = (folderId: string | null, ...names: string[]): UploadRequestEventDetail => {
+    const uploads: UploadEntry[] = names.map((name, i) => ({
+      id: `u${i + 1}`,
+      file: new File(['0'], name),
+      name,
+      targetFolderId: folderId,
+      progress: 0,
+      status: 'pending',
+    }));
+    view.uploads.set(uploads);
+    return { files: uploads.map((u) => u.file), targetFolderId: folderId, uploads, conflictResolutions: [] };
+  };
+  const status = (id: string) => view.uploads().find((u) => u.id === id);
+  /** An upload that makes drawing `key` in `folderId`, as the server would list it afterwards (a new array, as a fetch answers). */
+  const makes = (key: string, folderId: string | null, kind = 'Drawing'): UploadOutcome => {
+    drawings = [...drawings, row(`drawings/${key}`, { Name: key, FolderId: folderId, Kind: kind, ModifiedAt: '2026-12-10T10:00:00Z' })];
+    return { keys: [key], folderId: null };
+  };
+  /** Waits for what the view does after the uploads: it selects on the next turn, after the file manager's folder change. */
+  const afterwards = async (): Promise<void> => {
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+  };
+
+  it('offers Upload only while the list offers New', async () => {
+    await mount();
+    expect(view.uploadable()).toBe(true);
+    expect(view.allowOperations().upload).toBe(true);
+
+    offersCreate.set(false);
+    expect(view.uploadable()).toBe(false);
+    expect(view.allowOperations().upload).toBe(false);
+  });
+
+  it('offers no Upload on a browser that cannot import', async () => {
+    uploader.supported.mockReturnValue(false);
+    await mount();
+    expect(view.uploadable()).toBe(false);
+  });
+
+  it('uploads the files into the folder one at a time, then selects the new drawings there', async () => {
+    await mount({ id: 'folders/f1', type: 'Folder' }, '/?parentId=folders%2Ff1&parentType=Folder');
+    let running = 0;
+    let most = 0;
+    uploader.upload.mockImplementation(async (file: File, folderId: string | null) => {
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => setTimeout(resolve));
+      running--;
+      return makes(file.name === 'a.dxf' ? 'ka' : 'kb', folderId);
+    });
+
+    await view.upload(request('folders/f1', 'a.dxf', 'b.dxf'));
+    await afterwards();
+
+    expect(uploader.upload.mock.calls.map((call) => [(call[0] as File).name, call[1]])).toEqual([
+      ['a.dxf', 'folders/f1'],
+      ['b.dxf', 'folders/f1'],
+    ]);
+    expect(most).toBe(1);
+    expect(view.uploads().map((u) => u.status)).toEqual(['done', 'done']);
+    expect(context.fetch).toHaveBeenCalledTimes(2);
+    expect(view.selectedIds()).toEqual(['drawings/ka', 'drawings/kb']);
+    expect(context.openRow).not.toHaveBeenCalled();
+  });
+
+  it('opens the drawing of a single DWG, DXF or PYT, as Upload did', async () => {
+    await mount();
+    uploader.upload.mockImplementation(async (_file: File, folderId: string | null) => makes('kn', folderId));
+
+    await view.upload(request(null, 'Gent 1.dwg'));
+    await afterwards();
+
+    expect(context.openRow).toHaveBeenCalledWith(expect.objectContaining({ id: 'drawings/kn' }));
+  });
+
+  it("opens the folder a library made, with its style drawings selected, and names the folder freely among its siblings", async () => {
+    await mount({ id: 'folders/f1', type: 'Folder' }, '/?parentId=folders%2Ff1&parentType=Folder');
+    spark.create.mockImplementation(async (_type: string, data: PersistentObject) => {
+      folders = [...folders, row('folders/new', { Name: data.attributes.find((a) => a.name === 'Name')?.value, ParentId: 'folders/f1' })];
+      return { ...data, id: 'folders/new' };
+    });
+    uploader.upload.mockImplementation(async (_file: File, _folderId: string | null, options: UploadOptions) => {
+      // "Two" is taken in folders/f1.
+      const folderId = await options.makeFolder('Two', 'folders/f1');
+      makes('k1', folderId, 'StyleDrawing');
+      makes('k2', folderId, 'StyleDrawing');
+      return { keys: ['k1', 'k2'], folderId };
+    });
+
+    await view.upload(request('folders/f1', 'Two.lib'));
+    await afterwards();
+
+    const made = spark.create.mock.calls[0][1] as PersistentObject;
+    expect(Object.fromEntries(made.attributes.map((a) => [a.name, a.value]))).toEqual({ Name: 'Two (2)', ParentId: 'folders/f1' });
+    expect(TestBed.inject(Router).url).toContain('parentId=folders%2Fnew');
+    expect(view.folderId()).toBe('folders/new');
+    expect(view.selectedIds()).toEqual(['drawings/k1', 'drawings/k2']);
+    expect(context.openRow).not.toHaveBeenCalled();
+  });
+
+  it("shows why a file failed, and goes on with the next", async () => {
+    await mount();
+    uploader.upload
+      .mockRejectedValueOnce(new Error('You have 100 drawings, the most allowed is 100. Delete one first.'))
+      .mockImplementationOnce(async (_file: File, folderId: string | null) => makes('kb', folderId));
+
+    await view.upload(request(null, 'a.dxf', 'b.dxf'));
+    await afterwards();
+
+    expect(status('u1')).toEqual(expect.objectContaining({ status: 'error', error: 'You have 100 drawings, the most allowed is 100. Delete one first.' }));
+    expect(status('u2')?.status).toBe('done');
+  });
+
+  it('stops the file under way on Cancel, and skips one cancelled before its turn', async () => {
+    await mount();
+    let signal: AbortSignal | undefined;
+    uploader.upload.mockImplementation(
+      (_file: File, _folderId: string | null, options: UploadOptions) =>
+        new Promise((_resolve, reject) => {
+          signal = options.signal;
+          options.signal.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    );
+
+    const uploading = view.upload(request(null, 'a.dxf', 'b.dxf'));
+    await settle();
+    // What the file manager does on Cancel: marks the entries cancelled, then says so.
+    view.uploads.update((list) => list.map((u) => ({ ...u, status: 'cancelled' as const })));
+    view.cancelUpload({ id: 'u1', upload: status('u1')! });
+    await uploading;
+
+    expect(signal?.aborted).toBe(true);
+    expect(view.uploads().map((u) => u.status)).toEqual(['cancelled', 'cancelled']);
+    expect(uploader.upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the phase under way in the file's row, with its figures", async () => {
+    await mount();
+    let progress: SparkProgress | undefined;
+    let finish!: () => void;
+    uploader.upload.mockImplementation(async (_file: File, folderId: string | null, options: UploadOptions) => {
+      progress = new SparkProgress([{ key: 'head', label: 'Reading', unit: 'bytes', total: 4 * MB }]);
+      options.progress(progress);
+      progress.report('head', 1 * MB);
+      await new Promise<void>((resolve) => (finish = resolve));
+      return makes('ka', folderId);
+    });
+
+    const uploading = view.upload(request(null, 'a.dxf'));
+    await settle();
+    expect(status('u1')).toEqual(expect.objectContaining({ status: 'uploading', phase: `Reading ${formatFileSize(1 * MB)} / ${formatFileSize(4 * MB)}` }));
+
+    finish();
+    await uploading;
+    expect(status('u1')).toEqual(expect.objectContaining({ status: 'done', phase: null }));
+  });
+
+  it('says how much storage the drawings take, below the list', async () => {
+    await mount();
+    expect(http.get).toHaveBeenCalledWith('/api/mercator/drawings');
+    expect(view.storageText()).toBe(`Storage: ${formatFileSize(12 * MB)} / ${formatFileSize(500 * MB)}`);
   });
 });

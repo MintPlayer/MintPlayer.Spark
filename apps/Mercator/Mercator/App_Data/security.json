@@ -73,12 +73,6 @@
       "isDenied": false
     },
     {
-      "key": "3e01ffff-0000-4000-8000-000000000013",
-      "resource": "UploadDrawing/Drawing",
-      "groupId": "3e010000-0000-4000-8000-00000000000f",
-      "isDenied": false
-    },
-    {
       "key": "3e01ffff-0000-4000-8000-000000000051",
       "resource": "Delete/Folder",
       "groupId": "3e010000-0000-4000-8000-000000000001",

@@ -13,13 +13,18 @@ using MintPlayer.Spark.Files.Storage;
 
 namespace Mercator.Services;
 
-/// <summary><see cref="Kind"/> is <c>Drawing</c> (the default) or <c>StyleDrawing</c> (styles PRD D23); it is set here and never changes.</summary>
+/// <summary>
+/// <see cref="Kind"/> is <c>Drawing</c> (the default) or <c>StyleDrawing</c> (styles PRD D23); it is set here and never
+/// changes. <see cref="FolderId"/> files the drawing into a folder of the caller's (docs/mercator_drawing_folders_PRD.md
+/// D16), or at the top level when it is null.
+/// </summary>
 public sealed record CreateDrawingRequest(
     string? Name,
     string? Crs,
     string? VerticalDatum,
     [property: JsonConverter(typeof(JsonStringEnumConverter<LineworkMode>))] LineworkMode? Linework,
-    [property: JsonConverter(typeof(JsonStringEnumConverter<EMercatorDrawingKind>))] EMercatorDrawingKind? Kind = null);
+    [property: JsonConverter(typeof(JsonStringEnumConverter<EMercatorDrawingKind>))] EMercatorDrawingKind? Kind = null,
+    string? FolderId = null);
 public sealed record UpdateDrawingRequest(string? Name, string? Crs, string? VerticalDatum, [property: JsonConverter(typeof(JsonStringEnumConverter<LineworkMode>))] LineworkMode? Linework);
 
 /// <summary>
@@ -69,6 +74,7 @@ public sealed partial class DrawingService
     [Inject] private readonly ISparkEntityFiles entityFiles;
     [Inject] private readonly MercatorAccess access;
     [Inject] private readonly IOptions<MercatorQuotas> quotas;
+    [Inject] private readonly FolderService folders;
     [Inject] private readonly DrawingChannels channels;
     [Inject] private readonly DrawingLeases leases;
 
@@ -191,6 +197,10 @@ public sealed partial class DrawingService
         // As the list withholds New and Upload past it (PRD §5.26).
         if (await StorageBytesAsync(userId, ct, fresh: true) >= Q.MaxStorageBytes)
             return (null, StorageQuota());
+        // Into a folder of the caller's only (folders PRD D2, D16). This store is not Spark's save, so DrawingActions'
+        // before-save hook does not run here. Another user's folder answers as a missing one (D26).
+        if (!await folders.IsOwnersFolderAsync(request.FolderId, userId, ct))
+            return (null, Problem(404, "folder.missing", FolderService.NoSuchFolder));
 
         var now = DateTimeOffset.UtcNow;
         var drawing = new Drawing
@@ -200,6 +210,7 @@ public sealed partial class DrawingService
             Crs = request.Crs ?? "EPSG:31370",
             VerticalDatum = request.VerticalDatum is { Length: > 0 } v ? v : null,
             Linework = request.Linework ?? LineworkMode.Linked,
+            FolderId = request.FolderId,
             // The owner (D26): what History stamps on a drawing Spark's New stores; this write is not Spark's.
             CreatedBy = userId,
             CreatedAt = now,
@@ -254,13 +265,6 @@ public sealed partial class DrawingService
     public async Task<string?> NewDrawingRefusalAsync(string userId, CancellationToken ct)
         => await DrawingQuotaRefusalAsync(userId, ct)
             ?? (await StorageBytesAsync(userId, ct, fresh: true) >= Q.MaxStorageBytes ? StorageQuotaMessage : null);
-
-    /// <summary>What the upload dialog shows of the storage quota (PRD §5.26).</summary>
-    internal async Task<object> UploadArgumentsAsync(string userId, CancellationToken ct) => new
-    {
-        storageBytes = await StorageBytesAsync(userId, ct, fresh: true),
-        maxStorageBytes = Q.MaxStorageBytes,
-    };
 
     /// <summary>
     /// The viewer's path for a drawing: Spark's link for the type's route, <c>d/{id}</c> without a slug, in

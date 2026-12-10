@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { importPhases } from './drawing-import.service';
 import { importFormatOfHead } from './import.protocol';
-import { isLibrary } from './upload-drawing';
+import { isLibrary } from './drawing-upload.service';
 
 // What Upload and Import into read (styles PRD D48, D49): a file's format by its first bytes, and a library by its name.
 

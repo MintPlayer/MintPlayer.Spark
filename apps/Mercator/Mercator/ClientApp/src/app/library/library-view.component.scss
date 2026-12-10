@@ -8,3 +8,10 @@ bs-file-manager {
   height: 70vh;
   min-height: 24rem;
 }
+
+// The storage the drawings take (D16), as the upload dialog showed it.
+.library-storage {
+  margin: 0.5rem 0 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}

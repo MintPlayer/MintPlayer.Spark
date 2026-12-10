@@ -17,17 +17,26 @@
   [locale]="locale()"
   [timeZone]="timeZone"
   [allowOperations]="allowOperations()"
-  [allowUpload]="false"
+  [allowUpload]="uploadable()"
+  [accept]="accept"
+  [uploadNameOf]="uploadName"
+  [(uploads)]="uploads"
   [hrefFor]="hrefFor()"
   [iconResolver]="iconResolver"
   [dialogResolver]="dialogResolver"
   [conflictResolver]="conflictResolver"
   (operation)="apply($event)"
+  (uploadRequest)="upload($event)"
+  (uploadCancel)="cancelUpload($event)"
   (navigate)="navigateTo($event.folderId)"
   (nodeOpen)="open($event)"
   (errorReported)="context().showError($event.message)"
   data-library
 />
+
+@if (storageText(); as storage) {
+  <p class="library-storage" data-library-storage>{{ storage }}</p>
+}
 
 <bs-modal [open]="dialog() !== null" (openChange)="$event || closeDialog(null)">
   <ng-container *bsModalHeader>{{ dialog()?.title }}</ng-container>

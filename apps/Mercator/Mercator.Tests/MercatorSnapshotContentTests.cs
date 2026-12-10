@@ -42,6 +42,7 @@ public sealed class MercatorSnapshotContentTests : MercatorTest
         services.AddSingleton<DrawingLeases>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
+        services.AddScoped<FolderService>();
         services.AddScoped<MercatorSnapshotContent>();
         services.AddScoped<MercatorSnapshotAccess>();
         return services.BuildServiceProvider();

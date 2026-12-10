@@ -17,20 +17,29 @@ import {
   type OperationEventDetail,
   type OperationFlags,
   type OperationKind,
+  type UploadCancelEventDetail,
+  type UploadEntry,
+  type UploadNameResolver,
+  type UploadRequestEventDetail,
+  type UploadUpdate,
 } from '@mintplayer/ng-bootstrap/file-manager';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
-import type { PageNotification, QueryResultItem } from '@mintplayer/ng-spark/models';
+import type { SparkProgress } from '@mintplayer/ng-spark/files';
+import { formatFileSize, type PageNotification, type QueryResultItem } from '@mintplayer/ng-spark/models';
 import { SparkPageNotificationsComponent } from '@mintplayer/ng-spark/page-notifications';
 import type { SparkQueryViewContext } from '@mintplayer/ng-spark/panels';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { describeSparkError, SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom, map } from 'rxjs';
+import { drawingNameOf, DrawingUploadService, isLibrary, UPLOAD_ACCEPT } from '../import/drawing-upload.service';
 import {
   deletionOf,
+  drawingIdOf,
   fillText,
   FOLDER_TYPE,
   freeFolderName,
+  type LibraryInfo,
   libraryColumns,
   libraryIcon,
   libraryMessages,
@@ -41,6 +50,7 @@ import {
   starterRow,
   type StarterInfo,
   survivingFolder,
+  uploadPhaseText,
   withAttributeValues,
   withRowValue,
 } from './library-nodes';
@@ -72,7 +82,8 @@ interface LibraryDialog {
  * style drawing, which "Shared with me" holds (D6).
  *
  * The open folder is the URL's parent (`?parentId=…&parentType=Folder`, D13), or `?shared=1`. Each operation shows at once,
- * then goes to the server, after which the library loads again; a refusal shows in the grid's alert.
+ * then goes to the server, after which the library loads again; a refusal shows in the grid's alert. Upload and OS drops
+ * take files into the open folder, one at a time, with their phases in the file manager's upload panel (D16).
  */
 @Component({
   selector: 'app-library-view',
@@ -102,6 +113,7 @@ export class LibraryViewComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly lang = inject(SparkLanguageService);
   private readonly pendingTasks = inject(PendingTasks);
+  private readonly uploader = inject(DrawingUploadService);
 
   private readonly drawings = signal<readonly QueryResultItem[]>([]);
   private readonly folders = signal<readonly QueryResultItem[]>([]);
@@ -117,6 +129,9 @@ export class LibraryViewComponent {
   protected readonly treeSize = signal<number | string | null | undefined>(320);
   protected readonly pending = signal<Readonly<Record<string, OperationKind>>>({});
   protected readonly dialog = signal<LibraryDialog | null>(null);
+  /** The file manager's upload panel: it adds each requested file, pending; the view reports how each goes. */
+  protected readonly uploads = signal<readonly UploadEntry[]>([]);
+  private readonly storage = signal<{ used: number; max: number } | null>(null);
   private readonly promptField = viewChild<ElementRef<HTMLInputElement>>('prompt');
   /** The prompt the field was last focused for: typing re-creates the dialog, and must not select the text again. */
   private focusedPrompt: LibraryDialog['resolve'] | null = null;
@@ -157,13 +172,31 @@ export class LibraryViewComponent {
     );
   });
 
+  // ─── Upload (D16) ────────────────────────────────────────────────────────────
+
+  protected readonly accept = UPLOAD_ACCEPT;
+  protected readonly uploadName: UploadNameResolver = (file) => drawingNameOf(file.name);
+  private readonly canImport = this.uploader.supported();
+  /** Upload makes drawings as New does, so it follows New: the right, unless the list withholds it past a quota. */
+  protected readonly uploadable = computed(() => this.canImport && this.context().offersCreate());
+  /** The storage the drawings take, as the upload dialog said it (D29 of the main PRD). */
+  protected readonly storageText = computed(() => {
+    const storage = this.storage();
+    return storage ? `${this.lang.t('app.uploadStorage')} ${formatFileSize(storage.used)} / ${formatFileSize(storage.max)}` : null;
+  });
+  /** The phases of each file under way, by its upload's id. */
+  private readonly progressOf = signal<ReadonlyMap<string, SparkProgress>>(new Map());
+  private readonly aborts = new Map<string, AbortController>();
+  /** Requests queue behind each other: one file at a time, whatever was dropped meanwhile. */
+  private uploading: Promise<void> = Promise.resolve();
+
   protected readonly allowOperations = computed<OperationFlags>(() => ({
     rename: true,
     delete: true,
     cut: true,
     copy: false,
     paste: true,
-    upload: false,
+    upload: this.uploadable(),
     // Past the folder quota (D4) the folder list withholds New, and its notice above the list says why.
     newFolder: !this.folderDisabled().includes('New'),
   }));
@@ -259,6 +292,13 @@ export class LibraryViewComponent {
         });
       });
     });
+    // Each file's phase under way, with its figures, in its row of the upload panel.
+    effect(() => {
+      const phases = [...this.progressOf()].map(([id, progress]) => [id, uploadPhaseText(progress.current())] as const);
+      untracked(() => {
+        for (const [id, phase] of phases) this.patchUpload(id, { phase });
+      });
+    });
   }
 
   private reload(): void {
@@ -269,19 +309,23 @@ export class LibraryViewComponent {
     const serial = ++this.loadSerial;
     const context = this.context();
     const scope = this.scope();
-    const [folders, page, starter] = await Promise.all([
+    const [folders, page, info] = await Promise.all([
       this.spark.executeQuery(MY_FOLDERS, { take: TAKE }).catch((error: unknown) => {
         context.showError(this.failure(error, 'app.libLoadFailed'));
         return null;
       }),
       // A failure shows in the grid's alert and answers an empty page.
       context.fetch({ parentId: null, page: 1, perPage: TAKE, sortColumns: [], filters: {}, params: undefined, signal: new AbortController().signal }),
-      this.starter() ?? firstValueFrom(this.http.get<StarterInfo>('/api/mercator/starter')).catch(() => null),
+      // The starter, and the storage the drawings take (D16), which every upload and delete changes.
+      firstValueFrom(this.http.get<LibraryInfo>('/api/mercator/drawings')).catch(() => null),
     ]);
     if (serial !== this.loadSerial) return;
 
     this.drawings.set(page.data);
-    this.starter.set(starter);
+    if (info) {
+      this.starter.set(info.starter);
+      this.storage.set({ used: info.storageBytes, max: info.maxStorageBytes });
+    }
     if (!folders) return;
     this.folders.set(folders.items ?? []);
     this.folderDisabled.set(folders.disabledActions ?? []);
@@ -336,6 +380,93 @@ export class LibraryViewComponent {
     const starter = this.starter();
     const row = node.id === STARTER_ID ? (starter ? starterRow(starter) : undefined) : rowOf(node);
     if (row) this.context().openRow(row);
+  }
+
+  // ─── Upload ──────────────────────────────────────────────────────────────────
+
+  /**
+   * The file manager's Upload, or files dropped from the OS, into a folder (D16). The file manager has added them to the
+   * upload panel, pending; they go one at a time, behind any still under way. Afterwards (D7) a single drawing opens, the
+   * folder a library made opens with its style drawings selected, and otherwise the new drawings are selected.
+   */
+  protected upload(event: UploadRequestEventDetail): Promise<void> {
+    const run = this.uploading.then(() => this.uploadAll(event));
+    this.uploading = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Cancel on a file: the file manager has marked it cancelled; the one under way stops, and its drawing goes again. */
+  protected cancelUpload(event: UploadCancelEventDetail): void {
+    this.aborts.get(event.id)?.abort();
+  }
+
+  private async uploadAll(event: UploadRequestEventDetail): Promise<void> {
+    const made: { file: File; keys: string[]; folderId: string | null }[] = [];
+    for (const entry of event.uploads) {
+      // Cancelled before its turn.
+      if ((this.uploads().find((u) => u.id === entry.id) ?? entry).status !== 'pending') continue;
+      const abort = new AbortController();
+      this.aborts.set(entry.id, abort);
+      this.patchUpload(entry.id, { status: 'uploading', progress: 0, phase: null });
+      try {
+        const outcome = await this.uploader.upload(entry.file, entry.targetFolderId, {
+          signal: abort.signal,
+          progress: (progress) => this.progressOf.update((all) => new Map(all).set(entry.id, progress)),
+          makeFolder: (name, parentId) => this.makeFolder(name, parentId),
+        });
+        made.push({ file: entry.file, ...outcome });
+        this.patchUpload(entry.id, { status: 'done', progress: 100, phase: null });
+      } catch (error) {
+        // The upload service fails with the reason as the message: the API's refusal, the import's own.
+        const reason = error instanceof Error && error.message ? error.message : this.failure(error, 'app.fmUploadFailed');
+        this.patchUpload(entry.id, abort.signal.aborted ? { status: 'cancelled', phase: null } : { status: 'error', error: reason, phase: null });
+      } finally {
+        this.aborts.delete(entry.id);
+        this.progressOf.update((all) => {
+          const rest = new Map(all);
+          rest.delete(entry.id);
+          return rest;
+        });
+      }
+    }
+
+    // Awaited here, not through `PendingTasks.run`, which answers before its task ends.
+    await this.load();
+    if (made.length === 0) return;
+    const only = event.uploads.length === 1 ? made[0] : undefined;
+    const ids = made.flatMap((m) => m.keys.map(drawingIdOf));
+    if (only && !isLibrary(only.file.name) && ids.length === 1) {
+      const row = this.rowsById().get(ids[0]);
+      if (row) this.context().openRow(row);
+      return;
+    }
+    if (only?.folderId) await this.go(only.folderId);
+    this.selectAfterwards([...ids, ...made.flatMap((m) => (m.folderId ? [m.folderId] : []))]);
+  }
+
+  /**
+   * Selects those of `ids` in the open folder. On the next turn: a folder set from outside empties the file manager's
+   * selection as it renders.
+   */
+  private selectAfterwards(ids: readonly string[]): void {
+    setTimeout(() => {
+      const folderId = this.folderId();
+      const wanted = new Set(ids);
+      this.selectedIds.set(this.nodes().filter((n) => wanted.has(n.id) && (n.parentId ?? null) === folderId).map((n) => n.id));
+    });
+  }
+
+  /** The folder a library of several groups goes into (D7): named after it, or the first free " (n)" among its siblings. */
+  private async makeFolder(name: string, parentId: string | null): Promise<string> {
+    const siblings = this.nodes().filter((n) => (n.parentId ?? null) === parentId);
+    const po = await this.spark.newObject(FOLDER_TYPE);
+    const created = await this.spark.create(FOLDER_TYPE, withAttributeValues(po, { Name: freeFolderName(name, siblings), ParentId: parentId }));
+    if (!created?.id) throw new Error(this.lang.t('app.libFailed'));
+    return created.id;
+  }
+
+  private patchUpload(id: string, update: UploadUpdate): void {
+    this.uploads.update((list) => list.map((u) => (u.id === id ? { ...u, ...update } : u)));
   }
 
   // ─── Operations ──────────────────────────────────────────────────────────────

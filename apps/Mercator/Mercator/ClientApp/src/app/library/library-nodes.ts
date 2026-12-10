@@ -1,5 +1,6 @@
 import type { FileManagerColumn, FileManagerMessages, FileSystemNode, OperationFlags } from '@mintplayer/ng-bootstrap/file-manager';
-import type { EntityPermissions, PersistentObject, QueryColumn, QueryResultItem } from '@mintplayer/ng-spark/models';
+import type { SparkProgressPhase } from '@mintplayer/ng-spark/files';
+import { formatFileSize, type EntityPermissions, type PersistentObject, type QueryColumn, type QueryResultItem } from '@mintplayer/ng-spark/models';
 
 // The pure half of the file manager on My drawings (docs/mercator_drawing_folders_PRD.md M4): the nodes from Spark's
 // rows, the columns from the query's, the messages, and what a delete takes with it.
@@ -22,17 +23,38 @@ export const STYLE_SVG =
 /** The glyph of a node's `iconKey`; undefined keeps the file manager's own folder and file. */
 export const libraryIcon = (key: string): string | undefined => (key === 'style' ? STYLE_SVG : key === 'drawing' ? DRAWING_SVG : undefined);
 
-/** The starter style drawing, as `GET /api/mercator/starter` describes it. */
+/** The starter style drawing, as `GET /api/mercator/drawings` describes it. */
 export interface StarterInfo {
   key: string;
   name: string;
   kind: string;
 }
 
+/** What `GET /api/mercator/drawings` answers that the view reads: the starter, and the storage the drawings take (D16). */
+export interface LibraryInfo {
+  starter: StarterInfo;
+  storageBytes: number;
+  maxStorageBytes: number;
+}
+
+/** A drawing's id, as its row has it, from the key the API answers. */
+export const drawingIdOf = (key: string): string => `drawings/${key}`;
+
 /** The starter as a row of the drawing query, for the grid's link to it: `/d/drawings%2F{key}`, as a drawing's own. */
 export function starterRow(starter: StarterInfo): QueryResultItem {
-  const id = `drawings/${starter.key}`;
+  const id = drawingIdOf(starter.key);
   return { id, href: `/d/${encodeURIComponent(id)}`, values: [] };
+}
+
+/**
+ * A phase of an upload, as the file manager's upload panel shows it (D16): its label and its figures, as `<spark-progress>`
+ * gives them ("Reading 1 MB / 4 MB"). Null before the first phase starts.
+ */
+export function uploadPhaseText(phase: SparkProgressPhase | null): string | null {
+  if (phase === null) return null;
+  const format = phase.unit === 'bytes' ? (n: number) => formatFileSize(n) : (n: number) => n.toLocaleString();
+  const figures = phase.unit === 'none' ? '' : phase.total === null ? format(phase.done) : `${format(phase.done)} / ${format(phase.total)}`;
+  return figures ? `${phase.label} ${figures}` : phase.label;
 }
 
 /** A row's raw value of the attribute `key`. */

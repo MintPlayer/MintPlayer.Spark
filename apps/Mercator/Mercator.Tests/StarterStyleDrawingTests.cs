@@ -410,7 +410,7 @@ public sealed class StarterStyleDrawingTests : MercatorTest
         drawing!.Kind.Should().Be(EMercatorDrawingKind.StyleDrawing);
         drawing.CreatedBy.Should().Be("users/1");
 
-        // The list withholds the action past the quota, with New and Upload.
+        // The list withholds the action past the quota, with New.
         var withheld = await scope.ServiceProvider.GetRequiredService<DrawingService>().NewDrawingRefusalAsync("users/1", default);
         (withheld is not null).Should().BeTrue();
     }

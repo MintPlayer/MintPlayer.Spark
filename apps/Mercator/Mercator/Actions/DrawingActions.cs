@@ -27,9 +27,13 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     /// <summary>
     /// A drawing is filed only into a folder of its owner's (docs/mercator_drawing_folders_PRD.md D2), on a create and on
     /// an edit that files it elsewhere. An administrator's edit is held to the drawing's owner, not to the administrator.
+    /// A create under a parent, New in the open folder (D17), files the drawing into that parent: Spark resolved it from
+    /// a sub-query of Folder's and read it through its gate, and the check below still holds it to the owner.
     /// </summary>
     public async ValueTask OnBeforeSaveAsync(Drawing entity, SaveContext context)
     {
+        if (context.Operation == PersistentObjectOperation.New && context.PersistentObject.Parent?.Id is { } parentId)
+            entity.FolderId = parentId;
         if (entity.FolderId is null || entity.FolderId == (context.Before as Drawing)?.FolderId) return;
         var owner = entity.CreatedBy ?? access.UserId;
         if (owner is null || !await folders.IsOwnersFolderAsync(entity.FolderId, owner, CancellationToken.None))
@@ -51,14 +55,10 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     }
 
     /// <summary>
-    /// Past the drawing quota or the storage quota (D29), New and Upload are withheld (#735, PRD §5.26): the list no
-    /// longer offers them and says why above the grid. The list is asked at load, and New at submit, which a create past
-    /// the quota then fails with 403.
-    /// <para>
-    /// Upload is not asked at submit: it makes nothing itself. The browser's create does, and the API refuses that past
-    /// either quota. Asked at submit, the hook would refuse the browser's answer whenever the drawing it had just made
-    /// reached the quota (seen 2026-12-03: the fifth drawing of five was made, and opening it was refused with 403).
-    /// </para>
+    /// Past the drawing quota or the storage quota (D29), New and New style drawing are withheld (#735, PRD §5.26): the
+    /// list no longer offers them and says why above the grid. The list is asked at load, and New at submit, which a
+    /// create past the quota then fails with 403. The file manager's Upload follows New (folders PRD D16); the API's
+    /// create refuses each uploaded file past either quota.
     /// </summary>
     public override async Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
     {
@@ -68,7 +68,7 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
         if (!asks || access.UserId is not { } userId) return;
         if (await drawings.NewDrawingRefusalAsync(userId, CancellationToken.None) is not { } refusal) return;
 
-        target.DisableActions("New", UploadDrawingAction.Name, NewStyleDrawingAction.Name);
+        target.DisableActions("New", NewStyleDrawingAction.Name);
         if (context.Phase == DisableActionsPhase.Load)
             target.AddNotification(refusal, NotificationKind.Warning);
     }
@@ -81,7 +81,8 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     {
         if (access.UserId is { } userId && await drawings.NewDrawingRefusalAsync(userId, args.CancellationToken) is { } refusal)
             args.PersistentObject.AddNotification(refusal, NotificationKind.Warning);
-        // No base call: a hook owns the new object (D1), and the base only fills a sub-query parent's reference.
+        // No base call (a hook owns the new object, D1), so the open folder's reference is filled here (folders PRD D17).
+        args.FillParentReference();
     }
 
     /// <summary>The content head and its chunks live beside the drawing; they go with it.</summary>

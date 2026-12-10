@@ -69,18 +69,6 @@
         "fr": "Signaler un fichier",
         "nl": "Bestand melden"
       }
-    },
-    "UploadDrawing": {
-      "description": {
-        "en": "Open a DWG, DXF or Pythagoras (.pyt) file as a new drawing, or a Pythagoras library (.lib) as style drawings",
-        "fr": "Ouvrir un fichier DWG, DXF ou Pythagoras (.pyt) comme nouveau dessin, ou une bibliothèque Pythagoras (.lib) comme dessins de styles",
-        "nl": "Een DWG-, DXF- of Pythagoras-bestand (.pyt) openen als nieuwe tekening, of een Pythagoras-bibliotheek (.lib) als stijltekeningen"
-      },
-      "label": {
-        "en": "Upload",
-        "fr": "Importer",
-        "nl": "Uploaden"
-      }
     }
   },
   "app": {
@@ -1824,15 +1812,15 @@
       "fr": "Renommer",
       "nl": "Hernoemen"
     },
-    "fmRenamed": {
-      "en": "{0} renamed to {1}.",
-      "fr": "{0} renommé en {1}.",
-      "nl": "{0} hernoemd naar {1}."
-    },
     "fmRenameLabel": {
       "en": "New name for {0}",
       "fr": "Nouveau nom pour {0}",
       "nl": "Nieuwe naam voor {0}"
+    },
+    "fmRenamed": {
+      "en": "{0} renamed to {1}.",
+      "fr": "{0} renommé en {1}.",
+      "nl": "{0} hernoemd naar {1}."
     },
     "fmResults": {
       "en": "{0} results.",
@@ -1904,6 +1892,11 @@
       "fr": "En attente…",
       "nl": "Wachten…"
     },
+    "fmUploadUploading": {
+      "en": "Uploading…",
+      "fr": "Envoi…",
+      "nl": "Uploaden…"
+    },
     "fmUploads": {
       "en": "Uploads",
       "fr": "Importations",
@@ -1913,11 +1906,6 @@
       "en": "Uploads: {0} of {1} finished",
       "fr": "Importations : {0} sur {1} terminées",
       "nl": "Uploads: {0} van {1} klaar"
-    },
-    "fmUploadUploading": {
-      "en": "Uploading…",
-      "fr": "Envoi…",
-      "nl": "Uploaden…"
     },
     "fmViewMode": {
       "en": "View mode",
@@ -5975,11 +5963,6 @@
       "en": "Your drawings use",
       "fr": "Vos dessins utilisent",
       "nl": "Je tekeningen gebruiken"
-    },
-    "uploadTitle": {
-      "en": "Upload a drawing (DWG, DXF, Pythagoras .pyt) or a Pythagoras library (.lib)",
-      "fr": "Importer un dessin (DWG, DXF, .pyt de Pythagoras) ou une bibliothèque de Pythagoras (.lib)",
-      "nl": "Een tekening (DWG, DXF, Pythagoras-.pyt) of een Pythagoras-bibliotheek (.lib) uploaden"
     },
     "viewerAngleUnitTitle": {
       "en": "Choose the unit the angles are shown in",

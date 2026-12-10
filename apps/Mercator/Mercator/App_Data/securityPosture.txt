@@ -48,7 +48,6 @@ Signed-in users | grant | QueryReadEdit/Folder | 3e01ffff-0000-4000-8000-0000000
 Signed-in users | grant | QueryReadEdit/MercatorLayer | 3e01ffff-0000-4000-8000-000000000032 | app
 Signed-in users | grant | QueryReadEdit/MercatorShape | 3e01ffff-0000-4000-8000-000000000030 | app
 Signed-in users | grant | ReportFile/Drawing | 3e01ffff-0000-4000-8000-000000000014 | app
-Signed-in users | grant | UploadDrawing/Drawing | 3e01ffff-0000-4000-8000-000000000013 | app
 Signed-in users (@authenticated) | grant | AddPasskey/Passkeys | authorization:passkeys-add | authorization
 Signed-in users (@authenticated) | grant | Query/PasskeyRow | authorization:passkey-rows-query | authorization
 Signed-in users (@authenticated) | grant | Read/Passkeys | authorization:passkeys-read | authorization

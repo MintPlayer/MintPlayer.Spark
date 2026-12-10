@@ -1,12 +1,15 @@
 using System.Reflection;
 using System.Text.Json;
 using Mercator.Actions;
+using Mercator.CustomActions;
 using Mercator.Entities;
+using Mercator.LookupReferences;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Interceptors;
@@ -304,6 +307,87 @@ public sealed class FolderTests : MercatorTest
         (await RefusalAsync(() => SaveAsync(admin, intoOwners, stored))).Should().BeNull();
         var intoBobs = new Drawing { Id = stored.Id, Name = "Plan", CreatedBy = Alice.Id, FolderId = "folders/theirs" };
         (await RefusalAsync(() => SaveAsync(admin, intoBobs, stored))).Should().Be(foreign);
+    }
+
+    // ---- M5: new drawings in the open folder (D16, D17) -----------------------------------------------------------
+
+    /// <summary>The drawings <paramref name="user"/> made, once the store has caught up with the writes.</summary>
+    private async Task<List<Drawing>> DrawingsOfAsync(User user)
+    {
+        await Store.WaitForConsistencyAsync(null, [Store.GetCollectionName(typeof(Drawing))], DrawingService.IndexWait, null, default);
+        using var scope = Container(user).CreateScope();
+        var session = scope.ServiceProvider.GetRequiredService<ISparkSession>();
+        return [.. await session.ToListAsync(session.Query<Drawing>().Where(d => d.CreatedBy == user.Id))];
+    }
+
+    private static PersistentObject FolderObject(string id) => new() { Id = id, Name = "Folder", ObjectTypeId = Guid.NewGuid() };
+
+    [Fact]
+    public async Task An_upload_makes_its_drawing_in_a_folder_of_the_callers_and_nowhere_else()
+    {
+        var mine = await SeedFolderAsync("folders/mine", "Mine", Alice.Id!);
+        await SeedFolderAsync("folders/theirs", "Theirs", Bob.Id!);
+        async Task<int> CreateInAsync(string? folderId)
+        {
+            using var scope = Container(Alice).CreateScope();
+            var request = new CreateDrawingRequest("Plan", null, null, null, FolderId: folderId);
+            return Status(await scope.ServiceProvider.GetRequiredService<DrawingService>().CreateAsync(request, default));
+        }
+
+        (await CreateInAsync(mine.Id)).Should().Be(200);
+        (await DrawingsOfAsync(Alice)).Should().ContainSingle().Which.FolderId.Should().Be(mine.Id);
+
+        // Another user's folder and a missing one are the same refusal, and nothing is made.
+        (await CreateInAsync("folders/theirs")).Should().Be(404);
+        (await CreateInAsync("folders/none")).Should().Be(404);
+        (await DrawingsOfAsync(Alice)).Should().HaveCount(1);
+
+        (await CreateInAsync(null)).Should().Be(200);
+        (await DrawingsOfAsync(Alice)).Select(d => d.FolderId).Should().BeEquivalentTo([mine.Id, null]);
+    }
+
+    [Fact]
+    public async Task New_style_drawing_makes_it_in_the_open_folder()
+    {
+        var mine = await SeedFolderAsync("folders/mine", "Mine", Alice.Id!);
+        using var scope = Container(Alice).CreateScope();
+        var client = new DrawingServiceTests.RecordingClient();
+        var manager = DispatchProxy.Create<IManager, DrawingServiceTests.ManagerProxy>();
+        ((DrawingServiceTests.ManagerProxy)(object)manager).Use(null, client);
+        var action = ActivatorUtilities.CreateInstance<NewStyleDrawingAction>(scope.ServiceProvider, manager);
+
+        await action.ExecuteAsync(new CustomActionArgs { QueryParent = FolderObject(mine.Id!), QueryParentType = "Folder" });
+
+        var made = (await DrawingsOfAsync(Alice)).Should().ContainSingle().Which;
+        made.Kind.Should().Be(EMercatorDrawingKind.StyleDrawing);
+        made.FolderId.Should().Be(mine.Id);
+        client.Operations.OfType<NavigateOperation>().Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task New_in_the_open_folder_files_the_drawing_there()
+    {
+        var mine = await SeedFolderAsync("folders/mine", "Mine", Alice.Id!);
+        await SeedFolderAsync("folders/theirs", "Theirs", Bob.Id!);
+        async Task<Drawing> CreateUnderAsync(string parentId)
+        {
+            var drawing = new Drawing { Name = "Plan" };
+            using var scope = Container(Alice).CreateScope();
+            IBeforeSave<Drawing> actions = ActivatorUtilities.CreateInstance<DrawingActions>(scope.ServiceProvider);
+            var context = Context(drawing, null);
+            // What Spark's create hands the save hooks: the parent the query page's New named, read through its gate.
+            context.PersistentObject.Parent = FolderObject(parentId);
+            await actions.OnBeforeSaveAsync(drawing, context);
+            return drawing;
+        }
+
+        (await CreateUnderAsync(mine.Id!)).FolderId.Should().Be(mine.Id);
+        (await RefusalAsync(() => CreateUnderAsync("folders/theirs"))).Should().NotBeNull();
+
+        // Spark accepts a parent for New only from one of the parent type's sub-queries (SubQueryNewParent).
+        using var model = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "App_Data", "Model", "Folder.json")));
+        model.RootElement.GetProperty("persistentObject").GetProperty("queries").EnumerateArray().Select(q => q.GetString())
+            .Should().Contain("my-drawings");
     }
 
     // ---- M2: moving (S5, D5) --------------------------------------------------------------------------------------

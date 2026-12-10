@@ -22,7 +22,7 @@ import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from
 import { BsTreeviewComponent, type TreeNode, type TreeNodeSelectEventDetail } from '@mintplayer/ng-bootstrap/treeview';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom } from 'rxjs';
-import { drawingNameOf, isLibrary } from '../import/upload-drawing';
+import { drawingNameOf, isLibrary } from '../import/drawing-upload.service';
 import { descendantsOf, freeFolderName, libraryIcon, NOTHING, SHARED_ID } from '../library/library-nodes';
 
 /** Which upload flow the bench offers (PRD #819 §4): A folder first, B file first, C the open folder shown and changeable. */
