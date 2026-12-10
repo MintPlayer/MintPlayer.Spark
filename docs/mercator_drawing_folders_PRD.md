@@ -6,7 +6,8 @@ PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer
 **Status (2026-12-10):** investigated, nothing built.
 - **Decided:** the component, `<bs-file-manager>` (Q1, the owner). Its fixes come first, in
   [MintPlayer/mintplayer-ng-bootstrap#479](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/479), which the
-  owner works on before this pull request.
+  owner works on before this pull request. They are implemented in ng-bootstrap PR #480, and D3 needs its new
+  `namesClash` input.
 - **Open:** Q2–Q6 await the owner; the spikes S1–S5 are not run.
 - **D1–D11** are Claude's, from the evidence below, and open to the owner's override.
 
@@ -186,7 +187,12 @@ S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone
     browser's folder id is its word, not proof (as `UploadDrawingAction.cs:48` says of a key).
 - **D3 — Names.**
   - A folder's name is unique among its siblings, case-insensitively. It is trimmed, 1 to 200 characters.
-  - Drawings keep F5: names may repeat.
+  - Drawings keep F5: names may repeat. A folder may be named like a drawing.
+  - In the browser: `<bs-file-manager>` binds `nameComparison: 'case-insensitive'` and
+    `namesClash: (a, b) => a.type === 'folder' && b.type === 'folder'`. The owner chose this (option (b) of the review of
+    ng-bootstrap PR #480, 2026-12-10) over making drawing names unique as well. Without `namesClash`, the component
+    refuses any sibling's name, files included, which would break F5. A pair that does not clash is neither refused
+    (Rename, New folder) nor asked about (`conflictResolver` on paste, move and upload).
 - **D4 — A folder quota: 200 folders per user, which take no storage.**
   - Past it, New folder is withheld with the reason, as #735 does for drawings.
   - With at most 100 drawings (F6) and 200 folders, the page loads the whole tree in one request. There is no lazy
@@ -327,3 +333,10 @@ The checks: one build and test run at the end, then the pull request, whose chec
   - The owner chose the file manager and will fix it first. Its gaps were filed as ng-bootstrap#479: 5 defects,
     13 additions.
   - Issue #819 and this file, on `feat/819-mercator-drawing-folders`.
+  - Reviewed ng-bootstrap PR #480, which implements all 18 items of #479. Rename and New folder refused any
+    sibling's name, which broke D3. The owner chose a `namesClash` input (option (b)) over unique drawing names. It
+    came in commit 2a300ce03, and D3 now names the binding. Also from the review:
+    - The Upload picker and OS drops always take several files, with no input to limit them. If the component's own
+      Upload is used, Q5 is in effect "yes".
+    - The server render's time zone is already sent by `withSparkTimezone()`, as `X-Spark-Timezone` and the
+      `spark-timezone` cookie.
