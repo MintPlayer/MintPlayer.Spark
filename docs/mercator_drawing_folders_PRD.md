@@ -3,7 +3,7 @@
 PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer.Spark/issues/819). Branch:
 `feat/819-mercator-drawing-folders`. Started 2026-12-10.
 
-**Status (2026-12-10):** investigated and spiked. The feature itself is not built; only a dev-only bench exists.
+**Status (2026-12-10):** M0–M4 built. Uploads into a folder (M5), the E2E suite (M6) and the docs (M7) remain.
 - **Decided:** the component, `<bs-file-manager>` (Q1, the owner). Its fixes come first, in
   [MintPlayer/mintplayer-ng-bootstrap#479](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/479), which the
   owner works on before this pull request. They are implemented in ng-bootstrap PR #480, and D3 needs its new
@@ -18,10 +18,12 @@ PRD and plan in one file. Issue: [#819](https://github.com/MintPlayer/MintPlayer
   (D12). Still nothing in the browser.
 - **M3:** ng-spark's `SPARK_QUERY_VIEWS` (`withQueryViews`, S2, D13), with its guide entry. No app registers a view
   yet.
+- **M4:** My drawings is a file manager (D14, D15): folders, the starter in "Shared with me", new folder, rename, move
+  and delete. New and New style drawing inside a folder are refused until M5; uploads are M5's too.
 - **Spikes (§7):** S2, S3 and S5 are read in the code. S1 and S4 ran on a dev-only bench, `lab/folders`. S1 confirmed
   D4 and filed four component gaps as ng-bootstrap#481, fixed by ng-bootstrap PR #482 and released in 22.38.0. S4's
   counts are ready for the owner to try before answering Q2 and Q5.
-- **D1–D11** are Claude's, from the evidence below, and open to the owner's override.
+- **D1–D15** are Claude's, from the evidence below, and open to the owner's override.
 
 It amends `docs/mercator_PRD.md` §5.26 (the drawing list and Upload) and the styles PRD's D48 (where a `.lib` upload's
 style drawings land); both get a pointer here in M7.
@@ -292,6 +294,34 @@ S4 builds A, B and C as prototypes for the owner to try on a desktop and a phone
   - "Filtered by" does not show that parent, and Clear filters keeps it.
   - **The grid's `viewHost` defaults to `'card'`.** Only the query page says `'page'`, so a grid host added later
     never draws a page-only view by accident.
+- **D14 — Where the view's library and its open folder come from** (M4).
+  - **The folders come from a query of their own, `My_Folders`** (`FolderActions`), which lists the caller's folders
+    only. `GetFolders` would do for a user, but an administrator's row filter lets every user's folders through, and
+    those belong in no one's library.
+  - **`Drawing.FolderId` and `Folder.ParentId` are `showedOn: Query` now** (M1 had `None`). A query row carries only the
+    `ShowedOn.Query` attributes, and the view places every row by them. They are no column: the view skips `FolderId`,
+    and `ParentId` is on no drawing query.
+  - **"Shared with me" open is `?shared=1`.** It is no reserved parameter, so it reaches the grid as a preset filter
+    that names no attribute. The grid now leaves an unchanged set of applied preset filters alone, so `?shared=1`
+    fetches nothing again.
+  - **A folder in the URL that is gone opens Home**, replacing the URL. The drawings' fetch under it failed: a query run
+    with a parent resolves the parent first, and a missing one answers 404 (`QueryReadPath.ResolveParentAsync`,
+    `SubQueryParent.cs`). The view fetches again once the URL no longer names it.
+- **D15 — The toolbar's selection, and how the view saves** (M4).
+  - **The toolbar sees a selection only when it holds drawings alone.** Drawing's actions (Delete, Export, Report)
+    take drawing rows. With a folder or the starter in it, the view hands the grid none.
+  - **Every operation shows at once, then saves, then the library loads again.** A refusal shows in the grid's alert
+    with the server's own reason: Mercator's endpoints answer `{ code, message }`, Spark's its envelope.
+  - **Rename goes through Spark's update** (load, then save) for a folder and a drawing alike, under the same hooks as
+    the edit page. The meta endpoint stays the editor's.
+  - **Delete sends the folders first**, through delete-many on `My_Folders`, then the drawings, through delete-many on
+    the drawing query. It names no parent: the open folder may be among the deleted, and delete-many resolves a named
+    parent before anything else.
+  - **Past the folder quota** `FolderActions.OnDisableActionsAsync` withholds New on the folder query, with a notice, as
+    `DrawingActions` does for drawings. The view turns New folder off and shows the notice above the list.
+  - **New and New style drawing inside a folder wait for M5.** Under D13 the query page forwards the open folder, and
+    the server refuses a parent whose type does not list the query as a sub-query (`SubQueryNewParent.cs`). At the top
+    level they work as before.
 
 ## 7. Spikes
 
@@ -723,3 +753,22 @@ The checks: one build and test run at the end, then the pull request, whose chec
     page's spec files pass, 145 of 145, and the specs' type-check (`tsconfig.spec.json`, CI's gate) is clean. Two
     choices went beyond S2's contract and are recorded as D13: a new parent under the view keeps the grid, and New
     forwards the parent only under such a view.
+  - M4, by TDD, in three parts.
+    - **The server:** `My_Folders` and the folder quota on the folder list. Both new tests failed on their assertions
+      against a stub, then passed with the 17 other `FolderTests`. The model's verify then pointed at `Folder.json`'s
+      hash, and the synchronize kept the hand-set `showedOn` and the new query.
+    - **ng-spark:** the view's context gained `columns`, `cellValue` and `showError`. A preset filter that names no
+      attribute no longer refetches (D14). The 2 new tests failed first; the grid's and the query page's spec files then
+      pass, 147 of 147, and the library build is clean.
+    - **Mercator's view** (`library/`): the spec mounts it over a stubbed grid and Spark. Its 17 tests failed against a
+      stub component, on their assertions, and pass with the view. An 18th test came while wiring the template: the
+      file manager empties its selection without telling when its folder is set from outside, so the view now empties
+      its own too. That test failed first as well.
+    - **The view is deferred.** Registered directly, the file manager and its dialogs were in every page's first
+      bundle, the editor's included: 1.56 MB, 333 kB transferred, against 1.41 MB and 301 kB on 2026-12-08. A host
+      component registers instead and defers the view (`@defer (on immediate)`): 1.42 MB and 306 kB, and the view is a
+      chunk of 113 kB (29 kB) that only My drawings loads. Both builds pass; the 1 MB budget was exceeded before #819.
+    - **Not this pull request's:** CI's model and security verify loops leave Mercator out, and Mercator's model fails
+      the verify on `MercatorShape`'s refresh triggers, which nothing implements. Filed as #821.
+    - The E2E test (`MercatorLibraryTests`) makes a folder, renames it, and cuts a drawing into it. It compiles, and
+      runs in CI: no local sweep.

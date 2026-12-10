@@ -1639,6 +1639,291 @@
       "fr": "Lecture des cellules",
       "nl": "Cellen lezen"
     },
+    "fmBreadcrumb": {
+      "en": "Breadcrumb",
+      "fr": "Fil d'Ariane",
+      "nl": "Kruimelpad"
+    },
+    "fmCancelUpload": {
+      "en": "Cancel upload of {0}",
+      "fr": "Annuler l'importation de {0}",
+      "nl": "Upload van {0} annuleren"
+    },
+    "fmCannotPasteIntoSource": {
+      "en": "A folder can't go into itself or into a folder inside it.",
+      "fr": "Un dossier ne peut pas aller dans lui-même ni dans un de ses sous-dossiers.",
+      "nl": "Een map kan niet in zichzelf of in een map daarbinnen."
+    },
+    "fmCopy": {
+      "en": "Copy",
+      "fr": "Copier",
+      "nl": "Kopiëren"
+    },
+    "fmCut": {
+      "en": "Cut",
+      "fr": "Couper",
+      "nl": "Knippen"
+    },
+    "fmDelete": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "fmDeleted": {
+      "en": "{0} items deleted.",
+      "fr": "{0} éléments supprimés.",
+      "nl": "{0} items verwijderd."
+    },
+    "fmDeletedOne": {
+      "en": "1 item deleted.",
+      "fr": "1 élément supprimé.",
+      "nl": "1 item verwijderd."
+    },
+    "fmDismissFinished": {
+      "en": "Dismiss finished",
+      "fr": "Masquer les terminées",
+      "nl": "Voltooide verbergen"
+    },
+    "fmDismissUpload": {
+      "en": "Dismiss {0}",
+      "fr": "Masquer {0}",
+      "nl": "{0} verbergen"
+    },
+    "fmDropToUpload": {
+      "en": "↓ Drop files to upload ↓",
+      "fr": "↓ Déposez les fichiers à importer ↓",
+      "nl": "↓ Zet de bestanden hier neer om te uploaden ↓"
+    },
+    "fmDropZone": {
+      "en": "File drop zone",
+      "fr": "Zone de dépôt de fichiers",
+      "nl": "Zone om bestanden neer te zetten"
+    },
+    "fmEmpty": {
+      "en": "No drawings or folders",
+      "fr": "Aucun dessin ni dossier",
+      "nl": "Geen tekeningen of mappen"
+    },
+    "fmFile": {
+      "en": "Drawing",
+      "fr": "Dessin",
+      "nl": "Tekening"
+    },
+    "fmFolder": {
+      "en": "Folder",
+      "fr": "Dossier",
+      "nl": "Map"
+    },
+    "fmFolderCreated": {
+      "en": "Folder {0} created.",
+      "fr": "Dossier {0} créé.",
+      "nl": "Map {0} aangemaakt."
+    },
+    "fmFolderName": {
+      "en": "Folder name",
+      "fr": "Nom du dossier",
+      "nl": "Mapnaam"
+    },
+    "fmFolders": {
+      "en": "Folders",
+      "fr": "Dossiers",
+      "nl": "Mappen"
+    },
+    "fmHome": {
+      "en": "Home",
+      "fr": "Accueil",
+      "nl": "Start"
+    },
+    "fmIconsView": {
+      "en": "Icons view",
+      "fr": "Vue en icônes",
+      "nl": "Pictogramweergave"
+    },
+    "fmItemCount": {
+      "en": "{0} items",
+      "fr": "{0} éléments",
+      "nl": "{0} items"
+    },
+    "fmItemCountOne": {
+      "en": "1 item",
+      "fr": "1 élément",
+      "nl": "1 item"
+    },
+    "fmLibrary": {
+      "en": "Drawing library",
+      "fr": "Bibliothèque de dessins",
+      "nl": "Tekeningenbibliotheek"
+    },
+    "fmList": {
+      "en": "Drawings and folders",
+      "fr": "Dessins et dossiers",
+      "nl": "Tekeningen en mappen"
+    },
+    "fmListView": {
+      "en": "List view",
+      "fr": "Vue en liste",
+      "nl": "Lijstweergave"
+    },
+    "fmLoading": {
+      "en": "Loading…",
+      "fr": "Chargement…",
+      "nl": "Laden…"
+    },
+    "fmLocation": {
+      "en": "Location",
+      "fr": "Emplacement",
+      "nl": "Locatie"
+    },
+    "fmModified": {
+      "en": "Modified",
+      "fr": "Modifié",
+      "nl": "Gewijzigd"
+    },
+    "fmMoved": {
+      "en": "{0} items moved.",
+      "fr": "{0} éléments déplacés.",
+      "nl": "{0} items verplaatst."
+    },
+    "fmMovedOne": {
+      "en": "1 item moved.",
+      "fr": "1 élément déplacé.",
+      "nl": "1 item verplaatst."
+    },
+    "fmName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "fmNameTaken": {
+      "en": "A folder named \"{0}\" already exists here.",
+      "fr": "Un dossier nommé « {0} » existe déjà ici.",
+      "nl": "Hier bestaat al een map met de naam \"{0}\"."
+    },
+    "fmNewFolder": {
+      "en": "New folder",
+      "fr": "Nouveau dossier",
+      "nl": "Nieuwe map"
+    },
+    "fmOperations": {
+      "en": "Drawing and folder operations",
+      "fr": "Opérations sur les dessins et dossiers",
+      "nl": "Bewerkingen op tekeningen en mappen"
+    },
+    "fmPaste": {
+      "en": "Paste",
+      "fr": "Coller",
+      "nl": "Plakken"
+    },
+    "fmRejectedFile": {
+      "en": "{0} is not a drawing Mercator can read.",
+      "fr": "{0} n'est pas un dessin que Mercator sait lire.",
+      "nl": "{0} is geen tekening die Mercator kan lezen."
+    },
+    "fmRename": {
+      "en": "Rename",
+      "fr": "Renommer",
+      "nl": "Hernoemen"
+    },
+    "fmRenamed": {
+      "en": "{0} renamed to {1}.",
+      "fr": "{0} renommé en {1}.",
+      "nl": "{0} hernoemd naar {1}."
+    },
+    "fmRenameLabel": {
+      "en": "New name for {0}",
+      "fr": "Nouveau nom pour {0}",
+      "nl": "Nieuwe naam voor {0}"
+    },
+    "fmResults": {
+      "en": "{0} results.",
+      "fr": "{0} résultats.",
+      "nl": "{0} resultaten."
+    },
+    "fmResultsOne": {
+      "en": "1 result.",
+      "fr": "1 résultat.",
+      "nl": "1 resultaat."
+    },
+    "fmSearch": {
+      "en": "Search…",
+      "fr": "Rechercher…",
+      "nl": "Zoeken…"
+    },
+    "fmSize": {
+      "en": "Size",
+      "fr": "Taille",
+      "nl": "Grootte"
+    },
+    "fmToolbar": {
+      "en": "Library toolbar",
+      "fr": "Barre d'outils de la bibliothèque",
+      "nl": "Werkbalk van de bibliotheek"
+    },
+    "fmType": {
+      "en": "Type",
+      "fr": "Type",
+      "nl": "Type"
+    },
+    "fmUpload": {
+      "en": "Upload",
+      "fr": "Importer",
+      "nl": "Uploaden"
+    },
+    "fmUploadCancelled": {
+      "en": "Cancelled",
+      "fr": "Annulé",
+      "nl": "Geannuleerd"
+    },
+    "fmUploadCancelledOf": {
+      "en": "Upload of {0} cancelled.",
+      "fr": "Importation de {0} annulée.",
+      "nl": "Upload van {0} geannuleerd."
+    },
+    "fmUploadDone": {
+      "en": "Done",
+      "fr": "Terminé",
+      "nl": "Klaar"
+    },
+    "fmUploadDoneOf": {
+      "en": "Upload of {0} complete.",
+      "fr": "Importation de {0} terminée.",
+      "nl": "Upload van {0} voltooid."
+    },
+    "fmUploadFailed": {
+      "en": "Failed",
+      "fr": "Échec",
+      "nl": "Mislukt"
+    },
+    "fmUploadFailedOf": {
+      "en": "Upload of {0} failed.",
+      "fr": "Échec de l'importation de {0}.",
+      "nl": "Upload van {0} mislukt."
+    },
+    "fmUploadPending": {
+      "en": "Waiting…",
+      "fr": "En attente…",
+      "nl": "Wachten…"
+    },
+    "fmUploads": {
+      "en": "Uploads",
+      "fr": "Importations",
+      "nl": "Uploads"
+    },
+    "fmUploadsSummary": {
+      "en": "Uploads: {0} of {1} finished",
+      "fr": "Importations : {0} sur {1} terminées",
+      "nl": "Uploads: {0} van {1} klaar"
+    },
+    "fmUploadUploading": {
+      "en": "Uploading…",
+      "fr": "Envoi…",
+      "nl": "Uploaden…"
+    },
+    "fmViewMode": {
+      "en": "View mode",
+      "fr": "Mode d'affichage",
+      "nl": "Weergave"
+    },
     "gridCredit": {
       "en": "Grid © 2014-2016 Nicolas SIMON, NGI",
       "fr": "Grille © 2014-2016 Nicolas SIMON, IGN",
@@ -1998,6 +2283,56 @@
       "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
       "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",
       "nl": "CAD voor landmeters, in de browser. Mercator wordt gebouwd: tekeningen openen in de editor vanaf fase 1."
+    },
+    "libDeleteInside": {
+      "en": "This also deletes what is inside: {0} and {1}.",
+      "fr": "Ce qu'ils contiennent est supprimé aussi : {0} et {1}.",
+      "nl": "Wat erin zit, wordt ook verwijderd: {0} en {1}."
+    },
+    "libDeleteMany": {
+      "en": "Delete {0} items?",
+      "fr": "Supprimer {0} éléments ?",
+      "nl": "{0} items verwijderen?"
+    },
+    "libDeleteOne": {
+      "en": "Delete \"{0}\"?",
+      "fr": "Supprimer « {0} » ?",
+      "nl": "\"{0}\" verwijderen?"
+    },
+    "libDrawingCount": {
+      "en": "{0} drawings",
+      "fr": "{0} dessins",
+      "nl": "{0} tekeningen"
+    },
+    "libDrawingCountOne": {
+      "en": "1 drawing",
+      "fr": "1 dessin",
+      "nl": "1 tekening"
+    },
+    "libFailed": {
+      "en": "That did not work. The library shows what is saved.",
+      "fr": "Cela n'a pas fonctionné. La bibliothèque montre ce qui est enregistré.",
+      "nl": "Dat is niet gelukt. De bibliotheek toont wat bewaard is."
+    },
+    "libFolderCount": {
+      "en": "{0} folders",
+      "fr": "{0} dossiers",
+      "nl": "{0} mappen"
+    },
+    "libFolderCountOne": {
+      "en": "1 folder",
+      "fr": "1 dossier",
+      "nl": "1 map"
+    },
+    "libLoadFailed": {
+      "en": "The folders could not be loaded.",
+      "fr": "Les dossiers n'ont pas pu être chargés.",
+      "nl": "De mappen konden niet geladen worden."
+    },
+    "libShared": {
+      "en": "Shared with me",
+      "fr": "Partagé avec moi",
+      "nl": "Gedeeld met mij"
     },
     "licenses": {
       "en": "Open-source licences",

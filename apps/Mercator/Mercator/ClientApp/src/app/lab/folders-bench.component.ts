@@ -23,6 +23,7 @@ import { BsTreeviewComponent, type TreeNode, type TreeNodeSelectEventDetail } fr
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom } from 'rxjs';
 import { drawingNameOf, isLibrary } from '../import/upload-drawing';
+import { descendantsOf, freeFolderName, libraryIcon, NOTHING, SHARED_ID } from '../library/library-nodes';
 
 /** Which upload flow the bench offers (PRD #819 §4): A folder first, B file first, C the open folder shown and changeable. */
 type Flow = 'a' | 'b' | 'c';
@@ -48,14 +49,6 @@ interface ListedDrawing {
 }
 
 const TOWNS = ['Gent', 'Brugge', 'Antwerpen', 'Leuven', 'Mechelen', 'Kortrijk', 'Aalst', 'Hasselt', 'Oostende', 'Genk', 'Lier', 'Geel', 'Eeklo', 'Tienen', 'Ninove', 'Lokeren', 'Turnhout', 'Roeselare', 'Dendermonde', 'Sint-Niklaas'];
-const SHARED_ID = 'shared';
-const NOTHING: FileSystemNode['allowOperations'] = { rename: false, delete: false, cut: false, copy: false, paste: false, newFolder: false, upload: false };
-
-// Lucide's file and palette glyphs, as the resolver hands them to the list and the cards.
-const DRAWING_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m8 18 3-6 2 3 3-5"/></svg>';
-const STYLE_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>';
 
 /** A seeded random source, so `?seed=` gives the same tree again. */
 function random(seed: number): () => number {
@@ -67,31 +60,6 @@ function random(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** `name`, or `name (2)`, `name (3)`, … : the first that no folder among `siblings` has, ignoring case (D3, D7). */
-function freeFolderName(name: string, siblings: readonly FileSystemNode[]): string {
-  const taken = new Set(siblings.filter((n) => n.type === 'folder').map((n) => n.name.toLocaleLowerCase()));
-  if (!taken.has(name.toLocaleLowerCase())) return name;
-  let i = 2;
-  while (taken.has(`${name} (${i})`.toLocaleLowerCase())) i++;
-  return `${name} (${i})`;
-}
-
-/** Every node below `id`, by a walk over parent ids. */
-function descendantsOf(nodes: readonly FileSystemNode[], id: string): FileSystemNode[] {
-  const below: FileSystemNode[] = [];
-  const queue = [id];
-  while (queue.length > 0) {
-    const parent = queue.pop()!;
-    for (const n of nodes) {
-      if (n.parentId === parent) {
-        below.push(n);
-        queue.push(n.id);
-      }
-    }
-  }
-  return below;
 }
 
 /** `count` folders at most `depth` deep: one chain to the full depth first, the rest spread at random. */
@@ -181,7 +149,7 @@ export default class FoldersBenchComponent {
   // D3: folder names are unique among sibling folders; drawing names may repeat, and a folder may be named like one.
   protected readonly namesClash: FileManagerClashPredicate = (a, b) => a.type === 'folder' && b.type === 'folder';
   protected readonly hrefFor = (node: FileSystemNode) => (node.type === 'file' ? `/d/${node.id}` : null);
-  protected readonly iconResolver = (key: string) => (key === 'style' ? STYLE_SVG : key === 'drawing' ? DRAWING_SVG : undefined);
+  protected readonly iconResolver = libraryIcon;
   protected readonly columns: FileManagerColumn[] = [
     'name',
     { name: 'kind', label: 'Kind', value: (n) => (n.type === 'folder' ? null : n.meta?.['kind'] === 'StyleDrawing' ? 'Style' : 'Drawing') },

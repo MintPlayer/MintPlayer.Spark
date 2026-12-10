@@ -1,0 +1,516 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, PendingTasks, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, UrlTree } from '@angular/router';
+import { Color } from '@mintplayer/ng-bootstrap';
+import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
+import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import type { SortColumn } from '@mintplayer/ng-bootstrap/datatable';
+import {
+  BsFileManagerComponent,
+  type ConflictResolver,
+  type DialogResolver,
+  type FileManagerClashPredicate,
+  type FileManagerDialogRequest,
+  type FileSystemNode,
+  type NodeOpenEventDetail,
+  type OperationEventDetail,
+  type OperationFlags,
+  type OperationKind,
+} from '@mintplayer/ng-bootstrap/file-manager';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
+import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
+import type { PageNotification, QueryResultItem } from '@mintplayer/ng-spark/models';
+import { SparkPageNotificationsComponent } from '@mintplayer/ng-spark/page-notifications';
+import type { SparkQueryViewContext } from '@mintplayer/ng-spark/panels';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { describeSparkError, SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
+import { firstValueFrom, map } from 'rxjs';
+import {
+  deletionOf,
+  fillText,
+  FOLDER_TYPE,
+  freeFolderName,
+  libraryColumns,
+  libraryIcon,
+  libraryMessages,
+  libraryNodes,
+  rowOf,
+  SHARED_ID,
+  STARTER_ID,
+  starterRow,
+  type StarterInfo,
+  survivingFolder,
+  withAttributeValues,
+  withRowValue,
+} from './library-nodes';
+
+/** The caller's folders (`FolderActions.My_Folders`): an administrator's row filter would list everyone's. */
+const MY_FOLDERS = 'my-folders';
+/** One request reads the whole library (D4): `QueryReadPath.MaxTake`, well above the quotas of 100 drawings and 200 folders. */
+const TAKE = 1000;
+/** `/spark/po/delete-many` deletes at most this many rows in one request. */
+const DELETE_BATCH = 200;
+
+/** The prompt or confirmation the file manager asked for, in a `bs-modal`. */
+interface LibraryDialog {
+  prompt: boolean;
+  title: string;
+  label: string | null;
+  value: string;
+  /** Why the name was refused, when the file manager asks again (ng-bootstrap#481). */
+  error: string | null;
+  message: string | null;
+  ok: string;
+  resolve(result: string | boolean | null): void;
+}
+
+/**
+ * My drawings as a file manager (docs/mercator_drawing_folders_PRD.md M4), drawn by the query grid in place of its
+ * datatable (`SparkQueryView`). It loads the whole library at once (D4): the drawings through the grid's own fetch, so the
+ * page's quota notices and withheld actions stay the grid's, the caller's folders through `My_Folders`, and the starter
+ * style drawing, which "Shared with me" holds (D6).
+ *
+ * The open folder is the URL's parent (`?parentId=…&parentType=Folder`, D13), or `?shared=1`. Each operation shows at once,
+ * then goes to the server, after which the library loads again; a refusal shows in the grid's alert.
+ */
+@Component({
+  selector: 'app-library-view',
+  imports: [
+    BsAlertComponent,
+    BsButtonTypeDirective,
+    BsFileManagerComponent,
+    BsFormComponent,
+    BsFormControlDirective,
+    BsModalComponent,
+    BsModalFooterDirective,
+    BsModalHeaderDirective,
+    SparkPageNotificationsComponent,
+    TranslateKeyPipe,
+  ],
+  templateUrl: './library-view.component.html',
+  styleUrl: './library-view.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class LibraryViewComponent {
+  readonly context = input.required<SparkQueryViewContext>();
+
+  protected readonly colors = Color;
+  private readonly spark = inject(SparkService);
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly lang = inject(SparkLanguageService);
+  private readonly pendingTasks = inject(PendingTasks);
+
+  private readonly drawings = signal<readonly QueryResultItem[]>([]);
+  private readonly folders = signal<readonly QueryResultItem[]>([]);
+  private readonly starter = signal<StarterInfo | null>(null);
+  private readonly folderDisabled = signal<readonly string[]>([]);
+  protected readonly folderNotices = signal<readonly PageNotification[]>([]);
+
+  protected readonly folderId = signal<string | null>(null);
+  protected readonly selectedIds = signal<readonly string[]>([]);
+  // D9: newest change first; folders come first under every sort.
+  protected readonly sort = signal<readonly SortColumn[] | undefined>([{ property: 'modifiedAt', direction: 'descending' }]);
+  // The tree's width (ng-bootstrap#481): a third of a 1280 px desktop leaves the list room for its columns.
+  protected readonly treeSize = signal<number | string | null | undefined>(320);
+  protected readonly pending = signal<Readonly<Record<string, OperationKind>>>({});
+  protected readonly dialog = signal<LibraryDialog | null>(null);
+
+  protected readonly locale = computed(() => this.lang.language() || 'en');
+  protected readonly timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  protected readonly iconResolver = libraryIcon;
+  // D3: folder names are unique among sibling folders; drawing names may repeat, and a folder may be named like one.
+  protected readonly namesClash: FileManagerClashPredicate = (a, b) => a.type === 'folder' && b.type === 'folder';
+  protected readonly messages = computed(() => {
+    this.lang.language();
+    return libraryMessages((key) => this.lang.t(key));
+  });
+
+  private readonly permissions = computed(() => this.context().permissions);
+  protected readonly nodes = computed(() =>
+    libraryNodes({
+      drawings: this.drawings(),
+      folders: this.folders(),
+      starter: this.starter(),
+      sharedName: this.lang.t('app.libShared'),
+      permissions: this.permissions(),
+    }),
+  );
+
+  // Each cell as the grid draws it, read here so a lookup's labels arriving later redraw the list.
+  private readonly cells = computed(() => {
+    const context = this.context();
+    const columns = context.columns();
+    return new Map(this.drawings().map((row) => [row.id, new Map(columns.map((c) => [c.name, context.cellValue(row, c)]))]));
+  });
+  protected readonly columns = computed(() => {
+    const cells = this.cells();
+    return libraryColumns(
+      this.context().columns(),
+      (column) => this.lang.resolve(column.label) || column.name,
+      (row, column) => cells.get(row.id)?.get(column.name),
+    );
+  });
+
+  protected readonly allowOperations = computed<OperationFlags>(() => ({
+    rename: true,
+    delete: true,
+    cut: true,
+    copy: false,
+    paste: true,
+    upload: false,
+    // Past the folder quota (D4) the folder list withholds New, and its notice above the list says why.
+    newFolder: !this.folderDisabled().includes('New'),
+  }));
+
+  protected readonly hrefFor = computed(() => {
+    const context = this.context();
+    const starter = this.starter();
+    return (node: FileSystemNode): string | null => {
+      const row = node.id === STARTER_ID ? (starter ? starterRow(starter) : undefined) : rowOf(node);
+      const link = row ? context.rowLink(row) : null;
+      if (!link) return null;
+      return this.router.serializeUrl(link instanceof UrlTree ? link : this.router.createUrlTree(link as unknown[]));
+    };
+  });
+
+  // ─── The open folder and the URL ─────────────────────────────────────────────
+
+  private readonly shared = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('shared') === '1')), { initialValue: false });
+  /** The folder the grid's parent names. */
+  private readonly scope = computed(() => {
+    const parent = this.context().parent;
+    return parent?.type === FOLDER_TYPE ? parent.id : null;
+  });
+  private readonly urlFolder = computed(() => this.scope() ?? (this.shared() ? SHARED_ID : null));
+
+  // ─── The toolbar's selection ─────────────────────────────────────────────────
+
+  private readonly rowsById = computed(() => new Map(this.drawings().map((row) => [row.id, row])));
+  /** The selected drawings; none while a folder or the starter is selected, which no action of Drawing's takes. */
+  private readonly selectedRows = computed<readonly QueryResultItem[]>(() => {
+    const byId = this.rowsById();
+    const rows = this.selectedIds().map((id) => byId.get(id));
+    return rows.every((row) => row !== undefined) ? (rows as QueryResultItem[]) : [];
+  });
+  private pushed: readonly QueryResultItem[] = [];
+
+  // ─── Loading ─────────────────────────────────────────────────────────────────
+
+  private readonly reloads = signal(0);
+  private readonly gridReloads = computed(() => this.context().reloadToken());
+  private loadSerial = 0;
+  private serial = 0;
+  /** A load ran under a folder that is gone: fetch the drawings again once the URL names another. */
+  private refetchWhenScopeLeaves: string | null = null;
+
+  constructor() {
+    effect(() => {
+      const id = this.urlFolder();
+      untracked(() => this.openFolder(id));
+    });
+    effect(() => {
+      this.gridReloads();
+      this.reloads();
+      untracked(() => void this.pendingTasks.run(() => this.load()));
+    });
+    effect(() => {
+      const scope = this.scope();
+      untracked(() => {
+        if (this.refetchWhenScopeLeaves !== null && scope !== this.refetchWhenScopeLeaves) {
+          this.refetchWhenScopeLeaves = null;
+          this.reload();
+        }
+      });
+    });
+    effect(() => {
+      const rows = this.selectedRows();
+      untracked(() => {
+        this.pushed = rows;
+        this.context().setSelection(rows);
+      });
+    });
+    // The grid clears the toolbar's selection when it reloads, as after an action: the list follows.
+    effect(() => {
+      const toolbar = this.context().selection();
+      untracked(() => {
+        if (toolbar.length === 0 && this.pushed.length > 0) {
+          this.pushed = [];
+          this.selectedIds.set([]);
+        }
+      });
+    });
+  }
+
+  private reload(): void {
+    this.reloads.update((n) => n + 1);
+  }
+
+  private async load(): Promise<void> {
+    const serial = ++this.loadSerial;
+    const context = this.context();
+    const scope = this.scope();
+    const [folders, page, starter] = await Promise.all([
+      this.spark.executeQuery(MY_FOLDERS, { take: TAKE }).catch((error: unknown) => {
+        context.showError(this.failure(error, 'app.libLoadFailed'));
+        return null;
+      }),
+      // A failure shows in the grid's alert and answers an empty page.
+      context.fetch({ parentId: null, page: 1, perPage: TAKE, sortColumns: [], filters: {}, params: undefined, signal: new AbortController().signal }),
+      this.starter() ?? firstValueFrom(this.http.get<StarterInfo>('/api/mercator/starter')).catch(() => null),
+    ]);
+    if (serial !== this.loadSerial) return;
+
+    this.drawings.set(page.data);
+    this.starter.set(starter);
+    if (!folders) return;
+    this.folders.set(folders.items ?? []);
+    this.folderDisabled.set(folders.disabledActions ?? []);
+    this.folderNotices.set(folders.notifications ?? []);
+
+    // The URL names a folder that is not the caller's any more (deleted, or in another tab): the drawings' fetch under
+    // it failed. Home instead, and the drawings again once the URL says so.
+    if (scope !== null && !this.folders().some((f) => f.id === scope)) {
+      context.showError(null);
+      if (this.scope() !== scope) {
+        this.reload();
+        return;
+      }
+      this.refetchWhenScopeLeaves = scope;
+      void this.go(null, true);
+    }
+  }
+
+  // ─── Navigation ──────────────────────────────────────────────────────────────
+
+  /**
+   * Opens `folderId` in the file manager. A folder set from outside empties its selection without telling (it emits
+   * `navigate` only for the user's own moves), so the view empties its own as well.
+   */
+  private openFolder(folderId: string | null): void {
+    if (this.folderId() === folderId) return;
+    this.folderId.set(folderId);
+    this.selectedIds.set([]);
+  }
+
+  /** Opens `folderId` and names it in the URL, keeping the rest of the URL (`?lang`, the fragment). */
+  private go(folderId: string | null, replaceUrl = false): Promise<boolean> {
+    this.openFolder(folderId);
+    const folder = folderId !== null && folderId !== SHARED_ID ? folderId : null;
+    return this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { parentId: folder, parentType: folder ? FOLDER_TYPE : null, shared: folderId === SHARED_ID ? 1 : null },
+      queryParamsHandling: 'merge',
+      preserveFragment: true,
+      replaceUrl,
+    });
+  }
+
+  /** The user opened a folder: the tree, the breadcrumb, a double click. */
+  protected navigateTo(folderId: string | null): void {
+    void this.go(folderId);
+  }
+
+  protected open(event: NodeOpenEventDetail): void {
+    const node = event.node;
+    if (node.type === 'folder') return;
+    const starter = this.starter();
+    const row = node.id === STARTER_ID ? (starter ? starterRow(starter) : undefined) : rowOf(node);
+    if (row) this.context().openRow(row);
+  }
+
+  // ─── Operations ──────────────────────────────────────────────────────────────
+
+  protected async apply(op: OperationEventDetail): Promise<void> {
+    const context = this.context();
+    context.showError(null);
+    try {
+      switch (op.kind) {
+        case 'new-folder':
+          await this.createFolder(op.parentId, op.name);
+          break;
+        case 'rename':
+          await this.rename(op.nodeId, op.newName);
+          break;
+        case 'delete':
+          await this.remove(op.nodeIds);
+          break;
+        case 'paste':
+          await this.move(op);
+          break;
+      }
+    } catch (error) {
+      context.showError(this.failure(error, 'app.libFailed'));
+    } finally {
+      this.pending.set({});
+      this.reload();
+    }
+  }
+
+  private async createFolder(parentId: string | null, name: string): Promise<void> {
+    const id = `new:${++this.serial}`;
+    this.folders.update((rows) => [...rows, { id, values: [{ key: 'Name', value: name }, { key: 'ParentId', value: parentId }] }]);
+    this.pending.update((p) => ({ ...p, [id]: 'new-folder' }));
+    const po = await this.spark.newObject(FOLDER_TYPE);
+    await this.spark.create(FOLDER_TYPE, withAttributeValues(po, { Name: name, ParentId: parentId }));
+  }
+
+  private async rename(id: string, name: string): Promise<void> {
+    const type = this.typeOf(id);
+    this.patch(id, (row) => withRowValue(row, 'Name', name));
+    this.pending.update((p) => ({ ...p, [id]: 'rename' }));
+    await this.saveName(type, id, name);
+  }
+
+  private async saveName(type: string, id: string, name: string): Promise<void> {
+    const po = await this.spark.get(type, id);
+    await this.spark.update(type, id, withAttributeValues(po, { Name: name }));
+  }
+
+  /** Q3 (b): a folder goes with everything inside it; the server deletes that in the folder's own commit. */
+  private async remove(ids: readonly string[]): Promise<void> {
+    const context = this.context();
+    const nodes = this.nodes();
+    const { chosen, below } = deletionOf(nodes, ids);
+    const gone = new Set([...chosen, ...below].map((n) => n.id));
+    const chosenIds = new Set(chosen.map((n) => n.id));
+    const folderRows = this.folders().filter((row) => chosenIds.has(row.id));
+    const drawingRows = chosen.map(rowOf).filter((row): row is QueryResultItem => !!row);
+
+    const open = this.folderId();
+    const stays = survivingFolder(nodes, open, gone);
+    this.folders.update((rows) => rows.filter((row) => !gone.has(row.id)));
+    this.drawings.update((rows) => rows.filter((row) => !gone.has(row.id)));
+    this.selectedIds.update((selected) => selected.filter((id) => !gone.has(id)));
+    if (stays !== open) void this.go(stays, true);
+
+    for (const batch of batches(folderRows)) {
+      await this.spark.deleteMany(FOLDER_TYPE, batch.map(version), { queryId: MY_FOLDERS });
+    }
+    for (const batch of batches(drawingRows)) {
+      await this.spark.deleteMany(context.entityType.name, batch.map(version), { queryId: context.query.id });
+    }
+  }
+
+  /** A cut and paste, or a drag (D5): a folder renamed to settle a clash is renamed first, then everything moves at once. */
+  private async move(op: Extract<OperationEventDetail, { kind: 'paste' }>): Promise<void> {
+    if (op.mode !== 'cut') return;
+    const moving = op.sourceIds.filter((id) => op.conflicts?.[id]?.action !== 'skip');
+    if (moving.length === 0) return;
+    const target = op.targetFolderId;
+    const renames = new Map(
+      moving.flatMap((id) => {
+        const decision = op.conflicts?.[id];
+        return decision?.action === 'rename' && decision.newName ? [[id, decision.newName] as const] : [];
+      }),
+    );
+
+    const into = new Set(moving);
+    this.folders.update((rows) =>
+      rows.map((row) => {
+        if (!into.has(row.id)) return row;
+        const renamed = renames.get(row.id);
+        return withRowValue(renamed ? withRowValue(row, 'Name', renamed) : row, 'ParentId', target);
+      }),
+    );
+    this.drawings.update((rows) => rows.map((row) => (into.has(row.id) ? withRowValue(row, 'FolderId', target) : row)));
+    this.pending.set(Object.fromEntries(moving.map((id) => [id, 'paste' as const])));
+
+    for (const [id, name] of renames) await this.saveName(FOLDER_TYPE, id, name);
+    await firstValueFrom(this.http.post('/api/mercator/library/move', { sourceIds: moving, targetFolderId: target }));
+  }
+
+  /** A folder moved next to a folder of its name (D3) takes the first free " (n)", as D7's library folder does. */
+  protected readonly conflictResolver: ConflictResolver = async (request) => ({
+    action: 'rename',
+    newName: freeFolderName(request.incomingName, this.nodes().filter((n) => n.parentId === request.existingNode.parentId)),
+  });
+
+  private typeOf(id: string): string {
+    return this.folders().some((row) => row.id === id) ? FOLDER_TYPE : this.context().entityType.name;
+  }
+
+  private patch(id: string, change: (row: QueryResultItem) => QueryResultItem): void {
+    this.folders.update((rows) => rows.map((row) => (row.id === id ? change(row) : row)));
+    this.drawings.update((rows) => rows.map((row) => (row.id === id ? change(row) : row)));
+  }
+
+  /** Mercator's own endpoints answer `{ code, message }`; Spark's an envelope `describeSparkError` reads. */
+  private failure(error: unknown, fallbackKey: string): string {
+    const body = (error as HttpErrorResponse | null | undefined)?.error as { message?: unknown } | null | undefined;
+    if (body && typeof body === 'object' && typeof body.message === 'string' && body.message) return body.message;
+    return describeSparkError(error, this.lang, this.lang.t(fallbackKey));
+  }
+
+  // ─── Dialogs ─────────────────────────────────────────────────────────────────
+
+  protected readonly dialogResolver: DialogResolver = (request) =>
+    new Promise((resolve) => {
+      this.closeDialog(null);
+      this.dialog.set(this.dialogFor(request, resolve));
+    });
+
+  private dialogFor(request: FileManagerDialogRequest, resolve: (result: string | boolean | null) => void): LibraryDialog {
+    const t = (key: string) => this.lang.t(key);
+    if (request.kind === 'confirm') {
+      return { prompt: false, title: t('app.fmDelete'), label: null, value: '', error: null, message: this.deleteMessage(request.nodeIds), ok: t('common.delete'), resolve };
+    }
+    const creating = request.intent === 'new-folder';
+    return {
+      prompt: true,
+      title: creating ? t('app.fmNewFolder') : t('app.fmRename'),
+      label: request.label,
+      value: request.defaultValue ?? '',
+      error: request.error ?? null,
+      message: null,
+      ok: creating ? t('common.create') : t('app.fmRename'),
+      resolve,
+    };
+  }
+
+  /** Q3 (b): the confirmation counts what goes with the chosen folders. */
+  private deleteMessage(ids: readonly string[]): string {
+    const t = (key: string) => this.lang.t(key);
+    const { chosen, below } = deletionOf(this.nodes(), ids);
+    const first = chosen.length === 1 ? fillText(t('app.libDeleteOne'), chosen[0].name) : fillText(t('app.libDeleteMany'), chosen.length);
+    if (below.length === 0) return first;
+    const folders = below.filter((n) => n.type === 'folder').length;
+    const count = (n: number, one: string, many: string) => (n === 1 ? t(one) : fillText(t(many), n));
+    const inside = fillText(
+      t('app.libDeleteInside'),
+      count(folders, 'app.libFolderCountOne', 'app.libFolderCount'),
+      count(below.length - folders, 'app.libDrawingCountOne', 'app.libDrawingCount'),
+    );
+    return `${first} ${inside}`;
+  }
+
+  protected typed(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.dialog.update((d) => (d ? { ...d, value } : d));
+  }
+
+  protected confirmDialog(): void {
+    const d = this.dialog();
+    if (d) this.closeDialog(d.prompt ? d.value : true);
+  }
+
+  /** Answers the open dialog: the text or null for a prompt, whether to go on for a confirmation. */
+  protected closeDialog(result: string | boolean | null): void {
+    const d = this.dialog();
+    if (!d) return;
+    this.dialog.set(null);
+    d.resolve(d.prompt ? (typeof result === 'string' ? result : null) : result === true);
+  }
+}
+
+function version(row: QueryResultItem): { id: string; etag: string } {
+  return { id: row.id, etag: row.etag ?? '' };
+}
+
+function batches<T>(items: readonly T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += DELETE_BATCH) out.push(items.slice(i, i + DELETE_BATCH));
+  return out;
+}

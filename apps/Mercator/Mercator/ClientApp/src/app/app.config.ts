@@ -7,12 +7,14 @@ import { withLanguageUrls, withSparkLanguage, withSparkTimezone } from '@mintpla
 import { withAuth, withSparkAuth } from '@mintplayer/ng-spark/auth';
 import { withClientMethods, withClientOperations } from '@mintplayer/ng-spark/client-operations';
 import { withServiceWorker } from '@mintplayer/ng-spark/pwa';
+import { withQueryViews } from '@mintplayer/ng-spark/panels';
 
 import { routes } from './app.routes';
 import { provideAppIcons } from './icons';
 import { uploadDrawingMethod } from './import/upload-drawing';
 import { reportFileMethod } from './import/report-file';
 import { provideDrawingCacheScope } from './drawing-cache-scope';
+import { mercatorLibraryView } from './library/library-view';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -32,6 +34,8 @@ export const appConfig: ApplicationConfig = {
       // Upload on My drawings (PRD §5.26): the browser makes and imports the drawing. Report a file (§5.28): the
       // browser asks for consent, a note and the file, and sends it.
       withClientMethods({ ...uploadDrawingMethod(), ...reportFileMethod() }),
+      // My drawings as a file manager, with folders (docs/mercator_drawing_folders_PRD.md M4).
+      withQueryViews(mercatorLibraryView),
     ),
     provideZonelessChangeDetection(),
     provideAppIcons(),

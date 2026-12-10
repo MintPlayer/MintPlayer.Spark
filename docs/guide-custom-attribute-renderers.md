@@ -554,6 +554,11 @@ Two flags change the query page around it:
 
 A view does not follow a live query: the live pushes refresh the datatable it replaces.
 
+`withQueryViews` sits in the app's configuration, so a view's component and everything it imports land in the first
+bundle of every page. For a heavy view, register a small host whose template defers it:
+`@defer (on immediate) { <app-my-view [context]="context()" /> }`. Mercator's file manager went from every page's first
+bundle (134 kB) into a chunk of its own that only My drawings loads (`library-view-host.component.ts`).
+
 `withHistory()` (`@mintplayer/ng-spark/history`) and `withSoftDelete()`
 (`@mintplayer/ng-spark/soft-delete`) are built this way; see the History and SoftDelete package
 READMEs.
