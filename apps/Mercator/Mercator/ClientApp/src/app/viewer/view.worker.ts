@@ -179,6 +179,7 @@ import { scaleChange } from './styles/scale-change';
 import { styledChange } from './styles/styled-change';
 import type { StylesHost, StylesState } from './styles/styles-host';
 import { initStyles, noteStyles, scanInstances } from './styles/styles-notes';
+import { drawingUnitChange } from './styles/drawing-unit-change';
 import { symbolModify } from './styles/symbol-ops';
 import { staleStyles, updateStyles } from './styles/update-styles';
 // Styles PRD D37, D39, D45: the coordinate systems, TEXT and MTEXT, and import into the open drawing have files of their own.
@@ -514,6 +515,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   );
   // Styles PRD D29: the drawing's scale, for the status bar and the renderer's print sizes.
   post({ type: 'scale', scale: current.styles.scale });
+  post({ type: 'drawingUnit', insUnits: current.styles.insUnits });
   openUcs(head, ucsTable, { post });
 }
 
@@ -2467,11 +2469,11 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
-  if (data.type === 'drawingScale' || data.type === 'updateStyles' || data.type === 'staleStyles') {
+  if (data.type === 'drawingScale' || data.type === 'drawingUnit' || data.type === 'updateStyles' || data.type === 'staleStyles') {
     if (current === null) return;
     const view = current;
     view.edits = view.edits
-      .then(() => (data.type === 'drawingScale' ? scaleChange(stylesHost(view), data) : data.type === 'updateStyles' ? updateStyles(stylesHost(view), data) : staleStyles(stylesHost(view), data)))
+      .then(() => (data.type === 'drawingScale' ? scaleChange(stylesHost(view), data) : data.type === 'drawingUnit' ? drawingUnitChange(stylesHost(view), data) : data.type === 'updateStyles' ? updateStyles(stylesHost(view), data) : staleStyles(stylesHost(view), data)))
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
   }

@@ -81,6 +81,28 @@ public sealed class UserSettingsTests : MercatorTest
         body.GetProperty("shortcutPreset").GetString().Should().Be("pythagoras");
         body.GetProperty("shortcutChanges").GetArrayLength().Should().Be(0);
         body.GetProperty("lineWeightDisplay").GetString().Should().Be("printed");
+        body.GetProperty("lengthUnit").GetString().Should().Be("m");
+        body.GetProperty("angleUnit").GetString().Should().Be("gon");
+    }
+
+    [Fact]
+    public async Task The_length_and_angle_units_are_stored_alone_and_anything_else_is_refused()
+    {
+        var sp = Container();
+        await Put(sp, new UserSettingsRequest(false, "autocad"));
+
+        Status(await Put(sp, new UserSettingsRequest(null, LengthUnit: "ft", AngleUnit: "deg"))).Should().Be(200);
+        var body = Body(await Get(sp));
+        body.GetProperty("lengthUnit").GetString().Should().Be("ft");
+        body.GetProperty("angleUnit").GetString().Should().Be("deg");
+        var stored = await StoredAsync();
+        stored!.LengthUnit.Should().Be("ft");
+        stored.AngleUnit.Should().Be("deg");
+        stored.ShortcutPreset.Should().Be("autocad");
+
+        Status(await Put(sp, new UserSettingsRequest(null, LengthUnit: "furlong"))).Should().Be(400);
+        Status(await Put(sp, new UserSettingsRequest(null, AngleUnit: "turn"))).Should().Be(400);
+        (await StoredAsync())!.LengthUnit.Should().Be("ft");
     }
 
     [Fact]

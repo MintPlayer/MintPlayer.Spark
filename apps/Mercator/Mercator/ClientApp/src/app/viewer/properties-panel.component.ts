@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
 import type { KindRows, PropertyChange, PropertyRow, ShapeKind, StyleTarget } from '@mintplayer/mercator-snap';
+import { METRIC_SCALE, type LengthScale } from '@mintplayer/mercator-core';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsOffcanvasComponent, BsOffcanvasHeaderDirective } from '@mintplayer/ng-bootstrap/offcanvas';
@@ -93,6 +94,8 @@ export class PropertiesPanelComponent {
   readonly layers = input<readonly string[]>([]);
   readonly linetypes = input<readonly string[]>([]);
   readonly angleUnit = input<string>('deg');
+  /** The length unit and the drawing's unit (line tools PRD D22): the lengths in the panel follow it. */
+  readonly lengthScale = input<LengthScale>(METRIC_SCALE);
   /** Styles PRD D43: the layers that take no new shapes, marked in the Layer field. */
   readonly closedLayers = input<ReadonlySet<string>>(new Set());
   /** Adds a layer to the drawing: the Layer field's Add new (D13). */
@@ -119,6 +122,7 @@ export class PropertiesPanelComponent {
       linetypes: this.linetypes(),
       closedLayers: this.closedLayers(),
       angleUnit,
+      lengthScale: this.lengthScale(),
       addLayer: this.addLayer(),
       patterns: this.patterns(),
     } as const;

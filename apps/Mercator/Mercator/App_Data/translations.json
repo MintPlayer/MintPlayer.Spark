@@ -1472,6 +1472,16 @@
       "fr": "Choisir une autre échelle pour le dessin",
       "nl": "Een andere schaal voor de tekening kiezen"
     },
+    "drawingUnit": {
+      "en": "Drawing unit",
+      "fr": "Unité du dessin",
+      "nl": "Tekeneenheid"
+    },
+    "drawingUnitAssumed": {
+      "en": "assumed",
+      "fr": "supposée",
+      "nl": "aangenomen"
+    },
     "dynAngle": {
       "en": "Angle",
       "fr": "Angle",
@@ -5968,6 +5978,16 @@
       "en": "Choose the unit the angles are shown in",
       "fr": "Choisir l'unité d'affichage des angles",
       "nl": "De eenheid kiezen waarin de hoeken getoond worden"
+    },
+    "viewerLengthUnitTitle": {
+      "en": "Choose the unit the lengths and coordinates are typed and shown in",
+      "fr": "Choisir l'unité des longueurs et des coordonnées saisies et affichées",
+      "nl": "De eenheid kiezen waarin lengtes en coördinaten ingevoerd en getoond worden"
+    },
+    "viewerDrawingUnitTitle": {
+      "en": "Set the drawing's own unit (the file's $INSUNITS); the geometry does not change",
+      "fr": "Définir l'unité propre du dessin ($INSUNITS du fichier) ; la géométrie ne change pas",
+      "nl": "De eigen eenheid van de tekening instellen ($INSUNITS van het bestand); de geometrie verandert niet"
     },
     "viewerCommandLineTitle": {
       "en": "Show or hide the command line",

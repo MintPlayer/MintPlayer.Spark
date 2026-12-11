@@ -16,7 +16,9 @@ public sealed record UserSettingsRequest(
     bool? LinkedByDefault,
     string? ShortcutPreset = null,
     List<ShortcutChangeRequest>? ShortcutChanges = null,
-    string? LineWeightDisplay = null);
+    string? LineWeightDisplay = null,
+    string? LengthUnit = null,
+    string? AngleUnit = null);
 
 /// <summary>
 /// The caller's own settings (docs/mercator_PRD.md D11, §5.42; docs/mercator_shortcuts_PRD.md D23;
@@ -29,6 +31,8 @@ public sealed partial class MercatorUserSettingsService
 {
     public const string DefaultPreset = "pythagoras";
     public const string DefaultLineWeightDisplay = "printed";
+    public const string DefaultLengthUnit = "m";
+    public const string DefaultAngleUnit = "gon";
     public const int MaxShortcutChanges = 500;
 
     [Inject] private readonly ISparkSession session;
@@ -76,6 +80,8 @@ public sealed partial class MercatorUserSettingsService
         if (request.LinkedByDefault is { } linked) settings.LinkedByDefault = linked;
         if (request.ShortcutPreset is { } preset) settings.ShortcutPreset = preset;
         if (request.LineWeightDisplay is { } weights) settings.LineWeightDisplay = weights;
+        if (request.LengthUnit is { } lengthUnit) settings.LengthUnit = lengthUnit;
+        if (request.AngleUnit is { } angleUnit) settings.AngleUnit = angleUnit;
         if (request.ShortcutChanges is { } changes)
         {
             settings.ShortcutChanges = changes
@@ -98,6 +104,8 @@ public sealed partial class MercatorUserSettingsService
         linkedByDefault = settings?.LinkedByDefault ?? true,
         shortcutPreset = settings?.ShortcutPreset ?? DefaultPreset,
         lineWeightDisplay = settings?.LineWeightDisplay ?? DefaultLineWeightDisplay,
+        lengthUnit = settings?.LengthUnit ?? DefaultLengthUnit,
+        angleUnit = settings?.AngleUnit ?? DefaultAngleUnit,
         shortcutChanges = (settings?.ShortcutChanges ?? [])
             .Select(c => new { command = c.Command, kind = c.Kind, op = c.Op, value = c.Value })
             .ToList(),
@@ -109,6 +117,10 @@ public sealed partial class MercatorUserSettingsService
             return DrawingService.Problem(400, "settings.shortcutPreset", "The keyboard preset is autocad or pythagoras.");
         if (request.LineWeightDisplay is { } weights && weights is not ("printed" or "fixed" or "off"))
             return DrawingService.Problem(400, "settings.lineWeightDisplay", "Line weights show printed, fixed or off.");
+        if (request.LengthUnit is { } lengthUnit && lengthUnit is not ("mm" or "cm" or "m" or "km" or "in" or "ft" or "yd" or "mi"))
+            return DrawingService.Problem(400, "settings.lengthUnit", "The length unit is mm, cm, m, km, in, ft, yd or mi.");
+        if (request.AngleUnit is { } angleUnit && angleUnit is not ("deg" or "gon" or "dms"))
+            return DrawingService.Problem(400, "settings.angleUnit", "The angle unit is deg, gon or dms.");
         if (request.ShortcutChanges is not { } changes) return null;
         if (changes.Count > MaxShortcutChanges)
             return DrawingService.Problem(400, "settings.shortcutChanges", $"At most {MaxShortcutChanges} shortcut changes can be stored.");

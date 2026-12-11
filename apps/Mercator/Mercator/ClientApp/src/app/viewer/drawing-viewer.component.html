@@ -180,6 +180,7 @@
     [relative]="d.relative"
     [liveDistance]="d.distance"
     [liveAngle]="d.angle"
+    [scale]="lengthScale()"
     [flipX]="d.flipX"
     [flipY]="d.flipY"
     [panel]="d.panel"
@@ -475,16 +476,6 @@
             <span class="readout-value">{{ row.value }}</span>
           </div>
         }
-        @if (kind === 'distance' || kind === 'angle') {
-          <button type="button" [color]="colors.secondary" [title]="'app.viewerAngleUnitTitle' | t" data-viewer-angle-unit>
-            {{ angleUnitLabel() }}
-            <bs-dropdown-menu *bsDropdown (itemSelect)="setAngleUnit($event.value)">
-              @for (unit of angleUnits; track unit.unit) {
-                <bs-dropdown-item [value]="unit.unit" [attr.data-angle-unit]="unit.unit">{{ unit.label }}</bs-dropdown-item>
-              }
-            </bs-dropdown-menu>
-          </button>
-        }
       </bs-card-body>
     </bs-card>
   }
@@ -572,6 +563,35 @@
       }
       <!-- Styles PRD D29: the drawing's scale. -->
       <app-drawing-scale [scale]="stylesPage.scale()" [editable]="toolState().editing" (scaleChange)="stylesPage.setScale($event)" data-viewer-scale />
+      <!-- Line tools PRD D21, D24: the length unit and the angle unit, kept per user; every number follows them. -->
+      <button type="button" [color]="colors.secondary" [title]="'app.viewerLengthUnitTitle' | t" data-viewer-length-unit>
+        {{ lengthUnit() }}
+        <bs-dropdown-menu *bsDropdown (itemSelect)="setLengthUnit($event.value)">
+          @for (unit of lengthUnits; track unit) {
+            <bs-dropdown-item [value]="unit" [attr.data-length-unit]="unit">{{ unit }}</bs-dropdown-item>
+          }
+        </bs-dropdown-menu>
+      </button>
+      <button type="button" [color]="colors.secondary" [title]="'app.viewerAngleUnitTitle' | t" data-viewer-angle-unit>
+        {{ angleUnitLabel() }}
+        <bs-dropdown-menu *bsDropdown (itemSelect)="setAngleUnit($event.value)">
+          @for (unit of angleUnits; track unit.unit) {
+            <bs-dropdown-item [value]="unit.unit" [attr.data-angle-unit]="unit.unit">{{ unit.label }}</bs-dropdown-item>
+          }
+        </bs-dropdown-menu>
+      </button>
+      <!-- D23: the drawing's own unit ($INSUNITS), "(assumed)" when the file names none; setting it is an edit. -->
+      <button type="button" [color]="colors.secondary" [title]="'app.viewerDrawingUnitTitle' | t" [disabled]="!toolState().editing" data-viewer-drawing-unit>
+        {{ 'app.drawingUnit' | t }}: {{ drawingUnitLabel() }}
+        @if (drawingUnit().assumed) {
+          <span class="unverified">({{ 'app.drawingUnitAssumed' | t }})</span>
+        }
+        <bs-dropdown-menu *bsDropdown (itemSelect)="setDrawingUnit($event.value)">
+          @for (unit of lengthUnits; track unit) {
+            <bs-dropdown-item [value]="unit" [attr.data-drawing-unit]="unit">{{ unit }}</bs-dropdown-item>
+          }
+        </bs-dropdown-menu>
+      </button>
       @if (coordinates(); as at) {
         @for (row of at.own; track row.label) {
           <span class="coordinate" [attr.data-coordinate]="row.label"><span class="axis">{{ row.label }}</span>{{ row.value }}</span>
@@ -652,6 +672,7 @@
   [planes]="propertyPlanes()"
   [border]="propertyBorder()"
   [borderless]="propertyBorderless()"
+  [lengthScale]="lengthScale()"
   [pointMode]="propertyPointMode()"
   [patterns]="planePatterns()"
   [layers]="propertyLayers()"

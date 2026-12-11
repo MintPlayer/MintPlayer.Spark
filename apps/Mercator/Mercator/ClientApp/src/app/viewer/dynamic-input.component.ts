@@ -1,4 +1,5 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, untracked, viewChild } from '@angular/core';
+import { formatDrawingLength, METRIC_SCALE, type LengthScale } from '@mintplayer/mercator-core';
 import type { PanelField, PointPanel, PanelFieldState } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -42,6 +43,8 @@ export class DynamicInputComponent {
   readonly x = input(0);
   readonly y = input(0);
   /** The panel sits left of / above its point instead of right of / below it, near the canvas's edges (D20). */
+  /** The length unit and the drawing's unit: the panel's boxes show their values in it (line tools PRD D22). */
+  readonly scale = input<LengthScale>(METRIC_SCALE);
   readonly flipX = input(false);
   readonly flipY = input(false);
   /** The command's prompt, translated. */
@@ -116,10 +119,10 @@ export class DynamicInputComponent {
     });
   }
 
-  /** A box's text: what the user typed in it, or else the live value to three decimals (DV's readout). */
+  /** A box's text: what the user typed in it, or else the live value in the length unit (DV's readout). */
   protected textOf(state: PanelFieldState): string {
     const text = this.texts()[state.field];
-    return text !== undefined && (state.typed || this.invalid().has(state.field)) ? text : state.value.toFixed(3);
+    return text !== undefined && (state.typed || this.invalid().has(state.field)) ? text : formatDrawingLength(state.value, this.scale());
   }
 
   protected isInvalid(field: PanelField): boolean {

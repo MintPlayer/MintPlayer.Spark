@@ -2,6 +2,7 @@ import { formatDms } from './angles';
 import { BELGIAN_LAMBERT_2008, BELGIAN_LAMBERT_72, PROJECTED_CRS } from './crs';
 import type { Vec2 } from './geometry';
 import { formatFixed } from './measure';
+import { formatDrawingLength, METRIC_SCALE, type LengthScale } from './lengths';
 import { ETRS89, transformPoint } from './transforms';
 
 /**
@@ -41,7 +42,7 @@ export interface CoordinateRow {
  * A point as the readout shows it: in a projected CRS, X (east) and Y (north) in metres to 3 decimals; in ETRS89, φ and
  * λ in DMS with their hemisphere, seconds to 4 decimals (about 3 mm); in paper space (`null`), bare to 3 decimals.
  */
-export function coordinateRows(code: string | null, point: Vec2): CoordinateRow[] {
+export function coordinateRows(code: string | null, point: Vec2, scale: LengthScale = METRIC_SCALE): CoordinateRow[] {
   // Where a projection has no answer.
   const none = (value: number, text: () => string) => (Number.isFinite(value) ? text() : '–');
   if (code === ETRS89) {
@@ -50,10 +51,11 @@ export function coordinateRows(code: string | null, point: Vec2): CoordinateRow[
       { label: 'λ', value: none(point[0], () => `${formatDms(Math.abs(point[0]), 4)} ${point[0] < 0 ? 'W' : 'E'}`) },
     ];
   }
-  const unit = code === null ? '' : ' m';
+  // A projected CRS follows the user's length unit (line tools PRD D22); paper space is bare, to 3 decimals.
+  const text = (value: number): string => (code === null ? formatFixed(value, 3) : formatDrawingLength(value, scale, { suffix: true }));
   return [
-    { label: 'X', value: none(point[0], () => `${formatFixed(point[0], 3)}${unit}`) },
-    { label: 'Y', value: none(point[1], () => `${formatFixed(point[1], 3)}${unit}`) },
+    { label: 'X', value: none(point[0], () => `${text(point[0])}`) },
+    { label: 'Y', value: none(point[1], () => `${text(point[1])}`) },
   ];
 }
 
@@ -61,7 +63,10 @@ export function coordinateRows(code: string | null, point: Vec2): CoordinateRow[
  * A point of the drawing's CRS in a second one: its rows, and whether they are approximate (across BD72 without NGI's
  * grid, or outside the grid's area).
  */
-export function secondCoordinates(from: string, to: string, point: Vec2): { rows: CoordinateRow[]; approximate: boolean } {
-  const moved = transformPoint(from, to, point);
-  return { rows: coordinateRows(to, moved.point), approximate: moved.approximate };
+export function secondCoordinates(from: string, to: string, point: Vec2, scale: LengthScale = METRIC_SCALE): { rows: CoordinateRow[]; approximate: boolean } {
+  // The transformation works in metres: the point is in drawing units, the answer shows in the length unit.
+  // A geographic CRS (degrees) has no drawing unit to convert.
+  const k = from === ETRS89 ? 1 : scale.metresPerDrawingUnit;
+  const moved = transformPoint(from, to, [point[0] * k, point[1] * k]);
+  return { rows: coordinateRows(to, moved.point, { unit: scale.unit, metresPerDrawingUnit: 1 }), approximate: moved.approximate };
 }

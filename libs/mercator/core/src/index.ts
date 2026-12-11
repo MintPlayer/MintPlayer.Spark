@@ -7,6 +7,7 @@ export * from './curves';
 export * from './geometry';
 export * from './intersect';
 export * from './keymap';
+export * from './lengths';
 export * from './keymap-presets';
 export * from './paste-offset';
 export * from './measure';

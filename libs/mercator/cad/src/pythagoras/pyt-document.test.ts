@@ -9,6 +9,7 @@ import { LwPolyline } from '../generated/entities/lwpolyline';
 import { MText } from '../generated/entities/text';
 import { Hatch } from '../generated/entities/hatch';
 import { LineWeightType } from '../generated/lineweight';
+import { UnitsType } from '../generated/units';
 import { pythagorasLineWeight, type PythagorasLib, type PythagorasSymbol } from './lib-format';
 import { PYT_BUILTIN_SYMBOLS, readPythagorasDrawing, streamPyt } from './pyt';
 import { arc, definitionsStream, drawingBytes, g, header, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, settingsStream, symbolDefinition, text } from './pyt-synthetic';
@@ -37,6 +38,10 @@ const modelOf = (bytes: Uint8Array) => {
 };
 
 describe('readPythagorasDrawing', () => {
+  it('writes $INSUNITS = metres, since the Pythagoras model is in metres (units D25)', () => {
+    expect(modelOf(sample()).document.header.insUnits).toBe(UnitsType.Meters);
+  });
+
   it('makes the layers, with the default layer 0', () => {
     const { document } = modelOf(sample());
     expect(document.layers.entries().map((l) => l.name)).toEqual(['0', 'Alpha', 'Beta', 'Gamma']);

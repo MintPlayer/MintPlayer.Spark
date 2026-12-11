@@ -498,6 +498,12 @@ export class CommandSession {
    * polar, tracking and the grid snap run along its axes.
    */
   ucs: Ucs = WORLD_UCS;
+  /** Reads a typed length into drawing units, in the user's length unit (units D22); the page sets it. A plain number by default. */
+  lengthEntry: (text: string) => number | null = typedNumber;
+
+  private typedLength(text: string): number | null {
+    return this.lengthEntry(text);
+  }
   /** Draw parallel's direction (D41): every point is held to the line through the previous one along it. */
   private lockDirection: Vec2 | null = null;
   /** The point a click holds on a shape (D1), until Enter places it; null while the cursor only hovers. */
@@ -786,7 +792,7 @@ export class CommandSession {
         return true;
       }
       case 'distance': {
-        const n = typedNumber(t);
+        const n = this.typedLength(t);
         if (n !== null) {
           this.respond(n);
           return true;
@@ -805,7 +811,7 @@ export class CommandSession {
       }
     }
     // A length typed at a held end runs along the held line (D40), towards the cursor, or the other way when negative.
-    const length = request.kind === 'point' && request.hold !== undefined && request.from !== undefined && !t.includes(',') ? typedNumber(t) : null;
+    const length = request.kind === 'point' && request.hold !== undefined && request.from !== undefined && !t.includes(',') ? this.typedLength(t) : null;
     if (length !== null && request.from !== undefined && request.hold !== undefined) {
       const held = request.hold(this.cursor?.point ?? request.from);
       if (held !== null) {
@@ -815,8 +821,8 @@ export class CommandSession {
       }
     }
     // A lone number at a start on a shape is the perpendicular distance D to the reference (D40, D10).
-    if (request.kind === 'point' && request.stations !== undefined && !t.includes(',') && typedNumber(t) !== null && this.typePerpendicular(request, typedNumber(t) as number)) return true;
-    const point = parsePointEntry(t, { last: request.from ?? null, cursor: this.cursor?.point ?? null, angle, ucs: this.ucs });
+    if (request.kind === 'point' && request.stations !== undefined && !t.includes(',') && this.typedLength(t) !== null && this.typePerpendicular(request, this.typedLength(t) as number)) return true;
+    const point = parsePointEntry(t, { last: request.from ?? null, cursor: this.cursor?.point ?? null, angle, ucs: this.ucs, length: this.lengthEntry });
     if (point === null) return false;
     this.respondPoint(request, point);
     return true;
@@ -903,7 +909,7 @@ export class CommandSession {
     const held = this.held;
     const request = this.request;
     if (held === null || request === null) return false;
-    const value = typedNumber(text.trim());
+    const value = this.typedLength(text.trim());
     if (value === null) return false;
     const s = this.placeOf(request, held.station, held.s, held.point, field, value);
     const point = s === null ? null : held.station.pointAt(s);

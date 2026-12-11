@@ -12,6 +12,7 @@ import type { EntityStream } from '../generated/io/documentbuilder';
 import { LineWeightType } from '../generated/lineweight';
 import { XY, XYZ } from '../generated/math/points';
 import { Layer } from '../generated/tables/layer';
+import { UnitsType } from '../generated/units';
 import { LineType, LineTypeSegment } from '../generated/tables/linetype';
 import { pythagorasLineWeight, type PythagorasLib } from './lib-format';
 import {
@@ -171,6 +172,8 @@ class Builder {
     private readonly emit: (entity: Entity, owner: BlockRecord, place: number) => void,
   ) {
     this.document = options.document ?? new CadDocument();
+    // Pythagoras' model is in metres (units PRD D25), so the drawing says so: it never shows as an assumed unit.
+    this.document.header.insUnits = UnitsType.Meters;
     this.handle = Math.max(0x100, this.document.header.handleSeed);
   }
 
