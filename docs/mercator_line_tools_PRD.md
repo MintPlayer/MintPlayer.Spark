@@ -513,7 +513,9 @@ Hence D15: both families stay.
 
 ## 6. Spikes
 
-- **S1 — Watch Pythagoras do the four** (needs the owner's go and a free PC; it joins point-on-shape's S1). Check:
+- **S1 — Watch Pythagoras do the four** (needs the owner's go and a free PC; it joins point-on-shape's S1). **Blocked
+  (2026-12-11):** the owner gave the go, but the Sentinel HASP key Pythagoras needs is not at hand, so it cannot run.
+  The build follows the help and the owner's answers; S1 stays open for when the key is back. Check:
   - Verleng's control-panel fields: a change or a total, and units;
   - what Ctrl or Alt does to a shared point;
   - Knip object on a polygon and a circle: which part goes;
@@ -525,6 +527,13 @@ Hence D15: both families stay.
 - **S3 — Touch:**
   - how a double tap reaches `double` today (`command-session.ts:380`), given point-on-shape D13's preview tap;
   - whether Connect's double-click on B works as a double tap, or needs a button in the panel instead.
+  - **Result (2026-12-11, code reading):**
+    - A command sees `double` only through the canvas's `dblclick` event (`drawing-viewer.component.ts:3768` →
+      `gestureClick`, `:3056`).
+    - On touch the first tap only previews (point-on-shape D13), so a double tap cannot reliably mean "both".
+    - A prompt's options show as tappable suggestions in the command line (`command-line.component.html:10`).
+    - So Connect's second prompt gets a **Both** option. Chosen, the next object comes to the meeting point with A, as
+      a double-click does.
 - **~~S4 — The quick-trim parity check~~:** withdrawn with D6 (D17).
 
 ## 7. Plan
