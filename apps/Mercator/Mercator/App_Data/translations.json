@@ -2743,9 +2743,9 @@
       "nl": "Het bestand bevat niets om te importeren."
     },
     "messageImportPlacedApprox": {
-      "en": "Placed with an error of {0} drawing units against the exact conversion.",
-      "fr": "Placé avec une erreur de {0} unités du dessin par rapport à la conversion exacte.",
-      "nl": "Geplaatst met een afwijking van {0} tekeneenheden ten opzichte van de exacte omzetting."
+      "en": "Placed with an error of {0} against the exact conversion.",
+      "fr": "Placé avec une erreur de {0} par rapport à la conversion exacte.",
+      "nl": "Geplaatst met een afwijking van {0} ten opzichte van de exacte omzetting."
     },
     "messageJoinNothing": {
       "en": "Nothing joins: the objects do not meet end to end.",

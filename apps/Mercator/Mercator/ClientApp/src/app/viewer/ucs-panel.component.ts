@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, model, output, signal } from '@angular/core';
 import type { NamedUcs } from '@mintplayer/mercator-cad';
-import type { Ucs } from '@mintplayer/mercator-core';
+import { formatAngle, type AngleUnit, type Ucs } from '@mintplayer/mercator-core';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -31,6 +31,8 @@ export class UcsPanelComponent {
   readonly planFollows = input(false);
   /** Whether this tab may change the drawing's systems. */
   readonly editable = input(true);
+  /** The user's angle unit (#804 D24), for each system's angle. */
+  readonly angleUnit = input<AngleUnit | 'dms'>('gon');
   /** Renames a system: the refusal its name earns, or null. */
   readonly rename = input.required<(handle: string, name: string) => Promise<UcsRefusal | null>>();
   readonly activated = output<string>();
@@ -49,9 +51,9 @@ export class UcsPanelComponent {
     return this.active().name !== null && this.active().name!.toUpperCase() === system.name.toUpperCase();
   }
 
-  /** The angle the system's X axis stands at, in degrees from the world's, for the row's note. */
-  protected degrees(system: NamedUcs): string {
-    return `${((system.angle * 180) / Math.PI).toFixed(2)}`;
+  /** The angle the system's X axis stands at from the world's, in the user's angle unit with its sign, for the row's note. */
+  protected angleOf(system: NamedUcs): string {
+    return formatAngle(system.angle, this.angleUnit(), 2);
   }
 
   protected start(handle: string): void {

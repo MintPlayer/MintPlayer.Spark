@@ -2824,7 +2824,7 @@ export class DrawingViewerComponent {
       this.importMessage.set(this.lang.t(keyOf('message', 'importCrsRefused')));
       return;
     }
-    if (message.error !== null && message.error > 0.01) this.log(this.clipText('importPlacedApprox', message.error.toFixed(3)));
+    if (message.error !== null && message.error > 0.01) this.log(this.clipText('importPlacedApprox', formatDrawingLength(message.error, this.lengthScale(), { suffix: true })));
     this.importOpen.set(false);
     this.importRunning.set(false);
     this.importPending = null;
