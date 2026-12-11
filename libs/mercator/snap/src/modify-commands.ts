@@ -1,6 +1,23 @@
 import { mirrorAcross, rotationAbout, scalingAbout, transformDraft, translation, type Draft, type Similarity } from '@mintplayer/mercator-cad';
-import { distance, GEOMETRY_TOLERANCE, projectOnLine, TAU, type CommandInfo, type Vec2 } from '@mintplayer/mercator-core';
-import { alignSimilarity, polarMatrices, rectangularMatrices } from './more-modify';
+import {
+  arcOf,
+  arcSegment,
+  distance,
+  dot,
+  GEOMETRY_TOLERANCE,
+  normalize,
+  normalizeAngle,
+  polar,
+  projectOnLine,
+  reverseSegment,
+  segmentLength,
+  sub,
+  TAU,
+  type CommandInfo,
+  type Segment,
+  type Vec2,
+} from '@mintplayer/mercator-core';
+import { alignSimilarity, polarMatrices, rectangularMatrices, type Place } from './more-modify';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun, type PickedObject } from './command-session';
 import type { SelectedEntity } from './selection';
 
@@ -268,39 +285,102 @@ async function fillet(io: CommandIo): Promise<void> {
   }
 }
 
+/** The segment a line or arc draft is, for a host that gives no chain of the entity. */
+function segmentOfDraft(draft: Draft): Segment | null {
+  if (draft.kind === 'line') return { a: [draft.from[0], draft.from[1]], b: [draft.to[0], draft.to[1]], bulge: 0 };
+  if (draft.kind === 'arc') {
+    const sweep = normalizeAngle(draft.end - draft.start);
+    return arcSegment(draft.center, draft.radius, draft.start, sweep > 1e-12 ? sweep : TAU);
+  }
+  return null;
+}
+
+/** The end segment of an open chain, whose last point moves: how its carrier holds a point, measures a change and gives the end for one. */
+function extendCarrier(chain: readonly Segment[]) {
+  const end = chain[chain.length - 1];
+  const length = chain.reduce((sum, s) => sum + segmentLength(s), 0);
+  const arc = arcOf(end);
+  if (arc === null) {
+    const u = normalize(sub(end.b, end.a));
+    const segment = segmentLength(end);
+    return {
+      length,
+      hold: (p: Vec2): Vec2 => projectOnLine(p, end.a, end.b),
+      deltaOf: (p: Vec2): number => dot(sub(p, end.b), u),
+      at: (delta: number): Vec2 | null => (segment + delta > GEOMETRY_TOLERANCE ? [end.b[0] + u[0] * delta, end.b[1] + u[1] * delta] : null),
+      draft: (to: Vec2): Draft => ({ kind: 'line', from: end.a, to }),
+    };
+  }
+  const sign = Math.sign(arc.sweep);
+  const endAngle = arc.startAngle + arc.sweep;
+  const headingOf = (p: Vec2): number => Math.atan2(p[1] - arc.center[1], p[0] - arc.center[0]);
+  return {
+    length,
+    hold: (p: Vec2): Vec2 => polar(arc.center, headingOf(p), arc.radius),
+    deltaOf: (p: Vec2): number => {
+      const turned = normalizeAngle(sign * (headingOf(p) - endAngle));
+      return (turned > Math.PI ? turned - TAU : turned) * arc.radius;
+    },
+    at: (delta: number): Vec2 | null => {
+      const sweep = Math.abs(arc.sweep) + delta / arc.radius;
+      return !(sweep > 1e-9) || sweep >= TAU - 1e-6 ? null : polar(arc.center, endAngle + (sign * delta) / arc.radius, arc.radius);
+    },
+    draft: (to: Vec2): Draft => {
+      const heading = headingOf(to);
+      return sign > 0 ? { kind: 'arc', center: arc.center, radius: arc.radius, start: arc.startAngle, end: heading } : { kind: 'arc', center: arc.center, radius: arc.radius, start: heading, end: arc.startAngle };
+    },
+  };
+}
+
 /**
- * Verleng lijn (styles PRD D44): a line or arc picked near an end, then the new end, which follows the cursor along the
- * line (or round the arc's circle), or a length typed from the other end. Ctrl or Alt keeps the original and draws a copy.
+ * Extend, Pythagoras' Verleng lijn (docs/mercator_line_tools_PRD.md D4, D18 to D20): the object, then its end (a click elsewhere
+ * on it takes the nearer end). The end then follows the cursor along its carrier (an arc's circle, a polyline's end segment); a
+ * click holds it with the panel's boxes, Δ (the signed change) and L (the new total), and a number typed is Δ. Ctrl or Alt
+ * keeps the end's node (`keepNode`). It repeats until Enter.
  */
 async function lengthenLine(io: CommandIo): Promise<void> {
-  const picked = await io.object({ prompt: 'lengthenLineObject' });
-  if (!isPicked(picked)) return;
-  const draft = picked.draft;
-  if (draft.kind !== 'line' && draft.kind !== 'arc') {
-    io.say('lengthenLineKind');
-    return;
+  for (;;) {
+    const picked = await io.object({ prompt: 'lengthenLineObject', enter: true });
+    if (!isPicked(picked)) return;
+    if (picked.draft.kind !== 'line' && picked.draft.kind !== 'arc') {
+      io.say('lengthenLineKind');
+      continue;
+    }
+    const shape = picked.shape ?? null;
+    if (shape !== null && shape.closed) {
+      io.say('lengthenClosed');
+      continue;
+    }
+    const own = segmentOfDraft(picked.draft);
+    const segments = shape !== null ? shape.segments : own === null ? [] : [own];
+    if (segments.length === 0) return;
+    const second = await io.point({ prompt: 'lengthenLineEnd', raw: true });
+    if (!isPoint(second)) return;
+    const first = segments[0].a;
+    const last = segments[segments.length - 1].b;
+    const atStart = distance(second, first) < distance(second, last);
+    // The moving end is the chain's last point.
+    const chain = atStart ? segments.map(reverseSegment).reverse() : segments;
+    const carrier = extendCarrier(chain);
+    const end = chain[chain.length - 1].b;
+    const fixed = chain[0].a;
+    const to = await io.point({
+      prompt: 'lengthenLineTo',
+      from: fixed,
+      constrain: carrier.hold,
+      extend: { fixed, end, length: carrier.length, deltaOf: carrier.deltaOf, at: carrier.at },
+      preview: (cursor) => {
+        const at = carrier.at(carrier.deltaOf(cursor));
+        return at === null ? [] : [carrier.draft(at)];
+      },
+    });
+    if (!isPoint(to)) return;
+    const keepNode = io.ctrlHeld?.() === true || io.altHeld?.() === true;
+    io.modify('lengthenLine', [entityOf(picked)], {
+      kind: 'kernel',
+      op: { op: 'lengthen', mode: 'delta', value: carrier.deltaOf(to), angle: false, pick: end, to: null, keepNode },
+    });
   }
-  const ends: [Vec2, Vec2] =
-    draft.kind === 'line'
-      ? [[draft.from[0], draft.from[1]], [draft.to[0], draft.to[1]]]
-      : [[draft.center[0] + draft.radius * Math.cos(draft.start), draft.center[1] + draft.radius * Math.sin(draft.start)], [draft.center[0] + draft.radius * Math.cos(draft.end), draft.center[1] + draft.radius * Math.sin(draft.end)]];
-  const movesStart = distance(picked.point, ends[0]) < distance(picked.point, ends[1]);
-  const fixed = movesStart ? ends[1] : ends[0];
-  const hold = (point: Vec2): Vec2 => {
-    if (draft.kind === 'line') return projectOnLine(point, draft.from, draft.to);
-    const heading = Math.atan2(point[1] - draft.center[1], point[0] - draft.center[0]);
-    return [draft.center[0] + draft.radius * Math.cos(heading), draft.center[1] + draft.radius * Math.sin(heading)];
-  };
-  const preview = (cursor: Vec2): Draft[] => {
-    const held = hold(cursor);
-    if (draft.kind === 'line') return [{ kind: 'line', from: fixed, to: held }];
-    const heading = Math.atan2(held[1] - draft.center[1], held[0] - draft.center[0]);
-    return [{ kind: 'arc', center: draft.center, radius: draft.radius, start: movesStart ? heading : draft.start, end: movesStart ? draft.end : heading }];
-  };
-  const to = await io.point({ prompt: 'lengthenLineTo', from: fixed, constrain: hold, preview });
-  if (!isPoint(to)) return;
-  const copy = io.ctrlHeld?.() === true || io.altHeld?.() === true;
-  io.modify('lengthenLine', [entityOf(picked)], { kind: 'kernel', op: { op: 'lengthen', mode: 'dynamic', value: 0, angle: false, pick: picked.point, to, copy } });
 }
 
 /**
@@ -318,24 +398,83 @@ function reachSelected(mode: 'extend' | 'trim'): CommandRun {
 }
 
 /**
- * Verbind/Verkort/Projecteer (D44): a line, then an object; the line comes to where the two meet, extended or cut back.
- * A double-click on the object brings it to the meeting point too. It repeats until Enter.
+ * Connect, Pythagoras' Verbind/Verkort/Projecteer (docs/mercator_line_tools_PRD.md D2, D26): an object (or a POINT, which is
+ * projected), then the object it meets. A comes to where the two meet, nearest the click on B: extended, or cut back with the
+ * part that was clicked staying. A double-click on B brings B to the meeting too. A closed A is refused: Remove slice is its
+ * tool. It repeats until Enter.
  */
 async function connectTrim(io: CommandIo): Promise<void> {
   for (;;) {
-    const first = await io.object({ prompt: 'connectFirst', enter: true });
+    const first = await io.object({ prompt: 'connectFirst', enter: true, points: true });
     if (!isPicked(first)) return;
+    if (first.onPoint !== true && first.shape?.closed === true) {
+      io.say('connectClosed');
+      continue;
+    }
     const second = await io.object({ prompt: 'connectSecond' });
     if (!isPicked(second)) return;
     if (second.id === first.id) {
       io.say('connectSame');
       continue;
     }
-    const both = second.double === true;
-    io.modify('connectTrim', both ? [entityOf(first), entityOf(second)] : [entityOf(first)], {
+    // B is always given: a polyline's true crossings are read from it. Only `both` changes it.
+    io.modify('connectTrim', [entityOf(first), entityOf(second)], {
       kind: 'kernel',
-      op: { op: 'connect', picks: [first.point, second.point], boundary: second.curve, both },
+      op: { op: 'connect', picks: [first.point, second.point], boundary: second.curve, both: second.double === true },
     });
+  }
+}
+
+/**
+ * A place on the picked object (D5, D8): a point request. A click on another shape (the plain `nearest` snap, on a shape that is
+ * not the object) names that shape's carrier, and the place is where the object crosses it. Anything else, a spot on the object
+ * held with its distances, a well-known point, a point off it or a typed coordinate, is a point the kernel takes the nearest
+ * point of the object to. Null when the prompt ends otherwise.
+ */
+async function placeOnObject(io: CommandIo, prompt: string, object: PickedObject, from?: Vec2): Promise<{ place: Place; point: Vec2 } | null> {
+  const answer = await io.point({ prompt, ...(from === undefined ? {} : { from }) });
+  if (!isPoint(answer)) return null;
+  const snap = io.snapped?.() ?? null;
+  if (snap !== null && snap.kind === 'nearest' && snap.curve !== null && snap.id !== null && snap.id !== object.id) {
+    return { place: { kind: 'curve', curve: snap.curve, pick: answer }, point: answer };
+  }
+  return { place: { kind: 'point', point: answer }, point: answer };
+}
+
+/**
+ * Remove slice, Pythagoras' Knip object (D5): the object, then two places; the stretch between them goes. On a closed shape the
+ * stretch that holds the click on the object goes. It repeats until Enter.
+ */
+async function removeSlice(io: CommandIo): Promise<void> {
+  for (;;) {
+    const picked = await io.object({ prompt: 'removeSliceObject', enter: true });
+    if (!isPicked(picked)) return;
+    const first = await placeOnObject(io, 'removeSliceFirst', picked);
+    if (first === null) return;
+    const second = await placeOnObject(io, 'removeSliceSecond', picked, first.point);
+    if (second === null) return;
+    io.modify('removeSlice', [entityOf(picked)], { kind: 'kernel', op: { op: 'removeSlice', pick: picked.point, places: [first.place, second.place] } });
+  }
+}
+
+/**
+ * Split, Pythagoras' Verdeel object (D8): the object, then one place; a closed one (a circle, a closed polyline) asks a second.
+ * The kernel's `junctions` say where the new ends meet. It repeats until Enter.
+ */
+async function splitObject(io: CommandIo): Promise<void> {
+  for (;;) {
+    const picked = await io.object({ prompt: 'splitObject', enter: true });
+    if (!isPicked(picked)) return;
+    const closed = picked.shape?.closed ?? picked.draft.kind === 'circle';
+    const first = await placeOnObject(io, 'splitPlace', picked);
+    if (first === null) return;
+    const places = [first.place];
+    if (closed) {
+      const second = await placeOnObject(io, 'splitSecond', picked, first.point);
+      if (second === null) return;
+      places.push(second.place);
+    }
+    io.modify('split', [entityOf(picked)], { kind: 'kernel', op: { op: 'split', pick: picked.point, places } });
   }
 }
 
@@ -705,4 +844,7 @@ export const MODIFY_COMMANDS: readonly ModifyCommand[] = [
   { id: 'extendSelected', group: 'modify', aliases: [], run: reachSelected('extend') },
   { id: 'trimSelected', group: 'modify', aliases: [], run: reachSelected('trim') },
   { id: 'connectTrim', group: 'modify', aliases: [], run: connectTrim },
+  // Pythagoras' Knip object and Verdeel object (#804), no aliases: `SPL` is SPLINE's, and their ids start them.
+  { id: 'removeSlice', group: 'modify', aliases: [], run: removeSlice },
+  { id: 'split', group: 'modify', aliases: [], run: splitObject },
 ];

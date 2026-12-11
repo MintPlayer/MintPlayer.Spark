@@ -243,7 +243,7 @@ describe('the requests beyond a point (PRD §5.35)', () => {
         s.pick([X + 6, Y + 0.05], ctx);
       },
     ]);
-    expect(got).toEqual([{ id: '1', curve: { kind: 'line', a: [X, Y], b: [X + 12, Y] }, point: [X + 6, Y], draft: { kind: 'line', from: [X, Y], to: [X + 12, Y] }, cell: 0, shift: false, double: false }]);
+    expect(got).toEqual([{ id: '1', curve: { kind: 'line', a: [X, Y], b: [X + 12, Y] }, point: [X + 6, Y], draft: { kind: 'line', from: [X, Y], to: [X + 12, Y] }, cell: 0, shift: false, double: false, shape: { closed: false, segments: [{ a: [X, Y], b: [X + 12, Y], bulge: 0 }] } }]);
   });
 
   it('keeps the last drawn end and direction for the next command, a clockwise arc\'s given by its command', async () => {

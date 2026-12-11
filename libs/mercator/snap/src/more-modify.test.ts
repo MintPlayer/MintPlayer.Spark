@@ -2,7 +2,7 @@ import { Arc, Circle, Layer, Line, LwPolyline, LwPolylineVertex, Point, TextEnti
 import type { TangentCurve, Vec2 } from '@mintplayer/mercator-core';
 import { describe, expect, it } from 'vitest';
 import { entityPolyline, runKernel } from './kernel-edits';
-import { alignSimilarity, copyPlan, insideWindow, pathMatrices, polarMatrices, rectangularMatrices, reverseEntity, stretchEntity } from './more-modify';
+import { alignSimilarity, copyPlan, insideWindow, pathMatrices, polarMatrices, rectangularMatrices, reverseEntity, stretchEntity, type Place } from './more-modify';
 
 // M5e's tools (PRD §5.40) on real entities, in Lambert 72 coordinates as survey drawings have them.
 
@@ -244,12 +244,6 @@ describe('styles PRD D44: Pythagoras\' extend, trim and connect', () => {
     return [local(l.startPoint), local(l.endPoint)];
   };
 
-  it('lengthenLine with Ctrl or Alt keeps the original and adds the lengthened copy', () => {
-    const out = runKernel([line(0, 0, 10, 0)], { op: 'lengthen', mode: 'dynamic', value: 0, angle: false, pick: at(9, 0), to: at(13, 4), copy: true });
-    expect(out.replaced).toEqual([]);
-    expect(ends(out.added[0])).toEqual([[0, 0], [13, 0]]);
-  });
-
   it('extendSelected carries each short line to the boundary\'s line, extended; lines that reach it stay', () => {
     const lines = [line(0, 0, 4, 0), line(0, 5, 4, 7), line(0, 9, 20, 9), line(0, 20, 4, 20)];
     const out = runKernel(lines, { op: 'reach', mode: 'extend', boundary: wall(10) });
@@ -283,9 +277,9 @@ describe('styles PRD D44: Pythagoras\' extend, trim and connect', () => {
     expect(out.replaced).toHaveLength(1);
   });
 
-  it('connectTrim shortens a line that runs past the other', () => {
+  it('connectTrim shortens a line that runs past the other, and the part that was clicked stays (F8)', () => {
     const out = runKernel([line(0, 0, 15, 0)], { op: 'connect', picks: [at(14, 0), at(10, 3)], boundary: wall(10), both: false });
-    expect(ends(out.replaced[0].pieces[0])).toEqual([[0, 0], [10, 0]]);
+    expect(ends(out.replaced[0].pieces[0])).toEqual([[10, 0], [15, 0]]);
   });
 
   it('a double-click brings the second object to the meeting point too', () => {
@@ -404,5 +398,279 @@ describe('M5e: overkill', () => {
     expect(out.said).toEqual(['overkill:0:1']);
     expect(a.startAngle).toBeCloseTo(0, 9);
     expect(a.endAngle).toBeCloseTo(2, 9);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// #804: Pythagoras' four line tools (docs/mercator_line_tools_PRD.md)
+
+describe('#804: Connect (SC1 to SC8, SC11, F8)', () => {
+  const circleAt = (cx: number, cy: number, radius: number): Circle => {
+    const result = new Circle();
+    result.layer = layer;
+    result.center = new XYZ(X + cx, Y + cy, 0);
+    result.radius = radius;
+    return result;
+  };
+  const wallLine = (x: number): Line => line(x, -5, x, 5);
+  const carrier = (l: Line): TangentCurve => ({ kind: 'line', a: [l.startPoint.x, l.startPoint.y], b: [l.endPoint.x, l.endPoint.y] });
+  const connect = (a: Entity, b: Entity, picks: [Vec2, Vec2], boundary: TangentCurve, both = false) => runKernel([a, b], { op: 'connect', picks, boundary, both });
+  const ends = (entity: Entity): [number, number][] => [local((entity as Line).startPoint), local((entity as Line).endPoint)];
+  const vertices = (entity: Entity): [number, number][] => (entity as LwPolyline).vertices.map((v) => local(v.location));
+
+  it('SC1: a line short of the other runs its nearer end on to it', () => {
+    const wall = wallLine(10);
+    const out = connect(line(0, 0, 4, 0), wall, [at(3.5, 0), at(10, 3)], carrier(wall));
+    expect(ends(out.replaced[0].pieces[0])).toEqual([[0, 0], [10, 0]]);
+    expect(out.replaced).toHaveLength(1);
+  });
+
+  it('SC2, F8: a line that runs past the other is cut back and the part that was clicked stays', () => {
+    const wall = wallLine(10);
+    const past = connect(line(0, 0, 15, 0), wall, [at(14, 0), at(10, 3)], carrier(wall));
+    expect(ends(past.replaced[0].pieces[0])).toEqual([[10, 0], [15, 0]]);
+    const short = connect(line(0, 0, 15, 0), wall, [at(2, 0), at(10, 3)], carrier(wall));
+    expect(ends(short.replaced[0].pieces[0])).toEqual([[0, 0], [10, 0]]);
+  });
+
+  it('SC3: a double-click brings the second object to the corner too, each keeping the part clicked', () => {
+    const wall = wallLine(10);
+    const out = connect(line(0, 0, 15, 0), wall, [at(14, 0), at(10, 4)], carrier(wall), true);
+    expect(out.replaced).toHaveLength(2);
+    expect(ends(out.replaced[0].pieces[0])).toEqual([[10, 0], [15, 0]]);
+    expect(ends(out.replaced[1].pieces[0])).toEqual([[10, 0], [10, 5]]);
+  });
+
+  it('SC3: a second line that stops short is brought to the meeting by its end nearest the click', () => {
+    const second = line(10, 5, 10, 8);
+    const out = connect(line(0, 0, 4, 0), second, [at(3.5, 0), at(10, 5.5)], carrier(second), true);
+    expect(ends(out.replaced[0].pieces[0])).toEqual([[0, 0], [10, 0]]);
+    expect(ends(out.replaced[1].pieces[0])).toEqual([[10, 0], [10, 8]]);
+  });
+
+  it('SC4: against a circle the crossing nearest the click on the circle is taken', () => {
+    const ring = circleAt(10, 0, 3);
+    const boundary: TangentCurve = { kind: 'circle', center: at(10, 0), radius: 3 };
+    const near7 = connect(line(0, 0, 4, 0), ring, [at(3.5, 0), at(7.1, 0.5)], boundary);
+    expect(ends(near7.replaced[0].pieces[0])).toEqual([[0, 0], [7, 0]]);
+    const near13 = connect(line(0, 0, 4, 0), ring, [at(3.5, 0), at(12.9, 0.5)], boundary);
+    expect(ends(near13.replaced[0].pieces[0])).toEqual([[0, 0], [13, 0]]);
+    // A line that crosses it twice is cut at the one nearest the click, and the clicked part stays.
+    const crossing = connect(line(0, 0, 20, 0), ring, [at(1, 0), at(12.9, 0.5)], boundary);
+    expect(ends(crossing.replaced[0].pieces[0])).toEqual([[0, 0], [13, 0]]);
+    const beyond = connect(line(0, 0, 20, 0), ring, [at(19, 0), at(12.9, 0.5)], boundary);
+    expect(ends(beyond.replaced[0].pieces[0])).toEqual([[13, 0], [20, 0]]);
+  });
+
+  it('SC5: an arc changes as little as possible', () => {
+    const horizontal = line(-50, 5, 50, 5);
+    const boundary = carrier(horizontal);
+    const extended = connect(arc(0, 0, 10, 0, Math.PI / 12), horizontal, [at(9.66, 2.59), at(8.66, 5)], boundary);
+    const longer = extended.replaced[0].pieces[0] as Arc;
+    expect(longer.startAngle).toBeCloseTo(0, 6);
+    expect(longer.endAngle).toBeCloseTo(Math.PI / 6, 6);
+    // An arc crossing it keeps the clicked part.
+    const first = connect(arc(0, 0, 10, 0, Math.PI / 2), horizontal, [at(10, 0), at(8.66, 5)], boundary).replaced[0].pieces[0] as Arc;
+    expect([first.startAngle, first.endAngle]).toEqual([expect.closeTo(0, 6), expect.closeTo(Math.PI / 6, 6)]);
+    const last = connect(arc(0, 0, 10, 0, Math.PI / 2), horizontal, [at(0, 10), at(8.66, 5)], boundary).replaced[0].pieces[0] as Arc;
+    expect([last.startAngle, last.endAngle]).toEqual([expect.closeTo(Math.PI / 6, 6), expect.closeTo(Math.PI / 2, 6)]);
+  });
+
+  it('SC6: the end segment of an open polyline runs on, and the other segments are untouched', () => {
+    const top = line(0, 10, 20, 10);
+    const out = connect(polyline([[0, 0], [10, 0], [10, 5]]), top, [at(10, 4.5), at(5, 10)], carrier(top));
+    expect(vertices(out.replaced[0].pieces[0])).toEqual([[0, 0], [10, 0], [10, 10]]);
+    // Its start, when the pick is nearer it.
+    const left = wallLine(-5);
+    const start = connect(polyline([[0, 0], [10, 0], [10, 5]]), left, [at(1, 0), at(-5, 3)], carrier(left));
+    expect(vertices(start.replaced[0].pieces[0])).toEqual([[-5, 0], [10, 0], [10, 5]]);
+  });
+
+  it('SC7: a polyline is cut back at a crossing in its third segment, and the clicked part stays', () => {
+    const stick = polyline([[0, 0], [10, 0], [10, 10], [20, 10], [20, 0]]);
+    const wall = line(15, 5, 15, 15);
+    const near = connect(stick, wall, [at(12, 10), at(15, 9)], carrier(wall));
+    expect(vertices(near.replaced[0].pieces[0])).toEqual([[0, 0], [10, 0], [10, 10], [15, 10]]);
+    const far = connect(stick, wall, [at(20, 2), at(15, 9)], carrier(wall));
+    expect(vertices(far.replaced[0].pieces[0])).toEqual([[15, 10], [20, 10], [20, 0]]);
+  });
+
+  it('a second object that is a polyline: its true crossings come first, else the clicked segment\'s carrier', () => {
+    const second = polyline([[10, -5], [10, 5], [20, 5]]);
+    const crossing = connect(line(0, 0, 15, 0), second, [at(14, 0), at(10, 3)], { kind: 'line', a: at(10, -5), b: at(10, 5) });
+    expect(ends(crossing.replaced[0].pieces[0])).toEqual([[10, 0], [15, 0]]);
+    const carried = connect(line(0, 0, 4, 0), second, [at(3.5, 0), at(10, 3)], { kind: 'line', a: at(10, -5), b: at(10, 5) });
+    expect(ends(carried.replaced[0].pieces[0])).toEqual([[0, 0], [10, 0]]);
+    expect(connect(line(0, 0, 4, 0), second, [at(3.5, 0), at(15, 5)], { kind: 'line', a: at(10, 5), b: at(20, 5) }).said).toEqual(['connectNothing']);
+  });
+
+  it('SC8: a POINT picked first is projected onto the second object', () => {
+    const p = new Point();
+    p.location = new XYZ(X + 3, Y + 4, 0);
+    const onLine = connect(p, line(0, 0, 10, 0), [at(3, 4), at(5, 0)], { kind: 'line', a: at(0, 0), b: at(10, 0) });
+    expect(local(p.location)).toEqual([3, 0]);
+    const q = new Point();
+    q.location = new XYZ(X + 6, Y + 8, 0);
+    const onCircle = connect(q, circleAt(0, 0, 5), [at(6, 8), at(3, 4)], { kind: 'circle', center: at(0, 0), radius: 5 });
+    expect(onCircle.replaced).toHaveLength(1);
+    expect(local(q.location)).toEqual([3, 4]);
+  });
+
+  it('SC11: parallel lines say they never meet and change nothing', () => {
+    const second = line(0, 3, 4, 3);
+    const out = connect(line(0, 0, 4, 0), second, [at(3.5, 0), at(2, 3)], carrier(second));
+    expect(out.said).toEqual(['connectNothing']);
+    expect(out.replaced).toEqual([]);
+  });
+
+  it('a closed first object (a circle, a closed polyline) is refused, the message pointing to Remove slice', () => {
+    const wall = wallLine(10);
+    expect(connect(circleAt(0, 0, 5), wall, [at(5, 0), at(10, 3)], carrier(wall)).said).toEqual(['connectClosed']);
+    expect(connect(polyline([[0, 0], [4, 0], [4, 4]], true), wall, [at(2, 0), at(10, 3)], carrier(wall)).said).toEqual(['connectClosed']);
+  });
+});
+
+describe('#804: Extend (SC12, SC13, SC16, SC17, D18)', () => {
+  const lengthenBy = (entity: Entity, value: number, pick: Vec2, extra: { keepNode?: boolean } = {}) =>
+    runKernel([entity], { op: 'lengthen', mode: 'delta', value, angle: false, pick, to: null, ...extra });
+  const local2 = (e: Entity): [number, number][] => [local((e as Line).startPoint), local((e as Line).endPoint)];
+
+  it('SC12, SC13: a change typed is added to the length, and a negative one shortens', () => {
+    expect(local2(lengthenBy(line(0, 0, 10, 0), 2.5, at(10, 0)).replaced[0].pieces[0])).toEqual([[0, 0], [12.5, 0]]);
+    expect(local2(lengthenBy(line(0, 0, 10, 0), -1, at(10, 0)).replaced[0].pieces[0])).toEqual([[0, 0], [9, 0]]);
+    expect(local2(lengthenBy(line(0, 0, 10, 0), 3, at(0, 0)).replaced[0].pieces[0])).toEqual([[-3, 0], [10, 0]]);
+  });
+
+  it('SC16: an arc is longer by its length along the curve', () => {
+    const out = lengthenBy(arc(0, 0, 10, 0, Math.PI / 2), 1.5, at(0, 10)).replaced[0].pieces[0] as Arc;
+    expect(out.endAngle).toBeCloseTo(Math.PI / 2 + 0.15, 9);
+  });
+
+  it('SC17: only the end segment of a polyline changes', () => {
+    const out = lengthenBy(polyline([[0, 0], [10, 0], [10, 5]]), 2, at(10, 5)).replaced[0].pieces[0] as LwPolyline;
+    expect(out.vertices.map((v) => local(v.location))).toEqual([[0, 0], [10, 0], [10, 7]]);
+  });
+
+  it('D18: Ctrl or Alt (keepNode) changes the geometry alike, and the line is never copied', () => {
+    const plain = lengthenBy(line(0, 0, 10, 0), 2, at(10, 0));
+    const kept = lengthenBy(line(0, 0, 10, 0), 2, at(10, 0), { keepNode: true });
+    expect(local2(kept.replaced[0].pieces[0])).toEqual(local2(plain.replaced[0].pieces[0]));
+    expect(kept.added).toEqual([]);
+  });
+});
+
+describe('#804: Remove slice (SC19, SC20, SC22, SC23)', () => {
+  const slice = (entity: Entity, pick: Vec2, a: Place, b: Place) => runKernel([entity], { op: 'removeSlice', pick, places: [a, b] });
+  const spot = (x: number, y = 0): Place => ({ kind: 'point', point: at(x, y) });
+  const crossing = (x: number, pickY = 3): Place => ({ kind: 'curve', curve: { kind: 'line', a: at(x, -5), b: at(x, 5) }, pick: at(x, pickY) });
+  const ends = (entity: Entity): [number, number][] => [local((entity as Line).startPoint), local((entity as Line).endPoint)];
+
+  it('SC19: two crossing lines as the places; the stretch between goes and the pieces keep their layer', () => {
+    const original = line(0, 0, 20, 0);
+    const out = slice(original, at(8, 0), crossing(5), crossing(12));
+    expect(out.replaced[0].pieces.map(ends)).toEqual([[[0, 0], [5, 0]], [[12, 0], [20, 0]]]);
+    expect(out.replaced[0].pieces.every((p) => p.layer === layer)).toBe(true);
+  });
+
+  it('SC20: two spots held on the object with distances typed (3 and 4)', () => {
+    const out = slice(line(0, 0, 10, 0), at(5, 0), spot(3), spot(6));
+    expect(out.replaced[0].pieces.map(ends)).toEqual([[[0, 0], [3, 0]], [[6, 0], [10, 0]]]);
+  });
+
+  it('SC23: a coordinate off the object is projected onto it, in either order', () => {
+    const out = slice(line(0, 0, 10, 0), at(5, 0), spot(8, -3), spot(2, 5));
+    expect(out.replaced[0].pieces.map(ends)).toEqual([[[0, 0], [2, 0]], [[8, 0], [10, 0]]]);
+  });
+
+  it('a place at an end leaves one piece; both ends take the whole object away', () => {
+    expect(slice(line(0, 0, 10, 0), at(5, 0), spot(0), spot(4)).replaced[0].pieces.map(ends)).toEqual([[[4, 0], [10, 0]]]);
+    expect(slice(line(0, 0, 10, 0), at(5, 0), spot(0), spot(10)).replaced[0].pieces).toEqual([]);
+  });
+
+  it('a shape that does not cross the object, and the same place twice, say so', () => {
+    expect(slice(line(0, 0, 10, 0), at(5, 0), crossing(15), spot(4)).said).toEqual(['placeNoCrossing']);
+    expect(slice(line(0, 0, 10, 0), at(5, 0), spot(4), spot(4)).said).toEqual(['removeSliceNothing']);
+  });
+
+  it('SC22: a circle with two places keeps the arc that was not clicked', () => {
+    const ring = new Circle();
+    ring.layer = layer;
+    ring.center = new XYZ(X, Y, 0);
+    ring.radius = 10;
+    const inside = slice(ring, at(7.07, 7.07), spot(10, 0), spot(0, 10)).replaced[0].pieces[0] as Arc;
+    // The quarter that was clicked goes; the three quarters stay, from 90 degrees round to 0.
+    expect(inside).toBeInstanceOf(Arc);
+    expect(inside.startAngle).toBeCloseTo(Math.PI / 2, 6);
+    expect(Math.cos(inside.endAngle)).toBeCloseTo(1, 6);
+    expect(Math.sin(inside.endAngle)).toBeCloseTo(0, 6);
+    const outside = slice(ring, at(-10, 0), spot(10, 0), spot(0, 10)).replaced[0].pieces[0] as Arc;
+    expect(outside.startAngle).toBeCloseTo(0, 6);
+    expect(outside.endAngle).toBeCloseTo(Math.PI / 2, 6);
+  });
+
+  it('a closed polyline loses the stretch that holds the click', () => {
+    const square = polyline([[0, 0], [10, 0], [10, 10], [0, 10]], true);
+    const out = slice(square, at(10, 2), spot(5, 0), spot(10, 5)).replaced[0].pieces[0] as LwPolyline;
+    expect(out.isClosed).toBe(false);
+    expect(out.vertices.map((v) => local(v.location))).toEqual([[10, 5], [10, 10], [0, 10], [0, 0], [5, 0]]);
+    const other = slice(square, at(0, 5), spot(5, 0), spot(10, 5)).replaced[0].pieces[0] as LwPolyline;
+    expect(other.vertices.map((v) => local(v.location))).toEqual([[5, 0], [10, 0], [10, 5]]);
+  });
+});
+
+describe('#804: Split (SC24 to SC27)', () => {
+  const split = (entity: Entity, places: Place[]) => runKernel([entity], { op: 'split', pick: at(1, 0), places });
+  const spot = (x: number, y = 0): Place => ({ kind: 'point', point: at(x, y) });
+  const length = (e: Entity): number => {
+    const l = e as Line;
+    return Math.hypot(l.endPoint.x - l.startPoint.x, l.endPoint.y - l.startPoint.y);
+  };
+
+  it('SC24: at the crossing with another line; the first piece comes first and the junction is named', () => {
+    const out = split(line(0, 0, 20, 0), [{ kind: 'curve', curve: { kind: 'line', a: at(8, -5), b: at(8, 5) }, pick: at(8, 2) }]);
+    expect(out.replaced[0].pieces.map((p) => [local((p as Line).startPoint), local((p as Line).endPoint)])).toEqual([[[0, 0], [8, 0]], [[8, 0], [20, 0]]]);
+    expect(out.junctions!.map((j) => [Math.round((j[0] - X) * 1e6) / 1e6, Math.round((j[1] - Y) * 1e6) / 1e6])).toEqual([[8, 0]]);
+  });
+
+  it('SC25: a spot held 4.20 from an end gives 4.20 and the rest', () => {
+    const out = split(line(0, 0, 10, 0), [spot(4.2)]);
+    expect(out.replaced[0].pieces.map(length).map((l) => Math.round(l * 1e6) / 1e6)).toEqual([4.2, 5.8]);
+  });
+
+  it('SC26: a point off the line splits it at the foot of the perpendicular', () => {
+    const out = split(line(0, 0, 10, 0), [spot(4, 3)]);
+    expect(out.replaced[0].pieces.map((p) => local((p as Line).endPoint))).toEqual([[4, 0], [10, 0]]);
+  });
+
+  it('a polyline splits into two polylines', () => {
+    const out = split(polyline([[0, 0], [10, 0], [10, 10]]), [spot(10, 4)]);
+    expect(out.replaced[0].pieces).toHaveLength(2);
+    expect((out.replaced[0].pieces[0] as LwPolyline).vertices.map((v) => local(v.location))).toEqual([[0, 0], [10, 0], [10, 4]]);
+    expect((out.replaced[0].pieces[1] as LwPolyline).vertices.map((v) => local(v.location))).toEqual([[10, 4], [10, 10]]);
+  });
+
+  it('a place at an end changes nothing', () => {
+    expect(split(line(0, 0, 10, 0), [spot(0)]).said).toEqual(['splitNothing']);
+  });
+
+  it('SC27: a closed polyline takes a second place and becomes two open pieces, with two junctions', () => {
+    const square = polyline([[0, 0], [10, 0], [10, 10], [0, 10]], true);
+    expect(split(square, [spot(5, 0)]).said).toEqual(['splitNeedsTwo']);
+    const out = split(square, [spot(5, 0), spot(10, 5)]);
+    expect(out.replaced[0].pieces.map((p) => (p as LwPolyline).vertices.map((v) => local(v.location)))).toEqual([
+      [[5, 0], [10, 0], [10, 5]],
+      [[10, 5], [10, 10], [0, 10], [0, 0], [5, 0]],
+    ]);
+    expect(out.junctions).toHaveLength(2);
+  });
+
+  it('a circle splits into two arcs', () => {
+    const ring = new Circle();
+    ring.layer = layer;
+    ring.center = new XYZ(X, Y, 0);
+    ring.radius = 10;
+    const out = split(ring, [spot(10, 0), spot(-10, 0)]);
+    expect(out.replaced[0].pieces.every((p) => p instanceof Arc)).toBe(true);
+    expect(out.replaced[0].pieces).toHaveLength(2);
   });
 });

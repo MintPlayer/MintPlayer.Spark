@@ -12,6 +12,7 @@ import type { StyleChanges } from './styles';
 import type { SymbolChoice, SymbolOp } from './styles-library';
 import type { SelectedEntity, SelectionMode, SelectionSet } from './selection';
 import type { SnapKind, SnapOptions, SnapResult } from './snap-index';
+import { chainOf, type ShapeChain } from './shape-chain';
 import { StationFinder } from './station-finder';
 import { canSetPerpendicular, meetsCurve, perpendicularDistance, solveLength, solvePerpendicular, type Station } from './stations';
 import { divisionOverride, MIN_DIVISIONS, resolveCursor, snapOverride, type ResolvedCursor } from './tracking';
@@ -71,6 +72,25 @@ export interface PointRequest {
   readonly stations?: { readonly reference: TangentCurve };
   /** The panel's Ctrl+Enter, or its Split button on touch, also splits the shape the point is held on (POINT only, D15). */
   readonly splits?: boolean;
+  /**
+   * Extend's end (docs/mercator_line_tools_PRD.md D4, D19): the point is the new end of the line, held along its carrier. A click
+   * holds it, with the panel's Δ and L boxes (`PanelField` `delta`, `total`); a number typed on the command line is Δ, the
+   * signed change, and answers at once.
+   */
+  readonly extend?: ExtendRequest;
+}
+
+/** What a point request needs to follow Extend's end: where it is, and how far along its carrier a point is. */
+export interface ExtendRequest {
+  /** The end that stays, and the moving end as it was: the panel's `far` and `near`. */
+  readonly fixed: Vec2;
+  readonly end: Vec2;
+  /** The length of the whole before the change: L is this plus Δ. */
+  readonly length: number;
+  /** Δ of a point near the carrier: the signed distance along it from the original end, positive running on. */
+  readonly deltaOf: (cursor: Vec2) => number;
+  /** The end for a change of Δ (on the carrier); null when it would leave nothing of the line. */
+  readonly at: (delta: number) => Vec2 | null;
 }
 
 /** A line through `point` along the unit `direction`. */
@@ -180,6 +200,8 @@ export interface ObjectRequest {
   readonly prompt: string;
   readonly options?: readonly CommandOption[];
   readonly enter?: boolean;
+  /** A POINT entity may be picked where no curve is (Connect's first object, D2): the pick has `onPoint`. */
+  readonly points?: boolean;
   readonly preview?: (cursor: Vec2) => readonly Draft[];
 }
 
@@ -196,6 +218,25 @@ export interface PickedObject {
   readonly shift: boolean;
   /** Whether the pick was a double-click: Pythagoras' connect then brings the second object to the meeting point too (D44). */
   readonly double?: boolean;
+  /** A POINT entity picked at an object prompt that takes them: `curve` is then a circle of radius 0 at the point. */
+  readonly onPoint?: boolean;
+  /**
+   * The whole of the entity the pick lies on, in order along it (S2): set by a click, not by a hover. Whether it is closed, and
+   * which are its ends, are what a polyline's one clicked segment cannot say. Null for a shape that is no chain (an ellipse).
+   */
+  readonly shape?: ShapeChain | null;
+}
+
+/**
+ * The shape the last point was snapped to (docs/mercator_line_tools_PRD.md S2). `curve` is the line or circle of the segment the
+ * snap lies on, null for a snap on a point alone; `id` is its entity (the first, for an intersection).
+ */
+export interface PointSnap {
+  readonly kind: SnapKind;
+  readonly point: Vec2;
+  readonly id: string | null;
+  readonly cell: number | null;
+  readonly curve: TangentCurve | null;
 }
 
 /** A command's request for the objects it changes (§5.37): picks, windows and crossings until Enter. */
@@ -266,6 +307,8 @@ export interface CommandRequest {
   readonly splits?: boolean;
   readonly raw?: boolean;
   readonly turn?: boolean;
+  readonly extend?: ExtendRequest;
+  readonly points?: boolean;
   /** A point prompt Ctrl answers: see {@link PointRequest.cycle}. */
   readonly cycle?: boolean;
   /** A select prompt: see {@link SelectRequest}. */
@@ -334,6 +377,8 @@ export interface CommandIo {
   ctrlHeld?(): boolean;
   /** How the last point was picked (PLANE's Ctrl and double-click), and the aperture then; null for a typed one. */
   picked(): PickedWith | null;
+  /** The shape the last point was snapped to, held or clicked (S2); null for a typed one and for a spot on no shape. */
+  snapped?(): PointSnap | null;
   /** The curves near a point, whole, as the sources a plane's boundary names (styles PRD D33): none without the page's. */
   sourcesNear(point: Vec2, reach: number): readonly PlaneSource[];
   /** Adds a plane, an associative hatch in the current fill style, as one undoable command (styles PRD D33, D35). */
@@ -469,6 +514,25 @@ interface Held {
   typed: PanelField | null;
   /** The entity it lies on, for POINT's split (D15); null where the prompt does not split. */
   readonly entity: SelectedEntity | null;
+  /** The shape it lies on (S2). */
+  readonly snap: PointSnap | null;
+}
+
+/** The end Extend holds (D19): its change Δ and where that puts it. */
+interface ExtendHold {
+  delta: number;
+  point: Vec2;
+  typed: PanelField | null;
+}
+
+/** The shape a snap lies on, as a command reads it (S2). */
+function pointSnapOf(snap: SnapResult | null, context: MeasureContext): PointSnap | null {
+  if (snap === null) return null;
+  const on = snap.on;
+  const id = on?.id ?? snap.ids[0] ?? null;
+  const p = on?.primitive;
+  const curve: TangentCurve | null = p === undefined ? null : p.k === 'segment' ? { kind: 'line', a: p.a, b: p.b } : { kind: 'circle', center: p.c, radius: p.r };
+  return { kind: snap.kind, point: snap.point, id, cell: id === null ? null : (context.snaps.cellOf(id, context.drawn, context.edits) ?? null), curve };
 }
 
 /** The kinds the divisions snap looks through: the hovered shape itself. */
@@ -508,6 +572,10 @@ export class CommandSession {
   private lockDirection: Vec2 | null = null;
   /** The point a click holds on a shape (D1), until Enter places it; null while the cursor only hovers. */
   private held: Held | null = null;
+  /** The end Extend holds (D19), until Enter places it; null while the cursor only hovers. */
+  private extending: ExtendHold | null = null;
+  /** The shape the last point was snapped to (S2). Reset by each prompt. */
+  private lastSnap: PointSnap | null = null;
   /** The station under the hovering cursor, for the panel's live values; null off a shape. */
   private hovering: { readonly station: Station; readonly point: Vec2 } | null = null;
   /** The neighbours of the shape the cursor stays on. */
@@ -537,6 +605,8 @@ export class CommandSession {
         }
         this.request = request;
         this.held = null;
+        this.extending = null;
+        this.lastSnap = null;
         this.hovering = null;
         this.altAnswered = false;
         this.ctrlAnswered = false;
@@ -575,6 +645,7 @@ export class CommandSession {
       altHeld: () => this.altAnswered,
       ctrlHeld: () => this.ctrlAnswered,
       picked: () => this.lastPick,
+      snapped: () => this.lastSnap,
       sourcesNear: (point, reach) => host.sourcesNear?.(point, reach) ?? [],
       plane: (name, draft) => host.plane?.(name, draft),
       modify: (name, entities, change) => host.modify(name, entities, change),
@@ -606,7 +677,7 @@ export class CommandSession {
     const request = this.request;
     this.highlight = null;
     // A held point stays put while the mouse moves on (D17): the crosshair is the page's.
-    if (this.held !== null && request?.kind === 'point') return;
+    if ((this.held !== null || this.extending !== null) && request?.kind === 'point') return;
     this.hovering = null;
     if (world === null || request === null) {
       this.cursor = null;
@@ -638,7 +709,7 @@ export class CommandSession {
     const alt = keys.alt === true;
     switch (request.kind) {
       case 'object': {
-        const picked = this.pickObject(world, context);
+        const picked = this.pickObject(world, context, true);
         if (picked !== null) this.respond({ ...picked, shift: keys.shift === true, double: keys.double === true });
         return;
       }
@@ -664,6 +735,18 @@ export class CommandSession {
         this.altAnswered = alt;
         this.ctrlAnswered = keys.ctrl === true;
         this.lastPick = { ...keys, aperture: context.radius };
+        // Extend's end (D19): a click holds it on its carrier, and the panel's boxes move it.
+        const extend = request.kind === 'point' ? request.extend : undefined;
+        if (extend !== undefined && keys.drag !== true) {
+          const delta = extend.deltaOf(cursor.point);
+          const point = extend.at(delta);
+          if (point === null) return;
+          this.extending = { delta, point, typed: null };
+          this.cursor = { ...cursor, point };
+          this.host.changed();
+          return;
+        }
+        this.lastSnap = pointSnapOf(cursor.snap, context);
         // A plain spot on a shape holds the point for the panel's boxes; every other snap, and no snap, places it (D5).
         if (this.holds(request, cursor, keys, context)) {
           const station = this.stationAt(request, cursor, context);
@@ -721,7 +804,7 @@ export class CommandSession {
     const request = this.request;
     if (request === null) return false;
     // A held point is what Enter places (D17).
-    if (this.held !== null) return this.placeHeld();
+    if (this.held !== null || this.extending !== null) return this.placeHeld();
     if (request.kind === 'select') {
       const entities = request.single === true ? [] : this.host.selection.entities();
       this.host.selection.clear();
@@ -810,6 +893,14 @@ export class CommandSession {
         break;
       }
     }
+    // A number typed at Extend's end is Δ, the signed change (D4): the end is answered at once, Enter being the line's own.
+    const extend = request.kind === 'point' ? request.extend : undefined;
+    if (extend !== undefined && !t.includes(',') && typedNumber(t) !== null) {
+      const at = extend.at(typedNumber(t) as number);
+      if (at === null) return false;
+      this.respondPoint(request, at);
+      return true;
+    }
     // A length typed at a held end runs along the held line (D40), towards the cursor, or the other way when negative.
     const length = request.kind === 'point' && request.hold !== undefined && request.from !== undefined && !t.includes(',') ? this.typedLength(t) : null;
     if (length !== null && request.from !== undefined && request.hold !== undefined) {
@@ -861,6 +952,7 @@ export class CommandSession {
     this.cancel = null;
     this.request = null;
     this.held = null;
+    this.extending = null;
     this.hovering = null;
     cancel?.(new CommandCancelled());
   }
@@ -880,6 +972,7 @@ export class CommandSession {
     this.request = null;
     this.highlight = null;
     this.held = null;
+    this.extending = null;
     this.hovering = null;
     // A one-off snap serves the one point (§5.39); an option or an Enter answer is no point, but ends it too.
     this.once = null;
@@ -894,6 +987,7 @@ export class CommandSession {
   panel(): PointPanel | null {
     const request = this.request;
     if (request?.kind !== 'point' || request.raw === true) return null;
+    if (request.extend !== undefined) return this.extendPanel(request.extend);
     const held = this.held;
     if (held !== null) return this.panelOf(request, held.station, held.s, held.point, true, held.typed);
     const hovering = this.hovering;
@@ -908,6 +1002,7 @@ export class CommandSession {
   typePanel(field: PanelField, text: string): boolean {
     const held = this.held;
     const request = this.request;
+    if (request?.kind === 'point' && request.extend !== undefined) return this.typeExtend(request.extend, field, text);
     if (held === null || request === null) return false;
     const value = this.typedLength(text.trim());
     if (value === null) return false;
@@ -929,11 +1024,16 @@ export class CommandSession {
   placeHeld(options: { readonly split?: boolean } = {}): boolean {
     const held = this.held;
     const request = this.request;
+    if (request !== null && this.extending !== null) {
+      this.respondPoint(request, this.extending.point);
+      return true;
+    }
     if (held === null || request === null) return false;
     // Both pieces keep their properties: the kernel's break at one point (BREAK's `@0,0`) does that.
     if (options.split === true && request.splits === true && held.entity !== null) {
       this.host.modify('break', [held.entity], { kind: 'kernel', op: { op: 'break', first: held.point, second: held.point } });
     }
+    this.lastSnap = held.snap;
     this.respondPoint(request, held.point);
     return true;
   }
@@ -943,6 +1043,11 @@ export class CommandSession {
    * held: the page's Escape then ends the command, as before.
    */
   releaseHeld(): boolean {
+    if (this.extending !== null) {
+      this.extending = null;
+      this.host.changed();
+      return true;
+    }
     if (this.held === null) return false;
     this.held = null;
     this.host.changed();
@@ -971,7 +1076,7 @@ export class CommandSession {
   private hold(request: CommandRequest, cursor: MeasureCursor, station: Station, context: MeasureContext): void {
     const on = cursor.snap?.on;
     const entity = request.splits === true && on !== undefined ? { handle: on.id, cell: context.snaps.cellOf(on.id, context.drawn, context.edits) ?? null } : null;
-    this.held = { station, s: station.sOfPoint(cursor.point), point: cursor.point, typed: null, entity };
+    this.held = { station, s: station.sOfPoint(cursor.point), point: cursor.point, typed: null, entity, snap: pointSnapOf(cursor.snap ?? null, context) };
     this.cursor = cursor;
     this.hovering = null;
     this.host.changed();
@@ -1030,7 +1135,45 @@ export class CommandSession {
         return request.stations === undefined ? null : solvePerpendicular(station, request.stations.reference, value, point, s);
       case 'length':
         return request.stations !== undefined || request.from === undefined ? null : solveLength(station, request.from, value, point, s);
+      case 'delta':
+      case 'total':
+        return null;
     }
+  }
+
+  /** Extend's panel (D19): the held end, or the end at the cursor, with its Δ and L. Null when the cursor gives no end. */
+  private extendPanel(extend: ExtendRequest): PointPanel | null {
+    const held = this.extending;
+    let delta: number;
+    let point: Vec2;
+    if (held !== null) ({ delta, point } = held);
+    else {
+      const cursor = this.cursor?.point;
+      if (cursor === undefined) return null;
+      delta = extend.deltaOf(cursor);
+      const at = extend.at(delta);
+      if (at === null) return null;
+      point = at;
+    }
+    const fields: PanelFieldState[] = [
+      { field: 'delta', value: delta, enabled: true, typed: held?.typed === 'delta' },
+      { field: 'total', value: extend.length + delta, enabled: true, typed: held?.typed === 'total' },
+    ];
+    return { held: held !== null, point, near: extend.end, far: extend.fixed, fields, first: 'delta', legs: [[extend.end, point], [point, extend.fixed]], splits: false };
+  }
+
+  /** A box of Extend's panel typed (D19): the end moves, and the other box follows. False when the text gives no end. */
+  private typeExtend(extend: ExtendRequest, field: PanelField, text: string): boolean {
+    if (field !== 'delta' && field !== 'total') return false;
+    const value = typedNumber(text.trim());
+    if (value === null) return false;
+    const delta = field === 'delta' ? value : value - extend.length;
+    const point = extend.at(delta);
+    if (point === null) return false;
+    this.extending = { delta, point, typed: field };
+    this.cursor = { point, snap: null, closes: false };
+    this.host.changed();
+    return true;
   }
 
   private panelOf(request: CommandRequest, station: Station, s: number, point: Vec2, held: boolean, typed: PanelField | null): PointPanel {
@@ -1165,13 +1308,16 @@ export class CommandSession {
     this.host.changed();
   }
 
-  private pickObject(world: Vec2, context: MeasureContext): PickedObject | null {
+  /** The curve under the cursor; with `full` (a click) the entity's whole chain too (S2). */
+  private pickObject(world: Vec2, context: MeasureContext, full = false): PickedObject | null {
     const picked = context.snaps.pickObject(world, context.radius, context.drawn, context.hidden, context.edits);
-    if (picked === null) return null;
+    if (picked === null) return this.request?.points === true ? this.pickPointEntity(world, context) : null;
     const p = picked.primitive;
     const cell = context.snaps.cellOf(picked.id, context.drawn, context.edits) ?? null;
+    const shape = full ? chainOf(context.snaps.primitivesByEntity(new Set([picked.id]), context.drawn, context.edits, context.snapHidden).get(picked.id) ?? []) : undefined;
+    const extra = shape === undefined ? {} : { shape };
     if (p.k === 'segment') {
-      return { id: picked.id, curve: { kind: 'line', a: p.a, b: p.b }, point: picked.point, draft: { kind: 'line', from: p.a, to: p.b }, cell, shift: false };
+      return { id: picked.id, curve: { kind: 'line', a: p.a, b: p.b }, point: picked.point, draft: { kind: 'line', from: p.a, to: p.b }, cell, shift: false, ...extra };
     }
     return {
       id: picked.id,
@@ -1180,6 +1326,23 @@ export class CommandSession {
       draft: p.full ? { kind: 'circle', center: p.c, radius: p.r } : { kind: 'arc', center: p.c, radius: p.r, start: p.start, end: p.end },
       cell,
       shift: false,
+      ...extra,
+    };
+  }
+
+  /** A POINT entity under the cursor, for a prompt that takes one (Connect's first object, D2). */
+  private pickPointEntity(world: Vec2, context: MeasureContext): PickedObject | null {
+    const hit = context.snaps.snap(world, context.radius, { kinds: new Set<SnapKind>(['node']) }, context.drawn, context.snapHidden, context.edits);
+    if (hit === null) return null;
+    const id = hit.ids[0];
+    return {
+      id,
+      curve: { kind: 'circle', center: hit.point, radius: 0 },
+      point: hit.point,
+      draft: { kind: 'point', at: hit.point },
+      cell: context.snaps.cellOf(id, context.drawn, context.edits) ?? null,
+      shift: false,
+      onPoint: true,
     };
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type TangentCurve, type Vec2 } from '@mintplayer/mercator-core';
-import { crossings, moveEnd, openCurveOf, reachCurve, type OpenCurve } from './reach';
+import { connectCurve, crossings, moveEnd, openCurveOf, reachCurve, type OpenCurve } from './reach';
 
 // Pythagoras' extend, trim and connect on lines and arcs (styles PRD D44), as pure geometry.
 
@@ -95,5 +95,50 @@ describe('moveEnd', () => {
     const out = moveEnd(arc([0, 0], 1, 0, Math.PI / 2), [0, 1], [-1, 0]) as { start: number; sweep: number };
     expect(out.start).toBeCloseTo(0, 9);
     expect(out.sweep).toBeCloseTo(Math.PI, 9);
+  });
+});
+
+describe('connectCurve (docs/mercator_line_tools_PRD.md D2, F8)', () => {
+  it('runs the nearer end on past an end', () => {
+    const out = connectCurve(line([0, 0], [4, 0]), [3.5, 0], [10, 0]) as { a: Vec2; b: Vec2 };
+    near(out.a, [0, 0]);
+    near(out.b, [10, 0]);
+    const before = connectCurve(line([0, 0], [4, 0]), [0.5, 0], [-6, 0]) as { a: Vec2; b: Vec2 };
+    near(before.a, [-6, 0]);
+    near(before.b, [4, 0]);
+  });
+
+  it('cuts back inside the curve, and the part that was clicked stays', () => {
+    const past = connectCurve(line([0, 0], [15, 0]), [14, 0], [10, 0]) as { a: Vec2; b: Vec2 };
+    near(past.a, [10, 0]);
+    near(past.b, [15, 0]);
+    const short = connectCurve(line([0, 0], [15, 0]), [2, 0], [10, 0]) as { a: Vec2; b: Vec2 };
+    near(short.a, [0, 0]);
+    near(short.b, [10, 0]);
+  });
+
+  it('leaves a curve that already ends there, and a point that is on no side of it', () => {
+    expect(connectCurve(line([0, 0], [4, 0]), [3.5, 0], [4, 0])).toBeNull();
+    expect(connectCurve(line([0, 0], [4, 0]), [3.5, 0], [0, 0])).toBeNull();
+  });
+
+  it('changes an arc as little as possible: the end it is nearer to runs on', () => {
+    const quarter = arc([0, 0], 10, 0, Math.PI / 4);
+    const ahead = connectCurve(quarter, [10, 0], [0, 10]) as { start: number; sweep: number };
+    expect(ahead.start).toBeCloseTo(0, 9);
+    expect(ahead.sweep).toBeCloseTo(Math.PI / 2, 9);
+    const behind = connectCurve(quarter, [10, 0], [10, -0.001 * 10]) as { start: number; sweep: number };
+    expect(behind.sweep).toBeGreaterThan(Math.PI / 4);
+    expect(behind.start).toBeLessThan(0);
+  });
+
+  it('cuts an arc back at a point inside it, keeping the clicked part', () => {
+    const half = arc([0, 0], 10, 0, Math.PI);
+    const kept = connectCurve(half, [0, 10], [0, 10]) as { start: number; sweep: number };
+    expect(kept.start).toBeCloseTo(Math.PI / 2, 9);
+    expect(kept.sweep).toBeCloseTo(Math.PI / 2, 9);
+    const first = connectCurve(half, [10, 0], [0, 10]) as { start: number; sweep: number };
+    expect(first.start).toBeCloseTo(0, 9);
+    expect(first.sweep).toBeCloseTo(Math.PI / 2, 9);
   });
 });
