@@ -37,6 +37,8 @@ const YES = option('yes', 'Y');
 const NO = option('no', 'N');
 const THROUGH = option('through', 'T');
 const RADIUS = option('radius', 'R');
+/** Connect's Both (line tools PRD S3): the next object comes to the meeting point too, as a double-click on it does. */
+const BOTH = option('both', 'B');
 const FIRST = option('first', 'F');
 
 /** ERASE: the selection goes. */
@@ -411,7 +413,10 @@ async function connectTrim(io: CommandIo): Promise<void> {
       io.say('connectClosed');
       continue;
     }
-    const second = await io.object({ prompt: 'connectSecond' });
+    // S3: a double tap cannot mean "both" on touch (its first tap previews), so Both is an option too, then the object.
+    let second = await io.object({ prompt: 'connectSecond', options: [BOTH] });
+    const bothChosen = isOption(second, 'both');
+    if (bothChosen) second = await io.object({ prompt: 'connectSecond' });
     if (!isPicked(second)) return;
     if (second.id === first.id) {
       io.say('connectSame');
@@ -420,7 +425,7 @@ async function connectTrim(io: CommandIo): Promise<void> {
     // B is always given: a polyline's true crossings are read from it. Only `both` changes it.
     io.modify('connectTrim', [entityOf(first), entityOf(second)], {
       kind: 'kernel',
-      op: { op: 'connect', picks: [first.point, second.point], boundary: second.curve, both: second.double === true },
+      op: { op: 'connect', picks: [first.point, second.point], boundary: second.curve, both: bothChosen || second.double === true },
     });
   }
 }
@@ -474,7 +479,9 @@ async function splitObject(io: CommandIo): Promise<void> {
       if (second === null) return;
       places.push(second.place);
     }
-    io.modify('split', [entityOf(picked)], { kind: 'kernel', op: { op: 'split', pick: picked.point, places } });
+    // Linked mode, flipped by Alt at the last place as a drawing's point is (§5.42), gives the new ends a shared node.
+    const link = (io.linkMode?.() === true) !== (io.altHeld?.() === true);
+    io.modify('split', [entityOf(picked)], { kind: 'kernel', op: { op: 'split', pick: picked.point, places, link } });
   }
 }
 

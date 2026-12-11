@@ -365,6 +365,8 @@ is [A].
 - **D15 — Pythagoras' extend, trim and connect commands** (Q14: "Pretty much exactly the commands Pythagoras offers"):
   Verleng lijn, Verleng/Verkort geselecteerde lijnen, and Verbind/Verkort/Projecteer (D44). AutoCAD's EXTEND and FILLET
   stay beside them (D30 of the main PRD: one registry).
+  - **Since #804** (`docs/mercator_line_tools_PRD.md` D15): TRIM, BREAK and LENGTHEN stay too, and Knip object and
+    Verdeel object join them as Remove slice and Split.
 - **D16 — A DXF or DWG imports into the open drawing as loose shapes** (Q15), as Pythagoras does (D45).
 - **D17 — A starter style drawing** (Q16): drawn by us, shared read-only with every user, and copied to be changed (D46).
 - **D18 — No backward compatibility** (the owner, with Q13): "You don't need to provide backward compatibility. Nothing
@@ -578,7 +580,11 @@ The questions as asked, with Claude's recommendation each time:
   - **New shapes go on Edit layers only.** The layer picker marks the others.
   - **The panel's controls:** the dropdown replaces the on, freeze and lock toggles. Per-viewport freezing in layouts
     is unchanged.
-- **D44 — Pythagoras' commands** (English ids; nl uses Pythagoras' labels):
+- **D44 — Pythagoras' commands** (English ids; nl uses Pythagoras' labels). **Corrected by #804**
+  (`docs/mercator_line_tools_PRD.md` F9, D2, D18–D20): Ctrl or Alt in `lengthenLine` keeps the original *point* (the
+  end leaves its node), not a copy; a typed number is the change, not the total; `lengthenLine` takes the line, then the
+  end; and `connectTrim` keeps the part clicked, takes a point first (Projecteer), and offers Both beside the
+  double-click.
   - **`lengthenLine`** ("Verleng lijn"): click a line near an end, and the end follows the cursor along the line, or
     takes a typed length. Ctrl or Alt keeps the original and draws a copy.
   - **`extendSelected` and `trimSelected`** ("Verleng/Verkort geselecteerde lijnen"): the selection, then the boundary.

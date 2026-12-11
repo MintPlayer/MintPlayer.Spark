@@ -83,8 +83,11 @@ export type MoreOp =
   | { readonly op: 'connect'; readonly picks: readonly [Vec2, Vec2]; readonly boundary: TangentCurve; readonly both: boolean }
   /** Remove slice (Knip object, D5): the stretch of the first entity between two places goes; a closed one loses the stretch that holds `pick`. */
   | { readonly op: 'removeSlice'; readonly pick: Vec2; readonly places: readonly [Place, Place] }
-  /** Split (Verdeel object, D8): the first entity in two at one place, or a closed one in two open pieces at two. `outcome.junctions` names where they meet. */
-  | { readonly op: 'split'; readonly pick: Vec2; readonly places: readonly Place[] }
+  /**
+   * Split (Verdeel object, D8): the first entity in two at one place, or a closed one in two open pieces at two. `outcome.junctions`
+   * names where they meet; with `link` (linked mode) the page gives the two ends at each a shared node.
+   */
+  | { readonly op: 'split'; readonly pick: Vec2; readonly places: readonly Place[]; readonly link?: boolean }
   | { readonly op: 'reverse' }
   /** The first entity into `parts` equal parts, a point at each division. */
   | { readonly op: 'divide'; readonly parts: number }

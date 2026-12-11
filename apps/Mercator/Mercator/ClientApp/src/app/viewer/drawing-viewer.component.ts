@@ -84,6 +84,7 @@ import {
   isOrganiseChange,
   layerFilter,
   type PlaneDraft,
+  type PanelField,
   type PointPanel,
   MeasureTool,
   previewOutlines,
@@ -3293,7 +3294,10 @@ export class DrawingViewerComponent {
     const legs: MeasureOverlay['legs'] = [];
     if (panel !== null) {
       // D19: two dimension-like legs, labelled with their box's letter and value.
-      const label = (field: 'near' | 'far', letter: string) => `${letter} ${formatDrawingLength(panel.fields.find((f) => f.field === field)?.value ?? 0, this.lengthScale())}`;
+      const label = (field: PanelField, letter: string) => `${letter} ${formatDrawingLength(panel.fields.find((f) => f.field === field)?.value ?? 0, this.lengthScale())}`;
+      // Extend's panel (line tools PRD D19) labels its legs with its own boxes: the change from the original end, the length
+      // from the fixed one.
+      const extend = panel.fields.some((f) => f.field === 'delta');
       panel.legs.forEach((leg, i) => {
         if (leg.length < 2) return;
         const points = leg.map((point) => css(point));
@@ -3302,7 +3306,7 @@ export class DrawingViewerComponent {
         legs.push({
           id: i === 0 ? 'a' : 'b',
           points: points.map((p) => p.join(',')).join(' '),
-          label: { x: (middle[0] + next[0]) / 2 + 6, y: (middle[1] + next[1]) / 2 - 6, text: i === 0 ? label('near', 'A') : label('far', 'B') },
+          label: { x: (middle[0] + next[0]) / 2 + 6, y: (middle[1] + next[1]) / 2 - 6, text: extend ? (i === 0 ? label('delta', 'Δ') : label('total', 'L')) : i === 0 ? label('near', 'A') : label('far', 'B') },
         });
       });
     }

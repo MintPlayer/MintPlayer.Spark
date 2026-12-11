@@ -2,7 +2,7 @@ import { Arc, BlockRecord, blockModelSpaceName, CadDocument, Circle, Layer, Line
 import { DrawContext } from '@mintplayer/mercator-render';
 import { describe, expect, it } from 'vitest';
 import { packSnaps, SnapCellSet } from './cell-snaps';
-import { cellOf } from './command-drive.testing';
+import { cellOf, typed } from './command-drive.testing';
 import { CommandSession, type CommandHost, type Modification } from './command-session';
 import type { MeasureContext } from './measure-tool';
 import { MODIFY_COMMANDS } from './modify-commands';
@@ -301,6 +301,16 @@ describe('styles PRD D44: Pythagoras\' extend, trim and connect commands', () =>
     expect(kernels(modified).map(([, handles, op]) => [handles, (op as { both: boolean }).both])).toEqual([[['1', '2'], true], [['1', '2'], false]]);
   });
 
+  it('connectTrim: Both, typed or tapped (S3), brings the next object to the meeting point as a double-click does', async () => {
+    const { modified } = await drive('connectTrim', [
+      (s) => s.pick([X + 3.5, Y], where),
+      typed('B'),
+      (s) => s.pick([X, Y + 2], where),
+      (s) => s.enter(),
+    ]);
+    expect(kernels(modified).map(([, handles, op]) => [handles, (op as { both: boolean }).both])).toEqual([[['1', '2'], true]]);
+  });
+
   it('are in the registry beside the others', () => {
     for (const id of ['lengthenLine', 'extendSelected', 'trimSelected', 'connectTrim']) expect(MODIFY_COMMANDS.some((c) => c.id === id && c.group === 'modify'), id).toBe(true);
   });
@@ -488,6 +498,21 @@ describe('#804: Split (SC24 to SC27)', () => {
     const c = worldOf([['1', lineOf(0, 0, 10, 0)]]);
     const { modified } = await drive('split', [(s) => s.pick([7, 0], c), typedAt('4,0'), (s) => s.pick([7, 0], c), typedAt('6,0'), (s) => s.enter()]);
     expect(kernels(modified).map(([name, , op]) => [name, (op as unknown as { places: unknown[] }).places.length])).toEqual([['split', 1], ['split', 1]]);
+  });
+
+  it('SC28: in linked mode the op asks for a shared node at the cut; free mode does not', async () => {
+    const c = worldOf([['1', lineOf(0, 0, 10, 0)]]);
+    const linked = await drive('split', [(s) => s.pick([7, 0], c), typedAt('4,0'), (s) => s.enter()]);
+    expect(kernels(linked.modified).map(([, , op]) => (op as { link?: boolean }).link)).toEqual([true]);
+    const free = await drive('split', [
+      (s) => {
+        s.linkMode = false;
+        s.pick([7, 0], c);
+      },
+      typedAt('4,0'),
+      (s) => s.enter(),
+    ]);
+    expect(kernels(free.modified).map(([, , op]) => (op as { link?: boolean }).link)).toEqual([false]);
   });
 
   it('SC25: a spot held 4.20 from an end', async () => {

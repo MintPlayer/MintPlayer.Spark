@@ -15,12 +15,15 @@ export interface PanelSession {
 }
 
 /** The letter each box carries on the panel (D10: D and L share one place, the letter says which it is). */
-const LETTERS: Readonly<Record<PanelField, string>> = { near: 'A', far: 'B', perpendicular: 'D', length: 'L' };
+const LETTERS: Readonly<Record<PanelField, string>> = { near: 'A', far: 'B', perpendicular: 'D', length: 'L', delta: 'Δ', total: 'L' };
 const TITLES: Readonly<Record<PanelField, string>> = {
   near: 'app.panelNearTitle',
   far: 'app.panelFarTitle',
   perpendicular: 'app.panelPerpendicularTitle',
   length: 'app.panelLengthTitle',
+  // Extend (line tools PRD D19): the signed change and the new total, each following the other.
+  delta: 'app.panelDeltaTitle',
+  total: 'app.panelTotalTitle',
 };
 
 /**

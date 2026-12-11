@@ -382,6 +382,30 @@ Hence D15: both families stay.
     left the halves free would let a parcel boundary open silently the first time its split point is dragged. Alt on
     the grip detaches one end (§5.42).
 
+### Decided while building (Claude, 2026-12-11)
+
+- **D28 — Connect carries a point's node, not a line end's.**
+  - Connect with a POINT first moves the point, and the lines on its node follow (SC8).
+  - A line's end that Connect moves leaves its node, as TRIM and EXTEND have always done (§5.42).
+  - Why: SC8 names the point only, and D18's carrying is Extend's alone. Dragging a neighbour along when a line is cut back
+    to a wall would surprise more than it helps. #822's customisation can revisit it.
+  - Where: `view.worker.ts`, `kernelCommand` (`linkedSlotsOf` with `pointsOnly` for `connect`).
+- **D29 — Split's shared node follows linked mode, and Alt at the last place flips it,** as Alt flips a drawn point's link
+  (§5.42).
+  - The command sends `link` on the op (`CommandIo.linkMode`), and the worker links the free ends at each junction.
+  - The drawing's first link registers the application id in the same command, as CONNECT's does.
+- **D30 — Connect's Both is an option as well as a double-click** (S3's result).
+  - Its alias is `B`. On touch it is a suggestion to tap (`data-command-suggestion="B"`).
+  - Chosen, the next object comes to the meeting point too.
+- **D31 — A typed change never keeps the node.** Ctrl and Alt are read at the point that answers Extend's prompt, and a
+  typed answer has none, so a typed Δ or L moves a linked end's node. To keep the original point, click with Ctrl held.
+- **D32 — The angle units offered are the readout's: gon, degrees and DMS.** Radians, which `parseAngle` reads as a
+  suffix, are not in the dropdown, because nothing shows angles in radians. The settings validate `deg`, `gon` and `dms`.
+- **D33 — Kept as they were (D22's edge):**
+  - `ucs-view.ts`'s fixed decimals build SVG paths in screen pixels, not numbers for the user.
+  - The properties panel's rows show their number in the user's unit, without the unit after it. The strip says which
+    unit it is.
+
 ### Claude's proposals (from the evidence; the owner may override)
 
 - **D1 — Four commands, two of them today's ids:**
@@ -576,6 +600,7 @@ worktrees. Code and tests are written together, and the build and the tests run 
 - **A mislabelled unitless file** reads 1000× off until its unit is set in the strip (D23).
 - **In linked mode, Extend moves shared nodes** (Q3 A). A line that the user did not click moves.
 - **Double-click on touch** (S3) carries Connect's "both". If a double tap is unreliable, it needs a panel button.
+  Resolved by S3: a double tap is unreliable (its first tap previews), so Both is also an option to tap (D30).
 - **nl names:**
   - Split's "Verdeel object" sits beside DIVIDE's "Verdelen";
   - Extend's "Verleng lijn" sits beside EXTEND's "Verlengen", and both stay (D15).

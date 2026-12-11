@@ -379,6 +379,8 @@ export interface CommandIo {
   picked(): PickedWith | null;
   /** The shape the last point was snapped to, held or clicked (S2); null for a typed one and for a spot on no shape. */
   snapped?(): PointSnap | null;
+  /** Whether linked linework is on (§5.42): Split's new ends then share a node (line tools PRD D8). */
+  linkMode?(): boolean;
   /** The curves near a point, whole, as the sources a plane's boundary names (styles PRD D33): none without the page's. */
   sourcesNear(point: Vec2, reach: number): readonly PlaneSource[];
   /** Adds a plane, an associative hatch in the current fill style, as one undoable command (styles PRD D33, D35). */
@@ -646,6 +648,7 @@ export class CommandSession {
       ctrlHeld: () => this.ctrlAnswered,
       picked: () => this.lastPick,
       snapped: () => this.lastSnap,
+      linkMode: () => this.linkMode,
       sourcesNear: (point, reach) => host.sourcesNear?.(point, reach) ?? [],
       plane: (name, draft) => host.plane?.(name, draft),
       modify: (name, entities, change) => host.modify(name, entities, change),

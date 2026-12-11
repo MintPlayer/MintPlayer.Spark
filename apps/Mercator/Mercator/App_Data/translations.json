@@ -723,9 +723,9 @@
       "nl": "Lijn verlengen"
     },
     "cmdLengthenLineTitle": {
-      "en": "Make selected lines longer or shorter by a given length",
-      "fr": "Allonger ou raccourcir les lignes sélectionnées d'une longueur donnée",
-      "nl": "Geselecteerde lijnen met een opgegeven lengte verlengen of verkorten"
+      "en": "Make a line or arc longer or shorter by its end, to a point or by a length",
+      "fr": "Allonger ou raccourcir une ligne ou un arc par son extrémité, jusqu'à un point ou d'une longueur",
+      "nl": "Een lijn of boog langs het uiteinde verlengen of verkorten, tot een punt of met een lengte"
     },
     "cmdLengthenTitle": {
       "en": "Make a line or arc longer or shorter",
@@ -967,6 +967,16 @@
       "fr": "Rétablir",
       "nl": "Opnieuw"
     },
+    "cmdRemoveSlice": {
+      "en": "Remove slice",
+      "fr": "Retirer un tronçon",
+      "nl": "Stuk wegknippen"
+    },
+    "cmdRemoveSliceTitle": {
+      "en": "Cut the stretch of an object between two places out of it",
+      "fr": "Retirer d'un objet le tronçon entre deux endroits",
+      "nl": "Het stuk van een object tussen twee plaatsen wegknippen"
+    },
     "cmdRepeat": {
       "en": "Repeat last command",
       "fr": "Répéter la dernière commande",
@@ -1061,6 +1071,16 @@
       "en": "Draw a smooth curve through a series of points",
       "fr": "Tracer une courbe lisse passant par une série de points",
       "nl": "Een vloeiende kromme door een reeks punten tekenen"
+    },
+    "cmdSplit": {
+      "en": "Split",
+      "fr": "Scinder",
+      "nl": "Splitsen"
+    },
+    "cmdSplitTitle": {
+      "en": "Split an object in two at a place, or a closed one at two places",
+      "fr": "Scinder un objet en deux à un endroit, ou un objet fermé à deux endroits",
+      "nl": "Een object in twee splitsen op een plaats, of een gesloten object op twee plaatsen"
     },
     "cmdStretch": {
       "en": "Stretch",
@@ -2637,6 +2657,11 @@
       "fr": "Tout sélectionner ne copie que ce qui est dessiné.",
       "nl": "Alles selecteren kopieert alleen wat getekend is."
     },
+    "messageConnectClosed": {
+      "en": "A closed object has no end to bring. Remove slice opens it.",
+      "fr": "Un objet fermé n'a pas d'extrémité à amener. Retirer un tronçon l'ouvre.",
+      "nl": "Een gesloten object heeft geen uiteinde om te verplaatsen. Stuk wegknippen opent het."
+    },
     "messageConnectNothing": {
       "en": "These two do not meet there.",
       "fr": "Ces deux objets ne se rencontrent pas.",
@@ -2897,6 +2922,11 @@
       "fr": "Aucun objet en double ou qui se chevauche.",
       "nl": "Geen dubbele of overlappende objecten gevonden."
     },
+    "messagePlaceNoCrossing": {
+      "en": "That object never crosses the one being cut, not even extended.",
+      "fr": "Cet objet ne croise jamais celui que l'on coupe, même prolongé.",
+      "nl": "Dat object snijdt het te knippen object nergens, ook niet verlengd."
+    },
     "messagePlaneNoArea": {
       "en": "No enclosed area here.",
       "fr": "Aucune zone fermée ici.",
@@ -2937,10 +2967,25 @@
       "fr": "Inchangé, pas de transformation pour :",
       "nl": "Niet gewijzigd, geen transformatie voor:"
     },
+    "messageRemoveSliceNothing": {
+      "en": "Nothing lies between those two places.",
+      "fr": "Il n'y a rien entre ces deux endroits.",
+      "nl": "Er ligt niets tussen die twee plaatsen."
+    },
     "messageSamePoints": {
       "en": "The two points are the same.",
       "fr": "Les deux points sont identiques.",
       "nl": "De twee punten zijn dezelfde."
+    },
+    "messageSplitNeedsTwo": {
+      "en": "A closed object splits at two places.",
+      "fr": "Un objet fermé se scinde à deux endroits.",
+      "nl": "Een gesloten object wordt op twee plaatsen gesplitst."
+    },
+    "messageSplitNothing": {
+      "en": "That place is an end: there is nothing to split.",
+      "fr": "Cet endroit est une extrémité : il n'y a rien à scinder.",
+      "nl": "Die plaats is een uiteinde: er valt niets te splitsen."
     },
     "messageStretchNothing": {
       "en": "Nothing lies in the window.",
@@ -3031,6 +3076,11 @@
       "en": "Base point",
       "fr": "Point de base",
       "nl": "Basispunt"
+    },
+    "optionBoth": {
+      "en": "Both",
+      "fr": "Les deux",
+      "nl": "Beide"
     },
     "optionBottomCenter": {
       "en": "Bottom center",
@@ -3367,6 +3417,11 @@
       "fr": "Rechercher une commande",
       "nl": "Zoek een opdracht"
     },
+    "panelDeltaTitle": {
+      "en": "Δ: how much longer the line becomes (negative: shorter)",
+      "fr": "Δ : de combien la ligne s'allonge (négatif : se raccourcit)",
+      "nl": "Δ: hoeveel langer de lijn wordt (negatief: korter)"
+    },
     "panelFarTitle": {
       "en": "B: the distance along the shape from the other neighbouring point",
       "fr": "B : la distance le long de la forme depuis l'autre point voisin",
@@ -3403,9 +3458,14 @@
       "nl": "Splitsen"
     },
     "panelSplitTitle": {
-      "en": "Place the point and split the shape there (Ctrl+Enter), POINT only",
-      "fr": "Placer le point et couper la forme à cet endroit (Ctrl+Entrée), POINT uniquement",
-      "nl": "Het punt plaatsen en de vorm daar splitsen (Ctrl+Enter), alleen POINT"
+      "en": "Place the point and split the shape there (Ctrl+Enter), in POINT; Split, in the Modify window, splits without a point",
+      "fr": "Placer le point et couper la forme à cet endroit (Ctrl+Entrée), dans POINT ; Scinder, dans la fenêtre Modifier, coupe sans point",
+      "nl": "Het punt plaatsen en de vorm daar splitsen (Ctrl+Enter), in POINT; Splitsen, in het venster Wijzigen, splitst zonder punt"
+    },
+    "panelTotalTitle": {
+      "en": "L: the line's new length",
+      "fr": "L : la nouvelle longueur de la ligne",
+      "nl": "L: de nieuwe lengte van de lijn"
     },
     "paperSpace": {
       "en": "Paper",
@@ -3648,9 +3708,9 @@
       "nl": "Middelpunt van de cirkel"
     },
     "promptConnectFirst": {
-      "en": "Click the line to extend or trim, or <exit>",
-      "fr": "Cliquez sur la ligne à prolonger ou raccourcir, ou <quitter>",
-      "nl": "Klik op de lijn die verlengd of verkort moet worden, of <stoppen>"
+      "en": "Click the line to extend or trim, or a point to bring onto the other object, or <exit>",
+      "fr": "Cliquez sur la ligne à prolonger ou raccourcir, ou un point à amener sur l'autre objet, ou <quitter>",
+      "nl": "Klik op de lijn die verlengd of verkort moet worden, of een punt om op het andere object te projecteren, of <stoppen>"
     },
     "promptConnectSecond": {
       "en": "Click the other object (double-click brings it to the meeting point too)",
@@ -3847,15 +3907,20 @@
       "fr": "Nouvelle extrémité",
       "nl": "Nieuw eindpunt"
     },
+    "promptLengthenLineEnd": {
+      "en": "Click the end to move",
+      "fr": "Cliquez sur l'extrémité à déplacer",
+      "nl": "Klik op het uiteinde dat verplaatst moet worden"
+    },
     "promptLengthenLineObject": {
-      "en": "Click a line near the end to move",
-      "fr": "Cliquez sur une ligne près de l'extrémité à déplacer",
-      "nl": "Klik op een lijn bij het eindpunt dat verplaatst moet worden"
+      "en": "Click the line or arc to lengthen or shorten, or <exit>",
+      "fr": "Cliquez sur la ligne ou l'arc à allonger ou raccourcir, ou <quitter>",
+      "nl": "Klik op de lijn of boog die verlengd of verkort moet worden, of <stoppen>"
     },
     "promptLengthenLineTo": {
-      "en": "New end, or a length (Ctrl or Alt keeps the original)",
-      "fr": "Nouvelle extrémité, ou une longueur (Ctrl ou Alt garde l'original)",
-      "nl": "Nieuw eindpunt, of een lengte (Ctrl of Alt behoudt het origineel)"
+      "en": "New end, or how much longer (Ctrl or Alt leaves the original point where it is)",
+      "fr": "Nouvelle extrémité, ou de combien l'allonger (Ctrl ou Alt laisse le point d'origine en place)",
+      "nl": "Nieuw eindpunt, of hoeveel langer (Ctrl of Alt laat het oorspronkelijke punt staan)"
     },
     "promptLengthenObject": {
       "en": "Object [DElta/Percent/Total/DYnamic] or <exit>",
@@ -4047,6 +4112,21 @@
       "fr": "Longueur de référence",
       "nl": "Referentielengte"
     },
+    "promptRemoveSliceFirst": {
+      "en": "First place: a spot on it, a point, or an object that crosses it",
+      "fr": "Premier endroit : un endroit dessus, un point, ou un objet qui le croise",
+      "nl": "Eerste plaats: een plek erop, een punt, of een object dat het snijdt"
+    },
+    "promptRemoveSliceObject": {
+      "en": "Click the object to cut a stretch out of, or <exit>",
+      "fr": "Cliquez sur l'objet dont retirer un tronçon, ou <quitter>",
+      "nl": "Klik op het object waaruit een stuk weggeknipt wordt, of <stoppen>"
+    },
+    "promptRemoveSliceSecond": {
+      "en": "Second place",
+      "fr": "Second endroit",
+      "nl": "Tweede plaats"
+    },
     "promptRotationAngle": {
       "en": "Rotation angle",
       "fr": "Angle de rotation",
@@ -4131,6 +4211,21 @@
       "en": "Next fit point",
       "fr": "Point d'ajustement suivant",
       "nl": "Volgend passpunt"
+    },
+    "promptSplitObject": {
+      "en": "Click the object to split, or <exit>",
+      "fr": "Cliquez sur l'objet à scinder, ou <quitter>",
+      "nl": "Klik op het object dat gesplitst moet worden, of <stoppen>"
+    },
+    "promptSplitPlace": {
+      "en": "Where to split: a spot on it, a point, or an object that crosses it",
+      "fr": "Où scinder : un endroit dessus, un point, ou un objet qui le croise",
+      "nl": "Waar splitsen: een plek erop, een punt, of een object dat het snijdt"
+    },
+    "promptSplitSecond": {
+      "en": "A closed object: the second place",
+      "fr": "Un objet fermé : le second endroit",
+      "nl": "Een gesloten object: de tweede plaats"
     },
     "promptStartPoint": {
       "en": "Start point",
