@@ -1,10 +1,13 @@
-# PRD and plan: four line tools in place of eight (#804)
+# PRD and plan: Pythagoras' four line tools, beside AutoCAD's (#804)
 
-**Status (2026-12-11):** investigated, not grilled, not built.
+**Status (2026-12-11):** investigated and grilled; not built.
 - §2 holds the findings of three investigators, and the key ones were re-read by hand.
 - §3 maps every capability of today's tools onto the four.
-- §4 holds Claude's proposals (D1–D14) and the questions for the owner (Q1–Q5). Nothing is built until the owner
-  answers them.
+- §4 holds the owner's decisions (D15–D27) and Claude's proposals (D1–D14; D3, D6, D11 and D12 withdrawn). Every
+  question is answered.
+- The grill widened the work: a length unit and the angle unit, both kept per user (D21–D24), and files stored
+  correctly whatever the settings (D25).
+- S1 (watching Pythagoras) still waits for the owner's go.
 
 This file is both the PRD and the plan. It amends:
 - `docs/mercator_styles_symbols_PRD.md` D15 and D44 (Pythagoras' extend, trim and connect commands);
@@ -47,9 +50,11 @@ The owner, 2026-12-11, when asking for this investigation:
 So:
 - **Four tools:** Connect, Extend, Remove slice and Split. Their Pythagoras names are Verbind/Verkort/Projecteer,
   Verleng lijn, Knip object and Verdeel object (F1–F4).
-- **They replace** today's `trim`, `extend`, `break`, `lengthen`, `extendSelected` and `trimSelected`. `connectTrim` and
-  `lengthenLine` grow into Connect and Extend (F6).
-- **Nothing is lost:** every capability of the tools that go has a way in the four (§3).
+- **`connectTrim` and `lengthenLine` grow into Connect and Extend** (F6). Remove slice and Split are new.
+- **Nothing is removed** (D15). AutoCAD's TRIM, EXTEND, BREAK and LENGTHEN stay, because each is the fastest way for its
+  own case. Which buttons a user sees becomes theirs to choose (#822).
+- **The four reach every capability** of the length tools (§3), so a Pythagoras user needs no AutoCAD tool.
+- **The defects found on the way are fixed here** (D16): F8 first.
 
 ## 2. Findings
 
@@ -229,33 +234,153 @@ the tool, then "Klik op de grenslijn". The help does not say:
 
 | # | Capability today | Today's command | In the four | How |
 |---|---|---|---|---|
-| K1 | One click removes the piece between the two nearest crossings, or from a crossing to the end | TRIM (Quick) | Remove slice | A double-click on the piece (D6, Q4) |
+| K1 | One click removes the piece between the two nearest crossings, or from a crossing to the end | TRIM (Quick) | Remove slice | The object, then its two crossings: 3 clicks. TRIM stays for the one click (D15, D17) |
 | K2 | Cut a curve back to a crossing | TRIM, `trimSelected`, `connectTrim` | Connect | Click A on the part to keep, then B (D2) |
 | K3 | Run an end on to a curve | EXTEND, `extendSelected`, `connectTrim` | Connect | Click A near the end, then B |
-| K4 | Run an end on to the next curve in its way, without naming it | EXTEND (Quick) | Connect | A double-click on A (D3) |
+| K4 | Run an end on to the next curve in its way, without naming it | EXTEND (Quick) | Connect | Click A, then the curve: 2 clicks. EXTEND stays for the one click (D15, D17) |
 | K5 | Shift switches trim and extend | TRIM, EXTEND | Connect | Not needed: Connect does whichever the crossing asks for |
 | K6 | Remove the stretch between two points, picked, snapped or typed | BREAK | Remove slice | Its two places are point requests (D5) |
 | K7 | Break at one point | BREAK `@0,0`, POINT's Ctrl+Enter | Split, and POINT keeps Ctrl+Enter | D8 |
 | K8 | Remove part of a closed shape | BREAK (counter-clockwise from the first point), TRIM | Remove slice | The stretch under the object's click goes (D5) |
-| K9 | Lengthen by a signed change, or an arc by an angle | LENGTHEN DElta | Extend | The Δ box; `°` on an arc (D4) |
-| K10 | Lengthen to a total | LENGTHEN Total | Extend | The L box (D4) |
-| K11 | Lengthen by a percentage | LENGTHEN Percent | Extend | `%` in the Δ box (D4) |
+| K9 | Lengthen by a signed change, or an arc by an angle | LENGTHEN DElta | Extend | The Δ box, as a length (D19). An angle stays in LENGTHEN |
+| K10 | Lengthen to a total | LENGTHEN Total | Extend | The L box (D19) |
+| K11 | Lengthen by a percentage | LENGTHEN Percent | — | Stays in LENGTHEN (D19) |
 | K12 | Lengthen by the cursor | LENGTHEN DYnamic, `lengthenLine` | Extend | The end follows the cursor |
 | K13 | Many objects one after another | TRIM, EXTEND, LENGTHEN, `connectTrim` repeat | All four | Each repeats until Enter or Escape (D10) |
-| K14 | A selection, extended or cut back to one boundary | `extendSelected`, `trimSelected` | Connect | A selection first, with Extend, Trim or Both (D3) |
+| K14 | A selection, extended or cut back to one boundary | `extendSelected`, `trimSelected` | — | Those two stay (D15, D17) |
 | K15 | Two curves to their corner | FILLET radius 0, `connectTrim` double-click | Connect | A double-click on B. FILLET stays for a radius |
 | K16 | Polylines with bulges | TRIM, EXTEND, BREAK, LENGTHEN | All four | D9 |
 | K17 | Circles | TRIM, BREAK | Remove slice, Split | Closed-shape rules (D5, D8); Connect and Extend refuse them, as Pythagoras does |
-| K18 | A copy while lengthening | `lengthenLine` Ctrl/Alt | — | Q3: Ctrl/Alt becomes Pythagoras' "keep the original point" |
+| K18 | A copy while lengthening | `lengthenLine` Ctrl/Alt | — | Dropped: Ctrl/Alt becomes Pythagoras' "keep the original point" (D18). COPY, then Extend |
 | K19 | Project a point onto a shape | — (new) | Connect | A point picked first (D2) |
 
 **Gaps:** none if the owner takes the recommended answers.
-- **K18** is the one capability Q3's recommended answer drops. COPY, then Extend, still gives the same result in two
-  steps.
+- **K18** is the one capability D18 drops. COPY, then Extend, still gives the same result in two steps.
 - **Stays as it is:** FILLET with a radius, CHAMFER, JOIN, OFFSET, DIVIDE and MEASURE. They are not length tools, and
   none of the four does what they do.
 
+**But the four are not as fast in every case** (the owner's question in the grill, 2026-12-11). Clicks per object:
+
+| Case | AutoCAD's tool | The four |
+|---|---|---|
+| Clean up crossings, piece by piece | TRIM: 1 | Remove slice: 3 |
+| Run many ends on to the next line in their way | EXTEND: 1 | Connect: 2 |
+| The same change on 20 lines | LENGTHEN DElta: the value once, then 1 per line | Extend: 2 clicks and the value per line |
+| Two points, the pick as the first | BREAK: 2 | Remove slice: 3 |
+
+They also differ in habit. AutoCAD's TRIM removes the part that was clicked, and Pythagoras' Connect keeps it (F1).
+Hence D15: both families stay.
+
 ## 4. Decisions
+
+### The owner's (grilled 2026-12-11)
+
+- **D15 — Both families stay, and the user chooses what they see** (Q1, A). This withdraws D11 and D12.
+  - The owner asked first: "So do all tools currently serve a niche - a more quicker way to modify the drawing?" The
+    click counts at the end of §3 say yes, for TRIM, EXTEND, LENGTHEN and BREAK.
+  - Then: "Perhaps we should instead check if we can let the user modify the UI AKA show/hide buttons - move buttons
+    around - create tabs/groups/..."
+  - So nothing is removed. Tool-window presets (AutoCAD, Pythagoras) and a user's own changes over them are issue
+    #822, its own work. They use the model of shortcuts D13: a preset in code, and a user's changes as a diff over it.
+- **D16 — The defects found here are fixed in this pull request** (the owner: "Fix the discovered bugs in this
+  issue/pull-request"). F8 is the first: Connect keeps the clicked part.
+- **D17 — The four stay as Pythagoras has them, without D3's and D6's extra ways in** (grill Q2, A). D3 and D6 existed
+  only so that TRIM, EXTEND and the selected-lines pair could go, and D15 keeps them. So:
+  - Connect is A, then B, with a double-click on B for both;
+  - Remove slice is the object, then two places;
+  - there is no selection mode and no double-click on A or on the object.
+
+  A one-click mode can come back as its own issue if a Pythagoras-only user (after #822) misses TRIM's speed.
+- **D18 — Ctrl or Alt in Extend means Pythagoras' "keep the original point"** (grill Q3, A). This corrects D44's
+  reading (F9), under D16.
+  - **Without a key, in linked mode,** the end's node moves, and every line that shares it follows. A survey point
+    there moves too. This matches Mercator's own grips (§5.42 of the main PRD: a linked vertex's grip moves the node).
+  - **With Ctrl or Alt,** the end leaves its node, and the node stays where it was. This is what an Extend does today
+    without a key (§5.42: a rebuilt vertex is free).
+  - **In free mode** the keys change nothing.
+  - **The copy goes** (K18).
+- **D19 — Extend's panel: Δ and L, two text boxes that follow each other** (grill Q4, A). The owner: "show both as text
+  inputs, the user can switch between both, the other textbox updates accordingly".
+  - **Δ** is the signed change. Positive makes the line longer, and negative shortens it.
+  - **L** is the new total length.
+  - **Both are text inputs.** Tab switches between them. Typing in one moves the end, and the other box updates live,
+    as point-on-shape D17 has the untyped boxes follow the point.
+  - **They are point-on-shape's `near` and `far` boxes** (`point-panel.ts:11`), with the original end as `near` and the
+    fixed end as `far`. Only Δ's sign is Extend's own: positive runs away from `far`.
+  - **On an arc,** both are lengths along the arc.
+  - **No `%` or `°` suffixes.** Percentages and angles stay in LENGTHEN (D15).
+- **D20 — Extend takes two clicks: the line, then the end that moves** (grill Q5, A), as the owner described ("click a
+  line, click a point") and as Pythagoras does ("Klik op de lijn en vervolgens op één van z'n eindpunten").
+  - This replaces today's one click, where the end nearest the click moved.
+  - The second click snaps to the line's two ends. A click elsewhere on the line takes the nearer end, so an end
+    off-screen can still be chosen without panning.
+- **D21 — A length unit, chosen in a dropdown** (grill Q6). The owner: "Lets simply add a dropdown in the most
+  appropriate toolbar/panel which configures the numbers used (mm / m / km / inch / mile / ...)".
+  - **Today no box knows units.** Every typed length is a plain number in drawing units.
+  - **The app reads `$INSUNITS` nowhere.** The library keeps it (`CadHeader.insUnits`), and a new document is
+    `Unitless` (`libs/mercator/cad/Mercator.Cad/pg/header/cadheader.pg:516`). The import-into dialog takes a plain
+    factor instead (`unitScale`, `import-dialog.component.ts:57`).
+  - **The model stays in drawing units.** The dropdown's unit converts what is typed and what is shown, through the
+    drawing's `$INSUNITS`.
+  - **Where (Claude's, as the owner left it open):** the coordinate strip (`drawing-viewer.component.html:559`), beside
+    the drawing scale and the second CRS. It is the status toolbar that already shows the drawing's numbers.
+  - **The precedent is the angle unit** (D10 of the main PRD). `parseAngle` (`libs/mercator/core/src/angles.ts:54`)
+    reads a plain number in the chosen unit, and a typed suffix (`100g`, `90°`) wins over it.
+  - **What it governs, how it is kept, and the rest:** the questions that follow.
+- **D22 — Every number in the editor follows the length unit** (grill Q7, "A: Pure B").
+  - **It covers lengths, displacements (`@dx,dy`, `@d<a`), absolute coordinates, typed and shown, and areas** (in the
+    unit squared).
+  - **The exceptions:** a geographic second CRS keeps its degrees, and angles keep the angle unit.
+  - **Each unit shows the decimals of a millimetre or finer,** so the coordinate strip keeps its width: `152008.123` m,
+    `152008123` mm, `152.008123` km.
+  - **Files keep their own units** (Claude's, from the trap in the grill): imports, coordinate-list files and exports
+    are not converted. The dropdown governs only what is typed and shown in the editor.
+  - **Not configurable.** A switch that kept positions in the CRS's unit was declined, as it would bring back the mix
+    the owner found confusing. It can come later without changing this default.
+- **D23 — A unitless drawing is in metres** (grill Q8, A), as D10 of the main PRD has it ("The model is in metres").
+  - **A new Mercator drawing writes `$INSUNITS` = metres.**
+  - **The coordinate strip shows the drawing's own unit** beside the dropdown, with "(assumed)" for a unitless file.
+  - **Setting the drawing's unit there is an edit:** it needs the lease, is undoable and saved, and it changes only the
+    header, never the geometry. That is how a mislabelled file is corrected.
+- **D24 — The length unit and the angle unit are kept per user** (grill Q9, A, "for both the length and angle"), in
+  `MercatorUserSettings` beside `LineWeightDisplay` (styles D55).
+  - **This amends D10 of the main PRD,** which kept the angle unit per drawing. Today the angle unit is kept per session
+    only (`drawing-viewer.component.ts:861`).
+  - **The defaults, for a user who never chose:** metres, and the regional pack's angle unit (gon in Belgium, D10).
+  - **Both dropdowns sit in the coordinate strip** (Claude's). The measuring card's angle dropdown
+    (`drawing-viewer.component.html:479`) goes, because one setting has one place. The card still shows each value with
+    its unit (D10).
+  - **Units offered** (Claude's, after the owner's "mm / m / km / inch / mile / ..."): mm, cm, m, km, in, ft, yd and
+    mi. The US survey foot is left out.
+  - **A typed suffix wins over the dropdown** (Claude's, as `parseAngle` does for `100g`): `50mm` is 50 mm whatever
+    the unit.
+  - **In this pull request,** by the owner's standing rule of one pull request per task. The units came up while
+    grilling #804.
+- **D25 — The files are stored correctly whatever the settings** (the owner: "Make sure the pyt and dwg/dxf files are
+  always stored correctly, no matter what settings are used").
+  - **The settings never reach the model or a file.** The stored model and every export (DWG, DXF, binary DXF,
+    §5.43) stay in the drawing's own units. The length and angle units live in `MercatorUserSettings` alone.
+  - **No setting writes a header variable.** `$INSUNITS`, `$LUNITS`, `$LUPREC`, `$AUNITS`, `$AUPREC` and `$ANGDIR` keep
+    what the file had (D32 of the main PRD).
+  - **The one exception is a deliberate edit.** Setting the drawing's own unit in the strip (D23) is an edit of the
+    drawing, not a setting. It needs the lease and is undoable.
+  - **PYT is read, never written** (main PRD D3). Its import now writes `$INSUNITS` = metres, since Pythagoras' model is
+    in metres, so a PYT never shows "(assumed)". A new drawing writes metres too (D23; `new-drawing-template.ts` sets
+    none today).
+  - **DWG and DXF imports keep the file's `$INSUNITS`** as read, Unitless included.
+  - **Guard tests:**
+    - the same drawing, exported as DWG, DXF and binary DXF under every length unit × angle unit, gives byte-identical
+      files;
+    - the same file, imported (DWG, DXF, PYT) under every setting, gives identical stored records.
+- **D26 — Connect against a circle takes the crossing nearest the cursor** (grill Q10, A), as #804 says and as
+  `connectTrim` does today. Pythagoras' rule (nearest the line's end, Shift for the other) is not followed.
+- **D27 — Claude's proposals stand, the extras included** (grill Q11). The owner, on D2's point projection and D8's
+  closed shapes: "You can add that, no probs. Features are welcome, as long as UX is good."
+  - **D1, D2, D5, D7, D8, D9, D10 and D13 stand as written.**
+  - **D8's shared node in linked mode** was asked separately (grill Q12). The owner left it to Claude ("I'll let you
+    decide"), and it stands, for its UX. A linked-mode user relies on shapes that meet staying together. A split that
+    left the halves free would let a parcel boundary open silently the first time its split point is dragged. Alt on
+    the grip detaches one end (§5.42).
 
 ### Claude's proposals (from the evidence; the owner may override)
 
@@ -277,21 +402,13 @@ the tool, then "Klik op de grenslijn". The help does not say:
   - **A point picked first** is projected onto B: the foot of the perpendicular, or the nearest point of a circle. In
     linked mode, the lines that share its node follow it (D11 of the main PRD).
   - **Closed shapes as A,** a circle or a closed polyline, are refused with a message that names Remove slice.
-- **D3 — Connect, two more ways in** (K4, K14):
-  - **A double-click on A** runs its nearer end on to the first curve in its way, as EXTEND's Quick mode does. It reuses
-    `edgesNear` and `extendPolyline`.
-  - **With a selection when it starts,** Connect asks for the boundary alone, and each selected curve goes to it. The
-    option Extend / Trim / Both (default Both) keeps `extendSelected`'s and `trimSelected`'s single-minded ways. When a
-    curve is cut back, its shorter side goes, as `trimSelected` does today. No click says otherwise.
+- **~~D3 — Connect, two more ways in~~** (a double-click on A, a selection mode): withdrawn by D17.
 - **D4 — Extend, two clicks and a panel** (the owner's §1, F2):
-  - **Click the line, then the end to move.** Only its two ends snap. A click elsewhere on the line takes the nearer end.
+  - **Click the line, then the end to move** (D20).
   - **The end follows the cursor** along the line, or round an arc's circle.
-  - **A click holds the end** and focuses the panel (point-on-shape D1). The panel shows two boxes:
-    - **Δ**, the signed change: negative shortens, a `%` suffix means a percentage of the length, and on an arc a `°`
-      suffix means an angle;
-    - **L**, the new total length.
-  - **A number typed before any click** goes into Δ at once, as the owner wrote ("extended straightaway by x"). Enter
-    commits it.
+  - **A click holds the end** and focuses the panel (point-on-shape D1). The panel's two boxes are Δ and L (D19).
+  - **A number typed once the end is chosen,** before any click holds it, goes into Δ at once, as the owner wrote
+    ("extended straightaway by x"). Enter commits it.
   - **It works on open lines, arcs and polylines** (the end segment, as LENGTHEN does). Circles and closed shapes are
     refused.
 - **D5 — Remove slice: the object, then two places** (F3):
@@ -304,10 +421,8 @@ the tool, then "Klik op de grenslijn". The help does not say:
     - a typed coordinate.
   - **The stretch between the two places goes.**
   - **On a closed shape** two stretches lie between them. The one that holds the click on the object goes: "click
-    what you cut". This replaces BREAK's counter-clockwise rule.
-- **D6 — Remove slice: a double-click on the object** removes the piece between its nearest crossings with any drawn
-  curve, or from a crossing to the end. That is TRIM's Quick mode in one gesture (K1). It reuses `edgesNear` and
-  `trimPolyline`. Q4 asks the owner.
+    what you cut". BREAK keeps its own rule, counter-clockwise from the first point (D15).
+- **~~D6 — Remove slice: a double-click on the object~~** (TRIM's one click): withdrawn by D17.
 - **D7 — One crossing function for the four.**
   - Today two paths exist (F7). The four use the polyline path: `intersectSegments` over the object's segments.
   - Where nothing crosses, they fall back to the extended carriers (`crossings` in `reach.ts`).
@@ -324,30 +439,28 @@ the tool, then "Klik op de grenslijn". The help does not say:
   polyline. CIRCLE is taken where D5 and D8 say so. ELLIPSE, SPLINE, XLINE and RAY stay refused, as they are by
   TRIM today.
 - **D10 — All four repeat** until Enter or Escape, as `connectTrim` and TRIM do today. Each run is one undo step.
-- **D11 — The tools that go:** `trim`, `extend`, `break`, `lengthen`, `extendSelected` and `trimSelected`, from the
-  registry, the Modify window, the translations and the tests. This depends on Q1.
-- **D12 — Aliases** (D30 of the main PRD), when Q1 is A:
-  - `TR` and `BR` go to Remove slice;
-  - `EX` goes to Connect;
-  - `LEN` goes to Extend;
-  - Split gets no alias. `SPL` is SPLINE's (`drafting-commands.ts:782`), and AutoCAD's BREAKATPOINT has none either.
-    Its id, typed as `SPLIT`, already starts it (shortcuts D18).
-- **D13 — The Modify window's second group becomes:** `offset, connectTrim, lengthenLine, removeSlice, split, join,
-  fillet, chamfer, divide, measure`. That is four fewer buttons. A saved dock layout is unaffected: it stores windows,
-  not buttons.
+- **~~D11 — The tools that go~~** and **~~D12 — Their aliases to the four~~:** withdrawn by D15. Every alias stays
+  where it is. Remove slice and Split get none:
+  - `SPL` is SPLINE's (`drafting-commands.ts:782`), and AutoCAD's BREAKATPOINT has none either;
+  - their ids, typed as `REMOVESLICE` and `SPLIT`, start them (shortcuts D18).
+- **D13 — The Modify window's second group gains `removeSlice` and `split`,** after `connectTrim` and `lengthenLine`.
+  That is two more buttons until #822 lets a user hide what they don't use. A saved dock layout is unaffected: it stores
+  windows, not buttons.
 - **D14 — Docs:**
-  - **Styles PRD D15's "AutoCAD's EXTEND and FILLET stay"** gets a pointer here: EXTEND goes, and FILLET stays.
+  - **Styles PRD D15's "AutoCAD's EXTEND and FILLET stay"** gets a pointer here: both stay, and so do TRIM, BREAK and
+    LENGTHEN (D15).
   - **D44's three readings (F9)** are corrected here, not rewritten there.
+  - **D10 of the main PRD** gets a pointer to D21–D24: the length unit, and both units kept per user.
 
 ### Questions for the owner
 
 | # | Question | Options | Recommended |
 |---|---|---|---|
-| Q1 | What happens to AutoCAD's TRIM, EXTEND, BREAK and LENGTHEN, and to the two "selected lines" tools? | **A:** removed; their aliases go to the four (D11, D12). **B:** kept for the command line only, out of the Modify window. **C:** kept as they are, with the two new tools added | A: one way to do each thing, and the aliases keep AutoCAD users' speed (D30's reason) |
-| Q2 | "By x m or mm": what unit is a typed number in? | **A:** the drawing's units, as every typed value today. **B:** a unit suffix (`0.5m`, `500mm`) in every length box | A here; B is its own issue, since it would touch every length box |
-| Q3 | Ctrl or Alt in Extend | **A:** Pythagoras' meaning. Without Ctrl, in linked mode, the node moves and the lines that share it follow; with Ctrl or Alt, the end leaves its node, which stays. **B:** today's: a copy of the line | A: it is what Pythagoras does (F2, F9) |
-| Q4 | TRIM's one-click Quick mode in Remove slice | **A:** a double-click on the piece (D6). **B:** Enter after the click on the object. **C:** none: always two places | A: one gesture, and a double-click already means "do more" in Connect |
-| Q5 | Connect with a line against a circle: which crossing? | **A:** the one nearest the cursor, as #804 says (D2). **B:** Pythagoras' rule: nearest the line's end, Shift for the other | A: the owner's words, and no extra key |
+| Q1 | Merge the tools, or keep both families and let users customise? (re-asked after the owner's question) | **A:** keep both; customisation is its own issue. **B:** merge as first proposed. **C:** customisation first | **Answered: A** (D15) |
+| Q2 | "By x m or mm": what unit is a typed number in? | **A:** the drawing's units, as every typed value today. **B:** a unit suffix (`0.5m`, `500mm`) in every length box. **C:** a suffix in Extend's boxes only | **Answered otherwise:** a unit dropdown (D21) |
+| Q3 | Ctrl or Alt in Extend | **A:** Pythagoras' meaning. Without Ctrl, in linked mode, the node moves and the lines that share it follow; with Ctrl or Alt, the end leaves its node, which stays. **B:** today's: a copy of the line. **C:** today's default, with Ctrl or Alt moving the node | **Answered: A** (D18) |
+| Q4 | TRIM's one-click Quick mode in Remove slice | Superseded by grill Q2: do the four still need D3's and D6's extra gestures? **A:** drop them. **B:** keep both. **C:** keep D6 only | **Answered: A** (D17) |
+| Q5 | Connect with a line against a circle: which crossing? | **A:** the one nearest the cursor, as #804 says (D2). **B:** Pythagoras' rule: nearest the line's end, Shift for the other. **C:** both, Shift for the other | **Answered: A** (D26) |
 
 ## 5. Scenarios
 
@@ -361,21 +474,21 @@ the tool, then "Klik op de grenslijn". The help does not say:
 - **SC7:** Connect, a polyline cut back at a crossing in its third segment. The clicked part stays.
 - **SC8:** Connect, a point first. It lands on B's foot of the perpendicular. In linked mode, the lines on its node
   follow.
-- **SC9:** Connect, a double-click on A. Its end runs on to the next curve in its way (EXTEND Quick).
-- **SC10:** Connect with five lines selected, option Extend. The three that are short of B extend, and the two that
-  cross it stay.
+- **~~SC9, SC10~~:** withdrawn with D3 (D17).
 - **SC11:** Connect, A parallel to B. It says they never meet, and nothing changes.
 - **SC12:** Extend, a number typed at once (`2.5`), then Enter. The line is 2.5 longer at the chosen end.
 - **SC13:** Extend, `-1`. The line is 1 shorter.
-- **SC14:** Extend, `10%`. The line is a tenth longer.
+- **SC14:** Extend, `2` typed in Δ, then Tab. L shows the old length plus 2. Then `12` typed in L, and Δ follows.
 - **SC15:** Extend, the cursor moved, a click, `12` typed in L, then Enter. The line is 12 long.
-- **SC16:** Extend, an arc, `15°`. The arc sweeps 15° more.
+- **SC16:** Extend, an arc, Δ `1.5`. The arc is 1.5 longer along its curve.
 - **SC17:** Extend, a polyline's end. Only its end segment changes.
-- **SC18:** Extend, Ctrl held, in linked mode (Q3 A). The end leaves the shared node, and the other line stays.
+- **SC18:** Extend in linked mode, two lines sharing the moved end's node (D18).
+  - Without a key, both lines follow the node.
+  - With Ctrl held, the end leaves the node, and the other line stays.
 - **SC19:** Remove slice, two crossing lines as the places. The stretch between them goes, and the two pieces keep
   their layer and style.
 - **SC20:** Remove slice, two spots held on the object with distances typed (3 and 4). The stretch between goes.
-- **SC21:** Remove slice, a double-click on the piece between two crossings (Q4 A). It goes, as TR did.
+- **~~SC21~~:** withdrawn with D6 (D17).
 - **SC22:** Remove slice, a circle with two places. An arc stays: the side that was not clicked.
 - **SC23:** Remove slice, a typed coordinate as a place. It is projected onto the object.
 - **SC24:** Split, at the crossing with another line. Two pieces result, and the first keeps the handle.
@@ -383,9 +496,20 @@ the tool, then "Klik op de grenslijn". The help does not say:
 - **SC26:** Split, a point off the line. The line splits at the foot of the perpendicular.
 - **SC27:** Split, a closed polyline. It asks for a second place, and two open pieces result.
 - **SC28:** Split in linked mode. Both new ends share one node, and moving its grip moves both.
-- **SC29:** The command line: `TR`, `EX`, `BR` and `LEN` start Remove slice, Connect, Remove slice and Extend (Q1 A).
+- **SC29:** The command line: `TR`, `EX`, `BR` and `LEN` start AutoCAD's tools as today (D15); `REMOVESLICE` and
+  `SPLIT` start the new ones.
 - **SC30:** On a phone: Connect's double-click as a double tap, and the Δ box with the on-screen keyboard (S3).
 - **SC31:** Every run is one undo step, and undo restores the handles and the links.
+- **SC32:** The unit set to mm in a metre drawing. The coordinate strip shows `152008123`; Extend's Δ `50` adds 0.05 m;
+  a typed `152008000,168006000` lands at Lambert 152008, 168006.
+- **SC33:** A typed `0.5m` while the unit is mm. It means half a metre (D24's suffix).
+- **SC34:** A measured area with the unit at m, then at mm. It reads `12.500 m²`, then `12500000 mm²`.
+- **SC35:** A unitless DXF opened. The strip shows "m (assumed)"; set to mm there, the same geometry now reads 1000×
+  smaller, and undo restores "m (assumed)".
+- **SC36:** The units chosen in one drawing. The next drawing opens with the same length and angle units, and so does
+  the next session (D24).
+- **SC37:** An import and a coordinate-list file with the unit at mm. Their numbers are read in the file's own units
+  (D22).
 
 ## 6. Spikes
 
@@ -400,9 +524,8 @@ the tool, then "Klik op de grenslijn". The help does not say:
     shape), so that Remove slice's and Split's places need no new request kind.
 - **S3 — Touch:**
   - how a double tap reaches `double` today (`command-session.ts:380`), given point-on-shape D13's preview tap;
-  - whether D6's and D3's double-clicks work as double taps, or need a button in the panel instead.
-- **S4 — The quick-trim parity check:** the E2E TRIM scenario (`MercatorDraftingTests.cs:976-995`), run through Remove
-  slice's double-click. Same pixels gone, same pixels kept.
+  - whether Connect's double-click on B works as a double tap, or needs a button in the panel instead.
+- **~~S4 — The quick-trim parity check~~:** withdrawn with D6 (D17).
 
 ## 7. Plan
 
@@ -411,39 +534,42 @@ worktrees. Code and tests are written together, and the build and the tests run 
 
 | # | Milestone | Depends on | Tests | Status (2026-12-11) |
 |---|---|---|---|---|
-| M0 | The owner answers Q1–Q5; S2 read | — | — | Waiting |
-| M1 | The geometry (`mercator-snap`): one crossing function (D7); `connect` on polylines with the clicked part kept (D2, F8); the selection's Extend/Trim/Both (D3); `cutOut` with two places and the closed rule (D5); the quick piece (D6); `splitAt` with one or two places (D8); Extend's Δ, L, `%` and `°` (D4) | M0 | Unit: SC1–SC7, SC9–SC11, SC13–SC17, SC19, SC20, SC22, SC24, SC25, SC27; F8's test reversed | — |
-| M2 | The commands: `connectTrim` (point first, double-click on A, the selection), `lengthenLine` (two clicks, the panel, Q3), `removeSlice`, `split`; the six go (Q1); aliases (D12); linked-mode nodes (SC8, SC18, SC28) | M1 | Unit, through `command-drive.testing.ts`: every SC's command side | — |
-| M3 | The panel's Δ and L boxes for Extend, on point-on-shape's panel | M2 | App spec: the boxes, the suffixes, typing before a click | — |
+| M0 | The grill (D15–D27); S2 read | — | — | Grill done 2026-12-11; S2 not read |
+| M1 | The geometry (`mercator-snap`): one crossing function (D7); `connect` on polylines with the clicked part kept (D2, F8); `cutOut` with two places and the closed rule (D5); `splitAt` with one or two places (D8); Extend's Δ and L (D19) | M0 | Unit: SC1–SC7, SC11, SC13–SC17, SC19, SC20, SC22, SC24, SC25, SC27; F8's test reversed | — |
+| M2 | The commands: `connectTrim` (point first), `lengthenLine` (two clicks, the panel, Q3), `removeSlice`, `split`; linked-mode nodes (SC8, SC18, SC28) | M1 | Unit, through `command-drive.testing.ts`: every SC's command side | — |
+| M3 | The panel's Δ and L boxes for Extend, on point-on-shape's panel (D19) | M2 | App spec: the boxes, Tab between them, the other box following, typing before a click | — |
 | M4 | The page: the Modify window (D13), icons for Remove slice and Split, translations en/fr/nl, the shortcuts page's lists, POINT's Split tooltip (D8) | M2 | Unit: the tool windows' lists | — |
-| M5 | E2E: the TRIM test → Remove slice's double-click (S4); the connect test with SC2 and SC3; new SC12, SC19, SC24; a phone run of SC30 | M3, M4 | — | — |
-| M6 | Docs: pointers in `mercator_PRD.md` §5.37, §5.40 and D30, styles PRD D15 and D44, point-on-shape D15; this file's log; the one build and test run; the pull request | all | — | — |
+| M4b | The units (D21–D24): `parseLength` and `formatLength` in `mercator-core` beside `angles.ts`, suffixes included; the conversion through `$INSUNITS` (unitless = m); every length and coordinate box and readout (command line, DYN, the point panel, the properties panel, the measuring card, the coordinate strip); both dropdowns in the strip, the angle one moved there; `MercatorUserSettings.LengthUnit` and `AngleUnit`; a new drawing's `$INSUNITS`; the drawing's unit in the strip, as an edit; PYT's import and a new drawing write `$INSUNITS` = metres (D25) | M0 | Unit: parse and format per unit, suffixes, areas; D25's guard tests (exports byte-identical and imports identical under every setting); app spec: the strip's dropdowns, a reload keeping both units | — |
+| M5 | E2E: SC32, SC35, SC36; the TRIM test as it is (D15); the connect test with SC2 and SC3; new SC12, SC19, SC24; a phone run of SC30 | M3, M4 | — | — |
+| M6 | Docs: pointers in `mercator_PRD.md` D10, §5.37 and §5.40, styles PRD D15 and D44, point-on-shape D15; this file's log; the one build and test run; the pull request | all | — | — |
 
 ## 8. Out of scope
 
 - **FILLET with a radius, CHAMFER, JOIN, OFFSET, DIVIDE and MEASURE.** They stay as they are.
 - **Projecting texts and images** (Pythagoras' Connect with Ctrl). Only points are projected (D2).
 - **Ellipses and splines** in any of the four, as in TRIM today.
-- **A unit suffix in length boxes** (Q2 B), if the owner picks A.
 - **Pythagoras' other cut tools:** the rectangle clip (`cut_off4.htm`, `cut_off_outside_all_objects.htm`) and the
   polygon booleans (`union.htm`, `difference.htm`, `intersection3.htm`). Each would be its own issue.
 - **"Creëer snijpunt"** (`create_intersection_point.htm`): a point at a crossing. POINT with an intersection snap does it.
 
 ## 9. Risks
 
-- **AutoCAD users lose TRIM and EXTEND as they know them.**
-  - Connect keeps the clicked part, where TRIM removes it.
-  - The aliases (D12) start the new tools, but a TRIM user's first click does the opposite.
-- **A user's own binding to `trim`, `extend`, `break` or `lengthen`** is kept and ignored (shortcuts D23). It stops
-  working without a word. The shortcuts page could list such bindings, but that is not planned.
+- **Two click habits in one app** (D15). TRIM removes the clicked part, and Connect keeps it. A user who mixes them
+  will be surprised once. The tooltips say which part a click keeps.
+- **Two code paths for the same geometry** stay (TRIM and EXTEND beside Connect, BREAK beside Remove slice), each with
+  its own tests. D7's one crossing function keeps their geometry from drifting apart.
+- **The Modify window grows by two buttons** (D13) until #822 lands.
 - **Today's `connectTrim` users** see the shortening side flip (F8).
+- **The units touch every box that takes or shows a number** (M4b). A box that M4b misses keeps reading drawing units,
+  and the two disagree. A test lists every length box, so a new one cannot be missed silently.
+- **Coordinates from elsewhere,** typed while the unit is not metres, land 1000× off (D22). The unit is shown beside
+  the values, and undo fixes it.
+- **A mislabelled unitless file** reads 1000× off until its unit is set in the strip (D23).
 - **In linked mode, Extend moves shared nodes** (Q3 A). A line that the user did not click moves.
-- **Double-click on touch** (S3) carries D3 and D6. If a double tap is unreliable, those two need a panel button.
+- **Double-click on touch** (S3) carries Connect's "both". If a double tap is unreliable, it needs a panel button.
 - **nl names:**
   - Split's "Verdeel object" sits beside DIVIDE's "Verdelen";
-  - Extend's "Verleng lijn" sits beside today's EXTEND "Verlengen", which goes with Q1 A.
-- **The crossing search on a dense drawing,** for D3's and D6's double-clicks, reuses `edgesNear`, as TRIM does. Its
-  cost is unchanged.
+  - Extend's "Verleng lijn" sits beside EXTEND's "Verlengen", and both stay (D15).
 
 ## 10. Log
 
@@ -451,3 +577,10 @@ worktrees. Code and tests are written together, and the build and the tests run 
   `reach.ts`, the connect, lengthen and reach kernels, BREAK, TRIM/EXTEND, the D44 commands, the Modify window, and the
   E2E TRIM test. Found F8, a defect in `connectTrim`'s shortening side. This file was written on branch
   `feat/804-merge-modify-tools`. Next: the owner's answers to Q1–Q5.
+- **2026-12-11, the grill:** the owner asked whether every tool serves a niche, and proposed a customisable UI instead
+  of removing tools. Q1 was re-asked and answered A (D15): both families stay, and the customisation is issue #822. The
+  defects found here are fixed in this pull request (D16). Q2 of the grill: D3 and D6 dropped (D17). Q3: Ctrl or Alt in Extend keeps the original point (D18). Q4: Extend's Δ and L boxes follow each other (D19). Q5: Extend takes two clicks, the line and then the end (D20). Q6: a length-unit dropdown (D21). Q7: every number follows it, coordinates too (D22). Q8: a unitless drawing is in metres (D23). Q9: both units are
+  kept per user (D24). The owner added that the files must be stored correctly whatever the settings (D25). Q10: Connect
+  takes the crossing nearest the cursor (D26). Q11: Claude's proposals stand, the extras welcome "as long as UX is good"
+  (D27). Q12: the owner left D8's shared node to Claude, and it stands. The grill is done. Next: the build (M1–M6),
+  and S1 when the owner gives the go.
