@@ -1,13 +1,13 @@
 # PRD and plan: Pythagoras' four line tools, beside AutoCAD's (#804)
 
-**Status (2026-12-11):** investigated and grilled; not built.
+**Status (2026-12-11):** built (M1–M6).
 - §2 holds the findings of three investigators, and the key ones were re-read by hand.
 - §3 maps every capability of today's tools onto the four.
-- §4 holds the owner's decisions (D15–D27) and Claude's proposals (D1–D14; D3, D6, D11 and D12 withdrawn). Every
-  question is answered.
+- §4 holds the owner's decisions (D15–D27), Claude's proposals (D1–D14; D3, D6, D11 and D12 withdrawn), and what was
+  decided while building (D28–D33). Every question is answered.
 - The grill widened the work: a length unit and the angle unit, both kept per user (D21–D24), and files stored
   correctly whatever the settings (D25).
-- S1 (watching Pythagoras) still waits for the owner's go.
+- S1 (watching Pythagoras) is blocked: the owner gave the go, but the HASP key is not at hand. S2 and S3 are done.
 
 This file is both the PRD and the plan. It amends:
 - `docs/mercator_styles_symbols_PRD.md` D15 and D44 (Pythagoras' extend, trim and connect commands);
@@ -567,14 +567,14 @@ worktrees. Code and tests are written together, and the build and the tests run 
 
 | # | Milestone | Depends on | Tests | Status (2026-12-11) |
 |---|---|---|---|---|
-| M0 | The grill (D15–D27); S2 read | — | — | Grill done 2026-12-11; S2 not read |
-| M1 | The geometry (`mercator-snap`): one crossing function (D7); `connect` on polylines with the clicked part kept (D2, F8); `cutOut` with two places and the closed rule (D5); `splitAt` with one or two places (D8); Extend's Δ and L (D19) | M0 | Unit: SC1–SC7, SC11, SC13–SC17, SC19, SC20, SC22, SC24, SC25, SC27; F8's test reversed | — |
-| M2 | The commands: `connectTrim` (point first), `lengthenLine` (two clicks, the panel, Q3), `removeSlice`, `split`; linked-mode nodes (SC8, SC18, SC28) | M1 | Unit, through `command-drive.testing.ts`: every SC's command side | — |
-| M3 | The panel's Δ and L boxes for Extend, on point-on-shape's panel (D19) | M2 | App spec: the boxes, Tab between them, the other box following, typing before a click | — |
-| M4 | The page: the Modify window (D13), icons for Remove slice and Split, translations en/fr/nl, the shortcuts page's lists, POINT's Split tooltip (D8) | M2 | Unit: the tool windows' lists | — |
-| M4b | The units (D21–D24): `parseLength` and `formatLength` in `mercator-core` beside `angles.ts`, suffixes included; the conversion through `$INSUNITS` (unitless = m); every length and coordinate box and readout (command line, DYN, the point panel, the properties panel, the measuring card, the coordinate strip); both dropdowns in the strip, the angle one moved there; `MercatorUserSettings.LengthUnit` and `AngleUnit`; a new drawing's `$INSUNITS`; the drawing's unit in the strip, as an edit; PYT's import and a new drawing write `$INSUNITS` = metres (D25) | M0 | Unit: parse and format per unit, suffixes, areas; D25's guard tests (exports byte-identical and imports identical under every setting); app spec: the strip's dropdowns, a reload keeping both units | — |
-| M5 | E2E: SC32, SC35, SC36; the TRIM test as it is (D15); the connect test with SC2 and SC3; new SC12, SC19, SC24; a phone run of SC30 | M3, M4 | — | — |
-| M6 | Docs: pointers in `mercator_PRD.md` D10, §5.37 and §5.40, styles PRD D15 and D44, point-on-shape D15; this file's log; the one build and test run; the pull request | all | — | — |
+| M0 | The grill (D15–D27); S2 read | — | — | Done 2026-12-11; S2 and S3 answered, S1 blocked (no HASP key) |
+| M1 | The geometry (`mercator-snap`): one crossing function (D7); `connect` on polylines with the clicked part kept (D2, F8); `cutOut` with two places and the closed rule (D5); `splitAt` with one or two places (D8); Extend's Δ and L (D19) | M0 | Unit: SC1–SC7, SC11, SC13–SC17, SC19, SC20, SC22, SC24, SC25, SC27; F8's test reversed | Built 2026-12-11 |
+| M2 | The commands: `connectTrim` (point first), `lengthenLine` (two clicks, the panel, Q3), `removeSlice`, `split`; linked-mode nodes (SC8, SC18, SC28) | M1 | Unit, through `command-drive.testing.ts`: every SC's command side | Built 2026-12-11 |
+| M3 | The panel's Δ and L boxes for Extend, on point-on-shape's panel (D19) | M2 | App spec: the boxes, Tab between them, the other box following, typing before a click | Built 2026-12-11 |
+| M4 | The page: the Modify window (D13), icons for Remove slice and Split, translations en/fr/nl, the shortcuts page's lists, POINT's Split tooltip (D8) | M2 | Unit: the tool windows' lists | Built 2026-12-11 |
+| M4b | The units (D21–D24): `parseLength` and `formatLength` in `mercator-core` beside `angles.ts`, suffixes included; the conversion through `$INSUNITS` (unitless = m); every length and coordinate box and readout (command line, DYN, the point panel, the properties panel, the measuring card, the coordinate strip); both dropdowns in the strip, the angle one moved there; `MercatorUserSettings.LengthUnit` and `AngleUnit`; a new drawing's `$INSUNITS`; the drawing's unit in the strip, as an edit; PYT's import and a new drawing write `$INSUNITS` = metres (D25) | M0 | Unit: parse and format per unit, suffixes, areas; D25's guard tests (exports byte-identical and imports identical under every setting); app spec: the strip's dropdowns, a reload keeping both units | Built 2026-12-11 |
+| M5 | E2E: SC32, SC35, SC36; the TRIM test as it is (D15); the connect test with SC2 and SC3; new SC12, SC19, SC24; a phone run of SC30 | M3, M4 | — | Built 2026-12-11 |
+| M6 | Docs: pointers in `mercator_PRD.md` D10, §5.37 and §5.40, styles PRD D15 and D44, point-on-shape D15; this file's log; the one build and test run; the pull request | all | — | Built 2026-12-11 |
 
 ## 8. Out of scope
 
@@ -618,3 +618,22 @@ worktrees. Code and tests are written together, and the build and the tests run 
   takes the crossing nearest the cursor (D26). Q11: Claude's proposals stand, the extras welcome "as long as UX is good"
   (D27). Q12: the owner left D8's shared node to Claude, and it stands. The grill is done. Next: the build (M1–M6),
   and S1 when the owner gives the go.
+- **2026-12-11, the build:** the owner asked to run every spike, build every milestone and open the pull request.
+  - **Spikes.** S1 is blocked: the Sentinel HASP key is not at hand. S2: `io.snapped()` names the shape a click
+    snapped to. S3: a double tap cannot mean "both", so Connect offers Both (D30).
+  - **How it was built.** Two agents worked in worktrees: the snap library (M1, M2) and the units (M4b). The worker,
+    the page, the translations, the E2E and the docs were written in the main thread. D28–D33 were decided along the
+    way.
+  - **Found by the E2E run:**
+    - The page never took the worker's `drawingUnit` message, so every drawing read "m (assumed)" and a set unit never
+      showed. `StylesPage.receive` now takes it, and a spec pins it.
+    - Object prompts take a click, not a typed coordinate. The old `Two_lines_are_connected_to_their_corner` test
+      typed its picks, so it never connected anything. It passed only because Undo was already enabled. The new class
+      clicks its shapes, and the old test is removed.
+    - DI is a measuring tool, not a command, so it shows no prompt.
+  - **Local runs, once at the end** (CI is the sweep):
+    - `mercator-core`: 280 passed. `mercator-snap`: 841 passed. `mercator-cad` (pythagoras): 50 passed.
+    - `Mercator.Tests`: 60 passed.
+    - `@spark-apps/mercator:test` (production build and specs): passed.
+    - E2E: `MercatorUnitsTests`, `MercatorLineToolsTests`, `MercatorDraftingStylesTests` and
+      `MercatorPointOnShapeTests` passed. The two new classes passed after the fixes above.

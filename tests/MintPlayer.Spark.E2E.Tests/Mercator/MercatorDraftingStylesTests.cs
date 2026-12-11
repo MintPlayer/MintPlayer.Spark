@@ -8,7 +8,7 @@ namespace MintPlayer.Spark.E2E.Tests.Mercator;
 
 /// <summary>
 /// The drafting styles, symbols and planes of <c>docs/mercator_styles_symbols_PRD.md</c> end to end: a layer's state
-/// (D14, D43), a plane that follows its boundary (D7, D33 to D36), CONNECT (D44) and a comment
+/// (D14, D43), a plane that follows its boundary (D7, D33 to D36) and a comment
 /// on a selection (D42). The cases type their commands into the command line, as <see cref="MercatorDraftingTests"/> does.
 /// </summary>
 [Collection(MercatorE2ECollection.Name)]
@@ -171,23 +171,6 @@ public class MercatorDraftingStylesTests : MercatorBrowserTest
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         await page.Locator("[data-viewer-undo]").ClickAsync();
         await Pw.Expect(page.Locator("[data-viewer-redo]")).ToBeEnabledAsync(new() { Timeout = Timeout });
-    }
-
-    [Fact]
-    public async Task Two_lines_are_connected_to_their_corner()
-    {
-        var page = await OpenLineDrawingAsync("connect");
-        await LineAsync(page, "152000,168030", "152008,168030");
-        await LineAsync(page, "152010,168026", "152010,168040");
-
-        // CONNECT trim: pick the first line near its end, then the second; the first is extended to the second.
-        await page.Locator("[data-tool-window='modify'] [data-tool='connectTrim']").ClickAsync();
-        var prompt = page.Locator("[data-viewer-command-prompt]");
-        await Pw.Expect(prompt).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
-        await CommandAsync(page, "152007,168030");
-        await Pw.Expect(prompt).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
-        await CommandAsync(page, "152010,168035");
-        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync(new() { Timeout = Timeout });
     }
 
     [Fact]

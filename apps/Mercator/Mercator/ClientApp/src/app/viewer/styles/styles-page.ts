@@ -126,6 +126,10 @@ export class StylesPage {
         this.scale.set(message.scale);
         this.applySizing();
         return;
+      // Line tools PRD D23: the drawing's own unit, after open, a change, an undo or a redo.
+      case 'drawingUnit':
+        this.insUnits.set(message.insUnits);
+        return;
       case 'symbols':
         this.symbols(message);
         return;

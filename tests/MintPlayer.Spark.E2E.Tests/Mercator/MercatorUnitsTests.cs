@@ -79,7 +79,8 @@ public class MercatorUnitsTests : MercatorBrowserTest
         var button = page.Locator("[data-viewer-length-unit]");
         await button.ClickAsync();
         await page.Locator($"[data-length-unit='{unit}']").ClickAsync();
-        await Pw.Expect(button).ToContainTextAsync(unit, new() { Timeout = Timeout });
+        // The whole label: "m" is in "mm" too.
+        await Pw.Expect(button).ToHaveTextAsync(new Regex($@"^\s*{unit}\s*$"), new() { Timeout = Timeout });
     }
 
     /// <summary>The angle unit chosen in the strip's dropdown, saved for the user (D24).</summary>
@@ -99,7 +100,21 @@ public class MercatorUnitsTests : MercatorBrowserTest
         await page.Mouse.MoveAsync(x, y);
         var cell = page.Locator("[data-coordinate='X']");
         await Pw.Expect(cell).ToHaveTextAsync(new Regex(@"\d"), new() { Timeout = Timeout });
-        return (await cell.InnerTextAsync()).Replace("X", "", StringComparison.Ordinal).Trim();
+        // The cell reads "X152005.000 m": the number alone.
+        return Regex.Match(await cell.InnerTextAsync(), @"-?\d+(\.\d+)?").Value;
+    }
+
+    /// <summary>DI between two canvas points, each picked a few pixels off: the readout reads <paramref name="expected"/>.</summary>
+    private static async Task ExpectDistanceAsync(IPage page, (float X, float Y) from, (float X, float Y) to, string expected)
+    {
+        // DI is a measuring tool, not a command: its points are clicked, and its readout card shows meanwhile (§5.24).
+        await CommandAsync(page, "DI");
+        await Pw.Expect(page.Locator("[data-viewer-readout]")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await page.Mouse.ClickAsync(from.X + 3, from.Y - 2);
+        await page.Mouse.ClickAsync(to.X - 2, to.Y + 3);
+        await Pw.Expect(page.Locator("[data-viewer-readout] [data-readout='distance']")).ToContainTextAsync(expected, new() { Timeout = Timeout });
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(page.Locator("[data-viewer-readout]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
     }
 
     /// <summary>The drawing exported as DXF and downloaded: the file's bytes (§5.43).</summary>
@@ -120,34 +135,26 @@ public class MercatorUnitsTests : MercatorBrowserTest
         var page = await SignedInPageAsync(Devices["desktop"], "units-mm");
         await OpenAsync(page, LineFile());
         var screen = await ScreenAsync(page);
-        var readout = page.Locator("[data-viewer-readout] [data-readout='distance']");
 
         // SC32: in mm the strip's coordinates have no decimals, and a metre drawing's X of about 152005 reads 152005xxx.
         await ChooseLengthUnitAsync(page, "mm");
         var centre = screen(152005, 168012.5);
         (await XAtAsync(page, centre.X, centre.Y)).Should().MatchRegex(@"^152\d{6}$", "a millimetre shows no decimals");
 
-        // A line typed in millimetres lands at Lambert 152008, 168006 and runs 4 m east.
+        // A line typed in millimetres lands at Lambert 152008, 168006 and runs 4 m east; SC33: one typed with suffixes
+        // (metres, while the unit is mm) lands at 152008, 168008 and runs 2.5 m.
         await RunAsync(page, "L", "152008000,168006000", "@4000,0", "");
         await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToHaveTextAsync("›", new() { Timeout = Timeout });
+        await RunAsync(page, "L", "152008m,168008m", "@2.5m,0", "");
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToHaveTextAsync("›", new() { Timeout = Timeout });
 
-        // DI between typed points reads in mm; SC33: a typed suffix wins over the unit.
-        await RunAsync(page, "DI", "152008000,168006000", "@4000,0");
-        await Pw.Expect(readout).ToContainTextAsync("4000 mm", new() { Timeout = Timeout });
-        await page.Keyboard.PressAsync("Escape");
-        await RunAsync(page, "DI", "152008m,168006m", "@0.5m,0");
-        await Pw.Expect(readout).ToContainTextAsync("500 mm", new() { Timeout = Timeout });
-        await page.Keyboard.PressAsync("Escape");
+        // DI between their end points, snapped where the world points are, reads in mm ...
+        await ExpectDistanceAsync(page, screen(152008, 168006), screen(152012, 168006), "4000 mm");
+        await ExpectDistanceAsync(page, screen(152008, 168008), screen(152010.5, 168008), "2500 mm");
 
-        // Back in metres, the line's own end points (snapped a few pixels off) are 4 m apart where the mm were typed.
+        // ... and in metres once the unit is back.
         await ChooseLengthUnitAsync(page, "m");
-        await CommandAsync(page, "DI");
-        var start = screen(152008, 168006);
-        var end = screen(152012, 168006);
-        await page.Mouse.ClickAsync(start.X + 3, start.Y - 2);
-        await page.Mouse.ClickAsync(end.X - 3, end.Y + 2);
-        await Pw.Expect(readout).ToContainTextAsync("4.000 m", new() { Timeout = Timeout });
-        await page.Keyboard.PressAsync("Escape");
+        await ExpectDistanceAsync(page, screen(152008, 168006), screen(152012, 168006), "4.000 m");
     }
 
     [Fact]

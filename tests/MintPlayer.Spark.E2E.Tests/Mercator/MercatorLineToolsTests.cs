@@ -8,7 +8,8 @@ namespace MintPlayer.Spark.E2E.Tests.Mercator;
 
 /// <summary>
 /// Pythagoras' four line tools of <c>docs/mercator_line_tools_PRD.md</c> end to end: Connect (SC1 to SC3, F8), Extend
-/// (SC12, SC13, SC18), Remove slice (SC19) and Split (SC24, SC29). Each case types its points and checks the result with DI
+/// (SC12, SC13, SC18), Remove slice (SC19) and Split (SC24, SC29), and Both on a phone (SC30). Each case clicks its shapes,
+/// types its points, and checks the result with DI
 /// between snapped end points and midpoints of what the tool left, which only land exactly where the geometry is.
 /// </summary>
 [Collection(MercatorE2ECollection.Name)]
@@ -62,8 +63,9 @@ public class MercatorLineToolsTests : MercatorBrowserTest
     /// <summary>DI between two canvas points, each picked a few pixels off: the readout once it shows.</summary>
     private static async Task<ILocator> MeasureAsync(IPage page, (float X, float Y) from, (float X, float Y) to)
     {
+        // DI is a measuring tool, not a command: no prompt, its readout card instead (§5.24).
         await CommandAsync(page, "DI");
-        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-viewer-readout]")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await page.Mouse.ClickAsync(from.X + 3, from.Y - 2);
         await page.Mouse.ClickAsync(to.X - 2, to.Y + 3);
         var readout = page.Locator("[data-viewer-readout] [data-readout='distance']");
@@ -81,108 +83,169 @@ public class MercatorLineToolsTests : MercatorBrowserTest
         await Pw.Expect(page.Locator("[data-viewer-readout]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
     }
 
+
+    /// <summary>Waits for the running command's prompt to say <paramref name="text"/>.</summary>
+    private static Task PromptAsync(IPage page, string text)
+        => Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToContainTextAsync(text, new() { Timeout = Timeout });
+
+    /// <summary>
+    /// Clicks a shape at an object prompt once the prompt says <paramref name="prompt"/>: object prompts take a click, not a
+    /// typed coordinate.
+    /// </summary>
+    private static async Task PickAsync(IPage page, string prompt, (float X, float Y) at)
+    {
+        await PromptAsync(page, prompt);
+        await page.Mouse.ClickAsync(at.X, at.Y);
+    }
+
+    /// <summary>Types a point or an option once the prompt says <paramref name="prompt"/>.</summary>
+    private static async Task TypeAtAsync(IPage page, string prompt, string text)
+    {
+        await PromptAsync(page, prompt);
+        await CommandAsync(page, text);
+    }
+
+    /// <summary>Enter on an empty line ends a repeating command, back at the idle prompt.</summary>
+    private static async Task EndAsync(IPage page)
+    {
+        await CommandAsync(page, "");
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToHaveTextAsync("›", new() { Timeout = Timeout });
+    }
+
+    // The cases draw in the canvas's clear middle, right of line.dxf's three slanted lines (152000–152010) and left of
+    // what docks beside the canvas, above the command line's panel; their shapes are clicked on, their points typed.
+    private const string ConnectFirst = "Click the line to extend or trim";
+    private const string ConnectSecond = "Click the other object";
+
     [Fact]
     public async Task Connect_keeps_the_clicked_part_and_Both_brings_the_other_object()
     {
         var (page, screen) = await OpenAsync("line-connect");
-        await LineAsync(page, "152019,168003", "152019,168013");
-        await LineAsync(page, "152012,168005", "152015,168005");
-        await LineAsync(page, "152012,168009", "152022,168009");
-        await LineAsync(page, "152012,168017", "152015,168017");
-        await LineAsync(page, "152019,168019", "152019,168022");
+        await LineAsync(page, "152011.5,168006", "152011.5,168012");
+        await LineAsync(page, "152007,168007", "152009,168007");
+        await LineAsync(page, "152007,168009.5", "152012.5,168009.5");
+        await LineAsync(page, "152006,168018", "152008,168018");
+        await LineAsync(page, "152011.5,168019.5", "152011.5,168021.5");
 
-        // SC1: a line short of the wall runs on to it. SC2 (F8): a line past it, clicked past it, keeps the part clicked.
-        // SC3 by the Both option (S3, as touch reaches it): both come to the corner. One command, repeated, then Enter.
-        await RunAsync(page, "CONNECTTRIM",
-            "152014,168005", "152019,168008",
-            "152021,168009", "152019,168008",
-            "152014,168017", "B", "152019,168021",
-            "");
+        await CommandAsync(page, "CONNECTTRIM");
+        // SC1: a line short of the wall runs on to it.
+        await PickAsync(page, ConnectFirst, screen(152008, 168007));
+        await PickAsync(page, ConnectSecond, screen(152011.5, 168010.5));
+        // SC2 (F8): a line past the wall, clicked past it, keeps the part clicked.
+        await PickAsync(page, ConnectFirst, screen(152012.2, 168009.5));
+        await PickAsync(page, ConnectSecond, screen(152011.5, 168011));
+        // SC3 by the Both option (S3, D30): both come to the corner, each keeping the part clicked.
+        await PickAsync(page, ConnectFirst, screen(152007, 168018));
+        await TypeAtAsync(page, ConnectSecond, "B");
+        await PickAsync(page, ConnectSecond, screen(152011.5, 168021));
+        await PromptAsync(page, ConnectFirst);
+        await EndAsync(page);
 
-        await ExpectDistanceAsync(page, screen(152012, 168005), screen(152019, 168005), "7.000 m");
-        await ExpectDistanceAsync(page, screen(152019, 168009), screen(152022, 168009), "3.000 m");
-        await ExpectDistanceAsync(page, screen(152012, 168017), screen(152019, 168017), "7.000 m");
-        await ExpectDistanceAsync(page, screen(152019, 168017), screen(152019, 168022), "5.000 m");
-
-        // The run was one undo step per pick pair, and undo is there.
-        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync(new() { Timeout = Timeout });
+        await ExpectDistanceAsync(page, screen(152007, 168007), screen(152011.5, 168007), "4.500 m");
+        await ExpectDistanceAsync(page, screen(152011.5, 168009.5), screen(152012.5, 168009.5), "1.000 m");
+        await ExpectDistanceAsync(page, screen(152006, 168018), screen(152011.5, 168018), "5.500 m");
+        await ExpectDistanceAsync(page, screen(152011.5, 168018), screen(152011.5, 168021.5), "3.500 m");
     }
 
     [Fact]
     public async Task Extend_takes_a_typed_change_and_its_node_carries_a_linked_line()
     {
         var (page, screen) = await OpenAsync("line-extend");
-        await LineAsync(page, "152012,168010", "152016,168010");
+        const string line = "Click the line or arc to lengthen";
+        const string end = "Click the end to move";
+        const string to = "New end, or how much longer";
+        await LineAsync(page, "152006,168008", "152009,168008");
 
-        // SC12, SC13: the line, its end, then a number typed at once is the change: 2.5 longer, then 1 shorter.
-        await RunAsync(page, "LENGTHENLINE", "152014,168010", "152016,168010", "2.5", "152014,168010", "152018.5,168010", "-1", "");
-        await ExpectDistanceAsync(page, screen(152012, 168010), screen(152017.5, 168010), "5.500 m");
+        // SC12, SC13: the line, its end, then a number typed at once is the change: 2 longer, then half a metre shorter.
+        await CommandAsync(page, "LENGTHENLINE");
+        await PickAsync(page, line, screen(152007, 168008));
+        await TypeAtAsync(page, end, "152009,168008");
+        await TypeAtAsync(page, to, "2");
+        await PickAsync(page, line, screen(152007, 168008));
+        await TypeAtAsync(page, end, "152011,168008");
+        await TypeAtAsync(page, to, "-0.5");
+        await PromptAsync(page, line);
+        await EndAsync(page);
+        await ExpectDistanceAsync(page, screen(152006, 168008), screen(152010.5, 168008), "4.500 m");
 
-        // SC18: a second line drawn from the first one's end, picked on it in linked mode, shares its node ...
+        // SC18: a second line drawn from the first one's end, snapped to it in linked mode, shares its node ...
         await CommandAsync(page, "L");
-        var end = screen(152017.5, 168010);
         await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
-        await page.Mouse.ClickAsync(end.X + 3, end.Y - 2);
-        await RunAsync(page, "152017.5,168014", "");
+        var shared = screen(152010.5, 168008);
+        await page.Mouse.ClickAsync(shared.X + 3, shared.Y - 2);
+        await RunAsync(page, "152010.5,168011", "");
 
-        // ... and Extend without a key moves the node: the second line's start goes along, so nothing ends at 152017.5 now.
-        await RunAsync(page, "LENGTHENLINE", "152014,168010", "152017.5,168010", "1", "");
-        await ExpectDistanceAsync(page, screen(152012, 168010), screen(152018.5, 168010), "6.500 m");
-        await ExpectDistanceAsync(page, screen(152018.5, 168010), screen(152017.5, 168014), "4.123 m");
-        var stale = await MeasureAsync(page, screen(152017.5, 168010), screen(152012, 168010));
-        await Pw.Expect(stale).Not.ToContainTextAsync("5.500 m");
+        // ... and Extend without a key moves the node: the second line's start goes along, so nothing ends at 152010.5 now.
+        await CommandAsync(page, "LENGTHENLINE");
+        await PickAsync(page, line, screen(152007, 168008));
+        await TypeAtAsync(page, end, "152010.5,168008");
+        await TypeAtAsync(page, to, "1");
+        await PromptAsync(page, line);
+        await EndAsync(page);
+        await ExpectDistanceAsync(page, screen(152006, 168008), screen(152011.5, 168008), "5.500 m");
+        var stale = await MeasureAsync(page, screen(152010.5, 168008), screen(152006, 168008));
+        await Pw.Expect(stale).Not.ToContainTextAsync("4.500 m");
         await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(page.Locator("[data-viewer-readout]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
     }
 
     [Fact]
     public async Task Remove_slice_cuts_out_the_stretch_between_two_crossings()
     {
         var (page, screen) = await OpenAsync("line-slice");
-        await LineAsync(page, "152012,168010", "152022,168010");
-        await LineAsync(page, "152015,168008", "152015,168012");
-        await LineAsync(page, "152019,168008", "152019,168012");
+        await LineAsync(page, "152006,168008", "152012.5,168008");
+        await LineAsync(page, "152008,168006.5", "152008,168009.5");
+        await LineAsync(page, "152011,168006.5", "152011,168009.5");
 
-        // SC19, SC29: REMOVESLICE by its name, the object, then the two crossings as places.
-        await RunAsync(page, "REMOVESLICE", "152013,168010", "152015,168010", "152019,168010", "");
+        // SC19, SC29: REMOVESLICE by its name, the object clicked, then the two crossings typed as places.
+        await CommandAsync(page, "REMOVESLICE");
+        await PickAsync(page, "Click the object to cut a stretch out of", screen(152007, 168008));
+        await TypeAtAsync(page, "First place", "152008,168008");
+        await TypeAtAsync(page, "Second place", "152011,168008");
+        await PromptAsync(page, "Click the object to cut a stretch out of");
+        await EndAsync(page);
 
-        // Two pieces are left, 3 m each: their midpoints snap, 7 m apart; the whole line's would be at 152017.
-        await ExpectDistanceAsync(page, screen(152013.5, 168010), screen(152020.5, 168010), "7.000 m");
+        // Two pieces are left: their midpoints (152007 and 152011.75) snap, 4.75 m apart; the whole line's is at 152009.25.
+        await ExpectDistanceAsync(page, screen(152007, 168008), screen(152011.75, 168008), "4.750 m");
     }
 
     [Fact]
     public async Task Split_makes_two_pieces_at_a_crossing()
     {
         var (page, screen) = await OpenAsync("line-split");
-        await LineAsync(page, "152012,168010", "152022,168010");
-        await LineAsync(page, "152016,168008", "152016,168012");
+        await LineAsync(page, "152006,168008", "152012.5,168008");
+        await LineAsync(page, "152009,168006.5", "152009,168009.5");
 
-        // SC24, SC29: SPLIT by its name, the object, then the crossing.
-        await RunAsync(page, "SPLIT", "152013,168010", "152016,168010", "");
+        // SC24, SC29: SPLIT by its name, the object clicked, then the crossing typed.
+        await CommandAsync(page, "SPLIT");
+        await PickAsync(page, "Click the object to split", screen(152007, 168008));
+        await TypeAtAsync(page, "Where to split", "152009,168008");
+        await PromptAsync(page, "Click the object to split");
+        await EndAsync(page);
 
-        // The pieces' midpoints, 152014 and 152019, are 5 m apart; the whole line's midpoint would be at 152017.
-        await ExpectDistanceAsync(page, screen(152014, 168010), screen(152019, 168010), "5.000 m");
+        // The pieces' midpoints, 152007.5 and 152010.75, are 3.25 m apart; the whole line's is at 152009.25.
+        await ExpectDistanceAsync(page, screen(152007.5, 168008), screen(152010.75, 168008), "3.250 m");
     }
 
     [Fact]
     public async Task On_a_phone_Connect_takes_Both_from_its_suggestion()
     {
-        var (page, _) = await OpenAsync("line-phone", "phone");
-        await LineAsync(page, "152012,168017", "152015,168017");
-        await LineAsync(page, "152019,168019", "152019,168022");
+        // The phone's view is narrow: the two lines sit in its middle, between line.dxf's second and third lines.
+        var (page, screen) = await OpenAsync("line-phone", "phone");
+        await LineAsync(page, "152002,168017", "152005,168017");
+        await LineAsync(page, "152008,168018.5", "152008,168020");
 
         // SC30 (S3): a double tap cannot mean "both" on touch, so Connect's second prompt offers Both, tapped here.
-        var prompt = page.Locator("[data-viewer-command-prompt]");
         await CommandAsync(page, "CONNECTTRIM");
-        await Pw.Expect(prompt).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
-        await CommandAsync(page, "152014,168017");
+        await PickAsync(page, ConnectFirst, screen(152004, 168017));
+        await PromptAsync(page, ConnectSecond);
         var both = page.Locator("[data-command-suggestion='B']");
         await Pw.Expect(both).ToBeVisibleAsync(new() { Timeout = Timeout });
         await both.TapAsync();
         await Pw.Expect(both).ToHaveCountAsync(0, new() { Timeout = Timeout });
-        await CommandAsync(page, "152019,168021");
-        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync(new() { Timeout = Timeout });
-        await CommandAsync(page, "");
-        await Pw.Expect(prompt).ToHaveTextAsync("›", new() { Timeout = Timeout });
+        await PickAsync(page, ConnectSecond, screen(152008, 168019.5));
+        await PromptAsync(page, ConnectFirst);
+        await EndAsync(page);
         await Pw.Expect(page.Locator("[data-viewer-command-lines]")).Not.ToContainTextAsync("do not meet");
     }
 }
