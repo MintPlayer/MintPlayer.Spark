@@ -1,54 +1,55 @@
 # Automatic releases: plan
 
-The decisions (D1–D15) and spikes (S1–S5) are in [automatic_releases_PRD.md](automatic_releases_PRD.md). One pull
+The decisions (D1–D16) and spikes (S1–S6) are in [automatic_releases_PRD.md](automatic_releases_PRD.md). One pull
 request, branch `feat/release-on-green-master`. Code and tests are written first; the tests run once, at the end.
 
 ## M1. The setting
 
-- [ ] `VersioningLinesConfig.EachCommit` and `PromotesAutomatically`; `Validate` accepts `manual` and `each-commit`, and
+- [x] `VersioningLinesConfig.EachCommit` and `PromotesAutomatically`; `Validate` accepts `manual` and `each-commit`, and
       refuses `each-commit` without `current: promote` (there would be nothing to promote).
-- [ ] Tests: both values, an unknown one, `each-commit` on a backport line.
+- [x] Tests: both values, an unknown one, `each-commit` on a backport line.
 
 ## M2. Which runs count (D6)
 
-- [ ] `ForgeWorkflowRun` says whether a run is the repository's own and no pull request's; GitHub fills it from `event`
+- [x] `ForgeWorkflowRun` says whether a run is the repository's own and no pull request's; GitHub fills it from `event`
       and `head_repository`.
-- [ ] `ReleaseRecipient.Green` skips the others, so `/release` is covered too.
-- [ ] Tests: a fork's run on the same branch name is passed over; an older, real green run is taken.
+- [x] `ReleaseRecipient.Green` skips the others, so `/release` is covered too.
+- [x] Tests: a fork's run on the same branch name is passed over; an older, real green run is taken.
 
 ## M3. The automatic promotion (D2–D5, D7, D8, D10)
 
-- [ ] `AutomaticRelease`, the state document, as an `[IgnoreProperty]` root on the context.
-- [ ] `AutomaticReleaseMessage` on the versioning lane, deduplicated per repository and cause.
-- [ ] The promotion moves out of `ReleaseRecipient` into a shared service. `/release` and the check both call it; the role
+- [x] `AutomaticRelease`, the state document, as an `[IgnoreProperty]` root on the context.
+- [x] `AutomaticReleaseMessage` on the versioning lane, deduplicated per repository and cause.
+- [x] The promotion moves out of `ReleaseRecipient` into a shared service. `/release` and the check both call it; the role
       check and the versions from the comment stay with `/release`.
-- [ ] `AutomaticReleaseRecipient`:
+- [x] `AutomaticReleaseRecipient`:
   1. read `coverage.yml`; without `each-commit`, delete the document and stop;
   2. settle the open promotions (M4);
   3. take the newest green commit; when it is the one handled last, stop;
   4. promote, report, and mark the commit as handled unless the failure may pass.
-- [ ] What wakes it: a push to the default branch, a finished run of the document's workflow on the default branch or on a
+- [x] What wakes it: a push to the default branch, a finished run of the document's workflow on the default branch or on a
       promoted line, and the hourly job over the documents.
-- [ ] Tests on the store: a promotion and its comment; nothing changed means no comment; the same commit twice; a writer
+- [x] Tests on the store: a promotion and its comment; nothing changed means no comment; the same commit twice; a writer
       that is down is tried again and comments once; a refusal is final; the setting turned off; a commit without a pull
       request; a run that finished while the server was away is found by the hourly job.
-- [ ] Webhook tests: which runs wake the check, with the queue idle. A pull request's run, another workflow, a failed
+- [x] Webhook tests: which runs wake the check, with the queue idle. A pull request's run, another workflow, a failed
       build and a repository without the document wake nothing.
-- [ ] The registration inventory lists the new recipients and the job.
+- [x] The registration inventory lists the new recipients and the job.
 
 ## M4. A failed release is reported (D9)
 
-- [ ] A promotion stays open in the document until its line's run finished. A failed or timed-out run gets a comment with
+- [x] A promotion stays open in the document until its line's run finished. A failed or timed-out run gets a comment with
       its link on the same pull request; a cancelled one gets none when a newer promotion replaced it.
-- [ ] Tests: failed, succeeded, replaced, reported once.
+- [x] Tests: failed, succeeded, replaced, reported once.
 
 ## M5. Spark, the texts and the docs
 
-- [ ] `coverage.yml`: `trigger: each-commit`.
-- [ ] `dotnet-build-master.yml`: D11, with a check in `tools/` so it is not undone.
-- [ ] Texts that say a line moves only with `/release`: the backport answer, the hand-tag comment, the line policy, the
+- [x] `coverage.yml`: `trigger: each-commit`.
+- [x] `dotnet-build-master.yml`: D11 and D16, with a check in `tools/` so they are not undone, and that every npm
+      package under `libs/node_packages` is handed to the publish job.
+- [x] Texts that say a line moves only with `/release`: the backport answer, the hand-tag comment, the line policy, the
       supported lines, the onboarding's notes.
-- [ ] `docs/code-coverage/versioning.md` and `backports.md`; `CLAUDE.md`'s "Versions come from tags"; pointers in
+- [x] `docs/code-coverage/versioning.md` and `backports.md`; `CLAUDE.md`'s "Versions come from tags"; pointers in
       `release_lines_recovery_plan.md` §2b.
 
 ## Gate

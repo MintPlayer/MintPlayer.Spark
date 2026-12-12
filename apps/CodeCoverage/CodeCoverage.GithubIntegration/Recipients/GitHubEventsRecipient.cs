@@ -726,6 +726,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
         // anything is queued.
         await RaiseReportedCheckAsync(message.EventType, root, repositoryId, ct);
         await RaiseVersioningRunCompletedAsync(message.EventType, action, root, repositoryId, ct);
+        await RaiseReleaseWorkflowRunCompletedAsync(message.EventType, action, root, repositoryId, ct);
 
         if (Build(repositoryId) is not { } evt) return;
         var queue = await session.LoadAsync<MergeQueue>(MergeQueue.DocumentId(repositoryId), ct);
@@ -758,6 +759,25 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
             return;
         if (!await session.ExistsAsync(typeof(VersioningRun), VersioningRun.DocumentId(EForgeProvider.GitHub, gitHubId, runId, (int)attempt), ct)) return;
         await RaiseAsync(new VersioningRunCompleted(repositoryId, runId, (int)attempt, Text(run, "conclusion"), Text(run, "html_url")), ct);
+    }
+
+    /// <summary>
+    /// <see cref="ReleaseWorkflowRunCompleted"/> for a finished run an automatic release waits for, before the busy filter.
+    /// Which workflow and which branches is a point load of the repository's <see cref="AutomaticRelease"/>, which only a
+    /// repository with <c>versioning.lines.trigger: each-commit</c> has, so every other run raises nothing.
+    /// </summary>
+    private async Task RaiseReleaseWorkflowRunCompletedAsync(string eventType, string? action, JsonElement root, string repositoryId, CancellationToken ct)
+    {
+        if (eventType != "workflow_run" || action != "completed" || Child(root, "workflow_run") is not { } run
+            || Number(run, "id") is not { } runId || Number(run, "run_attempt") is not { } attempt
+            || Text(run, "path") is not { } path || Text(run, "head_branch") is not { } branch
+            || Child(root, "repository") is not { } repo || Number(repo, "id") is not { } gitHubId
+            || Services.GitHubForgeMergeQueue.IsForeign(run, gitHubId))
+            return;
+        if (await session.LoadAsync<AutomaticRelease>(AutomaticRelease.DocumentId(repositoryId), ct) is not { } state
+            || !state.Follows(path, branch, Text(repo, "default_branch")))
+            return;
+        await RaiseAsync(new ReleaseWorkflowRunCompleted(repositoryId, runId, (int)attempt), ct);
     }
 
     /// <summary>

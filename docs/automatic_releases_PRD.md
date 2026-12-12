@@ -62,6 +62,7 @@ versioning:
 | D13 | **The line keeps running its tests before it publishes.** | Decided in Q-A (2026-11-11). Measured on 2026-12-12: 12 minutes per line, and with both lines at once no job waited longer than 67 s for a runner. |
 | D14 | **The onboarding keeps writing `trigger: manual`.** | Publishing on every merge cannot be undone, so a repository should choose it. Its notes and the docs name the option. |
 | D15 | **Spark switches in the same pull request** (owner, 2026-12-12). | One pull request per task. §5 says why the order is safe. |
+| D16 | **One npm publish step over `libs/node_packages`** replaces the four steps per package. | The .NET release of 2026-12-12 (run 48994305010) pushed all its NuGet packages and then failed: "No publishable package.json found under libs/node_packages/webhooks-receiver/dist". The tags of the three free npm packages are on the Angular line only, so on the .NET line they stay private placeholders, and the step fails on *every* .NET release. The action scans a folder recursively, skips private packages and tries every package even when one fails (read in its code at `publish-npm-packages-v1`). |
 
 [failed]: https://docs.github.com/en/webhooks/using-webhooks/handling-failed-webhook-deliveries
 [concurrency]: https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
@@ -80,8 +81,8 @@ versioning:
 
 - **Older lines** take backports. Merging one already releases it, because the push starts the line's run.
 - **A new npm package** still needs a first publish and a trusted publisher by hand. npm offers a trusted publisher only
-  for a package that exists, and asks for the owner's passkey. Until then the npm step fails the release run, after the
-  NuGet packages went out. D9 reports it, and a re-run publishes the rest.
+  for a package that exists, and asks for the owner's passkey. Until then the npm step fails the release run, after
+  everything else went out (D16). D9 reports it, and a re-run publishes the package.
 - **Versions** come from the engine. An API break in a package without a platform (a *free* one) still needs a tag
   pushed by hand (#797).
 
@@ -102,9 +103,17 @@ versioning:
 | S2 | Do two lines releasing at once choke on the 20 runners? | **No.** Runs 48994133887 and 48994305010 started 105 s apart; the second one's jobs waited at most 67 s. |
 | S3 | What happens to a release that is cancelled between tagging and publishing? | **The next run repairs it** (read in the workflow): every package is packed at its last tag's version and the push skips what exists. A package that changed again skips a version. D11 prevents it. |
 | S4 | Can a fork's run be taken for master's? | **In the listing, yes; in a release, no** (read in `GitHubForgeMergeQueue.ListWorkflowRunsAsync` and `PromoteService`). Hence D6. |
+| S6 | Can one npm step cover every package, and skip the ones the line does not release? | **Yes** (read in the action's `discoverPackages` and `run`). `ng-spark` always has a version, so the folder is never empty. |
 | S5 | Does the whole path work on the live server? | After the deploy, on `PieterjanDeClippel/SparkTest` (plan M5). It cannot run earlier: the webhook goes to production. |
 
 ## 7. Log
 
 - **2026-12-12.** The owner asked why a release needs a person at all. Investigated, and this PRD written. The owner
   approved `each-commit` for Spark's two current lines, in one pull request.
+- **2026-12-12.** Both lines released by hand first, to see the whole path work and to clear what was waiting:
+  `angular-22.x` (run 48994133887) succeeded. `dotnet-11.x` (run 48994305010) tagged 73 packages, all on nuget.org
+  within the hour, and then failed on an npm step: D16.
+- **2026-12-12.** Built as decided. Two details the code settled:
+  - *The comments are kept in the state document until they are posted.* A rate limit between the promotion and its
+    comment would otherwise lose it, because the next check finds the line already moved and says nothing.
+  - *A repository that is deleted loses its document at the next check*, or the hourly job would ask about it forever.

@@ -270,6 +270,9 @@ public class ReleaseLinesTests
     [Theory]   // Segment P, P0
     [InlineData("promote", null, null, "publish.yml", null)]
     [InlineData("backport", "backport", "manual", null, null)]
+    [InlineData("promote", "backport", "each-commit", "publish.yml", null)]
+    [InlineData("backport", null, "each-commit", "publish.yml", "each-commit needs current: promote")]
+    [InlineData(null, null, "each-commit", null, "each-commit needs current: promote")]
     [InlineData("fast-forward", null, null, null, "versioning.lines.current")]
     [InlineData(null, "promote", null, null, "versioning.lines.past")]
     [InlineData(null, null, "nightly", null, "versioning.lines.trigger")]
@@ -289,6 +292,14 @@ public class ReleaseLinesTests
         new VersioningLinesConfig { Current = "backport" }.PromotesCurrent.Should().BeFalse();
         new VersioningLinesConfig { Current = "promote" }.PromotesCurrent.Should().BeTrue();
     }
+
+    [Theory]   // docs/automatic_releases_PRD.md D1
+    [InlineData("promote", "each-commit", true)]
+    [InlineData("promote", "manual", false)]
+    [InlineData("promote", null, false)]
+    [InlineData("backport", "each-commit", false)]
+    public void Lines_release_by_themselves_only_when_each_commit_promotes_them(string current, string? trigger, bool automatic)
+        => new VersioningLinesConfig { Current = current, Trigger = trigger }.PromotesAutomatically.Should().Be(automatic);
 
     [Fact]   // Segment P, P0: the current line is the highest major of its ecosystem
     public void The_current_line_of_each_ecosystem_has_the_highest_major()
