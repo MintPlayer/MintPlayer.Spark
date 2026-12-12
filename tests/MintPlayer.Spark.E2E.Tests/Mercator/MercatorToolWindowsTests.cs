@@ -34,10 +34,26 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
     private static ILocator Movable(IPage page, string window, string tool) =>
         Window(page, window).Locator($"[data-bb-action='button-menu']:has([data-tool='{tool}'])");
 
-    /// <summary>The tools a window shows, in order.</summary>
-    private static Task<string[]> ToolsAsync(IPage page, string window) =>
-        Window(page, window).Locator("[data-bb-action='command'] [data-tool], [data-bb-action='button-menu'] [data-tool]")
-            .EvaluateAllAsync<string[]>("(icons) => icons.map((icon) => icon.getAttribute('data-tool'))");
+    /// <summary>
+    /// Waits until the tools a window shows, in order, satisfy <paramref name="expected"/>. A change is drawn after the key or
+    /// the click that made it has returned, so one read can still find the order from before it.
+    /// </summary>
+    private static async Task ExpectToolsAsync(IPage page, string window, Func<string[], bool> expected, string because)
+    {
+        var icons = Window(page, window).Locator("[data-bb-action='command'] [data-tool], [data-bb-action='button-menu'] [data-tool]");
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            var tools = await icons.EvaluateAllAsync<string[]>("(icons) => icons.map((icon) => icon.getAttribute('data-tool'))");
+            if (expected(tools)) return;
+            if (clock.ElapsedMilliseconds > Timeout) throw new Xunit.Sdk.XunitException($"{because}, but {window} shows {string.Join(' ', tools)}");
+            await Task.Delay(50);
+        }
+    }
+
+    /// <summary>The same, for a window that begins with these tools.</summary>
+    private static Task ExpectFirstToolsAsync(IPage page, string window, params string[] first) =>
+        ExpectToolsAsync(page, window, tools => tools.Take(first.Length).SequenceEqual(first), $"{window} begins with {string.Join(' ', first)}");
 
     private static async Task CustomizeAsync(IPage page)
     {
@@ -100,7 +116,7 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await page.Mouse.MoveAsync(to.X + 4, to.Y + to.Height / 2, new() { Steps = 12 });
         await page.Mouse.UpAsync();
         await Pw.Expect(Movable(page, "draw", "move")).ToBeVisibleAsync();
-        (await ToolsAsync(page, "draw")).Take(3).Should().Equal("line", "move", "polyline");
+        await ExpectFirstToolsAsync(page, "draw", "line", "move", "polyline");
 
         // A window of their own, named at once, with Line in it, which stays in Draw too (SC6, SC7, D25). What is typed in
         // "Add a tool" filters the list, and never reaches the command line (SC18).
@@ -141,9 +157,9 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await other.GotoAsync(page.Url);
         await WaitForViewerAsync(other);
         await Pw.Expect(Window(other, own)).ToBeVisibleAsync(new() { Timeout = Timeout });
-        (await ToolsAsync(other, own)).Should().Equal("line");
-        (await ToolsAsync(other, "draw")).Take(3).Should().Equal("line", "move", "polyline");
-        (await ToolsAsync(other, "modify")).Should().NotContain("break").And.NotContain("move");
+        await ExpectToolsAsync(other, own, tools => tools is ["line"], "the user's own window holds Line alone");
+        await ExpectFirstToolsAsync(other, "draw", "line", "move", "polyline");
+        await ExpectToolsAsync(other, "modify", tools => tools.Contains("copy") && !tools.Contains("break") && !tools.Contains("move"), "Break and Move left Modify");
         await Pw.Expect(other.Locator("[data-tool-window-button='annotate']")).ToHaveCountAsync(0);
 
         // Reset puts one window back, after a question (SC9): a tool that was moved away returns with it.
@@ -193,8 +209,8 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
 
         // Without a mouse (SC16): Alt and an arrow move it within its group, and its menu into another window.
         await page.Keyboard.PressAsync("Alt+ArrowRight");
+        await ExpectFirstToolsAsync(page, "modify", "move", "copy", "rotate", "mirror", "scale");
         await Pw.Expect(scale).ToBeFocusedAsync();
-        (await ToolsAsync(page, "modify")).Take(5).Should().Equal("move", "copy", "rotate", "mirror", "scale");
         await page.Keyboard.PressAsync("Enter");
         var target = page.Locator(".button-bar-panel [role='menuitem']").Filter(new() { HasText = "Lines (Draw)" });
         await Pw.Expect(target).ToBeVisibleAsync();
