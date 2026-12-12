@@ -1,6 +1,9 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    // Node's own rules: a relative import without its extension builds, and then Node can't load it.
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
     "noEmit": false,
     "rootDir": "src",
     "outDir": "dist",

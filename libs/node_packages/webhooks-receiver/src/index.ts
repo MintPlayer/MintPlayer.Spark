@@ -7,7 +7,7 @@ export {
   WebhookVerificationError,
   webhookHeaders,
   webhookSecretPrefix,
-} from './verify';
-export type { VerifiedWebhook, WebhookBody, WebhookHeaderSource, WebhookVerificationFailure, WebhookVerifierOptions } from './verify';
-export { createWebhookReceiver, pingEventType } from './receiver';
-export type { WebhookEvent, WebhookHandlers, WebhookReceiveResult, WebhookReceiver, WebhookReceiverOptions } from './receiver';
+} from './verify.js';
+export type { VerifiedWebhook, WebhookBody, WebhookHeaderSource, WebhookVerificationFailure, WebhookVerifierOptions } from './verify.js';
+export { createWebhookReceiver, pingEventType } from './receiver.js';
+export type { WebhookEvent, WebhookHandlers, WebhookReceiveResult, WebhookReceiver, WebhookReceiverOptions } from './receiver.js';

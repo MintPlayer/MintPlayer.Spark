@@ -1,0 +1,24 @@
+{
+  "name": "@mintplayer/preset-diff",
+  "version": "0.0.0-PLACEHOLDER",
+  "description": "A user's changes over a preset, for an ordered tree: windows with their buttons, a menu, a list of columns. Computes the shortest diff, and lays it over a later version of the preset.",
+  "keywords": ["preset", "customization", "diff", "tree", "toolbar", "mintplayer"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/node_packages/preset-diff"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json && node build-manifest.mjs",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  }
+}
