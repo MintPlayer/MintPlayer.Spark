@@ -429,7 +429,7 @@ service too. This branch is then rebased onto master.
 | M | What | Needs | Tests |
 |---|---|---|---|
 | M0 | ng-bootstrap `^22.39.0` in the root `package.json`; the grill (Q1–Q5) | — | The apps' type-check |
-| M1 | `@mintplayer/preset-diff` (§5.1), with its README, its Nx targets and its place in CI and `coverage.yml` | Q4 | R1–R7 |
+| M1 | `@mintplayer/preset-diff` (§5.1), with its README, its Nx targets and its place in CI and the release workflow | Q4 | R1–R7 |
 | M1b | `@mintplayer/keymap` (§5.4, D27): the move, Mercator's presets passed in, its place in CI and in the app images' builds | M0 | The engine's tests moved, with their assertions unchanged; Mercator's preset tests |
 | M2 | The presets as data with ids and names; the checked-in id list (D8) | Q1, Q3, M1 | Every id stable; every command known; every name in three languages |
 | M3 | `ToolPreset` and `ToolChanges`: entity, validation, "Download my data" (D13) | Q2 | Server: merge, refusals, export, deletion; a keyboard change leaves the tool set alone (D24) |
@@ -453,6 +453,5 @@ service too. This branch is then rebased onto master.
 - **2026-12-11:** Issue #822 from the grill of #804. Three investigators read Mercator, ng-bootstrap and Spark. The owner
   decided D2 and D3.
 - **2026-12-12:** ng-bootstrap 22.39.0 was published with the widgets. F1–F8 were read in the code and in the published
-  packages. This file was written. The owner answered Q1 (D23) and
-  Q2 (D24), Q3 (D25) and Q4 (D26), and
-  Q5 (D27), which adds the keymap library. **NEXT:** #823 merges; then the spikes and M0.
+  packages. This file was written. The owner answered Q1–Q5 (D23–D27); Q5 adds the keymap library.
+  **NEXT:** pull request #823 merges; then the spikes and M0.
