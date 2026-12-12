@@ -3,7 +3,7 @@ import type { KeyboardPresetId } from '@mintplayer/mercator-core';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsRadioComponent } from '@mintplayer/ng-bootstrap/radio';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -19,7 +19,7 @@ import { freeName, MAX_OWN_WINDOWS, MAX_TOOL_NAME, ownWindows, toolIcon, toolNam
  */
 @Component({
   selector: 'app-customize-panel',
-  imports: [BsAlertComponent, BsButtonTypeDirective, BsFormComponent, BsRadioComponent, SparkIconComponent, TranslateKeyPipe],
+  imports: [BsAlertComponent, BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, BsRadioComponent, SparkIconComponent, TranslateKeyPipe],
   templateUrl: './customize-panel.component.html',
   styleUrl: './customize-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
