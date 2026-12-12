@@ -294,6 +294,8 @@ session scratchpad. Their conclusions are copied into this file, because the scr
   - **An unknown command id is kept**, so a newer client's change survives an older one. The client ignores ids it
     does not know.
   - **The account deletion** already removes the document.
+  - **Since #822** it also holds `ToolPreset` and `ToolChanges`, and the two choices never change each other
+    (`docs/mercator_tool_customization_PRD.md` D13, D24). The engine itself is `@mintplayer/keymap` (D27 there).
 - **D24 — The settings document joins "Download my data"**, the shortcuts and the LINK default alike. It holds the
   user's own data, and the export leaves it out today (F6).
 - **D25 — A visitor's keys are the Pythagoras preset with nothing stored.**
@@ -610,7 +612,7 @@ pasted shapes can be seen and edited.
   - it loads the settings (GET `/api/mercator/settings` for a signed-in user; the default preset for a visitor, and again
     after a sign-in or sign-out);
   - it resolves the `Keymap` for the platform it detects, with M2's `resolve`;
-  - it saves (PUT), and announces the save on `BroadcastChannel('mercator-keymap')`, so every open editor reloads.
+  - it saves (PUT), and announces the save on `BroadcastChannel('mercator-settings')`, so every open editor reloads.
 - **The command catalogue:** `VIEWER_COMMANDS` moves to its own module, `viewer/viewer-commands.ts`, so the page can
   list the commands without loading the viewer.
 - **Route `account/shortcuts`**, mounted by a Mercator `SparkAuthRoutesFeature` beside `withAccount()` (F7), with a

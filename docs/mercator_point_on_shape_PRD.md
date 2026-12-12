@@ -345,6 +345,8 @@ distance. Pythagoras alone asks after the click.
   - Spike S6 audits every one and proposes a map.
   - The owner approves the map.
   - M6 builds it.
+  - **Since #822** the map is the content of the tool set "All tools", which a user can change
+    (`docs/mercator_tool_customization_PRD.md` D23).
 - **D13 — Touch: a first tap previews, and a tap on its marker clicks.** The owner: "tap on a line should probably first
   show a red sparkling icon which disappears after 3 seconds, tapping that red icon again means actually clicking".
   - Which taps preview (Q9, Q10, B): a tap that snapped to something, a well-known point or a shape.
@@ -854,7 +856,8 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     - **The View window keeps the pane id `navigate`;** only its title changed.
     - **The size toggle** is an item of the Windows menu (`data-tool-window-size`).
     - **A saved layout that lacks a new window,** open or closed, is not restored (`restoreToolLayout`): the new default
-      opens once and is saved from then on.
+      opens once and is saved from then on. Replaced in #822: the new window is placed in the layout that was kept
+      (`docs/mercator_tool_customization_PRD.md` D14).
     - **It did not keep to TDD:** it wrote `tool-windows.spec.ts` after the code.
     - **Its one E2E build ran `npm install` in the worktree,** which has no `node_modules`. It was still installing five
       minutes in, when the main thread stopped the build and then the agent. The agent then reported the install's exit

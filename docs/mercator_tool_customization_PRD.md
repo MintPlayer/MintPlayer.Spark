@@ -1,9 +1,9 @@
 # PRD and plan: tool windows a user arranges, over presets (#822)
 
-**Status (2026-12-12):** grilled; Q1–Q5 are answered. D1–D4 and D23–D27 (§4) are the owner's decisions. D5–D22 are
-Claude's, taken from the evidence in §2 and open to the owner's override. Nothing is built.
+**Status (2026-12-12):** built, M0–M7; §7 has each milestone's state, and §9 what was measured. D1–D4 and D23–D27 (§4)
+are the owner's decisions. D5–D22 are Claude's, taken from the evidence in §2 and open to the owner's override.
 
-This file is both the PRD and the plan. It amends, with a pointer there when the work lands:
+This file is both the PRD and the plan. It amends, with a pointer there:
 
 - `docs/mercator_PRD.md` §5.50–§5.54 (the tool windows, the Windows menu, the saved arrangement);
 - `docs/mercator_point_on_shape_PRD.md` D12 (the re-group map becomes the content of a preset);
@@ -274,13 +274,17 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
     command line takes no letters.
   - **Delete and Backspace on a focused button remove it**, since that is what the user means. If the bar can't offer
     that, it is asked for in an ng-bootstrap issue, and until then the keys do nothing.
+  - **As built:** the bar can't (S3), so the two keys do nothing until ng-bootstrap#485 is done. The guard is `keepsKeys` (`viewer/command-line.component.ts`):
+    it holds in anything marked `data-own-keys`, which is a bar while it is customized, and in a bar's open menu.
 - **D17 — Customizing happens in the windows themselves**, not on a settings page. The user sees the result at once, and it
   is the mode ng-bootstrap offers. The drawing stays visible, and running a tool waits until Done.
 - **D18 — A "Customize" window holds what belongs to no single window** (§5.3):
   - the tool set, "New window", every window with Show, Rename and Remove, "Reset all" and Done;
   - it is an ordinary dock pane, so on a phone it is a tab like the others;
   - it is never kept in the saved arrangement, and closing it means Done;
-  - the Windows menu opens it, with "Customize…".
+  - the Windows menu opens it, with "Customize…";
+  - **a window's name in the list brings that window to the front** (added while building, from S2). Customizing makes the
+    windows taller, so one can cover another in the same column, and a drag needs both in sight.
 - **D19 — A change is saved by itself**, about a second after the last one.
   - A save that fails says so and is tried again at the next change and at Done. The change stays on the screen.
   - Another open tab follows through the settings' `BroadcastChannel`, as the keymap's does (SC23). The last save wins.
@@ -293,7 +297,8 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
 - **D22 — `app-tool-palette` goes, and `bs-button-bar` takes its place.**
   - A floating window, or one docked beside the drawing: `stack`, six icons a line.
   - A window docked above or below the drawing (a phone): one row. What doesn't fit goes into "More", instead of today's
-    sideways scroll.
+    sideways scroll. While customizing it takes at most 32% of the screen's height and scrolls: without that limit a
+    phone's drawing had no height left (S2).
   - `data-tool` moves to the icon inside the button, and the tests' helper finds the button from there (F8).
 
 ### Questions for the owner
@@ -351,8 +356,15 @@ function diffTree<D>(preset: readonly PresetNode<D>[], tree: readonly PresetNode
 - **`editor/tool-presets.ts`:** the sets of Q1 as data: windows, groups (id, label key, commands), icons. Today's
   `TOOL_PANES` becomes the first. Every group gets a name in English, French and Dutch.
 - **`editor/tool-set.service.ts`:** holds the set and the changes; resolves, saves and follows other tabs (D13, D15, D19).
+- **`editor/tool-tree.ts`:** the user's tree as the bars draw it, and the tree after a bar's change. Pure.
+- **`preferences/user-settings.service.ts`:** loads and saves the settings document for the keyboard and the tool windows
+  alike, with the three states of D15.
 - **`editor/tool-windows.ts`:** keeps the panes' options, the default places and the titles, computed from the resolved
-  tree instead of the constant. `restoreToolLayout` and `withToolPaneShown` go (F6).
+  tree instead of the constant. `arrangedLayout` replaces `restoreToolLayout`: it reconciles a kept arrangement with the
+  user's windows, and says which of the user's own it lost.
+- **`editor/tool-commands.ts`:** the catalog for the bars: each command's label, icon, category, and whether it is pressed
+  or disabled.
+- **`editor/tool-bar.component`** draws one window, and **`editor/customize-panel.component`** is the Customize window.
 - **A change from a bar** becomes a new tree through `applyButtonBarChange` on every window, with `create` giving a group
   its id; then `diffTree` gives what is stored.
 
@@ -362,12 +374,14 @@ function diffTree<D>(preset: readonly PresetNode<D>[], tree: readonly PresetNode
 [
   { "op": "remove", "id": "cmd:break" },
   { "op": "place", "id": "cmd:trim", "parent": "modify/edges", "after": null, "before": "cmd:offset" },
-  { "op": "place", "id": "u-19c2a7", "parent": null, "after": "draw", "before": "annotate", "label": "My tools" },
-  { "op": "place", "id": "u-5d10be", "parent": "u-19c2a7", "after": null, "before": null, "label": "Daily" },
-  { "op": "place", "id": "u-7f3a90", "parent": "u-5d10be", "after": null, "before": null, "command": "line" },
-  { "op": "set", "id": "modify/edges", "label": "Edges and corners" }
+  { "op": "place", "id": "u-19c2a7", "parent": null, "after": "draw", "before": "annotate", "data": { "name": "My tools" } },
+  { "op": "place", "id": "u-5d10be", "parent": "u-19c2a7", "after": null, "before": null, "data": { "name": "Daily" } },
+  { "op": "place", "id": "u-7f3a90", "parent": "u-5d10be", "after": null, "before": null, "data": { "command": "line" } },
+  { "op": "set", "id": "modify/edges", "data": { "name": "Edges and corners" } }
 ]
 ```
+
+The server writes an absent member as `null`, so the library reads `null` as absent.
 
 ### 5.3 What the user sees
 
@@ -423,20 +437,20 @@ function clashes(bindings: readonly Binding[], ids?: Iterable<string>, rules?: K
 
 ## 7. Plan
 
-Building starts after pull request #823 (#804) is merged: it changes `tool-windows.ts`, `MercatorUserSettings` and its
-service too. This branch is then rebased onto master.
+Building started after pull request #823 (#804) was merged: it changed `tool-windows.ts`, `MercatorUserSettings` and its
+service too. This branch was then rebased onto master.
 
 | M | What | Needs | Tests |
 |---|---|---|---|
-| M0 | ng-bootstrap `^22.39.0` in the root `package.json`; the grill (Q1–Q5) | — | The apps' type-check |
-| M1 | `@mintplayer/preset-diff` (§5.1), with its README, its Nx targets and its place in CI and the release workflow | Q4 | R1–R7 |
-| M1b | `@mintplayer/keymap` (§5.4, D27): the move, Mercator's presets passed in, its place in CI and in the app images' builds | M0 | The engine's tests moved, with their assertions unchanged; Mercator's preset tests |
-| M2 | The presets as data with ids and names; the checked-in id list (D8) | Q1, Q3, M1 | Every id stable; every command known; every name in three languages |
-| M3 | `ToolPreset` and `ToolChanges`: entity, validation, "Download my data" (D13) | Q2 | Server: merge, refusals, export, deletion; a keyboard change leaves the tool set alone (D24) |
-| M4 | The service with its three states; the keyboard page's fix (D15, D19) | M2, M3 | Loading, failed load, retry, another tab |
-| M5 | `bs-button-bar` in the windows; the reconcile (D14, D22) | S1, S4, M4 | Unit: places, filters. E2E: today's window test on the new bar |
-| M6 | Customize: the mode, the Customize window, the keys (D16–D21) | S2, S3, M5 | E2E: SC4–SC10, SC16, SC17, SC19, SC21; a phone run of SC15 |
-| M7 | Docs: the pointers named at the top, this file's log | all | The one build and test run |
+| M0 | Done (`5713c1613`). ng-bootstrap `^22.39.0` in the root `package.json`; the grill (Q1–Q5) | — | The apps' type-check |
+| M1 | Done (`36190d1c8`, `e45aa4b22`, `f6b468d5a`). `@mintplayer/preset-diff` (§5.1), with its README, its Nx targets and its place in CI and the release workflow | Q4 | R1–R7 |
+| M1b | Done (`5713c1613`, `e45aa4b22`). `@mintplayer/keymap` (§5.4, D27): the move, Mercator's presets passed in, its place in CI and in the app images' builds | M0 | The engine's tests moved, with their assertions unchanged; Mercator's preset tests |
+| M2 | Done (`7a64fef08`). The presets as data with ids and names; the checked-in id list (D8) | Q1, Q3, M1 | Every id stable; every command known; every name in three languages |
+| M3 | Done (`7a64fef08`). `ToolPreset` and `ToolChanges`: entity, validation, "Download my data" (D13) | Q2 | Server: merge, refusals, export, deletion; a keyboard change leaves the tool set alone (D24) |
+| M4 | Done (`7a64fef08`). The service with its three states; the keyboard page's fix (D15, D19) | M2, M3 | Loading, failed load, retry, another tab |
+| M5 | Done. `bs-button-bar` in the windows; the reconcile (D14, D22) | S1, S4, M4 | Unit: places, filters. E2E: today's window test on the new bar |
+| M6 | Done. Customize: the mode, the Customize window, the keys (D16–D21) | S2, S3, M5 | E2E: SC4–SC10, SC16, SC17, SC19, SC21; a phone run of SC15 |
+| M7 | Done. Docs: the pointers named at the top, this file's log | all | The one build and test run |
 
 ## 8. Out of scope
 
@@ -454,4 +468,31 @@ service too. This branch is then rebased onto master.
   decided D2 and D3.
 - **2026-12-12:** ng-bootstrap 22.39.0 was published with the widgets. F1–F8 were read in the code and in the published
   packages. This file was written. The owner answered Q1–Q5 (D23–D27); Q5 adds the keymap library.
-  **NEXT:** pull request #823 merges; then the spikes and M0.
+- **2026-12-12, the spikes,** in the running app at 1520×860 and 390×844, signed in, with one line in the drawing:
+  - **S1 passes.** A floating window is 214.2 px wide (about 216 before), its buttons are 33.6×31.6 px, and six stand on a
+    line. Draw is 339 px high, Modify 281, Select and Properties 100. Nothing scrolls. On the phone a window is one row of
+    43.6 px, with 9 of Modify's 22 buttons and "More". The running tool has its blue frame, in light and in dark.
+  - **S2 passes, with limits.** Between two visible windows a button can be dragged, and a whole group by its header. One
+    drag is stored as one `place`. "Move to…" reaches a window in the background, and "Add a tool" filters. The windows
+    keep their width, and grow to 244–758 px high.
+    - **Not possible:** holding a button over the tab of a window in the background doesn't bring that window to the front.
+      The ways around it are a click on its name in the Customize window, and "Move to…".
+    - The drag's ghost shows a cut-off label ("C…") instead of the icon, and the catalog doesn't show where a command
+      already stands (D25). All three are in MintPlayer/mintplayer-ng-bootstrap#485, with D16's Delete key.
+  - **S3 passes.** With a line selected and the focus on a customizing button, these left the selection, the undo list and
+    the command line alone: Delete, Backspace, `l`, F3, Ctrl+Z, Ctrl+K, Alt with the arrows, Enter, Space and Escape.
+  - **S4 passes.** No arrangement lost a window the user still has, and the bars stayed in their trays. A window without a
+    kept width can land almost outside a smaller screen, so Mercator keeps it inside itself (ng-bootstrap#485).
+- **2026-12-12, found while building:**
+  - **The keyboard page would have saved the preset over the user's changes** after a failed load (F4, read in the code and
+    not seen in production). M4 fixes it, and its tests cover the three states.
+  - **A closed pane keeps its content in the page**, hidden. The Customize window is therefore drawn only while customizing,
+    or its half-answered questions would still be there the next time.
+  - **A visitor is most often the user, signed out or offline** (F3). So when the kept arrangement holds windows of a
+    user's own that a visitor doesn't have, it is shown without them, and not written back.
+  - **Customizing covers part of a neighbour** on a 1280 px screen: Properties lies over the lower half of Modify. A click on
+    Modify's name in the Customize window brings it forward (D18), and the browser test does the same.
+- **2026-12-12, the one test run (M7), locally:** the app's 309 unit tests, of which three were wrong in the test and were
+  corrected; `Mercator.Tests`, 93 passed; and 11 browser tests: the five of `MercatorToolWindowsTests` (SC2–SC10, SC15–SC19,
+  SC21, SC23) and the existing ones that use a tool window most. The rest is for the pull request's checks.
+- **Not checked:** a real touch screen, Alt+Left in a real browser, and a screen reader.
