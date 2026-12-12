@@ -262,14 +262,23 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         await ExpectDrawAsItWasAsync("with two layouts open");
 
         // Its tab moves a layout (D82): below the other, and then into its tabs.
-        var paper = Sketch(page, Paper);
         await DragTabAsync(page, $"sketch:{Paper}", model, "bottom");
+        // Both panes in one reading: the editor's sizes follow the dock's a frame or more after the drop.
+        var dropped = Stopwatch.StartNew();
+        while (!await page.EvaluateAsync<bool>("""
+            (paper) => {
+              const box = (sketch) => document.querySelector(`[data-sketch='${sketch}']`).getBoundingClientRect();
+              const above = box('model');
+              const below = box(paper);
+              return below.top >= above.bottom && Math.abs(below.width - above.width) <= 1;
+            }
+            """, Paper))
+        {
+            dropped.ElapsedMilliseconds.Should().BeLessThan(Timeout, "the layout was dropped below model space, and is as wide");
+            await Task.Delay(50);
+        }
         await Pw.Expect(Shown(page)).ToHaveCountAsync(2);
         await ExpectDrawAsItWasAsync("with one layout below the other");
-        var above = (await model.BoundingBoxAsync())!;
-        var below = (await paper.BoundingBoxAsync())!;
-        below.Y.Should().BeGreaterThanOrEqualTo(above.Y + above.Height, "the layout was dropped below model space");
-        Math.Abs(below.Width - above.Width).Should().BeLessThanOrEqualTo(1, "and is as wide");
 
         await DragTabAsync(page, $"sketch:{Paper}", model, "center");
         await Pw.Expect(Shown(page)).ToHaveCountAsync(1);

@@ -6844,7 +6844,8 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
       `withWindowsKept` gives the windows the share they had: 377 px before, 380 px after (one divider fewer).
     - The dock reports a drop while its drag still runs, and ignores a layout it gets before the drag has ended
       (`replaceLayout` in ui-core's `dock.core.ts`: `if (interacting()) return`). The editor therefore answers after the
-      next render and one timer, which always come after the dock's own.
+      next render and one timer, which always come after the dock's own. Until then the dock's sizes show: in a browser
+      slowed down 6 times, from 470 ms to 747 ms after the drop. Only the dock can avoid that.
   - *Rejected:* the dock's tabs instead of the pills. Every sketch would then have a tab from the start. That undoes
     the owner's pills, and takes a tab strip's height from every drawing with a paper layout.
 - **D82 — One open sketch looks as it does today:** no tab, no frame, never moved or closed. With two or more, each pane
