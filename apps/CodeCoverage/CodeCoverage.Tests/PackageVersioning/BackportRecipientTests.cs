@@ -166,6 +166,11 @@ public class BackportRecipientTests : CoverageTest
         forge.Comments.Single().Body.Should().Contain("`release/dotnet-11.x` is a current line, promoted with `/release`");
         await writer.DidNotReceiveWithAnyArgs().VersioningBackportAsync(default!, default);
 
+        integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>())
+            .Returns("versioning:\n  lines:\n    current: promote\n    trigger: each-commit\n    workflow: release.yml\n");
+        await HandleAsync(store, "maintainer", EBackportSource.Comment, "dotnet-11.x");
+        forge.Comments[1].Body.Should().Contain("`release/dotnet-11.x` is a current line, promoted to every green main commit");
+
         await HandleAsync(store, "maintainer", EBackportSource.Comment, "dotnet-10.x", "dotnet-11.x");
         sent!.Targets.Select(t => t.Branch).Should().Equal("release/dotnet-10.x");
     }

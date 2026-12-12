@@ -659,6 +659,25 @@ public class GitHubForgeMergeQueueTests
         await Throws<ArgumentException>(() => Queue(new StubGitHub()).ListWorkflowRunsAsync(Target(), "../ci.yml", "mq/main/pr-1"));
     }
 
+    /// <summary>GitHub's <c>branch</c> filter compares names only (docs/automatic_releases_PRD.md D6).</summary>
+    [Fact]
+    public async Task A_listed_run_of_a_pull_request_or_of_another_repository_is_marked_foreign()
+    {
+        static string Run(long id, string cause, string head) => $$"""
+            {"id":{{id}},"head_branch":"master","head_sha":"{{Head}}","event":"{{cause}}","status":"completed","conclusion":"success","head_repository":{{head}}}
+            """;
+        var github = new StubGitHub().On(HttpMethod.Get, $"{Repo}/actions/workflows/release.yml/runs?branch=master&per_page=20", HttpStatusCode.OK, $$"""
+            {"total_count":5,"workflow_runs":[
+              {{Run(5, "pull_request", """{"id":555}""")}},{{Run(4, "pull_request_target", """{"id":910040}""")}},{{Run(3, "push", """{"id":555}""")}},
+              {{Run(2, "push", """{"id":910040}""")}},{{Run(1, "workflow_dispatch", "null")}}]}
+            """);
+
+        var runs = await Queue(github).ListWorkflowRunsAsync(Target(), "release.yml", "master");
+
+        runs.Where(r => r.Foreign).Select(r => r.Id).Should().Equal(5, 4, 3);
+        runs.Where(r => !r.Foreign).Select(r => r.Id).Should().Equal(2, 1);
+    }
+
     [Fact]
     public async Task A_cancel_refused_for_a_permission_names_it_and_a_server_error_is_retryable()
     {

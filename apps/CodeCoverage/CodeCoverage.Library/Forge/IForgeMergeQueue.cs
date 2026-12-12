@@ -458,8 +458,11 @@ public enum EForgeDispatchOutcome
 /// <param name="HeadSha">The commit the run built, resolved at dispatch time (D14).</param>
 /// <param name="WorkflowId">The workflow the run is of; null when the forge did not say.</param>
 /// <param name="Attempt">The latest attempt, which <see cref="Status"/> and <see cref="Conclusion"/> describe.</param>
+/// <param name="Foreign">The run is a pull request's or another repository's, so <paramref name="HeadBranch"/> is only the
+/// name of that branch: a fork's pull request from its own <c>master</c> is listed among the runs of <c>master</c>
+/// (automatic releases, D6).</param>
 public sealed record ForgeWorkflowRun(long Id, string Status, string? Conclusion, string HeadSha, string? HeadBranch, string? HtmlUrl,
-    long? WorkflowId = null, int Attempt = 1)
+    long? WorkflowId = null, int Attempt = 1, bool Foreign = false)
 {
     public bool IsCompleted => Status == "completed";
 }

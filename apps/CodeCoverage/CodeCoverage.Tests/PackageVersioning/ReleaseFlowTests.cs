@@ -93,7 +93,8 @@ public class ReleaseFlowTests : CoverageTest
     private async Task ReleaseAsync(ISparkStore store, string actor, params ReleaseVersionRequest[] versions)
     {
         using var session = store.OpenSession();
-        await new ReleaseRecipient(session, new SingleForgeResolver(integration), [forge], [git], writer, http, TimeProvider.System, Tests.Commands.CommandTestKit.Lifecycle(store, new Tests.Commands.FakeCommentReactions()), NullLogger<ReleaseRecipient>.Instance)
+        var promotions = new LinePromotions(session, writer, TimeProvider.System, NullLogger<LinePromotions>.Instance);
+        await new ReleaseRecipient(session, new SingleForgeResolver(integration), [forge], [git], promotions, http, Tests.Commands.CommandTestKit.Lifecycle(store, new Tests.Commands.FakeCommentReactions()), NullLogger<ReleaseRecipient>.Instance)
             .HandleAsync(new ReleaseMessage { RepositoryId = RepositoryId, Number = 5, Request = new ReleaseCommentRequest([], false, null, versions), ActorLogin = actor });
     }
 
@@ -196,6 +197,19 @@ public class ReleaseFlowTests : CoverageTest
 
         forge.Comments.Single().Body.Should().Contain(reason);
         await writer.DidNotReceiveWithAnyArgs().VersioningPromoteAsync(default!, default);
+    }
+
+    /// <summary>Automatic releases keep the command (docs/automatic_releases_PRD.md D1): a line it skipped, or a version asked for.</summary>
+    [Fact]
+    public async Task A_repository_that_releases_by_itself_still_takes_the_command()
+    {
+        var store = Store;
+        await SeedAsync(store);
+        Yml(PromoteYml.Replace("trigger: manual", "trigger: each-commit", StringComparison.Ordinal));
+
+        await ReleaseAsync(store, "maintainer");
+
+        promoteRequest!.Commit.Should().Be(Green);
     }
 
     [Fact]

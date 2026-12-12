@@ -83,8 +83,8 @@ The repository page has two changelog queries:
   - **Without release lines** the default branch (and each `releaseBranches` branch) has a row, recomputed on every push
     to it.
   - **With `lines.current: promote`** the default branch releases nothing, so it has no row. Every push to it recomposes
-    each **current** line as if `/release` promoted that commit now: exactly what the next `/release` would ship. After a
-    `/release`, the line's row is empty until the default branch moves again.
+    each **current** line as if that commit were promoted now: exactly what the next release would ship. After a
+    release, the line's row is empty until the default branch moves again.
   - **Older lines and backport lines** are recomputed on every push to the line, such as a merged backport.
 
 The upcoming notes are composed from the commits alone: the bot's git job may only read the repository contents, not

@@ -233,6 +233,6 @@ public partial class HandTagRecipient : IRecipient<HandTagMessage>
     }
 
     internal static string Comment(string pusher, VersionTag tag, string? branch, string? refusal) => refusal is null
-        ? $"@{pusher}: `{tag.Name}` is recorded and was removed from here; it goes on the next promotion of `{branch}` (`/release`), which releases {tag.PackageId} {tag.Version}."
+        ? $"@{pusher}: `{tag.Name}` is recorded and was removed from here; it goes on the next promotion of `{branch}` (a `/release` comment, or the next green commit with `trigger: each-commit`), which releases {tag.PackageId} {tag.Version}."
         : $"@{pusher}: `{tag.Name}` was removed: {refusal}. A version tag must be above the tag it follows and keep its major; see the release lines' documentation.";
 }

@@ -166,8 +166,10 @@ public class OnboardingPlannerTests
         var plan = await OnboardingPlanner.PlanAsync(DotnetRepository().Add(".github/workflows/publish.yml", PublishWorkflow), Inputs(EOnboardingFeature.ReleaseLines));
 
         plan.PromotesLines.Should().BeTrue();
-        CoverageYml(plan).Should().Contain("versioning:\n  lines:").And.Contain("\n    current: promote").And.Contain("\n    trigger: manual\n    workflow: publish.yml");
-        VersioningYml.Parse(CoverageYml(plan)).Config!.Lines!.PromotesCurrent.Should().BeTrue();
+        CoverageYml(plan).Should().Contain("versioning:\n  lines:").And.Contain("\n    current: promote").And.Contain("\n    trigger: manual ").And.Contain("\n    workflow: publish.yml");
+        var lines = VersioningYml.Parse(CoverageYml(plan)).Config!.Lines!;
+        lines.PromotesCurrent.Should().BeTrue();
+        lines.PromotesAutomatically.Should().BeFalse("publishing on every merge is for the repository to choose");
         plan.Body.Should().Contain("comments `/release`");
         plan.Notes.Should().NotContain(n => n.Contains("take backports", StringComparison.Ordinal));
     }

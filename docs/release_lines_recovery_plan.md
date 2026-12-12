@@ -355,6 +355,9 @@ Dependencies: R before all; B before C; D before E; C before F. G and H are inde
 
 ## 2b. Segment P, `mode: promote` with `trigger: manual` (decided 2026-11-11, second grilling)
 
+> `trigger: each-commit`, which releases every green commit by itself, was built later:
+> [automatic_releases_PRD.md](automatic_releases_PRD.md) (2026-12-12).
+
 - **P1, line-only changes (Q-P1 = A):** the App diffs the line's tree against its merge base with the default branch
   and drops changes that are older copies of default-branch commits. Anything left refuses the promotion, with a
   comment listing the files and commits. Nothing is ever dropped silently.

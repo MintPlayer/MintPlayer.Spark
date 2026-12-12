@@ -287,6 +287,13 @@ public sealed record CiRunCompleted(string RepositoryId, long RunId, string Head
 /// <param name="HtmlUrl">The run's page, for the comment that names what it published.</param>
 public sealed record VersioningRunCompleted(string RepositoryId, long RunId, int RunAttempt, string? Conclusion, string? HtmlUrl) : IForgeEvent;
 
+/// <summary>
+/// A run that an automatic release waits for finished (docs/automatic_releases_PRD.md D4): the followed workflow, on the
+/// default branch or on a line that was just promoted. Raised only for a repository that releases by itself.
+/// </summary>
+/// <remarks>Carries no verdict: the check reads the workflow's runs and decides.</remarks>
+public sealed record ReleaseWorkflowRunCompleted(string RepositoryId, long RunId, int RunAttempt) : IForgeEvent;
+
 /// <summary>A check or status on a commit was created or changed state.</summary>
 /// <remarks>Carries no verdict: the queue re-reads every check on the commit and decides with <see cref="CheckGate"/>.</remarks>
 public sealed record CommitChecksChanged(string RepositoryId, string Sha) : IForgeEvent;
