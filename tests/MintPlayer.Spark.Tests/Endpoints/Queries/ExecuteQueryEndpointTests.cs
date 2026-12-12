@@ -31,7 +31,7 @@ public class ExecuteQueryEndpointTests : SparkTestDriver
             },
         ];
 
-        _factory = new SparkEndpointFactory(Store, [personType]);
+        _factory = new SparkEndpointFactory(Database, [personType]);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
     }
 
@@ -43,7 +43,7 @@ public class ExecuteQueryEndpointTests : SparkTestDriver
     }
 
     private Task SeedAsync(params (string id, string first, string last)[] people)
-        => base.SeedAsync(async session =>
+        => _factory.SeedAsync(async session =>
         {
             foreach (var (id, first, last) in people)
                 await session.StoreAsync(new Person { FirstName = first, LastName = last }, id);

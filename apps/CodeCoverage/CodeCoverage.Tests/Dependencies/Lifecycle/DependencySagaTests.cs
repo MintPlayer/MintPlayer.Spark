@@ -1,5 +1,8 @@
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions;
 using System.Text;
 using System.Text.Json.Nodes;
+using CodeCoverage.Dependencies;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Dependencies.Policy;
 using CodeCoverage.Entities;
@@ -17,18 +20,18 @@ namespace CodeCoverage.Tests.Dependencies.Lifecycle;
 /// The dependency saga (dependency-updates PRD §13.8 N5–N7) with the forge and the git writer scripted and the run state in a
 /// real RavenDB, like the merge queue's engine tests. Each test names the decision it holds (§13.11.1).
 /// </summary>
-public class DependencySagaTests : CoverageRavenTest
+public class DependencySagaTests : CoverageTest
 {
     private async Task<DependencyHarness> HarnessAsync(bool enabled = true, int bisectBudget = 0, bool secondPullRequest = false)
     {
-        var harness = new DependencyHarness(GetDocumentStore());
+        var harness = new DependencyHarness(Store);
         await harness.SeedAsync(enabled, bisectBudget);
         if (secondPullRequest)
         {
             // Past onboarding: the first pull request already happened, so the next one is not a draft (R16).
             await harness.StoreAsync(new DependencyUpdateRun
             {
-                Id = DependencyUpdateRun.ForRepository(RepositoryId), Repository = RepositoryId, FirstPullRequestOpened = true, Onboarding = EDependencyOnboarding.Done,
+                Id = Id<DependencyUpdateRun>.FromTrusted(DependencyUpdateRun.ForRepository(RepositoryId)), Repository = RepositoryId, FirstPullRequestOpened = true, Onboarding = EDependencyOnboarding.Done,
             }, DependencyUpdateRun.ForRepository(RepositoryId));
         }
         return harness;
@@ -80,6 +83,13 @@ public class DependencySagaTests : CoverageRavenTest
         run.RollingSha.Should().Be(h.Writer.RollingSha);
         run.RollingBotSha.Should().Be(h.Writer.BotSha);
         run.PullRequestNumber.Should().Be(h.Updates.LastPull.Number);
+        // #691 D41: the opened pull request goes to the account's webhooks; the run has not ended yet.
+        h.Webhooks.All.Should().ContainSingle().Which.Key.Should().Be($"{run.Id}/{run.Run}/opened/{h.Updates.LastPull.Number}");
+        h.Webhooks.Of<DependencyPullRequestOpened>().Single().Should().BeEquivalentTo(new
+        {
+            Run = new { Repository = "acme/widget", Forge = "github", BaseBranch = "master" },
+            Number = h.Updates.LastPull.Number,
+        });
     }
 
     [Fact]
@@ -183,6 +193,9 @@ public class DependencySagaTests : CoverageRavenTest
         (await h.RunAsync()).Outcome.Should().Be("apply-failed");
         h.Writer.Requests("delete").Should().ContainSingle().Which.ExpectedSha.Should().Be(h.Writer.PlanCommitSha);
         h.Writer.Requests("rolling").Should().BeEmpty();
+        // #691 D41: the run's end goes to the account's webhooks, with its outcome and no pull request.
+        h.Webhooks.Of<DependencyRunCompleted>().Should().ContainSingle().Which.Should()
+            .BeEquivalentTo(new { Outcome = "apply-failed", PullRequest = (int?)null, Run = new { Repository = "acme/widget" } });
     }
 
     [Fact]
@@ -564,7 +577,7 @@ public class DependencySagaTests : CoverageRavenTest
         var h = await HarnessAsync();
         await h.StoreAsync(new DependencyUpdateState
         {
-            Id = DependencyUpdateState.ForRepository(RepositoryId), Repository = RepositoryId,
+            Id = Id<DependencyUpdateState>.FromTrusted(DependencyUpdateState.ForRepository(RepositoryId)), Repository = RepositoryId,
             Approvals = [new DependencyApproval { Group = "nx", DepNames = ["nx"], TargetMajors = ["nx@23"], ConfigBlob = string.Empty, ApprovedBy = "maintainer" }],
         }, DependencyUpdateState.ForRepository(RepositoryId));
         await h.RunToApplyAsync(ChalkAndNxMajor());
@@ -644,7 +657,7 @@ public class DependencySagaTests : CoverageRavenTest
         var h = await HarnessAsync();
         await h.StoreAsync(new DependencyUpdateRun
         {
-            Id = DependencyUpdateRun.ForRepository(RepositoryId), Repository = RepositoryId, Run = 3, State = EDependencyRunState.Bisecting,
+            Id = Id<DependencyUpdateRun>.FromTrusted(DependencyUpdateRun.ForRepository(RepositoryId)), Repository = RepositoryId, Run = 3, State = EDependencyRunState.Bisecting,
         }, DependencyUpdateRun.ForRepository(RepositoryId));
 
         await h.TriggerAsync(EDependencyRunTrigger.Security, [new DependencySecurityFixRecord { Ecosystem = "npm", DepName = "chalk" }]);
@@ -742,7 +755,7 @@ public class DependencySagaTests : CoverageRavenTest
         await h.ReleaseAsync(EDependencyStep.PollChecks);
 
         (await h.StateAsync()).Holds.Should().ContainSingle(x => x.Id == "red:lodash");
-        (await h.FleetAsync())!.RedVersions.Should().ContainSingle(r => r.DepName == "lodash" && r.Version == "4.17.21" && r.Repository == RepositoryId);
+        (await h.FleetAsync())!.RedVersions.Should().ContainSingle(r => r.DepName == "lodash" && r.Version == "4.17.21" && string.Equals(r.Repository, RepositoryId, StringComparison.OrdinalIgnoreCase));
         h.Queue.Comments.Should().Contain(c => c.Body.Contains("Bisect: `lodash` broke CI"));
         var after = await h.RunAsync();
         after.Trigger.Should().Be(EDependencyRunTrigger.Refresh, "everything but the culprit is rebuilt");
@@ -845,7 +858,7 @@ public class DependencySagaTests : CoverageRavenTest
 
     // ── #683 H2–H7: a bot hold is evidence, and belongs to the pull request it was gathered on ──────────
 
-    private const string OtherRepositoryId = "Repositories/github/2";
+    private const string OtherRepositoryId = "repositories/github/2";
 
     /// <summary>The N6 sequence: red, re-run, red again, green without lodash. lodash is convicted on the rolling pull request.</summary>
     private async Task<(DependencyHarness H, int PullRequest)> ConvictLodashAsync()
@@ -869,7 +882,7 @@ public class DependencySagaTests : CoverageRavenTest
     /// <summary>Adds a writer's comment hold and another repository's red verdict on lodash, which no close or unhold here touches.</summary>
     private static async Task SeedForeignEvidenceAsync(DependencyHarness h, DateTime atUtc)
     {
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         var states = new DependencyStateStore(session);
         var state = await states.LoadAsync(RepositoryId);
         DependencyHolds.AddCommandHold(state, "express", isGroup: false, "maintainer", h.Time.GetUtcNow());
@@ -964,7 +977,7 @@ public class DependencySagaTests : CoverageRavenTest
     public async Task Issue683_H6_a_merge_prunes_this_repositorys_red_entries_for_the_versions_it_applied()
     {
         var h = await HarnessAsync();
-        using (var session = h.Store.OpenAsyncSession())
+        using (var session = h.Store.OpenSession())
         {
             var fleet = await new DependencyStateStore(session).LoadFleetAsync(DependencyHarness.AccountId);
             fleet.RedVersions.Add(new DependencyFleetRed { Ecosystem = "npm", DepName = "chalk", Version = "4.1.2", Repository = RepositoryId, AtUtc = h.Time.GetUtcNow().UtcDateTime });

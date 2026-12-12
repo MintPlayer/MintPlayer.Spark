@@ -1,3 +1,5 @@
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -12,9 +14,9 @@ using CodeCoverage.MergeQueue;
 using CodeCoverage.WorkflowHooks;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Dependencies.Lifecycle;
 
@@ -44,7 +46,7 @@ public interface IDependencyUpdateEngine
 [Register(typeof(IDependencyUpdateEngine), ServiceLifetime.Scoped)]
 public partial class DependencyUpdateEngine : IDependencyUpdateEngine
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> forgeQueues;
     [Inject] private readonly IEnumerable<IForgeDependencyUpdates> forgeUpdates;
@@ -57,6 +59,8 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
     [Inject] private readonly IWorkflowHook hook;
     [Inject] private readonly ICommandLifecycle commands;
     [Inject] private readonly ILogger<DependencyUpdateEngine> logger;
+    /// <summary>#691 D41: an opened update pull request and a run's end go to the repository account's webhooks.</summary>
+    [Inject] private readonly Webhooks.CoverageWebhookPublisher webhooks;
 
     /// <summary>The command outcomes this handler decided (#660), told once its save went through.</summary>
     private readonly List<Func<CancellationToken, Task>> afterSave = [];
@@ -82,6 +86,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
     private const long MaxArtifactBytes = 8 * 1024 * 1024;
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
+    private static DateTimeOffset Utc(DateTime utc) => new(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
 
     private sealed record Context(Repository Repository, Account? Account, IForgeIntegration Forge, IForgeMergeQueue Queue, IForgeDependencyUpdates Updates, DependencyUpdateRun Run);
 
@@ -89,7 +94,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
 
     public async Task HandleSignalAsync(DependencyUpdateSignalMessage signal, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var ct = cancellationToken;
         // #568 D13: a line's run is created by a trigger only; onboarding belongs to the default branch's run.
         if (signal.Line is not null && signal.Kind == EDependencySignal.Onboard) return;
@@ -145,7 +150,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
 
     public async Task HandleStepAsync(DependencyUpdateStepMessage step, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var ct = cancellationToken;
         if (await LoadContextAsync(step.RepositoryId, step.Line, create: false, ct) is not { } context) return;
         var run = context.Run;
@@ -290,7 +295,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         // A producer: packages in its manifests (P12) or a `versioning:` section.
         var versioning = PackageVersioning.VersioningYml.Parse(yml).Config;
         var produces = versioning is not null
-            || (await session.LoadAsync<RepositoryManifest>(RepositoryManifest.ForRepository(repository.Id!), ct))?.Produces.Count > 0;
+            || (await session.LoadAsync<RepositoryManifest>(RepositoryManifest.ForRepository(repository.Id.Value), ct))?.Produces.Count > 0;
         run.FileUnlinedSdks = produces && versioning?.Lines is null
             ? [.. DependenciesYml.PlatformSdks.Where(sdk => parsed.Section.Platform(sdk).Strategy == "replace")]
             : [];
@@ -507,11 +512,11 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         data.LookupJson = json;
 
         // P12: the dependency graph and the fleet view read what the lookup found (every ecosystem it covers, with versions).
-        var manifestId = RepositoryManifest.ForRepository(context.Repository.Id!);
+        var manifestId = RepositoryManifest.ForRepository(context.Repository.Id.Value);
         var manifest = await session.LoadAsync<RepositoryManifest>(manifestId, ct);
         if (manifest is null)
         {
-            manifest = new RepositoryManifest { Repository = context.Repository.Id, OwnerKey = context.Repository.OwnerKey };
+            manifest = new RepositoryManifest { Repository = context.Repository.Id.Value, OwnerKey = context.Repository.OwnerKey };
             await session.StoreAsync(manifest, manifestId, ct);
         }
         DependencyLookupIngest.Apply(manifest, parsed.Document!, time.GetUtcNow());
@@ -529,7 +534,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         var lookup = DependencyContract.Deserialize<LookupDocument>(data.LookupJson!)!;
         var section = DependenciesYml.Parse(await context.Forge.GetFileContentAsync(repository, ConfigRef(context), CoverageYml.FileName, ct)).Section;
         var config = DependencyPolicyConfig.Resolve(section, repository, context.Account, await AccountPackagesAsync(repository, ct));
-        var state = await stateStore.LoadAsync(repository.Id!, ct);
+        var state = await stateStore.LoadAsync(repository.Id.Value, ct);
         var fleet = await FleetAsync(context, ct);
 
         // Gap E: an approval counts only while its approver still has write access, read now, at apply time.
@@ -548,7 +553,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
 
         // companion-version-maps-PRD §6.4: what each SDK band ships, for the bundled companions; one request for all bands.
         var components = lookup.Platforms.Any(p => p.Sdk == "dotnet")
-            ? (await session.Advanced.LoadStartingWithAsync<PlatformLifecycle.SdkBandComponents>(PlatformLifecycle.SdkBandComponents.Prefix, pageSize: 256, token: ct))
+            ? (await session.LoadStartingWithAsync<PlatformLifecycle.SdkBandComponents>(PlatformLifecycle.SdkBandComponents.Prefix, pageSize: 256, cancellationToken: ct))
                 .Where(b => !b.TagMissing).Select(b => new SdkComponentVersions(b.Band, b.Msbuild, b.Roslyn, b.Nuget)).ToList()
             : [];
 
@@ -718,10 +723,12 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
     /// </summary>
     private async Task<IReadOnlyList<string>> AccountPackagesAsync(Repository repository, CancellationToken ct)
     {
-        var others = await Raven.Client.Documents.LinqExtensions.ToListAsync(session.Query<Repository, Indexes.Repositories_Overview>()
+        var others = await session.ToListAsync(session.Query<Indexes.VRepository, Indexes.Repositories_Overview_View>()
             .Where(r => r.OwnerKey == repository.OwnerKey)
             .Take(1024), ct);
-        var ids = others.Where(r => r.Id is not null && r.Id != repository.Id).Select(r => RepositoryManifest.ForRepository(r.Id!)).ToList();
+        var ids = others.Select(r => r.Id).OfType<string>()
+            .Where(id => !string.Equals(id, repository.Id.Value, StringComparison.OrdinalIgnoreCase))
+            .Select(RepositoryManifest.ForRepository).ToList();
         if (ids.Count == 0) return [];
         var manifests = await session.LoadAsync<RepositoryManifest>(ids, ct);
         return [.. manifests.Values.OfType<RepositoryManifest>().SelectMany(m => m.Produces)
@@ -730,7 +737,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
 
     private async Task ConfirmOwnReleasesAsync(Context context, LookupDocument lookup, DependencyFleetState fleet, CancellationToken ct)
     {
-        var producers = fleet.ProducerEvents.Select(e => e.ProducerRepository).Distinct(StringComparer.Ordinal).ToList();
+        var producers = fleet.ProducerEvents.Select(e => e.ProducerRepository).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (producers.Count == 0) return;
         var manifests = await session.LoadAsync<RepositoryManifest>(producers.Select(RepositoryManifest.ForRepository), ct);
         var confirmed = OwnReleaseCheck.Confirm(lookup, [.. manifests.Values.OfType<RepositoryManifest>()], fleet.ProducerEvents, time.GetUtcNow());
@@ -828,7 +835,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
             return;
         }
 
-        var state = await stateStore.LoadAsync(repository.Id!, ct);
+        var state = await stateStore.LoadAsync(repository.Id.Value, ct);
         foreach (var hold in DependencyHolds.RecordApplyResult(state, plan, result, lookup, time.GetUtcNow()))
             run.Note(Now, $"held {hold.Group}: {hold.Reason}");
 
@@ -928,7 +935,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         var data = await DataAsync(context, ct);
         var lookupless = DependenciesYml.Parse(await context.Forge.GetFileContentAsync(repository, ConfigRef(context), CoverageYml.FileName, ct)).Section;
         var config = DependencyPolicyConfig.Resolve(lookupless, repository, context.Account);
-        var state = await stateStore.LoadAsync(repository.Id!, ct);
+        var state = await stateStore.LoadAsync(repository.Id.Value, ct);
         var fleet = await FleetAsync(context, ct);
         var notes = DependencyMigrationNotes.Check(read.Document, config, state, fleet);
         data.Migrations.Add(new DependencyMigrationRecord
@@ -962,7 +969,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         var group = pending.Group!;
         var data = await DataAsync(context, ct);
         var lookup = DependencyContract.Deserialize<LookupDocument>(data.LookupJson!)!;
-        var state = await stateStore.LoadAsync(repository.Id!, ct);
+        var state = await stateStore.LoadAsync(repository.Id.Value, ct);
         state.Holds.RemoveAll(h => h.Id == $"migrate:{group}");
         state.Holds.Add(new DependencyHold
         {
@@ -1014,7 +1021,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         GitWriterDependencyResult result, string? botSha, CancellationToken ct)
     {
         var (repository, run) = (context.Repository, context.Run);
-        var state = await stateStore.LoadAsync(repository.Id!, ct);
+        var state = await stateStore.LoadAsync(repository.Id.Value, ct);
         var newHolds = 0;
         foreach (var value in result.HumanValues)
         {
@@ -1235,6 +1242,8 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
             pull = await context.Updates.CreatePullRequestAsync(repository, run.RollingBranchName, run.DefaultBranch!, title, body, draft, ct);
             run.FirstPullRequestOpened = true;
             run.Note(Now, $"opened #{pull.Number}{(draft ? " as a draft" : string.Empty)}");
+            await webhooks.PublishAsync(new DependencyPullRequestOpened(DependencyRun.Of(run, repository), pull.Number, title, run.RollingBranchName, draft, Utc(Now)),
+                repository, $"{run.Id}/{run.Run}/opened/{pull.Number}", ct);
         }
         else
         {
@@ -1404,7 +1413,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         var data = await DataAsync(context, ct);
         var lookup = DependencyContract.Deserialize<LookupDocument>(data.LookupJson!)!;
         var items = bisect.Items.Where(i => i.Group == culprit).ToList();
-        var state = await stateStore.LoadAsync(repository.Id!, ct);
+        var state = await stateStore.LoadAsync(repository.Id.Value, ct);
         state.Holds.RemoveAll(h => h.Id == $"red:{culprit}");
         state.Holds.Add(new DependencyHold
         {
@@ -1420,10 +1429,10 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
             var fleet = await FleetAsync(context, ct);
             foreach (var item in items)
             {
-                fleet.RedVersions.RemoveAll(r => r.Ecosystem == item.Ecosystem && r.DepName == item.DepName && r.Version == item.Version && r.Repository == repository.Id);
+                fleet.RedVersions.RemoveAll(r => r.Ecosystem == item.Ecosystem && r.DepName == item.DepName && r.Version == item.Version && string.Equals(r.Repository, repository.Id.Value, StringComparison.OrdinalIgnoreCase));
                 fleet.RedVersions.Add(new DependencyFleetRed
                 {
-                    Ecosystem = item.Ecosystem, DepName = item.DepName, Version = item.Version, Repository = repository.Id!,
+                    Ecosystem = item.Ecosystem, DepName = item.DepName, Version = item.Version, Repository = repository.Id.Value,
                     RunUrl = bisect.FailingRunUrl, PullRequestNumber = run.PullRequestNumber, AtUtc = Now,
                 });
             }
@@ -1444,7 +1453,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
     {
         if (context.Account?.Id is not { } accountId)
             return new DependencyFleetState();
-        var fleet = await stateStore.LoadFleetAsync(accountId, ct);
+        var fleet = await stateStore.LoadFleetAsync(accountId.Value, ct);
         fleet.PruneExpiredRed(Now);
         return fleet;
     }
@@ -1456,7 +1465,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         if (context.Account?.Id is null)
             return 0;
         var fleet = await FleetAsync(context, ct);
-        return fleet.RedVersions.RemoveAll(r => r.Repository == context.Repository.Id && match(r));
+        return fleet.RedVersions.RemoveAll(r => string.Equals(r.Repository, context.Repository.Id.Value, StringComparison.OrdinalIgnoreCase) && match(r));
     }
 
     private async Task RedReportAsync(Context context, DependencyBisect bisect, string why, CancellationToken ct)
@@ -1523,9 +1532,9 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         if (refusal is null && run.PullRequestNumber is { } pr)
         {
             // R5: auto-merge is the merge queue, only; it re-checks the rules, the approvals and the checks itself.
-            await outbox.EnqueueAsync(session, new MergeQueueSignalMessage
+            await outbox.EnqueueAsync(new MergeQueueSignalMessage
             {
-                RepositoryId = repository.Id!, Kind = EMergeQueueSignal.Command, Number = pr, Command = EMergeQueueCommand.Enqueue,
+                RepositoryId = repository.Id.Value, Kind = EMergeQueueSignal.Command, Number = pr, Command = EMergeQueueCommand.Enqueue,
                 Actor = QueueActor, Source = EMergeQueueCommandSource.DependencyUpdates,
             }, null, ct);
             run.Note(Now, $"green: #{pr} handed to the merge queue");
@@ -1584,9 +1593,9 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
             await CommentAsync(context, usage, ct);
             return usage;
         }
-        var data = await session.LoadAsync<DependencyUpdateRunData>(DependencyUpdateRunData.ForRepository(repository.Id!, run.Line), ct);
+        var data = await session.LoadAsync<DependencyUpdateRunData>(DependencyUpdateRunData.ForRepository(repository.Id.Value, run.Line), ct);
         var report = data?.ReportJson is { } json ? JsonSerializer.Deserialize<DependencyRunReport>(json, JsonSerializerOptions.Web)! : new DependencyRunReport();
-        var state = await stateStore.LoadAsync(repository.Id!, ct);
+        var state = await stateStore.LoadAsync(repository.Id.Value, ct);
 
         switch (command)
         {
@@ -1684,7 +1693,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         else
         {
             // #683 H3 (owner, Q1): a close rejects the pull request, and the red verdicts taken on it go with it.
-            var state = await stateStore.LoadAsync(context.Repository.Id!, ct);
+            var state = await stateStore.LoadAsync(context.Repository.Id.Value, ct);
             var withdrawn = DependencyHolds.WithdrawRedVerdicts(state, number);
             var fleetWithdrawn = await WithdrawFleetRedAsync(context, r => r.PullRequestNumber == number, ct);
             if (withdrawn.Count > 0 || fleetWithdrawn > 0)
@@ -1699,7 +1708,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         run.Pins = [];
         run.ReplayRetried = false;
         // D-N1: a merged or closed pull request takes its human fixes with it; nothing is pinned for them any more.
-        if (await session.LoadAsync<DependencyUpdateRunData>(DependencyUpdateRunData.ForRepository(context.Repository.Id!, context.Run.Line), ct) is { } data)
+        if (await session.LoadAsync<DependencyUpdateRunData>(DependencyUpdateRunData.ForRepository(context.Repository.Id.Value, context.Run.Line), ct) is { } data)
             data.RollingPlanJson = null;
         if (run.State is EDependencyRunState.AwaitingChecks or EDependencyRunState.Bisecting)
             await EndAsync(context, wasMerged ? "merged" : "closed", wasMerged ? "The pull request was merged." : "The pull request was closed.", ct);
@@ -1957,7 +1966,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         }
         run.OnboardingBaseSha = run.OnboardingBranchSha = null;
         run.OnboardingStartedAtUtc = null;
-        if (await session.LoadAsync<DependencyUpdateRunData>(DependencyUpdateRunData.ForRepository(repository.Id!, run.Line), ct) is { } data)
+        if (await session.LoadAsync<DependencyUpdateRunData>(DependencyUpdateRunData.ForRepository(repository.Id.Value, run.Line), ct) is { } data)
             data.RollingPlanJson = null;
         if (run.State != EDependencyRunState.Idle)
         {
@@ -2038,6 +2047,8 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         run.OutcomeMessage = message;
         run.FinishedAtUtc = Now;
         Transition(run, EDependencyRunState.Idle, $"run {run.Run} ended: {outcome} ({message})");
+        await webhooks.PublishAsync(new DependencyRunCompleted(DependencyRun.Of(run, context.Repository), outcome, message, run.PullRequestNumber, Utc(Now)),
+            context.Repository, $"{run.Id}/{run.Run}/completed", ct);
         // #660 G3: a /refresh or /bisect still going ends with its run: 👍 when there was nothing to update, else 👎 (a
         // published refresh and a found culprit were told already, so this reaches only the ones still started).
         FinishCommand(run, outcome is "nothing-planned" or "nothing-applied" ? ECommandOutcome.NoChange : ECommandOutcome.Failed, $"The run ended: {message}");
@@ -2071,7 +2082,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         var run = context.Run;
         if (run.WorkRefSha is not { } sha) return;
         run.WorkRefSha = null;
-        await outbox.EnqueueAsync(session, new DependencyUpdateStepMessage
+        await outbox.EnqueueAsync(new DependencyUpdateStepMessage
         {
             RepositoryId = run.Repository, Line = run.Line, Run = run.Run, Generation = run.Generation, Step = EDependencyStep.Cleanup, ExpectedSha = sha,
         }, null, ct);
@@ -2161,11 +2172,11 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
 
     private async Task<DependencyUpdateRunData> DataAsync(Context context, CancellationToken ct)
     {
-        var id = DependencyUpdateRunData.ForRepository(context.Repository.Id!, context.Run.Line);
+        var id = DependencyUpdateRunData.ForRepository(context.Repository.Id.Value, context.Run.Line);
         var data = await session.LoadAsync<DependencyUpdateRunData>(id, ct);
         if (data is null)
         {
-            data = new DependencyUpdateRunData { Id = id, Run = context.Run.Run };
+            data = new DependencyUpdateRunData { Id = Id<DependencyUpdateRunData>.FromTrusted(id), Run = context.Run.Run };
             await session.StoreAsync(data, id, ct);
         }
         if (data.Run != context.Run.Run)
@@ -2255,7 +2266,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
     }
 
     private Task ScheduleAsync(DependencyUpdateRun run, EDependencyStep step, TimeSpan? delay, CancellationToken ct, bool expedite = false)
-        => outbox.EnqueueAsync(session, new DependencyUpdateStepMessage
+        => outbox.EnqueueAsync(new DependencyUpdateStepMessage
         {
             RepositoryId = run.Repository, Line = run.Line, Run = run.Run, Generation = run.Generation, Step = step,
         }, delay is null && !expedite ? null : new BroadcastOptions { Delay = delay, Expedite = expedite }, ct);
@@ -2271,12 +2282,12 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
             logger.LogDebug("Dependency updates: {Provider} has no support ({Repository})", repository.Provider, repository.FullName);
             return null;
         }
-        var id = DependencyUpdateRun.ForRepository(repository.Id, line);
+        var id = DependencyUpdateRun.ForRepository(repository.Id.Value, line);
         var run = await session.LoadAsync<DependencyUpdateRun>(id, ct);
         if (run is null)
         {
             if (!create) return null;
-            run = new DependencyUpdateRun { Id = id, Repository = repository.Id, Line = line };
+            run = new DependencyUpdateRun { Id = Id<DependencyUpdateRun>.FromTrusted(id), Repository = repository.Id.Value, Line = line };
             await session.StoreAsync(run, id, ct);
         }
         var account = repository.Account is null ? null : await session.LoadAsync<Account>(repository.Account, ct);
@@ -2297,7 +2308,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
         {
             EWorkflowHookStep.PollRun => engine.ScheduleAsync(context.Run, EDependencyStep.PollRun, delay, cancellationToken),
             EWorkflowHookStep.Timeout => engine.ScheduleAsync(context.Run, EDependencyStep.Timeout, delay, cancellationToken),
-            EWorkflowHookStep.CancelRun => engine.outbox.EnqueueAsync(engine.session, new DependencyUpdateStepMessage
+            EWorkflowHookStep.CancelRun => engine.outbox.EnqueueAsync(new DependencyUpdateStepMessage
             {
                 RepositoryId = context.Run.Repository, Line = context.Run.Line, Run = context.Run.Run, Generation = context.Run.Generation, Step = EDependencyStep.CancelRun, RunId = runId,
             }, null, cancellationToken),

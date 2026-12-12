@@ -1,10 +1,10 @@
 {
   "$schema": "http://json.schemastore.org/template",
   "author": "MintPlayer",
-  "classifications": [ "Web", "Spark", "RavenDB" ],
+  "classifications": [ "Web", "Spark" ],
   "identity": "MintPlayer.Spark.Templates.SparkIndex",
   "name": "Spark index",
-  "description": "A RavenDB index over a Spark entity, with the view class describing its rows. RavenDB apps only. -n is the entity's name. Run it in the app's project directory; it writes Indexes/<plural>_Overview.cs.",
+  "description": "A view over a Spark entity, the index its queries run on, with the row class describing its rows. It runs on every store. -n is the entity's name. Run it in the app's project directory; it writes Indexes/<plural>_Overview.cs.",
   "shortName": "spark-index",
   "sourceName": "SparkItem",
   "preferNameDirectory": false,

@@ -56,8 +56,9 @@ internal partial class SecurityConfigurationLoader : ISecurityConfigurationLoade
     // Fail closed (AppLayerFailure.Refuse): a reload that does not compose is refused on every read
     // until the file is fixed. Keeping the previous rights, as the other kinds keep their previous
     // snapshot, would go on granting what the file no longer grants.
+    // Read first: the lambda captures `this`, so building it is a new delegate on every read (#701 M1).
     private AppLayerSnapshot<SecurityConfiguration> Layer
-        => LazyInitializer.EnsureInitialized(ref layer, () => new(
+        => Volatile.Read(ref layer) ?? LazyInitializer.EnsureInitialized(ref layer, () => new(
             SparkSecurityFiles.AppLayerName,
             Path.GetDirectoryName(SparkAppData.Path(hostEnvironment.ContentRootPath, FileName)),
             [FileName],

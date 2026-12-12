@@ -1,10 +1,9 @@
+using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Logging;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
-using Raven.Client.Exceptions;
 
 namespace CodeCoverage.Commands;
 
@@ -70,7 +69,7 @@ public partial class CommandLifecycle : ICommandLifecycle
 
     private const int MaxAttempts = 5;
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
     [Inject] private readonly IEnumerable<IForgeCommentReactions> reactions;
     [Inject] private readonly ILoggerScopeProvider<CommandLifecycle> logs;
     [Inject] private readonly IConfiguration configuration;
@@ -82,15 +81,15 @@ public partial class CommandLifecycle : ICommandLifecycle
     public async Task<string?> BeginAsync(Repository repository, int number, long? commentId, string command, string actor, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(repository);
-        if (commentId is not { } comment || repository.Id is null) return null;
+        if (commentId is not { } comment || repository.Id.IsEmpty) return null;
         var id = CommandInvocation.DocumentId(repository.Provider, repository.GitHubId, comment);
         var text = FirstLine(command);
         try
         {
             var record = await UpdateAsync(id, create: () => new CommandInvocation
             {
-                Id = id, Repository = repository.Id, Number = number, CommentId = comment, Command = text, Actor = actor,
-                ReceivedAtUtc = Now, Outcome = ECommandOutcome.Received, LogId = LogIds.ForKey(CommandInvocation.LogKeyOf(id)),
+                Id = Id<CommandInvocation>.FromTrusted(id), Repository = repository.Id.Value, Number = number, CommentId = comment, Command = text, Actor = actor,
+                ReceivedAtUtc = Now, Outcome = ECommandOutcome.Received, LogId = LogIds.ForKey(CommandInvocation.LogKeyOf(id)).Value,
             }, mutate: (_, isNew) => isNew, cancellationToken);
             if (record is null) return null;
             // The record says who wrote what and when; the log holds what the handler did with it.
@@ -133,7 +132,8 @@ public partial class CommandLifecycle : ICommandLifecycle
         {
             await UpdateAsync(invocationId, create: null, mutate: (record, _) =>
             {
-                if (record.LogId == logId) return false;
+                // Ignoring case: a record from an older build holds Logs/… (#536 D7, O15).
+                if (string.Equals(record.LogId, logId, StringComparison.OrdinalIgnoreCase)) return false;
                 record.LogId = logId;
                 return true;
             }, cancellationToken);
@@ -176,7 +176,8 @@ public partial class CommandLifecycle : ICommandLifecycle
             if (!changed || record is null) return;
 
             // To the log the record points at (G7): its own, or the engine's it was linked to, which keeps its own relation.
-            var own = record.LogId is null || record.LogId == LogIds.ForKey(CommandInvocation.LogKeyOf(invocationId));
+            var own = record.LogId is null
+                || string.Equals(record.LogId, LogIds.ForKey(CommandInvocation.LogKeyOf(invocationId)).Value, StringComparison.OrdinalIgnoreCase);
             var key = own ? CommandInvocation.LogKeyOf(invocationId) : record.LogId![LogIds.Prefix.Length..];
             await logs.LogAsync(key, outcome is ECommandOutcome.Failed ? LogLevel.Warning : LogLevel.Information,
                 $"{record.Command} by @{record.Actor}: {Describe(outcome)}: {message}", relatedPersistentObjectId: own ? invocationId : null,
@@ -198,7 +199,7 @@ public partial class CommandLifecycle : ICommandLifecycle
     {
         try
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             if (await session.LoadAsync<CommandInvocation>(invocationId, cancellationToken) is not { } record) return;
             if (record.CurrentReaction == reaction && record.CurrentReactionId is not null) return;
             if (await session.LoadAsync<Repository>(record.Repository, cancellationToken) is not { } repository) return;
@@ -227,8 +228,8 @@ public partial class CommandLifecycle : ICommandLifecycle
     {
         for (var attempt = 1; ; attempt++)
         {
-            using var session = store.OpenAsyncSession();
-            session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+            using var session = store.OpenSession();
+            session.OptimisticConcurrency = true;
             var record = await session.LoadAsync<CommandInvocation>(id, cancellationToken);
             var isNew = false;
             if (record is null)
@@ -245,7 +246,7 @@ public partial class CommandLifecycle : ICommandLifecycle
                 await session.SaveChangesAsync(cancellationToken);
                 return record;
             }
-            catch (ConcurrencyException) when (attempt < MaxAttempts)
+            catch (SparkStoreConcurrencyException) when (attempt < MaxAttempts)
             {
                 // Another step of the same command (a replay, the run's end) wrote it first; reload and reapply.
             }

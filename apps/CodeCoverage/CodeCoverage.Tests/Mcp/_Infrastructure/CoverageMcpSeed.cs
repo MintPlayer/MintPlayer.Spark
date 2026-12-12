@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Text.Json.Nodes;
 using CodeCoverage.ApiTokens;
 using CodeCoverage.Entities;
@@ -5,8 +6,6 @@ using CodeCoverage.Forge;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Authorization.Agents;
 using MintPlayer.Spark.Authorization.Identity;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Tests.Mcp._Infrastructure;
 
@@ -35,8 +34,8 @@ internal static class CoverageMcpSeed
     public const string VaultHead = "5555555555555555555555555555555555555555";
     public const string SprawlHead = "6666666666666666666666666666666666666666";
 
-    public const string DevUserId = "SparkUsers/acme-dev";
-    public const string OutsiderUserId = "SparkUsers/outsider";
+    public const string DevUserId = "sparkusers/acme-dev";
+    public const string OutsiderUserId = "sparkusers/outsider";
 
     /// <summary>The hotspot files of <c>acme/open</c>'s head: (path, coverable, covered, uncovered ranges).</summary>
     public static readonly (string Path, int Coverable, int Covered, int Ranges)[] OpenHeadFiles =
@@ -62,9 +61,9 @@ internal static class CoverageMcpSeed
     /// <param name="DevCommitsOnlyToken">acme-dev's token whose grant allows the <c>Commit</c> type only.</param>
     public sealed record Credentials(string DevToken, string DevCommitsOnlyToken, string OutsiderToken, string UploadToken);
 
-    public static async Task<Credentials> SeedAsync(IDocumentStore store, StubGitHubApi.Script gitHub)
+    public static async Task<Credentials> SeedAsync(ISparkStore store, StubGitHubApi.Script gitHub)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         await StoreRepositoryAsync(session, OpenId, "acme", "open", isPrivate: false, latestSha: OpenHead);
         await StoreRepositoryAsync(session, SecretId, "acme", "secret", isPrivate: true, latestSha: SecretHead, previousFullNames: ["acme/old-secret"]);
@@ -104,24 +103,32 @@ internal static class CoverageMcpSeed
         var devCommitsOnlyToken = await StoreTokenAsync(session, DevUserId, "stamp-acme-dev", types: [new AgentGrantType { Name = nameof(Commit) }]);
         var outsiderToken = await StoreUserAsync(session, OutsiderUserId, "outsider", 7002, gitHub, organisations: []);
 
-        // An upload token of acme's: a valid covt_ credential, for its own endpoints only (D23).
+        // An upload token of acme's: a valid covt_ credential, for its own endpoints only (D23). The token refers to acme's
+        // account, which a relational store requires to exist.
+        await session.StoreAsync(new Account
+        {
+            GitHubId = 8001,
+            Provider = EForgeProvider.GitHub,
+            Login = "acme",
+            Type = "Organization",
+        }, Account.DocumentId(EForgeProvider.GitHub, 8001));
         var uploadToken = ApiTokenService.GenerateTokenValue();
         await session.StoreAsync(new ApiToken
         {
             Hash = ApiTokenService.Hash(uploadToken),
             Scope = CodeCoverage.LookupReferences.ApiTokenScope.Account,
-            Account = Account.DocumentId(EForgeProvider.GitHub, 8001),
+            Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, 8001)),
             Description = "ci",
             CreatedByUserId = DevUserId,
             CreatedAtUtc = DateTime.UtcNow,
-        });
+        }, ApiToken.NewDocumentId());
 
         await session.SaveChangesAsync();
         return new Credentials(devToken, devCommitsOnlyToken, outsiderToken, uploadToken);
     }
 
     private static async Task StoreRepositoryAsync(
-        IAsyncDocumentSession session, long id, string owner, string name, bool isPrivate, string latestSha, List<string>? previousFullNames = null)
+        ISparkSession session, long id, string owner, string name, bool isPrivate, string latestSha, List<string>? previousFullNames = null)
     {
         await session.StoreAsync(new Repository
         {
@@ -140,7 +147,7 @@ internal static class CoverageMcpSeed
 
     /// <summary>A commit with a finalized build, its tree summary and one <see cref="FileCoverage"/> per file.</summary>
     private static async Task StoreCommitAsync(
-        IAsyncDocumentSession session, long repositoryId, string sha, string branch, DateTimeOffset date,
+        ISparkSession session, long repositoryId, string sha, string branch, DateTimeOffset date,
         (string Path, int Coverable, int Covered, int Ranges)[] files, string message,
         string? parentSha = null, double? deltaVsParent = null, int? pullRequest = null, int[]? uncoveredLines = null, PatchCoverage? patch = null)
     {
@@ -156,6 +163,11 @@ internal static class CoverageMcpSeed
             Branch = branch,
             PullRequestNumber = pullRequest,
             ParentSha = parentSha,
+            // As the assembler leaves a commit it stamped: its parent looked up. Without this the host's
+            // BackfillCommitDeltasCronJob (every 5 minutes) picks the seeded commits up, asks the stub GitHub for
+            // a parent it doesn't know, and resets their Δ to null mid-class (Summary_… failed on PR #749's run).
+            ParentShaSource = parentSha is null ? null : "api",
+            ParentLookupAttemptedAtUtc = date.UtcDateTime,
             Message = message,
             AuthoredAt = date,
             Coverage = new CoverageSummary { LinesCovered = covered, LinesCoverable = coverable, FilesCount = files.Length },
@@ -224,7 +236,7 @@ internal static class CoverageMcpSeed
 
     /// <summary>A GitHub-linked user, as a GitHub sign-in stores one, and a personal access token of theirs.</summary>
     private static async Task<string> StoreUserAsync(
-        IAsyncDocumentSession session, string id, string login, long gitHubId, StubGitHubApi.Script gitHub, (long Id, string Login)[] organisations)
+        ISparkSession session, string id, string login, long gitHubId, StubGitHubApi.Script gitHub, (long Id, string Login)[] organisations)
     {
         var stamp = "stamp-" + login;
         await session.StoreAsync(new SparkUser
@@ -240,7 +252,7 @@ internal static class CoverageMcpSeed
     }
 
     /// <summary>A personal access token and its grant: everything exposed (<paramref name="types"/> null) or the chosen types, read only.</summary>
-    private static async Task<string> StoreTokenAsync(IAsyncDocumentSession session, string userId, string stamp, List<AgentGrantType>? types)
+    private static async Task<string> StoreTokenAsync(ISparkSession session, string userId, string stamp, List<AgentGrantType>? types)
     {
         var token = TestPersonalAccessTokens.Create(userId, out var tokenId);
         await session.StoreAsync(new AgentGrant
@@ -255,7 +267,7 @@ internal static class CoverageMcpSeed
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(1),
             TokenHash = TestPersonalAccessTokens.Hash(token),
             SecurityStamp = stamp,
-        }, AgentGrantIds.PersonalAccessToken(userId, tokenId));
+        }, AgentGrantIds.PersonalAccessToken(userId, tokenId).Value);
         return token;
     }
 }

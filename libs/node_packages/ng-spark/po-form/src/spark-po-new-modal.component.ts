@@ -11,13 +11,16 @@ import {
   EntityTypeResolver,
   PersistentObject,
   RefreshOverlay,
+  SparkClientActions,
   ValidationError,
   applyOverlay,
   dictToNestedPo,
+  isSparkClientRefusal,
   nestedPoToDict,
   overlayFromResponse,
+  scaffoldPersistentObject,
 } from '@mintplayer/ng-spark/models';
-import { SparkPoFormComponent } from './spark-po-form.component';
+import { SparkPoFormComponent, type SparkRefreshHandler } from './spark-po-form.component';
 
 /** What an **Add new** from a Reference picker opens the popup with (reference add-new PRD D16). */
 export interface AddNewReferenceRequest {
@@ -31,6 +34,13 @@ export interface AddNewReferenceRequest {
   parent: PersistentObject;
   /** The picker's search term when [+] was clicked (D17); the server prefills the attribute's `defaultAttribute`. */
   searchTerm?: string;
+  /**
+   * The target is a JSON-only virtual type with client actions (#753, G7): the blank object comes from its `onNew`,
+   * its refreshes from `onRefresh`, and Save is its `onSave`. Nothing goes to `/po/new` or `/po/create`.
+   */
+  clientActions?: SparkClientActions | null;
+  /** The client object form's context, handed to the client actions. */
+  context?: unknown;
 }
 
 /**
@@ -61,7 +71,8 @@ export interface AddNewReferenceRequest {
         @if (entityType(); as et) {
           <spark-po-form
             [entityType]="et"
-            [objectTypeId]="et.id"
+            [objectTypeId]="request().clientActions ? undefined : et.id"
+            [refreshHandler]="clientRefresh"
             [(formData)]="formData"
             [(refreshOverlay)]="refreshOverlay"
             [validationErrors]="validationErrors()"
@@ -111,8 +122,15 @@ export class SparkPoNewModalComponent implements OnInit {
     void this.load();
   }
 
+  /** The client actions' refresh, for a virtual target (#753, G7); null for the server's own. */
+  protected clientRefresh: SparkRefreshHandler | null = null;
+
   private async load(): Promise<void> {
     const request = this.request();
+    if (request.clientActions) {
+      await this.loadFromClient(request, request.clientActions);
+      return;
+    }
     try {
       const [types, definition, po] = await Promise.all([
         this.sparkService.getEntityTypes(),
@@ -136,6 +154,71 @@ export class SparkPoNewModalComponent implements OnInit {
     }
   }
 
+  /**
+   * A virtual target's blank object, from its client actions (#753, G7). The type and the `New` right still come from
+   * the server: `security.json` decides who may add one, as for a stored type.
+   */
+  private async loadFromClient(request: AddNewReferenceRequest, actions: SparkClientActions): Promise<void> {
+    try {
+      const [definition, permissions] = await Promise.all([
+        this.sparkService.getEntityType(request.target.id, 'new'),
+        this.sparkService.getPermissions(request.target.id),
+      ]);
+      if (!permissions.canCreate || !actions.onSave) {
+        this.loadFailed.set(true);
+        this.validationErrors.set([{
+          attributeName: '',
+          errorMessage: { en: 'You may not add one.', fr: 'Vous ne pouvez pas en ajouter.', nl: 'U mag er geen toevoegen.' },
+          ruleType: 'error',
+        } as ValidationError]);
+        return;
+      }
+      const po = actions.onNew
+        ? await actions.onNew({ entityType: definition, context: request.context, parent: request.parent, searchTerm: request.searchTerm })
+        : scaffoldPersistentObject(definition);
+      const onRefresh = actions.onRefresh;
+      this.clientRefresh = onRefresh
+        ? (object, triggeredBy) => Promise.resolve(onRefresh({ entityType: definition, context: request.context, object, triggeredBy }))
+        : null;
+      this.refreshOverlay.set(overlayFromResponse(po));
+      this.formData.set(nestedPoToDict(po));
+      this.entityType.set(definition);
+    } catch (e) {
+      this.loadFailed.set(true);
+      this.validationErrors.set(errorsOf(e, 'The new item could not be prepared.'));
+    }
+  }
+
+  /** Saves a virtual target through its client actions' `onSave`: the created object closes the popup, a refusal shows. */
+  private async saveToClient(entityType: EntityType, actions: SparkClientActions): Promise<void> {
+    const values = this.formData();
+    const object = scaffoldPersistentObject(entityType, values);
+    for (const attribute of object.attributes) attribute.isValueChanged = true;
+    try {
+      const result = await actions.onSave!({
+        entityType,
+        context: this.request().context,
+        object,
+        changed: object.attributes.map(a => a.name),
+        isNew: true,
+      });
+      this.isSaving.set(false);
+      if (isSparkClientRefusal(result)) {
+        this.validationErrors.set(result.validationErrors);
+        return;
+      }
+      // The created object labels the picked row; an action that answers nothing created nothing the picker can name.
+      if (!result) {
+        this.cancelledByServer.set(true);
+        return;
+      }
+      this.finish(result);
+    } catch (e) {
+      this.isSaving.set(false);
+      this.validationErrors.set(errorsOf(e, 'An unexpected error occurred'));
+    }
+  }
+
   async save(): Promise<void> {
     const entityType = this.entityType();
     if (!entityType || this.isSaving()) return;
@@ -143,6 +226,12 @@ export class SparkPoNewModalComponent implements OnInit {
     this.isSaving.set(true);
     this.validationErrors.set([]);
     this.cancelledByServer.set(false);
+
+    const clientActions = this.request().clientActions;
+    if (clientActions) {
+      await this.saveToClient(entityType, clientActions);
+      return;
+    }
 
     const resolver: EntityTypeResolver = clrName =>
       this.allEntityTypes.find(t => t.clrType === clrName) ?? entityType.detailTypes?.find(t => t.clrType === clrName);

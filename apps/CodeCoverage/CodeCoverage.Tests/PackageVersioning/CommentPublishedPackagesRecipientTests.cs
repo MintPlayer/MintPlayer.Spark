@@ -1,9 +1,10 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.PackageVersioning;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Assertions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.PackageVersioning;
@@ -12,10 +13,10 @@ namespace CodeCoverage.Tests.PackageVersioning;
 /// The comment that tells a merged pull request what its publish run released: only after a green run, only the tags in
 /// place, once per pull request however often the webhook is delivered.
 /// </summary>
-public class CommentPublishedPackagesRecipientTests : CoverageRavenTest
+public class CommentPublishedPackagesRecipientTests : CoverageTest
 {
-    private const string RepositoryId = "Repositories/153";
-    private const string RunId = "VersioningRuns/github/153/9.1";
+    private const string RepositoryId = "repositories/153";
+    private const string RunId = "versioningruns/github/153/9.1";
     private const string Commit = "4444444444444444444444444444444444444444";
     private const string Url = "https://github.com/acme/widgets/actions/runs/9";
 
@@ -24,31 +25,31 @@ public class CommentPublishedPackagesRecipientTests : CoverageRavenTest
         Id = id, Version = version, Tag = $"{id}/v{version}", TagOutcome = outcome,
     };
 
-    private static async Task SeedAsync(IDocumentStore store, params VersioningRunRelease[] releases)
+    private static async Task SeedAsync(ISparkStore store, params VersioningRunRelease[] releases)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Repository { FullName = "acme/widgets", Provider = EForgeProvider.GitHub, GitHubId = 153 }, RepositoryId);
         await session.StoreAsync(new VersioningRun { Repository = RepositoryId, Branch = "master", Commit = Commit, RunId = 9, RunAttempt = 1, Releases = [.. releases] }, RunId);
         await session.SaveChangesAsync();
     }
 
-    private static async Task HandleAsync(IDocumentStore store, FakeForgeVersioning forge, string conclusion = "success")
+    private static async Task HandleAsync(ISparkStore store, FakeForgeVersioning forge, string conclusion = "success")
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await new CommentPublishedPackagesRecipient(session, [forge], NullLogger<CommentPublishedPackagesRecipient>.Instance)
             .HandleAsync(new CommentPublishedPackagesMessage { RunId = RunId, Conclusion = conclusion, HtmlUrl = Url });
     }
 
-    private static async Task<VersioningRun> RunAsync(IDocumentStore store)
+    private static async Task<VersioningRun> RunAsync(ISparkStore store)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<VersioningRun>(RunId))!;
     }
 
     [Fact]
     public async Task A_green_run_comments_its_tagged_packages_once_on_the_merged_pull_request()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, Release("MintPlayer.Tools", "11.0.0-rc.1"), Release("@acme/ui", "22.1.0", "already-present"),
             Release("Acme.Broken", "1.0.0", "conflict"));
         var forge = new FakeForgeVersioning();
@@ -71,7 +72,7 @@ public class CommentPublishedPackagesRecipientTests : CoverageRavenTest
     [InlineData("cancelled", "failed-run")]
     public async Task A_run_that_did_not_go_green_comments_nothing(string conclusion, string outcome)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, Release("MintPlayer.Tools", "11.0.0"));
         var forge = new FakeForgeVersioning();
         forge.MergedPullRequests[Commit] = [203];
@@ -85,7 +86,7 @@ public class CommentPublishedPackagesRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Nothing_released_or_no_merged_pull_request_comments_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, Release("MintPlayer.Tools", "11.0.0"));
         var forge = new FakeForgeVersioning();
 

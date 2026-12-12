@@ -33,7 +33,7 @@ public class SparkDenialPredicateTests(SparkSharedDatabase database)
     public async Task A_host_with_no_way_to_sign_in_answers_404_to_everyone()
     {
         await using var factory = new SparkEndpointFactory<GuardedContext>(
-            Store, [GuardedDocModel.For(DocTypeId)], security: SparkTestSecurity.Empty);
+            Database, [GuardedDocModel.For(DocTypeId)], security: SparkTestSecurity.Empty);
 
         using var client = factory.CreateClient();
         using var response = await client.PostAsJsonAsync("/spark/po/load", Wire.Typed(DocTypeId, id: "docs/1"));
@@ -49,7 +49,7 @@ public class SparkDenialPredicateTests(SparkSharedDatabase database)
     public async Task A_host_that_can_authenticate_answers_401_to_an_anonymous_caller()
     {
         await using var factory = new SparkEndpointFactory<GuardedContext>(
-            Store,
+            Database,
             [GuardedDocModel.For(DocTypeId)],
             configureServices: services => services
                 .AddAuthentication("Test")

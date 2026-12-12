@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
 using MintPlayer.Spark.Services;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace MintPlayer.Spark.Contributions;
 
@@ -19,16 +20,15 @@ namespace MintPlayer.Spark.Contributions;
 /// actions by name first) and must then serve <see cref="ContributionDescriptor.ContributionsQueryMethod"/>
 /// itself.
 /// </remarks>
-internal sealed class ContributionActions<TContribution>(
-    IEntityMapper entityMapper,
-    ContributionCatalog catalog,
-    IModelLoader modelLoader,
-    IAsyncDocumentSession session,
-    IServiceProvider services,
-    IHttpContextAccessor? httpContextAccessor = null)
-    : DefaultPersistentObjectActions<TContribution>(entityMapper, httpContextAccessor)
+internal sealed partial class ContributionActions<TContribution> : DefaultPersistentObjectActions<TContribution>
     where TContribution : class, IContribution
 {
+    // The generator forwards the base class's dependencies (the entity mapper, the optional HTTP context accessor).
+    [Inject] private readonly ContributionCatalog catalog;
+    [Inject] private readonly IModelLoader modelLoader;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly IServiceProvider services;
+
     private readonly Dictionary<string, bool> readableTargets = new(StringComparer.Ordinal);
 
     /// <summary>

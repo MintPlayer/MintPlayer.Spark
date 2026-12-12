@@ -2,9 +2,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Exceptions;
 
 namespace CodeCoverage.CommitGraph;
 
@@ -53,7 +52,7 @@ public interface ICommitGraphMirrors
 [Register(typeof(ICommitGraphMirrors), ServiceLifetime.Scoped)]
 public partial class CommitGraphMirrors : ICommitGraphMirrors
 {
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
     [Inject] private readonly ICommitGraphSidecar sidecar;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly IMessageBus messageBus;
@@ -74,7 +73,7 @@ public partial class CommitGraphMirrors : ICommitGraphMirrors
 
         Repository? repository;
         RepositoryGraphState? state;
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             state = await session.LoadAsync<RepositoryGraphState>(stateId, cancellationToken);
             repository = await session.LoadAsync<Repository>(repositoryId, cancellationToken);
@@ -217,8 +216,8 @@ public partial class CommitGraphMirrors : ICommitGraphMirrors
         if (sidecar.IsConfigured && CommitGraphSidecarClient.TryPath(repositoryId, out _))
             await sidecar.DeleteAsync(repositoryId, cancellationToken);
 
-        using var session = store.OpenAsyncSession();
-        session.Delete(RepositoryGraphState.ForRepository(repositoryId));
+        using var session = store.OpenSession();
+        session.Delete(typeof(RepositoryGraphState), RepositoryGraphState.ForRepository(repositoryId));
         await session.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation("Deleted the commit-graph mirror of {RepositoryId} ({Reason})", repositoryId, reason);
@@ -231,9 +230,9 @@ public partial class CommitGraphMirrors : ICommitGraphMirrors
         var states = await ListStatesAsync(cancellationToken);
         if (states.Count == 0) return 0;
 
-        Dictionary<string, Repository> repositories;
-        using (var session = store.OpenAsyncSession())
-            repositories = (await session.LoadAsync<Repository>(states.Select(s => s.Repository).Distinct(), cancellationToken))!;
+        IReadOnlyDictionary<string, Repository?> repositories;
+        using (var session = store.OpenSession())
+            repositories = await session.LoadAsync<Repository>(states.Select(s => s.Repository).Distinct(), cancellationToken);
 
         var cutoff = Now.AddDays(-options.Value.EvictAfterDays);
         var removed = 0;
@@ -286,7 +285,7 @@ public partial class CommitGraphMirrors : ICommitGraphMirrors
     private async Task<bool> InstallationOverCapAsync(string installation, string exceptStateId, CancellationToken cancellationToken)
     {
         var used = (await ListStatesAsync(cancellationToken))
-            .Where(s => s.HasMirror && s.Id != exceptStateId && s.InstallationId == installation)
+            .Where(s => s.HasMirror && !string.Equals(s.Id.Value, exceptStateId, StringComparison.OrdinalIgnoreCase) && s.InstallationId == installation)
             .Sum(s => s.SizeBytes);
         return used >= options.Value.InstallationCapBytes;
     }
@@ -302,9 +301,9 @@ public partial class CommitGraphMirrors : ICommitGraphMirrors
         var total = mirrors.Sum(s => s.SizeBytes);
 
         foreach (var victim in mirrors
-                     .Where(s => s.Id != protectedStateId)
+                     .Where(s => !string.Equals(s.Id.Value, protectedStateId, StringComparison.OrdinalIgnoreCase))
                      .OrderBy(s => s.LastViewedAtUtc ?? DateTime.MinValue)
-                     .ThenBy(s => s.Id, StringComparer.Ordinal))
+                     .ThenBy(s => s.Id.Value, StringComparer.Ordinal))
         {
             if (beforeClone ? total < budget : total <= budget) break;
             try
@@ -325,11 +324,11 @@ public partial class CommitGraphMirrors : ICommitGraphMirrors
         // that just finished.
         const int page = 1024;
         var all = new List<RepositoryGraphState>();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         for (var start = 0; start < MaxStates; start += page)
         {
-            var batch = await session.Advanced.LoadStartingWithAsync<RepositoryGraphState>(
-                RepositoryGraphState.Prefix, start: start, pageSize: page, token: cancellationToken);
+            var batch = await session.LoadStartingWithAsync<RepositoryGraphState>(
+                RepositoryGraphState.Prefix, start: start, pageSize: page, cancellationToken: cancellationToken);
             var list = batch.ToList();
             all.AddRange(list);
             if (list.Count < page) break;
@@ -371,8 +370,8 @@ public partial class CommitGraphMirrors : ICommitGraphMirrors
     {
         for (var attempt = 0; ; attempt++)
         {
-            using var session = store.OpenAsyncSession();
-            session.Advanced.OptimisticConcurrencyMode = Raven.Client.Documents.Session.OptimisticConcurrencyMode.Writes;
+            using var session = store.OpenSession();
+            session.OptimisticConcurrency = true;
             var state = await session.LoadAsync<RepositoryGraphState>(stateId, cancellationToken);
             if (state is null) return null;
             if (!mutate(state)) return state;
@@ -381,7 +380,7 @@ public partial class CommitGraphMirrors : ICommitGraphMirrors
                 await session.SaveChangesAsync(cancellationToken);
                 return state;
             }
-            catch (ConcurrencyException) when (attempt < 4)
+            catch (SparkStoreConcurrencyException) when (attempt < 4)
             {
                 // Someone else wrote it (a page read stamping LastViewedAtUtc); reload and reapply.
             }
@@ -392,13 +391,13 @@ public partial class CommitGraphMirrors : ICommitGraphMirrors
     {
         for (var attempt = 0; ; attempt++)
         {
-            using var session = store.OpenAsyncSession();
-            session.Advanced.OptimisticConcurrencyMode = Raven.Client.Documents.Session.OptimisticConcurrencyMode.Writes;
+            using var session = store.OpenSession();
+            session.OptimisticConcurrency = true;
             var metrics = await session.LoadAsync<CommitGraphMetrics>(CommitGraphMetrics.DocumentId, cancellationToken);
             if (metrics is null)
             {
                 metrics = new CommitGraphMetrics();
-                await session.StoreAsync(metrics, changeVector: string.Empty, CommitGraphMetrics.DocumentId, cancellationToken);
+                await session.StoreAsync(metrics, string.Empty, CommitGraphMetrics.DocumentId, cancellationToken);
             }
             bump(metrics);
             try
@@ -406,7 +405,7 @@ public partial class CommitGraphMirrors : ICommitGraphMirrors
                 await session.SaveChangesAsync(cancellationToken);
                 return;
             }
-            catch (ConcurrencyException) when (attempt < 4)
+            catch (SparkStoreConcurrencyException) when (attempt < 4)
             {
             }
         }

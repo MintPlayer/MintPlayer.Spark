@@ -53,7 +53,13 @@ internal sealed partial class ProjectedOffsetRestorer : IProjectedOffsetRestorer
     /// <summary>The suffix the index generator appends to build a wrapper's name.</summary>
     internal const string WrapperSuffix = "Raw";
 
-    private sealed record Plan(PropertyInfo Target, PropertyInfo Wrapper, PropertyInfo Carried, bool IsCollection);
+    // Compiled accessors rather than PropertyInfo.GetValue/SetValue: the plan runs for every row (#701 M1).
+    private sealed record Plan(
+        Func<object, object?> ReadTarget,
+        Action<object, object?> WriteTarget,
+        Func<object, object?> ReadWrapper,
+        Func<object, object?> ReadCarried,
+        bool IsCollection);
 
     // Keyed on the runtime row type, not on RowSecurityContext.ResultType: that is deliberately null
     // for a composed type and may be a base type on the streaming path, whereas row.GetType() is
@@ -75,23 +81,23 @@ internal sealed partial class ProjectedOffsetRestorer : IProjectedOffsetRestorer
 
             foreach (var plan in Plans.GetOrAdd(row.GetType(), BuildPlan))
             {
-                var wrapper = plan.Wrapper.GetValue(row);
+                var wrapper = plan.ReadWrapper(row);
                 if (wrapper is null) continue;
 
-                var carried = plan.Carried.GetValue(wrapper);
+                var carried = plan.ReadCarried(wrapper);
                 if (carried is null) continue;
 
                 if (plan.IsCollection)
                     RestoreCollection(row, plan, carried);
                 else
-                    plan.Target.SetValue(row, carried);
+                    plan.WriteTarget(row, carried);
             }
         }
     }
 
     private static void RestoreCollection(object row, Plan plan, object carried)
     {
-        if (plan.Target.GetValue(row) is not IList target || carried is not IList source) return;
+        if (plan.ReadTarget(row) is not IList target || carried is not IList source) return;
 
         // A count mismatch means the two fields disagree about the row. Restoring a prefix would
         // leave the collection internally inconsistent, which is worse than leaving it alone.
@@ -130,7 +136,12 @@ internal sealed partial class ProjectedOffsetRestorer : IProjectedOffsetRestorer
             var carried = wrapper.PropertyType.GetProperty(nameof(SparkIndexValue<object>.V));
             if (carried is null || !carried.CanRead) continue;
 
-            plans.Add(new Plan(target, wrapper, carried, IsCollection: IsDateTimeOffsetCollection(target.PropertyType)));
+            plans.Add(new Plan(
+                AccessorCache.GetGetter(target),
+                AccessorCache.GetSetter(target),
+                AccessorCache.GetGetter(wrapper),
+                AccessorCache.GetGetter(carried),
+                IsCollection: IsDateTimeOffsetCollection(target.PropertyType)));
         }
 
         return [.. plans];

@@ -1,7 +1,9 @@
+using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http;
 using MintPlayer.Spark.IdentityProvider.Models;
-using Raven.Client.Documents.Session;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -48,18 +50,21 @@ public sealed record OidcClientMetadata
 /// (from the portal). A registered application is that developer's, Admin role, in Development mode,
 /// and passes exactly the rules the admin screen applies.
 /// </summary>
-internal sealed class OidcClientRegistration(Configuration.SparkIdentityProviderOptions options)
+[Register(ServiceLifetime.Singleton)]
+internal sealed partial class OidcClientRegistration
 {
+    [Inject] private readonly Configuration.SparkIdentityProviderOptions options;
+
     /// <summary>How long an initial access token is valid.</summary>
     public static readonly TimeSpan InitialTokenLifetime = TimeSpan.FromDays(1);
 
     /// <summary>Issues an initial access token for <paramref name="developerId"/>; the plaintext is returned once.</summary>
-    public static async Task<string> IssueInitialAccessTokenAsync(IAsyncDocumentSession session, string developerId, CancellationToken ct)
+    public static async Task<string> IssueInitialAccessTokenAsync(ISparkSession session, string developerId, CancellationToken ct)
     {
         var token = OidcTokenReference.GenerateValue();
         await session.StoreExpiringAsync(new OidcToken
         {
-            Id = OidcTokenReference.DocumentId("iat:" + token),
+            Id = Id<OidcToken>.FromTrusted(OidcTokenReference.DocumentId("iat:" + token)),
             Type = OidcTokenTypes.RegistrationAccessToken,
             Subject = developerId,
             Status = "valid",
@@ -71,7 +76,7 @@ internal sealed class OidcClientRegistration(Configuration.SparkIdentityProvider
     }
 
     /// <summary>The bearer token of a registration request, resolved: an initial access token (registering) or a client's registration access token (managing it).</summary>
-    public static async Task<OidcToken?> ResolveBearerAsync(IAsyncDocumentSession session, HttpRequest request, string kind, CancellationToken ct)
+    public static async Task<OidcToken?> ResolveBearerAsync(ISparkSession session, HttpRequest request, string kind, CancellationToken ct)
     {
         var header = request.Headers.Authorization.ToString();
         if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))

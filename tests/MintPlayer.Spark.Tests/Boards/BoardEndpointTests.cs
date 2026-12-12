@@ -76,7 +76,7 @@ public class BoardEndpointTests : OrganizationsTestHost
 
     [Fact]
     public async Task An_undeclared_board_is_not_found()
-        => (await RequestAsync(HttpMethod.Get, "/spark/boards/nope", "SparkUsers/ann")).Status.Should().Be(HttpStatusCode.NotFound);
+        => (await RequestAsync(HttpMethod.Get, "/spark/boards/nope", "sparkusers/ann")).Status.Should().Be(HttpStatusCode.NotFound);
 
     [Fact]
     public async Task A_signed_in_user_sees_the_tiles_they_may_open_and_a_tile_with_a_missing_target_is_hidden()
@@ -113,7 +113,7 @@ public class BoardEndpointTests : OrganizationsTestHost
         // The removal comes back, so the next save can state it again.
         saved.GetProperty("removed").EnumerateArray().Select(t => t.GetProperty("id").GetString()).Should().Equal("note-count");
 
-        var stored = await LoadAsync<BoardLayout>(BoardLayout.IdFor(ann.Id!, "home"));
+        var stored = await LoadAsync<BoardLayout>(BoardLayout.IdFor(ann.Id!, "home").Value);
         stored!.Owner.Should().Be(ann.Id);
         // The hidden default's position is kept, though Ann never saw it.
         stored.Layouts[2].Select(e => e.Id).Should().Contain("gone");
@@ -142,7 +142,7 @@ public class BoardEndpointTests : OrganizationsTestHost
         var (status, reset) = await RequestAsync(HttpMethod.Delete, "/spark/boards/home", ann.Id);
         status.Should().Be(HttpStatusCode.OK);
         TileIds(reset).Should().Equal("notes", "note-count");
-        (await LoadAsync<BoardLayout>(BoardLayout.IdFor(ann.Id!, "home"))).Should().BeNull();
+        (await LoadAsync<BoardLayout>(BoardLayout.IdFor(ann.Id!, "home").Value)).Should().BeNull();
     }
 
     [Fact]

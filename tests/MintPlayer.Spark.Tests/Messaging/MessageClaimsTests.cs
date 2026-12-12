@@ -1,7 +1,8 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Messaging.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.Messaging;
 
@@ -10,7 +11,7 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// Another owner is simulated by writing its id onto the message — the same data another host
 /// would leave behind.
 /// </summary>
-public class MessageClaimsTests : SparkTestDriver
+public class MessageClaimsTests : MessagingTestDriver
 {
     private const string Us = "this-node/0001";
     private const string Them = "other-node/0002";
@@ -33,7 +34,7 @@ public class MessageClaimsTests : SparkTestDriver
 
     private async Task<SparkMessage> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         return await session.LoadAsync<SparkMessage>(id);
     }
 
@@ -128,10 +129,10 @@ public class MessageClaimsTests : SparkTestDriver
     {
         var id = await SeedMessageAsync(owner: null, status: EMessageStatus.Pending, attempts: 0);
 
-        using var first = Store.OpenAsyncSession();
-        using var second = Store.OpenAsyncSession();
-        first.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
-        second.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        using var first = OpenSession();
+        using var second = OpenSession();
+        first.OptimisticConcurrency = true;
+        second.OptimisticConcurrency = true;
         var a = await first.LoadAsync<SparkMessage>(id);
         var b = await second.LoadAsync<SparkMessage>(id);
 
@@ -149,12 +150,12 @@ public class MessageClaimsTests : SparkTestDriver
         var id = await SeedMessageAsync(Us, attempts: 2);
         var slot = DateTime.UtcNow.AddMinutes(3);
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
             var message = await session.LoadAsync<SparkMessage>(id);
             message.WakeUp = true;
             (await MessageClaims.DeferUnstartedAsync(session, message, slot, CancellationToken.None)).Should().BeTrue();
-            session.Advanced.NumberOfRequests.Should().Be(2, "one load, one write");
+            session.NumberOfRequests.Should().Be(2, "one load, one write");
         }
 
         var parked = await LoadAsync(id);
@@ -162,7 +163,8 @@ public class MessageClaimsTests : SparkTestDriver
         parked.OwnerId.Should().BeNull();
         parked.ClaimExpiresAtUtc.Should().NotHaveValue();
         parked.WakeUp.Should().BeFalse("true would redeliver it at once, in a tight loop");
-        parked.NextAttemptAtUtc.Should().Be(slot);
+        // PostgreSQL keeps a timestamp to the microsecond, .NET to the tick (#777).
+        parked.NextAttemptAtUtc!.Value.Should().BeCloseTo(slot, TimeSpan.FromMilliseconds(1));
         parked.AttemptCount.Should().Be(1, "the pickup that did not start is not an attempt");
         (await MessageClaims.WasReclaimedAsync(Store, id, Us, CancellationToken.None))
             .Should().BeFalse("the owner deferred it itself; that is not a lost claim");
@@ -173,9 +175,9 @@ public class MessageClaimsTests : SparkTestDriver
     {
         var id = await SeedMessageAsync(Us);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var message = await session.LoadAsync<SparkMessage>(id);
-        using (var sweeper = Store.OpenAsyncSession())
+        using (var sweeper = OpenSession())
         {
             (await sweeper.LoadAsync<SparkMessage>(id)).OwnerId = Them;
             await sweeper.SaveChangesAsync();

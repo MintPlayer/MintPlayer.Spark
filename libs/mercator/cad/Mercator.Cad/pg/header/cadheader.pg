@@ -1,0 +1,607 @@
+// ACadSharp's CadHeader (Header/CadHeader.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): the variables of the
+// drawing's header. Each member's CadSystemVariable attribute names its DXF variable and group codes, which the DXF
+// reader and writer go by.
+//
+// It holds ACadSharp's variables, with ACadSharp's defaults. Where ACadSharp differs:
+// - The DIM* variables are fields here. ACadSharp keeps them in a DimensionStyle of overrides, which this library
+//   does not have yet.
+// - A setter does not check its value; the DWG reader checks the ones ACadSharp's reader checks.
+// - TDCREATE, TDUPDATE and their universal twins start at Julian day 0, not the current time, and FINGERPRINTGUID
+//   and VERSIONGUID empty, not a new GUID: a drawing read from a file has its own, and a new one gets them when it
+//   is written.
+// - The UCS origins, axes and names are fields, not those of a UCS object.
+// - The single-byte variables ACadSharp types as char (SOLIDHIST, LOFTNORMALS, …) are u8, as the DWG stores them,
+//   and DIMDSEP is the separator's character code, as the DWG and the DXF store it.
+// - LASTSAVEDBY starts as Mercator, not ACadSharp.
+import { CadSystemVariable, DxfReferenceType } from "../attributes"
+import { ACadVersion, versionFromName, versionName } from "../types"
+import { XY, XYZ } from "../math/points"
+import { Color, colorByBlock, colorByLayer } from "../color"
+import { ElapsedTime, JulianDate } from "../time"
+import { AngularDirection, AngularUnitFormat, LinearUnitFormat, UnitsType } from "../units"
+import { LineWeightType } from "../lineweight"
+import {
+  AttributeVisibilityMode, DimensionAssociation, EntityPlotStyleType, IndexCreationFlags, MeasurementUnits,
+  ObjectSnapMode, ObjectSortingFlags, PlotStyleMode, ShadeEdgeType, SpaceLineTypeScaling, SplineType, XClipFrameType
+} from "./headerenums"
+import {
+  AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment,
+  DimensionTextVerticalAlignment, FractionFormat, TextArrowFitType, TextDirection, TextMovement, ToleranceAlignment,
+  ZeroHandling
+} from "../tables/dimensionenums"
+import { ShadowMode, VerticalAlignmentType } from "../entities/entityenums"
+
+// The origin and the X and Y axes of a new UCS (XYZ.Zero, XYZ.AxisX, XYZ.AxisY).
+let headerOrigin: XYZ = XYZ(0.0, 0.0, 0.0)
+let headerXAxis: XYZ = XYZ(1.0, 0.0, 0.0)
+let headerYAxis: XYZ = XYZ(0.0, 1.0, 0.0)
+let headerXYZero: XY = XY(0.0, 0.0)
+// DIMJOGANG's default, π/4.
+let defaultJoggedAngle: f64 = 0.7853981633974483
+
+class CadHeader {
+  var version: ACadVersion = ACadVersion.AC1032
+  // The version's name, AC1032; a name that is no version sets Unknown.
+  [CadSystemVariable("$ACADVER", [1])]
+  var versionString: string {
+    get => versionName(this.version)
+    set(value) {
+      this.version = versionFromName(value)
+    }
+  }
+  [CadSystemVariable("$ACADMAINTVER", [70], false, DxfReferenceType.Ignored)]
+  var maintenanceVersion: i16 = 0i16
+  // The DXF's code page, ANSI_1252; a DWG keeps it as a number in its file header.
+  [CadSystemVariable("$DWGCODEPAGE", [3])]
+  var codePage: string = "ANSI_1252"
+  [CadSystemVariable("$LASTSAVEDBY", [3], false, DxfReferenceType.Ignored)]
+  var lastSavedBy: string = "Mercator"
+  [CadSystemVariable("$MEASUREMENT", [70])]
+  var measurementUnits: MeasurementUnits = MeasurementUnits.Metric
+  // $REQUIREDVERSIONS (R2013+).
+  [CadSystemVariable("$REQUIREDVERSIONS", [70], false, DxfReferenceType.Ignored)]
+  var requiredVersions: i64 = 0i64
+
+  [CadSystemVariable("$DIMASO", [70])]
+  var associatedDimensions: bool = true
+  [CadSystemVariable("$DIMSHO", [70])]
+  var updateDimensionsWhileDragging: bool = true
+  [CadSystemVariable("$PLINEGEN", [70])]
+  var polylineLineTypeGeneration: bool = false
+  [CadSystemVariable("$ORTHOMODE", [70])]
+  var orthoMode: bool = false
+  [CadSystemVariable("$REGENMODE", [70])]
+  var regenerationMode: bool = true
+  [CadSystemVariable("$FILLMODE", [70])]
+  var fillMode: bool = true
+  [CadSystemVariable("$QTEXTMODE", [70])]
+  var quickTextMode: bool = false
+  [CadSystemVariable("$PSLTSCALE", [70])]
+  var paperSpaceLineTypeScaling: SpaceLineTypeScaling = SpaceLineTypeScaling.Normal
+  [CadSystemVariable("$LIMCHECK", [70])]
+  var limitCheckingOn: bool = false
+  // $BLIPMODE (R13 and R14).
+  [CadSystemVariable("$BLIPMODE", [70])]
+  var blipMode: bool = false
+  [CadSystemVariable("$USRTIMER", [70])]
+  var userTimer: bool = false
+  [CadSystemVariable("$SKPOLY", [70])]
+  var sketchPolylines: bool = false
+  [CadSystemVariable("$ANGDIR", [70])]
+  var angularDirection: AngularDirection = AngularDirection.ClockWise
+  [CadSystemVariable("$SPLFRAME", [70])]
+  var showSplineControlPoints: bool = false
+  [CadSystemVariable("$MIRRTEXT", [70])]
+  var mirrorText: bool = false
+  [CadSystemVariable("$WORLDVIEW", [70])]
+  var worldView: bool = true
+  [CadSystemVariable("$TILEMODE", [70])]
+  var showModelSpace: bool = true
+  [CadSystemVariable("$PLIMCHECK", [70])]
+  var paperSpaceLimitsChecking: bool = false
+  [CadSystemVariable("$VISRETAIN", [70])]
+  var retainXRefDependentVisibilitySettings: bool = true
+  [CadSystemVariable("$DISPSILH", [70])]
+  var displaySilhouetteCurves: bool = false
+  [CadSystemVariable("$PELLIPSE", [70])]
+  var createEllipseAsPolyline: bool = false
+  [CadSystemVariable("$PROXYGRAPHICS", [70])]
+  var proxyGraphics: bool = true
+
+  [CadSystemVariable("$TREEDEPTH", [70])]
+  var spatialIndexMaxTreeDepth: i16 = 3020i16
+  [CadSystemVariable("$LUNITS", [70])]
+  var linearUnitFormat: LinearUnitFormat = LinearUnitFormat.Decimal
+  [CadSystemVariable("$LUPREC", [70])]
+  var linearUnitPrecision: i16 = 4i16
+  [CadSystemVariable("$AUNITS", [70])]
+  var angularUnit: AngularUnitFormat = AngularUnitFormat.DecimalDegrees
+  [CadSystemVariable("$AUPREC", [70])]
+  var angularUnitPrecision: i16 = 0i16
+  [CadSystemVariable("$OSMODE", [70])]
+  var objectSnapMode: ObjectSnapMode = (ObjectSnapMode)4133
+  [CadSystemVariable("$ATTMODE", [70])]
+  var attributeVisibility: AttributeVisibilityMode = AttributeVisibilityMode.Normal
+  [CadSystemVariable("$PDMODE", [70])]
+  var pointDisplayMode: i16 = 0i16
+  // $USERI1 to $USERI5.
+  [CadSystemVariable("$USERI1", [70])]
+  var userShort1: i16 = 0i16
+  [CadSystemVariable("$USERI2", [70])]
+  var userShort2: i16 = 0i16
+  [CadSystemVariable("$USERI3", [70])]
+  var userShort3: i16 = 0i16
+  [CadSystemVariable("$USERI4", [70])]
+  var userShort4: i16 = 0i16
+  [CadSystemVariable("$USERI5", [70])]
+  var userShort5: i16 = 0i16
+  [CadSystemVariable("$SPLINESEGS", [70])]
+  var numberOfSplineSegments: i16 = 8i16
+  [CadSystemVariable("$SURFU", [70])]
+  var surfaceDensityU: i16 = 6i16
+  [CadSystemVariable("$SURFV", [70])]
+  var surfaceDensityV: i16 = 6i16
+  [CadSystemVariable("$SURFTYPE", [70])]
+  var surfaceType: i16 = 6i16
+  [CadSystemVariable("$SURFTAB1", [70])]
+  var surfaceMeshTabulationCount1: i16 = 6i16
+  [CadSystemVariable("$SURFTAB2", [70])]
+  var surfaceMeshTabulationCount2: i16 = 6i16
+  [CadSystemVariable("$SPLINETYPE", [70])]
+  var splineType: SplineType = SplineType.CubicBSpline
+  [CadSystemVariable("$SHADEDGE", [70])]
+  var shadeEdge: ShadeEdgeType = ShadeEdgeType.FacesInEntityColorEdgesInBlack
+  [CadSystemVariable("$SHADEDIF", [70])]
+  var shadeDiffuseToAmbientPercentage: i16 = 70i16
+  [CadSystemVariable("$UNITMODE", [70])]
+  var unitMode: i16 = 0i16
+  [CadSystemVariable("$MAXACTVP", [70])]
+  var maxViewportCount: i16 = 64i16
+  var surfaceIsolineCount: i16 = 4i16
+  [CadSystemVariable("$CMLJUST", [70])]
+  var currentMultiLineJustification: VerticalAlignmentType = VerticalAlignmentType.Top
+  var textQuality: i16 = 50i16
+
+  [CadSystemVariable("$LTSCALE", [40])]
+  var lineTypeScale: f64 = 1.0
+  [CadSystemVariable("$TEXTSIZE", [40])]
+  var textHeightDefault: f64 = 2.5
+  [CadSystemVariable("$TRACEWID", [40])]
+  var traceWidthDefault: f64 = 0.0
+  [CadSystemVariable("$SKETCHINC", [40])]
+  var sketchIncrement: f64 = 1.0
+  [CadSystemVariable("$FILLETRAD", [40])]
+  var filletRadius: f64 = 0.0
+  [CadSystemVariable("$THICKNESS", [40])]
+  var thicknessDefault: f64 = 0.0
+  [CadSystemVariable("$ANGBASE", [50])]
+  var angleBase: f64 = 0.0
+  [CadSystemVariable("$PDSIZE", [40])]
+  var pointDisplaySize: f64 = 0.0
+  [CadSystemVariable("$PLINEWID", [40])]
+  var polylineWidthDefault: f64 = 0.0
+  // $USERR1 to $USERR5.
+  [CadSystemVariable("$USERR1", [40])]
+  var userDouble1: f64 = 0.0
+  [CadSystemVariable("$USERR2", [40])]
+  var userDouble2: f64 = 0.0
+  [CadSystemVariable("$USERR3", [40])]
+  var userDouble3: f64 = 0.0
+  [CadSystemVariable("$USERR4", [40])]
+  var userDouble4: f64 = 0.0
+  [CadSystemVariable("$USERR5", [40])]
+  var userDouble5: f64 = 0.0
+  [CadSystemVariable("$CHAMFERA", [40])]
+  var chamferDistance1: f64 = 0.0
+  [CadSystemVariable("$CHAMFERB", [40])]
+  var chamferDistance2: f64 = 0.0
+  [CadSystemVariable("$CHAMFERC", [40])]
+  var chamferLength: f64 = 0.0
+  [CadSystemVariable("$CHAMFERD", [40])]
+  var chamferAngle: f64 = 0.0
+  [CadSystemVariable("$FACETRES", [40])]
+  var facetResolution: f64 = 0.5
+  [CadSystemVariable("$CMLSCALE", [40])]
+  var currentMultilineScale: f64 = 20.0
+  [CadSystemVariable("$CELTSCALE", [40])]
+  var currentEntityLinetypeScale: f64 = 1.0
+
+  // $MENU, $TDCREATE, $TDUPDATE, $TDINDWG, $TDUSRTIMER. The DWG keeps the two dates in universal time only: the
+  // sample drawings' DWG TDCREATE is their DXF's $TDUCREATE, an hour before its local $TDCREATE. The DWG reader sets
+  // the universal dates, and the local ones to the same, as ACadSharp has them.
+  [CadSystemVariable("$MENU", [1])]
+  var menuFileName: string = "."
+  [CadSystemVariable("$TDCREATE", [40])]
+  var createDateTime: JulianDate = JulianDate(0, 0)
+  [CadSystemVariable("$TDUPDATE", [40])]
+  var updateDateTime: JulianDate = JulianDate(0, 0)
+  [CadSystemVariable("$TDUCREATE", [40])]
+  var universalCreateDateTime: JulianDate = JulianDate(0, 0)
+  [CadSystemVariable("$TDUUPDATE", [40])]
+  var universalUpdateDateTime: JulianDate = JulianDate(0, 0)
+  [CadSystemVariable("$TDINDWG", [40])]
+  var totalEditingTime: ElapsedTime = ElapsedTime(0, 0)
+  [CadSystemVariable("$TDUSRTIMER", [40])]
+  var userElapsedTimeSpan: ElapsedTime = ElapsedTime(0, 0)
+  // $CECOLOR, $HANDSEED, $PSVPSCALE (R2000+).
+  [CadSystemVariable("$CECOLOR", [62])]
+  var currentEntityColor: Color = colorByLayer
+  [CadSystemVariable("$HANDSEED", [5])]
+  var handleSeed: i53 = 1
+  [CadSystemVariable("$PSVPSCALE", [40])]
+  var viewportDefaultViewScaleFactor: f64 = 0.0
+
+  // Paper space: $PINSBASE, $PEXTMIN, $PEXTMAX, $PLIMMIN, $PLIMMAX, $PELEVATION, $PUCSORG, $PUCSXDIR, $PUCSYDIR,
+  // and from R2000 the origins of the orthographic views ($PUCSORGTOP, …).
+  [CadSystemVariable("$PINSBASE", [10, 20, 30])]
+  var paperSpaceInsertionBase: XYZ = headerOrigin
+  [CadSystemVariable("$PEXTMIN", [10, 20, 30])]
+  var paperSpaceExtMin: XYZ = headerOrigin
+  [CadSystemVariable("$PEXTMAX", [10, 20, 30])]
+  var paperSpaceExtMax: XYZ = headerOrigin
+  [CadSystemVariable("$PLIMMIN", [10, 20])]
+  var paperSpaceLimitsMin: XY = headerXYZero
+  [CadSystemVariable("$PLIMMAX", [10, 20])]
+  var paperSpaceLimitsMax: XY = headerXYZero
+  [CadSystemVariable("$PELEVATION", [40])]
+  var paperSpaceElevation: f64 = 0.0
+  // $PUCSNAME and $PUCSBASE: the names of the paper space UCS and of its base UCS.
+  [CadSystemVariable("$PUCSNAME", [2], true)]
+  var paperSpaceName: string = ""
+  [CadSystemVariable("$PUCSBASE", [2], true)]
+  var paperSpaceBaseName: string = ""
+  [CadSystemVariable("$PUCSORG", [10, 20, 30])]
+  var paperSpaceUcsOrigin: XYZ = headerOrigin
+  [CadSystemVariable("$PUCSXDIR", [10, 20, 30])]
+  var paperSpaceUcsXAxis: XYZ = headerXAxis
+  [CadSystemVariable("$PUCSYDIR", [10, 20, 30])]
+  var paperSpaceUcsYAxis: XYZ = headerYAxis
+  [CadSystemVariable("$PUCSORGTOP", [10, 20, 30])]
+  var paperSpaceOrthographicTopDOrigin: XYZ = headerOrigin
+  [CadSystemVariable("$PUCSORGBOTTOM", [10, 20, 30])]
+  var paperSpaceOrthographicBottomDOrigin: XYZ = headerOrigin
+  [CadSystemVariable("$PUCSORGLEFT", [10, 20, 30])]
+  var paperSpaceOrthographicLeftDOrigin: XYZ = headerOrigin
+  [CadSystemVariable("$PUCSORGRIGHT", [10, 20, 30])]
+  var paperSpaceOrthographicRightDOrigin: XYZ = headerOrigin
+  [CadSystemVariable("$PUCSORGFRONT", [10, 20, 30])]
+  var paperSpaceOrthographicFrontDOrigin: XYZ = headerOrigin
+  [CadSystemVariable("$PUCSORGBACK", [10, 20, 30])]
+  var paperSpaceOrthographicBackDOrigin: XYZ = headerOrigin
+
+  // Model space: $INSBASE, $EXTMIN, $EXTMAX, $LIMMIN, $LIMMAX, $ELEVATION, $UCSORG, $UCSXDIR, $UCSYDIR, and from
+  // R2000 the origins of the orthographic views ($UCSORGTOP, …).
+  [CadSystemVariable("$INSBASE", [10, 20, 30])]
+  var modelSpaceInsertionBase: XYZ = headerOrigin
+  [CadSystemVariable("$EXTMIN", [10, 20, 30])]
+  var modelSpaceExtMin: XYZ = headerOrigin
+  [CadSystemVariable("$EXTMAX", [10, 20, 30])]
+  var modelSpaceExtMax: XYZ = headerOrigin
+  [CadSystemVariable("$LIMMIN", [10, 20])]
+  var modelSpaceLimitsMin: XY = headerXYZero
+  [CadSystemVariable("$LIMMAX", [10, 20])]
+  var modelSpaceLimitsMax: XY = headerXYZero
+  [CadSystemVariable("$ELEVATION", [40])]
+  var elevation: f64 = 0.0
+  // $UCSNAME and $UCSBASE: the names of the model space UCS and of its base UCS.
+  [CadSystemVariable("$UCSNAME", [2], true)]
+  var ucsName: string = ""
+  [CadSystemVariable("$UCSBASE", [2], true)]
+  var ucsBaseName: string = ""
+  [CadSystemVariable("$UCSORG", [10, 20, 30])]
+  var modelSpaceOrigin: XYZ = headerOrigin
+  [CadSystemVariable("$UCSXDIR", [10, 20, 30])]
+  var modelSpaceXAxis: XYZ = headerXAxis
+  [CadSystemVariable("$UCSYDIR", [10, 20, 30])]
+  var modelSpaceYAxis: XYZ = headerYAxis
+  [CadSystemVariable("$UCSORGTOP", [10, 20, 30])]
+  var modelSpaceOrthographicTopDOrigin: XYZ = headerOrigin
+  [CadSystemVariable("$UCSORGBOTTOM", [10, 20, 30])]
+  var modelSpaceOrthographicBottomDOrigin: XYZ = headerOrigin
+  [CadSystemVariable("$UCSORGLEFT", [10, 20, 30])]
+  var modelSpaceOrthographicLeftDOrigin: XYZ = headerOrigin
+  [CadSystemVariable("$UCSORGRIGHT", [10, 20, 30])]
+  var modelSpaceOrthographicRightDOrigin: XYZ = headerOrigin
+  [CadSystemVariable("$UCSORGFRONT", [10, 20, 30])]
+  var modelSpaceOrthographicFrontDOrigin: XYZ = headerOrigin
+  [CadSystemVariable("$UCSORGBACK", [10, 20, 30])]
+  var modelSpaceOrthographicBackDOrigin: XYZ = headerOrigin
+
+  // The dimension variables, DimensionStyle's defaults.
+  [CadSystemVariable("$DIMPOST", [1])]
+  var dimensionPostFix: string = ""
+  [CadSystemVariable("$DIMAPOST", [1])]
+  var dimensionAlternateDimensioningSuffix: string = ""
+  [CadSystemVariable("$DIMTOL", [70])]
+  var dimensionGenerateTolerances: bool = false
+  [CadSystemVariable("$DIMLIM", [70])]
+  var dimensionLimitsGeneration: bool = false
+  [CadSystemVariable("$DIMTIH", [70])]
+  var dimensionTextInsideHorizontal: bool = false
+  [CadSystemVariable("$DIMTOH", [70])]
+  var dimensionTextOutsideHorizontal: bool = false
+  [CadSystemVariable("$DIMSE1", [70])]
+  var dimensionSuppressFirstExtensionLine: bool = false
+  [CadSystemVariable("$DIMSE2", [70])]
+  var dimensionSuppressSecondExtensionLine: bool = false
+  [CadSystemVariable("$DIMALT", [70])]
+  var dimensionAlternateUnitDimensioning: bool = false
+  [CadSystemVariable("$DIMTOFL", [70])]
+  var dimensionTextOutsideExtensions: bool = false
+  [CadSystemVariable("$DIMSAH", [70])]
+  var dimensionSeparateArrowBlocks: bool = false
+  [CadSystemVariable("$DIMTIX", [70])]
+  var dimensionTextInsideExtensions: bool = false
+  [CadSystemVariable("$DIMSOXD", [70])]
+  var dimensionSuppressOutsideExtensions: bool = false
+  [CadSystemVariable("$DIMALTD", [70])]
+  var dimensionAlternateUnitDecimalPlaces: i16 = 3i16
+  [CadSystemVariable("$DIMZIN", [70])]
+  var dimensionZeroHandling: ZeroHandling = ZeroHandling.SuppressDecimalTrailingZeroes
+  [CadSystemVariable("$DIMSD1", [70])]
+  var dimensionSuppressFirstDimensionLine: bool = false
+  [CadSystemVariable("$DIMSD2", [70])]
+  var dimensionSuppressSecondDimensionLine: bool = false
+  [CadSystemVariable("$DIMTOLJ", [70])]
+  var dimensionToleranceAlignment: ToleranceAlignment = ToleranceAlignment.Bottom
+  [CadSystemVariable("$DIMJUST", [70])]
+  var dimensionTextHorizontalAlignment: DimensionTextHorizontalAlignment = DimensionTextHorizontalAlignment.Centered
+  [CadSystemVariable("$DIMFIT", [70])]
+  var dimensionFit: i16 = 0i16
+  [CadSystemVariable("$DIMUPT", [70])]
+  var dimensionCursorUpdate: bool = false
+  [CadSystemVariable("$DIMTZIN", [70])]
+  var dimensionToleranceZeroHandling: ZeroHandling = ZeroHandling.SuppressDecimalTrailingZeroes
+  [CadSystemVariable("$DIMALTZ", [70])]
+  var dimensionAlternateUnitZeroHandling: ZeroHandling = ZeroHandling.SuppressZeroFeetAndInches
+  [CadSystemVariable("$DIMALTTZ", [70])]
+  var dimensionAlternateUnitToleranceZeroHandling: ZeroHandling = ZeroHandling.SuppressZeroFeetAndInches
+  [CadSystemVariable("$DIMTAD", [70])]
+  var dimensionTextVerticalAlignment: DimensionTextVerticalAlignment = DimensionTextVerticalAlignment.Above
+  [CadSystemVariable("$DIMUNIT", [70])]
+  var dimensionUnit: i16 = 2i16
+  [CadSystemVariable("$DIMADEC", [70])]
+  var dimensionAngularDimensionDecimalPlaces: i16 = 0i16
+  [CadSystemVariable("$DIMDEC", [70])]
+  var dimensionDecimalPlaces: i16 = 2i16
+  [CadSystemVariable("$DIMTDEC", [70])]
+  var dimensionToleranceDecimalPlaces: i16 = 2i16
+  [CadSystemVariable("$DIMALTU", [70])]
+  var dimensionAlternateUnitFormat: LinearUnitFormat = LinearUnitFormat.Decimal
+  [CadSystemVariable("$DIMALTTD", [70])]
+  var dimensionAlternateUnitToleranceDecimalPlaces: i16 = 3i16
+  [CadSystemVariable("$DIMSCALE", [40])]
+  var dimensionScaleFactor: f64 = 1.0
+  [CadSystemVariable("$DIMASZ", [40])]
+  var dimensionArrowSize: f64 = 0.18
+  [CadSystemVariable("$DIMEXO", [40])]
+  var dimensionExtensionLineOffset: f64 = 0.625
+  [CadSystemVariable("$DIMDLI", [40])]
+  var dimensionLineIncrement: f64 = 3.75
+  [CadSystemVariable("$DIMEXE", [40])]
+  var dimensionExtensionLineExtension: f64 = 1.25
+  [CadSystemVariable("$DIMRND", [40])]
+  var dimensionRounding: f64 = 0.0
+  [CadSystemVariable("$DIMDLE", [40])]
+  var dimensionLineExtension: f64 = 0.0
+  [CadSystemVariable("$DIMTP", [40])]
+  var dimensionPlusTolerance: f64 = 0.0
+  [CadSystemVariable("$DIMTM", [40])]
+  var dimensionMinusTolerance: f64 = 0.0
+  // $DIMFXL, $DIMJOGANG, $DIMTFILL, $DIMTFILLCLR, $DIMAZIN, $DIMARCSYM (R2007+, $DIMAZIN R2000+).
+  [CadSystemVariable("$DIMFXL", [40])]
+  var dimensionFixedExtensionLineLength: f64 = 1.0
+  [CadSystemVariable("$DIMJOGANG", [40])]
+  var dimensionJoggedRadiusDimensionTransverseSegmentAngle: f64 = defaultJoggedAngle
+  [CadSystemVariable("$DIMTFILL", [70])]
+  var dimensionTextBackgroundFillMode: DimensionTextBackgroundFillMode = DimensionTextBackgroundFillMode.NoBackground
+  [CadSystemVariable("$DIMTFILLCLR", [62], false, DxfReferenceType.Ignored)]
+  var dimensionTextBackgroundColor: Color = colorByBlock
+  [CadSystemVariable("$DIMAZIN", [70])]
+  var dimensionAngularZeroHandling: AngularZeroHandling = AngularZeroHandling.DisplayAll
+  [CadSystemVariable("$DIMARCSYM", [70])]
+  var dimensionArcLengthSymbolPosition: ArcLengthSymbolPosition = ArcLengthSymbolPosition.BeforeDimensionText
+  [CadSystemVariable("$DIMTXT", [40])]
+  var dimensionTextHeight: f64 = 0.18
+  [CadSystemVariable("$DIMCEN", [40])]
+  var dimensionCenterMarkSize: f64 = 0.09
+  [CadSystemVariable("$DIMTSZ", [40])]
+  var dimensionTickSize: f64 = 0.0
+  [CadSystemVariable("$DIMALTF", [40])]
+  var dimensionAlternateUnitScaleFactor: f64 = 25.4
+  [CadSystemVariable("$DIMLFAC", [40])]
+  var dimensionLinearScaleFactor: f64 = 1.0
+  [CadSystemVariable("$DIMTVP", [40])]
+  var dimensionTextVerticalPosition: f64 = 0.0
+  [CadSystemVariable("$DIMTFAC", [40])]
+  var dimensionToleranceScaleFactor: f64 = 1.0
+  [CadSystemVariable("$DIMGAP", [40])]
+  var dimensionLineGap: f64 = 0.625
+  // $CLAYER, $CELTYPE, $TEXTSTYLE, $DIMSTYLE, $CMLSTYLE, $DIMTXSTY: the names of the current table entries. A DWG
+  // stores their handles; the reader sets the names once the tables are read.
+  [CadSystemVariable("$CLAYER", [8], true)]
+  var currentLayerName: string = "0"
+  [CadSystemVariable("$CELTYPE", [6], true)]
+  var currentLineTypeName: string = "ByLayer"
+  [CadSystemVariable("$TEXTSTYLE", [7], true)]
+  var currentTextStyleName: string = "Standard"
+  [CadSystemVariable("$DIMSTYLE", [2], true)]
+  var currentDimensionStyleName: string = "Standard"
+  [CadSystemVariable("$CMLSTYLE", [2], true)]
+  var currentMLineStyleName: string = "Standard"
+  [CadSystemVariable("$DIMTXSTY", [7], true)]
+  var dimensionTextStyleName: string = "Standard"
+  // $DIMBLK, $DIMBLK1, $DIMBLK2: block names, stored in R13 and R14; later the handles of the blocks.
+  [CadSystemVariable("$DIMBLK", [1])]
+  var dimensionBlockName: string = ""
+  // $DIMLDRBLK: the leader's arrow block.
+  [CadSystemVariable("$DIMLDRBLK", [1])]
+  var arrowBlockName: string = ""
+  // $DIMLTYPE, $DIMLTEX1, $DIMLTEX2: the line types of the dimension line and the extension lines.
+  [CadSystemVariable("$DIMLTYPE", [6])]
+  var dimensionLineType: string = "ByBlock"
+  [CadSystemVariable("$DIMLTEX1", [6])]
+  var dimensionTex1: string = "ByBlock"
+  [CadSystemVariable("$DIMLTEX2", [6])]
+  var dimensionTex2: string = "ByBlock"
+  [CadSystemVariable("$DIMBLK1", [1])]
+  var dimensionBlockNameFirst: string = ""
+  [CadSystemVariable("$DIMBLK2", [1])]
+  var dimensionBlockNameSecond: string = ""
+  [CadSystemVariable("$DIMALTRND", [40])]
+  var dimensionAlternateUnitRounding: f64 = 0.0
+  [CadSystemVariable("$DIMCLRD", [70])]
+  var dimensionLineColor: Color = colorByBlock
+  [CadSystemVariable("$DIMCLRE", [70])]
+  var dimensionExtensionLineColor: Color = colorByBlock
+  [CadSystemVariable("$DIMCLRT", [70])]
+  var dimensionTextColor: Color = colorByBlock
+  [CadSystemVariable("$DIMAUNIT", [70])]
+  var dimensionAngularUnit: AngularUnitFormat = AngularUnitFormat.DecimalDegrees
+  [CadSystemVariable("$DIMFRAC", [70])]
+  var dimensionFractionFormat: FractionFormat = FractionFormat.Horizontal
+  [CadSystemVariable("$DIMLUNIT", [70])]
+  var dimensionLinearUnitFormat: LinearUnitFormat = LinearUnitFormat.Decimal
+  // $DIMDSEP: the decimal separator's character code.
+  [CadSystemVariable("$DIMDSEP", [70])]
+  var dimensionDecimalSeparator: i16 = 46i16
+  [CadSystemVariable("$DIMTMOVE", [70])]
+  var dimensionTextMovement: TextMovement = TextMovement.MoveLineWithText
+  [CadSystemVariable("$DIMATFIT", [70])]
+  var dimensionDimensionTextArrowFit: TextArrowFitType = TextArrowFitType.BestFit
+  [CadSystemVariable("$DIMFXLON", [70])]
+  var dimensionIsExtensionLineLengthFixed: bool = false
+  [CadSystemVariable("$DIMTXTDIRECTION", [70])]
+  var dimensionTextDirection: TextDirection = TextDirection.LeftToRight
+  // $DIMALTMZF, $DIMALTMZS, $DIMMZF, $DIMMZS (R2010+): the sub-unit factors and suffixes. The factors start at
+  // AutoCAD's 100, where ACadSharp's start at 0: no DXF holds them, and every R2010+ sample DWG has 100.
+  [CadSystemVariable("$DIMALTMZF", [40])]
+  var dimensionAltMzf: f64 = 100.0
+  [CadSystemVariable("$DIMALTMZS", [6])]
+  var dimensionAltMzs: string = ""
+  [CadSystemVariable("$DIMMZF", [40])]
+  var dimensionMzf: f64 = 100.0
+  [CadSystemVariable("$DIMMZS", [6])]
+  var dimensionMzs: string = ""
+  [CadSystemVariable("$DIMLWD", [70])]
+  var dimensionLineWeight: LineWeightType = LineWeightType.ByBlock
+  [CadSystemVariable("$DIMLWE", [70])]
+  var extensionLineWeight: LineWeightType = LineWeightType.ByBlock
+
+  // $TSTACKALIGN, $TSTACKSIZE, $HYPERLINKBASE, $STYLESHEET (R2000+).
+  var stackedTextAlignment: i16 = 1i16
+  var stackedTextSizePercentage: i16 = 70i16
+  [CadSystemVariable("$HYPERLINKBASE", [1])]
+  var hyperLinkBase: string = ""
+  [CadSystemVariable("$STYLESHEET", [1])]
+  var styleSheetName: string = ""
+  // $CELWEIGHT, $ENDCAPS, $JOINSTYLE, $LWDISPLAY, $XEDIT, $EXTNAMES, $PSTYLEMODE, $OLESTARTUP (R2000+).
+  [CadSystemVariable("$CELWEIGHT", [370])]
+  var currentEntityLineWeight: LineWeightType = LineWeightType.ByLayer
+  [CadSystemVariable("$ENDCAPS", [280])]
+  var endCaps: i16 = 0i16
+  [CadSystemVariable("$JOINSTYLE", [280])]
+  var joinStyle: i16 = 0i16
+  [CadSystemVariable("$LWDISPLAY", [290])]
+  var displayLineWeight: bool = false
+  [CadSystemVariable("$XEDIT", [290])]
+  var xEdit: bool = false
+  [CadSystemVariable("$EXTNAMES", [290])]
+  var extendedNames: bool = true
+  [CadSystemVariable("$PSTYLEMODE", [290])]
+  var plotStyleMode: PlotStyleMode = PlotStyleMode.Named
+  var loadOLEObject: bool = false
+  // $INSUNITS, $CEPSNTYPE, $FINGERPRINTGUID, $VERSIONGUID (R2000+).
+  [CadSystemVariable("$INSUNITS", [70])]
+  var insUnits: UnitsType = UnitsType.Unitless
+  [CadSystemVariable("$CEPSNTYPE", [380])]
+  var currentEntityPlotStyle: EntityPlotStyleType = EntityPlotStyleType.ByLayer
+  [CadSystemVariable("$FINGERPRINTGUID", [2])]
+  var fingerPrintGuid: string = ""
+  [CadSystemVariable("$VERSIONGUID", [2])]
+  var versionGuid: string = ""
+
+  // $OBSCUREDLTYPE, $INTERSECTIONDISPLAY, $PROJECTNAME (R2004+).
+  [CadSystemVariable("$SORTENTS", [280])]
+  var entitySortingFlags: ObjectSortingFlags = ObjectSortingFlags.Disabled
+  [CadSystemVariable("$INDEXCTL", [280])]
+  var indexCreationFlags: IndexCreationFlags = IndexCreationFlags.NoIndex
+  [CadSystemVariable("$HIDETEXT", [280])]
+  var hideText: u8 = 0u8
+  [CadSystemVariable("$XCLIPFRAME", [280])]
+  var externalReferenceClippingBoundaryType: XClipFrameType = XClipFrameType.DisplayNotPlot
+  [CadSystemVariable("$DIMASSOC", [280])]
+  var dimensionAssociativity: DimensionAssociation = DimensionAssociation.CreateAssociativeDimensions
+  [CadSystemVariable("$HALOGAP", [280])]
+  var haloGapPercentage: u8 = 0u8
+  // $OBSCOLOR, $OBSLTYPE, $INTERSECTIONDISPLAY and $INTERSECTIONCOLOR (R2004+), which ACadSharp's header map lacks;
+  // $INTERFERECOLOR (R2007+). ACadSharp reads the DWG's intersection color into InterfereColor, a variable of its
+  // own: the R2007+ DXFs hold both, 257 and 1.
+  [CadSystemVariable("$OBSCOLOR", [70])]
+  var obscuredColor: Color = colorByBlock
+  [CadSystemVariable("$INTERFERECOLOR", [62])]
+  var interfereColor: Color = Color.fromIndex(1i16)
+  [CadSystemVariable("$INTERSECTIONCOLOR", [70])]
+  var intersectionColor: Color = Color.fromIndex(257i16)
+  [CadSystemVariable("$OBSLTYPE", [280])]
+  var obscuredType: u8 = 0u8
+  [CadSystemVariable("$INTERSECTIONDISPLAY", [280])]
+  var intersectionDisplay: u8 = 0u8
+  [CadSystemVariable("$PROJECTNAME", [1])]
+  var projectName: string = ""
+
+  // R2007+.
+  [CadSystemVariable("$CAMERADISPLAY", [290])]
+  var cameraDisplayObjects: bool = false
+  [CadSystemVariable("$STEPSPERSEC", [40])]
+  var stepsPerSecond: f64 = 2.0
+  [CadSystemVariable("$STEPSIZE", [40])]
+  var stepSize: f64 = 6.0
+  [CadSystemVariable("$3DDWFPREC", [40])]
+  var dw3DPrecision: f64 = 0.0
+  [CadSystemVariable("$LENSLENGTH", [40])]
+  var lensLength: f64 = 0.0
+  [CadSystemVariable("$CAMERAHEIGHT", [40])]
+  var cameraHeight: f64 = 0.0
+  [CadSystemVariable("$SOLIDHIST", [280])]
+  var solidsRetainHistory: u8 = 0u8
+  [CadSystemVariable("$SHOWHIST", [280])]
+  var showSolidsHistory: u8 = 0u8
+  [CadSystemVariable("$PSOLWIDTH", [40])]
+  var sweptSolidWidth: f64 = 0.0
+  [CadSystemVariable("$PSOLHEIGHT", [40])]
+  var sweptSolidHeight: f64 = 0.0
+  [CadSystemVariable("$LOFTANG1", [40])]
+  var draftAngleFirstCrossSection: f64 = 0.0
+  [CadSystemVariable("$LOFTANG2", [40])]
+  var draftAngleSecondCrossSection: f64 = 0.0
+  [CadSystemVariable("$LOFTMAG1", [40])]
+  var draftMagnitudeFirstCrossSection: f64 = 0.0
+  [CadSystemVariable("$LOFTMAG2", [40])]
+  var draftMagnitudeSecondCrossSection: f64 = 0.0
+  [CadSystemVariable("$LOFTPARAM", [70])]
+  var solidLoftedShape: i16 = 0i16
+  [CadSystemVariable("$LOFTNORMALS", [280])]
+  var loftedObjectNormals: u8 = 0u8
+  [CadSystemVariable("$LATITUDE", [40])]
+  var latitude: f64 = 37.795
+  [CadSystemVariable("$LONGITUDE", [40])]
+  var longitude: f64 = -122.394
+  [CadSystemVariable("$NORTHDIRECTION", [40])]
+  var northDirection: f64 = 0.0
+  [CadSystemVariable("$TIMEZONE", [70])]
+  var timeZone: i32 = 0
+  [CadSystemVariable("$LIGHTGLYPHDISPLAY", [280])]
+  var displayLightGlyphs: u8 = 0u8
+  [CadSystemVariable("$DWFFRAME", [280])]
+  var dwgUnderlayFramesVisibility: u8 = 0u8
+  [CadSystemVariable("$DGNFRAME", [280])]
+  var dgnUnderlayFramesVisibility: u8 = 0u8
+  [CadSystemVariable("$CSHADOW", [280])]
+  var shadowMode: ShadowMode = ShadowMode.CastsAndReceivesShadows
+  [CadSystemVariable("$SHADOWPLANELOCATION", [40])]
+  var shadowPlaneLocation: f64 = 0.0
+
+  constructor() {
+  }
+}

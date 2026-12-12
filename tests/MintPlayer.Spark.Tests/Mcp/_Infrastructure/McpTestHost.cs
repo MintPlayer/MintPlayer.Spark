@@ -55,15 +55,15 @@ internal static class McpTestHost
     }
 
     public static SparkEndpointFactory<GuardedContext> Create(
-        Raven.Client.Documents.IDocumentStore store,
+        ISparkTestDatabase database,
         SparkTestSecurity security,
         Action<SparkMcpOptions>? configure = null,
         Action<ISparkBuilder>? configureSpark = null)
-        => Create<GuardedContext>(store, Models(), security, configure, configureSpark);
+        => Create<GuardedContext>(database, Models(), security, configure, configureSpark);
 
     /// <summary>The same host over other fixtures.</summary>
     public static SparkEndpointFactory<TContext> Create<TContext>(
-        Raven.Client.Documents.IDocumentStore store,
+        ISparkTestDatabase database,
         IEnumerable<EntityTypeFile> models,
         SparkTestSecurity security,
         Action<SparkMcpOptions>? configure = null,
@@ -71,7 +71,7 @@ internal static class McpTestHost
         Action<IServiceCollection>? configureServices = null)
         where TContext : SparkContext
         => new(
-            store,
+            database,
             models,
             configureServices: configureServices,
             configureSpark: spark =>
@@ -144,7 +144,7 @@ internal static class McpTestHost
 
 /// <summary>An application's own tools, written unprefixed: one read, one write.</summary>
 [McpServerToolType]
-public sealed class AcmeTestTools(ISparkCurrentUser currentUser, IHttpContextAccessor accessor)
+public sealed class AcmeTestTools(ISparkCurrentPrincipal currentUser, IHttpContextAccessor accessor)
 {
     [McpServerTool(Name = "whoami", ReadOnly = true)]
     public CallToolResult WhoAmI()

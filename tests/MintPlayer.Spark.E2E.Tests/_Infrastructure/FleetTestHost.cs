@@ -1,16 +1,17 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
-using MintPlayer.Spark.Replication.Abstractions.Configuration;
-using MintPlayer.Spark.Replication.Abstractions.Models;
+using MintPlayer.Spark.Replication;
 using MintPlayer.Spark.Testing;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Operations;
+using Raven.Client.Documents.Operations.CompareExchange;
 using Raven.Client.ServerWide.Operations;
 
 namespace MintPlayer.Spark.E2E.Tests._Infrastructure;
 
 /// <summary>
 /// Runs the Fleet demo app on <see cref="SparkAppTestHost"/>. Adds what only Fleet needs: the shared
-/// SparkModules database and replication settings, the JWT audience and the issuer it trusts, and the
+/// replication registry and settings, the JWT audience and the issuer it trusts, and the
 /// seeding helpers for modules.
 /// </summary>
 public sealed class FleetTestHost : SparkAppTestHost
@@ -72,8 +73,13 @@ public sealed class FleetTestHost : SparkAppTestHost
         {
             ["ModuleName"] = "Fleet",
             ["ModuleUrl"] = context.HttpsUrl,
-            ["SparkModulesUrls"] = new JsonArray(context.RavenUrls[0]),
-            ["SparkModulesDatabase"] = TestModulesDatabase,
+            ["Registry"] = new JsonObject
+            {
+                ["Urls"] = new JsonArray(context.RavenUrls[0]),
+                ["Database"] = TestModulesDatabase,
+            },
+            // A seeded consumer's feed is picked up within a second, not the default half minute.
+            ["FeedCheckInterval"] = "00:00:01",
             ["ClientCertificate"] = new JsonObject { ["Mode"] = CertificateMode.ToString() },
         };
         if (JwtBearerAuthority is not null)
@@ -91,77 +97,102 @@ public sealed class FleetTestHost : SparkAppTestHost
     }
 
     /// <summary>
-    /// Registers a module in the shared SparkModules database, the way a real module registers
-    /// itself at startup. Cross-module endpoints refuse a caller naming a module with no entry
-    /// here, so this is the difference between "unknown module" and "known but maybe unauthorized"
-    /// — which are the two refusals worth telling apart.
+    /// Registers a module in the shared replication registry, the way a real module registers itself at startup (#766
+    /// D11): a compare-exchange value per module, and the module's name in the registry's index. Cross-module endpoints
+    /// refuse a caller naming a module with no entry here, so this is the difference between "unknown module" and "known
+    /// but maybe unauthorized", which are the two refusals worth telling apart.
     /// </summary>
-    /// <remarks>
-    /// Writes a point-loadable document id rather than relying on a query, matching how
-    /// <c>IModuleDirectory</c> looks modules up: an index would answer these authentication-gating
-    /// lookups from a possibly-stale view.
-    /// </remarks>
-    public async Task SeedModuleAsync(string moduleName, string? clientCertificateThumbprint = null)
+    /// <param name="feeds">Collections of Fleet's the module copies, each with the members it holds (same name on both
+    /// sides). Fleet's feed manager reads them and feeds the module.</param>
+    public async Task SeedModuleAsync(string moduleName, string? clientCertificateThumbprint = null, params (string Collection, string[] Members)[] feeds)
     {
-        using var modulesStore = new DocumentStore { Urls = RavenServer.Store.Urls, Database = TestModulesDatabase };
-        modulesStore.Initialize();
-
-        var documentId = ModuleInformation.DocumentId(moduleName);
-        using (var session = modulesStore.OpenAsyncSession())
+        using var registry = OpenRegistry();
+        var module = new JsonObject
         {
-            await session.StoreAsync(new ModuleInformation
+            ["Name"] = moduleName,
+            ["Url"] = $"https://localhost:1/{moduleName}",
+            ["CertificateThumbprint"] = clientCertificateThumbprint,
+            ["StoreProvider"] = "RavenDB",
+            ["RavenUrls"] = new JsonArray(RavenServer.Store.Urls.Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()),
+            ["RavenDatabase"] = $"{moduleName}-e2e",
+            ["Feeds"] = new JsonArray(feeds.Select(feed => (JsonNode?)new JsonObject
             {
-                AppName = moduleName,
-                AppUrl = $"https://localhost:1/{moduleName}",
-                DatabaseName = $"{moduleName}-e2e",
-                DatabaseUrls = RavenServer.Store.Urls,
-                RegisteredAtUtc = DateTime.UtcNow,
-                ClientCertificateThumbprint = clientCertificateThumbprint,
-            }, documentId);
-            await session.SaveChangesAsync();
+                ["SourceModule"] = "Fleet",
+                ["Collection"] = feed.Collection,
+                ["Members"] = new JsonArray(feed.Members.Select(m => (JsonNode?)new JsonObject { ["Copy"] = m, ["Source"] = m }).ToArray()),
+            }).ToArray()),
+            ["RegisteredAtUtc"] = DateTime.UtcNow,
+        };
+
+        // A consumer's database must exist, or the ETL task to it reports an error and the pair falls back to HTTP (D13).
+        if (feeds.Length > 0)
+        {
+            try
+            {
+                await RavenServer.Store.Maintenance.Server.SendAsync(new CreateDatabaseOperation(new Raven.Client.ServerWide.DatabaseRecord($"{moduleName}-e2e")));
+            }
+            catch (Raven.Client.Exceptions.ConcurrencyException)
+            {
+                // Seeded by an earlier test of the collection.
+            }
         }
 
-        // Read back through a fresh session. A seeding helper that silently writes nowhere turns
-        // every downstream assertion into a mystery — the failure surfaces as "the endpoint
-        // refused a registered module", which reads like the product is broken.
-        using var verify = modulesStore.OpenAsyncSession();
-        _ = await verify.LoadAsync<ModuleInformation>(documentId)
-            ?? throw new InvalidOperationException(
-                $"Seeded module '{moduleName}' is not readable at '{documentId}' in '{TestModulesDatabase}'. "
-                + $"Modules present: {await DescribeModulesAsync()}");
+        var key = ModuleKey(moduleName);
+        await UpdateAsync(registry, key, _ => module.ToJsonString());
+        await UpdateAsync(registry, IndexKey, current =>
+        {
+            var names = current is null ? [] : JsonSerializer.Deserialize<List<string>>(current)!;
+            if (!names.Contains(moduleName, StringComparer.OrdinalIgnoreCase))
+                names.Add(moduleName);
+            return JsonSerializer.Serialize(names);
+        });
+
+        // Read back. A seeding helper that silently writes nowhere turns every downstream assertion into a mystery: the
+        // failure surfaces as "the endpoint refused a registered module", which reads like the product is broken.
+        var stored = await registry.Operations.SendAsync(new GetCompareExchangeValueOperation<string>(key));
+        if (stored?.Value is null)
+            throw new InvalidOperationException(
+                $"Seeded module '{moduleName}' is not readable at '{key}' in '{TestModulesDatabase}'. Registry: {await DescribeModulesAsync()}");
     }
 
-    /// <summary>
-    /// Everything in the shared SparkModules database, for failure messages. The interesting case
-    /// is a lookup that misses while the document plainly exists — which points at the two
-    /// processes disagreeing about the database, not at the document.
-    /// </summary>
+    /// <summary>Everything in the replication registry, for failure messages.</summary>
     public async Task<string> DescribeModulesAsync()
     {
-        using var modulesStore = new DocumentStore { Urls = RavenServer.Store.Urls, Database = TestModulesDatabase };
-        modulesStore.Initialize();
-        using var session = modulesStore.OpenAsyncSession();
+        using var registry = OpenRegistry();
+        var values = await registry.Operations.SendAsync(new GetCompareExchangeValuesOperation<string>(RegistryPrefix, 0, 100));
+        return $"db='{TestModulesDatabase}' urls=[{string.Join(",", RavenServer.Store.Urls)}] "
+             + string.Join(" ", values.Select(v => $"{v.Key}={v.Value.Value}"));
+    }
 
-        var all = await session.Advanced.AsyncRawQuery<ModuleInformation>("from @all_docs where startsWith(id(), 'moduleInformations/')").ToListAsync();
-        var ids = all.Select(m => session.Advanced.GetDocumentId(m) ?? "(no id)");
+    /// <summary>The state of the pair Fleet → <paramref name="consumer"/> in the registry (mode, reason, errors), or null.</summary>
+    public async Task<string?> PairStateAsync(string consumer)
+    {
+        using var registry = OpenRegistry();
+        var value = await registry.Operations.SendAsync(
+            new GetCompareExchangeValueOperation<string>($"{RegistryPrefix}pairs/fleet/{consumer.ToLowerInvariant()}"));
+        return value?.Value;
+    }
 
-        // Also sweep every other database on the server. The failure worth diagnosing is a record
-        // that exists somewhere other than where the lookup reads, and naming only the expected
-        // database cannot tell that apart from a record that was never written.
-        var elsewhere = new List<string>();
-        foreach (var name in RavenServer.Store.Maintenance.Server.Send(new GetDatabaseNamesOperation(0, 100)))
+    private const string RegistryPrefix = "spark-replication/";
+    private const string IndexKey = RegistryPrefix + "index";
+
+    private static string ModuleKey(string name) => $"{RegistryPrefix}modules/{name.ToLowerInvariant()}";
+
+    private IDocumentStore OpenRegistry()
+        => new DocumentStore { Urls = RavenServer.Store.Urls, Database = TestModulesDatabase }.Initialize();
+
+    /// <summary>A compare-and-swap of one registry value, retried while another writer (Fleet itself) gets there first.</summary>
+    private static async Task UpdateAsync(IDocumentStore registry, string key, Func<string?, string> update)
+    {
+        for (var attempt = 0; attempt < 20; attempt++)
         {
-            if (name == TestModulesDatabase) continue;
-            using var other = session.Advanced.DocumentStore.OpenAsyncSession(name);
-            var found = await other.Advanced
-                .AsyncRawQuery<ModuleInformation>("from @all_docs where startsWith(id(), 'moduleInformations/')")
-                .ToListAsync();
-            if (found.Count > 0)
-                elsewhere.Add($"{name}:[{string.Join(",", found.Select(f => other.Advanced.GetDocumentId(f)))}]");
+            var current = await registry.Operations.SendAsync(new GetCompareExchangeValueOperation<string>(key));
+            var result = await registry.Operations.SendAsync(
+                new PutCompareExchangeValueOperation<string>(key, update(current?.Value), current?.Index ?? 0));
+            if (result.Successful)
+                return;
         }
-
-        return $"db='{TestModulesDatabase}' urls=[{string.Join(",", RavenServer.Store.Urls)}] docs=[{string.Join(", ", ids)}]"
-             + (elsewhere.Count > 0 ? $" ALSO-IN {string.Join(" ", elsewhere)}" : " (no module docs in any other database)");
+        throw new InvalidOperationException($"The registry value '{key}' kept changing.");
     }
 
     /// <summary>

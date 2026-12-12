@@ -1,7 +1,8 @@
+using MintPlayer.Spark;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using MintPlayer.Spark.Testing;
+using MintPlayer.Spark.Messaging.Services;
 
 namespace MintPlayer.Spark.Tests.Messaging;
 
@@ -15,8 +16,7 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// envelope for every delivery, and every app subscribing to only one of them was paying for both.
 /// </para>
 /// </summary>
-public class MessageRecipientRegistryTests(SparkSharedDatabase database)
-    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
+public class MessageRecipientRegistryTests
 {
     public sealed class ConsumedMessage { }
     public sealed class UnconsumedMessage { }
@@ -36,7 +36,6 @@ public class MessageRecipientRegistryTests(SparkSharedDatabase database)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(Store);
         services.AddSparkMessaging();
         register(services);
         return services.BuildServiceProvider();
@@ -50,6 +49,24 @@ public class MessageRecipientRegistryTests(SparkSharedDatabase database)
 
         registry.HasRecipient<ConsumedMessage>().Should().BeTrue();
         registry.HasRecipient(typeof(ConsumedMessage)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_keyed_recipient_is_not_a_pair_and_does_not_shift_the_others_index()
+    {
+        // The processor gets a singleton recipient by its index among GetServices<IRecipient<T>>(), which leaves keyed
+        // services out: counting a keyed registration would make that index point at the wrong recipient.
+        using var provider = BuildProvider(s =>
+        {
+            s.AddKeyedScoped<IRecipient<ConsumedMessage>, ConsumedRecipient>("keyed");
+            s.AddScoped<IRecipient<ConsumedMessage>, ConsumedRecipient>();
+        });
+        var registry = provider.GetRequiredService<MessageRecipientRegistry>();
+
+        var registrations = registry.RegistrationsFor(typeof(ConsumedMessage));
+        registrations.Should().ContainSingle();
+        registrations[0].Descriptor.IsKeyedService.Should().BeFalse();
+        registrations[0].Index.Should().Be(0);
     }
 
     [Fact]

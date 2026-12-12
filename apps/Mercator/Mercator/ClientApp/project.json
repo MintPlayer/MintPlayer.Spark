@@ -1,0 +1,135 @@
+{
+  "name": "@spark-apps/mercator",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "root": "apps/Mercator/Mercator/ClientApp",
+  "sourceRoot": "apps/Mercator/Mercator/ClientApp/src",
+  "prefix": "app",
+  "tags": ["scope:mercator"],
+  "targets": {
+    "build": {
+      "executor": "@nx/angular:application",
+      "dependsOn": ["^build", "^generate"],
+      "outputs": [
+        "{workspaceRoot}/apps/Mercator/Mercator/ClientApp/dist/ClientApp"
+      ],
+      "options": {
+        "outputPath": "apps/Mercator/Mercator/ClientApp/dist/ClientApp",
+        "browser": "apps/Mercator/Mercator/ClientApp/src/main.ts",
+        "tsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.app.json",
+        "webWorkerTsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.worker.json",
+        "inlineStyleLanguage": "scss",
+        "assets": [
+          {
+            "glob": "**/*",
+            "input": "apps/Mercator/Mercator/ClientApp/public"
+          },
+          {
+            "glob": "new-drawing.dxf",
+            "input": "libs/mercator/cad/templates",
+            "output": "templates"
+          },
+          {
+            "glob": "bs-theme-preboot.js",
+            "input": "node_modules/@mintplayer/ui-core/theming",
+            "output": "/"
+          },
+          {
+            "glob": "*.tif",
+            "input": "libs/mercator/core/grids",
+            "output": "grids"
+          }
+        ],
+        "styles": [
+          "node_modules/@mintplayer/ng-bootstrap/_bootstrap.scss",
+          "apps/Mercator/Mercator/ClientApp/src/styles.scss"
+        ],
+        "loader": {
+          ".svg": "text"
+        }
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "1MB",
+              "maximumError": "2MB"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kB",
+              "maximumError": "8kB"
+            }
+          ],
+          "outputHashing": "all",
+          "serviceWorker": "apps/Mercator/Mercator/ClientApp/ngsw-config.json",
+          "tsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.app.production.json",
+          "fileReplacements": [
+            {
+              "replace": "apps/Mercator/Mercator/ClientApp/src/app/lab/lab.routes.ts",
+              "with": "apps/Mercator/Mercator/ClientApp/src/app/lab/lab.routes.production.ts"
+            }
+          ]
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      },
+      "defaultConfiguration": "production"
+    },
+    "serve": {
+      "executor": "@nx/angular:dev-server",
+      "dependsOn": ["^generate"],
+      "options": {
+        "hmr": true
+      },
+      "configurations": {
+        "production": {
+          "buildTarget": "@spark-apps/mercator:build:production"
+        },
+        "development": {
+          "buildTarget": "@spark-apps/mercator:build:development"
+        }
+      },
+      "defaultConfiguration": "development"
+    },
+    "test": {
+      "executor": "@nx/angular:unit-test",
+      "dependsOn": ["^generate", "test-production-build"],
+      "inputs": ["default", "^production", "{workspaceRoot}/apps/Mercator/Mercator/App_Data/Model/*.json", "{workspaceRoot}/apps/Mercator/Mercator/App_Data/translations.json"],
+      "options": {
+        "tsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.spec.json",
+        "runner": "vitest",
+        "coverage": true,
+        "coverageReporters": ["cobertura", "text-summary"],
+        "coverageExclude": [
+          "apps/Mercator/Mercator/ClientApp/src/**/*.spec.ts",
+          "apps/Mercator/Mercator/ClientApp/src/main.ts",
+          "apps/Mercator/Mercator/ClientApp/src/spark-auth.setup.ts",
+          "apps/Mercator/Mercator/ClientApp/src/app/app.config.ts"
+        ],
+        "coverageInclude": ["apps/Mercator/Mercator/ClientApp/src/**/*.ts"]
+      },
+      "configurations": {
+        "local": {
+          "coverage": false
+        }
+      }
+    },
+    "test-production-build": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^production"],
+      "dependsOn": [{ "target": "build", "params": "ignore" }],
+      "options": {
+        "command": "node --test apps/Mercator/Mercator/ClientApp/production-build.test.mjs"
+      },
+      "configurations": {
+        "local": {}
+      }
+    }
+  }
+}

@@ -1,0 +1,600 @@
+// ACadSharp's DxfSectionReaderBase (IO/DXF/DxfStreamReader/DxfSectionReaderBase.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): what every section reader shares. The groups every object has (its handle, owner,
+// application groups and extended data), and the assignment of a group to the member the object's DXF map names.
+//
+// Where ACadSharp differs:
+// - A map is typed by its object's class (dxfmap.pg), so the assignment is generic: the object and its map come in
+//   as the same T. ACadSharp passes any object with any map and lets reflection fail.
+// - The value is converted by the member's DxfValue case, as DxfProperty.SetValue converts by the property's type.
+//   ACadSharp's reflection refuses three of the maps' groups for their type (checked by setting a value of each
+//   group's type on every map member): a modeler geometry's GUID from its text (DXF 2), a viewport's frozen layers
+//   (DXF 331) and a sort table's block owner (DXF 330). The model keeps the GUID as text and the frozen layers have no
+//   attribute (attributes.pg), so the readers that see those groups say what they do with them.
+// - The model's members have no validating setters, so a value ACadSharp's setter refuses is kept (a plot setting's
+//   shade plot DPI, a dimension style's jog angle; see layout.pg and dimensionstyle.pg).
+// - A notification prints a group code as its number, where ACadSharp prints its DxfCode name.
+// - Polyglot has no protected: the members the section readers use are public.
+// - A table value (readCadValue) stops at the object's end when its 304 is missing, where ACadSharp's reads on into the
+//   next object; a date's bytes are read (see the function).
+import { Bytes } from "std.binary"
+import { List } from "std.collections"
+import "std.strings"
+import "std.binary"
+import { ACadVersion } from "../../types"
+import { XY, XYZ } from "../../math/points"
+import { Color, Transparency } from "../../color"
+import {
+  CadValue, CadValueData, CadValueDate, CadValueDouble, CadValueLong, CadValuePoint2D, CadValuePoint3D, CadValueString,
+  CadValueType, cadDateTimeFromSystemTime, cadValuePoint, cadValueText
+} from "../../cadvalue"
+import { DxfCodeValue, DxfSubClass } from "../../attributes"
+import {
+  CadObject, ExtendedDataBinaryChunk, ExtendedDataControlString, ExtendedDataHandle, ExtendedDataInteger16,
+  ExtendedDataInteger32, ExtendedDataLayer, ExtendedDataRecord, ExtendedDataString, makeExtendedDataPoint,
+  makeExtendedDataReal
+} from "../../cadobject"
+import { PaperMargin } from "../../objects/layout"
+import { DxfReferenceType } from "../../attributes"
+import { NotificationType } from "../notification"
+import { CadTemplate, CadValueTemplate, ExtendedDataByNameTemplate } from "../documentbuilder"
+import { DxfClassMap, DxfMap, DxfValue, dxfClassMap } from "./dxfmap"
+import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
+import { DxfStreamReader, DxfValueKind, dxfByte, joinChunks } from "./dxfstreamreader"
+import {
+  OpaqueBool, OpaqueChunk, OpaqueDxfData, OpaqueGroup, OpaqueHandle, OpaqueInteger, OpaqueReal, OpaqueText, OpaqueValue
+} from "../../objects/opaque"
+import { GroupCodeValueType } from "../../objects/xrecord"
+
+// MathHelper.DegToRadFactor.
+let dxfSectionDegreesToRadians: f64 = 3.141592653589793 / 180.0
+
+// A table value's map (readCadValue's DxfClassMap.Create(value.GetType(), "CadValue")).
+let cadValueClassMap: DxfClassMap<CadValue> =
+  dxfClassMap(Meta.memberGroups<CadValue, DxfCodeValue, DxfValue, DxfSubClass>(), "CadValue")
+
+// Whether a value is a 2D point.
+fn isPoint2DValue(data: CadValueData?): bool {
+  if data == null {
+    return false
+  }
+  return match data {
+    CadValuePoint2D(point) => true,
+    _ => false
+  }
+}
+
+// readCommonObjectData's out parameters: a table's name, handle, owner, extension dictionary and reactors.
+class DxfCommonObjectData {
+  var name: string = ""
+  var handle: i53 = 0
+  var ownerHandle: i53? = null
+  var xDictHandle: i53? = null
+  let reactors: List<i53> = List<i53>()
+}
+
+// readDefinedGroups' out parameters.
+class DxfDefinedGroups {
+  var xDictHandle: i53? = null
+  let reactors: List<i53> = List<i53>()
+}
+
+abstract class DxfSectionReaderBase {
+  let reader: DxfStreamReader
+  let builder: DxfDocumentBuilder
+  // The subclass marker the groups being read belong to.
+  var currentSubclass: string = ""
+  // Keeps the reader on the group it is at, for the next pass of an object's loop.
+  var lockPointer: bool = false
+  // Before R13, the marker whose map takes the groups in place of the object's own: AcDbDimension while a dimension
+  // has no class yet, as ACadSharp's placeholder is (see dxfentityreader.pg). Empty otherwise.
+  var legacyMarker: string = ""
+
+  constructor(reader: DxfStreamReader, builder: DxfDocumentBuilder) {
+    this.reader = reader
+    this.builder = builder
+  }
+
+  abstract fn read()
+
+  // One group of an unknown object or entity (D9's opaque round-tripping, opaque.pg): kept, and true, from its first
+  // subclass marker on. False for extended data (1001), and for the common groups before the marker (handle, reactors
+  // and extension dictionary, owner), which readCommonCodes reads into the object as for any other. A group before the
+  // marker that is none of those is kept too, as an object without a marker has its data there.
+  fn readOpaqueGroup(opaque: OpaqueDxfData): bool {
+    let code = this.reader.code
+    if code == 1001 {
+      return false
+    }
+    if opaque.groups.count == 0 && (code == 5 || code == 102 || code == 330) {
+      return false
+    }
+    opaque.groups.add(OpaqueGroup(code, this.opaqueValue()))
+    return true
+  }
+
+  // The group's value by the kind the reader read it as; a handle group's as a handle.
+  private fn opaqueValue(): OpaqueValue {
+    let type = this.reader.valueType
+    if type == GroupCodeValueType.Handle || type == GroupCodeValueType.ObjectId
+      || type == GroupCodeValueType.ExtendedDataHandle {
+      return OpaqueHandle(this.reader.valueAsHandle())
+    }
+    let kind = this.reader.kind
+    if kind == DxfValueKind.Double {
+      return OpaqueReal(this.reader.valueAsDouble())
+    }
+    if kind == DxfValueKind.Short || kind == DxfValueKind.Int || kind == DxfValueKind.Long {
+      return OpaqueInteger(this.reader.valueAsLong())
+    }
+    if kind == DxfValueKind.Bool {
+      return OpaqueBool(this.reader.valueAsBool())
+    }
+    if kind == DxfValueKind.Chunk {
+      return OpaqueChunk(this.reader.chunk ?? Bytes(0))
+    }
+    if kind == DxfValueKind.Handle {
+      return OpaqueHandle(this.reader.valueAsHandle())
+    }
+    return OpaqueText(this.reader.valueAsString())
+  }
+
+  // readCommonCodes: the groups every object has. True for extended data, which leaves the reader on the group after
+  // it.
+  fn readCommonCodes<T>(template: CadTemplate, map: DxfMap<T>?): bool {
+    let code = this.reader.code
+    if code == 5 {
+      template.cadObject.handle = this.reader.valueAsHandle()
+    } else if code == 100 {
+      this.currentSubclass = this.reader.valueAsString()
+      if map != null && map.subClass(this.currentSubclass) == null {
+        this.builder.notify(NotificationType.Warning,
+          "[${template.cadObject.objectName()}] Unidentified subclass ${this.currentSubclass}")
+      }
+    } else if code == 102 {
+      this.readTemplateDefinedGroups(template)
+    } else if code == 330 {
+      template.ownerHandle = this.reader.valueAsHandle()
+    } else if code == 1001 {
+      let edata = template.extendedDataByName ?? List<ExtendedDataByNameTemplate>()
+      template.extendedDataByName = edata
+      this.readExtendedData(edata)
+      return true
+    } else {
+      this.builder.notify(NotificationType.None,
+        "[${this.currentSubclass}] Unhandled dxf code ${code} with value ${this.reader.valueAsString()}")
+    }
+    return false
+  }
+
+  // readCommonObjectData: a table's groups up to its subclass marker or the next 0.
+  fn readCommonObjectData(): DxfCommonObjectData {
+    let data = DxfCommonObjectData()
+    if this.reader.code == 0 || this.reader.code == 100 {
+      this.reader.readNext()
+    }
+    while this.reader.code != 0 && this.reader.code != 100 {
+      let code = this.reader.code
+      if code == 2 {
+        data.name = this.reader.valueAsString()
+      } else if code == 5 || code == 105 {
+        data.handle = this.reader.valueAsHandle()
+      } else if code == 102 {
+        // Each group replaces what the one before it read, as ACadSharp's out parameters do.
+        let groups = this.readDefinedGroups()
+        data.xDictHandle = groups.xDictHandle
+        data.reactors.clear()
+        for handle in groups.reactors {
+          data.reactors.add(handle)
+        }
+      } else if code == 330 {
+        data.ownerHandle = this.reader.valueAsHandle()
+      } else {
+        this.builder.notify(NotificationType.None, "Unhandled dxf code ${code} at line ${this.reader.position}.")
+      }
+      this.reader.readNext()
+    }
+    return data
+  }
+
+  // readExtendedData: one application's records, from its 1001 to the first group under 1000. A second 1001 starts
+  // the next application's.
+  fn readExtendedData(edata: List<ExtendedDataByNameTemplate>) {
+    let records = List<ExtendedDataRecord>()
+    let appName = this.reader.valueAsString()
+    for item in edata {
+      if item.appName == appName {
+        throw Error("An item with the same key has already been added. Key: ${appName}")
+      }
+    }
+    edata.add(ExtendedDataByNameTemplate(appName, records))
+    this.reader.readNext()
+    while this.reader.code >= 1000 {
+      let code = this.reader.code
+      if code == 1001 {
+        this.readExtendedData(edata)
+        break
+      }
+      let item = this.readExtendedDataRecord(code)
+      if item != null {
+        records.add(item)
+      }
+      this.reader.readNext()
+    }
+  }
+
+  // One record of extended data; null, with a warning, for a layer the LAYER table does not have and for a code that
+  // is no record's.
+  private fn readExtendedDataRecord(code: i32): ExtendedDataRecord? {
+    if code == 1000 {
+      return ExtendedDataString(this.reader.valueAsString())
+    }
+    if code == 1002 {
+      return ExtendedDataControlString(this.reader.valueAsString() == "}")
+    }
+    if code == 1003 {
+      let layer = this.builder.layers.get(this.reader.valueAsString())
+      if layer != null {
+        return ExtendedDataLayer(layer.handle)
+      }
+      this.builder.notify(NotificationType.Warning,
+        "[XData] Could not found the linked Layer ${this.reader.valueAsString()}.")
+      return null
+    }
+    if code == 1004 {
+      let chunk = this.reader.valueAsBinaryChunk()
+      if chunk != null {
+        return ExtendedDataBinaryChunk(chunk)
+      }
+      return null
+    }
+    if code == 1005 {
+      return ExtendedDataHandle(this.reader.valueAsHandle())
+    }
+    if code >= 1010 && code <= 1013 {
+      let x = this.reader.valueAsDouble()
+      this.reader.readNext()
+      let y = this.reader.valueAsDouble()
+      this.reader.readNext()
+      let z = this.reader.valueAsDouble()
+      return makeExtendedDataPoint(code, XYZ(x, y, z))
+    }
+    if code >= 1040 && code <= 1042 {
+      return makeExtendedDataReal(code, this.reader.valueAsDouble())
+    }
+    if code == 1070 {
+      return ExtendedDataInteger16(this.reader.valueAsShort())
+    }
+    if code == 1071 {
+      return ExtendedDataInteger32(this.reader.valueAsInt())
+    }
+    this.builder.notify(NotificationType.Warning, "Unknown code for extended data: ${code}")
+    return null
+  }
+
+  // readDefinedGroups(CadTemplate): an application group into the template.
+  fn readTemplateDefinedGroups(template: CadTemplate) {
+    let groups = this.readDefinedGroups()
+    let xDict = groups.xDictHandle
+    if xDict != null {
+      template.xDictHandle = xDict
+    }
+    for handle in groups.reactors {
+      template.addReactorHandle(handle)
+    }
+  }
+
+  // readDefinedGroups: {ACAD_XDICTIONARY and its handle, {ACAD_REACTORS and theirs; any other group up to its 102.
+  fn readDefinedGroups(): DxfDefinedGroups {
+    let groups = DxfDefinedGroups()
+    let token = this.reader.valueAsString()
+    if token == "{ACAD_XDICTIONARY" {
+      this.reader.readNext()
+      groups.xDictHandle = this.reader.valueAsHandle()
+      this.reader.readNext()
+    } else if token == "{ACAD_REACTORS" {
+      this.reader.readNext()
+      while this.reader.code != 102 {
+        addUnique(groups.reactors, this.reader.valueAsHandle())
+        this.reader.readNext()
+      }
+    } else {
+      this.reader.readNext()
+      while this.reader.code != 102 {
+        this.reader.readNext()
+      }
+    }
+    return groups
+  }
+
+  // tryAssignCurrentValue(CadObject, DxfMap): the group, through the subclass being read. Before R13 there are no
+  // markers: the group is the object's own subclass's, or else the nearest base subclass's that has it (AcDbEntity's
+  // are the common reader's). ACadSharp's tries the own subclass only, which loses an R12 arc's center (AcDbCircle's)
+  // and a linear dimension's 13 and 14 (AcDbAlignedDimension's).
+  fn tryAssign<T>(obj: T, map: DxfMap<T>): bool {
+    if (i32)this.builder.version < (i32)ACadVersion.AC1012 {
+      this.currentSubclass = if this.legacyMarker.isEmpty() { map.marker() } else { this.legacyMarker }
+      let own = map.subClass(this.currentSubclass)
+      if own != null && own.member(this.reader.code) != null {
+        return this.tryAssignCurrentValue(obj, own)
+      }
+      var i = map.subClassNames.count - 1
+      while i >= 0 {
+        let name = map.subClassNames[i]
+        i -= 1
+        if name == this.currentSubclass || name == "AcDbEntity" {
+          continue
+        }
+        let base = map.subClass(name)
+        if base != null && base.member(this.reader.code) != null {
+          return this.tryAssignCurrentValue(obj, base)
+        }
+      }
+      return false
+    }
+    if this.currentSubclass.isEmpty() {
+      return false
+    }
+    let classMap = map.subClass(this.currentSubclass)
+    if classMap == null {
+      return false
+    }
+    return this.tryAssignCurrentValue(obj, classMap)
+  }
+
+  // map.SubClasses[name]: the subclass's map, which must be there.
+  fn classMapOf<T>(map: DxfMap<T>, name: string): DxfClassMap<T> {
+    let found = map.subClass(name)
+    if found == null {
+      throw Error("The given key '${name}' was not present in the dictionary.")
+    }
+    return found
+  }
+
+  // readByteEntries: from a size group, the chunks of the `code` groups that follow it, joined; null for a size of 0.
+  // The reader is left on the group after them, with lockPointer set.
+  fn readByteEntries(code: i32): Bytes? {
+    if this.reader.valueAsInt() == 0 {
+      return null
+    }
+    var bytes = Bytes(0)
+    this.reader.expectedCode(code)
+    while this.reader.code == code {
+      let chunk = this.reader.valueAsBinaryChunk()
+      if chunk != null {
+        bytes = appendBytes(bytes, chunk)
+      }
+      this.reader.readNext()
+    }
+    this.lockPointer = true
+    return bytes
+  }
+
+  // tryAssignCurrentValue(object, DxfClassMap): true when the group's member takes it, or counts a list. A reference,
+  // by handle or by name, is the reader's to resolve: false. A failure is an error notification, and false.
+  fn tryAssignCurrentValue<T>(obj: T, map: DxfClassMap<T>): bool {
+    let member = map.member(this.reader.code)
+    if member == null {
+      return false
+    }
+    let reference = (i32)member.attr.referenceType
+    if (reference & (i32)DxfReferenceType.Count) != 0 {
+      return true
+    }
+    if (reference & ((i32)DxfReferenceType.Handle | (i32)DxfReferenceType.Name)) != 0 {
+      return false
+    }
+    try {
+      let isAngle = (reference & (i32)DxfReferenceType.IsAngle) != 0
+      if isAngle && this.reader.kind != DxfValueKind.Double {
+        throw Error("Specified cast is not valid.")
+      }
+      let set = member.set
+      if set == null {
+        // SetValue does nothing for a property without a setter.
+        return true
+      }
+      let value = this.assignedValue(member.get(obj), isAngle)
+      if value != null {
+        set(obj, value)
+      }
+      return true
+    } catch (e: Error) {
+      this.builder.notify(NotificationType.Error, "An error occurred while assigning a property using mapper")
+    }
+    return false
+  }
+
+  // DxfProperty.SetValue's conversion: the member's value from the current group, by the case of its current value.
+  // A point takes one coordinate, by the code's tens digit; a color an index (62, 63) or a true color (90, 420, 421),
+  // and keeps its value under any other code. Null when nothing is set.
+  private fn assignedValue(current: DxfValue, isAngle: bool): DxfValue? {
+    let code = this.reader.code
+    let convertible = match current {
+      DxfDate(_) => false,
+      DxfSpan(_) => false,
+      DxfObject(_) => false,
+      DxfObjectOrNull(_) => false,
+      _ => true
+    }
+    if !convertible {
+      throw Error("The value of DXF ${code} cannot be converted to the member's type.")
+    }
+    return match current {
+      DxfXY(point) => DxfXY(withCoordinate2(point, (code / 10) % 10 - 1, this.reader.valueAsDouble())),
+      DxfXYZ(point) => DxfXYZ(withCoordinate3(point, (code / 10) % 10 - 1, this.reader.valueAsDouble())),
+      DxfColor(_) => this.colorValue(code),
+      DxfMargin(margin) => DxfMargin(withMargin(margin, code, this.reader.valueAsDouble())),
+      DxfTransparency(_) => DxfTransparency(Transparency.fromAlphaValue(this.reader.valueAsInt())),
+      DxfBool(_) => DxfBool(this.reader.valueAsBool()),
+      DxfByte(_) => DxfByte(dxfByte(this.reader.valueAsInt())),
+      DxfInt(_) => DxfInt(this.reader.valueAsInt()),
+      DxfUShort(_) => DxfUShort((u16)this.reader.valueAsUShort()),
+      DxfShort(_) => DxfShort(this.reader.valueAsShort()),
+      DxfReal(_) => DxfReal(if isAngle {
+        this.reader.valueAsDouble() * dxfSectionDegreesToRadians
+      } else {
+        this.reader.valueAsDouble()
+      }),
+      DxfLong(_) => DxfLong(this.reader.valueAsLong()),
+      DxfHandle(_) => DxfHandle(this.reader.valueAsHandle()),
+      DxfText(_) => DxfText(this.rawText()),
+      DxfBytes(_) => DxfBytes(this.reader.valueAsBinaryChunk()),
+      _ => null
+    }
+  }
+
+  // The Color property: new Color((short)value) for 62 and 63, the int's RGB bytes for 420 and 421, and for 90–94
+  // the full value (Color.fromCmValue), the only Color groups there being MLEADER's and MLEADERSTYLE's, which the
+  // DWG twins hold so. ACadSharp's takes 90's RGB bytes, which reads ByLayer and ByBlock as black, and sets none of
+  // 91–94, which keep their defaults.
+  private fn colorValue(code: i32): DxfValue? {
+    if code == 62 || code == 63 {
+      return DxfColor(Color.fromIndex(this.reader.valueAsShort()))
+    }
+    if code >= 90 && code <= 94 {
+      return DxfColor(Color.fromCmValue((u32)this.reader.valueAsInt()))
+    }
+    if code == 420 || code == 421 {
+      let value = this.reader.valueAsInt()
+      return DxfColor(Color.fromRgb((u8)((value >> 16) & 0xFF), (u8)((value >> 8) & 0xFF), (u8)(value & 0xFF)))
+    }
+    return null
+  }
+
+  // readCadValue: a value, from the group before it (a table cell's 301, a content's 300 VALUE, a data map's 301) up to
+  // its 304; its object by handle. A date's bytes (310, 92 their size), which ACadSharp passes over, are the DWG's
+  // SYSTEMTIME: the R2007+ twins' date cell is 2024-11-15 in both. It stops at the object's end when the 304 is
+  // missing, where ACadSharp's reads on.
+  fn readCadValue(value: CadValue): CadValueTemplate {
+    this.reader.readNext()
+    let template = CadValueTemplate(value)
+    let chunks = List<Bytes>()
+    while this.reader.code != 304 && this.reader.code != 0 {
+      let code = this.reader.code
+      if code == 310 {
+        let chunk = this.reader.valueAsBinaryChunk()
+        if chunk != null {
+          chunks.add(chunk)
+        }
+      } else if code == 92 {
+        // The size of the bytes, which the chunks give.
+      } else if code == 1 {
+        value.setValue(CadValueString(this.reader.valueAsString()))
+      } else if code == 2 {
+        value.setValue(CadValueString((cadValueText(value.value) ?? "") + this.reader.valueAsString()))
+      } else if code == 11 {
+        value.setValue(CadValuePoint3D(XYZ(this.reader.valueAsDouble(), 0.0, 0.0)))
+      } else if code == 21 {
+        let point = cadValuePoint(value.value)
+        if point == null {
+          throw Error("Object reference not set to an instance of an object.")
+        }
+        // IVector keeps its dimension: a 2D point stays 2D until SetValue converts it.
+        let y = this.reader.valueAsDouble()
+        if isPoint2DValue(value.value) {
+          value.setValue(CadValuePoint2D(XY(point.x, y)))
+        } else {
+          value.setValue(CadValuePoint3D(XYZ(point.x, y, point.z)))
+        }
+      } else if code == 31 {
+        let point = cadValuePoint(value.value)
+        if point == null {
+          throw Error("Object reference not set to an instance of an object.")
+        }
+        value.setValue(CadValuePoint3D(XYZ(point.x, point.y, this.reader.valueAsDouble())))
+      } else if code == 90 {
+        value.valueType = (CadValueType)this.reader.valueAsInt()
+      } else if code == 91 {
+        value.setValue(CadValueLong(this.reader.valueAsInt()))
+      } else if code == 93 {
+        value.flags = this.reader.valueAsInt()
+      } else if code == 140 {
+        value.setValue(CadValueDouble(this.reader.valueAsDouble()))
+      } else if code == 330 {
+        template.valueHandle = this.reader.valueAsHandle()
+      } else if !this.tryAssignCurrentValue(value, cadValueClassMap) {
+        this.builder.notify(NotificationType.None,
+          "Unhandled dxf code ${code} value ${this.reader.valueAsString()} at readCadValue method.")
+      }
+      this.reader.readNext()
+    }
+    if value.valueType == CadValueType.Date && chunks.count > 0 {
+      let date = cadDateTimeFromSystemTime(joinChunks(chunks))
+      if date != null {
+        value.value = CadValueDate(date)
+      }
+    }
+    return template
+  }
+
+  // A text group's value, its caret escapes undone (ValueAsString), as the DWG twins hold the text: a tolerance's ^J is
+  // its line break. ACadSharp's mapper sets Value, which keeps them.
+  private fn rawText(): string {
+    if this.reader.kind != DxfValueKind.Text {
+      throw Error("The value of DXF ${this.reader.code} is not a text.")
+    }
+    return this.reader.valueAsString()
+  }
+}
+
+// A binary value's chunks one after another: DXF splits a value into groups of at most 127 bytes (310), as
+// ACadSharp's readByteEntries joins them through a MemoryStream.
+fn appendBytes(head: Bytes?, tail: Bytes): Bytes {
+  if head == null {
+    return tail
+  }
+  let result = Bytes(head.length + tail.length)
+  for i in 0..head.length {
+    result[i] = head[i]
+  }
+  for i in 0..tail.length {
+    result[head.length + i] = tail[i]
+  }
+  return result
+}
+
+// HashSet<ulong>.Add.
+fn addUnique(handles: List<i53>, handle: i53) {
+  for item in handles {
+    if item == handle {
+      return
+    }
+  }
+  handles.add(handle)
+}
+
+// XY's indexer: 0 is X, 1 is Y.
+fn withCoordinate2(point: XY, index: i32, value: f64): XY {
+  if index == 0 {
+    return XY(value, point.y)
+  }
+  if index == 1 {
+    return XY(point.x, value)
+  }
+  throw Error("Index was outside the bounds of the vector.")
+}
+
+// XYZ's indexer: 0 is X, 1 is Y, 2 is Z.
+fn withCoordinate3(point: XYZ, index: i32, value: f64): XYZ {
+  if index == 0 {
+    return XYZ(value, point.y, point.z)
+  }
+  if index == 1 {
+    return XYZ(point.x, value, point.z)
+  }
+  if index == 2 {
+    return XYZ(point.x, point.y, value)
+  }
+  throw Error("Index was outside the bounds of the vector.")
+}
+
+// The PaperMargin property, a struct in ACadSharp, so a copy: 40 left, 41 bottom, 42 right, 43 top; any other code
+// keeps the values.
+fn withMargin(margin: PaperMargin, code: i32, value: f64): PaperMargin {
+  let copy = PaperMargin()
+  copy.left = if code == 40 { value } else { margin.left }
+  copy.bottom = if code == 41 { value } else { margin.bottom }
+  copy.right = if code == 42 { value } else { margin.right }
+  copy.top = if code == 43 { value } else { margin.top }
+  return copy
+}

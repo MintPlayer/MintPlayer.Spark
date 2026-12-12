@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
@@ -6,7 +7,7 @@ using CodeCoverage.WorkflowHooks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Tests.MergeQueue;
 
@@ -74,9 +75,9 @@ internal sealed class MergeQueueHarness
                   persist-credentials: false
         """.ReplaceLineEndings("\n");
 
-    private readonly IDocumentStore store;
+    private readonly ISparkStore store;
 
-    public IDocumentStore Store => store;
+    public ISparkStore Store => store;
 
     public FakeForgeMergeQueue Queue { get; } = new();
     public FakeGitWriter Writer { get; } = new();
@@ -90,7 +91,7 @@ internal sealed class MergeQueueHarness
 
     /// <param name="mergeBase">What the forge's compare answers as the merge base of the base tip and the head: the
     /// base itself means the head already contains it (O20 case 1).</param>
-    public MergeQueueHarness(IDocumentStore store, string mergeBase = OldBase)
+    public MergeQueueHarness(ISparkStore store, string mergeBase = OldBase)
     {
         this.store = store;
         Forge = new ScriptedDiffService(new CommitComparison(mergeBase, [], false))
@@ -155,7 +156,7 @@ internal sealed class MergeQueueHarness
 
     public async Task SeedAsync(EForgeProvider provider = EForgeProvider.GitHub)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Account { GitHubId = AccountGitHubId, Login = "acme", InstallationId = 4242 }, AccountId);
         await session.StoreAsync(new Entities.Repository
         {
@@ -185,23 +186,27 @@ internal sealed class MergeQueueHarness
     /// <summary>The run logs and command lines the engine opened and wrote.</summary>
     public Commands.RecordingLoggerScopes<CodeCoverage.Commands.CommandLifecycle> Logs { get; } = new();
 
-    private MergeQueueEngine Engine(Raven.Client.Documents.Session.IAsyncDocumentSession session)
+    /// <summary>#691 D41: the webhook events the engine published.</summary>
+    public RecordingWebhooks Webhooks { get; } = new();
+
+    private MergeQueueEngine Engine(ISparkSession session)
         => new(session, Forge, [Queue], Permissions, WriterOverride ?? Writer, TrialPicks, Attention, Outbox, Time,
             Options.Create(new MergeQueueOptions { GitWriterUrl = "http://writer" }),
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Coverage:BaseUrl"] = "https://coverage.example" }).Build(),
             Commands.CommandTestKit.Lifecycle(store, Reactions, Time, Logs),
-            NullLogger<MergeQueueEngine>.Instance, new WorkflowHook(NullLogger<WorkflowHook>.Instance));
+            NullLogger<MergeQueueEngine>.Instance, new WorkflowHook(NullLogger<WorkflowHook>.Instance), Webhooks.Publisher,
+            new RulesetNotices(session, Time));
 
     public async Task SignalAsync(MergeQueueSignalMessage signal)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Engine(session).HandleSignalAsync(signal);
     }
 
     public async Task StepAsync(MergeQueueStepMessage step)
     {
         Handled.Add(step);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Engine(session).HandleStepAsync(step);
     }
 
@@ -257,13 +262,13 @@ internal sealed class MergeQueueHarness
 
     public async Task<MergeQueueEntry> EntryAsync(int number = Number)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<MergeQueueEntry>(MergeQueueEntry.DocumentId(RepositoryId, number)))!;
     }
 
     public async Task<Entities.MergeQueue?> QueueDocumentAsync()
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await session.LoadAsync<Entities.MergeQueue>(Entities.MergeQueue.DocumentId(RepositoryId));
     }
 }

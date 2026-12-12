@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using System.Security.Claims;
 using CodeCoverage.CustomActions;
@@ -13,8 +14,6 @@ using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Messaging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.CustomActions;
@@ -32,7 +31,7 @@ namespace CodeCoverage.Tests.CustomActions;
 /// observable, and without a test it is one refactor away from being lost again.
 /// </para>
 /// </summary>
-public class DeleteDataActionReportingTests : CoverageRavenTest
+public class DeleteDataActionReportingTests : CoverageTest
 {
     private const long RepoId = 6100;
     private const string Owner = "acme";
@@ -66,7 +65,7 @@ public class DeleteDataActionReportingTests : CoverageRavenTest
             => BroadcastAsync(message, cancellationToken);
     }
 
-    private static Harness CreateAction(IAsyncDocumentSession session, bool canManageOwner)
+    private Harness CreateAction(ISparkSession session, bool canManageOwner)
     {
         var client = Substitute.For<IClientAccessor>();
         var manager = Substitute.For<IManager>();
@@ -90,7 +89,7 @@ public class DeleteDataActionReportingTests : CoverageRavenTest
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         services.AddSingleton(manager);
         services.AddSingleton(visibility);
         services.AddSingleton<IMessageBus>(bus);
@@ -108,9 +107,9 @@ public class DeleteDataActionReportingTests : CoverageRavenTest
         return new Harness(action, client, bus.Broadcast);
     }
 
-    private static async Task SeedAsync(IDocumentStore store, RepositoryConnection connection)
+    private static async Task SeedAsync(ISparkStore store, RepositoryConnection connection)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Repository
         {
             GitHubId = RepoId,
@@ -140,8 +139,8 @@ public class DeleteDataActionReportingTests : CoverageRavenTest
     [Fact]
     public async Task Without_a_parent_it_says_so_and_queues_nothing()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var harness = CreateAction(session, canManageOwner: true);
 
         await harness.Action.ExecuteAsync(ArgsFor(null));
@@ -153,8 +152,8 @@ public class DeleteDataActionReportingTests : CoverageRavenTest
     [Fact]
     public async Task For_an_unknown_repository_it_says_already_deleted_and_queues_nothing()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var harness = CreateAction(session, canManageOwner: true);
 
         await harness.Action.ExecuteAsync(ArgsFor(Repository.DocumentId(EForgeProvider.GitHub, 999999)));
@@ -170,10 +169,10 @@ public class DeleteDataActionReportingTests : CoverageRavenTest
     [Fact]
     public async Task For_an_owner_the_caller_does_not_manage_it_names_the_owner_and_queues_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, RepositoryConnection.Disconnected);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var harness = CreateAction(session, canManageOwner: false);
 
         await harness.Action.ExecuteAsync(ArgsFor(Repository.DocumentId(EForgeProvider.GitHub, RepoId)));
@@ -190,10 +189,10 @@ public class DeleteDataActionReportingTests : CoverageRavenTest
     [Fact]
     public async Task For_a_connected_repository_it_refuses_and_points_at_Resync()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, RepositoryConnection.Connected);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var harness = CreateAction(session, canManageOwner: true);
 
         await harness.Action.ExecuteAsync(ArgsFor(Repository.DocumentId(EForgeProvider.GitHub, RepoId)));
@@ -211,10 +210,10 @@ public class DeleteDataActionReportingTests : CoverageRavenTest
     [Fact]
     public async Task On_success_it_queues_one_message_says_so_and_navigates_away()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, RepositoryConnection.Disconnected);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var harness = CreateAction(session, canManageOwner: true);
 
         await harness.Action.ExecuteAsync(ArgsFor(Repository.DocumentId(EForgeProvider.GitHub, RepoId)));

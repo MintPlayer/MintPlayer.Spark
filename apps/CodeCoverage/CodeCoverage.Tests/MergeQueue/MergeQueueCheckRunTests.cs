@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
@@ -11,13 +12,13 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// on the commit left behind is completed, neutral, "Superseded: continued on …": left in progress, it stayed pending on
 /// that commit for good, which a squash-merged pull request keeps listing. A verdict already given stays as it is.
 /// </summary>
-public class MergeQueueCheckRunTests : CoverageRavenTest
+public class MergeQueueCheckRunTests : CoverageTest
 {
     private const string Pushed = "9999999999999999999999999999999999999999";
 
     private async Task<MergeQueueHarness> HarnessAsync(string mergeBase = OldBase)
     {
-        var harness = new MergeQueueHarness(GetDocumentStore(), mergeBase);
+        var harness = new MergeQueueHarness(Store, mergeBase);
         await harness.SeedAsync();
         return harness;
     }

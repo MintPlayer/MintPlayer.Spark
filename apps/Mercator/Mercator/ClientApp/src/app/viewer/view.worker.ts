@@ -1,0 +1,2681 @@
+/// <reference lib="webworker" />
+import {
+  addEntitiesCommand,
+  appIdCommand,
+  BlockRecord,
+  COMMENT_APP,
+  STYLE_APP,
+  buildClipboardPayload,
+  CLIPBOARD_VERSION,
+  headTargetsOf,
+  layerCopyCommand,
+  lineTypeAddCommand,
+  missingHeads,
+  remapHeadReferences,
+  skipUnsupported,
+  textStyleAddCommand,
+  translation,
+  type ClipboardPayload,
+  type ClipboardRow,
+  type ClipboardShape,
+  type HeadTargets,
+  type SkippedShapes,
+  type BlockDefinition,
+  type Similarity,
+  currentLayer,
+  draftEntity,
+  EditHistory,
+  entityRecordHandles,
+  editGroupCommand,
+  eraseCommand,
+  dropMembers,
+  firstGroupCommand,
+  groupCommand,
+  groupDictionary,
+  groupsOf,
+  HandleSeed,
+  headWithSeed,
+  layerAddCommand,
+  LINK_RECORD,
+  linkModeCommand,
+  linkModeOf,
+  linkModeRecord,
+  newEntitiesCommand,
+  ownersOf,
+  PartEncoder,
+  PartialDocument,
+  referenceKey,
+  reorderCommand,
+  replaceCommand,
+  storedClassName,
+  transformEntity,
+  TransformRefused,
+  ungroupCommand,
+  uniqueGroupName,
+  Viewport,
+  recordsFromContent,
+  isEmptyContent,
+  exportDrawing,
+  type ExportOptions,
+  type CadDocument,
+  type CadRecords,
+  type Command,
+  type ContentHead,
+  Entity,
+  Hatch,
+  Line,
+  type Insert,
+  type Operation,
+  type RecordObject,
+  type RecordValue,
+} from '@mintplayer/mercator-cad';
+import {
+  BlockBoxes,
+  ByteCache,
+  cacheFileName,
+  CellSceneBuilder,
+  DrawContext,
+  EditSaves,
+  GlyphAtlas,
+  RasterDrawer,
+  RasterEncoder,
+  cellKey,
+  importMeasure,
+  layerStatesOf,
+  layoutTabsOf,
+  namedViewsOf,
+  opfsDirectory,
+  planRasters,
+  pointSymbolOf,
+  premultiply,
+  rasterMargin,
+  readCellRecords,
+  redrawRasters,
+  staleRasters,
+  viewportViewOf,
+  type CellNode,
+  type CellRecords,
+  type LayoutTab,
+  type RasterCell,
+  type RasterImages,
+  type RemoteSave,
+  type SavedChange,
+  type Tile,
+  type ViewportView,
+} from '@mintplayer/mercator-render';
+import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
+import {
+  commentOf,
+  detach,
+  hatchFromDraft,
+  updateAssociative,
+  annotationKind,
+  applyShapeChanges,
+  applyStyle,
+  borderlessCount,
+  borderRows,
+  boundaryHandles,
+  cellChainAt,
+  kindRows,
+  shapeKindOf,
+  shapeRows,
+  styleOf,
+  connectVertices,
+  copyPlan,
+  currentProperties,
+  inCurrentStyle,
+  detachMoved,
+  detachShared,
+  detachVertices,
+  entityGrips,
+  EntityGeometry,
+  findGrip,
+  followNodes,
+  generalChanges,
+  GRIP_OBJECT_LIMIT,
+  gripEdit,
+  HiddenObjects,
+  keepLinks,
+  linkedVertices,
+  isPointEntity,
+  linkNew,
+  linksOf,
+  matchesQuery,
+  relinkCopies,
+  nodeAt,
+  orderPlaces,
+  packSnaps,
+  pointNode,
+  runKernel,
+  setLinks,
+  syncLinks,
+  vertexSlots,
+  type KernelOp,
+  type NodeId,
+  type KernelOutcome,
+  type Modification,
+  type NodeOp,
+  type OrderMode,
+  type OrganiseChange,
+  type PackedSnaps,
+  type Placed,
+  type PropertyChange,
+  type PropertyTables,
+  type SelectedEntity,
+  patternPlanLines,
+  type PatternPlan,
+} from '@mintplayer/mercator-snap';
+import { IMPORT_RASTERS } from '../import/import.protocol';
+// Styles PRD D5, D23, D46, M3, M14: a style drawing's requests, and the starter served from the browser's file system.
+import { styleDrawingData } from '@mintplayer/mercator-snap';
+import { localCell, localIndex } from './local-source';
+import { runStyleOp, type StylePart } from './style-ops';
+import type { DrawingKind } from './style-protocol';
+import { appIdHandlesOf, styleLayersOf } from './style-worker';
+import { readClipboard, writeClipboard, type StoredClipboard } from './clipboard-store';
+import { boundaryChange, remapCopies } from './associative-change';
+import { editLayerFor, isMercatorAppId, layerModeEdit } from './layer-mode-edit';
+import { crsRefusal, crsUnknown, extentsOf, hexKey, mergeSkipped, pasteDelta } from './clipboard-paste';
+import type { DrawingIndex, GripPoint, OpenedLayout, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
+import { VIEW_CACHE_DIRECTORY } from './view.protocol';
+// Styles PRD D21, D25, D27, D29, D31: the styles work lives in ./styles; this file calls it at a few places.
+import { scaleChange } from './styles/scale-change';
+import { styledChange } from './styles/styled-change';
+import type { StylesHost, StylesState } from './styles/styles-host';
+import { initStyles, noteStyles, scanInstances } from './styles/styles-notes';
+import { drawingUnitChange } from './styles/drawing-unit-change';
+import { symbolModify } from './styles/symbol-ops';
+import { staleStyles, updateStyles } from './styles/update-styles';
+// Styles PRD D37, D39, D45: the coordinate systems, TEXT and MTEXT, and import into the open drawing have files of their own.
+import { handleImportInto } from './worker/import-into-worker';
+import { textEntities } from './worker/text-ops';
+import { handleUcs, noteUcs, openUcs, type UcsWorkerHost } from './worker/ucs-worker';
+import { blockTableRecord, createBlocks } from './worker/paste-blocks';
+
+// The viewer's worker (D33, PRD §5.17, S17): see view.protocol.ts.
+
+/** A batch draws up to R primitives (§5.16): the nearest tiles show before the rest has loaded. */
+const BATCH_PRIMITIVES = 65_536;
+/** Rasters fetched at once. */
+const RASTERS_AT_ONCE = 8;
+/** Block cells fetched at once while opening. */
+const FETCHES_AT_ONCE = 6;
+/** Cells whose snaps are drawn and sent together (§5.24): the nearest show before the rest. */
+const SNAP_CELLS_AT_ONCE = 8;
+
+const post = (message: ViewResponse, transfer: Transferable[] = []): void => postMessage(message, transfer);
+
+/** An operation that changes a record: the header operation (styles PRD D37) has none. */
+type RecordOperation = Exclude<Operation, { op: 'header' }>;
+
+const isLayout = (record: BlockRecord): boolean => /^\*(model|paper)_space/i.test(record.name);
+
+/** A server name's node: `owner:level:ix:iy`. */
+const nodeOf = (name: string) => {
+  const [, level, ix, iy] = name.split(':').map(Number);
+  return { level, ix, iy };
+};
+
+export interface Opened {
+  key: string;
+  generation: string;
+  /**
+   * The layouts' cells, each layout's from its `firstCell` (§5.23), with the box of their entities as the index states it:
+   * a plane's boundary entities are looked for in the cells whose box meets the plane's (§5.55, M-e).
+   */
+  cells: { name: string; version: number; primitives: number; owner: string; box: [number, number, number, number] | null }[];
+  /** The layouts' rasters, by `owner/cellKey`. */
+  rasters: Map<string, { name: string; version: number; type: string }>;
+  /** The head's records: a layout's viewports are read against them (§5.23). */
+  head: CadRecords;
+  builder: CellSceneBuilder;
+  atlas: GlyphAtlas;
+  cache: ByteCache | null;
+  /** The session's commands (D12), and the handles new objects take, from the header's HANDSEED (§5.33). */
+  history: EditHistory;
+  seed: HandleSeed;
+  /** What is not saved yet, and the cells' numbers a save states (§5.36); the head's own members, as stored. */
+  saves: EditSaves;
+  contentHead: ContentHead;
+  /** The layouts' block records, by handle. */
+  layoutOwners: string[];
+  /** Each cell's content version, by its server name: the index's, moved by the saves since (§5.36). */
+  cellVersions: Map<string, number>;
+  /** The blocks' records: a raster drawn again after a save loads them, as the import's batches do. */
+  blockRecords: CellRecords;
+  /** The redraws after the saves, one after another. */
+  redraws: Promise<void>;
+  /** The layouts' cells' numbers in `cells`, by server name. */
+  cellNumbers: Map<string, number>;
+  /**
+   * The cells, by number, of the loaded entities a modify command changed (§5.37), by handle: a command, an undo or a
+   * redo that changes one draws its cell again.
+   */
+  changedCells: Map<string, number>;
+  /** The edits, one after another: a modify command fetches its cells, and what comes after it waits. */
+  edits: Promise<void>;
+  /** The head's records of the groups and their dictionaries, by handle, as the commands leave them (§5.41). */
+  groupRecords: Map<string, RecordObject>;
+  /** What the session hides: a view state, not saved (§5.41). */
+  hidden: HiddenObjects;
+  /** The root (named object) dictionary's handle, which holds the MERCATOR XRecord, and the APPID table's (§5.42). */
+  rootHandle: string;
+  appIdsHandle: string;
+  /** The head's records of the link mode: the XRecord MERCATOR, the APPID table and the application id, by handle. */
+  linkRecords: Map<string, RecordObject>;
+  /** The layer table's handle, and the head's records of it and of the layers, by handle, as the commands leave them. */
+  layersHandle: string;
+  layerRecords: Map<string, RecordObject>;
+  /** The linetype and text style tables' handles, and the head's records of them and of their entries, as the commands leave them (a paste adds entries). */
+  lineTypesHandle: string;
+  textStylesHandle: string;
+  styleRecords: Map<string, RecordObject>;
+  /** The drawing's CRS as the index states it, empty when it has none (the shape clipboard compares it, D34). */
+  crs: string;
+  /** Styles PRD D29, D31: the drawing's scale, the tables style commands change, the print-size symbols' instances. */
+  styles: StylesState;
+  /** Styles PRD D23: the drawing's name (the group of its items) and kind. */
+  name: string;
+  kind: DrawingKind;
+}
+
+/** What the styles code of ./styles calls of this file. */
+const stylesHost = (view: Opened): StylesHost => ({
+  view,
+  recorded: (command) => recorded(view, command),
+  applyEdit: (operations, owners, started, refused, said) => applyEdit(view, operations, owners, started, refused, said),
+  readShapes: (entities, track) => readShapes(view, entities, track),
+  placeNew: (owner, document, entities, operations) => placeNew(view, owner, document, entities, operations),
+  cellRecords: (name) => cellRecordsOf(view, name),
+  post,
+});
+
+let current: Opened | null = null;
+let wantCells: number[] = [];
+let wantRasters: string[] = [];
+const cellsInFlight = new Set<number>();
+const rastersInFlight = new Set<string>();
+let pumping = false;
+let atlasPosted = 0;
+
+/** The OPFS directory the open drawing is served from instead of the server (styles PRD D46), or null. */
+let localDirectory: string | null = null;
+
+/** A request the server refused, with its status: a 429 is waited out, not counted as a failure (§5.19). */
+class HttpStatusError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** Without the viewer's cache nothing is kept, the browser's HTTP cache included: the lab's cold open (§5.17). */
+async function fetchBytes(cache: ByteCache | null, name: string, url: string, accept: string): Promise<{ bytes: ArrayBuffer; cached: boolean }> {
+  if (localDirectory !== null && url.includes('/cells/')) return { bytes: await localCell(localDirectory, decodeURIComponent(url.slice(url.lastIndexOf('/') + 1))), cached: false };
+  const kept = cache === null ? null : await cache.get(name);
+  if (kept !== null) return { bytes: kept, cached: true };
+  const response = await fetch(url, { headers: { Accept: accept }, cache: cache === null ? 'no-store' : 'default' });
+  if (!response.ok) throw new HttpStatusError(`${url} answered ${response.status}.`, response.status);
+  const bytes = await response.arrayBuffer();
+  // Kept on the side: a cache that fails to write only costs the next open a fetch.
+  if (cache !== null) cache.put(name, bytes).catch(() => undefined);
+  return { bytes, cached: false };
+}
+
+/** A cache name: the drawing, its generation and the item, at its version, which the cache drops older ones by (§5.45). */
+const cacheName = (key: string, generation: string, item: string, version: number): string =>
+  cacheFileName(`${key}~${generation}~${item.replace(/[:/]/g, '_')}`, version);
+
+async function inBatches<T>(items: readonly T[], size: number, each: (item: T) => Promise<void>): Promise<void> {
+  for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(each));
+}
+
+async function open(key: string, useCache: boolean, local?: string): Promise<void> {
+  let at = performance.now();
+  const cacheStarted = at;
+  // Styles PRD D46: a drawing served from a kept import (the starter) is never cached, and its cells come from there.
+  localDirectory = local ?? null;
+  const directory = useCache && local === undefined ? await opfsDirectory(VIEW_CACHE_DIRECTORY) : null;
+  const cache = directory === null ? null : await ByteCache.open(directory);
+  const cacheMs = performance.now() - cacheStarted;
+
+  at = performance.now();
+  const url = `/api/mercator/drawings/${encodeURIComponent(key)}`;
+  let index: DrawingIndex | null = null;
+  let indexBytes = 0;
+  // A save between the head and the rest leaves the answer incomplete: it says so, and a second read is whole.
+  for (let attempt = 0; attempt < 3 && (index === null || !index.complete); attempt++) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`The drawing answered ${response.status}.`);
+    const text = await response.text();
+    indexBytes = text.length;
+    index = JSON.parse(text) as DrawingIndex;
+  }
+  if (index === null || !index.complete) throw new Error('The drawing kept changing while it was read.');
+  if (local !== undefined) index = await localIndex(local, index);
+  const indexMs = performance.now() - at;
+  // A drawing made with New has no content yet: the page imports the new-drawing template into it and opens it again.
+  if (isEmptyContent(index)) {
+    post({ type: 'empty', version: index.version });
+    return;
+  }
+
+  at = performance.now();
+  const head = recordsFromContent(index);
+  const document = PartialDocument.open(head).document;
+  const model = document.modelSpace();
+  if (model === null) throw new Error('The drawing has no model space.');
+  const modelOwner = model.handle.toString(16).toUpperCase();
+  const layouts = new Set(document.blockRecords.entries().filter(isLayout).map((r) => r.handle.toString(16).toUpperCase()));
+  // The tabs (§5.23): a drawing without a model layout (an R12 DXF) still has model space's.
+  const tabs: LayoutTab[] = layoutTabsOf(document.layouts(), document.blockRecords.entries());
+  if (!tabs.some((tab) => tab.model)) tabs.unshift({ name: 'Model', owner: modelOwner, model: true });
+  const modelViews = namedViewsOf(document);
+  const paperViews = namedViewsOf(document, 'paper');
+  const context = new DrawContext(document);
+  const linetypes = context.linetypes.data.slice();
+  // In the head's order, as the cells' primitives and the rasters' layer images carry them (§5.21).
+  const layers = layerStatesOf(context);
+  const headMs = performance.now() - at;
+
+  // Another generation's cells and rasters are no use any more.
+  const generation = index.generation;
+  if (cache !== null) await cache.removeWhere((name) => name.startsWith(`${key}~`) && !name.startsWith(`${key}~${generation}~`));
+
+  const opened: OpenedLayout[] = tabs.map((tab) => ({ ...tab, firstCell: 0, cells: [], rasters: [], views: tab.model ? modelViews : paperViews }));
+  const byOwner = new Map(opened.map((layout) => [layout.owner, layout]));
+  const layoutCells = new Map<string, DrawingIndex['cells']>();
+  const blocks: DrawingIndex['cells'] = [];
+  for (const cell of index.cells) {
+    const cellOwner = cell.cell.split(':')[0];
+    if (byOwner.has(cellOwner)) {
+      if (!layoutCells.has(cellOwner)) layoutCells.set(cellOwner, []);
+      layoutCells.get(cellOwner)!.push(cell);
+    } else if (cellOwner === 'pack' || !layouts.has(cellOwner)) blocks.push(cell);
+  }
+  // One list, each layout's cells from its first: the page names a cell by its number in it.
+  const cells: Opened['cells'] = [];
+  for (const layout of opened) {
+    layout.firstCell = cells.length;
+    for (const cell of layoutCells.get(layout.owner) ?? []) {
+      cells.push({ name: cell.cell, version: cell.version, primitives: cell.primitives, owner: layout.owner, box: cell.box });
+      layout.cells.push({ node: nodeOf(cell.cell), primitives: cell.primitives, box: cell.box });
+    }
+  }
+  // A raster older than its cells is not shown, nor taken as stored: its cells draw instead, and the next redraw of its
+  // layout draws it again (§5.36).
+  const stale = new Map<string, Set<string>>();
+  for (const layout of opened) {
+    const ownRasters = index.rasters.filter((raster) => raster.raster.split(':')[0] === layout.owner);
+    const ownCells = (layoutCells.get(layout.owner) ?? []).map((cell) => ({ node: nodeOf(cell.cell), primitives: cell.primitives, box: cell.box, version: cell.version }));
+    stale.set(layout.owner, staleRasters(ownCells, ownRasters.map((raster) => ({ node: nodeOf(raster.raster), version: raster.version }))));
+  }
+  const rasters: Opened['rasters'] = new Map();
+  for (const raster of index.rasters) {
+    const layout = byOwner.get(raster.raster.split(':')[0]);
+    if (layout === undefined) continue;
+    const key = cellKey(nodeOf(raster.raster));
+    if (stale.get(layout.owner)!.has(key)) continue;
+    layout.rasters.push(key);
+    rasters.set(`${layout.owner}/${key}`, { name: raster.raster, version: raster.version, type: raster.type });
+  }
+
+  // The blocks' records, parsed once: every batch loads them.
+  at = performance.now();
+  const blockRecords: CellRecords = [];
+  let done = 0;
+  await inBatches(blocks, FETCHES_AT_ONCE, async (cell) => {
+    const { bytes } = await fetchBytes(
+      cache,
+      cacheName(key, generation, cell.cell, cell.version),
+      `${url}/cells/${generation}/${encodeURIComponent(cell.cell)}`,
+      'application/gzip',
+    );
+    // One at a time: a large block's records would pass the arguments' limit as a spread.
+    for (const record of await readCellRecords(bytes)) blockRecords.push(record);
+    post({ type: 'progress', label: 'blocks', done: ++done, total: blocks.length });
+  });
+  const blockMs = performance.now() - at;
+
+  const atlas = new GlyphAtlas();
+  const rootHandle = document.rootDictionary === null ? '' : document.rootDictionary.handle.toString(16).toUpperCase();
+  const appIdsHandle = document.appIds.handle.toString(16).toUpperCase();
+  const layersHandle = document.layers.handle.toString(16).toUpperCase();
+  const lineTypesHandle = document.lineTypes.handle.toString(16).toUpperCase();
+  const textStylesHandle = document.textStyles.handle.toString(16).toUpperCase();
+  current = {
+    key,
+    generation,
+    cells,
+    rasters,
+    head,
+    // Every layer, the hidden ones too: the page's layer state hides them on the GPU, and shows them again (§5.21).
+    // Styles PRD D31: the INSERTs of print-size symbols are GPU instances, not tile geometry.
+    builder: new CellSceneBuilder(head, blockRecords, { glyphs: atlas, layers: 'all', instanceSymbols: true }),
+    atlas,
+    cache,
+    history: new EditHistory(),
+    seed: new HandleSeed(document.header.handleSeed),
+    saves: new EditSaves(
+      { version: index.version, cells: index.cells.map((c) => ({ cell: c.cell, entities: c.entities, primitives: c.primitives, box: c.box })) },
+      document.header.handleSeed,
+    ),
+    contentHead: index.head,
+    layoutOwners: opened.map((layout) => layout.owner),
+    cellVersions: new Map(index.cells.map((cell) => [cell.cell, cell.version])),
+    blockRecords,
+    redraws: Promise.resolve(),
+    cellNumbers: new Map(cells.map((cell, number) => [cell.name, number])),
+    changedCells: new Map(),
+    edits: Promise.resolve(),
+    groupRecords: new Map([...head.records].filter(([, record]) => record.$t === 'Group' || record.$t === 'CadDictionary')),
+    hidden: new HiddenObjects(),
+    rootHandle,
+    appIdsHandle,
+    linkRecords: new Map([...head.records].filter(([handle, record]) => handle === appIdsHandle || (record.$t === 'XRecord' && record['name'] === LINK_RECORD) || isMercatorAppId(record))),
+    layersHandle,
+    layerRecords: new Map([...head.records].filter(([handle, record]) => handle === layersHandle || record.$t === 'Layer')),
+    lineTypesHandle,
+    textStylesHandle,
+    styleRecords: new Map([...head.records].filter(([handle, record]) => handle === lineTypesHandle || handle === textStylesHandle || record.$t === 'LineType' || record.$t === 'TextStyle')),
+    crs: index.crs ?? '',
+    styles: initStyles(head, document, rootHandle),
+    name: index.name,
+    kind: index.kind ?? 'Drawing',
+  };
+  const hiddenObjects = current.hidden;
+  current.builder.hidden = (handle) => hiddenObjects.isHidden(handle);
+  // Styles PRD D37: the UCS table and the header's active system, posted after the page's `opened` (below) has reset what it holds.
+  const ucsTable = document.ucss.handle.toString(16).toUpperCase();
+  atlasPosted = 0;
+  post(
+    {
+      type: 'opened',
+      name: index.name,
+      // A drawing without a CRS reads as Lambert 72, every new drawing's default (D6).
+      crs: index.crs || 'EPSG:31370',
+      generation,
+      layouts: opened,
+      linetypes,
+      layers,
+      pointSymbol: pointSymbolOf(document.header.pointDisplayMode),
+      capPx: atlas.capPx,
+      groups: groupsOf(current.groupRecords),
+      linkMode: storedLinkMode(current),
+      kind: current.kind,
+      stats: {
+        indexMs: Math.round(indexMs),
+        indexBytes,
+        headMs: Math.round(headMs),
+        blockCells: blocks.length,
+        blockMs: Math.round(blockMs),
+        cacheMs: Math.round(cacheMs),
+        cacheBytes: cache?.bytes ?? 0,
+      },
+    },
+    [linetypes.buffer],
+  );
+  // Styles PRD D29: the drawing's scale, for the status bar and the renderer's print sizes.
+  post({ type: 'scale', scale: current.styles.scale });
+  post({ type: 'drawingUnit', insUnits: current.styles.insUnits });
+  openUcs(head, ucsTable, { post });
+}
+
+async function loadRaster(view: Opened, key: string): Promise<void> {
+  const raster = view.rasters.get(key);
+  if (raster === undefined) return;
+  rastersInFlight.add(key);
+  try {
+    const started = performance.now();
+    const fetchImage = (image: 'colour' | 'layer', prefix: string) =>
+      fetchBytes(
+        view.cache,
+        cacheName(view.key, view.generation, `${prefix}${raster.name}`, raster.version),
+        `/api/mercator/drawings/${encodeURIComponent(view.key)}/rasters/${view.generation}/${encodeURIComponent(raster.name)}/${image}`,
+        raster.type,
+      );
+    const [colour, layer] = await Promise.all([fetchImage('colour', 'r_'), fetchImage('layer', 'l_')]);
+    // The colours premultiplied, as the renderer blends, and as drawn; the layer ids byte for byte (§5.21).
+    const [image, layerImage] = await Promise.all([
+      createImageBitmap(new Blob([colour.bytes], { type: raster.type }), { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' }),
+      createImageBitmap(new Blob([layer.bytes], { type: raster.type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }),
+    ]);
+    post(
+      { type: 'raster', key, image, layer: layerImage, cached: colour.cached && layer.cached, ms: Math.round(performance.now() - started) },
+      [image, layerImage],
+    );
+  } finally {
+    rastersInFlight.delete(key);
+  }
+}
+
+/** The glyphs a scene drew first, before its tiles: they name their cells in the atlas. */
+function postAtlas(view: Opened): void {
+  if (view.atlas.version === atlasPosted) return;
+  atlasPosted = view.atlas.version;
+  const pixels = view.atlas.pixels.slice();
+  post({ type: 'atlas', pixels, version: atlasPosted }, [pixels.buffer]);
+}
+
+async function loadCells(view: Opened, batch: number[]): Promise<void> {
+  for (const cell of batch) cellsInFlight.add(cell);
+  try {
+    const stats: ViewBatchStats = { cells: batch.length, primitives: 0, cached: 0, fetchMs: 0, parseMs: 0, sceneMs: 0, openMs: 0, blocksMs: 0, cellsMs: 0, drawMs: 0 };
+    let at = performance.now();
+    const bodies = await Promise.all(
+      batch.map((index) => {
+        const cell = view.cells[index];
+        stats.primitives += cell.primitives;
+        return fetchBytes(
+          view.cache,
+          cacheName(view.key, view.generation, cell.name, cell.version),
+          `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`,
+          'application/gzip',
+        );
+      }),
+    );
+    stats.cached = bodies.filter((b) => b.cached).length;
+    stats.fetchMs = performance.now() - at;
+    at = performance.now();
+    const records = await Promise.all(bodies.map((b) => readCellRecords(b.bytes)));
+    stats.parseMs = performance.now() - at;
+    at = performance.now();
+    const keyed = records.map((cellRecords, i) => ({ key: view.cells[batch[i]].name, records: cellRecords }));
+    const scenes = view.builder.build(keyed);
+    stats.sceneMs = performance.now() - at;
+    postAtlas(view);
+    const transfer = new Set<ArrayBuffer>();
+    for (const scene of scenes) for (const tile of scene.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
+    Object.assign(stats, view.builder.timings);
+    for (const key of ['fetchMs', 'parseMs', 'sceneMs', 'openMs', 'blocksMs', 'cellsMs', 'drawMs'] as const) stats[key] = Math.round(stats[key]);
+    post({ type: 'cells', cells: batch.map((cell, i) => ({ cell, tiles: scenes[i].tiles })), stats }, [...transfer]);
+    // Styles PRD D31: the INSERTs of print-size symbols in these cells are not in the tiles; they go to the GPU as instances.
+    scanInstances(view, view.builder.entities(keyed).entities.flat().map(([, entity]) => entity), post);
+  } finally {
+    for (const cell of batch) cellsInFlight.delete(cell);
+  }
+}
+
+/**
+ * A layout's viewports that show model space (§5.23): all of its cells are read into a document of their own, so each
+ * viewport stands at its place in its paper space and knows its ID. A layout is a few cells (1 to 4 on the kept DWG).
+ */
+async function viewportsOf(view: Opened, owner: string): Promise<ViewportView[]> {
+  const cells = view.cells.filter((cell) => cell.owner === owner);
+  const bodies = await Promise.all(
+    cells.map((cell) =>
+      fetchBytes(
+        view.cache,
+        cacheName(view.key, view.generation, cell.name, cell.version),
+        `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`,
+        'application/gzip',
+      ),
+    ),
+  );
+  const partial = PartialDocument.open(view.head);
+  const records = await Promise.all(bodies.map((body) => readCellRecords(body.bytes)));
+  for (const cellRecords of records) partial.load(cellRecords);
+  const viewports: ViewportView[] = [];
+  for (const cellRecords of records) {
+    for (const [handle] of cellRecords) {
+      const entity = partial.object(handle);
+      const shown = entity instanceof Viewport ? viewportViewOf(entity) : null;
+      if (shown !== null) viewports.push(shown);
+    }
+  }
+  return viewports;
+}
+
+/** The snaps' geometry, every layer drawn (§5.24): one per document the builder opens. */
+let snapGeometry: { document: unknown; geometry: EntityGeometry } | null = null;
+
+function geometryOf(document: CadDocument): EntityGeometry {
+  if (snapGeometry === null || snapGeometry.document !== document) snapGeometry = { document, geometry: new EntityGeometry(new DrawContext(document), 'all') };
+  return snapGeometry.geometry;
+}
+
+/**
+ * A drawing tool's command, an undo or a redo (D12, §5.33): its operations go into the builder's edit layer, and each
+ * layout it changed gets its edit layer's tiles and snaps again.
+ */
+async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' | 'undo' | 'redo' }>): Promise<void> {
+  const started = performance.now();
+  let command: Command | null;
+  let operations: readonly Operation[] = [];
+  if (request.type === 'draw') {
+    const { document } = view.builder.entities([]);
+    const owner = document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === request.owner);
+    if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
+    // Styles PRD D39: TEXT's and MTEXT's entities, in the current text style, join the drafts.
+    const entities = [...request.drafts.map(draftEntity), ...textEntities(document, request.texts ?? [], request.scale)];
+    // Linked mode (§5.42): a vertex at a snapped point shares a node; the entities there change in the same command.
+    const linked = await linkNewEntities(view, request.owner, entities, request.links ?? []);
+    // The user's current style (#761 §4.4): its layer, colour, linetype and lineweight, else the header's current layer.
+    const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
+    const chosen = inCurrentStyle(entities, request.current ?? [], tables, currentLayer(document));
+    // Styles PRD D43: new shapes go on Edit layers only; the first Edit layer takes them when the chosen one is not, and none refuses.
+    const layer = editLayerFor(chosen, new DrawContext(document).layers);
+    if (layer === undefined) {
+      post({ type: 'said', message: 'noEditLayer' });
+      return;
+    }
+    command = addEntitiesCommand(request.name, entities, owner, layer, view.seed);
+    placeNew(view, request.owner, document, entities, command.operations);
+    if (linked.length > 0) command = withReplaced(command, replaceCommand(request.name, linked));
+    // The first link of a drawing registers its application id (§5.42): in the same command, so undo takes it back.
+    if (linked.length > 0 || entities.some((entity) => linksOf(entity).size > 0)) command = withAppId(view, command);
+    command = recorded(view, command);
+    operations = command.operations;
+  } else if (request.type === 'undo') {
+    command = view.history.undo();
+    operations = command?.inverses ?? [];
+  } else {
+    command = view.history.redo();
+    operations = command?.operations ?? [];
+  }
+  await applyEdit(view, operations, command === null ? [] : ownersOf(command), started);
+}
+
+/**
+ * The selected entities with their records as they stand, from the cell their snaps came from or the edit layer. With
+ * `track` (a command that changes them) a record loaded from a cell is noted for the save, measured as the import measured
+ * it, and its cell is drawn again afterwards; a copy only reads.
+ */
+async function readShapes(view: Opened, entities: readonly SelectedEntity[], track: boolean): Promise<{ entity: Entity; records: [string, RecordObject][] }[]> {
+  const found: { entity: Entity; records: [string, RecordObject][] }[] = [];
+  for (const { handle, cell } of entities) {
+    // A new entity's cell, or a saved one's, is the saves' to know; the edit layer holds its records.
+    const name = cell !== null ? view.cells[cell]?.name : view.saves.cellOf(handle);
+    const stored = typeof name === 'string' && view.cellVersions.has(name);
+    const entity = view.builder.entityRecords(handle, stored ? { key: name, records: await cellRecordsOf(view, name) } : null);
+    if (entity === null) continue;
+    found.push(entity);
+    if (!track || typeof name !== 'string') continue;
+    const { document } = view.builder.entities([]);
+    const { box, primitives } = importMeasure(entity.entity, measureContextOf(document), new BlockBoxes(), []);
+    for (const [key] of entity.records) {
+      view.saves.loaded(key, key === handle ? { cell: name, entity: true, primitives, box } : { cell: name, entity: false, primitives: 0, box: null });
+    }
+    if (cell !== null) view.changedCells.set(handle, cell);
+  }
+  return found;
+}
+
+/**
+ * A modify command (§5.37): each selected entity's records as they stand, from the cell its snaps came from or the edit
+ * layer, go into the command. A record loaded from a cell is saved back to it, measured as the import measured it. The
+ * cells whose entities it changed are drawn again without them.
+ */
+async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modify' }>): Promise<void> {
+  const started = performance.now();
+  // Styles PRD D27, D28: Insert symbol, Hotspot, Snap point and a point's symbol, with copy on use in the same command.
+  if (request.change.kind === 'symbol') {
+    await symbolModify(stylesHost(view), { name: request.name, owner: request.owner, entities: request.entities, op: request.change.op, uses: request.styles, scale: view.styles.scale, current: request.current });
+    return;
+  }
+  const found = await readShapes(view, request.entities, true);
+  // Styles PRD D21: a linetype the drawing lacks is added in the same command as the change that sets it.
+  const styled = await styledChange(stylesHost(view), request.name, request.change, request.styles);
+  const change = styled.change;
+  // DETACHALL with nothing selected (D11): every linked entity of the drawing, from every cell.
+  if (change.kind === 'node' && change.op.op === 'detachAll' && change.op.drawing === true) found.push(...(await linkedEntities(view)));
+  const refused: string[] = [];
+  const said: string[] = [];
+  let command: Command | null = null;
+  // An array's copies are a transform's, under new handles (§5.40); its path is the first entity, and not copied.
+  const plan = change.kind === 'kernel' ? copyPlan(change.op, change.op.op === 'arrayPath' && found.length > 0 ? [view.builder.detached(found[0].records)[0] as Entity] : []) : null;
+  if (change.kind === 'erase') {
+    if (found.length > 0) command = eraseCommand(request.name, found.map((f) => f.records));
+  } else if (change.kind === 'kernel' && plan === null) {
+    command = await kernelCommand(view, request.name, request.owner, found, change.op, refused, said);
+    // Split's shared node (D8) may be the drawing's first link, which registers its application id (§5.42).
+    if (command !== null && change.op.op === 'split' && change.op.link === true) command = withAppId(view, command);
+  } else if (change.kind === 'node') {
+    command = nodeCommand(view, request.name, found, change.op, said);
+    // The first link of a drawing registers its application id (§5.42).
+    if (command !== null && change.op.op === 'linkVertices') command = withAppId(view, command);
+  } else if (change.kind === 'grip' || change.kind === 'properties' || change.kind === 'match' || change.kind === 'style') {
+    command = await changeEntities(view, request.name, found, change, refused, request.owner, styled.patterns);
+    // A comment, or a plane's fill, is MERCATOR xdata, which both file formats drop unless its application id is registered
+    // (styles PRD D42, D34): the first one registers it in the same command.
+    if (command !== null && change.kind === 'properties' && change.changes.some((c) => c.key === 'comment')) command = withAppId(view, command, COMMENT_APP);
+    else if (command !== null && (change.kind === 'style' || change.kind === 'match' || (change.kind === 'properties' && change.changes.some((c) => ['fill', 'pattern', 'shading', 'backgroundColor'].includes(c.key))))) command = withAppId(view, command, STYLE_APP);
+  } else {
+    // A transform (M5b), or an array (M5e: one copy of the entities under each matrix, the array path's own path left
+    // out): each entity's records copied out of the document and changed; a type without rules is left as it was, and
+    // the command line names it.
+    const matrices = plan !== null ? plan.matrices : change.kind === 'transform' ? [change.matrix] : [];
+    const copy = plan !== null || (change.kind === 'transform' && change.copy);
+    const changed: { records: [string, RecordObject][]; entity: Entity }[] = [];
+    for (const matrix of matrices) {
+      for (const { records } of found.slice(plan?.skip ?? 0)) {
+        const handles = copy ? new Map(records.map(([key]) => [key, view.seed.take()])) : undefined;
+        const entity = view.builder.detached(records, handles)[0] as Entity;
+        try {
+          transformEntity(entity, matrix);
+          changed.push({ records, entity });
+        } catch (error) {
+          if (!(error instanceof TransformRefused)) throw error;
+          refused.push(error.typeName);
+        }
+      }
+    }
+    // Nodes (§5.42): a copy has none; a move frees what it shares with geometry it leaves, and the rest goes along.
+    if (copy) changed.forEach((c) => detachVertices(c.entity, null));
+    // Styles PRD D35: a copied plane names the copies of its boundary, or is not associative.
+    if (copy) remapCopies(changed.map((c) => ({ old: c.records[0][0], entity: c.entity })));
+    else await nodesAfterMove(view, request.owner, changed.map((c) => c.entity), said);
+    if (changed.length > 0 && copy) {
+      const copies = changed.map((c) => c.entity);
+      command = newEntitiesCommand(request.name, copies);
+      const { document } = view.builder.entities([]);
+      for (const owner of new Set(copies.map((copy) => handleKeyOf(copy.owner)))) {
+        const own = copies.filter((copy) => handleKeyOf(copy.owner) === owner);
+        const handles = new Set(own.flatMap((copy) => entityRecordHandles(copy)));
+        placeNew(view, owner, document, own, command.operations.filter((operation) => handles.has(operation.handle ?? '')));
+      }
+    } else if (changed.length > 0) {
+      command = replaceCommand(request.name, changed);
+    }
+  }
+  if (command === null) {
+    styled.revert();
+    await applyEdit(view, [], [], started, refused, said);
+    return;
+  }
+  // Styles PRD D35: the planes that name what it changed follow, in the same command.
+  command = await withAssociates(view, request.owner, styled.join(command));
+  command = recorded(view, command);
+  await applyEdit(view, command.operations, ownersOf(command), started, refused, said);
+}
+
+/**
+ * Styles PRD D7, D33: a plane made by PLANE, the associative HATCH of a boundary the page found among the drawing's curves,
+ * in the current fill style, on the current layer when that is an Edit layer. The boundary entities it names are stubs with
+ * their handles: the file formats write the handle, which is all a named entity needs there.
+ */
+async function addPlane(view: Opened, request: Extract<ViewRequest, { type: 'plane' }>): Promise<void> {
+  const started = performance.now();
+  const { document } = view.builder.entities([]);
+  const owner = document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === request.owner);
+  if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
+  const stub = (id: string): Entity => {
+    const line = new Line();
+    line.handle = parseInt(id, 16);
+    return line;
+  };
+  const hatch = hatchFromDraft(request.draft, request.fill, stub, request.printScale);
+  const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
+  const layer = editLayerFor(inCurrentStyle([hatch], request.current ?? [], tables, currentLayer(document)), new DrawContext(document).layers);
+  if (layer === undefined) {
+    post({ type: 'said', message: 'noEditLayer' });
+    return;
+  }
+  let command = addEntitiesCommand(request.name, [hatch], owner, layer, view.seed);
+  placeNew(view, request.owner, document, [hatch], command.operations);
+  // The plane's fill marks (printScale, background) are MERCATOR_STYLE xdata: register its application id with it.
+  command = withAppId(view, command, STYLE_APP);
+  command = recorded(view, command);
+  await applyEdit(view, command.operations, ownersOf(command), started);
+}
+
+/**
+ * Styles PRD D35: the associative planes that name what `command` changed follow it, in the same command (one undo step).
+ * The planes of the command itself are taken as it leaves them; the others are found in the cells whose box meets the
+ * changed entities, and in the owner's edit layer. A plane whose boundary no longer closes around its seed, or that lost
+ * a boundary entity, becomes non-associative where it stands; one moved without its boundary does too.
+ */
+async function withAssociates(view: Opened, owner: string, command: Command): Promise<Command> {
+  const decode = (handle: string, record: RecordObject): Entity | null => {
+    const object = view.builder.detached([[handle, record]])[0];
+    return object instanceof Entity ? object : null;
+  };
+  const change = boundaryChange(command, decode);
+  const inCommand = new Map<string, { records: [string, RecordObject][]; entity: Hatch }>();
+  for (const operation of command.operations) {
+    if (operation.op !== 'put' || operation.record.$t !== 'Hatch') continue;
+    const entity = decode(operation.handle, operation.record);
+    if (entity instanceof Hatch && entity.isAssociative) inCommand.set(operation.handle, { records: [[operation.handle, operation.record]], entity });
+  }
+  if (change.changed.size === 0 && change.removed.size === 0 && inCommand.size === 0) return command;
+  const names = new Set([...change.changed.keys(), ...change.removed]);
+  const { document } = view.builder.entities([]);
+  const measure = (entity: Entity) => importMeasure(entity, measureContextOf(document), new BlockBoxes(), []).box;
+  const cellsMeeting = (boxes: readonly (readonly number[])[]): string[] =>
+    view.cells.filter((cell) => cell.owner === owner && cell.box !== null && view.cellVersions.has(cell.name) && boxes.some((box) => boxesMeet(cell.box!, box))).map((cell) => cell.name);
+  const searched = change.before.map(measure).filter((box): box is NonNullable<typeof box> => box !== null);
+  const found = names.size === 0 || searched.length === 0 ? [] : await collectEntities(view, cellsMeeting(searched), [owner], (entity) => entity instanceof Hatch && entity.isAssociative && boundaryHandles(entity).some((handle) => names.has(handle)), new Set(inCommand.keys()));
+  const planes = [...inCommand.values(), ...found.map((f) => ({ records: f.records, entity: f.entity as Hatch }))];
+  if (planes.length === 0) return command;
+  // A plane in the command that moved without any of its boundary is on its own now.
+  const alone = planes.filter((plane) => inCommand.has(handleKeyOf(plane.entity)) && !boundaryHandles(plane.entity).some((handle) => names.has(handle) || inCommand.has(handle)));
+  for (const plane of alone) detach(plane.entity);
+  // The boundary entities that stayed, for the planes' regeneration: from the cells their planes' boxes meet.
+  const needed = new Set(planes.flatMap((plane) => boundaryHandles(plane.entity)).filter((handle) => !change.changed.has(handle)));
+  const boxes = planes.map((plane) => measure(plane.entity)).filter((box): box is NonNullable<typeof box> => box !== null);
+  const still = new Map<string, Entity>();
+  if (needed.size > 0) {
+    for (const record of await collectEntities(view, cellsMeeting(boxes), [owner], (entity) => needed.has(handleKeyOf(entity)), new Set())) still.set(handleKeyOf(record.entity), record.entity);
+  }
+  const { regenerated, detached } = updateAssociative(
+    planes.map((plane) => plane.entity).filter((hatch) => !alone.some((a) => a.entity === hatch)),
+    { changed: change.changed, removed: change.removed },
+    (handle) => still.get(handle) ?? null,
+  );
+  const touched = new Set<Hatch>([...regenerated, ...detached, ...alone.map((a) => a.entity)]);
+  const replaced = planes.filter((plane) => touched.has(plane.entity) && typeof plane.records[0]?.[1]['$k'] === 'number');
+  return replaced.length === 0 ? command : withReplaced(command, replaceCommand(command.name, replaced));
+}
+
+/**
+ * Records an edit command in the history (§5.45): entities it removes (an erase, a kernel tool's) also leave the groups
+ * that hold them, in the same command, so one undo restores both.
+ */
+function recorded(view: Opened, command: Command): Command {
+  const net = new Map<string, boolean>();
+  for (const operation of command.operations) if (operation.op !== 'header') net.set(operation.handle, operation.op === 'remove');
+  const removed = new Set([...net].filter(([, gone]) => gone).map(([handle]) => handle));
+  const dropped = removed.size === 0 ? null : dropMembers(view.groupRecords, removed);
+  const whole = dropped === null || dropped.operations.length === 0 ? command : withReplaced(command, { name: command.name, ...dropped });
+  if (whole !== command) for (const operation of dropped!.operations) view.saves.loaded(operation.handle ?? '', HEAD_PLACE);
+  view.history.record(whole);
+  return whole;
+}
+
+/**
+ * A kernel tool's command (§5.37, M5c): S8's kernel runs on detached copies of the entities, and what it made replaces
+ * each (the first piece keeps the entity's handle and place, even as another type) or is added (new handles from the
+ * seed, placed as new entities are). One command: the operations in order, the inverses in reverse. Null when it changed
+ * nothing; what it could not do goes to `refused` and `said`.
+ */
+async function kernelCommand(
+  view: Opened,
+  name: string,
+  owner: string,
+  found: readonly { entity: Entity; records: [string, RecordObject][] }[],
+  op: KernelOp,
+  refused: string[],
+  said: string[],
+): Promise<Command | null> {
+  const copies = found.map(({ records }) => ({ records, entity: view.builder.detached(records)[0] as Entity }));
+  if (copies.length === 0) return null;
+  // A block's entities as copies under new handles, for the insert EXPLODE takes apart.
+  const contents = (insert: Insert): Entity[] =>
+    (insert.block?.entities ?? []).map((source) => {
+      const records = new PartEncoder().entity(source, 0);
+      return view.builder.detached(records, new Map(records.map(([key]) => [key, view.seed.take()])))[0] as Entity;
+    });
+  // Line tools PRD D18, SC8: Extend without Ctrl or Alt (`keepNode: false`; LENGTHEN sends none) and Connect's point carry
+  // their node along: each linked vertex's node and point before the kernel, which may change the copy in place.
+  const carries = (op.op === 'lengthen' && op.keepNode === false) || op.op === 'connect';
+  const before = new Map(carries ? copies.map((c) => [c.entity, linkedSlotsOf(c.entity, op.op === 'connect')] as const) : []);
+  const outcome: KernelOutcome = runKernel(copies.map((c) => c.entity), op, contents);
+  refused.push(...outcome.refused);
+  said.push(...outcome.said);
+  const moves: { node: NodeId; from: Vec2; to: Vec2 }[] = [];
+  for (const { original, pieces } of outcome.replaced) {
+    const slots = before.get(original);
+    if (slots !== undefined && pieces.length === 1) moves.push(...carryNodes(slots, pieces[0]));
+  }
+  // A rebuilt entity keeps the links of the vertices that stayed at their point (§5.42); the rest are free.
+  for (const { original, pieces } of outcome.replaced) {
+    for (const piece of pieces) {
+      keepLinks(original, piece, GEOMETRY_TOLERANCE);
+      detachMoved(piece, GEOMETRY_TOLERANCE);
+    }
+  }
+  // D8, SC28: Split in linked mode gives the two ends at each cut one new node, as Pythagoras' invisible point is.
+  if (op.op === 'split' && op.link === true) {
+    for (const junction of outcome.junctions ?? []) shareNode(outcome.replaced.flatMap((r) => r.pieces), junction, newJunction(view)());
+  }
+
+  const commands: Command[] = [];
+  // The lines that share a carried node follow it, in the same command (§5.42, as a linked grip's do).
+  if (moves.length > 0) {
+    const neighbours = new Map<string, { records: [string, RecordObject][]; entity: Entity }>();
+    const moved = outcome.replaced.filter((r) => r.pieces.length === 1).map((r) => ({ records: copies.find((c) => c.entity === r.original)!.records, entity: r.pieces[0] }));
+    await moveSharedNodes(view, owner, moved, moves, neighbours);
+    if (neighbours.size > 0) commands.push(replaceCommand(name, [...neighbours.values()]));
+  }
+  const added: Entity[] = [...outcome.added];
+  for (const { original, pieces } of outcome.replaced) {
+    const { records } = copies.find((c) => c.entity === original)!;
+    if (pieces.length === 0) {
+      commands.push(eraseCommand(name, [records]));
+      continue;
+    }
+    pieces[0].handle = original.handle;
+    commands.push(replaceCommand(name, [{ records, entity: pieces[0] }]));
+    added.push(...pieces.slice(1));
+  }
+  if (added.length > 0) {
+    for (const entity of added) entity.handle = view.seed.take();
+    const adding = newEntitiesCommand(name, added);
+    commands.push(adding);
+    const { document } = view.builder.entities([]);
+    for (const owner of new Set(added.map((entity) => handleKeyOf(entity.owner)))) {
+      const own = added.filter((entity) => handleKeyOf(entity.owner) === owner);
+      const handles = new Set(own.flatMap((entity) => entityRecordHandles(entity)));
+      placeNew(view, owner, document, own, adding.operations.filter((operation) => handles.has(operation.handle ?? '')));
+    }
+  }
+  if (commands.length === 0) return null;
+  return {
+    name,
+    operations: commands.flatMap((c) => c.operations),
+    inverses: commands.slice().reverse().flatMap((c) => c.inverses),
+  };
+}
+
+/** An entity's linked vertices before a kernel tool changes it: how many it has, and each linked one's index, point and node. */
+interface LinkedSlots {
+  readonly count: number;
+  readonly slots: readonly { readonly index: number; readonly at: Vec2; readonly node: NodeId }[];
+}
+
+/**
+ * The linked vertices a kernel tool may carry (line tools PRD D18, SC8): a POINT's own node, which the lines on it name, and
+ * a line's or polyline's links unless `pointsOnly` (Connect moves a line's end free, as TRIM and EXTEND do).
+ */
+function linkedSlotsOf(entity: Entity, pointsOnly: boolean): LinkedSlots {
+  const all = vertexSlots(entity);
+  const copy = (at: Vec2): Vec2 => [at[0], at[1]];
+  if (isPointEntity(entity)) {
+    return { count: all.length, slots: entity.handle === 0 ? [] : all.map((slot) => ({ index: slot.index, at: copy(slot.at), node: pointNode(entity) })) };
+  }
+  if (pointsOnly) return { count: all.length, slots: [] };
+  const links = linksOf(entity);
+  return {
+    count: all.length,
+    slots: all.flatMap((slot) => {
+      const link = links.get(slot.index);
+      return link === undefined ? [] : [{ index: slot.index, at: copy(slot.at), node: link.node }];
+    }),
+  };
+}
+
+/**
+ * Where the kernel moved a linked vertex, its node goes along (D18): the piece's vertex keeps naming the node, at its new point,
+ * and the move is returned for the lines that share it. An end is found by being an end, should the piece have lost vertices;
+ * an inner vertex only while the count is the same.
+ */
+function carryNodes(before: LinkedSlots, piece: Entity): { node: NodeId; from: Vec2; to: Vec2 }[] {
+  const now = vertexSlots(piece);
+  const links = isPointEntity(piece) ? null : linksOf(piece);
+  const moves: { node: NodeId; from: Vec2; to: Vec2 }[] = [];
+  for (const slot of before.slots) {
+    const index = slot.index === 0 ? 0 : slot.index === before.count - 1 ? now.length - 1 : now.length === before.count ? slot.index : -1;
+    const to = index < 0 ? undefined : now[index]?.at;
+    if (to === undefined || distance(slot.at, to) <= GEOMETRY_TOLERANCE) continue;
+    moves.push({ node: slot.node, from: slot.at, to: [to[0], to[1]] });
+    links?.set(index, { node: slot.node, at: [to[0], to[1]] });
+  }
+  if (links !== null && moves.length > 0) setLinks(piece, links);
+  return moves;
+}
+
+/** Gives the free vertices of the pieces at `at` one node (D8): Split's two new ends, in linked mode. */
+function shareNode(pieces: readonly Entity[], at: Vec2, node: NodeId): boolean {
+  let shared = false;
+  for (const piece of pieces) {
+    if (isPointEntity(piece)) continue;
+    const links = linksOf(piece);
+    let any = false;
+    for (const slot of vertexSlots(piece)) {
+      if (links.has(slot.index) || distance(slot.at, at) > GEOMETRY_TOLERANCE) continue;
+      links.set(slot.index, { node, at: [slot.at[0], slot.at[1]] });
+      any = true;
+    }
+    if (any) {
+      setLinks(piece, links);
+      shared = true;
+    }
+  }
+  return shared;
+}
+
+/**
+ * A selected entity as it stands now (§5.38): its records from the edit layer where a command put one, or else from its
+ * cell, which `loaded` keeps for the request so a selection in one cell reads it once. Null when it is gone.
+ */
+async function liveEntity(view: Opened, { handle, cell }: SelectedEntity, loaded: Map<string, Promise<CellRecords>>): Promise<{ entity: Entity; records: [string, RecordObject][] } | null> {
+  const name = cell !== null ? view.cells[cell]?.name : view.saves.cellOf(handle);
+  if (typeof name !== 'string' || !view.cellVersions.has(name)) return view.builder.entityRecords(handle, null);
+  let records = loaded.get(name);
+  if (records === undefined) {
+    records = cellRecordsOf(view, name);
+    loaded.set(name, records);
+  }
+  return view.builder.entityRecords(handle, { key: name, records: await records });
+}
+
+/**
+ * A grip edit, the panel's rows or match properties (§5.38): each entity's records copied out of the document and changed
+ * (with `copy`, a stretched copy under new handles), then put in place of the old ones as one command. An entity the
+ * change does nothing to (a grip it has no rule for, rows it refuses, every one) is left as it was, and the command line
+ * names its type.
+ */
+async function changeEntities(
+  view: Opened,
+  name: string,
+  found: readonly { entity: Entity; records: [string, RecordObject][] }[],
+  change: Extract<Modification, { kind: 'grip' | 'properties' | 'match' | 'style' }>,
+  refused: string[],
+  owner: string,
+  patterns: readonly PatternPlan[] = [],
+): Promise<Command | null> {
+  const { document } = view.builder.entities([]);
+  // Styles PRD D34: a style drawing's pattern the change names is drawn from its plan, already at the drawing's scale.
+  const plans = new Map(patterns.map((plan) => [plan.name, plan]));
+  const tables: PropertyTables = {
+    layer: (layer) => document.layers.get(layer),
+    lineType: (lineType) => document.lineTypes.get(lineType),
+    pattern: (name, _printScale, scale, angle) => {
+      const plan = plans.get(name);
+      return plan === undefined ? null : patternPlanLines(plan, scale, angle);
+    },
+  };
+  const printScale = view.styles.scale;
+  let matched: PropertyChange[] = [];
+  if (change.kind === 'match') {
+    const source = await liveEntity(view, change.source, new Map());
+    if (source === null) return null;
+    matched = generalChanges(source.entity);
+  }
+  const copy = change.kind === 'grip' && change.copy;
+  // The Properties panel's Border (§5.55, M-e; #811): the selected planes' boundary entities take it.
+  const border = change.kind === 'style' ? (change.changes.border ?? []) : [];
+  const borders = new Set(border.length === 0 ? [] : found.flatMap((f) => boundaryHandles(f.entity)));
+  const changed: { records: [string, RecordObject][]; entity: Entity }[] = [];
+  // The entities a moved node dragged along (§5.42), by handle: they join the command beside the selection's.
+  const neighbours = new Map<string, { records: [string, RecordObject][]; entity: Entity }>();
+  // Each selected entity as a copy to change, and whether a rule changed it; the nodes the grips moved.
+  const items: { records: [string, RecordObject][]; entity: Entity; done: boolean }[] = [];
+  const moves: { node: string; from: Vec2; to: Vec2 }[] = [];
+  for (const { entity: live, records } of found) {
+    const handles = copy ? new Map(records.map(([key]) => [key, view.seed.take()])) : undefined;
+    const entity = view.builder.detached(records, handles)[0] as Entity;
+    let done = false;
+    if (change.kind === 'grip') {
+      for (const move of change.grips) {
+        const grip = move.handle === records[0][0] ? findGrip(live, move.at) : null;
+        // Alt detaches the vertex: it moves alone, and `detachMoved` below frees its link (§5.42).
+        const node = grip === null || copy || move.detach === true ? null : nodeAt(entity, move.at, GEOMETRY_TOLERANCE);
+        if (grip !== null && gripEdit(entity, grip, move.to)) {
+          done = true;
+          if (node !== null) moves.push({ node, from: move.at, to: move.to });
+        }
+      }
+      if (done && copy) detachVertices(entity, null);
+    } else if (change.kind === 'style') {
+      // A tab of the Properties panel (#811 D2): each entity takes its own kind's changes, and a selected plane's
+      // boundary entity the Border's too.
+      done = applyStyle(entity, change.changes, tables, borders.has(records[0][0]), printScale);
+    } else {
+      const changes = change.kind === 'properties' ? change.changes : matched;
+      // #811 D8: a hatch's fill keys (Paste style, Apply current properties, the panel) go through its fill.
+      done = applyShapeChanges(entity, changes, tables, printScale);
+      if (done) detachMoved(entity, GEOMETRY_TOLERANCE);
+    }
+    items.push({ records, entity, done });
+  }
+  // The boundary entities not selected take the Border alone, in the same command; one it does not change stays out of
+  // it, and unnamed: the user did not select it.
+  if (borders.size > 0) {
+    const selected = new Set(found.map((f) => f.records[0][0]));
+    for (const boundary of await boundaryEntities(view, found.map((f) => f.entity), selected)) {
+      if (applyStyle(boundary.entity, { border }, tables, true, printScale)) items.push({ ...boundary, done: true });
+    }
+  }
+  // A linked vertex's grip moves its node (§5.42): every vertex that names it moves, in this command: the selected
+  // entities' too, whether they hold a hot grip or not, and the unselected ones the node reaches.
+  if (change.kind === 'grip' && !copy && moves.length > 0) {
+    const movedAlong = await moveSharedNodes(view, owner, items, moves, neighbours);
+    for (const item of items) if (movedAlong.has(item.entity)) item.done = true;
+  }
+  for (const item of items) {
+    if (change.kind === 'grip' && !copy && item.done) detachMoved(item.entity, GEOMETRY_TOLERANCE);
+    if (item.done) changed.push({ records: item.records, entity: item.entity });
+    else refused.push(item.entity.objectName());
+  }
+  if (changed.length === 0) return null;
+  changed.push(...neighbours.values());
+  if (!copy) return replaceCommand(name, changed);
+  const copies = changed.map((c) => c.entity);
+  const command = newEntitiesCommand(name, copies);
+  for (const owner of new Set(copies.map((c) => handleKeyOf(c.owner)))) {
+    const own = copies.filter((c) => handleKeyOf(c.owner) === owner);
+    const keys = new Set(own.flatMap((c) => entityRecordHandles(c)));
+    placeNew(view, owner, document, own, command.operations.filter((operation) => keys.has(operation.handle ?? '')));
+  }
+  return command;
+}
+
+/** The grips of the selected entities (§5.38), none for a selection past AutoCAD's limit of 100. */
+async function answerGrips(view: Opened, request: Extract<ViewRequest, { type: 'grips' }>): Promise<void> {
+  const grips: GripPoint[] = [];
+  if (request.entities.length <= GRIP_OBJECT_LIMIT) {
+    const loaded = new Map<string, Promise<CellRecords>>();
+    for (const selected of request.entities) {
+      const found = await liveEntity(view, selected, loaded);
+      if (found !== null) for (const grip of entityGrips(found.entity)) grips.push({ ...grip, handle: selected.handle });
+    }
+  }
+  post({ type: 'grips', seq: request.seq, grips });
+}
+
+/**
+ * The properties panel's rows for the selected entities, or the drawing's current ones with none (§5.38). Since #811
+ * (docs/mercator_style_editor_PRD.md D10) also what the Style dialog's answer had: each kind's rows when the selection
+ * holds more than one, the planes' Border (their boundary entities' rows, M-e) and the drawing's `$PDMODE` (§5.18).
+ */
+async function answerProperties(view: Opened, request: Extract<ViewRequest, { type: 'properties' }>): Promise<void> {
+  const { document } = view.builder.entities([]);
+  const loaded = new Map<string, Promise<CellRecords>>();
+  const entities: Entity[] = [];
+  for (const selected of request.entities) {
+    const found = await liveEntity(view, selected, loaded);
+    if (found !== null) entities.push(found.entity);
+  }
+  const planes = entities.filter((entity) => shapeKindOf(entity) === 'plane');
+  const boundary = planes.length === 0 ? [] : await boundaryEntities(view, planes, new Set());
+  const kinds = new Set(entities.map(shapeKindOf));
+  post({
+    type: 'properties',
+    seq: request.seq,
+    rows: entities.length === 0 ? currentProperties(document.header, request.current) : shapeRows(entities),
+    selected: entities.length,
+    layers: document.layers.entries().map((layer) => layer.name),
+    linetypes: document.lineTypes.entries().map((lineType) => lineType.name),
+    kinds: kindRows(entities),
+    kind: kinds.size === 1 ? [...kinds][0] : null,
+    planes: planes.length,
+    border: borderRows(boundary.map((b) => b.entity)),
+    borderless: borderlessCount(planes),
+    pointMode: document.header.pointDisplayMode,
+  });
+}
+
+/** What "copy style" copies from one entity (§5.54): its style as changes, with its type to name it by. */
+async function answerStyleOf(view: Opened, request: Extract<ViewRequest, { type: 'styleOf' }>): Promise<void> {
+  const found = await liveEntity(view, request.entity, new Map());
+  post({
+    type: 'styleOf',
+    seq: request.seq,
+    name: found === null ? null : found.entity.objectName(),
+    changes: found === null ? [] : styleOf(found.entity),
+  });
+}
+
+/**
+ * Quick select (§5.38): the entities of the cells the page draws as vectors, and of the layout's edit layer, that answer
+ * the query, leaving out those on a layer the page hides.
+ */
+async function answerQuickSelect(view: Opened, request: Extract<ViewRequest, { type: 'quickSelect' }>): Promise<void> {
+  const cells = request.cells.filter((cell) => cell >= 0 && cell < view.cells.length);
+  const keyed = await Promise.all(cells.map(async (cell) => ({ key: view.cells[cell].name, records: await cellRecordsOf(view, view.cells[cell].name) })));
+  const { entities } = view.builder.entities(keyed);
+  const hidden = new Set(request.hidden);
+  const matches = new Map<string, number | null>();
+  const take = (handle: string, entity: Entity, cell: number | null) => {
+    if (!hidden.has(entity.layer?.name ?? '0') && matchesQuery(entity, request.query)) matches.set(handle, cell);
+  };
+  entities.forEach((own, i) => own.forEach(([handle, entity]) => take(handle, entity, cells[i])));
+  // An entity a command changed is the edit layer's now, whichever cell it began in.
+  for (const [handle, entity] of view.builder.editEntities(request.owner).entities) take(handle, entity, null);
+  post({ type: 'quickSelected', seq: request.seq, entities: [...matches].map(([handle, cell]) => ({ handle, cell })) });
+}
+
+/**
+ * An organising command (§5.41): draw order and groups are commands of the history, saved as any; hide and isolate are a
+ * state of the session, which draws the cells it holds again without what is hidden.
+ */
+async function organise(view: Opened, request: Extract<ViewRequest, { type: 'organise' }>): Promise<void> {
+  const started = performance.now();
+  const change = request.change;
+  if (change.kind === 'hide' || change.kind === 'isolate' || change.kind === 'unisolate') {
+    if (change.kind === 'hide') view.hidden.hide(request.entities.map((entity) => entity.handle));
+    else if (change.kind === 'isolate') view.hidden.isolate(request.entities.map((entity) => entity.handle), view.seed.value);
+    else view.hidden.unisolate();
+    post({ type: 'hidden', state: view.hidden.state() });
+    await postEdited(view, [request.owner], started, request.cells);
+    return;
+  }
+  if (change.kind === 'order') {
+    const found = await takeRecords(view, request.entities);
+    if (change.reference !== undefined) await takeRecords(view, [change.reference]);
+    await reorder(view, request, found, change.mode, change.reference, started);
+    return;
+  }
+  if (change.kind === 'textToFront') {
+    const wanted = new Set(change.annotations);
+    const candidates = new Map<string, number | null>();
+    for (const cell of request.cells) {
+      const name = view.cells[cell]?.name;
+      if (name === undefined || !view.cellVersions.has(name)) continue;
+      for (const [handle, record] of await cellRecordsOf(view, name)) {
+        const kind = annotationKind(String(record.$t));
+        if (kind !== null && wanted.has(kind) && typeof record['$k'] === 'number' && referenceKey(record['owner']) === request.owner) candidates.set(handle, cell);
+      }
+    }
+    // What the session put since is in the edit layer.
+    for (const { handle } of view.builder.placesOf(request.owner, null)) {
+      const entity = view.builder.entity(handle);
+      const kind = entity === null ? null : annotationKind(storedClassName(entity));
+      if (kind !== null && wanted.has(kind)) candidates.set(handle, null);
+    }
+    const found = await takeRecords(view, [...candidates].map(([handle, cell]) => ({ handle, cell })));
+    if (found.length === 0) {
+      post({ type: 'said', message: 'nothingToOrder' });
+      return;
+    }
+    await reorder(view, request, found, 'front', undefined, started);
+    return;
+  }
+  await groups(view, request, change, started);
+}
+
+/** A selected entity's records, taken as a modify command takes them (§5.37), with the cell they came from. */
+async function takeRecords(view: Opened, entities: readonly SelectedEntity[]): Promise<{ entity: Entity; records: [string, RecordObject][]; cell: number | null }[]> {
+  const found: { entity: Entity; records: [string, RecordObject][]; cell: number | null }[] = [];
+  for (const { handle, cell } of entities) {
+    const name = cell !== null ? view.cells[cell]?.name : view.saves.cellOf(handle);
+    const stored = typeof name === 'string' && view.cellVersions.has(name);
+    const entity = view.builder.entityRecords(handle, stored ? { key: name, records: await cellRecordsOf(view, name) } : null);
+    if (entity === null) continue;
+    found.push({ ...entity, cell });
+    if (typeof name !== 'string') continue;
+    const { document } = view.builder.entities([]);
+    const { box, primitives } = importMeasure(entity.entity, measureContextOf(document), new BlockBoxes(), []);
+    for (const [key] of entity.records) {
+      view.saves.loaded(key, key === handle ? { cell: name, entity: true, primitives, box } : { cell: name, entity: false, primitives: 0, box: null });
+    }
+    if (cell !== null) view.changedCells.set(handle, cell);
+  }
+  return found;
+}
+
+/**
+ * Gives entities new places in their block (§5.41), among the entities of the cells they come from, the reference's, the
+ * ones the page draws and the edit layer. The places are numbers the block shares, so a cell's entities are put in the
+ * edit layer at their new place and saved there.
+ */
+async function reorder(
+  view: Opened,
+  request: Extract<ViewRequest, { type: 'organise' }>,
+  found: { entity: Entity; records: [string, RecordObject][]; cell: number | null }[],
+  mode: OrderMode,
+  reference: SelectedEntity | undefined,
+  started: number,
+): Promise<void> {
+  const cells = new Set<number>(request.cells);
+  for (const { cell } of found) if (cell !== null) cells.add(cell);
+  if (reference?.cell !== undefined && reference.cell !== null) cells.add(reference.cell);
+  const siblings = new Map<string, number>();
+  for (const cell of cells) {
+    const name = view.cells[cell]?.name;
+    if (name === undefined || !view.cellVersions.has(name)) continue;
+    for (const { handle, place } of view.builder.placesOf(request.owner, await cellRecordsOf(view, name))) siblings.set(handle, place);
+  }
+  for (const { handle, place } of view.builder.placesOf(request.owner, null)) siblings.set(handle, place);
+  const moving = found.map(({ records }) => records[0][0]);
+  const places = orderPlaces(
+    [...siblings].map(([handle, place]): Placed => ({ handle, place })),
+    moving,
+    mode,
+    reference?.handle,
+  );
+  if (places === null) {
+    post({ type: 'said', message: 'orderImpossible' });
+    return;
+  }
+  const command = reorderCommand(
+    request.name,
+    found.map(({ records }) => ({ handle: records[0][0], record: records[0][1], place: places.get(records[0][0]) ?? Number(records[0][1]['$k']) })),
+  );
+  view.history.record(command);
+  await applyEdit(view, command.operations, ownersOf(command), started);
+}
+
+/** Where a record of the head is saved. */
+const HEAD_PLACE = { cell: null, entity: false, primitives: 0, box: null } as const;
+
+/** GROUP, UNGROUP and GROUPEDIT (§5.41): the group's record and the group dictionary's, both of the head. */
+async function groups(view: Opened, request: Extract<ViewRequest, { type: 'organise' }>, change: Extract<OrganiseChange, { kind: 'group' | 'ungroup' | 'groupEdit' }>, started: number): Promise<void> {
+  const existing = groupDictionary(view.groupRecords);
+  // A drawing without ACAD_GROUP gets it with its first group (§5.45), under the root dictionary.
+  const root = view.groupRecords.get(view.rootHandle);
+  if (existing === null && (change.kind !== 'group' || root === undefined)) {
+    post({ type: 'said', message: 'noGroupDictionary' });
+    return;
+  }
+  const none: [string, RecordObject] = ['', { $t: 'CadDictionary' }];
+  const dictionary: [string, RecordObject] = existing ?? none;
+  const known = groupsOf(view.groupRecords);
+  const member = (found: { entity: Entity; records: [string, RecordObject][] }) => ({ handle: found.records[0][0], className: storedClassName(found.entity) });
+  const taken = (name: string) => known.some((group) => group.name.toUpperCase() === name.toUpperCase());
+  let command: Command;
+  if (change.kind === 'group') {
+    const found = await takeRecords(view, request.entities);
+    if (found.length === 0) return;
+    if (change.name !== '' && taken(change.name)) {
+      post({ type: 'said', message: 'groupExists' });
+      return;
+    }
+    const made = {
+      name: change.name === '' ? uniqueGroupName(known.map((group) => group.name)) : change.name,
+      description: change.description,
+      selectable: change.selectable,
+      members: found.map(member),
+    };
+    if (dictionary[0] === '') {
+      const dictionaryHandle = view.seed.take();
+      const handle = view.seed.take();
+      view.saves.placed(dictionaryHandle.toString(16).toUpperCase(), HEAD_PLACE);
+      view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
+      view.saves.loaded(view.rootHandle, HEAD_PLACE);
+      command = firstGroupCommand(request.name, [view.rootHandle, root!], dictionaryHandle, handle, made);
+    } else {
+      const handle = view.seed.take();
+      view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
+      view.saves.loaded(dictionary[0], HEAD_PLACE);
+      command = groupCommand(request.name, dictionary, handle, made);
+    }
+  } else {
+    const handles = request.entities.map((entity) => entity.handle);
+    const containing = known.filter((group) => group.members.some((handle) => handles.includes(handle)));
+    if (containing.length === 0) {
+      post({ type: 'said', message: 'noGroup' });
+      return;
+    }
+    view.saves.loaded(dictionary[0], HEAD_PLACE);
+    if (change.kind === 'ungroup') {
+      for (const group of containing) view.saves.loaded(group.handle, HEAD_PLACE);
+      command = ungroupCommand(request.name, dictionary, containing.map((group) => [group.handle, view.groupRecords.get(group.handle)!] as const));
+    } else {
+      // The group all the entities picked belong to, else the first of those any belongs to.
+      const group = containing.find((candidate) => handles.every((handle) => candidate.members.includes(handle))) ?? containing[0];
+      if (change.name !== undefined && change.name !== group.name && taken(change.name)) {
+        post({ type: 'said', message: 'groupExists' });
+        return;
+      }
+      view.saves.loaded(group.handle, HEAD_PLACE);
+      const added = change.add === undefined ? [] : (await takeRecords(view, change.add)).map(member);
+      command = editGroupCommand(request.name, dictionary, [group.handle, view.groupRecords.get(group.handle)!], {
+        ...(added.length > 0 ? { add: added } : {}),
+        ...(change.remove === undefined ? {} : { remove: change.remove.map((entity) => entity.handle) }),
+        ...(change.name === undefined ? {} : { name: change.name }),
+        ...(change.description === undefined ? {} : { description: change.description }),
+        ...(change.selectable === undefined ? {} : { selectable: change.selectable }),
+      });
+    }
+  }
+  view.history.record(command);
+  await applyEdit(view, command.operations, [], started);
+}
+
+/** The head's group records after operations (a command, an undo, a redo), and the page told when the groups changed. */
+function noteGroups(view: Opened, operations: readonly RecordOperation[]): void {
+  let changed = false;
+  for (const operation of operations) {
+    if (operation.op === 'put') {
+      if (operation.record.$t !== 'Group' && operation.record.$t !== 'CadDictionary') continue;
+      view.groupRecords.set(operation.handle, operation.record);
+      changed = true;
+    } else if (view.groupRecords.delete(operation.handle)) {
+      changed = true;
+    }
+  }
+  if (changed) post({ type: 'groups', groups: groupsOf(view.groupRecords) });
+}
+
+// Nodes (D11, §5.42). The library's functions work on entities; these find the entities a node reaches, in the cells
+// that can hold them and in the edit layer, and put what changed into the command.
+
+interface Records {
+  records: [string, RecordObject][];
+  entity: Entity;
+}
+
+/**
+ * The entities of an owner with a vertex at one of the points, as copies to change: found without an index, in the cells
+ * of the owner's tree that can hold such an entity (`cellChainAt`) and the edit layer. `exclude` are handles to skip.
+ */
+async function entitiesAt(view: Opened, owner: string, points: readonly Vec2[], exclude: ReadonlySet<string>): Promise<Records[]> {
+  const names = new Set<string>();
+  for (const point of points) for (const name of cellChainAt(owner, point)) if (view.cellVersions.has(name)) names.add(name);
+  const near = (entity: Entity) => vertexSlots(entity).some((slot) => points.some((point) => distance(point, slot.at) <= GEOMETRY_TOLERANCE));
+  return collectEntities(view, [...names], [owner], near, exclude);
+}
+
+/** Cells read and held together while a search goes through many: memory follows the batch, not the drawing (D33). */
+const SEARCH_CELLS_AT_ONCE = 8;
+
+/** Whether two boxes meet, edges and a tolerance included. */
+const boxesMeet = (a: readonly number[], b: readonly number[]): boolean =>
+  a[0] <= b[2] + GEOMETRY_TOLERANCE && b[0] <= a[2] + GEOMETRY_TOLERANCE && a[1] <= b[3] + GEOMETRY_TOLERANCE && b[1] <= a[3] + GEOMETRY_TOLERANCE;
+
+/**
+ * The planes' borders (§5.55, M-e; #753 D10): the boundary entities of each associative hatch among `planes`, as copies to
+ * change, but those in `exclude`. A boundary entity meets its plane, so it is looked for in the edit layers of the planes'
+ * owners and in the cells of their trees whose box meets a plane's, a batch at a time (`collectEntities`). One that is
+ * gone (erased) is left out.
+ */
+async function boundaryEntities(view: Opened, planes: readonly Entity[], exclude: ReadonlySet<string>): Promise<Records[]> {
+  const handles = new Set<string>();
+  const names = new Set<string>();
+  const owners = new Set<string>();
+  const { document } = view.builder.entities([]);
+  for (const plane of planes) {
+    const own = boundaryHandles(plane);
+    if (own.length === 0) continue;
+    for (const handle of own) handles.add(handle);
+    const owner = handleKeyOf(plane.owner);
+    owners.add(owner);
+    const { box } = importMeasure(plane, measureContextOf(document), new BlockBoxes(), []);
+    if (box === null) continue;
+    for (const cell of view.cells) {
+      if (cell.owner === owner && cell.box !== null && view.cellVersions.has(cell.name) && boxesMeet(cell.box, box)) names.add(cell.name);
+    }
+  }
+  if (handles.size === 0) return [];
+  return collectEntities(view, [...names], [...owners], (entity) => handles.has(handleKeyOf(entity)), exclude);
+}
+
+/**
+ * The entities the cells named and the owners' edit layers hold that `accept` takes, as copies to change. Cells are read
+ * a batch at a time, so a search over a drawing of any size holds a few cells. Each entity is saved to the cell it came
+ * from, as a selected entity is (see `modify`).
+ */
+async function collectEntities(
+  view: Opened,
+  names: readonly string[],
+  owners: readonly string[],
+  accept: (entity: Entity) => boolean,
+  exclude: ReadonlySet<string>,
+): Promise<Records[]> {
+  const seen = new Set(exclude);
+  const found: Records[] = [];
+  const take = (handle: string, entity: Entity, cell: { key: string; records: CellRecords } | null, document: CadDocument | null) => {
+    if (seen.has(handle) || !accept(entity)) return;
+    seen.add(handle);
+    const own = view.builder.entityRecords(handle, cell);
+    if (own === null) return;
+    if (cell !== null && document !== null) {
+      const { box, primitives } = importMeasure(own.entity, measureContextOf(document), new BlockBoxes(), []);
+      for (const [key] of own.records) view.saves.loaded(key, key === handle ? { cell: cell.key, entity: true, primitives, box } : { cell: cell.key, entity: false, primitives: 0, box: null });
+      const number = view.cells.findIndex((c) => c.name === cell.key);
+      if (number >= 0) view.changedCells.set(handle, number);
+    }
+    found.push({ records: own.records, entity: view.builder.detached(own.records)[0] as Entity });
+  };
+  for (let from = 0; from < names.length; from += SEARCH_CELLS_AT_ONCE) {
+    const keyed = await Promise.all(names.slice(from, from + SEARCH_CELLS_AT_ONCE).map(async (key) => ({ key, records: await cellRecordsOf(view, key) })));
+    const { document, entities } = view.builder.entities(keyed);
+    keyed.forEach((cell, i) => entities[i].forEach(([handle, entity]) => take(handle, entity, cell, document)));
+  }
+  for (const owner of owners) for (const [handle, entity] of view.builder.editEntities(owner).entities) take(handle, entity, null, null);
+  return found;
+}
+
+/** Every entity of the drawing with a link, in all the layouts' cells and edit layers: what DETACHALL frees with nothing selected (D11). */
+function linkedEntities(view: Opened): Promise<Records[]> {
+  return collectEntities(view, view.cells.map((cell) => cell.name).filter((name) => view.cellVersions.has(name)), view.layoutOwners, (entity) => linksOf(entity).size > 0, new Set());
+}
+
+/** A new junction's id: `J` and a handle from the seed, so ids never collide (§5.42). */
+const newJunction = (view: Opened) => (): string => `J${view.seed.take().toString(16).toUpperCase()}`;
+
+/** The command with another one's operations after its own, and the inverses the other way round. */
+const withReplaced = (command: Command, other: Command): Command => ({
+  name: command.name,
+  operations: [...command.operations, ...other.operations],
+  inverses: [...other.inverses, ...command.inverses],
+});
+
+/** The head's records that hold the link mode and the application id: the root dictionary's, and the ones the mode adds. */
+const modeRecordsOf = (view: Opened): Map<string, RecordObject> => new Map([...view.groupRecords, ...view.linkRecords]);
+
+/** The mode the drawing stores (§5.42), null when it stores none. */
+const storedLinkMode = (view: Opened): boolean | null => linkModeOf(modeRecordsOf(view), view.rootHandle);
+
+/**
+ * The command with the application id MERCATOR registered in the head's APPID table, when it is not yet (§5.42): the
+ * first link a drawing gets makes it, in the same command, so undo takes both back and a DWG from Mercator is valid.
+ */
+function withAppId(view: Opened, command: Command, app: string = LINK_RECORD): Command {
+  const table = view.linkRecords.get(view.appIdsHandle);
+  if (table === undefined || appIdCommand(command.name, [view.appIdsHandle, table], 0, app) === null) return command;
+  const handle = view.seed.take();
+  const registered = appIdCommand(command.name, [view.appIdsHandle, table], handle, app)!;
+  view.saves.loaded(view.appIdsHandle, HEAD_PLACE);
+  view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
+  return withReplaced(command, registered);
+}
+
+/** The LINK toggle (§5.42): the mode is a record of the head, set by an undoable, saved command as M8's groups are. */
+async function setLinkMode(view: Opened, request: Extract<ViewRequest, { type: 'linkMode' }>): Promise<void> {
+  const started = performance.now();
+  const root = view.groupRecords.get(view.rootHandle);
+  if (root === undefined) {
+    post({ type: 'said', message: 'noLinkRecord' });
+    return;
+  }
+  const existing = linkModeRecord(modeRecordsOf(view), view.rootHandle);
+  const handle = existing === null ? view.seed.take() : 0;
+  view.saves.loaded(view.rootHandle, HEAD_PLACE);
+  if (existing === null) view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
+  else view.saves.loaded(existing[0], HEAD_PLACE);
+  const command = linkModeCommand(request.name, [view.rootHandle, root], existing, handle, request.linked);
+  view.history.record(command);
+  await applyEdit(view, command.operations, [], started);
+}
+
+/**
+ * A layer added to the drawing: the command puts the layer and the layer table with its entry, so undo takes both back.
+ * Answers the page's `seq`, with the refusal a name earns or null.
+ */
+async function addLayer(view: Opened, request: Extract<ViewRequest, { type: 'addLayer' }>): Promise<void> {
+  const started = performance.now();
+  const table = view.layerRecords.get(view.layersHandle);
+  const layers = [...view.layerRecords].filter(([, record]) => record.$t === 'Layer');
+  const template = layers.find(([, record]) => record['name'] === '0') ?? layers[0];
+  if (table === undefined || template === undefined) {
+    post({ type: 'layerAdded', seq: request.seq, refused: 'invalid' });
+    return;
+  }
+  const trial = layerAddCommand(request.command, request.name, [view.layersHandle, table], template[1], 0);
+  if ('refused' in trial) {
+    post({ type: 'layerAdded', seq: request.seq, refused: trial.refused });
+    return;
+  }
+  const handle = view.seed.take();
+  const command = layerAddCommand(request.command, request.name, [view.layersHandle, table], template[1], handle) as Command;
+  view.saves.loaded(view.layersHandle, HEAD_PLACE);
+  view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
+  view.history.record(command);
+  await applyEdit(view, command.operations, [], started);
+  post({ type: 'layerAdded', seq: request.seq, refused: null });
+}
+
+/** Styles PRD D37: what the coordinate systems borrow of the worker: handles, the saves' head bookkeeping, and a command run. */
+function ucsHost(view: Opened): UcsWorkerHost {
+  return {
+    take: () => view.seed.take(),
+    loaded: (handle) => view.saves.loaded(handle, HEAD_PLACE),
+    placed: (handle) => view.saves.placed(handle, HEAD_PLACE),
+    run: async (command) => {
+      const started = performance.now();
+      view.history.record(command);
+      await applyEdit(view, command.operations, [], started);
+    },
+    post: (response) => post(response),
+  };
+}
+
+/** Styles PRD D45: an import's paste goes through the shape clipboard's, placed by a matrix. */
+function importHost(view: Opened): Parameters<typeof handleImportInto>[1] {
+  return {
+    paste: (payload, request, matrix) => pastePayload(view, payload, request.seq, request.owner, request.name, [0, 0], [], matrix),
+    post: (response) => post(response),
+  };
+}
+
+/**
+ * A style drawing's request (styles PRD D5, D23, M3, M14; style-ops.ts decides what it means): the items' data are the head's
+ * layers and every shape of the cells and the edit layers, which a style drawing keeps few of. A change is one command,
+ * whose head records and new entities are noted for the save as `addLayer` and `draw` note theirs.
+ */
+async function styles(view: Opened, request: Extract<ViewRequest, { type: 'styles' }>): Promise<void> {
+  const started = performance.now();
+  const appIds = (): Map<string, string> => appIdHandlesOf(view.linkRecords.get(view.appIdsHandle));
+  const { document } = view.builder.entities([]);
+  const modelOwner = view.layoutOwners[0];
+  const result = await runStyleOp(
+    {
+      name: view.name,
+      drawing: async () => {
+        const entities: Entity[] = [];
+        const seen = new Set<string>();
+        const names = view.cells.map((cell) => cell.name).filter((name) => view.cellVersions.has(name));
+        for (let from = 0; from < names.length; from += SEARCH_CELLS_AT_ONCE) {
+          const keyed = await Promise.all(names.slice(from, from + SEARCH_CELLS_AT_ONCE).map(async (key) => ({ key, records: await cellRecordsOf(view, key) })));
+          for (const cell of view.builder.entities(keyed).entities) {
+            for (const [handle, entity] of cell) if (!seen.has(handle) && seen.add(handle)) entities.push(entity);
+          }
+        }
+        for (const owner of view.layoutOwners) for (const [handle, entity] of view.builder.editEntities(owner).entities) if (!seen.has(handle) && seen.add(handle)) entities.push(entity);
+        return styleDrawingData(view.key, view.name, String(view.cellVersions.size), styleLayersOf(view.layerRecords, appIds()), entities);
+      },
+      host: () => {
+        const table = view.layerRecords.get(view.layersHandle);
+        const template = [...view.layerRecords.values()].find((record) => record.$t === 'Layer' && record['name'] === '0') ?? [...view.layerRecords.values()].find((record) => record.$t === 'Layer');
+        const appIdTable = view.linkRecords.get(view.appIdsHandle);
+        if (table === undefined || template === undefined) return null;
+        return {
+          layersTable: [view.layersHandle, table],
+          template,
+          appIdTable: appIdTable === undefined ? undefined : [view.appIdsHandle, appIdTable],
+          appIds: appIds(),
+          take: () => view.seed.take(),
+        };
+      },
+      modelSpace: () => document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === modelOwner) ?? null,
+      layerRecord: (handle) => view.layerRecords.get(handle),
+      appIds,
+      commit: async (name, parts: readonly StylePart[]) => {
+        const operations = parts.flatMap((part) => part.operations);
+        const command: Command = { name, operations, inverses: [...parts].reverse().flatMap((part) => part.inverses) };
+        for (const part of parts) {
+          // The head's records the part changed were loaded; the layer and the application id it made are new (as `addLayer`).
+          for (const operation of part.operations.slice(0, part.headOperations)) {
+            if (operation.op !== 'put') continue;
+            const known = operation.handle === view.layersHandle || operation.handle === view.appIdsHandle || view.layerRecords.has(operation.handle);
+            if (known) view.saves.loaded(operation.handle, HEAD_PLACE);
+            else view.saves.placed(operation.handle, HEAD_PLACE);
+          }
+          if (part.entities.length > 0) placeNew(view, modelOwner, document, part.entities, part.operations.slice(part.headOperations));
+        }
+        view.history.record(command);
+        await applyEdit(view, operations, parts.some((part) => part.entities.length > 0) ? [modelOwner] : [], started);
+      },
+    },
+    request.op,
+  );
+  post({ type: 'styles', seq: request.seq, result });
+}
+
+/** Styles PRD D43: a layer's state, set as one undoable, saved command of the head. */
+async function setLayerMode(view: Opened, request: Extract<ViewRequest, { type: 'layerMode' }>): Promise<void> {
+  const started = performance.now();
+  const found = [...view.layerRecords].find(([, record]) => record.$t === 'Layer' && record['name'] === request.layer);
+  if (found === undefined) return;
+  const table = view.linkRecords.get(view.appIdsHandle);
+  const edit = layerModeEdit(request.name, found, request.mode, { table: table === undefined ? undefined : [view.appIdsHandle, table], records: view.linkRecords }, () => view.seed.take());
+  if (edit === null) return;
+  view.saves.loaded(found[0], HEAD_PLACE);
+  if (edit.registered !== null) {
+    view.saves.loaded(view.appIdsHandle, HEAD_PLACE);
+    view.saves.placed(edit.registered, HEAD_PLACE);
+  }
+  view.history.record(edit.command);
+  await applyEdit(view, edit.command.operations, [], started);
+}
+
+/**
+ * The head's linetype and text style records after operations (a command, an undo, a redo, another tab's save). When a
+ * linetype came or went, the page gets the dash patterns again: the cells drawn from now on index the new table.
+ */
+function noteTables(view: Opened, operations: readonly RecordOperation[]): void {
+  let lineTypes = false;
+  for (const operation of operations) {
+    if (operation.op === 'remove') {
+      if (view.styleRecords.get(operation.handle)?.$t === 'LineType') lineTypes = true;
+      view.styleRecords.delete(operation.handle);
+      continue;
+    }
+    const type = operation.record.$t;
+    if (operation.handle === view.lineTypesHandle || operation.handle === view.textStylesHandle || type === 'LineType' || type === 'TextStyle') {
+      view.styleRecords.set(operation.handle, operation.record);
+      if (type === 'LineType') lineTypes = true;
+    }
+  }
+  if (!lineTypes) return;
+  const linetypes = new DrawContext(view.builder.entities([]).document).linetypes.data.slice();
+  post({ type: 'linetypes', linetypes }, [linetypes.buffer]);
+}
+
+// The shape clipboard (docs/mercator_shortcuts_PRD.md §4.6, D29-D34): the copy writes its payload to IndexedDB from here,
+// so tens of MB never cross the worker boundary; the paste decodes it as COPY does, into one command.
+
+/** The head rows a copy can name, by handle: layers, linetypes, text styles, dimension styles, and the blocks by name. */
+function headRecordsOf(view: Opened): Map<string, RecordObject> {
+  const heads = new Map<string, RecordObject>();
+  for (const [handle, record] of view.head.records) if (record.$t === 'DimensionStyle') heads.set(handle, record);
+  for (const [handle, record] of view.layerRecords) if (record.$t === 'Layer') heads.set(handle, record);
+  for (const [handle, record] of view.styleRecords) if (record.$t === 'LineType' || record.$t === 'TextStyle') heads.set(handle, record);
+  for (const block of view.builder.entities([]).document.blockRecords.entries()) heads.set(hexKey(block.handle), { $t: 'BlockRecord', name: block.name });
+  // S7: the shapes' extended data refers to the APPID table's records, which another drawing does not have.
+  for (const [name, handle] of appIdPairsOf(view)) heads.set(handle, { $t: 'AppId', name });
+  return heads;
+}
+
+/** The APPID table's entries as (name, handle) pairs, from the table's record, which the worker keeps current (noteLinks). */
+function appIdPairsOf(view: Opened): [string, string][] {
+  const table = view.linkRecords.get(view.appIdsHandle);
+  const byName = table?.['byName'];
+  const items = Array.isArray(table?.['items']) ? (table['items'] as RecordValue[]) : [];
+  const pairs = byName !== null && typeof byName === 'object' && !Array.isArray(byName) && Array.isArray(byName['$m']) ? (byName['$m'] as RecordValue[]) : [];
+  const named: [string, string][] = [];
+  for (const pair of pairs) {
+    if (!Array.isArray(pair) || typeof pair[0] !== 'string' || typeof pair[1] !== 'number') continue;
+    const item = items[pair[1]];
+    if (item !== null && typeof item === 'object' && !Array.isArray(item) && typeof item['$h'] === 'string') named.push([pair[0], item['$h']]);
+  }
+  return named;
+}
+
+/** The entities' records as a clipboard payload, without the ones a paste cannot write (D32); the shapes' entities go with it for the cut. */
+async function copiedPayload(
+  view: Opened,
+  entities: readonly SelectedEntity[],
+  track: boolean,
+  base: readonly [number, number] | null,
+  id: string,
+): Promise<{ payload: StoredClipboard; skipped: SkippedShapes[]; kept: { entity: Entity; records: [string, RecordObject][] }[] }> {
+  const found = await readShapes(view, entities, track);
+  const heads = headRecordsOf(view);
+  const source = { drawingKey: view.key, crs: view.crs };
+  const { document } = view.builder.entities([]);
+  // Styles PRD D45: a block the shapes insert travels with its definition.
+  const definitionOf = (blockHandle: string): BlockDefinition | undefined => {
+    const block = document.blockRecords.entries().find((record) => hexKey(record.handle) === blockHandle);
+    if (block === undefined) return undefined;
+    const entities: ClipboardShape[] = [];
+    for (const inner of block.entities) {
+      const read = view.builder.entityRecords(hexKey(inner.handle), { key: 'blocks', records: view.blockRecords });
+      if (read !== null) entities.push(read.records);
+    }
+    return { base: [block.blockEntity.basePoint.x, block.blockEntity.basePoint.y], entities };
+  };
+  const whole = buildClipboardPayload(id, source, null, found.map((f) => f.records), heads, definitionOf);
+  const { shapes, places, skipped } = skipUnsupported(whole, document.blockRecords.entries().map((block) => block.name));
+  // By place: the payload's records are copies (a reactor outside the shape leaves), so a cut erased nothing when it
+  // looked for its own records among them.
+  const kept = places.map((place) => found[place]);
+  const context = measureContextOf(document);
+  const extents = extentsOf(kept.map((f) => importMeasure(f.entity, context, new BlockBoxes(), []).box));
+  const payload = skipped.length === 0 ? whole : buildClipboardPayload(id, source, null, shapes, heads, definitionOf);
+  return { payload: { ...payload, extents, base }, skipped, kept };
+}
+
+/** COPY and CUT of the shape clipboard: the payload goes to IndexedDB, the page gets the metadata; a cut erases in one command. */
+async function copyShapes(view: Opened, request: Extract<ViewRequest, { type: 'copyShapes' }>): Promise<void> {
+  const started = performance.now();
+  const cut = request.cut === true;
+  const { payload, skipped, kept } = await copiedPayload(view, request.entities, cut, request.base ?? null, request.id);
+  if (payload.count > 0) await writeClipboard(payload);
+  if (cut && kept.length > 0) {
+    const command = recorded(view, eraseCommand(request.name, kept.map((f) => f.records)));
+    await applyEdit(view, command.operations, ownersOf(command), started);
+  }
+  post({ type: 'shapesCopied', seq: request.seq, id: payload.id, count: payload.count, skipped, extents: payload.extents, crs: view.crs, cut });
+}
+
+/** The page's paste, from IndexedDB. */
+async function pasteShapes(view: Opened, request: Extract<ViewRequest, { type: 'pasteShapes' }>): Promise<void> {
+  const stored = await readClipboard();
+  if (stored === null || stored.count === 0) {
+    post({ type: 'shapesPasted', seq: request.seq, handles: [], count: 0, skipped: [], refused: 'empty', sourceCrs: '', targetCrs: view.crs, crsUnknown: false });
+    return;
+  }
+  await pastePayload(view, stored, request.seq, request.owner, request.name, pasteDelta(request.mode, request.offset, stored.base, stored.extents));
+}
+
+/** DUPLICATE: copy and paste in one command, the clipboard left alone. */
+async function duplicateShapes(view: Opened, request: Extract<ViewRequest, { type: 'duplicateShapes' }>): Promise<void> {
+  const { payload, skipped } = await copiedPayload(view, request.entities, false, null, 'duplicate');
+  await pastePayload(view, payload, request.seq, request.owner, request.name, [request.offset[0], request.offset[1]], skipped);
+}
+
+/**
+ * Writes a payload into the layout `owner` as one command, one undo step (D30): the linetypes, text styles and layers the
+ * drawing lacks, the shapes with their head references mapped by name (D31) under new handles, their links kept among
+ * themselves (D33), and the MERCATOR application id when a link survived. The source drawing keeps its handles.
+ */
+async function pastePayload(
+  view: Opened,
+  payload: ClipboardPayload,
+  seq: number,
+  owner: string,
+  name: string,
+  [dx, dy]: readonly [number, number],
+  copySkipped: readonly SkippedShapes[] = [],
+  // Styles PRD D45: an import into the drawing places its shapes by a matrix (the CRS transformed, or the active system), and
+  // is no paste from another drawing, so the CRS refusal does not apply.
+  placement: Similarity | null = null,
+): Promise<void> {
+  const started = performance.now();
+  const answer = (handles: SelectedEntity[], skipped: SkippedShapes[], refused: 'crs' | 'empty' | null): void =>
+    post({
+      type: 'shapesPasted',
+      seq,
+      handles,
+      count: handles.length,
+      skipped,
+      refused,
+      sourceCrs: payload.source.crs,
+      targetCrs: view.crs,
+      crsUnknown: crsUnknown(payload.source.crs, view.crs),
+    });
+  // A payload of another format (a copy kept from before an update) is not read: the clipboard is as good as empty.
+  if (payload.version !== CLIPBOARD_VERSION) {
+    answer([], [], 'empty');
+    return;
+  }
+  if (placement === null && crsRefusal(payload.source.crs, view.crs) !== null) {
+    answer([], [], 'crs');
+    return;
+  }
+  const { document } = view.builder.entities([]);
+  const ownerRecord = document.blockRecords.entries().find((record) => hexKey(record.handle) === owner);
+  if (ownerRecord === undefined) throw new Error(`The drawing has no block record ${owner}.`);
+  const blocks = document.blockRecords.entries();
+  const { shapes, skipped } = skipUnsupported(payload, blocks.map((block) => block.name));
+  const same = payload.source.drawingKey === view.key;
+  const upper = (text: string): string => text.toUpperCase();
+  const namedHandles = (records: Iterable<readonly [string, RecordObject]>, types: readonly string[]): [string, string][] =>
+    [...records].filter(([, record]) => types.includes(record.$t) && typeof record['name'] === 'string').map(([handle, record]) => [record['name'] as string, handle]);
+  const targets = {
+    layers: headTargetsOf(namedHandles(view.layerRecords, ['Layer'])),
+    lineTypes: headTargetsOf(namedHandles(view.styleRecords, ['LineType'])),
+    textStyles: headTargetsOf(namedHandles(view.styleRecords, ['TextStyle'])),
+    dimStyles: headTargetsOf(namedHandles(view.head.records, ['DimensionStyle'])),
+    blocks: headTargetsOf(blocks.map((block): [string, string] => [block.name, hexKey(block.handle)])),
+    appIds: headTargetsOf(appIdPairsOf(view)),
+  };
+
+  // The rows the drawing lacks (D31), each one's command composed in: linetypes and text styles before the layers using them.
+  let command: Command = { name, operations: [], inverses: [] };
+  if (!same) {
+    const missing = missingHeads(payload.heads, {
+      layers: targets.layers.keys(),
+      lineTypes: targets.lineTypes.keys(),
+      textStyles: targets.textStyles.keys(),
+      dimStyles: targets.dimStyles.keys(),
+      blocks: targets.blocks.keys(),
+      appIds: targets.appIds.keys(),
+    });
+    // S7: the application ids the extended data names, registered in the APPID table as the link mode registers its own.
+    let appIdTable = view.linkRecords.get(view.appIdsHandle);
+    for (const row of missing.appIds) {
+      if (appIdTable === undefined) break;
+      const handle = view.seed.take();
+      const registered = appIdCommand(name, [view.appIdsHandle, appIdTable], handle, row.name);
+      if (registered === null) continue;
+      const put = registered.operations.find((operation) => operation.handle === view.appIdsHandle);
+      if (put?.op === 'put') appIdTable = put.record;
+      targets.appIds.set(upper(row.name), hexKey(handle));
+      view.saves.loaded(view.appIdsHandle, HEAD_PLACE);
+      view.saves.placed(hexKey(handle), HEAD_PLACE);
+      command = withReplaced(command, registered);
+    }
+    const tables = new Map<string, RecordObject>();
+    for (const handle of [view.layersHandle, view.lineTypesHandle, view.textStylesHandle]) {
+      const table = view.layerRecords.get(handle) ?? view.styleRecords.get(handle);
+      if (table !== undefined) tables.set(handle, table);
+    }
+    const add = (
+      kind: 'lineTypes' | 'textStyles' | 'layers',
+      tableHandle: string,
+      row: ClipboardRow,
+      make: (table: readonly [string, RecordObject], source: RecordObject, handle: number) => Command | { refused: unknown },
+    ): void => {
+      const table = tables.get(tableHandle);
+      if (table === undefined) return;
+      const source = remapHeadReferences(row.record, payload.heads, targets as HeadTargets, new Set()).value;
+      const handle = view.seed.take();
+      const added = make([tableHandle, table], source, handle);
+      if ('refused' in added) return;
+      const changed = added.operations[0];
+      if (changed.op === 'put') tables.set(tableHandle, changed.record);
+      (targets[kind] as Map<string, string>).set(upper(row.name), hexKey(handle));
+      view.saves.loaded(tableHandle, HEAD_PLACE);
+      view.saves.placed(hexKey(handle), HEAD_PLACE);
+      command = withReplaced(command, added);
+    };
+    for (const row of missing.lineTypes) add('lineTypes', view.lineTypesHandle, row, (table, source, handle) => lineTypeAddCommand(name, table, source, handle));
+    for (const row of missing.textStyles) add('textStyles', view.textStylesHandle, row, (table, source, handle) => textStyleAddCommand(name, table, source, handle));
+    for (const row of missing.layers) {
+      const lineTypeName = payload.heads.lineTypes.find((lineType) => lineType.handle === referenceKey(row.record['lineType']))?.name;
+      const lineType = lineTypeName === undefined ? null : (targets.lineTypes.get(upper(lineTypeName)) ?? null);
+      add('layers', view.layersHandle, row, (table, source, handle) => layerCopyCommand(name, table, source, lineType, handle));
+    }
+    // Styles PRD D45: the blocks the shapes insert, made from their definitions (the layers they use exist now).
+    const layerZero = targets.layers.get('0');
+    const blockEntries = blocks.map((block) => ({ handle: block.handle, name: block.name }));
+    const blockTable = view.head.records.get(document.blockRecords.handle.toString(16).toUpperCase());
+    if (layerZero !== undefined && blockTable !== undefined) {
+      const made = createBlocks({
+        payload,
+        missing: missing.blocks,
+        targets,
+        commandName: name,
+        table: [document.blockRecords.handle.toString(16).toUpperCase(), blockTableRecord(blockTable, blockEntries)],
+        layerZero,
+        take: () => view.seed.take(),
+        loadedHead: (handle) => view.saves.loaded(handle, HEAD_PLACE),
+        placedHead: (handle) => view.saves.placed(handle, HEAD_PLACE),
+        placedEntity: (handle, blockHandle, isEntity) => view.saves.placed(handle, { cell: view.saves.cellFor(blockHandle, null), entity: isEntity, primitives: 0, box: null }),
+      });
+      if (made !== null) command = withReplaced(command, made);
+    }
+  }
+  // The decoding below resolves its references against the document, so the new rows go in first.
+  if (command.operations.length > 0) view.builder.apply(command.operations);
+
+  const handles = new Map<string, number>();
+  for (const shape of shapes) for (const [key] of shape) handles.set(key, view.seed.take());
+  const copies: Entity[] = [];
+  const refused: string[] = [];
+  const moved = dx !== 0 || dy !== 0;
+  try {
+    for (const shape of shapes) {
+      // From another drawing, a reference out of the shape that is no head row names nothing here (S7): it is dropped.
+      const inside = new Set(shape.map(([key]) => key));
+      const records = same ? shape : shape.map(([key, record]): [string, RecordObject] => [key, remapHeadReferences(record, payload.heads, targets as HeadTargets, inside).value]);
+      const entity = view.builder.detached(records, handles)[0] as Entity;
+      entity.owner = ownerRecord;
+      try {
+        // A placement matrix (an import, D45) or a plain move.
+        if (placement !== null) transformEntity(entity, placement);
+        else if (moved) transformEntity(entity, translation(dx, dy));
+        copies.push(entity);
+      } catch (error) {
+        if (!(error instanceof TransformRefused)) throw error;
+        refused.push(error.typeName);
+      }
+    }
+  } catch (error) {
+    if (command.operations.length > 0) view.builder.apply(command.inverses);
+    throw error;
+  }
+  const left = mergeSkipped(copySkipped, skipped, countByType(refused));
+  if (copies.length === 0) {
+    if (command.operations.length > 0) view.builder.apply(command.inverses);
+    answer([], left, null);
+    return;
+  }
+  const entityHandles = new Map(shapes.filter((shape) => shape[0] !== undefined).map((shape) => [parseInt(shape[0][0], 16), handles.get(shape[0][0])!] as const));
+  const linked = relinkCopies(copies, entityHandles, [dx, dy], newJunction(view));
+  const added = newEntitiesCommand(name, copies);
+  placeNew(view, owner, document, copies, added.operations);
+  command = withReplaced(command, added);
+  if (linked) command = withAppId(view, command);
+  command = recorded(view, command);
+  await applyEdit(view, command.operations, ownersOf(command), started, [], []);
+  answer(
+    copies.map((copy) => ({ handle: hexKey(copy.handle), cell: null })),
+    left,
+    null,
+  );
+}
+
+/** How many of each type name, in the order first met. */
+function countByType(typeNames: readonly string[]): SkippedShapes[] {
+  const counts = new Map<string, number>();
+  for (const typeName of typeNames) counts.set(typeName, (counts.get(typeName) ?? 0) + 1);
+  return [...counts].map(([typeName, n]) => ({ typeName, n }));
+}
+
+/** The head's layer records after operations; the page gets the layers again when the table was put or removed. */
+function noteLayers(view: Opened, operations: readonly RecordOperation[]): void {
+  let changed = false;
+  for (const operation of operations) {
+    if (operation.op === 'put') {
+      if (operation.handle === view.layersHandle || operation.record.$t === 'Layer') view.layerRecords.set(operation.handle, operation.record);
+    } else {
+      view.layerRecords.delete(operation.handle);
+    }
+    // Styles PRD D43: a layer's state is in its record, so a put of the layer (a mode change, its undo, another tab's) tells the page too.
+    if (operation.handle === view.layersHandle || (operation.op === 'put' && operation.record.$t === 'Layer')) changed = true;
+  }
+  if (changed) post({ type: 'layers', layers: layerStatesOf(new DrawContext(view.builder.entities([]).document)) });
+}
+
+/** The head's link records after operations (a command, an undo, a redo), and the page told when the mode changed. */
+function noteLinks(view: Opened, operations: readonly RecordOperation[]): void {
+  let changed = false;
+  for (const operation of operations) {
+    if (operation.op === 'put') {
+      const record = operation.record;
+      if (record.$t === 'XRecord' && record['name'] === LINK_RECORD) {
+        view.linkRecords.set(operation.handle, record);
+        changed = true;
+      } else if (operation.handle === view.appIdsHandle || isMercatorAppId(record)) {
+        view.linkRecords.set(operation.handle, record);
+      } else if (operation.handle === view.rootHandle) {
+        changed = true;
+      }
+    } else if (view.linkRecords.get(operation.handle)?.$t === 'XRecord') {
+      view.linkRecords.delete(operation.handle);
+      changed = true;
+    } else {
+      view.linkRecords.delete(operation.handle);
+    }
+  }
+  if (changed) post({ type: 'linkMode', linked: storedLinkMode(view) });
+}
+
+/**
+ * The linked vertices of the cells the page holds and of the layout's edit layer (§5.42), for the overlay's marks while a
+ * command or grips are active.
+ */
+async function answerLinkMarks(view: Opened, request: Extract<ViewRequest, { type: 'linkMarks' }>): Promise<void> {
+  const points: Vec2[] = [];
+  const names = request.cells.filter((cell) => cell >= 0 && cell < view.cells.length).map((cell) => view.cells[cell].name).filter((name) => view.cellVersions.has(name));
+  const keyed = await Promise.all(names.map(async (key) => ({ key, records: await cellRecordsOf(view, key) })));
+  const { entities } = view.builder.entities(keyed);
+  // An entity the edit layer holds stands for its cell's: the layer's version is the one that counts.
+  const edited = [...view.builder.editEntities(request.owner).entities];
+  const own = new Set(edited.map(([handle]) => handle));
+  const cells = entities.flatMap((list) => list.filter(([handle]) => !own.has(handle)).map(([, entity]) => entity));
+  points.push(...linkedVertices([...cells, ...edited.map(([, entity]) => entity)]));
+  post({ type: 'linkMarks', seq: request.seq, points: points.map((point): [number, number] => [point[0], point[1]]) });
+}
+
+/** Styles PRD D42: the comment of the shape under the pointer, for the hover tooltip (empty text when it has none). */
+async function answerComment(view: Opened, request: Extract<ViewRequest, { type: 'commentOf' }>): Promise<void> {
+  const [shape] = await readShapes(view, [request.entity], false);
+  post({ type: 'commentOf', seq: request.seq, text: shape === undefined ? '' : commentOf(shape.entity) });
+}
+
+/** Linked mode (§5.42): the entities a new entity's vertices at the snapped points now share a node with. */
+async function linkNewEntities(view: Opened, owner: string, entities: readonly Entity[], links: readonly Vec2[]): Promise<Records[]> {
+  if (links.length === 0) return [];
+  const near = await entitiesAt(view, owner, links, new Set());
+  const changed = linkNew(entities, near.map((n) => n.entity), links, GEOMETRY_TOLERANCE, newJunction(view));
+  return near.filter((n) => changed.has(n.entity));
+}
+
+/**
+ * After a move (§5.42): a selected vertex whose node geometry that stays shares is freed (and the command line says so);
+ * the nodes that went along with the selection are written at their new point.
+ */
+async function nodesAfterMove(view: Opened, owner: string, moved: readonly Entity[], said: string[]): Promise<void> {
+  const points = moved.flatMap((entity) => [...linksOf(entity).values()].map((link) => link.at));
+  if (points.length > 0) {
+    const others = await entitiesAt(view, owner, points, new Set(moved.map((entity) => handleKeyOf(entity))));
+    if (detachShared(moved, others.map((o) => o.entity)) > 0) said.push('nodesDetachedShared');
+  }
+  moved.forEach(syncLinks);
+}
+
+/**
+ * Linked vertices' grips moved their nodes (§5.42): every entity that names one moves too, as part of the command. The
+ * selected entities are members like the others: a selected neighbour without a hot grip moves its vertex as well, or it
+ * would show as stale. The neighbours outside the selection join `dragged`. Returns the entities that moved a vertex.
+ */
+async function moveSharedNodes(
+  view: Opened,
+  owner: string,
+  selected: readonly { records: [string, RecordObject][]; entity: Entity }[],
+  moves: readonly { node: string; from: Vec2; to: Vec2 }[],
+  dragged: Map<string, Records>,
+): Promise<Set<Entity>> {
+  const skip = new Set([...selected.map((s) => s.records[0][0]), ...dragged.keys()]);
+  const fresh = await entitiesAt(view, owner, moves.map((m) => m.from), skip);
+  const changed = followNodes([...selected.map((s) => s.entity), ...[...dragged.values()].map((d) => d.entity), ...fresh.map((f) => f.entity)], moves);
+  for (const item of fresh) if (changed.has(item.entity)) dragged.set(item.records[0][0], item);
+  return changed;
+}
+
+/**
+ * DETACH, CONNECT and DETACHALL (§5.42): the selection's links changed, as one command; no vertex moves. Null, and a
+ * message, when nothing changed.
+ */
+function nodeCommand(view: Opened, name: string, found: readonly Records[], op: NodeOp, said: string[]): Command | null {
+  const copies = found.map(({ records }) => ({ records, entity: view.builder.detached(records)[0] as Entity }));
+  let changed: ReadonlySet<Entity>;
+  if (op.op === 'linkVertices') {
+    changed = connectVertices(copies.map((c) => c.entity), op.tolerance, newJunction(view)).changed;
+  } else {
+    const freed = new Set<Entity>();
+    for (const { entity } of copies) if (detachVertices(entity, op.op === 'detach' ? op.points : null) > 0) freed.add(entity);
+    changed = freed;
+  }
+  const pairs = copies.filter((c) => changed.has(c.entity));
+  if (pairs.length === 0) {
+    said.push(op.op === 'linkVertices' ? 'nodesNothingToConnect' : 'nodesNothingToDetach');
+    return null;
+  }
+  return replaceCommand(name, pairs);
+}
+
+const handleKeyOf = (object: { handle: number } | null): string =>(object === null ? '' : object.handle.toString(16).toUpperCase());
+
+/** Operations a command, an undo or a redo applied: into the edit layer and the saves, then drawn again (§5.33, §5.37). */
+async function applyEdit(
+  view: Opened,
+  operations: readonly Operation[],
+  owners: readonly string[],
+  started: number,
+  refused: readonly string[] = [],
+  said: readonly string[] = [],
+): Promise<void> {
+  view.builder.apply(operations);
+  // Styles PRD D37: a header operation has no record; the record notes below never see it, and the stored head follows it.
+  const recordOps = operations.filter((operation): operation is RecordOperation => operation.op !== 'header');
+  noteUcs(operations, { post });
+  noteGroups(view, recordOps);
+  noteLinks(view, recordOps);
+  noteTables(view, recordOps);
+  noteLayers(view, recordOps);
+  noteStyles(view, operations, post);
+  // Each entity put is measured again: a transform, or its undo, moved it, and the save redraws the rasters over the
+  // box it had and the new one (M5b). A new entity's or an erase's undo's box is the one its place has.
+  let context: DrawContext | null = null;
+  for (const operation of recordOps) {
+    if (operation.op !== 'put' || view.saves.cellOf(operation.handle) === undefined) continue;
+    const entity = view.builder.entity(operation.handle);
+    if (entity === null) continue;
+    context ??= measureContextOf(view.builder.entities([]).document);
+    view.saves.reshaped(operation.handle, importMeasure(entity, context, new BlockBoxes(), []).box);
+  }
+  view.saves.note(operations, view.seed.value);
+  const cells = new Set<number>();
+  for (const operation of recordOps) {
+    const cell = view.changedCells.get(operation.handle);
+    if (cell !== undefined) cells.add(cell);
+  }
+  await postEdited(view, owners, started, [...cells], refused, said);
+}
+
+/**
+ * Each changed layout's edit layer again (its tiles and snaps), and each changed cell (§5.37), with the history and
+ * whether edits wait (§5.33, §5.36).
+ */
+async function postEdited(
+  view: Opened,
+  owners: readonly string[],
+  started: number,
+  cells: readonly number[] = [],
+  refused: readonly string[] = [],
+  said: readonly string[] = [],
+): Promise<void> {
+  const redrawn = await redrawCells(view, cells);
+  const layers = owners.map((owner) => {
+    const { tiles } = view.builder.buildEdits(owner);
+    const { document, entities } = view.builder.editEntities(owner);
+    return { owner, tiles, snaps: packSnaps(geometryOf(document), entities) };
+  });
+  postAtlas(view);
+  const transfer = new Set<ArrayBuffer>();
+  for (const item of [...layers, ...redrawn]) {
+    for (const tile of item.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
+    for (const buffer of buffersOfSnaps(item.snaps)) transfer.add(buffer);
+  }
+  post(
+    { type: 'edited', layers, cells: redrawn, refused: [...refused], said: [...said], history: view.history.names, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) },
+    [...transfer],
+  );
+}
+
+/**
+ * Cells drawn again after an edit (§5.37), by number: their tiles and snaps, without the records the edit layer stands
+ * for. Their records are the server's now, which the builder reads only for the entities it holds.
+ */
+async function redrawCells(view: Opened, cells: readonly number[]): Promise<{ cell: number; tiles: Tile[]; snaps: PackedSnaps }[]> {
+  if (cells.length === 0) return [];
+  const keyed = await Promise.all(cells.map(async (cell) => ({ key: view.cells[cell].name, records: await cellRecordsOf(view, view.cells[cell].name) })));
+  const scenes = view.builder.build(keyed);
+  const { document, entities } = view.builder.entities(keyed);
+  const geometry = geometryOf(document);
+  return cells.map((cell, i) => ({ cell, tiles: scenes[i].tiles, snaps: packSnaps(geometry, entities[i]) }));
+}
+
+/**
+ * Where a command's new entities are saved (§5.36): each one's cell, placed by its box as the import's tree would, with
+ * what it draws; the records that travel with it go to its cell. The measure is the import's (`importMeasure`).
+ */
+function placeNew(view: Opened, owner: string, document: CadDocument, entities: readonly Entity[], operations: readonly Operation[]): void {
+  const context = measureContextOf(document);
+  const byHandle = new Map(entities.map((entity) => [entity.handle.toString(16).toUpperCase(), entity]));
+  let cell: string | null = null;
+  for (const operation of operations) {
+    if (operation.op === 'header') continue;
+    const entity = byHandle.get(operation.handle);
+    if (entity !== undefined) {
+      const { box, primitives } = importMeasure(entity, context, new BlockBoxes(), []);
+      cell = view.saves.cellFor(owner, box);
+      view.saves.placed(operation.handle, { cell, entity: true, primitives, box });
+    } else {
+      if (cell === null) throw new Error(`The record ${operation.handle} comes before its entity.`);
+      view.saves.placed(operation.handle, { cell, entity: false, primitives: 0, box: null });
+    }
+  }
+}
+
+/** The context entities are measured in for a save: one per document the builder opens. */
+let measureContext: { document: unknown; context: DrawContext } | null = null;
+
+function measureContextOf(document: CadDocument): DrawContext {
+  if (measureContext === null || measureContext.document !== document) measureContext = { document, context: new DrawContext(document) };
+  return measureContext.context;
+}
+
+/** The next save's batch (§5.36): the head goes with it when the session took new handles. */
+function takeSave(view: Opened): void {
+  const batch = view.saves.take((seed) => headWithSeed(view.contentHead, seed));
+  post({ type: 'save', batch, unsaved: view.saves.unsaved });
+}
+
+/**
+ * Another tab's save, from the live channel (§5.36): its records go into the edit layer outside the history, its
+ * numbers and version into the saves, its handle seed into this tab's.
+ */
+async function applyRemote(view: Opened, save: RemoteSave): Promise<void> {
+  const started = performance.now();
+  const operations: RecordOperation[] = [];
+  for (const op of save.ops) {
+    if (op.op === 'head') {
+      const header = (op.value as { document?: { header?: { handleSeed?: unknown } } }).document?.header;
+      if (typeof header?.handleSeed === 'number') view.seed.raise(header.handleSeed);
+      continue;
+    }
+    operations.push(op.op === 'upsert' ? { op: 'put', handle: op.handle, record: op.value as RecordObject } : { op: 'remove', handle: op.handle });
+  }
+  view.builder.apply(operations);
+  // Its group and link records too (§5.45), as an edit's are: the page's groups follow another tab's GROUP, UNGROUP and
+  // erase, and its link mode another tab's LINKMODE.
+  noteGroups(view, operations);
+  noteLinks(view, operations);
+  noteTables(view, operations);
+  noteLayers(view, operations);
+  view.saves.remote(save);
+  for (const op of save.ops) if (op.op !== 'head' && op.cell !== null) view.cellVersions.set(op.cell, save.version);
+  for (const cell of save.cells) view.cellVersions.set(cell.cell, save.version);
+  // A removal names no owner: with one, every layout's edit layer is drawn again (a drawing has a few).
+  const owners = operations.some((op) => op.op === 'remove') ? view.layoutOwners : ownersOf({ name: '', operations, inverses: [] });
+  // The cells it changed that this tab drew (§5.37): drawn again without the records the edit layer now stands for.
+  const cells = new Set<number>();
+  for (const op of save.ops) {
+    if (op.op === 'head' || op.cell === null || !view.builder.holds(op.cell)) continue;
+    const cell = view.cellNumbers.get(op.cell);
+    if (cell !== undefined) cells.add(cell);
+  }
+  await postEdited(view, owners, started, [...cells]);
+}
+
+/** A save went through (§5.36): its cells take its version, and the rasters over it are drawn again, after any before. */
+function savedChange(view: Opened, version: number, token: string | null): void {
+  const change = view.saves.saved(version);
+  if (change === null) return;
+  for (const cell of change.cells) view.cellVersions.set(cell, change.version);
+  view.redraws = view.redraws
+    .then(() => redrawAfter(view, change, token))
+    .catch((failure: unknown) => post({ type: 'rasters', owner: '', stored: [], removed: [], error: failure instanceof Error ? failure.message : String(failure) }));
+}
+
+/** A cell's records as the server has them now: its cache name carries its version, so a saved cell is fetched again. */
+async function cellRecordsOf(view: Opened, name: string): Promise<CellRecords> {
+  const { bytes } = await fetchBytes(
+    view.cache,
+    cacheName(view.key, view.generation, name, view.cellVersions.get(name) ?? 0),
+    `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(name)}`,
+    'application/gzip',
+  );
+  return readCellRecords(bytes);
+}
+
+/**
+ * Draws the rasters over a save again (D33, §5.36), layout by layout: the plan of its cells after the save, the rasters
+ * it had, and the boxes of what the save added or removed (`redrawRasters`). A raster drawn from the vectors loads the
+ * head, the blocks and its cells, as the import's batches do; a composed one takes its clean children as stored. Each is
+ * uploaded at the save's version, and the page told what changed. A failure stops the layout's redraw: what it did not
+ * store stays as it was, and the open's rule keeps a raster older than its cells from showing.
+ */
+async function redrawAfter(view: Opened, change: SavedChange, token: string | null): Promise<void> {
+  if (change.boxes.length === 0) return;
+  const owners = view.layoutOwners.filter((owner) => change.cells.some((cell) => cell.startsWith(`${owner}:`)));
+  if (owners.length === 0) return;
+  const limits = { t: IMPORT_RASTERS.t, r: IMPORT_RASTERS.r, b: IMPORT_RASTERS.b, margin: rasterMargin() };
+  const url = `/api/mercator/drawings/${encodeURIComponent(view.key)}/rasters/${view.generation}`;
+  const headers: Record<string, string> = token === null ? {} : { 'X-XSRF-TOKEN': token };
+  const drawer = new RasterDrawer();
+  const encoder = new RasterEncoder();
+  try {
+    for (const owner of owners) {
+      const numbers = view.saves.cellsOf(owner);
+      const cells: RasterCell[] = numbers.map((n) => ({ node: nodeOf(n.cell), primitives: n.primitives, box: n.box }));
+      const plan = planRasters(cells, limits);
+      const prefix = `${owner}/`;
+      const before = new Set([...view.rasters.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length)));
+      const nameOf = (node: CellNode) => `${owner}:${node.level}:${node.ix}:${node.iy}`;
+      const stored: string[] = [];
+      const removed: string[] = [];
+      let error: string | null = null;
+      try {
+        await redrawRasters(plan, before, change.boxes, limits, {
+          draw: async (node) => {
+            const partial = PartialDocument.open(view.head);
+            partial.load(view.blockRecords);
+            for (const records of await Promise.all(node.cells.map((i) => cellRecordsOf(view, numbers[i].cell)))) partial.load(records);
+            const record = partial.document.blockRecords.entries().find((r) => r.handle === parseInt(owner, 16));
+            if (!(record instanceof BlockRecord)) throw new Error(`The layout ${owner} is not in the head.`);
+            drawer.setEntities(partial.document, record.entities);
+            return drawer.draw(node.node);
+          },
+          load: async (node) => {
+            const raster = view.rasters.get(prefix + cellKey(node.node));
+            if (raster === undefined) return null;
+            try {
+              const image = async (image: 'colour' | 'layer', short: string) => {
+                const { bytes } = await fetchBytes(
+                  view.cache,
+                  cacheName(view.key, view.generation, `${short}${raster.name}`, raster.version),
+                  `${url}/${encodeURIComponent(raster.name)}/${image}`,
+                  raster.type,
+                );
+                return encoder.decode(new Blob([bytes], { type: raster.type }));
+              };
+              const [colour, layer] = await Promise.all([image('colour', 'r_'), image('layer', 'l_')]);
+              // As drawn: the colours premultiplied, the layer ids byte for byte.
+              return { colour: premultiply(colour), layer: new Uint8Array(layer.buffer, layer.byteOffset, layer.length) } satisfies RasterImages;
+            } catch {
+              return null;
+            }
+          },
+          store: async (node, images) => {
+            const key = cellKey(node.node);
+            const name = nameOf(node.node);
+            const encoded = await encoder.encode(images);
+            const type = encoded.colour.type;
+            const query = `version=${change.version}&count=${node.count}&colourBytes=${encoded.colour.size}`;
+            const response = await fetch(`${url}/${encodeURIComponent(name)}?${query}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': type, ...headers },
+              body: new Blob([encoded.colour, encoded.layer], { type }),
+            });
+            if (!response.ok) {
+              // Not stored: the server's raster is older than its cells now, so it is not shown.
+              view.rasters.delete(prefix + key);
+              removed.push(key);
+              throw new HttpStatusError(`The raster ${name} answered ${response.status}.`, response.status);
+            }
+            view.rasters.set(prefix + key, { name, version: change.version, type });
+            stored.push(key);
+          },
+          remove: async (node) => {
+            const key = cellKey(node);
+            const name = nameOf(node);
+            const response = await fetch(`${url}/${encodeURIComponent(name)}?version=${change.version}`, { method: 'DELETE', headers });
+            view.rasters.delete(prefix + key);
+            removed.push(key);
+            if (!response.ok) throw new HttpStatusError(`The raster ${name} answered ${response.status}.`, response.status);
+          },
+        });
+      } catch (failure) {
+        error = failure instanceof Error ? failure.message : String(failure);
+      }
+      post({ type: 'rasters', owner, stored, removed, error });
+    }
+  } finally {
+    drawer.dispose();
+  }
+}
+
+/**
+ * The object snaps of cells (§5.24), a few at a time: their records from the cache, loaded into the builder's document
+ * as a batch's are, and drawn through `EntityGeometry` into packs of doubles.
+ */
+async function loadSnaps(view: Opened, cells: number[]): Promise<void> {
+  for (let i = 0; i < cells.length; i += SNAP_CELLS_AT_ONCE) {
+    const batch = cells.slice(i, i + SNAP_CELLS_AT_ONCE);
+    const started = performance.now();
+    const bodies = await Promise.all(
+      batch.map((index) => {
+        const cell = view.cells[index];
+        return fetchBytes(
+          view.cache,
+          cacheName(view.key, view.generation, cell.name, cell.version),
+          `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`,
+          'application/gzip',
+        );
+      }),
+    );
+    const records = await Promise.all(bodies.map((body) => readCellRecords(body.bytes)));
+    const { document, entities } = view.builder.entities(records.map((cellRecords, j) => ({ key: view.cells[batch[j]].name, records: cellRecords })));
+    const geometry = geometryOf(document);
+    const packed = entities.map((list, j) => ({ cell: batch[j], snaps: packSnaps(geometry, list) }));
+    const transfer = packed.flatMap(({ snaps }) => buffersOfSnaps(snaps));
+    post({ type: 'snaps', cells: packed, ms: Math.round(performance.now() - started) }, transfer);
+  }
+}
+
+function buffersOfSnaps(snaps: PackedSnaps): ArrayBuffer[] {
+  return [snaps.itemEntity, snaps.boxes, snaps.starts, snaps.data].map((array) => array.buffer as ArrayBuffer);
+}
+
+function buffersOf(tile: Tile): ArrayBuffer[] {
+  const buffers: ArrayBuffer[] = [];
+  for (const value of Object.values(tile)) if (ArrayBuffer.isView(value)) buffers.push(value.buffer as ArrayBuffer);
+  return buffers;
+}
+
+// Fetches what the page wants, rasters first (a few at once), then cells in batches, until the page wants no more.
+async function pump(): Promise<void> {
+  if (pumping) return;
+  pumping = true;
+  try {
+    while (current !== null && (wantRasters.length > 0 || wantCells.length > 0)) {
+      const view = current;
+      if (wantRasters.length > 0) {
+        const batch = wantRasters.splice(0, RASTERS_AT_ONCE);
+        await Promise.all(batch.map((key) => loadRaster(view, key)));
+        continue;
+      }
+      const batch: number[] = [];
+      let primitives = 0;
+      while (wantCells.length > 0) {
+        const next = view.cells[wantCells[0]].primitives;
+        if (batch.length > 0 && primitives + next > BATCH_PRIMITIVES) break;
+        batch.push(wantCells.shift()!);
+        primitives += next;
+      }
+      await loadCells(view, batch);
+    }
+  } catch (error) {
+    // What was still wanted goes too: the page's retry sends its whole list again.
+    wantCells = [];
+    wantRasters = [];
+    post({
+      type: 'failed',
+      message: error instanceof Error ? error.message : String(error),
+      fatal: false,
+      throttled: error instanceof HttpStatusError && error.status === 429,
+    });
+  } finally {
+    pumping = false;
+  }
+}
+
+let exporting: AbortController | null = null;
+
+/**
+ * Exports the saved drawing (§5.43): the head, the block cells and each layout's cells, through the library's writers.
+ * Unsaved edits are not in it. With a file handle the parts go to the file as they are written; without one they are
+ * kept as the parts of a Blob, which holds the file in memory.
+ */
+async function exportFile(view: Opened, options: ExportOptions, handle: FileSystemFileHandle | null): Promise<void> {
+  if (exporting !== null) throw new Error('An export is already running.');
+  const controller = (exporting = new AbortController());
+  const layouts = new Map<string, string[]>();
+  for (const cell of view.cells) {
+    let names = layouts.get(cell.owner);
+    if (names === undefined) layouts.set(cell.owner, (names = []));
+    names.push(cell.name);
+  }
+  const writable = handle === null ? null : await handle.createWritable();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  try {
+    const result = await exportDrawing(
+      {
+        head: view.head,
+        blocks: view.blockRecords,
+        layouts,
+        handleSeed: view.seed.value,
+        cell: (name) => cellRecordsOf(view, name),
+      },
+      options,
+      {
+        write: async (chunk) => {
+          if (writable !== null) await writable.write(chunk.slice());
+          else parts.push(chunk.slice());
+        },
+      },
+      { signal: controller.signal, progress: (done, total) => post({ type: 'exportProgress', done, total }) },
+    );
+    if (writable !== null) await writable.close();
+    post({ type: 'exported', bytes: result.bytes, blob: writable === null ? new Blob(parts) : null, notes: result.notifications.length });
+  } catch (error) {
+    // A stopped export leaves no half file: abort() drops what the writer held.
+    if (writable !== null) await writable.abort().catch(() => undefined);
+    const cancelled = error instanceof Error && error.name === 'AbortError';
+    post({ type: 'exportFailed', message: error instanceof Error ? error.message : String(error), cancelled });
+  } finally {
+    exporting = null;
+  }
+}
+
+addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
+  if (data.type === 'exportCancel') {
+    exporting?.abort();
+    return;
+  }
+  if (data.type === 'export') {
+    if (current === null) return;
+    try {
+      await exportFile(current, data.options, data.handle);
+    } catch (error) {
+      post({ type: 'exportFailed', message: error instanceof Error ? error.message : String(error), cancelled: false });
+    }
+    return;
+  }
+  if (data.type === 'open') {
+    try {
+      await open(data.key, data.cache, data.local);
+    } catch (error) {
+      post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: true, throttled: false });
+    }
+    return;
+  }
+  if (data.type === 'snaps') {
+    if (current === null) return;
+    const view = current;
+    try {
+      await loadSnaps(view, data.cells.filter((cell) => cell >= 0 && cell < view.cells.length));
+    } catch (error) {
+      // The page asks again for what did not come.
+      post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: error instanceof HttpStatusError && error.status === 429 });
+    }
+    return;
+  }
+  if (data.type === 'drawingScale' || data.type === 'drawingUnit' || data.type === 'updateStyles' || data.type === 'staleStyles') {
+    if (current === null) return;
+    const view = current;
+    view.edits = view.edits
+      .then(() => (data.type === 'drawingScale' ? scaleChange(stylesHost(view), data) : data.type === 'drawingUnit' ? drawingUnitChange(stylesHost(view), data) : data.type === 'updateStyles' ? updateStyles(stylesHost(view), data) : staleStyles(stylesHost(view), data)))
+      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
+    return;
+  }
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer' || data.type === 'copyShapes' || data.type === 'pasteShapes' || data.type === 'duplicateShapes' || data.type === 'ucs' || data.type === 'importInto' || data.type === 'layerMode' || data.type === 'plane') {
+    if (current === null) return;
+    const view = current;
+    // In the order they came: a modify command awaits its cells, and an undo after it undoes it.
+    view.edits = view.edits
+      .then(() =>
+        data.type === 'remote'
+          ? applyRemote(view, data.save)
+          : data.type === 'copyShapes'
+            ? copyShapes(view, data)
+            : data.type === 'pasteShapes'
+              ? pasteShapes(view, data)
+              : data.type === 'duplicateShapes'
+                ? duplicateShapes(view, data)
+          : data.type === 'modify'
+            ? modify(view, data)
+            : data.type === 'organise'
+              ? organise(view, data)
+              : data.type === 'linkMode'
+                ? setLinkMode(view, data)
+                : data.type === 'addLayer'
+                  ? addLayer(view, data)
+                  : data.type === 'ucs'
+                    ? handleUcs(data, ucsHost(view))
+                    : data.type === 'importInto'
+                      ? handleImportInto(data, importHost(view))
+                  : data.type === 'layerMode'
+                    ? setLayerMode(view, data)
+                    : data.type === 'plane'
+                      ? addPlane(view, data)
+                      : edit(view, data),
+      )
+      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
+    return;
+  }
+  if (data.type === 'rasterStored') {
+    if (current === null) return;
+    // Another tab drew this raster (§5.45): one held at an older version is fetched anew, under its new name in the cache
+    // (which drops the old version when it stores it), and one new to this tab, for one of the drawing's layouts, is
+    // taken up as an opened drawing's is. One held at this version is left.
+    const owner = data.name.split(':')[0];
+    const key = cellKey(nodeOf(data.name));
+    const held = current.rasters.get(`${owner}/${key}`);
+    if (held === undefined ? !current.layoutOwners.includes(owner) : held.version >= data.version) return;
+    current.rasters.set(`${owner}/${key}`, { name: data.name, version: data.version, type: data.imageType });
+    post({ type: 'rasters', owner, stored: [key], removed: [], error: null });
+    return;
+  }
+  if (
+    data.type === 'grips' ||
+    data.type === 'properties' ||
+    data.type === 'quickSelect' ||
+    data.type === 'linkMarks' ||
+    data.type === 'commentOf' ||
+    data.type === 'styleOf' ||
+    // Styles PRD D5, D23, M14: a style drawing's request.
+    data.type === 'styles'
+  ) {
+    if (current === null) return;
+    const view = current;
+    // After the edits that came before it: it answers for the entities as they stand then (§5.38).
+    view.edits = view.edits
+      .then(() =>
+        data.type === 'grips'
+          ? answerGrips(view, data)
+          : data.type === 'properties'
+            ? answerProperties(view, data)
+            : data.type === 'linkMarks'
+              ? answerLinkMarks(view, data)
+              : data.type === 'commentOf'
+                ? answerComment(view, data)
+                : data.type === 'styleOf'
+                  ? answerStyleOf(view, data)
+                  : data.type === 'styles'
+                    ? styles(view, data)
+                    : answerQuickSelect(view, data),
+      )
+      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
+    return;
+  }
+  if (data.type === 'save' || data.type === 'saved' || data.type === 'saveFailed') {
+    if (current === null) return;
+    const view = current;
+    // After the edits that came before it: a save takes what they noted.
+    view.edits = view.edits
+      .then(() => {
+        if (data.type === 'saved') savedChange(view, data.version, data.token);
+        else if (data.type === 'saveFailed') view.saves.failed();
+        else takeSave(view);
+      })
+      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
+    return;
+  }
+  if (data.type === 'viewports') {
+    if (current === null) return;
+    try {
+      post({ type: 'viewports', owner: data.owner, viewports: await viewportsOf(current, data.owner) });
+    } catch (error) {
+      // The page asks again, with its next list.
+      post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: error instanceof HttpStatusError && error.status === 429 });
+    }
+    return;
+  }
+  // The page's list replaces the last one: what it no longer wants is not fetched.
+  wantCells = data.cells.filter((cell) => !cellsInFlight.has(cell) && current !== null && cell < current.cells.length);
+  wantRasters = data.rasters.filter((key) => !rastersInFlight.has(key));
+  void pump();
+});

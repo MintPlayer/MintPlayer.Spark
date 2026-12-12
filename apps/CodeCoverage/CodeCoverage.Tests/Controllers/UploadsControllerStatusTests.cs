@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using System.Security.Claims;
 using CodeCoverage.ApiTokens;
@@ -9,11 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Indexes;
-using Raven.Client.Documents.Session;
 using CodeCoverage.Tests;
-using Raven.TestDriver;
 using Xunit;
 using CodeCoverage.Services;
 
@@ -25,9 +22,8 @@ namespace CodeCoverage.Tests.Controllers;
 /// distinguishable 404s, that a baseline never compares a build against itself,
 /// and that a read never writes.
 /// </summary>
-public class UploadsControllerStatusTests : CoverageRavenTest
+public class UploadsControllerStatusTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoId = 4242;
     private const long AcmeAccountId = 1;
@@ -71,11 +67,11 @@ public class UploadsControllerStatusTests : CoverageRavenTest
             new Claim(GitHubOidc.Profile.VisibilityClaim, "public"),
         ], GitHubOidc.SchemeName));
 
-    private static UploadsController CreateController(IAsyncDocumentSession session, ClaimsPrincipal user)
+    private UploadsController CreateController(ISparkSession session, ClaimsPrincipal user)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         services.AddSingleton<IMessageBus>(new NullMessageBus());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Coverage:BaseUrl"] = "https://coverage.example.com" })
@@ -85,7 +81,7 @@ public class UploadsControllerStatusTests : CoverageRavenTest
         services.AddSingleton<IForgeIntegrationResolver>(scriptedForge);
         services.AddScoped<IBaseResolver, BaseResolver>();
         services.AddScoped<CodeCoverage.Services.IRepositoryResolver>(sp =>
-            new TestRepositoryResolver(sp.GetService<Raven.Client.Documents.Session.IAsyncDocumentSession>()));
+            new TestRepositoryResolver(sp.GetService<ISparkSession>()));
         services.AddScoped<CodeCoverage.Ingestion.IUploadIngestor, CodeCoverage.Ingestion.UploadIngestor>();
         services.AddScoped<UploadsController>();
 
@@ -98,7 +94,7 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     }
 
     /// <summary>A private repository, so the OIDC auto-provision path can't reach it either.</summary>
-    private static async Task SeedRepository(IAsyncDocumentSession session, string defaultBranch = "master")
+    private static async Task SeedRepository(ISparkSession session, string defaultBranch = "master")
     {
         await session.StoreAsync(new Repository
         {
@@ -113,7 +109,7 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     }
 
     private static async Task<Build> SeedBuild(
-        IAsyncDocumentSession session, string sha, long runId, string buildStatus,
+        ISparkSession session, string sha, long runId, string buildStatus,
         string? finalizeReason, CoverageSummary? coverage, params string[] sessionStatuses)
     {
         var commitId = Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha);
@@ -213,12 +209,12 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task Reports_InFlight_then_Complete_across_a_builds_life()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepository(session);
         await SeedBuild(session, Sha, runId: 7, "Open", null, null, "Pending");
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var controller = CreateController(session, AccountToken("acme"));
 
@@ -233,7 +229,7 @@ public class UploadsControllerStatusTests : CoverageRavenTest
         build.Sessions[0].ParseStatus = "Parsed";
         build.Coverage = new CoverageSummary { LinesCovered = 80, LinesCoverable = 100 };
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var complete = Body(await controller.Status(RepoName, Sha, runId: 7));
         complete.State.Should().Be("Complete");
@@ -246,13 +242,13 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task A_failed_session_surfaces_as_CompleteWithErrors_with_its_error()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepository(session);
         await SeedBuild(session, Sha, 7, "Finalized", "Debounce",
             new CoverageSummary { LinesCovered = 40, LinesCoverable = 100 }, "Parsed", "Failed");
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var response = Body(await CreateController(session, AccountToken("acme")).Status(RepoName, Sha, 7));
 
@@ -265,13 +261,13 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task A_timed_out_build_is_CompleteWithErrors()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepository(session);
         await SeedBuild(session, Sha, 7, "Finalized", "Timeout",
             new CoverageSummary { LinesCovered = 10, LinesCoverable = 100 }, "Failed");
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var response = Body(await CreateController(session, AccountToken("acme")).Status(RepoName, Sha, 7));
 
@@ -290,8 +286,8 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task Baseline_is_the_previous_default_branch_commit_never_the_polled_one()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepository(session);
 
         await SeedBuild(session, BaselineSha, 6, "Finalized", "Explicit",
@@ -299,7 +295,7 @@ public class UploadsControllerStatusTests : CoverageRavenTest
         await SeedBuild(session, Sha, 7, "Finalized", "Explicit",
             new CoverageSummary { LinesCovered = 90, LinesCoverable = 100 }, "Parsed");
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         // Both commits carry finalized coverage, as they would after finalize.
         var older = await session.LoadAsync<Commit>(Commit.DocumentId(EForgeProvider.GitHub, RepoId, BaselineSha));
@@ -309,7 +305,7 @@ public class UploadsControllerStatusTests : CoverageRavenTest
         newer.Coverage = new CoverageSummary { LinesCovered = 90, LinesCoverable = 100 };
         newer.AuthoredAt = DateTimeOffset.UtcNow;
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var response = Body(await CreateController(session, AccountToken("acme")).Status(RepoName, Sha, 7));
 
@@ -321,13 +317,13 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task Baseline_is_null_on_a_first_upload_so_a_ratchet_passes()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepository(session);
         await SeedBuild(session, Sha, 7, "Finalized", "Explicit",
             new CoverageSummary { LinesCovered = 90, LinesCoverable = 100 }, "Parsed");
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var response = Body(await CreateController(session, AccountToken("acme")).Status(RepoName, Sha, 7));
 
@@ -339,12 +335,12 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task An_unknown_repository_and_an_unauthorized_one_are_indistinguishable()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepository(session);
         await SeedBuild(session, Sha, 7, "Finalized", "Explicit", null, "Parsed");
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         // A token for a different account: the repository exists, but saying so
         // would leak the existence of a private repository.
@@ -366,11 +362,11 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task An_unknown_run_on_an_authorized_repository_says_so()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepository(session);
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var result = await CreateController(session, AccountToken("acme")).Status(RepoName, Sha, runId: 999);
 
@@ -387,23 +383,23 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task An_oidc_poll_for_an_unknown_repository_stores_nothing()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         var result = await CreateController(session, OidcToken("acme/brand-new", 999_000))
             .Status("acme/brand-new", Sha, 7);
 
         result.Result.Should().BeOfType<NotFoundResult>();
 
-        using var probe = store.OpenAsyncSession();
+        using var probe = store.OpenSession();
         (await probe.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, 999_000))).Should().BeNull();
     }
 
     [Fact]
     public async Task Rejects_a_repository_that_is_not_owner_slash_name()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         var result = await CreateController(session, AccountToken("acme")).Status("widgets", Sha, 7);
 
@@ -412,7 +408,7 @@ public class UploadsControllerStatusTests : CoverageRavenTest
 
     // ---- partial uploads: scoped baseline, projection, disclosure ---------------
 
-    private static async Task SeedTree(IAsyncDocumentSession session, string buildId, params (string Path, int Covered, int Coverable)[] files)
+    private static async Task SeedTree(ISparkSession session, string buildId, params (string Path, int Covered, int Coverable)[] files)
     {
         await session.StoreAsync(new BuildTreeSummary
         {
@@ -422,7 +418,7 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     }
 
     /// <summary>A finalized whole-workspace build on the base commit, tree included.</summary>
-    private static async Task SeedBaseline(IAsyncDocumentSession session, params (string Path, int Covered, int Coverable)[] files)
+    private static async Task SeedBaseline(ISparkSession session, params (string Path, int Covered, int Coverable)[] files)
     {
         var build = await SeedBuild(session, BaselineSha, 1, "Finalized", "Explicit",
             new CoverageSummary { LinesCovered = files.Sum(f => f.Covered), LinesCoverable = files.Sum(f => f.Coverable) }, "Parsed");
@@ -433,7 +429,7 @@ public class UploadsControllerStatusTests : CoverageRavenTest
         await SeedTree(session, buildId, files);
     }
 
-    private static async Task<Build> SeedPartialHead(IAsyncDocumentSession session, params (string Path, int Covered, int Coverable)[] files)
+    private static async Task<Build> SeedPartialHead(ISparkSession session, params (string Path, int Covered, int Coverable)[] files)
     {
         var build = await SeedBuild(session, Sha, 7, "Finalized", "Explicit",
             new CoverageSummary { LinesCovered = files.Sum(f => f.Covered), LinesCoverable = files.Sum(f => f.Coverable) }, "Parsed");
@@ -446,16 +442,16 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task A_whole_build_carries_no_scope_or_projection()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await SeedRepository(seed);
             await SeedBuild(seed, Sha, 7, "Finalized", "Explicit", new CoverageSummary(), "Parsed");
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var body = Body(await CreateController(session, AccountToken("acme")).Status(RepoName, Sha, 7));
 
         body.Partial.Should().BeFalse();
@@ -466,20 +462,19 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task A_partial_build_gets_a_scoped_baseline_and_a_projection_against_its_declared_base()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await SeedRepository(seed);
             await SeedBaseline(seed, ("libs/a/x.ts", 8, 10), ("libs/b/y.ts", 90, 100));
             var head = await SeedPartialHead(seed, ("libs/a/x.ts", 10, 10));
             // The head's git file list, so pruning is possible and the projection complete.
-            seed.Advanced.Attachments.Store(head, CodeCoverage.Ingestion.UploadAttachments.FileListName("session0"),
-                new MemoryStream(System.Text.Encoding.UTF8.GetBytes("libs/a/x.ts\nlibs/b/y.ts")));
+            await RunData.Entities.StoreAsync(seed, seed.GetId(head)!, CodeCoverage.Ingestion.UploadAttachments.FileListName("session0"), new MemoryStream(System.Text.Encoding.UTF8.GetBytes("libs/a/x.ts\nlibs/b/y.ts")), null, CancellationToken.None);
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var body = Body(await CreateController(session, AccountToken("acme")).Status(RepoName, Sha, 7));
 
         body.Partial.Should().BeTrue();
@@ -504,17 +499,17 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task A_partial_build_without_a_file_list_projects_but_says_incomplete()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await SeedRepository(seed);
             await SeedBaseline(seed, ("libs/a/x.ts", 8, 10));
             await SeedPartialHead(seed, ("libs/a/x.ts", 9, 10));
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var body = Body(await CreateController(session, AccountToken("acme")).Status(RepoName, Sha, 7));
 
         body.Projection!.Complete.Should().BeFalse();
@@ -524,16 +519,16 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task A_partial_build_with_no_resolvable_base_abstains_with_disclosure()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await SeedRepository(seed);
             await SeedPartialHead(seed, ("libs/a/x.ts", 9, 10));
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var body = Body(await CreateController(session, AccountToken("acme")).Status(RepoName, Sha, 7));
 
         body.Baseline.Should().BeNull("abstain, never fail");
@@ -551,13 +546,13 @@ public class UploadsControllerStatusTests : CoverageRavenTest
     [Fact]
     public async Task Feedback_state_is_exposed_and_null_before_the_first_publish_attempt()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepository(session);
         await SeedBuild(session, Sha, runId: 7, "Finalized", "Explicit",
             new CoverageSummary { LinesCovered = 80, LinesCoverable = 100 }, "Parsed");
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var controller = CreateController(session, AccountToken("acme"));
 

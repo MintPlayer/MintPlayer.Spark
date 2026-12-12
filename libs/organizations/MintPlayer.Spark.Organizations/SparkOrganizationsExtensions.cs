@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Authorization.Identity;
@@ -34,11 +35,14 @@ public static class SparkOrganizationsExtensions
     /// organization on sign-in, the account deletion and export hooks, the invitation mails and
     /// <c>POST /spark/organizations/accept</c>. Needs <c>AddAuthentication&lt;TUser&gt;()</c>, in either order.
     /// </summary>
-    [global::MintPlayer.Spark.Abstractions.Storage.SparkRequiresStore("Spark.Organizations", Provider = global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb)]
+    [global::MintPlayer.Spark.Abstractions.Storage.SparkRequiresStore("Spark.Organizations")]
     public static ISparkBuilder AddOrganizations(this ISparkBuilder builder, Action<SparkOrganizationsOptions>? configure = null)
     {
-        // #551 D13: memberships go through RavenDB's own client.
-        global::MintPlayer.Spark.Abstractions.Storage.SparkStoreRequirementExtensions.RequireStore(builder, "Spark.Organizations", provider: global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb);
+        // #536 M6: through ISparkSession, so any store provider keeps it.
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoreRequirementExtensions.RequireStore(builder, "Spark.Organizations");
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<global::MintPlayer.Spark.Organizations.Models.Organization>(builder.Services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<global::MintPlayer.Spark.Organizations.Models.OrganizationMembership>(builder.Services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<global::MintPlayer.Spark.Organizations.Models.OrganizationInvitation>(builder.Services);
 
         var services = builder.Services;
         if (services.Any(d => d.ServiceType == typeof(OrganizationsMarker)))
@@ -58,11 +62,9 @@ public static class SparkOrganizationsExtensions
 
         services.AddHttpContextAccessor();
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddScoped<OrganizationMembershipReader>();
-        services.TryAddScoped<CurrentOrganization>();
-        services.TryAddScoped<SparkOrganizations>();
-        services.TryAddScoped<ISparkOrganizations>(sp => sp.GetRequiredService<SparkOrganizations>());
-        services.TryAddScoped<OrganizationMail>();
+        // [Register] on each class: the membership reader, the current organization, SparkOrganizations (one instance as
+        // ISparkOrganizations) and the mail, TryAdd; the account hooks (sign-in, deletion, personal data), TryAddEnumerable.
+        services.AddSparkOrganizationsServices();
         // The embedded SparkOrganizations/* templates (MailManager reads them; an app's own file of the same name wins).
         MintPlayer.Spark.MailManager.SparkMailTemplateServiceCollectionExtensions.AddSparkMailTemplates(
             services, typeof(OrganizationMailTemplates).Assembly, "SparkMail/");
@@ -71,11 +73,6 @@ public static class SparkOrganizationsExtensions
         builder.AddInterceptor<OrganizationInterceptors>();
         builder.AddInterceptor<OrganizationMembershipInterceptors>();
         builder.AddInterceptor<OrganizationOwnedDefaults>();
-
-        // Open generics: they close over whichever user type AddAuthentication<TUser>() registered.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(ISparkSignedInHandler<>), typeof(PersonalOrganizationOnSignIn<>)));
-        services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(ISparkAccountDeletionHandler<>), typeof(OrganizationAccountDeletion<>)));
-        services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(ISparkPersonalDataContributor<>), typeof(OrganizationPersonalData<>)));
 
         builder.Registry.AddEndpoints(endpoints => endpoints.MapSparkOrganizationsEndpoints());
 

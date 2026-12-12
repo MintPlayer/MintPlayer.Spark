@@ -1,5 +1,7 @@
 using System.Threading.RateLimiting;
 using MintPlayer.Spark.IdentityProvider.Configuration;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Mcp;
 
@@ -12,6 +14,7 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// rate-limiting middleware: this budget is part of the SSRF and storage guard, so it must not depend on wiring.
 /// Per node; a fetch served from the freshness cache costs nothing.
 /// </remarks>
+[Register(ServiceLifetime.Singleton, "OidcAgentServices")]
 internal sealed class OidcAgentRegistrationLimiter(SparkIdentityProviderOptions options) : IDisposable
 {
     private readonly PartitionedRateLimiter<string> limiter = PartitionedRateLimiter.Create<string, string>(address =>

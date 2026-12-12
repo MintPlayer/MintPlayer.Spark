@@ -1,6 +1,7 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Prerendering;
 using MintPlayer.Spark.Boards.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Boards.Prerendering;
 
@@ -14,6 +15,7 @@ namespace MintPlayer.Spark.Boards.Prerendering;
 /// its tiles as links and loads their content in the browser, which keeps a page's database requests bounded.
 /// </para>
 /// </summary>
+[Register(typeof(ISparkPrerenderContributor), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class SparkBoardsPrerenderContributor : ISparkPrerenderContributor
 {
     [Inject] private readonly SparkBoardRegistry registry;

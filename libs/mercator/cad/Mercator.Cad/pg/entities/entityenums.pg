@@ -1,0 +1,108 @@
+// ACadSharp's entity enums (Entities/*.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+
+// CMLJUST, and a multiline's justification: which side of the points it is drawn on.
+enum VerticalAlignmentType {
+  Top = 0,
+  Middle = 1,
+  Bottom = 2
+}
+
+// CSHADOW, and an entity's shadows.
+enum ShadowMode {
+  CastsAndReceivesShadows = 0,
+  CastsShadows = 1,
+  ReceivesShadows = 2,
+  IgnoresShadows = 3
+}
+
+// How a text is mirrored (DXF 71 of a text and of a text style).
+enum TextMirrorFlag {
+  None = 0,
+  Backward = 2,
+  UpsideDown = 4
+}
+
+// A text's horizontal justification (DXF 72).
+enum TextHorizontalAlignment {
+  Left = 0,
+  Center = 1,
+  Right = 2,
+  Aligned = 3,
+  Middle = 4,
+  Fit = 5
+}
+
+// A text's vertical justification (DXF 73 of a text, 74 of an attribute).
+enum TextVerticalAlignmentType {
+  Baseline = 0,
+  Bottom = 1,
+  Middle = 2,
+  Top = 3
+}
+
+// Where a multiline text sits on its insertion point (DXF 71).
+enum AttachmentPointType {
+  TopLeft = 1,
+  TopCenter = 2,
+  TopRight = 3,
+  MiddleLeft = 4,
+  MiddleCenter = 5,
+  MiddleRight = 6,
+  BottomLeft = 7,
+  BottomCenter = 8,
+  BottomRight = 9
+}
+
+// The direction a multiline text runs (DXF 72).
+enum DrawingDirectionType {
+  LeftToRight = 1,
+  RightToLeft = 2,
+  TopToBottom = 3,
+  BottomToTop = 4,
+  ByStyle = 5
+}
+
+// How the line spacing of a multiline text is applied (DXF 73).
+enum LineSpacingStyleType {
+  None = 0,
+  AtLeast = 1,
+  Exact = 2
+}
+
+// The background of a multiline text (DXF 90).
+enum BackgroundFillFlags {
+  None = 0,
+  UseBackgroundFillColor = 1,
+  UseDrawingWindowColor = 2,
+  TextFrame = 16
+}
+
+// The columns of a multiline text (DXF 75).
+enum ColumnType {
+  NoColumns = 0,
+  StaticColumns = 1,
+  DynamicColumns = 2
+}
+
+// An attribute's flags (DXF 70).
+enum AttributeFlags {
+  None = 0,
+  Hidden = 1,
+  Constant = 2,
+  Verify = 4,
+  Preset = 8
+}
+
+// Whether an attribute holds one line or a multiline text (DXF 70 of R2018).
+enum AttributeType {
+  SingleLine = 1,
+  MultiLine = 2,
+  ConstantMultiLine = 4
+}
+
+// A lightweight polyline's flags (DXF 70).
+enum LwPolylineFlags {
+  Default = 0,
+  Closed = 1,
+  Plinegen = 128
+}

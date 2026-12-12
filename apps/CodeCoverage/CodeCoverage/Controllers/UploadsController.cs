@@ -7,13 +7,11 @@ using CodeCoverage.Ingestion;
 using CodeCoverage.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Services;
 using Microsoft.AspNetCore.RateLimiting;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Controllers;
 
@@ -36,7 +34,10 @@ namespace CodeCoverage.Controllers;
 [EnableRateLimiting("uploads")]
 public partial class UploadsController : ControllerBase
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly CodeCoverage.Ingestion.IRunDataFiles runData;
+
+    private MintPlayer.Spark.Files.Storage.IFileStore files => runData.Store;
 
     /// <summary>
     /// The OIDC vocabulary this request's token speaks.
@@ -372,7 +373,7 @@ public partial class UploadsController : ControllerBase
     private async Task<(UploadStatusBaseline? Baseline, UploadStatusBaselineScope? Scope, UploadStatusProjection? Projection)>
         ResolvePartialComparison(Repository repo, Build build, Commit? commit, CancellationToken cancellationToken)
     {
-        var result = await BuildComparer.CompareAsync(session, baseResolver, repo, build, commit, cancellationToken);
+        var result = await BuildComparer.CompareAsync(session, files, baseResolver, repo, build, commit, cancellationToken);
         var resolved = result.Base;
 
         var scope = new UploadStatusBaselineScope("scoped",
@@ -411,16 +412,14 @@ public partial class UploadsController : ControllerBase
         // Never ratchet against fork-contributed coverage — same reasoning as BaseResolver's
         // chokepoint, and this baseline is computed independently of it.
         var query = session.Query<VCommit, Commits_ByRepository>()
-            .Where(r => r.Repository == repo.Id && r.HasCoverage && r.ContributedFromFork != true);
+            .Where(r => r.Repository == repo.Id.Value && r.HasCoverage && r.ContributedFromFork != true);
         if (branch is not null)
             query = query.Where(r => r.Branch == branch);
 
         // Take 2: the newest may be the commit being polled.
-        var candidates = await query
+        var candidates = await session.ToListAsync(query
             .OrderByDescending(r => r.Date)
-            .OfType<Commit>()
-            .Take(2)
-            .ToListAsync(cancellationToken);
+            .Take(2), cancellationToken);
 
         var baseline = candidates.FirstOrDefault(c => !string.Equals(c.Sha, commit?.Sha, StringComparison.OrdinalIgnoreCase));
         return baseline is null ? null : new UploadStatusBaseline(baseline.Sha, baseline.Branch, baseline.Coverage);
@@ -614,11 +613,11 @@ public partial class UploadsController : ControllerBase
         // transfer is followed rather than outlived. A token without an account authorizes nothing.
         bool IsAuthorized(Repository repository) => scope switch
         {
-            "Account" => account is not null && string.Equals(account, repository.Account, StringComparison.Ordinal),
+            "Account" => account is not null && string.Equals(account, repository.Account, StringComparison.OrdinalIgnoreCase),
             // Membership, not equality — the claims carry document ids, one per repository the
             // token was scoped to.
             "Repository" => repoIds.Contains(
-                Entities.Repository.DocumentId(EForgeProvider.GitHub, repository.GitHubId), StringComparer.Ordinal),
+                Entities.Repository.DocumentId(EForgeProvider.GitHub, repository.GitHubId), StringComparer.OrdinalIgnoreCase),
             _ => false,
         };
 
@@ -703,7 +702,7 @@ public partial class UploadsController : ControllerBase
         repository = new Repository
         {
             GitHubId = gitHubRepoId,
-            Account = account?.Id,
+            Account = account?.Id.Value,
             Name = fullName.Split('/')[1],
             FullName = fullName,
             OwnerLogin = ownerLogin,

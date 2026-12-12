@@ -1,9 +1,9 @@
 using MintPlayer.SourceGenerators.Attributes;
-using MintPlayer.Spark.Authorization.Identity;
+using MintPlayer.Spark.Abstractions.Authentication;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Moderation.Documents;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Moderation.Indexes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Moderation.Services;
 
@@ -14,35 +14,39 @@ namespace MintPlayer.Spark.Moderation.Services;
 /// anonymised — the entries stay (other users' reputation is made of them) but name
 /// <see cref="ModerationIds.DeletedUser"/> instead of the account.
 /// </summary>
-/// <remarks>Idempotent, as <see cref="ISparkAccountDeletionHandler{TUser}"/> requires: a retry repeats nothing that already happened.</remarks>
-internal sealed partial class ModerationAccountDeletionHandler<TUser> : ISparkAccountDeletionHandler<TUser>
-    where TUser : SparkUser
+/// <remarks>Idempotent, as <see cref="ISparkAccountDeletionHandler"/> requires: a retry repeats nothing that already happened.</remarks>
+[Register(typeof(ISparkAccountDeletionHandler), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
+internal sealed partial class ModerationAccountDeletionHandler : ISparkAccountDeletionHandler
 {
-    [Inject] private readonly IDocumentStore documentStore;
+    [Inject] private readonly ISparkStore store;
     [Inject] private readonly ReputationLedger ledger;
     [Inject] private readonly ModerationAudit audit;
 
-    public async Task OnDeletingAccountAsync(TUser user, CancellationToken cancellationToken)
+    public async Task OnDeletingAccountAsync(ISparkAccount user, CancellationToken cancellationToken)
     {
         if (user.Id is not { Length: > 0 } userId)
             return;
-        await ModerationAccountEraser.EraseAsync(documentStore, ledger, userId, cancellationToken);
+        await ModerationAccountEraser.EraseAsync(store, ledger, userId, cancellationToken);
         await audit.WriteAsync("account-deleted", null, null, ModerationIds.DeletedUser, cancellationToken: cancellationToken, actorId: "system");
     }
 }
 
 internal static class ModerationAccountEraser
 {
-    public static async Task EraseAsync(IDocumentStore store, ReputationLedger ledger, string userId, CancellationToken cancellationToken)
+    public static async Task EraseAsync(ISparkStore store, ReputationLedger ledger, string userId, CancellationToken cancellationToken)
     {
         var cast = await SparkModeration.VotesCastByAsync(store, userId, cancellationToken);
         await ledger.ReverseVotesAsync(cast, "account-deleted", null, cancellationToken);
 
-        await DeleteWhereAsync<ModerationVote>(store, v => v.VoterId == userId, cancellationToken);
-        await DeleteWhereAsync<ModerationFlag>(store, f => f.FlaggerId == userId, cancellationToken);
-        await DeleteWhereAsync<ModerationIpObservation>(store, o => o.UserId == userId, cancellationToken);
+        // By id, read from the views: a set-based delete over the collection would make RavenDB build an auto index (D42).
+        await DeleteAllAsync<ModerationVote>(store, s => s.Query<Moderation_Votes.Result, Moderation_Votes>(ReputationLedger.IndexWait)
+            .Where(v => v.VoterId == userId).Select(v => v.Id), cancellationToken);
+        await DeleteAllAsync<ModerationFlag>(store, s => s.Query<Moderation_Flags.Result, Moderation_Flags>(ReputationLedger.IndexWait)
+            .Where(f => f.FlaggerId == userId).Select(f => f.Id), cancellationToken);
+        await DeleteAllAsync<ModerationIpObservation>(store, s => s.Query<Moderation_IpObservations.Result, Moderation_IpObservations>(ReputationLedger.IndexWait)
+            .Where(o => o.UserId == userId).Select(o => o.Id), cancellationToken);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             session.Delete(ModerationIds.Profile(userId));
             session.Delete(ModerationIds.Summary(userId));
@@ -53,16 +57,18 @@ internal static class ModerationAccountEraser
         // Anonymise the ledger in pages: as recipient and as voter.
         for (var page = 0; page < 1000; page++)
         {
-            using var session = store.OpenAsyncSession();
-            var entries = await session.Query<ReputationEvent>()
-                .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(30)))
+            using var session = store.OpenSession();
+            var ids = await session.ToListAsync(session.Query<Moderation_Ledger.Result, Moderation_Ledger>(ReputationLedger.IndexWait)
                 .Where(e => e.UserId == userId || e.VoterId == userId)
-                .Take(512)
-                .ToListAsync(cancellationToken);
-            if (entries.Count == 0)
+                .Select(e => e.Id)
+                .Take(512), cancellationToken);
+            if (ids.Count == 0)
                 break;
-            foreach (var entry in entries)
+            var entries = await session.LoadAsync<ReputationEvent>(ids.OfType<string>(), cancellationToken);
+            foreach (var entry in entries.Values)
             {
+                if (entry is null)
+                    continue;
                 if (entry.UserId == userId) entry.UserId = ModerationIds.DeletedUser;
                 if (entry.VoterId == userId) entry.VoterId = ModerationIds.DeletedUser;
             }
@@ -70,47 +76,48 @@ internal static class ModerationAccountEraser
         }
     }
 
-    private static async Task DeleteWhereAsync<T>(IDocumentStore store, System.Linq.Expressions.Expression<Func<T, bool>> predicate, CancellationToken cancellationToken)
+    private static async Task DeleteAllAsync<T>(ISparkStore store, Func<ISparkSession, IQueryable<string?>> ids, CancellationToken cancellationToken) where T : class
     {
         for (var page = 0; page < 1000; page++)
         {
-            using var session = store.OpenAsyncSession();
-            var ids = await session.Query<T>()
-                .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(30)))
-                .Where(predicate)
-                .Take(512)
-                .ToListAsync(cancellationToken);
-            if (ids.Count == 0)
+            using var session = store.OpenSession();
+            var found = await session.ToListAsync(ids(session).Take(512), cancellationToken);
+            if (found.Count == 0)
                 break;
-            foreach (var item in ids)
-                session.Delete(item!);
+            foreach (var id in found.OfType<string>())
+                session.Delete(typeof(T), id);
             await session.SaveChangesAsync(cancellationToken);
         }
     }
 }
 
 /// <summary>The account's moderation data in the personal-data export (D8).</summary>
-internal sealed partial class ModerationPersonalDataContributor<TUser> : ISparkPersonalDataContributor<TUser>
-    where TUser : SparkUser
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
+internal sealed partial class ModerationPersonalDataContributor : ISparkPersonalDataContributor
 {
-    [Inject] private readonly IDocumentStore documentStore;
+    [Inject] private readonly ISparkStore store;
 
     public string Name => "moderation";
 
-    public async Task<object?> GetPersonalDataAsync(TUser user, CancellationToken cancellationToken)
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount user, CancellationToken cancellationToken)
     {
         if (user.Id is not { Length: > 0 } userId)
             return null;
-        using var session = documentStore.OpenAsyncSession();
-        var votes = await session.Query<ModerationVote>().Where(v => v.VoterId == userId).Take(10_000).ToListAsync(cancellationToken);
-        var flags = await session.Query<ModerationFlag>().Where(f => f.FlaggerId == userId).Take(10_000).ToListAsync(cancellationToken);
-        var summary = await session.LoadAsync<ReputationSummary>(ModerationIds.Summary(userId), cancellationToken);
-        var suspension = await session.LoadAsync<ModerationSuspension>(ModerationIds.Suspension(userId), cancellationToken);
+        using var session = store.OpenSession();
+        session.MaxNumberOfRequests = int.MaxValue;
+        var voteIds = await session.ToListAsync(session.Query<Moderation_Votes.Result, Moderation_Votes>()
+            .Where(v => v.VoterId == userId).Select(v => v.Id).Take(10_000), cancellationToken);
+        var flagIds = await session.ToListAsync(session.Query<Moderation_Flags.Result, Moderation_Flags>()
+            .Where(f => f.FlaggerId == userId).Select(f => f.Id).Take(10_000), cancellationToken);
+        var votes = await session.LoadAsync<ModerationVote>(voteIds.OfType<string>(), cancellationToken);
+        var flags = await session.LoadAsync<ModerationFlag>(flagIds.OfType<string>(), cancellationToken);
+        var summary = await session.LoadAsync<ReputationSummary>(ModerationIds.Summary(userId).Value, cancellationToken);
+        var suspension = await session.LoadAsync<ModerationSuspension>(ModerationIds.Suspension(userId).Value, cancellationToken);
         return new
         {
             reputation = summary?.Total ?? 0,
-            votes = votes.Where(v => v.Direction != 0).Select(v => new { v.TargetId, v.TargetType, v.Direction, v.CastAtUtc }),
-            flags = flags.Select(f => new { f.TargetId, f.TargetType, f.Reason, f.RaisedAtUtc, f.Status }),
+            votes = votes.Values.OfType<ModerationVote>().Where(v => v.Direction != 0).Select(v => new { v.TargetId, v.TargetType, v.Direction, v.CastAtUtc }),
+            flags = flags.Values.OfType<ModerationFlag>().Select(f => new { f.TargetId, f.TargetType, f.Reason, f.RaisedAtUtc, f.Status }),
             suspension = suspension is null ? null : new { suspension.UntilUtc, suspension.Reason, suspension.SuspendedAtUtc },
         };
     }

@@ -1,6 +1,7 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
-using Raven.Client.Documents.Session;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -9,11 +10,14 @@ namespace MintPlayer.Spark.IdentityProvider.Services;
 /// caller's session, so an event is committed exactly when the change it records is: a refused save
 /// leaves no event behind, and a saved change never lacks one.
 /// </summary>
-public sealed class OidcAudit(SparkIdentityProviderOptions options)
+[Register(ServiceLifetime.Singleton)]
+public sealed partial class OidcAudit
 {
+    [Inject] private readonly SparkIdentityProviderOptions options;
+
     /// <summary>Adds an event to <paramref name="session"/>. The caller's SaveChanges commits it.</summary>
     public async Task RecordAsync(
-        IAsyncDocumentSession session,
+        ISparkSession session,
         string kind,
         string? actorId,
         string? applicationId = null,
@@ -33,7 +37,8 @@ public sealed class OidcAudit(SparkIdentityProviderOptions options)
             IpAddress = ipAddress,
             Details = details is null ? [] : new Dictionary<string, string>(details),
         };
-        await session.StoreAsync(audit, "OidcAuditEvents/", ct);
+        // A generated id, "oidcauditevents/{guid}" (#536 D7), in place of a server-generated "OidcAuditEvents/…" one.
+        await session.StoreAsync(audit, ct);
         OidcExpiry.Stamp(session, audit, now.AddDays(Math.Max(1, options.Audit.RetentionDays)));
     }
 }

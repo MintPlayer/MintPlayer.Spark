@@ -1,4 +1,5 @@
 using MintPlayer.AspNetCore.OpenSearch.Abstractions;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Search;
 
 namespace MintPlayer.Spark.OpenSearchDescription;
@@ -8,13 +9,14 @@ namespace MintPlayer.Spark.OpenSearchDescription;
 /// so a picked one resolves back to its object, and a search goes to that object or to the search page (D4). Shares
 /// the search endpoints' per-address budget; over it, a suggestion poll gets nothing and a search lands on the page.
 /// </summary>
-internal sealed class SparkOpenSearchService(
-    ISparkSearch search,
-    SparkSearchOptions searchOptions,
-    SparkOpenSearchDescriptionOptions options,
-    SearchRateLimiter rateLimiter,
-    IHttpContextAccessor httpContextAccessor) : IOpenSearchService
+internal sealed partial class SparkOpenSearchService : IOpenSearchService
 {
+    [Inject] private readonly ISparkSearch search;
+    [Inject] private readonly SparkSearchOptions searchOptions;
+    [Inject] private readonly SparkOpenSearchDescriptionOptions options;
+    [Inject] private readonly SearchRateLimiter rateLimiter;
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+
     public async Task<IEnumerable<string>> ProvideSuggestions(string? searchTerms)
     {
         var context = httpContextAccessor.HttpContext;

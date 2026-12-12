@@ -86,7 +86,7 @@ public class TypeConflationTests : SparkTestDriver
         await base.InitializeAsync();
 
         _factory = new SparkEndpointFactory<ConflationContext>(
-            Store,
+            Database,
             [OpenModel(), ClosedModel()],
             configureServices: services =>
             {
@@ -163,7 +163,7 @@ public class TypeConflationTests : SparkTestDriver
     public async Task Refresh_uses_the_server_resolved_type_not_the_payloads()
     {
         var open = new ConflationOpen { Label = "stored" };
-        using (var session = Store.OpenAsyncSession())
+        using (var session = _factory.OpenSession())
         {
             await session.StoreAsync(open);
             await session.SaveChangesAsync();

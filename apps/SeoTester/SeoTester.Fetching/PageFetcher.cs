@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Http;
 using SeoTester.Fetching;
 
@@ -89,8 +90,12 @@ public sealed record FetchResult(
 /// encoding traced (<see cref="SafeHttpTrace"/>). It never throws for what the target does; a failure is a
 /// <see cref="FetchResult"/> with status 0 and an error that names no internal detail.
 /// </summary>
-public sealed class PageFetcher(IHttpClientFactory httpClients, ILogger<PageFetcher> logger)
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
+public sealed partial class PageFetcher
 {
+    [Inject] private readonly IHttpClientFactory httpClients;
+    [Inject] private readonly ILogger<PageFetcher> logger;
+
     /// <summary>Most bytes of an HTML page kept (HtmlPage parses at most 2 Mi characters).</summary>
     public const int MaxPageBytes = 3 * 1024 * 1024;
 

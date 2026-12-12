@@ -4,7 +4,7 @@
 // commit c63d8a12210d). Polyglot then emits it as C# (MintPlayer.Spark.Gs1) and TypeScript (ng-spark/scanning),
 // so both parsers read one table (warehouse Q-W16).
 //
-// Usage: node tools/gs1/generate-ai-table.mjs   (then refresh the TS copy: polyglot build --only typescript)
+// Usage: node tools/gs1/generate-ai-table.mjs   (then refresh the TS copy: npx nx run @mintplayer/ng-spark:generate)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

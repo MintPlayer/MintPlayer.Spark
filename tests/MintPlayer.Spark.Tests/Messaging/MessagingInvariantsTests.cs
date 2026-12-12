@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -8,7 +10,6 @@ using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Messaging.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.Tests.Messaging;
 
@@ -23,12 +24,10 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// delivery was entirely dead, which is how five production queues went unnoticed for months.
 /// </para>
 /// </summary>
-public class MessagingInvariantsTests : SparkTestDriver
+public class MessagingInvariantsTests : MessagingTestDriver
 {
     private static readonly TimeSpan PollTimeout = TimeSpan.FromSeconds(30);
 
-    protected override IEnumerable<System.Reflection.Assembly> IndexAssemblies
-        => [typeof(MintPlayer.Spark.Messaging.Indexes.SparkMessages_ByQueue).Assembly];
 
     // --- Messages, one per queue ---------------------------------------------
 
@@ -89,7 +88,7 @@ public class MessagingInvariantsTests : SparkTestDriver
         services.AddSingleton<IRecipient<OrderedMessage>>(recipient);
         await using var provider = services.BuildServiceProvider();
 
-        var bus = new MessageBus(Store, Options.Create(new SparkMessagingOptions()));
+        var bus = new MessageBus(Store, NSubstitute.Substitute.For<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(), Options.Create(new SparkMessagingOptions()));
         for (var i = 1; i <= 5; i++)
             await bus.BroadcastAsync(new OrderedMessage { Sequence = i });
 
@@ -116,7 +115,7 @@ public class MessagingInvariantsTests : SparkTestDriver
         services.AddSingleton<IRecipient<FastMessage>>(fast);
         await using var provider = services.BuildServiceProvider();
 
-        var bus = new MessageBus(Store, Options.Create(new SparkMessagingOptions()));
+        var bus = new MessageBus(Store, NSubstitute.Substitute.For<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(), Options.Create(new SparkMessagingOptions()));
         await bus.BroadcastAsync(new SlowMessage { Id = "slow/1" });
 
         await using var host = await StartManagerAsync(provider);
@@ -143,7 +142,7 @@ public class MessagingInvariantsTests : SparkTestDriver
         // not the subscription's, not the sweeper's — so it stayed here for ever and the work was
         // silently lost. For webhook traffic that meant an accepted delivery was dropped.
         string messageId;
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
             var stranded = new SparkMessage
             {
@@ -161,18 +160,18 @@ public class MessagingInvariantsTests : SparkTestDriver
             await session.SaveChangesAsync();
             messageId = stranded.Id!;
         }
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
         var sweeper = new MessageRetrySweeper(
             Store,
             Options.Create(new SparkMessagingOptions()),
             NullLogger<MessageRetrySweeper>.Instance,
-            new MessagingLeaseManager(Store, NullLogger<MessagingLeaseManager>.Instance) { IsHeld = true });
+            HeldLease());
 
         var reclaimed = await sweeper.ReclaimAbandonedAsync(CancellationToken.None);
         reclaimed.Should().Be(1, "the expired claim marks the message as abandoned");
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
             var after = await session.LoadAsync<SparkMessage>(messageId);
             after.Status.Should().Be(EMessageStatus.Pending);
@@ -195,7 +194,7 @@ public class MessagingInvariantsTests : SparkTestDriver
         var final = await AsyncWait.ForAsync(
             async () =>
             {
-                using var session = Store.OpenAsyncSession();
+                using var session = OpenSession();
                 return await session.LoadAsync<SparkMessage>(messageId);
             },
             m => m?.Status == EMessageStatus.Completed,
@@ -223,7 +222,7 @@ public class MessagingInvariantsTests : SparkTestDriver
         servicesB.AddSingleton<IRecipient<OrderedMessage>>(recipientB);
         await using var providerB = servicesB.BuildServiceProvider();
 
-        var bus = new MessageBus(Store, Options.Create(new SparkMessagingOptions()));
+        var bus = new MessageBus(Store, NSubstitute.Substitute.For<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(), Options.Create(new SparkMessagingOptions()));
         for (var i = 1; i <= 3; i++)
             await bus.BroadcastAsync(new OrderedMessage { Sequence = i });
 
@@ -246,62 +245,6 @@ public class MessagingInvariantsTests : SparkTestDriver
 
         var everySequence = recipientA.Seen.Concat(recipientB.Seen).OrderBy(x => x).ToList();
         everySequence.Should().Equal([1, 2, 3]);
-    }
-
-    /// <summary>
-    /// The upgrade path. A message stranded at <c>Processing</c> by a build from before claims
-    /// existed carries no <c>ClaimExpiresAtUtc</c>, so a reclaim query written only as
-    /// <c>ClaimExpiresAtUtc &lt;= now</c> can never match it — the fix would ship while every
-    /// message the bug had already stranded stayed stranded for ever.
-    /// <para>
-    /// Note the spelling: <c>== null</c> matches a missing JSON field, where <c>== false</c> would
-    /// not. The boolean gates elsewhere need <c>!= true</c> for exactly that reason.
-    /// </para>
-    /// </summary>
-    [Fact]
-    public async Task A_message_stranded_before_claims_existed_is_still_reclaimed()
-    {
-        string messageId;
-        using (var session = Store.OpenAsyncSession())
-        {
-            // The pre-upgrade shape: Processing, with no OwnerId and no ClaimExpiresAtUtc, because
-            // the build that wrote it had neither field.
-            var legacy = new SparkMessage
-            {
-                QueueName = "invariants-fast",
-                MessageType = typeof(FastMessage).AssemblyQualifiedName!,
-                PayloadJson = Newtonsoft.Json.JsonConvert.SerializeObject(new FastMessage { Id = "fast/legacy" }),
-                CreatedAtUtc = DateTime.UtcNow.AddDays(-3),
-                MaxAttempts = 5,
-                Status = EMessageStatus.Processing,
-                AttemptCount = 1,
-            };
-            await session.StoreAsync(legacy);
-            await session.SaveChangesAsync();
-            messageId = legacy.Id!;
-
-            // Remove the properties entirely, so the document matches what an older build persisted
-            // rather than merely holding nulls.
-            var metadata = session.Advanced.GetMetadataFor(legacy);
-            metadata[Raven.Client.Constants.Documents.Metadata.Collection] = "SparkMessages";
-        }
-        await Store.WaitForIndexingAsync();
-
-        var sweeper = new MessageRetrySweeper(
-            Store,
-            Options.Create(new SparkMessagingOptions()),
-            NullLogger<MessageRetrySweeper>.Instance,
-            new MessagingLeaseManager(Store, NullLogger<MessagingLeaseManager>.Instance) { IsHeld = true });
-
-        var reclaimed = await sweeper.ReclaimAbandonedAsync(CancellationToken.None);
-        reclaimed.Should().Be(1,
-            "a Processing message with no claim expiry was written by a build that could not set one, "
-            + "so it is abandoned by definition");
-
-        using var verify = Store.OpenAsyncSession();
-        var after = await verify.LoadAsync<SparkMessage>(messageId);
-        after.Status.Should().Be(EMessageStatus.Pending);
-        after.WakeUp.Should().BeTrue("it must be visible to the subscription query again");
     }
 
     // --- Invariant 5: a retry is scoped to one handler of one message ---------
@@ -400,7 +343,7 @@ public class MessagingInvariantsTests : SparkTestDriver
         services.AddSingleton<IRecipient<Message2>>(r2B);
         await using var provider = services.BuildServiceProvider();
 
-        var bus = new MessageBus(Store, Options.Create(new SparkMessagingOptions { MaxAttempts = 5 }));
+        var bus = new MessageBus(Store, NSubstitute.Substitute.For<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(), Options.Create(new SparkMessagingOptions { MaxAttempts = 5 }));
         await bus.BroadcastAsync(new Message1 { Id = "m1" });
         await bus.BroadcastAsync(new Message2 { Id = "m2" });
 
@@ -408,15 +351,15 @@ public class MessagingInvariantsTests : SparkTestDriver
 
         // Wait for BOTH messages to reach Completed. Asserting the positive: the retry has to
         // actually happen, not merely be scheduled.
-        await AsyncWait.UntilAsync(
-            () =>
+        await AsyncWait.ForAsync(
+            async () =>
             {
-                using var session = Store.OpenSession();
-                var all = session.Query<SparkMessage>().ToList();
-                return all.Count == 2 && all.All(m => m.Status == EMessageStatus.Completed);
+                using var session = OpenSession();
+                return await session.ToListAsync(session.Query<SparkMessage>());
             },
+            all => all.Count == 2 && all.All(m => m.Status == EMessageStatus.Completed),
             "both messages to complete, Message1 only after its handler's retry succeeds",
-            PollTimeout);
+            timeout: PollTimeout);
 
         // Settle, so a stray extra invocation would be caught rather than raced past.
         await Task.Delay(2000);
@@ -426,8 +369,8 @@ public class MessagingInvariantsTests : SparkTestDriver
         r2A.Calls.Should().Be(1, "another message's retry must not re-trigger this one's handlers");
         r2B.Calls.Should().Be(1, "another message's retry must not re-trigger this one's handlers");
 
-        using var verify = Store.OpenAsyncSession();
-        var messages = await verify.Query<SparkMessage>().ToListAsync();
+        using var verify = OpenSession();
+        var messages = await verify.ToListAsync(verify.Query<SparkMessage>());
 
         var message1 = messages.Single(m => m.MessageType.Contains(nameof(Message1), StringComparison.Ordinal));
         var message2 = messages.Single(m => m.MessageType.Contains(nameof(Message2), StringComparison.Ordinal));
@@ -500,7 +443,7 @@ public class MessagingInvariantsTests : SparkTestDriver
         services.AddSingleton<IRecipient<HeadOfLineMessage>>(recipient);
         await using var provider = services.BuildServiceProvider();
 
-        var bus = new MessageBus(Store, Options.Create(new SparkMessagingOptions { MaxAttempts = 2 }));
+        var bus = new MessageBus(Store, NSubstitute.Substitute.For<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(), Options.Create(new SparkMessagingOptions { MaxAttempts = 2 }));
         await bus.BroadcastAsync(new HeadOfLineMessage { Sequence = 1 });   // poison, first
         for (var i = 2; i <= 4; i++)
             await bus.BroadcastAsync(new HeadOfLineMessage { Sequence = i });
@@ -519,8 +462,8 @@ public class MessagingInvariantsTests : SparkTestDriver
         var poisoned = await AsyncWait.ForAsync(
             async () =>
             {
-                using var session = Store.OpenAsyncSession();
-                var all = await session.Query<SparkMessage>().ToListAsync();
+                using var session = OpenSession();
+                var all = await session.ToListAsync(session.Query<SparkMessage>());
                 return all.FirstOrDefault(m => m.PayloadJson.Contains("\"Sequence\":1"));
             },
             m => m?.Status == EMessageStatus.DeadLettered,
@@ -545,7 +488,7 @@ public class MessagingInvariantsTests : SparkTestDriver
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(Store);
+        AddStore(services); // #536 D40: messaging runs on ISparkStore/ISparkSubscriptions/ISparkAtomicValues
         services.AddSparkMessaging(o =>
         {
             o.FallbackPollInterval = TimeSpan.FromSeconds(1);
@@ -571,6 +514,66 @@ public class MessagingInvariantsTests : SparkTestDriver
         {
             try { await sweeper.StopAsync(CancellationToken.None); } catch { /* teardown */ }
             try { await manager.StopAsync(CancellationToken.None); } catch { /* teardown */ }
+        }
+    }
+
+    /// <summary>The RavenDB half: a message stored before the claim fields existed has no such fields at all, which only a document store can hold (#777 S6).</summary>
+    public sealed class OnRavenDB : MintPlayer.Spark.Testing.RavenSparkTestDriver
+    {
+        /// <summary>
+        /// The upgrade path. A message stranded at <c>Processing</c> by a build from before claims
+        /// existed carries no <c>ClaimExpiresAtUtc</c>, so a reclaim query written only as
+        /// <c>ClaimExpiresAtUtc &lt;= now</c> can never match it — the fix would ship while every
+        /// message the bug had already stranded stayed stranded for ever.
+        /// <para>
+        /// Note the spelling: <c>== null</c> matches a missing JSON field, where <c>== false</c> would
+        /// not. The boolean gates elsewhere need <c>!= true</c> for exactly that reason.
+        /// </para>
+        /// </summary>
+        [Fact]
+        public async Task A_message_stranded_before_claims_existed_is_still_reclaimed()
+        {
+            string messageId;
+            using (var session = Store.OpenAsyncSession())
+            {
+                // The pre-upgrade shape: Processing, with no OwnerId and no ClaimExpiresAtUtc, because
+                // the build that wrote it had neither field.
+                var legacy = new SparkMessage
+                {
+                    QueueName = "invariants-fast",
+                    MessageType = typeof(FastMessage).AssemblyQualifiedName!,
+                    PayloadJson = Newtonsoft.Json.JsonConvert.SerializeObject(new FastMessage { Id = "fast/legacy" }),
+                    CreatedAtUtc = DateTime.UtcNow.AddDays(-3),
+                    MaxAttempts = 5,
+                    Status = EMessageStatus.Processing,
+                    AttemptCount = 1,
+                };
+                await session.StoreAsync(legacy);
+                await session.SaveChangesAsync();
+                messageId = legacy.Id!;
+
+                // Remove the properties entirely, so the document matches what an older build persisted
+                // rather than merely holding nulls.
+                var metadata = session.Advanced.GetMetadataFor(legacy);
+                metadata[Raven.Client.Constants.Documents.Metadata.Collection] = "SparkMessages";
+            }
+            await Store.WaitForIndexingAsync();
+
+            var sweeper = new MessageRetrySweeper(
+                Store.SparkStore(),
+                Options.Create(new SparkMessagingOptions()),
+                NullLogger<MessageRetrySweeper>.Instance,
+                Store.HeldLease());
+
+            var reclaimed = await sweeper.ReclaimAbandonedAsync(CancellationToken.None);
+            reclaimed.Should().Be(1,
+                "a Processing message with no claim expiry was written by a build that could not set one, "
+                + "so it is abandoned by definition");
+
+            using var verify = Store.OpenAsyncSession();
+            var after = await verify.LoadAsync<SparkMessage>(messageId);
+            after.Status.Should().Be(EMessageStatus.Pending);
+            after.WakeUp.Should().BeTrue("it must be visible to the subscription query again");
         }
     }
 }

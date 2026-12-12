@@ -73,17 +73,11 @@ jobs:
     - name: Build affected projects (Nx)
       run: npx nx affected --target=build --exclude='@spark-demo/*,@spark-apps/*,*.Tests'
 
-    # The GS1 core is written once, in libs/gs1/MintPlayer.Spark.Gs1/pg (Polyglot). Its C# is generated at
-    # build time, but the TypeScript copy in ng-spark's scanning entry point is committed, so check that it
-    # matches the .pg sources (docs/polyglot_migration_PRD.md D3), with the CLI the NuGet package ships.
-    - name: Verify the generated GS1 TypeScript is up to date
-      working-directory: libs/gs1/MintPlayer.Spark.Gs1
-      run: |
-        dotnet restore MintPlayer.Spark.Gs1.csproj
-        ver=$(grep -oP 'Include="MintPlayer.Polyglot.MSBuild" Version="\K[^"]+' MintPlayer.Spark.Gs1.csproj)
-        pg="${NUGET_PACKAGES:-$HOME/.nuget/packages}/mintplayer.polyglot.msbuild/$ver/tools/linux-x64/polyglot"
-        chmod +x "$pg"
-        "$pg" build --check --only typescript
+    # The GS1 core is written once, in libs/gs1/MintPlayer.Spark.Gs1/pg (Polyglot). Neither copy is committed: MSBuild
+    # writes the C#, and ng-spark's `generate` target the TypeScript in its scanning entry point (owner, 2026-12-01).
+    # Nx runs it before ng-spark's build and tests; the spec type-check below runs tsc directly, so it asks for it here.
+    - name: Generate the GS1 TypeScript
+      run: npx nx run @mintplayer/ng-spark:generate
 
     # vitest strips TypeScript without checking it, and the library build (ng-packagr) excludes the
     # spec files, so a type error in a spec was never reported anywhere: ten had built up in
@@ -116,7 +110,7 @@ jobs:
     # automatic: code-coverage-deploy.yml maintains its ProjectReference closure as a hand-written path list. A
     # check that silently does nothing when that bookkeeping slips is worse than a slow one.
     - name: Restore the Spark app binaries the verifications need
-      run: npx nx run-many --target=build --projects=DemoApp,HR,Fleet,QnA,SparkId,CodeCoverage,SeoTester,MintPlayer
+      run: npx nx run-many --target=build --projects=DemoApp,HR,Fleet,QnA,SparkId,CodeCoverage,SeoTester,MintPlayer,SqlDemo,Readings
 
     # Catches a change that touched the entity classes without regenerating the model. Without this
     # the mismatch is only noticed at deployment, where it stops the application from starting.
@@ -127,7 +121,7 @@ jobs:
     # compiled against. Exit 3 means drift; the run fails before the slow test suite.
     - name: Verify Spark models are in sync
       run: |
-        for project in apps/DemoApp/DemoApp apps/HR/HR apps/Fleet/Fleet apps/QnA/QnA apps/SparkId/SparkId apps/CodeCoverage/CodeCoverage apps/SeoTester/SeoTester apps/MintPlayer/MintPlayer; do
+        for project in apps/DemoApp/DemoApp apps/HR/HR apps/Fleet/Fleet apps/QnA/QnA apps/SparkId/SparkId apps/CodeCoverage/CodeCoverage apps/SeoTester/SeoTester apps/MintPlayer/MintPlayer apps/SqlDemo/SqlDemo apps/Readings/Readings; do
           name="$(basename "$project")"
           # Globbed rather than hardcoding net11.0, so a target-framework bump cannot turn this
           # guard into a false alarm. Better than dotnet's start-process error, which names a path
@@ -152,7 +146,7 @@ jobs:
     # --spark-synchronize-security and commit the baseline. Exit 2: security.json does not compose.
     - name: Verify the anonymous surface has not widened
       run: |
-        for project in apps/DemoApp/DemoApp apps/HR/HR apps/Fleet/Fleet apps/QnA/QnA apps/SparkId/SparkId apps/CodeCoverage/CodeCoverage apps/SeoTester/SeoTester apps/MintPlayer/MintPlayer; do
+        for project in apps/DemoApp/DemoApp apps/HR/HR apps/Fleet/Fleet apps/QnA/QnA apps/SparkId/SparkId apps/CodeCoverage/CodeCoverage apps/SeoTester/SeoTester apps/MintPlayer/MintPlayer apps/SqlDemo/SqlDemo apps/Readings/Readings; do
           name="$(basename "$project")"
           # Globbed rather than hardcoding net11.0, so a target-framework bump cannot turn this
           # guard into a false alarm. Better than dotnet's start-process error, which names a path
@@ -272,9 +266,14 @@ jobs:
         files: |
           tests/*/coverage/**/coverage.cobertura.xml
           apps/CodeCoverage/*/coverage/**/coverage.cobertura.xml
+          apps/Mercator/*/coverage/**/coverage.cobertura.xml
+          apps/MintPlayer/*/coverage/**/coverage.cobertura.xml
+          apps/SeoTester/*/coverage/**/coverage.cobertura.xml
           libs/node_packages/*/coverage/cobertura-coverage.xml
+          libs/mercator/*/coverage/cobertura-coverage.xml
           apps/CodeCoverage/CodeCoverage/ClientApp/coverage/cobertura-coverage.xml
           coverage/@spark-apps/code-coverage/cobertura-coverage.xml
+          coverage/@spark-apps/mercator/cobertura-coverage.xml
           apps/CodeCoverage/action/coverage/cobertura-coverage.xml
           apps/CodeCoverage/dependency-action/coverage/cobertura-coverage.xml
         disable-search: true

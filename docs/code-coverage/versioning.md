@@ -109,12 +109,13 @@ steps:
     run: dotnet pack -c Release -o nupkgs
   - if: steps.publishes.outputs.value == 'true'
     run: dotnet nuget push 'nupkgs/*.nupkg' --source https://api.nuget.org/v3/index.json --api-key "${{ secrets.NUGET_API_KEY }}" --skip-duplicate
+  # No token: npmjs trusted publishing (id-token: write, a trusted publisher per package).
   - if: steps.publishes.outputs.value == 'true'
-    uses: MintPlayer/github-actions/publish-npm-packages@b08fbddf0b285a8633ac138b89d79ceb8cc8c888
+    uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
     with:
       folder: dist/libs
       registries: |
-        [{ "url": "https://registry.npmjs.org", "token": "${{ secrets.NPM_TOKEN }}" }]
+        [{ "url": "https://registry.npmjs.org" }]
 ```
 
 The action's inputs and outputs (`released`, `versions`, `dist-tags`) are listed in
@@ -257,11 +258,16 @@ versioning:
     MintPlayer.SourceGenerators: { anchor: free }   # D7: free, or the id of the package whose major it follows
     "@acme/stable-lib": { prerelease: upstream }    # a package pin wins over the repository pin
     Acme.Generators: { line: dotnet }               # #568 D19: the ecosystem whose lines release it
+    "@acme/web": { inputs: [libs/core/pg] }         # D4 amendment: paths outside its folder that release it too
   lines:                             # #568: present (even empty) = release only from release lines
     pattern: "release/{ecosystem}-{major}.x"        # the default; both placeholders, once each
     prerelease: { dotnet-10.x: upstream }           # D14: a label per line, between the package pin and `prerelease`
 ```
 
+- **`packages.<id>.inputs`** lists repository paths outside the package's folder whose changes release it too, such
+  as the sources of a file its build generates into it and nobody commits. Spark's `@mintplayer/ng-spark` names the
+  GS1 core's Polyglot sources this way. A path is a folder or a file as git names it, at most 16 per package. Globs
+  are refused: the diff takes each path literally, so a glob would match nothing.
 - **`prerelease`** sets the label outright; upstream prereleases never override it. `upstream` (the default) mirrors
   the least mature upstream label, the SDK included. `stable` releases without a label whatever upstream says: use it
   for a package whose dependency never ships a stable (MintPlayer.GraphQL on Octokit.GraphQL `0.4.0-beta`); NuGet then

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using System.Security.Claims;
 using CodeCoverage.ApiTokens;
@@ -9,15 +10,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Controllers;
 
 /// <summary>The status response carries the commit's assembly next to the build's own numbers.</summary>
-public class UploadsControllerAssemblyStatusTests : CoverageRavenTest
+public class UploadsControllerAssemblyStatusTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoId = 4343;
     private const string RepoName = "acme/gadgets";
@@ -36,11 +35,11 @@ public class UploadsControllerAssemblyStatusTests : CoverageRavenTest
         public Task DelayBroadcastAsync<TMessage>(TMessage message, TimeSpan delay, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
-    private static UploadsController CreateController(IAsyncDocumentSession session)
+    private UploadsController CreateController(ISparkSession session)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         services.AddSingleton<IMessageBus>(new NullMessageBus());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Coverage:BaseUrl"] = "https://coverage.example.com" })
@@ -50,7 +49,7 @@ public class UploadsControllerAssemblyStatusTests : CoverageRavenTest
         services.AddSingleton<IForgeIntegrationResolver>(scriptedForge);
         services.AddScoped<IBaseResolver, BaseResolver>();
         services.AddScoped<CodeCoverage.Services.IRepositoryResolver>(sp =>
-            new TestRepositoryResolver(sp.GetService<Raven.Client.Documents.Session.IAsyncDocumentSession>()));
+            new TestRepositoryResolver(sp.GetService<ISparkSession>()));
         services.AddScoped<CodeCoverage.Ingestion.IUploadIngestor, CodeCoverage.Ingestion.UploadIngestor>();
         services.AddScoped<UploadsController>();
 
@@ -75,11 +74,11 @@ public class UploadsControllerAssemblyStatusTests : CoverageRavenTest
     [Fact]
     public async Task Status_reports_the_commit_assembly_beside_the_builds_own_coverage()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var commitId = Commit.DocumentId(EForgeProvider.GitHub, RepoId, Sha);
         var buildId = Build.DocumentId(EForgeProvider.GitHub, RepoId, Sha, 7, 1);
 
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository
             {
@@ -109,9 +108,9 @@ public class UploadsControllerAssemblyStatusTests : CoverageRavenTest
             }, CommitAssembly.DocumentId(commitId));
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var response = Body(await CreateController(session).Status(RepoName, Sha, 7));
 
         // The build's own number is untouched…
@@ -129,10 +128,10 @@ public class UploadsControllerAssemblyStatusTests : CoverageRavenTest
     [Fact]
     public async Task Status_has_no_assembly_before_the_first_finalize()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var commitId = Commit.DocumentId(EForgeProvider.GitHub, RepoId, Sha);
 
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository
             {
@@ -146,9 +145,9 @@ public class UploadsControllerAssemblyStatusTests : CoverageRavenTest
             }, Build.DocumentId(EForgeProvider.GitHub, RepoId, Sha, 7, 1));
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var response = Body(await CreateController(session).Status(RepoName, Sha, 7));
 
         response.Assembly.Should().BeNull();

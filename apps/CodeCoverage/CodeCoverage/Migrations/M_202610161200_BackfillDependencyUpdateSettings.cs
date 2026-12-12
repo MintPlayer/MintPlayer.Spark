@@ -29,10 +29,18 @@ public partial class M_202610161200_BackfillDependencyUpdateSettings : ISparkMig
     public static string? Description =>
         "Accounts and repositories get the dependency updater's settings with their defaults, so they can be queried";
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IDocumentStore? raven;
+
+    /// <summary>RavenDB's store: the documents this migration converts were only ever written to RavenDB (#756 PRD D3 (b)).</summary>
+    private IDocumentStore store => raven ?? throw new InvalidOperationException("A RavenDB migration ran without RavenDB.");
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
+        // RavenDB only (#756 PRD D3 (b)): IDocumentStore is registered by UseRavenDb alone, and a database on another
+        // store never held these documents.
+        if (raven is null)
+            return;
+
         // RQL strings rather than typed references, as in M_202609092000: a migration is a fact about a database at a
         // moment in time, and an enum renamed later must not change what this one meant.
         await PatchAsync("""

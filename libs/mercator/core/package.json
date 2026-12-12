@@ -1,0 +1,27 @@
+{
+  "name": "@mintplayer/mercator-core",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "Mercator's drawing model without a framework: entities, tables, operations with their inverses, undo history, geometry, angle units and coordinate reference systems.",
+  "keywords": ["cad", "survey", "geometry", "lambert", "mintplayer"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/mercator/core"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "geotiff": "3.0.5",
+    "proj4": "2.23.0"
+  },
+  "devDependencies": {
+    "clipper2-ts": "3.0.0"
+  },
+  "scripts": {
+    "test": "vitest run"
+  }
+}

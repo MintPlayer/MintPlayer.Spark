@@ -16,6 +16,7 @@ The git writer must be configured on the server.
 |---|---|---|
 | Code coverage | A checklist item pointing to the upload step for your stack (`/coverage/setup`). The bot never edits a CI workflow it cannot know. | — |
 | Dependency updates | `.github/workflows/dependency-lookup.yml` and `dependency-apply.yml`, a `dependencies:` section; `.github/dependabot.yml` is removed. See [dependency-updates.md](dependency-updates.md). | `DependencyUpdates` set to Enabled and the onboard signal sent. |
+| Formatting | `.github/workflows/formatting.yml`, which formats or lints in your runner for the FormatRepository and LintRepository actions and proves the merge queue's `whitespace` resolutions. See [formatting.md](formatting.md). | — (run FormatRepository once) |
 | Merge queue | A `mergeQueue:` section. With release lines, `branches: [<default>, supported-lines]`; an existing section without `branches` gets that key, one with its own list gets a note. See [merge-queue.md](merge-queue.md). | — |
 | Package versioning | What [versioning.md § Onboarding](versioning.md#onboarding) lists. | One seed tag per package at the merge commit. |
 | Release lines | `versioning.lines` and the table of old line branches to rename (D2). With exactly one push workflow running the versioning step, the current lines are promoted with `/release` and wait for that workflow (`current: promote`, segment T6; [versioning.md](versioning.md#promoted-lines-release-segment-p)). Either way ruleset 3 gives the App its bypass at once, so it can create the lines at the merge. With none or several, `lines: {}` (backports) and a note saying how to switch. An existing `versioning.lines` is left as it is; when it takes backports but exactly one workflow could prove a commit, a note says how to switch (gap G2). With lines, the versioning workflows' `push` filter and every `pull_request` filter that names the default branch also take `'release/*-*.x'`, so the lines publish and their pull requests get checked; a trigger without a filter, any other workflow's `push`, and filters that `branches-ignore` the lines or negate a branch (a note) are left alone (gap G3). Picking it includes package versioning. The bot also creates the release lines that have no branch: the current line of each package's platform, and, for each lower `netX.0` a package still targets, an older line once you choose **Create it** for it ([onboarding_line_cuts_PRD.md](../onboarding_line_cuts_PRD.md)). A package with its own `versioning.packages.<id>.anchor` is left to the versioning run. See [backports.md](backports.md). | The renames, the release lines created from the merge commit, and a regenerate-workflow pull request into each supported line (D9). |
@@ -104,6 +105,13 @@ Until #649 such a refusal sat in the middle of an "Applied without a pull reques
   asks for a GitHub popup and sets them up on the default branch right after the pull request opens
   ([merge-queue.md §3](merge-queue.md)). Without the rulesets OAuth app, or when the read is refused, the confirmation
   says they are left to set by hand. Ruleset 1 covers the release lines too, so their updates go through the queue.
+- **A summary job in CI, for the merge queue** (#714). Add one job that `needs` every other job, runs `if: always()`
+  and fails when any of them failed, was cancelled or was skipped. Then pick it as the setup's **Summary job**. The
+  rulesets then require that job and the App's own checks only. Renaming, joining or splitting any other job never
+  touches them, and never leaves a queued pull request waiting for a name that will not report again. The bot never
+  edits a CI workflow, so this one is yours to add. Spark's is `pull-request` in `.github/workflows/pull-request.yml`.
+  Without one, a renamed required job leaves queued pull requests stuck until a manager follows the bell and runs "Set
+  up rulesets" again ([merge-queue.md §3.4](merge-queue.md)).
 - Anything under "To do by hand" in the pull request: a file the bot could not edit safely.
 
 ## Central package management

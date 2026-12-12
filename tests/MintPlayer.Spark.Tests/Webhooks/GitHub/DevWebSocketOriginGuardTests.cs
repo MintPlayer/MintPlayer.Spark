@@ -18,7 +18,7 @@ public class DevWebSocketOriginGuardTests(SparkSharedDatabase database)
     : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
 {
     private SparkEndpointFactory<TestSparkContext> Factory() => new(
-        Store,
+        Database,
         models: [],
         configureSpark: spark => spark.AddMessaging().AddGithubWebhooks(o =>
         {

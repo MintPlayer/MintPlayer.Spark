@@ -224,6 +224,23 @@ export const appConfig: ApplicationConfig = {
 The `name` must match the `renderer` value in your model JSON exactly. `withAttributeRenderers` may be
 listed more than once (an add-on's renderers beside the app's): every set is merged into one list.
 
+### Renderers for one component: `provideAttributeRenderers`
+
+Whatever `provideSpark` registers ends up in the app's initial bundle, together with everything the renderer imports. A
+renderer that only one lazily loaded component needs can be provided by that component instead. It then applies to
+every form, detail page and grid inside it, ahead of the app's renderers, and stays in that component's chunk (#753,
+D26):
+
+```typescript
+import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
+
+@Component({
+  selector: 'app-properties-panel',
+  providers: [provideAttributeRenderers([{ name: 'mercatorTrueColor', editComponent: TrueColorRendererComponent }])],
+})
+export class PropertiesPanelComponent {}
+```
+
 ## Inputs Provided to Renderers
 
 A renderer replaces the **value cell** only. The host keeps rendering the label, and with it the
@@ -243,6 +260,8 @@ you need.
 | `formData` | `Record<string, any>` | Yes | - | - | All attribute values (detail page only, for cross-field logic); AsDetail keys carry the nested PO(s) |
 | `item` | `PersistentObject \| Record<string, any>` | Yes | Yes | AsDetail cells only | The row/object this attribute belongs to (see [Row context](#row-context-the-item-input)) |
 | `valueChange` | `(value: any) => void` | - | - | Yes | Callback to report value changes to the parent form. Omitting it disables write-back |
+| `objectTypeId` | `string` | - | - | Yes (not AsDetail cells) | The entity type's `id`, for a renderer that talks to the server about the object (the file upload, #700) |
+| `objectId` | `string \| undefined` | - | - | Yes (not AsDetail cells) | The id of the object being edited; undefined on a create page |
 
 ## AsDetail Values
 
@@ -393,15 +412,37 @@ After synchronization, the model JSON will contain `"dataType": "color"` for the
 
 Spark checks for a custom renderer before applying built-in rendering:
 
+Every host (detail page, grid cell, AsDetail cells, edit form, dashboard tile, filter labels) finds the
+renderer through one exported function, `resolveAttributeRenderer(registry, attr, slot)` from
+`@mintplayer/ng-spark/renderers`: the registration **named** by `attr.renderer` that provides the slot,
+else the first registration for the attribute's **`dataType`** that provides it, else none.
+
 **Detail page / Query list:**
-1. Custom renderer (if `attr.renderer` matches a registration)
+1. Custom renderer (`attr.renderer` by name, then a registration for the `dataType`)
 2. Built-in rendering (boolean toggle, color swatch, Reference link, etc.)
 3. Plain text
 
 **Create / Edit form:**
-1. Custom edit renderer (if `attr.renderer` matches a registration with `editComponent`)
+1. Custom edit renderer (`attr.renderer` by name, then a registration for the `dataType`, with an `editComponent`)
 2. Built-in input (boolean toggle, Reference selector, etc.)
-3. Default `<input>` based on `dataType`
+3. Default `<input>` based on `dataType`. A stored-file attribute (`storesFile`) never falls back to it: without
+   `withFileAttributes()` the form shows "File attributes are not enabled in this app." instead.
+
+## A default renderer per data type (`dataType`)
+
+A registration with `dataType` becomes the renderer of **every** attribute of that data type that does not name one
+itself. An attribute's own `renderer` still wins, and a registration listed earlier wins: an app's
+`withAttributeRenderers` comes before ng-spark's shipped sets (`SparkFeatureOrder.builtInRegistrations`), so an app can
+replace a shipped data-type renderer.
+
+```ts
+withAttributeRenderers([
+  { name: 'my-image', dataType: 'Image', editComponent: MyImageUploadComponent },
+])
+```
+
+`withFileAttributes()` (`@mintplayer/ng-spark/files`) registers the file renderers this way for `BinaryFile` and `Image`;
+see [File attributes](guide-file-attributes.md).
 
 ## AsDetail row renderers (`rowComponent`)
 
@@ -448,6 +489,8 @@ A registration of your own can draw across the whole row too: `fullWidth: true`.
   id); `compareAttribute`; for an AsDetail list `compareRowKeyPattern` + `compareRowKeyReplacement`
   and `compareRowAttribute` (for a single AsDetail object, `compareRowAttribute` alone).
 - `@mintplayer/ng-spark/moderation` → `sparkModerationRenderers` (`spark-vote`).
+- `@mintplayer/ng-spark/files` → `withFileAttributes()`: `spark-file` (`BinaryFile`) and `spark-image` (`Image`), each
+  an upload edit renderer, a detail renderer and a grid cell, registered by data type (#700).
 
 ## Query page URL scope
 
@@ -476,6 +519,7 @@ multi-provider tokens in `@mintplayer/ng-spark/panels`:
 | `SPARK_DETAIL_ACTIONS` (`withDetailActions`) | the detail page's action bar | `context = input.required<SparkDetailContext>()` |
 | `SPARK_QUERY_LIST_ACTIONS` (`withQueryListActions`) | the query page's action bar | `context = input.required<SparkQueryListContext>()` |
 | `SPARK_QUERY_ROW_ACTIONS` (`withQueryRowActions`) | every Spark grid's per-row `⋮` menu (query page and sub-query card) | not a component: a `SparkQueryRowAction` (`id`, `labelKey`, `isOffered(scope)`, `run(context)`; `run` executes in the grid's injection context, a rejection shows in the grid's alert) |
+| `SPARK_QUERY_VIEWS` (`withQueryViews`) | instead of the selection bar and datatable of every Spark grid whose query it matches (`matches(query, entityType, host)`, `host` being `'page'` or `'card'`) | `context = input.required<SparkQueryViewContext>()` |
 
 `SparkDetailContext` carries the route's `type` and `id`, the loaded `item`, its `entityType`, the
 type-level `permissions` (`null` while loading), the `deleted` mode the row was loaded with, and
@@ -484,6 +528,38 @@ type-level `permissions` (`null` while loading), the `deleted` mode the row was 
 object is passed whenever the page changes, so read it as a value. Each component checks its own
 rights and renders nothing when it does not apply. Registering the same `id` again replaces an entry
 in its original slot. `order` (panels) and `priority` (actions, default 60) sort them.
+
+A query view draws a list its own way: Mercator's file manager over its drawings (#819). The first view
+that matches wins. The grid keeps its spinner, its alert, the page notifications and every action.
+`SparkQueryViewContext` gives the view:
+
+- the `query`, `entityType`, `permissions`, `parent` and `deleted` mode;
+- `offersCreate`, whether the toolbar offers New: the right, unless the last result withheld `New` (a quota, say). A
+  view that makes rows its own way, as Mercator's upload does, follows it;
+- `selectionMode`, and the `selection` with `setSelection(rows)`: the toolbar's selection rules, Edit,
+  Delete and the custom actions act on it;
+- `fetch`, Spark's own page fetch, which also records the result count, the withheld actions and the
+  notifications;
+- `reloadToken`, to fetch again when it moves: an action's `refreshOnCompleted`, a new search or filter;
+- `columns` and `cellValue(row, column)`: the result's columns, and what the grid would draw in a cell (a
+  lookup's label, a reference's breadcrumb, a `Date`);
+- `showError(message)`, which shows a failure in the grid's alert;
+- `rowLink(row)` and `openRow(row)`.
+
+Two flags change the query page around it:
+
+- `ownsSearch` hides Spark's search box.
+- `ownsParentScope` keeps the URL's `?parentId=&parentType=` as the view's own state, an open folder.
+  It is not shown under "Filtered by", and Clear keeps it. New creates inside it, which the server
+  accepts only when the query is one of the parent type's sub-queries. A new parent keeps the grid and
+  the view: only `context.parent` and `context.fetch` change.
+
+A view does not follow a live query: the live pushes refresh the datatable it replaces.
+
+`withQueryViews` sits in the app's configuration, so a view's component and everything it imports land in the first
+bundle of every page. For a heavy view, register a small host whose template defers it:
+`@defer (on immediate) { <app-my-view [context]="context()" /> }`. Mercator's file manager went from every page's first
+bundle (134 kB) into a chunk of its own that only My drawings loads (`library-view-host.component.ts`).
 
 `withHistory()` (`@mintplayer/ng-spark/history`) and `withSoftDelete()`
 (`@mintplayer/ng-spark/soft-delete`) are built this way; see the History and SoftDelete package

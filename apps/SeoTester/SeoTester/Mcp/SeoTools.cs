@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Mcp;
@@ -45,15 +46,16 @@ namespace SeoTester.Mcp;
 /// </para>
 /// </remarks>
 [McpServerToolType]
-public sealed class SeoTools(
-    IQueryExecutor queries,
-    IQueryLoader queryLoader,
-    IModelLoader models,
-    IDatabaseAccess database,
-    ISparkMcpActions actions,
-    IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> jsonOptions,
-    TimeProvider time)
+public sealed partial class SeoTools
 {
+    [Inject] private readonly IQueryExecutor queries;
+    [Inject] private readonly IQueryLoader queryLoader;
+    [Inject] private readonly IModelLoader models;
+    [Inject] private readonly IDatabaseAccess database;
+    [Inject] private readonly ISparkMcpActions actions;
+    [Inject] private readonly IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> jsonOptions;
+    [Inject] private readonly TimeProvider time;
+
     private const int MaxSitesPerPage = 100;
     private const int MaxPagesPerCall = 200;
     private const int QueryBatch = 100;

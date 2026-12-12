@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Migrations;
@@ -125,7 +126,7 @@ public class ApiTokenReferencesItsAccountMigrationTests : CoverageRavenTest
     }
 
     private static Task RunAsync(IDocumentStore store)
-        => new Migration(store, NullLogger<Migration>.Instance).UpAsync(CancellationToken.None);
+        => new Migration(NullLogger<Migration>.Instance, store).UpAsync(CancellationToken.None);
 
     /// <summary>
     /// Stores a token, then patches the legacy owner fields onto it — the entity no longer declares
@@ -178,9 +179,9 @@ public class ApiTokenReferencesItsAccountMigrationTests : CoverageRavenTest
 
         using (var verify = store.OpenAsyncSession())
         {
-            (await verify.LoadAsync<ApiToken>("ApiTokens/pair")).Account.Should().Be(GitLab7);
-            (await verify.LoadAsync<ApiToken>("ApiTokens/key")).Account.Should().Be(GitHub9);
-            (await verify.LoadAsync<ApiToken>("ApiTokens/login")).Account.Should().Be(GitHub7);
+            (await verify.LoadAsync<ApiToken>("ApiTokens/pair")).Account.Should().Be(Id<Account>.FromTrusted(GitLab7));
+            (await verify.LoadAsync<ApiToken>("ApiTokens/key")).Account.Should().Be(Id<Account>.FromTrusted(GitHub9));
+            (await verify.LoadAsync<ApiToken>("ApiTokens/login")).Account.Should().Be(Id<Account>.FromTrusted(GitHub7));
             // Unresolvable: fails closed, no account.
             (await verify.LoadAsync<ApiToken>("ApiTokens/unknown")).Account.Should().BeNull();
         }
@@ -224,6 +225,6 @@ public class ApiTokenReferencesItsAccountMigrationTests : CoverageRavenTest
         await RunAsync(store);
 
         using var verify = store.OpenAsyncSession();
-        (await verify.LoadAsync<ApiToken>("ApiTokens/pair")).Account.Should().Be(GitHub7);
+        (await verify.LoadAsync<ApiToken>("ApiTokens/pair")).Account.Should().Be(Id<Account>.FromTrusted(GitHub7));
     }
 }

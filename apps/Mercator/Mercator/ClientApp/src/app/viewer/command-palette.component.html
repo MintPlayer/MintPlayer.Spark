@@ -1,0 +1,43 @@
+<bs-modal [open]="open()" (openChange)="open.set($event)">
+  <ng-container *bsModalHeader>{{ 'app.commands' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the search box needs its own <bs-form> for its styles. -->
+    <bs-form>
+      <bs-input-group class="palette-search">
+        <span class="addon">
+          <spark-icon name="search" />
+        </span>
+        <input
+          #field
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          [title]="'app.commandPaletteSearchTitle' | t"
+          [placeholder]="'app.paletteSearch' | t"
+          [value]="query()"
+          (input)="type($any($event.target).value)"
+          (keydown)="key($event)"
+          data-palette-search
+        />
+      </bs-input-group>
+      <bs-table [hover]="true">
+        <tbody>
+          @for (entry of matches(); track entry.id; let i = $index) {
+            <tr class="palette-row" [class.table-active]="i === selected()" (click)="choose(entry.id)" [attr.data-palette-command]="entry.id">
+              <td>{{ entry.name }}</td>
+              <td class="aliases">{{ entry.aliases.join(', ') }}</td>
+              <td class="aliases" data-palette-key>{{ entry.key }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td class="empty" colspan="3" data-palette-empty>{{ 'app.paletteEmpty' | t }}</td>
+            </tr>
+          }
+        </tbody>
+      </bs-table>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="open.set(false)" [title]="'app.commandPaletteCancelTitle' | t">{{ 'common.cancel' | t }}</button>
+  </ng-container>
+</bs-modal>

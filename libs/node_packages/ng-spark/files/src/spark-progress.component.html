@@ -1,0 +1,19 @@
+<ol class="spark-progress">
+  @for (phase of progress().phases(); track phase.key) {
+    <li class="spark-progress-phase" [attr.data-state]="phase.state">
+      <div class="spark-progress-head">
+        <span class="spark-progress-label">{{ phase.label }}</span>
+        <span class="spark-progress-figure">{{ figure(phase) }}</span>
+      </div>
+      <bs-progress [height]="6" [indeterminate]="phase.state === 'active' && phase.total === null">
+        <bs-progress-bar
+          [value]="percent(phase)"
+          [minimum]="0"
+          [maximum]="100"
+          [color]="color(phase)"
+          [striped]="phase.state === 'active'"
+          [animated]="phase.state === 'active'" />
+      </bs-progress>
+    </li>
+  }
+</ol>

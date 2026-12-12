@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Logging.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Logging.Services;
 
@@ -9,8 +11,11 @@ namespace MintPlayer.Spark.Logging.Services;
 /// Filter it like any provider, under <c>Logging:Document:LogLevel</c>.
 /// </summary>
 [ProviderAlias("Document")]
-internal sealed class DocumentLoggerProvider(TimeProvider time) : ILoggerProvider, ISupportExternalScope
+[Register(typeof(ILoggerProvider), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
+internal sealed partial class DocumentLoggerProvider : ILoggerProvider, ISupportExternalScope
 {
+    [Inject] private readonly TimeProvider time;
+
     private IExternalScopeProvider? scopes;
     private DateTime UtcNow => time.GetUtcNow().UtcDateTime;
 

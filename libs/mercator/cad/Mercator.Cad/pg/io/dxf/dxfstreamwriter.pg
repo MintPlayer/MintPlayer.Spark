@@ -1,0 +1,393 @@
+// ACadSharp's DXF stream writers (IO/DXF/DxfStreamWriter/IDxfStreamWriter.cs, DxfStreamWriterBase.cs,
+// DxfAsciiWriter.cs and DxfBinaryWriter.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): group codes and their
+// values, as text lines or as binary. Each is the inverse of the stream reader of its kind (dxfstreamreader.pg).
+//
+// Where ACadSharp differs:
+// - A value is a DxfValue, converted to its group code's type as ACadSharp's Convert calls convert its object; the
+//   typed writers (writeString, writeDouble, …) make one. A value that does not fit its group's type throws, as
+//   Convert does.
+// - The output is one byte buffer (toBytes); ACadSharp writes to a stream.
+// - A text line ends with CR LF, as AutoCAD writes it, on every machine; ACadSharp's StreamWriter ends it with the
+//   machine's newline (LF on Linux).
+// - A double is written as Polyglot writes a number on every target (ECMAScript's Number::toString): the shortest
+//   digits that read back to the same value, 0.00001 and 1e+21 where ACadSharp's "R" writes 1E-05 and 1E+21. With a
+//   decimal precision it is rounded half away from zero to that many decimals and written the same way, where
+//   ACadSharp formats it as "0.###…", which never has an exponent.
+// - A handle-valued map member (a DxfObject) writes its object's handle, as ACadSharp's getRawValue gives it.
+import { Bytes, BinaryWriter } from "std.binary"
+import { Encoding } from "std.encoding"
+import { Math } from "std.math"
+import "std.strings"
+import { XY, XYZ } from "../../math/points"
+import { Color } from "../../color"
+import { GroupCodeValueType, groupCodeValueType } from "../../objects/xrecord"
+import { DxfValue } from "./dxfmap"
+
+abstract class DxfStreamWriter {
+  // Whether a member the map marks optional is written (DxfReferenceType.Optional).
+  var writeOptional: bool = false
+  var output: BinaryWriter = BinaryWriter()
+  let encoding: Encoding
+
+  constructor(encoding: Encoding) {
+    this.encoding = encoding
+  }
+
+  // The bytes written so far.
+  fn toBytes(): Bytes => this.output.toBytes()
+
+  // The bytes written since the last take, which the writer then forgets: a file written in parts (DxfPartWriter)
+  // holds one part at a time.
+  fn take(): Bytes {
+    let bytes = this.output.toBytes()
+    this.output = BinaryWriter()
+    return bytes
+  }
+
+  // Write(int code, object value): the code, then the value as its group's type. A text has its control characters
+  // and carets escaped: "^" as "^ ", then line feed, carriage return and tab as ^J, ^M and ^I.
+  fn writeValue(code: i32, value: DxfValue) {
+    this.writeDxfCode(code)
+    match value {
+      DxfText(text) => this.writeGroupValue(code, DxfText(escapeDxfText(text))),
+      _ => this.writeGroupValue(code, value)
+    }
+  }
+
+  fn writeString(code: i32, value: string) {
+    this.writeValue(code, DxfText(value))
+  }
+
+  fn writeDouble(code: i32, value: f64) {
+    this.writeValue(code, DxfReal(value))
+  }
+
+  fn writeShort(code: i32, value: i16) {
+    this.writeValue(code, DxfShort(value))
+  }
+
+  fn writeInt(code: i32, value: i32) {
+    this.writeValue(code, DxfInt(value))
+  }
+
+  fn writeLong(code: i32, value: i64) {
+    this.writeValue(code, DxfLong(value))
+  }
+
+  fn writeByte(code: i32, value: u8) {
+    this.writeValue(code, DxfByte(value))
+  }
+
+  fn writeBool(code: i32, value: bool) {
+    this.writeValue(code, DxfBool(value))
+  }
+
+  fn writeHandle(code: i32, handle: i53) {
+    this.writeValue(code, DxfHandle(handle))
+  }
+
+  fn writeChunk(code: i32, value: Bytes) {
+    this.writeValue(code, DxfBytes(value))
+  }
+
+  // Write(int code, IVector value): each coordinate under its code, 10 apart (10, 20, 30).
+  fn writeXY(code: i32, value: XY) {
+    this.writeDouble(code, value.x)
+    this.writeDouble(code + 10, value.y)
+  }
+
+  fn writeXYZ(code: i32, value: XYZ) {
+    this.writeDouble(code, value.x)
+    this.writeDouble(code + 10, value.y)
+    this.writeDouble(code + 20, value.z)
+  }
+
+  // WriteCmColor: an Int16 group the color's index (its nearest index for a true color); any other group the full
+  // value (Color.toCmValue) in AutoCAD's methods, which keeps ByLayer and None where ACadSharp's writes them as ByBlock
+  // and index 1, and puts an index under 0xC3 as the samples do where ACadSharp's puts it under 0xC1.
+  fn writeCmColor(code: i32, color: Color) {
+    if groupCodeValueType(code) == GroupCodeValueType.Int16 {
+      this.writeShort(code, color.getApproxIndex())
+      return
+    }
+    this.writeInt(code, (i32)color.toCmValue())
+  }
+
+  // WriteTrueColor: the RGB bytes, R the highest.
+  fn writeTrueColor(code: i32, color: Color) {
+    this.writeInt(code, (i32)(((u32)color.r << 16) | ((u32)color.g << 8) | (u32)color.b))
+  }
+
+  abstract fn writeDxfCode(code: i32)
+  abstract fn writeGroupValue(code: i32, value: DxfValue)
+}
+
+// The caret escapes of a text, which the reader undoes (DxfStreamReader.valueAsString).
+fn escapeDxfText(text: string): string =>
+  text.replaceAll("^", "^ ").replaceAll("\n", "^J").replaceAll("\r", "^M").replaceAll("\t", "^I")
+
+// DxfAsciiWriter: one line for the code, right-aligned to three columns, and one or more for its value.
+class DxfAsciiWriter : DxfStreamWriter {
+  // The decimals a double is rounded to; null writes every digit.
+  var decimalPrecision: i32? = null
+
+  constructor(encoding: Encoding) {
+    super(encoding)
+  }
+
+  override fn writeDxfCode(code: i32) {
+    if code >= 0 && code < 10 {
+      this.writeLine("  ${code}")
+    } else if code >= 0 && code < 100 {
+      this.writeLine(" ${code}")
+    } else {
+      this.writeLine("${code}")
+    }
+  }
+
+  override fn writeGroupValue(code: i32, value: DxfValue) {
+    let type = groupCodeValueType(code)
+    if type == GroupCodeValueType.String || type == GroupCodeValueType.Comment
+      || type == GroupCodeValueType.ExtendedDataString {
+      this.writeLine(dxfValueText(value))
+    } else if type == GroupCodeValueType.Point3D || type == GroupCodeValueType.Double
+      || type == GroupCodeValueType.ExtendedDataDouble {
+      this.writeLine(this.doubleText(dxfValueDouble(value, code)))
+    } else if type == GroupCodeValueType.Byte || type == GroupCodeValueType.Int16
+      || type == GroupCodeValueType.ExtendedDataInt16 || type == GroupCodeValueType.Bool {
+      this.writeLine("${dxfValueShort(value, code)}")
+    } else if type == GroupCodeValueType.Int32 || type == GroupCodeValueType.ExtendedDataInt32 {
+      this.writeLine("${dxfValueInt(value, code)}")
+    } else if type == GroupCodeValueType.Int64 {
+      this.writeLine("${dxfValueLong(value, code)}")
+    } else if type == GroupCodeValueType.Handle || type == GroupCodeValueType.ObjectId
+      || type == GroupCodeValueType.ExtendedDataHandle {
+      this.writeLine(upperHex(dxfValueHandle(value, code)))
+    } else if type == GroupCodeValueType.Chunk || type == GroupCodeValueType.ExtendedDataChunk {
+      this.writeChunkLines(code, dxfValueBytes(value, code))
+    } else {
+      // GroupCodeValueType.None: the value's text, as ACadSharp's fall-through writes it.
+      this.writeLine(dxfValueText(value))
+    }
+  }
+
+  // A chunk in lines of at most 127 bytes in hexadecimal, each after the first under the code again. An empty chunk
+  // is one empty line, where ACadSharp's First() throws.
+  private fn writeChunkLines(code: i32, data: Bytes) {
+    let maxChunkLength = 127
+    var start = 0
+    while true {
+      let end = if start + maxChunkLength < data.length { start + maxChunkLength } else { data.length }
+      var text = ""
+      for i in start..end {
+        text += upperHexByte(data[i])
+      }
+      if start > 0 {
+        this.writeLine("${code}")
+      }
+      this.writeLine(text)
+      start = end
+      if start >= data.length {
+        break
+      }
+    }
+  }
+
+  private fn doubleText(value: f64): string {
+    let precision = this.decimalPrecision
+    if precision == null {
+      return "${value}"
+    }
+    var scale = 1.0
+    for i in 0..precision {
+      scale *= 10.0
+    }
+    let rounded = if value < 0.0 {
+      -Math.floor(-value * scale + 0.5) / scale
+    } else {
+      Math.floor(value * scale + 0.5) / scale
+    }
+    return "${rounded}"
+  }
+
+  private fn writeLine(text: string) {
+    this.output.writeBytes(this.encoding.encode(text))
+    this.output.writeU8(13u8)
+    this.output.writeU8(10u8)
+  }
+}
+
+// DxfBinaryWriter: the sentinel, then each code as a 16-bit number and its value in its type's binary form.
+class DxfBinaryWriter : DxfStreamWriter {
+  constructor(encoding: Encoding) {
+    super(encoding)
+    // "AutoCAD Binary DXF\r\n\x1A\0".
+    for b in [65, 117, 116, 111, 67, 65, 68, 32, 66, 105, 110, 97, 114, 121, 32, 68, 88, 70, 13, 10, 26, 0] {
+      this.output.writeU8((u8)b)
+    }
+  }
+
+  override fn writeDxfCode(code: i32) {
+    this.output.writeI16((i16)code)
+  }
+
+  override fn writeGroupValue(code: i32, value: DxfValue) {
+    let type = groupCodeValueType(code)
+    if type == GroupCodeValueType.String || type == GroupCodeValueType.Comment
+      || type == GroupCodeValueType.ExtendedDataString {
+      this.writeText(dxfValueText(value))
+    } else if type == GroupCodeValueType.Point3D || type == GroupCodeValueType.Double
+      || type == GroupCodeValueType.ExtendedDataDouble {
+      this.output.writeF64(dxfValueDouble(value, code))
+    } else if type == GroupCodeValueType.Byte || type == GroupCodeValueType.Int16
+      || type == GroupCodeValueType.ExtendedDataInt16 {
+      this.output.writeI16(dxfValueShort(value, code))
+    } else if type == GroupCodeValueType.Int32 || type == GroupCodeValueType.ExtendedDataInt32 {
+      this.output.writeI32(dxfValueInt(value, code))
+    } else if type == GroupCodeValueType.Int64 {
+      this.output.writeI64(dxfValueLong(value, code))
+    } else if type == GroupCodeValueType.Handle || type == GroupCodeValueType.ObjectId
+      || type == GroupCodeValueType.ExtendedDataHandle {
+      this.writeText(upperHex(dxfValueHandle(value, code)))
+    } else if type == GroupCodeValueType.Bool {
+      this.output.writeU8((u8)dxfValueShort(value, code))
+    } else if type == GroupCodeValueType.Chunk || type == GroupCodeValueType.ExtendedDataChunk {
+      let data = dxfValueBytes(value, code)
+      if data.length > 255 {
+        throw Error("Code: ${code} has a chunk of ${data.length} bytes; a binary DXF chunk holds at most 255")
+      }
+      this.output.writeU8((u8)data.length)
+      this.output.writeBytes(data)
+    } else {
+      throw Error("Code: ${code} doesn't belong to any GroupCodeValueType")
+    }
+  }
+
+  // A text in the file's encoding, then a 0 byte.
+  private fn writeText(text: string) {
+    this.output.writeBytes(this.encoding.encode(text))
+    this.output.writeU8(0u8)
+  }
+}
+
+// value.ToString(): a value's text.
+fn dxfValueText(value: DxfValue): string {
+  let text: string? = match value {
+    DxfText(found) => found,
+    DxfReal(number) => "${number}",
+    DxfShort(number) => "${number}",
+    DxfUShort(number) => "${number}",
+    DxfInt(number) => "${number}",
+    DxfLong(number) => "${number}",
+    DxfHandle(handle) => "${handle}",
+    DxfByte(number) => "${number}",
+    DxfBool(flag) => if flag { "True" } else { "False" },
+    _ => null
+  }
+  if text == null {
+    throw Error("A value of this type has no text")
+  }
+  return text
+}
+
+// Convert.ToDouble.
+fn dxfValueDouble(value: DxfValue, code: i32): f64 {
+  let number: f64? = match value {
+    DxfReal(found) => found,
+    DxfShort(found) => (f64)found,
+    DxfUShort(found) => (f64)found,
+    DxfInt(found) => (f64)found,
+    DxfLong(found) => (f64)found,
+    DxfByte(found) => (f64)found,
+    DxfBool(flag) => if flag { 1.0 } else { 0.0 },
+    _ => null
+  }
+  if number == null {
+    throw Error("Code: ${code} takes a number")
+  }
+  return number
+}
+
+// Convert.ToInt16, which throws past its range.
+fn dxfValueShort(value: DxfValue, code: i32): i16 {
+  let number = dxfValueLong(value, code)
+  if number < -32768i64 || number > 32767i64 {
+    throw Error("Code: ${code} takes a 16-bit number, not ${number}")
+  }
+  return (i16)number
+}
+
+// Convert.ToInt32, which throws past its range.
+fn dxfValueInt(value: DxfValue, code: i32): i32 {
+  let number = dxfValueLong(value, code)
+  if number < -2147483648i64 || number > 2147483647i64 {
+    throw Error("Code: ${code} takes a 32-bit number, not ${number}")
+  }
+  return (i32)number
+}
+
+// Convert.ToInt64: a double rounds to the nearest, half to even, as Convert does (Math.round on every target).
+fn dxfValueLong(value: DxfValue, code: i32): i64 {
+  let number: i64? = match value {
+    DxfShort(found) => (i64)found,
+    DxfUShort(found) => (i64)found,
+    DxfInt(found) => (i64)found,
+    DxfLong(found) => found,
+    DxfByte(found) => (i64)found,
+    DxfBool(flag) => if flag { 1i64 } else { 0i64 },
+    DxfHandle(handle) => (i64)handle,
+    DxfReal(found) => (i64)Math.round(found),
+    DxfColor(color) => (i64)color.getApproxIndex(),
+    _ => null
+  }
+  if number == null {
+    throw Error("Code: ${code} takes an integer")
+  }
+  return number
+}
+
+// A handle group's value: a handle, or an object's handle (getRawValue's getHandledValue).
+fn dxfValueHandle(value: DxfValue, code: i32): i53 {
+  let handle: i53? = match value {
+    DxfHandle(found) => found,
+    DxfObject(found) => found.handle,
+    DxfLong(found) => (i53)found,
+    DxfInt(found) => (i53)found,
+    _ => null
+  }
+  if handle == null {
+    throw Error("Code: ${code} takes a handle")
+  }
+  return handle
+}
+
+fn dxfValueBytes(value: DxfValue, code: i32): Bytes {
+  let data: Bytes? = match value {
+    DxfBytes(found) => found ?? Bytes(0),
+    _ => null
+  }
+  if data == null {
+    throw Error("Code: ${code} takes a binary chunk")
+  }
+  return data
+}
+
+// ulong.ToString("X"): upper-case hexadecimal, no leading zeros ("0" for 0).
+fn upperHex(value: i53): string {
+  if value == 0 {
+    return "0"
+  }
+  var text = ""
+  var rest = (i64)value
+  while rest > 0i64 {
+    text = "0123456789ABCDEF".charAt((i32)(rest & 15i64)) + text
+    rest = rest >> 4
+  }
+  return text
+}
+
+// A byte's two upper-case hexadecimal digits ({0:X2}).
+fn upperHexByte(value: u8): string {
+  let digits = "0123456789ABCDEF"
+  return digits.charAt((i32)(value >> 4)) + digits.charAt((i32)(value & 15u8))
+}

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
@@ -38,11 +39,10 @@ public class ExternalLoginRefusalTests : SparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-                    services.AddSparkAuthentication<SparkUser>();
-                    // The mode MapSparkIdentityApi's former parameter defaulted to.
-                    services.Configure<MintPlayer.Spark.Authorization.Configuration.SparkAuthenticationOptions>(
-                        o => o.LocalCredentials = MintPlayer.Spark.Authorization.Configuration.SparkLocalCredentials.Full);
+                    // The mode MapSparkIdentityApi's former parameter defaulted to, given to AddAuthentication, which
+                    // registers the one instance behind IOptions<>.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(
+                        o => o.LocalCredentials = MintPlayer.Spark.Authorization.Configuration.SparkLocalCredentials.Full));
                     services.AddTestMailSink(); // #460 D6: registration needs a mail sender
                     services.AddAuthentication().AddCookie("GitHub", "GitHub", _ => { });
                     services.AddAuthorization();
@@ -57,7 +57,7 @@ public class ExternalLoginRefusalTests : SparkTestDriver
                     app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         return host.GetTestServer();
     }

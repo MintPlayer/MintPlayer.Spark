@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using System.Net;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -14,6 +15,7 @@ namespace CodeCoverage.Tests.Controllers;
 /// <c>ListAll/Log</c> for the Administrators) and its own <c>LogActions</c> (the list for administrators, an exception's
 /// text for the repository's managers).
 /// </summary>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class LogAccessEndToEndTests(OwnerPrivacyHostFixture host) : IClassFixture<OwnerPrivacyHostFixture>
 {
@@ -24,14 +26,14 @@ public class LogAccessEndToEndTests(OwnerPrivacyHostFixture host) : IClassFixtur
 
     /// <summary>A command on acme's private repository, and its log.</summary>
     private static readonly string PrivateCommandId = CommandInvocation.DocumentId(EForgeProvider.GitHub, 4602, 91);
-    private static readonly string PrivateLogId = LogIds.ForKey(CommandInvocation.LogKeyOf(PrivateCommandId));
+    private static readonly string PrivateLogId = LogIds.ForKey(CommandInvocation.LogKeyOf(PrivateCommandId)).Value;
 
     /// <summary>A backport's log on acme's public repository, related to the repository itself.</summary>
-    private static readonly string PublicLogId = LogIds.ForKey("backports/github/4601/7/1");
+    private static readonly string PublicLogId = LogIds.ForKey("backports/github/4601/7/1").Value;
 
     private async Task SeedAsync()
     {
-        using var session = host.Store.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         await session.StoreAsync(new CommandInvocation
         {
             Repository = host.PrivateRepositoryId, Number = 3, CommentId = 91, Command = "/queue", Actor = "privacy-owner",

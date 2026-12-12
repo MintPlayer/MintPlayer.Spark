@@ -1,10 +1,10 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 using CodeCoverage.Tests.Services;
 
@@ -15,9 +15,8 @@ namespace CodeCoverage.Tests.Feedback;
 /// that could never become useful, and each was a real observation rather than
 /// a hypothetical.
 /// </summary>
-public class OpenPullRequestCommentRecipientTests : CoverageRavenTest
+public class OpenPullRequestCommentRecipientTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoId = 204431316;
     private const long AccountId = 42;
@@ -33,12 +32,12 @@ public class OpenPullRequestCommentRecipientTests : CoverageRavenTest
         => new() { AccessAvailable = accessible };
 
     private static async Task Seed(
-        IDocumentStore store,
+        ISparkStore store,
         bool withInstallation,
         bool withRepositoryCoverage,
         bool withSideBranchCoverage = false)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
 
         if (withInstallation)
             await seed.StoreAsync(new Account { GitHubId = AccountId, Login = "MintPlayer", InstallationId = 555 }, Account.DocumentId(EForgeProvider.GitHub, AccountId));
@@ -68,7 +67,7 @@ public class OpenPullRequestCommentRecipientTests : CoverageRavenTest
         await seed.SaveChangesAsync();
     }
 
-    private static OpenPullRequestCommentRecipient Create(IAsyncDocumentSession session, ScriptedDiffService forge)
+    private static OpenPullRequestCommentRecipient Create(ISparkSession session, ScriptedDiffService forge)
         => new(session, forge,
             new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?> { ["Coverage:BaseUrl"] = "https://coverage.mintplayer.com" }).Build(),
@@ -85,12 +84,12 @@ public class OpenPullRequestCommentRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_pull_request_on_a_covered_repository_gets_one_pending_comment()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, withInstallation: true, withRepositoryCoverage: true);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var publisher = Forge();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, publisher).HandleAsync(Message());
 
         publisher.Comments.Select(c => c.Body).Should().ContainSingle();
@@ -107,12 +106,12 @@ public class OpenPullRequestCommentRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_bot_authored_pull_request_gets_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, withInstallation: true, withRepositoryCoverage: true);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var publisher = Forge();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, publisher).HandleAsync(Message(authorIsBot: true));
 
         publisher.Comments.Select(c => c.Body).Should().BeEmpty();
@@ -125,12 +124,12 @@ public class OpenPullRequestCommentRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_with_no_coverage_history_gets_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, withInstallation: true, withRepositoryCoverage: false);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var publisher = Forge();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, publisher).HandleAsync(Message());
 
         publisher.Comments.Select(c => c.Body).Should().BeEmpty();
@@ -144,12 +143,12 @@ public class OpenPullRequestCommentRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Coverage_on_a_side_branch_alone_still_counts_as_history()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, withInstallation: true, withRepositoryCoverage: false, withSideBranchCoverage: true);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var publisher = Forge();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, publisher).HandleAsync(Message());
 
         publisher.Comments.Select(c => c.Body).Should().ContainSingle();
@@ -162,12 +161,12 @@ public class OpenPullRequestCommentRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_with_no_forge_access_gets_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, withInstallation: false, withRepositoryCoverage: true);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var publisher = Forge(accessible: false);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, publisher).HandleAsync(Message());
 
         publisher.Comments.Select(c => c.Body).Should().BeEmpty();
@@ -176,9 +175,9 @@ public class OpenPullRequestCommentRecipientTests : CoverageRavenTest
     [Fact]
     public async Task An_unknown_repository_is_ignored_rather_than_throwing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var publisher = Forge();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         await Create(session, publisher).HandleAsync(new OpenPullRequestCommentMessage
         {

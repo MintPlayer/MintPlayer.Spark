@@ -3,13 +3,16 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
-using Raven.Client.Documents;
+using Microsoft.Extensions.Hosting;
+using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Testing;
 
 namespace CodeCoverage.Tests._Infrastructure;
 
 /// <summary>
-/// Boots the real <c>apps/CodeCoverage</c> composition root in-process, against an embedded
-/// RavenDB, so requests travel the actual middleware pipeline.
+/// Boots the real <c>apps/CodeCoverage</c> composition root in-process, on the test's database,
+/// so requests travel the actual middleware pipeline.
 /// <para>
 /// This exists because of a gap that was measured rather than guessed: <b>no test in this
 /// application had ever executed a <c>[SparkAuthorize]</c> filter</b>. Every controller test
@@ -32,7 +35,7 @@ namespace CodeCoverage.Tests._Infrastructure;
 /// <list type="bullet">
 /// <item>a GitHub ClientId/ClientSecret — it throws by design if sign-in is unconfigured,
 /// because GitHub is the only authentication provider it registers (D5, "fail loud");</item>
-/// <item>a RavenDB URL, pointed at the embedded test server rather than localhost:8080;</item>
+/// <item>the test's database rather than the configured localhost:8080 (<see cref="CreateHost"/>);</item>
 /// <item>an environment that is <b>not</b> Development, or the SPA middleware would spawn
 /// <c>npm start</c> and proxy an Angular dev server for every test run.</item>
 /// </list>
@@ -49,12 +52,12 @@ public sealed class CoverageWebAppFactory : WebApplicationFactory<Program>
     /// </summary>
     public const string EnvironmentName = "IntegrationTest";
 
-    private readonly string _ravenUrl;
-    private readonly string _database;
+    private readonly ISparkTestDatabase _database;
     private readonly Action<IServiceCollection>? _overrideServices;
     private readonly IReadOnlyDictionary<string, string?> _settings;
+    private readonly string _filesRoot = Path.Combine(Path.GetTempPath(), "coverage-host-files-" + Guid.NewGuid().ToString("N"));
 
-    /// <param name="store">The embedded database the host runs against.</param>
+    /// <param name="database">The test's database the host runs against, whatever store it is (#777 M6).</param>
     /// <param name="overrideServices">
     /// Runs after the real composition root, through <c>ConfigureTestServices</c>, so a
     /// registration made here replaces the app's own — how a host gets a stub GitHub instead of the
@@ -63,14 +66,30 @@ public sealed class CoverageWebAppFactory : WebApplicationFactory<Program>
     /// </param>
     /// <param name="settings">Extra host settings, applied after the defaults so they can replace them.</param>
     public CoverageWebAppFactory(
-        IDocumentStore store,
+        ISparkTestDatabase database,
         Action<IServiceCollection>? overrideServices = null,
         IReadOnlyDictionary<string, string?>? settings = null)
     {
-        _ravenUrl = store.Urls[0];
-        _database = store.Database;
+        _database = database;
         _overrideServices = overrideServices;
         _settings = settings ?? new Dictionary<string, string?>();
+    }
+
+    /// <summary>
+    /// Builds the host inside <see cref="SparkStoreOverride"/>: <c>Program</c> runs on a thread the build starts, which
+    /// inherits the choice, so <c>AddSpark</c> registers the test's database and the app's own <c>UseRavenDb()</c> nothing.
+    /// </summary>
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        using (SparkStoreOverride.Use(_database.UseProvider))
+            return base.CreateHost(builder);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        if (Directory.Exists(_filesRoot))
+            Directory.Delete(_filesRoot, recursive: true);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -93,12 +112,16 @@ public sealed class CoverageWebAppFactory : WebApplicationFactory<Program>
         // ConfigureAppConfiguration is not visible that early, so the app threw
         // "GitHub sign-in is not configured" before a single test ran. UseSetting lands in
         // host configuration, which `builder.Configuration` already includes.
-        builder.UseSetting("Spark:RavenDb:Urls:0", _ravenUrl);
-        builder.UseSetting("Spark:RavenDb:Database", _database);
         builder.UseSetting("Coverage:BaseUrl", "http://localhost");
+        // RavenDB keeps Files' objects as attachments; another store keeps them in a folder (Program.cs, #756 M8j).
+        if (_database.ProviderName != SparkStoreProviders.RavenDb)
+            builder.UseSetting("Coverage:Files:Root", _filesRoot);
         // The key ring lives in the test database. Production mounts a volume and sets
         // Spark:DataProtection:KeysPath instead, so the base appsettings.json carries neither.
-        builder.UseSetting("Spark:DataProtection:Storage", "RavenDb");
+        builder.UseSetting("Spark:DataProtection:Storage", "Store");
+        // #700 M11: no clamd in the test host, which runs outside Development, where AddFiles() refuses to start without a
+        // scanner. Production sets ClamAV:Host instead (docker-compose.yml); a test that needs a scanner overrides this.
+        builder.UseSetting("Spark:Files:AllowUnscannedFiles", "true");
 
         // Placeholders, and deliberately obvious ones. The OAuth handler is registered but
         // never reached: these tests assert what happens BEFORE any redirect to GitHub, and a
@@ -110,8 +133,11 @@ public sealed class CoverageWebAppFactory : WebApplicationFactory<Program>
         foreach (var (key, value) in _settings)
             builder.UseSetting(key, value);
 
-        if (_overrideServices is not null)
-            builder.ConfigureTestServices(_overrideServices);
+        builder.ConfigureTestServices(services =>
+        {
+            _database.ConfigureServices(services);
+            _overrideServices?.Invoke(services);
+        });
     }
 
     /// <summary>

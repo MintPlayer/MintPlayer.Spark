@@ -197,8 +197,10 @@ jobs:
     - name: Build .NET projects (Release)
       run: npx nx run-many --target=build:release ${{ github.ref_name != github.event.repository.default_branch && '--skip-nx-cache' || '' }}
 
-    - name: Build Angular libraries
-      run: npx nx run-many --target=build --projects=@mintplayer/ng-spark ${{ github.ref_name != github.event.repository.default_branch && '--skip-nx-cache' || '' }}
+    # @mintplayer/webhooks-receiver (#691), preset-diff and keymap (#822) are plain TypeScript packages: tsc into their
+    # dist/, which their project.json names as outputPath, so the versioning step stamps that copy too.
+    - name: Build npm libraries
+      run: npx nx run-many --target=build --projects=@mintplayer/ng-spark,@mintplayer/webhooks-receiver,@mintplayer/preset-diff,@mintplayer/keymap ${{ github.ref_name != github.event.repository.default_branch && '--skip-nx-cache' || '' }}
 
     # Versions every package this commit changes (docs/coverage_package_versioning_PRD.md): tags the commit
     # <package id>/v<version>, and stamps the npm versions into package.json and ng-packagr's dist copy.
@@ -263,6 +265,9 @@ jobs:
         path: |
           nupkgs/
           libs/node_packages/ng-spark/dist/
+          libs/node_packages/webhooks-receiver/dist/
+          libs/node_packages/preset-diff/dist/
+          libs/node_packages/keymap/dist/
         if-no-files-found: error
         retention-days: 7
 
@@ -312,7 +317,7 @@ jobs:
       run: node tools/verify-coverage-paths.mjs
 
     - name: Upload coverage
-      if: always() && hashFiles('tests/*/coverage/**/coverage.cobertura.xml', 'apps/CodeCoverage/*/coverage/**/coverage.cobertura.xml', 'libs/node_packages/*/coverage/cobertura-coverage.xml', 'apps/CodeCoverage/CodeCoverage/ClientApp/coverage/cobertura-coverage.xml', 'coverage/@spark-apps/code-coverage/cobertura-coverage.xml', 'apps/CodeCoverage/action/coverage/cobertura-coverage.xml', 'apps/CodeCoverage/dependency-action/coverage/cobertura-coverage.xml') != ''
+      if: always() && hashFiles('tests/*/coverage/**/coverage.cobertura.xml', 'apps/CodeCoverage/*/coverage/**/coverage.cobertura.xml', 'apps/Mercator/*/coverage/**/coverage.cobertura.xml', 'apps/MintPlayer/*/coverage/**/coverage.cobertura.xml', 'apps/SeoTester/*/coverage/**/coverage.cobertura.xml', 'libs/node_packages/*/coverage/cobertura-coverage.xml', 'libs/mercator/*/coverage/cobertura-coverage.xml', 'apps/CodeCoverage/CodeCoverage/ClientApp/coverage/cobertura-coverage.xml', 'coverage/@spark-apps/code-coverage/cobertura-coverage.xml', 'coverage/@spark-apps/mercator/cobertura-coverage.xml', 'apps/CodeCoverage/action/coverage/cobertura-coverage.xml', 'apps/CodeCoverage/dependency-action/coverage/cobertura-coverage.xml') != ''
       # The working copy — the action's source lives in this repository now.
       uses: ./apps/CodeCoverage/action
       with:
@@ -321,9 +326,14 @@ jobs:
         files: |
           tests/*/coverage/**/coverage.cobertura.xml
           apps/CodeCoverage/*/coverage/**/coverage.cobertura.xml
+          apps/Mercator/*/coverage/**/coverage.cobertura.xml
+          apps/MintPlayer/*/coverage/**/coverage.cobertura.xml
+          apps/SeoTester/*/coverage/**/coverage.cobertura.xml
           libs/node_packages/*/coverage/cobertura-coverage.xml
+          libs/mercator/*/coverage/cobertura-coverage.xml
           apps/CodeCoverage/CodeCoverage/ClientApp/coverage/cobertura-coverage.xml
           coverage/@spark-apps/code-coverage/cobertura-coverage.xml
+          coverage/@spark-apps/mercator/cobertura-coverage.xml
           apps/CodeCoverage/action/coverage/cobertura-coverage.xml
           apps/CodeCoverage/dependency-action/coverage/cobertura-coverage.xml
         disable-search: true
@@ -362,8 +372,9 @@ jobs:
 
     # Trusted publishing: the job's GitHub OIDC token (id-token: write) is exchanged for a short-lived
     # nuget.org API key. The policy lives on nuget.org (owner MintPlayer, workflow dotnet-build-master.yml,
-    # packages MintPlayer.Spark*, MintPlayer.Dotnet.SocketExtensions, MintPlayer.Versioning.MSBuild);
-    # a package outside those patterns is refused. `user` is the nuget.org profile that owns the policy.
+    # packages create-spark-app, MintPlayer.Dotnet.SocketExtensions, MintPlayer.Spark*, MintPlayer.Versioning.MSBuild,
+    # MintPlayer.Webhooks*; checked 2026-12-04); a package outside those patterns is refused. `user` is the
+    # nuget.org profile that owns the policy.
     - name: NuGet login (trusted publishing)
       id: nuget-login
       uses: NuGet/login@v1
@@ -380,12 +391,48 @@ jobs:
 
     # Every publishable package under the folder, skipping a version the registry already has (the npm
     # counterpart of --skip-duplicate). The versioning step marked a never-tagged placeholder private.
+    # npmjs: trusted publishing (#748). The npmjs entries carry no token, so npm exchanges the job's OIDC token
+    # (id-token: write), which needs a trusted publisher per package on npmjs naming this repository and
+    # dotnet-build-master.yml. @mintplayer/ng-spark has one. npm offers one only for a package that exists, so the
+    # first publish of @mintplayer/webhooks-receiver, preset-diff and keymap is by hand; add their trusted publishers
+    # after that.
+    # GitHub Packages has no trusted publishing: it keeps the job's token.
     - name: Push the npm packages
-      uses: MintPlayer/github-actions/publish-npm-packages@b08fbddf0b285a8633ac138b89d79ceb8cc8c888
+      uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
       with:
         folder: libs/node_packages/ng-spark/dist
         registries: |
           [
-            { "url": "https://registry.npmjs.org", "token": "${{ secrets.PUBLISH_TO_NPMJS }}", "provenance": true },
+            { "url": "https://registry.npmjs.org", "provenance": true },
+            { "url": "https://npm.pkg.github.com", "token": "${{ github.token }}", "provenance": true }
+          ]
+
+    - name: Push @mintplayer/webhooks-receiver
+      uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
+      with:
+        folder: libs/node_packages/webhooks-receiver/dist
+        registries: |
+          [
+            { "url": "https://registry.npmjs.org", "provenance": true },
+            { "url": "https://npm.pkg.github.com", "token": "${{ github.token }}", "provenance": true }
+          ]
+
+    - name: Push @mintplayer/preset-diff
+      uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
+      with:
+        folder: libs/node_packages/preset-diff/dist
+        registries: |
+          [
+            { "url": "https://registry.npmjs.org", "provenance": true },
+            { "url": "https://npm.pkg.github.com", "token": "${{ github.token }}", "provenance": true }
+          ]
+
+    - name: Push @mintplayer/keymap
+      uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
+      with:
+        folder: libs/node_packages/keymap/dist
+        registries: |
+          [
+            { "url": "https://registry.npmjs.org", "provenance": true },
             { "url": "https://npm.pkg.github.com", "token": "${{ github.token }}", "provenance": true }
           ]

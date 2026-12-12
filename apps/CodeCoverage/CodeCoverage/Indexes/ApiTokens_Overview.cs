@@ -1,52 +1,44 @@
+using System.Linq.Expressions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
-using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
-using Raven.Client.Documents.Indexes;
+using MintPlayer.Spark.Abstractions.Views;
 
 namespace CodeCoverage.Indexes;
 
 /// <summary>
-/// Upload tokens with their owning account's login, key and forge — the index behind
+/// Upload tokens with their owning account's login, key and forge — the view behind
 /// <see cref="VApiToken"/> and every token list.
 /// </summary>
 /// <remarks>
-/// <c>LoadDocument</c> makes the index track the account: renaming it re-indexes its tokens, so the
-/// login a grid shows and the key the row filter matches are the account's current ones, not a copy
-/// taken when the token was minted.
+/// <para>
+/// The account is joined when the view is read (<c>Load</c>), so the login a grid shows and the key a filter matches are
+/// the account's current ones, not a copy taken when the token was minted. On RavenDB the join is the index's
+/// <c>LoadDocument</c>, which re-indexes a token when its account is renamed.
+/// </para>
+/// <para>
+/// A view since #756 (M8i, PRD D7): it keeps the native index's name, so on RavenDB the deployment replaces the old
+/// <c>ApiTokens/Overview</c> with it, and the app waits at startup for a view new to the database. A missing account
+/// reads as null.
+/// </para>
 /// </remarks>
-public partial class ApiTokens_Overview : SparkIndexCreationTask<ApiToken>
+[DefaultIndex]
+public sealed class ApiTokens_Overview : SparkView<VApiToken>
 {
-    public ApiTokens_Overview()
-    {
-        Map = tokens => from token in tokens
-                        let account = LoadDocument<Account>(token.Account)
-                        select new VApiToken
-                        {
-                            Id = token.Id,
-                            Scope = token.Scope,
-                            Account = token.Account,
-                            AccountLogin = account != null ? account.Login : null,
-                            // ForgeOwner.ToString(), spelled out: an index map cannot call it. The
-                            // provider spellings are ForgeProviders.ToCanonicalString's.
-                            AccountOwnerKey = account != null
-                                ? (account.Provider == EForgeProvider.GitHub ? "github"
-                                    : account.Provider == EForgeProvider.GitLab ? "gitlab"
-                                    : "bitbucket") + ":" + account.Login
-                                : null,
-                            Provider = account != null ? (EForgeProvider?)account.Provider : null,
-                            RepositoryIds = token.RepositoryIds,
-                            Description = token.Description,
-                            CreatedByUserId = token.CreatedByUserId,
-                            CreatedAtUtc = token.CreatedAtUtc,
-                            RevokedAtUtc = token.RevokedAtUtc,
-                        };
-
-        // Only what the token document cannot answer for: these three are read from the account and
-        // exist nowhere on the token, so unstored they would project as null. The rest is read back
-        // from the document, as in Commits_ByRepository.
-        Store(nameof(VApiToken.AccountLogin), FieldStorage.Yes);
-        Store(nameof(VApiToken.AccountOwnerKey), FieldStorage.Yes);
-        Store(nameof(VApiToken.Provider), FieldStorage.Yes);
-    }
+    public override Expression<Func<ISparkViewSource, IQueryable<VApiToken>>> Map => s =>
+        from token in s.Set<ApiToken>()
+        select new VApiToken
+        {
+            Id = s.IdOf(token),
+            Scope = token.Scope,
+            Account = token.Account,
+            AccountLogin = s.Load<Account>(token.Account)!.Login,
+            AccountOwnerKey = s.Load<Account>(token.Account)!.OwnerKey,
+            Provider = (EForgeProvider?)s.Load<Account>(token.Account)!.Provider,
+            RepositoryIds = token.RepositoryIds,
+            Description = token.Description,
+            CreatedByUserId = token.CreatedByUserId,
+            CreatedAtUtc = token.CreatedAtUtc,
+            RevokedAtUtc = token.RevokedAtUtc,
+        };
 }

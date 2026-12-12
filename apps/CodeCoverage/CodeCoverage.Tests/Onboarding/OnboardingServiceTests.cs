@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -11,7 +12,6 @@ using CodeCoverage.Tests.PackageVersioning;
 using CodeCoverage.Tests.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Onboarding;
@@ -20,7 +20,7 @@ namespace CodeCoverage.Tests.Onboarding;
 /// #571 M10c (coverage_backport_PRD D3): the chooser's one pull request on <c>mintplayer/onboarding</c>, opened on the default
 /// branch's head and rebuilt on every new head while it is open.
 /// </summary>
-public class OnboardingServiceTests : CoverageRavenTest
+public class OnboardingServiceTests : CoverageTest
 {
     private const long RepoId = 5710;
     private const string Head = "5710571057105710571057105710571057105710";
@@ -30,7 +30,7 @@ public class OnboardingServiceTests : CoverageRavenTest
         + "    <PackageId>Acme.Tools</PackageId>\n    <Version>11.2.0</Version>\n  </PropertyGroup>\n</Project>\n";
 
     private sealed record Harness(IOnboardingService Service, FakeGitWriter Writer, FakeForgeDependencyUpdates Pulls, ScriptedDiffService Forge, FakeForgeMergeQueue Queue,
-        FakeForgeVersioning Versioning, RecordingMessageBus Bus, Raven.Client.Documents.Session.IAsyncDocumentSession Session, IVersioningOnboardingService Seeds);
+        FakeForgeVersioning Versioning, RecordingMessageBus Bus, ISparkSession Session, IVersioningOnboardingService Seeds);
 
     private sealed class Offline : HttpMessageHandler
     {
@@ -38,7 +38,7 @@ public class OnboardingServiceTests : CoverageRavenTest
             => throw new HttpRequestException("offline");
     }
 
-    private static Harness Create(IDocumentStore store, ScriptedDiffService? forge = null, FakeForgeDependencyUpdates? pulls = null)
+    private Harness Create(ISparkStore store, ScriptedDiffService? forge = null, FakeForgeDependencyUpdates? pulls = null)
     {
         forge ??= Repository(Head);
         pulls ??= new FakeForgeDependencyUpdates();
@@ -48,11 +48,11 @@ public class OnboardingServiceTests : CoverageRavenTest
         var writer = new FakeGitWriter();
         var versioning = new FakeForgeVersioning();
         var bus = new RecordingMessageBus();
-        var session = store.OpenAsyncSession();
+        var session = store.OpenSession();
 
         var services = new ServiceCollection();
         services.AddLogging(l => l.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         services.AddSingleton<MintPlayer.Spark.Messaging.Abstractions.IMessageBus>(bus);
         services.AddSingleton<IForgeIntegration>(forge);
         services.AddSingleton<IForgeIntegrationResolver>(forge);
@@ -79,25 +79,25 @@ public class OnboardingServiceTests : CoverageRavenTest
         return forge;
     }
 
-    private static async Task<Repository> SeedRepositoryAsync(IDocumentStore store)
+    private static async Task<Repository> SeedRepositoryAsync(ISparkStore store)
     {
         var repository = new Repository { GitHubId = RepoId, Name = "tools", FullName = "acme/tools", OwnerLogin = "acme", DefaultBranch = "main" };
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(repository, CodeCoverage.Entities.Repository.DocumentId(EForgeProvider.GitHub, RepoId));
         await seed.SaveChangesAsync();
         return repository;
     }
 
-    private static async Task<VersioningOnboardingState> StateAsync(IDocumentStore store, Repository repository)
+    private static async Task<VersioningOnboardingState> StateAsync(ISparkStore store, Repository repository)
     {
-        using var read = store.OpenAsyncSession();
-        return (await read.LoadAsync<VersioningOnboardingState>(VersioningOnboardingState.ForRepository(repository.Id!)))!;
+        using var read = store.OpenSession();
+        return (await read.LoadAsync<VersioningOnboardingState>(VersioningOnboardingState.ForRepository(repository.Id.Value)))!;
     }
 
     [Fact]
     public async Task D3_one_pull_request_on_the_onboarding_branch_carries_every_picked_feature()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedRepositoryAsync(store);
         var h = Create(store);
 
@@ -127,7 +127,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task D3_a_new_default_branch_head_rebuilds_the_open_pull_request_and_the_same_head_does_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedRepositoryAsync(store);
         var pulls = new FakeForgeDependencyUpdates();
         var forge = Repository(Head);
@@ -149,7 +149,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task Item615_the_form_starts_from_the_repository_plus_an_open_pull_requests_features_and_drops_a_closed_ones()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedRepositoryAsync(store);
         var pulls = new FakeForgeDependencyUpdates();
         var forge = Repository(Head);
@@ -172,7 +172,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task D3_a_closed_pull_request_is_not_rebuilt()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedRepositoryAsync(store);
         var pulls = new FakeForgeDependencyUpdates();
         var forge = Repository(Head);
@@ -188,7 +188,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task M10d_the_merge_switches_settings_on_renames_the_lines_and_adds_the_regenerate_workflow_to_each_line()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store);
         var repository = (await h.Session.LoadAsync<Repository>(CodeCoverage.Entities.Repository.DocumentId(EForgeProvider.GitHub, RepoId)))!;
@@ -215,9 +215,9 @@ public class OnboardingServiceTests : CoverageRavenTest
         var pull = h.Pulls.Created.Last();
         (pull.Head, pull.Base, pull.Title).Should().Be((OnboardingPlanner.LineBranch("dotnet-6.x"), "release/dotnet-6.x", OnboardingPlanner.LineTitle));
 
-        using (var read = store.OpenAsyncSession())
+        using (var read = store.OpenSession())
         {
-            var saved = (await read.LoadAsync<Repository>(repository.Id))!;
+            var saved = (await read.LoadAsync<Repository>(repository.Id.Value))!;
             (saved.DependencyUpdates, saved.PrSizeLabels).Should().Be((EDependencyUpdatesPolicy.Enabled, EPrSizeLabelPolicy.Enabled));
         }
         h.Bus.Of<CodeCoverage.Dependencies.Lifecycle.DependencyUpdateSignalMessage>().Should().ContainSingle();
@@ -230,7 +230,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task Collisions_D9_the_preview_lists_them_and_the_merge_moves_the_ones_the_owner_chose()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store);
         var repository = (await h.Session.LoadAsync<Repository>(CodeCoverage.Entities.Repository.DocumentId(EForgeProvider.GitHub, RepoId)))!;
@@ -264,7 +264,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task MergeBackfill_D1_a_merge_without_seeds_still_backfills_and_moves_the_chosen_tags()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store);
         var repository = (await h.Session.LoadAsync<Repository>(CodeCoverage.Entities.Repository.DocumentId(EForgeProvider.GitHub, RepoId)))!;
@@ -297,7 +297,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task MergeBackfill_D2_a_run_that_beats_the_webhook_leaves_the_backfill_until_after_the_cuts()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store);
         var repository = (await h.Session.LoadAsync<Repository>(CodeCoverage.Entities.Repository.DocumentId(EForgeProvider.GitHub, RepoId)))!;
@@ -333,7 +333,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task MergeBackfill_D1_a_state_from_before_the_backfill_does_not_start_one()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store);
         var repository = (await h.Session.LoadAsync<Repository>(CodeCoverage.Entities.Repository.DocumentId(EForgeProvider.GitHub, RepoId)))!;
@@ -341,7 +341,7 @@ public class OnboardingServiceTests : CoverageRavenTest
         await h.Session.StoreAsync(new VersioningOnboardingState
         {
             PullRequestNumber = 7, Features = [EOnboardingFeature.ReleaseLines, EOnboardingFeature.Versioning], BaseSha = Head,
-        }, VersioningOnboardingState.ForRepository(repository.Id!));
+        }, VersioningOnboardingState.ForRepository(repository.Id.Value));
         await h.Session.SaveChangesAsync();
         h.Versioning.PullRequest = new ForgePullRequestText(7, OnboardingPlanner.Title, null, OnboardingPlanner.Branch, Head, "main",
             false, true, true, "abcdabcdabcdabcdabcdabcdabcdabcdabcdabcd", []);
@@ -355,7 +355,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task Backfill_D7_the_merge_tags_the_history_after_the_line_cuts_and_seeds_only_what_it_did_not_tag()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store);
         var repository = (await h.Session.LoadAsync<Repository>(CodeCoverage.Entities.Repository.DocumentId(EForgeProvider.GitHub, RepoId)))!;
@@ -390,7 +390,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task M10d_a_settings_only_choice_applies_at_once_without_a_pull_request()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var h = Create(store);
         var repository = (await h.Session.LoadAsync<Repository>(CodeCoverage.Entities.Repository.DocumentId(EForgeProvider.GitHub, RepoId)))!;
@@ -399,8 +399,8 @@ public class OnboardingServiceTests : CoverageRavenTest
 
         outcome.Outcome.Should().Be(VersioningOnboardingOutcome.Merged, outcome.Note);
         h.Pulls.Created.Should().BeEmpty();
-        using var read = store.OpenAsyncSession();
-        (await read.LoadAsync<Repository>(repository.Id))!.PrSizeLabels.Should().Be(EPrSizeLabelPolicy.Enabled);
+        using var read = store.OpenSession();
+        (await read.LoadAsync<Repository>(repository.Id.Value))!.PrSizeLabels.Should().Be(EPrSizeLabelPolicy.Enabled);
     }
 
     private const string MultiTarget = "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>\n"
@@ -422,7 +422,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task LineCuts_D2_D3_an_onboarded_repository_gets_its_lines_at_once_and_the_chosen_older_line_too()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedRepositoryAsync(store);
         var forge = Repository(Head);
         forge.Files[$"{Head}/src/Tools/Tools.csproj"] = MultiTarget;
@@ -462,7 +462,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task MergeBackfill_D3_a_rerun_without_a_pull_request_adds_the_line_workflows_after_the_backfill()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedRepositoryAsync(store);
         var forge = Repository(Head);
         var features = new HashSet<EOnboardingFeature> { EOnboardingFeature.ReleaseLines };
@@ -498,9 +498,9 @@ public class OnboardingServiceTests : CoverageRavenTest
     public async Task Narrowing_D15_an_older_line_cut_from_a_multi_target_commit_gets_a_pull_request_that_narrows_it()
     {
         // #638 D15: Tools #55, done by the bot: release/dotnet-10.x cut where the project targets net10.0;net11.0.
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new PlatformRelease { Platform = "dotnet", Channel = "10.0", Major = 10, LatestSdk = "10.0.203", LatestVersion = "10.0.7" },
                 PlatformRelease.IdFor("dotnet", "10.0"));
@@ -550,10 +550,10 @@ public class OnboardingServiceTests : CoverageRavenTest
         + "        dotnet-version: 10.0.203\n";
 
     /// <summary>Seeds .NET 10's lifecycle row and onboards with <paramref name="features"/>; the onboarding pull request merged at <see cref="NextHead"/>.</summary>
-    private static async Task<(Harness H, Repository Repository)> OnboardedAsync(IDocumentStore store, ScriptedDiffService forge, HashSet<EOnboardingFeature> features, string[] cuts)
+    private async Task<(Harness H, Repository Repository)> OnboardedAsync(ISparkStore store, ScriptedDiffService forge, HashSet<EOnboardingFeature> features, string[] cuts)
     {
         await SeedRepositoryAsync(store);
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new PlatformRelease { Platform = "dotnet", Channel = "10.0", Major = 10, Phase = "active", LatestSdk = "10.0.203", LatestVersion = "10.0.7" },
                 PlatformRelease.IdFor("dotnet", "10.0"));
@@ -583,7 +583,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task Issue649_D10_a_supported_line_that_is_not_a_cut_is_narrowed()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var forge = Repository(Head);
         forge.Files[$"{Head}/src/Tools/Tools.csproj"] = MultiTarget;
         var (h, repository) = await OnboardedAsync(store, forge, [EOnboardingFeature.ReleaseLines], []);
@@ -603,7 +603,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task Issue649_D16_sdk_from_global_json_opens_a_line_pull_request_that_converts_the_pins()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var forge = Repository(Head);
         var (h, repository) = await OnboardedAsync(store, forge, [EOnboardingFeature.ReleaseLines, EOnboardingFeature.SdkFromGlobalJson], ["release/dotnet-10.x"]);
         Line(forge, h, "release/dotnet-10.x", ("src/Tools/Tools.csproj", Csproj.Replace("net11.0", "net10.0")), ("global.json", LineGlobalJson),
@@ -627,7 +627,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task Issue651_D3_the_current_line_gets_no_line_pull_request()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var forge = Repository(Head);
         var (h, repository) = await OnboardedAsync(store, forge, [EOnboardingFeature.ReleaseLines, EOnboardingFeature.SdkFromGlobalJson], ["release/dotnet-10.x"]);
         // Both lines at one commit (Line() keys the files by it), each with a pinned setup-dotnet step to convert.
@@ -647,7 +647,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task Issue649_D9_a_refused_line_pull_request_is_reported_first()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var forge = Repository(Head);
         var (h, repository) = await OnboardedAsync(store, forge, [EOnboardingFeature.ReleaseLines, EOnboardingFeature.SdkFromGlobalJson], ["release/dotnet-10.x"]);
         Line(forge, h, "release/dotnet-10.x", ("src/Tools/Tools.csproj", Csproj.Replace("net11.0", "net10.0")), ("global.json", LineGlobalJson),
@@ -664,7 +664,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task LineCuts_D4_a_refused_line_is_noted_and_one_that_exists_counts_as_done()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var forge = Repository(Head);
         forge.Files[$"{Head}/src/Tools/Tools.csproj"] = MultiTarget;
@@ -690,7 +690,7 @@ public class OnboardingServiceTests : CoverageRavenTest
     [Fact]
     public async Task D3_the_preview_plans_without_writing_anything()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = await SeedRepositoryAsync(store);
         var h = Create(store);
 
@@ -699,7 +699,78 @@ public class OnboardingServiceTests : CoverageRavenTest
         preview.Plan!.OnMerge.Should().Equal([EOnboardingFeature.SizeLabels]);
         h.Writer.DependencyJobs.Should().BeEmpty();
         h.Pulls.Created.Should().BeEmpty();
-        using var read = store.OpenAsyncSession();
-        (await read.LoadAsync<VersioningOnboardingState>(VersioningOnboardingState.ForRepository(repository.Id!))).Should().BeNull();
+        using var read = store.OpenSession();
+        (await read.LoadAsync<VersioningOnboardingState>(VersioningOnboardingState.ForRepository(repository.Id.Value))).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Issue657_the_formatting_target_is_the_default_branch_head_with_its_workflow_and_merge_queue()
+    {
+        var store = Store;
+        var repository = await SeedRepositoryAsync(store);
+        const string workflow = "name: formatting\n";
+        const string yml = "mergeQueue:\n  enabled: true\n";
+        var forge = new ScriptedDiffService();
+        forge.Trees["main"] = new ForgeTree(Head, "tree-" + Head[..4],
+            [new ForgeTreeEntry(".github/workflows/formatting.yml", workflow.Length), new ForgeTreeEntry(CoverageYml.FileName, yml.Length)], false);
+        forge.Files[$"{Head}/.github/workflows/formatting.yml"] = workflow;
+        forge.Files[$"{Head}/{CoverageYml.FileName}"] = yml;
+        var h = Create(store, forge);
+
+        var (target, refusal) = await h.Service.FormattingTargetAsync(repository);
+
+        refusal.Should().BeNull();
+        target.Should().Be(new FormattingTarget("main", Head, workflow, MergeQueue: true));
+    }
+
+    [Fact]
+    public async Task Issue657_a_repository_without_the_workflow_has_a_target_without_one()
+    {
+        var store = Store;
+        var repository = await SeedRepositoryAsync(store);
+        var h = Create(store);
+
+        var (target, _) = await h.Service.FormattingTargetAsync(repository);
+
+        target.Should().Be(new FormattingTarget("main", Head, null, MergeQueue: false), "the action refuses it: set up Formatting first (D1)");
+    }
+
+    [Fact]
+    public async Task Issue657_an_unreadable_or_unplannable_repository_has_no_target()
+    {
+        var store = Store;
+        var repository = await SeedRepositoryAsync(store);
+        var forge = Repository(Head);
+        var h = Create(store, forge);
+        forge.Trees.Clear();
+
+        (await h.Service.FormattingTargetAsync(repository)).Should().Be(((FormattingTarget?)null, "main could not be read from the forge."));
+
+        repository.Archived = true;
+        (await h.Service.FormattingTargetAsync(repository)).Refusal.Should().Be("The repository is disconnected, archived or has no default branch.");
+    }
+
+    [Theory]
+    [InlineData("format", false)]
+    [InlineData("lint", true)]
+    public async Task Issue657_the_formatting_pull_request_hands_the_patch_to_the_writer_on_the_mode_s_branch(string mode, bool workflows)
+    {
+        var store = Store;
+        var repository = await SeedRepositoryAsync(store);
+        var h = Create(store);
+        byte[] patch = [1, 2, 3];
+
+        var opened = await h.Service.FormattingPullRequestAsync(repository,
+            new FormattingCommit(mode, Head, "Tidy", "The body", patch, ["vendor/"], workflows));
+
+        opened.Opened.Should().BeTrue(opened.Note);
+        var push = h.Writer.Requests("onboarding").Single();
+        (push.Format, push.Patch, push.ExpectedSha).Should().Be((mode, Convert.ToBase64String(patch), Head));
+        push.Exclude.Should().Equal("vendor/");
+        h.Queue.WriterAccesses.Single().Workflows.Should().Be(workflows, "D7: only a patch that touches .github asks for workflows: write");
+        var created = h.Pulls.Created.Single();
+        (created.Head, created.Base, created.Title, created.Body).Should().Be(($"mintplayer/{mode}", "main", "Tidy", "The body"));
+        opened.Number.Should().BeGreaterThan(0);
+        h.Queue.RevokedTokens.Should().HaveCount(1);
     }
 }

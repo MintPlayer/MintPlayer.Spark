@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Builder;
 
 namespace MintPlayer.Spark.Abstractions.Authentication;
@@ -41,20 +42,12 @@ public static class SparkAuthenticationDefaults
 /// <see cref="AuthenticateResult.NoResult"/>, so asking each in turn needs no such guesswork.
 /// </para>
 /// </summary>
-internal sealed class SparkCompositeAuthenticationHandler
+internal sealed partial class SparkCompositeAuthenticationHandler
     : AuthenticationHandler<AuthenticationSchemeOptions>
 {
-    private readonly SparkModuleRegistry registry;
-
-    public SparkCompositeAuthenticationHandler(
-        IOptionsMonitor<AuthenticationSchemeOptions> options,
-        ILoggerFactory logger,
-        UrlEncoder encoder,
-        SparkModuleRegistry registry)
-        : base(options, logger, encoder)
-    {
-        this.registry = registry;
-    }
+    // The generator forwards AuthenticationHandler's current constructor (options, logger, encoder), never the
+    // obsolete one taking ISystemClock (MintPlayer.SourceGenerators 14, Dotnet.Tools#222).
+    [Inject] private readonly SparkModuleRegistry registry;
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {

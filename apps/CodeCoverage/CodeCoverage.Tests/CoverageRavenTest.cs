@@ -24,8 +24,8 @@ namespace CodeCoverage.Tests;
 /// </summary>
 public abstract class CoverageRavenTest : RavenTestDriver
 {
-    // The one server configuration of MintPlayer.Spark.Testing, shared with SparkTestDriver and
-    // SparkSharedDatabase so that a class on either can run in this process too. The licence comes from
+    // The one server configuration of MintPlayer.Spark.Testing, shared with RavenSparkTestDriver and
+    // RavenSparkSharedDatabase so that a class on either can run in this process too. The licence comes from
     // RAVENDB_LICENSE (the JSON or a path to it) or the repo-root raven-license.log; without one the
     // server starts restricted rather than refusing, because fork pull requests get no organization
     // secrets and nothing in this suite needs a licensed feature. An invalid licence still fails at startup.
@@ -48,8 +48,10 @@ public abstract class CoverageRavenTest : RavenTestDriver
     protected override void SetupDatabase(IDocumentStore documentStore)
     {
         base.SetupDatabase(documentStore);
+        // The provider's deployment, as UseSpark() runs it: IndexCreation alone would leave out the views
+        // (Commits_ByRepository, ApiTokens_Overview, #756 M8i).
         if (DeployIndexes)
-            IndexCreation.CreateIndexes(typeof(Commits_ByRepository).Assembly, documentStore);
+            MintPlayer.Spark.RavenSparkIndexes.Deploy(documentStore, [typeof(Commits_ByRepository).Assembly]);
     }
 
     /// <summary>
@@ -63,6 +65,8 @@ public abstract class CoverageRavenTest : RavenTestDriver
         MintPlayer.Spark.Testing.RavenDatabaseDeletion.DeleteOnDispose(documentStore);
         // No topology cache file per database. See RavenDatabaseDeletion.DisableTopologyCache.
         MintPlayer.Spark.Testing.RavenDatabaseDeletion.DisableTopologyCache(documentStore);
+        // The app's store conventions (#536): an entity's identity is its generated __DocumentId, not its Id<T>.
+        MintPlayer.Spark.SparkStoreConfiguration.ApplySparkConventions(documentStore);
         base.PreInitialize(documentStore);
     }
 

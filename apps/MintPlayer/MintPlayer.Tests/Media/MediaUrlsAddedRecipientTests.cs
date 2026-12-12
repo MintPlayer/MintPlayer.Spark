@@ -1,10 +1,12 @@
+using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Media;
-using MintPlayer.Spark.Testing;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace MintPlayer.Tests.Media;
 
 /// <summary>#601 D11/D12: only unknown media are asked about, refusals are kept, failures are retried.</summary>
-public sealed class MediaUrlsAddedRecipientTests : SparkTestDriver
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
+public sealed class MediaUrlsAddedRecipientTests : SparkTestDriver<MintPlayerContext>
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 8, 12, 0, 0, TimeSpan.Zero);
 
@@ -28,13 +30,14 @@ public sealed class MediaUrlsAddedRecipientTests : SparkTestDriver
 
     private async Task HandleAsync(MediaUrlsAdded message, params IMediaThumbnailResolver[] resolvers)
     {
-        using var session = Store.OpenAsyncSession();
+        using var scope = Services.CreateScope();
+        var session = scope.ServiceProvider.GetRequiredService<ISparkSession>();
         await new MediaUrlsAddedRecipient(session, resolvers, new FixedTime()).HandleAsync(message);
     }
 
     private async Task<MediaThumbnail?> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         return await session.LoadAsync<MediaThumbnail>(id);
     }
 

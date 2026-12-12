@@ -5,12 +5,20 @@ import {
   SPARK_DETAIL_PANELS,
   SPARK_QUERY_LIST_ACTIONS,
   SPARK_QUERY_ROW_ACTIONS,
+  SPARK_QUERY_VIEWS,
   SparkDetailAction,
   SparkDetailLayout,
   SparkDetailPanel,
   SparkQueryListAction,
   SparkQueryRowAction,
+  SparkQueryView,
 } from './spark-panels';
+
+/** Query views, for `provideSpark(...)` (every listing adds). */
+export function withQueryViews(...views: SparkQueryView[]): SparkFeature {
+  return sparkFeature('queryViews', SparkFeatureOrder.registrations,
+    views.map(view => ({ provide: SPARK_QUERY_VIEWS, useValue: view, multi: true })), { multi: true });
+}
 
 /** Grid row-menu actions, for `provideSpark(...)` (every listing adds). */
 export function withQueryRowActions(...actions: SparkQueryRowAction[]): SparkFeature {

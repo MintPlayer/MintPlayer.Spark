@@ -1,35 +1,33 @@
-using System.Text.RegularExpressions;
+using System.Linq.Expressions;
 using MintPlayer.Entities;
-using MintPlayer.Spark;
-using MintPlayer.YouTube;
+using MintPlayer.Spark.Abstractions.Views;
 
 namespace MintPlayer.Indexes;
 
 /// <summary>
-/// Songs by the canonical YouTube video id of each of their media links: the lookup behind the YouTube playlist
-/// import. The catalog stores many URL variants, so the map normalises them with the importer's own
-/// <see cref="YouTubeUrl.VideoIdPattern"/>, and a playlist of N videos is matched with one <c>YouTubeIds in (…)</c>
-/// query. Soft-deleted songs are not indexed.
+/// Songs by a player's media id, on every platform <see cref="Media.MediaUrl"/> knows (YouTube, Vimeo, Dailymotion,
+/// SoundCloud, Spotify, files): a row per reference in <see cref="Song.MediaRefs"/>, whose id is the song's. The lookup
+/// behind <c>GET /api/songs/media/{platform}/{id}</c> (#756 D12). Soft-deleted songs have no rows.
 /// </summary>
-public class Songs_ByYouTubeId : SparkIndexCreationTask<Song>
+/// <remarks>
+/// It keeps the name of the native index it replaces, though that index read YouTube ids only (a <c>Regex</c> in its
+/// map, which no store but RavenDB can run): on RavenDB the deploy deletes the old <c>Songs/ByYouTubeId</c> only for a
+/// view of the same name, and a view under another name would leave it indexing for nothing (PRD D7).
+/// </remarks>
+public sealed class Songs_ByYouTubeId : SparkView<SongMediaRef>
 {
-    public class Result
-    {
-        public string[] YouTubeIds { get; set; } = [];
-    }
+    public override Expression<Func<ISparkViewSource, IQueryable<SongMediaRef>>> Map => s =>
+        from song in s.Set<Song>()
+        where song.IsDeleted != true
+        from media in song.MediaRefs
+        select new SongMediaRef { Id = s.IdOf(song), Media = media };
+}
 
-    public Songs_ByYouTubeId()
-    {
-        Map = songs => from song in songs
-                       where song.IsDeleted != true
-                       select new Result
-                       {
-                           YouTubeIds = song.Media
-                               .Where(m => m.Value != null)
-                               .Select(m => Regex.Match(m.Value, YouTubeUrl.VideoIdPattern))
-                               .Where(match => match.Success)
-                               .Select(match => match.Groups[1].Value)
-                               .ToArray(),
-                       };
-    }
+/// <summary>One media reference of a song (<c>youtube/dQw4w9WgXcQ</c>), a row of <see cref="Songs_ByYouTubeId"/>.</summary>
+public class SongMediaRef
+{
+    /// <summary>The song's id; every reference of one song has it.</summary>
+    public string? Id { get; set; }
+
+    public string Media { get; set; } = string.Empty;
 }

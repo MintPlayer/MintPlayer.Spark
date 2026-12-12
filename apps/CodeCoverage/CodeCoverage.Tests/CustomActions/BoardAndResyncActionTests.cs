@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -8,8 +10,6 @@ using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 using ProjectColumn = CodeCoverage.Entities.ProjectColumn;
 
@@ -23,15 +23,14 @@ namespace CodeCoverage.Tests.CustomActions;
 /// Both share one promise, and it is what is pinned here: a GitHub failure never destroys cached
 /// state and never turns the click into an error page. The user is told what happened instead.
 /// </remarks>
-public class BoardAndResyncActionTests : CoverageRavenTest
+public class BoardAndResyncActionTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
-    private const string BoardId = "GitHubProjects/PVT_sync";
+    private const string BoardId = "githubprojects/PVT_sync";
 
     private sealed record Harness(SyncColumnsAction Action, IClientAccessor Client, IInstallationProjects Projects, IDatabaseAccess Database);
 
-    private static Harness CreateSync(IAsyncDocumentSession session)
+    private static Harness CreateSync(ISparkSession session)
     {
         var client = Substitute.For<IClientAccessor>();
         var manager = Substitute.For<IManager>();
@@ -50,9 +49,9 @@ public class BoardAndResyncActionTests : CoverageRavenTest
         Parent = new PersistentObject { Id = id, Name = "GitHubProject", ObjectTypeId = Guid.Empty, Attributes = [] },
     };
 
-    private static async Task SeedBoardAsync(IDocumentStore store, RepositoryConnection connection = RepositoryConnection.Connected)
+    private static async Task SeedBoardAsync(ISparkStore store, RepositoryConnection connection = RepositoryConnection.Connected)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new GitHubProject
         {
             NodeId = "PVT_sync", Number = 9, Name = "Roadmap", InstallationId = 5, OwnerLogin = "acme",
@@ -70,17 +69,17 @@ public class BoardAndResyncActionTests : CoverageRavenTest
         await seed.SaveChangesAsync();
     }
 
-    private static async Task<GitHubProject> LoadBoardAsync(IDocumentStore store)
+    private static async Task<GitHubProject> LoadBoardAsync(ISparkStore store)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<GitHubProject>(BoardId))!;
     }
 
     [Fact]
     public async Task Without_a_board_in_context_there_is_nothing_to_sync()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var h = CreateSync(session);
 
         await h.Action.ExecuteAsync(new CustomActionArgs());
@@ -92,8 +91,8 @@ public class BoardAndResyncActionTests : CoverageRavenTest
     [Fact]
     public async Task A_board_that_no_longer_exists_is_reported()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var h = CreateSync(session);
 
         await h.Action.ExecuteAsync(BoardArgs());
@@ -104,9 +103,9 @@ public class BoardAndResyncActionTests : CoverageRavenTest
     [Fact]
     public async Task A_disconnected_board_is_not_sent_to_GitHub()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store, RepositoryConnection.Disconnected);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var h = CreateSync(session);
 
         await h.Action.ExecuteAsync(BoardArgs());
@@ -119,9 +118,9 @@ public class BoardAndResyncActionTests : CoverageRavenTest
     [Fact]
     public async Task A_GitHub_failure_leaves_the_cached_columns_alone()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var h = CreateSync(session);
         h.Projects.GetStatusFieldAsync(5, "PVT_sync", Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("timeout"));
 
@@ -136,9 +135,9 @@ public class BoardAndResyncActionTests : CoverageRavenTest
     [Fact]
     public async Task A_board_without_a_Status_field_has_its_columns_cleared_and_says_so()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var h = CreateSync(session);
         h.Projects.GetStatusFieldAsync(5, "PVT_sync", Arg.Any<CancellationToken>()).Returns(Task.FromResult(ProjectStatusField.None));
 
@@ -155,9 +154,9 @@ public class BoardAndResyncActionTests : CoverageRavenTest
     [Fact]
     public async Task Rules_targeting_a_column_that_is_gone_are_reported_not_deleted()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var h = CreateSync(session);
         h.Projects.GetStatusFieldAsync(5, "PVT_sync", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ProjectStatusField("field-2", [new("todo", "Todo"), new("done", "Done")])));
@@ -177,15 +176,15 @@ public class BoardAndResyncActionTests : CoverageRavenTest
     [Fact]
     public async Task A_clean_sync_reports_success_and_refreshes_the_board()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store);
-        using (var edit = store.OpenAsyncSession())
+        using (var edit = store.OpenSession())
         {
             var seeded = (await edit.LoadAsync<GitHubProject>(BoardId))!;
             seeded.EventMappings.RemoveAll(m => m.TargetColumnOptionId == "gone");
             await edit.SaveChangesAsync();
         }
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var h = CreateSync(session);
         h.Projects.GetStatusFieldAsync(5, "PVT_sync", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ProjectStatusField("field-3", [new("todo", "Todo")])));
@@ -200,9 +199,9 @@ public class BoardAndResyncActionTests : CoverageRavenTest
     [Fact]
     public async Task A_board_that_cannot_be_read_back_is_saved_but_not_refreshed()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var h = CreateSync(session);
         h.Database.GetPersistentObjectAsync(Arg.Any<Guid>(), Arg.Any<string>()).Returns(Task.FromResult<PersistentObject?>(null));
         h.Projects.GetStatusFieldAsync(5, "PVT_sync", Arg.Any<CancellationToken>())
@@ -232,7 +231,7 @@ public class BoardAndResyncActionTests : CoverageRavenTest
         var service = Substitute.For<IMyAccountsService>();
         service.GetAsync(Arg.Any<CancellationToken>(), Arg.Any<bool>(), Arg.Any<EForgeProvider?>())
             .Returns(Task.FromResult(new MyAccountsResult("https://example.invalid/connect",
-                [.. repoCounts.Select((count, i) => new MyAccountRow($"Accounts/github/{i}", $"a{i}", "github", "User", null, count, null, true))],
+                [.. repoCounts.Select((count, i) => new MyAccountRow($"accounts/github/{i}", $"a{i}", "github", "User", null, count, null, true))],
                 false)));
         return service;
     }
@@ -243,9 +242,9 @@ public class BoardAndResyncActionTests : CoverageRavenTest
         Attributes = [new PersistentObjectAttribute { Name = "AccountCount" }, new PersistentObjectAttribute { Name = "RepoCount" }],
     };
 
-    private static async Task SeedAccountsAsync(IDocumentStore store)
+    private static async Task SeedAccountsAsync(ISparkStore store)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Account { GitHubId = 1, Login = "acme" }, Account.DocumentId(EForgeProvider.GitHub, 1));
         await seed.StoreAsync(new Account { GitHubId = 2, Login = "flaky" }, Account.DocumentId(EForgeProvider.GitHub, 2));
         await seed.StoreAsync(new Account { GitHubId = 3, Login = "stranger" }, Account.DocumentId(EForgeProvider.GitHub, 3));
@@ -261,9 +260,9 @@ public class BoardAndResyncActionTests : CoverageRavenTest
     [Fact]
     public async Task Resync_reconciles_the_callers_accounts_and_refreshes_the_home_counts()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountsAsync(store);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         var forge = ResyncForge("acme", "flaky", "gone");
         forge.ReconcileAsync(Arg.Is<Account>(a => a.Login == "flaky"), Arg.Any<CancellationToken>())
             .ThrowsAsync(new HttpRequestException("GitHub hiccup"));
@@ -272,7 +271,7 @@ public class BoardAndResyncActionTests : CoverageRavenTest
         manager.Client.Returns(client);
         var home = Home();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await new ResyncAction(new SingleForgeResolver(forge), MyAccounts(3, 4), session, NullLogger<ResyncAction>.Instance, manager)
                 .ExecuteAsync(new CustomActionArgs { Parent = home });
 
@@ -289,14 +288,14 @@ public class BoardAndResyncActionTests : CoverageRavenTest
     [Fact]
     public async Task Resync_with_no_owners_only_refreshes_the_grid()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountsAsync(store);
         var forge = ResyncForge();
         var client = Substitute.For<IClientAccessor>();
         var manager = Substitute.For<IManager>();
         manager.Client.Returns(client);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await new ResyncAction(new SingleForgeResolver(forge), MyAccounts(), session, NullLogger<ResyncAction>.Instance, manager)
                 .ExecuteAsync(new CustomActionArgs());
 
@@ -313,14 +312,14 @@ public class BoardAndResyncActionTests : CoverageRavenTest
     [Fact]
     public async Task Resync_reports_a_save_failure_instead_of_failing_the_click()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountsAsync(store);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         var forge = ResyncForge("acme");
         forge.ReconcileAsync(Arg.Any<Account>(), Arg.Any<CancellationToken>()).Returns(async call =>
         {
             call.Arg<Account>().AvatarUrl = "https://example.invalid/mine.png";
-            using var other = store.OpenAsyncSession();
+            using var other = store.OpenSession();
             (await other.LoadAsync<Account>(Account.DocumentId(EForgeProvider.GitHub, 1)))!.AvatarUrl = "https://example.invalid/theirs.png";
             await other.SaveChangesAsync();
         });
@@ -328,9 +327,9 @@ public class BoardAndResyncActionTests : CoverageRavenTest
         var manager = Substitute.For<IManager>();
         manager.Client.Returns(client);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
-            session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+            session.OptimisticConcurrency = true;
             await new ResyncAction(new SingleForgeResolver(forge), MyAccounts(1), session, NullLogger<ResyncAction>.Instance, manager)
                 .ExecuteAsync(new CustomActionArgs { Parent = Home() });
         }

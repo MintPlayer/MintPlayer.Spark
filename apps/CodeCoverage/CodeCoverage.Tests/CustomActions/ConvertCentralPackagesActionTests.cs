@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Dependencies.Onboarding;
 using CodeCoverage.Entities;
@@ -18,7 +19,7 @@ namespace CodeCoverage.Tests.CustomActions;
 /// multi-target-dependency-split-PRD P7 (M7): "Convert central package management" on several repositories asks one direction,
 /// then converts each repository the caller manages and reports every one that was not.
 /// </summary>
-public class ConvertCentralPackagesActionTests : CoverageRavenTest
+public class ConvertCentralPackagesActionTests : CoverageTest
 {
     private static readonly string Foreign = Repository.DocumentId(EForgeProvider.GitHub, 920001);
 
@@ -29,7 +30,7 @@ public class ConvertCentralPackagesActionTests : CoverageRavenTest
 
         public Task<IReadOnlyDictionary<string, string?>> CheckAsync(IReadOnlyList<Repository> repositories, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyDictionary<string, string?>>(
-                repositories.ToDictionary(r => r.Id!, r => r.Id == RepositoryId ? DependencyOnboardingService.Owner : null));
+                repositories.ToDictionary(r => r.Id.Value, r => string.Equals(r.Id.Value, RepositoryId, StringComparison.OrdinalIgnoreCase) ? DependencyOnboardingService.Owner : null));
     }
 
     private readonly IManager manager = Substitute.For<IManager>();
@@ -44,10 +45,10 @@ public class ConvertCentralPackagesActionTests : CoverageRavenTest
 
     private async Task<ConvertCentralPackagesAction> ActionAsync()
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync(enabled: false);
         await h.StoreAsync(new Repository { GitHubId = 920001, Name = "tool", FullName = "other-org/tool", OwnerLogin = "other-org", DefaultBranch = "main" }, Foreign);
-        return new ConvertCentralPackagesAction(new ScriptedPermissions(), onboarding, h.Store.OpenAsyncSession(), manager);
+        return new ConvertCentralPackagesAction(new ScriptedPermissions(), onboarding, h.Store.OpenSession(), manager);
     }
 
     private static CustomActionArgs Selected(params string[] ids)
@@ -66,13 +67,13 @@ public class ConvertCentralPackagesActionTests : CoverageRavenTest
 
         manager.Retry.Received(1).Action("centralPackages.chooseTitle", Arg.Is<string[]>(o => o.SequenceEqual(new[] { "centralPackages.to", "centralPackages.from" })),
             "centralPackages.to", null, "centralPackages.chooseMessage", true);
-        await onboarding.Received(1).ConvertCentralPackagesAsync(Arg.Is<Repository>(r => r.Id == RepositoryId), direction, Arg.Any<CancellationToken>());
-        await onboarding.DidNotReceive().ConvertCentralPackagesAsync(Arg.Is<Repository>(r => r.Id == Foreign), Arg.Any<ECentralPackageDirection>(), Arg.Any<CancellationToken>());
+        await onboarding.Received(1).ConvertCentralPackagesAsync(Arg.Is<Repository>(r => string.Equals(r.Id.Value, RepositoryId, StringComparison.OrdinalIgnoreCase)), direction, Arg.Any<CancellationToken>());
+        await onboarding.DidNotReceive().ConvertCentralPackagesAsync(Arg.Is<Repository>(r => string.Equals(r.Id.Value, Foreign, StringComparison.OrdinalIgnoreCase)), Arg.Any<ECentralPackageDirection>(), Arg.Any<CancellationToken>());
 
         var result = (ConvertCentralPackagesResult)args.Result!;
         result.Direction.Should().Be(direction);
-        result.Repositories.Single(r => r.Id == RepositoryId).PullRequestUrl.Should().Be("https://github.com/acme/widget/pull/7");
-        result.Repositories.Single(r => r.Id == Foreign).Note.Should().Be("centralPackages.reason.notManaged");
+        result.Repositories.Single(r => string.Equals(r.Id, RepositoryId, StringComparison.OrdinalIgnoreCase)).PullRequestUrl.Should().Be("https://github.com/acme/widget/pull/7");
+        result.Repositories.Single(r => string.Equals(r.Id, Foreign, StringComparison.OrdinalIgnoreCase)).Note.Should().Be("centralPackages.reason.notManaged");
         manager.Client.Received(1).Notify("centralPackages.opened", NotificationKind.Success);
         manager.Client.Received(1).Notify("centralPackages.notOpened", NotificationKind.Warning);
     }

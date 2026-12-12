@@ -72,6 +72,13 @@ public class RouteTableSnapshotTests(SparkSharedDatabase database)
             spark.AddSearch();
             spark.AddOpenSearchDescription(o => o.ShortName = "RouteSnapshot");
         },
+        // #700: the upload steps, each antiforgery-protected; the upload route carries its request size limit.
+        // A file store of its own: attachments, the default, exist on RavenDB alone. Nothing is written; only routes are read.
+        ["files"] = spark => MintPlayer.Spark.Files.SparkFilesExtensions.AddFiles(spark, files =>
+            MintPlayer.Spark.Files.FileSystem.FileSystemFilesExtensions.UseFileSystem(files, Path.Combine(Path.GetTempPath(), "spark-route-snapshot-files"))),
+        // D34 of docs/mercator_PRD.md: the upload sessions alone, each step antiforgery-protected; the parts route carries
+        // its request size limit, and none of the file attributes' routes is mapped.
+        ["files-sessions"] = spark => MintPlayer.Spark.Files.Sessions.SparkUploadSessionsExtensions.AddUploadSessions(spark),
         ["webhooks"] = spark => spark.AddMessaging().AddGithubWebhooks(o => o.WebhookSecret = "route-snapshot"),
         ["webhooks-dev-app"] = spark => spark.AddMessaging().AddGithubWebhooks(o =>
         {
@@ -125,7 +132,7 @@ public class RouteTableSnapshotTests(SparkSharedDatabase database)
     {
         // Development: the identity provider generates its own signing key only there.
         await using var factory = new SparkEndpointFactory<TestSparkContext>(
-            Store,
+            Database,
             models: [],
             configureSpark: Compositions[configuration],
             environment: "Development");

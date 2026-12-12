@@ -4,8 +4,8 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.CustomActions;
 
@@ -34,7 +34,7 @@ namespace CodeCoverage.CustomActions;
 public partial class SyncColumnsAction : SparkCustomAction
 {
     [Inject] private readonly IInstallationProjects installationProjects;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ILogger<SyncColumnsAction> logger;
     [Inject] private readonly IManager manager;
     [Inject] private readonly IDatabaseAccess databaseAccess;

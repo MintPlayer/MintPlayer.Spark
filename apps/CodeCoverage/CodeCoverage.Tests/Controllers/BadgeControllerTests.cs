@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using CodeCoverage.Badges;
 using CodeCoverage.Controllers;
@@ -6,8 +7,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Controllers;
@@ -23,22 +22,21 @@ namespace CodeCoverage.Tests.Controllers;
 /// <item>no caller-supplied text reaches the SVG.</item>
 /// </list>
 /// </summary>
-public class BadgeControllerTests : CoverageRavenTest
+public class BadgeControllerTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const string SigningKey = "test-badge-signing-key-not-a-real-secret";
 
-    private static BadgeController CreateController(IAsyncDocumentSession session, bool withSigningKey = true)
+    private BadgeController CreateController(ISparkSession session, bool withSigningKey = true)
     {
         var settings = new Dictionary<string, string?>();
         if (withSigningKey) settings[BadgePrSignature.KeyConfigurationPath] = SigningKey;
 
         var services = new ServiceCollection();
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
         services.AddScoped<CodeCoverage.Services.IRepositoryResolver>(sp =>
-            new TestRepositoryResolver(sp.GetService<Raven.Client.Documents.Session.IAsyncDocumentSession>()));
+            new TestRepositoryResolver(sp.GetService<ISparkSession>()));
         services.AddScoped<BadgeController>();
         var controller = services.BuildServiceProvider().GetRequiredService<BadgeController>();
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
@@ -58,11 +56,11 @@ public class BadgeControllerTests : CoverageRavenTest
 
     /// <summary>Seeds a repository plus one commit per (branch, pr, completeness, percent) tuple.</summary>
     private static async Task Seed(
-        IDocumentStore store, long repoId, bool isPrivate, string? badgeToken,
+        ISparkStore store, long repoId, bool isPrivate, string? badgeToken,
         CoverageSummary? latest,
         params (string Sha, string? Branch, int? Pr, string? Completeness, int Covered, int Coverable, DateTimeOffset At)[] commits)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Repository
         {
             GitHubId = repoId,
@@ -104,8 +102,8 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Unknown_repository_renders_unknown_and_never_404()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var controller = CreateController(session);
 
         var svg = await Svg(controller, controller.Get("github", "nobody", "nothing", null, null, null, null, default));
@@ -115,11 +113,11 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Private_repository_without_a_token_renders_unknown_and_never_404()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: true, badgeToken: "cafebabe", latest: Summary(80, 100));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
         var svg = await Svg(controller, controller.Get("github", "owner", "repo", null, null, null, null, default));
         svg.Should().Contain("unknown");
@@ -129,11 +127,11 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Private_repository_with_the_wrong_token_renders_unknown()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: true, badgeToken: "cafebabe", latest: Summary(80, 100));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
         var svg = await Svg(controller, controller.Get("github", "owner", "repo", "deadbeef", null, null, null, default));
         svg.Should().Contain("unknown");
@@ -142,11 +140,11 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Private_repository_with_the_right_token_renders_the_number()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: true, badgeToken: "cafebabe", latest: Summary(80, 100));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
         var svg = await Svg(controller, controller.Get("github", "owner", "repo", "cafebabe", null, null, null, default));
         svg.Should().Contain("80%");
@@ -155,12 +153,12 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Unknown_branch_and_unknown_pull_request_render_unknown_not_the_headline()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: false, badgeToken: null, latest: Summary(80, 100),
             ("aaa", "main", null, "Complete", 80, 100, DateTimeOffset.UtcNow));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
 
         // Regression for the shipped behaviour where an unrecognised selector
@@ -183,17 +181,17 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task CacheControl_depends_only_on_whether_a_capability_was_presented()
     {
-        using var publicStore = GetDocumentStore();
+        var publicStore = Store;
         await Seed(publicStore, 1, isPrivate: false, badgeToken: null, latest: Summary(80, 100));
-        WaitForIndexing(publicStore);
+        await WaitForConsistencyAsync();
 
-        using var privateStore = GetDocumentStore();
+        var privateStore = Store;
         await Seed(privateStore, 2, isPrivate: true, badgeToken: "cafebabe", latest: Summary(80, 100));
-        WaitForIndexing(privateStore);
+        await WaitForConsistencyAsync();
 
         foreach (var store in new[] { publicStore, privateStore })
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
 
             var anonymous = CreateController(session);
             await anonymous.Get("github", "owner", "repo", null, null, null, null, default);
@@ -218,12 +216,12 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Branch_selector_agrees_with_the_headline_on_the_default_branch()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: false, badgeToken: null, latest: Summary(487, 1000),
             ("aaa", "main", null, "Complete", 487, 1000, DateTimeOffset.UtcNow.AddHours(-1)));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
 
         var headline = await Svg(controller, controller.Get("github", "owner", "repo", null, null, null, null, default));
@@ -235,14 +233,14 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Branch_selector_takes_the_newest_commit_of_that_branch()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: false, badgeToken: null, latest: Summary(50, 100),
             ("old", "feature/x", null, "Complete", 10, 100, DateTimeOffset.UtcNow.AddDays(-2)),
             ("new", "feature/x", null, "Complete", 90, 100, DateTimeOffset.UtcNow.AddDays(-1)),
             ("other", "feature/y", null, "Complete", 30, 100, DateTimeOffset.UtcNow));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
         (await Svg(controller, controller.Get("github", "owner", "repo", null, "feature/x", null, null, default)))
             .Should().Contain("90%");
@@ -251,12 +249,12 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Pull_request_selector_resolves_by_pull_request_number()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: false, badgeToken: null, latest: Summary(50, 100),
             ("head", "feature/x", 79, "Complete", 71, 100, DateTimeOffset.UtcNow));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
         (await Svg(controller, controller.Get("github", "owner", "repo", null, null, 79, null, default)))
             .Should().Contain("71%");
@@ -270,13 +268,13 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Pull_request_selector_wins_when_both_are_given()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: false, badgeToken: null, latest: Summary(50, 100),
             ("a", "branch-a", null, "Complete", 10, 100, DateTimeOffset.UtcNow),
             ("b", "branch-b", 42, "Complete", 90, 100, DateTimeOffset.UtcNow));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
         (await Svg(controller, controller.Get("github", "owner", "repo", null, "branch-a", 42, null, default)))
             .Should().Contain("90%");
@@ -290,13 +288,13 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Complete_assembly_is_preferred_over_a_newer_partial_one()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: false, badgeToken: null, latest: Summary(50, 100),
             ("complete", "main", null, "Complete", 80, 100, DateTimeOffset.UtcNow.AddHours(-2)),
             ("partial", "main", null, "Partial", 12, 100, DateTimeOffset.UtcNow));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
         var svg = await Svg(controller, controller.Get("github", "owner", "repo", null, "main", null, null, default));
         svg.Should().Contain("80%");
@@ -306,12 +304,12 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_partial_only_branch_renders_the_number_under_the_partial_label()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: false, badgeToken: null, latest: Summary(50, 100),
             ("partial", "feature/x", null, "Partial", 12, 100, DateTimeOffset.UtcNow));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
         var svg = await Svg(controller, controller.Get("github", "owner", "repo", null, "feature/x", null, null, default));
         svg.Should().Contain("12%");
@@ -324,11 +322,11 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Zero_coverable_lines_renders_unknown_not_zero_percent()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: false, badgeToken: null, latest: Summary(0, 0));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
         (await Svg(controller, controller.Get("github", "owner", "repo", null, null, null, null, default)))
             .Should().Contain("unknown");
@@ -344,12 +342,12 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Valid_signature_admits_a_private_repositorys_pull_request_badge()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: true, badgeToken: "cafebabe", latest: Summary(50, 100),
             ("head", "feature/x", 79, "Complete", 71, 100, DateTimeOffset.UtcNow));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
         var sig = BadgePrSignature.Compute(
             new ConfigurationBuilder().AddInMemoryCollection(
@@ -367,13 +365,13 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Signature_for_another_pull_request_renders_unknown()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: true, badgeToken: "cafebabe", latest: Summary(50, 100),
             ("a", "feature/a", 79, "Complete", 71, 100, DateTimeOffset.UtcNow),
             ("b", "feature/b", 80, "Complete", 92, 100, DateTimeOffset.UtcNow));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
         var sigFor79 = BadgePrSignature.Compute(
             new ConfigurationBuilder().AddInMemoryCollection(
@@ -387,12 +385,12 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Signature_is_rejected_when_no_signing_key_is_configured()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: true, badgeToken: "cafebabe", latest: Summary(50, 100),
             ("head", "feature/x", 79, "Complete", 71, 100, DateTimeOffset.UtcNow));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session, withSigningKey: false);
         (await Svg(controller, controller.Get("github", "owner", "repo", null, null, 79, "anything", default)))
             .Should().Contain("unknown");
@@ -402,12 +400,12 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Signature_does_not_admit_the_repository_level_badge()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: true, badgeToken: "cafebabe", latest: Summary(80, 100),
             ("head", "feature/x", 79, "Complete", 71, 100, DateTimeOffset.UtcNow));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
         var sig = BadgePrSignature.Compute(
             new ConfigurationBuilder().AddInMemoryCollection(
@@ -424,11 +422,11 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Matching_if_none_match_returns_304()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: false, badgeToken: null, latest: Summary(80, 100));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var first = CreateController(session);
         await first.Get("github", "owner", "repo", null, null, null, null, default);
         var etag = first.Response.Headers.ETag.ToString();
@@ -443,12 +441,12 @@ public class BadgeControllerTests : CoverageRavenTest
     [Fact]
     public async Task Different_numbers_produce_different_etags()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, 1, isPrivate: false, badgeToken: null, latest: Summary(80, 100),
             ("head", "feature/x", null, "Complete", 12, 100, DateTimeOffset.UtcNow));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var headline = CreateController(session);
         await headline.Get("github", "owner", "repo", null, null, null, null, default);
 

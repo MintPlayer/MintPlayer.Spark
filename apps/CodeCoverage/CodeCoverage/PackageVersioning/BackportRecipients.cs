@@ -9,6 +9,8 @@ using CodeCoverage.MergeQueue;
 using CodeCoverage.Versioning.Releases;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 
@@ -62,7 +64,7 @@ public partial class BackportRecipient : IRecipient<BackportMessage>
 {
     public const string HeadPrefix = "backport/";
 
-    [Inject] private readonly Raven.Client.Documents.Session.IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver integrations;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
@@ -72,6 +74,7 @@ public partial class BackportRecipient : IRecipient<BackportMessage>
     [Inject] private readonly TimeProvider time;
     [Inject] private readonly ICommandLifecycle commands;
     [Inject] private readonly ILogger<BackportRecipient> logger;
+    [Inject] private readonly Webhooks.CoverageWebhookPublisher webhooks;
 
     public async Task HandleAsync(BackportMessage message, CancellationToken cancellationToken = default)
     {
@@ -83,8 +86,8 @@ public partial class BackportRecipient : IRecipient<BackportMessage>
             message.ActorLogin, cancellationToken);
         await using var log = commands.OpenLog(invocation,
             $"backports/{repository.Provider.ToCanonicalString()}/{repository.GitHubId.ToString(CultureInfo.InvariantCulture)}/{message.Number}/{time.GetUtcNow().UtcTicks}",
-            repository.Id);
-        logId = log.Id;
+            repository.Id.Value);
+        logId = log.Id.Value;
         if (repository.Connection == RepositoryConnection.Disconnected || repository.Archived
             || forges.FirstOrDefault(f => f.Provider == repository.Provider) is not { } forge
             || queues.FirstOrDefault(q => q.Provider == repository.Provider) is not { } git
@@ -135,16 +138,20 @@ public partial class BackportRecipient : IRecipient<BackportMessage>
     /// <summary>
     /// Segment B: a backport the forge failed is recorded for every line asked for (under the name it was asked by, since
     /// the line may not have been resolved), so it shows on the repository page although no comment could be posted.
+    /// Clear() first forgets whatever the failed run left pending in the scope's session, so only the failure records commit,
+    /// with the webhooks the publisher stores in that session (#536 D50). Clear() keeps the run's request count, so the
+    /// records (one per line asked for) are not held to what the run left of the budget.
     /// </summary>
     private async Task FailedAsync(Repository repository, BackportMessage message, string detail, CancellationToken cancellationToken)
     {
         try
         {
-            using var fresh = session.Advanced.DocumentStore.OpenAsyncSession();
+            session.Clear();
+            using var budget = session.IgnoreMaxRequests();
             foreach (var line in message.Lines.Distinct(StringComparer.Ordinal))
-                await BackportAttempts.RecordAsync(fresh, repository, message.Number, null, line, BackportAttempt.Failed, null, detail, time.GetUtcNow().UtcDateTime,
+                await BackportAttempts.RecordAsync(session, webhooks, repository, message.Number, null, line, BackportAttempt.Failed, null, detail, time.GetUtcNow().UtcDateTime,
                     cancellationToken, logId);
-            await fresh.SaveChangesAsync(cancellationToken);
+            await session.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -264,7 +271,7 @@ public partial class BackportRecipient : IRecipient<BackportMessage>
         var now = time.GetUtcNow().UtcDateTime;
         // Segment B: every line asked for ends in a record, whatever the comment says.
         Task Attempt(string branch, string outcome, int? opened = null, string? detail = null)
-            => BackportAttempts.RecordAsync(session, repository, pull.Number, commit, branch, outcome, opened, detail, now, cancellationToken, logId);
+            => BackportAttempts.RecordAsync(session, webhooks, repository, pull.Number, commit, branch, outcome, opened, detail, now, cancellationToken, logId);
 
         if (result is null || result.Outcome != GitWriterBackportResult.Backported)
         {
@@ -299,6 +306,7 @@ public partial class BackportRecipient : IRecipient<BackportMessage>
                             {
                                 Head = target.Head, Branch = target.Branch, Number = pull.Number, Title = title, Body = body, Sha = backportCommit, SourceSha = commit,
                                 Workflows = [.. plan.Workflows], RegeneratedPaths = [.. plan.Globs], Paths = [.. regenerate],
+                                OursSha = target.ProofOurs, TheirsSha = target.ProofTheirs, MergeBaseSha = target.ProofBase,
                                 PostRebaseTimeoutMinutes = queue!.PostRebaseTimeoutMinutes, Enqueue = Enqueues(backport, queue, target.Branch),
                             }, cancellationToken);
                             lines.Add($"- `{target.Branch}`: `{target.Head}` is pushed; its pull request opens once {string.Join(", ", plan.Workflows.Select(w => $"`{w}`"))} "
@@ -310,12 +318,12 @@ public partial class BackportRecipient : IRecipient<BackportMessage>
                     var opened = await forge.OpenPullRequestAsync(repository, target.Head, target.Branch, title, body, cancellationToken: cancellationToken);
                     // #570 M7, D12: a backport with stale regenerated files waits for a person.
                     var enqueue = target.Regenerate is not { Count: > 0 } && Enqueues(backport, queue, target.Branch);
-                    await BackportRegenerationEngine.RecordAsync(session, repository.Id!, opened, pull.Number, commit, target.Branch, now, cancellationToken);
+                    await BackportRegenerationEngine.RecordAsync(session, repository.Id.Value, opened, pull.Number, commit, target.Branch, now, cancellationToken);
                     await (target.Regenerate is { Count: > 0 } notRegenerated
                         ? Attempt(target.Branch, BackportAttempt.NotRegenerated, opened, $"{notRegenerated.Count} regenerated file(s) are stale")
                         : Attempt(target.Branch, BackportAttempt.Opened, opened));
                     if (enqueue)
-                        await BackportRegenerationEngine.EnqueueAsync(outbox, session, repository.Id!, opened, cancellationToken);
+                        await BackportRegenerationEngine.EnqueueAsync(outbox, repository.Id.Value, opened, cancellationToken);
                     await session.SaveChangesAsync(cancellationToken);
                     lines.Add((target.Resolutions is { Count: > 0 } resolved
                         ? $"- `{target.Branch}`: #{opened}, with {resolved.Count} conflict{(resolved.Count == 1 ? "" : "s")} resolved automatically"
@@ -349,7 +357,7 @@ public partial class BackportRecipient : IRecipient<BackportMessage>
                             repository.FullName, pull.Number),
                         draft: true, cancellationToken: cancellationToken);
                     // Once someone resolves the conflicts, a writer's approval queues it like any other backport.
-                    await BackportRegenerationEngine.RecordAsync(session, repository.Id!, draft, pull.Number, commit, target.Branch, now, cancellationToken);
+                    await BackportRegenerationEngine.RecordAsync(session, repository.Id.Value, draft, pull.Number, commit, target.Branch, now, cancellationToken);
                     await Attempt(target.Branch, BackportAttempt.Drafted, draft, string.Join(", ", (target.Conflicts ?? []).Take(50)));
                     await session.SaveChangesAsync(cancellationToken);
                     lines.Add($"- `{target.Branch}`: #{draft}, a draft with {target.Conflicts?.Count ?? 0} conflicting file{(target.Conflicts?.Count == 1 ? "" : "s")} to resolve");

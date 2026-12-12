@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Facebook;
@@ -228,8 +229,7 @@ public class SparkExternalLoginRemoteFailureTests(SparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     TestSparkAuth.Builder(services).AddGitHub(o =>
                     {
                         o.ClientId = "test-client-id";
@@ -245,7 +245,7 @@ public class SparkExternalLoginRemoteFailureTests(SparkSharedDatabase database)
                     app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
     /// <summary>Starts a GitHub challenge and returns its OAuth state and correlation cookie.</summary>
     private static async Task<(string State, string CorrelationCookie)> ChallengeAsync(HttpClient client, string query)

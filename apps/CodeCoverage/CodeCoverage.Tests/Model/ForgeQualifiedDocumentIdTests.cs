@@ -43,8 +43,9 @@ public class ForgeQualifiedDocumentIdTests
     }
 
     /// <summary>
-    /// Nine id shapes inherit the segment from <see cref="Commit.DocumentId"/>; this pins the two
-    /// that compose on top of it, so a change there cannot silently desynchronise them.
+    /// Nine id shapes inherit the segment from <see cref="Commit.DocumentId"/>; this pins the ones
+    /// that compose on top of it, so a change there cannot silently desynchronise them. Each carries
+    /// its own collection in front (#777), as a relational store requires of a natural id.
     /// </summary>
     [Fact]
     public void Nested_ids_inherit_the_segment_from_the_commit_id()
@@ -52,9 +53,12 @@ public class ForgeQualifiedDocumentIdTests
         var commit = Commit.DocumentId(EForgeProvider.GitLab, 42, "deadbeef");
         var build = Build.DocumentId(EForgeProvider.GitLab, 42, "deadbeef", 99, 1);
 
-        build.Should().StartWith(commit).And.Be("Commits/gitlab/42/deadbeef/builds/99-1");
-        BuildTreeSummary.DocumentId(build).Should().Be(build + "/tree");
-        FileCoverage.DocumentId(build, "src/a.cs").Should().StartWith(build + "/files/");
+        build.Should().Be("Builds/" + commit + "/builds/99-1").And.Be("Builds/Commits/gitlab/42/deadbeef/builds/99-1");
+        BuildTreeSummary.DocumentId(build).Should().Be("BuildTreeSummaries/" + commit + "/builds/99-1/tree");
+        FileCoverage.DocumentId(build, "src/a.cs").Should().StartWith("FileCoverages/" + commit + "/builds/99-1/files/");
+        CommitAssembly.DocumentId(commit).Should().Be("CommitAssemblies/" + commit + "/assembly");
+        CommitAssembly.FileDocumentId(commit, "src/a.cs").Should().StartWith("FileCoverages/" + commit + "/assembly/files/");
+        CommitAssembly.TreeDocumentId(commit).Should().Be("BuildTreeSummaries/" + commit + "/assembly/tree");
     }
 
     /// <summary>
@@ -83,6 +87,8 @@ public class ForgeQualifiedDocumentIdTests
     [InlineData("Commits/github/42/pr/7/abc", EForgeProvider.GitHub, 42L)]
     [InlineData("Commits/github/42/abc/builds/99-1", EForgeProvider.GitHub, 42L)]
     [InlineData("Commits/github/42/abc/builds/99-1/files/deadbeef", EForgeProvider.GitHub, 42L)]
+    [InlineData("Builds/Commits/github/42/abc/builds/99-1", EForgeProvider.GitHub, 42L)]
+    [InlineData("FileCoverages/Commits/gitlab/7/abc/assembly/files/deadbeef", EForgeProvider.GitLab, 7L)]
     public void A_commit_id_and_anything_under_it_resolves_to_its_repository(
         string id, EForgeProvider expectedProvider, long expectedRepositoryId)
     {

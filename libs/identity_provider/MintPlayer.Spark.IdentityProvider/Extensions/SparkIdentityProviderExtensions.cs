@@ -17,7 +17,6 @@ using MintPlayer.Spark.IdentityProvider.Endpoints.Oidc;
 using MintPlayer.Spark.IdentityProvider.Indexes;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.IdentityProvider.Extensions;
 
@@ -43,13 +42,17 @@ public static class SparkIdentityProviderExtensions
     /// <see cref="SparkIdentityProviderOptions.Endpoints"/> and <see cref="SparkIdentityProviderOptions.AgentsOnly"/> choose fewer.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The chosen flows and endpoints do not fit together (the message names the dependency).</exception>
-    [global::MintPlayer.Spark.Abstractions.Storage.SparkRequiresStore("Spark.IdentityProvider", Provider = global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb)]
     public static ISparkBuilder AddIdentityProvider(
         this ISparkBuilder builder,
         Action<SparkIdentityProviderOptions>? configure = null)
     {
-        // #551 D13: its stores use RavenDB's own client.
-        global::MintPlayer.Spark.Abstractions.Storage.SparkStoreRequirementExtensions.RequireStore(builder, "Spark.IdentityProvider", provider: global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb);
+        // #536 M8b (D47): on any store. The documents the app model does not list are declared here, so a relational store
+        // has their tables; the views (Indexes/OidcViews.cs) deploy with the application's own.
+        SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<OidcToken>(builder.Services);
+        SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<OidcKey>(builder.Services);
+        SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<OidcRefreshFamily>(builder.Services);
+        SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<OidcDeveloper>(builder.Services);
+        builder.Registry.AddIndexAssembly(typeof(OidcTokens_ByState).Assembly);
 
         var options = new SparkIdentityProviderOptions();
         // Spark:IdentityProvider first, the lambda second: code wins over configuration, as everywhere in Spark.
@@ -62,15 +65,19 @@ public static class SparkIdentityProviderExtensions
         // the dependency, rather than mapping something half-usable.
         builder.Services.AddSingleton(OidcSurface.For(options));
 
-        // Register services
-        // I10: the signing keys live in OidcKeys, protected with Data Protection; a key file named by
-        // SigningKeyPath is imported once. Rotated on schedule by OidcKeyRotationService.
-        builder.Services.AddSingleton<OidcKeyRing>();
-        builder.Services.AddHostedService<OidcKeyRotationService>();
+        // Register services: [Register] on each class.
+        // - I10: the signing keys (OidcKeyRing) live in OidcKeys, protected with Data Protection; a key file named by
+        //   SigningKeyPath is imported once. Rotated on schedule by OidcKeyRotationService, a hosted service.
+        // - The session store, the token generator and the issuer.
+        // - The developer portal (PRD D2): developer status on the user document (OidcDevelopers), the audit trail
+        //   (D9), the portal's mails, links, invitations and team mail, its access check and texts, and the
+        //   withdrawal of grants.
+        // - The protocol (PRD D8): client authentication and the clients' own keys, request objects, proof of
+        //   possession, JWE, client registration and the authorize handler.
+        builder.Services.AddSparkIdentityProviderServices();
 
-        // I10: every sign-in at the provider gets a session id (sid) in its cookie, so logout can
+        // I10: every sign-in at the provider gets a session id (sid) in its cookie (OidcSessionStore), so logout can
         // reach the clients that received tokens in that session.
-        builder.Services.AddSingleton<OidcSessionStore>();
         builder.Services.PostConfigure<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(
             Microsoft.AspNetCore.Identity.IdentityConstants.ApplicationScheme, cookie =>
             {
@@ -81,8 +88,6 @@ public static class SparkIdentityProviderExtensions
                     await previous(context);
                 };
             });
-        builder.Services.AddSingleton<OidcTokenGenerator>();
-        builder.Services.AddSingleton<OidcIssuer>();
         // The typed /connect pages reach their HttpContext through the accessor (D8). AddSpark
         // registers it too; registering it here keeps the provider from depending on that.
         builder.Services.AddHttpContextAccessor();
@@ -91,27 +96,18 @@ public static class SparkIdentityProviderExtensions
         builder.AddInterceptor<Interceptors.OidcApplicationInterceptors>();
         builder.AddInterceptor<Interceptors.OidcResourceInterceptors>();
 
-        // The developer portal (PRD D2): developer status on the user document, membership of the
-        // bound developers group derived from it per request, and the audit trail (D9).
-        builder.Services.AddSingleton<OidcDevelopers>();
+        // The developer portal (PRD D2): the user documents of the module registry, and membership of the bound
+        // developers group, derived per request from the developer status on the user document.
         var moduleRegistry = builder.Registry;
-        builder.Services.AddSingleton(sp => new OidcUserDocuments(moduleRegistry, sp.GetRequiredService<IDocumentStore>()));
-        builder.Services.AddSingleton<OidcAudit>();
-        builder.Services.AddSingleton<OidcPortalMail>();
+        builder.Services.AddSingleton(_ => new OidcUserDocuments(moduleRegistry));
         // The portal mails' default templates (Mail/SparkIdentityProvider/*.mjml, embedded as SparkMail/…);
         // an app's Templates/Mail/SparkIdentityProvider/*.mjml overrides them. Never declared before, so every
         // portal mail (invitations, developer and review decisions) was dead-lettered with "No mail template
         // 'SparkIdentityProvider/…'" (found by the E2E journey). Anchored on a type of this assembly.
         MintPlayer.Spark.MailManager.SparkMailTemplateServiceCollectionExtensions.AddSparkMailTemplates(
             builder.Services, typeof(OidcPortalMailTemplates).Assembly, "SparkMail/");
-        builder.Services.AddSingleton<OidcPortalLinks>();
-        builder.Services.AddSingleton<OidcInvitations>();
-        builder.Services.AddSingleton<OidcTeamMail>();
-        builder.Services.AddScoped<OidcPortalAccess>();
-        builder.Services.AddScoped<ConnectText>();
-        builder.Services.AddSingleton<OidcGrantWithdrawal>();
 
-        // Protocol (PRD D8): client authentication and the clients' own keys.
+        // Protocol (PRD D8): the HTTP clients client authentication and the clients' own keys use.
         builder.Services.AddHttpClient();
         AddClientRequestClients(builder);
         builder.Services.AddMemoryCache();
@@ -124,13 +120,6 @@ public static class SparkIdentityProviderExtensions
                     Window = options.RateLimits.Window,
                     QueueLimit = 0,
                 })));
-        builder.Services.AddSingleton<OidcClientKeys>();
-        builder.Services.AddSingleton<OidcClientAuthenticator>();
-        builder.Services.AddSingleton<OidcRequestObjects>();
-        builder.Services.AddSingleton<OidcProofOfPossession>();
-        builder.Services.AddSingleton<OidcJwe>();
-        builder.Services.AddSingleton<OidcClientRegistration>();
-        builder.Services.AddScoped<OidcAuthorizeHandler>();
         builder.AddGroupMembershipProvider<OidcDeveloperMembership>();
 
         AddAgents(builder, options);
@@ -182,7 +171,7 @@ public static class SparkIdentityProviderExtensions
             OidcUserEndpoints.Map(endpoints, userType);
         });
 
-        // Authorization requests, tokens, sessions and audit events carry @expires, so RavenDB reaps them
+        // Authorization requests, tokens, sessions and audit events carry an expiry, so the store reaps them
         // itself rather than needing a sweeper. Deletion is housekeeping only: an expired record is refused
         // on read whether or not the document is still there (OidcExpiry). UseSpark() enables expiration
         // once, with the shared frequency.
@@ -220,8 +209,7 @@ public static class SparkIdentityProviderExtensions
                 await next();
             });
 
-            var documentStore = app.ApplicationServices.GetRequiredService<IDocumentStore>();
-            new OidcApplications_ByClientId().Execute(documentStore);
+            var store = app.ApplicationServices.GetRequiredService<ISparkStore>();
 
             // The key ring before the first request: a ring that cannot be decrypted stops startup here,
             // with the reason, rather than failing the first token request.
@@ -233,18 +221,16 @@ public static class SparkIdentityProviderExtensions
             {
                 var corsOrigins = app.ApplicationServices.GetRequiredService<OidcCorsOrigins>();
                 corsOrigins.Initialize(
-                    documentStore,
+                    store,
                     app.ApplicationServices.GetService<ILoggerFactory>()?.CreateLogger<OidcCorsOrigins>());
                 corsOrigins.LoadAsync().GetAwaiter().GetResult();
             }
-
-            new OidcGrants_BySubject().Execute(documentStore);
 
             // ForMcp() / ForMcpResource(): one MCP resource per endpoint, its canonical URL as its audience, before the
             // first request (startup fails here, with the reason: ForMcp() without spark.AddMcp or a canonical URL, a
             // malformed or duplicate endpoint URL).
             if (options.Mcp is not null)
-                app.ApplicationServices.GetRequiredService<Mcp.OidcMcpResources>().InitializeAsync(app.ApplicationServices, documentStore).GetAwaiter().GetResult();
+                app.ApplicationServices.GetRequiredService<Mcp.OidcMcpResources>().InitializeAsync(app.ApplicationServices, store).GetAwaiter().GetResult();
         });
 
         return builder;
@@ -260,16 +246,14 @@ public static class SparkIdentityProviderExtensions
     private static void AddAgents(ISparkBuilder builder, SparkIdentityProviderOptions options)
     {
         var services = builder.Services;
-        services.AddSingleton<Mcp.OidcMcpResources>();
+        // The resources, the registration limiter, the metadata documents, dynamic registration and the connected
+        // applications source: [Register] on each class (OidcAgentServices).
+        services.AddOidcAgentServices();
         // A factory for the same reason as the grants below; the consent endpoints inject it.
         services.AddScoped(sp => ActivatorUtilities.CreateInstance<Endpoints.AgentConsent>(sp));
-        services.AddSingleton<Mcp.OidcAgentRegistrationLimiter>();
-        services.AddSingleton<Mcp.OidcClientMetadataDocuments>();
-        services.AddSingleton<Mcp.OidcAgentDynamicRegistration>();
         // A factory, so validation without AddAuthentication<TUser>() reports the missing user type (OidcUserEndpoints), not the grant store.
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<Mcp.OidcAgentGrants>(sp));
         services.AddSingleton<MintPlayer.Spark.Authorization.Agents.IAgentGrantLink>(sp => sp.GetRequiredService<Mcp.OidcAgentGrants>());
-        services.AddScoped<MintPlayer.Spark.Authorization.Agents.ISparkConnectedApplicationSource, Mcp.OidcConnectedApplicationSource>();
 
         if (options.Mcp is not { } mcp)
             return;
@@ -288,7 +272,8 @@ public static class SparkIdentityProviderExtensions
             o.MaxDecompressedBytes = mcp.MetadataDocumentMaxBytes;
         });
         services.AddSafeHttpClient(Mcp.OidcClientMetadataDocuments.HttpClientName);
-        services.AddHostedService<Mcp.OidcAgentClientCleanupService>();
+        // The cleanup of agent clients, a hosted service ([Register], OidcMcpServices).
+        services.AddOidcMcpServices();
 
         // The agent token on this application's /mcp only: registered with ASP.NET Core, never as a Spark (web)
         // credential. The Mcp package finds it through IAgentCredentialScheme (M3a seam). A provider that signs agents in
@@ -298,7 +283,8 @@ public static class SparkIdentityProviderExtensions
             return;
         services.AddAuthentication().AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Mcp.OidcAgentBearerHandler>(
             Mcp.OidcAgentCredentialScheme.SchemeName, _ => { });
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<MintPlayer.Spark.Abstractions.IAgentCredentialScheme, Mcp.OidcAgentCredentialScheme>());
+        // Its IAgentCredentialScheme: [Register] on the class (OidcMcpLocalEndpointServices).
+        services.AddOidcMcpLocalEndpointServices();
     }
 
     /// <summary>

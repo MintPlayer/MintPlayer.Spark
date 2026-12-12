@@ -61,19 +61,26 @@ Import from the entry point, not from the package root; each one is a separate c
 | Entry point | What it provides |
 |---|---|
 | `@mintplayer/ng-spark` | `provideSpark(...features)`, `withConfig(config)`, `sparkFeature`, `SparkFeatureOrder`, `SPARK_CONFIG` (`baseUrl`), `SPARK_AUTH_STATE` (the bridge `ng-spark/auth` fills) |
-| `/routes` | `sparkRoutes()` — the routed persistent-object and query pages |
-| `/services` | `SparkService`, `SparkLiveService`, `SparkLanguageService`, `SparkQueryActionsService`, `RetryActionService`; the timezone feature `withSparkTimezone()` |
+| `/routes` | `sparkRoutes()` — the routed persistent-object and query pages; `sparkRedirect`, `sparkForwardOptions`, `sparkFallbackOptions`, `sparkLanguageParams` — redirects and guards that keep `?lang` and the `#fragment` ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-object-urls.md#redirects-and-guards-keep-lang-and-the-fragment)) |
+| `/fragment-scrolling` | `withFragmentScrolling()` — scrolls to the section a `#fragment` names, opening its tab ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-object-urls.md#section-links-fragment)) |
+| `/services` | `SparkService`, `SparkLiveService`, `SparkLanguageService`, `SparkQueryActionsService`, `RetryActionService`; the timezone feature `withSparkTimezone()`; `withSparkVisitor()` (anonymous visitors, #710) |
 | `/models` | The wire types (persistent objects, attributes, queries, envelopes) |
-| `/shell` | `<spark-shell>` with its slot directives, `<spark-program-units>`, `<spark-language-selector>` ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-program-units.md)) |
+| `/layout/shell` | `<spark-shell>`, the sidebar frame, with its own slot directives (`*sparkShellTopbarStart`, `*sparkShellSidebarHeader`, `*sparkShellSidebarTop`, `*sparkShellSidebarFooter`, `*sparkShellTab`) ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-program-units.md#the-application-frame)) |
+| `/layout/navbar` | `<spark-navbar>`, the top-bar frame: a dropdown per program-unit group, with its own slot directives (`*sparkNavbarBrand`, `*sparkNavbarMenuStart`, `*sparkNavbarMenuEnd`) ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-program-units.md#the-application-frame)) |
+| `/layout/slots` | The slots both frames share: `*sparkLayoutEnd`, `*sparkLayoutActions`, `*sparkLayoutMainHeader` |
+| `/layout/program-units-accordion`, `/layout/program-unit-label`, `/layout/language-selector` | `<spark-program-units>` (the shell's menu), `<spark-program-unit-label>` (a unit's icon and name, inside a frame's own link), `<spark-language-selector>` |
+| `/program-units` | `SparkProgramUnitsStore`, the menu both frames render (fetched once per caller, reloaded when the caller changes); `reloadProgramUnitsOn(token)`; `SparkReturnNavigationService` |
 | `/query-list` | `<spark-query-list>` — the routed query page |
 | `/grid` | `<spark-query-grid>`, `<spark-query-card>`, `<spark-grid-cell>`, `<spark-search-box>` and the caption/icon/actions slot directives; `SPARK_GRID_PAGE_SIZES` |
 | `/column-filter` | `<spark-column-filter-panel>` |
 | `/po-detail`, `/po-create`, `/po-edit` | The routed detail, create and edit pages |
 | `/po-form` | `<spark-po-form>`, `<spark-reference-picker>`, `<spark-lookup-picker>` |
-| `/renderers` | `withAttributeRenderers([...])`, `SPARK_ATTRIBUTE_RENDERERS` (with the core `paragraph` renderer built in), `withDeclaredInputs` ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-custom-attribute-renderers.md)) |
+| `/renderers` | `withAttributeRenderers([...])`, `provideAttributeRenderers([...])` (a component's own renderers, kept in its lazy chunk), `SPARK_ATTRIBUTE_RENDERERS` (with the core `paragraph` renderer built in), `withDeclaredInputs` ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-custom-attribute-renderers.md)) |
+| `/client-objects` | `<spark-client-object-form>` — a persistent object built and saved in the browser, on a JSON-only virtual type whose labels, groups, lookups and rights come from the server; `withClientActions({...})` (the hooks per type), `SparkClientMetadata`, `SparkClientCustomActions` (actions declared `"runsOn": "client"`) ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-client-objects.md)) |
+| `/files` | `withFileAttributes()` — the `spark-file` (`BinaryFile`) and `spark-image` (`Image`) renderers: upload control with progress and scan status, detail view, grid cell, image variants, lists — the client of MintPlayer.Spark.Files ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-file-attributes.md)) |
 | `/score-renderers` | `withScoreRenderers([...])` — the `spark-gauge`, `spark-threshold-bar`, `spark-trend` and `spark-delta` renderers, their components, bands and grade presets ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-score-renderers.md)) |
-| `/panels` | `withDetailPanels(...)`, `withDetailActions(...)`, `withQueryListActions(...)` — how add-ons put components on the routed pages |
-| `/client-operations` | `withClientOperations()` — notify, navigate and refresh operations from server-side action code; the toast container |
+| `/panels` | `withDetailPanels(...)`, `withDetailActions(...)`, `withQueryListActions(...)`, `withQueryViews(...)` — how add-ons put components on the routed pages, or draw a list their own way |
+| `/client-operations` | `withClientOperations()` — notify, navigate and refresh operations from server-side action code; `SparkSessionNotifications` holds the notify messages, which `<spark-notification-bell>` shows |
 | `/retry-action-modal` | The modal that answers a server's retry action ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-manager-retry-actions.md)) |
 | `/attribute-description` | The [i] tooltip for attribute help text ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-attribute-descriptions.md)) |
 | `/icon` | `<spark-icon>` |
@@ -82,10 +89,11 @@ Import from the entry point, not from the package root; each one is a separate c
 | `/history` | `withHistory()` — `<spark-po-history>`: revision list, read-only view, diff, Revert |
 | `/moderation` | `withModeration()`, `sparkModerationRoutes()`, `sparkModerationRenderers` — vote widget, flag button, review queue, reputation badge, moderator panel |
 | `/organizations` | `withOrganizationRoutes()` for `sparkAuthRoutes(...)`: the page a mailed organization invitation or join request opens (`organizations/accept/:token`), accepting on an explicit click; `<spark-organization-switcher>`: the current organization in the top bar, which lists of organization-owned rows and new rows follow ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-organizations.md)) |
+| `/apps` | `withSparkApps(options?)` for `sparkAuthRoutes(...)`: the webhook pages (`account/webhooks`, with each webhook's delivery log), and with Apps on, `account/apps`, `account/installations` and the install page `apps/:slug/install`; `{ apps: false }` mounts the webhook pages only — the client of MintPlayer.Spark.Apps ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-apps-webhooks.md)) |
 | `/pwa` | `withServiceWorker()` — Angular's service worker with Spark's update policy (`SparkServiceWorkerUpdates`) and in-app navigation for a clicked push notification (`SparkNotificationClicks`) |
 | `/share` | `withShareRoutes(options?)` — the anonymous page a share link opens (`shared/:type/:token?id=…`); `SparkSharedObject` (the `/spark/share/load` answer). The page itself is `SparkSharedObjectComponent` in `/share/page`, lazy-loaded |
 | `/search` | `withSearch({ pagePath, singleHit })`, `withOpenSearchDescription({ title })` (adds `<link rel="search">`), `sparkSearchRoutes()`, `<spark-site-search>` (the site-wide box, not the grid's `<spark-search-box>`), `SparkSearchPageComponent`, `SparkSearchService` — the client of MintPlayer.Spark.Search ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-site-search.md)) |
-| `/notifications` | `<spark-notification-bell>`, `<spark-push-toggle>`, `SparkNotificationsService` (live unread count, latest notifications, mark read, Web Push opt-in), `withNotifications()` — the client of MintPlayer.Spark.Notifications |
+| `/notifications` | `<spark-notification-bell>` (list + pop-out of session and stored notifications), `<spark-notification-list>`, `<spark-push-toggle>`, `SparkNotificationsService` (live unread count, latest notifications, mark read, Web Push opt-in), `withNotifications()` — the client of MintPlayer.Spark.Notifications |
 
 ### Timezone (`withSparkTimezone`)
 
@@ -267,14 +275,20 @@ import { SparkNotificationBellComponent, SparkPushToggleComponent } from '@mintp
 <spark-push-toggle />                <!-- on an account or settings page -->
 ```
 
-The client of the server package MintPlayer.Spark.Notifications (`spark.AddNotifications()`):
+The bell is the one place notifications appear (#710): this session's `notify` messages (`withClientOperations()`)
+and, with `withNotifications()`, the stored ones of the server package MintPlayer.Spark.Notifications
+(`spark.AddNotifications()`):
 
-- The bell shows the unread count and, in its menu, the latest notifications (title, message, relative time).
-  Choosing one marks it read and follows its link, through the router when it is on this origin.
-  "Mark all as read" and a link to the full list (`/query/notifications`; `[allLink]` or
-  `withNotifications({ listLink, recentCount })` change it) complete the menu.
-- `SparkNotificationsService` holds `unreadCount`, `recent`, `markRead(ids?)` and `open(notification)`. Both
-  lists are live queries on the one `/spark/live` socket: no polling. They resubscribe when the signed-in user changes.
+- The bell shows the unread count and, in its menu, `<spark-notification-list>`: both kinds, newest first (title,
+  message, relative time). Choosing a stored one marks it read and follows its link, through the router when it is on
+  this origin; session messages can be closed. "Mark all as read" and a link to the full list (`/query/notifications`;
+  `[allLink]` or `withNotifications({ listLink, recentCount })` change it) complete the menu when the server is followed.
+- What arrives pops out below the bell: at most 3, for the entry's duration or 6 s; errors stay until closed, hovering
+  pauses, and nothing pops out while the menu is open or for what the first result held.
+- `SparkNotificationsService` holds `unreadCount` (stored + session), `serverUnreadCount`, `recent`, `entries`,
+  `markRead(ids?)`, `open(notification)`, `choose(entry)` and `dismiss(entry)`. The stored lists are live queries on
+  the one `/spark/live` socket: no polling. They follow a signed-in user, or an anonymous visitor once the server
+  identified one (`withSparkVisitor()` in `provideHttpClient`), and resubscribe when that changes.
 - Web Push: `enablePush()` (call it from a click: it asks permission first), `disablePush()`, `pushState`
   (`unsupported` · `denied` · `off` · `on`) and `pushConfigured` (the server has VAPID keys). Push needs
   `withServiceWorker()` with the worker enabled. On iPhone and iPad the app must be on the Home Screen

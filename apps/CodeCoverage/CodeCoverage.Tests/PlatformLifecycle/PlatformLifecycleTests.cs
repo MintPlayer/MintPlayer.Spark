@@ -1,10 +1,12 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions;
 using System.Net;
 using CodeCoverage.Entities;
 using CodeCoverage.PlatformLifecycle;
 using CodeCoverage.Tests.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Assertions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.PlatformLifecycle;
@@ -14,7 +16,7 @@ namespace CodeCoverage.Tests.PlatformLifecycle;
 /// (Fixtures/PlatformLifecycle, see its SOURCE.md). <c>npm-dist-tags-angular-core-preview.json</c> is the one derived
 /// fixture: the real Angular tags with <c>next</c> set to 23.0.0-next.0, because no framework had a preview major that day.
 /// </summary>
-public class PlatformLifecycleTests : CoverageRavenTest
+public class PlatformLifecycleTests : CoverageTest
 {
     private static readonly DateTime Now = new(2026, 11, 9, 4, 17, 0, DateTimeKind.Utc);
     private const string Url = "https://source.example/";
@@ -31,7 +33,7 @@ public class PlatformLifecycleTests : CoverageRavenTest
         rows.Select(r => r.Channel).Should().Equal("11.0", "10.0", "9.0", "8.0", "7.0", "6.0", "5.0", "3.1", "3.0", "2.2", "2.1", "2.0", "1.1", "1.0");
         Row(rows, "11.0").Should().BeEquivalentTo(new
         {
-            Id = "PlatformReleases/dotnet/11.0", Major = 11, Name = "11.0", Phase = "preview", IsLts = false, SupportEndsOn = (DateTime?)null,
+            Id = Id<PlatformRelease>.FromTrusted("platformreleases/dotnet/11.0"), Major = 11, Name = "11.0", Phase = "preview", IsLts = false, SupportEndsOn = (DateTime?)null,
             LatestVersion = "11.0.0-rc.3", LatestSdk = "11.0.100-rc.3.26522.148", LatestReleasedOn = (DateTime?)Day(2026, 10, 25),
         });
         Row(rows, "10.0").Should().BeEquivalentTo(new { Phase = "active", IsLts = true, SupportEndsOn = (DateTime?)Day(2028, 11, 14), LatestSdk = "10.0.403" });
@@ -47,7 +49,7 @@ public class PlatformLifecycleTests : CoverageRavenTest
 
         Row(rows, "22").Should().BeEquivalentTo(new
         {
-            Id = "PlatformReleases/angular/22", Platform = "angular", Major = 22, Phase = "active", IsLts = false, LatestVersion = "22.2.4",
+            Id = Id<PlatformRelease>.FromTrusted("platformreleases/angular/22"), Platform = "angular", Major = 22, Phase = "active", IsLts = false, LatestVersion = "22.2.4",
             ReleasedOn = (DateTime?)Day(2026, 6, 3),
             ActiveSupportEndsOn = (DateTime?)Day(2027, 6, 30),
             SupportEndsOn = (DateTime?)Day(2028, 6, 30),
@@ -67,7 +69,7 @@ public class PlatformLifecycleTests : CoverageRavenTest
     {
         var rows = PlatformLifecycleSources.ReadEndOfLife(platform, Fixture.Read("PlatformLifecycle/" + fixture), Url, Now);
 
-        rows[0].Should().BeEquivalentTo(new { Id = $"PlatformReleases/{platform}/{newest}", Channel = newest, LatestVersion = latest });
+        rows[0].Should().BeEquivalentTo(new { Id = Id<PlatformRelease>.FromTrusted($"platformreleases/{platform}/{newest}"), Channel = newest, LatestVersion = latest });
         rows.Select(r => r.Channel).Should().BeInDescendingOrder(PlatformLifecycleSources.ChannelComparer.Instance);
     }
 
@@ -166,9 +168,9 @@ public class PlatformLifecycleTests : CoverageRavenTest
         },
     };
 
-    private static async Task RunAsync(IDocumentStore store, StubHttpMessageHandler handler, PlatformLifecycleOptions? options = null)
+    private static async Task RunAsync(ISparkStore store, StubHttpMessageHandler handler, PlatformLifecycleOptions? options = null)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await new PlatformLifecycleCronJob(session, new SingleClientHttpFactory(handler), Microsoft.Extensions.Options.Options.Create(options ?? Options),
             new FixedTimeProvider { UtcNow = Now }, NullLogger<PlatformLifecycleCronJob>.Instance).RunAsync(CancellationToken.None);
     }
@@ -180,7 +182,7 @@ public class PlatformLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task The_lookup_table_from_every_real_source_fits_one_dispatch_input()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var options = new PlatformLifecycleOptions
         {
             DotnetIndexUrl = "https://dotnet.example/index.json",
@@ -201,7 +203,7 @@ public class PlatformLifecycleTests : CoverageRavenTest
         }
         await RunAsync(store, Sources(bodies).Handler, options);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var table = await CodeCoverage.Dependencies.Policy.DependencyPlatformTable.JsonAsync(session, ["@types/node"], ["Octokit.GraphQL"], CancellationToken.None);
 
         table.Length.Should().BeLessThan(32_768, "half the input's 65,535 cap, so the channels can double before it matters");
@@ -226,8 +228,8 @@ public class PlatformLifecycleTests : CoverageRavenTest
     [Fact]
     public void A_row_without_a_channel_never_reaches_the_lookup_table()
     {
-        var old = new PlatformRelease { Id = "PlatformReleases/dotnet/11", Platform = "dotnet", Major = 11, Name = "11.0", Phase = "preview", LatestVersion = "11.0.0-rc.3" };
-        var current = new PlatformRelease { Id = PlatformRelease.IdFor("dotnet", "10.0"), Platform = "dotnet", Channel = "10.0", Major = 10, Name = "10.0", Phase = "active", LatestVersion = "10.0.1" };
+        var old = new PlatformRelease { Id = Id<PlatformRelease>.FromTrusted("platformreleases/dotnet/11"), Platform = "dotnet", Major = 11, Name = "11.0", Phase = "preview", LatestVersion = "11.0.0-rc.3" };
+        var current = new PlatformRelease { Id = Id<PlatformRelease>.FromTrusted(PlatformRelease.IdFor("dotnet", "10.0")), Platform = "dotnet", Channel = "10.0", Major = 10, Name = "10.0", Phase = "active", LatestVersion = "10.0.1" };
 
         var table = CodeCoverage.Dependencies.Policy.DependencyPlatformTable.Json([old, current], []);
 
@@ -264,18 +266,18 @@ public class PlatformLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task A_collection_deletes_the_rows_in_the_old_shape()
     {
-        using var store = GetDocumentStore();
-        using (var session = store.OpenAsyncSession())
+        var store = Store;
+        using (var session = store.OpenSession())
         {
-            await session.StoreAsync(new PlatformRelease { Id = "PlatformReleases/dotnet/11", Platform = "dotnet", Major = 11, Name = "11.0", Phase = "preview" });
+            await session.StoreAsync(new PlatformRelease { Id = Id<PlatformRelease>.FromTrusted("platformreleases/dotnet/11"), Platform = "dotnet", Major = 11, Name = "11.0", Phase = "preview" });
             await session.SaveChangesAsync();
         }
 
         await RunAsync(store, Sources(AllSources()).Handler);
 
-        using var check = store.OpenAsyncSession();
-        var stored = await check.Advanced.LoadStartingWithAsync<PlatformRelease>(PlatformRelease.Prefix, pageSize: 1024);
-        stored.Should().NotContain(r => r.Id == "PlatformReleases/dotnet/11");
+        using var check = store.OpenSession();
+        var stored = await check.LoadStartingWithAsync<PlatformRelease>(PlatformRelease.Prefix, pageSize: 1024);
+        stored.Should().NotContain(r => string.Equals(r.Id.Value, "platformreleases/dotnet/11", StringComparison.OrdinalIgnoreCase));
         PlatformLifecycleStartup.NeedsCollection(stored).Should().BeFalse();
     }
 
@@ -294,24 +296,24 @@ public class PlatformLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task A_run_stores_every_channel_and_the_preview_channels()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (handler, asked) = Sources(AllSources());
 
         await RunAsync(store, handler);
 
-        using var session = store.OpenAsyncSession();
-        (await session.LoadAsync<PlatformRelease>("PlatformReleases/angular/23")).Should().BeEquivalentTo(new
+        using var session = store.OpenSession();
+        (await session.LoadAsync<PlatformRelease>("platformreleases/angular/23")).Should().BeEquivalentTo(new
         {
             Platform = "angular", Channel = "23", Major = 23, Phase = "preview", LatestVersion = "23.0.0-next.0", Source = "https://npm.example/@angular/core/dist-tags",
         });
-        (await session.LoadAsync<PlatformRelease>("PlatformReleases/rust/1.100")).Should().BeEquivalentTo(new
+        (await session.LoadAsync<PlatformRelease>("platformreleases/rust/1.100")).Should().BeEquivalentTo(new
         {
             Channel = "1.100", Name = "beta-2026-11-08", Phase = "preview", LatestVersion = "1.100.0-beta.13", LatestReleasedOn = (DateTime?)Day(2026, 11, 8),
         });
-        (await session.LoadAsync<PlatformRelease>("PlatformReleases/dotnet/10.0")).Phase.Should().Be("active");
+        (await session.LoadAsync<PlatformRelease>("platformreleases/dotnet/10.0")).Phase.Should().Be("active");
         // 26's release candidates are older than its release: node has no preview channel in the capture.
-        (await session.LoadAsync<PlatformRelease>("PlatformReleases/node/26")).Should().BeEquivalentTo(new { IsLts = true, Phase = "active" });
-        (await session.Advanced.LoadStartingWithAsync<PlatformRelease>("PlatformReleases/node/27")).Should().BeEmpty();
+        (await session.LoadAsync<PlatformRelease>("platformreleases/node/26")).Should().BeEquivalentTo(new { IsLts = true, Phase = "active" });
+        (await session.LoadStartingWithAsync<PlatformRelease>("platformreleases/node/27")).Should().BeEmpty();
         asked.Should().NotContain(u => u.StartsWith("https://npm.example/", StringComparison.Ordinal) && !u.EndsWith("@angular/core/dist-tags", StringComparison.Ordinal),
             "only angular names an npm package");
     }
@@ -319,33 +321,33 @@ public class PlatformLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task A_run_deletes_the_rows_its_answered_sources_no_longer_list()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             // A per-major id from before #606, a channel the index no longer lists, and a platform no longer collected.
-            await seed.StoreAsync(new PlatformRelease { Platform = "dotnet", Channel = "10", Major = 10, Name = "10.0", Phase = "active" }, "PlatformReleases/dotnet/10");
-            await seed.StoreAsync(new PlatformRelease { Platform = "dotnet", Channel = "12.0", Major = 12, Name = "12.0", Phase = "preview" }, "PlatformReleases/dotnet/12.0");
-            await seed.StoreAsync(new PlatformRelease { Platform = "nodejs", Channel = "26", Major = 26, Name = "26", Phase = "active" }, "PlatformReleases/nodejs/26");
+            await seed.StoreAsync(new PlatformRelease { Platform = "dotnet", Channel = "10", Major = 10, Name = "10.0", Phase = "active" }, "platformreleases/dotnet/10");
+            await seed.StoreAsync(new PlatformRelease { Platform = "dotnet", Channel = "12.0", Major = 12, Name = "12.0", Phase = "preview" }, "platformreleases/dotnet/12.0");
+            await seed.StoreAsync(new PlatformRelease { Platform = "nodejs", Channel = "26", Major = 26, Name = "26", Phase = "active" }, "platformreleases/nodejs/26");
             await seed.SaveChangesAsync();
         }
         var (handler, _) = Sources(AllSources());
 
         await RunAsync(store, handler);
 
-        using var session = store.OpenAsyncSession();
-        (await session.LoadAsync<PlatformRelease>(["PlatformReleases/dotnet/10", "PlatformReleases/dotnet/12.0", "PlatformReleases/nodejs/26"]))
+        using var session = store.OpenSession();
+        (await session.LoadAsync<PlatformRelease>(["platformreleases/dotnet/10", "platformreleases/dotnet/12.0", "platformreleases/nodejs/26"]))
             .Values.Should().OnlyContain(r => r == null);
-        (await session.LoadAsync<PlatformRelease>("PlatformReleases/dotnet/10.0")).Should().NotBeNull();
+        (await session.LoadAsync<PlatformRelease>("platformreleases/dotnet/10.0")).Should().NotBeNull();
     }
 
     [Fact]
     public async Task A_source_that_fails_leaves_its_rows_as_they_were_and_the_others_are_updated()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
-            await seed.StoreAsync(new PlatformRelease { Platform = "angular", Channel = "22", Major = 22, Name = "22", Phase = "active", Source = "yesterday" }, "PlatformReleases/angular/22");
-            await seed.StoreAsync(new PlatformRelease { Platform = "dotnet", Channel = "10.0", Major = 10, Name = "10.0", Phase = "preview", Source = "yesterday" }, "PlatformReleases/dotnet/10.0");
+            await seed.StoreAsync(new PlatformRelease { Platform = "angular", Channel = "22", Major = 22, Name = "22", Phase = "active", Source = "yesterday" }, "platformreleases/angular/22");
+            await seed.StoreAsync(new PlatformRelease { Platform = "dotnet", Channel = "10.0", Major = 10, Name = "10.0", Phase = "preview", Source = "yesterday" }, "platformreleases/dotnet/10.0");
             await seed.SaveChangesAsync();
         }
         var (handler, _) = Sources(new()
@@ -357,31 +359,31 @@ public class PlatformLifecycleTests : CoverageRavenTest
 
         await RunAsync(store, handler);
 
-        using var session = store.OpenAsyncSession();
-        (await session.LoadAsync<PlatformRelease>("PlatformReleases/angular/22")).Source.Should().Be("yesterday");
-        (await session.LoadAsync<PlatformRelease>("PlatformReleases/dotnet/10.0")).Should().BeEquivalentTo(new { Phase = "active", Source = "https://dotnet.example/index.json" });
-        (await session.Advanced.LoadStartingWithAsync<PlatformRelease>("PlatformReleases/node/")).Should().BeEmpty();
+        using var session = store.OpenSession();
+        (await session.LoadAsync<PlatformRelease>("platformreleases/angular/22")).Source.Should().Be("yesterday");
+        (await session.LoadAsync<PlatformRelease>("platformreleases/dotnet/10.0")).Should().BeEquivalentTo(new { Phase = "active", Source = "https://dotnet.example/index.json" });
+        (await session.LoadStartingWithAsync<PlatformRelease>("platformreleases/node/")).Should().BeEmpty();
     }
 
     [Fact]
     public async Task A_preview_feed_that_fails_keeps_the_released_channels()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var sources = AllSources();
         sources["https://rc.example/rust"] = null;
         var (handler, _) = Sources(sources);
 
         await RunAsync(store, handler);
 
-        using var session = store.OpenAsyncSession();
-        (await session.LoadAsync<PlatformRelease>("PlatformReleases/rust/1.99")).Should().NotBeNull();
-        (await session.LoadAsync<PlatformRelease>("PlatformReleases/rust/1.100")).Should().BeNull();
+        using var session = store.OpenSession();
+        (await session.LoadAsync<PlatformRelease>("platformreleases/rust/1.99")).Should().NotBeNull();
+        (await session.LoadAsync<PlatformRelease>("platformreleases/rust/1.100")).Should().BeNull();
     }
 
     [Fact]
     public async Task A_source_that_does_not_answer_is_skipped_and_the_others_are_stored()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var handler = new StubHttpMessageHandler((request, _) => request.RequestUri!.Host == "dotnet.example"
             ? throw new HttpRequestException("connection refused")
             : new HttpResponseMessage(HttpStatusCode.OK)
@@ -393,9 +395,9 @@ public class PlatformLifecycleTests : CoverageRavenTest
 
         await RunAsync(store, handler);
 
-        using var session = store.OpenAsyncSession();
-        (await session.Advanced.LoadStartingWithAsync<PlatformRelease>("PlatformReleases/dotnet/")).Should().BeEmpty();
-        (await session.LoadAsync<PlatformRelease>("PlatformReleases/angular/22")).Phase.Should().Be("active");
+        using var session = store.OpenSession();
+        (await session.LoadStartingWithAsync<PlatformRelease>("platformreleases/dotnet/")).Should().BeEmpty();
+        (await session.LoadAsync<PlatformRelease>("platformreleases/angular/22")).Phase.Should().Be("active");
     }
 
     // ═══ companion-version-maps-PRD M3 (§6.4, S1): what each SDK band bundles ═══════════════════════════════
@@ -468,13 +470,13 @@ public class PlatformLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task A_run_stores_what_each_band_bundles()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (handler, _) = Vmr404And503();
 
         await RunAsync(store, handler, DotnetOnly);
 
-        using var session = store.OpenAsyncSession();
-        var bands = (await session.Advanced.LoadStartingWithAsync<SdkBandComponents>(SdkBandComponents.Prefix)).ToDictionary(b => b.Band);
+        using var session = store.OpenSession();
+        var bands = (await session.LoadStartingWithAsync<SdkBandComponents>(SdkBandComponents.Prefix)).ToDictionary(b => b.Band);
         bands.Keys.Order(StringComparer.Ordinal).Should().Equal("10.0.1xx", "10.0.2xx", "10.0.3xx", "11.0.1xx");
         (bands["10.0.1xx"].Msbuild, bands["10.0.1xx"].Roslyn, bands["10.0.1xx"].Nuget).Should().Be(("18.0.2", "5.0.0", "7.0.0"));
         (bands["10.0.3xx"].Msbuild, bands["10.0.3xx"].Roslyn, bands["10.0.3xx"].Nuget).Should().Be(("18.6.3", "5.6.0", "7.6.0"));
@@ -487,7 +489,7 @@ public class PlatformLifecycleTests : CoverageRavenTest
     [Fact]
     public async Task A_second_run_reads_only_the_bands_it_could_not_read()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await RunAsync(store, Vmr404And503().Handler, DotnetOnly);
         var (handler, asked) = Vmr404And503();
 

@@ -1,5 +1,6 @@
 using CodeCoverage.GithubIntegration.Extensions;
 using System.Text.RegularExpressions;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Authorization.Configuration;
 using System.Threading.RateLimiting;
 using CodeCoverage;
@@ -11,12 +12,18 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.RateLimiting;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
 using MintPlayer.Spark;
+using MintPlayer.Spark.Commands;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Authorization.Extensions;
 using MintPlayer.Spark.Controllers;
 using MintPlayer.Spark.Boards;
 using MintPlayer.Spark.Dashboards;
 using MintPlayer.Spark.Extensions;
+using MintPlayer.Spark.Files;
+using MintPlayer.Spark.Files.ClamAV;
+using MintPlayer.Spark.Files.FileSystem;
+using MintPlayer.Spark.Files.Images.SkiaSharp;
+using MintPlayer.Spark.Files.S3;
 using MintPlayer.Spark.Webhooks.GitHub.DevTunnel.Extensions;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.IdentityProvider.Extensions;
@@ -24,6 +31,7 @@ using MintPlayer.Spark.MailManager;
 using MintPlayer.Spark.Logging;
 using MintPlayer.Spark.Mcp;
 using MintPlayer.Spark.Messaging;
+using MintPlayer.Spark.Notifications;
 using MintPlayer.Spark.Webhooks.GitHub.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -58,13 +66,13 @@ builder.Services.AddControllers()
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient();
 builder.Services.AddMemoryCache();
-// Bounded, and separate from the shared cache on purpose — see SourceContentCache.
-builder.Services.AddSingleton<CodeCoverage.Services.ISourceContentCache, CodeCoverage.Services.SourceContentCache>();
-builder.Services.AddSingleton<CodeCoverage.PackageVersioning.VersioningRunLocks>();
 builder.Services.AddSingleton(TimeProvider.System);
 // The PR size labeller's pause between label writes (#527). Registered here because the [Register] generator emits
 // nothing for a class registered as itself.
 builder.Services.AddSingleton(new CodeCoverage.PrSize.PrSizeLabelPacing());
+// The run data's store (#756 D13): RavenDB's attachments on RavenDB, whatever store Files keeps the uploads in.
+builder.Services.AddSingleton<CodeCoverage.Ingestion.IRunDataFiles>(services =>
+    new CodeCoverage.Ingestion.RunDataFiles(MintPlayer.Spark.Files.SparkFilesExtensions.GetDocumentFileStore(services)));
 builder.Services.AddCodeCoverage();
 // The commit graph (#504): options, the coverage-git sidecar client and the avatar image client.
 builder.Services.AddCodeCoverageCommitGraph(builder.Configuration);
@@ -312,8 +320,13 @@ builder.Services.AddSpark(builder.Configuration, spark =>
         rateLimiter.PathPrefixes = ["/spark", "/connect", "/api/browse"]);
 
     spark.AddMessaging();
+    // #691 dogfood (D34): outbound webhooks to forge accounts, off unless CodeCoverage:Webhooks:Enabled is true.
+    CodeCoverage.Webhooks.CoverageWebhooks.AddCoverageWebhooks(spark, builder.Configuration);
     if (mailConfigured)
         spark.AddMailManager();
+    // #657 M8 (D14): the bell's stored notifications; a format run's outcome reaches the user who started it.
+    // security.json binds "notifications:users" to the signed-in users.
+    spark.AddNotifications();
     spark.AddCustomActions();
     spark.AddRecipients();
     spark.AddCronJobs();
@@ -336,6 +349,21 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddBoards();
     // #660: each bot command's log (and the merge queue's and backports'), readable by whoever may read its record.
     spark.AddLogs();
+    // #700 M11: custom avatars (Account.CustomAvatar). Every upload is re-encoded by SkiaSharp (metadata stripped, variants
+    // made). Production keeps the bytes in Garage over S3 (Files:S3, docker-compose.yml) and scans every upload with clamd
+    // (ClamAV:Host); without them the bytes stay in RavenDB attachments, and outside Development AddFiles() refuses to start
+    // with no scanner unless Spark:Files:AllowUnscannedFiles says so (the test host does).
+    spark.AddFiles(files =>
+    {
+        files.UseSkiaSharpImages();
+        if (builder.Configuration.GetSection("Files:S3") is { } s3 && !string.IsNullOrEmpty(s3["Bucket"]))
+            files.UseS3(s3);
+        // A store without attachments and without S3 keeps the files in a folder (#756 M8j): the tests on PostgreSQL.
+        else if (builder.Configuration["Coverage:Files:Root"] is { Length: > 0 } root)
+            files.UseFileSystem(root);
+        if (!string.IsNullOrEmpty(builder.Configuration["ClamAV:Host"]))
+            files.UseClamAV(builder.Configuration.GetSection("ClamAV"));
+    });
 
     // ⚠ The four calls above are source-generated over THIS assembly only, so they do not see
     // anything in CodeCoverage.GithubIntegration. Its own entry point has to be called explicitly,
@@ -383,7 +411,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 // The Data Protection key ring (auth + antiforgery cookies both decrypt with it) is wired by Spark
 // core (#460, D5). appsettings.json sets only ApplicationName=CodeCoverage; production sets
 // Spark__DataProtection__KeysPath in docker-compose.yml to a directory on the dataprotection-keys
-// volume, so a redeploy keeps the ring. Test hosts set Spark:DataProtection:Storage=RavenDb instead —
+// volume, so a redeploy keeps the ring. Test hosts set Spark:DataProtection:Storage=Store instead —
 // never both, which Spark refuses. Changing ApplicationName or the key location signs every user out
 // once. (The ring previously lived in RavenDB DataProtectionKeys/ documents; those are orphaned by the
 // move to KeysPath and can be deleted once the first deploy with the volume is healthy.)
@@ -546,60 +574,12 @@ builder.Services.AddSpaStaticFilesImproved(configuration =>
     configuration.RootPath = "ClientApp/dist/ClientApp/browser";
 });
 
-// Model synchronization is a build step, not a run mode: it reflects over the entity classes to
-// write App_Data/Model/*.json and modelHashes.json, needs no database, and so runs here and
-// returns before Build(). --spark-verify-model is the same call in read-only mode (exit 3 on
-// drift), which is what lets CI gate the model without a RavenDB.
-if (builder.SynchronizeSparkModelsIfRequested(args))
-    return;
-
-// Same shape, over security.json instead: --spark-synchronize-security writes
-// App_Data/securityPosture.txt, --spark-verify-security exits 3 when the anonymous
-// surface moved. Computed from configuration alone, so CI gates it without a
-// RavenDB — the point being that widening security.json is a one-line diff that
-// reads no differently from narrowing it.
-if (builder.VerifySparkSecurityIfRequested(args))
-    return;
-
 var app = builder.Build();
 
-// Before anything can load a FileCoverage — including the migration runner
-// inside UseSpark() — teach the store to read documents written before #420,
-// which stored branch coverage as a flat edge list. Reports opened before a
-// deploy must still open after it, and this keeps that true independently of
-// whether the migration has run.
-CodeCoverage.Services.LegacyBranchCompatibility.Enable(
-    app.Services.GetRequiredService<Raven.Client.Documents.IDocumentStore>());
-
-// M6d. Proves the forge-qualifying migration left the database in the shape it claims, and exits
-// without serving. Placed here on purpose: after Build() because it needs a store, after the
-// LegacyBranchCompatibility hook because it streams Build documents, and before UseSpark() because
-// that is where pending migrations run — a verifier must observe the database as the migrations
-// left it, not race them.
-//
-// ⚠️ Deliberately NOT named `--spark-verify-*`. Program.cs treats any `--spark-` argument as a build
-// command and skips registering the GitHub sign-in provider, including its missing-secret throw —
-// so a database verb in that namespace would let a production start come up with no auth provider
-// if the secret were absent. The prefix is load-bearing in a way its name does not suggest.
-if (args.Contains("--verify-forge-ids", StringComparer.Ordinal))
-{
-    var findings = await CodeCoverage.Services.ForgeQualifiedIdVerifier.VerifyAsync(
-        app.Services.GetRequiredService<Raven.Client.Documents.IDocumentStore>());
-
-    foreach (var finding in findings)
-        Console.WriteLine($"{(finding.Ok ? "ok  " : "FAIL")}  {finding.Check}: {finding.Detail}");
-
-    var failed = findings.Count(f => !f.Ok);
-    Console.WriteLine(failed == 0
-        ? $"All {findings.Count} checks passed."
-        : $"{failed} of {findings.Count} checks FAILED.");
-
-    // Non-zero on failure so this is usable from a deploy script without parsing the output.
-    // Set rather than returned: the other --spark-* verbs above exit with a bare `return`, and a
-    // returning entry point would force every one of them to produce a value.
-    Environment.ExitCode = failed == 0 ? 0 : 1;
+// Spark's commands (--spark-help lists them): model synchronization, security, and every package's own. Building the
+// host constructs no service and opens no connection, so the ones that need no database run in CI.
+if (await app.RunSparkCommandIfRequestedAsync(args))
     return;
-}
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();

@@ -35,6 +35,8 @@ internal partial class DatabaseAccess : IDatabaseAccess
     [Inject] private readonly IReferenceTargetValidation referenceTargets;
     [Inject] private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor;
     [Inject] private readonly Microsoft.Extensions.Logging.ILogger<DatabaseAccess>? logger;
+    // #700: attaches claimed files once the entity has its id. Null without spark.AddFiles().
+    [Inject] private readonly ISparkFileValueHandler? fileValueHandler;
 
     public async Task<T?> GetDocumentUncheckedAsync<T>(string id) where T : class
     {
@@ -54,38 +56,30 @@ internal partial class DatabaseAccess : IDatabaseAccess
 
     public async Task<T> SaveDocumentUncheckedAsync<T>(T document) where T : class
     {
-        var interceptor = serviceProvider.GetService<ISyncActionInterceptor>();
-        var replicated = interceptor != null && interceptor.IsReplicated(typeof(T));
-        var idProperty = typeof(T).GetCachedProperty("Id");
-        string? ReadId() => idProperty is not null && idProperty.CanRead
-            ? AccessorCache.GetGetter(idProperty)(document)?.ToString()
-            : null;
-
-        // Insert or Update for the owner module (#467, D15), decided before the store assigns an id.
-        var idBefore = ReadId();
-        var isNew = replicated && (string.IsNullOrEmpty(idBefore) || !await session.ExistsAsync(idBefore));
-
         await session.StoreAsync(document);
+
+        // #766 D6: an observer (Replication) stores its message in this session, so it commits with the write or not at all.
+        foreach (var observer in serviceProvider.GetServices<ISparkUncheckedWriteObserver>())
+        {
+            if (observer.Observes(typeof(T)))
+                await observer.OnStoringAsync(document);
+        }
+
         await CommitAsync();
-
-        // If this is a replicated entity, also broadcast the changes to the owner module
-        if (replicated)
-            await interceptor!.HandleSaveAsync(document, ReadId(), isNew);
-
         return document;
     }
 
     public async Task DeleteDocumentUncheckedAsync<T>(string id) where T : class
     {
-        session.Delete(id);
-        await CommitAsync(deletedById: typeof(T));
+        session.Delete(typeof(T), id);
 
-        // If this is a replicated entity, also notify the owner module
-        var interceptor = serviceProvider.GetService<ISyncActionInterceptor>();
-        if (interceptor != null && interceptor.IsReplicated(typeof(T)))
+        foreach (var observer in serviceProvider.GetServices<ISparkUncheckedWriteObserver>())
         {
-            await interceptor.HandleDeleteAsync(typeof(T), id);
+            if (observer.Observes(typeof(T)))
+                await observer.OnDeletingAsync(typeof(T), id);
         }
+
+        await CommitAsync(deletedById: typeof(T));
     }
 
     // PersistentObject-specific methods that handle entity mapping
@@ -115,7 +109,7 @@ internal partial class DatabaseAccess : IDatabaseAccess
         await task;
         var loaded = (PersistentObject?)task.GetCompletedTaskResult();
         if (loaded is not null)
-            await interceptors.RunAfterLoadAsync(entityType, session, [loaded]);
+            await interceptors.RunAfterLoadAsync(entityType, [loaded]);
         return loaded;
     }
 
@@ -154,7 +148,7 @@ internal partial class DatabaseAccess : IDatabaseAccess
         if (actions is Actions.IBatchedLoadActions { SupportsBatchedLoad: true } batched)
         {
             var batch = await batched.LoadManyAsync(ids, null);
-            await interceptors.RunAfterLoadAsync(entityType, session, batch);
+            await interceptors.RunAfterLoadAsync(entityType, batch);
             return batch;
         }
 
@@ -167,7 +161,7 @@ internal partial class DatabaseAccess : IDatabaseAccess
             if ((PersistentObject?)task.GetCompletedTaskResult() is { } obj)
                 resolved.Add(obj);
         }
-        await interceptors.RunAfterLoadAsync(entityType, session, resolved);
+        await interceptors.RunAfterLoadAsync(entityType, resolved);
         return resolved;
     }
 
@@ -290,8 +284,10 @@ internal partial class DatabaseAccess : IDatabaseAccess
             var derivedId = probe?.GetId();
             if (!string.IsNullOrEmpty(derivedId))
             {
+                // A probe of what is stored: on RavenDB and InMemory the request session's ExistsAsync also counts a
+                // document it only holds, such as one a batch stored before this save.
                 using var probeSession = store.OpenSession();
-                if (await probeSession.ExistsAsync(derivedId))
+                if (await probeSession.ExistsAsync(entityType, derivedId))
                 {
                     persistentObject.Id = derivedId;
                     naturalIdCollision = true;
@@ -846,8 +842,6 @@ internal partial class DatabaseAccess : IDatabaseAccess
             UnwritableAttributes = unwritable,
             Entity = entity,
             Id = existing is null ? null : obj.Id,
-            Session = session.Native,
-            StorageSession = session,
             User = interceptors.User,
             IsSystemContext = interceptors.IsSystemContext,
         };
@@ -867,6 +861,10 @@ internal partial class DatabaseAccess : IDatabaseAccess
             await session.StoreAsync(entity, expectedChangeVector, session.GetId(entity)!);
         else
             await session.StoreAsync(entity);
+
+        // #700: the entity has its id now; claimed files attach (and dropped ones go) in this same commit.
+        if (fileValueHandler is not null)
+            await fileValueHandler.OnStoredAsync(new SparkFileStoredContext(entity, session.GetId(entity)!, session), CancellationToken.None);
 
         // Durable after-commit work (#482, D17), written in this commit. The store assigned the id.
         await interceptors.EnqueueCommittedAsync(context, session.GetId(entity)!, operation, isDelete: false, isReplaced: false, expectedChangeVector);
@@ -889,8 +887,6 @@ internal partial class DatabaseAccess : IDatabaseAccess
             Id = id,
             Entity = entity,
             Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
-            Session = session.Native,
-            StorageSession = session,
             User = interceptors.User,
             IsSystemContext = interceptors.IsSystemContext,
         };
@@ -915,7 +911,7 @@ internal partial class DatabaseAccess : IDatabaseAccess
             // Evicted first: RavenDB refuses a delete by id of a tracked entity that an interceptor changed.
             session.Evict(entity);
             SparkRawWrites.IssuedByFramework(session.Native, id);
-            session.Delete(id, expectedChangeVector);
+            session.Delete(entityType, id, expectedChangeVector);
         }
 
         await interceptors.EnqueueCommittedAsync(context, id, operation, isDelete: true, context.IsReplaced, expectedChangeVector);
@@ -938,8 +934,6 @@ internal partial class DatabaseAccess : IDatabaseAccess
             Id = persistentObject.Id!,
             PersistentObject = persistentObject,
             Existing = existing,
-            Session = session.Native,
-            StorageSession = session,
             User = interceptors.User,
             IsSystemContext = interceptors.IsSystemContext,
         };

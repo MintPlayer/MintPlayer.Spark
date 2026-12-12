@@ -2,10 +2,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
-using Raven.Client.Exceptions;
 
 namespace CodeCoverage.CommitGraph;
 
@@ -113,8 +111,8 @@ public sealed record CommitGraphCoverage(
 [Register(typeof(ICommitGraphReader), ServiceLifetime.Scoped)]
 public partial class CommitGraphReader : ICommitGraphReader
 {
-    [Inject] private readonly IAsyncDocumentSession session;
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ISparkStore store;
     [Inject] private readonly ICommitGraphSidecar sidecar;
     [Inject] private readonly ICommitGraphAvatars avatars;
     [Inject] private readonly IForgeIntegrationResolver forges;
@@ -128,14 +126,14 @@ public partial class CommitGraphReader : ICommitGraphReader
     public async Task<CommitGraphResponse> ReadAsync(Repository repository, CommitGraphRequest request, CancellationToken cancellationToken = default)
     {
         if (!sidecar.IsConfigured) return CommitGraphResponse.Empty("unavailable", "disabled");
-        if (repository.Id is not { } repositoryId || !CommitGraphSidecarClient.TryPath(repositoryId, out _))
+        if (repository.Id.IsEmpty || !CommitGraphSidecarClient.TryPath(repository.Id.Value, out _))
             return CommitGraphResponse.Empty("unavailable", "unsupported");
         if (forges.For(repository.Provider) is not { } forge || !forge.Capabilities.Contains(EForgeCapability.GitMirror))
             return CommitGraphResponse.Empty("unavailable", "unsupported");
 
         var o = options.Value;
         var now = time.GetUtcNow();
-        var state = await StampViewAsync(repositoryId, now.UtcDateTime, cancellationToken);
+        var state = await StampViewAsync(repository.Id.Value, now.UtcDateTime, cancellationToken);
 
         if (!state.HasMirror)
         {
@@ -148,14 +146,14 @@ public partial class CommitGraphReader : ICommitGraphReader
                 && state.LastFetchAtUtc > now.UtcDateTime.AddMinutes(-o.RetryAfterMinutes))
                 return CommitGraphResponse.Empty("unavailable", state.Reason ?? state.Outcome);
 
-            await RequestCloneAsync(repositoryId, now, cancellationToken);
+            await RequestCloneAsync(repository.Id.Value, now, cancellationToken);
             return CommitGraphResponse.Empty("syncing");
         }
 
         SidecarGraphResult result;
         try
         {
-            result = await sidecar.GetGraphAsync(repositoryId, new SidecarGraphQuery(
+            result = await sidecar.GetGraphAsync(repository.Id.Value, new SidecarGraphQuery(
                 Math.Max(0, request.From),
                 Math.Clamp(request.Count, 1, CommitGraphRequest.MaxCount),
                 NullIfEmpty(request.Ref),
@@ -176,7 +174,7 @@ public partial class CommitGraphReader : ICommitGraphReader
             case SidecarGraphStatus.Missing:
                 // The state said there was a mirror; the sidecar has none (a lost volume). Same path
                 // as a first view.
-                await RequestCloneAsync(repositoryId, now, cancellationToken, mirrorLost: true);
+                await RequestCloneAsync(repository.Id.Value, now, cancellationToken, mirrorLost: true);
                 return CommitGraphResponse.Empty("syncing");
             case SidecarGraphStatus.Stale:
                 return CommitGraphResponse.Empty("stale", snapshotId: result.SnapshotId);
@@ -187,8 +185,8 @@ public partial class CommitGraphReader : ICommitGraphReader
         // Stale-on-view (D23): serve what there is, refresh behind it.
         if (!state.Syncing && (state.LastFetchAtUtc ?? DateTime.MinValue) < now.UtcDateTime.AddMinutes(-o.StaleAfterMinutes))
             await messageBus.BroadcastOnceAsync(
-                new FetchCommitGraphMessage { RepositoryId = repositoryId, AllowClone = false },
-                CommitGraphTriggers.ViewKey(repositoryId, now, TimeSpan.FromMinutes(o.StaleAfterMinutes)), cancellationToken);
+                new FetchCommitGraphMessage { RepositoryId = repository.Id.Value, AllowClone = false },
+                CommitGraphTriggers.ViewKey(repository.Id.Value, now, TimeSpan.FromMinutes(o.StaleAfterMinutes)), cancellationToken);
 
         return await BuildAsync(repository, result.Page!, cancellationToken);
     }
@@ -197,8 +195,8 @@ public partial class CommitGraphReader : ICommitGraphReader
     {
         // One load for the page's coverage; ids nobody uploaded for come back null.
         var ids = page.Rows.ToDictionary(r => r.Sha, r => Commit.DocumentId(repository.Provider, repository.GitHubId, r.Sha), StringComparer.Ordinal);
-        Dictionary<string, Commit> commits = ids.Count == 0
-            ? []
+        IReadOnlyDictionary<string, Commit?> commits = ids.Count == 0
+            ? new Dictionary<string, Commit?>()
             : await session.LoadAsync<Commit>(ids.Values.Distinct(), cancellationToken);
 
         var avatarKeys = await avatars.ResolveKeysAsync(repository,
@@ -263,13 +261,15 @@ public partial class CommitGraphReader : ICommitGraphReader
         var stateId = RepositoryGraphState.ForRepository(repositoryId);
         for (var attempt = 0; ; attempt++)
         {
-            using var writer = store.OpenAsyncSession();
-            writer.Advanced.OptimisticConcurrencyMode = Raven.Client.Documents.Session.OptimisticConcurrencyMode.Writes;
+            // Its own unit of work, a new one per attempt: a read path writes the stamp, under optimistic concurrency the
+            // request session must not take on. A lost attempt starts again from what is stored, as Clear() would.
+            using var writer = store.OpenSession();
+            writer.OptimisticConcurrency = true;
             var state = await writer.LoadAsync<RepositoryGraphState>(stateId, cancellationToken);
             if (state is null)
             {
                 state = new RepositoryGraphState { Repository = repositoryId, LastViewedAtUtc = now };
-                await writer.StoreAsync(state, changeVector: string.Empty, stateId, cancellationToken);
+                await writer.StoreAsync(state, string.Empty, stateId, cancellationToken);
             }
             else if (state.LastViewedAtUtc is { } seen && now - seen < ViewStampInterval)
             {
@@ -285,7 +285,7 @@ public partial class CommitGraphReader : ICommitGraphReader
                 await writer.SaveChangesAsync(cancellationToken);
                 return state;
             }
-            catch (ConcurrencyException) when (attempt < 4)
+            catch (SparkStoreConcurrencyException) when (attempt < 4)
             {
             }
         }
@@ -310,8 +310,10 @@ public partial class CommitGraphReader : ICommitGraphReader
         var since = now.UtcDateTime;
         for (var attempt = 0; ; attempt++)
         {
-            using var writer = store.OpenAsyncSession();
-            writer.Advanced.OptimisticConcurrencyMode = Raven.Client.Documents.Session.OptimisticConcurrencyMode.Writes;
+            // Its own unit of work, a new one per attempt: the flip commits before the clone is queued, whatever the
+            // request does next, and only the reader whose flip lands queues it.
+            using var writer = store.OpenSession();
+            writer.OptimisticConcurrency = true;
             var state = await writer.LoadAsync<RepositoryGraphState>(stateId, cancellationToken);
             if (state is null) return;
             // Another reader marked it (and queued its clone) since this one looked.
@@ -324,7 +326,7 @@ public partial class CommitGraphReader : ICommitGraphReader
                 await writer.SaveChangesAsync(cancellationToken);
                 break;
             }
-            catch (ConcurrencyException) when (attempt < 4)
+            catch (SparkStoreConcurrencyException) when (attempt < 4)
             {
             }
         }

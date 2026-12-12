@@ -40,7 +40,7 @@ public class LiveAppStreamTests : SparkTestDriver
         LsTickerActions.Reset();
         var access = SparkTestAccessControl.Matching(resource => allowed || !resource.EndsWith("/LsTicker", StringComparison.Ordinal));
         var factory = new SparkEndpointFactory<LsContext>(
-            Store,
+            Database,
             [new EntityTypeFile
             {
                 PersistentObject = new EntityTypeDefinition

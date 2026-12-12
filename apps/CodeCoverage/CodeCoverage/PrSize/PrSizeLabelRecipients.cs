@@ -3,8 +3,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.PrSize;
 
@@ -19,7 +19,7 @@ namespace CodeCoverage.PrSize;
 /// </remarks>
 public partial class PrSizeLabelEventsRecipient : IRecipient<ForgeWebhookMessage<PullRequestUpdated>>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
 
     public async Task HandleAsync(ForgeWebhookMessage<PullRequestUpdated> message, CancellationToken cancellationToken = default)
@@ -54,14 +54,14 @@ public partial class PrSizeLabelRecipient :
     /// <summary>The breakdown's row cap: GitHub limits a check run's text to 65 535 characters (D7).</summary>
     internal const int BreakdownRows = 50;
 
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeLabels> labels;
     [Inject] private readonly PrSizeLabelPacing pacing;
     [Inject] private readonly ILogger<PrSizeLabelRecipient> logger;
 
     public async Task HandleAsync(ApplyPrSizeLabelMessage message, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         if (await LoadAsync(message.RepositoryId, cancellationToken) is not { } context) return;
         var (repository, account, forge) = context;
         if (!Repository.ResolvePrSizeLabels(repository, account).Enabled) return;
@@ -111,7 +111,7 @@ public partial class PrSizeLabelRecipient :
 
     public async Task HandleAsync(ReconcilePrSizeLabelsMessage message, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         if (await LoadAsync(message.RepositoryId, cancellationToken) is not { } context) return;
         var (repository, account, forge) = context;
         // Only a repository that has labels, or should have them, is worth the writes.
@@ -123,7 +123,7 @@ public partial class PrSizeLabelRecipient :
 
     public async Task HandleAsync(RemovePrSizeLabelsMessage message, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         if (await LoadAsync(message.RepositoryId, cancellationToken) is not { } context) return;
         var (repository, _, forge) = context;
         if (repository.PrSizeLabelState.Count == 0) return;

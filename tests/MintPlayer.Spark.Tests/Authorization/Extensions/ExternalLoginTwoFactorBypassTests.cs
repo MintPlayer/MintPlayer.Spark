@@ -57,7 +57,7 @@ public class ExternalLoginTwoFactorBypassTests(SparkSharedDatabase database)
         var configuration = new Dictionary<string, string?>();
         if (allowBypass is not null) configuration["Spark:Auth:ExternalLogin:TwoFactor:AllowUserBypass"] = allowBypass;
         if (enabled is not null) configuration["Spark:Auth:ExternalLogin:TwoFactor:Enabled"] = enabled;
-        using var server = await host.StartAsync(Store, configuration: configuration);
+        using var server = await host.StartAsync(Database, configuration: configuration);
         var client = server.CreateClient();
 
         (await client.GetAsync(Route)).StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -73,7 +73,7 @@ public class ExternalLoginTwoFactorBypassTests(SparkSharedDatabase database)
     public async Task With_bypass_allowed_the_state_is_reported_and_advertised()
     {
         ArrangeUser(bypass: true);
-        using var server = await host.StartAsync(Store, configuration: BypassAllowed);
+        using var server = await host.StartAsync(Database, configuration: BypassAllowed);
         var client = server.CreateClient();
 
         var response = await client.GetAsync(Route);
@@ -94,7 +94,7 @@ public class ExternalLoginTwoFactorBypassTests(SparkSharedDatabase database)
     public async Task Switching_the_skip_on_without_a_valid_code_is_refused(string? code)
     {
         var user = ArrangeUser();
-        using var server = await host.StartAsync(Store, configuration: BypassAllowed);
+        using var server = await host.StartAsync(Database, configuration: BypassAllowed);
 
         var response = await server.CreateClient().PostAsJsonAsync(Route, new { bypass = true, code });
 
@@ -107,7 +107,7 @@ public class ExternalLoginTwoFactorBypassTests(SparkSharedDatabase database)
     public async Task Switching_the_skip_on_with_a_valid_code_saves_it()
     {
         var user = ArrangeUser();
-        using var server = await host.StartAsync(Store, configuration: BypassAllowed);
+        using var server = await host.StartAsync(Database, configuration: BypassAllowed);
 
         var response = await server.CreateClient().PostAsJsonAsync(Route, new { bypass = true, code = "123 456" });
 
@@ -122,7 +122,7 @@ public class ExternalLoginTwoFactorBypassTests(SparkSharedDatabase database)
     public async Task Switching_the_skip_on_for_an_account_without_two_factor_is_refused()
     {
         var user = ArrangeUser(twoFactorEnabled: false);
-        using var server = await host.StartAsync(Store, configuration: BypassAllowed);
+        using var server = await host.StartAsync(Database, configuration: BypassAllowed);
 
         var response = await server.CreateClient().PostAsJsonAsync(Route, new { bypass = true, code = "123456" });
 
@@ -135,7 +135,7 @@ public class ExternalLoginTwoFactorBypassTests(SparkSharedDatabase database)
     public async Task Switching_the_skip_off_needs_no_code()
     {
         var user = ArrangeUser(bypass: true);
-        using var server = await host.StartAsync(Store, configuration: BypassAllowed);
+        using var server = await host.StartAsync(Database, configuration: BypassAllowed);
 
         var response = await server.CreateClient().PostAsJsonAsync(Route, new { bypass = false });
 

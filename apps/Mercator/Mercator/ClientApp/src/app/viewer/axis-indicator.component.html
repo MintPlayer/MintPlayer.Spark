@@ -1,0 +1,28 @@
+<!-- Pressing shows the axes on the drawing (D38); the square is not a button in look, so it is a div with a button's role. -->
+<div
+  class="indicator"
+  role="button"
+  tabindex="0"
+  [class.pressed]="pressed()"
+  [attr.aria-pressed]="pressed()"
+  [title]="(name() ?? ('app.ucsWorld' | t)) + ' - ' + ('app.axesToggle' | t)"
+  (click)="toggled.emit()"
+  (keydown.enter)="toggled.emit()"
+  (keydown.space)="$event.preventDefault(); toggled.emit()"
+  data-viewer-axes
+  [attr.data-ucs]="name() ?? ''"
+>
+  <svg viewBox="0 0 48 48" aria-hidden="true">
+    <g transform="translate(24 24)">
+      <!-- Each arrow is drawn from the origin to the right; the CSS rotation is the screen angle of the axis, the Y arrow's drawn up. -->
+      <g [attr.transform]="'rotate(' + rotations().x + ')'" data-axis-x>
+        <line x1="0" y1="0" x2="17" y2="0" stroke="#d9302c" stroke-width="2" />
+        <path d="M21 0L14 -4V4Z" fill="#d9302c" />
+      </g>
+      <g [attr.transform]="'rotate(' + rotations().y + ')'" data-axis-y>
+        <line x1="0" y1="0" x2="0" y2="-17" stroke="#2a9d3f" stroke-width="2" />
+        <path d="M0 -21L-4 -14H4Z" fill="#2a9d3f" />
+      </g>
+    </g>
+  </svg>
+</div>

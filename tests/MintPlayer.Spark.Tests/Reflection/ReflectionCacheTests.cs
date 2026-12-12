@@ -24,6 +24,55 @@ public class ReflectionCacheTests
     private sealed class OwnerExceptionCache;
     private sealed class OwnerIsolation1;
     private sealed class OwnerIsolation2;
+    private sealed class OwnerAllocation;
+    private sealed class TypedKeyAllocationFixture;
+
+    // #701 M1: a hit is the hot path. EntityMapper takes one per attribute per row (GetCachedProperty, then
+    // AccessorCache.GetGetter), so whatever a hit allocates is multiplied by every cell of every page. Measured before
+    // the fix: the closures these calls built on every hit were 14 % of a 50-row query's allocations
+    // (docs/reflection_source_generators_PRD.md, M0). Each tier is filled and its path run once before measuring, so
+    // first-call costs are not counted; the factories are static lambdas, which the compiler caches, so the call site
+    // allocates nothing either.
+
+    [Fact]
+    public void GetOrAdd_per_type_hit_allocates_nothing()
+    {
+        ReflectionCache.GetOrAdd<OwnerAllocation, string>("hit", static () => "v");
+
+        var allocated = AllocatedBy(static () => ReflectionCache.GetOrAdd<OwnerAllocation, string>("hit", static () => "v"));
+
+        allocated.Should().Be(0, "a cache hit must not allocate: it runs once per attribute of every mapped row");
+    }
+
+    [Fact]
+    public void GetOrAdd_global_string_keyed_hit_allocates_nothing()
+    {
+        ReflectionCache.GetOrAdd("allocation-test|hit", static () => 1);
+
+        var allocated = AllocatedBy(static () => ReflectionCache.GetOrAdd("allocation-test|hit", static () => 1));
+
+        allocated.Should().Be(0, "a cache hit must not allocate: it runs once per attribute of every mapped row");
+    }
+
+    [Fact]
+    public void GetOrAdd_typed_key_hit_allocates_nothing()
+    {
+        ReflectionCache.GetOrAdd<Type, string>(typeof(TypedKeyAllocationFixture), static t => t.Name);
+
+        var allocated = AllocatedBy(static () => ReflectionCache.GetOrAdd<Type, string>(typeof(TypedKeyAllocationFixture), static t => t.Name));
+
+        allocated.Should().Be(0, "a cache hit must not allocate: it runs once per attribute of every mapped row");
+    }
+
+    /// <summary>Bytes this thread allocates over 100 calls, after one unmeasured call.</summary>
+    private static long AllocatedBy(Action call)
+    {
+        call();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+            call();
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
 
     [Fact]
     public void GetOrAdd_per_type_runs_factory_once_per_key()
@@ -364,11 +413,12 @@ public class ReflectionCacheTests
 
 /// <summary>
 /// Runs <see cref="ReflectionCacheTests"/> after every parallel class has finished, and alone. Production
-/// code writes the global string-keyed tier on nearly every Spark operation
+/// code used to write the global string-keyed tier on nearly every Spark operation
 /// (<c>SparkTypeResolver.ResolveClrType</c>'s <c>resolveType|…</c> and <c>ActionsResolver.FindActionsType</c>'s
-/// <c>actionsType|…</c> keys), so a parallel class that maps an entity or runs a query adds an entry between
+/// <c>actionsType|…</c> keys), so a parallel class that maps an entity or runs a query added an entry between
 /// <c>ClearGlobalForTests</c> and <c>GlobalCount</c>: "Expected ReflectionCache.GlobalCount to be 0, but
-/// found 1" in the 2026-10-14 sweep (merge queue PRD D81).
+/// found 1" in the 2026-10-14 sweep (merge queue PRD D81). Both moved to the typed tier in #701 M1 (an interpolated
+/// key was a new string on every call); the class stays alone so a future global-tier caller cannot bring it back.
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class ReflectionCacheGlobalTierCollection

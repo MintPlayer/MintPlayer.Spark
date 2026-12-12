@@ -1,8 +1,9 @@
 using System.Linq.Expressions;
 using System.Security.Claims;
+using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Organizations.Models;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Organizations.Services;
 
@@ -13,16 +14,16 @@ namespace MintPlayer.Spark.Organizations.Services;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The predicate is <c>x.OrganizationId.In(ids)</c> (for an organization, <c>o.Id.In(ids)</c>): the ids
+/// The predicate is <c>ids.Contains(x.OrganizationId)</c> (for an organization, <c>typedIds.Contains(o.Id)</c>): the ids
 /// of the caller's memberships whose role is at least <see cref="RequiresOrganizationRoleAttribute.For"/>
 /// the type and action, read once per request (<see cref="OrganizationMembershipReader"/>). It is pushed
 /// into the query as <c>OrganizationId in ($p0, …)</c>, ANDed with the type's own rule and every other
 /// policy (expiration, soft delete). Measured in §12 "Spike S13".
 /// </para>
 /// <para>
-/// ⚠️ <c>In()</c>, never <c>Contains</c>: RavenDB's provider cannot translate <c>Contains</c> on an array
-/// or list (CodeCoverage's <c>ApiTokenActions</c>). A row without <c>OrganizationId</c> matches no
-/// <c>in</c>, so it is visible to nobody; that is the safe direction.
+/// Store-neutral (#536 M6): RavenDB's session rewrites <c>Contains</c> into its own <c>In()</c>, which its
+/// translator needs; SQL Server, PostgreSQL and InMemory take <c>Contains</c> as it is. A row without
+/// <c>OrganizationId</c> matches no <c>in</c>, so it is visible to nobody; that is the safe direction.
 /// </para>
 /// <para>
 /// A caller with no membership of the needed role, and an anonymous caller, get a constant
@@ -31,8 +32,11 @@ namespace MintPlayer.Spark.Organizations.Services;
 /// is the type right <c>New/Organization</c>. The system context (background work) is not limited.
 /// </para>
 /// </remarks>
-internal sealed class OrganizationRowPolicy(OrganizationMembershipReader memberships, CurrentOrganization current) : IRowFilterPolicy
+internal sealed partial class OrganizationRowPolicy : IRowFilterPolicy
 {
+    [Inject] private readonly OrganizationMembershipReader memberships;
+    [Inject] private readonly CurrentOrganization current;
+
     /// <summary>An organization id no document holds: random per process, never written anywhere.</summary>
     internal static readonly string[] NoOrganization = ["Organizations/none/" + Guid.NewGuid().ToString("N")];
 
@@ -71,11 +75,20 @@ internal sealed class OrganizationRowPolicy(OrganizationMembershipReader members
 
         if (isOrganization)
         {
-            Expression<Func<Organization, bool>> organization = ids.Length == 0 ? o => false : o => o.Id.In(ids);
+            // Typed, so the store matches the document key ignoring case (id()), where a legacy organization keeps
+            // "Organizations/…"; the RavenDB query rewriter turns Contains into an In over the identity.
+            var typed = ids.Select(Id<Organization>.FromTrusted).ToArray();
+            Expression<Func<Organization, bool>> organization = ids.Length == 0 ? o => false : o => typed.Contains(o.Id);
             return organization;
         }
 
-        Expression<Func<IOrganizationOwned, bool>> owned = ids.Length == 0 ? x => false : x => x.OrganizationId.In(ids);
+        // A set that ignores case, for the check of a loaded row, which runs this in memory: a relational store reads a
+        // reference back in its canonical lower case (a site's "organizations/acme"), while a membership's OrganizationId
+        // is a plain string that keeps the case it was written in ("Organizations/acme"), and compared ordinally the
+        // member was refused their own site (#756 M9). Typed as a collection, Contains binds to Enumerable.Contains,
+        // which every store translates for a query.
+        IReadOnlyCollection<string> allowed = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
+        Expression<Func<IOrganizationOwned, bool>> owned = ids.Length == 0 ? x => false : x => allowed.Contains(x.OrganizationId);
         return owned;
     }
 

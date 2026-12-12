@@ -23,10 +23,10 @@ public class MissingPersistentObjectBodyTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory(Store, [TestModels.Person(PersonTypeId)]);
+        _factory = new SparkEndpointFactory(Database, [TestModels.Person(PersonTypeId)]);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         await session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1");
         await session.SaveChangesAsync();
     }

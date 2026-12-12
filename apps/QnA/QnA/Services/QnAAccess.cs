@@ -10,9 +10,10 @@ namespace QnA.Services;
 /// moderates. A moderator is whoever holds <c>Lock/Question</c> in <c>security.json</c> — the one right
 /// the Moderators group holds that no earned privilege can (D12), so it cannot be farmed.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 public sealed partial class QnAAccess
 {
-    [Inject] private readonly ISparkCurrentUser currentUser;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly IPermissionService permissions;
 
     private bool? isModerator;

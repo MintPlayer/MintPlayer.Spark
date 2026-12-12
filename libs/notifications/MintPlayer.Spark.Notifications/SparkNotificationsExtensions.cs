@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Abstractions.Interceptors;
-using MintPlayer.Spark.Authorization.Identity;
+using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Http;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
@@ -28,6 +28,7 @@ namespace MintPlayer.Spark.Notifications;
 /// });
 /// // App_Data/security.json: "bindings": { "notifications:users": [ "Users" ] }
 /// await notifier.NotifyAsync(new SparkNotification { UserIds = [userId], Title = "Score dropped", Url = "/runs/42" });
+/// await session.SaveChangesAsync(); // the scope's ISparkSession: the notifier never saves (#536 D50)
 /// </code>
 /// </summary>
 public static class SparkNotificationsExtensions
@@ -37,15 +38,15 @@ public static class SparkNotificationsExtensions
 
     /// <summary>
     /// Registers <see cref="ISparkNotifier"/>, the <c>/spark/notifications</c> endpoints, the Web Push queue and
-    /// its SSRF-safe client, the save rules and the account deletion and export hooks. Needs
-    /// <c>AddAuthentication&lt;TUser&gt;()</c>; Web Push also needs <c>AddMessaging()</c> (startup says so).
+    /// its SSRF-safe client, the save rules and the account deletion and export hooks. Works without accounts
+    /// (in-app only, for visitors and for user ids taken at their word); mail and Web Push need an
+    /// <see cref="ISparkAccountDirectory"/> (<c>AddAuthentication&lt;TUser&gt;()</c> registers one) and
+    /// <c>AddMessaging()</c>: both go out from an outbox message once the caller's save commits the notification
+    /// (startup says so for Web Push; MailManager requires Messaging itself).
     /// </summary>
-    [global::MintPlayer.Spark.Abstractions.Storage.SparkRequiresStore("Spark.Notifications", Provider = global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb)]
     public static ISparkBuilder AddNotifications(this ISparkBuilder builder, Action<SparkNotificationsOptions>? configure = null)
     {
-        // #551 D13: notifications are kept in RavenDB, through its own client.
-        global::MintPlayer.Spark.Abstractions.Storage.SparkStoreRequirementExtensions.RequireStore(builder, "Spark.Notifications", provider: global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb);
-
+        // #536: notifications run on any store (ISparkStore); Web Push needs Messaging, which brings its own requirement.
         var services = builder.Services;
         if (services.Any(d => d.ServiceType == typeof(NotificationsMarker)))
         {
@@ -73,10 +74,11 @@ public static class SparkNotificationsExtensions
 
         services.AddHttpContextAccessor();
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton<SparkWebPushSender>();
-        services.TryAddScoped<SparkNotifier>();
-        services.TryAddScoped<ISparkNotifier>(sp => sp.GetRequiredService<SparkNotifier>());
-        services.TryAddScoped<NotificationInbox>();
+        // [Register] on each class: the Web Push sender, the notifier (one instance as ISparkNotifier) and the inbox,
+        // TryAdd; the Web Push delivery and fan-out handlers (a notification's pushes and mails, once the caller's save
+        // committed it, #536 D50: the notifier never saves); and the account hooks an account library calls (deletion,
+        // personal data, and the sign-in that keeps a visitor's notifications, PRD R7), TryAddEnumerable.
+        services.AddSparkNotificationsServices();
 
         services.Configure<SparkMessagingOptions>(messaging =>
         {
@@ -84,14 +86,9 @@ public static class SparkNotificationsExtensions
             TimeSpan[] backoff = [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(30), TimeSpan.FromHours(1), TimeSpan.FromHours(3), TimeSpan.FromHours(6)];
             messaging.Queues.TryAdd(SparkNotificationQueues.WebPush, new SparkQueueOptions { MaxAttempts = 8, Backoff = backoff, MaxConcurrency = 4 });
         });
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecipient<WebPushDeliveryMessage>, WebPushDeliveryHandler>());
 
         builder.AddInterceptor<NotificationInterceptors>();
         builder.AddInterceptor<NotificationPreferenceInterceptors>();
-
-        // Open generics: they close over whichever user type AddAuthentication<TUser>() registered.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(ISparkAccountDeletionHandler<>), typeof(NotificationAccountDeletion<>)));
-        services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(ISparkPersonalDataContributor<>), typeof(NotificationPersonalData<>)));
 
         MintPlayer.Spark.MailManager.SparkMailTemplateServiceCollectionExtensions.AddSparkMailTemplates(
             services, typeof(SparkNotificationsExtensions).Assembly, "SparkMail/");
@@ -118,10 +115,17 @@ public static class SparkNotificationsExtensions
         }
         if (push.TimeToLive < TimeSpan.Zero || push.TimeToLive > TimeSpan.FromDays(28))
             throw new InvalidOperationException("Spark:Notifications:WebPush:TimeToLive must be between 0 and 28 days.");
-        if (services.GetService<IMessageOutbox>() is null)
+        // Asks for the registration and builds nothing: the outbox is scoped (over the scope's session, #536 D50), and this
+        // runs on the root provider.
+        if (!services.GetRequiredService<IServiceProviderIsService>().IsService(typeof(IMessageOutbox)))
             throw new InvalidOperationException(
                 "Web Push is configured (Spark:Notifications:WebPush) but Messaging is not: call spark.AddMessaging(). "
                 + "Each push is a durable message, retried while the push service is unavailable.");
+        using var scope = services.CreateScope();
+        if (scope.ServiceProvider.GetService<ISparkAccountDirectory>() is null)
+            throw new InvalidOperationException(
+                "Web Push is configured (Spark:Notifications:WebPush) but there are no accounts to push to: "
+                + "call spark.AddAuthentication<TUser>(), or register an ISparkAccountDirectory.");
     }
 
     private sealed class NotificationsMarker;

@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
+using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Client;
@@ -31,6 +32,9 @@ using Po = Abstractions.PersistentObject;
 /// </remarks>
 public class DisableActionsTests : SparkTestDriver
 {
+    /// <summary>The test's model, so the driver's own store (the helpers' seeds and reads) knows its types.</summary>
+    protected override IEnumerable<EntityTypeFile>? Models => [ProbeModel()];
+
     private static readonly Guid ProbeTypeId = Guid.Parse("d13d0000-0000-4000-8000-d13d00000001");
     private static readonly Guid ProbesQueryId = Guid.Parse("d13d0000-0000-4000-8000-d13d00000002");
     private static readonly Guid FrozenQueryId = Guid.Parse("d13d0000-0000-4000-8000-d13d00000003");
@@ -59,7 +63,15 @@ public class DisableActionsTests : SparkTestDriver
         public ConcurrentQueue<int> Batches { get; } = new();
         public ConcurrentQueue<string> Executed { get; } = new();
         public bool DisableNew { get; set; }
+        /// <summary>#735: <c>OnNewAsync</c> adds <see cref="NewNotice"/> to the object it builds.</summary>
+        public bool NoticeOnNew { get; set; }
     }
+
+    // #735: what the probe's hooks say, beside what they withhold.
+    private const string LockedNotice = "This probe is locked.";
+    private const string FrozenNotice = "The frozen query runs nothing.";
+    private const string FrozenNoticeNl = "De bevroren query voert niets uit.";
+    private const string NewNotice = "Pick a reference nobody uses yet.";
 
     /// <summary>
     /// Locked rows withhold Edit, Delete and the custom action; the "frozen" query withholds the
@@ -86,10 +98,14 @@ public class DisableActionsTests : SparkTestDriver
                 && context.Entity is DisProbe { State: "Locked" })
             {
                 target.DisableActions("Edit", "Delete", Run);
+                target.AddNotification(LockedNotice, NotificationKind.Warning);
             }
 
             if (context.TargetKind == DisableActionsTargetKind.Query && context.Query?.Name == "DisProbesFrozen")
+            {
                 target.DisableActions(Run);
+                target.AddNotification(TranslatedString.Create(FrozenNotice, nl: FrozenNoticeNl));
+            }
 
             // The read actions: a sealed row withholds Read, the closed query withholds Query.
             if (context.TargetKind == DisableActionsTargetKind.PersistentObject
@@ -104,6 +120,13 @@ public class DisableActionsTests : SparkTestDriver
             if (recorder.DisableNew)
                 target.DisableActions("New");
 
+            return Task.CompletedTask;
+        }
+
+        public override Task OnNewAsync(SparkNewArgs args)
+        {
+            if (recorder.NoticeOnNew)
+                args.PersistentObject.AddNotification(NewNotice, NotificationKind.Info);
             return Task.CompletedTask;
         }
     }
@@ -179,7 +202,7 @@ public class DisableActionsTests : SparkTestDriver
         Action<MintPlayer.Spark.Abstractions.Builder.ISparkBuilder>? configureSpark = null,
         SparkTestSecurity? security = null)
         => new(
-            Store,
+            Database,
             [ProbeModel()],
             configureServices: services =>
             {
@@ -241,6 +264,70 @@ public class DisableActionsTests : SparkTestDriver
         seen.Phase.Should().Be(DisableActionsPhase.Load);
         seen.TargetKind.Should().Be(DisableActionsTargetKind.Query);
         seen.Entity.Should().BeNull("a query target is judged before any row exists");
+    }
+
+    // ---- #735: a notification travels with the answer --------------------------------------------
+
+    [Fact]
+    public async Task Load_returns_the_notifications_the_hook_added_and_none_when_it_added_none()
+    {
+        var locked = await SeedAsync("L-1", "Locked");
+        var open = await SeedAsync("O-1", "Open");
+
+        var (_, lockedBody) = await SendAsync("/spark/po/load", Wire.Typed(ProbeTypeId, id: locked.Id));
+        var (_, openBody) = await SendAsync("/spark/po/load", Wire.Typed(ProbeTypeId, id: open.Id));
+
+        var notification = lockedBody.GetProperty("notifications").EnumerateArray().Should().ContainSingle().Which;
+        notification.GetProperty("message").GetProperty("en").GetString().Should().Be(LockedNotice);
+        notification.GetProperty("kind").GetInt32().Should().Be((int)NotificationKind.Warning);
+        openBody.TryGetProperty("notifications", out _).Should().BeFalse("nothing was added, and the field is omitted when null");
+    }
+
+    [Fact]
+    public async Task Query_execute_returns_the_notifications_the_hook_added_on_the_query()
+    {
+        await SeedAsync("O-1", "Open");
+
+        var (_, frozen) = await SendAsync("/spark/queries/execute", Wire.Query(FrozenQueryId));
+        var (_, plain) = await SendAsync("/spark/queries/execute", Wire.Query(ProbesQueryId));
+
+        var notification = frozen.GetProperty("notifications").EnumerateArray().Should().ContainSingle().Which;
+        notification.GetProperty("message").GetProperty("en").GetString().Should().Be(FrozenNotice);
+        notification.GetProperty("message").GetProperty("nl").GetString().Should().Be(FrozenNoticeNl);
+        notification.GetProperty("kind").GetInt32().Should().Be((int)NotificationKind.Info);
+        plain.TryGetProperty("notifications", out _).Should().BeFalse("nothing was added, and the field is omitted when null");
+    }
+
+    [Fact]
+    public async Task New_returns_the_notification_OnNewAsync_added()
+    {
+        Recorder.NoticeOnNew = true;
+
+        var (status, body) = await SendAsync("/spark/po/new", Wire.Typed(ProbeTypeId));
+
+        status.Should().Be(HttpStatusCode.OK);
+        var notification = body.GetProperty("result").GetProperty("notifications").EnumerateArray().Should().ContainSingle().Which;
+        notification.GetProperty("message").GetProperty("en").GetString().Should().Be(NewNotice);
+    }
+
+    [Fact]
+    public async Task A_posted_notification_is_output_only_and_never_read()
+    {
+        var (status, body) = await SendAsync("/spark/po/create", Wire.Typed(ProbeTypeId, new
+        {
+            persistentObject = new
+            {
+                name = "DisProbe",
+                objectTypeId = ProbeTypeId.ToString(),
+                attributes = new[] { new { name = "Reference", value = "N-2", isValueChanged = true } },
+                notifications = new[] { new { message = new { en = "Posted by the caller." }, kind = 3 } },
+            },
+        }));
+
+        status.Should().Be(HttpStatusCode.Created);
+        body.GetProperty("result").TryGetProperty("notifications", out _).Should().BeFalse(
+            "the response is the stored object reloaded; nothing the caller posted is echoed as a notification");
+        (await CountAsync()).Should().Be(1);
     }
 
     // ---- The read actions: Read and Query are refused at load ------------------------------------
@@ -647,7 +734,7 @@ public class DisableActionsTests : SparkTestDriver
         },
     }, id);
 
-    private Task<string> EtagAsync(string id) => StoredEtag.OfAsync(Store, id);
+    private Task<string> EtagAsync(string id) => StoredEtag.OfAsync<DisProbe>(Store, id);
 
     private Task<(HttpStatusCode Status, JsonElement Body)> SendAsync(string url, object payload)
         => SendAsync(_client, _cookieHeader, _xsrfToken, url, payload);
@@ -669,7 +756,7 @@ public class DisableActionsTests : SparkTestDriver
     private async Task<DisProbe> SeedAsync(string reference, string state)
     {
         var probe = new DisProbe { Reference = reference, State = state };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         await session.StoreAsync(probe);
         await session.SaveChangesAsync();
         return probe;
@@ -677,15 +764,15 @@ public class DisableActionsTests : SparkTestDriver
 
     private async Task<DisProbe?> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         return await session.LoadAsync<DisProbe>(id);
     }
 
     private async Task<int> CountAsync()
     {
-        using var session = Store.OpenAsyncSession();
-        return await Raven.Client.Documents.LinqExtensions.CountAsync(
-            session.Query<DisProbe>().Customize(c => c.WaitForNonStaleResults()));
+        await WaitForConsistencyAsync();
+        using var session = OpenSession();
+        return await session.CountAsync(session.Query<DisProbe>());
     }
 
     private sealed class StubActionResolver(IReadOnlyDictionary<string, ICustomAction> actions) : ICustomActionResolver

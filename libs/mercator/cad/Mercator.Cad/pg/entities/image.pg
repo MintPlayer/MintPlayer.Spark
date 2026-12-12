@@ -1,0 +1,107 @@
+// ACadSharp's CadWipeoutBase, RasterImage, Wipeout, ImageDisplayFlags, ClipMode and ClipType
+// (Entities/CadWipeoutBase.cs, Entities/RasterImage.cs, Entities/Wipeout.cs, Entities/ImageDisplayFlags.cs,
+// Entities/ClipMode.cs and Entities/ClipType.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: brightness, contrast and fade are not checked against 0–100, where ACadSharp's setters
+// throw.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XY, XYZ, axisX, axisY, xyZero, xyzZero } from "../math/points"
+import { ImageDefinition, ImageDefinitionReactor } from "../objects/imagedefinition"
+import { Entity } from "./entity"
+import { DxfCodeValue, DxfCollectionCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+// The brightness and contrast of a new image.
+let imageDefaultBrightness: u8 = 50u8
+
+// DXF 70 of an image.
+enum ImageDisplayFlags {
+  None = 0,
+  ShowImage = 1,
+  ShowNotAlignedImage = 2,
+  UseClippingBoundary = 4,
+  TransparencyIsOn = 8
+}
+
+// DXF 290 of an image: which side of the boundary is shown.
+enum ClipMode {
+  Outside = 0,
+  Inside = 1
+}
+
+// DXF 71 of an image.
+enum ClipType {
+  Rectangular = 1,
+  Polygonal = 2
+}
+
+// What an image and a wipeout have: a picture placed by its corner and pixel vectors, clipped by a boundary.
+[DxfSubClass("", true)]
+abstract class CadWipeoutBase : Entity {
+  [DxfCodeValue([281])]
+  var brightness: u8 = imageDefaultBrightness
+  [DxfCodeValue([90])]
+  var classVersion: i32 = 0
+  // In pixels; two corners for a rectangle (DXF 14).
+  [DxfCollectionCodeValue([14, 24])]
+  let clipBoundaryVertices: List<XY> = List<XY>()
+  [DxfCodeValue([290])]
+  var clipMode: ClipMode = ClipMode.Outside
+  [DxfCodeValue([280])]
+  var clippingState: bool = false
+  [DxfCodeValue([282])]
+  var contrast: u8 = imageDefaultBrightness
+  // DXF 340; null for a wipeout.
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
+  var definition: ImageDefinition? = null
+  // DXF 360; setting it makes this image the reactor's owner, as ACadSharp's setter does.
+  [DxfCodeValue([360], DxfReferenceType.Handle)]
+  var definitionReactor: ImageDefinitionReactor? {
+    get => this.reactor
+    set(value) {
+      this.reactor = value
+      if value != null {
+        value.owner = this
+      }
+    }
+  }
+  private var reactor: ImageDefinitionReactor? = null
+  [DxfCodeValue([283])]
+  var fade: u8 = 0u8
+  [DxfCodeValue([70])]
+  var flags: ImageDisplayFlags = ImageDisplayFlags.None
+  // The lower left corner (DXF 10).
+  [DxfCodeValue([10, 20, 30])]
+  var insertPoint: XYZ = xyzZero
+  // In pixels (DXF 13).
+  [DxfCodeValue([13, 23])]
+  var size: XY = xyZero
+  // A pixel's width and direction (DXF 11).
+  [DxfCodeValue([11, 21, 31])]
+  var uVector: XYZ = axisX
+  // A pixel's height and direction (DXF 12).
+  [DxfCodeValue([12, 22, 32])]
+  var vVector: XYZ = axisY
+
+  // DXF 71: a polygon from three vertices on.
+  fn clipType(): ClipType {
+    if this.clipBoundaryVertices.count > 2 {
+      return ClipType.Polygonal
+    }
+    return ClipType.Rectangular
+  }
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+}
+
+// A raster image.
+[DxfSubClass("AcDbRasterImage")]
+class RasterImage : CadWipeoutBase {
+  override fn objectName(): string => "IMAGE"
+}
+
+// An area that hides what lies under it.
+[DxfSubClass("AcDbWipeout")]
+class Wipeout : CadWipeoutBase {
+  override fn objectName(): string => "WIPEOUT"
+}

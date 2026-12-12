@@ -22,7 +22,7 @@ public class OidcLocalCredentialModeTests(SparkSharedDatabase database)
 {
     private SparkEndpointFactory<OidcTestContext> CreateFactory(SparkLocalCredentials mode) =>
         new(
-            Store,
+            Database,
             models: [],
             configureSpark: spark =>
             {
@@ -57,7 +57,7 @@ public class OidcLocalCredentialModeTests(SparkSharedDatabase database)
         var start = async () =>
         {
             await using var factory = new SparkEndpointFactory<OidcTestContext>(
-                Store,
+                Database,
                 models: [],
                 configureSpark: spark => spark.AddIdentityProvider(options =>
                 {

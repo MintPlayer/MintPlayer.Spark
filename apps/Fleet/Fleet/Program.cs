@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Fleet;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 using MintPlayer.Spark;
+using MintPlayer.Spark.Commands;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Boards;
 using MintPlayer.Spark.History;
@@ -14,6 +15,8 @@ using MintPlayer.Spark.Authorization.ResourceServer;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.IdentityProvider.Extensions;
 using MintPlayer.Spark.Mcp;
+using MintPlayer.Spark.Files;
+using MintPlayer.Spark.Files.Images.SkiaSharp;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -41,7 +44,7 @@ builder.WebHost.ConfigureKestrel(kestrel =>
         // Spark — the scheme would look misconfigured rather than refused.
         //
         // Deferring here is not "trust anything": it moves the decision to the thumbprint pinned in
-        // SparkModules, which is strictly narrower than chain validation. A certificate from the
+        // the replication registry, which is strictly narrower than chain validation. A certificate from the
         // right CA still fails unless it is *the* certificate that module registered.
         https.AllowAnyClientCertificate();
     });
@@ -49,9 +52,17 @@ builder.WebHost.ConfigureKestrel(kestrel =>
 
 builder.Services.AddSparkFull(builder.Configuration, options =>
 {
-    // Everything else comes from the `Spark:Replication` section, bound by AddReplication.
-    // Assemblies are the one setting configuration cannot express.
-    options.Replication = opt => opt.AssembliesToScan = [typeof(Fleet.Replicated.Person).Assembly];
+    // The store (#756): RavenDB, configured from Spark:RavenDb. Named here rather than left to the bundle's default, so
+    // the store is the one line a port changes. Fleet stays on RavenDB (apps_store_agnostic_PRD D10): its files are
+    // RavenDB attachments, and another store needs a file store in AddFiles below.
+    options.Store = spark => spark.UseRavenDb();
+    // Everything else comes from the `Spark:Replication` section, bound by AddReplication. The assemblies and the
+    // registry's store are the settings configuration cannot express; the registry's location is configuration.
+    options.Replication = opt =>
+    {
+        opt.AssembliesToScan = [typeof(Fleet.Replicated.Person).Assembly];
+        opt.UseRegistry(registry => registry.UseRavenDb(raven => builder.Configuration.GetSection("Spark:Replication:Registry").Bind(raven)));
+    };
     options.RateLimiter = _ => { };
 
     // Explicit since preview.60: LocalCredentials now defaults to Disabled, matching the client's
@@ -76,6 +87,13 @@ builder.Services.AddSparkFull(builder.Configuration, options =>
         // filter in CarActions scopes users to the cars they created by that stamp.
         spark.AddHistory();
         spark.AddBoards();
+
+        // #700: Car.Photos, Car.RegistrationDocument and ServiceEntry.Invoice are stored files. Bytes live in RavenDB
+        // attachments (the default store); images get their variants from SkiaSharp. The scanner is a demo stand-in that
+        // only knows the EICAR test file: a real app uses files.UseClamAV(...). Spark:Files in appsettings sets the rest.
+        spark.AddFiles(files => files
+            .UseSkiaSharpImages()
+            .UseScanner<Fleet.Files.FleetDemoScanner>());
 
         // What a context root's properties become when synchronize first creates their attributes
         // (docs/default_index_PRD.md, D9). It matters for a root over a type Fleet does not own: FleetContext's
@@ -171,22 +189,12 @@ builder.Services.AddSpaStaticFilesImproved(configuration =>
     configuration.RootPath = "ClientApp/dist/ClientApp/browser";
 });
 
-// Model synchronization is a build step, not a run mode: it writes App_Data/Model/*.json from the
-// entity classes and needs no database, so it runs here and the process returns before Build().
-if (builder.SynchronizeSparkModelsIfRequested(args))
-    return;
-
-// Writes a starting App_Data/security.json for an application that has none. Never overwrites.
-if (builder.InitializeSparkSecurityIfRequested(args))
-    return;
-
-// --spark-verify-security fails the build when the set of rights reachable WITHOUT signing in
-// has changed. security.json is a data file: widening it is a one-line diff that reads no
-// differently from narrowing it, so the baseline is what makes the change reviewable.
-if (builder.VerifySparkSecurityIfRequested(args))
-    return;
-
 var app = builder.Build();
+
+// Spark's commands (--spark-help lists them): model synchronization, security, and every package's own. Building the
+// host constructs no service and opens no connection, so the ones that need no database run in CI.
+if (await app.RunSparkCommandIfRequestedAsync(args))
+    return;
 
 // Deployments that terminate TLS at a proxy — and the E2E host, whose issuer must be reachable
 // over plain http so the JWT handler can fetch discovery from itself without a trusted certificate

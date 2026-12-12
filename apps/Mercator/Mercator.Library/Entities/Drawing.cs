@@ -1,0 +1,60 @@
+using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.History;
+
+namespace Mercator.Entities;
+
+/// <summary>
+/// What snapping does with a shared vertex (docs/mercator_PRD.md D11): linked shares the node, as Pythagoras does;
+/// free copies the coordinate, as AutoCAD does.
+/// </summary>
+public enum LineworkMode
+{
+    Linked,
+    Free,
+}
+
+/// <summary>
+/// One drawing a user owns (docs/mercator_PRD.md §3). This document holds what the generic Spark pages show; the
+/// content (tables and entities) is in <see cref="DrawingContent"/> and its <see cref="DrawingChunk"/>s beside it, which
+/// only the editor's endpoints read and write (D13, D14).
+/// </summary>
+/// <remarks>
+/// The owner is <see cref="IAuditCreated.CreatedBy"/>: History stamps it on the create and keeps it on every later save,
+/// so ownership needs no field of its own (D26). Only the owner opens a drawing until Stage 4.
+/// </remarks>
+public partial class Drawing : IAuditable
+{
+    public string? Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The horizontal coordinate system as an EPSG code (D6). New drawings use Lambert 72 (EPSG:31370).</summary>
+    public string Crs { get; set; } = "EPSG:31370";
+
+    /// <summary>The vertical datum as an EPSG code, such as EPSG:5710 (Ostend height, TAW/DNG); empty when there is none.</summary>
+    public string? VerticalDatum { get; set; } = "EPSG:5710";
+
+    /// <summary>Linked (Pythagoras) or free (AutoCAD) linework (D11).</summary>
+    public LineworkMode Linework { get; set; } = LineworkMode.Linked;
+
+    /// <summary>
+    /// A drawing or a style drawing (styles PRD D23). Set when the drawing is made and never changed: a style drawing's
+    /// layers are items, and a plan's are not. A style drawing is owner-only like any drawing and counts against the
+    /// quota; only the starter (<c>MercatorStarter</c>, D46) is shared.
+    /// </summary>
+    [LookupReference(typeof(LookupReferences.MercatorDrawingKind))]
+    public LookupReferences.EMercatorDrawingKind Kind { get; set; }
+
+    /// <summary>The number of entities.</summary>
+    // As the editor counts them, for the list: the server never parses a record (D32), so an import's cells state their
+    // entities and a save states the new total. Nothing caps it (D33).
+    public long EntityCount { get; set; }
+
+    /// <summary>The stored size of the tables and entities in bytes, against the storage quota (D29).</summary>
+    public long ContentBytes { get; set; }
+
+    // The folder the drawing is filed in, or null at the top level (docs/mercator_drawing_folders_PRD.md D1). Always a folder
+    // of the drawing's owner (D2). Drawings stored before folders have no such field: never select the top level with
+    // `FolderId == null` in a query, which RavenDB does not match on an absent field.
+    [Reference(typeof(Folder))]
+    public string? FolderId { get; set; }
+}

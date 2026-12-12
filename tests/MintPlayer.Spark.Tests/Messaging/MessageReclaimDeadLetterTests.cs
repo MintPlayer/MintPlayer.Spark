@@ -1,9 +1,9 @@
+using MintPlayer.Spark;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using MintPlayer.Spark.Messaging.Indexes;
 using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Messaging.Services;
 using MintPlayer.Spark.Testing;
@@ -21,12 +21,10 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// the first pickup, the message still at <c>Processing</c> on a claim that has lapsed.
 /// </para>
 /// </summary>
-public class MessageReclaimDeadLetterTests : SparkTestDriver
+public class MessageReclaimDeadLetterTests : MessagingTestDriver
 {
     private const string Owner = "this-node/0001";
 
-    protected override IEnumerable<System.Reflection.Assembly> IndexAssemblies
-        => [typeof(SparkMessages_ByQueue).Assembly];
 
     public sealed class Crash { public string? Text { get; set; } }
 
@@ -58,11 +56,13 @@ public class MessageReclaimDeadLetterTests : SparkTestDriver
         public bool IsAllowedHandlerType(string? assemblyQualifiedName) => true;
     }
 
-    private static ServiceProvider Services<TRecipient>(TRecipient recipient) where TRecipient : class, IRecipient<Crash>
+    private static ServiceProvider Container<TRecipient>(TRecipient recipient) where TRecipient : class, IRecipient<Crash>
     {
         var services = new ServiceCollection();
         services.AddSingleton<IMessageTypeAllowList>(new AllowAll());
         services.AddSingleton<IRecipient<Crash>>(recipient);
+        services.AddSingleton<IServiceCollectionAccessor>(new ServiceCollectionAccessor(services));
+        services.AddSingleton<MessageRecipientRegistry>();
         return services.BuildServiceProvider();
     }
 
@@ -74,7 +74,7 @@ public class MessageReclaimDeadLetterTests : SparkTestDriver
             Store,
             Options.Create(new SparkMessagingOptions()),
             NullLogger<MessageRetrySweeper>.Instance,
-            new MessagingLeaseManager(Store, NullLogger<MessagingLeaseManager>.Instance) { IsHeld = true });
+            HeldLease());
 
     private async Task<string> SeedAsync<TRecipient>(int maxAttempts)
     {
@@ -92,7 +92,7 @@ public class MessageReclaimDeadLetterTests : SparkTestDriver
                 new HandlerExecution { HandlerType = typeof(TRecipient).AssemblyQualifiedName!, Status = EHandlerStatus.Pending },
             ],
         };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         await session.StoreAsync(message);
         await session.SaveChangesAsync();
         return message.Id!;
@@ -101,8 +101,8 @@ public class MessageReclaimDeadLetterTests : SparkTestDriver
     /// <summary>Claims the message as the feeder does, with a claim that may already have lapsed.</summary>
     private async Task ClaimAsync(string id, DateTime claimExpiresAtUtc)
     {
-        using var session = Store.OpenAsyncSession();
-        var message = await session.LoadAsync<SparkMessage>(id);
+        using var session = OpenSession();
+        var message = (await session.LoadAsync<SparkMessage>(id))!;
         message.Status = EMessageStatus.Processing;
         message.OwnerId = Owner;
         message.ClaimExpiresAtUtc = claimExpiresAtUtc;
@@ -115,21 +115,21 @@ public class MessageReclaimDeadLetterTests : SparkTestDriver
     private async Task CrashAndReclaimAsync(string id)
     {
         await ClaimAsync(id, DateTime.UtcNow.AddMinutes(-1));
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
         (await NewSweeper().ReclaimAbandonedAsync(CancellationToken.None)).Should().Be(1);
     }
 
     private async Task<SparkMessage> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
-        return await session.LoadAsync<SparkMessage>(id);
+        using var session = OpenSession();
+        return (await session.LoadAsync<SparkMessage>(id))!;
     }
 
     [Fact]
     public async Task A_message_that_kills_its_host_MaxAttempts_times_is_dead_lettered_instead_of_run_again()
     {
         var recipient = new CrashRecipient();
-        using var services = Services(recipient);
+        using var services = Container(recipient);
         var id = await SeedAsync<CrashRecipient>(maxAttempts: 3);
 
         for (var crash = 0; crash < 3; crash++)
@@ -149,7 +149,7 @@ public class MessageReclaimDeadLetterTests : SparkTestDriver
     public async Task A_message_reclaimed_fewer_than_MaxAttempts_times_still_runs()
     {
         var recipient = new CrashRecipient();
-        using var services = Services(recipient);
+        using var services = Container(recipient);
         var id = await SeedAsync<CrashRecipient>(maxAttempts: 3);
 
         for (var crash = 0; crash < 2; crash++)
@@ -166,7 +166,7 @@ public class MessageReclaimDeadLetterTests : SparkTestDriver
     public async Task Reclaims_and_genuine_failures_share_one_budget()
     {
         var recipient = new FailingRecipient();
-        using var services = Services(recipient);
+        using var services = Container(recipient);
         var id = await SeedAsync<FailingRecipient>(maxAttempts: 3);
 
         await CrashAndReclaimAsync(id);

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.AspNetCore.Endpoints;
+using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Authorization.Identity;
@@ -35,17 +36,22 @@ public static class SparkModerationExtensions
     /// does not validate against <c>security.json</c>.
     /// </para>
     /// </remarks>
-    [global::MintPlayer.Spark.Abstractions.Storage.SparkRequiresStore("Spark.Moderation", Provider = global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb)]
+    [global::MintPlayer.Spark.Abstractions.Storage.SparkRequiresStore("Spark.Moderation")]
     public static ISparkBuilder AddModeration<TUser>(this ISparkBuilder builder, Action<SparkModerationOptions>? configure = null)
         where TUser : SparkUser
     {
-        // #551 D13: reviews, votes and the ledger go through RavenDB's own client.
-        global::MintPlayer.Spark.Abstractions.Storage.SparkStoreRequirementExtensions.RequireStore(builder, "Spark.Moderation", provider: global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb);
+        // Any store (#536 M7e): votes, the ledger and reviews go through ISparkStore, and every read is one of
+        // the SparkViews in Indexes/ (D42, D43).
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoreRequirementExtensions.RequireStore(builder, "Spark.Moderation");
 
         if (builder.Configuration is IConfigurationBuilder configurationBuilder)
             configurationBuilder.AddSparkModerationFile();
 
         var services = builder.Services;
+        AddStoredTypes(services);
+        global::MintPlayer.Spark.Abstractions.Commands.SparkCommandServiceCollectionExtensions.AddSparkCommand<SparkModerationInitCommand>(
+            services, SparkModerationInitExtensions.InitFlag,
+            "Prints the security.json rights the configured moderation privileges and moderators need; writes nothing.");
         var optionsBuilder = services.AddOptions<SparkModerationOptions>();
         if (configure is not null)
             optionsBuilder.Configure(configure);
@@ -58,28 +64,17 @@ public static class SparkModerationExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
-        services.TryAddScoped<ModerationTargets>();
-        services.TryAddScoped<ModerationUserState>();
-        services.TryAddScoped<ReputationLedger>();
-        services.TryAddScoped<ModerationAudit>();
-        services.TryAddScoped<ModerationIpHasher>();
-        services.TryAddScoped<FraudDetector>();
-        services.TryAddScoped<ModerationReview>();
-        services.TryAddScoped<ISparkModeration, SparkModeration>();
-        services.TryAddScoped<ISparkModerationJobs, SparkModerationJobs>();
+        // [Register] on each class, all TryAdd: the targets, user state, reputation ledger, audit, IP hasher, fraud
+        // detector, review, ISparkModeration and ISparkModerationJobs. The account hooks (deletion, personal data) and,
+        // for documents written on the caller's behalf that are not PO saves (contributions M5, M5b), the satellite
+        // write guard and audit sink are TryAddEnumerable.
+        services.AddSparkModerationServices();
         services.TryAddScoped<IModerationAccounts, IdentityModerationAccounts<TUser>>();
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISparkAccountDeletionHandler<TUser>, ModerationAccountDeletionHandler<TUser>>());
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISparkPersonalDataContributor<TUser>, ModerationPersonalDataContributor<TUser>>());
 
         builder.AddGroupMembershipProvider<ModerationPrivilegeProvider>();
         builder.AddInterceptor<ModerationInterceptor>();
         // Durable (#482, D17): needs spark.AddMessaging(), refused at startup without it.
         builder.AddInterceptor<ModerationVoteReversal>();
-        // The same suspension and lock checks for documents written on the caller's behalf that are not
-        // PO saves (a contribution written while the caller saves its target, contributions M5).
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISatelliteWriteGuard, ModerationSatelliteWriteGuard>());
-        // ...and the audit of moderator actions on them (a removed version, a revert; contributions M5b).
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISatelliteAuditSink, ModerationSatelliteAuditSink>());
         builder.AddIndexesFrom(typeof(SparkModerationExtensions).Assembly);
 
         // Schedules are read at registration (the Cron registry needs them now): code, then configuration.
@@ -98,5 +93,23 @@ public static class SparkModerationExtensions
         // The per-library method the Endpoints generator emits for this assembly (AssemblyInfo.cs).
         builder.Registry.AddEndpoints(endpoints => endpoints.MapSparkModerationEndpoints());
         return builder;
+    }
+
+    /// <summary>Moderation's documents, so a relational store has their tables (D18) and their collections are known everywhere.</summary>
+    private static void AddStoredTypes(IServiceCollection services)
+    {
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationVote>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ReputationEvent>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationTally>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationCounter>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationProfile>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ReputationSummary>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationFlag>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ReviewCase>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationLock>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationSuspension>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationAuditEntry>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationIpObservation>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationIpKey>(services);
     }
 }

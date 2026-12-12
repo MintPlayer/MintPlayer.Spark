@@ -22,12 +22,20 @@ public partial class M_202610151200_BackfillRepositoryKnownChecks : ISparkMigrat
     public static long Version => 202610151200;
     public static string? Description => "Queue a first read of the checks that reported on every connected repository";
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IDocumentStore? raven;
+
+    /// <summary>RavenDB's store: the documents this migration converts were only ever written to RavenDB (#756 PRD D3 (b)).</summary>
+    private IDocumentStore store => raven ?? throw new InvalidOperationException("A RavenDB migration ran without RavenDB.");
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<M_202610151200_BackfillRepositoryKnownChecks> logger;
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
+        // RavenDB only (#756 PRD D3 (b)): IDocumentStore is registered by UseRavenDb alone, and a database on another
+        // store never held these documents.
+        if (raven is null)
+            return;
+
         var now = DateTimeOffset.UtcNow;
         var repositoryIds = new List<string>();
 

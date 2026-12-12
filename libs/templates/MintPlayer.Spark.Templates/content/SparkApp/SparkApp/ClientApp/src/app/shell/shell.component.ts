@@ -4,11 +4,14 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 //#endif
 import { RouterOutlet } from '@angular/router';
-//#if (UseNotifications || UseOrganizations)
-import { SparkShellComponent, SparkShellTopbarEndDirective } from '@mintplayer/ng-spark/shell';
-import { SparkAuthService } from '@mintplayer/ng-spark/auth/core';
+//#if (IsNavbar)
+import { SparkNavbarComponent } from '@mintplayer/ng-spark/layout/navbar';
 //#else
-import { SparkShellComponent } from '@mintplayer/ng-spark/shell';
+import { SparkShellComponent } from '@mintplayer/ng-spark/layout/shell';
+//#endif
+//#if (UseNotifications || UseOrganizations)
+import { SparkLayoutEndDirective } from '@mintplayer/ng-spark/layout/slots';
+import { SparkAuthService } from '@mintplayer/ng-spark/auth/core';
 //#endif
 //#if (UseNotifications)
 import { SparkNotificationBellComponent } from '@mintplayer/ng-spark/notifications';
@@ -17,22 +20,38 @@ import { SparkNotificationBellComponent } from '@mintplayer/ng-spark/notificatio
 import { SparkOrganizationSwitcherComponent } from '@mintplayer/ng-spark/organizations';
 //#endif
 
+//#if (IsNavbar)
+/** The application frame: Spark's navbar builds its dropdowns from App_Data/programUnits.json. */
+//#else
 /** The application frame: Spark's shell builds the menu from App_Data/programUnits.json. */
+//#endif
 @Component({
   selector: 'app-shell',
-//#if (UseNotifications && UseOrganizations)
-  imports: [RouterOutlet, SparkShellComponent, SparkShellTopbarEndDirective, SparkNotificationBellComponent, SparkOrganizationSwitcherComponent],
+//#if (IsNavbar && UseNotifications && UseOrganizations)
+  imports: [RouterOutlet, SparkNavbarComponent, SparkLayoutEndDirective, SparkNotificationBellComponent, SparkOrganizationSwitcherComponent],
+//#elseif (IsNavbar && UseNotifications)
+  imports: [RouterOutlet, SparkNavbarComponent, SparkLayoutEndDirective, SparkNotificationBellComponent],
+//#elseif (IsNavbar && UseOrganizations)
+  imports: [RouterOutlet, SparkNavbarComponent, SparkLayoutEndDirective, SparkOrganizationSwitcherComponent],
+//#elseif (IsNavbar)
+  imports: [RouterOutlet, SparkNavbarComponent],
+//#elseif (UseNotifications && UseOrganizations)
+  imports: [RouterOutlet, SparkShellComponent, SparkLayoutEndDirective, SparkNotificationBellComponent, SparkOrganizationSwitcherComponent],
 //#elseif (UseNotifications)
-  imports: [RouterOutlet, SparkShellComponent, SparkShellTopbarEndDirective, SparkNotificationBellComponent],
+  imports: [RouterOutlet, SparkShellComponent, SparkLayoutEndDirective, SparkNotificationBellComponent],
 //#elseif (UseOrganizations)
-  imports: [RouterOutlet, SparkShellComponent, SparkShellTopbarEndDirective, SparkOrganizationSwitcherComponent],
+  imports: [RouterOutlet, SparkShellComponent, SparkLayoutEndDirective, SparkOrganizationSwitcherComponent],
 //#else
   imports: [RouterOutlet, SparkShellComponent],
 //#endif
   template: `
+//#if (IsNavbar)
+    <spark-navbar title="SparkApp">
+//#else
     <spark-shell title="SparkApp">
+//#endif
 //#if (UseNotifications || UseOrganizations)
-      <ng-container *sparkShellTopbarEnd>
+      <ng-container *sparkLayoutEnd>
         @if (auth.isAuthenticated()) {
 //#if (UseOrganizations)
           <!-- Lists of organization-owned rows follow the organization picked here. -->
@@ -46,14 +65,16 @@ import { SparkOrganizationSwitcherComponent } from '@mintplayer/ng-spark/organiz
       </ng-container>
 //#endif
       <router-outlet />
+//#if (IsNavbar)
+    </spark-navbar>
+//#else
     </spark-shell>
+//#endif
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-//#if (UseNotifications || UseOrganizations)
 export class ShellComponent {
+//#if (UseNotifications || UseOrganizations)
   protected readonly auth = inject(SparkAuthService);
-}
-//#else
-export class ShellComponent {}
 //#endif
+}

@@ -1,0 +1,29 @@
+:host {
+  display: block;
+}
+
+.spark-progress {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.spark-progress-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.875em;
+  margin-bottom: 0.125rem;
+}
+
+.spark-progress-phase[data-state='pending'] .spark-progress-head {
+  opacity: 0.6;
+}
+
+.spark-progress-figure {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

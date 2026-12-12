@@ -41,7 +41,7 @@ public class SparkTemplateGeneratorTests
     [Fact]
     public void A_runtime_requirement_switches_on_like_a_reference()
         => TemplateRepository.Symbols(Generated.TemplateJson)["UseMessaging"]!["value"]!.GetValue<string>()
-            .Should().Contain("(IsRaven && (Replication && true))", "Replication alsoRequires Messaging");
+            .Should().Contain("(GitHubWebhooks && true)", "GitHub webhooks alsoRequire Messaging");
 
     [Fact]
     public void A_feature_chosen_by_a_hand_written_parameter_gets_only_its_condition()
@@ -72,11 +72,24 @@ public class SparkTemplateGeneratorTests
     [Fact]
     public void A_store_bound_feature_is_disabled_for_the_other_store()
     {
-        var history = TemplateRepository.Symbols(Generated.TemplateJson)["History"]!;
+        // The OpenSearch engine sits beside RavenDB's own search index, so it stays bound to RavenDB.
+        var symbols = TemplateRepository.Symbols(Generated.TemplateJson);
 
-        history["isEnabled"]!.GetValue<string>().Should().Be("Store == \"RavenDB\"");
-        history["description"]!.GetValue<string>()
-            .Should().Be("Revisions, audit stamping and revert (MintPlayer.Spark.History). Needs RavenDB.");
+        symbols["OpenSearch"]!["isEnabled"]!.GetValue<string>().Should().Be("Store == \"RavenDB\"");
+        symbols["History"]!["isEnabled"].Should().BeNull("History runs on any store with revisions");
+        symbols["Replication"]!["isEnabled"].Should().BeNull("replication runs on any store since #766");
+    }
+
+    /// <summary>#756 D8: the template's store choice offers SQL Server and PostgreSQL, so a feature may be bound to either.</summary>
+    [Theory]
+    [InlineData("SqlServer", "IsSqlServer")]
+    [InlineData("PostgreSql", "IsPostgreSql")]
+    public void A_feature_may_be_bound_to_a_relational_store(string store, string guard)
+    {
+        var symbols = Symbols(new FeatureManifest { Features = [Feature("Columnar", store: store)] });
+
+        symbols["Columnar"]!["isEnabled"]!.GetValue<string>().Should().Be($"Store == \"{store}\"");
+        symbols["UseColumnar"]!["value"]!.GetValue<string>().Should().Contain(guard);
     }
 
     [Fact]

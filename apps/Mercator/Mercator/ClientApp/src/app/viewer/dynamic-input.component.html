@@ -1,0 +1,94 @@
+<div
+  class="dyn-box"
+  data-bs-theme="dark"
+  [class.flip-x]="flipX()"
+  [class.flip-y]="flipY()"
+  [style.left.px]="flipX() ? x() - 18 : x() + 18"
+  [style.top.px]="flipY() ? y() - 18 : y() + 18"
+  data-viewer-dyn
+  [attr.data-viewer-panel]="panel() !== null ? (panel()!.held ? 'held' : 'hover') : null"
+>
+  <div class="dyn-prompt">{{ prompt() }}</div>
+  <bs-form>
+    @if (panel(); as p) {
+      <!-- Point-on-shape PRD D11: the distances to the shape's neighbouring points, A and B, and D or L in one place. -->
+      <div class="panel-fields">
+        @for (f of p.fields; track f.field) {
+          <label class="panel-row" [class.disabled]="!f.enabled">
+            <span class="panel-letter" [attr.data-viewer-panel-letter]="f.field">{{ letters[f.field] }}</span>
+            <input
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              spellcheck="false"
+              [value]="textOf(f)"
+              [disabled]="!f.enabled"
+              [readOnly]="!p.held"
+              [attr.tabindex]="p.held ? null : -1"
+              [attr.aria-label]="titles[f.field] | t"
+              [attr.aria-invalid]="isInvalid(f.field)"
+              [class.invalid]="isInvalid(f.field)"
+              [title]="titles[f.field] | t"
+              (input)="panelTyped(f.field, $event)"
+              (keydown)="panelKey(f.field, $event)"
+              [attr.data-viewer-panel-field]="f.field"
+            />
+          </label>
+        }
+      </div>
+      @if (p.held) {
+        <div class="panel-buttons">
+          <button type="button" [color]="colors.success" (click)="place(false)" [title]="'app.panelOkTitle' | t" data-viewer-panel-ok>{{ 'app.panelOk' | t }}</button>
+          @if (p.splits) {
+            <button type="button" [color]="colors.secondary" (click)="place(true)" [title]="'app.panelSplitTitle' | t" data-viewer-panel-split>{{ 'app.panelSplit' | t }}</button>
+          }
+        </div>
+      }
+    }
+    @if (panel() === null || dyn()) {
+      @if (polar()) {
+        <div class="dyn-fields">
+          <input
+            #first
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            [value]="distance()"
+            [placeholder]="liveDistance()"
+            [attr.aria-label]="'app.dynDistance' | t"
+            [title]="'app.dynDistanceTitle' | t"
+            (input)="typed('distance', $event)"
+            (keydown)="key($event)"
+            data-viewer-dyn-distance
+          />
+          <input
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            [value]="angle()"
+            [placeholder]="liveAngle()"
+            [attr.aria-label]="'app.dynAngle' | t"
+            [title]="'app.dynAngleTitle' | t"
+            (input)="typed('angle', $event)"
+            (keydown)="key($event)"
+            data-viewer-dyn-angle
+          />
+        </div>
+      } @else {
+        <input
+          #first
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="value()"
+          [placeholder]="liveDistance()"
+          [attr.aria-label]="'app.dynValue' | t"
+          [title]="'app.dynValueTitle' | t"
+          (input)="typed('value', $event)"
+          (keydown)="key($event)"
+          data-viewer-dyn-value
+        />
+      }
+    }
+  </bs-form>
+</div>

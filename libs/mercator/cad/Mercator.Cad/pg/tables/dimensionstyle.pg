@@ -1,0 +1,273 @@
+// ACadSharp's DimensionStyle (Tables/DimensionStyle.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs:
+// - The values are plain fields. ACadSharp's ArrowSize, ScaleFactor and TextHeight refuse a negative value and
+//   JoggedRadiusDimensionTransverseSegmentAngle one outside 5° to 90°, which fails the whole entry when a file holds
+//   one; here the file's value is kept.
+// - The text style, line types and arrow blocks are null until the readers set them; ACadSharp's style defaults to
+//   Standard.
+// - The decimal separator is the character's code, as DWG stores it.
+// - Prefix and Suffix, and the rounding helpers, are not ported yet.
+import { ObjectType } from "../types"
+import { Color, colorByBlock } from "../color"
+import { LineWeightType } from "../lineweight"
+import { AngularUnitFormat, LinearUnitFormat } from "../units"
+import { TableEntry } from "../cadobject"
+import { LineType } from "./linetype"
+import { TextStyle } from "./textstyle"
+import { BlockRecord } from "../blocks/blockrecord"
+import {
+  AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment,
+  DimensionTextVerticalAlignment, FractionFormat, TextArrowFitType, TextDirection, TextMovement, ToleranceAlignment,
+  ZeroHandling
+} from "./dimensionenums"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+// The default style's name.
+let dimensionStyleDefaultName: string = "Standard"
+// The name of the overrides AutoCAD keeps in a dimension's extended data.
+let dimensionStyleOverrideEntryName: string = "DSTYLE"
+
+[DxfSubClass("AcDbDimStyleTableRecord")]
+class DimensionStyle : TableEntry {
+  // DIMAPOST, DXF 4.
+  [DxfCodeValue([4])]
+  var alternateDimensioningSuffix: string = ""
+  // DIMALTD, DXF 171.
+  [DxfCodeValue([171])]
+  var alternateUnitDecimalPlaces: i16 = 3i16
+  // DIMALT, DXF 170.
+  [DxfCodeValue([170])]
+  var alternateUnitDimensioning: bool = false
+  // DIMALTU, DXF 273.
+  [DxfCodeValue([273])]
+  var alternateUnitFormat: LinearUnitFormat = LinearUnitFormat.Decimal
+  // DIMALTRND, DXF 148.
+  [DxfCodeValue([148])]
+  var alternateUnitRounding: f64 = 0.0
+  // DIMALTF, DXF 143.
+  [DxfCodeValue([143])]
+  var alternateUnitScaleFactor: f64 = 25.4
+  // DIMALTTD, DXF 274.
+  [DxfCodeValue([274])]
+  var alternateUnitToleranceDecimalPlaces: i16 = 3i16
+  // DIMALTTZ, DXF 286.
+  [DxfCodeValue([286])]
+  var alternateUnitToleranceZeroHandling: ZeroHandling = ZeroHandling.SuppressZeroFeetAndInches
+  // DIMALTZ, DXF 285.
+  [DxfCodeValue([285])]
+  var alternateUnitZeroHandling: ZeroHandling = ZeroHandling.SuppressZeroFeetAndInches
+  // DIMADEC, DXF 179.
+  [DxfCodeValue([179])]
+  var angularDecimalPlaces: i16 = 0i16
+  // DIMAUNIT, DXF 275.
+  [DxfCodeValue([275])]
+  var angularUnit: AngularUnitFormat = AngularUnitFormat.DecimalDegrees
+  // DIMAZIN, DXF 79.
+  [DxfCodeValue([79])]
+  var angularZeroHandling: AngularZeroHandling = AngularZeroHandling.DisplayAll
+  // DIMARCSYM, DXF 90.
+  [DxfCodeValue([90])]
+  var arcLengthSymbolPosition: ArcLengthSymbolPosition = ArcLengthSymbolPosition.BeforeDimensionText
+  // DIMBLK, DXF 342; null for the closed filled arrow.
+  [DxfCodeValue([342], DxfReferenceType.Handle)]
+  var arrowBlock: BlockRecord? = null
+  // DIMASZ, DXF 41.
+  [DxfCodeValue([41])]
+  var arrowSize: f64 = 0.18
+  // DIMCEN, DXF 141.
+  [DxfCodeValue([141])]
+  var centerMarkSize: f64 = 0.09
+  // DIMUPT, DXF 288.
+  [DxfCodeValue([288])]
+  var cursorUpdate: bool = false
+  // DIMDEC, DXF 271.
+  [DxfCodeValue([271])]
+  var decimalPlaces: i16 = 2i16
+  // DIMDSEP, DXF 278: the character's code, '.' by default.
+  [DxfCodeValue([278])]
+  var decimalSeparator: i32 = 46
+  // DIMBLK1, DXF 343.
+  [DxfCodeValue([343], DxfReferenceType.Handle)]
+  var dimArrow1: BlockRecord? = null
+  // DIMBLK2, DXF 344.
+  [DxfCodeValue([344], DxfReferenceType.Handle)]
+  var dimArrow2: BlockRecord? = null
+  // DIMFIT, DXF 287, obsolete.
+  [DxfCodeValue([287])]
+  var dimensionFit: i16 = 0i16
+  // DIMCLRD, DXF 176.
+  [DxfCodeValue([176])]
+  var dimensionLineColor: Color = colorByBlock
+  // DIMDLE, DXF 46.
+  [DxfCodeValue([46])]
+  var dimensionLineExtension: f64 = 0.0
+  // DIMGAP, DXF 147.
+  [DxfCodeValue([147])]
+  var dimensionLineGap: f64 = 0.625
+  // DIMDLI, DXF 43.
+  [DxfCodeValue([43])]
+  var dimensionLineIncrement: f64 = 3.75
+  // DIMLWD, DXF 371.
+  [DxfCodeValue([371])]
+  var dimensionLineWeight: LineWeightType = LineWeightType.ByBlock
+  // DIMATFIT, DXF 289.
+  [DxfCodeValue([289])]
+  var dimensionTextArrowFit: TextArrowFitType = TextArrowFitType.BestFit
+  // DIMUNIT, DXF 270, obsolete.
+  [DxfCodeValue([270])]
+  var dimensionUnit: i16 = 2i16
+  // DIMCLRE, DXF 177.
+  [DxfCodeValue([177])]
+  var extensionLineColor: Color = colorByBlock
+  // DIMEXE, DXF 44.
+  [DxfCodeValue([44])]
+  var extensionLineExtension: f64 = 1.25
+  // DIMEXO, DXF 42.
+  [DxfCodeValue([42])]
+  var extensionLineOffset: f64 = 0.625
+  // DIMLWE, DXF 372.
+  [DxfCodeValue([372])]
+  var extensionLineWeight: LineWeightType = LineWeightType.ByBlock
+  // DIMFXL, DXF 49.
+  [DxfCodeValue([49])]
+  var fixedExtensionLineLength: f64 = 1.0
+  // DIMFRAC, DXF 276.
+  [DxfCodeValue([276])]
+  var fractionFormat: FractionFormat = FractionFormat.Horizontal
+  // DIMTOL, DXF 71.
+  [DxfCodeValue([71])]
+  var generateTolerances: bool = false
+  // DIMFXLON, DXF 290.
+  [DxfCodeValue([290])]
+  var isExtensionLineLengthFixed: bool = false
+  // DIMJOGANG, DXF 50, in radians.
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
+  var joggedRadiusDimensionTransverseSegmentAngle: f64 = 0.7853981633974483
+  // DIMLDRBLK, DXF 341.
+  [DxfCodeValue([341], DxfReferenceType.Handle)]
+  var leaderArrow: BlockRecord? = null
+  // DIMLIM, DXF 72.
+  [DxfCodeValue([72])]
+  var limitsGeneration: bool = false
+  // DIMLFAC, DXF 144.
+  [DxfCodeValue([144])]
+  var linearScaleFactor: f64 = 1.0
+  // DIMLUNIT, DXF 277.
+  [DxfCodeValue([277])]
+  var linearUnitFormat: LinearUnitFormat = LinearUnitFormat.Decimal
+  // DIMLTYPE, DXF 345.
+  [DxfCodeValue([345], DxfReferenceType.Handle)]
+  var lineType: LineType? = null
+  // DIMLTEX1, DXF 346.
+  [DxfCodeValue([346], DxfReferenceType.Handle)]
+  var lineTypeExt1: LineType? = null
+  // DIMLTEX2, DXF 347.
+  [DxfCodeValue([347], DxfReferenceType.Handle)]
+  var lineTypeExt2: LineType? = null
+  // DIMTM, DXF 48.
+  [DxfCodeValue([48])]
+  var minusTolerance: f64 = 0.0
+  // DIMTP, DXF 47.
+  [DxfCodeValue([47])]
+  var plusTolerance: f64 = 0.0
+  // DIMPOST, DXF 3: the prefix and suffix around "<>".
+  [DxfCodeValue([3])]
+  var postFix: string = ""
+  // DIMRND, DXF 45.
+  [DxfCodeValue([45])]
+  var rounding: f64 = 0.0
+  // DIMSCALE, DXF 40.
+  [DxfCodeValue([40])]
+  var scaleFactor: f64 = 1.0
+  // DIMSAH, DXF 173.
+  [DxfCodeValue([173])]
+  var separateArrowBlocks: bool = false
+  // DIMTXSTY, DXF 340.
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
+  var style: TextStyle? = null
+  // DIMSD1, DXF 281.
+  [DxfCodeValue([281])]
+  var suppressFirstDimensionLine: bool = false
+  // DIMSE1, DXF 75.
+  [DxfCodeValue([75])]
+  var suppressFirstExtensionLine: bool = false
+  // DIMSOXD, DXF 175.
+  [DxfCodeValue([175])]
+  var suppressOutsideExtensions: bool = false
+  // DIMSD2, DXF 282.
+  [DxfCodeValue([282])]
+  var suppressSecondDimensionLine: bool = false
+  // DIMSE2, DXF 76.
+  [DxfCodeValue([76])]
+  var suppressSecondExtensionLine: bool = false
+  // DIMTFILLCLR, DXF 70.
+  var textBackgroundColor: Color = colorByBlock
+  // DIMTFILL, DXF 69.
+  [DxfCodeValue([69])]
+  var textBackgroundFillMode: DimensionTextBackgroundFillMode = DimensionTextBackgroundFillMode.NoBackground
+  // DIMCLRT, DXF 178.
+  [DxfCodeValue([178])]
+  var textColor: Color = colorByBlock
+  // DIMTXTDIRECTION, DXF 295.
+  [DxfCodeValue([295])]
+  var textDirection: TextDirection = TextDirection.LeftToRight
+  // DIMTXT, DXF 140.
+  [DxfCodeValue([140])]
+  var textHeight: f64 = 0.18
+  // DIMJUST, DXF 280.
+  [DxfCodeValue([280])]
+  var textHorizontalAlignment: DimensionTextHorizontalAlignment = DimensionTextHorizontalAlignment.Centered
+  // DIMTIX, DXF 174.
+  [DxfCodeValue([174])]
+  var textInsideExtensions: bool = false
+  // DIMTIH, DXF 73.
+  [DxfCodeValue([73])]
+  var textInsideHorizontal: bool = false
+  // DIMTMOVE, DXF 279.
+  [DxfCodeValue([279])]
+  var textMovement: TextMovement = TextMovement.MoveLineWithText
+  // DIMTOFL, DXF 172.
+  [DxfCodeValue([172])]
+  var textOutsideExtensions: bool = false
+  // DIMTOH, DXF 74.
+  [DxfCodeValue([74])]
+  var textOutsideHorizontal: bool = false
+  // DIMTAD, DXF 77.
+  [DxfCodeValue([77])]
+  var textVerticalAlignment: DimensionTextVerticalAlignment = DimensionTextVerticalAlignment.Above
+  // DIMTVP, DXF 145.
+  [DxfCodeValue([145])]
+  var textVerticalPosition: f64 = 0.0
+  // DIMTSZ, DXF 142.
+  [DxfCodeValue([142])]
+  var tickSize: f64 = 0.0
+  // DIMTOLJ, DXF 283.
+  [DxfCodeValue([283])]
+  var toleranceAlignment: ToleranceAlignment = ToleranceAlignment.Bottom
+  // DIMTDEC, DXF 272.
+  [DxfCodeValue([272])]
+  var toleranceDecimalPlaces: i16 = 2i16
+  // DIMTFAC, DXF 146.
+  [DxfCodeValue([146])]
+  var toleranceScaleFactor: f64 = 1.0
+  // DIMTZIN, DXF 284.
+  [DxfCodeValue([284])]
+  var toleranceZeroHandling: ZeroHandling = ZeroHandling.SuppressDecimalTrailingZeroes
+  // DIMZIN, DXF 78.
+  [DxfCodeValue([78])]
+  var zeroHandling: ZeroHandling = ZeroHandling.SuppressDecimalTrailingZeroes
+  // DIMALTMZF, DIMALTMZS, DIMMZF and DIMMZS (R2010+), which DXF does not have. The factors start at AutoCAD's 100, as
+  // in the header, where ACadSharp's start at 0.
+  var altMzf: f64 = 100.0
+  var altMzs: string = ""
+  var mzf: f64 = 100.0
+  var mzs: string = ""
+
+  constructor(name: string = "") {
+    super(name)
+  }
+
+  override fn objectType(): ObjectType => ObjectType.DIMSTYLE
+  override fn objectName(): string => "DIMSTYLE"
+}

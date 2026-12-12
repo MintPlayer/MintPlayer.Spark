@@ -1,8 +1,8 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Authorization.Agents;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.IdentityProvider.Mcp;
 
@@ -12,8 +12,12 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// agent grant is the source of truth for what the agent may do; the <c>OidcGrant</c> keeps the OAuth bookkeeping
 /// (scopes, token chain).
 /// </summary>
-internal sealed class OidcAgentGrants(AgentGrantStore grants, IDocumentStore store, IServiceProvider services) : IAgentGrantLink
+internal sealed partial class OidcAgentGrants : IAgentGrantLink
 {
+    [Inject] private readonly AgentGrantStore grants;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IServiceProvider services;
+
     /// <summary>Writes (or replaces) the user's grant for this agent client with what they chose on the consent screen.</summary>
     public async Task<AgentGrant> GrantAsync(
         string userId, string? securityStamp, OidcApplication app, string oidcGrantId,
@@ -33,7 +37,7 @@ internal sealed class OidcAgentGrants(AgentGrantStore grants, IDocumentStore sto
             SecurityStamp = securityStamp ?? string.Empty,
             OidcGrantId = oidcGrantId,
         };
-        if (await grants.GetOwnAsync(userId, grant.Id, ct) is { } previous)
+        if (await grants.GetOwnAsync(userId, grant.Id.Value, ct) is { } previous)
         {
             grant.CreatedAt = previous.CreatedAt;
             grant.LastUsedAt = previous.LastUsedAt;
@@ -44,7 +48,7 @@ internal sealed class OidcAgentGrants(AgentGrantStore grants, IDocumentStore sto
 
     /// <summary>The OAuth grant was withdrawn (or its client removed): the agent grant goes with it.</summary>
     public async Task RemoveAsync(string userId, string clientId, CancellationToken ct)
-        => await grants.DeleteAsync(userId, AgentGrantIds.Application(userId, clientId), ct);
+        => await grants.DeleteAsync(userId, AgentGrantIds.Application(userId, clientId).Value, ct);
 
     /// <summary>The user revoked the agent grant on Connected applications: withdraw the linked OAuth grant and its tokens.</summary>
     public async Task RevokedAsync(AgentGrant grant, CancellationToken cancellationToken)
@@ -53,7 +57,7 @@ internal sealed class OidcAgentGrants(AgentGrantStore grants, IDocumentStore sto
             return;
 
         string? applicationId;
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             applicationId = (await session.LoadAsync<OidcGrant>(grant.OidcGrantId, cancellationToken))?.ApplicationId;
         if (applicationId is null)
             return;

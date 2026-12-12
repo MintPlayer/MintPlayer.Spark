@@ -31,7 +31,9 @@
 	  project that reaches it, because a Spark app without them has no generated registrations. A test project on this
 	  package tests an app it references and defines none, so it needs no generators, and the check refused its build:
 	  the spark-app template's SparkApp.Tests failed with SPARK001 (templates plan M6, 2026-11-18). This repository's own
-	  tests never hit it, because they reference this project, and buildTransitive comes only with a package. A test
+	  tests never hit it, because they reference this project, and buildTransitive comes only with a package. This file
+	  is packed to buildTransitive, because a test project usually reaches this package through a provider's testing
+	  package (MintPlayer.Spark.Testing.RavenDB and the others); packed to build, it missed them (#756 M4). A test
 	  project that does declare its own SparkContext must still reference MintPlayer.Spark.SourceGenerators itself.
 	  AllFeatures sets the same flag for the same reason (spark-allfeatures.targets).
 	-->
@@ -77,6 +79,36 @@
 
 		<Message Importance="low"
 		         Text="[MintPlayer.Spark.Testing] Wrote AGENTS.md pointer in $(MSBuildProjectName) -> $(_SparkTestingAgentsGuideRelative)." />
+	</Target>
+
+	<!--
+	  Target: CheckSparkTestingOneAppModel (#777 S2)
+
+	  The driver reads the application's model from App_Data\Model in the test output (D4). The Web SDK puts it there:
+	  every **\*.json of a web project is Content copied to the output, and it flows through a ProjectReference. Two
+	  referenced apps therefore merge into one folder with no warning, and a file both have comes from the app referenced
+	  last, so a test of the first app would run on a mixed model. This fails that build instead, naming both projects.
+
+	  Opt out with SparkTestingAllowSeveralAppModels=true, for a project that boots its hosts from models of its own.
+	-->
+	<Target Name="CheckSparkTestingOneAppModel"
+	        AfterTargets="GetCopyToOutputDirectoryItems"
+	        Condition=" '$(SparkTestingAllowSeveralAppModels)' != 'true' ">
+		<!-- The items name no source project (SDK 11.0.100), so an item's application is its path without its target path:
+		     ...\AppOne\App_Data\Model\Car.json less App_Data\Model\Car.json is ...\AppOne. -->
+		<ItemGroup>
+			<_SparkTestingModelItem Include="@(_SourceItemsToCopyToOutputDirectory);@(_SourceItemsToCopyToOutputDirectoryAlways)" />
+			<_SparkTestingModelItem Remove="@(_SparkTestingModelItem)"
+			                        Condition=" !$([System.String]::Copy('%(_SparkTestingModelItem.TargetPath)').Replace('/', '\').ToLowerInvariant().StartsWith('app_data\model\')) " />
+			<_SparkTestingModelItem>
+				<SparkTestingApplication>$([System.String]::Copy('%(FullPath)').Substring(0, $([MSBuild]::Subtract($([System.String]::Copy('%(FullPath)').Length), $([MSBuild]::Add($([System.String]::Copy('%(TargetPath)').Length), 1))))))</SparkTestingApplication>
+			</_SparkTestingModelItem>
+			<_SparkTestingModelApplication Include="@(_SparkTestingModelItem->'%(SparkTestingApplication)'->Distinct())" />
+		</ItemGroup>
+
+		<Error Condition=" @(_SparkTestingModelApplication->Count()) &gt; 1 "
+		       Code="SPARKTEST001"
+		       Text="[MintPlayer.Spark.Testing] $(MSBuildProjectName) gets an App_Data\Model from more than one application: @(_SparkTestingModelApplication->'%(Filename)', ', '). Their models would merge in the test output, and a file both have would come from the last one. Give each application its own test project, or set SparkTestingAllowSeveralAppModels to true when the tests give their models in code." />
 	</Target>
 
 </Project>

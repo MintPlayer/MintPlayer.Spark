@@ -1,0 +1,682 @@
+// The R2010 table objects a DXF holds as a table's round-trip data (ACAD_XREC_ROUNDTRIP): TABLECONTENT and
+// TABLEGEOMETRY, and the CELLSTYLEMAP of a table style's (its extension dictionary's
+// ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP), which ACadSharp reads as an unknown object.
+// ACadSharp's DxfObjectsSectionReader reads TABLECONTENT (readTableContent and the readers under it,
+// IO/DXF/DxfStreamReader/DxfObjectsSectionReader.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md); this one reads
+// the same groups to what the DWG reader reads from the table (io/dwg/objectreader.pg, readTableContent), in the
+// DWG's order, which the DXF follows field by field. The twins' R2010+ tables check it (dxfdocument.test.ts).
+//
+// Where ACadSharp differs (owner, 2026-12-01: fix the defects):
+// - Each block stops at its own END marker or at the object's end. ACadSharp's readers run past the object's end: in
+//   every sample twin they read on through the TABLEGEOMETRY, DATATABLE, DICTIONARY and ACDB_BLOCKREPRESENTATION_DATA
+//   objects after it, which its document then lacks, with over 3,000 "Unhandled" notifications per file.
+// - A cell, row or column keeps its custom data, each entry's name and value. ACadSharp reads the data map's values
+//   into a value it drops, and passes the names over.
+// - A cell style (TABLEFORMAT) is read: its type, data flag, override flags, background color, layout, content
+//   format, margins and borders. ACadSharp's readCellTableFormat loops only while the group is a 1, so it reads none.
+// - A content format's 90 and 91 are its property override flags and property flags, and its 140 and 144 its scale
+//   and text height, as the DWG holds them (sample_AC1024's first cell: 90=131, 140=1.0, 144=4.0, where the DWG reads
+//   override flags 131, scale 1 and height 4). ACadSharp's map has each pair the other way round.
+// - A cell's TABLECELL (its style ID and the DWG's unknown values and handle) and a content's block (340) are read.
+// - TABLEGEOMETRY, which ACadSharp reads as an unknown object, gives each cell its content's geometry, which the DWG
+//   keeps in the cell (dxfdocumentbuilder.pg, applyRoundTripTables). The model holds one per cell, as the DWG reader
+//   reads one: the first.
+// - A color (62) is the index the DXF holds; the DWG's are full colors (readTableColor).
+import "std.strings"
+import { XYZ } from "../../math/points"
+import { Color } from "../../color"
+import { LineWeightType } from "../../lineweight"
+import {
+  TableCell, TableCellContent, TableCellContentGeometry, TableCellContentType, TableCellRange, TableCellStateFlags,
+  TableColumn, TableComponent, TableCustomDataEntry, TableGeometry, TableGeometryCell, TableRow
+} from "../../entities/tableentity"
+import {
+  BorderPropertyFlags, BorderType, CellContentLayoutFlags, CellStyleClass, CellStylePropertyFlags, CellStyleType,
+  MarginFlags, TableCellBorder, TableCellStyle
+} from "../../objects/tablestyle"
+import { List } from "std.collections"
+import { NotificationType } from "../notification"
+import {
+  CadCellStyleMapTemplate, CadCellStyleTemplate, CadContentFormatTemplate, CadTableCellContentTemplate,
+  CadTableCellTemplate, CadTableComponentTemplate, CadTableContentTemplate, CadValueTemplate
+} from "../documentbuilder"
+import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
+import { DxfStreamReader } from "./dxfstreamreader"
+import { DxfSectionReaderBase, withCoordinate3 } from "./dxfsectionreader"
+
+class DxfTableContentReader {
+  let section: DxfSectionReaderBase
+  let reader: DxfStreamReader
+  let builder: DxfDocumentBuilder
+  // TABLEGEOMETRY's cell and content geometry being read.
+  private var geometryCell: TableGeometryCell? = null
+  private var geometryContent: TableCellContentGeometry? = null
+
+  constructor(section: DxfSectionReaderBase) {
+    this.section = section
+    this.reader = section.reader
+    this.builder = section.builder
+  }
+
+  // TABLECONTENT, one group of its subclasses at a time (readObjectCodes): AcDbLinkedData's name and description,
+  // AcDbLinkedTableData's columns and rows, AcDbFormattedTableData's cell style and merged ranges, and
+  // AcDbTableContent's table style. A group it does not take is the common groups'.
+  fn readTableContentCodes(template: CadTableContentTemplate): bool {
+    let content = template.content
+    let code = this.reader.code
+    let subclass = this.section.currentSubclass
+    if subclass == "AcDbLinkedData" {
+      if code == 1 {
+        content.name = this.reader.valueAsString()
+        return true
+      }
+      if code == 300 {
+        content.description = this.reader.valueAsString()
+        return true
+      }
+    } else if subclass == "AcDbLinkedTableData" {
+      // The column, row and field counts, which the lists give.
+      if code == 90 || code == 91 || code == 92 {
+        return true
+      }
+      if code == 300 && this.reader.valueAsString() == "COLUMN" {
+        this.readColumn(template)
+        return true
+      }
+      if code == 301 && this.reader.valueAsString() == "ROW" {
+        this.readRow(template)
+        return true
+      }
+    } else if subclass == "AcDbFormattedTableData" {
+      if code == 300 && this.reader.valueAsString() == "TABLEFORMAT" {
+        let style = CadCellStyleTemplate(content.cellStyleOverride)
+        template.cellStyleTemplate = style
+        this.readTableFormat(style)
+        return true
+      }
+      // The merged ranges' count, which the list gives; each range is a 91 to 94.
+      if code == 90 {
+        return true
+      }
+      if code == 91 {
+        let range = TableCellRange()
+        range.topRowIndex = this.reader.valueAsInt()
+        content.mergedCellRanges.add(range)
+        return true
+      }
+      let count = content.mergedCellRanges.count
+      if count > 0 && (code == 92 || code == 93 || code == 94) {
+        let range = content.mergedCellRanges[count - 1]
+        if code == 92 {
+          range.leftColumnIndex = this.reader.valueAsInt()
+        } else if code == 93 {
+          range.bottomRowIndex = this.reader.valueAsInt()
+        } else {
+          range.rightColumnIndex = this.reader.valueAsInt()
+        }
+        return true
+      }
+    } else if subclass == "AcDbTableContent" {
+      if code == 340 {
+        template.styleHandle = this.reader.valueAsHandle()
+        return true
+      }
+    }
+    return false
+  }
+
+  // CELLSTYLEMAP, one group at a time: its cell styles' count (90), then each cell style, a TABLEFORMAT block that a
+  // 300 CELLSTYLE names, followed by its ID (90), class (91) and name (300) between CELLSTYLE_BEGIN and CELLSTYLE_END,
+  // as the DWG's table style holds its cell styles (readTableStyle).
+  fn readCellStyleMapCodes(template: CadCellStyleMapTemplate): bool {
+    if this.section.currentSubclass != "AcDbCellStyleMap" {
+      return false
+    }
+    let code = this.reader.code
+    if code == 300 && this.reader.valueAsString() == "CELLSTYLE" {
+      let style = TableCellStyle()
+      let styleTemplate = CadCellStyleTemplate(style)
+      template.map.cellStyles.add(style)
+      template.cellStyleTemplates.add(styleTemplate)
+      this.readTableFormat(styleTemplate)
+      return true
+    }
+    let count = template.map.cellStyles.count
+    if this.isMarker("CELLSTYLE_BEGIN") && count > 0 {
+      this.readCellStyleIdentity(template.map.cellStyles[count - 1])
+      return true
+    }
+    // The cell styles' count, which the list gives.
+    return code == 90
+  }
+
+  private fn readCellStyleIdentity(style: TableCellStyle) {
+    this.reader.readNext()
+    while !this.atEnd("CELLSTYLE_END") {
+      let code = this.reader.code
+      if code == 90 {
+        style.id = this.reader.valueAsInt()
+      } else if code == 91 {
+        style.styleClass = (CellStyleClass)this.reader.valueAsInt()
+      } else if code == 300 {
+        style.name = this.reader.valueAsString()
+      } else {
+        this.unhandled("readCellStyleIdentity")
+      }
+      this.advance()
+    }
+  }
+
+  // TABLEGEOMETRY, one group at a time: the row and column counts, then each cell (93 its flags, 40 and 41 its size,
+  // 330 a handle, 94 its contents' count) and each content's geometry (10 and 11 its points, 43 to 46 its sizes, 95
+  // its flags). The 330s after the subclass marker are the cells', not the owner.
+  fn readTableGeometryCodes(geometry: TableGeometry): bool {
+    let code = this.reader.code
+    if this.section.currentSubclass != "AcDbTableGeometry" {
+      return false
+    }
+    if code == 90 {
+      geometry.rowCount = this.reader.valueAsInt()
+      this.geometryCell = null
+      this.geometryContent = null
+      return true
+    }
+    if code == 91 {
+      geometry.columnCount = this.reader.valueAsInt()
+      return true
+    }
+    // The cells' and a cell's contents' counts, which the lists give.
+    if code == 92 || code == 94 {
+      return true
+    }
+    if code == 93 {
+      let cell = TableGeometryCell()
+      cell.flags = this.reader.valueAsInt()
+      geometry.cells.add(cell)
+      this.geometryCell = cell
+      this.geometryContent = null
+      return true
+    }
+    let cell = this.geometryCell
+    if cell == null {
+      return false
+    }
+    if code == 330 {
+      return true
+    }
+    if code == 40 {
+      cell.width = this.reader.valueAsDouble()
+      return true
+    }
+    if code == 41 {
+      cell.height = this.reader.valueAsDouble()
+      return true
+    }
+    if code == 10 {
+      let created = TableCellContentGeometry()
+      cell.contents.add(created)
+      this.geometryContent = created
+    }
+    let content = this.geometryContent
+    if content == null {
+      return false
+    }
+    let value = this.reader.valueAsDouble()
+    if code == 10 || code == 20 || code == 30 {
+      content.distanceTopLeft = withCoordinate3(content.distanceTopLeft, code / 10 - 1, value)
+    } else if code == 11 || code == 21 || code == 31 {
+      content.distanceCenter = withCoordinate3(content.distanceCenter, code / 10 - 1, value)
+    } else if code == 43 {
+      content.contentWidth = value
+    } else if code == 44 {
+      content.contentHeight = value
+    } else if code == 45 {
+      content.width = value
+    } else if code == 46 {
+      content.height = value
+    } else if code == 95 {
+      content.flags = this.reader.valueAsInt()
+    } else {
+      return false
+    }
+    return true
+  }
+
+  // A column (300 COLUMN): its LINKEDTABLEDATACOLUMN (name, custom data), FORMATTEDTABLEDATACOLUMN (cell style) and
+  // TABLECOLUMN (style ID, width).
+  private fn readColumn(template: CadTableContentTemplate) {
+    let column = TableColumn()
+    let columnTemplate = CadTableComponentTemplate(column)
+    template.content.columns.add(column)
+    template.componentTemplates.add(columnTemplate)
+    this.reader.readNext()
+    while !this.atEnd("TABLECOLUMN_END") {
+      let code = this.reader.code
+      if this.isMarker("LINKEDTABLEDATACOLUMN_BEGIN") {
+        this.readLinkedColumn(column, template)
+      } else if this.isMarker("FORMATTEDTABLEDATACOLUMN_BEGIN") {
+        this.readFormattedComponent(column, columnTemplate, "FORMATTEDTABLEDATACOLUMN_END")
+      } else if this.isMarker("TABLECOLUMN_BEGIN") {
+      } else if code == 90 {
+        columnTemplate.styleId = this.reader.valueAsInt()
+      } else if code == 40 {
+        column.width = this.reader.valueAsDouble()
+      } else {
+        this.unhandled("readColumn")
+      }
+      this.advance()
+    }
+  }
+
+  private fn readLinkedColumn(column: TableColumn, template: CadTableContentTemplate) {
+    this.reader.readNext()
+    while !this.atEnd("LINKEDTABLEDATACOLUMN_END") {
+      let code = this.reader.code
+      if code == 300 {
+        column.name = this.reader.valueAsString()
+      } else if code == 91 {
+        column.customData = this.reader.valueAsInt()
+      } else if code == 301 && this.reader.valueAsString() == "CUSTOMDATA" {
+        this.readDataMap(column.customDataCollection, template.valueTemplates)
+      } else {
+        this.unhandled("readLinkedColumn")
+      }
+      this.advance()
+    }
+  }
+
+  // A row's or column's FORMATTEDTABLEDATAROW or FORMATTEDTABLEDATACOLUMN: its cell style override.
+  private fn readFormattedComponent(component: TableComponent, componentTemplate: CadTableComponentTemplate,
+    end: string) {
+    this.reader.readNext()
+    while !this.atEnd(end) {
+      if this.reader.code == 300 {
+        let style = CadCellStyleTemplate(component.cellStyleOverride)
+        componentTemplate.cellStyleTemplate = style
+        this.readTableFormat(style)
+      } else {
+        this.unhandled("readFormattedComponent")
+      }
+      this.advance()
+    }
+  }
+
+  // A row (301 ROW): its LINKEDTABLEDATAROW (cells, custom data), FORMATTEDTABLEDATAROW (cell style) and TABLEROW
+  // (style ID, height).
+  private fn readRow(template: CadTableContentTemplate) {
+    let row = TableRow()
+    let rowTemplate = CadTableComponentTemplate(row)
+    template.content.rows.add(row)
+    template.componentTemplates.add(rowTemplate)
+    this.reader.readNext()
+    while !this.atEnd("TABLEROW_END") {
+      let code = this.reader.code
+      if this.isMarker("LINKEDTABLEDATAROW_BEGIN") {
+        this.readLinkedRow(row, template)
+      } else if this.isMarker("FORMATTEDTABLEDATAROW_BEGIN") {
+        this.readFormattedComponent(row, rowTemplate, "FORMATTEDTABLEDATAROW_END")
+      } else if this.isMarker("TABLEROW_BEGIN") {
+      } else if code == 90 {
+        rowTemplate.styleId = this.reader.valueAsInt()
+      } else if code == 40 {
+        row.height = this.reader.valueAsDouble()
+      } else {
+        this.unhandled("readRow")
+      }
+      this.advance()
+    }
+  }
+
+  private fn readLinkedRow(row: TableRow, template: CadTableContentTemplate) {
+    this.reader.readNext()
+    while !this.atEnd("LINKEDTABLEDATAROW_END") {
+      let code = this.reader.code
+      if code == 90 {
+        // The cells' count, which the list gives.
+      } else if code == 300 && this.reader.valueAsString() == "CELL" {
+        this.readCell(row, template)
+      } else if code == 91 {
+        row.customData = this.reader.valueAsInt()
+      } else if code == 301 && this.reader.valueAsString() == "CUSTOMDATA" {
+        this.readDataMap(row.customDataCollection, template.valueTemplates)
+      } else {
+        this.unhandled("readLinkedRow")
+      }
+      this.advance()
+    }
+  }
+
+  // A cell (300 CELL): its LINKEDTABLEDATACELL (state, tooltip, custom data, data link, contents),
+  // FORMATTEDTABLEDATACELL (style override) and TABLECELL: its style ID, then a flag; when set, the DWG's unknown
+  // long and two doubles (91, 40, 41), a handle (330) and the count of geometries (92), which TABLEGEOMETRY holds.
+  private fn readCell(row: TableRow, template: CadTableContentTemplate) {
+    let cell = TableCell()
+    let cellTemplate = CadTableCellTemplate(cell)
+    template.cellTemplates.add(cellTemplate)
+    row.cells.add(cell)
+    var flagRead = false
+    this.reader.readNext()
+    while !this.atEnd("TABLECELL_END") {
+      let code = this.reader.code
+      if this.isMarker("LINKEDTABLEDATACELL_BEGIN") {
+        this.readLinkedCell(cellTemplate, template)
+      } else if this.isMarker("FORMATTEDTABLEDATACELL_BEGIN") {
+        this.readFormattedCell(cellTemplate)
+      } else if this.isMarker("TABLECELL_BEGIN") {
+      } else if code == 90 {
+        cellTemplate.styleId = this.reader.valueAsInt()
+      } else if code == 91 && !flagRead {
+        flagRead = true
+      } else if code == 91 || code == 40 || code == 41 || code == 92 {
+      } else if code == 330 {
+        cellTemplate.unknownHandle = this.reader.valueAsHandle()
+      } else {
+        this.unhandled("readCell")
+      }
+      this.advance()
+    }
+  }
+
+  private fn readLinkedCell(cellTemplate: CadTableCellTemplate, template: CadTableContentTemplate) {
+    let cell = cellTemplate.cell
+    var last: CadTableCellContentTemplate? = null
+    this.reader.readNext()
+    while !this.atEnd("LINKEDTABLEDATACELL_END") {
+      let code = this.reader.code
+      if code == 90 {
+        cell.stateFlags = (TableCellStateFlags)this.reader.valueAsInt()
+      } else if code == 300 {
+        cell.toolTip = this.reader.valueAsString()
+      } else if code == 91 {
+        cell.customData = this.reader.valueAsInt()
+      } else if code == 301 && this.reader.valueAsString() == "CUSTOMDATA" {
+        this.readDataMap(cell.customDataCollection, template.valueTemplates)
+      } else if code == 92 {
+        cell.hasLinkedData = this.reader.valueAsInt() == 1
+      } else if code == 340 {
+        // The data link, as the DWG reader keeps it.
+        cellTemplate.blockRecordHandle = this.reader.valueAsHandle()
+      } else if code == 93 || code == 94 || code == 96 {
+        // The data link's row and column counts and an unknown, which the DWG reader passes over too.
+      } else if code == 95 {
+        // The contents' count, which the list gives.
+      } else if code == 302 && this.reader.valueAsString() == "CONTENT" {
+        last = this.readCellContent(cellTemplate, template)
+      } else if this.isMarker("FORMATTEDCELLCONTENT_BEGIN") && last != null {
+        this.readFormattedCellContent(last)
+      } else {
+        this.unhandled("readLinkedCell")
+      }
+      this.advance()
+    }
+  }
+
+  // A content (302 CONTENT, CELLCONTENT_BEGIN … _END): its type, its value, field or block, and its attributes'
+  // count. Its format follows in its own block (readFormattedCellContent).
+  private fn readCellContent(cellTemplate: CadTableCellTemplate, template: CadTableContentTemplate)
+    : CadTableCellContentTemplate {
+    let content = TableCellContent()
+    let contentTemplate = CadTableCellContentTemplate(content)
+    cellTemplate.cell.contents.add(content)
+    cellTemplate.contentTemplates.add(contentTemplate)
+    this.reader.readNext()
+    while !this.atEnd("CELLCONTENT_END") {
+      let code = this.reader.code
+      if this.isMarker("CELLCONTENT_BEGIN") {
+      } else if code == 90 {
+        content.contentType = (TableCellContentType)this.reader.valueAsInt()
+      } else if code == 300 && this.reader.valueAsString() == "VALUE" {
+        template.valueTemplates.add(this.section.readCadValue(content.cadValue))
+      } else if code == 340 {
+        if content.contentType == TableCellContentType.Field {
+          contentTemplate.fieldHandle = this.reader.valueAsHandle()
+        } else {
+          contentTemplate.blockRecordHandle = this.reader.valueAsHandle()
+        }
+      } else if code == 91 {
+        // The attributes' count; the DWG reader reads them and does not keep them.
+      } else {
+        this.unhandled("readCellContent")
+      }
+      this.advance()
+    }
+    return contentTemplate
+  }
+
+  // A content's FORMATTEDCELLCONTENT: whether it has a format of its own (170), and the format.
+  private fn readFormattedCellContent(contentTemplate: CadTableCellContentTemplate) {
+    let format = contentTemplate.content.format
+    this.reader.readNext()
+    while !this.atEnd("FORMATTEDCELLCONTENT_END") {
+      let code = this.reader.code
+      if code == 170 {
+        format.hasData = this.reader.valueAsShort() != 0i16
+      } else if code == 300 && this.reader.valueAsString() == "CONTENTFORMAT" {
+        let formatTemplate = CadContentFormatTemplate(format)
+        contentTemplate.formatTemplate = formatTemplate
+        this.readContentFormat(formatTemplate)
+      } else {
+        this.unhandled("readFormattedCellContent")
+      }
+      this.advance()
+    }
+  }
+
+  // A cell's FORMATTEDTABLEDATACELL: its style override (300 CELLTABLEFORMAT).
+  private fn readFormattedCell(cellTemplate: CadTableCellTemplate) {
+    this.reader.readNext()
+    while !this.atEnd("FORMATTEDTABLEDATACELL_END") {
+      if this.reader.code == 300 {
+        let style = CadCellStyleTemplate(cellTemplate.cell.styleOverride)
+        cellTemplate.styleOverrideTemplate = style
+        this.readTableFormat(style)
+      } else {
+        this.unhandled("readFormattedCell")
+      }
+      this.advance()
+    }
+  }
+
+  // A data map (301 CUSTOMDATA, DATAMAP_BEGIN … _END): its count, then each entry's name (300) and value (301
+  // DATAMAP_VALUE up to its 304).
+  private fn readDataMap(entries: List<TableCustomDataEntry>, values: List<CadValueTemplate>) {
+    var entry: TableCustomDataEntry? = null
+    this.reader.readNext()
+    while !this.atEnd("DATAMAP_END") {
+      let code = this.reader.code
+      if this.isMarker("DATAMAP_BEGIN") || code == 90 {
+      } else if code == 300 {
+        let created = TableCustomDataEntry()
+        created.name = this.reader.valueAsString()
+        entries.add(created)
+        entry = created
+      } else if code == 301 && this.reader.valueAsString() == "DATAMAP_VALUE" && entry != null {
+        values.add(this.section.readCadValue(entry.value))
+      } else {
+        this.unhandled("readDataMap")
+      }
+      this.advance()
+    }
+  }
+
+  // A cell style (TABLEFORMAT_BEGIN … _END), from the group that names it: its type (90), whether it has data (170),
+  // its property override flags (91) and property flags (92), background color (62), content layout (93), content
+  // format (300 CONTENTFORMAT), margin flags (171) and margins (301 MARGIN), and its borders (94 their count, each a
+  // 95 edge and its 302 GRIDFORMAT).
+  fn readTableFormat(template: CadCellStyleTemplate) {
+    let style = template.cellStyle
+    var border: TableCellBorder? = null
+    this.reader.readNext()
+    while !this.atEnd("TABLEFORMAT_END") {
+      let code = this.reader.code
+      if this.isMarker("TABLEFORMAT_BEGIN") || code == 94 {
+      } else if code == 90 {
+        style.type = (CellStyleType)this.reader.valueAsInt()
+      } else if code == 170 {
+        style.hasData = this.reader.valueAsShort() != 0i16
+      } else if code == 91 {
+        style.cellPropertyOverrideFlags = (CellStylePropertyFlags)this.reader.valueAsInt()
+      } else if code == 92 {
+        style.tableCellStylePropertyFlags = (CellStylePropertyFlags)this.reader.valueAsInt()
+      } else if code == 62 {
+        style.backgroundColor = Color.fromIndex(this.reader.valueAsShort())
+      } else if code == 93 {
+        style.contentLayoutFlags = (CellContentLayoutFlags)this.reader.valueAsInt()
+      } else if code == 300 && this.reader.valueAsString() == "CONTENTFORMAT" {
+        this.readContentFormat(template)
+      } else if code == 171 {
+        style.marginOverrideFlags = (MarginFlags)(i32)this.reader.valueAsShort()
+      } else if code == 301 && this.reader.valueAsString() == "MARGIN" {
+        this.readCellMargin(style)
+      } else if code == 95 {
+        border = borderAt(style, this.reader.valueAsInt())
+      } else if code == 302 && this.reader.valueAsString() == "GRIDFORMAT" && border != null {
+        this.readGridFormat(template, border)
+      } else {
+        this.unhandled("readTableFormat")
+      }
+      this.advance()
+    }
+  }
+
+  // A content format (CONTENTFORMAT_BEGIN … _END), in the DWG's order (readCellContentFormat).
+  private fn readContentFormat(template: CadContentFormatTemplate) {
+    let format = template.format
+    this.reader.readNext()
+    while !this.atEnd("CONTENTFORMAT_END") {
+      let code = this.reader.code
+      if this.isMarker("CONTENTFORMAT_BEGIN") {
+      } else if code == 90 {
+        format.propertyOverrideFlags = (CellStylePropertyFlags)this.reader.valueAsInt()
+      } else if code == 91 {
+        format.propertyFlags = this.reader.valueAsInt()
+      } else if code == 92 {
+        format.valueDataType = this.reader.valueAsInt()
+      } else if code == 93 {
+        format.valueUnitType = this.reader.valueAsInt()
+      } else if code == 300 {
+        format.valueFormatString = this.reader.valueAsString()
+      } else if code == 40 {
+        format.rotation = this.reader.valueAsDouble()
+      } else if code == 140 {
+        format.scale = this.reader.valueAsDouble()
+      } else if code == 94 {
+        format.alignment = this.reader.valueAsInt()
+      } else if code == 62 {
+        format.color = Color.fromIndex(this.reader.valueAsShort())
+      } else if code == 340 {
+        template.textStyleHandle = this.reader.valueAsHandle()
+      } else if code == 144 {
+        format.textHeight = this.reader.valueAsDouble()
+      } else {
+        this.unhandled("readContentFormat")
+      }
+      this.advance()
+    }
+  }
+
+  // The margins (CELLMARGIN_BEGIN … _END): six 40s, in the DWG's order.
+  private fn readCellMargin(style: TableCellStyle) {
+    var index = 0
+    this.reader.readNext()
+    while !this.atEnd("CELLMARGIN_END") {
+      if this.isMarker("CELLMARGIN_BEGIN") {
+      } else if this.reader.code == 40 && index < 6 {
+        let value = this.reader.valueAsDouble()
+        if index == 0 {
+          style.verticalMargin = value
+        } else if index == 1 {
+          style.horizontalMargin = value
+        } else if index == 2 {
+          style.bottomMargin = value
+        } else if index == 3 {
+          style.rightMargin = value
+        } else if index == 4 {
+          style.marginHorizontalSpacing = value
+        } else {
+          style.marginVerticalSpacing = value
+        }
+        index += 1
+      } else {
+        this.unhandled("readCellMargin")
+      }
+      this.advance()
+    }
+  }
+
+  // A border (GRIDFORMAT_BEGIN … _END), in the DWG's order (readBorder): its override flags, type, color, line weight,
+  // line type, visibility and double line spacing.
+  private fn readGridFormat(template: CadCellStyleTemplate, border: TableCellBorder) {
+    var lineType: i53 = 0
+    this.reader.readNext()
+    while !this.atEnd("GRIDFORMAT_END") {
+      let code = this.reader.code
+      if this.isMarker("GRIDFORMAT_BEGIN") {
+      } else if code == 90 {
+        border.propertyOverrideFlags = (BorderPropertyFlags)this.reader.valueAsInt()
+      } else if code == 91 {
+        border.type = (BorderType)this.reader.valueAsInt()
+      } else if code == 62 {
+        border.color = Color.fromIndex(this.reader.valueAsShort())
+      } else if code == 92 {
+        border.lineWeight = (LineWeightType)this.reader.valueAsInt()
+      } else if code == 340 {
+        lineType = this.reader.valueAsHandle()
+      } else if code == 93 {
+        border.isInvisible = this.reader.valueAsInt() == 1
+      } else if code == 40 {
+        border.doubleLineSpacing = this.reader.valueAsDouble()
+      } else {
+        this.unhandled("readGridFormat")
+      }
+      this.advance()
+    }
+    border.applyBorder = true
+    template.borders.add(border)
+    template.borderLineTypeHandles.add(lineType)
+  }
+
+  // Whether the group ends the block: its END marker (309), or the next object (0), where every block stops.
+  private fn atEnd(end: string): bool {
+    let code = this.reader.code
+    return code == 0 || (code == 309 && this.reader.valueAsString() == end)
+  }
+
+  private fn isMarker(name: string): bool => this.reader.code == 1 && this.reader.valueAsString() == name
+
+  // The next group, unless the object has ended.
+  private fn advance() {
+    if this.reader.code != 0 {
+      this.reader.readNext()
+    }
+  }
+
+  private fn unhandled(method: string) {
+    this.builder.notify(NotificationType.None,
+      "Unhandled dxf code ${this.reader.code} value ${this.reader.valueAsString()} at ${method} method.")
+  }
+}
+
+// The border a cell style's edge (95) names: 1 top, 2 right, 4 bottom, 8 left, 16 inside vertical, 32 inside
+// horizontal, as the DWG reader takes them.
+fn borderAt(style: TableCellStyle, edge: i32): TableCellBorder? {
+  if edge == 1 {
+    return style.topBorder
+  }
+  if edge == 2 {
+    return style.rightBorder
+  }
+  if edge == 4 {
+    return style.bottomBorder
+  }
+  if edge == 8 {
+    return style.leftBorder
+  }
+  if edge == 16 {
+    return style.verticalInsideBorder
+  }
+  if edge == 32 {
+    return style.horizontalInsideBorder
+  }
+  return null
+}

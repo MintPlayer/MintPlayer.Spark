@@ -7,7 +7,6 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject.Selection;
 
@@ -118,8 +117,8 @@ public class I467Item
 public class I467Context : SparkContext
 {
     public IQueryable<I467Note> Notes => Session.Query<I467Note>();
-    public IRavenQueryable<I467Task> OpenTasks => (IRavenQueryable<I467Task>)Session.Query<I467Task>().Where(t => !t.Locked);
-    public IRavenQueryable<I467Task> LockedTasks => (IRavenQueryable<I467Task>)Session.Query<I467Task>().Where(t => t.Locked);
+    public IQueryable<I467Task> OpenTasks => Session.Query<I467Task>().Where(t => !t.Locked);
+    public IQueryable<I467Task> LockedTasks => Session.Query<I467Task>().Where(t => t.Locked);
     public IQueryable<I467Item> Items => Session.Query<I467Item>();
     public IQueryable<I467Prompt> Prompts => Session.Query<I467Prompt>();
 }
@@ -165,9 +164,9 @@ public static class I467Models
 /// <summary>A started host plus an antiforgery pair, sending raw JSON so the body shape is explicit.</summary>
 public sealed record I467Host(SparkEndpointFactory<I467Context> Factory, HttpClient Client, string Cookie, string Xsrf) : IAsyncDisposable
 {
-    public static async Task<I467Host> StartAsync(Raven.Client.Documents.IDocumentStore store)
+    public static async Task<I467Host> StartAsync(ISparkTestDatabase database)
     {
-        var factory = new SparkEndpointFactory<I467Context>(store, I467Models.All(),
+        var factory = new SparkEndpointFactory<I467Context>(database, I467Models.All(),
             configureServices: services =>
             {
                 services.AddSingleton<I467TouchLog>();

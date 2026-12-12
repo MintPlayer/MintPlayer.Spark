@@ -7,8 +7,6 @@ using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Live;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 using Xunit.Abstractions;
 
 namespace MintPlayer.Spark.Tests.Live;
@@ -27,6 +25,12 @@ public class LiveSpikeTests(ITestOutputHelper output) : SparkTestDriver
 
     private readonly List<IAsyncDisposable> factories = [];
 
+    /// <summary>
+    /// The last host started. Seeds and writes go through its store: the live pipeline hears the writes of the host's
+    /// own store, and on a relational store the driver's is another instance (#777).
+    /// </summary>
+    private SparkEndpointFactory<SpContext>? current;
+
     public override async Task DisposeAsync()
     {
         foreach (var factory in factories)
@@ -37,7 +41,7 @@ public class LiveSpikeTests(ITestOutputHelper output) : SparkTestDriver
     private SparkEndpointFactory<SpContext> Start(Action<SparkLiveOptions>? live = null, LiveLogRecorder? logs = null)
     {
         var factory = new SparkEndpointFactory<SpContext>(
-            Store,
+            Database,
             [new EntityTypeFile
             {
                 PersistentObject = new EntityTypeDefinition
@@ -68,6 +72,7 @@ public class LiveSpikeTests(ITestOutputHelper output) : SparkTestDriver
             },
             configureSpark: live is null ? null : spark => MintPlayer.Spark.Extensions.SparkBuilderLiveExtensions.AddLive(spark, live));
         factories.Add(factory);
+        current = factory;
         return factory;
     }
 
@@ -84,7 +89,7 @@ public class LiveSpikeTests(ITestOutputHelper output) : SparkTestDriver
             Score = 50 + i % 50,
             StartedAt = new DateTime(2026, 10, 10, 8, 0, 0, DateTimeKind.Utc).AddMinutes(i),
         }).ToList();
-        using var session = Store.OpenAsyncSession();
+        using var session = current!.OpenSession();
         foreach (var run in runs)
             await session.StoreAsync(run);
         await session.SaveChangesAsync();
@@ -93,7 +98,7 @@ public class LiveSpikeTests(ITestOutputHelper output) : SparkTestDriver
 
     private async Task WriteAsync(string id, Action<SpRun> change)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = current!.OpenSession();
         change((await session.LoadAsync<SpRun>(id))!);
         await session.SaveChangesAsync();
     }
@@ -118,7 +123,7 @@ public class LiveSpikeTests(ITestOutputHelper output) : SparkTestDriver
         var oneRow = client.BytesReceived - full;
 
         var before = client.BytesReceived;
-        using (var session = Store.OpenAsyncSession())
+        using (var session = current!.OpenSession())
         {
             foreach (var run in runs.Take(5))
                 (await session.LoadAsync<SpRun>(run.Id!))!.PagesDone += 10;
@@ -148,62 +153,6 @@ public class LiveSpikeTests(ITestOutputHelper output) : SparkTestDriver
     }
 
     // ---- L3: cost per push with 1/10/50 viewers --------------------------------------------------------------
-
-    [Fact]
-    public async Task L3_cost_per_push_with_1_10_and_50_viewers_of_one_document_written_at_10_Hz()
-    {
-        foreach (var throttle in new[] { 500, 250 })
-        {
-            foreach (var viewers in new[] { 1, 10, 50 })
-            {
-                var factory = Start(o => { o.Throttle = TimeSpan.FromMilliseconds(throttle); o.MaxSocketsPerUser = 100; });
-                var run = (await SeedAsync(1))[0];
-                var clients = new List<LiveTestClient>();
-                for (var i = 0; i < viewers; i++)
-                {
-                    var client = await LiveTestClient.ConnectAsync(factory.CreateWebSocketClient(), Server);
-                    await client.SubscribePoAsync("p", RunTypeId.ToString(), run.Id!);
-                    await client.NextAsync("po", "p");
-                    clients.Add(client);
-                }
-
-                var executor = Store.GetRequestExecutor();
-                var requestsBefore = executor.NumberOfServerRequests;
-                var evaluations = Interlocked.Read(ref LiveConnection.Evaluations);
-                var ticks = Interlocked.Read(ref LiveConnection.EvaluationTicks);
-                var cpu = Process.GetCurrentProcess().TotalProcessorTime;
-                var framesBefore = clients.Sum(c => c.FramesReceived);
-
-                // 10 Hz for 3 s.
-                var clock = Stopwatch.StartNew();
-                for (var i = 0; i < 30; i++)
-                {
-                    await WriteAsync(run.Id!, r => r.PagesDone++);
-                    var next = TimeSpan.FromMilliseconds(100 * (i + 1)) - clock.Elapsed;
-                    if (next > TimeSpan.Zero)
-                        await Task.Delay(next);
-                }
-                // Drain the trailing pushes.
-                await Task.WhenAll(clients.Select(c => DrainAsync(c, TimeSpan.FromSeconds(1.5))));
-
-                var requests = executor.NumberOfServerRequests - requestsBefore;
-                var ran = Interlocked.Read(ref LiveConnection.Evaluations) - evaluations;
-                var ms = (Interlocked.Read(ref LiveConnection.EvaluationTicks) - ticks) * 1000.0 / Stopwatch.Frequency;
-                var cpuMs = (Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds;
-                var frames = clients.Sum(c => c.FramesReceived) - framesBefore;
-                output.WriteLine($"L3 throttle {throttle} ms, {viewers,2} viewers, 30 writes in {clock.Elapsed.TotalSeconds:0.0} s: {ran} evaluations ({ran / (double)viewers:0.0}/viewer), {ms / Math.Max(1, ran):0.00} ms/evaluation, {frames} frames, {requests} RavenDB requests ({(requests - 30) / (double)Math.Max(1, ran):0.0}/evaluation), test-process CPU {cpuMs:0} ms ({cpuMs / Math.Max(1, ran):0.00} ms/evaluation)");
-
-                // At most one push per viewer per throttle window, plus leading and trailing edges (frames are per
-                // client; the evaluation counters are process-wide, so run this class alone for exact numbers).
-                (frames / (double)viewers).Should().BeLessThanOrEqualTo(clock.Elapsed.TotalSeconds / (throttle / 1000.0) + 3);
-
-                foreach (var client in clients)
-                    await client.DisposeAsync();
-                await factory.DisposeAsync();
-                factories.Remove(factory);
-            }
-        }
-    }
 
     private static async Task DrainAsync(LiveTestClient client, TimeSpan quiet)
     {
@@ -330,50 +279,6 @@ public class LiveSpikeTests(ITestOutputHelper output) : SparkTestDriver
             corrected.Should().BeLessThanOrEqualTo(ranOut, "a first push is stale only when the index wait ran out first");
     }
 
-    [Fact]
-    public async Task L6_a_page_read_before_its_index_caught_up_is_pushed_again_once_it_has()
-    {
-        // The index wait's bound runs out (here: the index is paused, so it cannot catch up), the evaluation
-        // reads the page stale and finds nothing to send. Nothing else will trigger: no further write, and
-        // Revalidate is 10 minutes away. The page must still reach the viewer once the index caught up.
-        var factory = Start(o =>
-        {
-            o.Source = SparkLiveSource.Actions;
-            o.Revalidate = TimeSpan.FromMinutes(10);
-            o.IndexWait = TimeSpan.FromMilliseconds(300);
-        });
-        var runs = await SeedAsync(50);
-        await using var client = await LiveTestClient.ConnectAsync(factory.CreateWebSocketClient(), Server);
-        await client.SubscribeQueryAsync("q", Page("Score", "desc"));
-        await client.NextAsync("result", "q");
-
-        var indexes = await Store.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Indexes.GetIndexesStatisticsOperation());
-        var index = indexes.Single(i => i.Collections?.ContainsKey("SpRuns") == true).Name;
-        await Store.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Indexes.StopIndexOperation(index));
-
-        // The stale read loads the row's new values from the document but takes its place from the index: a
-        // values-only patch arrives, the row is not moved to the top.
-        var target = runs[17];
-        await WriteAsync(target.Id!, r => r.Score = 5000);
-        var whilePaused = new List<string>();
-        while (await client.TryNextAsync(TimeSpan.FromSeconds(1)) is { } early)
-            whilePaused.Add($"{early.GetProperty("type").GetString()} top={Top(early) ?? "(order unchanged)"}");
-        output.WriteLine($"While paused: {string.Join("; ", whilePaused.DefaultIfEmpty("no frame"))}");
-        whilePaused.Should().NotContain(f => f.Contains(target.Id!), "the paused index cannot have moved the row yet");
-
-        var resumed = Stopwatch.StartNew();
-        await Store.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Indexes.StartIndexOperation(index));
-        string? top = null;
-        while (resumed.Elapsed < TimeSpan.FromSeconds(10) && await client.TryNextAsync(TimeSpan.FromSeconds(10) - resumed.Elapsed) is { } frame)
-        {
-            top = Top(frame);
-            output.WriteLine($"After resume, at {resumed.ElapsedMilliseconds} ms: {frame.GetProperty("type").GetString()} top={top ?? "(order unchanged)"}");
-            if (top is not null)
-                break;
-        }
-        top.Should().Be(target.Id, "an evaluation that read the index before it caught up is re-run once it has");
-    }
-
     /// <summary>The first row id of a <c>result</c>, or of a <c>patch</c> that reorders; null for a values-only patch.</summary>
     private static string? Top(System.Text.Json.JsonElement frame)
     {
@@ -381,6 +286,183 @@ public class LiveSpikeTests(ITestOutputHelper output) : SparkTestDriver
         return payload.TryGetProperty("order", out var order) ? order[0].GetString()
             : payload.TryGetProperty("items", out var items) ? items[0].GetProperty("id").GetString()
             : null;
+    }
+
+    /// <summary>The RavenDB half: L3 counts the RavenDB client's server requests, and the paused-index case stops a RavenDB index (#777 S6).</summary>
+    public sealed class OnRavenDB(ITestOutputHelper output) : MintPlayer.Spark.Testing.RavenSparkTestDriver
+    {
+        [Fact]
+        public async Task L3_cost_per_push_with_1_10_and_50_viewers_of_one_document_written_at_10_Hz()
+        {
+            foreach (var throttle in new[] { 500, 250 })
+            {
+                foreach (var viewers in new[] { 1, 10, 50 })
+                {
+                    var factory = Start(o => { o.Throttle = TimeSpan.FromMilliseconds(throttle); o.MaxSocketsPerUser = 100; });
+                    var run = (await SeedAsync(1))[0];
+                    var clients = new List<LiveTestClient>();
+                    for (var i = 0; i < viewers; i++)
+                    {
+                        var client = await LiveTestClient.ConnectAsync(factory.CreateWebSocketClient(), Server);
+                        await client.SubscribePoAsync("p", RunTypeId.ToString(), run.Id!);
+                        await client.NextAsync("po", "p");
+                        clients.Add(client);
+                    }
+
+                    var executor = Store.GetRequestExecutor();
+                    var requestsBefore = executor.NumberOfServerRequests;
+                    var evaluations = Interlocked.Read(ref LiveConnection.Evaluations);
+                    var ticks = Interlocked.Read(ref LiveConnection.EvaluationTicks);
+                    var cpu = Process.GetCurrentProcess().TotalProcessorTime;
+                    var framesBefore = clients.Sum(c => c.FramesReceived);
+
+                    // 10 Hz for 3 s.
+                    var clock = Stopwatch.StartNew();
+                    for (var i = 0; i < 30; i++)
+                    {
+                        await WriteAsync(run.Id!, r => r.PagesDone++);
+                        var next = TimeSpan.FromMilliseconds(100 * (i + 1)) - clock.Elapsed;
+                        if (next > TimeSpan.Zero)
+                            await Task.Delay(next);
+                    }
+                    // Drain the trailing pushes.
+                    await Task.WhenAll(clients.Select(c => DrainAsync(c, TimeSpan.FromSeconds(1.5))));
+
+                    var requests = executor.NumberOfServerRequests - requestsBefore;
+                    var ran = Interlocked.Read(ref LiveConnection.Evaluations) - evaluations;
+                    var ms = (Interlocked.Read(ref LiveConnection.EvaluationTicks) - ticks) * 1000.0 / Stopwatch.Frequency;
+                    var cpuMs = (Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds;
+                    var frames = clients.Sum(c => c.FramesReceived) - framesBefore;
+                    output.WriteLine($"L3 throttle {throttle} ms, {viewers,2} viewers, 30 writes in {clock.Elapsed.TotalSeconds:0.0} s: {ran} evaluations ({ran / (double)viewers:0.0}/viewer), {ms / Math.Max(1, ran):0.00} ms/evaluation, {frames} frames, {requests} RavenDB requests ({(requests - 30) / (double)Math.Max(1, ran):0.0}/evaluation), test-process CPU {cpuMs:0} ms ({cpuMs / Math.Max(1, ran):0.00} ms/evaluation)");
+
+                    // At most one push per viewer per throttle window, plus leading and trailing edges (frames are per
+                    // client; the evaluation counters are process-wide, so run this class alone for exact numbers).
+                    (frames / (double)viewers).Should().BeLessThanOrEqualTo(clock.Elapsed.TotalSeconds / (throttle / 1000.0) + 3);
+
+                    foreach (var client in clients)
+                        await client.DisposeAsync();
+                    await factory.DisposeAsync();
+                    factories.Remove(factory);
+                }
+            }
+        }
+
+        [Fact]
+        public async Task L6_a_page_read_before_its_index_caught_up_is_pushed_again_once_it_has()
+        {
+            // The index wait's bound runs out (here: the index is paused, so it cannot catch up), the evaluation
+            // reads the page stale and finds nothing to send. Nothing else will trigger: no further write, and
+            // Revalidate is 10 minutes away. The page must still reach the viewer once the index caught up.
+            var factory = Start(o =>
+            {
+                o.Source = SparkLiveSource.Actions;
+                o.Revalidate = TimeSpan.FromMinutes(10);
+                o.IndexWait = TimeSpan.FromMilliseconds(300);
+            });
+            var runs = await SeedAsync(50);
+            await using var client = await LiveTestClient.ConnectAsync(factory.CreateWebSocketClient(), Server);
+            await client.SubscribeQueryAsync("q", Page("Score", "desc"));
+            await client.NextAsync("result", "q");
+
+            var indexes = await Store.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Indexes.GetIndexesStatisticsOperation());
+            var index = indexes.Single(i => i.Collections?.ContainsKey("SpRuns") == true).Name;
+            await Store.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Indexes.StopIndexOperation(index));
+
+            // The stale read loads the row's new values from the document but takes its place from the index: a
+            // values-only patch arrives, the row is not moved to the top.
+            var target = runs[17];
+            await WriteAsync(target.Id!, r => r.Score = 5000);
+            var whilePaused = new List<string>();
+            while (await client.TryNextAsync(TimeSpan.FromSeconds(1)) is { } early)
+                whilePaused.Add($"{early.GetProperty("type").GetString()} top={Top(early) ?? "(order unchanged)"}");
+            output.WriteLine($"While paused: {string.Join("; ", whilePaused.DefaultIfEmpty("no frame"))}");
+            whilePaused.Should().NotContain(f => f.Contains(target.Id!), "the paused index cannot have moved the row yet");
+
+            var resumed = Stopwatch.StartNew();
+            await Store.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Indexes.StartIndexOperation(index));
+            string? top = null;
+            while (resumed.Elapsed < TimeSpan.FromSeconds(10) && await client.TryNextAsync(TimeSpan.FromSeconds(10) - resumed.Elapsed) is { } frame)
+            {
+                top = Top(frame);
+                output.WriteLine($"After resume, at {resumed.ElapsedMilliseconds} ms: {frame.GetProperty("type").GetString()} top={top ?? "(order unchanged)"}");
+                if (top is not null)
+                    break;
+            }
+            top.Should().Be(target.Id, "an evaluation that read the index before it caught up is re-run once it has");
+        }
+
+        private readonly List<IAsyncDisposable> factories = [];
+
+        public override async Task DisposeAsync()
+        {
+            foreach (var factory in factories)
+                await factory.DisposeAsync();
+            await base.DisposeAsync();
+        }
+
+        private SparkEndpointFactory<SpContext> Start(Action<SparkLiveOptions>? live = null, LiveLogRecorder? logs = null)
+        {
+            var factory = new SparkEndpointFactory<SpContext>(
+                Store.AsSparkTestDatabase(),
+                [new EntityTypeFile
+                {
+                    PersistentObject = new EntityTypeDefinition
+                    {
+                        Id = RunTypeId,
+                        Name = "SpRun",
+                        ClrType = typeof(SpRun).FullName!,
+                        Live = true,
+                        Breadcrumb = "{Url}",
+                        Attributes =
+                        [
+                            new() { Id = Guid.NewGuid(), Name = "Url", DataType = "string" },
+                            new() { Id = Guid.NewGuid(), Name = "Status", DataType = "string" },
+                            new() { Id = Guid.NewGuid(), Name = "Phase", DataType = "string" },
+                            new() { Id = Guid.NewGuid(), Name = "CurrentUrl", DataType = "string" },
+                            new() { Id = Guid.NewGuid(), Name = "PagesDone", DataType = "number" },
+                            new() { Id = Guid.NewGuid(), Name = "PagesTotal", DataType = "number" },
+                            new() { Id = Guid.NewGuid(), Name = "Score", DataType = "decimal" },
+                            new() { Id = Guid.NewGuid(), Name = "StartedAt", DataType = "datetime" },
+                        ],
+                    },
+                    Queries = [new SparkQuery { Id = RunsQueryId, Name = "SpRuns", Source = "Database.Runs", EntityType = "SpRun", Live = true }],
+                }],
+                configureServices: logs is null ? null : services =>
+                {
+                    services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(logs);
+                    services.AddLogging(b => b.AddFilter<LiveLogRecorder>(typeof(LiveConnection).FullName, Microsoft.Extensions.Logging.LogLevel.Debug));
+                },
+                configureSpark: live is null ? null : spark => MintPlayer.Spark.Extensions.SparkBuilderLiveExtensions.AddLive(spark, live));
+            factories.Add(factory);
+            return factory;
+        }
+
+        private async Task<List<SpRun>> SeedAsync(int count)
+        {
+            var runs = Enumerable.Range(0, count).Select(i => new SpRun
+            {
+                Url = $"https://site{i:D3}.example/",
+                Status = "Running",
+                Phase = "Crawling",
+                CurrentUrl = $"https://site{i:D3}.example/page/{i}",
+                PagesDone = i,
+                PagesTotal = 500,
+                Score = 50 + i % 50,
+                StartedAt = new DateTime(2026, 10, 10, 8, 0, 0, DateTimeKind.Utc).AddMinutes(i),
+            }).ToList();
+            using var session = Store.OpenAsyncSession();
+            foreach (var run in runs)
+                await session.StoreAsync(run);
+            await session.SaveChangesAsync();
+            return runs;
+        }
+
+        private async Task WriteAsync(string id, Action<SpRun> change)
+        {
+            using var session = Store.OpenAsyncSession();
+            change((await session.LoadAsync<SpRun>(id))!);
+            await session.SaveChangesAsync();
+        }
     }
 }
 

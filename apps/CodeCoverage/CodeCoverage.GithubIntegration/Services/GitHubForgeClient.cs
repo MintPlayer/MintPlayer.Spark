@@ -1,7 +1,7 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace CodeCoverage.Services;
@@ -30,7 +30,7 @@ public partial class GitHubForgeClient : IForgeClient
 {
     [Inject] private readonly IGitHubDiffService diffService;
     [Inject] private readonly IGitHubContentService contentService;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly MintPlayer.Spark.Webhooks.GitHub.Services.IGitHubInstallationService installationService;
     [Inject] private readonly ILogger<GitHubForgeClient> logger;
 
@@ -105,6 +105,7 @@ public partial class GitHubForgeClient : IForgeClient
                 AuthorLogin = pull.User?.Login,
                 MergeableState = pull.MergeableState?.StringValue,
                 Title = pull.Title,
+                Body = pull.Body,
             };
         }
         catch (Octokit.NotFoundException)
@@ -242,15 +243,15 @@ public partial class GitHubForgeClient : IForgeClient
 
     private async Task<long?> ResolveInstallationAsync(Repository repository, CancellationToken cancellationToken)
     {
-        if (repository.Id is not null && installations.TryGetValue(repository.Id, out var memoized))
+        if (!repository.Id.IsEmpty && installations.TryGetValue(repository.Id.Value, out var memoized))
             return memoized;
 
         long? installationId = null;
         if (repository.Account is not null)
             installationId = (await session.LoadAsync<Account>(repository.Account, cancellationToken))?.InstallationId;
 
-        if (repository.Id is not null)
-            installations[repository.Id] = installationId;
+        if (!repository.Id.IsEmpty)
+            installations[repository.Id.Value] = installationId;
 
         return installationId;
     }

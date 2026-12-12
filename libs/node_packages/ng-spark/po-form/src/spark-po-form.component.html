@@ -1,36 +1,35 @@
 <bs-form>
   @if (entityType()) {
     <bs-grid>
-      <bs-tab-control>
-        @for (tab of resolvedTabs(); track tab.id) {
-          <bs-tab-page>
-            <ng-template bsTabPageHeader>{{ tab.label | resolveTranslation:tab.name }}</ng-template>
-            <ng-container *ngTemplateOutlet="tabContent; context: { $implicit: tab }"></ng-container>
-          </bs-tab-page>
-        }
-      </bs-tab-control>
+      <!-- Compact (#753, G6): a single tab needs no tab strip in a pane or a dialog. -->
+      @if (compact() && resolvedTabs().length === 1) {
+        <ng-container *ngTemplateOutlet="tabContent; context: { $implicit: resolvedTabs()[0] }"></ng-container>
+      } @else {
+        <bs-tab-control>
+          @for (tab of resolvedTabs(); track tab.id) {
+            <bs-tab-page [tabId]="tab.id">
+              <ng-template bsTabPageHeader>{{ tab.label | resolveTranslation:tab.name }}</ng-template>
+              <ng-container *ngTemplateOutlet="tabContent; context: { $implicit: tab }"></ng-container>
+            </bs-tab-page>
+          }
+        </bs-tab-control>
+      }
 
     <ng-template #tabContent let-tab>
+      <!-- The tab's section id (#721): a #fragment link reaches it, and a section inside it reveals it (data-spark-tab). -->
+      <div [attr.id]="sectionIds ? (tab.anchor ?? null) : null" [attr.data-spark-tab]="tab.id" class="spark-section">
       @if (tab.id === '__default__') {
         @if (ungroupedAttributes().length > 0) {
-          <bs-card class="m-3">
-            <div class="p-3">
+          @if (compact()) {
+            <div class="spark-compact-section">
               @for (attr of ungroupedAttributes(); track attr.id) {
                 <ng-container *ngTemplateOutlet="attrField; context: { $implicit: attr }"></ng-container>
               }
             </div>
-          </bs-card>
-        }
-      }
-      @for (group of groupsForTab(tab); track group.id) {
-        @if (attrsForGroup(group); as groupAttrs) {
-          @if (groupAttrs.length > 0) {
+          } @else {
             <bs-card class="m-3">
-              @if (group.label) {
-                <bs-card-header>{{ group.label | resolveTranslation:group.name }}</bs-card-header>
-              }
               <div class="p-3">
-                @for (attr of groupAttrs; track attr.id) {
+                @for (attr of ungroupedAttributes(); track attr.id) {
                   <ng-container *ngTemplateOutlet="attrField; context: { $implicit: attr }"></ng-container>
                 }
               </div>
@@ -38,18 +37,52 @@
           }
         }
       }
+      @for (group of groupsForTab(tab); track group.id) {
+        @if (attrsForGroup(group); as groupAttrs) {
+          @if (groupAttrs.length > 0) {
+            @if (compact()) {
+              <!-- A headed section, not a card (#753, G6). -->
+              <section class="spark-compact-section spark-section" [attr.id]="sectionIds ? (group.anchor ?? null) : null" [attr.data-spark-group]="group.name">
+                @if (group.label) {
+                  <h6 class="spark-compact-section-heading">{{ group.label | resolveTranslation:group.name }}</h6>
+                }
+                @for (attr of groupAttrs; track attr.id) {
+                  <ng-container *ngTemplateOutlet="attrField; context: { $implicit: attr }"></ng-container>
+                }
+              </section>
+            } @else {
+              <bs-card class="m-3 spark-section" [attr.id]="sectionIds ? (group.anchor ?? null) : null">
+                @if (group.label) {
+                  <bs-card-header>{{ group.label | resolveTranslation:group.name }}</bs-card-header>
+                }
+                <div class="p-3">
+                  @for (attr of groupAttrs; track attr.id) {
+                    <ng-container *ngTemplateOutlet="attrField; context: { $implicit: attr }"></ng-container>
+                  }
+                </div>
+              </bs-card>
+            }
+          }
+        }
+      }
+      </div>
     </ng-template>
 
     <ng-template #attrField let-attr>
-      <div bsRow class="mb-3">
+      <!-- data-spark-attribute (#753, G6): a host's tests and styles find a field by its attribute's name. -->
+      <div bsRow [class.mb-3]="!compact()" [class.mb-2]="compact()" [attr.data-spark-attribute]="attr.name"
+        [class.spark-attribute-varies]="attr.differsInBulkEditMode">
         <label [md]="4" bsColFormLabel [for]="attr.name">
           {{ attr.label | resolveTranslation:attr.name }}
-          @if (attr.isRequired) {
+          <!-- Not while the bulk edit still varies (Vidyano hides it in bulk edit): left alone, each object keeps its own value. -->
+          @if (attr.isRequired && !attr.isReadOnly && !attr.differsInBulkEditMode) {
             <span class="text-danger">*</span>
           }
           <spark-attribute-description [description]="attr.description" />
         </label>
-        <div [md]="8">
+        <!-- A read-only attribute drawn (showReadOnly, #753 G4): the fieldset disables every control inside, the
+             pickers' and renderers' own included. -->
+        <fieldset [md]="8" class="spark-attribute-control" [disabled]="attr.isReadOnly">
           <!-- A lookup wins over the raw data type. `[LookupReference]` does not change dataType —
                only `[Reference]` does — so a lookup-backed bool still reports 'boolean' here. Tested
                first, this branch swallowed it into a two-state checkbox and the select below was
@@ -57,7 +90,8 @@
           @if (attr.dataType === 'boolean' && !attr.lookupReferenceType) {
             <bs-checkbox
               [ngModel]="formData()[attr.name]"
-              (ngModelChange)="formData()[attr.name] = $event; onFieldChange(attr)">
+              [indeterminate]="!!attr.differsInBulkEditMode && formData()[attr.name] == null"
+              (ngModelChange)="formData()[attr.name] = $event; onFieldChange(attr); commit(attr)">
             </bs-checkbox>
           } @else if (attr.lookupReferenceType) {
             @if ((attr | lookupDisplayType:lookupReferenceOptions()) === ELookupDisplayType.Modal) {
@@ -66,6 +100,7 @@
                 [options]="getLookupOptions(attr)"
                 [inputId]="attr.name"
                 [title]="attr.label | resolveTranslation:attr.name"
+                [placeholder]="attr.differsInBulkEditMode ? ('common.varies' | t) : ''"
                 [isInvalid]="hasError(attr.name)"
                 (valueChange)="onLookupValueChange(attr, $event)">
               </spark-lookup-picker>
@@ -73,10 +108,14 @@
               <bs-select
                 class="w-100"
                 [ngModel]="formData()[attr.name]"
-                (ngModelChange)="formData()[attr.name] = $event; onFieldChange(attr)"
+                (ngModelChange)="formData()[attr.name] = $event; onFieldChange(attr); commit(attr)"
                 [id]="attr.name"
                 [class.is-invalid]="hasError(attr.name)">
-                <option [ngValue]="null">{{ 'common.selectPlaceholder' | t }}</option>
+                <!-- The empty choice: "Varies" while a bulk edit's objects differ (never a value, #753 G5), and gone
+                     from a required lookup once it holds a value (G6). -->
+                @if (!attr.isRequired || formData()[attr.name] == null) {
+                  <option [ngValue]="null">{{ (attr.differsInBulkEditMode ? 'common.varies' : 'common.selectPlaceholder') | t }}</option>
+                }
                 @for (option of (attr | lookupOptions:lookupReferenceOptions()); track option.key) {
                   <option [ngValue]="option.key">
                     {{ option.values | resolveTranslation:option.key }}
@@ -116,6 +155,7 @@
               [referenceType]="attr.referenceType"
               [inputId]="attr.name"
               [title]="attr.label | resolveTranslation:attr.name"
+              [placeholder]="attr.differsInBulkEditMode ? ('common.varies' | t) : ''"
               [isInvalid]="hasError(attr.name)"
               [addNew]="addNewFor(attr)"
               (rowPicked)="rememberPickedReference(attr, $event)"
@@ -135,7 +175,7 @@
                 @if (col.isReadOnly || !(attr | canEditDetailRow:asDetailPermissions())) {
                   <span class="text-muted">{{ row | asDetailCellValue:attr:col:asDetailReferenceOptions():loadedRowReferences()[attr.name] }}</span>
                 } @else if (getAsDetailCellEditRenderer(col); as editRenderer) {
-                  <ng-container *ngComponentOutlet="editRenderer; inputs: getAsDetailCellEditRendererInputs(editRenderer, row, col)"></ng-container>
+                  <ng-container *ngComponentOutlet="editRenderer; inputs: getAsDetailCellEditRendererInputs(editRenderer, row, col, attr)"></ng-container>
                 } @else if (col.dataType === 'AsDetail') {
                   <!-- Nested AsDetail can't flatten into a row: escalate to the row modal,
                        where the recursive spark-po-form renders the nested structure. -->
@@ -411,6 +451,9 @@
             </bs-input-group>
           } @else if (getEditRendererComponent(attr); as editComp) {
             <ng-container *ngComponentOutlet="editComp; inputs: getEditRendererInputs(editComp, attr)"></ng-container>
+          } @else if (isUnrenderedFileAttribute(attr)) {
+            <!-- #700 SP6: a stored file with no Files renderer (withFileAttributes() missing). Never the text input. -->
+            <p class="form-control-plaintext text-muted spark-files-not-enabled">{{ 'files.notEnabled' | t }}</p>
           } @else if (isPrimitiveList(attr)) {
             <!-- A list of plain values (List<string>, int[]): one input per item. Before this it fell
                  through to the single textbox below, which showed the items comma-joined and posted
@@ -431,20 +474,26 @@
               [ngModel]="formData()[attr.name]"
               (ngModelChange)="formData()[attr.name] = $event; onFieldChange(attr)"
               (blur)="onFieldBlur(attr)"
+              (change)="commit(attr)"
               [name]="attr.name"
               [required]="attr.isRequired"
+              [placeholder]="attr.differsInBulkEditMode ? ('common.varies' | t) : ''"
               rows="6"
               [class.is-invalid]="hasError(attr.name)"></textarea>
           } @else {
+            <!-- (change) and Enter commit the field (#753, D12): a host saving per field saves then, not per keystroke. -->
             <input
               [type]="attr.dataType | inputType"
               [id]="attr.name"
               [ngModel]="formData()[attr.name]"
               (ngModelChange)="formData()[attr.name] = $event; onFieldChange(attr)"
               (blur)="onFieldBlur(attr)"
+              (change)="commit(attr)"
+              (keydown.enter)="commitOnEnter(attr, $event)"
               [name]="attr.name"
               [required]="attr.isRequired"
-              [step]="attr.dataType === 'decimal' ? '0.01' : '1'"
+              [placeholder]="attr.differsInBulkEditMode ? ('common.varies' | t) : ''"
+              [step]="attr.dataType === 'decimal' ? 'any' : '1'"
               [class.is-invalid]="hasError(attr.name)">
           }
           @if (attr.name | errorForAttribute:validationErrors(); as errorMsg) {
@@ -452,7 +501,7 @@
               {{ errorMsg }}
             </div>
           }
-        </div>
+        </fieldset>
       </div>
     </ng-template>
 
@@ -487,6 +536,7 @@
           [referenceParentId]="referenceParentId()"
           [referenceParentType]="referenceParentType()"
           [triggerPathPrefix]="attr.isArray ? null : attr.name"
+          [fileOwner]="asDetailFileOwner(attr)"
           (nestedTriggerRequested)="onEmbeddedTrigger(attr.name, $event)"
           (nestedTriggerBlurred)="onEmbeddedTriggerBlur($event)"
           (referencePicked)="rememberPickedRowReference(attr.name, $event.attribute, $event.item)">

@@ -6,8 +6,8 @@ using Raven.Client.Documents.Subscriptions;
 namespace MintPlayer.Spark.Tests._Infrastructure;
 
 /// <summary>
-/// Demonstrates how RavenDB subscription filtering actually behaves, because Spark's replication and
-/// messaging retry paths are both built on it and a wrong mental model here is invisible in
+/// Demonstrates how RavenDB subscription filtering actually behaves, because Spark's messaging retry
+/// path is built on it (and replication was, before #766) and a wrong mental model here is invisible in
 /// production: a subscription that matches nothing looks exactly like a queue with nothing in it.
 /// <para>
 /// The single fact everything else follows from: <b>a subscription is change-vector-driven.</b> A
@@ -16,14 +16,14 @@ namespace MintPlayer.Spark.Tests._Infrastructure;
 /// </para>
 /// <para>
 /// This is why <c>NextAttemptAtUtc &lt;= now()</c> — the obvious way to express "redeliver once the
-/// backoff elapses" — cannot work in a subscription, and why both workers instead use a boolean gate
-/// that a background sweeper sets (<c>SparkSyncAction.WakeUp</c>, <c>SparkMessage.WakeUp</c>). See
+/// backoff elapses" — cannot work in a subscription, and why the workers instead use a boolean gate
+/// that a background sweeper sets (<c>SparkMessage.WakeUp</c>). See
 /// #258 and #233.
 /// </para>
 /// </summary>
-public class SubscriptionQueryCapabilityTests : SparkTestDriver
+public class SubscriptionQueryCapabilityTests : RavenSparkTestDriver
 {
-    /// <summary>Mirrors the fields of <c>SparkSyncAction</c> that the real subscription query reads.</summary>
+    /// <summary>Mirrors the fields of a retried message that the real subscription query reads.</summary>
     public class Widget
     {
         public string? Id { get; set; }
@@ -120,7 +120,7 @@ public class SubscriptionQueryCapabilityTests : SparkTestDriver
             "its backoff elapsed an hour ago, but WakeUp is false and nothing has written to it — "
             + "the elapsed time is invisible to the subscription");
 
-        // Now write to it. This is exactly what SyncActionRetrySweeper does, and the only reason a
+        // Now write to it. This is exactly what the retry sweeper does, and the only reason a
         // parked action is ever seen again.
         var woken = await DeliveredByAsync(
             "from Widgets where Status = 'Pending' and (NextAttemptAtUtc = null or WakeUp = true)",

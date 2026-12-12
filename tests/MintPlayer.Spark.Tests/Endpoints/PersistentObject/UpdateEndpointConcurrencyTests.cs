@@ -28,7 +28,7 @@ public class UpdateEndpointConcurrencyTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory(Store, [TestModels.Person(PersonTypeId)]);
+        _factory = new SparkEndpointFactory(Database, [TestModels.Person(PersonTypeId)]);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
     }
 
@@ -41,7 +41,7 @@ public class UpdateEndpointConcurrencyTests : SparkTestDriver
 
     private async Task<PO> SeedAndLoadAsync(string id, string firstName, string lastName)
     {
-        await SeedAsync(session => session.StoreAsync(new Person { FirstName = firstName, LastName = lastName }, id));
+        await _factory.SeedAsync(session => session.StoreAsync(new Person { FirstName = firstName, LastName = lastName }, id));
 
         return await _client.GetPersistentObjectAsync(PersonTypeId, id)
             ?? throw new InvalidOperationException($"Seeded document '{id}' was not visible over HTTP.");
@@ -113,7 +113,7 @@ public class UpdateEndpointConcurrencyTests : SparkTestDriver
 
         var (status, body) = await RawSparkPost.UpdateAsync(_factory, po);
         status.Should().Be(HttpStatusCode.BadRequest, body);
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         (await session.LoadAsync<Person>("people/1")).FirstName.Should().Be("Alice");
     }
 }

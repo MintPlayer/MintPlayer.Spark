@@ -1,0 +1,98 @@
+import { AppId, ExtendedData, type CadObject, type ExtendedDataRecord } from './generated/cadobject';
+
+// Mercator's own data on a DWG or DXF object (docs/mercator_styles_symbols_PRD.md §3), as extended data, which a DWG and
+// a DXF both carry and other programs keep. The node links have the application id MERCATOR (snap/src/nodes.ts, read as
+// triples); every other concern has an application id of its own, so that each reader parses one shape only:
+//
+// - MERCATOR_STYLE: key/value pairs. A style drawing's item settings on its LAYER (D23: kind, size, display, rotatable,
+//   north), a hotspot's or snap point's role on its POINT (D23), and a copied item's source on its BLOCK or LTYPE (D25).
+// - MERCATOR_LAYER: key/value pairs on a LAYER record: `noSnap` for the Frozen state (D43).
+// - MERCATOR_COMMENT: a shape's comment (D42), as strings of at most 255 bytes of UTF-8, joined when read.
+//
+// A key is a string record; its value is the next record: a string, a real for a number, or a 16-bit integer for a
+// boolean. The export registers each application id (§5.43 of docs/mercator_PRD.md).
+
+/** Key/value pairs: a style drawing's item, a hotspot's role, a copied item's source (styles PRD D23, D25). */
+export const STYLE_APP = 'MERCATOR_STYLE';
+/** Key/value pairs on a LAYER record: `noSnap` (styles PRD D43). */
+export const LAYER_APP = 'MERCATOR_LAYER';
+/** A shape's comment (styles PRD D42). */
+export const COMMENT_APP = 'MERCATOR_COMMENT';
+
+/** A value of a key/value pair: a string, a number (a real) or a boolean (a 16-bit integer). */
+export type XDataValue = string | number | boolean;
+
+/** The most bytes of UTF-8 one string record holds in a DXF (group 1000). */
+export const XDATA_STRING_BYTES = 255;
+
+const groupOf = (object: CadObject, app: string): ExtendedData | undefined =>
+  (object.extendedData ?? []).find((data) => data.appId.name === app);
+
+/** Replaces the object's group of `app` by `records`; no records takes the group away. Other applications' stay. */
+function setGroup(object: CadObject, app: string, records: ExtendedDataRecord[]): void {
+  const had = groupOf(object, app);
+  const kept = (object.extendedData ?? []).filter((data) => data.appId.name !== app);
+  if (records.length > 0) kept.push(new ExtendedData(had?.appId ?? new AppId(app), records));
+  object.extendedData = kept.length === 0 ? null : kept;
+}
+
+/** The key/value pairs of the object's group of `app`; empty when it has none. A key without a readable value is skipped. */
+export function readKeyValues(object: CadObject, app: string): Map<string, XDataValue> {
+  const values = new Map<string, XDataValue>();
+  const records = groupOf(object, app)?.records ?? [];
+  for (let i = 0; i + 1 < records.length; i += 2) {
+    const [key, value] = [records[i], records[i + 1]];
+    if (key.tag !== 'ExtendedDataString') continue;
+    if (value.tag === 'ExtendedDataString') values.set(key.value, value.value);
+    else if (value.tag === 'ExtendedDataReal') values.set(key.value, value.value);
+    else if (value.tag === 'ExtendedDataInteger16') values.set(key.value, value.value !== 0);
+  }
+  return values;
+}
+
+/** Replaces the object's group of `app` by these pairs, in their order; none takes the group away. */
+export function writeKeyValues(object: CadObject, app: string, values: ReadonlyMap<string, XDataValue> | Readonly<Record<string, XDataValue>>): void {
+  const pairs = values instanceof Map ? [...values] : Object.entries(values);
+  const records: ExtendedDataRecord[] = [];
+  for (const [key, value] of pairs) {
+    records.push({ tag: 'ExtendedDataString', value: key });
+    if (typeof value === 'string') records.push({ tag: 'ExtendedDataString', value });
+    else if (typeof value === 'number') records.push({ tag: 'ExtendedDataReal', value });
+    else records.push({ tag: 'ExtendedDataInteger16', value: value ? 1 : 0 });
+  }
+  setGroup(object, app, records);
+}
+
+/** The text of the object's group of `app`: its string records, joined; empty when it has none. */
+export function readText(object: CadObject, app: string): string {
+  return (groupOf(object, app)?.records ?? []).map((record) => (record.tag === 'ExtendedDataString' ? record.value : '')).join('');
+}
+
+/** Splits text into pieces of at most `XDATA_STRING_BYTES` bytes of UTF-8, never inside a character. */
+export function splitText(text: string): string[] {
+  const encoder = new TextEncoder();
+  const pieces: string[] = [];
+  let piece = '';
+  let bytes = 0;
+  for (const character of text) {
+    const size = encoder.encode(character).length;
+    if (bytes + size > XDATA_STRING_BYTES) {
+      pieces.push(piece);
+      piece = '';
+      bytes = 0;
+    }
+    piece += character;
+    bytes += size;
+  }
+  if (piece.length > 0) pieces.push(piece);
+  return pieces;
+}
+
+/** Replaces the object's group of `app` by the text, split into string records; empty text takes the group away. */
+export function writeText(object: CadObject, app: string, text: string): void {
+  setGroup(
+    object,
+    app,
+    splitText(text).map((value): ExtendedDataRecord => ({ tag: 'ExtendedDataString', value })),
+  );
+}

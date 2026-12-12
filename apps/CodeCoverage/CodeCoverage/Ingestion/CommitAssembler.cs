@@ -1,12 +1,11 @@
+using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Indexes;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Ingestion;
 
@@ -20,7 +19,10 @@ namespace CodeCoverage.Ingestion;
 [Register(typeof(ICommitAssembler), ServiceLifetime.Scoped)]
 public partial class CommitAssembler : ICommitAssembler
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly IRunDataFiles runData;
+
+    private MintPlayer.Spark.Files.Storage.IFileStore files => runData.Store;
     [Inject] private readonly IBaseResolver baseResolver;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly ILogger<CommitAssembler> logger;
@@ -46,10 +48,9 @@ public partial class CommitAssembler : ICommitAssembler
         var files = new Dictionary<string, FileCoverage>(StringComparer.Ordinal);
         foreach (var build in builds)
         {
-            await using var stream = await session.Advanced.StreamAsync<FileCoverage>(startsWith: $"{build.Id}/files/", token: cancellationToken);
-            while (await stream.MoveNextAsync())
+            await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(FileCoverage.FilesPrefix(build.Id.Value), cancellationToken))
             {
-                var source = stream.Current.Document;
+                var source = streamed.Document;
                 if (files.TryGetValue(source.Path, out var target))
                 {
                     CoverageMerger.MergeInto(target, source);
@@ -57,7 +58,7 @@ public partial class CommitAssembler : ICommitAssembler
                 else
                 {
                     var copy = CoverageMerger.Clone(source);
-                    copy.Origin = new FileOrigin { Kind = FileOrigin.Measured, FromSha = commit.Sha, FromBuildId = build.Id, OriginSha = commit.Sha };
+                    copy.Origin = new FileOrigin { Kind = FileOrigin.Measured, FromSha = commit.Sha, FromBuildId = build.Id.Value, OriginSha = commit.Sha };
                     files[source.Path] = copy;
                 }
             }
@@ -74,7 +75,7 @@ public partial class CommitAssembler : ICommitAssembler
             Sha = commit.Sha,
             Builds = [.. builds.Select(b => new AssemblyBuild
             {
-                BuildId = b.Id!, CiRunId = b.CiRunId, CiRunAttempt = b.CiRunAttempt,
+                BuildId = b.Id.Value, CiRunId = b.CiRunId, CiRunAttempt = b.CiRunAttempt,
                 Partial = b.Partial, CarryForward = b.CarryForward, DeclaredBaseSha = b.DeclaredBaseSha,
             })],
             HeadFileCount = head.Paths.Count,
@@ -105,7 +106,7 @@ public partial class CommitAssembler : ICommitAssembler
 
         commit.Coverage = assembly.Coverage;
         commit.AssemblyCompleteness = assembly.Completeness;
-        commit.LatestBuildId = builds[^1].Id;
+        commit.LatestBuildId = builds[^1].Id.Value;
 
         Promote(commit, repository, assembly);
         await StampDeltas(commit, repository, cancellationToken);
@@ -127,10 +128,14 @@ public partial class CommitAssembler : ICommitAssembler
     /// <summary>Finalized builds of the commit, highest attempt per run, oldest finalize first.</summary>
     private async Task<List<Build>> LoadContributingBuilds(string commitId, CancellationToken cancellationToken)
     {
-        var prefix = $"{commitId}/builds/";
-        var loaded = await session.Advanced.LoadStartingWithAsync<Build>(prefix, exclude: "*/files/*|*/flags/*|*/tree", pageSize: 256, token: cancellationToken);
+        // The builds' own prefix (#777): the files, flags and tree of each build are in collections of their own.
+        var prefix = Build.PrefixFor(commitId);
+        var loaded = new List<Build>();
+        await foreach (var streamed in session.StreamStartingWithAsync<Build>(prefix, cancellationToken))
+            if (streamed.Document is { } build)
+                loaded.Add(build);
         return loaded
-            .Where(b => b.Id is not null && !b.Id.AsSpan(prefix.Length).Contains('/'))
+            .Where(b => !b.Id.IsEmpty && !b.Id.Value.AsSpan(prefix.Length).Contains('/'))
             .Where(b => b.Status == "Finalized")
             .GroupBy(b => b.CiRunId)
             .Select(g => g.OrderByDescending(b => b.CiRunAttempt).First())
@@ -147,7 +152,7 @@ public partial class CommitAssembler : ICommitAssembler
         {
             foreach (var buildSession in build.Sessions)
             {
-                var text = await BuildAttachments.ReadTextAsync(session, build, UploadAttachments.FileListName(buildSession.SessionId), cancellationToken);
+                var text = await BuildAttachments.ReadTextAsync(files, build, UploadAttachments.FileListName(buildSession.SessionId), cancellationToken);
                 if (!string.IsNullOrWhiteSpace(text))
                     parts.Add(text);
             }
@@ -197,7 +202,7 @@ public partial class CommitAssembler : ICommitAssembler
             return;
         }
         var baseCommitId = Entities.Commit.DocumentId(EForgeProvider.GitHub, repository.GitHubId, resolved.ResolvedSha);
-        var baseHasAssembly = await session.Advanced.ExistsAsync(CommitAssembly.DocumentId(baseCommitId), cancellationToken);
+        var baseHasAssembly = await session.ExistsAsync(typeof(CommitAssembly), CommitAssembly.DocumentId(baseCommitId), cancellationToken);
         if (!baseHasAssembly && resolved.BaseBuildId is null)
         {
             reasons.Add(CommitAssembly.ReasonNoBase);
@@ -261,7 +266,13 @@ public partial class CommitAssembler : ICommitAssembler
                 files[chunk[i].Path] = copy;
                 carried++;
             }
-            session.Advanced.Evict(loaded.Values.Where(v => v is not null).ToArray());
+            // One by one: Evict takes an entity, and an array is none (RavenDB ignored it and kept every base file
+            // tracked; a relational store refuses it, #777).
+            foreach (var baseFile in loaded.Values)
+            {
+                if (baseFile is not null)
+                    session.Evict(baseFile);
+            }
         }
 
         assembly.CarriedFiles = carried;
@@ -294,18 +305,16 @@ public partial class CommitAssembler : ICommitAssembler
     {
         var prefix = CommitAssembly.FilesPrefix(commitId);
         var stale = new HashSet<string>(StringComparer.Ordinal);
-        await using (var stream = await session.Advanced.StreamAsync<FileCoverage>(startsWith: prefix, token: cancellationToken))
-        {
-            while (await stream.MoveNextAsync())
-                stale.Add(stream.Current.Id);
-        }
+        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(prefix, cancellationToken))
+            if (streamed.Id is { } id)
+                stale.Add(id);
 
         var tree = new BuildTreeSummary { BuildId = CommitAssembly.DocumentId(commitId) };
         foreach (var file in files)
         {
             var id = CommitAssembly.FileDocumentId(commitId, file.Path);
             stale.Remove(id);
-            file.Id = id;
+            file.Id = Id<FileCoverage>.FromTrusted(id);
             await session.StoreAsync(file, id, cancellationToken);
             tree.Files.Add(new TreeFileSummary
             {
@@ -318,7 +327,7 @@ public partial class CommitAssembler : ICommitAssembler
             });
         }
         foreach (var id in stale)
-            session.Delete(id);
+            session.Delete(typeof(FileCoverage), id);
 
         await session.StoreAsync(tree, CommitAssembly.TreeDocumentId(commitId), cancellationToken);
     }
@@ -445,13 +454,12 @@ public partial class CommitAssembler : ICommitAssembler
             return null;
 
         var date = commit.Date.Value;
-        var candidates = await session.Query<VCommit, Commits_ByRepository>()
-            .Where(r => r.Repository == repository.Id && r.Branch == repository.DefaultBranch
+        var candidatesRows = await session.ToListAsync(session.Query<VCommit, Commits_ByRepository>()
+            .Where(r => r.Repository == repository.Id.Value && r.Branch == repository.DefaultBranch
                 && r.CompleteCoverage && r.ContributedFromFork != true && r.Date <= date)
             .OrderByDescending(r => r.Date)
-            .OfType<Commit>()
-            .Take(5)
-            .ToListAsync(cancellationToken);
+            .Take(5), cancellationToken);
+        var candidates = await session.LoadDocumentsAsync<Commit>(candidatesRows.Select(r => r.Id), cancellationToken);
 
         return candidates.FirstOrDefault(c => !string.Equals(c.Sha, commit.Sha, StringComparison.OrdinalIgnoreCase) && c.Coverage is not null);
     }
@@ -463,11 +471,10 @@ public partial class CommitAssembler : ICommitAssembler
     /// </summary>
     private async Task RestampDependants(Commit commit, Repository repository, double? percent, CancellationToken cancellationToken)
     {
-        var children = await session.Query<VCommit, Commits_ByRepository>()
-            .Where(r => r.Repository == repository.Id && r.ParentSha == commit.Sha && r.HasCoverage)
-            .OfType<Commit>()
-            .Take(DependantLimit)
-            .ToListAsync(cancellationToken);
+        var childrenRows = await session.ToListAsync(session.Query<VCommit, Commits_ByRepository>()
+            .Where(r => r.Repository == repository.Id.Value && r.ParentSha == commit.Sha && r.HasCoverage)
+            .Take(DependantLimit), cancellationToken);
+        var children = await session.LoadDocumentsAsync<Commit>(childrenRows.Select(r => r.Id), cancellationToken);
         foreach (var child in children)
         {
             if (string.Equals(child.Sha, commit.Sha, StringComparison.OrdinalIgnoreCase))
@@ -483,12 +490,11 @@ public partial class CommitAssembler : ICommitAssembler
             return;
 
         var date = commit.Date.Value;
-        var later = await session.Query<VCommit, Commits_ByRepository>()
-            .Where(r => r.Repository == repository.Id && r.HasCoverage && r.ContributedFromFork != true && r.Date > date)
+        var laterRows = await session.ToListAsync(session.Query<VCommit, Commits_ByRepository>()
+            .Where(r => r.Repository == repository.Id.Value && r.HasCoverage && r.ContributedFromFork != true && r.Date > date)
             .OrderBy(r => r.Date)
-            .OfType<Commit>()
-            .Take(DependantLimit)
-            .ToListAsync(cancellationToken);
+            .Take(DependantLimit), cancellationToken);
+        var later = await session.LoadDocumentsAsync<Commit>(laterRows.Select(r => r.Id), cancellationToken);
         foreach (var other in later)
         {
             if (string.Equals(other.Sha, commit.Sha, StringComparison.OrdinalIgnoreCase))

@@ -5,6 +5,7 @@ using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
 
 namespace CodeCoverage.PackageVersioning;
@@ -28,7 +29,7 @@ public sealed record BackportTargetsMessage
 /// </summary>
 public partial class BackportTargetsEventsRecipient : IRecipient<ForgeWebhookMessage<PullRequestUpdated>>
 {
-    [Inject] private readonly Raven.Client.Documents.Session.IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
 
     public async Task HandleAsync(ForgeWebhookMessage<PullRequestUpdated> message, CancellationToken cancellationToken = default)
@@ -57,7 +58,7 @@ public partial class BackportTargetsEventsRecipient : IRecipient<ForgeWebhookMes
 /// </remarks>
 public partial class BackportTargetsRecipient : IRecipient<BackportTargetsMessage>
 {
-    [Inject] private readonly Raven.Client.Documents.Session.IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver integrations;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;

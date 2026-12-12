@@ -77,6 +77,19 @@ public class VersioningSettingsTests
     }
 
     [Fact]
+    public void Changelog_include_survives_the_wire_from_the_app_and_an_unknown_type_is_refused()
+    {
+        // #693 M11: the writer's run composes the notes too, so it needs the types the repository writes under "Changes".
+        var sent = new Versioning.Releases.VersioningConfig { Changelog = new() { Include = ["docs", "ci"] } }.ToSettings();
+        var json = System.Text.Json.JsonSerializer.Serialize(sent, System.Text.Json.JsonSerializerOptions.Web);
+
+        var settings = GitWriterVersioningRunEndpoint.Settings(System.Text.Json.JsonSerializer.Deserialize<VersioningSettingsWire>(json, GitWriterHost.Json));
+
+        settings!.ChangelogInclude.Should().BeEquivalentTo(["docs", "ci"]);
+        GitWriterVersioningRunEndpoint.Settings(new VersioningSettingsWire { ChangelogInclude = ["feat"] }).Should().BeNull();
+    }
+
+    [Fact]
     public void Release_lines_survive_the_wire_from_the_app()
     {
         // #568 D2, D19: the pattern and the line pins reach the writer, which reads each run's line from the branch itself.
@@ -98,6 +111,21 @@ public class VersioningSettingsTests
         GitWriterVersioningRunEndpoint.LineOf(settings, "main", "main", out line).Should().BeTrue();
         line.Should().BeNull();
         GitWriterVersioningRunEndpoint.LineOf(settings, "release/10.x", "main", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Package_inputs_survive_the_wire_from_the_app()
+    {
+        // A package's extra inputs (a Polyglot twin's sources) decide whether it releases, on the writer's run as well.
+        var sent = new Versioning.Releases.VersioningConfig
+        {
+            Packages = new() { ["@mintplayer/ng-spark"] = new() { Inputs = ["libs/gs1/MintPlayer.Spark.Gs1/pg"] } },
+        }.ToSettings();
+        var json = System.Text.Json.JsonSerializer.Serialize(sent, System.Text.Json.JsonSerializerOptions.Web);
+
+        var settings = GitWriterVersioningRunEndpoint.Settings(System.Text.Json.JsonSerializer.Deserialize<VersioningSettingsWire>(json, GitWriterHost.Json));
+
+        settings!.PackageInputs["@mintplayer/ng-spark"].Should().Equal("libs/gs1/MintPlayer.Spark.Gs1/pg");
     }
 
     [Fact]
@@ -128,6 +156,10 @@ public class VersioningSettingsTests
         new VersioningSettingsWire { LinePins = new() { ["Acme"] = "Dot Net" } },
         new VersioningSettingsWire { LinePrerelease = new() { ["release/dotnet-11.x"] = Versioning.Versions.PrereleasePin.Upstream } },
         new VersioningSettingsWire { LinePrerelease = new() { ["dotnet-011.x"] = Versioning.Versions.PrereleasePin.Upstream } },
+        new VersioningSettingsWire { PackageInputs = new() { ["not an id"] = ["src"] } },
+        new VersioningSettingsWire { PackageInputs = new() { ["@acme/web"] = ["../outside"] } },
+        new VersioningSettingsWire { PackageInputs = new() { ["@acme/web"] = ["src/*.pg"] } },
+        new VersioningSettingsWire { PackageInputs = new() { ["@acme/web"] = [.. Enumerable.Range(0, 17).Select(i => $"src/{i}")] } },
     };
 
     [Theory]

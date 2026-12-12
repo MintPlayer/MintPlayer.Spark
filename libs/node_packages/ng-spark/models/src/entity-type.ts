@@ -28,6 +28,18 @@ export enum EReferenceDisplayType {
  */
 export type RefreshTrigger = 'None' | 'Auto' | 'ValueChanged' | 'Blur';
 
+/** The model's `fileOptions` of a `BinaryFile`/`Image` attribute (#700). The server enforces every one of them again. */
+export interface SparkAttributeFileOptions {
+  /** MIME types and/or extensions (`image/png`, `.pdf`); the input's `accept`. */
+  accept?: string[];
+  maxBytes?: number;
+  /** For a list: how many files at most (the server's default is 10). */
+  maxCount?: number;
+  variants?: Record<string, number>;
+  maxPixels?: number;
+  delivery?: 'Redirect' | 'Proxy';
+}
+
 export interface EntityAttributeDefinition {
   id: string;
   name: string;
@@ -73,6 +85,13 @@ export interface EntityAttributeDefinition {
    * cannot claim a trigger the model did not declare.
    */
   triggersRefresh?: RefreshTrigger;
+  /**
+   * For a `BinaryFile`/`Image` attribute (#700): true when it holds a stored file (uploaded through the Files endpoints),
+   * absent when it holds a URL string. Set by the server per caller from the property's CLR type.
+   */
+  storesFile?: boolean;
+  /** For a `BinaryFile`/`Image` attribute (#700): what it accepts and how much. */
+  fileOptions?: SparkAttributeFileOptions;
   /** For LookupReference attributes, specifies the lookup reference type name */
   lookupReferenceType?: string;
   /**
@@ -90,6 +109,12 @@ export interface EntityAttributeDefinition {
   renderer?: string;
   /** Options passed to the renderer component */
   rendererOptions?: Record<string, any>;
+  /**
+   * Per object, never in the model: set from the object's own attribute through the overlay (#753, G5). The object
+   * stands for several (a bulk edit) and their values of this attribute differ, so it has no value; the editor shows
+   * "Varies" and only a value the user sets is written.
+   */
+  differsInBulkEditMode?: boolean;
 }
 
 export interface AttributeTab {
@@ -99,6 +124,11 @@ export interface AttributeTab {
   order: number;
   /** Number of columns for the grid layout within this tab */
   columnCount?: number;
+  /**
+   * The tab's section id: its name in kebab case, computed by the server and never in a model file (#721, Dec1). A URL's
+   * `#fragment` names it. Absent on the synthetic default tab, which has no id (Dec3).
+   */
+  anchor?: string;
 }
 
 export interface AttributeGroup {
@@ -108,6 +138,8 @@ export interface AttributeGroup {
   /** References an AttributeTab.id to assign this group to a tab */
   tab?: string;
   order: number;
+  /** The group card's section id: its name in kebab case, computed by the server (#721, Dec1). */
+  anchor?: string;
 }
 
 /**

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -17,6 +18,9 @@ namespace MintPlayer.Spark.Tests.Settings;
 /// </summary>
 public class SparkSettingsTests : SparkTestDriver
 {
+    /// <summary>The settings' documents, so a relational store has their table.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddSettings(typeof(StSettings));
+
     public static class StSettings
     {
         public static readonly SparkSetting<int> MaxPages = new("Seo:Limits:Unverified:MaxPages", 5, "Pages per audit of an unverified site.");
@@ -60,10 +64,10 @@ public class SparkSettingsTests : SparkTestDriver
 
     private async Task StoreValueAsync(string key, string? value)
     {
-        using var session = Store.OpenAsyncSession();
-        var setting = await session.LoadAsync<Setting>(Setting.IdFor(key)) ?? new Setting { Id = Setting.IdFor(key), Key = key };
+        using var session = OpenSession();
+        var setting = await session.LoadAsync<Setting>(Setting.IdFor(key).Value) ?? new Setting { Id = Setting.IdFor(key), Key = key };
         setting.Value = value;
-        await session.StoreAsync(setting, setting.Id);
+        await session.StoreAsync(setting, setting.Id.Value);
         await session.SaveChangesAsync();
     }
 
@@ -92,9 +96,9 @@ public class SparkSettingsTests : SparkTestDriver
     public async Task Deleting_the_stored_value_falls_back_to_configuration()
     {
         await StoreValueAsync(StSettings.MaxPages.Key, "25");
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
-            session.Delete(Setting.IdFor(StSettings.MaxPages.Key));
+            session.Delete(typeof(Setting), Setting.IdFor(StSettings.MaxPages.Key).Value);
             await session.SaveChangesAsync();
         }
 
@@ -191,10 +195,10 @@ public class SparkSettingsTests : SparkTestDriver
 
         (await seeder.SeedAsync(CancellationToken.None)).Should().Be(3);
         await StoreValueAsync(StSettings.MaxPages.Key, "25");
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
             // A stale description from an older build, which the next seed refreshes.
-            var stale = await session.LoadAsync<Setting>(Setting.IdFor(StSettings.CoolDown.Key));
+            var stale = await session.LoadAsync<Setting>(Setting.IdFor(StSettings.CoolDown.Key).Value);
             stale.Description = "old text";
             stale.Value = "00:10:00";
             await session.SaveChangesAsync();
@@ -203,8 +207,8 @@ public class SparkSettingsTests : SparkTestDriver
         (await seeder.SeedAsync(CancellationToken.None)).Should().Be(1, "only the stale description is rewritten");
         (await seeder.SeedAsync(CancellationToken.None)).Should().Be(0, "a second run changes nothing");
 
-        using var check = Store.OpenAsyncSession();
-        var all = await check.Advanced.LoadStartingWithAsync<Setting>("Settings/");
+        using var check = OpenSession();
+        var all = await check.LoadStartingWithAsync<Setting>("Settings/");
         all.Select(s => s.Id).Should().BeEquivalentTo(
             [Setting.IdFor(StSettings.MaxPages.Key), Setting.IdFor(StSettings.CoolDown.Key), Setting.IdFor(StSettings.IntrusiveProbes.Key)]);
         var maxPages = all.Single(s => s.Key == StSettings.MaxPages.Key);

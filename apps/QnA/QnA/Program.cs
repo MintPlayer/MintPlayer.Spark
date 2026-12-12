@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
 using MintPlayer.Spark;
+using MintPlayer.Spark.Commands;
+using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Authorization.Configuration;
 using MintPlayer.Spark.Authorization.Extensions;
@@ -11,6 +13,7 @@ using MintPlayer.Spark.History;
 using MintPlayer.Spark.MailManager;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Moderation;
+using MintPlayer.Spark.Notifications;
 using MintPlayer.Spark.SoftDelete;
 using QnA;
 using QnA.Interceptors;
@@ -56,6 +59,13 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     // AddModeration registers itself.
     spark.AddMessaging();
     spark.AddMailManager();
+    // RemindMeAction's delayed QuestionReminderMessage.
+    spark.AddRecipients();
+
+    // #710: stored notifications in the bell, for signed-in users and for anonymous visitors. The "notifications:users"
+    // slot is bound to both groups in security.json; a visitor gets a visitor id (24 h, sliding) when RemindMe needs
+    // one, and its notifications move to the account at sign-in. QnA is the anonymous demo (PRD G2).
+    spark.AddNotifications();
 
     // M6: deleting a question or an answer marks it deleted; moderators restore and purge.
     spark.AddSoftDelete();
@@ -83,11 +93,10 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddInterceptor<QuestionTranslatorFormInterceptor>();
 });
 
-builder.Services.AddScoped<QnAAccess>();
-builder.Services.AddScoped<QuestionStateChanges>();
-// An after-deletion handler: the goodbye mail is queued only once the store deleted the account
-// (Moderation's deletion handler removed the votes and flags before that).
-builder.Services.AddScoped<ISparkAccountDeletedHandler<SparkUser>, QnAAccountDeletionHandler>();
+// QnA's services, each with its lifetime in [Register] above the class (Services/). One is an after-deletion handler:
+// the goodbye mail is queued only once the store deleted the account (Moderation's deletion handler removed the votes
+// and flags before that).
+builder.Services.AddQnA();
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -99,26 +108,12 @@ builder.Services.AddSpaStaticFilesImproved(configuration =>
     configuration.RootPath = "ClientApp/dist/ClientApp/browser";
 });
 
-// Model synchronization is a build step, not a run mode: it writes App_Data/Model/*.json from the
-// entity classes and needs no database, so it runs here and the process returns before Build().
-if (builder.SynchronizeSparkModelsIfRequested(args))
-    return;
-
-// Writes a starting App_Data/security.json for an application that has none. Never overwrites.
-if (builder.InitializeSparkSecurityIfRequested(args))
-    return;
-
-// --spark-init-moderation prints the security.json rights each privilege in moderation.json needs.
-// It writes nothing; QnA's security.json was reviewed against its output.
-if (builder.InitializeSparkModerationIfRequested(args))
-    return;
-
-// --spark-verify-security fails the build when the set of rights reachable WITHOUT signing in
-// has changed (App_Data/securityPosture.txt).
-if (builder.VerifySparkSecurityIfRequested(args))
-    return;
-
 var app = builder.Build();
+
+// Spark's commands (--spark-help lists them): model synchronization, security, and every package's own. Building the
+// host constructs no service and opens no connection, so the ones that need no database run in CI.
+if (await app.RunSparkCommandIfRequestedAsync(args))
+    return;
 
 if (builder.Configuration.GetValue("Spark:HttpsRedirection", true))
     app.UseHttpsRedirection();

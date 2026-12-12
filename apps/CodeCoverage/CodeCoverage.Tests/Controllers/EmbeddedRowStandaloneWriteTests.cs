@@ -1,7 +1,10 @@
+using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Helpers;
+using MintPlayer.Spark.Testing;
 using System.Text.Json.Nodes;
 using CodeCoverage.Entities;
 using CodeCoverage.Tests._Infrastructure;
-using Raven.Client.Documents.Operations;
 using Xunit;
 
 namespace CodeCoverage.Tests.Controllers;
@@ -14,6 +17,7 @@ namespace CodeCoverage.Tests.Controllers;
 /// owner's included, and nothing is stored; the owner edits the rows through the account's save
 /// (<see cref="PrSizeLabelSwitchEndToEndTests"/>).
 /// </summary>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class EmbeddedRowStandaloneWriteTests(OwnerPrivacyHostFixture host) : IClassFixture<OwnerPrivacyHostFixture>
 {
@@ -58,8 +62,9 @@ public class EmbeddedRowStandaloneWriteTests(OwnerPrivacyHostFixture host) : ICl
 
         // A signed-in caller's row refusal is Spark's uniform "Not found".
         ((int)status).Should().Be(404, body);
-        var collection = host.Store.Conventions.FindCollectionName(typeof(PrSizeLabel).Assembly.GetType($"CodeCoverage.Entities.{typeName}")!);
-        var stats = await host.Store.Maintenance.SendAsync(new GetCollectionStatisticsOperation());
-        stats.Collections.Should().NotContainKey(collection);
+        // No collection of the row's type holds anything, on whichever store the host runs (#777).
+        var collection = host.Factory.Services.GetRequiredService<ICollectionHelper>().GetCollectionName(typeName);
+        var stats = await host.Factory.Services.GetRequiredService<ISparkStoreStatistics>().GetAsync();
+        stats.Collections.Where(c => string.Equals(c.Name, collection, StringComparison.OrdinalIgnoreCase) && c.Documents > 0).Should().BeEmpty();
     }
 }

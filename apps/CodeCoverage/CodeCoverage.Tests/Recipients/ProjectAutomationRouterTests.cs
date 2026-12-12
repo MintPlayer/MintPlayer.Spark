@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Recipients;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -5,7 +7,6 @@ using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Webhooks.GitHub.Configuration;
 using MintPlayer.Spark.Webhooks.GitHub.Messages;
 using Octokit.Webhooks;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Recipients;
@@ -19,18 +20,17 @@ namespace CodeCoverage.Tests.Recipients;
 /// choice between a keyed and an unkeyed broadcast are asserted too. Every refusal is silent in
 /// production — a rule simply never fires — which is why each gets a case.
 /// </remarks>
-public class ProjectAutomationRouterTests : CoverageRavenTest
+public class ProjectAutomationRouterTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long OurAppId = 4567511;
 
     private const string OurCheckRun = """{"check_run":{"app":{"id":4567511}}}""";
 
-    private static async Task SeedBoardAsync(IDocumentStore store, string owner, bool enabled = true,
+    private static async Task SeedBoardAsync(ISparkStore store, string owner, bool enabled = true,
         RepositoryConnection connection = RepositoryConnection.Connected)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new GitHubProject
         {
             OwnerLogin = owner, NodeId = $"PVT_{owner}", Number = 1, Name = "Board",
@@ -51,11 +51,11 @@ public class ProjectAutomationRouterTests : CoverageRavenTest
             Headers = new WebhookHeaders { Event = eventType, Delivery = delivery },
         };
 
-    private async Task<RecordingMessageBus> RouteAsync(IDocumentStore store, GitHubWebhookMessage message, long? appId = OurAppId)
+    private async Task<RecordingMessageBus> RouteAsync(ISparkStore store, GitHubWebhookMessage message, long? appId = OurAppId)
     {
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         var bus = new RecordingMessageBus();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var router = new ProjectAutomationRouter(
             session, bus, NullLogger<ProjectAutomationRouter>.Instance,
             Options.Create(new GitHubWebhooksOptions { ProductionAppId = appId }));
@@ -66,7 +66,7 @@ public class ProjectAutomationRouterTests : CoverageRavenTest
     [Fact]
     public async Task An_automatable_delivery_for_an_automated_owner_is_forwarded_once_per_delivery()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store, "acme");
 
         var bus = await RouteAsync(store, Delivery());
@@ -88,7 +88,7 @@ public class ProjectAutomationRouterTests : CoverageRavenTest
     [InlineData(" ")]
     public async Task A_delivery_without_an_id_is_forwarded_without_deduplication(string? delivery)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store, "acme");
 
         var bus = await RouteAsync(store, Delivery(delivery: delivery));
@@ -102,7 +102,7 @@ public class ProjectAutomationRouterTests : CoverageRavenTest
     [InlineData("installation")]
     public async Task An_event_no_rule_can_react_to_is_dropped(string eventType)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store, "acme");
 
         (await RouteAsync(store, Delivery(eventType: eventType))).Messages.Should().BeEmpty();
@@ -113,7 +113,7 @@ public class ProjectAutomationRouterTests : CoverageRavenTest
     [InlineData("")]
     public async Task A_delivery_without_a_repository_is_dropped(string? repository)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store, "acme");
 
         (await RouteAsync(store, Delivery(repository: repository))).Messages.Should().BeEmpty();
@@ -123,7 +123,7 @@ public class ProjectAutomationRouterTests : CoverageRavenTest
     [Fact]
     public async Task A_delivery_this_app_caused_is_dropped()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store, "acme");
 
         var bus = await RouteAsync(store, Delivery(eventType: "check_run", json: OurCheckRun));
@@ -138,7 +138,7 @@ public class ProjectAutomationRouterTests : CoverageRavenTest
     [Fact]
     public async Task Without_an_app_id_nothing_is_treated_as_self_authored()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store, "acme");
 
         var bus = await RouteAsync(store, Delivery(eventType: "check_run", json: OurCheckRun), appId: null);
@@ -150,7 +150,7 @@ public class ProjectAutomationRouterTests : CoverageRavenTest
     [Fact]
     public async Task An_unparseable_body_is_forwarded_rather_than_dropped()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store, "acme");
 
         (await RouteAsync(store, Delivery(json: "{not json"))).Of<ProjectAutomationMessage>().Should().ContainSingle();
@@ -162,7 +162,7 @@ public class ProjectAutomationRouterTests : CoverageRavenTest
     [InlineData("acme", true, RepositoryConnection.Disconnected)]       // no token may reach it any more
     public async Task A_delivery_no_reachable_board_automates_is_dropped(string boardOwner, bool enabled, RepositoryConnection connection)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedBoardAsync(store, boardOwner, enabled, connection);
 
         (await RouteAsync(store, Delivery())).Messages.Should().BeEmpty();

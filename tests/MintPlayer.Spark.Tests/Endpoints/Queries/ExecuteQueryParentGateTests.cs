@@ -42,7 +42,7 @@ public class ExecuteQueryParentGateTests : SparkTestDriver
             },
         ];
 
-        _factory = new SparkEndpointFactory<GuardedContext>(Store, new[] { docType });
+        _factory = new SparkEndpointFactory<GuardedContext>(Database, new[] { docType });
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
     }
 
@@ -54,7 +54,7 @@ public class ExecuteQueryParentGateTests : SparkTestDriver
     }
 
     private Task SeedAsync(params GuardedDoc[] docs)
-        => base.SeedAsync(async session =>
+        => _factory.SeedAsync(async session =>
         {
             foreach (var d in docs) await session.StoreAsync(d);
         });

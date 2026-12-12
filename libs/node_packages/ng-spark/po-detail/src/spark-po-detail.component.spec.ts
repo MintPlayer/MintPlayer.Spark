@@ -485,6 +485,20 @@ describe('SparkPoDetailComponent', () => {
     // arrives carrying the answer. Coverage shipped an irreversible red "Delete data" button on
     // every repository page, healthy ones included, that only admitted it would refuse AFTER the
     // confirmation prompt.
+    it('draws the notifications the object carries (#735)', async () => {
+      const { harness } = await setup({
+        get: vi.fn().mockResolvedValue({ ...existingItem, notifications: [{ message: { en: 'This person is archived.' }, kind: 2 }] }),
+      } as any);
+
+      await harness.navigateByUrl('/po/person/people%2F1', SparkPoDetailComponent);
+      await harness.fixture.whenStable();
+      harness.fixture.detectChanges();
+      await harness.fixture.whenStable();
+
+      const page = harness.routeNativeElement as HTMLElement;
+      expect(page.querySelector('spark-page-notifications bs-alert')?.textContent).toContain('This person is archived.');
+    });
+
     async function withDisabled(disabledActions: string[] | undefined) {
       const { harness } = await setup();
       const c = await harness.navigateByUrl('/po/person/people%2F1', SparkPoDetailComponent);
@@ -578,6 +592,20 @@ describe('SparkPoDetailComponent', () => {
     expect(request.mock.calls.map(([key]) => key)).toEqual(['person-friends', 'person-pets']);
     const lastRequest = Math.max(...request.mock.invocationCallOrder);
     expect(lastRequest).toBeLessThan((service.get as any).mock.invocationCallOrder[0]);
+  });
+
+  /** #721: a sub-query card's section id is its query's alias, which the server serves as the entry's query. */
+  it('gives each sub-query card its alias as section id (#721)', async () => {
+    const withSubQuery = { ...personType, queries: ['person-friends', { query: 'person-pets' }] } as any;
+    const { harness } = await setup({
+      getEntityTypes: vi.fn().mockResolvedValue([withSubQuery]),
+      getQuery: vi.fn().mockReturnValue(new Promise(() => undefined)),
+    } as any);
+    await harness.navigateByUrl('/po/person/people%2F1', SparkPoDetailComponent);
+    await harness.fixture.whenStable();
+
+    const cards = [...harness.routeNativeElement!.querySelectorAll('spark-query-card')];
+    expect(cards.map(card => card.id)).toEqual(['person-friends', 'person-pets']);
   });
 
   it('onCustomAction failure sets actionError and keeps the page', async () => {

@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Http;
 
@@ -11,6 +13,7 @@ internal interface ISafeHttpDnsResolver
     Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken);
 }
 
+[Register(typeof(ISafeHttpDnsResolver), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed class SystemDnsResolver : ISafeHttpDnsResolver
 {
     public Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken)

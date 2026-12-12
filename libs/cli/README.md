@@ -17,17 +17,18 @@ Or install the tool once: `dotnet tool install -g MintPlayer.Spark.Cli`, then `s
 |---|---|
 | `[name]` | The solution, app project and namespace. |
 | `-o`, `--output` | The directory to create; defaults to the name. |
-| `--store RavenDB\|InMemory` | Most features need RavenDB. |
+| `--store RavenDB\|SqlServer\|PostgreSql\|InMemory` | The OpenSearch engine needs RavenDB. On SQL Server and PostgreSQL the database comes from `ConnectionStrings:Spark`, and the app creates it at its first start. |
 | `--auth none\|authorization\|oidc` | Local accounts, or an external provider with `--oidc-authority <url>`. |
 | `--features a,b` | Feature flags (`migrations,history,…`) or `none`; prerequisites are added. |
 | `--no-client` | No Angular client. |
 | `-y`, `--yes`, `--no-interactive` | Ask nothing. On CI and with piped input nothing is asked anyway. |
 | `--skip-npm`, `--skip-sync` | Skip `npm install` in ClientApp, or the first model synchronization. |
 
-Before generating, `new` refuses combinations the template cannot build (a RavenDB feature on InMemory, sign-in
-without RavenDB, a client feature with `--no-client`), checks that RavenDB answers at `http://localhost:8080` (and
+Before generating, `new` refuses combinations the template cannot build (a RavenDB feature on another store, a client
+feature with `--no-client`), checks that RavenDB answers at `http://localhost:8080` when the store is RavenDB (and
 offers InMemory when it does not), and checks the OIDC authority's discovery document. Afterwards it runs
-`npm install` and `--spark-synchronize-model`, so the first `dotnet run` starts a working app.
+`npm install` and `--spark-synchronize-model`, which on SQL Server and PostgreSQL also writes the first migration, so
+the first `dotnet run` starts a working app.
 
 The tool installs the `MintPlayer.Spark.Templates` version released with it (`dotnet new install … --force`) when
 another version, or none, is installed.

@@ -1,3 +1,6 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions;
 using System.Net;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -5,7 +8,6 @@ using CodeCoverage.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Messaging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -97,13 +99,13 @@ public class GitHubRateLimitTests
 
     private static Repository Target(bool isPrivate = true) => new()
     {
-        Id = Repository.DocumentId(EForgeProvider.GitHub, 910040), GitHubId = 910040, Name = "widget", FullName = "acme/widget", OwnerLogin = "acme",
+        Id = Id<Repository>.FromTrusted(Repository.DocumentId(EForgeProvider.GitHub, 910040)), GitHubId = 910040, Name = "widget", FullName = "acme/widget", OwnerLogin = "acme",
         Account = AccountId, IsPrivate = isPrivate, DefaultBranch = "main",
     };
 
-    private static IAsyncDocumentSession Session()
+    private static ISparkSession Session()
     {
-        var session = Substitute.For<IAsyncDocumentSession>();
+        var session = Substitute.For<ISparkSession>();
         session.LoadAsync<Account>(AccountId, Arg.Any<CancellationToken>()).Returns(new Account { GitHubId = 77, Login = "acme", InstallationId = InstallationId });
         return session;
     }

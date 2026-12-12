@@ -1,7 +1,7 @@
 {
   "$schema": "http://json.schemastore.org/template",
   "author": "MintPlayer",
-  "classifications": [ "Web", "Spark", "Angular", "RavenDB" ],
+  "classifications": [ "Web", "Spark", "Angular", "RavenDB", "SQL Server", "PostgreSQL" ],
   "identity": "MintPlayer.Spark.Templates.SparkApp",
   "groupIdentity": "MintPlayer.Spark.Templates.SparkApp",
   "name": "Spark application",
@@ -13,10 +13,10 @@
   "primaryOutputs": [
     { "path": "SparkApp/SparkApp.csproj", "condition": "(!VsNested)" },
     { "path": "SparkApp.Library/SparkApp.Library.csproj", "condition": "(!VsNested)" },
-    { "path": "SparkApp.Tests/SparkApp.Tests.csproj", "condition": "(!VsNested && IsRaven)" },
+    { "path": "SparkApp.Tests/SparkApp.Tests.csproj", "condition": "(!VsNested)" },
     { "path": "../SparkApp/SparkApp.csproj", "condition": "(VsNested)" },
     { "path": "../SparkApp.Library/SparkApp.Library.csproj", "condition": "(VsNested)" },
-    { "path": "../SparkApp.Tests/SparkApp.Tests.csproj", "condition": "(VsNested && IsRaven)" }
+    { "path": "../SparkApp.Tests/SparkApp.Tests.csproj", "condition": "(VsNested)" }
   ],
   "guids": [ "a587cfbf-0605-4d67-9334-2e85c234c343" ],
   "symbols": {
@@ -24,23 +24,27 @@
       "type": "parameter",
       "datatype": "choice",
       "displayName": "Store",
-      "description": "Where the data lives. Most features need RavenDB.",
+      "description": "Where the data lives. The OpenSearch engine needs RavenDB.",
       "defaultValue": "RavenDB",
       "choices": [
         { "choice": "RavenDB", "displayName": "RavenDB", "description": "A RavenDB server (Spark:RavenDb in appsettings.json)." },
-        { "choice": "InMemory", "displayName": "In memory", "description": "No database: data resets on every restart. Core features only." }
+        { "choice": "SqlServer", "displayName": "SQL Server", "description": "SQL Server 2022 or later (ConnectionStrings:Spark). The schema is a migration that --spark-synchronize-model writes." },
+        { "choice": "PostgreSql", "displayName": "PostgreSQL", "description": "PostgreSQL 17 or later (ConnectionStrings:Spark). The schema is a migration that --spark-synchronize-model writes." },
+        { "choice": "InMemory", "displayName": "In memory", "description": "No database: data resets on every restart." }
       ]
     },
     "IsRaven": { "type": "computed", "value": "(Store == \"RavenDB\")" },
+    "IsSqlServer": { "type": "computed", "value": "(Store == \"SqlServer\")" },
+    "IsPostgreSql": { "type": "computed", "value": "(Store == \"PostgreSql\")" },
+    "IsRelational": { "type": "computed", "value": "(Store == \"SqlServer\" || Store == \"PostgreSql\")" },
     "IsInMemory": { "type": "computed", "value": "(Store == \"InMemory\")" },
 
     "AuthMode": {
       "type": "parameter",
       "datatype": "choice",
       "displayName": "Sign-in",
-      "description": "Accounts and group-based access control (MintPlayer.Spark.Authorization). Needs RavenDB.",
+      "description": "Accounts and group-based access control (MintPlayer.Spark.Authorization).",
       "defaultValue": "none",
-      "isEnabled": "Store == \"RavenDB\"",
       "choices": [
         { "choice": "none", "displayName": "None", "description": "No accounts: every visitor is anonymous." },
         { "choice": "authorization", "displayName": "Local accounts", "description": "Password accounts and security.json groups." },
@@ -57,7 +61,7 @@
       "defaultValue": "",
       "replaces": "OIDC_AUTHORITY_PLACEHOLDER"
     },
-    "HasOidc": { "type": "computed", "value": "(IsRaven && AuthMode == \"oidc\")" },
+    "HasOidc": { "type": "computed", "value": "(AuthMode == \"oidc\")" },
 
     "NoClient": {
       "type": "parameter",
@@ -67,6 +71,20 @@
       "defaultValue": "false"
     },
     "HasClient": { "type": "computed", "value": "(!(NoClient && true))" },
+
+    "Layout": {
+      "type": "parameter",
+      "datatype": "choice",
+      "displayName": "Layout",
+      "description": "The Angular client's application frame. Both render the menu from App_Data/programUnits.json.",
+      "isEnabled": "(!NoClient)",
+      "defaultValue": "shell",
+      "choices": [
+        { "choice": "shell", "displayName": "Sidebar", "description": "<spark-shell>: a top bar and a side menu of accordion groups." },
+        { "choice": "navbar", "displayName": "Top navbar", "description": "<spark-navbar>: a fixed top bar with a dropdown per group." }
+      ]
+    },
+    "IsNavbar": { "type": "computed", "value": "(Layout == \"navbar\")" },
 
     "HostIdentifier": { "type": "bind", "binding": "HostIdentifier" },
     "IsCli": { "type": "computed", "value": "(HostIdentifier == \"dotnetcli\" || HostIdentifier == \"dotnetcli-preview\")" },
@@ -98,14 +116,14 @@
       "target": "./",
       "modifiers": [
         { "condition": "(!IsCli)", "exclude": [ "SparkApp.slnx" ] },
-        { "condition": "(!HasClient)", "exclude": [ "SparkApp/ClientApp/**" ] },
-        { "condition": "(!IsRaven)", "exclude": [ "SparkApp.Tests/**" ] },
+        { "condition": "(!HasClient)", "exclude": [ "SparkApp/ClientApp/**", "SparkApp/Program.Client.cs" ] },
         { "condition": "(!UseControllers)", "exclude": [ "SparkApp/Controllers/**" ] },
         { "condition": "(!UseMigrations)", "exclude": [ "SparkApp/Migrations/**" ] },
         { "condition": "(!UseCron)", "exclude": [ "SparkApp/Jobs/**" ] },
         { "condition": "(!UseSettings)", "exclude": [ "SparkApp/AppSettings.cs" ] },
         { "condition": "(!UseGitHubWebhooks)", "exclude": [ "SparkApp/Webhooks/**" ] },
-        { "condition": "(!UseBoards)", "exclude": [ "SparkApp/App_Data/boards.json" ] }
+        { "condition": "(!UseBoards)", "exclude": [ "SparkApp/App_Data/boards.json" ] },
+        { "condition": "(!IsInMemory)", "exclude": [ "SparkApp.Tests/SparkTestDatabase.cs" ] }
       ]
     },
     {
@@ -114,14 +132,14 @@
       "target": "../",
       "modifiers": [
         { "exclude": [ "SparkApp.slnx" ] },
-        { "condition": "(!HasClient)", "exclude": [ "SparkApp/ClientApp/**" ] },
-        { "condition": "(!IsRaven)", "exclude": [ "SparkApp.Tests/**" ] },
+        { "condition": "(!HasClient)", "exclude": [ "SparkApp/ClientApp/**", "SparkApp/Program.Client.cs" ] },
         { "condition": "(!UseControllers)", "exclude": [ "SparkApp/Controllers/**" ] },
         { "condition": "(!UseMigrations)", "exclude": [ "SparkApp/Migrations/**" ] },
         { "condition": "(!UseCron)", "exclude": [ "SparkApp/Jobs/**" ] },
         { "condition": "(!UseSettings)", "exclude": [ "SparkApp/AppSettings.cs" ] },
         { "condition": "(!UseGitHubWebhooks)", "exclude": [ "SparkApp/Webhooks/**" ] },
-        { "condition": "(!UseBoards)", "exclude": [ "SparkApp/App_Data/boards.json" ] }
+        { "condition": "(!UseBoards)", "exclude": [ "SparkApp/App_Data/boards.json" ] },
+        { "condition": "(!IsInMemory)", "exclude": [ "SparkApp.Tests/SparkTestDatabase.cs" ] }
       ]
     }
   ],

@@ -1,6 +1,7 @@
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Media;
 
@@ -15,7 +16,7 @@ namespace MintPlayer.Media;
 /// </remarks>
 public partial class MediaUrlsAddedRecipient : IRecipient<MediaUrlsAdded>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IMediaThumbnailResolver> resolvers;
     [Inject] private readonly TimeProvider timeProvider;
 
@@ -42,7 +43,7 @@ public partial class MediaUrlsAddedRecipient : IRecipient<MediaUrlsAdded>
                 var thumbnail = await byPlatform[media.Platform].ResolveAsync(media, cancellationToken);
                 resolved.Add(new MediaThumbnail
                 {
-                    Id = id,
+                    Id = Id<MediaThumbnail>.FromTrusted(id),
                     Platform = media.Platform,
                     PlatformId = media.Id,
                     ThumbnailUrl = thumbnail,
@@ -55,7 +56,7 @@ public partial class MediaUrlsAddedRecipient : IRecipient<MediaUrlsAdded>
             if (resolved.Count > 0)
             {
                 foreach (var document in resolved)
-                    await session.StoreAsync(document, document.Id, CancellationToken.None);
+                    await session.StoreAsync(document, document.Id.Value, CancellationToken.None);
                 await session.SaveChangesAsync(CancellationToken.None);
             }
         }

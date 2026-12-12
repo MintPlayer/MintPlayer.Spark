@@ -2,7 +2,8 @@ using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -27,6 +28,7 @@ namespace MintPlayer.Spark.Messaging.Services;
 /// remains available for deployments that want that back and have the licence headroom.
 /// </para>
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed partial class MessageQueueRouter : IAsyncDisposable
 {
     /// <summary>
@@ -38,7 +40,7 @@ internal sealed partial class MessageQueueRouter : IAsyncDisposable
     private const int LaneCapacity = 512;
 
     [Inject] private readonly MessageProcessor processor;
-    [Inject] private readonly IDocumentStore documentStore;
+    [Inject] private readonly ISparkStore documentStore;
     [Inject] private readonly IOptions<SparkMessagingOptions> optionsAccessor;
     [Inject] private readonly ILogger<MessageQueueRouter> logger;
 

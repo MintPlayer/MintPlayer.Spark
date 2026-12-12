@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
@@ -88,17 +89,16 @@ public class ExternalLoginLinkingTests : SparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-                    services.AddSparkAuthentication<SparkUser>();
-                    services.AddTestMailSink(); // #460 D6: registration needs a mail sender
-                    services.AddAuthorization();
-                    services.AddRouting();
-                    services.Configure<SparkAuthenticationOptions>(o =>
+                    // The options go to AddAuthentication: it registers the one instance behind IOptions<>.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(o =>
                     {
                         o.ExternalLoginLinking = linking;
                         // The mode MapSparkIdentityApi's former parameter defaulted to.
                         o.LocalCredentials = SparkLocalCredentials.Full;
-                    });
+                    }));
+                    services.AddTestMailSink(); // #460 D6: registration needs a mail sender
+                    services.AddAuthorization();
+                    services.AddRouting();
                     services.AddSingleton<ISparkLinkConfirmationSender<SparkUser>>(_sender);
                     services.AddScoped(_ => _signInManager);
                     services.AddScoped(_ => _userManager);
@@ -110,7 +110,7 @@ public class ExternalLoginLinkingTests : SparkTestDriver
                     app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         return host.GetTestServer();
     }

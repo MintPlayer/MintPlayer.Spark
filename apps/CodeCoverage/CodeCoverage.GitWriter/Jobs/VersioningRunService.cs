@@ -3,6 +3,7 @@ using CodeCoverage.Versioning.Git;
 using CodeCoverage.Versioning.Graph;
 using CodeCoverage.Versioning.Releases;
 using CodeCoverage.Versioning.Versions;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.GitWriter.Jobs;
 
@@ -16,6 +17,15 @@ public sealed record VersioningPlanJob(
 {
     /// <summary>The release line of <see cref="Branch"/> when lines are on (#568 D1).</summary>
     public ReleaseLine? Line { get; init; }
+
+    /// <summary>#693 Q12: compose each planned release's notes too.</summary>
+    public bool Notes { get; init; }
+
+    /// <summary>
+    /// Changelog × release lines R1: <see cref="Commit"/> is on <see cref="DefaultBranch"/>, planned for the line
+    /// <see cref="Branch"/> as if promoted now. A promotion's tree is the commit's tree, so the plan is exact.
+    /// </summary>
+    public bool Promoted { get; init; }
 }
 
 /// <summary>A validated <c>POST /jobs/versioning/backfill</c> (#638 D5-D8).</summary>
@@ -39,8 +49,11 @@ public sealed record VersioningEcosystemsJob(
 /// configuration off and no credential anywhere. Everything that reaches the forge goes through the job's
 /// <see cref="GitRunner"/>, as in <see cref="TagService"/>.
 /// </remarks>
-public sealed class VersioningRunService(JobRunner jobs)
+[Register(ServiceLifetime.Singleton)]
+public sealed partial class VersioningRunService
 {
+    [Inject] private readonly JobRunner jobs;
+
     public Task<VersioningRunResponse> RunAsync(VersioningRunJob job) => jobs.RunAsync("versioning-run", job.Repo, async context =>
     {
         await context.RequireAsync(["init", "--bare", "--quiet", "--template=", context.GitDirectory], inRepository: false);
@@ -146,19 +159,37 @@ public sealed class VersioningRunService(JobRunner jobs)
     public Task<VersioningPlanResponse> PlanAsync(VersioningPlanJob job) => jobs.RunAsync("versioning-plan", job.Repo, async context =>
     {
         await context.RequireAsync(["init", "--bare", "--quiet", "--template=", context.GitDirectory], inRepository: false);
+        // Promoted (R1): the commit lives on the default branch; the line itself only matters through its tags.
+        var source = job.Promoted ? job.DefaultBranch : job.Branch;
         await context.RequireAsync(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", job.CloneUrl.AbsoluteUri,
-            $"+refs/heads/{job.Branch}:refs/heads/{job.Branch}", "+refs/tags/*:refs/tags/*"], job.Credential);
+            $"+refs/heads/{source}:refs/heads/{source}", "+refs/tags/*:refs/tags/*"], job.Credential);
         context.EnsureWithinDisk();
 
         var git = new GitCli(context.GitDirectory);
-        var onBranch = await git.RunAsync(["merge-base", "--is-ancestor", job.Commit, "refs/heads/" + job.Branch], cancellationToken: context.Deadline);
+        var onBranch = await git.RunAsync(["merge-base", "--is-ancestor", job.Commit, "refs/heads/" + source], cancellationToken: context.Deadline);
         if (onBranch.ExitCode != 0)
-            throw new JobAbortedException(JobReasons.Unplannable, $"The commit {job.Commit} is not on {job.Branch}.");
+            throw new JobAbortedException(JobReasons.Unplannable, $"The commit {job.Commit} is not on {source}.");
         try
         {
             var (plan, warnings) = await ReleaseRun.PlanAsync(git, job.Commit, job.Settings, job.Branch == job.DefaultBranch, job.BranchMajor, context.Deadline, job.Line);
+            List<UpcomingNotesWire>? upcoming = null;
+            if (job.Notes)
+            {
+                // #693 Q12: the same composition a run makes, from the commits only; past the budget a package is named, not described.
+                upcoming = [];
+                long characters = 0;
+                foreach (var release in plan.Releases)
+                {
+                    var notes = characters < VersioningPlanResponse.MaxUpcomingCharacters
+                        ? (await ReleaseNotes.ForAsync(git, job.Commit, release, null, job.Settings.ChangelogInclude, context.Deadline)).Body
+                        : null;
+                    if (notes is not null && characters + notes.Length > VersioningPlanResponse.MaxUpcomingCharacters) notes = null;
+                    characters += notes?.Length ?? 0;
+                    upcoming.Add(new UpcomingNotesWire(release.Id, notes ?? "", notes is null));
+                }
+            }
             return new VersioningPlanResponse(JobOutcomes.Planned, null, plan.Releases.Select(r => r.Id).ToList(),
-                plan.Refused.Select(n => new PackageNoteWire(n.Id, n.Reason)).ToList(), warnings, null, context.ElapsedMilliseconds);
+                plan.Refused.Select(n => new PackageNoteWire(n.Id, n.Reason)).ToList(), warnings, null, context.ElapsedMilliseconds) { Upcoming = upcoming };
         }
         catch (GraphException e)
         {
@@ -211,7 +242,7 @@ public sealed class VersioningRunService(JobRunner jobs)
         var releases = result.Plan.Releases
             .Select(r => new ReleaseWire(r.Id, ManifestPackage.Wire(r.Project.Kind), r.Version.ToString(), r.Tag.Name, r.Reasons, r.ApiHash, r.TaggedByHand,
                 outcomes.TryGetValue(r.Tag.Name, out var written) ? TagService.Wire(written.Outcome) : null,
-                result.Notes?.GetValueOrDefault(r.Tag.Name) is { } notes ? new ReleaseNotesWire(notes.Name, notes.Body, notes.Prerelease) : null))
+                result.Notes?.GetValueOrDefault(r.Tag.Name) is { } notes ? new ReleaseNotesWire(notes.Name, notes.Body, notes.Prerelease, notes.DependencyOnly) : null))
             .ToList();
         return new VersioningRunResponse(
             result.Plan.Refused.Count > 0 ? JobOutcomes.PlanRefused : JobOutcomes.Versioned, null, releases,

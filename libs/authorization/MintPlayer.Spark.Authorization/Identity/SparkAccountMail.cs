@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
 using System.Text;
 using System.Text.Encodings.Web;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace MintPlayer.Spark.Authorization.Identity;
 
@@ -16,13 +17,14 @@ namespace MintPlayer.Spark.Authorization.Identity;
 /// on whether a mail went out (that would be an enumeration oracle), so a missing base URL or a
 /// failing sender is logged and reported as <see langword="false"/>.
 /// </remarks>
-internal sealed class SparkAccountMail<TUser>(
-    UserManager<TUser> userManager,
-    IEmailSender<TUser> emailSender,
-    ISparkAuthLinkBuilder links,
-    ILogger<SparkAccountMail<TUser>> logger)
+internal sealed partial class SparkAccountMail<TUser>
     where TUser : SparkUser
 {
+    [Inject] private readonly UserManager<TUser> userManager;
+    [Inject] private readonly IEmailSender<TUser> emailSender;
+    [Inject] private readonly ISparkAuthLinkBuilder links;
+    [Inject] private readonly ILogger<SparkAccountMail<TUser>> logger;
+
     /// <summary>Mails the link that confirms the account's email, or (with <paramref name="changedEmail"/>) a change to it.</summary>
     public async Task<bool> SendConfirmationAsync(HttpContext context, TUser user, string email, string? changedEmail = null)
     {

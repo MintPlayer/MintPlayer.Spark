@@ -41,21 +41,26 @@ const out = resolve(option('--out', join(tmpdir(), 'spark-template-matrix')));
 const parallel = Number(option('--parallel', '4'));
 const only = option('--only', '')?.split(',').filter(Boolean) ?? [];
 const withClient = !args.includes('--no-client');
-/** The variant that also gets every item template (RavenDB, because spark-index is RavenDB only). */
-const ITEMS_VARIANT = 'Defaults';
+/** The variants that also get every item template: one on RavenDB and one whose views become SQL (#756 D8). */
+const ITEMS_VARIANTS = ['Defaults', 'MinimalPostgreSql'];
+/** A store whose schema is a migration: synchronize writes one, and the rebuild after it compiles it. */
+const RELATIONAL = ['SqlServer', 'PostgreSql'];
 const ngSparkTarball = option('--ng-spark', '');
 
 /** Each variant: a name and its `dotnet new spark-app` arguments. */
 function variants() {
+  const allOn = ['--auth', 'authorization', ...manifest.features.filter(f => f.flag).flatMap(f => [`--${f.flag}`, 'true'])];
   const all = [
     { name: 'MinimalInMemory', args: ['--store', 'InMemory', '--no-client'] },
+    { name: 'MinimalSqlServer', args: ['--store', 'SqlServer', '--no-client'] },
+    { name: 'MinimalPostgreSql', args: ['--store', 'PostgreSql', '--no-client'] },
     { name: 'MinimalRaven', args: ['--migrations', 'false'] },
     { name: 'Defaults', args: [] },
     { name: 'Oidc', args: ['--auth', 'oidc', '--oidc-authority', 'https://localhost:5011'] },
-    {
-      name: 'AllOn',
-      args: ['--auth', 'authorization', ...manifest.features.filter(f => f.flag).flatMap(f => [`--${f.flag}`, 'true'])],
-    },
+    { name: 'AllOn', args: allOn },
+    // The client's other frame (#728 Dec7): the plain bar, and the bar with every slot the features fill.
+    { name: 'Navbar', args: ['--layout', 'navbar'] },
+    { name: 'AllOnNavbar', args: [...allOn, '--layout', 'navbar'] },
     ...manifest.features.map(f => ({
       name: `Only${f.id}`,
       args: f.symbol === 'HasAuth' ? ['--auth', 'authorization'] : [`--${f.flag}`, 'true'],
@@ -150,9 +155,12 @@ await pool(selected, parallel, async variant => {
   const steps = [
     ['new', 'dotnet', ['new', 'spark-app', '-n', variant.name, '-o', dir, '--debug:custom-hive', hive, '--no-restore', ...variant.args], out],
     ['restore', 'dotnet', ['restore', join(dir, `${variant.name}.slnx`), '--configfile', join(out, 'nuget.config'), '-nologo'], dir],
-    ...(variant.name === ITEMS_VARIANT ? [['items', () => addItems(variant.name, dir)]] : []),
+    ...(ITEMS_VARIANTS.includes(variant.name) ? [['items', () => addItems(variant.name, dir)]] : []),
     ['build','dotnet', ['build', join(dir, `${variant.name}.slnx`), '--no-restore', '-nologo', '-p:EnableSpaBuilder=false'], dir],
     ['synchronize', 'dotnet', ['run', '--project', host, '--no-build', '--no-launch-profile', '--', '--spark-synchronize-model'], join(dir, variant.name)],
+    ...(RELATIONAL.some(store => variant.args.includes(store))
+      ? [['rebuild', 'dotnet', ['build', join(dir, `${variant.name}.slnx`), '--no-restore', '-nologo', '-p:EnableSpaBuilder=false'], dir]]
+      : []),
     ['verify', 'dotnet', ['run', '--project', host, '--no-build', '--no-launch-profile', '--', '--spark-verify-model'], join(dir, variant.name)],
   ];
   for (const [step, command, commandArgs, cwd] of steps) {

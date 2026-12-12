@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Templates.Build;
 using Spectre.Console;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Cli.Services;
 
@@ -14,6 +15,7 @@ public sealed record NewOptions(
     string? OidcAuthority,
     string? Features,
     bool NoClient,
+    string? Layout,
     bool Yes,
     bool NoInteractive,
     bool SkipNpm,
@@ -25,6 +27,7 @@ public sealed record NewOptions(
 /// authority, instantiates spark-app, installs the client's packages and synchronizes the model once, so the first
 /// <c>dotnet run</c> starts a working app (docs/templates_dnx_terminal_PRD.md §6).
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed partial class AppCreator
 {
     [Inject] private readonly ProcessRunner runner;
@@ -55,7 +58,7 @@ public sealed partial class AppCreator
         var store = Choice(options.Store, NewRequest.Stores)
             ?? (interactive ? Select("Data store:", NewRequest.Stores) : NewRequest.RavenDb);
         var auth = Choice(options.Auth, NewRequest.AuthModes)
-            ?? (interactive && store == NewRequest.RavenDb ? Select("Sign-in:", NewRequest.AuthModes) : "none");
+            ?? (interactive && store != NewRequest.InMemory ? Select("Sign-in:", NewRequest.AuthModes) : "none");
         var authority = options.OidcAuthority
             ?? (interactive && auth == "oidc" ? AnsiConsole.Prompt(new TextPrompt<string>("OIDC authority (https://…):")) : null);
 
@@ -68,8 +71,10 @@ public sealed partial class AppCreator
             if (!noClient) noClient = !AnsiConsole.Confirm("Angular client?", defaultValue: true);
             features = PromptFeatures(manifest, store, noClient);
         }
+        var layout = Choice(options.Layout, NewRequest.Layouts)
+            ?? (interactive && !noClient ? Select("Client layout:", NewRequest.Layouts) : NewRequest.Shell);
 
-        var request = new NewRequest(name, options.Output ?? name, store, auth, authority, features, noClient);
+        var request = new NewRequest(name, options.Output ?? name, store, auth, authority, features, noClient, layout);
         var errors = request.Validate(manifest);
         if (errors.Count > 0)
         {
@@ -124,8 +129,8 @@ public sealed partial class AppCreator
     }
 
     /// <summary>
-    /// The same app on the InMemory store, minus the features that need RavenDB; null when sign-in is on (it needs
-    /// RavenDB), since an app without its sign-in is not the same app.
+    /// The same app on the InMemory store, minus the features that need RavenDB; null when sign-in is on, since its
+    /// accounts would vanish on every restart and an app without its sign-in is not the same app.
     /// </summary>
     private static (NewRequest Request, List<string> Dropped)? InMemoryAlternative(NewRequest request, FeatureManifest manifest)
     {

@@ -1,9 +1,9 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
+using CodeCoverage.Indexes;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Services;
 
@@ -11,16 +11,16 @@ namespace CodeCoverage.Services;
 public partial class SparkVisibility : ISparkVisibility
 {
     [Inject] private readonly IForgeIntegrationResolver forges;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeRepositoryAdministration> administrations;
 
     // Task-memoized so concurrent awaiters within the request share one computation.
     private Task<string[]>? owners;
-    private Task<string[]>? visibleRepositoryIds;
+    private Task<IReadOnlyCollection<string>>? visibleRepositoryIds;
     private Task<string[]>? managedOwners;
-    private Task<string[]>? administeredIds;
+    private Task<IReadOnlyCollection<string>>? administeredIds;
     private readonly Dictionary<string, Task<bool>> managesOwner = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Task<IReadOnlySet<string>>> administeredByAccount = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task<IReadOnlySet<string>>> administeredByAccount = new(StringComparer.OrdinalIgnoreCase);
 
     public Task<string[]> GetAllowedOwnersAsync()
         => owners ??= QueryAllowedOwnersAsync();
@@ -65,7 +65,7 @@ public partial class SparkVisibility : ISparkVisibility
         return [.. all.Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
-    public Task<string[]> GetVisibleRepositoryIdsAsync()
+    public Task<IReadOnlyCollection<string>> GetVisibleRepositoryIdsAsync()
         => visibleRepositoryIds ??= QueryVisibleRepositoryIdsAsync();
 
     /// <param name="ownerKey">A <c>provider:login</c> key — <see cref="Entities.Repository.OwnerKey"/>.</param>
@@ -112,32 +112,38 @@ public partial class SparkVisibility : ISparkVisibility
             return true;
         // A repository admin has explicit access, so the account's installation is in the owner set: anything outside it
         // costs no forge call.
-        if (repository.Id is null || repository.Account is null
+        if (repository.Id.IsEmpty || repository.Account is null
             || !(await GetAllowedOwnersAsync()).Contains(repository.OwnerKey, StringComparer.OrdinalIgnoreCase))
         {
             return false;
         }
-        return (await AdministeredInAccountAsync(repository.Provider, repository.Account)).Contains(repository.Id);
+        return (await AdministeredInAccountAsync(repository.Provider, repository.Account)).Contains(repository.Id.Value);
     }
 
-    public Task<string[]> GetAdministeredRepositoryIdsAsync() => administeredIds ??= QueryAdministeredRepositoryIdsAsync();
+    public Task<IReadOnlyCollection<string>> GetAdministeredRepositoryIdsAsync() => administeredIds ??= QueryAdministeredRepositoryIdsAsync();
 
-    private async Task<string[]> QueryAdministeredRepositoryIdsAsync()
+    private async Task<IReadOnlyCollection<string>> QueryAdministeredRepositoryIdsAsync()
     {
         var allowed = await GetAllowedOwnersAsync();
         var managed = await GetManagedOwnersAsync();
         var unmanaged = allowed.Except(managed, StringComparer.OrdinalIgnoreCase).ToArray();
         if (unmanaged.Length == 0)
-            return [];
+            return IgnoringCase([]);
 
-        var accounts = await session.Query<Account, Indexes.Accounts_Overview>()
-            .Where(a => a.OwnerKey.In(unmanaged))
-            .ToListAsync();
+        var accounts = await session.ToListAsync(session.Query<VAccount, Accounts_Overview_View>()
+            .Where(a => unmanaged.Contains(a.OwnerKey)));
         var ids = new List<string>();
-        foreach (var account in accounts.Where(a => a.Id is not null))
-            ids.AddRange(await AdministeredInAccountAsync(account.Provider, account.Id!));
-        return [.. ids];
+        foreach (var account in accounts)
+            if (account.Id is { } accountId)
+                ids.AddRange(await AdministeredInAccountAsync(account.Provider, accountId));
+        return IgnoringCase(ids);
     }
+
+    /// <summary>
+    /// Ids as a set that ignores case: a row's id is lower case and a stored reference keeps its legacy casing (#536 D7),
+    /// and <c>Enumerable.Contains</c> over this set, which an expression binds to, asks the set (<see cref="ISparkVisibility.GetVisibleRepositoryIdsAsync"/>).
+    /// </summary>
+    private static HashSet<string> IgnoringCase(IEnumerable<string> ids) => new(ids, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The repositories of one account the viewer administers, asked of its forge once per request (and cached there per
@@ -156,23 +162,21 @@ public partial class SparkVisibility : ISparkVisibility
             return Empty;
         if (await session.LoadAsync<Account>(accountId) is not { } account)
             return Empty;
-        var repositories = await session.Query<Repository, Indexes.Repositories_Overview>()
+        var rows = await session.ToListAsync(session.Query<VRepository, Repositories_Overview_View>()
             .Where(r => r.Account == accountId)
-            .Take(MaxRepositoriesPerAccount)
-            .ToListAsync();
+            .Take(MaxRepositoriesPerAccount));
+        var repositories = await session.LoadDocumentsAsync<Repository>(rows.Select(r => r.Id));
         return await administration.GetAdministeredRepositoriesAsync(account, repositories);
     }
 
     private const int MaxRepositoriesPerAccount = 1024;
     private static readonly IReadOnlySet<string> Empty = new HashSet<string>(StringComparer.Ordinal);
 
-    private async Task<string[]> QueryVisibleRepositoryIdsAsync()
+    private async Task<IReadOnlyCollection<string>> QueryVisibleRepositoryIdsAsync()
     {
         var allowed = await GetAllowedOwnersAsync();
-        var ids = await session.Query<Repository, Indexes.Repositories_Overview>()
-            .Where(RepositoryVisibility.Filter(allowed))
-            .Select(r => r.Id)
-            .ToListAsync();
-        return [.. ids.OfType<string>()];
+        var repositories = await session.ToListAsync(session.Query<VRepository, Repositories_Overview_View>()
+            .Where(RepositoryVisibility.Filter(allowed).ForRows<VRepository>()));
+        return IgnoringCase(repositories.Select(r => r.Id).OfType<string>());
     }
 }

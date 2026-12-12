@@ -1,15 +1,16 @@
 {
   "version": 2,
-  "modelHash": "823a2afd89a3b87c3ab039f4eb93ca1a4167379b8db11f17934122c2e6a476b6",
-  "contextRoots": "cf2f11a97d73a0f56cd762c9fa7b10a130d14fb7f4a36f12f8ac286f3dfb1359",
-  "modelFiles": "1a2cd96b266dc6c38704d6b8dd282234cf5707582f10e0e6a159f406d0387099",
+  "modelHash": "cf104c879313134396a2cc19a3df4f0cddb495bff2e2842a29be2aa07a714bd9",
+  "contextRoots": "6982b4808137febd7316d03216732ccfbca9dbc97924d1af548e2e1ecee68015",
+  "modelFiles": "6f6002c75710c8f70190dda45fe4f3d9fffd96ecd0bb411d4661e64b2c108f41",
   "files": {
-    "Account.json": "170748ecafb1901f48ddd23aa0007dc9d0a42af849a9d79bc0ab8ef026280aba",
+    "Account.json": "cf590ee0d92d5fcc50385f52870eb0e120a26329f7978e9f284628dd54e4590b",
     "ApiToken.json": "335fbf2468044559073c832ed0da7b73e1a8b4447f95d3e66df1c16815933619",
     "BackportAttempt.json": "04718227a0eecd8653e9aae9e9a2b99a6889365133ebe1776085dc3a2b85c4d4",
     "Build.json": "2de3121daa20212be48c118e0a9dd9d611b13a02872e101c4cfe9f42ab5ba7bf",
     "BuildFeedback.json": "06e16db3c14ee213a3f838cf3bd70fc87883f9271ceecd767179b58faed03f25",
     "BuildSession.json": "8df719d4a5ca795af9b9d36da4576d46864369ae640d8a4247350abc3e782b81",
+    "ChangelogRelease.json": "7a0b04754622c3e35b1259294a1f3cdb20a33747c48102eb1f9d591c2f17239f",
     "ClientClaim.json": "94bb0ad62af0b10712bbf1f88d98534addafb037ea693b691b2ca893fb8f437d",
     "ClientSecret.json": "a6fa599f79e5819c7e231c99e036645618d9686a291613b1275cfc3ff1a4ad33",
     "CommandInvocation.json": "5859ade0cae13d0b71e5eb987b4962a53dd6a3852008cf68562e2c915a562c79",
@@ -31,6 +32,8 @@
     "LogEntry.json": "1994c6064bbdae9c0ad6b0fa30b0aa5bc9109cd849c3f67902ed3cb7df8ca4d2",
     "ManagedLabel.json": "c8d85f8396fbbad5c19e264d18db2e6a6f99b8107687efa805a5e65612026561",
     "MyAccountRow.json": "57e03d0c983b0b1583d289dc3400e2840f2b1ad6d20b92e91e2016c9dfc0959c",
+    "Notification.json": "de4b9331d3dcfd1be52d90e7ad253408c88748b04d3a971b84b79ba4818c1bdd",
+    "NotificationPreference.json": "35a45688ce2b8d50cef7a07a40351bfd10babbbb2bd182b573cdca2c276b75da",
     "OidcApiScope.json": "2a1e2a01feaa390b07bbb761fdfedb6f07fee8646586b8c14851cbf0c98b16fc",
     "OidcApplication.json": "eb095d7621543951867e435be6d20b65691276e078bb12a39e6e39d8d819e34c",
     "OidcApplicationMember.json": "a80e1870ed16dd1bba0c536318d15ddc624edcd31d30b76b6b1086ffe85a502c",
@@ -45,6 +48,10 @@
     "OidcResource.json": "43d72632cb47e38c35e3db60db0cf07069088f02ca31b864b40c633055d36840",
     "OidcReviewDecision.json": "db313ab9a1716de50e7756acf412ae11535fc9ce6bbf31b5a79607ad03105e83",
     "OidcScopeApproval.json": "6013b35064771788ca07869bff4b3b28209b43f3d75e761b7bd8f9e5cc3e071f",
+    "Organization.json": "34c3fc47300423547d236b50c8d04b4ecacaa1b243cec6534a2802807ba7f935",
+    "OrganizationInvitation.json": "8e40cf9b44347a167f5eada49a9adc613ca2b1e913b7d6d4c2d6340508ced115",
+    "OrganizationInvite.json": "6e65251c03be7fb106c8dc45a0aff242b775dc3023fe01a49fc68d5105f53eaa",
+    "OrganizationMembership.json": "bd3c26cf32d9ca0f8e307e283fe2e37492271c66eacd2dbd589069bc88aff4b8",
     "PasskeyRename.json": "efd6a49e2c20d8420f48f546557fe7605a0553d3f4ce50ec8ae62876ce86714e",
     "PasskeyRow.json": "902d6e7e53ac01ab224b90bdd486b9ba3f4ee27273fe667c907312aac3541b33",
     "Passkeys.json": "738742f13217adeeb4724f72f968923099f7d7210cee1133dfd6707eb55856ce",
@@ -53,21 +60,24 @@
     "PrSizeIgnoreRule.json": "b6691b1d36a9bb645a1cb38452eb34c63f775d6717f1269b99b2a6095e76295c",
     "PrSizeLabel.json": "7c7cd7fa26f13adc901771255fc40d5964ab01e203c0773d908c87a6b5ebd81b",
     "ProjectColumn.json": "0cf0f8a943163b86996690acb306a125960fd07b9cdd25633019b78a9ff02b3f",
+    "PushSubscription.json": "e32e2c6c486e62dfbffd5b4e30a2b49bc06b6f045066992220e66e7bc9cd5735",
     "ReportIngestOutcome.json": "914923e139ff8209050f9899f0972b18e25ce2f849b765062e979bee1fe3ee5e",
-    "Repository.json": "af98402559033f8bbe941e990bd4329c1651411b1e6e5157cc804e217a89344e",
+    "Repository.json": "8502667af5dd79be8e5f0639dcc48ad7b8df73176b4932d8fb34c65d4844089f",
     "RepositoryGraphState.json": "72dfae99f343bf8336ec4c601d5d6b3b9b5e507829405d6d23b73d86190326a5",
-    "SetUpFeatures.json": "dccccfe6987cffb90ea30d6d4a38d4970e1a5cb5a0057e8b625ae6ebf3475734",
-    "SetUpRulesets.json": "6cfe5de7c9fb2d8f0a77228da9631213e547a1821ebd9679c8fb0e70f4f2539c",
+    "SetUpFeatures.json": "a5a9f09302f82e63e6e4c87c5d5e39a04bc74cad4658e95ec230b6b9858233ce",
+    "SetUpRulesets.json": "44b625186fc0b3d4539a53627749281ef3d0c7735a4c43f151272464ed263879",
     "SparkUser.json": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69",
-    "VersioningRun.json": "59bb395432ae58f98c894744b72c07161a064abdf5b772eabe90a8d3a42bc370"
+    "UpcomingChangelog.json": "6747b856650b3a5f8f0c5846e86d019cf1f2a5281cf584af3f02ae9ac11f7e38",
+    "VersioningRun.json": "94f6962707c5f628f40a414b37ea06d76e212b6c0c79dc9aaa8dda37d15135f6"
   },
   "entities": {
-    "Account": "7ddc8956e06a7451f8e3345c32891943028f8985bd173e316a9b42dddb685c55",
+    "Account": "d3b083fc63a20bdf206d4076763c877ffe9a92b2d69068bec81381aaf5f2fdcc",
     "ApiToken": "34f76c0b7b480ca65fd4b5dcc5b46e2a56be7ca262596e135777b9d122d6d8f2",
     "BackportAttempt": "8b02c97d28af1fc1fbd11850cc3d26f22d16db391aabb8a38b209339cca1aec5",
     "Build": "4195bfb0bf93eb7e47caab30858ab5bcb789ef0b50c9d28b05f417cb36f7b8db",
     "BuildFeedback": "59f01473865ad49f03e1cd8d7ba6ccc433157514414b3ce870ca49e1bac0756f",
     "BuildSession": "331f94fcbb33868490f68db75f008e1d03f78ee72906766a563c06505c169039",
+    "ChangelogRelease": "041226afa0293e3040c1b1b854bd0fc4791fa81fa57a541fca7dc16b98104382",
     "CommandInvocation": "411f589b5cfbdf1e9cf507b8e05c447cc8d3c9a9ca81a89aa6234ca53b0806a1",
     "Commit": "be894a23663b5218676191a6c80c538b031965a713ce95cb6fd4b300dc1e25fd",
     "CoverageSummary": "20e85da978ef2b1fb7ac6fc00690a8d0241d365228242a2baf979fe62309c3e7",
@@ -83,12 +93,13 @@
     "PrSizeLabel": "51bcfe4d83daa3a2302c2a8b1b9e1e3346a46863bc8ec38db228db248e24a323",
     "ProjectColumn": "d27cc267eafe9be5f4d77a8b15999efdcbc9be6eb86cf0cc908946c29735a428",
     "ReportIngestOutcome": "71e01c538ad858e42fc98362327225428d724d5cbd82f084091863fc53fe9bba",
-    "Repository": "1d171f39aa45acbde713042d1c584d33b16f302f8d9d76e12ccadeccb5929843",
+    "Repository": "39bc69d4cb938adafd382129f55452c1dd1ebdaa1aa91eac8c799da410e73dbe",
     "RepositoryGraphState": "189fb39a223286408abfa8d6fa097598b0b63f4af387084a5d178f96b7600ecc",
-    "VersioningRun": "02e8491bed95c9841177d98a4e47917813cc3e1d211fe9ba7b1ce8610f702680"
+    "UpcomingChangelog": "8573f269e55c4509bb09769fe8808ce762dec291ada9c5c7b31e1fc25c3e6978",
+    "VersioningRun": "4ab0591619552bf946ed911ec645acba4c4a3524766e52f52aa3994543141b3f"
   },
   "configFiles": {
-    "actions.json": "fcab5f793e4ad7d1a27648898e3b5289bcb3fa0fa4743d8b7ef0a1629aaee659",
+    "actions.json": "574a8d20f367c403d24dc6ea888f38a04f2cf76005d93401e2b003e8879db373",
     "programUnits.json": "74d417fe4c134a20d7ea8a19399c00f4ce1b9f49d648aa703a1d2c8fa571b29d"
   },
   "libraries": {
@@ -96,6 +107,8 @@
     "dashboards": "MintPlayer.Spark.Dashboards",
     "identity-provider": "MintPlayer.Spark.IdentityProvider",
     "logging": "MintPlayer.Spark.Logging",
+    "notifications": "MintPlayer.Spark.Notifications",
+    "organizations": "MintPlayer.Spark.Organizations",
     "spark": "MintPlayer.Spark"
   },
   "layers": {
@@ -113,6 +126,12 @@
     },
     "Model/LogEntry.json": {
       "logging": "1994c6064bbdae9c0ad6b0fa30b0aa5bc9109cd849c3f67902ed3cb7df8ca4d2"
+    },
+    "Model/Notification.json": {
+      "notifications": "de4b9331d3dcfd1be52d90e7ad253408c88748b04d3a971b84b79ba4818c1bdd"
+    },
+    "Model/NotificationPreference.json": {
+      "notifications": "35a45688ce2b8d50cef7a07a40351bfd10babbbb2bd182b573cdca2c276b75da"
     },
     "Model/OidcApiScope.json": {
       "identity-provider": "2a1e2a01feaa390b07bbb761fdfedb6f07fee8646586b8c14851cbf0c98b16fc"
@@ -156,6 +175,18 @@
     "Model/OidcScopeApproval.json": {
       "identity-provider": "6013b35064771788ca07869bff4b3b28209b43f3d75e761b7bd8f9e5cc3e071f"
     },
+    "Model/Organization.json": {
+      "organizations": "34c3fc47300423547d236b50c8d04b4ecacaa1b243cec6534a2802807ba7f935"
+    },
+    "Model/OrganizationInvitation.json": {
+      "organizations": "8e40cf9b44347a167f5eada49a9adc613ca2b1e913b7d6d4c2d6340508ced115"
+    },
+    "Model/OrganizationInvite.json": {
+      "organizations": "6e65251c03be7fb106c8dc45a0aff242b775dc3023fe01a49fc68d5105f53eaa"
+    },
+    "Model/OrganizationMembership.json": {
+      "organizations": "bd3c26cf32d9ca0f8e307e283fe2e37492271c66eacd2dbd589069bc88aff4b8"
+    },
     "Model/PasskeyRename.json": {
       "authorization": "efd6a49e2c20d8420f48f546557fe7605a0553d3f4ce50ec8ae62876ce86714e"
     },
@@ -165,19 +196,34 @@
     "Model/Passkeys.json": {
       "authorization": "738742f13217adeeb4724f72f968923099f7d7210cee1133dfd6707eb55856ce"
     },
+    "Model/PushSubscription.json": {
+      "notifications": "e32e2c6c486e62dfbffd5b4e30a2b49bc06b6f045066992220e66e7bc9cd5735"
+    },
     "Model/SparkUser.json": {
       "authorization": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
     },
     "actions.json": {
-      "app": "3a2a00e310c4a73af3523b35a90be36175c1b74f1a0b7cee804f093af49df185",
+      "app": "e3780f3cce1c2d42b4c86acf52d087c5b39f45477d46e8520019fdc11895f164",
       "authorization": "fb0d34fa66e732b157e4e222fb9c357e4219cf6d85177473103874e8c1090427",
       "identity-provider": "06f7de305383ac57955571ab5c16d3aed1b802a7c2159b49d23634d241d33b15",
+      "organizations": "254d9fe0f061cf7cbc6fd6de921d9a00cf8e0426052ba5a95e1d7895e70c62f9",
       "spark": "5974b38c8164cafbfb22c012c52fb46dd27264181d772b9f004de1829d1838e6"
     },
     "programUnits.json": {
       "app": "74d417fe4c134a20d7ea8a19399c00f4ce1b9f49d648aa703a1d2c8fa571b29d",
       "dashboards": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "identity-provider": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "identity-provider": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "notifications": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "organizations": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
+  },
+  "storedGetters": {
+    "Account.OwnerKey": "d2ec266e5580f119036018402ef0fb41483a97a8532e93875733a40c7a70814e",
+    "Commit.Date": "c8d032a4b6be94694061bb1c7ce8bfb24f3b569b8499a5e02b7141b8c25e3f6d",
+    "Repository.OwnerKey": "ce9e6aa0a79ca6f74f4304c0f076eb5be03c03f7ee8dd7eec053f72ac90c2e74",
+    "UpcomingChangelog.Notes": "17889709c7d929973a1139e03cb1bd85736ca5f79cf75a7e624d6b97fab19834",
+    "UpcomingChangelog.Packages": "fa40fe5597b33cd7e278c37859a644f258cae8dcae0793d2e419b979fba0e635",
+    "VersioningRun.RefusedPackages": "f116240afdc4f40215c4bde30acc9b20a57edba7b852e33d18f5951dfc6eea53",
+    "VersioningRun.Tags": "0374171782cb28dd6d46a344c7945f80200ee9e9d53c13442f22682b715241f2"
   }
 }

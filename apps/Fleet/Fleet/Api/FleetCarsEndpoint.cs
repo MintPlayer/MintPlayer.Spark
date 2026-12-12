@@ -1,8 +1,8 @@
 using Fleet.Entities;
 using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Authorization.ResourceServer;
-using Raven.Client.Documents;
 
 namespace Fleet.Api;
 
@@ -25,15 +25,16 @@ internal sealed partial class FleetCarsEndpoint : IGetEndpoint
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services)
         => builder.RequireScope("fleet.read");
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
 
     public async Task<IResult> HandleAsync(HttpContext httpContext)
     {
-        using var session = store.OpenAsyncSession();
-        var cars = await session.Query<Car>()
-            .Select(c => new { c.LicensePlate, c.Model, c.Year })
-            .Take(100)
-            .ToListAsync(httpContext.RequestAborted);
+        using var session = store.OpenSession();
+        var cars = await session.ToListAsync(
+            session.Query<Car>()
+                .Select(c => new { c.LicensePlate, c.Model, c.Year })
+                .Take(100),
+            httpContext.RequestAborted);
         return Results.Ok(cars);
     }
 }

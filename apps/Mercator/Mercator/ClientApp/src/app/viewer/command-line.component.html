@@ -1,0 +1,62 @@
+<div class="command-box" data-bs-theme="dark" data-viewer-command-line [attr.data-viewer-command-shown]="shown() ? '' : null">
+  <div class="command-lines" data-viewer-command-lines>
+    @for (line of lines().slice(-shownLines); track $index) {
+      <div class="command-line-text">{{ line }}</div>
+    }
+  </div>
+  @if (suggestions().length > 0) {
+    <!-- The suggestions (§5.54): the commands matching what is typed, or the running command's options. A press keeps the
+         focus in the field. -->
+    <bs-list-group class="suggestions" role="listbox" [attr.aria-label]="'app.commandSuggestions' | t" data-viewer-command-suggestions>
+      @for (s of suggestions(); track s.value; let i = $index) {
+        <bs-list-group-item
+          role="option"
+          [active]="i === chosen()"
+          [attr.aria-selected]="i === chosen()"
+          (pointerdown)="$event.preventDefault()"
+          (click)="take(s)"
+          [attr.data-command-suggestion]="s.value"
+        >
+          {{ s.label }}
+          @if (s.hint !== '' && s.hint.toUpperCase() !== s.label.toUpperCase()) {
+            <span class="hint">{{ s.hint }}</span>
+          }
+        </bs-list-group-item>
+      }
+    </bs-list-group>
+  }
+  <bs-form>
+    <bs-input-group>
+      <span class="addon prompt" data-viewer-command-prompt>{{ prompt() ?? '›' }}</span>
+      <!-- How the command line works (§5.54): a dialog, which a phone opens as a mouse does. -->
+      <button
+        type="button"
+        [color]="colors.secondary"
+        class="help"
+        [title]="'app.commandHelp' | t"
+        [attr.aria-label]="'app.commandHelp' | t"
+        (click)="help.emit()"
+        data-viewer-command-help
+      >
+        <spark-icon name="info-circle" />
+      </button>
+      <input
+        #field
+        type="text"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        [title]="'app.commandLineInputTitle' | t"
+        role="combobox"
+        aria-autocomplete="list"
+        [attr.aria-expanded]="suggestions().length > 0"
+        [attr.tabindex]="shown() ? null : -1"
+        [placeholder]="prompt() === null ? ('app.commandPlaceholder' | t) : ''"
+        (input)="input()"
+        (keydown)="key($event)"
+        data-viewer-command-input
+      />
+      <button type="button" [color]="colors.secondary" (click)="submit()" [title]="'app.commandLineEnterTitle' | t" data-viewer-command-enter>↵</button>
+    </bs-input-group>
+  </bs-form>
+</div>

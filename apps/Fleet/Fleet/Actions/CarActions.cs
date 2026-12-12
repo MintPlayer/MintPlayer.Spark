@@ -7,10 +7,9 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace Fleet.Actions;
 
@@ -19,7 +18,7 @@ public partial class CarActions : DefaultPersistentObjectActions<Car>,
 {
     [Inject] private readonly IManager manager;
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     private const string AdminRole = "Administrators";
 
@@ -193,9 +192,9 @@ public partial class CarActions : DefaultPersistentObjectActions<Car>,
     }
 
     /// <summary>
-    /// Default includes (#239): always RavenDB-<c>.Include()</c> the <c>Manager</c> reference when
-    /// loading or listing cars, so its breadcrumb resolves in the same round-trip instead of a
-    /// follow-up load. <c>Manager</c> is a <c>[Reference]</c>, so it is auto-included already — this
+    /// Default includes (#239): always include the <c>Manager</c> reference when loading or listing
+    /// cars, so its breadcrumb resolves in the same round-trip instead of a follow-up load (an
+    /// <c>Include</c> on RavenDB, the store's batched load elsewhere). <c>Manager</c> is a <c>[Reference]</c>, so it is auto-included already — this
     /// shows the hook, and it is also where you would add references the attribute doesn't cover
     /// (e.g. a deeper embedded path, or a read-only reference you don't want as an editable field).
     /// </summary>
@@ -206,9 +205,9 @@ public partial class CarActions : DefaultPersistentObjectActions<Car>,
     /// Custom query: returns cars reported as stolen.
     /// Source: "Custom.Stolen_Cars"
     /// </summary>
-    public IRavenQueryable<VCar> Stolen_Cars()
+    public IQueryable<VCar> Stolen_Cars()
     {
-        return session.Query<VCar, Cars_Overview>()
+        return session.Query<VCar, Cars_Overview_View>()
             .Where(c => c.Status == CarStatus.Stolen);
     }
 
@@ -218,7 +217,7 @@ public partial class CarActions : DefaultPersistentObjectActions<Car>,
     /// here, because the framework applies <c>GetRowFilterAsync</c> to every query surface. Since #271
     /// <c>CreatedBy</c> is a generated audit member (<c>IAuditCreated</c>) rather than an
     /// <c>[IgnoreProperty]</c> field, <c>VCar</c> (the <c>Cars_Overview</c> projection) carries it and the
-    /// filter is pushed into RQL.
+    /// filter is pushed into the store's query.
     /// <para>
     /// Deliberately <c>async</c>, and deliberately returning the queryable rather than a list: this
     /// is the shape that used to lose every capability the sync one keeps (#294). The query declares
@@ -227,9 +226,9 @@ public partial class CarActions : DefaultPersistentObjectActions<Car>,
     /// </para>
     /// Source: "Custom.Recent_Cars"
     /// </summary>
-    public async Task<IRavenQueryable<VCar>> Recent_Cars()
+    public async Task<IQueryable<VCar>> Recent_Cars()
     {
-        return await Task.FromResult(session.Query<VCar, Cars_Overview>()
+        return await Task.FromResult(session.Query<VCar, Cars_Overview_View>()
             .Where(c => c.Year >= 2020));
     }
 }

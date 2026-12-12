@@ -11,10 +11,10 @@ namespace HR.Entities;
 // complex Address column rides the AddressSort breadcrumb companion, and Jobs (a collection of
 // complex elements) is stored-not-indexed (SPARK_INDEX_010 — expected).
 [GenerateIndex]
-public class Person
+public partial class Person
 {
     /// <summary>Unique identifier of the person, assigned automatically on creation.</summary>
-    public string? Id { get; set; }
+    public Id<Person> Id { get; set; }
     /// <summary>Given name of the person.</summary>
     public string FirstName { get; set; } = string.Empty;
     /// <summary>Family name of the person.</summary>
@@ -29,13 +29,13 @@ public class Person
 
     /// <summary>The company the person currently works for.</summary>
     [Reference(typeof(Company))]
-    public string? Company { get; set; }
+    public Id<Company>? Company { get; set; }
 
     // Multi-reference: a person can hold several professions. Renders as a searchable
     // multi-select (bs-tree-select) on the edit form and as chips on detail/list.
     /// <summary>All professions the person holds; several can be selected.</summary>
     [Reference(typeof(Profession))]
-    public List<string> Professions { get; set; } = [];
+    public List<Id<Profession>> Professions { get; set; } = [];
 
     /// <summary>Home address of the person.</summary>
     public Address? Address { get; set; }

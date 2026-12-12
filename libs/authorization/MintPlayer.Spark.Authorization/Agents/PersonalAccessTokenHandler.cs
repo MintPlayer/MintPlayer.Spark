@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 
 namespace MintPlayer.Spark.Authorization.Agents;
@@ -20,16 +21,15 @@ namespace MintPlayer.Spark.Authorization.Agents;
 /// else: groups and roles come from the store per request (§4.6), never the token.
 /// A refusal never says which check failed, and nothing here logs the token.
 /// </remarks>
-internal sealed partial class PersonalAccessTokenHandler(
-    IOptionsMonitor<AuthenticationSchemeOptions> options,
-    ILoggerFactory loggerFactory,
-    UrlEncoder encoder,
-    AgentGrantStore grants,
-    AgentRequestUser users,
-    IAgentRoleClaimsProvider roleClaims,
-    TimeProvider time)
-    : AuthenticationHandler<AuthenticationSchemeOptions>(options, loggerFactory, encoder)
+internal sealed partial class PersonalAccessTokenHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
+    // The generator forwards AuthenticationHandler's current constructor (options, logger, encoder), never the
+    // obsolete one taking ISystemClock (MintPlayer.SourceGenerators 14, Dotnet.Tools#222).
+    [Inject] private readonly AgentGrantStore grants;
+    [Inject] private readonly AgentRequestUser users;
+    [Inject] private readonly IAgentRoleClaimsProvider roleClaims;
+    [Inject] private readonly TimeProvider time;
+
     private const string BearerPrefix = "Bearer ";
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -42,7 +42,7 @@ internal sealed partial class PersonalAccessTokenHandler(
         if (!PersonalAccessTokens.TryParse(token, out var userId, out var tokenId))
             return Refuse("malformed");
 
-        var grant = await grants.GetAsync(AgentGrantIds.PersonalAccessToken(userId, tokenId), Context.RequestAborted);
+        var grant = await grants.GetAsync(AgentGrantIds.PersonalAccessToken(userId, tokenId).Value, Context.RequestAborted);
         if (grant is null || grant.Kind != EAgentKind.PersonalAccessToken
             || !string.Equals(grant.UserId, userId, StringComparison.OrdinalIgnoreCase)
             || !PersonalAccessTokens.Matches(token, grant.TokenHash))
@@ -52,15 +52,15 @@ internal sealed partial class PersonalAccessTokenHandler(
 
         var now = time.GetUtcNow();
         if (grant.ExpiresAt is not { } expires || expires <= now)
-            return Refuse("expired", grant.Id);
+            return Refuse("expired", grant.Id.Value);
 
         var user = await users.GetAsync(grant.UserId, Context.RequestAborted);
         if (user is null)
-            return Refuse("user deleted", grant.Id);
+            return Refuse("user deleted", grant.Id.Value);
         if (!string.Equals(user.SecurityStamp ?? string.Empty, grant.SecurityStamp ?? string.Empty, StringComparison.Ordinal))
-            return Refuse("security stamp changed", grant.Id);
+            return Refuse("security stamp changed", grant.Id.Value);
         if (AgentRequestUser.IsLockedOut(user, now))
-            return Refuse("user locked out", grant.Id);
+            return Refuse("user locked out", grant.Id.Value);
 
         await grants.TouchAsync(grant, Context.RequestAborted);
 
@@ -73,7 +73,7 @@ internal sealed partial class PersonalAccessTokenHandler(
                 // The local id under the name application code reads too (Actions, row policies, quotas), as a cookie carries it.
                 new Claim(ClaimTypes.NameIdentifier, grant.UserId),
                 new Claim("name", user.UserName ?? grant.UserId),
-                new Claim(PersonalAccessTokens.GrantClaim, grant.Id!),
+                new Claim(PersonalAccessTokens.GrantClaim, grant.Id.Value),
                 .. roles.Claims,
             ],
             Scheme.Name, "name", roles.RoleClaimType);

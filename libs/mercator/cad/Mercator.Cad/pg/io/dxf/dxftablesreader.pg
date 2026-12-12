@@ -1,0 +1,689 @@
+// ACadSharp's DxfTablesSectionReader (IO/DXF/DxfStreamReader/DxfTablesSectionReader.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): the TABLES section, one TABLE at a time, each entry into its table as it is read.
+//
+// Where ACadSharp differs:
+// - A table's entries are read by a function per table, each with its own class's map; ACadSharp's readEntries is one
+//   generic switch over the table's name. A table's template is a CadTableTemplate of the table's kind (see
+//   documentbuilder.pg).
+// - What the model does not keep is not read into the templates: a line type's total length, a layer's material,
+//   true color name and visual style, a view's and a viewport's visual style. ACadSharp reads them and does not use
+//   them.
+// - An entry's duplicate is dropped with the warning, as ACadSharp's default Failsafe does.
+// - A DIMSTYLE record starts from AutoCAD's defaults, which AutoCAD's DXF leaves out, where ACadSharp's start from
+//   its model's (setDxfOmittedDimensionDefaults). ACadSharp reads the Standard style of every sample twin with a
+//   DIMGAP of 0.625 where the DWG has 0.09, and 14 more groups so.
+// - A line type segment's text or shape style (DXF 340) is read; ACadSharp passes over it, and its segments have no
+//   style where the DWG twins have Standard and the shape file's.
+// - A block record's preview keeps every 310 chunk. ACadSharp's mapper sets the property once per group, so only the
+//   last chunk is left: 72 bytes of my_block_v2's 4136 in every sample twin, which holds them as 33 chunks.
+// - ACadSharp #1426, after the pin (owner, 2026-12-01): an entry whose name (DXF 2) is empty or blank is read with a
+//   warning, and the table names it ("unnamed…"). At the pin, ACadSharp's name setter throws on it.
+// - A DIMSTYLE's flags (its first 70) are read; ACadSharp's passes them over (readDimensionStyleCodes).
+import { List } from "std.collections"
+import "std.strings"
+import { ObjectType } from "../../types"
+import { XY } from "../../math/points"
+import { Color } from "../../color"
+import { LineWeightType } from "../../lineweight"
+import { LinearUnitFormat, AngularUnitFormat, UnitsType } from "../../units"
+import { AppId, StandardFlags, TableEntry } from "../../cadobject"
+import { Table } from "../../tables/table"
+import { Layer } from "../../tables/layer"
+import { LineType, LineTypeShapeFlags } from "../../tables/linetype"
+import { TextStyle } from "../../tables/textstyle"
+import { DimensionStyle } from "../../tables/dimensionstyle"
+import {
+  AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment,
+  DimensionTextVerticalAlignment, FractionFormat, TextArrowFitType, TextMovement, ToleranceAlignment, ZeroHandling
+} from "../../tables/dimensionenums"
+import { UCS, VPort, View } from "../../tables/views"
+import { BlockRecord, blockModelSpaceName } from "../../blocks/blockrecord"
+import { NotificationType } from "../notification"
+import {
+  CadBlockRecordTemplate, CadDimensionStyleTemplate, CadLayerTemplate, CadLineTypeTemplate, CadTableEntryTemplate,
+  CadTableTemplate, CadTemplate, CadVPortTemplate, ExtendedDataByNameTemplate, LineTypeSegmentTemplate
+} from "../documentbuilder"
+import { DxfClassMap, DxfMap } from "./dxfmap"
+import {
+  appIdDxfMap, blockRecordDxfMap, dimensionStyleDxfMap, layerDxfMap, lineTypeDxfMap, textStyleDxfMap, ucsDxfMap,
+  vPortDxfMap, viewDxfMap
+} from "./dxfmaps"
+import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
+import { DxfStreamReader } from "./dxfstreamreader"
+import { LinkKind, viewLinkKind } from "../links"
+import { DxfSectionReaderBase, appendBytes } from "./dxfsectionreader"
+
+class DxfTablesSectionReader : DxfSectionReaderBase {
+  constructor(reader: DxfStreamReader, builder: DxfDocumentBuilder) {
+    super(reader, builder)
+  }
+
+  // Read: each TABLE up to its ENDTAB, until ENDSEC.
+  override fn read() {
+    this.reader.readNext()
+    while this.reader.valueAsString() != "ENDSEC" {
+      if this.reader.valueAsString() == "TABLE" {
+        this.readTable()
+      } else {
+        throw Error("Unexpected token at the beginning of a table: ${this.reader.valueAsString()}, at line ${this.reader.position}.")
+      }
+      if this.reader.valueAsString() == "ENDTAB" {
+        this.reader.readNext()
+      } else {
+        throw Error("Unexpected token at the end of a table: ${this.reader.valueAsString()}, at line ${this.reader.position}.")
+      }
+    }
+  }
+
+  // ReadTable: one table, from its TABLE to its ENDTAB, where the reader is left. DxfReader calls it too, for a table
+  // outside the TABLES section.
+  fn readTable() {
+    this.reader.readNext()
+    let edata = List<ExtendedDataByNameTemplate>()
+    let common = this.readCommonObjectData()
+    if this.reader.code == 100 {
+      while this.reader.code != 0 {
+        let code = this.reader.code
+        if code == 70 {
+          // The maximum number of entries, which the table does not keep.
+        } else if code == 100 && this.reader.valueAsString() == "AcDbDimStyleTable" {
+          // The count and the handles of the styles (71, 340), which the entries give again.
+          while this.reader.code != 0 {
+            this.reader.readNext()
+          }
+        } else if code == 100 {
+          // AcDbSymbolTable.
+        } else if code == 1001 {
+          this.readExtendedData(edata)
+        } else {
+          this.builder.notify(NotificationType.None,
+            "[AcDbSymbolTable] Unhandeled dxf code ${code} at line ${this.reader.position}.")
+        }
+        if this.reader.code == 0 {
+          break
+        }
+        this.reader.readNext()
+      }
+    } else if this.reader.valueAsString() == "ENDTAB" {
+      return
+    }
+    let template = this.readTableEntries(common.name, common.handle)
+    template.ownerHandle = common.ownerHandle
+    template.xDictHandle = common.xDictHandle
+    for handle in common.reactors {
+      template.addReactorHandle(handle)
+    }
+    if edata.count > 0 {
+      template.extendedDataByName = edata
+    }
+    this.builder.addTemplate(template)
+  }
+
+  // The table named `name`, its entries read and the builder's table replaced.
+  private fn readTableEntries(name: string, handle: i53): CadTableTemplate {
+    if name == "APPID" {
+      let table = Table<AppId>(ObjectType.APPID_CONTROL_OBJ)
+      this.readEntries(() => this.readAppId(table))
+      table.handle = handle
+      this.builder.appIds = table
+      return CadTableTemplate(table)
+    }
+    if name == "BLOCK_RECORD" {
+      let table = Table<BlockRecord>(ObjectType.BLOCK_CONTROL_OBJ)
+      this.readEntries(() => this.readBlockRecord(table))
+      table.handle = handle
+      this.builder.blockRecords = table
+      return CadTableTemplate(table)
+    }
+    if name == "VPORT" {
+      let table = Table<VPort>(ObjectType.VPORT_CONTROL_OBJ)
+      this.readEntries(() => this.readVPort(table))
+      table.handle = handle
+      this.builder.vports = table
+      return CadTableTemplate(table)
+    }
+    if name == "LTYPE" {
+      let table = Table<LineType>(ObjectType.LTYPE_CONTROL_OBJ)
+      this.readEntries(() => this.readLineType(table))
+      table.handle = handle
+      this.builder.lineTypes = table
+      return CadTableTemplate(table)
+    }
+    if name == "LAYER" {
+      let table = Table<Layer>(ObjectType.LAYER_CONTROL_OBJ)
+      this.readEntries(() => this.readLayer(table))
+      table.handle = handle
+      this.builder.layers = table
+      return CadTableTemplate(table)
+    }
+    if name == "STYLE" {
+      let table = Table<TextStyle>(ObjectType.STYLE_CONTROL_OBJ)
+      this.readEntries(() => this.readTextStyle(table))
+      table.handle = handle
+      this.builder.textStyles = table
+      return CadTableTemplate(table)
+    }
+    if name == "VIEW" {
+      let table = Table<View>(ObjectType.VIEW_CONTROL_OBJ)
+      this.readEntries(() => this.readView(table))
+      table.handle = handle
+      this.builder.views = table
+      return CadTableTemplate(table)
+    }
+    if name == "UCS" {
+      let table = Table<UCS>(ObjectType.UCS_CONTROL_OBJ)
+      this.readEntries(() => this.readUcs(table))
+      table.handle = handle
+      this.builder.ucss = table
+      return CadTableTemplate(table)
+    }
+    if name == "DIMSTYLE" {
+      let table = Table<DimensionStyle>(ObjectType.DIMSTYLE_CONTROL_OBJ)
+      this.readEntries(() => this.readDimensionStyle(table))
+      table.handle = handle
+      this.builder.dimensionStyles = table
+      return CadTableTemplate(table)
+    }
+    throw Error("Unknown table name ${name}")
+  }
+
+  // readEntries: each entry up to the table's ENDTAB.
+  private fn readEntries(readEntry: () => unit) {
+    while this.reader.valueAsString() != "ENDTAB" {
+      this.reader.readNext()
+      readEntry()
+    }
+  }
+
+  // The entry into its table and its template into the builder; a duplicate name is dropped.
+  private fn addEntry<T: TableEntry>(table: Table<T>, template: CadTemplate, entry: T) {
+    if table.contains(entry.name) {
+      this.builder.notify(NotificationType.Warning,
+        "Duplicated entry with name ${entry.name} found in ${entry.objectName()}")
+      return
+    }
+    table.add(entry)
+    this.builder.addTemplate(template)
+  }
+
+  // readTableEntry: the entry's groups up to the next 0. The entry's reader takes them first, then the codes every
+  // entry has.
+  private fn readTableEntry<T: TableEntry>(template: CadTemplate, entry: T, map: DxfMap<T>,
+    readEntry: (DxfClassMap<T>) => bool) {
+    let classMap = map.subClass(map.marker())
+    if classMap == null {
+      throw Error("The given key '${map.marker()}' was not present in the dictionary.")
+    }
+    while this.reader.code != 0 {
+      // ACadSharp #1426: a name that is empty or blank is passed over, and the table gives the entry one.
+      if this.reader.code == 2 && isBlank(this.reader.valueAsString()) {
+        this.builder.notify(NotificationType.Warning,
+          "Entry without a name found in ${entry.objectName()} at line ${this.reader.position}")
+        this.reader.readNext()
+        continue
+      }
+      if !readEntry(classMap) {
+        if this.readCommonTableEntryCodes(template, entry, map) {
+          continue
+        }
+      }
+      if this.reader.code != 0 {
+        this.reader.readNext()
+      }
+    }
+  }
+
+  // readCommonTableEntryCodes: the name, the flags, the markers, then the codes of every object. True for extended
+  // data.
+  private fn readCommonTableEntryCodes<T: TableEntry>(template: CadTemplate, entry: T, map: DxfMap<T>): bool {
+    let code = this.reader.code
+    if code == 2 {
+      entry.name = this.reader.valueAsString()
+    } else if code == 70 {
+      entry.flags = (StandardFlags)this.reader.valueAsUShort()
+    } else if code == 100 {
+      // One of the map's markers.
+    } else {
+      return this.readCommonCodes(template, map)
+    }
+    return false
+  }
+
+  private fn readAppId(table: Table<AppId>) {
+    let appId = AppId()
+    let template = CadTableEntryTemplate(appId)
+    this.readTableEntry(template, appId, appIdDxfMap, map => this.tryAssignCurrentValue(appId, map))
+    this.addEntry(table, template, appId)
+  }
+
+  private fn readBlockRecord(table: Table<BlockRecord>) {
+    let blockRecord = BlockRecord()
+    let template = CadBlockRecordTemplate(blockRecord)
+    this.readTableEntry(template, blockRecord, blockRecordDxfMap, map => this.readBlockRecordCodes(blockRecord, map))
+    if blockRecord.name.toUpper() == blockModelSpaceName.toUpper() {
+      this.builder.modelSpaceTemplate = template
+    }
+    this.addEntry(table, template, blockRecord)
+  }
+
+  // readBlockRecord: DXF 70 is the insertion units here, not the flags.
+  private fn readBlockRecordCodes(blockRecord: BlockRecord, map: DxfClassMap<BlockRecord>): bool {
+    let code = this.reader.code
+    if code == 70 {
+      blockRecord.units = (UnitsType)(i32)this.reader.valueAsShort()
+      return true
+    }
+    if code == 340 {
+      blockRecord.layoutHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if code == 310 {
+      // The preview, one chunk per group.
+      let chunk = this.reader.valueAsBinaryChunk()
+      if chunk != null {
+        blockRecord.preview = appendBytes(blockRecord.preview, chunk)
+      }
+      return true
+    }
+    return this.tryAssignCurrentValue(blockRecord, map)
+  }
+
+  private fn readDimensionStyle(table: Table<DimensionStyle>) {
+    let style = DimensionStyle()
+    setDxfOmittedDimensionDefaults(style)
+    let template = CadDimensionStyleTemplate(style)
+    this.readTableEntry(template, style, dimensionStyleDxfMap, map => this.readDimensionStyleCodes(template))
+    this.addEntry(table, template, style)
+  }
+
+  // readDimensionStyle: every group by hand; the map is not used. The first DXF 70 is the flags and the second the
+  // text background color. ACadSharp's passes the first over, so a style's flags were lost: 64 (referenced) on the
+  // dimension styles of 24 of the owner's real-survey DWGs, through our DXF.
+  private fn readDimensionStyleCodes(template: CadDimensionStyleTemplate): bool {
+    let style = template.dimensionStyle
+    let reader = this.reader
+    let code = reader.code
+    if code == 3 {
+      style.postFix = reader.valueAsString()
+    } else if code == 4 {
+      style.alternateDimensioningSuffix = reader.valueAsString()
+    } else if code == 5 {
+      // DIMBLK's name, which the stream types as a handle (valueAsHandleText). ACadSharp's gives "0" for any name.
+      template.arrowBlockName = reader.valueAsHandleText()
+    } else if code == 6 {
+      template.dimArrow1Name = reader.valueAsString()
+    } else if code == 7 {
+      template.dimArrow2Name = reader.valueAsString()
+    } else if code == 40 {
+      style.scaleFactor = reader.valueAsDouble()
+    } else if code == 41 {
+      style.arrowSize = reader.valueAsDouble()
+    } else if code == 42 {
+      style.extensionLineOffset = reader.valueAsDouble()
+    } else if code == 43 {
+      style.dimensionLineIncrement = reader.valueAsDouble()
+    } else if code == 44 {
+      style.extensionLineExtension = reader.valueAsDouble()
+    } else if code == 45 {
+      style.rounding = reader.valueAsDouble()
+    } else if code == 46 {
+      style.dimensionLineExtension = reader.valueAsDouble()
+    } else if code == 47 {
+      style.plusTolerance = reader.valueAsDouble()
+    } else if code == 48 {
+      style.minusTolerance = reader.valueAsDouble()
+    } else if code == 49 {
+      style.fixedExtensionLineLength = reader.valueAsDouble()
+    } else if code == 50 {
+      style.joggedRadiusDimensionTransverseSegmentAngle = reader.valueAsAngle()
+    } else if code == 69 {
+      style.textBackgroundFillMode = (DimensionTextBackgroundFillMode)(i32)reader.valueAsShort()
+    } else if code == 70 {
+      if !template.dxfFlagsAssigned {
+        template.dxfFlagsAssigned = true
+        style.flags = (StandardFlags)reader.valueAsUShort()
+      } else if reader.valueAsShort() >= 0i16 {
+        style.textBackgroundColor = Color.fromIndex(reader.valueAsShort())
+      }
+    } else if code == 71 {
+      style.generateTolerances = reader.valueAsBool()
+    } else if code == 72 {
+      style.limitsGeneration = reader.valueAsBool()
+    } else if code == 73 {
+      style.textInsideHorizontal = reader.valueAsBool()
+    } else if code == 74 {
+      style.textOutsideHorizontal = reader.valueAsBool()
+    } else if code == 75 {
+      style.suppressFirstExtensionLine = reader.valueAsBool()
+    } else if code == 76 {
+      style.suppressSecondExtensionLine = reader.valueAsBool()
+    } else if code == 77 {
+      style.textVerticalAlignment = (DimensionTextVerticalAlignment)(i32)reader.valueAsShort()
+    } else if code == 78 {
+      style.zeroHandling = (ZeroHandling)(i32)reader.valueAsShort()
+    } else if code == 79 {
+      style.angularZeroHandling = (AngularZeroHandling)(i32)reader.valueAsShort()
+    } else if code == 90 {
+      style.arcLengthSymbolPosition = (ArcLengthSymbolPosition)(i32)reader.valueAsShort()
+    } else if code == 105 {
+      style.handle = reader.valueAsHandle()
+    } else if code == 140 {
+      style.textHeight = reader.valueAsDouble()
+    } else if code == 141 {
+      style.centerMarkSize = reader.valueAsDouble()
+    } else if code == 142 {
+      style.tickSize = reader.valueAsDouble()
+    } else if code == 143 {
+      style.alternateUnitScaleFactor = reader.valueAsDouble()
+    } else if code == 144 {
+      style.linearScaleFactor = reader.valueAsDouble()
+    } else if code == 145 {
+      style.textVerticalPosition = reader.valueAsDouble()
+    } else if code == 146 {
+      style.toleranceScaleFactor = reader.valueAsDouble()
+    } else if code == 147 {
+      style.dimensionLineGap = reader.valueAsDouble()
+    } else if code == 148 {
+      style.alternateUnitRounding = reader.valueAsDouble()
+    } else if code == 170 {
+      style.alternateUnitDimensioning = reader.valueAsBool()
+    } else if code == 171 {
+      style.alternateUnitDecimalPlaces = reader.valueAsShort()
+    } else if code == 172 {
+      style.textOutsideExtensions = reader.valueAsBool()
+    } else if code == 173 {
+      style.separateArrowBlocks = reader.valueAsBool()
+    } else if code == 174 {
+      style.textInsideExtensions = reader.valueAsBool()
+    } else if code == 175 {
+      style.suppressOutsideExtensions = reader.valueAsBool()
+    } else if code == 176 {
+      style.dimensionLineColor = Color.fromIndex(reader.valueAsShort())
+    } else if code == 177 {
+      style.extensionLineColor = Color.fromIndex(reader.valueAsShort())
+    } else if code == 178 {
+      style.textColor = Color.fromIndex(reader.valueAsShort())
+    } else if code == 179 {
+      style.angularDecimalPlaces = reader.valueAsShort()
+    } else if code == 270 || code == 277 {
+      // ACadSharp reads the obsolete DIMUNIT (270) into the linear unit format too; DIMLUNIT (277) comes after it.
+      style.linearUnitFormat = (LinearUnitFormat)(i32)reader.valueAsShort()
+    } else if code == 271 {
+      style.decimalPlaces = reader.valueAsShort()
+    } else if code == 272 {
+      style.toleranceDecimalPlaces = reader.valueAsShort()
+    } else if code == 273 {
+      style.alternateUnitFormat = (LinearUnitFormat)(i32)reader.valueAsShort()
+    } else if code == 274 {
+      style.alternateUnitToleranceDecimalPlaces = reader.valueAsShort()
+    } else if code == 275 {
+      style.angularUnit = (AngularUnitFormat)(i32)reader.valueAsShort()
+    } else if code == 276 {
+      style.fractionFormat = (FractionFormat)(i32)reader.valueAsShort()
+    } else if code == 278 {
+      // (char)short: the character's code, as the model keeps it.
+      style.decimalSeparator = (i32)(u16)reader.valueAsShort()
+    } else if code == 279 {
+      style.textMovement = (TextMovement)(i32)reader.valueAsShort()
+    } else if code == 280 {
+      style.textHorizontalAlignment = (DimensionTextHorizontalAlignment)(i32)reader.valueAsShort()
+    } else if code == 281 {
+      style.suppressFirstDimensionLine = reader.valueAsBool()
+    } else if code == 282 {
+      style.suppressSecondDimensionLine = reader.valueAsBool()
+    } else if code == 283 {
+      style.toleranceAlignment = (ToleranceAlignment)(i32)reader.valueAsShort()
+    } else if code == 284 {
+      style.toleranceZeroHandling = (ZeroHandling)(i32)reader.valueAsShort()
+    } else if code == 285 {
+      style.alternateUnitZeroHandling = (ZeroHandling)(i32)reader.valueAsShort()
+    } else if code == 286 {
+      style.alternateUnitToleranceZeroHandling = (ZeroHandling)(i32)(u8)reader.valueAsShort()
+    } else if code == 287 {
+      style.dimensionFit = reader.valueAsShort()
+    } else if code == 288 {
+      style.cursorUpdate = reader.valueAsBool()
+    } else if code == 289 {
+      style.dimensionTextArrowFit = (TextArrowFitType)(i32)reader.valueAsShort()
+    } else if code == 290 {
+      style.isExtensionLineLengthFixed = reader.valueAsBool()
+    } else if code == 340 {
+      template.textStyleHandle = reader.valueAsHandle()
+    } else if code == 341 {
+      template.leaderArrowHandle = reader.valueAsHandle()
+    } else if code == 342 {
+      template.arrowBlockHandle = reader.valueAsHandle()
+    } else if code == 343 {
+      template.dimArrow1Handle = reader.valueAsHandle()
+    } else if code == 344 {
+      template.dimArrow2Handle = reader.valueAsHandle()
+    } else if code == 345 {
+      template.lineTypeHandle = reader.valueAsHandle()
+    } else if code == 346 {
+      template.lineTypeExt1Handle = reader.valueAsHandle()
+    } else if code == 347 {
+      template.lineTypeExt2Handle = reader.valueAsHandle()
+    } else if code == 371 {
+      style.dimensionLineWeight = (LineWeightType)(i32)reader.valueAsShort()
+    } else if code == 372 {
+      style.extensionLineWeight = (LineWeightType)(i32)reader.valueAsShort()
+    } else {
+      return false
+    }
+    return true
+  }
+
+  private fn readLayer(table: Table<Layer>) {
+    let layer = Layer()
+    let template = CadLayerTemplate(layer)
+    this.readTableEntry(template, layer, layerDxfMap, map => this.readLayerCodes(template, map))
+    this.addEntry(table, template, layer)
+  }
+
+  // readLayer: the line type by name; a negative color index turns the layer off; ByLayer and ByBlock are refused.
+  private fn readLayerCodes(template: CadLayerTemplate, map: DxfClassMap<Layer>): bool {
+    let layer = template.layer
+    let code = this.reader.code
+    if code == 6 {
+      template.lineTypeName = this.reader.valueAsString()
+      return true
+    }
+    if code == 62 {
+      var index = this.reader.valueAsShort()
+      if index < 0i16 {
+        layer.isOn = false
+        if index == -32768i16 {
+          throw Error("Negating the minimum value of a twos complement number is invalid.")
+        }
+        index = -index
+      }
+      let color = Color.fromIndex(index)
+      if color.isByBlock || color.isByLayer {
+        this.builder.notify(NotificationType.Warning, "Wrong index ${index} for layer ${layer.name}")
+      } else {
+        layer.color = color
+      }
+      return true
+    }
+    if code == 347 {
+      template.link(this.reader.valueAsHandle(), LinkKind.Material)
+      return true
+    }
+    if code == 348 || code == 430 {
+      // An undocumented 0 and the true color's name.
+      return true
+    }
+    if code == 390 {
+      layer.plotStyleName = this.reader.valueAsHandle()
+      return true
+    }
+    return this.tryAssignCurrentValue(layer, map)
+  }
+
+  private fn readLineType(table: Table<LineType>) {
+    let lineType = LineType()
+    let template = CadLineTypeTemplate(lineType)
+    this.readTableEntry(template, lineType, lineTypeDxfMap, map => this.readLineTypeCodes(template, map))
+    this.addEntry(table, template, lineType)
+  }
+
+  // readLineType: the segments, each from its DXF 49.
+  private fn readLineTypeCodes(template: CadLineTypeTemplate, map: DxfClassMap<LineType>): bool {
+    let code = this.reader.code
+    if code == 40 || code == 73 {
+      // The total length and the number of segments, which the segments give.
+      return true
+    }
+    if code == 49 {
+      while true {
+        template.segmentTemplates.add(this.readLineTypeSegment())
+        if this.reader.code != 49 {
+          break
+        }
+      }
+      return true
+    }
+    return this.tryAssignCurrentValue(template.lineType, map)
+  }
+
+  // readLineTypeSegment: from the segment's 49 up to the next 49 or 0.
+  private fn readLineTypeSegment(): LineTypeSegmentTemplate {
+    let template = LineTypeSegmentTemplate()
+    let segment = template.segment
+    segment.length = this.reader.valueAsDouble()
+    this.reader.readNext()
+    while this.reader.code != 49 && this.reader.code != 0 {
+      let code = this.reader.code
+      if code == 9 {
+        segment.text = this.reader.valueAsString()
+      } else if code == 44 {
+        segment.offset = XY(this.reader.valueAsDouble(), segment.offset.y)
+      } else if code == 45 {
+        segment.offset = XY(segment.offset.x, this.reader.valueAsDouble())
+      } else if code == 46 {
+        segment.scale = this.reader.valueAsDouble()
+      } else if code == 50 {
+        segment.rotation = this.reader.valueAsAngle()
+      } else if code == 74 {
+        segment.flags = (LineTypeShapeFlags)this.reader.valueAsUShort()
+      } else if code == 75 {
+        segment.shapeNumber = (i16)this.reader.valueAsInt()
+      } else if code == 340 {
+        template.styleHandle = this.reader.valueAsHandle()
+      } else {
+        this.builder.notify(NotificationType.None,
+          "[LineTypeSegment] Unhandeled dxf code ${code} with value ${this.reader.valueAsString()}, positon ${this.reader.position}")
+      }
+      this.reader.readNext()
+    }
+    return template
+  }
+
+  private fn readTextStyle(table: Table<TextStyle>) {
+    let style = TextStyle()
+    let template = CadTableEntryTemplate(style)
+    this.readTableEntry(template, style, textStyleDxfMap, map => this.readTextStyleCodes(style, map))
+    this.addEntry(table, template, style)
+  }
+
+  // readTextStyle: an empty name is kept out (some files have one).
+  private fn readTextStyleCodes(style: TextStyle, map: DxfClassMap<TextStyle>): bool {
+    if this.reader.code == 2 {
+      let name = this.reader.valueAsString()
+      if !name.isEmpty() {
+        style.name = name
+      }
+      return true
+    }
+    return this.tryAssignCurrentValue(style, map)
+  }
+
+  private fn readUcs(table: Table<UCS>) {
+    let ucs = UCS()
+    let template = CadTableEntryTemplate(ucs)
+    this.readTableEntry(template, ucs, ucsDxfMap, map => this.tryAssignCurrentValue(ucs, map))
+    this.addEntry(table, template, ucs)
+  }
+
+  private fn readView(table: Table<View>) {
+    let view = View()
+    let template = CadTableEntryTemplate(view)
+    this.readTableEntry(template, view, viewDxfMap, map => this.readViewCodes(template, view, map))
+    this.addEntry(table, template, view)
+  }
+
+  // readView: the links to the background (332), visual style (348) and sun (361) objects (links.pg).
+  private fn readViewCodes(template: CadTemplate, view: View, map: DxfClassMap<View>): bool {
+    if this.readViewLink(template) {
+      return true
+    }
+    return this.tryAssignCurrentValue(view, map)
+  }
+
+  // A VPORT's or VIEW's link (332, 348, 361); false for another code.
+  private fn readViewLink(template: CadTemplate): bool {
+    let code = this.reader.code
+    let kind = viewLinkKind(code)
+    if kind == null || code == 333 {
+      return false
+    }
+    template.link(this.reader.valueAsHandle(), kind)
+    return true
+  }
+
+  private fn readVPort(table: Table<VPort>) {
+    let vport = VPort()
+    let template = CadVPortTemplate(vport)
+    this.readTableEntry(template, vport, vPortDxfMap, map => this.readVPortCodes(template, vport, map))
+    this.addEntry(table, template, vport)
+  }
+
+  // readVPort: two undocumented codes (65, 73), passed over, and the links to the background (332), visual style (348)
+  // and sun (361) objects (links.pg).
+  private fn readVPortCodes(template: CadTemplate, vport: VPort, map: DxfClassMap<VPort>): bool {
+    let code = this.reader.code
+    if code == 65 || code == 73 || this.readViewLink(template) {
+      return true
+    }
+    return this.tryAssignCurrentValue(vport, map)
+  }
+}
+
+// .NET's string.IsNullOrWhiteSpace: empty, or only characters char.IsWhiteSpace takes (the Unicode separators, the
+// controls 9 to 13, and 0x85).
+fn isBlank(text: string): bool {
+  for i in 0..text.len() {
+    let c = text.codePointAt(i)
+    let white = (c >= 0x09 && c <= 0x0D) || c == 0x20 || c == 0x85 || c == 0xA0 || c == 0x1680
+      || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000
+    if !white {
+      return false
+    }
+  }
+  return true
+}
+
+// AutoCAD's DXF writes a DIMSTYLE group only where the style differs from AutoCAD's own defaults, which are the
+// imperial ones; ACadSharp's model defaults are a mix of those and the metric ones. These are the groups whose
+// AutoCAD default is not the model's, set before the record is read. Each value is the one every DWG twin has where
+// its DXF leaves the group out: 36 records over six versions, R2000 to R2018, one value per group.
+fn setDxfOmittedDimensionDefaults(style: DimensionStyle) {
+  // DIMEXO (42), DIMDLI (43), DIMEXE (44), DIMGAP (147).
+  style.extensionLineOffset = 0.0625
+  style.dimensionLineIncrement = 0.38
+  style.extensionLineExtension = 0.18
+  style.dimensionLineGap = 0.09
+  // DIMTIH (73), DIMTOH (74), DIMTAD (77), DIMZIN (78), DIMTOLJ (283), DIMTZIN (284).
+  style.textInsideHorizontal = true
+  style.textOutsideHorizontal = true
+  style.textVerticalAlignment = DimensionTextVerticalAlignment.Centered
+  style.zeroHandling = ZeroHandling.SuppressZeroFeetAndInches
+  style.toleranceAlignment = ToleranceAlignment.Middle
+  style.toleranceZeroHandling = ZeroHandling.SuppressZeroFeetAndInches
+  // DIMALTD (171), DIMDEC (271), DIMTDEC (272), DIMALTTD (274), DIMFIT (287).
+  style.alternateUnitDecimalPlaces = 2i16
+  style.decimalPlaces = 4i16
+  style.toleranceDecimalPlaces = 4i16
+  style.alternateUnitToleranceDecimalPlaces = 2i16
+  style.dimensionFit = 3i16
+}

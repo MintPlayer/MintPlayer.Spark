@@ -41,7 +41,7 @@ namespace MintPlayer.Spark.Abstractions.Model;
 public static class ConfigFileShape
 {
     /// <summary>Fields of an action that change what it may do, rather than how it looks.</summary>
-    private static readonly string[] StructuralActionFields = ["showedOn", "selectionRule"];
+    private static readonly string[] StructuralActionFields = ["showedOn", "selectionRule", "runsOn"];
 
     /// <summary>The unit type whose address is hashed, matched ignoring case as the loader matches it.</summary>
     private const string UrlUnitType = "url";

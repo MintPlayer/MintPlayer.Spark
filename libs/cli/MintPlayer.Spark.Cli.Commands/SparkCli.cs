@@ -16,12 +16,8 @@ public static class SparkCli
         builder.Logging.ClearProviders();
         builder.Services
             .AddSparkCommand()
-            .AddSingleton<ProcessRunner>()
-            .AddSingleton<Probes>()
-            .AddSingleton<TemplateInstaller>()
-            .AddSingleton<ModelSynchronizer>()
-            .AddSingleton<AppCreator>()
-            .AddSingleton<ItemAdder>();
+            // The services the commands use: [Register] on each class (Services/).
+            .AddSparkCliServices();
         using var app = builder.Build();
 
         try

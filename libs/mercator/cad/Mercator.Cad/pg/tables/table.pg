@@ -1,0 +1,131 @@
+// ACadSharp's Table<T> (Tables/Collections/Table.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): a table of named
+// entries, the control object of the DWG. ACadSharp has a class per table (LayersTable, …); here one class serves
+// them all, and the control object's type tells them apart.
+//
+// Where ACadSharp differs: no default entries are created, no events are raised, and a name is found ignoring case
+// through toUpper (see ../cadobject.pg). The table remembers the names it gave nameless entries (hasMadeName), so that
+// the DWG writer leaves out only those: ACadSharp's writes no name for any shape file's text style, and the owner's
+// real-survey DWGs name theirs after their linetypes (41 of 330 lost them through our DWG writer before).
+import "std.strings"
+import { List, Map } from "std.collections"
+import { ObjectType } from "../types"
+import { CadObject, TableEntry } from "../cadobject"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+[DxfSubClass("AcDbSymbolTable")]
+class Table<T: TableEntry> : CadObject {
+  private let kind: ObjectType
+  private let byName: Map<string, i32> = Map<string, i32>()
+  private let items: List<T> = List<T>()
+  // The names, upper case, the table gave entries that had none (add).
+  private let madeNames: Map<string, bool> = Map<string, bool>()
+
+  // `kind` is the control object's type, LAYER_CONTROL_OBJ for the layers.
+  constructor(kind: ObjectType) {
+    this.kind = kind
+  }
+
+  override fn objectType(): ObjectType => this.kind
+
+  // Each table class's ObjectName: the table's name in the DXF (LAYER), TABLE for none of those.
+  override fn objectName(): string {
+    if this.kind == ObjectType.APPID_CONTROL_OBJ {
+      return "APPID"
+    }
+    if this.kind == ObjectType.BLOCK_CONTROL_OBJ {
+      return "BLOCK_RECORD"
+    }
+    if this.kind == ObjectType.DIMSTYLE_CONTROL_OBJ {
+      return "DIMSTYLE"
+    }
+    if this.kind == ObjectType.LAYER_CONTROL_OBJ {
+      return "LAYER"
+    }
+    if this.kind == ObjectType.LTYPE_CONTROL_OBJ {
+      return "LTYPE"
+    }
+    if this.kind == ObjectType.STYLE_CONTROL_OBJ {
+      return "STYLE"
+    }
+    if this.kind == ObjectType.UCS_CONTROL_OBJ {
+      return "UCS"
+    }
+    if this.kind == ObjectType.VIEW_CONTROL_OBJ {
+      return "VIEW"
+    }
+    if this.kind == ObjectType.VPORT_CONTROL_OBJ {
+      return "VPORT"
+    }
+    return "TABLE"
+  }
+
+  [DxfCodeValue([70], DxfReferenceType.Count)]
+  let count: i32 => this.items.count
+
+  // The entry at `index`, in the order added.
+  fn at(index: i32): T => this.items[index]
+
+  fn contains(name: string): bool => this.byName.has(name.toUpper())
+
+  // The entry named `name`, ignoring case; null when there is none (TryGetValue).
+  fn get(name: string): T? {
+    let index = this.byName.get(name.toUpper())
+    if index == null {
+      return null
+    }
+    return this.items[index]
+  }
+
+  // Adds the entry, owned by this table; false, and nothing added, when the name is taken. ACadSharp throws there.
+  // An entry without a name is named first, unnamed0, unnamed1, … (Table.Add), and the table remembers that it made
+  // the name (hasMadeName), so a writer can write the entry without one again.
+  fn add(entry: T): bool {
+    var made = false
+    if entry.name.isEmpty() {
+      entry.name = this.createName("unnamed")
+      made = true
+    }
+    let upper = entry.name.toUpper()
+    if this.byName.has(upper) {
+      return false
+    }
+    if made {
+      this.madeNames.set(upper, true)
+    }
+    entry.owner = this
+    this.byName.set(upper, this.items.count)
+    this.items.add(entry)
+    return true
+  }
+
+  // Whether the entry's name is one the table gave it because it had none: an AutoCAD shape file's text style.
+  fn hasMadeName(entry: T): bool => this.madeNames.has(entry.name.toUpper()) && this.get(entry.name) == entry
+
+  // TryAdd: the entry with the same name, or else the entry, added.
+  fn tryAdd(entry: T): T {
+    let known = this.get(entry.name)
+    if known != null {
+      return known
+    }
+    this.add(entry)
+    return entry
+  }
+
+  // createName: the first of prefix0, prefix1, … that no entry has.
+  fn createName(prefix: string): string {
+    var i = 0
+    while this.contains("${prefix}${i}") {
+      i += 1
+    }
+    return "${prefix}${i}"
+  }
+
+  // The entries, in the order added; a copy.
+  fn entries(): List<T> {
+    let copy = List<T>()
+    for item in this.items {
+      copy.add(item)
+    }
+    return copy
+  }
+}

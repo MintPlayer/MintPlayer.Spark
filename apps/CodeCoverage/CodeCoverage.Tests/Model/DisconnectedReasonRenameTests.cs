@@ -33,7 +33,7 @@ public class DisconnectedReasonRenameTests : CoverageRavenTest
 
     private static Task RunAsync(IDocumentStore store)
         => new M_202609230900_DisconnectedReasonsStopNamingGitHub(
-            store, NullLogger<M_202609230900_DisconnectedReasonsStopNamingGitHub>.Instance)
+            NullLogger<M_202609230900_DisconnectedReasonsStopNamingGitHub>.Instance, store)
         .UpAsync(CancellationToken.None);
 
     /// <summary>Stores a repository, then writes the pre-rename reason straight onto the document.</summary>

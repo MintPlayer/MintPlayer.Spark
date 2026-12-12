@@ -1,0 +1,67 @@
+// ACadSharp's Line, Point, Circle and Arc (Entities/Line.cs, Entities/Point.cs, Entities/Circle.cs, Entities/Arc.cs
+// @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+import { ObjectType } from "../types"
+import { XYZ, axisZ, xyzZero } from "../math/points"
+import { Entity } from "./entity"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+// An arc's end angle by default, π.
+let arcDefaultEndAngle: f64 = 3.141592653589793
+
+[DxfSubClass("AcDbLine")]
+class Line : Entity {
+  [DxfCodeValue([10, 20, 30])]
+  var startPoint: XYZ = xyzZero
+  [DxfCodeValue([11, 21, 31])]
+  var endPoint: XYZ = xyzZero
+  [DxfCodeValue([210, 220, 230])]
+  var normal: XYZ = axisZ
+  [DxfCodeValue([39])]
+  var thickness: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.LINE
+  override fn objectName(): string => "LINE"
+}
+
+[DxfSubClass("AcDbPoint")]
+class Point : Entity {
+  [DxfCodeValue([10, 20, 30])]
+  var location: XYZ = xyzZero
+  [DxfCodeValue([210, 220, 230])]
+  var normal: XYZ = axisZ
+  // The angle of the X axis of the UCS the point was drawn in, in radians (DXF 50).
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
+  var rotation: f64 = 0.0
+  [DxfCodeValue([39])]
+  var thickness: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.POINT
+  override fn objectName(): string => "POINT"
+}
+
+[DxfSubClass("AcDbCircle")]
+open class Circle : Entity {
+  [DxfCodeValue([10, 20, 30])]
+  var center: XYZ = xyzZero
+  [DxfCodeValue([210, 220, 230])]
+  var normal: XYZ = axisZ
+  [DxfCodeValue([40])]
+  var radius: f64 = 1.0
+  [DxfCodeValue([39])]
+  var thickness: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.CIRCLE
+  override fn objectName(): string => "CIRCLE"
+}
+
+[DxfSubClass("AcDbArc")]
+class Arc : Circle {
+  // In radians, counterclockwise from the X axis of the entity's coordinate system (DXF 50).
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
+  var startAngle: f64 = 0.0
+  [DxfCodeValue([51], DxfReferenceType.IsAngle)]
+  var endAngle: f64 = arcDefaultEndAngle
+
+  override fn objectType(): ObjectType => ObjectType.ARC
+  override fn objectName(): string => "ARC"
+}

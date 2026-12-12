@@ -2,11 +2,9 @@ using System.Text.Json;
 using CodeCoverage.Entities;
 using CodeCoverage.Indexes;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Webhooks.GitHub.Messages;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Recipients;
 
@@ -25,7 +23,7 @@ namespace CodeCoverage.Recipients;
 /// </summary>
 public partial class ProjectAutomationRouter : IRecipient<GitHubWebhookMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<ProjectAutomationRouter> logger;
     [Inject] private readonly Microsoft.Extensions.Options.IOptions<MintPlayer.Spark.Webhooks.GitHub.Configuration.GitHubWebhooksOptions> webhookOptions;
@@ -85,11 +83,10 @@ public partial class ProjectAutomationRouter : IRecipient<GitHubWebhookMessage>
         // Filtered on both AutomationEnabled and reachability: a disconnected board must not act,
         // because we may no longer have a token that can touch it. `!= Disconnected` rather than
         // `== Connected` so documents written before the field existed still match.
-        var automates = await session.Query<GitHubProject, GitHubProjects_Overview>()
+        var automates = await session.AnyAsync(session.Query<VGitHubProject, GitHubProjects_Overview_View>()
             .Where(p => p.OwnerLogin == owner
                         && p.AutomationEnabled
-                        && p.Connection != RepositoryConnection.Disconnected)
-            .AnyAsync(cancellationToken);
+                        && p.Connection != RepositoryConnection.Disconnected), cancellationToken);
 
         if (!automates)
             return;

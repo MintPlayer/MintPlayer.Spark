@@ -4,9 +4,9 @@ using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -23,7 +23,7 @@ public sealed record CommentPublishedPackagesMessage
 /// <summary>Forwards a finished versioning run onto the versioning lane, where a rate limit parks the comment rather than drops it.</summary>
 public partial class VersioningRunCompletedRecipient : IRecipient<ForgeWebhookMessage<VersioningRunCompleted>>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
 
     public async Task HandleAsync(ForgeWebhookMessage<VersioningRunCompleted> message, CancellationToken cancellationToken = default)
@@ -53,7 +53,7 @@ public partial class CommentPublishedPackagesRecipient : IRecipient<CommentPubli
     /// <summary>The most pull requests one commit's comment goes to; a commit is normally one merged pull request.</summary>
     public const int MaxPullRequests = 5;
 
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly ILogger<CommentPublishedPackagesRecipient> logger;
 

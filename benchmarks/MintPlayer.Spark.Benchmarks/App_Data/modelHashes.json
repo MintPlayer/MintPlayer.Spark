@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "modelHash": "ff1d4808d13f46632f90277a27d1e100392ebda728896d9654e3ea399908d585",
+  "contextRoots": "c16d5d2a35e0d6d905fc9ad0eea36b6af47ce2f00b3082277efb1af9f89e09d5",
+  "modelFiles": "19195cf4d967ea589d7de21052364ceb685de93176132982c31b8134cdc9c462",
+  "files": {
+    "BmAddress.json": "b9da96fda8dcc1a69263e1b17ae60a967cddb466bf32fcae5cf47990e4d19081",
+    "BmCoordinates.json": "1292790611e05b9e4a081635a5d9a978f1c02d598153218fae635fee13337081",
+    "BmCustomer.json": "0d2fb742b07e99a58501cf4730cbeab15154e8fc3bf9fa3b323e8840f6470a08",
+    "BmLine.json": "57700d2b655c8d56951534694615ca89e58bd214180bc65280e5f98f3dc55fe1",
+    "BmOrder.json": "e2000bcff6fc5d0eeb1ad2cacca8b3e85a8cdea8098cf6491aa01555806d3563"
+  },
+  "entities": {
+    "BmAddress": "8e74ba96cbc623a8642d9a1eb163a71b600a17f791121b869d7593dbf3d98185",
+    "BmCoordinates": "6fc117c44ab95e6a84ee77f8583de1b6b38bab9207e67ccd00b4238c58239686",
+    "BmCustomer": "33a1b6e671b249add20d730781dcc2b1b44f23e719f86c831e486f8b408966a1",
+    "BmLine": "54ee734989cc405f79a50d396af1a7f05fd2370950f0e8a3c050c80cfa9d4839",
+    "BmOrder": "d3322f495a054aaa1ec057e4d55c96271afe16e76aff9a4e213f3a1e649edbd9"
+  },
+  "configFiles": {
+    "actions.json": "5974b38c8164cafbfb22c012c52fb46dd27264181d772b9f004de1829d1838e6"
+  },
+  "libraries": {
+    "spark": "MintPlayer.Spark"
+  },
+  "layers": {
+    "actions.json": {
+      "spark": "5974b38c8164cafbfb22c012c52fb46dd27264181d772b9f004de1829d1838e6"
+    }
+  }
+}

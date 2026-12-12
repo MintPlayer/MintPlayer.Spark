@@ -33,6 +33,8 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="MintPlayer.Assertions" />
+    <Using Include="MintPlayer.Spark.Abstractions.Storage" />
+    <Using Include="MintPlayer.Spark.Testing" />
   </ItemGroup>
 
   <ItemGroup>
@@ -40,17 +42,27 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- JSON fixtures (users, organizations, memberships), imported with SparkTestDriver.SeedFromJsonAsync. -->
+    <!-- JSON fixtures (users, organizations, memberships), imported into any store with SparkJsonFixtures.ImportAsync. -->
     <Content Include="Data\**\*.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Recorded non-JSON answers (PageSpeed Insights' HTML 429, spike S5). -->
     <Content Include="Data\**\*.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing\MintPlayer.Spark.Testing.csproj" />
+    <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\MintPlayer.Spark.Testing.RavenDB.csproj" />
+    <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\MintPlayer.Spark.Testing.PostgreSql.csproj" />
     <ProjectReference Include="..\SeoTester\SeoTester.csproj" />
     <!-- D54: the fetcher container's host, booted in-process for the remote-fetcher tests. -->
     <ProjectReference Include="..\SeoTester.Fetcher\SeoTester.Fetcher.csproj" />
+  </ItemGroup>
+
+  <!--
+    #777 D6: the repository's switching provider. This suite runs its SparkDatabase=Any classes on every store, one CI
+    leg each, so its database line (SparkTestDatabase.cs) names this provider, which picks the store
+    SPARK_TEST_DATABASE names.
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\..\tests\Shared\SparkCiTestDatabaseProvider.cs" Link="_Shared\SparkCiTestDatabaseProvider.cs" />
   </ItemGroup>
 
 </Project>

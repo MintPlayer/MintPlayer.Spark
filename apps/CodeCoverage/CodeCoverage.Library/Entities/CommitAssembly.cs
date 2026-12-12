@@ -1,16 +1,18 @@
+using MintPlayer.Spark.Abstractions;
 namespace CodeCoverage.Entities;
 
 /// <summary>
 /// The commit-level coverage record: the union of everything every finalized
 /// build of the commit measured, plus files carried over from the base commit
 /// when this commit's builds were partial and the file is byte-identical (same
-/// git blob OID) at both ends. Document id is {commitId}/assembly; the
-/// assembled per-file documents live under {commitId}/assembly/files/{hash}
-/// and the tree summary at {commitId}/assembly/tree. Rebuilt from scratch on
+/// git blob OID) at both ends. Document id is CommitAssemblies/{commitId}/assembly; the
+/// assembled per-file documents live under FileCoverages/{commitId}/assembly/files/{hash}
+/// and the tree summary at BuildTreeSummaries/{commitId}/assembly/tree. Rebuilt from scratch on
 /// every finalize of any build of the commit, so it is a pure function of the
 /// builds and the base. Percentages are never stored, only counts.
 /// </summary>
-public class CommitAssembly
+[IdKind(SparkIdKind.Natural)]
+public partial class CommitAssembly
 {
     public const string Complete = "Complete";
     public const string Partial = "Partial";
@@ -23,8 +25,8 @@ public class CommitAssembly
     public const string ReasonTestsFailed = "testsFailed";
     public const string ReasonUnmeasuredChanges = "unmeasuredChanges";
 
-    /// <summary>Document id of this assembly, <c>{commitId}/assembly</c>.</summary>
-    public string? Id { get; set; }
+    /// <summary>Document id of this assembly, <c>CommitAssemblies/{commitId}/assembly</c>.</summary>
+    public Id<CommitAssembly> Id { get; set; }
 
     /// <summary>Document id of the commit this assembly is the coverage record of.</summary>
     public string? Commit { get; set; }
@@ -82,14 +84,19 @@ public class CommitAssembly
     /// <summary>When this assembly was last rebuilt (UTC); every finalize of any build of the commit rebuilds it.</summary>
     public DateTime AssembledAtUtc { get; set; }
 
-    public static string DocumentId(string commitId) => $"{commitId}/assembly";
+    /// <summary>What every assembly id starts with: its collection, as a relational store requires of a natural id (#777).</summary>
+    public const string Prefix = "CommitAssemblies/";
 
-    public static string FilesPrefix(string commitId) => $"{commitId}/assembly/files/";
+    public static string DocumentId(string commitId) => $"{Prefix}{commitId}/assembly";
+
+    /// <summary>The prefix of the assembled file ids, in <see cref="FileCoverage"/>'s collection.</summary>
+    public static string FilesPrefix(string commitId) => FileCoverage.FilesPrefix(DocumentId(commitId));
 
     public static string FileDocumentId(string commitId, string normalizedPath)
-        => $"{commitId}/assembly/files/{FileCoverage.PathHash(normalizedPath)}";
+        => $"{FilesPrefix(commitId)}{FileCoverage.PathHash(normalizedPath)}";
 
-    public static string TreeDocumentId(string commitId) => $"{commitId}/assembly/tree";
+    /// <summary>The assembly's tree summary, in <see cref="BuildTreeSummary"/>'s collection.</summary>
+    public static string TreeDocumentId(string commitId) => BuildTreeSummary.DocumentId(DocumentId(commitId));
 }
 
 public class AssemblyBuild

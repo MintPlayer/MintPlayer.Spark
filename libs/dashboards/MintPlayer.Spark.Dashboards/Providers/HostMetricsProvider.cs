@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Dashboards.Host;
 
 namespace MintPlayer.Spark.Dashboards.Providers;
@@ -13,8 +14,10 @@ namespace MintPlayer.Spark.Dashboards.Providers;
 /// </list>
 /// Host RAM and CPU are deliberately not shown: a container sees only the host totals without its own share.
 /// </summary>
-public sealed class HostMetricsProvider(SparkCpuUsage cpu) : IDashboardProvider
+public sealed partial class HostMetricsProvider : IDashboardProvider
 {
+    [Inject] private readonly SparkCpuUsage cpu;
+
     public Task FillAsync(DashboardValues values, CancellationToken cancellationToken)
     {
         if (SparkHostMetrics.ReadDisk() is { } disk)

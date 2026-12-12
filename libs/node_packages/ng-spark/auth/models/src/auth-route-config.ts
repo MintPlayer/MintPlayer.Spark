@@ -36,6 +36,14 @@ export interface SparkAuthRouteEntries {
   externalLogins?: SparkAuthRouteEntry;
   /** Download personal data and delete the account (`withAccount()`). */
   personalData?: SparkAuthRouteEntry;
+  /** The user's and their organizations' webhooks; `<path>/:id` is a webhook's delivery log (`withSparkApps()`). */
+  webhooks?: SparkAuthRouteEntry;
+  /** The Apps the user registered; `<path>/:slug` is an App's settings (`withSparkApps()`). */
+  developerApps?: SparkAuthRouteEntry;
+  /** The Apps installed on the user's account or organizations (`withSparkApps()`). */
+  appInstallations?: SparkAuthRouteEntry;
+  /** The consent page that installs an App; its path holds `:slug` (`withSparkApps()`). */
+  appInstall?: SparkAuthRouteEntry;
   /**
    * The applications the user granted access to, with per-scope withdrawal. Mounted by
    * `withIdentityProvider(withConnectedApplications())` from `@mintplayer/ng-spark/identity-provider`.
@@ -65,6 +73,12 @@ export interface SparkAccountOverviewLink {
   path: string;
   /** The link text per language code; resolved in the app's current language. */
   label: Record<string, string>;
+  /**
+   * Whether the server serves the link's feature, for a page whose endpoints a server switch maps (e.g. webhooks,
+   * off unless the site turns them on). Runs in an injection context, once per overview. The link stays hidden until
+   * it resolves true, and stays hidden when it resolves false or rejects. Leave out when mounting the page is enough.
+   */
+  available?: () => Promise<boolean>;
 }
 
 /**

@@ -29,10 +29,11 @@ namespace CodeCoverage.Entities;
 /// exist, for whom, and when has no upside.
 /// </para>
 /// </remarks>
-public class ApiToken
+[IdKind(SparkIdKind.Natural)]
+public partial class ApiToken
 {
     /// <summary>Document id, <c>ApiTokens/{guid}</c>. Carries no information — see the remarks above.</summary>
-    public string? Id { get; set; }
+    public Id<ApiToken> Id { get; set; }
 
     /// <summary>
     /// SHA-256 of the token value, lowercase hex. The only thing that identifies a presented token,
@@ -75,9 +76,13 @@ public class ApiToken
     /// Replaced <c>AccountLogin</c>, <c>AccountOwnerKey</c>, <c>Provider</c> and <c>AccountId</c>
     /// on 2026-10-02 (<c>M_202610021200_ApiTokenReferencesItsAccount</c>).
     /// </para>
+    /// <para>
+    /// Typed since #756 (M8j): a view loads the account by the key's own type on every store, and RavenDB stores the id
+    /// as the same string.
+    /// </para>
     /// </remarks>
     [Reference(typeof(Account))]
-    public string? Account { get; set; }
+    public Id<Account>? Account { get; set; }
 
     /// <summary>
     /// Document ids of the repositories this token may upload for. Empty means the token is
@@ -126,9 +131,13 @@ public class ApiToken
     /// declares only <c>Id</c> and <c>UserName</c> — registering the type would have synchronize
     /// generate <c>PasswordHash</c>, <c>SecurityStamp</c> and the rest as model attributes.
     /// </para>
+    /// <para>
+    /// Null when no signed-in user is known, never an empty string: a relational store keeps a reference as a foreign
+    /// key, which an empty string breaks (#777). Tokens written before may carry one, on RavenDB, which checks nothing.
+    /// </para>
     /// </remarks>
     [Reference(typeof(MintPlayer.Spark.Authorization.Identity.SparkUser))]
-    public string CreatedByUserId { get; set; } = string.Empty;
+    public string? CreatedByUserId { get; set; }
 
     /// <summary>When the token was created (UTC).</summary>
     public DateTime CreatedAtUtc { get; set; }

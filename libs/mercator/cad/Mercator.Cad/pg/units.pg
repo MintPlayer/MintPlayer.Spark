@@ -1,0 +1,56 @@
+// ACadSharp's unit enums (Types/Units/*.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+
+// ANGDIR: the direction of positive angles.
+enum AngularDirection {
+  CounterClockWise = 0,
+  ClockWise = 1
+}
+
+// LUNITS: how linear values are shown.
+enum LinearUnitFormat {
+  None = 0,
+  Scientific = 1,
+  Decimal = 2,
+  Engineering = 3,
+  Architectural = 4,
+  Fractional = 5,
+  WindowsDesktop = 6
+}
+
+// AUNITS: how angles are shown.
+enum AngularUnitFormat {
+  DecimalDegrees = 0,
+  DegreesMinutesSeconds = 1,
+  Gradians = 2,
+  Radians = 3,
+  SurveyorsUnits = 4
+}
+
+// INSUNITS: the drawing's unit, for blocks and images inserted into it.
+enum UnitsType {
+  Unitless = 0,
+  Inches = 1,
+  Feet = 2,
+  Miles = 3,
+  Millimeters = 4,
+  Centimeters = 5,
+  Meters = 6,
+  Kilometers = 7,
+  Microinches = 8,
+  Mils = 9,
+  Yards = 10,
+  Angstroms = 11,
+  Nanometers = 12,
+  Microns = 13,
+  Decimeters = 14,
+  Decameters = 15,
+  Hectometers = 16,
+  Gigameters = 17,
+  AstronomicalUnits = 18,
+  LightYears = 19,
+  Parsecs = 20,
+  USSurveyFeet = 21,
+  USSurveyInches = 22,
+  USSurveyYards = 23,
+  USSurveyMiles = 24
+}

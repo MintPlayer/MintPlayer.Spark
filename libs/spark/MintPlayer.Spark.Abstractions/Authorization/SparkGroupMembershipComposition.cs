@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Builder;
 
@@ -19,9 +20,11 @@ namespace MintPlayer.Spark.Abstractions.Authorization
     /// Generic so a registration is identifiable by its implementation type — which is what lets
     /// <c>AddGroupMembershipProvider&lt;T&gt;()</c> refuse to add the same provider twice.
     /// </remarks>
-    internal sealed class ComposedGroupMembershipProvider<TProvider>(TProvider provider) : IComposedGroupMembershipProvider
+    internal sealed partial class ComposedGroupMembershipProvider<TProvider> : IComposedGroupMembershipProvider
         where TProvider : class, IGroupMembershipProvider
     {
+        [Inject] private readonly TProvider provider;
+
         public IGroupMembershipProvider Provider => provider;
     }
 }

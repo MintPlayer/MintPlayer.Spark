@@ -6,15 +6,15 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Endpoints.PersistentObject;
 using MintPlayer.Spark.Exceptions;
 using MintPlayer.Spark.Services;
-using Raven.Client;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Mcp.Plans;
 
@@ -62,30 +62,32 @@ internal sealed class McpPlanRefusal(string message) : Exception(message);
 /// whose echoed <c>changes</c> differ from the stored rendering.
 /// </para>
 /// <para>
-/// <b>All or nothing.</b> The saves and deletes of a plan commit in one RavenDB request
+/// <b>All or nothing.</b> The saves and deletes of a plan commit in one store transaction
 /// (<see cref="ISparkWriteUnit.RunInOneCommitAsync"/>), each carrying the version captured at propose time, together
 /// with the plan's own "applied" record. A conflict anywhere fails the request and nothing is written. A custom action
 /// runs code the framework cannot hold back, so a custom action is always a plan of its own.
 /// </para>
 /// </remarks>
-internal sealed class McpPlanner(
-    IModelLoader modelLoader,
-    IPersistentObjectReadPath objectReadPath,
-    IPersistentObjectSavePath savePath,
-    ICustomActionExecution customActions,
-    ISparkWriteUnit writeUnit,
-    IPermissionService permissionService,
-    IEntityMapper entityMapper,
-    INewInvoker newInvoker,
-    ISparkTypeResolver typeResolver,
-    IDocumentStore store,
-    IAsyncDocumentSession session,
-    ISparkCurrentUser currentUser,
-    IHttpContextAccessor httpContextAccessor,
-    SparkMcpOptions options,
-    IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> jsonOptions,
-    ILogger<McpPlanner> logger)
+[Register(ServiceLifetime.Scoped)]
+internal sealed partial class McpPlanner
 {
+    [Inject] private readonly IModelLoader modelLoader;
+    [Inject] private readonly IPersistentObjectReadPath objectReadPath;
+    [Inject] private readonly IPersistentObjectSavePath savePath;
+    [Inject] private readonly ICustomActionExecution customActions;
+    [Inject] private readonly ISparkWriteUnit writeUnit;
+    [Inject] private readonly IPermissionService permissionService;
+    [Inject] private readonly IEntityMapper entityMapper;
+    [Inject] private readonly INewInvoker newInvoker;
+    [Inject] private readonly ISparkTypeResolver typeResolver;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly SparkMcpOptions options;
+    [Inject] private readonly IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> jsonOptions;
+    [Inject] private readonly ILogger<McpPlanner> logger;
+
     /// <summary>The most operations one plan may hold (MCP PRD §4.4).</summary>
     public const int MaxOperations = 50;
 
@@ -95,8 +97,10 @@ internal sealed class McpPlanner(
     /// <summary>The most characters of diff one plan may show: the answer has to fit an agent's tool-output budget.</summary>
     private const int MaxChangesCharacters = 30_000;
 
-    private const string Collection = "McpPlans/";
-    private static readonly Regex PlanIdPattern = new("^McpPlans/[0-9a-f]{32}$", RegexOptions.CultureInvariant);
+    private const string Collection = "mcpplans/";
+
+    /// <summary>The prefix ignoring case: a plan proposed before #536 (D7) was handed out as <c>McpPlans/…</c>.</summary>
+    private static readonly Regex PlanIdPattern = new("^(?i:mcpplans)/[0-9a-f]{32}$", RegexOptions.CultureInvariant);
 
     /// <summary>A validated plan, as <c>propose_changes</c> answers it.</summary>
     public sealed record Proposal(string PlanId, DateTime ExpiresAt, IReadOnlyList<string> Changes);
@@ -133,7 +137,7 @@ internal sealed class McpPlanner(
         var now = DateTime.UtcNow;
         var plan = new McpPlan
         {
-            Id = Collection + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16)),
+            Id = Id<McpPlan>.FromTrusted(Collection + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))),
             UserId = owner.UserId,
             ClientId = owner.ClientId,
             AgentKind = owner.Kind,
@@ -146,14 +150,14 @@ internal sealed class McpPlanner(
         };
 
         // Its own session: the request session holds what the checks loaded, and nothing of it may be written.
-        using (var planSession = store.OpenAsyncSession())
+        plan.Stamp();
+        using (var planSession = store.OpenSession())
         {
-            await planSession.StoreAsync(plan, plan.Id, cancellationToken);
-            planSession.Advanced.GetMetadataFor(plan)[Constants.Documents.Metadata.Expires] = plan.ExpiresAt;
+            await planSession.StoreAsync(plan, plan.Id.Value, cancellationToken);
             await planSession.SaveChangesAsync(cancellationToken);
         }
 
-        return new Proposal(plan.Id!, plan.ExpiresAt, rendered);
+        return new Proposal(plan.Id.Value, plan.ExpiresAt, rendered);
     }
 
     public async Task<Application> ApplyAsync(string? planId, IReadOnlyList<string>? changes, CancellationToken cancellationToken)
@@ -168,9 +172,9 @@ internal sealed class McpPlanner(
         // Claimed first, in a session of its own with optimistic concurrency: two applies of one plan race on this
         // write, and only one gets past it. The plan is never appliable again, whatever happens next.
         McpPlan plan;
-        using (var claim = store.OpenAsyncSession())
+        using (var claim = store.OpenSession())
         {
-            claim.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+            claim.OptimisticConcurrency = true;
             plan = await claim.LoadAsync<McpPlan>(planId, cancellationToken)
                 ?? throw new McpPlanRefusal(SparkMcpResult.NotFoundMessage);
 
@@ -195,7 +199,7 @@ internal sealed class McpPlanner(
             {
                 await claim.SaveChangesAsync(cancellationToken);
             }
-            catch (Raven.Client.Exceptions.ConcurrencyException)
+            catch (SparkStoreConcurrencyException)
             {
                 throw new McpPlanRefusal("This plan was already used; a plan runs once. Propose the changes again.");
             }
@@ -207,14 +211,14 @@ internal sealed class McpPlanner(
         }
         catch (SparkConcurrencyException)
         {
-            // The batch's commit found a document changed after its checks (RavenDB's own change-vector check).
+            // The batch's commit found a document changed after its checks (the store's own version check).
             const string conflict = "Conflict (409): an object of the plan changed since the plan was proposed. Nothing was saved. Read it again and propose new changes.";
-            await RecordFailureAsync(plan.Id!, conflict);
+            await RecordFailureAsync(plan.Id.Value, conflict);
             throw new McpPlanRefusal(conflict);
         }
         catch (Exception ex)
         {
-            await RecordFailureAsync(plan.Id!, ex is McpPlanRefusal ? ex.Message : "The apply failed: " + ex.GetType().Name);
+            await RecordFailureAsync(plan.Id.Value, ex is McpPlanRefusal ? ex.Message : "The apply failed: " + ex.GetType().Name);
             throw;
         }
     }
@@ -249,7 +253,7 @@ internal sealed class McpPlanner(
             resultIds.Add(null);
             try
             {
-                await RecordSuccessAsync(plan.Id!, resultIds, inRequestSession: false, cancellationToken);
+                await RecordSuccessAsync(plan.Id.Value, resultIds, inRequestSession: false, cancellationToken);
             }
             catch (Exception ex)
             {
@@ -269,11 +273,11 @@ internal sealed class McpPlanner(
                 }
 
                 // The plan's "applied" record commits with the data, in the same transaction.
-                await RecordSuccessAsync(plan.Id!, resultIds, inRequestSession: true, cancellationToken);
+                await RecordSuccessAsync(plan.Id.Value, resultIds, inRequestSession: true, cancellationToken);
             }, RequestBudget(operations.Count), $"MCP apply_changes ({operations.Count} operations)");
         }
 
-        return new Application(plan.Id!, plan.Changes, resultIds, actionResult);
+        return new Application(plan.Id.Value, plan.Changes, resultIds, actionResult);
     }
 
     // ---- preparing an operation ------------------------------------------------------------------------------------
@@ -554,14 +558,14 @@ internal sealed class McpPlanner(
         {
             var plan = await session.LoadAsync<McpPlan>(planId, cancellationToken);
             MarkApplied(plan, resultIds);
-            session.Advanced.GetMetadataFor(plan)[Constants.Documents.Metadata.Expires] = plan.ExpiresAt;
             return;
         }
 
-        using var record = store.OpenAsyncSession();
+        // Its own session: a custom action ran alone and may have committed by itself, so the record follows it as a
+        // commit of its own, with nothing the request session holds.
+        using var record = store.OpenSession();
         var stored = await record.LoadAsync<McpPlan>(planId, cancellationToken);
-        MarkApplied(stored, resultIds);
-        record.Advanced.GetMetadataFor(stored)[Constants.Documents.Metadata.Expires] = stored.ExpiresAt;
+        MarkApplied(stored!, resultIds);
         await record.SaveChangesAsync(cancellationToken);
     }
 
@@ -572,6 +576,7 @@ internal sealed class McpPlanner(
         plan.AppliedAt = now;
         plan.ResultIds = resultIds;
         plan.ExpiresAt = now + options.PlanRetention;
+        plan.Stamp();
     }
 
     /// <summary>A failed apply is kept as long as an applied one: both are the record of what the agent attempted.</summary>
@@ -579,14 +584,15 @@ internal sealed class McpPlanner(
     {
         try
         {
-            using var record = store.OpenAsyncSession();
+            // Its own session: the request session may still hold the failed apply's writes, which must never commit.
+            using var record = store.OpenSession();
             var plan = await record.LoadAsync<McpPlan>(planId);
             if (plan is null || plan.Status != McpPlanStatus.Applying)
                 return;
             plan.Status = McpPlanStatus.Failed;
             plan.Error = error;
             plan.ExpiresAt = DateTime.UtcNow + options.PlanRetention;
-            record.Advanced.GetMetadataFor(plan)[Constants.Documents.Metadata.Expires] = plan.ExpiresAt;
+            plan.Stamp();
             await record.SaveChangesAsync();
         }
         catch (Exception ex)

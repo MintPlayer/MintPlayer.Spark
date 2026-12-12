@@ -4,10 +4,9 @@ import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { describe, expect, it } from 'vitest';
-import {
-  SparkLanguageSelectorComponent, SparkShellComponent, SparkShellMainHeaderDirective, SparkShellSidebarTopDirective,
-  SparkShellTopbarEndDirective,
-} from '@mintplayer/ng-spark/shell';
+import { SparkShellComponent, SparkShellSidebarTopDirective } from '@mintplayer/ng-spark/layout/shell';
+import { SparkLayoutEndDirective, SparkLayoutMainHeaderDirective } from '@mintplayer/ng-spark/layout/slots';
+import { SparkLanguageSelectorComponent } from '@mintplayer/ng-spark/layout/language-selector';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { SparkAuthBarComponent } from '@mintplayer/ng-spark/auth/auth-bar';
 import { settle } from '../../testing/test-utils';
@@ -25,12 +24,12 @@ class StubSparkShell {
   readonly breakpoint = input<string>();
 }
 
-@Directive({ selector: '[sparkShellTopbarEnd]' })
+@Directive({ selector: '[sparkLayoutEnd]' })
 class StubTopbarEnd {
   constructor() { inject(ViewContainerRef).createEmbeddedView(inject(TemplateRef)); }
 }
 
-@Directive({ selector: '[sparkShellMainHeader]' })
+@Directive({ selector: '[sparkLayoutMainHeader]' })
 class StubMainHeader {
   constructor() { inject(ViewContainerRef).createEmbeddedView(inject(TemplateRef)); }
 }
@@ -62,7 +61,7 @@ describe('ShellComponent', () => {
     });
     TestBed.overrideComponent(ShellComponent, {
       remove: {
-        imports: [SparkShellComponent, SparkShellTopbarEndDirective, SparkShellMainHeaderDirective,
+        imports: [SparkShellComponent, SparkLayoutEndDirective, SparkLayoutMainHeaderDirective,
           SparkShellSidebarTopDirective, SparkLanguageSelectorComponent, SparkAuthBarComponent],
       },
       add: { imports: [StubSparkShell, StubTopbarEnd, StubMainHeader, StubSidebarTop, StubLanguageSelector, StubAuthBar] },

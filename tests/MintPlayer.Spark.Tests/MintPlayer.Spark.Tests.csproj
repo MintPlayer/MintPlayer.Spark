@@ -24,6 +24,8 @@
     <!-- #460 SP-D: decodes the server-rendered authenticator QR code the way a scanner would. -->
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
     <PackageReference Include="xunit" Version="2.9.3" />
+    <!-- The store conformance suite skips a provider without a server (the relational providers, #536). MIT. -->
+    <PackageReference Include="Xunit.SkippableFact" Version="1.5.23" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -37,7 +39,7 @@
 
   <ItemGroup>
     <Content Include="Reflection\Fixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />
-    <!-- #467 fixtures seeded through SparkTestDriver.SeedFromJsonAsync. -->
+    <!-- #467 fixtures seeded through RavenSparkTestDriver.SeedFromJsonAsync. -->
     <Content Include="Endpoints\PersistentObject\Selection\Data\*.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- DateTimeOffset sort/filter fixtures (docs/datetimeoffset_query_sort_filter_PRD.md). -->
     <Content Include="Services\Data\*.json" CopyToOutputDirectory="PreserveNewest" />
@@ -45,6 +47,8 @@
     <Content Include="Search\Data\*.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The generator's real output for SrchSong, pinned by its snapshot test; RavenSearchProviderTests deploys it. -->
     <Content Include="..\MintPlayer.Spark.SourceGenerators.Tests\VerifyResults\SearchIndexGeneratorTests\SearchIndexGeneratorTests.The_search_tests_index.verified.txt" Link="Search\Data\Spark_Search.generated.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- #700: real files made by real encoders (Pillow, python-docx, mingw), never synthetic bytes. -->
+    <Content Include="Files\Fixtures\*" CopyToOutputDirectory="PreserveNewest" />
     <!-- xUnit only reads this from the output directory, not the project root. -->
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
@@ -84,6 +88,18 @@
     <ProjectReference Include="..\..\libs\organizations\MintPlayer.Spark.Organizations\MintPlayer.Spark.Organizations.csproj" />
     <ProjectReference Include="..\..\libs\webpush\MintPlayer.Spark.WebPush\MintPlayer.Spark.WebPush.csproj" />
     <ProjectReference Include="..\..\libs\notifications\MintPlayer.Spark.Notifications\MintPlayer.Spark.Notifications.csproj" />
+    <ProjectReference Include="..\..\libs\webhooks\MintPlayer.Spark.Apps\MintPlayer.Spark.Apps.csproj" />
+    <ProjectReference Include="..\..\libs\editor_hosting\MintPlayer.Spark.EditorHosting\MintPlayer.Spark.EditorHosting.csproj" />
+    <ProjectReference Include="..\..\libs\files\MintPlayer.Spark.Files\MintPlayer.Spark.Files.csproj" />
+    <ProjectReference Include="..\..\libs\files\MintPlayer.Spark.Files.AzureBlob\MintPlayer.Spark.Files.AzureBlob.csproj" />
+    <ProjectReference Include="..\..\libs\files\MintPlayer.Spark.Files.ClamAV\MintPlayer.Spark.Files.ClamAV.csproj" />
+    <ProjectReference Include="..\..\libs\files\MintPlayer.Spark.Files.Images.NetVips\MintPlayer.Spark.Files.Images.NetVips.csproj" />
+    <ProjectReference Include="..\..\libs\files\MintPlayer.Spark.Files.Images.SkiaSharp\MintPlayer.Spark.Files.Images.SkiaSharp.csproj" />
+    <ProjectReference Include="..\..\libs\files\MintPlayer.Spark.Files.FileSystem\MintPlayer.Spark.Files.FileSystem.csproj" />
+    <ProjectReference Include="..\..\libs\files\MintPlayer.Spark.Files.S3\MintPlayer.Spark.Files.S3.csproj" />
+    <!-- #691 M8: the receiver round trip, and the generated code checked against the CLI's output (golden). -->
+    <ProjectReference Include="..\..\libs\webhooks\MintPlayer.Spark.Webhooks.Receiver\MintPlayer.Spark.Webhooks.Receiver.csproj" />
+    <ProjectReference Include="..\..\libs\cli\MintPlayer.Spark.Cli.Commands\MintPlayer.Spark.Cli.Commands.csproj" />
     <ProjectReference Include="..\..\libs\boards\MintPlayer.Spark.Boards\MintPlayer.Spark.Boards.csproj" />
     <ProjectReference Include="..\..\libs\sitemap\MintPlayer.Spark.SitemapXml\MintPlayer.Spark.SitemapXml.csproj" />
     <ProjectReference Include="..\..\libs\minification\MintPlayer.Spark.Minification\MintPlayer.Spark.Minification.csproj" />
@@ -98,7 +114,13 @@
     <ProjectReference Include="..\..\libs\migrations\MintPlayer.Spark.Migrations\MintPlayer.Spark.Migrations.csproj" />
     <ProjectReference Include="..\..\libs\all_features\MintPlayer.Spark.AllFeatures\MintPlayer.Spark.AllFeatures.csproj" />
     <ProjectReference Include="..\..\libs\client\MintPlayer.Spark.Client\MintPlayer.Spark.Client.csproj" />
-    <ProjectReference Include="..\..\libs\testing\MintPlayer.Spark.Testing\MintPlayer.Spark.Testing.csproj" />
+    <ProjectReference Include="..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\MintPlayer.Spark.Testing.RavenDB.csproj" />
+    <!--
+      #536 D35: the neutral classes (on SparkTestDriver, not RavenSparkTestDriver) run on every database. With four
+      providers referenced, SPARK_TEST_DATABASE picks one (O16); the RavenDB-pinned classes ignore it.
+    -->
+    <ProjectReference Include="..\..\libs\testing\MintPlayer.Spark.Testing.SqlServer\MintPlayer.Spark.Testing.SqlServer.csproj" />
+    <ProjectReference Include="..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\MintPlayer.Spark.Testing.PostgreSql.csproj" />
     <!-- #264 M6: the schema generator, called in-process by the schema guard tests. -->
     <ProjectReference Include="..\..\tools\SchemaGenerator\MintPlayer.Spark.SchemaGenerator.csproj" />
   </ItemGroup>
@@ -109,6 +131,14 @@
     this for free.
   -->
   <Import Project="..\..\libs\testing\MintPlayer.Spark.Testing\Targets\spark-testing.targets" />
+  <!--
+    #777 D6: the repository's switching provider. This suite runs its SparkDatabase=Any classes on every store, one CI
+    leg each, so its database line (SparkTestDatabase.cs) names this provider, which picks the store
+    SPARK_TEST_DATABASE names.
+  -->
+  <ItemGroup>
+    <Compile Include="..\Shared\SparkCiTestDatabaseProvider.cs" Link="_Shared\SparkCiTestDatabaseProvider.cs" />
+  </ItemGroup>
   <Import Project="..\..\libs\contributions\MintPlayer.Spark.Contributions\Targets\spark-contributions.targets" />
 
 </Project>

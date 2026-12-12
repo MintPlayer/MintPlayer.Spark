@@ -8,9 +8,8 @@ namespace MintPlayer.YouTube;
 /// (<c>www./m./music.youtube.com/watch?v=</c>, <c>youtu.be/</c>, <c>/embed/</c>, <c>/shorts/</c>, <c>/live/</c>,
 /// <c>/v/</c>, <c>youtube-nocookie.com</c>, extra params like <c>&amp;ab_channel=</c>, <c>&amp;t=</c>, <c>?si=</c>).
 ///
-/// <para><see cref="VideoIdPattern"/> is the single source of truth: the <c>Songs_ByYouTubeId</c> RavenDB index
-/// evaluates the very same pattern server-side, so "what the index projects" and "what the importer looks up"
-/// can never drift apart.</para>
+/// <para>The song lookup by media id no longer uses it: <c>Songs_ByYouTubeId</c> is a view over the references
+/// <c>MediaUrl.TryParse</c> stores on each song, for every platform (#756 D12).</para>
 /// </summary>
 public static partial class YouTubeUrl
 {

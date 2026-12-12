@@ -3,6 +3,7 @@ using CodeCoverage.Git;
 using CodeCoverage.Git.MergeQueue;
 using CodeCoverage.Git.MergeQueue.Resolution;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.GitWriter.Jobs;
 
@@ -55,8 +56,14 @@ public sealed record DeleteQueueBranchJob(string Repo, Uri CloneUrl, GitCredenti
 /// differs from the base's itself (<c>fork-touches-workflows</c>), behind the saga's own rule.
 /// </para>
 /// </remarks>
-public sealed partial class WriterService(GitRunner git, JobRunner jobs, IOptions<GitWriterOptions> options, ConflictResolverRegistry registry)
+[Register(ServiceLifetime.Singleton)]
+public sealed partial class WriterService
 {
+    [Inject] private readonly GitRunner git;
+    [Inject] private readonly JobRunner jobs;
+    [Inject] private readonly IOptions<GitWriterOptions> options;
+    [Inject] private readonly ConflictResolverRegistry registry;
+
     private const string HeadTracking = "refs/mq/head";
 
     /// <summary>Step [1]: squash and rebase the pull request onto its base. Answers the commit; pushes nothing (§0 D65).</summary>

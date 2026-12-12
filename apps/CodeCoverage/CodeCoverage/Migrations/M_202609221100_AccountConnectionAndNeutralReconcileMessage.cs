@@ -38,15 +38,23 @@ public partial class M_202609221100_AccountConnectionAndNeutralReconcileMessage 
     public static long Version => 202609221100;
     public static string? Description => "Account.Connection, and stale reconcile messages";
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IDocumentStore? raven;
+
+    /// <summary>RavenDB's store: the documents this migration converts were only ever written to RavenDB (#756 PRD D3 (b)).</summary>
+    private IDocumentStore store => raven ?? throw new InvalidOperationException("A RavenDB migration ran without RavenDB.");
     [Inject] private readonly ILogger<M_202609221100_AccountConnectionAndNeutralReconcileMessage> logger;
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
+        // RavenDB only (#756 PRD D3 (b)): IDocumentStore is registered by UseRavenDb alone, and a database on another
+        // store never held these documents.
+        if (raven is null)
+            return;
+
         // ⚠️ `d.Connection === undefined` rather than a falsy test: the field is an enum serialised
         // as a string, and re-running this must not re-decide an account somebody has since
         // reconnected. Only documents that have never carried the field are touched.
-        var backfilled = await BulkOperation.RunAsync(store, new PatchByQueryOperation(new IndexQuery
+        var backfilled = await MintPlayer.Spark.RavenBulkOperation.RunAsync(store, new PatchByQueryOperation(new IndexQuery
         {
             Query = """
                 from Accounts as d update {

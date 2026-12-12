@@ -1,0 +1,174 @@
+// ACadSharp's Viewport and ViewportStatusFlags (Entities/Viewport.cs, Entities/ViewportStatusFlags.cs and
+// Entities/LightingType.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs:
+// - The scale and the annotation scales are not kept. The visual style is the object, which the model reads as an
+//   unknown one (opaque.pg); ACadSharp's is its VisualStyle. The background, shade plot and sun objects are kept as
+//   well, which ACadSharp drops: the sun is the viewport's (hard owner), and lost with the link (links.pg).
+// - The lighting type is the views' DefaultLightingType, which has the same members as ACadSharp's LightingType.
+// - The status flags have a None, as Polyglot's enums need a member for 0.
+// - The named and base UCS are kept, as a VPORT's are; ACadSharp reports them as not implemented.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XY, XYZ, axisX, axisY, axisZ, xyZero, xyzZero } from "../math/points"
+import { Color, colorByBlock } from "../color"
+import { DefaultLightingType, OrthographicType, RenderMode, ShadePlotMode, UCS } from "../tables/views"
+import { Layer } from "../tables/layer"
+import { BlockRecord } from "../blocks/blockrecord"
+import { Entity } from "./entity"
+import { NonGraphicalObject } from "../cadobject"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+// The id of the viewport that shows a paper space's sheet.
+let viewportPaperViewId: i16 = 1i16
+
+// DXF 90 of a viewport.
+enum ViewportStatusFlags {
+  None = 0,
+  PerspectiveMode = 1,
+  FrontClipping = 2,
+  BackClipping = 4,
+  UcsFollow = 8,
+  FrontClipNotAtEye = 16,
+  UcsIconVisibility = 32,
+  UcsIconAtOrigin = 64,
+  FastZoom = 128,
+  SnapMode = 256,
+  GridMode = 512,
+  IsometricSnapStyle = 1024,
+  HidePlotMode = 2048,
+  IsoPairTop = 4096,
+  IsoPairRight = 8192,
+  ViewportZoomLocking = 16384,
+  CurrentlyAlwaysEnabled = 32768,
+  NonRectangularClipping = 65536,
+  ViewportOff = 131072,
+  DisplayGridBeyondDrawingLimits = 262144,
+  AdaptiveGridDisplay = 524288,
+  SubdivisionGridBelowSpacing = 1048576
+}
+
+// A window on the model space in a paper space; a paper space's first viewport shows the sheet itself.
+[DxfSubClass("AcDbViewport")]
+class Viewport : Entity {
+  [DxfCodeValue([68])]
+  var activeStatus: i16 = 1i16
+  [DxfCodeValue([63, 421, 431])]
+  var ambientLightColor: Color = colorByBlock
+  [DxfCodeValue([44])]
+  var backClipPlane: f64 = 0.0
+  // DXF 346; null when it has none.
+  var baseUcs: UCS? = null
+  // The entity that clips the viewport (DXF 340); null for a rectangular one.
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
+  var boundary: Entity? = null
+  [DxfCodeValue([141])]
+  var brightness: f64 = 0.0
+  // In paper space (DXF 10).
+  [DxfCodeValue([10, 20, 30])]
+  var center: XYZ = xyzZero
+  [DxfCodeValue([72])]
+  var circleZoomPercent: i16 = 0i16
+  [DxfCodeValue([142])]
+  var contrast: f64 = 0.0
+  [DxfCodeValue([282])]
+  var defaultLightingType: DefaultLightingType = DefaultLightingType.OneDistantLight
+  [DxfCodeValue([74])]
+  var displayUcsIcon: bool = false
+  [DxfCodeValue([146])]
+  var elevation: f64 = 0.0
+  [DxfCodeValue([43])]
+  var frontClipPlane: f64 = 0.0
+  // The layers frozen in this viewport (DXF 331).
+  let frozenLayers: List<Layer> = List<Layer>()
+  [DxfCodeValue([15, 25])]
+  var gridSpacing: XY = xyZero
+  // In paper space (DXF 41).
+  [DxfCodeValue([41])]
+  var height: f64 = 0.0
+  [DxfCodeValue([42])]
+  var lensLength: f64 = 0.0
+  [DxfCodeValue([61])]
+  var majorGridLineFrequency: i16 = 0i16
+  // The UCS of the viewport (DXF 345); null when it has none.
+  var namedUcs: UCS? = null
+  [DxfCodeValue([281])]
+  var renderMode: RenderMode = RenderMode.Optimized2D
+  [DxfCodeValue([170])]
+  var shadePlotMode: ShadePlotMode = ShadePlotMode.AsDisplayed
+  // R2007+: the background, shade plot, visual style and sun objects (DXF 332, 333, 348, 361), read as unknown ones.
+  [DxfCodeValue([332], DxfReferenceType.Handle)]
+  var background: NonGraphicalObject? = null
+  [DxfCodeValue([333], DxfReferenceType.Handle)]
+  var shadePlot: NonGraphicalObject? = null
+  [DxfCodeValue([348], DxfReferenceType.Handle)]
+  var visualStyle: NonGraphicalObject? = null
+  [DxfCodeValue([361], DxfReferenceType.Handle)]
+  var sun: NonGraphicalObject? = null
+  // In radians (DXF 50).
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
+  var snapAngle: f64 = 0.0
+  [DxfCodeValue([13, 23])]
+  var snapBase: XY = xyZero
+  [DxfCodeValue([14, 24])]
+  var snapSpacing: XY = xyZero
+  [DxfCodeValue([90])]
+  var status: ViewportStatusFlags = ViewportStatusFlags.None
+  [DxfCodeValue([1])]
+  var styleSheetName: string = ""
+  // In radians (DXF 51).
+  [DxfCodeValue([51], DxfReferenceType.IsAngle)]
+  var twistAngle: f64 = 0.0
+  [DxfCodeValue([110, 120, 130])]
+  var ucsOrigin: XYZ = xyzZero
+  [DxfCodeValue([79])]
+  var ucsOrthographicType: OrthographicType = OrthographicType.None
+  [DxfCodeValue([71])]
+  var ucsPerViewport: bool = false
+  [DxfCodeValue([111, 121, 131])]
+  var ucsXAxis: XYZ = axisX
+  [DxfCodeValue([112, 122, 132])]
+  var ucsYAxis: XYZ = axisY
+  [DxfCodeValue([292])]
+  var useDefaultLighting: bool = false
+  // In the model space (DXF 12).
+  [DxfCodeValue([12, 22])]
+  var viewCenter: XY = xyZero
+  [DxfCodeValue([16, 26, 36])]
+  var viewDirection: XYZ = axisZ
+  // In the model space (DXF 45).
+  [DxfCodeValue([45])]
+  var viewHeight: f64 = 0.0
+  [DxfCodeValue([17, 27, 37])]
+  var viewTarget: XYZ = xyzZero
+  // In paper space (DXF 40).
+  [DxfCodeValue([40])]
+  var width: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.VIEWPORT
+  override fn objectName(): string => "VIEWPORT"
+
+  // DXF 69: the viewport's place among its block's viewports, from 1; 0 outside a block.
+  fn id(): i16 {
+    if this.owner is BlockRecord block {
+      var id = 0i16
+      for entity in block.entities {
+        if entity is Viewport viewport {
+          id += 1i16
+          if viewport == this {
+            return id
+          }
+        }
+      }
+    }
+    return 0i16
+  }
+
+  // Whether the viewport shows its paper space's sheet: the first viewport of a layout's block.
+  fn representsPaper(): bool {
+    if this.owner is BlockRecord layoutBlock {
+      return layoutBlock.layoutHandle != 0 && this.id() == viewportPaperViewId
+    }
+    return false
+  }
+}

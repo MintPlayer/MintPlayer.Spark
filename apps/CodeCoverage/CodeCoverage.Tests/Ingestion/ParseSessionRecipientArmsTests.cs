@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.IO.Compression;
 using System.Text;
 using CodeCoverage.Entities;
@@ -6,7 +7,6 @@ using CodeCoverage.Ingestion.Parsing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Ingestion;
@@ -22,9 +22,9 @@ namespace CodeCoverage.Tests.Ingestion;
 /// expanding half a gigabyte in a test run; the classification that turns its exception into
 /// <c>tooLarge</c> is asserted beside it.
 /// </remarks>
-public class ParseSessionRecipientArmsTests : CoverageRavenTest
+public class ParseSessionRecipientArmsTests : CoverageTest
 {
-    private const string BuildId = "Commits/github/1/abc/builds/1-1";
+    private const string BuildId = "builds/commits/github/1/abc/builds/1-1";
     private const string SessionId = "s1";
 
     private const string Lcov = "TN:\nSF:src/a.ts\nDA:1,3\nDA:2,0\nBRDA:1,0,0,1\nBRDA:1,0,1,0\nend_of_record\n";
@@ -38,47 +38,48 @@ public class ParseSessionRecipientArmsTests : CoverageRavenTest
     }
 
     /// <summary>Seeds one session. A report whose bytes are null is named in the session but never attached.</summary>
-    private static async Task SeedAsync(IDocumentStore store, string? rootDir, bool withFileList, params (string Name, byte[]? Bytes)[] reports)
+    private async Task SeedAsync(ISparkStore store, string? rootDir, bool withFileList, params (string Name, byte[]? Bytes)[] reports)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         var names = reports.Select((r, i) => UploadAttachments.ReportName(SessionId, i, r.Name)).ToArray();
         var build = new Build
         {
-            Commit = "Commits/github/1/abc", CiRunId = 1, CiRunAttempt = 1, CreatedAtUtc = DateTime.UtcNow,
+            Commit = "commits/github/1/abc", CiRunId = 1, CiRunAttempt = 1, CreatedAtUtc = DateTime.UtcNow,
             Sessions = [new BuildSession { SessionId = SessionId, RootDir = rootDir, RawFileNames = names }],
         };
         await seed.StoreAsync(build, BuildId);
         if (withFileList)
-            seed.Advanced.Attachments.Store(build, UploadAttachments.FileListName(SessionId), new MemoryStream(Encoding.UTF8.GetBytes("src/a.ts\n")));
+            await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, UploadAttachments.FileListName(SessionId), new MemoryStream(Encoding.UTF8.GetBytes("src/a.ts\n")), null, CancellationToken.None);
         for (var i = 0; i < reports.Length; i++)
             if (reports[i].Bytes is { } bytes)
-                seed.Advanced.Attachments.Store(build, names[i], new MemoryStream(bytes));
+                await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, names[i], new MemoryStream(bytes), null, CancellationToken.None);
         await seed.SaveChangesAsync();
     }
 
-    private static async Task RunAsync(IDocumentStore store, string buildId = BuildId, string sessionId = SessionId)
+    private async Task RunAsync(ISparkStore store, string buildId = BuildId, string sessionId = SessionId)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var services = new ServiceCollection()
             .AddSingleton(store)
-            .AddSingleton(session)
+            .AddAppSession(session, Services)
             .AddSingleton<ICoverageParserFactory, CoverageParserFactory>()
+            .AddSingleton<CodeCoverage.Webhooks.CoverageWebhookPublisher>()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
             .BuildServiceProvider();
         await ActivatorUtilities.CreateInstance<ParseSessionRecipient>(services)
             .HandleAsync(new ParseSessionMessage { BuildId = buildId, SessionId = sessionId });
     }
 
-    private static async Task<BuildSession> SessionAsync(IDocumentStore store)
+    private static async Task<BuildSession> SessionAsync(ISparkStore store)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<Build>(BuildId))!.Sessions.Single();
     }
 
     [Fact]
     public async Task A_gzipped_report_is_decompressed_and_parsed()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, "/home/runner/work/repo/repo", withFileList: true, ("lcov.info.gz", Gzip(Lcov)));
 
         await RunAsync(store);
@@ -101,7 +102,7 @@ public class ParseSessionRecipientArmsTests : CoverageRavenTest
     [Fact]
     public async Task A_corrupt_gzip_body_is_rejected_as_malformed()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         // A real gzip whose first deflate block header is overwritten with the reserved block type
         // (BTYPE = 11). A body of plain garbage after the magic bytes is not enough: the
         // decompressor reads it as an empty stream rather than failing.
@@ -123,7 +124,7 @@ public class ParseSessionRecipientArmsTests : CoverageRavenTest
     [Fact]
     public async Task A_report_named_by_the_session_but_never_attached_is_rejected_as_missing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, "/repo", withFileList: true, ("lost.info", null));
 
         await RunAsync(store);
@@ -141,7 +142,7 @@ public class ParseSessionRecipientArmsTests : CoverageRavenTest
     [Fact]
     public async Task A_session_with_no_root_and_no_file_list_still_parses_relative_paths()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, rootDir: null, withFileList: false, ("lcov.info", Encoding.UTF8.GetBytes(Lcov)));
 
         await RunAsync(store);
@@ -155,7 +156,7 @@ public class ParseSessionRecipientArmsTests : CoverageRavenTest
     [Fact]
     public async Task A_degraded_cobertura_branch_reading_counts_as_count_only()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         const string cobertura = """
             <?xml version="1.0" encoding="utf-8"?>
             <coverage line-rate="0" branch-rate="0" version="1.9" timestamp="0">
@@ -180,11 +181,11 @@ public class ParseSessionRecipientArmsTests : CoverageRavenTest
     }
 
     [Theory]
-    [InlineData("Commits/github/1/abc/builds/9-9", SessionId)] // no such build
+    [InlineData("builds/commits/github/1/abc/builds/9-9", SessionId)] // no such build
     [InlineData(BuildId, "no-such-session")]                   // build, but not this session
     public async Task A_message_for_a_build_or_session_that_is_gone_is_skipped(string buildId, string sessionId)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, "/repo", withFileList: true, ("lcov.info", Encoding.UTF8.GetBytes(Lcov)));
 
         await RunAsync(store, buildId, sessionId);

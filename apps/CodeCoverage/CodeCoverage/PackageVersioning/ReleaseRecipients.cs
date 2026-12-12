@@ -9,6 +9,7 @@ using CodeCoverage.Versioning.Releases;
 using CodeCoverage.Versioning.Versions;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 
@@ -57,7 +58,7 @@ public partial class ReleaseEventsRecipient : IRecipient<ForgeWebhookMessage<Rel
 /// </remarks>
 public partial class ReleaseRecipient : IRecipient<ReleaseMessage>
 {
-    [Inject] private readonly Raven.Client.Documents.Session.IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver integrations;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
@@ -166,7 +167,7 @@ public partial class ReleaseRecipient : IRecipient<ReleaseMessage>
             }
             versions.Add(tag);
         }
-        var pending = (await session.Advanced.LoadStartingWithAsync<ReleaseVersion>(ReleaseVersion.Prefix(repository.Id!), pageSize: 256, token: cancellationToken))
+        var pending = (await session.LoadStartingWithAsync<ReleaseVersion>(ReleaseVersion.Prefix(repository.Id.Value), pageSize: 256, cancellationToken: cancellationToken))
             .Where(r => r.PlacedCommit is null).ToList();
         var recorded = new Dictionary<string, ReleaseVersion>(StringComparer.Ordinal);
         foreach (var record in pending.OrderBy(r => r.RecordedUtc))
@@ -215,13 +216,13 @@ public partial class ReleaseRecipient : IRecipient<ReleaseMessage>
         // One request for every tag's record: a line promotes every package at once, far past the session's request cap.
         // The loads below then come from the session, which also remembers the ids it did not find.
         await session.LoadAsync<ReleaseVersion>(promoted.SelectMany(l => l.Tags ?? []).Distinct(StringComparer.Ordinal)
-            .Select(name => ReleaseVersion.DocumentId(repository.Id!, name)), cancellationToken);
+            .Select(name => ReleaseVersion.DocumentId(repository.Id.Value, name)), cancellationToken);
         foreach (var line in promoted)
             foreach (var name in line.Tags ?? [])
             {
                 if (!VersionTag.TryParse(name, out var tag)) continue;
-                await HandTagRecipient.RecordAsync(session, repository.Id!, tag, message.ActorLogin, ReleaseVersion.FromComment, now, cancellationToken);
-                if (await session.LoadAsync<ReleaseVersion>(ReleaseVersion.DocumentId(repository.Id!, name), cancellationToken) is { } record)
+                await HandTagRecipient.RecordAsync(session, repository.Id.Value, tag, message.ActorLogin, ReleaseVersion.FromComment, now, cancellationToken);
+                if (await session.LoadAsync<ReleaseVersion>(ReleaseVersion.DocumentId(repository.Id.Value, name), cancellationToken) is { } record)
                     (record.PlacedCommit, record.PlacedUtc) = (line.Commit, now);
             }
         // A recorded version the writer could not place no longer fits (no package, or its line released past it):

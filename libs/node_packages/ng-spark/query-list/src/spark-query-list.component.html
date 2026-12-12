@@ -10,7 +10,7 @@
         @if (action.kind !== 'custom' || showCustomActions()) {
           <button *sparkPriorityNavItem="action.priority" type="button" [class]="toolbarActionClass(action)"
                   [attr.data-action]="action.name"
-                  [disabled]="!isToolbarActionEnabled(action)" [attr.title]="toolbarActionUnavailableReason(action)" (click)="runToolbarAction(action)">
+                  [disabled]="!isToolbarActionEnabled(action)" [attr.title]="toolbarActionUnavailableReason(action) ?? ((action.definition.description | resolveTranslation) || null)" (click)="runToolbarAction(action)">
             @if (action.definition.icon && action.kind !== 'custom') {
               <spark-icon [name]="action.definition.icon" />
             }
@@ -51,6 +51,8 @@
       {{ err }}
     </bs-alert>
   } @else if (queryId(); as qId) {
+    <!-- A query view with a search of its own (SPARK_QUERY_VIEWS, #819) replaces this one. -->
+    @if (!activeView()?.ownsSearch) {
     <div class="flex-shrink-0" [class.px-4]="isVirtualScrolling()">
         <bs-grid>
           <div bsRow class="mb-3">
@@ -71,6 +73,7 @@
           </div>
         </bs-grid>
     </div>
+    }
 
     <!--
       One grid. It fetches and pages server-side, over HTTP or, for a live query, over /spark/live
@@ -78,8 +81,9 @@
       near-identical <bs-datatable> blocks with a shared row template.
     -->
     <!-- The URL's scope (#contributions M5b): a parent and column filters from the query string, as
-         the History link sends them. Shown so the narrowing is visible, and clearable. -->
-    @if (urlParentId() || activeUrlFilters().length) {
+         the History link sends them. Shown so the narrowing is visible, and clearable. A parent that a
+         query view keeps as its own state (#819: the open folder) is no filter, and is not shown here. -->
+    @if ((urlParentId() && !viewOwnsParentScope()) || activeUrlFilters().length) {
       <div class="spark-url-filters d-flex flex-wrap align-items-center gap-2 mb-2 flex-shrink-0" [class.px-4]="isVirtualScrolling()">
         <span class="text-muted small">{{ 'common.filteredBy' | t }}</span>
         @for (filter of activeUrlFilters(); track filter.name) {
@@ -98,6 +102,7 @@
     }
 
     <spark-query-grid class="flex-grow-1"
+        viewHost="page"
         [queryId]="qId"
         [parentId]="urlParentId()"
         [parentType]="urlParentType()"

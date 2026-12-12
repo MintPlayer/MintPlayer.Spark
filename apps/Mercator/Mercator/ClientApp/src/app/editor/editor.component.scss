@@ -1,0 +1,98 @@
+@use '../tool-button' as *;
+
+// Inside the shell (owner, 2026-12-03): the route sets SPARK_SHELL_FILL, so the shell's main area keeps no padding and
+// does not scroll, and the editor takes its flex column's space. The topbar and the menu stay.
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+// The dock (§5.52) fills the editor: the drawing, its tool windows and its bars. Its width is the bars' container
+// (below).
+bs-dock-manager {
+  flex: 1 1 auto;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+// Styles PRD D54: an ordinary drawing's Layers window. The list fills its window and scrolls inside it, both ways,
+// since the dock clips a pane's overflow: a window narrower than its rows scrolls sideways to them (owner, 2026-12-08).
+app-layer-list.layers-window {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.5rem;
+  overflow: auto;
+}
+
+// The viewer's bars (§5.51), in the canvas's dark as they were over it: the toolbar in the dock's top tray and the
+// status bar in its bottom one (§5.52).
+.pane-bar {
+  background: #1e1e1e;
+  color: #eee;
+  font-size: 0.875rem;
+}
+
+// A bar in the top or bottom tray wraps where the dock is narrower than its buttons, as a phone's always did (§5.30),
+// so every button stays in reach. The dock keeps a toolbar's content at its own size, so the bar takes the dock's width
+// beside the toolbar's thumb as its widest. A bar keeps its rows as its content comes and goes (§5.51): only the dock's
+// width changes them.
+.pane-bar__content,
+.status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: calc(100cqi - var(--dock-toolbar-thumb, 24px) - 2px);
+}
+
+// The toolbar's buttons stand as close as the tool windows' do.
+.pane-bar__content {
+  gap: 2px;
+  padding: 4px;
+}
+
+// The status bar: the coordinates pushed to the right (`.coordinate-strip`'s margin), in a tray row of its own as wide as
+// it may be (§5.54).
+.status-bar {
+  gap: 0.5rem;
+  padding: 0.25rem;
+
+  &:not([data-floating]) {
+    width: calc(100cqi - var(--dock-toolbar-thumb, 24px) - 2px);
+  }
+}
+
+// In the left or right tray, the toolbar's buttons stand in a column, and the status bar reads top to bottom.
+.pane-bar[data-orientation='vertical'] {
+  .pane-bar__content {
+    flex-direction: column;
+    max-width: none;
+  }
+
+  &.status-bar {
+    writing-mode: vertical-rl;
+    width: auto;
+    max-width: none;
+  }
+}
+
+.tool {
+  @include tool-button;
+}
+
+// A rule between two groups of the toolbar (the re-group, D12): drawing, windows, input.
+.bar-separator {
+  align-self: stretch;
+  width: 1px;
+  margin: 2px 4px;
+  background: currentColor;
+  opacity: 0.3;
+}
+
+.pane-bar[data-orientation="vertical"] .bar-separator {
+  width: auto;
+  height: 1px;
+  margin: 4px 2px;
+}

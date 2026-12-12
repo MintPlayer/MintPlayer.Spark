@@ -1,0 +1,22 @@
+<div class="aci" role="group" [attr.aria-label]="attribute()?.label | resolveTranslation: attribute()?.name" data-color-index>
+  @for (row of [standard, grid, greys]; track $index) {
+    <div class="aci-row" [class.aci-grid]="row === grid">
+      @for (swatch of row; track swatch.index) {
+        <button
+          type="button"
+          class="aci-swatch"
+          [style.background-color]="swatch.css"
+          [class.chosen]="swatch.index === chosen()"
+          [attr.aria-pressed]="swatch.index === chosen()"
+          [attr.aria-label]="swatch.index"
+          [title]="swatch.index"
+          [attr.data-aci]="swatch.index"
+          (click)="choose(swatch.index)"
+        ></button>
+      }
+    </div>
+  }
+  @if (chosen(); as index) {
+    <span class="aci-chosen" data-color-index-chosen>{{ index }}</span>
+  }
+</div>

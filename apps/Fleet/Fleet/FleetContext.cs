@@ -2,7 +2,6 @@ using Fleet.Entities;
 using Fleet.Replicated;
 using MintPlayer.Spark;
 using MintPlayer.Spark.MailManager.Deliveries;
-using Raven.Client.Documents.Linq;
 
 namespace Fleet;
 

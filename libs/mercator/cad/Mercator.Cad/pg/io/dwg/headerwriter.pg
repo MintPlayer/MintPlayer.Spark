@@ -1,0 +1,554 @@
+// ACadSharp's DwgHeaderWriter (IO/DWG/DwgStreamWriters/DwgHeaderWriter.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): the header section, the inverse of headerreader.pg, which it mirrors variable for
+// variable; R2000 and later only, the versions the writer writes (D9).
+//
+// From R2007 the data, the text and the handles go to a merged writer's three streams (bitwriter.pg); before, all
+// three are the data. The handle seed is in the data in every version.
+//
+// Where ACadSharp differs, after the twins (PRD §5.6, "Batch W2b"):
+// - The header reader's departures, mirrored: TDCREATE and TDUPDATE are universal time, the R2004+ BS after OBSCOLOR
+//   is INTERSECTIONCOLOR, CELWEIGHT in the flags is the DWG lineweight index (ACadSharp masks the enum's value), and
+//   DIMSD1 and DIMSD2 are the dimension lines.
+// - The handles ACadSharp leaves null are the drawing's: the UCS bases and the dimension blocks and line types by
+//   name, the plot settings and plot style dictionaries, CMATERIAL (the material ByLayer, as the R2007+ twins hold it),
+//   and INTERFEREOBJVS and INTERFEREVPVS (the visual styles Realistic and Wireframe). 0 when the drawing has none, or
+//   when the file will not hold it: the materials and visual styles are unknown objects, written only into the format
+//   and version they were read from (opaquewriting.pg).
+// - The unknowns are AutoCAD's, as every twin has them: the BL after the four texts is 0 (ACadSharp 24); from R2007
+//   the BL, BL, BD after CAMERADISPLAY are 0, 10, 1.0 and the RC and B after LIGHTGLYPHDISPLAY 1 and 1 (ACadSharp 0,
+//   0, 0.0, 0x30 and 0); the R2013+ handle after the dimension variables is 0 (ACadSharp the visual style
+//   dictionary's).
+// - The maintenance version that adds the size's second RL is the caller's (the file header's), as the readers take
+//   it; the model's ACADMAINTVER is not the DWG's.
+// - Before R2004 HANDSEED moves past the viewport entity header control object, which the DWG writer gives the seed's
+//   own handle (dwgwriter.pg); ACadSharp adds that object to the document instead.
+// - The tail keeps ACadSharp's BS -1 four times and, from R2004, BL 0, BL 0, B 0. AutoCAD's from R2007 is another
+//   shape that differs between twins; the readers skip it.
+import { Bytes } from "std.binary"
+import { Encoding } from "std.encoding"
+import "std.strings"
+import { ACadVersion, DwgReferenceType } from "../../types"
+import { CadDictionary, TableEntry } from "../../cadobject"
+import { CadDocument } from "../../document"
+import { CadHeader } from "../../header/cadheader"
+import { EntityPlotStyleType, PlotStyleMode, SpaceLineTypeScaling } from "../../header/headerenums"
+import { TextDirection } from "../../tables/dimensionenums"
+import { lineWeightToIndex } from "../../lineweight"
+import { Table } from "../../tables/table"
+import { isOpaqueLeftOut } from "../opaquewriting"
+import { DwgBitWriter } from "./bitwriter"
+import { headerEndSentinel, headerStartSentinel } from "./sections"
+import { frameSection } from "./sectionwriters"
+
+class DwgHeaderWriter {
+  private let document: CadDocument
+  private let header: CadHeader
+  private let version: ACadVersion
+  private let encoding: Encoding
+  private let writer: DwgBitWriter
+  // The maintenance version the file header states: from R2010, past 3, the size has a second RL.
+  private let maintenanceVersion: i32
+  // The R2000 viewport entity header control object's handle, which the document does not keep.
+  private let viewportEntityControl: i53
+  private let r2004Pre: bool
+  private let r2004Plus: bool
+  private let r2007Plus: bool
+  private let r2010Plus: bool
+  private let r2013Plus: bool
+  private let r2018Plus: bool
+
+  constructor(document: CadDocument, encoding: Encoding, maintenanceVersion: i32, viewportEntityControl: i53) {
+    this.document = document
+    this.header = document.header
+    this.version = document.header.version
+    this.encoding = encoding
+    this.maintenanceVersion = maintenanceVersion
+    this.viewportEntityControl = viewportEntityControl
+    let version = (i32)this.version
+    this.r2004Pre = version < (i32)ACadVersion.AC1018
+    this.r2004Plus = version >= (i32)ACadVersion.AC1018
+    this.r2007Plus = version >= (i32)ACadVersion.AC1021
+    this.r2010Plus = version >= (i32)ACadVersion.AC1024
+    this.r2013Plus = version >= (i32)ACadVersion.AC1027
+    this.r2018Plus = version >= (i32)ACadVersion.AC1032
+    this.writer = if this.r2007Plus { DwgBitWriter.merged(this.version, encoding) }
+      else { DwgBitWriter.forVersion(this.version, encoding) }
+  }
+
+  // Write: the section, its sentinels, size and CRC around the data.
+  fn write(): Bytes {
+    if this.r2007Plus {
+      this.writer.savePositionForSize()
+    }
+    this.writeSettings()
+    this.writeSpaces()
+    this.writeDimensionVariables()
+    this.writeObjects()
+    this.writeLatest()
+    this.writeEnd()
+    this.writer.writeSpearShift()
+    return frameSection(headerStartSentinel, headerEndSentinel, this.writer.toBytes(), this.version,
+      this.maintenanceVersion)
+  }
+
+  private fn writeSettings() {
+    let w = this.writer
+    let header = this.header
+    if this.r2013Plus {
+      w.writeBitLongLong(header.requiredVersions)
+    }
+    w.writeBitDouble(412148564080.0)
+    w.writeBitDouble(1.0)
+    w.writeBitDouble(1.0)
+    w.writeBitDouble(1.0)
+    w.writeVariableText("m")
+    w.writeVariableText("")
+    w.writeVariableText("")
+    w.writeVariableText("")
+    // AutoCAD's 0 in every twin; ACadSharp writes 24 (the ODA specification's default).
+    w.writeBitLong(0)
+    w.writeBitLong(0)
+    if this.r2004Pre {
+      // The current viewport entity header.
+      this.handle(DwgReferenceType.HardPointer, 0)
+    }
+
+    w.writeBit(header.associatedDimensions)
+    w.writeBit(header.updateDimensionsWhileDragging)
+    w.writeBit(header.polylineLineTypeGeneration)
+    w.writeBit(header.orthoMode)
+    w.writeBit(header.regenerationMode)
+    w.writeBit(header.fillMode)
+    w.writeBit(header.quickTextMode)
+    w.writeBit(header.paperSpaceLineTypeScaling == SpaceLineTypeScaling.Normal)
+    w.writeBit(header.limitCheckingOn)
+    if this.r2004Plus {
+      w.writeBit(false)
+    }
+    w.writeBit(header.userTimer)
+    w.writeBit(header.sketchPolylines)
+    w.writeBit((i32)header.angularDirection != 0)
+    w.writeBit(header.showSplineControlPoints)
+    w.writeBit(header.mirrorText)
+    w.writeBit(header.worldView)
+    w.writeBit(header.showModelSpace)
+    w.writeBit(header.paperSpaceLimitsChecking)
+    w.writeBit(header.retainXRefDependentVisibilitySettings)
+    w.writeBit(header.displaySilhouetteCurves)
+    w.writeBit(header.createEllipseAsPolyline)
+    w.writeBitShort(if header.proxyGraphics { 1i16 } else { 0i16 })
+
+    w.writeBitShort(header.spatialIndexMaxTreeDepth)
+    w.writeBitShort((i16)header.linearUnitFormat)
+    w.writeBitShort(header.linearUnitPrecision)
+    w.writeBitShort((i16)header.angularUnit)
+    w.writeBitShort(header.angularUnitPrecision)
+    w.writeBitShort((i16)header.attributeVisibility)
+    w.writeBitShort(header.pointDisplayMode)
+    if this.r2004Plus {
+      w.writeBitLong(0)
+      w.writeBitLong(0)
+      w.writeBitLong(0)
+    }
+    w.writeBitShort(header.userShort1)
+    w.writeBitShort(header.userShort2)
+    w.writeBitShort(header.userShort3)
+    w.writeBitShort(header.userShort4)
+    w.writeBitShort(header.userShort5)
+    w.writeBitShort(header.numberOfSplineSegments)
+    w.writeBitShort(header.surfaceDensityU)
+    w.writeBitShort(header.surfaceDensityV)
+    w.writeBitShort(header.surfaceType)
+    w.writeBitShort(header.surfaceMeshTabulationCount1)
+    w.writeBitShort(header.surfaceMeshTabulationCount2)
+    w.writeBitShort((i16)header.splineType)
+    w.writeBitShort((i16)header.shadeEdge)
+    w.writeBitShort(header.shadeDiffuseToAmbientPercentage)
+    w.writeBitShort(header.unitMode)
+    w.writeBitShort(header.maxViewportCount)
+    w.writeBitShort(header.surfaceIsolineCount)
+    w.writeBitShort((i16)header.currentMultiLineJustification)
+    w.writeBitShort(header.textQuality)
+
+    w.writeBitDouble(header.lineTypeScale)
+    w.writeBitDouble(header.textHeightDefault)
+    w.writeBitDouble(header.traceWidthDefault)
+    w.writeBitDouble(header.sketchIncrement)
+    w.writeBitDouble(header.filletRadius)
+    w.writeBitDouble(header.thicknessDefault)
+    w.writeBitDouble(header.angleBase)
+    w.writeBitDouble(header.pointDisplaySize)
+    w.writeBitDouble(header.polylineWidthDefault)
+    w.writeBitDouble(header.userDouble1)
+    w.writeBitDouble(header.userDouble2)
+    w.writeBitDouble(header.userDouble3)
+    w.writeBitDouble(header.userDouble4)
+    w.writeBitDouble(header.userDouble5)
+    w.writeBitDouble(header.chamferDistance1)
+    w.writeBitDouble(header.chamferDistance2)
+    w.writeBitDouble(header.chamferLength)
+    w.writeBitDouble(header.chamferAngle)
+    w.writeBitDouble(header.facetResolution)
+    w.writeBitDouble(header.currentMultilineScale)
+    w.writeBitDouble(header.currentEntityLinetypeScale)
+
+    w.writeVariableText(header.menuFileName)
+    w.writeDateTime(header.universalCreateDateTime)
+    w.writeDateTime(header.universalUpdateDateTime)
+    if this.r2004Plus {
+      w.writeBitLong(0)
+      w.writeBitLong(0)
+      w.writeBitLong(0)
+    }
+    w.writeTimeSpan(header.totalEditingTime)
+    w.writeTimeSpan(header.userElapsedTimeSpan)
+    w.writeCmColor(header.currentEntityColor)
+    // HANDSEED: past the viewport entity header control object, which a writer may give the seed's own handle.
+    let seed = if this.r2004Pre && this.viewportEntityControl >= header.handleSeed { this.viewportEntityControl + 1 }
+      else { header.handleSeed }
+    w.mainHandleReference(DwgReferenceType.Undefined, seed)
+
+    let document = this.document
+    this.handle(DwgReferenceType.HardPointer, entryHandle(document.layers, header.currentLayerName))
+    this.handle(DwgReferenceType.HardPointer, entryHandle(document.textStyles, header.currentTextStyleName))
+    this.handle(DwgReferenceType.HardPointer, entryHandle(document.lineTypes, header.currentLineTypeName))
+    if this.r2007Plus {
+      this.handle(DwgReferenceType.HardPointer, this.namedObjectHandle("ACAD_MATERIAL", "ByLayer"))
+    }
+    this.handle(DwgReferenceType.HardPointer, entryHandle(document.dimensionStyles, header.currentDimensionStyleName))
+    this.handle(DwgReferenceType.HardPointer, this.namedObjectHandle("ACAD_MLINESTYLE", header.currentMLineStyleName))
+    w.writeBitDouble(header.viewportDefaultViewScaleFactor)
+  }
+
+  private fn writeSpaces() {
+    let w = this.writer
+    let header = this.header
+    let ucss = this.document.ucss
+    w.write3BitDouble(header.paperSpaceInsertionBase)
+    w.write3BitDouble(header.paperSpaceExtMin)
+    w.write3BitDouble(header.paperSpaceExtMax)
+    w.write2RawDouble(header.paperSpaceLimitsMin)
+    w.write2RawDouble(header.paperSpaceLimitsMax)
+    w.writeBitDouble(header.paperSpaceElevation)
+    w.write3BitDouble(header.paperSpaceUcsOrigin)
+    w.write3BitDouble(header.paperSpaceUcsXAxis)
+    w.write3BitDouble(header.paperSpaceUcsYAxis)
+    this.handle(DwgReferenceType.HardPointer, entryHandle(ucss, header.paperSpaceName))
+    this.handle(DwgReferenceType.HardPointer, 0)
+    // PUCSORTHOVIEW.
+    w.writeBitShort(0i16)
+    this.handle(DwgReferenceType.HardPointer, entryHandle(ucss, header.paperSpaceBaseName))
+    w.write3BitDouble(header.paperSpaceOrthographicTopDOrigin)
+    w.write3BitDouble(header.paperSpaceOrthographicBottomDOrigin)
+    w.write3BitDouble(header.paperSpaceOrthographicLeftDOrigin)
+    w.write3BitDouble(header.paperSpaceOrthographicRightDOrigin)
+    w.write3BitDouble(header.paperSpaceOrthographicFrontDOrigin)
+    w.write3BitDouble(header.paperSpaceOrthographicBackDOrigin)
+
+    w.write3BitDouble(header.modelSpaceInsertionBase)
+    w.write3BitDouble(header.modelSpaceExtMin)
+    w.write3BitDouble(header.modelSpaceExtMax)
+    w.write2RawDouble(header.modelSpaceLimitsMin)
+    w.write2RawDouble(header.modelSpaceLimitsMax)
+    w.writeBitDouble(header.elevation)
+    w.write3BitDouble(header.modelSpaceOrigin)
+    w.write3BitDouble(header.modelSpaceXAxis)
+    w.write3BitDouble(header.modelSpaceYAxis)
+    this.handle(DwgReferenceType.HardPointer, entryHandle(ucss, header.ucsName))
+    this.handle(DwgReferenceType.HardPointer, 0)
+    // UCSORTHOVIEW.
+    w.writeBitShort(0i16)
+    this.handle(DwgReferenceType.HardPointer, entryHandle(ucss, header.ucsBaseName))
+    w.write3BitDouble(header.modelSpaceOrthographicTopDOrigin)
+    w.write3BitDouble(header.modelSpaceOrthographicBottomDOrigin)
+    w.write3BitDouble(header.modelSpaceOrthographicLeftDOrigin)
+    w.write3BitDouble(header.modelSpaceOrthographicRightDOrigin)
+    w.write3BitDouble(header.modelSpaceOrthographicFrontDOrigin)
+    w.write3BitDouble(header.modelSpaceOrthographicBackDOrigin)
+    w.writeVariableText(header.dimensionPostFix)
+    w.writeVariableText(header.dimensionAlternateDimensioningSuffix)
+  }
+
+  private fn writeDimensionVariables() {
+    let w = this.writer
+    let header = this.header
+    let document = this.document
+    w.writeBitDouble(header.dimensionScaleFactor)
+    w.writeBitDouble(header.dimensionArrowSize)
+    w.writeBitDouble(header.dimensionExtensionLineOffset)
+    w.writeBitDouble(header.dimensionLineIncrement)
+    w.writeBitDouble(header.dimensionExtensionLineExtension)
+    w.writeBitDouble(header.dimensionRounding)
+    w.writeBitDouble(header.dimensionLineExtension)
+    w.writeBitDouble(header.dimensionPlusTolerance)
+    w.writeBitDouble(header.dimensionMinusTolerance)
+    if this.r2007Plus {
+      w.writeBitDouble(header.dimensionFixedExtensionLineLength)
+      w.writeBitDouble(header.dimensionJoggedRadiusDimensionTransverseSegmentAngle)
+      w.writeBitShort((i16)header.dimensionTextBackgroundFillMode)
+      w.writeCmColor(header.dimensionTextBackgroundColor)
+    }
+    w.writeBit(header.dimensionGenerateTolerances)
+    w.writeBit(header.dimensionLimitsGeneration)
+    w.writeBit(header.dimensionTextInsideHorizontal)
+    w.writeBit(header.dimensionTextOutsideHorizontal)
+    w.writeBit(header.dimensionSuppressFirstExtensionLine)
+    w.writeBit(header.dimensionSuppressSecondExtensionLine)
+    w.writeBitShort((i16)header.dimensionTextVerticalAlignment)
+    w.writeBitShort((i16)header.dimensionZeroHandling)
+    w.writeBitShort((i16)header.dimensionAngularZeroHandling)
+    if this.r2007Plus {
+      w.writeBitShort((i16)header.dimensionArcLengthSymbolPosition)
+    }
+
+    w.writeBitDouble(header.dimensionTextHeight)
+    w.writeBitDouble(header.dimensionCenterMarkSize)
+    w.writeBitDouble(header.dimensionTickSize)
+    w.writeBitDouble(header.dimensionAlternateUnitScaleFactor)
+    w.writeBitDouble(header.dimensionLinearScaleFactor)
+    w.writeBitDouble(header.dimensionTextVerticalPosition)
+    w.writeBitDouble(header.dimensionToleranceScaleFactor)
+    w.writeBitDouble(header.dimensionLineGap)
+
+    w.writeBitDouble(header.dimensionAlternateUnitRounding)
+    w.writeBit(header.dimensionAlternateUnitDimensioning)
+    w.writeBitShort(header.dimensionAlternateUnitDecimalPlaces)
+    w.writeBit(header.dimensionTextOutsideExtensions)
+    w.writeBit(header.dimensionSeparateArrowBlocks)
+    w.writeBit(header.dimensionTextInsideExtensions)
+    w.writeBit(header.dimensionSuppressOutsideExtensions)
+
+    w.writeCmColor(header.dimensionLineColor)
+    w.writeCmColor(header.dimensionExtensionLineColor)
+    w.writeCmColor(header.dimensionTextColor)
+
+    w.writeBitShort(header.dimensionAngularDimensionDecimalPlaces)
+    w.writeBitShort(header.dimensionDecimalPlaces)
+    w.writeBitShort(header.dimensionToleranceDecimalPlaces)
+    w.writeBitShort((i16)header.dimensionAlternateUnitFormat)
+    w.writeBitShort(header.dimensionAlternateUnitToleranceDecimalPlaces)
+    w.writeBitShort((i16)header.dimensionAngularUnit)
+    w.writeBitShort((i16)header.dimensionFractionFormat)
+    w.writeBitShort((i16)header.dimensionLinearUnitFormat)
+    w.writeBitShort(header.dimensionDecimalSeparator)
+    w.writeBitShort((i16)header.dimensionTextMovement)
+    w.writeBitShort((i16)header.dimensionTextHorizontalAlignment)
+    w.writeBit(header.dimensionSuppressFirstDimensionLine)
+    w.writeBit(header.dimensionSuppressSecondDimensionLine)
+    w.writeBitShort((i16)header.dimensionToleranceAlignment)
+    w.writeBitShort((i16)header.dimensionToleranceZeroHandling)
+    w.writeBitShort((i16)header.dimensionAlternateUnitZeroHandling)
+    w.writeBitShort((i16)header.dimensionAlternateUnitToleranceZeroHandling)
+    w.writeBit(header.dimensionCursorUpdate)
+    w.writeBitShort((i16)header.dimensionDimensionTextArrowFit)
+    if this.r2007Plus {
+      w.writeBit(header.dimensionIsExtensionLineLengthFixed)
+    }
+    if this.r2010Plus {
+      w.writeBit(header.dimensionTextDirection == TextDirection.RightToLeft)
+      w.writeBitDouble(header.dimensionAltMzf)
+      w.writeVariableText(header.dimensionAltMzs)
+      w.writeBitDouble(header.dimensionMzf)
+      w.writeVariableText(header.dimensionMzs)
+    }
+    this.handle(DwgReferenceType.HardPointer, entryHandle(document.textStyles, header.dimensionTextStyleName))
+    this.handle(DwgReferenceType.HardPointer, entryHandle(document.blockRecords, header.arrowBlockName))
+    this.handle(DwgReferenceType.HardPointer, entryHandle(document.blockRecords, header.dimensionBlockName))
+    this.handle(DwgReferenceType.HardPointer, entryHandle(document.blockRecords, header.dimensionBlockNameFirst))
+    this.handle(DwgReferenceType.HardPointer, entryHandle(document.blockRecords, header.dimensionBlockNameSecond))
+    if this.r2007Plus {
+      this.handle(DwgReferenceType.HardPointer, entryHandle(document.lineTypes, header.dimensionLineType))
+      this.handle(DwgReferenceType.HardPointer, entryHandle(document.lineTypes, header.dimensionTex1))
+      this.handle(DwgReferenceType.HardPointer, entryHandle(document.lineTypes, header.dimensionTex2))
+    }
+    w.writeBitShort((i16)header.dimensionLineWeight)
+    w.writeBitShort((i16)header.extensionLineWeight)
+  }
+
+  private fn writeObjects() {
+    let w = this.writer
+    let header = this.header
+    let document = this.document
+    this.handle(DwgReferenceType.HardOwnership, document.blockRecords.handle)
+    this.handle(DwgReferenceType.HardOwnership, document.layers.handle)
+    this.handle(DwgReferenceType.HardOwnership, document.textStyles.handle)
+    this.handle(DwgReferenceType.HardOwnership, document.lineTypes.handle)
+    this.handle(DwgReferenceType.HardOwnership, document.views.handle)
+    this.handle(DwgReferenceType.HardOwnership, document.ucss.handle)
+    this.handle(DwgReferenceType.HardOwnership, document.vports.handle)
+    this.handle(DwgReferenceType.HardOwnership, document.appIds.handle)
+    this.handle(DwgReferenceType.HardOwnership, document.dimensionStyles.handle)
+    if this.r2004Pre {
+      this.handle(DwgReferenceType.HardOwnership, this.viewportEntityControl)
+    }
+    this.handle(DwgReferenceType.HardPointer, this.namedObjectHandle("ACAD_GROUP", null))
+    this.handle(DwgReferenceType.HardPointer, this.namedObjectHandle("ACAD_MLINESTYLE", null))
+    let root = document.rootDictionary
+    this.handle(DwgReferenceType.HardOwnership, if root != null { root.handle } else { 0 })
+
+    w.writeBitShort(header.stackedTextAlignment)
+    w.writeBitShort(header.stackedTextSizePercentage)
+    w.writeVariableText(header.hyperLinkBase)
+    w.writeVariableText(header.styleSheetName)
+    this.handle(DwgReferenceType.HardPointer, this.namedObjectHandle("ACAD_LAYOUT", null))
+    this.handle(DwgReferenceType.HardPointer, this.namedObjectHandle("ACAD_PLOTSETTINGS", null))
+    this.handle(DwgReferenceType.HardPointer, this.namedObjectHandle("ACAD_PLOTSTYLENAME", null))
+    if this.r2004Plus {
+      this.handle(DwgReferenceType.HardPointer, this.namedObjectHandle("ACAD_MATERIAL", null))
+      this.handle(DwgReferenceType.HardPointer, this.namedObjectHandle("ACAD_COLOR", null))
+    }
+    if this.r2007Plus {
+      this.handle(DwgReferenceType.HardPointer, this.namedObjectHandle("ACAD_VISUALSTYLE", null))
+      if this.r2013Plus {
+        // Undocumented: 0 in the R2013 and R2018 twins.
+        this.handle(DwgReferenceType.HardPointer, 0)
+      }
+    }
+
+    var flags = lineWeightToIndex(header.currentEntityLineWeight) & 0x1F
+    flags = flags | (((i32)header.endCaps << 5) & 0x60)
+    flags = flags | (((i32)header.joinStyle << 7) & 0x180)
+    if !header.displayLineWeight {
+      flags = flags | 0x200
+    }
+    if !header.xEdit {
+      flags = flags | 0x400
+    }
+    if header.extendedNames {
+      flags = flags | 0x800
+    }
+    if header.plotStyleMode == PlotStyleMode.ColorDependent {
+      flags = flags | 0x2000
+    }
+    if header.loadOLEObject {
+      flags = flags | 0x4000
+    }
+    w.writeBitLong(flags)
+    w.writeBitShort((i16)header.insUnits)
+    w.writeBitShort((i16)header.currentEntityPlotStyle)
+    if header.currentEntityPlotStyle == EntityPlotStyleType.ByObjectId {
+      this.handle(DwgReferenceType.HardPointer, 0)
+    }
+    w.writeVariableText(header.fingerPrintGuid)
+    w.writeVariableText(header.versionGuid)
+    if this.r2004Plus {
+      w.writeByte((u8)header.entitySortingFlags)
+      w.writeByte((u8)header.indexCreationFlags)
+      w.writeByte(header.hideText)
+      w.writeByte((u8)header.externalReferenceClippingBoundaryType)
+      w.writeByte((u8)header.dimensionAssociativity)
+      w.writeByte(header.haloGapPercentage)
+      w.writeBitShort(header.obscuredColor.index)
+      w.writeBitShort(header.intersectionColor.index)
+      w.writeByte(header.obscuredType)
+      w.writeByte(header.intersectionDisplay)
+      w.writeVariableText(header.projectName)
+    }
+
+    let paper = document.paperSpace()
+    let model = document.modelSpace()
+    this.handle(DwgReferenceType.HardPointer, if paper != null { paper.handle } else { 0 })
+    this.handle(DwgReferenceType.HardPointer, if model != null { model.handle } else { 0 })
+    this.handle(DwgReferenceType.HardPointer, entryHandle(document.lineTypes, "ByLayer"))
+    this.handle(DwgReferenceType.HardPointer, entryHandle(document.lineTypes, "ByBlock"))
+    this.handle(DwgReferenceType.HardPointer, entryHandle(document.lineTypes, "Continuous"))
+  }
+
+  private fn writeLatest() {
+    if !this.r2007Plus {
+      return
+    }
+    let w = this.writer
+    let header = this.header
+    w.writeBit(header.cameraDisplayObjects)
+    // Undocumented: AutoCAD's 0, 10 and 1.0 in every R2007+ twin; ACadSharp writes zeros.
+    w.writeBitLong(0)
+    w.writeBitLong(10)
+    w.writeBitDouble(1.0)
+    w.writeBitDouble(header.stepsPerSecond)
+    w.writeBitDouble(header.stepSize)
+    w.writeBitDouble(header.dw3DPrecision)
+    w.writeBitDouble(header.lensLength)
+    w.writeBitDouble(header.cameraHeight)
+    w.writeByte(header.solidsRetainHistory)
+    w.writeByte(header.showSolidsHistory)
+    w.writeBitDouble(header.sweptSolidWidth)
+    w.writeBitDouble(header.sweptSolidHeight)
+    w.writeBitDouble(header.draftAngleFirstCrossSection)
+    w.writeBitDouble(header.draftAngleSecondCrossSection)
+    w.writeBitDouble(header.draftMagnitudeFirstCrossSection)
+    w.writeBitDouble(header.draftMagnitudeSecondCrossSection)
+    w.writeBitShort(header.solidLoftedShape)
+    w.writeByte(header.loftedObjectNormals)
+    w.writeBitDouble(header.latitude)
+    w.writeBitDouble(header.longitude)
+    w.writeBitDouble(header.northDirection)
+    w.writeBitLong(header.timeZone)
+    w.writeByte(header.displayLightGlyphs)
+    // Undocumented: AutoCAD's RC 1 and B 1 in every R2007+ twin; ACadSharp writes '0' (0x30) and 0.
+    w.writeByte(1u8)
+    w.writeByte(header.dwgUnderlayFramesVisibility)
+    w.writeByte(header.dgnUnderlayFramesVisibility)
+    w.writeBit(true)
+    w.writeCmColor(header.interfereColor)
+    this.handle(DwgReferenceType.HardPointer, this.namedObjectHandle("ACAD_VISUALSTYLE", "Realistic"))
+    this.handle(DwgReferenceType.HardPointer, this.namedObjectHandle("ACAD_VISUALSTYLE", "Wireframe"))
+    this.handle(DwgReferenceType.HardPointer, 0)
+    w.writeByte((u8)header.shadowMode)
+    w.writeBitDouble(header.shadowPlaneLocation)
+  }
+
+  // After the variables: four BS -1 (type 5 and 6 only), and from R2004 BL 0, BL 0 and B 0, as ACadSharp ends them.
+  private fn writeEnd() {
+    let w = this.writer
+    w.writeBitShort(-1i16)
+    w.writeBitShort(-1i16)
+    w.writeBitShort(-1i16)
+    w.writeBitShort(-1i16)
+    if this.r2004Plus {
+      w.writeBitLong(0)
+      w.writeBitLong(0)
+      w.writeBit(false)
+    }
+  }
+
+  private fn handle(type: DwgReferenceType, handle: i53) {
+    this.writer.handleReference(type, handle)
+  }
+
+  // The handle of the root dictionary's `key` dictionary, or of its `entry` when one is named; 0 when there is none.
+  private fn namedObjectHandle(key: string, entry: string?): i53 {
+    let root = this.document.rootDictionary
+    if root == null {
+      return 0
+    }
+    let found = root.get(key)
+    if found == null {
+      return 0
+    }
+    if entry == null {
+      return found.handle
+    }
+    if found is CadDictionary dictionary {
+      let item = dictionary.get(entry)
+      // Not an unknown object the file will not hold (opaquewriting.pg): a material or visual style read from a DXF,
+      // or from a DWG of another version.
+      if item != null && !isOpaqueLeftOut(item, true, this.document.header.version) {
+        return item.handle
+      }
+    }
+    return 0
+  }
+}
+
+// The handle of a table's entry by name; 0 for an empty name or one the table does not have.
+fn entryHandle<T: TableEntry>(table: Table<T>, name: string): i53 {
+  if name.isEmpty() {
+    return 0
+  }
+  let entry = table.get(name)
+  if entry != null {
+    return entry.handle
+  }
+  return 0
+}

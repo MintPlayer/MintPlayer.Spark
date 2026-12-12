@@ -8,7 +8,7 @@ namespace MintPlayer.Spark.Tests.Services;
 
 /// <summary>
 /// End-to-end coverage for the list-of-references feature through the real
-/// <see cref="IDatabaseAccess"/> pipeline (SparkTestDriver in-memory RavenDB +
+/// <see cref="IDatabaseAccess"/> pipeline (RavenSparkTestDriver in-memory RavenDB +
 /// SparkEndpointFactory host). Exercises the three .NET pieces together:
 /// <list type="bullet">
 ///   <item>ReferenceResolver includes + resolves a breadcrumb per id in the array.</item>
@@ -27,7 +27,7 @@ public class MultiReferenceIntegrationTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<MultiRefContext>(Store, [TagModel(), TaggedModel()]);
+        _factory = new SparkEndpointFactory<MultiRefContext>(Database, [TagModel(), TaggedModel()]);
         _dbAccess = _factory.GetService<IDatabaseAccess>();
     }
 
@@ -39,7 +39,7 @@ public class MultiReferenceIntegrationTests : SparkTestDriver
 
     private async Task SeedAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         await session.StoreAsync(new MR_Tag { Id = "tags/1", Name = "news" });
         await session.StoreAsync(new MR_Tag { Id = "tags/2", Name = "sports" });
         await session.StoreAsync(new MR_Tagged { Id = "taggeds/1", Title = "Post", TagIds = ["tags/1", "tags/2"] });
@@ -78,7 +78,7 @@ public class MultiReferenceIntegrationTests : SparkTestDriver
 
         await _dbAccess.SavePersistentObjectAsync(po);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var reloaded = await session.LoadAsync<MR_Tagged>("taggeds/1");
         // The update replaced the two-tag selection with a single tag.
         reloaded.TagIds.Should().Equal("tags/2");

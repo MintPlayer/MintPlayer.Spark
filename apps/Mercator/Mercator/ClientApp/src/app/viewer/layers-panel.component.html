@@ -1,0 +1,6 @@
+<bs-offcanvas position="end" [open]="open()" (openChange)="open.set($event)">
+  <ng-container *bsOffcanvasHeader>{{ 'app.layers' | t }}</ng-container>
+  @if (open()) {
+    <app-layer-list [layers]="layers()" (changed)="changed.emit($event)" />
+  }
+</bs-offcanvas>

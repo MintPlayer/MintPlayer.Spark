@@ -1,9 +1,11 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions;
 using System.Net;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using NSubstitute;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -17,13 +19,13 @@ public class GitHubForgeVersioningTests
 
     private static readonly Repository Target = new()
     {
-        Id = Repository.DocumentId(EForgeProvider.GitHub, 910040), GitHubId = 910040, Name = "widget", FullName = "acme/widget",
+        Id = Id<Repository>.FromTrusted(Repository.DocumentId(EForgeProvider.GitHub, 910040)), GitHubId = 910040, Name = "widget", FullName = "acme/widget",
         OwnerLogin = "acme", Account = AccountId,
     };
 
     private static GitHubForgeVersioning Forge(StubGitHub github)
     {
-        var session = Substitute.For<IAsyncDocumentSession>();
+        var session = Substitute.For<ISparkSession>();
         session.LoadAsync<Account>(AccountId, Arg.Any<CancellationToken>()).Returns(new Account { GitHubId = 77, Login = "acme", InstallationId = 4242 });
         return new GitHubForgeVersioning(github, new SingleClientHttpFactory(github.Rest), session);
     }

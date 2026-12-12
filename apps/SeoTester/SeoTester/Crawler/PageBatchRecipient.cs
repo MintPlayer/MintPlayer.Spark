@@ -1,14 +1,15 @@
+using MintPlayer.Spark;
 using System.Diagnostics;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 using SeoTester.Checks;
 using SeoTester.Crawling;
 using SeoTester.Entities;
 using SeoTester.Fetching;
 using SeoTester.LookupReferences;
 using SeoTester.Messaging;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace SeoTester.Crawler;
 
@@ -16,7 +17,7 @@ namespace SeoTester.Crawler;
 /// <c>seo-crawl</c> (<c>docs/seo_analyzer_PRD.md</c> §4.3, §6, spike S7): fetches the next batch of the frontier
 /// through the SSRF-safe client, politely (the tier's connections per host and interval, robots.txt Disallow and
 /// Crawl-delay, <c>Retry-After</c>), judges each page, and commits the page results, the advanced frontier, the
-/// progress and the next message together. The frontier is written with its change vector, so a duplicate delivery
+/// progress and the next message together. The frontier is written with its version, so a duplicate delivery
 /// of the same batch cannot commit twice, and a batch killed half-way is simply fetched again (page ids are
 /// deterministic). The crawl stops at the run's page limit, its wall time (the full-crawl ceiling for a full crawl),
 /// an empty frontier, a cancel, or a server that keeps answering errors; then the external links are checked (verified
@@ -33,7 +34,7 @@ public partial class PageBatchRecipient : IRecipient<PageBatchMessage>
     /// <summary>A <c>Retry-After</c> longer than this ends the crawl instead of waiting.</summary>
     private static readonly TimeSpan LongestBackOff = TimeSpan.FromMinutes(5);
 
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageOutbox outbox;
     [Inject] private readonly IMessageContext context;
     [Inject] private readonly ISeoFetcher fetcher;
@@ -45,22 +46,22 @@ public partial class PageBatchRecipient : IRecipient<PageBatchMessage>
     {
         if (await RunPipeline.LoadActiveAsync(session, message.RunId, cancellationToken) is not { } run)
             return;
-        var frontier = await session.LoadAsync<CrawlFrontier>(CrawlFrontier.IdFor(run.Id!), cancellationToken);
+        var frontier = await session.LoadAsync<CrawlFrontier>(CrawlFrontier.IdFor(run.Id.Value), cancellationToken);
         if (frontier is null || frontier.NextBatch != message.BatchNo)
             return; // a redelivery of a batch that already committed
         // Written back with the version read here: of two deliveries of one batch, only one commits.
-        var changeVector = session.Advanced.GetChangeVectorFor(frontier);
-        session.Advanced.Evict(frontier);
+        var version = session.GetVersion(frontier) ?? string.Empty;
+        session.Evict(frontier);
         if (run.CancelRequested)
         {
             await pipeline.EndAsync(run, AuditRunStatus.Cancelled, null, null, cancellationToken); // logged by CancelAudit
             return;
         }
 
-        await pipeline.GuardAsync(run, context, () => CrawlAsync(run, frontier, changeVector, message.BatchNo, cancellationToken), cancellationToken);
+        await pipeline.GuardAsync(run, context, () => CrawlAsync(run, frontier, version, message.BatchNo, cancellationToken), cancellationToken);
     }
 
-    private async Task CrawlAsync(AuditRun run, CrawlFrontier frontier, string changeVector, int batchNo, CancellationToken cancellationToken)
+    private async Task CrawlAsync(AuditRun run, CrawlFrontier frontier, string version, int batchNo, CancellationToken cancellationToken)
     {
         var options = pipeline.Options;
         var deadline = (run.StartedAtUtc ?? pipeline.NowUtc).AddMinutes(run.WallTimeMinutes);
@@ -133,7 +134,7 @@ public partial class PageBatchRecipient : IRecipient<PageBatchMessage>
                     int done;
                     lock (gate)
                         done = frontier.Fetched + results.Count;
-                    await pipeline.WriteProgressAsync(run.Id!, "crawl", done, frontier.Seen.Count, entry.Url, cancellationToken);
+                    await pipeline.WriteProgressAsync(run.Id.Value, "crawl", done, frontier.Seen.Count, entry.Url, cancellationToken);
                 }
             }
         }
@@ -159,24 +160,24 @@ public partial class PageBatchRecipient : IRecipient<PageBatchMessage>
         var current = results.LastOrDefault()?.Result.Url;
         if (stop is null)
         {
-            RunPipeline.PatchProgress(session, run.Id!, "crawl", frontier.Fetched, frontier.Seen.Count, current);
-            var next = new PageBatchMessage(run.Id!, frontier.NextBatch);
-            await outbox.EnqueueAsync(session, next, backOff is { } delay ? new BroadcastOptions { Delay = delay } : null, cancellationToken);
+            RunPipeline.PatchProgress(session, run.Id.Value, "crawl", frontier.Fetched, frontier.Seen.Count, current);
+            var next = new PageBatchMessage(run.Id.Value, frontier.NextBatch);
+            await outbox.EnqueueAsync(next, backOff is { } delay ? new BroadcastOptions { Delay = delay } : null, cancellationToken);
         }
         else
         {
             frontier.StopReason = stop == "done" ? null : stop;
             if (run.DeepCrawl && frontier.External.Count > 0 && frontier.ExternalResults is null)
                 frontier.ExternalResults = await CheckExternalLinksAsync(frontier.External, cancellationToken);
-            RunPipeline.PatchProgress(session, run.Id!, "aggregate", frontier.Fetched, frontier.Seen.Count, null);
-            session.Advanced.Patch<AuditRun, string>(run.Id!, r => r.StagesDone, stages => stages.Add(PipelineStages.Crawl));
+            RunPipeline.PatchProgress(session, run.Id.Value, "aggregate", frontier.Fetched, frontier.Seen.Count, null);
+            session.PatchAppend<AuditRun, string>(run.Id.Value, r => r.StagesDone, PipelineStages.Crawl);
             // The render and PageSpeed stages sample the crawled pages, so they start now, side by side; each enqueues
             // the aggregate as it finishes, and the aggregate waits for both (M10).
-            await outbox.EnqueueAsync(session, new RenderSampleMessage(run.Id!), cancellationToken: cancellationToken);
-            await outbox.EnqueueAsync(session, new PsiMessage(run.Id!), cancellationToken: cancellationToken);
+            await outbox.EnqueueAsync(new RenderSampleMessage(run.Id.Value), cancellationToken: cancellationToken);
+            await outbox.EnqueueAsync(new PsiMessage(run.Id.Value), cancellationToken: cancellationToken);
         }
 
-        await session.StoreAsync(frontier, changeVector, frontier.Id, cancellationToken);
+        await session.StoreAsync(frontier, version, frontier.Id.Value, cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
         logger.LogInformation("Run {RunId} batch {Batch}: {Pages} pages in {Ms} ms{Stop}", run.Id, batchNo, results.Count, budget.ElapsedMilliseconds,
             stop is null ? "" : ", crawl finished: " + stop);

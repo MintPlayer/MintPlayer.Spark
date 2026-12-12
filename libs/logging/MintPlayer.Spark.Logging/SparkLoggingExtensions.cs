@@ -32,11 +32,11 @@ public static class SparkLoggingExtensions
     internal static void AddLogServices(IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton<LogWriter>();
+        // The writer (TryAdd) and the document logger provider (TryAddEnumerable): [Register] on each class.
+        services.AddSparkLoggingServices();
         services.TryAddSingleton<ILoggerScopeProvider>(sp => new LoggerScopeProvider(
             sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<LogWriter>(),
             sp.GetRequiredService<ILogger<LogWriter>>(), LoggerScopeProvider.DefaultCategory));
         services.TryAdd(ServiceDescriptor.Singleton(typeof(ILoggerScopeProvider<>), typeof(LoggerScopeProvider<>)));
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, DocumentLoggerProvider>());
     }
 }

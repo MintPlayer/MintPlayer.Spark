@@ -1,6 +1,7 @@
+using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Settings;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using SeoTester.Entities;
 using SeoTester.Scoring;
 using SeoTester.Settings;
@@ -12,9 +13,12 @@ namespace SeoTester.Catalogue;
 /// weights from the settings and every enabled <see cref="CheckDefinition"/> as stored now. Domain has no weight
 /// (an information panel).
 /// </summary>
-public sealed class CatalogueSnapshots(ISparkSettings settings)
+[Register(ServiceLifetime.Scoped)]
+public sealed partial class CatalogueSnapshots
 {
-    public async Task<ScoringSnapshot> CreateAsync(IAsyncDocumentSession session, CancellationToken cancellationToken)
+    [Inject] private readonly ISparkSettings settings;
+
+    public async Task<ScoringSnapshot> CreateAsync(ISparkSession session, CancellationToken cancellationToken)
     {
         var weights = new Dictionary<CheckCategory, int>
         {
@@ -28,15 +32,9 @@ public sealed class CatalogueSnapshots(ISparkSettings settings)
         };
 
         var checks = new List<ScoredCheck>();
-        await using (var stream = await session.Advanced.StreamAsync(session.Query<CheckDefinition>(), cancellationToken))
-        {
-            while (await stream.MoveNextAsync())
-            {
-                var definition = stream.Current.Document;
-                if (CheckDefinitionMapping.ToScored(definition) is { } scored)
-                    checks.Add(scored);
-            }
-        }
+        await foreach (var result in session.StreamAsync(session.Query<CheckDefinition>(), cancellationToken))
+            if (CheckDefinitionMapping.ToScored(result.Document) is { } scored)
+                checks.Add(scored);
         return ScoringSnapshot.Create(weights, checks);
     }
 }
@@ -82,7 +80,7 @@ public static class CheckDefinitionMapping
     /// <summary>Writes <paramref name="shipped"/> onto <paramref name="definition"/> and records its hash as seeded.</summary>
     public static void Apply(ShippedCheck shipped, CheckDefinition definition)
     {
-        definition.Id = CheckDefinition.IdFor(shipped.Id);
+        definition.Id = Id<CheckDefinition>.FromTrusted(CheckDefinition.IdFor(shipped.Id));
         definition.CheckId = shipped.Id;
         definition.Category = shipped.Category.ToString();
         definition.Severity = shipped.Severity.ToString();

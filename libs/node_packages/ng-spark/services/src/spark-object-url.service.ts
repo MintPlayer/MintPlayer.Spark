@@ -5,7 +5,7 @@ import { Route, Router } from '@angular/router';
 /**
  * Keeps the address bar on an object's canonical page (#602): after a load, the object's `href` replaces the current
  * path when they differ (no slug yet, a stale one, the type's id instead of its alias). No navigation and no reload:
- * only the URL changes, and the query string (`?lang`, `?deleted`) is kept.
+ * only the URL changes, and the query string (`?lang`, `?deleted`) and the `#fragment` (a section link, #721) are kept.
  */
 @Injectable({ providedIn: 'root' })
 export class SparkObjectUrlService {
@@ -15,7 +15,8 @@ export class SparkObjectUrlService {
   apply(item: { href?: string | null }): void {
     const href = item.href;
     if (!href) return;
-    const current = this.location.path();
+    // `path()` leaves the hash out unless asked: a section link would lose its #fragment to the rewrite (#721).
+    const current = this.location.path(true);
     const queryAt = current.search(/[?#]/);
     const path = queryAt < 0 ? current : current.slice(0, queryAt);
     const rest = queryAt < 0 ? '' : current.slice(queryAt);

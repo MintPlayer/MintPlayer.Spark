@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Authorization.Extensions;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Extensions;
@@ -15,8 +16,7 @@ using MintPlayer.Spark.MailManager;
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Organizations.Models;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
+using MintPlayer.Spark.Tests._Infrastructure;
 
 namespace MintPlayer.Spark.Tests.Organizations;
 
@@ -50,6 +50,17 @@ public abstract class OrganizationsTestHost : SparkTestDriver
         await base.DisposeAsync();
     }
 
+    /// <summary>Whether the case runs on RavenDB, for the cases that pin a RavenDB mechanism (#777).</summary>
+    internal bool OnRavenDb => Database.ProviderName == SparkStoreProviders.RavenDb;
+
+    /// <summary>
+    /// The stored etag of <paramref name="id"/>, an update or delete posts it: a note, membership, organization or
+    /// invitation, or one of <paramref name="more"/> (a relational store finds a row by its table).
+    /// </summary>
+    internal Task<string> EtagAsync(string id, params Type[] more)
+        => StoredEtag.OfAsync(Factory.GetService<ISparkStore>(), id, typeof(OgNote),
+            [typeof(OrganizationMembership), typeof(Organization), typeof(OrganizationInvitation), .. more]);
+
     /// <summary>The host, booted on first use.</summary>
     internal SparkEndpointFactory<OgContext> Factory => factory ??= CreateFactory();
 
@@ -73,6 +84,9 @@ public abstract class OrganizationsTestHost : SparkTestDriver
     /// <summary>Library aliases whose rights stay on, each with its slot bound to the signed-in group.</summary>
     internal Dictionary<string, string> ExtraLibrarySlots { get; } = [];
 
+    /// <summary>The groups a slot of <see cref="ExtraLibrarySlots"/> is bound to, when not only the signed-in group.</summary>
+    internal Dictionary<string, List<string>> SlotGroups { get; } = [];
+
     /// <summary>More model types for a test class built on this host.</summary>
     internal List<EntityTypeFile> ExtraModels { get; } = [];
 
@@ -82,7 +96,7 @@ public abstract class OrganizationsTestHost : SparkTestDriver
     private SparkEndpointFactory<OgContext> CreateFactory()
     {
         var created = new SparkEndpointFactory<OgContext>(
-            Store,
+            Database,
             [NoteModel(), .. ExtraModels],
             configureServices: services =>
             {
@@ -119,7 +133,7 @@ public abstract class OrganizationsTestHost : SparkTestDriver
             libraries.Remove(alias);
         var bindings = new Dictionary<string, List<string>> { ["organizations:users"] = ["Signed-in users"] };
         foreach (var slot in ExtraLibrarySlots.Values)
-            bindings[slot] = ["Signed-in users"];
+            bindings[slot] = SlotGroups.TryGetValue(slot, out var groups) ? groups : ["Signed-in users"];
         return new SecurityConfiguration
         {
             WellKnown = new Dictionary<string, string>
@@ -163,13 +177,16 @@ public abstract class OrganizationsTestHost : SparkTestDriver
 
     // ---- seeding -----------------------------------------------------------------------------------
 
-    /// <summary>A user document, as Identity would store it.</summary>
+    /// <summary>
+    /// A user document, as Identity would store it, with its name and e-mail reservations: the user store finds a user
+    /// by name or e-mail only through them (#536 D42), so sign-in needs them.
+    /// </summary>
     internal async Task<SparkUser> SeedUserAsync(string name, bool emailConfirmed = true)
     {
-        _ = Factory;
+        var sparkStore = Factory.GetService<ISparkStore>();
         var user = new SparkUser
         {
-            Id = "SparkUsers/" + name,
+            Id = "sparkusers/" + name,
             UserName = name,
             NormalizedUserName = name.ToUpperInvariant(),
             Email = name + "@test.local",
@@ -177,9 +194,8 @@ public abstract class OrganizationsTestHost : SparkTestDriver
             EmailConfirmed = emailConfirmed,
             SecurityStamp = Guid.NewGuid().ToString("N"),
         };
-        using var session = Store.OpenAsyncSession();
-        await session.StoreAsync(user, user.Id);
-        await session.SaveChangesAsync();
+        await Factory.SeedAsync(session => session.StoreAsync(user, user.Id));
+        (await SparkUserReservations.ClaimAsync(sparkStore, user.Id, user)).Should().BeEmpty();
         return user;
     }
 
@@ -187,55 +203,50 @@ public abstract class OrganizationsTestHost : SparkTestDriver
     internal async Task<Organization> SeedOrganizationAsync(string name, SparkUser owner, params (SparkUser User, OrganizationRole Role)[] members)
     {
         var organization = await Organizations().CreateAsync(name, owner.Id!);
-        using var session = Store.OpenAsyncSession();
-        foreach (var (user, role) in members)
-            await session.StoreAsync(new OrganizationMembership
-            {
-                Id = OrganizationMembership.IdFor(user.Id!, organization.Id!),
-                OrganizationId = organization.Id,
-                UserId = user.Id,
-                UserName = user.UserName,
-                Role = role,
-                JoinedAtUtc = DateTime.UtcNow,
-            });
-        await session.SaveChangesAsync();
+        await Factory.SeedAsync(async session =>
+        {
+            foreach (var (user, role) in members)
+                await session.StoreAsync(new OrganizationMembership
+                {
+                    Id = OrganizationMembership.IdFor(user.Id!, organization.Id!),
+                    OrganizationId = organization.Id.Value,
+                    UserId = user.Id,
+                    UserName = user.UserName,
+                    Role = role,
+                    JoinedAtUtc = DateTime.UtcNow,
+                });
+        });
         return organization;
     }
 
     internal async Task<OgNote> SeedNoteAsync(string title, string? organizationId, DateTime? expiresAtUtc = null)
     {
         var note = new OgNote { Title = title, OrganizationId = organizationId, ExpiresAtUtc = expiresAtUtc };
-        using var session = Store.OpenAsyncSession();
-        await session.StoreAsync(note);
-        await session.SaveChangesAsync();
+        await Factory.SeedAsync(session => session.StoreAsync(note));
         return note;
     }
 
     /// <summary>A fresh service scope's <see cref="ISparkOrganizations"/> (a new request's cache).</summary>
     internal ISparkOrganizations Organizations() => Factory.CreateScope().ServiceProvider.GetRequiredService<ISparkOrganizations>();
 
-    internal async Task<T?> LoadAsync<T>(string id)
+    internal async Task<T?> LoadAsync<T>(string id) where T : class
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Factory.OpenSession();
         return await session.LoadAsync<T>(id);
     }
 
     internal async Task<List<OrganizationMembership>> MembersAsync(string organizationId)
     {
-        using var session = Store.OpenAsyncSession();
-        return await session.Query<OrganizationMembership>()
-            .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(30)))
-            .Where(m => m.OrganizationId == organizationId)
-            .ToListAsync();
+        using var session = Factory.OpenSession();
+        return await session.ToListAsync(session.Query<OrganizationMembership>(TimeSpan.FromSeconds(30))
+            .Where(m => m.OrganizationId == organizationId));
     }
 
     internal async Task<List<OrganizationInvitation>> InvitationsAsync(string organizationId)
     {
-        using var session = Store.OpenAsyncSession();
-        return await session.Query<OrganizationInvitation>()
-            .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(30)))
-            .Where(i => i.OrganizationId == organizationId)
-            .ToListAsync();
+        using var session = Factory.OpenSession();
+        return await session.ToListAsync(session.Query<OrganizationInvitation>(TimeSpan.FromSeconds(30))
+            .Where(i => i.OrganizationId == organizationId));
     }
 
     /// <summary>The token and invitation id of the last mail to <paramref name="to"/>, read back from its link.</summary>
@@ -345,7 +356,7 @@ internal sealed class OgDataHandler(string name) : IOrganizationDataHandler
     {
         if (Fail)
             throw new InvalidOperationException("the application refused");
-        Deleted.Add(organization.Id!);
+        Deleted.Add(organization.Id.Value);
         return Task.CompletedTask;
     }
 }

@@ -1,0 +1,12 @@
+/* The Web Workers (S13's DWG reader bench); the app's own files are in tsconfig.app.json. */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/worker",
+    "lib": ["es2022", "webworker"],
+    "types": []
+  },
+  "include": [
+    "src/**/*.worker.ts"
+  ]
+}

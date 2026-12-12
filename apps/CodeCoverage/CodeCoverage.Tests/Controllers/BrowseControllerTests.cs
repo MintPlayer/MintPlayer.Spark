@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Text.Json;
 using CodeCoverage.Controllers;
 using CodeCoverage.Entities;
@@ -5,17 +6,13 @@ using CodeCoverage.Services;
 using CodeCoverage.Tests.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
-using Raven.TestDriver;
 using Xunit;
 using CodeCoverage.Forge;
 
 namespace CodeCoverage.Tests.Controllers;
 
-public class BrowseControllerTests : CoverageRavenTest
+public class BrowseControllerTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private sealed class NullContentService : IGitHubContentService
     {
@@ -23,10 +20,10 @@ public class BrowseControllerTests : CoverageRavenTest
             => Task.FromResult<string?>(null);
     }
 
-    private static BrowseController CreateController(IAsyncDocumentSession session)
+    private BrowseController CreateController(ISparkSession session)
     {
         var services = new ServiceCollection();
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         services.AddSingleton<IGitHubAccessService>(new ScriptedAccessService(new([], GitHubTokenState.Ok)));
         var scriptedForge = ScriptedForge.From(new([], GitHubTokenState.Ok));
         services.AddSingleton<IForgeIntegration>(scriptedForge);
@@ -34,7 +31,7 @@ public class BrowseControllerTests : CoverageRavenTest
         services.AddSingleton<IGitHubContentService>(new NullContentService());
         services.AddSingleton(GitHubAuthTestFakes.TestConfiguration());
         services.AddScoped<CodeCoverage.Services.IRepositoryResolver>(sp =>
-            new TestRepositoryResolver(sp.GetService<Raven.Client.Documents.Session.IAsyncDocumentSession>()));
+            new TestRepositoryResolver(sp.GetService<ISparkSession>()));
         services.AddScoped<CodeCoverage.Services.IRepositoryScope, CodeCoverage.Services.RepositoryScope>();
         services.AddScoped<CodeCoverage.Services.ISparkVisibility, CodeCoverage.Services.SparkVisibility>();
         services.AddScoped<BrowseController>();
@@ -44,7 +41,7 @@ public class BrowseControllerTests : CoverageRavenTest
     /// <summary>
     /// Regression for the phantom-builds bug: FileCoverage
     /// (<c>{buildId}/files/{hash}</c>) and BuildTreeSummary
-    /// (<c>{buildId}/tree</c>) ids nest under the same <c>…/builds/</c> prefix
+    /// (<c>{buildId}/tree</c>) ids nested, until #777 put each under its own collection, under the same <c>…/builds/</c> prefix
     /// the build stream scans, and each one deserialized into an all-default
     /// Build — the commit page showed one "0.0 / Jan 1, year 1" row per
     /// covered file (~1,760 on a real ng-bootstrap commit).
@@ -52,12 +49,12 @@ public class BrowseControllerTests : CoverageRavenTest
     [Fact]
     public async Task GetCommit_returns_only_real_builds_not_file_and_tree_documents_sharing_the_prefix()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         const long repoId = 1;
         const string sha = "79bc284939350991803acc84ced894ade844b9f0";
         var buildId = Build.DocumentId(EForgeProvider.GitHub, repoId, sha, runId: 42, runAttempt: 1);
 
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository
             {
@@ -93,9 +90,9 @@ public class BrowseControllerTests : CoverageRavenTest
 
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store); // ResolveVisibleRepository queries by FullName
+        await WaitForConsistencyAsync(); // ResolveVisibleRepository queries by FullName
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var result = await CreateController(session).GetCommit("github", "owner", "repo", sha, CancellationToken.None);
 
         var payload = JsonDocument.Parse(JsonSerializer.Serialize(((OkObjectResult)result.Result!).Value));
@@ -114,12 +111,12 @@ public class BrowseControllerTests : CoverageRavenTest
     [Fact]
     public async Task GetTree_discloses_the_real_unmatched_count_alongside_the_capped_sample()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         const long repoId = 2;
         const string sha = "aa11284939350991803acc84ced894ade844b9f0";
         var buildId = Build.DocumentId(EForgeProvider.GitHub, repoId, sha, runId: 7, runAttempt: 1);
 
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository
             {
@@ -149,9 +146,9 @@ public class BrowseControllerTests : CoverageRavenTest
 
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store); // ResolveVisibleRepository queries by FullName
+        await WaitForConsistencyAsync(); // ResolveVisibleRepository queries by FullName
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
 
         var root = (BrowseController.TreeResponse)((OkObjectResult)
@@ -174,8 +171,8 @@ public class BrowseControllerTests : CoverageRavenTest
     private async Task<IReadOnlyList<BrowseController.HistoryPoint>> SeedAndGetHistory(
         long repoId, string? defaultBranch)
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository
             {
@@ -191,16 +188,16 @@ public class BrowseControllerTests : CoverageRavenTest
             await StoreCoveredCommit(seed, repoId, "bbb", "feature/x", 10, days: -1);
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var result = await CreateController(session).GetHistory("github", $"owner", $"repo{repoId}", branch: null, take: 100, CancellationToken.None);
         return ((OkObjectResult)result.Result!).Value is IEnumerable<BrowseController.HistoryPoint> points
             ? points.ToList()
             : throw new InvalidOperationException("unexpected payload");
     }
 
-    private static Task StoreCoveredCommit(IAsyncDocumentSession session, long repoId, string sha, string branch, int covered, int days)
+    private static Task StoreCoveredCommit(ISparkSession session, long repoId, string sha, string branch, int covered, int days)
         => session.StoreAsync(new Commit
         {
             Sha = sha,
@@ -246,8 +243,8 @@ public class BrowseControllerTests : CoverageRavenTest
     [Fact]
     public async Task GetSparklines_scopes_each_repository_to_its_own_default_branch()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             foreach (var (repoId, defaultBranch) in new (long, string?)[] { (81, "master"), (82, null) })
             {
@@ -265,9 +262,9 @@ public class BrowseControllerTests : CoverageRavenTest
             }
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var result = await CreateController(session).GetSparklines("github", "sparks", CancellationToken.None);
         var series = (Dictionary<string, double[]>)((OkObjectResult)result.Result!).Value!;
 

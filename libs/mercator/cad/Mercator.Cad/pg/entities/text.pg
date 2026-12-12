@@ -1,0 +1,161 @@
+// ACadSharp's TextEntity, MText with its TextColumnData, AttributeBase, AttributeEntity and AttributeDefinition
+// (Entities/TextEntity.cs, Entities/MText.cs, Entities/MText.TextColumnData.cs, Entities/AttributeBase.cs,
+// Entities/AttributeEntity.cs, Entities/AttributeDefinition.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the style is null until a reader or the caller sets it, where ACadSharp creates a style
+// "Standard" for every new text.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XYZ, axisX, axisZ, xyzZero } from "../math/points"
+import { Color, Transparency, colorByBlock, transparencyByLayer } from "../color"
+import { TextStyle } from "../tables/textstyle"
+import { Entity } from "./entity"
+import {
+  AttachmentPointType, AttributeFlags, AttributeType, BackgroundFillFlags, ColumnType, DrawingDirectionType,
+  LineSpacingStyleType, TextHorizontalAlignment, TextMirrorFlag, TextVerticalAlignmentType
+} from "./entityenums"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+// The background around a multiline text, as a factor of its height, by default.
+let mTextDefaultBackgroundScale: f64 = 1.5
+
+// A single-line text.
+[DxfSubClass("AcDbText")]
+open class TextEntity : Entity {
+  // The second alignment point, used by every justification but Left on the baseline (DXF 11).
+  [DxfCodeValue([11, 21, 31], DxfReferenceType.Optional)]
+  var alignmentPoint: XYZ = xyzZero
+  [DxfCodeValue([40])]
+  var height: f64 = 1.0
+  [DxfCodeValue([72])]
+  var horizontalAlignment: TextHorizontalAlignment = TextHorizontalAlignment.Left
+  [DxfCodeValue([10, 20, 30])]
+  var insertPoint: XYZ = xyzZero
+  [DxfCodeValue([71])]
+  var mirror: TextMirrorFlag = TextMirrorFlag.None
+  [DxfCodeValue([210, 220, 230])]
+  var normal: XYZ = axisZ
+  // In radians (DXF 51).
+  [DxfCodeValue([51], DxfReferenceType.IsAngle)]
+  var obliqueAngle: f64 = 0.0
+  // In radians (DXF 50).
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
+  var rotation: f64 = 0.0
+  [DxfCodeValue([7], DxfReferenceType.NameOptional)]
+  var style: TextStyle? = null
+  [DxfCodeValue([39])]
+  var thickness: f64 = 0.0
+  [DxfCodeValue([1])]
+  var value: string = ""
+  [DxfCodeValue([73], DxfReferenceType.Optional)]
+  var verticalAlignment: TextVerticalAlignmentType = TextVerticalAlignmentType.Baseline
+  [DxfCodeValue([41], DxfReferenceType.Optional)]
+  var widthFactor: f64 = 1.0
+
+  override fn objectType(): ObjectType => ObjectType.TEXT
+  override fn objectName(): string => "TEXT"
+}
+
+// The columns of a multiline text.
+class TextColumnData {
+  [DxfCodeValue([73])]
+  var autoHeight: bool = false
+  [DxfCodeValue([71])]
+  var columnType: ColumnType = ColumnType.NoColumns
+  [DxfCodeValue([74])]
+  var flowReversed: bool = false
+  [DxfCodeValue([45])]
+  var gutter: f64 = 0.0
+  // The height of each column, for dynamic columns without auto height.
+  let heights: List<f64> = List<f64>()
+  [DxfCodeValue([44])]
+  var width: f64 = 0.0
+
+  [DxfCodeValue([72])]
+  let columnCount: i32 => this.heights.count
+}
+
+// A multiline text: its value carries the formatting codes.
+[DxfSubClass("AcDbMText")]
+class MText : Entity {
+  // The direction of the text's X axis (DXF 11).
+  [DxfCodeValue([11, 21, 31])]
+  var alignmentPoint: XYZ = axisX
+  [DxfCodeValue([71])]
+  var attachmentPoint: AttachmentPointType = AttachmentPointType.TopLeft
+  // The DXF reference gives a color name 431, where ACadSharp's attribute has 430.
+  [DxfCodeValue([63, 421, 430])]
+  var backgroundColor: Color = colorByBlock
+  [DxfCodeValue([90])]
+  var backgroundFillFlags: BackgroundFillFlags = BackgroundFillFlags.None
+  // The size of the background around the text, as a factor of the text height (DXF 45).
+  [DxfCodeValue([45])]
+  var backgroundScale: f64 = mTextDefaultBackgroundScale
+  [DxfCodeValue([441])]
+  var backgroundTransparency: Transparency = transparencyByLayer
+  let columnData: TextColumnData = TextColumnData()
+  [DxfCodeValue([72])]
+  var drawingDirection: DrawingDirectionType = DrawingDirectionType.LeftToRight
+  [DxfCodeValue([40])]
+  var height: f64 = 1.0
+  [DxfCodeValue([10, 20, 30])]
+  var insertPoint: XYZ = xyzZero
+  var isAnnotative: bool = false
+  // The line spacing, as a factor of the text height (DXF 44).
+  [DxfCodeValue([44])]
+  var lineSpacing: f64 = 1.0
+  [DxfCodeValue([73])]
+  var lineSpacingStyle: LineSpacingStyleType = LineSpacingStyleType.None
+  [DxfCodeValue([210, 220, 230])]
+  var normal: XYZ = axisZ
+  // The height of the reference rectangle (DXF 46).
+  [DxfCodeValue([46])]
+  var rectangleHeight: f64 = 0.0
+  // The width of the reference rectangle (DXF 41).
+  [DxfCodeValue([41])]
+  var rectangleWidth: f64 = 0.0
+  [DxfCodeValue([7], DxfReferenceType.NameOptional)]
+  var style: TextStyle? = null
+  // A longer text comes in DXF 3 chunks before the DXF 1, which the reader joins.
+  [DxfCodeValue([1])]
+  var value: string = ""
+
+  override fn objectType(): ObjectType => ObjectType.MTEXT
+  override fn objectName(): string => "MTEXT"
+}
+
+// What an attribute and its definition share: a tag, and the text of a single or a multiline value.
+[DxfSubClass("", true)]
+open class AttributeBase : TextEntity {
+  [DxfCodeValue([71])]
+  var attributeType: AttributeType = AttributeType.SingleLine
+  [DxfCodeValue([70])]
+  var flags: AttributeFlags = AttributeFlags.None
+  // DXF 280 of R2007.
+  var isLocked: bool = false
+  // The multiline text of a multiline attribute; null for a single line.
+  var mText: MText? = null
+  // ACadSharp's Tag (DXF 2): the TypeScript target reserves `tag` for its unions.
+  [DxfCodeValue([2])]
+  var tagName: string = ""
+  // DXF 280 of R2010.
+  [DxfCodeValue([280])]
+  var version: u8 = 0u8
+}
+
+// The value of an attribute in a block reference.
+[DxfSubClass("AcDbAttribute")]
+class AttributeEntity : AttributeBase {
+  override fn objectType(): ObjectType => ObjectType.ATTRIB
+  override fn objectName(): string => "ATTRIB"
+}
+
+// An attribute in a block definition: the prompt and the default every reference starts from.
+[DxfSubClass("AcDbAttributeDefinition")]
+class AttributeDefinition : AttributeBase {
+  [DxfCodeValue([3])]
+  var prompt: string = ""
+
+  override fn objectType(): ObjectType => ObjectType.ATTDEF
+  override fn objectName(): string => "ATTDEF"
+}

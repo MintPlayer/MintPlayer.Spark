@@ -173,7 +173,7 @@ public class RowLifecycleEndpointTests : SparkTestDriver
         }
 
         _factory = new SparkEndpointFactory<InvoiceContext>(
-            Store,
+            Database,
             [InvoiceModel(), LineModel()],
             configureServices: services =>
             {
@@ -221,7 +221,7 @@ public class RowLifecycleEndpointTests : SparkTestDriver
             ],
         };
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         await session.StoreAsync(invoice);
         await session.SaveChangesAsync();
         return invoice;
@@ -383,7 +383,7 @@ public class RowLifecycleEndpointTests : SparkTestDriver
 
         await PostAsync("/spark/po/delete-row", Wire.Typed(LineTypeId, DeleteBody(invoice.Id!, openKey)));
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var stored = await session.LoadAsync<Invoice>(invoice.Id!);
 
         // Consultation, not deletion. The row leaves the database when the PARENT is saved; an

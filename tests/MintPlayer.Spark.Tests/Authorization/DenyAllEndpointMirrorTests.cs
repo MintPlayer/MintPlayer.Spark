@@ -45,7 +45,7 @@ public sealed class DenyAllHost : SparkSharedDatabase
         ];
 
         Factory = new SparkEndpointFactory<GuardedContext>(
-            Store, [docType], security: SparkTestSecurity.Empty);
+            Database, [docType], security: SparkTestSecurity.Empty);
         Client = Factory.CreateClient();
 
         (CookieHeader, XsrfToken) = await Factory.MintAntiforgeryAsync();

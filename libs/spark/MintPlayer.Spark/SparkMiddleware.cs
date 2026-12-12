@@ -104,6 +104,20 @@ public static class SparkExtensions
         services.AddOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>()
             .PostConfigure(options => Services.SparkPresentation.Install(options.SerializerOptions));
 
+        // Id<T> controller parameters bind through the app model (#536 D7): any casing, or the key alone.
+        services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
+            options.ModelBinderProviders.Insert(0, new Services.SparkIdModelBinderProvider()));
+
+        // The command-line commands (#536 D34): keyed by their flag, run by app.RunSparkCommandIfRequestedAsync(args).
+        Commands.SparkCoreCommands.AddSparkCoreCommands(services);
+
+        // The lease every provider gets over its atomic values (#536 S6/S15): migrations, and later cron, messaging and
+        // dashboards. A provider registers ISparkAtomicValues; nothing here touches a store until a lease is taken.
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton(services, TimeProvider.System);
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton<Abstractions.Storage.ISparkStoreLock, SparkStoreLock>(services);
+        // Background services wait on it before their first store access; UseSpark completes it after the schema (D41).
+        Abstractions.Storage.SparkStoreReadinessServiceCollectionExtensions.AddSparkStoreReadiness(services);
+
         // Forwarded headers (#460, D15) — trusted from private ranges by default, placed at the
         // front of the pipeline by a startup filter. An application no longer configures or calls
         // UseForwardedHeaders() itself; see SparkForwardedHeadersOptions.
@@ -125,6 +139,9 @@ public static class SparkExtensions
         // Viewer timezone (#460, item 7): header, then the spark-timezone cookie, then UTC.
         services.AddSparkConfigurationSection<SparkTimeZoneOptions>(SparkTimeZoneOptions.SectionName);
 
+        // Anonymous visitor id (#710 G4/G5): issued only by ISparkCurrentPrincipal.EnsureVisitorId().
+        services.AddSparkConfigurationSection<SparkVisitorOptions>(SparkVisitorOptions.SectionName);
+
         // Register the Spark services
         services.AddSparkServices();
 
@@ -145,27 +162,20 @@ public static class SparkExtensions
 
         // Live updates (seo_analyzer_PRD X4): always available, opt-in per type and query in the model
         // ("live": true). The hub is the notifier, so an app's explicit calls and the change sources meet in
-        // one place.
+        // one place: one LiveHub, also as ISparkLiveNotifier ([Register], AddSparkServices() above).
         services.AddSparkConfigurationSection<Live.SparkLiveOptions>(Live.SparkLiveOptions.SectionName);
-        services.AddSingleton<Live.LiveHub>();
-        services.AddSingleton<Abstractions.Live.ISparkLiveNotifier>(sp => sp.GetRequiredService<Live.LiveHub>());
         services.AddSparkRowPolicy<Expiration.ExpirationRowPolicy>();
         // ExpiresAtUtc is the framework's on pipeline writes (D41): a client can neither extend nor clear it.
         Abstractions.Interceptors.SparkBuilderInterceptorExtensions.AddSparkInterceptor<Expiration.ExpirationInterceptor>(services);
 
         // Share links (seo_analyzer_PRD X6): always available, nothing shareable until AddShareLinks declares a
-        // type. ShareTokenHash is the framework's on pipeline writes, like ExpiresAtUtc.
+        // type. ShareTokenHash is the framework's on pipeline writes, like ExpiresAtUtc. The grant, the links (one
+        // instance, also as ISparkShareLinks) and the rate limiter: [Register], AddSparkServices() above.
         services.AddSparkConfigurationSection<Sharing.SparkShareOptions>(Sharing.SparkShareOptions.SectionName);
-        services.AddScoped<Sharing.SparkShareGrant>();
-        services.AddScoped<Sharing.SparkShareLinks>();
-        services.AddScoped<Sharing.ISparkShareLinks>(sp => sp.GetRequiredService<Sharing.SparkShareLinks>());
-        services.AddSingleton<Endpoints.Share.SparkShareRateLimiter>();
         Abstractions.Interceptors.SparkBuilderInterceptorExtensions.AddSparkInterceptor<Sharing.ShareTokenInterceptor>(services);
 
-        // The per-request group-membership snapshot SecurityFileAccessControl and the
-        // [SparkAuthorize] group handler share (#460, D12). A concrete class, which the [Register]
-        // generator does not register as itself, so it is wired here too.
-        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<Services.SparkGroupMembership>(services);
+        // The per-request group-membership snapshot SecurityFileAccessControl and the [SparkAuthorize] group
+        // handler share (#460, D12) is SparkGroupMembership: [Register], TryAdd, AddSparkServices() above.
 
         // The model synchronizer rewrites App_Data/Model/*.json from the entity classes. It is a
         // build-time tool, so outside Development it is not in the container at all — there is
@@ -187,14 +197,16 @@ public static class SparkExtensions
         // now. There is no three-way default any more: authorization is not opt-in, so there is no
         // "neither opt-in was called" state to have a fallback for.
         //
-        // [SparkAuthorize] on a controller action or minimal-API endpoint is wired here rather than
-        // by the Controllers module, because the attribute belongs to whoever owns security.json and
-        // it applies equally to a RequireAuthorization(). Singleton is ASP.NET Core's convention for
-        // authorization handlers; the handler resolves the scoped IAccessControl per evaluation.
-        services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, Services.SparkAuthorizeHandler>();
+        // [SparkAuthorize] on a controller action or minimal-API endpoint is wired in core too (SparkAuthorizeHandler,
+        // [Register]) rather than by the Controllers module, because the attribute belongs to whoever owns
+        // security.json and it applies equally to a RequireAuthorization(). Singleton is ASP.NET Core's convention
+        // for authorization handlers; the handler resolves the scoped IAccessControl per evaluation.
 
         // The store provider (#551 D17/D18) registers the store, its sessions and the storage seam: UseRavenDb() in
-        // MintPlayer.Spark.RavenDB, or another provider, from configure() below.
+        // MintPlayer.Spark.RavenDB, or another provider, from configure() below. A host that boots this application to
+        // test it may choose the store instead (#756 A7): it is registered here, and the application's own Use…() call
+        // then registers nothing.
+        SparkStoreOverride.Apply(builder);
 
         // Let modules register their services
         configure(builder);
@@ -238,6 +250,9 @@ public static class SparkExtensions
     {
         builder.Services.AddScoped<SparkContext, TContext>();
         builder.Registry.AddIndexAssembly(typeof(TContext).Assembly);
+        // The context's [IgnoreProperty] roots are collections the app stores that are no persistent object (#756 M8j).
+        foreach (var stored in SparkContextQueryables.StoredOnlyTypes(typeof(TContext)))
+            builder.Services.Configure<Abstractions.Storage.SparkStoredTypeOptions>(options => options.Types.Add(stored));
         return builder;
     }
 
@@ -278,7 +293,13 @@ public static class SparkExtensions
             // #551 D20: an index binding in the model, on a store without indexes.
             .Concat(Services.SparkIndexBindingStartupCheck.Unmet(
                 app.ApplicationServices.GetRequiredService<Services.IModelLoader>(),
-                app.ApplicationServices.GetService<MintPlayer.Spark.Abstractions.Storage.ISparkStore>()))
+                app.ApplicationServices.GetService<MintPlayer.Spark.Abstractions.Storage.ISparkStore>(),
+                Services.SparkViewCatalog.ViewNames(app.ApplicationServices.GetRequiredService<SparkModuleRegistry>().ResolveIndexAssemblies())))
+            // #700: malformed fileOptions, a file attribute without spark.AddFiles(), files in AsDetail rows.
+            .Concat(Services.SparkFileAttributeStartupCheck.Unmet(
+                app.ApplicationServices.GetRequiredService<Services.IModelLoader>(),
+                // Asked, not resolved: the handler is scoped, and resolving it from the root fails under scope validation.
+                filesEnabled: app.ApplicationServices.GetService<IServiceProviderIsService>()?.IsService(typeof(ISparkFileValueHandler)) == true))
             .ToList();
         if (unmet.Count > 0)
             throw new InvalidOperationException(string.Join(Environment.NewLine, unmet));
@@ -453,10 +474,11 @@ public static class SparkExtensions
             }
         });
 
-        // Create RavenDB indexes
-        CreateSparkIndexes(app, registry.ResolveIndexAssemblies(), registry.IndexDeploymentFilter);
+        // The store (#777 D3): the schema, the views, document expiration and live updates, the same step a test driver
+        // and --spark-migrate run with no web host. Before the module tasks, so their startup writes are stamped and seen.
+        SparkStoreStartup.PrepareAsync(app.ApplicationServices).GetAwaiter().GetResult();
 
-        // After CreateSparkIndexes, because the projection type and index name feed the model hash
+        // After the views, because the projection type and index name feed the model hash
         // and the index registry is populated there. Before any request is served: a drifted model
         // shows up as missing columns and values silently dropped on save, which reads as data loss
         // rather than a configuration mistake.
@@ -482,15 +504,6 @@ public static class SparkExtensions
         app.ApplicationServices.GetRequiredService<IProgramUnitsLoader>().GetProgramUnits();
 
         ReportSecurityPosture(app);
-
-        // Document expiration (seo_analyzer_PRD X1): checks the model, installs the @expires stamper on
-        // the store and enables expiration on the database once, for every library that needs it.
-        // Before the module tasks, so their startup writes are stamped too.
-        Expiration.ExpirationStartup.Run(app.ApplicationServices, registry);
-
-        // Live updates (seo_analyzer_PRD X4): checks the options, marks the app-stream queries and installs
-        // the in-process change source on the store, before the module tasks so their writes are seen too.
-        Live.LiveStartup.Run(app.ApplicationServices);
 
         // Run module-specific middleware/startup tasks
         registry.ApplyMiddleware(app, SparkMiddlewareStage.AfterSpark);
@@ -682,6 +695,10 @@ public static class SparkExtensions
         if (referenceProblems.Count > 0)
             throw new InvalidOperationException(
                 "Invalid Reference attribute: " + string.Join(" ", referenceProblems));
+
+        // Two sections of one type with the same section id would make a #fragment link reach either, and a name that
+        // gives no id would render none (#721, Dec7). Refused here, naming every offender.
+        SparkSectionIds.ThrowIfInvalid(app.ApplicationServices.GetRequiredService<IModelLoader>().GetEntityTypes(), queries);
     }
 
     /// <summary>
@@ -775,8 +792,9 @@ public static class SparkExtensions
             logger.LogInformation("Spark security: {Note}", note);
     }
 
-    private static void CreateSparkIndexes(
-        IApplicationBuilder app,
+    /// <summary><see cref="SparkStoreStartup"/>'s view step.</summary>
+    internal static void DeploySparkIndexes(
+        IServiceProvider services,
         IReadOnlyList<Assembly> assemblies,
         Func<Type, bool>? deploymentFilter)
     {
@@ -789,12 +807,12 @@ public static class SparkExtensions
         // Catalog population is a correctness precondition, before any database call: the model-hash check runs
         // straight after this and must see a complete catalog even when the store is unreachable and the deployment
         // below fails. Freezing runs the [DefaultIndex] validation, so an ambiguous default fails startup here.
-        var indexCatalog = app.ApplicationServices.GetRequiredService<IIndexCatalog>();
+        var indexCatalog = services.GetRequiredService<IIndexCatalog>();
         indexCatalog.RegisterAssemblies(assemblies);
         indexCatalog.Freeze();
 
         // The provider writes the definitions (#551 D20); a store without indexes has nothing to deploy. A deployment
         // filter (SparkModuleRegistry.IndexDeploymentFilter, set by test hosts) narrows only this step.
-        app.ApplicationServices.GetService<Abstractions.Storage.ISparkIndexDeployment>()?.Deploy(assemblies, deploymentFilter);
+        services.GetService<Abstractions.Storage.ISparkIndexDeployment>()?.Deploy(assemblies, deploymentFilter);
     }
 }

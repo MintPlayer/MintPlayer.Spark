@@ -99,7 +99,10 @@ public partial class M_202609210900_ForgeQualifiedDocumentIds : ISparkMigration
     /// </remarks>
     internal static TimeSpan IndexCatchUpBudget { get; set; } = TimeSpan.FromMinutes(10);
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IDocumentStore? raven;
+
+    /// <summary>RavenDB's store: the documents this migration converts were only ever written to RavenDB (#756 PRD D3 (b)).</summary>
+    private IDocumentStore store => raven ?? throw new InvalidOperationException("A RavenDB migration ran without RavenDB.");
     [Inject] private readonly ILogger<M_202609210900_ForgeQualifiedDocumentIds> logger;
 
     /// <summary>
@@ -119,6 +122,11 @@ public partial class M_202609210900_ForgeQualifiedDocumentIds : ISparkMigration
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
+        // RavenDB only (#756 PRD D3 (b)): IDocumentStore is registered by UseRavenDb alone, and a database on another
+        // store never held these documents.
+        if (raven is null)
+            return;
+
         // Phase 1 — put, with references rewritten in the same pass.
         await PutAsync("Repositories", $$"""
             from Repositories as d update {
@@ -246,7 +254,7 @@ public partial class M_202609210900_ForgeQualifiedDocumentIds : ISparkMigration
 
     private async Task PutAsync(string label, string script, CancellationToken cancellationToken)
     {
-        var result = await BulkOperation.RunAsync(store, 
+        var result = await MintPlayer.Spark.RavenBulkOperation.RunAsync(store, 
             new PatchByQueryOperation(new IndexQuery { Query = script }, new QueryOperationOptions { StaleTimeout = IndexCatchUpBudget }), cancellationToken);
         // ⚠️ "scanned", not "re-keyed". The script skips documents that already carry the segment,
         // but the operation still matched them, so a second run legitimately reports roughly double
@@ -375,7 +383,7 @@ public partial class M_202609210900_ForgeQualifiedDocumentIds : ISparkMigration
             // A patch that deletes, not a DeleteByQuery: `startsWith(id(d), ...)` alone is a collection
             // query, but `and not startsWith(...)` beside it made RavenDB build Auto/<collection>/ById()
             // on every fresh database (D-O22). The second test runs in the script instead.
-            var result = await BulkOperation.RunAsync(store, new PatchByQueryOperation(new IndexQuery
+            var result = await MintPlayer.Spark.RavenBulkOperation.RunAsync(store, new PatchByQueryOperation(new IndexQuery
             {
                 // The prefixes are values, so parameters; only the collection is spliced (#264).
                 Query = $"from {RqlIdentifier.Collection(collection)} as d where startsWith(id(d), $legacy) "

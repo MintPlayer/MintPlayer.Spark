@@ -1,8 +1,8 @@
 #if (HasClient)
-using System.Text.RegularExpressions;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
 #endif
 using MintPlayer.Spark;
+using MintPlayer.Spark.Commands;
 using MintPlayer.Spark.Extensions;
 #if (HasAuth)
 using MintPlayer.Spark.Authorization.Configuration;
@@ -84,6 +84,16 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 #if (IsRaven)
     // The store: RavenDB, configured from Spark:RavenDb in appsettings.json.
     spark.UseRavenDb();
+#elif (IsSqlServer)
+    // The store: SQL Server, from ConnectionStrings:Spark. At startup Spark creates the database if it is missing and
+    // applies the framework schema, then the app's migrations (Migrations/SqlServer). --spark-synchronize-model writes
+    // the next migration after a model change: run it once before the first start (spark new does).
+    spark.UseSqlServer();
+#elif (IsPostgreSql)
+    // The store: PostgreSQL, from ConnectionStrings:Spark. At startup Spark creates the database if it is missing and
+    // applies the framework schema, then the app's migrations (Migrations/PostgreSql). --spark-synchronize-model writes
+    // the next migration after a model change: run it once before the first start (spark new does).
+    spark.UsePostgreSql();
 #else
     // The store: in memory, so the app needs no database. Data resets on every restart.
     spark.UseInMemory();
@@ -111,7 +121,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 #endif
 #if (UseMessaging)
 
-    // A durable message bus on RavenDB, configured from Spark:Messaging.
+    // A durable message bus on the app's store, configured from Spark:Messaging.
     spark.AddMessaging();
 #endif
 #if (UseMail)
@@ -156,9 +166,26 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddModeration<SparkUser>();
 #endif
 #if (UseReplication)
-    // Read-only copies of other Spark modules' collections: the [Replicated] classes in the entity library, with
-    // the module's name, URL and peers from Spark:Replication.
-    spark.AddReplication(options => options.AssembliesToScan = [typeof(SparkApp.Library.Entities.Person).Assembly]);
+    // Copies of other Spark modules' collections (the [Replicated] classes in the entity library), and this module's
+    // collections fed to the modules that copy them. The module's name and URL come from Spark:Replication.
+    spark.AddReplication(options =>
+    {
+        options.AssembliesToScan = [typeof(SparkApp.Library.Entities.Person).Assembly];
+#if (IsRaven)
+        // The registry the modules share: a RavenDB database of its own (Spark:Replication:Registry).
+        options.UseRegistry(registry => registry.UseRavenDb(raven => builder.Configuration.GetSection("Spark:Replication:Registry").Bind(raven)));
+#elif (IsSqlServer)
+        // The registry the modules share: a database of its own (ConnectionStrings:SparkModules).
+        options.UseRegistry(registry => registry.UseSqlServer(sql => sql.ConnectionString = builder.Configuration.GetConnectionString("SparkModules")));
+#elif (IsPostgreSql)
+        // The registry the modules share: a database of its own (ConnectionStrings:SparkModules).
+        options.UseRegistry(registry => registry.UsePostgreSql(pg => pg.ConnectionString = builder.Configuration.GetConnectionString("SparkModules")));
+#else
+        // The registry the modules share. In memory, only modules in this process see it: give it a store the
+        // modules share (UseRegistry) before running a second one.
+        options.UseInMemoryRegistry();
+#endif
+    });
 #endif
 #if (UseSettings)
     // The settings declared in AppSettings.cs, changed at runtime by Administrators (settings:administrators).
@@ -232,19 +259,12 @@ builder.Services.AddSpaStaticFilesImproved(configuration =>
 });
 #endif
 
-// Build steps, not run modes: each writes or checks a file under App_Data and returns before Build().
-// Without a flag, the first call also writes the missing model (SynchronizeModelIfMissing above).
-//   --spark-synchronize-model     App_Data/Model/*.json from the entity classes
-//   --spark-init-security         a starting App_Data/security.json (never overwrites)
-//   --spark-verify-security       fails when the rights reachable without signing in have changed
-if (builder.SynchronizeSparkModelsIfRequested(args))
-    return;
-if (builder.InitializeSparkSecurityIfRequested(args))
-    return;
-if (builder.VerifySparkSecurityIfRequested(args))
-    return;
-
 var app = builder.Build();
+
+// Spark's commands (--spark-help lists them): model synchronization, security, and every package's own. Building the
+// host constructs no service and opens no connection, so the ones that need no database run in CI.
+if (await app.RunSparkCommandIfRequestedAsync(args))
+    return;
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();
@@ -280,11 +300,3 @@ app.UseWhen(
 #endif
 
 app.Run();
-#if (HasClient)
-
-partial class Program
-{
-    [GeneratedRegex(@"Local\:\s+(?<openbrowser>https?\:\/\/(.+))")]
-    private static partial Regex OpenBrowserRegex();
-}
-#endif

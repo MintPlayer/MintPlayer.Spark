@@ -1,0 +1,43 @@
+<bs-accordion class="d-block">
+  @for (group of groups(); track group.id) {
+    <bs-accordion-tab>
+      <ng-container *bsAccordionTabHeader>
+        <spark-icon [name]="group.icon | iconName:'bi-folder'" />
+        <span class="ms-2">{{ group.name | resolveTranslation }}</span>
+      </ng-container>
+      @for (entry of group.entries; track entry.unit.id) {
+        @if (entry.href; as href) {
+          <!-- An external url: the parsed href in a new tab, which the label tells a screen reader about. -->
+          <a [href]="href" target="_blank" rel="noopener noreferrer"
+             class="d-block px-3 py-2 text-decoration-none nav-link">
+            <spark-program-unit-label [entry]="entry" />
+          </a>
+        } @else {
+          <!-- A query or persistentObject unit, or a url into this application: a router link in the same tab. -->
+          <a [routerLink]="entry.route"
+             routerLinkActive="active"
+             [routerLinkActiveOptions]="entry.active"
+             ariaCurrentWhenActive="page"
+             class="d-block px-3 py-2 text-decoration-none nav-link">
+            <spark-program-unit-label [entry]="entry" />
+          </a>
+        }
+      }
+    </bs-accordion-tab>
+  }
+  <!-- Host-contributed tabs are rendered HERE, by this template, so that the accordion's content
+       query registers them and they join the generated groups' single-open group. -->
+  @for (tab of extraTabs(); track tab.content) {
+    <bs-accordion-tab>
+      <ng-container *bsAccordionTabHeader>
+        @if (tab.headerTemplate; as tpl) {
+          <ng-container *ngTemplateOutlet="tpl" />
+        } @else {
+          <spark-icon [name]="tab.icon | iconName:'bi-folder'" />
+          <span class="ms-2">{{ tab.header }}</span>
+        }
+      </ng-container>
+      <ng-container *ngTemplateOutlet="tab.content" />
+    </bs-accordion-tab>
+  }
+</bs-accordion>

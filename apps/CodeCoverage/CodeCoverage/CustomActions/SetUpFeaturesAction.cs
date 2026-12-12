@@ -9,9 +9,9 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Authorization.OneShotOAuth;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.CustomActions;
 
@@ -34,14 +34,14 @@ public partial class SetUpFeaturesAction : SparkCustomAction
     [Inject] private readonly IDependencyOnboardingService permissions;
     [Inject] private readonly IOnboardingService onboarding;
     [Inject] private readonly IMergeQueueRulesetSetup rulesets;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IManager manager;
 
     public override async Task ExecuteAsync(CustomActionArgs args, CancellationToken cancellationToken = default)
     {
         if (args.Parent?.Id is not { Length: > 0 } id || await session.LoadAsync<Repository>(id, cancellationToken) is not { } repository)
             return;
-        if ((await permissions.CheckAsync([repository], cancellationToken)).GetValueOrDefault(repository.Id!) is null)
+        if ((await permissions.CheckAsync([repository], cancellationToken)).GetValueOrDefault(repository.Id.Value) is null)
         {
             Report(new(VersioningOnboardingOutcome.Refused, manager.GetTranslatedMessage("onboarding.notManaged")), args);
             return;
@@ -209,7 +209,7 @@ public partial class SetUpFeaturesAction : SparkCustomAction
     /// </summary>
     private async Task<bool> IsDotnetAsync(Repository repository, CancellationToken cancellationToken)
     {
-        var manifest = await session.LoadAsync<RepositoryManifest>(RepositoryManifest.ForRepository(repository.Id!), cancellationToken);
+        var manifest = await session.LoadAsync<RepositoryManifest>(RepositoryManifest.ForRepository(repository.Id.Value), cancellationToken);
         return manifest is null
             || manifest.Produces.Any(p => p.Ecosystem == Dependencies.ManifestEcosystems.NuGet)
             || manifest.Consumes.Any(c => c.Ecosystem == Dependencies.ManifestEcosystems.NuGet)

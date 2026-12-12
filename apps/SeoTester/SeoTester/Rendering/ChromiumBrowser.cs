@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Microsoft.Playwright;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace SeoTester.Rendering;
 
@@ -53,8 +54,12 @@ public sealed class BrowserOptions
 /// the browser went away (a container restart), and tears it down when a close of it hangs
 /// (<see cref="BrowserOptions.CloseTimeout"/>).
 /// </summary>
-public sealed class ChromiumBrowser(IOptions<BrowserOptions> options, ILogger<ChromiumBrowser> logger) : IAsyncDisposable
+[Register(ServiceLifetime.Singleton, Crawler.SeoCrawlerServices.ServicesMethod)]
+public sealed partial class ChromiumBrowser : IAsyncDisposable
 {
+    [Inject] private readonly IOptions<BrowserOptions> options;
+    [Inject] private readonly ILogger<ChromiumBrowser> logger;
+
     /// <summary>
     /// Chromium's second layer (spike S3), part one: every connection the router does not fulfil goes to a proxy that
     /// does not exist (the discard port on the browser's own loopback: refused), loopback included. Spike S3 measured
@@ -215,6 +220,7 @@ public sealed class ChromiumBrowser(IOptions<BrowserOptions> options, ILogger<Ch
 /// At most <c>SeoTester:Limits:ConcurrentRenders</c> renders at a time in this process (§6: one, global). Read per
 /// render, so an administrator's change applies to the next one.
 /// </summary>
+[Register(ServiceLifetime.Singleton, Crawler.SeoCrawlerServices.ServicesMethod)]
 public sealed class RenderGate
 {
     private readonly object sync = new();

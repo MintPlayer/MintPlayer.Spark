@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.MailManager;
 
 namespace MintPlayer.Spark.Authorization.Identity;
@@ -30,13 +31,14 @@ public static class SparkAuthMailTemplates
 /// terminal status, T4) and with <c>ExpiresAtUtc</c> just before the token expires, so a mail delayed
 /// by a relay outage or a throttle never arrives dead.
 /// </remarks>
-public sealed class SparkMailEmailSender<TUser>(
-    IServiceProvider services,
-    IOptions<DataProtectionTokenProviderOptions> tokenOptions,
-    TimeProvider timeProvider,
-    ILogger<SparkMailEmailSender<TUser>> logger) : IEmailSender<TUser>
+public sealed partial class SparkMailEmailSender<TUser> : IEmailSender<TUser>
     where TUser : SparkUser
 {
+    [Inject] private readonly IServiceProvider services;
+    [Inject] private readonly IOptions<DataProtectionTokenProviderOptions> tokenOptions;
+    [Inject] private readonly TimeProvider timeProvider;
+    [Inject] private readonly ILogger<SparkMailEmailSender<TUser>> logger;
+
     private ISparkMailer? Mailer => services.GetService(typeof(ISparkMailer)) as ISparkMailer;
 
     /// <summary>Whether MailManager is present; false means this sender discards.</summary>
@@ -107,9 +109,12 @@ public sealed class SparkMailEmailSender<TUser>(
 /// template with <see cref="SparkLinkConfirmationMessage"/>'s wording. Registered only while an
 /// <see cref="ISparkMailer"/> exists, so the ConfirmByEmail startup guard keeps its meaning.
 /// </summary>
-internal sealed class SparkMailLinkConfirmationSender<TUser>(ISparkMailer mailer, TimeProvider timeProvider) : ISparkLinkConfirmationSender<TUser>
+internal sealed partial class SparkMailLinkConfirmationSender<TUser> : ISparkLinkConfirmationSender<TUser>
     where TUser : SparkUser, new()
 {
+    [Inject] private readonly ISparkMailer mailer;
+    [Inject] private readonly TimeProvider timeProvider;
+
     public async Task SendLinkConfirmationAsync(TUser user, string providerDisplayName, string? providerIdentity, string confirmationLink, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(user.Email))
@@ -138,9 +143,11 @@ internal sealed class SparkMailLinkConfirmationSender<TUser>(ISparkMailer mailer
 }
 
 /// <summary>A recipient's <see cref="SparkUser.PreferredCulture"/>, for mail the app queues by address.</summary>
-internal sealed class SparkUserMailCulture<TUser>(UserManager<TUser> users) : ISparkMailRecipientCulture
+internal sealed partial class SparkUserMailCulture<TUser> : ISparkMailRecipientCulture
     where TUser : SparkUser
 {
+    [Inject] private readonly UserManager<TUser> users;
+
     public async ValueTask<string?> GetCultureAsync(string email, CancellationToken cancellationToken = default)
         => (await users.FindByEmailAsync(email))?.PreferredCulture;
 }

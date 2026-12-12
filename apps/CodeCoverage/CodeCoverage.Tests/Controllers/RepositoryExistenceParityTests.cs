@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Security.Claims;
 using System.Text.Json;
 using CodeCoverage.Badges;
@@ -13,8 +14,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
 using Octokit;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 using Account = CodeCoverage.Entities.Account;
 using Repository = CodeCoverage.Entities.Repository;
@@ -33,9 +32,8 @@ namespace CodeCoverage.Tests.Controllers;
 /// the variant got as far as asking.
 /// </para>
 /// </summary>
-public class RepositoryExistenceParityTests : CoverageRavenTest
+public class RepositoryExistenceParityTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long PrivateRepoId = 4530;
     private const long PublicRepoId = 4531;
@@ -59,9 +57,9 @@ public class RepositoryExistenceParityTests : CoverageRavenTest
         { "nosuchforge", "acme", "secret" },     // unknown forge
     };
 
-    private async Task<IDocumentStore> SeedAsync(IDocumentStore store)
+    private async Task<ISparkStore> SeedAsync(ISparkStore store)
     {
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(
                 new Account { GitHubId = 5, Provider = EForgeProvider.GitHub, Login = "acme", Type = "Organization" },
@@ -89,19 +87,19 @@ public class RepositoryExistenceParityTests : CoverageRavenTest
             }, Repository.DocumentId(EForgeProvider.GitHub, PublicRepoId));
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         return store;
     }
 
     /// <summary>A fresh container per call, so the resolver's memory cache never carries a variant's answer into the next.</summary>
-    private static (IServiceProvider Services, StubGitHub GitHub) CreateServices(IAsyncDocumentSession session)
+    private (IServiceProvider Services, StubGitHub GitHub) CreateServices(ISparkSession session)
     {
         // Counts the app-client requests; there is no GitHub in these tests, so each one throws.
         var github = new StubGitHub { Throws = new InvalidOperationException("no GitHub in tests") };
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
         services.AddMemoryCache();
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         services.AddSingleton<IGitHubInstallationService>(github);
         services.AddSingleton<CodeCoverage.Services.IGitHubIndexQueries, CodeCoverage.Services.GitHubIndexQueries>();
         services.AddScoped<IRepositoryResolver, RepositoryResolver>();
@@ -155,11 +153,11 @@ public class RepositoryExistenceParityTests : CoverageRavenTest
     [MemberData(nameof(Variants))]
     public async Task Browse_refuses_every_variant_with_the_canonical_refusal(string provider, string owner, string name)
     {
-        using var store = await SeedAsync(GetDocumentStore());
+        var store = await SeedAsync(Store);
 
         foreach (var authenticated in new[] { false, true })
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             var (services, _) = CreateServices(session);
 
             var result = (await Controller<BrowseController>(services, authenticated)
@@ -181,7 +179,7 @@ public class RepositoryExistenceParityTests : CoverageRavenTest
     [MemberData(nameof(Variants))]
     public async Task The_merge_queue_panel_and_button_refuse_every_variant_with_the_canonical_refusal(string provider, string owner, string name)
     {
-        using var store = await SeedAsync(GetDocumentStore());
+        var store = await SeedAsync(Store);
 
         foreach (var authenticated in new[] { false, true })
         {
@@ -195,7 +193,7 @@ public class RepositoryExistenceParityTests : CoverageRavenTest
                 async c => (await c.Candidates(provider, owner, name, false, CancellationToken.None)).Result!,
             })
             {
-                using var session = store.OpenAsyncSession();
+                using var session = store.OpenSession();
                 var (services, github) = CreateServices(session);
 
                 Describe(await call(Controller<MergeQueueController>(services, authenticated))).Should().Be(expected, because);
@@ -215,11 +213,11 @@ public class RepositoryExistenceParityTests : CoverageRavenTest
     [InlineData("made-up")]
     public async Task A_private_and_a_missing_name_under_a_known_owner_both_reach_the_forge_lookup(string name)
     {
-        using var store = await SeedAsync(GetDocumentStore());
+        var store = await SeedAsync(Store);
 
         foreach (var authenticated in new[] { false, true })
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             var (services, github) = CreateServices(session);
 
             await Controller<BrowseController>(services, authenticated).GetRepo("github", "acme", name, CancellationToken.None);
@@ -232,8 +230,8 @@ public class RepositoryExistenceParityTests : CoverageRavenTest
     [Fact]
     public async Task A_visible_repository_still_resolves_from_the_database_alone()
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
         var (services, github) = CreateServices(session);
 
         var result = await Controller<BrowseController>(services, authenticated: false)
@@ -247,14 +245,14 @@ public class RepositoryExistenceParityTests : CoverageRavenTest
     [MemberData(nameof(Variants))]
     public async Task The_badge_is_byte_identical_for_every_variant(string provider, string owner, string name)
     {
-        using var store = await SeedAsync(GetDocumentStore());
+        var store = await SeedAsync(Store);
 
-        using var referenceSession = store.OpenAsyncSession();
+        using var referenceSession = store.OpenSession();
         var (referenceServices, _) = CreateServices(referenceSession);
         var reference = Controller<BadgeController>(referenceServices, authenticated: false);
         var expected = ((ContentResult)await reference.Get("github", "acme", "made-up", null, null, null, null, CancellationToken.None)).Content;
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var (services, github) = CreateServices(session);
         var controller = Controller<BadgeController>(services, authenticated: false);
         var actual = ((ContentResult)await controller.Get(provider, owner, name, null, null, null, null, CancellationToken.None)).Content;
@@ -269,8 +267,8 @@ public class RepositoryExistenceParityTests : CoverageRavenTest
     [Fact]
     public async Task The_badge_still_renders_a_private_repository_for_its_badge_token()
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
         var (services, github) = CreateServices(session);
 
         var svg = ((ContentResult)await Controller<BadgeController>(services, authenticated: false)
@@ -284,8 +282,8 @@ public class RepositoryExistenceParityTests : CoverageRavenTest
     [MemberData(nameof(Variants))]
     public async Task Repo_settings_refuse_every_variant_identically(string provider, string owner, string name)
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
         var (services, _) = CreateServices(session);
 
         var result = (await Controller<RepoSettingsController>(services, authenticated: true)
@@ -293,7 +291,7 @@ public class RepositoryExistenceParityTests : CoverageRavenTest
 
         Describe(result).Should().Be("404", "a repository the caller cannot manage must look like one that does not exist");
 
-        using var read = store.OpenAsyncSession();
+        using var read = store.OpenSession();
         (await read.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, PrivateRepoId)))!
             .BadgeToken.Should().Be("the-real-badge-token", "nothing may be rotated by a non-member");
     }

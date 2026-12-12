@@ -1,4 +1,5 @@
 using HR.Entities;
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Testing;
 using Raven.Client.Documents;
 using Xunit.Abstractions;
@@ -15,7 +16,7 @@ namespace HR.Tests.Mcp;
 /// The data: 60 professions, 300 companies, 2,000 people with an address, 1–3 professions and 5–40 jobs each (a career of
 /// forty contracts is the long tail), every text at the length the model allows or a realistic maximum.
 /// </remarks>
-public class McpOutputBudgetTests(ITestOutputHelper output) : SparkTestDriver
+public class McpOutputBudgetTests(ITestOutputHelper output) : RavenSparkTestDriver
 {
     /// <summary>10k tokens at 4 characters a token: Claude Code warns above 10k tokens of tool output (D10).</summary>
     private const int Budget = 40_000;
@@ -87,7 +88,7 @@ public class McpOutputBudgetTests(ITestOutputHelper output) : SparkTestDriver
                 EmployeeCount = 10 + i * 37,
                 BrandColor = "#0a1b2c",
                 AccentColor = "#d4e5f6",
-                Sector = $"Professions/budget-{i % 60:D2}",
+                Sector = Id<Profession>.FromTrusted($"Professions/budget-{i % 60:D2}"),
             }, $"Companies/budget-{i:D3}");
         }
         for (var i = 0; i < 2000; i++)
@@ -99,8 +100,8 @@ public class McpOutputBudgetTests(ITestOutputHelper output) : SparkTestDriver
                 LastName = $"Last{i:D4} {Text(30)}",
                 Email = $"person{i:D4}.{Text(20)}@example.test",
                 DateOfBirth = new DateOnly(1960 + i % 40, 1 + i % 12, 1 + i % 28),
-                Company = $"Companies/budget-{i % 300:D3}",
-                Professions = [.. Enumerable.Range(0, 1 + i % 3).Select(p => $"Professions/budget-{(i + p) % 60:D2}")],
+                Company = Id<Company>.FromTrusted($"Companies/budget-{i % 300:D3}"),
+                Professions = [.. Enumerable.Range(0, 1 + i % 3).Select(p => Id<Profession>.FromTrusted($"Professions/budget-{(i + p) % 60:D2}"))],
                 Address = new Address
                 {
                     Street = $"Voorbeeldstraat {i % 200 + 1} {Text(40)}",
@@ -110,7 +111,7 @@ public class McpOutputBudgetTests(ITestOutputHelper output) : SparkTestDriver
                 },
                 Jobs = [.. Enumerable.Range(0, jobs).Select(j => new CarreerJob
                 {
-                    ProfessionId = $"Professions/budget-{(i + j) % 60:D2}",
+                    ProfessionId = Id<Profession>.FromTrusted($"Professions/budget-{(i + j) % 60:D2}"),
                     ContractStart = new DateOnly(1990 + j % 30, 1 + j % 12, 1),
                     ContractEnd = j == jobs - 1 ? null : new DateOnly(1991 + j % 30, 1 + j % 12, 1),
                 })],

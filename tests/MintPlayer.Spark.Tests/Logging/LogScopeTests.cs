@@ -4,31 +4,33 @@ using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Logging;
 using MintPlayer.Spark.Logging.Models;
-using MintPlayer.Spark.Storage.InMemory;
-using MintPlayer.Spark.Storage.Raven;
 using MintPlayer.Spark.Testing;
 
 namespace MintPlayer.Spark.Tests.Logging;
 
 /// <summary>
 /// MintPlayer.Spark.Logging's scopes (#660 G7–G10, <c>docs/code-coverage/command-reactions-PRD.md</c>): what an
-/// <see cref="ILogger"/> logs inside a scope lands in one <see cref="Log"/> document, on every store.
+/// <see cref="ILogger"/> logs inside a scope lands in one <see cref="Log"/> document, on every store: the one the
+/// assembly names (#777).
 /// </summary>
-public abstract class LogScopeTests : IAsyncLifetime
+public class LogScopeTests : SparkTestDriver
 {
     private ServiceProvider services = null!;
 
-    protected ISparkStore Store { get; private set; } = null!;
+    /// <summary>The log documents, so a relational store has their table.</summary>
+    protected override void ConfigureServices(IServiceCollection collection) => collection.AddSparkStoredType<Log>();
 
-    protected abstract Task<ISparkStore> CreateStoreAsync();
-
-    public virtual async Task InitializeAsync()
+    public override async Task InitializeAsync()
     {
-        Store = await CreateStoreAsync();
+        await base.InitializeAsync();
         services = Build(Store, new Dictionary<string, string?> { ["Logging:Document:LogLevel:Default"] = "Information" });
     }
 
-    public virtual async Task DisposeAsync() => await services.DisposeAsync();
+    public override async Task DisposeAsync()
+    {
+        await services.DisposeAsync();
+        await base.DisposeAsync();
+    }
 
     private static ServiceProvider Build(ISparkStore store, Dictionary<string, string?> settings)
     {
@@ -57,7 +59,7 @@ public abstract class LogScopeTests : IAsyncLifetime
         string id;
         await using (var scope = Scopes.CreateScope())
         {
-            id = scope.Id;
+            id = scope.Id.Value;
             scope.Logger.LogInformation("Started {Number}", 42);
             await Task.Yield();
             Elsewhere.LogWarning(new InvalidOperationException("boom"), "Deep down");
@@ -80,7 +82,7 @@ public abstract class LogScopeTests : IAsyncLifetime
         Elsewhere.LogInformation("No scope");
         string id;
         await using (var scope = Scopes.CreateScope())
-            id = scope.Id;
+            id = scope.Id.Value;
 
         (await LoadAsync(id)).Should().BeNull("an empty scope writes nothing");
     }
@@ -91,11 +93,11 @@ public abstract class LogScopeTests : IAsyncLifetime
         string outer, inner;
         await using (var o = Scopes.CreateScope())
         {
-            outer = o.Id;
+            outer = o.Id.Value;
             Elsewhere.LogInformation("Outer before");
             await using (var i = Scopes.CreateScope())
             {
-                inner = i.Id;
+                inner = i.Id.Value;
                 Elsewhere.LogInformation("Inner");
             }
             Elsewhere.LogInformation("Outer after");
@@ -113,7 +115,7 @@ public abstract class LogScopeTests : IAsyncLifetime
             first.Logger.LogInformation("Received");
         await Scopes.LogAsync("commands/github/1/2", LogLevel.Information, "Done", expiresAtUtc: expires);
 
-        var log = await LoadAsync(LogIds.ForKey("commands/github/1/2"));
+        var log = await LoadAsync(LogIds.ForKey("commands/github/1/2").Value);
         log!.Entries.Select(e => e.Text).Should().Equal("Received", "Done");
         log.RelatedPersistentObjectId.Should().Be("CommandInvocations/github/1/2");
         log.ExpiresAtUtc.Should().Be(expires);
@@ -128,7 +130,7 @@ public abstract class LogScopeTests : IAsyncLifetime
             scope.Logger.LogInformation("Writer {N}", n);
         })));
 
-        (await LoadAsync(LogIds.ForKey("tests/concurrent")))!.Entries.Select(e => e.Text)
+        (await LoadAsync(LogIds.ForKey("tests/concurrent").Value))!.Entries.Select(e => e.Text)
             .Should().BeEquivalentTo(Enumerable.Range(0, 5).Select(n => $"Writer {n}"));
     }
 
@@ -140,11 +142,11 @@ public abstract class LogScopeTests : IAsyncLifetime
         string outer, inner;
         await using (var o = Scopes.CreateScope())
         {
-            outer = o.Id;
+            outer = o.Id.Value;
             Elsewhere.LogInformation("Outer");
             await using (var i = Scopes.CreateScope())
             {
-                inner = i.Id;
+                inner = i.Id.Value;
                 Elsewhere.LogInformation("Inner");
                 late = Task.Run(async () =>
                 {
@@ -167,7 +169,7 @@ public abstract class LogScopeTests : IAsyncLifetime
         string id;
         await using (var scope = filtered.GetRequiredService<ILoggerScopeProvider>().CreateScope())
         {
-            id = scope.Id;
+            id = scope.Id.Value;
             scope.Logger.LogInformation("Chatty");
             scope.Logger.LogWarning("Kept");
         }
@@ -181,66 +183,12 @@ public abstract class LogScopeTests : IAsyncLifetime
         var typed = services.GetRequiredService<ILoggerScopeProvider<LogScopeTests>>();
         await using var scope = typed.CreateScope();
         scope.Logger.IsEnabled(LogLevel.Information).Should().BeTrue();
-        scope.Id.Should().StartWith(LogIds.Prefix);
+        scope.Id.Value.Should().StartWith(LogIds.Prefix);
     }
 }
 
-public sealed class RavenLogScopeTests : LogScopeTests
-{
-    private readonly Driver driver = new();
-
-    protected override async Task<ISparkStore> CreateStoreAsync()
-    {
-        await driver.InitializeAsync();
-        return new RavenSparkStore(driver.DocumentStore);
-    }
-
-    public override async Task DisposeAsync()
-    {
-        await base.DisposeAsync();
-        await driver.DisposeAsync();
-    }
-
-    private sealed class Driver : SparkTestDriver
-    {
-        public Raven.Client.Documents.IDocumentStore DocumentStore => Store;
-    }
-}
-
+/// <summary>The same cases on the in-memory store, whichever store the assembly names: CI has no in-memory leg.</summary>
 public sealed class InMemoryLogScopeTests : LogScopeTests
 {
-    protected override Task<ISparkStore> CreateStoreAsync()
-        => Task.FromResult<ISparkStore>(new InMemorySparkStore(new InMemoryDatabase()));
-}
-
-public class LogIdsTests
-{
-    [Theory]
-    [InlineData("commands/github/123/456")]
-    [InlineData("merge-queue/MergeQueueEntries/1-A")]
-    [InlineData("a/b")]
-    [InlineData("runs/v1.2:3")]
-    public void A_feature_prefix_and_an_id_is_a_key(string key)
-        => LogIds.ForKey(key).Should().Be("Logs/" + key);
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("no-prefix")]
-    [InlineData("/leading")]
-    [InlineData("trailing/")]
-    [InlineData("double//slash")]
-    [InlineData("a/../b")]
-    [InlineData("a/./b")]
-    [InlineData("a/b c")]
-    [InlineData("a/b'c")]
-    [InlineData("a/b\nc")]
-    public void Anything_else_is_refused(string key)
-        => ((Action)(() => LogIds.ForKey(key))).Should().Throw<ArgumentException>();
-
-    [Fact]
-    public void A_key_is_at_most_200_characters()
-    {
-        LogIds.ForKey("a/" + new string('b', 198)).Should().NotBeNull();
-        ((Action)(() => LogIds.ForKey("a/" + new string('b', 199)))).Should().Throw<ArgumentException>();
-    }
+    protected override ISparkTestDatabaseProvider Provider => new InMemorySparkTestDatabaseProvider();
 }

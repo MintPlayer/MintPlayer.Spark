@@ -17,12 +17,56 @@
           "order": 1
         },
         {
+          "id": "a10e8400-e29b-41d4-a716-446655440004",
+          "name": "programUnits.stolenCars",
+          "icon": "bi-exclamation-triangle",
+          "type": "query",
+          "queryId": "a20e8400-e29b-41d4-a716-446655440010",
+          "alias": "stolen-cars",
+          "order": 2
+        },
+        {
+          "id": "a10e8400-e29b-41d4-a716-446655440005",
+          "name": "programUnits.recentCars",
+          "icon": "bi-calendar-check",
+          "type": "query",
+          "queryId": "a20e8400-e29b-41d4-a716-446655440011",
+          "alias": "recent-cars",
+          "order": 3
+        },
+        {
+          "id": "a10e8400-e29b-41d4-a716-446655440006",
+          "name": "programUnits.registrations",
+          "icon": "bi-clock-history",
+          "type": "query",
+          "queryId": "a20e8400-e29b-41d4-a716-446655440012",
+          "alias": "registrations",
+          "order": 4
+        }
+      ]
+    },
+    {
+      "id": "a10e8400-e29b-41d4-a716-446655440100",
+      "name": "programUnits.groups.contacts",
+      "icon": "bi-person-lines-fill",
+      "order": 2,
+      "programUnits": [
+        {
           "id": "a10e8400-e29b-41d4-a716-446655440002",
           "name": "programUnits.people",
           "icon": "bi-people",
           "type": "query",
           "queryId": "a20e8400-e29b-41d4-a716-446655440002",
           "alias": "people",
+          "order": 1
+        },
+        {
+          "id": "a10e8400-e29b-41d4-a716-446655440007",
+          "name": "programUnits.peopleWithEmail",
+          "icon": "bi-envelope",
+          "type": "query",
+          "queryId": "4359c218-27ed-4ad1-953a-d7cc7e849c7c",
+          "alias": "peoplewithemail",
           "order": 2
         },
         {
@@ -33,43 +77,15 @@
           "queryId": "a20e8400-e29b-41d4-a716-446655440003",
           "alias": "companies",
           "order": 3
-        },
-        {
-          "id": "a10e8400-e29b-41d4-a716-446655440004",
-          "name": "programUnits.stolenCars",
-          "icon": "bi-exclamation-triangle",
-          "type": "query",
-          "queryId": "a20e8400-e29b-41d4-a716-446655440010",
-          "alias": "stolen-cars",
-          "order": 4
-        },
-        {
-          "id": "a10e8400-e29b-41d4-a716-446655440005",
-          "name": "programUnits.recentCars",
-          "icon": "bi-calendar-check",
-          "type": "query",
-          "queryId": "a20e8400-e29b-41d4-a716-446655440011",
-          "alias": "recent-cars",
-          "order": 5
-        },
-        {
-          "id": "a10e8400-e29b-41d4-a716-446655440006",
-          "name": "programUnits.registrations",
-          "icon": "bi-clock-history",
-          "type": "query",
-          "queryId": "a20e8400-e29b-41d4-a716-446655440012",
-          "alias": "registrations",
-          "order": 6
-        },
-        {
-          "id": "a10e8400-e29b-41d4-a716-446655440007",
-          "name": "programUnits.peopleWithEmail",
-          "icon": "bi-envelope",
-          "type": "query",
-          "queryId": "4359c218-27ed-4ad1-953a-d7cc7e849c7c",
-          "alias": "peoplewithemail",
-          "order": 7
-        },
+        }
+      ]
+    },
+    {
+      "id": "a10e8400-e29b-41d4-a716-446655440200",
+      "name": "programUnits.groups.mail",
+      "icon": "bi-mailbox",
+      "order": 3,
+      "programUnits": [
         {
           "id": "a10e8400-e29b-41d4-a716-446655440008",
           "name": "programUnits.mailDeliveries",
@@ -77,7 +93,7 @@
           "type": "query",
           "queryId": "bd26ea00-a979-4653-b211-b67dc564d167",
           "alias": "maildeliveries",
-          "order": 8
+          "order": 1
         }
       ]
     }

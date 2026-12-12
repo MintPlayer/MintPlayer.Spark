@@ -1,0 +1,60 @@
+{
+  "$schema": "https://schemas.spark.mintplayer.com/v15/model.schema.json",
+  "persistentObject": {
+    "id": "ffcc2c23-05ef-400f-aac2-e9ef59c20ed7",
+    "name": "BmAddress",
+    "clrType": "MintPlayer.Spark.Benchmarks.Fixture.BmAddress",
+    "breadcrumb": "{Street}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "6d48bf37-d63c-46d8-8f41-cc1e1e95813b",
+        "name": "City",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "99d5ad16-8d4d-400c-a82e-e36c8c8c9eba",
+        "name": "Location",
+        "dataType": "AsDetail",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 4,
+        "asDetailType": "MintPlayer.Spark.Benchmarks.Fixture.BmCoordinates",
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "5d92dd5b-4697-44ec-85e9-de3e44f0fb32",
+        "name": "PostalCode",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "035b52c4-b4a1-4f0e-9e4f-ed210efc976c",
+        "name": "Street",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

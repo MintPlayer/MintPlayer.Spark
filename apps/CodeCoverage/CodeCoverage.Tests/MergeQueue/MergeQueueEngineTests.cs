@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -15,11 +17,12 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// The saga's state machine (merge-queue PRD M5, §5.1, O20), with the forge and the git writer scripted and the queue
 /// state in a real RavenDB. Each test names the PRD decision or threat it holds.
 /// </summary>
-public class MergeQueueEngineTests : CoverageRavenTest
+[Trait(MintPlayer.Spark.Testing.SparkTestTraits.Database, MintPlayer.Spark.Testing.SparkTestTraits.Any)]
+public class MergeQueueEngineTests : CoverageTest
 {
     private async Task<MergeQueueHarness> HarnessAsync(string mergeBase = OldBase)
     {
-        var harness = new MergeQueueHarness(GetDocumentStore(), mergeBase);
+        var harness = new MergeQueueHarness(Store, mergeBase);
         await harness.SeedAsync();
         return harness;
     }
@@ -45,6 +48,9 @@ public class MergeQueueEngineTests : CoverageRavenTest
         h.Queue.LastCheck.State.Should().Be(EForgeQueueCheckState.Success);
         h.Queue.RemovedLabels.Should().Contain((Number, "merge-queue"));
         (await h.QueueDocumentAsync())!.IsBusy().Should().BeFalse();
+        // #691 D41: queued, then merged, each once.
+        h.Webhooks.All.Select(p => p.Data.GetType()).Should().Equal(typeof(MergeQueueEntryQueued), typeof(MergeQueueEntryMerged));
+        h.Webhooks.Of<MergeQueueEntryMerged>().Single().Should().BeEquivalentTo(new { PullRequest = new { Number }, MergeCommitSha = MergeCommit });
     }
 
     // ── Segment G: the backports a merge would start, tried before it ────────────────────────────────
@@ -290,9 +296,12 @@ public class MergeQueueEngineTests : CoverageRavenTest
         ended.State.Should().Be(EForgeQueueCheckState.Failure);
         ended.Title.Should().Be("Evicted: conflict-outside-allow-list");
         ended.Actions.Should().Equal([ForgeQueueCheckAction.Enqueue]);
+        // #691 D41: the eviction is a removal, with its reason.
+        h.Webhooks.Of<MergeQueueEntryRemoved>().Should().ContainSingle().Which.Should()
+            .BeEquivalentTo(new { PullRequest = new { Number }, State = "evicted", Reason = "conflict-outside-allow-list" });
 
         (await h.EntryAsync(8)).State.Should().Be(EMergeQueueEntryState.Preparing, "D11: the lane moves on to the next entry");
-        (await h.QueueDocumentAsync())!.LaneFor("master").Current.Should().Be(MergeQueueEntry.DocumentId(RepositoryId, 8));
+        (await h.QueueDocumentAsync())!.LaneFor("master").Current.Should().Be(MergeQueueEntry.DocumentId(RepositoryId, 8).ToLowerInvariant());
     }
 
     /// <summary>
@@ -920,7 +929,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
         h.Queue.ClosingIssues[Number] = LinkedIssues();
         await h.EnqueueAsync();
         await h.DrainAsync();
-        using (var session = h.Store.OpenAsyncSession())
+        using (var session = h.Store.OpenSession())
         {
             (await session.LoadAsync<Entities.Repository>(RepositoryId))!.DefaultBranch = "main";
             await session.SaveChangesAsync();
@@ -1081,7 +1090,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
 
     private static async Task SetAccountExclusionsAsync(MergeQueueHarness h, params string[] exclusions)
     {
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         var account = await session.LoadAsync<Account>(AccountId);
         account.MergeQueueCheckExclusions = [.. exclusions];
         await session.SaveChangesAsync();
@@ -1208,10 +1217,10 @@ public class MergeQueueEngineTests : CoverageRavenTest
     private static async Task<MergeQueueHarness> RollingPullRequestAsync(MergeQueueHarness h, string botSha)
     {
         h.Forge.PullRequests[Number] = PullRequest(author: BotAuthor) with { HeadRef = DependencyUpdateRun.RollingBranch };
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         await session.StoreAsync(new DependencyUpdateRun
         {
-            Id = DependencyUpdateRun.ForRepository(RepositoryId), Repository = RepositoryId, PullRequestNumber = Number, RollingSha = Head, RollingBotSha = botSha,
+            Id = Id<DependencyUpdateRun>.FromTrusted(DependencyUpdateRun.ForRepository(RepositoryId)), Repository = RepositoryId, PullRequestNumber = Number, RollingSha = Head, RollingBotSha = botSha,
         }, DependencyUpdateRun.ForRepository(RepositoryId));
         await session.SaveChangesAsync();
         return h;
@@ -1269,11 +1278,11 @@ public class MergeQueueEngineTests : CoverageRavenTest
     private static async Task<MergeQueueHarness> BackportAsync(MergeQueueHarness h, bool recorded = true, EMergeQueueApprovalFloorPolicy floor = EMergeQueueApprovalFloorPolicy.Inherit)
     {
         h.Forge.PullRequests[Number] = PullRequest(author: BotAuthor) with { HeadRef = $"backport/12-master" };
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         if (recorded)
         {
             var id = BackportPullRequest.DocumentId(RepositoryId, Number);
-            await session.StoreAsync(new BackportPullRequest { Id = id, Repository = RepositoryId, Number = Number, Source = 12, Branch = "master" }, id);
+            await session.StoreAsync(new BackportPullRequest { Id = Id<BackportPullRequest>.FromTrusted(id), Repository = RepositoryId, Number = Number, Source = 12, Branch = "master" }, id);
         }
         var repository = await session.LoadAsync<Entities.Repository>(RepositoryId);
         repository.MergeQueueApprovalFloor = floor;
@@ -1421,7 +1430,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
     {
         var h = await HarnessAsync(mergeBase: BaseSha);
         h.Forge.PullRequests[Number] = PullRequest(author: "contributor");
-        using (var session = h.Store.OpenAsyncSession())
+        using (var session = h.Store.OpenSession())
         {
             var repository = await session.LoadAsync<Entities.Repository>(RepositoryId);
             repository.MergeQueueApprovalFloor = EMergeQueueApprovalFloorPolicy.RepositoryRules;
@@ -1638,9 +1647,9 @@ public class MergeQueueEngineTests : CoverageRavenTest
         h.Queue.BranchHeads[Line] = BaseSha;
         h.Forge.PullRequests[number] = PullRequest(number, head, author: recorded ? BotAuthor : "author") with { BaseRef = Line, HeadRef = $"backport/{number + 100}-dotnet-10.x" };
         if (!recorded) return;
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         var id = BackportPullRequest.DocumentId(RepositoryId, number);
-        await session.StoreAsync(new BackportPullRequest { Id = id, Repository = RepositoryId, Number = number, Source = number + 100, SourceSha = sourceSha, Branch = Line }, id);
+        await session.StoreAsync(new BackportPullRequest { Id = Id<BackportPullRequest>.FromTrusted(id), Repository = RepositoryId, Number = number, Source = number + 100, SourceSha = sourceSha, Branch = Line }, id);
         await session.SaveChangesAsync();
     }
 
@@ -1690,7 +1699,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
         var held = await h.EntryAsync();
         held.State.Should().Be(EMergeQueueEntryState.Held);
         held.EvictionReason.Should().Be("checks-failed");
-        (await h.QueueDocumentAsync())!.LaneFor(Line).Current.Should().Be(held.Id, "the line waits for it");
+        (await h.QueueDocumentAsync())!.LaneFor(Line).Current.Should().Be(held.Id.Value, "the line waits for it");
         h.Queue.Comments.Should().ContainSingle().Which.Body.Should().StartWith("The merge queue holds this backport: Checks failed")
             .And.Contain("re-run its checks").And.NotContain("Queue it again");
 
@@ -1794,8 +1803,8 @@ public class MergeQueueEngineTests : CoverageRavenTest
         await h.EnqueueAsync(BackportRegenerationEngine.QueueActor, EMergeQueueCommandSource.Backports, label: null, number: 9);
 
         (await h.QueueDocumentAsync())!.LaneFor(Line).Waiting.Should().Equal(earlier
-            ? [MergeQueueEntry.DocumentId(RepositoryId, 9), MergeQueueEntry.DocumentId(RepositoryId, 8)]
-            : [MergeQueueEntry.DocumentId(RepositoryId, 8), MergeQueueEntry.DocumentId(RepositoryId, 9)]);
+            ? [MergeQueueEntry.DocumentId(RepositoryId, 9).ToLowerInvariant(), MergeQueueEntry.DocumentId(RepositoryId, 8).ToLowerInvariant()]
+            : [MergeQueueEntry.DocumentId(RepositoryId, 8).ToLowerInvariant(), MergeQueueEntry.DocumentId(RepositoryId, 9).ToLowerInvariant()]);
     }
 
     [Theory]
@@ -1818,7 +1827,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
         await h.EnqueueAsync(BackportRegenerationEngine.QueueActor, EMergeQueueCommandSource.Backports, label: null, number: 9);
 
         (await h.QueueDocumentAsync())!.LaneFor(Line).Waiting.Should().Equal(
-            [MergeQueueEntry.DocumentId(RepositoryId, 8), MergeQueueEntry.DocumentId(RepositoryId, 9)]);
+            [MergeQueueEntry.DocumentId(RepositoryId, 8).ToLowerInvariant(), MergeQueueEntry.DocumentId(RepositoryId, 9).ToLowerInvariant()]);
     }
 
     [Fact]
@@ -2444,7 +2453,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
 
     private static async Task SetBypassRoleAsync(MergeQueueHarness h, EMergeQueueBypassRole role)
     {
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         var account = await session.LoadAsync<Account>(AccountId);
         account.MergeQueueBypassRole = role;
         await session.SaveChangesAsync();
@@ -2643,6 +2652,28 @@ public class MergeQueueEngineTests : CoverageRavenTest
         trailers.Should().HaveCount(MergeQueueEngine.MaxCoAuthors);
         trailers[0].Should().Be("Co-authored-by: Many <many@example.invalid>");
         trailers.Should().NotContain(t => t.Contains("space@") || t.Contains("blank@") || t.Contains("merge-queue@"));
+    }
+
+    // ── #693 D5: Backport-of trailer ───────────────────────────────────────────────────────────────────
+
+    private static ForgePullRequest Backport(string baseRef, string headRef, string? body)
+        => new(610, Head, headRef, 1, baseRef, 1, "master", true) { Body = body };
+
+    [Fact]
+    public void A_backport_names_its_original_in_a_trailer_before_the_co_authors()
+    {
+        var repository = new Repository { FullName = "acme/widgets", DefaultBranch = "master" };
+
+        MergeQueueEngine.BackportOf(Backport("release/dotnet-11.x", "x", "Fixes it\n\n<!-- backport-of: acme/widgets#609 -->"), repository).Should().Be(609);
+        MergeQueueEngine.BackportOf(Backport("release/dotnet-11.x", "x", "<!-- backport-of: other/repo#609 -->"), repository).Should().Be((int?)null);
+        MergeQueueEngine.BackportOf(Backport("release/dotnet-11.x", "backport/609-dotnet-11.x", null), repository).Should().Be(609);
+        MergeQueueEngine.BackportOf(Backport("master", "backport/609-dotnet-11.x", "Backport of #609"), repository)
+            .Should().Be((int?)null, "a hand-made backport's signs count only off the default branch");
+
+        MergeQueueEngine.CommitBody(new MergeQueueEntry { BackportOf = 609, CoAuthors = ["Co-authored-by: A <a@example.invalid>"] })
+            .Should().Be("Backport-of: #609\nCo-authored-by: A <a@example.invalid>");
+        MergeQueueEngine.CommitBody(new MergeQueueEntry { BackportOf = 609 }).Should().Be("Backport-of: #609");
+        MergeQueueEngine.CommitBody(new MergeQueueEntry { CoAuthors = [] }).Should().BeNull();
     }
 
     // ── T9: a credential per writer job (§0 D59) ───────────────────────────────────────────────────────
@@ -3123,7 +3154,9 @@ public class MergeQueueEngineTests : CoverageRavenTest
     /// The engine's remark (D11): its session runs with optimistic concurrency, so a handler whose entry another writer
     /// changed meanwhile, such as a second host, fails its save instead of overwriting that change. §0 D74 replaced the
     /// obsolete <c>UseOptimisticConcurrency = true</c> with <c>OptimisticConcurrencyMode.Writes</c>, which RavenDB 7.2
-    /// documents as the same setting; this holds it, and was green before and after.
+    /// documents as the same setting; this holds it, and was green before and after. Since #756 M8j the test runs on any
+    /// store, and every store's session reports the lost check as <see cref="SparkStoreConcurrencyException"/>, the
+    /// exception the app's retries catch.
     /// </summary>
     [Fact]
     public async Task A_step_whose_entry_another_writer_changed_fails_its_save_instead_of_overwriting_the_change()
@@ -3136,20 +3169,20 @@ public class MergeQueueEngineTests : CoverageRavenTest
 
         var step = async () => await h.DrainAsync();
 
-        await step.Should().ThrowAsync<Raven.Client.Exceptions.ConcurrencyException>();
+        await step.Should().ThrowAsync<MintPlayer.Spark.Abstractions.Storage.SparkStoreConcurrencyException>();
         var entry = await h.EntryAsync();
         entry.Title.Should().Be("Changed by another writer");
         entry.State.Should().Be(EMergeQueueEntryState.Preparing, "the step's own changes were not saved");
     }
 
     /// <summary>The scripted writer, with another writer of the entry while the prepare runs.</summary>
-    private sealed class RacingWriter(FakeGitWriter inner, Raven.Client.Documents.IDocumentStore store, string entryId) : IGitWriterSidecar
+    private sealed class RacingWriter(FakeGitWriter inner, MintPlayer.Spark.Abstractions.Storage.ISparkStore store, string entryId) : IGitWriterSidecar
     {
         public bool IsConfigured => inner.IsConfigured;
 
         public async Task<GitWriterPrepareResult> PrepareAsync(GitWriterPrepareRequest request, CancellationToken cancellationToken = default)
         {
-            using (var session = store.OpenAsyncSession())
+            using (var session = store.OpenSession())
             {
                 var entry = await session.LoadAsync<MergeQueueEntry>(entryId, cancellationToken);
                 entry!.Title = "Changed by another writer";

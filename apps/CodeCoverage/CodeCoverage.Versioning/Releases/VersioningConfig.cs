@@ -35,6 +35,7 @@ namespace CodeCoverage.Versioning.Releases;
 ///     MintPlayer.SourceGenerators: { anchor: free }   # D7: free, or a framework package id
 ///     "@mintplayer/ng-spark": { prerelease: upstream } # D8: a label, stable, or upstream to take the label from what it ships against
 ///     Acme.Generators: { line: dotnet }  # #568 D19: the ecosystem whose newest line releases an unanchored package
+///     "@acme/web": { inputs: [libs/core/pg] } # D4 amendment: paths outside the package's folder that release it too
 /// </code>
 /// </remarks>
 public sealed class VersioningConfig
@@ -48,6 +49,7 @@ public sealed class VersioningConfig
 	public const int MaxGroups = 64;
 	public const int MaxGroupNameLength = 100;
 	public const int MaxBranchPatternLength = 255;
+	public const int MaxPackageInputs = 16;
 
 	public string? Mode { get; set; }
 	public string? Dispatch { get; set; }
@@ -72,6 +74,9 @@ public sealed class VersioningConfig
 	/// <c>MintPlayerVersioningDependencyRanges</c>.
 	/// </summary>
 	public string? DependencyRanges { get; set; }
+
+	/// <summary>#693 M11: what the release notes write besides their default sections.</summary>
+	public VersioningChangelogConfig? Changelog { get; set; }
 
 	public const string MinimumRanges = "minimum";
 	public const string MajorBoundedRanges = "major-bounded";
@@ -139,6 +144,10 @@ public sealed class VersioningConfig
 					errors.Add($"versioning.packages.{id}.prerelease must be one of {PinValues}.");
 				else if (settings?.Line is { } line && !Ecosystems.IsName(line))
 					errors.Add($"versioning.packages.{id}.line must be an ecosystem name such as dotnet or angular (lower-case letters and digits).");
+				else if (settings?.Inputs is { Count: > MaxPackageInputs })
+					errors.Add($"versioning.packages.{id}.inputs lists more than {MaxPackageInputs} paths.");
+				else if (settings?.Inputs?.Where(input => !IsInputPath(input)).Take(1).ToList() is [var input])
+					errors.Add($"versioning.packages.{id}.inputs: '{Shown(input)}' is not a repository path (a folder or a file, no globs).");
 			}
 		}
 
@@ -163,6 +172,9 @@ public sealed class VersioningConfig
 			errors.Add("versioning.lines.workflow must be a workflow file name under .github/workflows, such as publish.yml.");
 		else if (Lines is { Current: VersioningLinesConfig.Promote, Workflow: null })
 			errors.Add("versioning.lines.workflow is required with current: promote: it names the workflow whose success on the default branch makes a commit releasable.");
+		foreach (var type in Changelog?.Include ?? [])
+			if (type is null || !VersioningChangelogConfig.Includable.Contains(type))
+				errors.Add($"versioning.changelog.include: '{Shown(type)}' is not one of {string.Join(", ", VersioningChangelogConfig.Includable)}.");
 		return errors;
 	}
 
@@ -177,7 +189,10 @@ public sealed class VersioningConfig
 		PrereleasePins = (Packages ?? []).Where(p => p.Value?.Prerelease is not null).ToDictionary(p => p.Key, p => Pin(p.Value!.Prerelease), StringComparer.Ordinal),
 		Lines = EffectiveLines,
 		LinePins = (Packages ?? []).Where(p => p.Value?.Line is not null).ToDictionary(p => p.Key, p => p.Value!.Line!, StringComparer.Ordinal),
+		PackageInputs = (Packages ?? []).Where(p => p.Value?.Inputs is { Count: > 0 })
+			.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)[.. p.Value!.Inputs!], StringComparer.Ordinal),
 		LinePrerelease = (Lines?.Prerelease ?? []).ToDictionary(p => ReleaseLine.TryParse(p.Key)!.ToString(), p => Pin(p.Value), StringComparer.Ordinal),
+		ChangelogInclude = (Changelog?.Include ?? []).ToHashSet(StringComparer.Ordinal),
 	};
 
 	/// <summary>
@@ -231,8 +246,33 @@ public sealed class VersioningConfig
 	}
 
 	/// <summary>A value quoted in an error: a check-run summary is shown to the repository's readers, so it is bounded and printable.</summary>
+	/// <summary>
+	/// A <c>versioning.packages.&lt;id&gt;.inputs</c> entry (D4 amendment): a folder or a file as git names it, inside the
+	/// repository. The diff takes it as a literal pathspec, so a glob, which would match nothing, is refused.
+	/// </summary>
+	public static bool IsInputPath(string? path)
+		=> path is { Length: > 0 } && path.IndexOfAny(['*', '?', '[']) < 0 && RepoPath.Resolve("", path) == path;
+
 	private static string Shown(string? value)
 		=> value is null ? "(null)" : new string(value.Take(80).Select(c => char.IsControl(c) ? '?' : c).ToArray());
+}
+
+/// <summary>
+/// #693 M11: <c>versioning.changelog</c>. It sits inside <c>versioning:</c> because the action hands the engine only that
+/// section (<c>versioning-action/src/main.ts</c>, <c>versioningSection</c>), so a top-level section would reach the
+/// server host alone.
+/// </summary>
+/// <code>
+/// versioning:
+///   changelog:
+///     include: [docs, refactor]   # types written under "Changes"; by default they are left out
+/// </code>
+public sealed class VersioningChangelogConfig
+{
+	/// <summary>The types the notes leave out by default (#693 D6), so the ones <see cref="Include"/> may name.</summary>
+	public static readonly IReadOnlyList<string> Includable = ["build", "chore", "ci", "docs", "refactor", "style", "test"];
+
+	public List<string>? Include { get; set; }
 }
 
 public sealed class VersioningGroupConfig
@@ -251,6 +291,12 @@ public sealed class VersioningPackageConfig
 
 	/// <summary>#568 D19: the ecosystem whose lines release this package, when the default (NuGet → dotnet, npm → its framework) is wrong.</summary>
 	public string? Line { get; set; }
+
+	/// <summary>
+	/// D4 amendment (2026-12-01): repository paths outside the package's folder whose changes release it too, such as the
+	/// sources of a twin a build step generates into it. At most <see cref="VersioningConfig.MaxPackageInputs"/>.
+	/// </summary>
+	public List<string>? Inputs { get; set; }
 }
 
 /// <summary>The <c>versioning.lines</c> block (#568 D2, D15).</summary>

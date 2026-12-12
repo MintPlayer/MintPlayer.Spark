@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
@@ -33,9 +34,9 @@ public class Issue467UpdateDeletedRowTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _race = new DeleteRace(Store);
+        _race = new DeleteRace();
         _factory = new SparkEndpointFactory(
-            Store,
+            Database,
             [TestModels.Person(PersonTypeId)],
             configureServices: services => services.AddSingleton(_race),
             configureSpark: spark => spark.AddInterceptor<DeleteAfterPreReadInterceptor>());
@@ -51,7 +52,7 @@ public class Issue467UpdateDeletedRowTests : SparkTestDriver
 
     private async Task<PO> SeedAndLoadAsync()
     {
-        await SeedAsync(session => session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, Id));
+        await _factory.SeedAsync(session => session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, Id));
         return await _client.GetPersistentObjectAsync(PersonTypeId, Id)
             ?? throw new InvalidOperationException($"Seeded document '{Id}' was not visible over HTTP.");
     }
@@ -59,14 +60,14 @@ public class Issue467UpdateDeletedRowTests : SparkTestDriver
     /// <summary>The other user's delete: a separate session, committed after this user loaded the row.</summary>
     private async Task DeleteConcurrentlyAsync()
     {
-        using var session = Store.OpenAsyncSession();
-        session.Delete(Id);
+        using var session = _factory.OpenSession();
+        session.Delete(typeof(Person), Id);
         await session.SaveChangesAsync();
     }
 
     private async Task<bool> ExistsAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         return await session.LoadAsync<Person>(Id) is not null;
     }
 
@@ -149,29 +150,30 @@ public class Issue467UpdateDeletedRowTests : SparkTestDriver
         ((SparkClientException)ex!).StatusCode.Should().Be(HttpStatusCode.Conflict, "D15: 'deleted by another user' is a 409");
     }
 
-    public sealed class DeleteRace(Raven.Client.Documents.IDocumentStore store)
+    public sealed class DeleteRace
     {
         public bool Armed { get; set; }
         public bool Fired { get; private set; }
 
-        public async Task DeleteAsync(string id)
+        /// <summary>Deletes through the host's own store, in a session of its own: another user's commit.</summary>
+        public async Task DeleteAsync(ISparkStore store, string id)
         {
             Armed = false;
-            using var session = store.OpenAsyncSession();
-            session.Delete(id);
+            using var session = store.OpenSession();
+            session.Delete(typeof(Person), id);
             await session.SaveChangesAsync();
             Fired = true;
         }
     }
 
-    public sealed class DeleteAfterPreReadInterceptor(DeleteRace race) : IAfterLoad
+    public sealed class DeleteAfterPreReadInterceptor(DeleteRace race, ISparkStore store) : IAfterLoad
     {
         public bool AppliesTo(Type entityType) => entityType == typeof(Person);
 
         public async ValueTask OnAfterLoadAsync(LoadContext context)
         {
             if (race.Armed)
-                await race.DeleteAsync(context.PersistentObject.Id!);
+                await race.DeleteAsync(store, context.PersistentObject.Id!);
         }
     }
 
@@ -187,7 +189,7 @@ public class Issue467UpdateDeletedRowTests : SparkTestDriver
         // The .NET client refuses to send it (D16), so the request goes out raw.
         var (status, body) = await RawSparkPost.UpdateAsync(_factory, po);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         (await session.LoadAsync<Person>(Id)).FirstName.Should().Be("Alice", "D16: an etag-less update writes nothing");
         status.Should().Be(HttpStatusCode.BadRequest, $"D16: a missing etag is a 400; body: {body}");
     }

@@ -27,9 +27,9 @@ public class SignInIdentifierTests : SparkTestDriver
     [Fact]
     public async Task Password_sign_in_accepts_the_email_and_the_user_name()
     {
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         await host.CreateUserAsync("jdoe", "jane@example.com");
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
         using var client = host.Client();
 
         var byEmail = await client.PostAsJsonAsync("/spark/auth/login", Login("jane@example.com"));
@@ -59,9 +59,9 @@ public class SignInIdentifierTests : SparkTestDriver
     public async Task Sign_in_accepts_only_the_identifier_kinds_the_application_allows(
         SparkSignInIdentifiers allowed, bool byEmail, bool useCookies)
     {
-        await using var host = await AccountTestHost.StartAsync(Store, configure: o => o.SignInIdentifiers = allowed);
+        await using var host = await AccountTestHost.StartAsync(Database, configure: o => o.SignInIdentifiers = allowed);
         var user = await host.CreateUserAsync("kinds", "kinds@example.com");
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
         using var client = host.Client();
 
         var response = await client.PostAsJsonAsync(Url(useCookies), Login(byEmail ? "kinds@example.com" : "kinds"));
@@ -82,14 +82,14 @@ public class SignInIdentifierTests : SparkTestDriver
         (await response.Content.ReadAsStringAsync()).Should().Be(await unknown.Content.ReadAsStringAsync());
 
         // ...and it is not a failed attempt against the account it would have named.
-        using var session = Store.OpenAsyncSession();
+        using var session = host.OpenSession();
         (await session.LoadAsync<SparkUser>(user.Id)).AccessFailedCount.Should().Be(0);
     }
 
     [Fact]
     public async Task An_application_that_allows_no_identifier_is_refused_at_startup()
     {
-        var act = async () => await AccountTestHost.StartAsync(Store, configure: o => o.SignInIdentifiers = 0);
+        var act = async () => await AccountTestHost.StartAsync(Database, configure: o => o.SignInIdentifiers = 0);
 
         var thrown = await act.Should().ThrowAsync<InvalidOperationException>();
         thrown.Which.Message.Should().Contain("SignInIdentifiers");
@@ -100,7 +100,7 @@ public class SignInIdentifierTests : SparkTestDriver
     {
         // LocalCredentials Disabled maps no /login, so an empty setting refuses nothing.
         await using var host = await AccountTestHost.StartAsync(
-            Store, SparkLocalCredentials.Disabled, configure: o => o.SignInIdentifiers = 0);
+            Database, SparkLocalCredentials.Disabled, configure: o => o.SignInIdentifiers = 0);
     }
 
     [Theory]
@@ -109,7 +109,7 @@ public class SignInIdentifierTests : SparkTestDriver
     public async Task The_oidc_login_page_honours_the_identifier_kinds(SparkSignInIdentifiers allowed, string label, string inputType)
     {
         await using var factory = new SparkEndpointFactory<OidcTestContext>(
-            Store,
+            Database,
             models: [],
             configureSpark: spark =>
             {
@@ -134,7 +134,7 @@ public class SignInIdentifierTests : SparkTestDriver
                 .CreateAsync(new SparkUser { UserName = "oidc-kinds", Email = "oidc-kinds@example.com", EmailConfirmed = true }, AccountTestHost.Password);
             created.Succeeded.Should().BeTrue(string.Join("; ", created.Errors.Select(e => e.Code)));
         }
-        await WaitForIndexesAsync();
+        await factory.WaitForConsistencyAsync();
 
         async Task<(string Page, HttpResponseMessage Response)> AttemptAsync(string identifier)
         {
@@ -164,18 +164,18 @@ public class SignInIdentifierTests : SparkTestDriver
     {
         // A leftover '@' user name (written past the validator, as before the migration) is not a
         // way in: an identifier with '@' is looked up as an email only.
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         // Created through UserManager (the email lookup is a compare-exchange entry it writes), then
         // the user name is rewritten in the document, past the validator.
         var created = await host.CreateUserAsync("current", "current@example.com");
-        using (var session = Store.OpenAsyncSession())
+        using (var session = host.OpenSession())
         {
             var legacy = await session.LoadAsync<SparkUser>(created.Id);
             legacy.UserName = "old@example.com";
             legacy.NormalizedUserName = "OLD@EXAMPLE.COM";
             await session.SaveChangesAsync();
         }
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
         using var client = host.Client();
 
         var byOldName = await client.PostAsJsonAsync("/spark/auth/login", Login("old@example.com"));
@@ -190,7 +190,7 @@ public class SignInIdentifierTests : SparkTestDriver
     {
         // Account B predates the '@' rule: its user name is account A's email. The identifier names A
         // (found by email), so B's password must not sign anyone in, and only A pays the failed attempt.
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         var a = await host.CreateUserAsync("alpha", "a@example.com", password: "Alpha-password-1");
 
         var hasher = new PasswordHasher<SparkUser>();
@@ -204,12 +204,12 @@ public class SignInIdentifierTests : SparkTestDriver
             LockoutEnabled = true,
         };
         legacy.PasswordHash = hasher.HashPassword(legacy, "Bravo-password-1");
-        using (var session = Store.OpenAsyncSession())
+        using (var session = host.OpenSession())
         {
             await session.StoreAsync(legacy);
             await session.SaveChangesAsync();
         }
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
         using var client = host.Client();
 
         var withBsPassword = await client.PostAsJsonAsync("/spark/auth/login", Login("a@example.com", "Bravo-password-1"));
@@ -218,7 +218,7 @@ public class SignInIdentifierTests : SparkTestDriver
         withBsPassword.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         withAsPassword.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        using var check = Store.OpenAsyncSession();
+        using var check = host.OpenSession();
         (await check.LoadAsync<SparkUser>(legacy.Id)).AccessFailedCount.Should().Be(0);
         // A's failure was recorded and then reset by its successful sign-in.
         (await check.LoadAsync<SparkUser>(a.Id)).AccessFailedCount.Should().Be(0);
@@ -228,7 +228,7 @@ public class SignInIdentifierTests : SparkTestDriver
     public async Task A_user_name_never_contains_an_at_sign_not_even_the_accounts_own_email()
     {
         // G-Q22: the user name is public (labels, history), so it may never be an email address.
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
 
         var foreign = await host.WithScopeAsync(sp => sp.GetRequiredService<UserManager<SparkUser>>()
             .CreateAsync(new SparkUser { UserName = "x@example.com", Email = "y@example.com" }, AccountTestHost.Password));
@@ -246,7 +246,7 @@ public class SignInIdentifierTests : SparkTestDriver
     public async Task A_rename_to_an_email_address_is_refused()
     {
         // Every path goes through the validator, not only registration: here an update.
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         var created = await host.CreateUserAsync("renamer", "renamer@example.com");
 
         var result = await host.WithScopeAsync(async sp =>
@@ -266,9 +266,9 @@ public class SignInIdentifierTests : SparkTestDriver
     [InlineData(false)]
     public async Task SP_A_second_factor_by_user_name(bool useCookies)
     {
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         var (key, _) = await EnableTwoFactorAsync(host, "tfa-user", "tfa@example.com");
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
         using var client = host.Client();
 
         var passwordOnly = await client.PostAsJsonAsync(Url(useCookies), Login("tfa-user"));
@@ -291,7 +291,7 @@ public class SignInIdentifierTests : SparkTestDriver
     [InlineData(false)]
     public async Task SP_A_recovery_code_by_email_is_single_use(bool useCookies)
     {
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         var (_, id) = await EnableTwoFactorAsync(host, "rc-user", "rc@example.com");
         var codes = await host.WithScopeAsync(async sp =>
         {
@@ -300,7 +300,7 @@ public class SignInIdentifierTests : SparkTestDriver
             var user = await users.FindByIdAsync(id);
             return (await users.GenerateNewTwoFactorRecoveryCodesAsync(user!, 2))!.ToArray();
         });
-        await WaitForIndexesAsync(); // the sign-in itself resolves the email through the index
+        await host.WaitForConsistencyAsync(); // the sign-in itself resolves the email through the index
         using var client = host.Client();
 
         var first = await client.PostAsJsonAsync(Url(useCookies), Login("rc@example.com", recovery: codes[0]));
@@ -314,7 +314,7 @@ public class SignInIdentifierTests : SparkTestDriver
     public async Task A_confirmed_email_change_keeps_the_user_name()
     {
         // G-Q22: the email change used to rewrite an email-shaped user name; it never touches it now.
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         var created = await host.CreateUserAsync("handle", "handle-old@example.com");
 
         async Task<SparkUser> ChangeAsync(string to) => await host.WithScopeAsync(async sp =>
@@ -338,7 +338,7 @@ public class SignInIdentifierTests : SparkTestDriver
     public async Task Every_sign_in_stamps_when_it_happened()
     {
         // The re-authentication window for account deletion reads this; a cookie refresh keeps it.
-        await using var host = await AccountTestHost.StartAsync(Store);
+        await using var host = await AccountTestHost.StartAsync(Database);
         await host.CreateUserAsync("stamp", "stamp@example.com");
         using var client = host.Client();
 

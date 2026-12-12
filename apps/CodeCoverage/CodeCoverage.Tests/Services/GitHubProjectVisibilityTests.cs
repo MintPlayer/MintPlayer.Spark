@@ -1,8 +1,8 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
+using MintPlayer.Spark;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -28,7 +28,7 @@ namespace CodeCoverage.Tests.Services;
 /// drift into agreeing on the wrong answer.
 /// </para>
 /// </remarks>
-public class GitHubProjectVisibilityTests : CoverageRavenTest
+public class GitHubProjectVisibilityTests : CoverageTest
 {
     private const string Owner = "acme";
     private const string Stranger = "other";
@@ -45,26 +45,30 @@ public class GitHubProjectVisibilityTests : CoverageRavenTest
             Connection = connection,
         };
 
-    /// <summary>Runs the query form against embedded RavenDB, so RQL translation is exercised too.</summary>
-    private async Task<bool> MatchesQueryAsync(IDocumentStore store, GitHubProject board, string[] allowedOwnerKeys)
+    /// <summary>
+    /// Runs the query form against embedded RavenDB, so RQL translation is exercised too: through the Spark session, as the
+    /// app queries (#756), whose provider turns the filter's <c>Contains</c> into RavenDB's <c>In</c>.
+    /// </summary>
+    private async Task<bool> MatchesQueryAsync(ISparkStore store, GitHubProject board, string[] allowedOwnerKeys)
     {
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
-            await seed.StoreAsync(board, "GitHubProjects/1-A");
+            await seed.StoreAsync(board, "githubprojects/1-a");
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
-        return await session.Query<GitHubProject>()
+        using var session = store.OpenSession();
+        var matches = await session.ToListAsync(session.Query<GitHubProject>()
             .Where(GitHubProjectVisibility.Filter(allowedOwnerKeys))
-            .AnyAsync();
+            .Take(1));
+        return matches.Count > 0;
     }
 
     [Fact]
     public async Task An_owner_sees_their_own_board_in_both_forms()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var board = Board(Owner);
         var allowed = Keys(Owner);
 
@@ -75,7 +79,7 @@ public class GitHubProjectVisibilityTests : CoverageRavenTest
     [Fact]
     public async Task A_stranger_sees_nothing_in_both_forms()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var board = Board(Owner);
         var allowed = Keys(Stranger);
 
@@ -86,7 +90,7 @@ public class GitHubProjectVisibilityTests : CoverageRavenTest
     [Fact]
     public async Task An_anonymous_viewer_sees_nothing_because_boards_have_no_public_tier()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var board = Board(Owner);
 
         GitHubProjectVisibility.IsVisible(board, []).Should().BeFalse();
@@ -100,7 +104,7 @@ public class GitHubProjectVisibilityTests : CoverageRavenTest
     [Fact]
     public async Task The_same_login_on_another_forge_grants_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var board = Board(Owner);
         var gitlabOnly = new[] { new ForgeOwner(EForgeProvider.GitLab, Owner).ToString() };
 
@@ -115,7 +119,7 @@ public class GitHubProjectVisibilityTests : CoverageRavenTest
     [Fact]
     public async Task A_disconnected_board_is_hidden_even_from_its_owner()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var board = Board(Owner, RepositoryConnection.Disconnected);
         var allowed = Keys(Owner);
 
@@ -129,28 +133,28 @@ public class GitHubProjectVisibilityTests : CoverageRavenTest
     /// <c>== Connected</c> this would hide every pre-existing board; written as
     /// <c>!= Disconnected</c> it reads as connected, which is what it is.
     /// </summary>
-    [Fact]
+    [SkippableFact]
     public async Task A_board_written_before_the_Connection_field_existed_is_still_visible()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        Skip.IfNot(Store.ProviderName == SparkStoreProviders.RavenDb, "A document that lacks a field exists only on RavenDB (#777).");
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
-            await seed.StoreAsync(Board(Owner), "GitHubProjects/1-A");
+            await seed.StoreAsync(Board(Owner), "githubprojects/1-a");
             await seed.SaveChangesAsync();
         }
 
-        var patch = store.Operations.Send(new Raven.Client.Documents.Operations.PatchByQueryOperation(
+        var patch = store.AsRavenStore().Operations.Send(new Raven.Client.Documents.Operations.PatchByQueryOperation(
             "from GitHubProjects update { delete this.Connection; }"));
         var result = patch.WaitForCompletion<Raven.Client.Documents.Operations.BulkOperationResult>(
             TimeSpan.FromSeconds(30));
         result.Total.Should().Be(1);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
-        var visible = await session.Query<GitHubProject>()
-            .Where(GitHubProjectVisibility.Filter(Keys(Owner)))
-            .AnyAsync();
+        using var session = store.OpenSession();
+        var visible = await session.ToListAsync(session.Query<GitHubProject>()
+            .Where(GitHubProjectVisibility.Filter(Keys(Owner))));
 
-        visible.Should().BeTrue();
+        visible.Should().ContainSingle();
     }
 }

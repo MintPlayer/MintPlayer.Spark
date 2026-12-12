@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Linq.Expressions;
 using MintPlayer.Entities;
 using MintPlayer.Services;
@@ -5,7 +6,6 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Actions;
 
@@ -16,7 +16,7 @@ namespace MintPlayer.Actions;
 public partial class PlaylistActions : DefaultPersistentObjectActions<Playlist>, IBeforeSave<Playlist>
 {
     [Inject] private readonly MintPlayerAccess access;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     public override async Task<Expression<Func<Playlist, bool>>?> GetRowFilterAsync(string action)
     {

@@ -6,21 +6,21 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Caching.Memory;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authentication;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Authorization.Identity;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Services;
 
 [Register(typeof(IGitHubAccessService), ServiceLifetime.Scoped)]
 public partial class GitHubAccessService : IGitHubAccessService
 {
-    [Inject] private readonly ISparkCurrentUser currentUser;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly UserManager<SparkUser> userManager;
     [Inject] private readonly IGitHubUserTokenService tokenService;
     [Inject] private readonly IHttpClientFactory httpClientFactory;
     [Inject] private readonly IMemoryCache memoryCache;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ISparkStore store;
     [Inject] private readonly ILogger<GitHubAccessService> logger;
 
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
@@ -465,6 +465,7 @@ public partial class GitHubAccessService : IGitHubAccessService
         {
             var loaded = await session.LoadAsync<Account>(
                 active.Select(i => Account.DocumentId(EForgeProvider.GitHub, i.AccountGitHubId)), cancellationToken);
+            var changed = false;
 
             foreach (var installation in active)
             {
@@ -480,8 +481,13 @@ public partial class GitHubAccessService : IGitHubAccessService
                         AvatarUrl = installation.AvatarUrl,
                     }.ApplyPrSizeDefaults();
                     await session.StoreAsync(account, id, cancellationToken);
+                    changed = true;
                 }
-                account.InstallationId = installation.Id;
+                if (account.InstallationId != installation.Id)
+                {
+                    account.InstallationId = installation.Id;
+                    changed = true;
+                }
             }
 
             // The own account by GitHub's numeric id, not by login: ids are what GitHub attested for
@@ -493,19 +499,20 @@ public partial class GitHubAccessService : IGitHubAccessService
                 if (own?.InstallationId is not null)
                 {
                     own.InstallationId = null;
+                    changed = true;
                     logger.LogInformation(
                         "Cleared InstallationId for {Login}: own account absent from /user/installations", me.Login);
                 }
             }
 
-            if (session.Advanced.HasChanges)
+            if (changed)
             {
+                await session.SaveChangesAsync(cancellationToken);
                 // The caller immediately queries Accounts by Login; wait for
                 // indexing so a just-created account shows up in that query
                 // (existing accounts are unaffected — their index entry is
-                // already there and documents load fresh).
-                session.Advanced.WaitForIndexesAfterSaveChanges(TimeSpan.FromSeconds(5), throwOnTimeout: false);
-                await session.SaveChangesAsync(cancellationToken);
+                // already there and documents load fresh). Bounded, and never throws.
+                await store.WaitForConsistencyAsync(session, [store.GetCollectionName(typeof(Account))], TimeSpan.FromSeconds(5), null, cancellationToken);
             }
         }
         catch (Exception ex)

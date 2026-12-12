@@ -1,6 +1,18 @@
 # MintPlayer.Spark — repository instructions
 
-## `apps/` holds applications, and two of them are production
+## Searching: always exclude `node_modules`
+
+Every recursive search over the repository leaves out `node_modules` (owner, 2026-11-26). The root and every app's
+`ClientApp` have one, and the build output (`bin`, `obj`) and the agent worktrees (`.claude/worktrees`) multiply the files
+again. A `grep -r` over `tests/` that walked them ran past the tool's 2-minute timeout; the same search without them answers
+at once.
+
+- **`grep -r`:** pass `--exclude-dir=node_modules --exclude-dir=bin --exclude-dir=obj`, add `--exclude-dir=.claude` for a
+  search from the root, and narrow it with `--include=*.cs` (or the file type you want).
+- **`find`:** prune them: `find . -name node_modules -prune -o -name bin -prune -o -name obj -prune -o -name '*.cs' -print`.
+- **The Grep and Glob tools:** give them a `path` or a `glob` that keeps out of those directories.
+
+## `apps/` holds applications, and four of them are production
 
 `apps/` (renamed from `Demo/`) holds the five demos **and `apps/CodeCoverage`**, which is not a demo:
 it is the coverage server running at coverage.mintplayer.com, absorbed from `MintPlayer/CodeCoverage`.
@@ -15,12 +27,25 @@ deployed beside CodeCoverage on the same VPS. Treat changes to it as production 
 server, and the users are the legacy site's real accounts. Its plan, decisions and log are in
 `docs/mintplayer_website_PRD.md` and `docs/mintplayer_website_plan.md`.
 
+**`apps/Mercator`** is production too, from its first deploy: the surveyors' DWG/DXF viewer and CAD at
+mercator.mintplayer.com (https 5021), with open sign-up, on the same VPS. Its RavenDB database is `Mercator` on the shared
+server, and the users' drawings are their own (a drawing is visible only to the account that created it, D26). Treat
+changes to it as production changes. Its plan, decisions and log are in `docs/mercator_PRD.md` (deployment: §5.31) and
+`docs/mercator_plan.md`.
+
 - **`apps/SparkId`** is the demo identity provider (https 5011). HR, Fleet and QnA sign in against it,
   and Fleet validates the machine tokens it issues. Identity-provider work lands there, not in HR
   (`docs/identity_provider_platform_PRD.md`).
 - **`apps/DemoApp`** is the minimal Spark app: core only, no Authorization, no identity provider. It
   is the guides' running example and the only app on plain `AddSpark` (SPARK030). New features don't
   land there.
+- **`apps/SqlDemo`** is the relational providers' demo (#536): Spark on **PostgreSQL** (`UsePostgreSql`,
+  `ConnectionStrings:Spark`). Its schema is in `Migrations/PostgreSql`, written by `--spark-synchronize-model`, and its
+  book list is a SQL view (`Views/Books_WithAuthor.cs`). Its E2E host (`SqlDemoTestHost`) needs a PostgreSQL server:
+  `SPARK_TEST_POSTGRESQL`, or else the embedded instance the test package starts.
+- **`apps/Readings`** is the replication demo (#756 D11), on PostgreSQL too (https 5019): it keeps a copy of SqlDemo's
+  authors, and the replication registry is a PostgreSQL database (`ConnectionStrings:SparkModules`). Its E2E host
+  (`ReadingsTestHost`) starts beside SqlDemo's in SqlDemo's collection.
 
 Two consequences worth knowing before editing it:
 
@@ -31,9 +56,15 @@ Two consequences worth knowing before editing it:
   resources still say `Coverage`. Those are production data and authorization identifiers, not
   naming leftovers.
 
+**Every app is store-neutral, and a new app is too** (#756). It names its store in one line of `Program.cs`, uses no
+`Raven.*` type anywhere else but a data migration (SPARK069 is an error in an app, with no suppression left), declares its indexes as
+`SparkView`s, and its tests run on the neutral harness: its `SparkDatabase=Any` classes also run in CI's PostgreSQL job.
+HR and Fleet keep RavenDB as their store, because they carry the ETL proof of concept. How to write or port one:
+`docs/guide-relational-stores.md`, "Porting a RavenDB app".
+
 ## Running the apps: never start the Angular dev server yourself
 
-Every app (`apps/CodeCoverage`, `apps/DemoApp`, `apps/Fleet`, `apps/HR`, `apps/QnA`, `apps/SparkId`) hosts its SPA through
+Every app (`apps/CodeCoverage`, `apps/DemoApp`, `apps/Fleet`, `apps/HR`, `apps/QnA`, `apps/SparkId`, `apps/SqlDemo`, `apps/Readings`) hosts its SPA through
 **`UseAngularCliServer`** — the ASP.NET Core host spawns `npm start` itself and proxies it. So:
 
 - **`dotnet run` is the whole command.** Do not run `ng serve` / `npm start` alongside it; a second
@@ -52,31 +83,31 @@ that is the signal the app is actually serviceable, not `Now listening on:`.
 
 ## Running the test suites
 
-**Local test runs take over 30 minutes; the pull-request workflow on GitHub Actions takes about 5.** The
-local run is serial (RavenDB tests starve each other's CPU when run in parallel) and usually skips E2E,
-while CI runs everything, E2E included, with its Nx cache and the Developer RavenDB licence.
+**CI is the test run: never run a sweep on this machine** (owner, 2026-11-12, 2026-11-14 and 2026-12-01). CI runs
+for this public repository are free, but they take time; a local sweep takes longer still, and it loads the machine
+the owner works on.
+- Push finished work and open its pull request: the pull request's checks are the sweep. Never run
+  `npm run test:affected` here, and stop one that is running.
+- Never push unfinished work just to get a run.
+- A plan's "gate: run `test:affected`" step is obsolete: the gate is push, pull request, and its checks.
 
-**CI layout (PR #511, 2026-10-13):** `.github/workflows/test.yml` (reusable, called by both
-`pull-request.yml` and the master `publish-release`) runs every suite as a parallel job:
-`MintPlayer.Spark.Tests` in four shards, E2E and SeoTester.Tests in two each, CodeCoverage.Tests, the
-named groups of smaller suites (Library, CodeCoverage git, App, Angular) and a catch-all "Other suites".
-Each job uploads its coverage reports as an artifact, and one coverage job uploads them together. On
-master, the Release build + version + pack (`release`) runs after the tests, because its versioning step
-pushes the tags (#544 D3), and `publish` follows it. Measured: PR run
-38389429815 took 4.7 min wall, against 12–16 min for the single sequential job before.
-
-**PR #531 (2026-10-22):** the run had grown back to ~10 min (16–22 min on the commerce branch). There
-were two causes. First, the app projects' `implicitDependencies` on their ClientApp made every app test
-build Angular production bundles. Second, "Other suites" took every new project. The implicit deps are
-gone; the E2E host still builds a stale bundle itself. "build + verify" now leaves the Angular apps to a
-parallel `Angular apps` job (`--exclude='*,!@spark-demo/*,!@spark-apps/*'`; `nx affected` ignores
-`--projects`), and skips the `*.Tests` projects, which each test job compiles itself (`test` depends on
-`build`). Measured run 39825656950: 10.2 min push-to-green, ~2 min of it queueing.
+**CI layout:** `.github/workflows/test.yml` (reusable, called by both `pull-request.yml` and the master
+`publish-release`) runs every suite as a parallel job: `MintPlayer.Spark.Tests` in three shards, E2E in two,
+CodeCoverage.Tests, SeoTester.Tests, the database legs (SQL Server in two jobs, PostgreSQL in four), the named groups of
+smaller suites (library + git + app, Angular) and a catch-all "Other suites". Each job uploads its coverage reports as an artifact, and one coverage job uploads them
+together. On master, the Release build + version + pack (`release`) runs after the tests, because its versioning step
+pushes the tags (#544 D3), and `publish` follows it.
+- "build + verify" leaves the Angular apps to a parallel `Angular apps` job
+  (`--exclude='*,!@spark-demo/*,!@spark-apps/*'`; `nx affected` ignores `--projects`), and skips the `*.Tests`
+  projects, which each test job compiles itself (`test` depends on `build`).
+- The app projects have no `implicitDependencies` on their ClientApp, so an app's tests build no Angular production
+  bundle. The E2E host still builds a stale bundle itself.
+- The measurements behind this layout are in PR #511 and PR #531.
 
 - **Keep the run at 20 concurrent jobs or fewer.** A public repository gets at most 20 runners at once,
   and GitHub has no job priority: at 22, Spark shard 2/4 waited 2.3 min for a runner and finished last
   (run 39827710856). The two action-bundle jobs are therefore one (`actions`), and the dependency-action
-  integration tests run as two slices of two groups (`DEP_ACTION_IT_GROUP` takes a comma-separated
+  integration tests run as one job of four groups (`DEP_ACTION_IT_GROUP` takes a comma-separated
   list). A new matrix entry should join an existing job unless it is long enough to set the pace.
 
 - **Shards:** `tools/test-shard.mjs` packs the test classes into N groups by
@@ -88,20 +119,50 @@ parallel `Angular apps` job (`--exclude='*,!@spark-demo/*,!@spark-apps/*'`; `nx 
   merges into the file.
 - **A new test project** lands in the catch-all "Other suites" automatically. Give a long one its own
   matrix entry, or add it to a group, and add it to "Other suites"' `exclude` too.
+- **The merge queue's rulesets require the summary job, not each job** (#714, Dec3 in
+  `docs/merge_queue_required_check_renames_PRD.md`). Rulesets 2 and 3 require `pull-request`, which is green only when
+  every other job is, plus the CodeCoverage App's own checks.
+  - Renaming, joining or splitting any other job needs no ruleset change.
+  - A new job in `pull-request.yml` goes into `pull-request`'s `needs`, or GitHub does not enforce it.
+    `tools/verify-pull-request-summary.test.mjs` fails the pull request otherwise.
+  - Renaming `pull-request` itself means running "Set up rulesets" again. Never edit the bot's rulesets by hand.
+  - #714 was two renamed test jobs that a per-job ruleset still required: every queued pull request waited 60 minutes
+    and was evicted. Spark switches to this shape when the setup runs after #714's deploy.
 
-- **CI runs cost money: never push just to get a test run.** The sweep runs locally. Making it fast
-  is tracked work (see `docs/contributions_PRD.md` §5c).
-- When CI is red anyway (after a push that was asked for), read the failure from its log first:
+- When CI is red, read the failure from its log first:
   `gh run view <run> --job <job> --log-failed`, grepping for `Failed` and `Error Message`.
 - Locally, re-run only the single failing test class while fixing it.
 - A local-only failure may come from the machine's environment rather than the code. For example,
   a `RAVENDB_LICENSE` that holds the Community licence gives a `LicenseLimitException` ("revisions
   1000 > licensed 2") that CI never sees.
 
+**`MintPlayer.Spark.Tests` references four test databases** (RavenDB, InMemory, SqlServer, PostgreSql; #536 D35),
+so its provider-neutral classes (`SparkTestDriver`, `SparkSharedDatabase`) need `SPARK_TEST_DATABASE` to pick one.
+CI and `npm run test:affected` set `RavenDB`. A local run without it takes `RavenDB` too, but on CI (`CI` set) a missing
+variable still fails, so a leg never silently runs another store (owner, 2026-12-07, #776). CI's `SQL Server` and
+`PostgreSQL` jobs (#536 M9) run those classes again, selected by the trait `SparkDatabase=Any`, with
+`MintPlayer.Spark.Relational.Tests`, each on a real server the job starts. The `PostgreSQL` job also runs the apps'
+neutral classes (CodeCoverage, SeoTester, Mercator, MintPlayer, DemoApp, QnA, SparkId; #756 M9), through `tools/test-shard.mjs`, which applies
+the filter; a test target that runs this way lists `SPARK_TEST_FILTER` and `SPARK_TEST_DATABASE` in its inputs, or the
+leg replays the RavenDB run's result from the Nx cache. A neutral class that takes `SparkSharedDatabase`
+or a `SparkSharedHost<>` without a driver base declares the trait itself; `ProviderNeutralTraitTests` fails otherwise.
+Since #777 every neutral class runs on those legs, so they are sharded (#777 D11): a matrix entry's `shardProjects`
+(`SPARK_TEST_SHARD_PROJECTS`) names the suites its `shard` applies to, and the job's other suites run whole. A sharded
+suite lists `SPARK_TEST_SHARD` and `SPARK_TEST_SHARD_PROJECTS` in its test inputs too.
+The run is at the 20-job limit with them: a new matrix entry joins an existing job.
+
+**A new test is store-neutral unless it tests RavenDB itself** (#777 D8). It derives from `SparkTestDriver<TContext>`
+(or the shared twin), which readies the app's store with no host: it seeds through `SeedAsync` and asserts through
+`OpenSession()`, with lower-case ids. Only a test of RavenDB itself (an index definition, a migration's RQL,
+attachments, the request cap) goes on the pinned `RavenSparkTestDriver`; a case that tests a RavenDB mechanism inside
+a neutral class skips elsewhere (`[SkippableFact]`, `Skip.IfNot(... == SparkStoreProviders.RavenDb, ...)`). How the
+existing classes were sorted: `docs/store_neutral_test_driver_S6.md`.
+
 ### The local sweep: `npm run test:affected`
 
 One script runs every **affected** test project, unit and E2E together (`tools/test-local.mjs`;
-CI never calls it). Extra arguments go to `nx affected`, e.g. `-- --skip-nx-cache`.
+CI never calls it). Extra arguments go to `nx affected`, e.g. `-- --skip-nx-cache`. It is not run on the owner's
+machine (above).
 
 - **Licence:** set `RAVENDB_LICENSE` to the path of the **Developer** licence file,
   `C:\Repos\MintPlayer.Spark\.secrets\raven-license.log`. A shell started before that variable
@@ -115,27 +176,21 @@ CI never calls it). Extra arguments go to `nx affected`, e.g. `-- --skip-nx-cach
 - **E2E:** when it is affected, the script first builds the apps it hosts (`Fleet`, `QnA`) through
   nx, then sets `SPARK_E2E_SKIP_APP_BUILD=1` so `SparkAppTestHost` skips its own per-app
   `dotnet build`. The variable is opt-in; unset (CI) the host still builds. A new E2E host app must
-  be added to `E2E_APPS` in the script.
-- Every RavenTestDriver base (`SparkTestDriver`, `SparkSharedDatabase`, `CoverageRavenTest`)
+  be added to `E2E_APPS` in the script, and to the E2E project's `project.json`: `implicitDependencies` for the app,
+  the test inputs for its ClientApp. Without them a change to the app alone replays the suite's last result and
+  coverage from the Nx cache, on CI too (#536, run 45814177990).
+- Every RavenTestDriver base (`RavenSparkTestDriver`, `RavenSparkSharedDatabase`, `CoverageRavenTest`)
   deletes its databases without the server's 15 s confirmation wait, through
   `RavenDatabaseDeletion.DeleteOnDispose` in `PreInitialize`. This applies on CI as well.
 
-**Now (2026-10-02): 7m39s (459 s) for everything including E2E and builds, all green, 2.85×
-faster than the 21m49s below.** The gains came from:
-- test hosts deploying only the indexes a test needs
-- CodeCoverage.Tests deploying its index only where a class queries one
-- per-class hosts and databases for the OIDC and read-only classes
-- no dynamic PGO in test processes or the embedded server
-- `--parallel=4`
-
-The evidence is in `docs/contributions_PRD.md` §5d items 10–14. Three tests used to fail only under a
-fully loaded sweep (`S_M3`, `ModerationVoteTests.M5`, `ComplexFieldIndexingTests.Verbatim_…`). All
-three are fixed at the root (§5c): S_M3 exposed a real sweeper bug, stale-index patches that
-rewrote completed messages. M5 and the Corax test waited on the wrong condition. A test that fails
-only in the sweep is a **defect to locate**, never "load" or "flakiness": none of these turned out to
-be CPU. Time each step of the failing test (stopwatch laps, the server's own timestamps) and read the
-documents' revision histories before naming a cause or changing a wait. **Do not run CPU burners**
-(`node -e "for(;;){}"`) on the owner's machine: the owner works on it (2026-10-07).
+**A test that fails only under load is a defect to locate, never "load" or "flakiness".** Three tests used to fail
+only under a fully loaded sweep (`S_M3`, `ModerationVoteTests.M5`, `ComplexFieldIndexingTests.Verbatim_…`), and all
+three were fixed at the root (`docs/contributions_PRD.md` §5c): S_M3 exposed a real sweeper bug, stale-index patches
+that rewrote completed messages, and M5 and the Corax test waited on the wrong condition. None of them was CPU. Time
+each step of the failing test (stopwatch laps, the server's own timestamps) and read the documents' revision histories
+before naming a cause or changing a wait. **Do not run CPU burners** (`node -e "for(;;){}"`) on the owner's machine:
+the owner works on it (2026-10-07). The sweep's timings, and what made it faster, are in `docs/contributions_PRD.md`
+§5d.
 
 **No test process uses the machine's proxy.** With Windows' WPAD auto-detection on, the first
 `HttpClient` request to a host name in a process waited 1–10+ s for proxy discovery and failed a 10 s
@@ -150,20 +205,27 @@ failed the same 10 s bound (2026-10-08). `WireMockWarmUp` (Spark.Tests, `Webhook
 pays it before the clock starts; a new test that bounds a first WireMock request needs it too. Evidence
 in `docs/test-suite-performance-PRD.md` §3, "WireMock's first-request plugin scan".
 
-Measured 2026-10-01 on this machine (`--skip-nx-cache`, Developer licence, everything affected):
-**21m49s wall for everything including E2E and builds, all green.** Compare the earlier serial
-sweep, which took 26.2 min **without** E2E. Per project:
+## Generated files are never committed
 
-| Project | Serial, coverage on | `test:affected` (parallel, no coverage) |
-|---|---|---|
-| MintPlayer.Spark.Tests (3510) | 21m21s | 18m20s (the critical path) |
-| CodeCoverage.Tests (1045) | 3m34s | ⚠️ 10m41s (CPU contention with Spark.Tests) |
-| MintPlayer.Spark.SourceGenerators.Tests | 64s | 1m20s |
-| MintPlayer.Spark.Client.Tests | 7s | 0.2s |
-| MintPlayer.Spark.E2E.Tests (138) | not run | 3m41s |
+A file that a build step writes is gitignored and regenerated (owner, 2026-12-01).
 
-The wall time is now set by `MintPlayer.Spark.Tests` alone. Running projects in parallel does not
-make a single project faster: the suites compete for the same cores.
+- **Polyglot's TypeScript twins** (`libs/mercator/cad/src/generated`, ng-spark's `scanning/src/gs1`) each have an Nx
+  `generate` target: `node tools/polyglot-generate.mjs <csproj folder>`, which runs the Polyglot CLI the csproj pins.
+  Without `GH_PKG_TOKEN` (every app image's Docker build, a fork) it restores that CLI from nuget.org alone, because
+  `nuget.config` maps `MintPlayer.*` to GitHub Packages, which answers 401 without a token.
+  Every target that reads a twin depends on it. Give a new consumer `dependsOn: ["generate"]` in the same project, or
+  `["^generate"]` from a dependent.
+- **A twin's `.pg` sources belong to another project's folder.** The twin's project therefore lists that project in
+  `implicitDependencies`, so a `.pg`-only change still makes it affected. A published package also names them in
+  `coverage.yml`'s `versioning.packages.<id>.inputs`, so that change still releases it.
+- **ng-spark's `build` depends on `generate` alone, not `^build`.** Through the implicit dependency, `^build` would run
+  a `--no-restore` .NET build of Gs1, and that fails inside the app images.
+- **These are not build outputs, so they stay tracked:**
+  - test goldens and snapshots;
+  - the synchronized `App_Data` model;
+  - EF migrations;
+  - the ncc action bundles below, because GitHub runs an action from the repository;
+  - `aitable.pg`, which is written by `tools/gs1/generate-ai-table.mjs`, run by hand.
 
 ## The committed ncc bundles: build them only from the main checkout
 
@@ -226,6 +288,11 @@ framework version.
 All npm packages in the workspace move their major **together**, in the same PR as the
 Angular upgrade itself.
 
+**A package without an Angular dependency is versioned on its own** (plain semver from `1.0.0`; a
+break in its API is a major). The lockstep above applies only to packages that depend on Angular
+(owner, 2026-11-18, for `@mintplayer/webhooks-receiver`, #691). The engine already treats an npm
+package with no `@angular/core`/`react`/`vue` dependency as free (`ProjectGraph.cs:143`).
+
 ### NuGet packages (`MintPlayer.Spark*`)
 
 The major version **must equal the major .NET version the package targets**.
@@ -237,6 +304,13 @@ The major version **must equal the major .NET version the package targets**.
 
 Same rule as above: an API break inside a .NET generation is a minor bump, never a
 major one.
+
+The rule applies to packages that target **.NET (Core)** (`netX.0`). **A package that targets
+only `netstandard` (or `net4x`) is versioned on its own** (plain semver from `1.0.0`; a break in its
+API is a major) (owner, 2026-11-18, #691). A multi-target such as `netstandard2.0;net11.0` targets
+.NET, so it follows the .NET major. The engine already does both (`MajorAnchor.FromTargetFrameworks`,
+`MajorAnchor.cs:25-49`); a new free package starts at `1.0.0`, but an existing one keeps its last
+tag's major (`VersionCalculator.cs:46-47`).
 
 ### Versions come from tags: never edit them by hand (#153)
 
@@ -266,12 +340,20 @@ from the resolved `@angular/core`, and an API break inside a platform generation
   package at the version it last shipped (46 tags at master `162c1fa3`, pushed 2026-10-24). Without
   its tag, a package restarts at `11.0.0`.
 
-## Regenerated files are LF
+## Regenerated files have a fixed line ending
 
-The files tools rewrite (the model synchronize's `apps/*/*/App_Data/**`, `SPARK_UPDATE_GOLDEN`'s layering
-goldens, `SPARK_UPDATE_ROUTE_SNAPSHOT`'s `**/RouteSnapshots/*.txt`) are `eol=lf` in `.gitattributes` and
-`.editorconfig`, so a regeneration never shows a line-ending-only change. A new generated-file location
-belongs in both.
+The files tools rewrite have a fixed `eol` in `.gitattributes` and `.editorconfig`, so a regeneration never shows a
+line-ending-only change. A new generated-file location belongs in both.
+
+- **The App_Data JSON is CRLF** (`eol=crlf`; owner, 2026-12-08, `docs/mercator_point_on_shape_PRD.md` D26). That covers
+  the model synchronize's `apps/*/*/App_Data/**/*.json` and the benchmarks' App_Data. The synchronize writes a new file
+  in the platform's line ending (CRLF on Windows) and keeps the one an existing file has (`SparkTextFile`), so a run on
+  Linux keeps CRLF too.
+- **The rest is LF:**
+  - the security baseline `App_Data/**/*.txt`, whose writer writes `\n` itself;
+  - `SPARK_UPDATE_GOLDEN`'s layering goldens;
+  - `SPARK_UPDATE_ROUTE_SNAPSHOT`'s `**/RouteSnapshots/*.txt`.
+- The repository stores LF either way; `eol` sets only the checkout.
 
 **Regenerate the goldens in the same commit as the change that moves them.** They are checked in
 `MintPlayer.Spark.Tests` (`tests/MintPlayer.Spark.Tests/Layering/`), not in the app's own test project, so a targeted run

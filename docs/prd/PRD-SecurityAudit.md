@@ -1088,6 +1088,14 @@ Round-1 M-1 disposition: "anon mutations correctly denied". Only true if `AddAut
 
 `node_packages/ng-spark-auth/interceptors/src/spark-auth.interceptor.ts:17-21`. Same-origin only, so not exfiltration — but in-app draft text / search queries / document IDs land in login URL access logs. Drop query/fragment before forming `returnUrl`.
 
+**Amended 2026-11-28 (#721 Dec12, owner):**
+- The query string is still always dropped (but see Dec13 below: `?lang` is kept).
+- A fragment is kept only when it is a section id: lower-case kebab case, no `spark-`/`bs-` prefix, at most 64 characters (`isSparkSectionId`). This lets a link to a section of an object page reach it after signing in. Any other fragment is dropped.
+- The rule lives in `signInReturnUrl` (`libs/node_packages/ng-spark/auth/models/src/return-url.ts`).
+- Reasoning and the accepted trap: `docs/section_fragment_links_PRD.md`, Dec12.
+
+**Amended 2026-11-28 (#721 Dec13, owner):** of the query string, `?lang` is kept, so the visitor returns in the page's language. It is kept only with a language tag's shape: 2 or 3 letters, then subtags of 1 to 8 letters or digits, at most 35 characters. Any other value, and every other parameter, is still dropped. Reasoning: `docs/section_fragment_links_PRD.md`, Dec13.
+
 ---
 
 ##### R2-L5 — `SparkClient.UpdateCookiesFromResponse` ignores `Domain`, `Path`, `Secure`, `HttpOnly`

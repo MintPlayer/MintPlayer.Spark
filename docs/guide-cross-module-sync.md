@@ -1,284 +1,164 @@
-# Cross-Module Synchronization
+# Cross-Module Replication
 
-Spark supports replicating data between independent modules using RavenDB ETL tasks. A **Fleet** module can push Cars to an **HR** module automatically, and HR can write changes back. This guide covers both directions: owner-to-consumer ETL replication and non-owner write-back via sync actions.
+A Spark module can keep a copy of another module's data: the **Fleet** module owns Cars, and the **HR** module keeps a copy
+of them to show and edit beside its own data. The owner feeds every change to the copy, and an edit of the copy goes back
+to the owner. It works on every store (#766): between two RavenDB modules through RavenDB ETL when the licence has it,
+and otherwise over HTTP, a SQL module included.
 
-## Overview
+The design, its decisions (D1–D19) and the measurements behind them are in
+[replication_any_store_PRD.md](./replication_any_store_PRD.md). Securing the calls between modules is
+[guide-replication-mtls.md](./guide-replication-mtls.md).
 
-Cross-module synchronization involves two packages:
+## The parts
 
-| Package | Purpose |
+| Part | What it does |
 |---|---|
-| `MintPlayer.Spark.Replication.Abstractions` | Shared types: `[Replicated]` attribute, `SyncAction`, `ModuleInformation` |
-| `MintPlayer.Spark.Replication` | Implementation: module registration, ETL deployment, sync action processing |
+| **The registry** | A small store every module shares. Each module registers there at startup: its name, URL, certificate thumbprint, and the copies it keeps. The owner reads its consumers there; nobody configures a peer. |
+| **The feed** (owner → consumer) | Through RavenDB ETL when both modules run on RavenDB and the owner's licence has ETL, otherwise as JSON deltas over HTTP. The owner chooses per consumer, and switches when one stops working (below). |
+| **The write-back** (consumer → owner) | An edit of the copy is saved locally at once and sent to the owner afterwards. The user never waits for the owner. |
+| **Reconciliation** | The owner compares digests of its rows with the copy's, and re-sends what differs: at first sight of an HTTP consumer, after a restart, every hour, and on demand. |
 
-The system uses three mechanisms:
+Both directions travel through [Messaging](../libs/messaging/MintPlayer.Spark.Messaging/README.md), in the module's own store: a change is enqueued in the
+same commit as the write that made it, so a crash never loses one, and changes to one row that wait together are merged
+into one. Every module that uses Replication therefore adds Messaging too, and starting without it fails with a message
+that says so.
 
-1. **Module registration** -- each module registers itself (name, URL, database) in a shared `SparkModules` RavenDB database on startup
-2. **ETL replication** -- a consumer module declares `[Replicated]` attributes; on startup the framework sends ETL scripts to the source module via the durable message bus
-3. **Sync actions** -- when a non-owner module edits a replicated entity, the change is forwarded to the owner module via a `SparkSyncAction` document and subscription worker
-
-## Step 1: Configure Replication Options
-
-In each module's `Program.cs`, register the replication services with the module's identity:
-
-```csharp
-// HR module's Program.cs
-builder.Services.AddSparkReplication(opt =>
-{
-    opt.ModuleName = "HR";
-    opt.ModuleUrl = "https://localhost:5002";
-    opt.SparkModulesUrls = ["http://localhost:8080"];
-    opt.SparkModulesDatabase = "SparkModules";
-    opt.AssembliesToScan = [typeof(HR.Replicated.Car).Assembly];
-});
-```
-
-All modules must point to the same shared `SparkModules` database. `AssembliesToScan` tells the framework where to look for `[Replicated]` attributes.
-
-## Step 2: Declare Replicated Entities
-
-In the consumer module, create a class decorated with `[Replicated]` that describes which fields to pull from the source:
-
-```csharp
-using MintPlayer.Spark.Replication.Abstractions;
-
-namespace HR.Replicated;
-
-[Replicated(
-    SourceModule = "Fleet",
-    SourceCollection = "Cars",
-    EtlScript = """
-        loadToCars({
-            LicensePlate: this.LicensePlate,
-            Model: this.Model,
-            Year: this.Year,
-            Color: this.Color,
-            '@metadata': {
-                '@collection': 'Cars'
-            }
-        });
-    """)]
-public class Car
-{
-    public string? Id { get; set; }
-    public string LicensePlate { get; set; } = string.Empty;
-    public string Model { get; set; } = string.Empty;
-    public int Year { get; set; }
-    public string? Color { get; set; }
-}
-```
-
-The `[Replicated]` attribute tells the framework:
-- `SourceModule` -- which module owns the original data
-- `SourceCollection` -- the RavenDB collection in the source database
-- `EtlScript` -- a JavaScript ETL transformation script using RavenDB ETL syntax
-
-The consumer's C# class only needs the properties it cares about -- the ETL script controls what is projected.
-
-## Step 3: Wire Up the Pipeline
-
-In each module's `Program.cs`, opt in on the builder. There are no separate startup or
-endpoint-mapping calls: `AddReplication()` registers the module, deploys its ETL scripts, and
-exposes the endpoints as part of `UseSpark()` / `MapSpark()`.
-
-```csharp
-builder.Services.AddSpark(builder.Configuration, spark =>
-{
-    spark.UseContext<MySparkContext>();
-    spark.AddActions();
-    spark.AddMessaging();
-    spark.AddReplication(options => { /* … */ });
-});
-
-var app = builder.Build();
-
-app.UseSpark();          // also registers the module and deploys ETL scripts
-
-app.UseEndpoints(endpoints => endpoints.MapSpark());   // also exposes /spark/etl/deploy and /spark/sync/apply
-```
-
-Both the source and consumer modules need `AddReplication()` -- the source receives ETL deployment
-requests, and both modules can receive sync action requests.
-
-## How ETL Replication Works
-
-When the HR module starts:
-
-1. It registers itself as `moduleInformations/HR` in the shared SparkModules database
-2. It scans assemblies for `[Replicated]` attributes and finds `Car` with `SourceModule = "Fleet"`
-3. It looks up Fleet's URL from the SparkModules database
-4. It broadcasts an `EtlScriptDeploymentMessage` via the durable message bus
-5. The message bus recipient POSTs the ETL scripts to Fleet's `POST /spark/etl/deploy` endpoint
-6. Fleet's endpoint creates a RavenDB ETL task:
-   - A connection string pointing to HR's database
-   - The JavaScript transformation script from the `[Replicated]` attribute
-7. RavenDB in Fleet now continuously pushes transformed Car documents to HR's database
-
-If Fleet is not yet running when HR starts, the message bus retries automatically with exponential backoff until Fleet becomes available.
-
-## Non-Owner Write-Back (Sync Actions)
-
-When a user edits a replicated entity in the consumer module (e.g., editing a Car in HR), the framework intercepts the write and forwards it to the owner module:
-
-1. `SyncActionInterceptor` detects that the entity type has a `[Replicated]` attribute
-2. Instead of saving locally, it creates a `SparkSyncAction` document in RavenDB with the changed data
-3. `SyncActionSubscriptionWorker` picks up the document and POSTs it to the owner module's `POST /spark/sync/apply` endpoint
-4. The owner module applies the changes through its normal actions pipeline
-5. Because the owner's data changed, the ETL task pushes the updated document back to the consumer
-
-### Reference ids are checked by the owner
-
-Because the owner applies the change through its normal save pipeline, it also checks every reference
-id the change newly writes (#609, see
-[The save checks the target](guide-reference-attributes.md#the-save-checks-the-target)): the id must name
-a document **in the owner's database**, in the collection the reference declares. A consumer that sets a
-reference to a document only it holds gets the sync action refused with a `referenceTarget` validation
-error. A target the owner receives by ETL passes, because the ETL task writes it with the right
-`@collection` (the demos' replicated `People` do).
-
-### Partial Property Updates
-
-The sync action only sends the properties that exist on the replicated entity type. This prevents a consumer with a subset of fields from overwriting properties it does not know about:
-
-```csharp
-// HR's Car only has: LicensePlate, Model, Year, Color
-// Fleet's Car also has: Status, Brand, InteriorColor, Mileage
-
-// When HR updates a Car, only LicensePlate, Model, Year, and Color
-// are sent in the sync action -- Fleet's other properties are untouched.
-```
-
-The `Properties` array on each `SyncAction` lists the field names to merge. The owner module performs a partial update, only changing the listed properties.
-
-### Change Tracking
-
-When editing through the Spark UI, the framework uses `IsValueChanged` metadata on each attribute to determine which properties actually changed, sending only those in the sync action. When saving programmatically (without PersistentObject metadata), all properties from the replicated type are sent.
-
-## The SyncAction Model
-
-```csharp
-public class SyncAction
-{
-    public required SyncActionType ActionType { get; set; }  // Insert, Update, Delete
-    public required string Collection { get; set; }          // e.g., "Cars"
-    public string? DocumentId { get; set; }                  // Required for Update/Delete
-    public Dictionary<string, object?>? Data { get; set; }   // Property values
-    public string[]? Properties { get; set; }                // Properties to merge (partial update)
-    public string? InitiatorId { get; set; }                 // The editing user's id (#271), for stamping
-}
-```
-
-`InitiatorId` is set from the sending module's `ISparkCurrentUser` for writes that go through the
-interceptors. The owner stamps `ModifiedBy` (and `CreatedBy` on an insert) of an audited entity with it.
-Without it the owner would keep the previous editor, and replication would then copy that stale value
-back over the replica's own stamp. See [guide-auditing.md](guide-auditing.md).
-
-For type-safe construction, use `SyncAction<T>` and call `ToTransport()`:
-
-```csharp
-var action = new SyncAction<Car>
-{
-    ActionType = SyncActionType.Update,
-    Collection = "Cars",
-    DocumentId = car.Id,
-    Data = car,
-}.ToTransport();
-```
-
-## Bidirectional Replication
-
-The architecture is fully symmetrical. Both modules can declare `[Replicated]` attributes pointing to each other:
-
-```csharp
-// In Fleet.Library/Replicated/Person.cs
-[Replicated(
-    SourceModule = "HR",
-    SourceCollection = "People",
-    EtlScript = """
-        loadToPeople({
-            FirstName: this.FirstName,
-            LastName: this.LastName,
-            Email: this.Email,
-            '@metadata': {
-                '@collection': 'People'
-            }
-        });
-    """)]
-public class Person
-{
-    public string? Id { get; set; }
-    public string FirstName { get; set; } = string.Empty;
-    public string LastName { get; set; } = string.Empty;
-    public string? Email { get; set; }
-}
-```
-
-In this setup, Fleet replicates People from HR, and HR replicates Cars from Fleet. Each module can read and write-back the replicated entities.
-
-## API Endpoints
-
-The replication package maps two endpoints:
-
-### POST /spark/etl/deploy
-
-Receives ETL script deployment requests from other modules. Creates or updates RavenDB ETL tasks and connection strings.
-
-### POST /spark/sync/apply
-
-Receives sync action requests from non-owner modules. Applies Insert, Update, or Delete operations on locally owned entities through the normal actions pipeline.
-
-**Request body:**
+## Step 1: The registry and the module's identity
 
 ```json
-{
-  "requestingModule": "HR",
-  "actions": [
-    {
-      "actionType": "Update",
-      "collection": "Cars",
-      "documentId": "Cars/123-A",
-      "data": { "LicensePlate": "ABC-123", "Color": "Blue" },
-      "properties": ["LicensePlate", "Color"]
-    }
-  ]
+// appsettings.json of the HR module
+"Spark": {
+  "Replication": {
+    "ModuleName": "HR",
+    "ModuleUrl": "https://hr.example.com",
+    "ClientCertificate": { "Thumbprint": "…", "CertificateFile": "…", "CertificatePassword": "…" },
+    "Registry": { "Urls": [ "http://raven:8080" ], "Database": "SparkModules" }
+  }
 }
 ```
 
-**Response:** `200 OK` when all actions succeed, `207 Multi-Status` for partial success.
+```csharp
+// Program.cs of every module
+builder.Services.AddSpark(spark =>
+{
+    // …
+    spark.AddMessaging();
+    spark.AddReplication(opt =>
+    {
+        opt.AssembliesToScan = [typeof(HR.Replicated.Car).Assembly];
+        opt.UseRegistry(registry => registry.UseRavenDb(raven => builder.Configuration.GetSection("Spark:Replication:Registry").Bind(raven)));
+    });
+});
+```
 
-## Retry and Error Handling
+- `AddReplication` binds `Spark:Replication`; the callback sets what configuration can't express.
+- **The registry is any store**: `registry.UseRavenDb(…)`, `registry.UseSqlServer(…)` or `registry.UsePostgreSql(…)`. Only its
+  compare-and-swap values are used, so a SQL registry needs Spark's framework tables and nothing else. Every module points
+  at the same one; a module's own store can be of another type. `apps/SqlDemo` and `apps/Readings` are a pair on PostgreSQL
+  with the registry on PostgreSQL too:
+  `registry.UsePostgreSql(pg => pg.ConnectionString = builder.Configuration.GetConnectionString("SparkModules"))`.
+- `UseInMemoryRegistry()` shares a registry between the modules of one process: for tests only.
+- `AssembliesToScan` is where the module's `[Replicated]` copies are. Without it, the entry assembly is scanned.
 
-Sync actions use the `SyncActionSubscriptionWorker` with built-in retry logic:
+| Option | Default | Meaning |
+|---|---|---|
+| `AllowEtl` | `true` | Whether this module, as owner, may feed a RavenDB consumer through ETL. |
+| `FeedCheckInterval` | 30 s | How often the owner re-reads the registry, checks its ETL tasks and decides each consumer's mode. |
+| `ReconcileInterval` | 1 h | How often the owner reconciles each consumer. |
+| `EtlUnhealthyBeforeSwitch` | 2 min | How long an ETL task must fail before the owner falls back to HTTP for that consumer. |
+| `EtlHealthyBeforeSwitch` | 10 min | How long ETL must be possible again before the owner switches back to it. |
+| `HttpTimeout` | 30 s | The timeout of a call to another module. |
 
-- **Retryable errors** (5xx, connection refused): the document stays as `Pending` and is retried with exponential backoff
-- **Non-retryable errors** (400, 404): the document is marked `Failed` immediately
-- **Module not registered**: throws a retryable `HttpRequestException` so delivery is retried until the owner module registers
+## Step 2: Declare the copy
 
-### How a retry is actually redelivered
+In the consumer module, the copy is a class marked `[Replicated]`. The class **is** the projection: each member holds the
+source property of the same name, or the one `[ReplicatedFrom]` names. The copy holds nothing else; data of the consumer's
+own goes in a companion type that references the copy.
 
-Worth understanding, because the obvious mental model is wrong and it caused a real bug ([#258](https://github.com/MintPlayer/MintPlayer.Spark/issues/258)).
+```csharp
+// HR.Library/Replicated/Car.cs
+[Replicated(SourceModule = "Fleet", SourceCollection = "Cars")]
+public partial class Car
+{
+    public Id<Car> Id { get; set; }
+    public string LicensePlate { get; set; } = string.Empty;
+    public string Model { get; set; } = string.Empty;
 
-A RavenDB subscription is **change-vector-driven**: a document is tested against the subscription query only when it is *written*. Time passing is not a write. So a backoff elapsing cannot, by itself, make a parked action visible again — and the query cannot ask whether the backoff has elapsed either, because `now()` is not evaluable in a subscription expression (RavenDB 7.2.1 silently answered `false`; 7.2.2+ rejects the query outright).
+    [ReplicatedFrom("Year")]
+    public int BuildYear { get; set; }
+}
+```
 
-Redelivery therefore needs a component that *can* evaluate time:
+- The copy lives in the **source collection**: the owner writes into the collection of that name. Name the class after the
+  source type, or leave `SourceCollection` out.
+- Add the copy to the consumer's model like any entity (`--spark-synchronize-model`). Its users see and edit it as their own.
+- **Values must survive the trip.** A copy on another store type must hold every value the owner can produce: a `DateTime`
+  reads back as UTC from SQL, a decimal keeps its scale only if the column has it, a string fits the column's length. Guid
+  ids (`cars/<32 hex>`) are the same on every store; a RavenDB owner with integer ids produces ids with a node tag, which a
+  SQL copy can't hold. Reconciliation reports a row it has to repair twice in a row as a **fidelity error** on the pair.
+- The owner checks that every source property a copy names exists, and records the error on the pair if one doesn't: it
+  then feeds that copy nothing until it is fixed.
 
-1. On a retryable failure the worker parks the action: `Status = Pending`, `NextAttemptAtUtc` set to the next attempt, `WakeUp = false`. The subscription query does not match it.
-2. `SyncActionRetrySweeper` wakes every `FallbackPollInterval` (default **30 seconds**), finds Pending actions whose `NextAttemptAtUtc` has passed, and patches `WakeUp = true`. That patch is also the write that makes RavenDB re-evaluate the document.
-3. The subscription now matches, the action is redelivered, and the worker clears `WakeUp` on pickup.
+## Step 3: Let the consumer copy and write back
 
-Two consequences for operators:
+The owner decides, in its own `security.json`, what a module may copy and change. A module signs in as the group
+`Module:{name}`:
 
-- **Retry granularity is `FallbackPollInterval`.** A backoff expiring just after a sweep waits up to one more interval. Tune it via `Spark:Replication:FallbackPollInterval`.
-- **First delivery is unaffected** — a new action is delivered immediately by the subscription and never waits for a sweep.
+```json
+"groups": { "b0000001-0000-0000-0000-000000000001": "Module:HR" },
+"rights": [
+  { "key": "…", "resource": "Replicate/Cars", "groupId": "b0000001-0000-0000-0000-000000000001", "isDenied": false },
+  { "key": "…", "resource": "ReadEditNew/Car", "groupId": "b0000001-0000-0000-0000-000000000001", "isDenied": false }
+]
+```
 
-If you are writing your own subscription worker with a time-based pickup condition, use this pattern rather than a time comparison in the query.
+- **`Replicate/{collection}`** lets the module keep a copy of that collection. Without it the owner feeds the module
+  nothing of it, and records why on the pair.
+- **`Edit`, `New`, `Delete`** on the entity let the module write back. A write-back the module may not make is refused.
 
-## Complete Example
+## How a write-back travels
 
-See the Fleet and HR demo apps for a working example:
+1. The user edits the copy. The consumer saves it at once and, in the same commit, enqueues the change: the attributes the
+   user changed, each with the value it replaced (its **base**).
+2. The consumer sends it to the owner's `POST /spark/sync/apply`, signed with its certificate.
+3. The owner applies it through its own save pipeline, as the editing user (its interceptors stamp them), and drops every
+   attribute whose value equals its base: the user didn't change it, and the owner may have since.
+4. The owner feeds the result back like any change of its own.
 
-- `Demo/HR/HR.Library/Replicated/Car.cs` -- replicated entity with `[Replicated]` attribute
-- `Demo/Fleet/Fleet.Library/Replicated/Person.cs` -- bidirectional replication
-- `Demo/HR/HR/Program.cs` -- replication service registration and startup
-- `MintPlayer.Spark.Replication/Services/SyncActionInterceptor.cs` -- write-back dispatcher, called after every committed write of a `[Replicated]` type by `ReplicationInterceptor.cs` (a persistence interceptor, #482)
-- `MintPlayer.Spark.Replication/Workers/SyncActionSubscriptionWorker.cs` -- sync action delivery
+While a write-back is on its way, the copy keeps the user's value: an incoming change of the owner leaves the attributes
+with an unacknowledged write-back alone, so neither an echo of an older write nor reconciliation reverts the edit. Two
+modules editing the same attribute end on the edit that reached the owner last.
+
+**A write-back can be refused**: the owner's rules reject it, the module lacks the right, or the row no longer exists. The
+owner then sends its own row back at once, and the consumer:
+
+- reverts the copy to it;
+- records the refusal, which shows on the row as a warning until a later write-back of it is accepted;
+- calls every registered `ISparkReplicationEvents.OnWriteBackRefusedAsync`, for example to tell the user who made the edit.
+
+Any other failure is retried until it goes through: nothing is dropped.
+
+## How the owner feeds a consumer
+
+| | ETL | HTTP |
+|---|---|---|
+| When | Both modules on RavenDB, the owner's licence has ETL, `AllowEtl` | Every other pair |
+| What travels | RavenDB replaces the copy's whole document | The attributes the write changed (a full row at first sight) |
+| A pending write-back | May be reverted briefly by an owner edit of the same row, until the write-back lands (D19) | Never reverted (above) |
+
+The owner keeps one ETL task per consumer (`spark-etl-{consumer}`) with one script per copy, and removes the tasks of
+consumers that are gone. When a task fails for `EtlUnhealthyBeforeSwitch`, or keeps needing repairs, the owner falls back to
+HTTP for that consumer and reconciles; it switches back once ETL has been possible for `EtlHealthyBeforeSwitch`. The pair's
+state, mode and errors are in the registry (`spark-replication/pairs/{owner}/{consumer}`).
+
+Reconciliation runs on demand through `ISparkReplicationControl.ReconcileNowAsync()`.
+
+## Endpoints
+
+All three authenticate the calling module by its certificate ([mTLS guide](./guide-replication-mtls.md)).
+
+| Endpoint | On | For |
+|---|---|---|
+| `POST /spark/sync/apply` | the owner | write-backs |
+| `POST /spark/replication/apply` | the consumer | the owner's changes over HTTP |
+| `POST /spark/replication/digest` | the consumer | reconciliation's digests |

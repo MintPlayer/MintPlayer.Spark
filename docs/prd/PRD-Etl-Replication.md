@@ -1,5 +1,9 @@
 # ETL Replication PRD for MintPlayer.Spark
 
+> **Superseded by #766** ([replication_any_store_PRD.md](../replication_any_store_PRD.md)). The consumer no longer sends
+> ETL scripts: it registers its copies in a store-neutral registry, and the owner deploys its own ETL tasks, or feeds the
+> consumer over HTTP when ETL is not possible (D2, D11, D13). Kept as the record of the original design.
+
 ## Overview
 
 Implement cross-module ETL (Extract-Transform-Load) replication for the Spark framework, allowing independent Spark applications to replicate data between each other using RavenDB's native ETL capabilities. This includes module registration, attribute-based ETL script declaration, and automatic ETL task deployment via the existing durable message bus.

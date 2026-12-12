@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using CodeCoverage.Git;
 using CodeCoverage.GitMirror.Graph;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.GitMirror.Mirror;
 
@@ -20,8 +21,15 @@ namespace CodeCoverage.GitMirror.Mirror;
 /// the directory.</item>
 /// </list>
 /// </summary>
-public sealed class MirrorService(GitRunner git, MirrorPaths paths, DiskGuard disk, SnapshotCache snapshots, ILogger<MirrorService> logger)
+[Register(ServiceLifetime.Singleton)]
+public sealed partial class MirrorService
 {
+    [Inject] private readonly GitRunner git;
+    [Inject] private readonly MirrorPaths paths;
+    [Inject] private readonly DiskGuard disk;
+    [Inject] private readonly SnapshotCache snapshots;
+    [Inject] private readonly ILogger<MirrorService> logger;
+
     private sealed class Operation
     {
         public readonly CancellationTokenSource Cancellation = new();

@@ -190,7 +190,7 @@ internal static class TranslationsSeeder
     private static JsonObject ReadRoot(string path, out string? original, out string lineEnding)
     {
         original = File.Exists(path) ? File.ReadAllText(path) : null;
-        lineEnding = original?.Contains("\r\n") == true ? "\r\n" : Environment.NewLine;
+        lineEnding = SparkTextFile.LineEndingOf(original);
         return original is null ? new JsonObject() : ReadRoot(original);
     }
 

@@ -92,7 +92,7 @@ internal static class ModerationEndpoint
             : Task.FromResult(addOn.Refusal(httpContext));
 
     /// <summary>An untyped request (accounts, cases, pages): signed-in callers only.</summary>
-    public static Task<IResult> UntypedAsync(HttpContext httpContext, ISparkAddOnEndpoints addOn, ISparkCurrentUser user, Func<Task<object?>> operation)
+    public static Task<IResult> UntypedAsync(HttpContext httpContext, ISparkAddOnEndpoints addOn, ISparkCurrentPrincipal user, Func<Task<object?>> operation)
         => user.IsAuthenticated
             ? RunAsync(httpContext, addOn, operation)
             : Task.FromResult(addOn.Refusal(httpContext));
@@ -206,7 +206,7 @@ internal sealed partial class StatusEndpoint : IPostEndpoint<ModerationTargetReq
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
     [Inject] private readonly ModerationTargets targets;
     [Inject] private readonly IPermissionService permissions;
-    [Inject] private readonly Raven.Client.Documents.IDocumentStore documentStore;
+    [Inject] private readonly MintPlayer.Spark.Abstractions.Storage.ISparkStore store;
     [Inject] private readonly ISparkAddOnEndpoints addOn;
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;
 
@@ -218,9 +218,14 @@ internal sealed partial class StatusEndpoint : IPostEndpoint<ModerationTargetReq
             var target = await targets.ResolveAsync(type, r.Id ?? string.Empty);
             var canLock = await permissions.IsAllowedAsync(ModerationRights.Lock, target.TypeName);
             var canReview = await permissions.IsAllowedAsync(ModerationRights.Review, ModerationRights.Target);
-            using var session = documentStore.OpenAsyncSession();
-            var lockDoc = await session.LoadAsync<Documents.ModerationLock>(Documents.ModerationIds.Lock(target.Id));
-            var flagCase = canReview ? await session.LoadAsync<Documents.ReviewCase>(Documents.ModerationIds.FlagCase(target.Id)) : null;
+            using var session = store.OpenSession();
+            var lockId = Documents.ModerationIds.Lock(target.Id).Value;
+            var caseId = Documents.ModerationIds.FlagCase(target.Id).Value;
+            await session.PreloadAsync(canReview
+                ? [(typeof(Documents.ModerationLock), lockId), (typeof(Documents.ReviewCase), caseId)]
+                : [(typeof(Documents.ModerationLock), lockId)]);
+            var lockDoc = await session.LoadAsync<Documents.ModerationLock>(lockId);
+            var flagCase = canReview ? await session.LoadAsync<Documents.ReviewCase>(caseId) : null;
             return new
             {
                 id = target.Id,
@@ -230,7 +235,7 @@ internal sealed partial class StatusEndpoint : IPostEndpoint<ModerationTargetReq
                 canLock,
                 canReview,
                 canSuspend = await permissions.IsAllowedAsync(ModerationRights.Suspend, ModerationRights.Target),
-                openCaseId = flagCase?.Status == Documents.ModerationCaseStatus.Open ? flagCase.Id : null,
+                openCaseId = flagCase?.Status == Documents.ModerationCaseStatus.Open ? flagCase.Id.Value : null,
                 openFlags = flagCase?.Status == Documents.ModerationCaseStatus.Open ? flagCase.FlagCount : 0,
             };
         });
@@ -254,7 +259,7 @@ internal sealed partial class ReputationEndpoint : IPostEndpoint<ModerationReque
     public static string Path => "/reputation";
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
     [Inject] private readonly ISparkModeration moderation;
-    [Inject] private readonly ISparkCurrentUser currentUser;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly ISparkAddOnEndpoints addOn;
     private HttpContext httpContext = null!;
 
@@ -283,7 +288,7 @@ internal sealed partial class ReputationHistoryEndpoint : IPostEndpoint<Moderati
     public static string Path => "/reputation/history";
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
     [Inject] private readonly ModerationReview review;
-    [Inject] private readonly ISparkCurrentUser currentUser;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly ISparkAddOnEndpoints addOn;
     private HttpContext httpContext = null!;
 
@@ -304,7 +309,7 @@ internal sealed partial class CasesEndpoint : IPostEndpoint<ModerationRequest>
     public static string Path => "/cases";
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
     [Inject] private readonly ModerationReview review;
-    [Inject] private readonly ISparkCurrentUser currentUser;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly ISparkAddOnEndpoints addOn;
     private HttpContext httpContext = null!;
 
@@ -325,7 +330,7 @@ internal sealed partial class CaseEndpoint : IPostEndpoint<ModerationRequest>
     public static string Path => "/case";
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
     [Inject] private readonly ModerationReview review;
-    [Inject] private readonly ISparkCurrentUser currentUser;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly ISparkAddOnEndpoints addOn;
     private HttpContext httpContext = null!;
 
@@ -346,7 +351,7 @@ internal sealed partial class DecideEndpoint : IPostEndpoint<ModerationRequest>
     public static string Path => "/case/decide";
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
     [Inject] private readonly ISparkModeration moderation;
-    [Inject] private readonly ISparkCurrentUser currentUser;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly ISparkAddOnEndpoints addOn;
     private HttpContext httpContext = null!;
 
@@ -370,7 +375,7 @@ internal sealed partial class SuspendEndpoint : IPostEndpoint<ModerationRequest>
     public static string Path => "/suspend";
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
     [Inject] private readonly ISparkModeration moderation;
-    [Inject] private readonly ISparkCurrentUser currentUser;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly ISparkAddOnEndpoints addOn;
     private HttpContext httpContext = null!;
 
@@ -394,7 +399,7 @@ internal sealed partial class UnsuspendEndpoint : IPostEndpoint<ModerationReques
     public static string Path => "/unsuspend";
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
     [Inject] private readonly ISparkModeration moderation;
-    [Inject] private readonly ISparkCurrentUser currentUser;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly ISparkAddOnEndpoints addOn;
     private HttpContext httpContext = null!;
 
@@ -418,7 +423,7 @@ internal sealed partial class MergeEndpoint : IPostEndpoint<ModerationRequest>
     public static string Path => "/merge";
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
     [Inject] private readonly ISparkModeration moderation;
-    [Inject] private readonly ISparkCurrentUser currentUser;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly ISparkAddOnEndpoints addOn;
     private HttpContext httpContext = null!;
 
@@ -442,7 +447,7 @@ internal sealed partial class AuditEndpoint : IPostEndpoint<ModerationRequest>
     public static string Path => "/audit";
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
     [Inject] private readonly ModerationReview review;
-    [Inject] private readonly ISparkCurrentUser currentUser;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly ISparkAddOnEndpoints addOn;
     private HttpContext httpContext = null!;
 

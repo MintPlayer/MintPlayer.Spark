@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -7,8 +9,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Feedback;
@@ -18,7 +18,7 @@ namespace CodeCoverage.Tests.Feedback;
 /// write the comment: only when the default branch's <c>coverage.yml</c> turns a working queue on (O16) and the pull
 /// request targets one of its branches, and pointing at the pull request's latest queue check when the saga recorded one.
 /// </summary>
-public class MergeQueueCommentLinkTests : CoverageRavenTest
+public class MergeQueueCommentLinkTests : CoverageTest
 {
     private const long RepoId = 7410;
     private const long AccountId = 57;
@@ -30,9 +30,9 @@ public class MergeQueueCommentLinkTests : CoverageRavenTest
     private static string RepositoryId => Repository.DocumentId(EForgeProvider.GitHub, RepoId);
     private static string BuildId => Build.DocumentId(EForgeProvider.GitHub, RepoId, Sha, 1, 1);
 
-    private static async Task SeedAsync(IDocumentStore store, string baseRef = "main", long? latestCheckRunId = null)
+    private static async Task SeedAsync(ISparkStore store, string baseRef = "main", long? latestCheckRunId = null)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Account { GitHubId = AccountId, Login = "acme", InstallationId = 9003 }, Account.DocumentId(EForgeProvider.GitHub, AccountId));
         await session.StoreAsync(new Repository
         {
@@ -72,12 +72,12 @@ public class MergeQueueCommentLinkTests : CoverageRavenTest
     }
 
     /// <summary>The comment the finalize path writes (<see cref="PublishFeedbackRecipient"/>).</summary>
-    private static async Task<string> PublishedCommentAsync(IDocumentStore store, ScriptedDiffService forge)
+    private async Task<string> PublishedCommentAsync(ISparkStore store, ScriptedDiffService forge)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         var baseResolver = Substitute.For<IBaseResolver>();
         baseResolver.ResolveAsync(default!, default!, default, default)
             .ReturnsForAnyArgs(Task.FromResult(new ResolvedBase(null, null, ResolvedBase.None, null, null)));
@@ -94,7 +94,7 @@ public class MergeQueueCommentLinkTests : CoverageRavenTest
     [Fact]
     public async Task The_comment_links_the_pull_requests_latest_queue_check()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, latestCheckRunId: 4242);
 
         var body = await PublishedCommentAsync(store, Forge(QueueOn));
@@ -105,7 +105,7 @@ public class MergeQueueCommentLinkTests : CoverageRavenTest
     [Fact]
     public async Task Without_a_recorded_check_the_comment_links_the_pull_requests_checks()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
 
         var body = await PublishedCommentAsync(store, Forge(QueueOn));
@@ -120,7 +120,7 @@ public class MergeQueueCommentLinkTests : CoverageRavenTest
     [InlineData(QueueOn, "develop")]
     public async Task No_merge_queue_line_without_a_working_queue_on_the_default_branch_or_for_a_base_it_does_not_serve(string? yml, string baseRef)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, baseRef, latestCheckRunId: 4242);
 
         var body = await PublishedCommentAsync(store, Forge(yml));
@@ -132,11 +132,11 @@ public class MergeQueueCommentLinkTests : CoverageRavenTest
     [Fact]
     public async Task The_pending_comment_links_the_queue_check_too()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, latestCheckRunId: 4243);
         var forge = Forge(QueueOn);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var recipient = new OpenPullRequestCommentRecipient(session, forge, new ConfigurationBuilder().Build(),
                 NullLogger<OpenPullRequestCommentRecipient>.Instance);

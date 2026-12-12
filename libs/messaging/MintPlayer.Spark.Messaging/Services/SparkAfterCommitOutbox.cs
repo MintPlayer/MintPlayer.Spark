@@ -1,24 +1,26 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
 /// <summary>
 /// The framework's durable after-commit interceptors (#482, D17), delivered by Messaging: one message per
-/// committed row and interceptor, stored in the write's own session, handled with Messaging's retries and
-/// dead-lettering.
+/// committed row and interceptor, stored in the scope's session (the one the write commits through), handled with
+/// Messaging's retries and dead-lettering.
 /// </summary>
+[Register(typeof(MintPlayer.Spark.Abstractions.Interceptors.ISparkAfterCommitOutbox), ServiceLifetime.Scoped)]
 internal sealed partial class SparkAfterCommitOutbox : ISparkAfterCommitOutbox
 {
     [Inject] private readonly IMessageOutbox outbox;
 
-    public Task EnqueueAsync(object session, SparkAfterCommitWork work, CancellationToken cancellationToken = default)
-        => outbox.EnqueueAsync((IAsyncDocumentSession)session, work, cancellationToken: cancellationToken);
+    public Task EnqueueAsync(SparkAfterCommitWork work, CancellationToken cancellationToken = default)
+        => outbox.EnqueueAsync(work, cancellationToken: cancellationToken);
 }
 
 /// <summary>Runs the durable interceptor a <see cref="SparkAfterCommitWork"/> message names; a throw is retried.</summary>
+[Register(typeof(IRecipient<MintPlayer.Spark.Abstractions.Interceptors.SparkAfterCommitWork>), ServiceLifetime.Scoped)]
 internal sealed partial class SparkAfterCommitRecipient : IRecipient<SparkAfterCommitWork>
 {
     [Inject] private readonly ISparkAfterCommitDispatcher dispatcher;

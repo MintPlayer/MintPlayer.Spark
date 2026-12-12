@@ -1,6 +1,7 @@
 using CodeCoverage.Entities;
+using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Dashboards;
-using Raven.Client.Documents;
 
 namespace CodeCoverage.CommitGraph;
 
@@ -11,7 +12,7 @@ namespace CodeCoverage.CommitGraph;
 /// <c>Read/HostMetrics</c> is granted to <c>dashboards:administrators</c>, which <c>security.json</c> binds to
 /// Administrators (<see cref="CoverageAdministrators"/>).
 /// </summary>
-public sealed class HostMetricsActions(IServiceProvider services) : SparkDashboardActions(services)
+public sealed partial class HostMetricsActions : SparkDashboardActions
 {
     public const string TypeName = "HostMetrics";
 
@@ -35,26 +36,27 @@ public sealed class HostMetricsActions(IServiceProvider services) : SparkDashboa
 /// Not sampled: none of these values keeps a history, and the sidecar's <c>/stats</c> sums every mirror directory.
 /// </para>
 /// </remarks>
-internal sealed class CommitGraphFigures(IDocumentStore store, ICommitGraphSidecar sidecar, ILogger<CommitGraphFigures> logger) : IDashboardProvider
+internal sealed partial class CommitGraphFigures : IDashboardProvider
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ICommitGraphSidecar sidecar;
+    [Inject] private readonly ILogger<CommitGraphFigures> logger;
+
     public async Task FillAsync(DashboardValues values, CancellationToken cancellationToken)
     {
         if (values.IsSampling)
             return;
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         // By id prefix, through the stream: no index, and every state document whatever the collection's size.
         var mirrorCount = 0;
         var mirrorBytes = 0L;
-        await using (var stream = await session.Advanced.StreamAsync<RepositoryGraphState>(RepositoryGraphState.Prefix, token: cancellationToken))
+        await foreach (var streamed in session.StreamStartingWithAsync<RepositoryGraphState>(RepositoryGraphState.Prefix, cancellationToken))
         {
-            while (await stream.MoveNextAsync())
-            {
-                if (stream.Current.Document is not { HasMirror: true } state) continue;
-                mirrorCount++;
-                mirrorBytes += state.SizeBytes;
-            }
+            if (streamed.Document is not { HasMirror: true } state) continue;
+            mirrorCount++;
+            mirrorBytes += state.SizeBytes;
         }
 
         var metrics = await session.LoadAsync<CommitGraphMetrics>(CommitGraphMetrics.DocumentId, cancellationToken);

@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -36,6 +38,9 @@ namespace MintPlayer.Spark.Tests.Extensions;
 /// </remarks>
 public class XsrfMintingPlacementTests : SparkTestDriver
 {
+    /// <summary>The users' and roles' documents, so a relational store has their tables.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddAuthentication<SparkUser>();
+
     private const string CookieName = "XSRF-TOKEN";
 
     private async Task<IHost> StartAsync()
@@ -45,8 +50,7 @@ public class XsrfMintingPlacementTests : SparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
                     services.AddAuthorization();
                     services.AddRouting();
@@ -111,7 +115,7 @@ public class XsrfMintingPlacementTests : SparkTestDriver
                         });
                     });
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
     }
 
     /// <summary>Everything a browser would be holding after a response.</summary>
@@ -169,7 +173,7 @@ public class XsrfMintingPlacementTests : SparkTestDriver
         var existing = await store.FindByNameAsync("PROBE@EXAMPLE.COM", CancellationToken.None);
         if (existing is not null)
         {
-            await WaitForIndexesAsync();
+            await WaitForConsistencyAsync();
             return;
         }
 
@@ -184,7 +188,7 @@ public class XsrfMintingPlacementTests : SparkTestDriver
             SecurityStamp = Guid.NewGuid().ToString(),
         };
         (await store.CreateAsync(user, CancellationToken.None)).Succeeded.Should().BeTrue();
-        await WaitForIndexesAsync();
+        await WaitForConsistencyAsync();
     }
 
     /// <summary>

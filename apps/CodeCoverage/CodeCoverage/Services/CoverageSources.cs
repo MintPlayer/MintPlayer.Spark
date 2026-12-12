@@ -1,5 +1,5 @@
 using CodeCoverage.Entities;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Services;
 
@@ -14,14 +14,15 @@ namespace CodeCoverage.Services;
 public static class CoverageSources
 {
     /// <summary>
-    /// The coverage source of <paramref name="commit"/>: its assembly when one exists (its ids follow the same
-    /// <c>{source}/tree</c> and <c>{source}/files/{hash}</c> scheme as a build's), else the latest finalized build for
-    /// commits that predate assemblies.
+    /// The coverage source of <paramref name="commit"/>: its assembly when one exists (its tree and files are keyed by
+    /// <see cref="BuildTreeSummary.DocumentId"/> and <see cref="FileCoverage.FilesPrefix"/> as a build's are), else the
+    /// latest finalized build for commits that predate assemblies.
     /// </summary>
-    public static async Task<string> ForCommitAsync(IAsyncDocumentSession session, Commit commit, CancellationToken cancellationToken)
+    public static async Task<string> ForCommitAsync(ISparkSession session, Commit commit, CancellationToken cancellationToken)
     {
-        var assemblyId = CommitAssembly.DocumentId(commit.Id!);
-        return await session.Advanced.ExistsAsync(assemblyId, cancellationToken) ? assemblyId : commit.LatestBuildId!;
+        // A stored id is lower case on every store (#536 D7), and the collection prefix in front of the commit's id is not.
+        var assemblyId = CommitAssembly.DocumentId(commit.Id.Value).ToLowerInvariant();
+        return await session.ExistsAsync(typeof(CommitAssembly), assemblyId, cancellationToken) ? assemblyId : commit.LatestBuildId!;
     }
 
     /// <summary>
@@ -29,18 +30,16 @@ public static class CoverageSources
     /// finalized before the summary existed fall back to streaming their <see cref="FileCoverage"/> documents and
     /// deriving it on the fly.
     /// </summary>
-    public static async Task<List<TreeFileSummary>> LoadTreeAsync(IAsyncDocumentSession session, string sourceId, CancellationToken cancellationToken)
+    public static async Task<List<TreeFileSummary>> LoadTreeAsync(ISparkSession session, string sourceId, CancellationToken cancellationToken)
     {
         var summary = await session.LoadAsync<BuildTreeSummary>(BuildTreeSummary.DocumentId(sourceId), cancellationToken);
         if (summary is not null)
             return summary.Files;
 
         var files = new List<TreeFileSummary>();
-        await using var stream = await session.Advanced.StreamAsync<FileCoverage>(
-            startsWith: $"{sourceId}/files/", token: cancellationToken);
-        while (await stream.MoveNextAsync())
+        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(FileCoverage.FilesPrefix(sourceId), cancellationToken))
         {
-            var file = stream.Current.Document;
+            var file = streamed.Document;
             files.Add(new TreeFileSummary
             {
                 Path = file.Path,

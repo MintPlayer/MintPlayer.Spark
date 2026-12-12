@@ -2,12 +2,9 @@ using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using CodeCoverage.Indexes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Commands.Batches;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Operations;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.MergeQueue;
 
@@ -33,50 +30,72 @@ public interface IKnownChecksRecorder
 /// <para>
 /// ⚠️ <b>A patch, never a save of the loaded repository.</b> Repository is rewritten by every upload (its headline
 /// coverage) and by every reconcile; a load-modify-save here would put back whatever those wrote in between. The patch
-/// touches <see cref="Repository.KnownChecks"/> alone and merges on the server, so two recorders racing on one
-/// repository both land.
-/// </para>
-/// <para>
-/// The script is a constant and every value travels in its arguments: nothing from a forge (a check name is anybody's
-/// text) is ever part of the script.
+/// merges into <see cref="Repository.KnownChecks"/> of the stored document at the save, and a save that lost a race
+/// runs it again on what won (#756 A2), so two recorders racing on one repository both land.
 /// </para>
 /// </remarks>
 [Register(typeof(IKnownChecksRecorder), ServiceLifetime.Scoped)]
 public partial class KnownChecksRecorder : IKnownChecksRecorder
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly TimeProvider time;
 
     /// <summary>
-    /// Upserts <c>args.checks</c> by <c>Id</c>: a later <c>LastSeenUtc</c> wins, a known kind or App and a set
-    /// <c>OnPullRequest</c> are never cleared, and
-    /// beyond <c>args.max</c> the oldest <c>LastSeenUtc</c> goes. Dates are ISO-8601 round-trip strings, which compare in
-    /// time order as text.
+    /// Upserts <paramref name="checks"/> into <paramref name="repository"/>'s list by <c>Id</c>: a later
+    /// <c>LastSeenUtc</c> wins, a known kind, App slug or App id and a set <c>OnPullRequest</c> are never cleared, and
+    /// beyond <paramref name="max"/> the oldest <c>LastSeenUtc</c> goes.
     /// </summary>
-    internal const string UpsertScript = """
-        var list = this.KnownChecks || [];
-        for (var i = 0; i < args.checks.length; i++) {
-            var seen = args.checks[i];
-            var found = null;
-            for (var j = 0; j < list.length; j++) {
-                if (list[j].Id === seen.Id) { found = list[j]; break; }
-            }
-            if (found === null) {
-                list.push(seen);
+    /// <returns>Whether the list changed. It depends on the stored list and the arguments alone, so a retry repeats it.</returns>
+    internal static bool Upsert(Repository repository, IReadOnlyList<ForgeCheck> checks, int max)
+    {
+        var list = repository.KnownChecks ?? [];
+        var changed = repository.KnownChecks is null;
+        foreach (var seen in checks)
+        {
+            var found = list.FirstOrDefault(known => string.Equals(known.Id, seen.Id, StringComparison.Ordinal));
+            if (found is null)
+            {
+                list.Add(new ForgeCheck
+                {
+                    Id = seen.Id,
+                    Name = seen.Name,
+                    Kind = seen.Kind,
+                    AppSlug = seen.AppSlug,
+                    AppId = seen.AppId,
+                    LastSeenUtc = seen.LastSeenUtc,
+                    OnPullRequest = seen.OnPullRequest,
+                });
+                changed = true;
                 continue;
             }
-            if (!found.LastSeenUtc || seen.LastSeenUtc > found.LastSeenUtc) found.LastSeenUtc = seen.LastSeenUtc;
-            if (seen.Kind !== null && seen.Kind !== undefined) found.Kind = seen.Kind;
-            if (seen.AppSlug !== null && seen.AppSlug !== undefined) found.AppSlug = seen.AppSlug;
-            if (seen.OnPullRequest === true) found.OnPullRequest = true;
-            found.Name = seen.Name;
+            if (seen.LastSeenUtc > found.LastSeenUtc)
+                changed |= Set(found.LastSeenUtc, seen.LastSeenUtc, v => found.LastSeenUtc = v);
+            if (seen.Kind is not null)
+                changed |= Set(found.Kind, seen.Kind, v => found.Kind = v);
+            if (seen.AppSlug is not null)
+                changed |= Set(found.AppSlug, seen.AppSlug, v => found.AppSlug = v);
+            if (seen.AppId is not null)
+                changed |= Set(found.AppId, seen.AppId, v => found.AppId = v);
+            if (seen.OnPullRequest)
+                changed |= Set(found.OnPullRequest, true, v => found.OnPullRequest = v);
+            changed |= Set(found.Name, seen.Name, v => found.Name = v);
         }
-        if (list.length > args.max) {
-            list.sort(function (a, b) { return a.LastSeenUtc < b.LastSeenUtc ? 1 : a.LastSeenUtc > b.LastSeenUtc ? -1 : 0; });
-            list = list.slice(0, args.max);
+        if (list.Count > max)
+        {
+            list = [.. list.OrderByDescending(known => known.LastSeenUtc).Take(max)];
+            changed = true;
         }
-        this.KnownChecks = list;
-        """;
+        repository.KnownChecks = list;
+        return changed;
+    }
+
+    private static bool Set<T>(T current, T value, Action<T> assign)
+    {
+        if (EqualityComparer<T>.Default.Equals(current, value))
+            return false;
+        assign(value);
+        return true;
+    }
 
     public async Task RecordAsync(string repositoryId, IEnumerable<ForgeCheck> reported, CancellationToken cancellationToken = default)
     {
@@ -87,18 +106,10 @@ public partial class KnownChecksRecorder : IKnownChecksRecorder
         if (due.Count == 0) return;
 
         // The patch must be this session's only write to the repository. A document saved before KnownChecks existed
-        // loads with an empty list, which the session counts as a change, and Raven refuses a deferred patch on a
-        // document it would also save. Evicting also keeps a caller's earlier load of it (the refresh) from being saved.
-        session.Advanced.Evict(repository);
-        session.Advanced.Defer(new PatchCommandData(repositoryId, null, new PatchRequest
-        {
-            Script = UpsertScript,
-            Values =
-            {
-                ["checks"] = due,
-                ["max"] = ForgeCheck.MaxKnown,
-            },
-        }));
+        // loads with an empty list, which the session counts as a change, and a patch of a document the session would
+        // also save is refused. Evicting also keeps a caller's earlier load of it (the refresh) from being saved.
+        session.Evict(repository);
+        session.Patch<Repository>(repositoryId, stored => Upsert(stored, due, ForgeCheck.MaxKnown));
         await session.SaveChangesAsync(cancellationToken);
     }
 }
@@ -111,7 +122,18 @@ public partial class KnownChecksRecipient : IRecipient<ForgeWebhookMessage<Check
     public Task HandleAsync(ForgeWebhookMessage<CheckReported> message, CancellationToken cancellationToken = default)
     {
         var evt = message.Event;
-        return recorder.RecordAsync(evt.RepositoryId, [new ForgeCheck { Name = evt.Name, Kind = evt.Kind, AppSlug = evt.AppSlug, OnPullRequest = evt.OnPullRequest }], cancellationToken);
+        return recorder.RecordAsync(evt.RepositoryId,
+            [
+                new ForgeCheck
+                {
+                    Name = evt.Name,
+                    Kind = evt.Kind,
+                    AppSlug = evt.AppSlug,
+                    AppId = evt.AppId,
+                    OnPullRequest = evt.OnPullRequest,
+                },
+            ],
+            cancellationToken);
     }
 }
 
@@ -140,7 +162,7 @@ public sealed record RefreshKnownChecksMessage
 /// </summary>
 public partial class RefreshKnownChecksRecipient : IRecipient<RefreshKnownChecksMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> forgeQueues;
     [Inject] private readonly IKnownChecksRecorder recorder;
     [Inject] private readonly ILogger<RefreshKnownChecksRecipient> logger;
@@ -163,8 +185,15 @@ public partial class RefreshKnownChecksRecipient : IRecipient<RefreshKnownChecks
             return;
         }
 
-        await recorder.RecordAsync(repository.Id!,
-            reported.Select(check => new ForgeCheck { Name = check.Name, Kind = check.Kind, AppSlug = check.AppSlug, OnPullRequest = check.OnPullRequest }),
+        await recorder.RecordAsync(repository.Id.Value,
+            reported.Select(check => new ForgeCheck
+            {
+                Name = check.Name,
+                Kind = check.Kind,
+                AppSlug = check.AppSlug,
+                AppId = check.AppId,
+                OnPullRequest = check.OnPullRequest,
+            }),
             cancellationToken);
     }
 }
@@ -188,7 +217,7 @@ public interface IKnownChecksScheduler
 [Register(typeof(IKnownChecksScheduler), ServiceLifetime.Scoped)]
 public partial class KnownChecksScheduler : IKnownChecksScheduler
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<KnownChecksScheduler> logger;
 
@@ -197,24 +226,24 @@ public partial class KnownChecksScheduler : IKnownChecksScheduler
         try
         {
             var ownerKey = account.OwnerKey;
-            var query = session.Query<Repository, Indexes.Repositories_Overview>();
-            if (waitForIndex)
-                query = query.Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(15)));
+            var query = waitForIndex
+                ? session.Query<VRepository, Repositories_Overview_View>(TimeSpan.FromSeconds(15))
+                : session.Query<VRepository, Repositories_Overview_View>();
 
-            var repositories = await query
+            var repositories = await session.ToListAsync(query
                 .Where(r => r.OwnerKey == ownerKey)
-                .Take(1024)
-                .ToListAsync(cancellationToken);
+                .Take(1024), cancellationToken);
 
             var now = DateTimeOffset.UtcNow;
             var queued = 0;
             foreach (var repository in repositories)
             {
-                if (repository.Connection == RepositoryConnection.Disconnected || repository.Archived) continue;
+                if (repository.Id is not { } repositoryId
+                    || repository.Connection == RepositoryConnection.Disconnected || repository.Archived) continue;
 
                 await messageBus.BroadcastOnceAsync(
-                    new RefreshKnownChecksMessage { RepositoryId = repository.Id! },
-                    RefreshKnownChecksMessage.DailyKey(repository.Id!, now),
+                    new RefreshKnownChecksMessage { RepositoryId = repositoryId },
+                    RefreshKnownChecksMessage.DailyKey(repositoryId, now),
                     cancellationToken);
                 queued++;
             }

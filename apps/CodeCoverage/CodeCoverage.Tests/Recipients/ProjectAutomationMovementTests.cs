@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Indexes;
 using CodeCoverage.LookupReferences;
@@ -6,7 +8,6 @@ using CodeCoverage.Services;
 using MintPlayer.Assertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Recipients;
@@ -33,19 +34,18 @@ namespace CodeCoverage.Tests.Recipients;
 /// neither is inferred from whether the item is an issue or a PR.
 /// </para>
 /// </remarks>
-public class ProjectAutomationMovementTests : CoverageRavenTest
+public class ProjectAutomationMovementTests : CoverageTest
 {
     private const string Owner = "MintPlayer";
     private const string Repo = "MintPlayer/MintPlayer.Spark";
     private const string DoneOption = "98236657";
 
-    private async Task<IDocumentStore> SeededStoreAsync(
-        IDocumentStore store, EWebhookEventType eventType,
+    private async Task<ISparkStore> SeededStoreAsync(
+        ISparkStore store, EWebhookEventType eventType,
         bool moveLinkedIssues = true, bool autoAddToBoard = true)
     {
-        new GitHubProjects_Overview().Execute(store);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new GitHubProject
         {
             NodeId = "PVT_test",
@@ -71,7 +71,7 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
         }, GitHubProject.DocumentId("PVT_test"));
         await session.SaveChangesAsync();
 
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         return store;
     }
 
@@ -88,12 +88,12 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
     [Fact]
     public async Task An_issue_event_adds_the_card_when_it_is_not_on_the_board()
     {
-        var store = await SeededStoreAsync(GetDocumentStore(), EWebhookEventType.IssuesOpened);
+        var store = await SeededStoreAsync(Store, EWebhookEventType.IssuesOpened);
         var cards = Substitute.For<IGitHubProjectCards>();
         cards.MoveIssueAsync(default!, default!, default!, default, default, default, default)
             .ReturnsForAnyArgs(ECardOutcome.Added);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var recipient = new ProjectAutomationRecipient(
             session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
@@ -113,12 +113,12 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
     [Fact]
     public async Task A_pull_request_event_adds_the_card_when_the_rule_says_so()
     {
-        var store = await SeededStoreAsync(GetDocumentStore(), EWebhookEventType.PullRequestOpened);
+        var store = await SeededStoreAsync(Store, EWebhookEventType.PullRequestOpened);
         var cards = Substitute.For<IGitHubProjectCards>();
         cards.MovePullRequestAsync(default!, default!, default!, default, default, default, default)
             .ReturnsForAnyArgs(ECardOutcome.Added);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var recipient = new ProjectAutomationRecipient(
             session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
@@ -142,14 +142,14 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
     public async Task A_rule_with_auto_add_off_adds_neither_the_pull_request_nor_its_linked_issue()
     {
         var store = await SeededStoreAsync(
-            GetDocumentStore(), EWebhookEventType.PullRequestOpened, autoAddToBoard: false);
+            Store, EWebhookEventType.PullRequestOpened, autoAddToBoard: false);
         var cards = Substitute.For<IGitHubProjectCards>();
         cards.MovePullRequestAsync(default!, default!, default!, default, default, default, default)
             .ReturnsForAnyArgs(ECardOutcome.NotOnBoard);
         cards.GetClosingIssuesAsync(default, default!, default!, default, default)
             .ReturnsForAnyArgs<IReadOnlyList<(string Repo, int Number)>>([("MintPlayer.Spark", 42)]);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var recipient = new ProjectAutomationRecipient(
             session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
@@ -172,12 +172,12 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
     public async Task An_issue_event_with_auto_add_off_does_not_add_the_card()
     {
         var store = await SeededStoreAsync(
-            GetDocumentStore(), EWebhookEventType.IssuesOpened, autoAddToBoard: false);
+            Store, EWebhookEventType.IssuesOpened, autoAddToBoard: false);
         var cards = Substitute.For<IGitHubProjectCards>();
         cards.MoveIssueAsync(default!, default!, default!, default, default, default, default)
             .ReturnsForAnyArgs(ECardOutcome.NotOnBoard);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var recipient = new ProjectAutomationRecipient(
             session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
@@ -201,14 +201,14 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
     public async Task A_merged_pull_request_moves_its_closing_issues_without_adding_them()
     {
         var store = await SeededStoreAsync(
-            GetDocumentStore(), EWebhookEventType.PullRequestMerged, autoAddToBoard: false);
+            Store, EWebhookEventType.PullRequestMerged, autoAddToBoard: false);
         var cards = Substitute.For<IGitHubProjectCards>();
         cards.MovePullRequestAsync(default!, default!, default!, default, default, default, default)
             .ReturnsForAnyArgs(ECardOutcome.Moved);
         cards.GetClosingIssuesAsync(default, default!, default!, default, default)
             .ReturnsForAnyArgs<IReadOnlyList<(string Repo, int Number)>>([("MintPlayer.Spark", 42)]);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var recipient = new ProjectAutomationRecipient(
             session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
@@ -228,12 +228,12 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
     [Fact]
     public async Task A_check_run_event_adds_the_pull_request_when_the_rule_says_so()
     {
-        var store = await SeededStoreAsync(GetDocumentStore(), EWebhookEventType.CheckRunCompleted);
+        var store = await SeededStoreAsync(Store, EWebhookEventType.CheckRunCompleted);
         var cards = Substitute.For<IGitHubProjectCards>();
         cards.MovePullRequestAsync(default!, default!, default!, default, default, default, default)
             .ReturnsForAnyArgs(ECardOutcome.Added);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var recipient = new ProjectAutomationRecipient(
             session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
@@ -259,14 +259,14 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
     [Fact]
     public async Task A_ready_for_review_pull_request_moves_its_linked_issues()
     {
-        var store = await SeededStoreAsync(GetDocumentStore(), EWebhookEventType.PullRequestReadyForReview);
+        var store = await SeededStoreAsync(Store, EWebhookEventType.PullRequestReadyForReview);
         var cards = Substitute.For<IGitHubProjectCards>();
         cards.MovePullRequestAsync(default!, default!, default!, default, default, default, default)
             .ReturnsForAnyArgs(ECardOutcome.NotOnBoard);
         cards.GetClosingIssuesAsync(default, default!, default!, default, default)
             .ReturnsForAnyArgs<IReadOnlyList<(string Repo, int Number)>>([("MintPlayer.Spark", 376)]);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var recipient = new ProjectAutomationRecipient(
             session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
@@ -287,12 +287,12 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
     public async Task A_rule_with_linked_issue_movement_off_never_looks_them_up()
     {
         var store = await SeededStoreAsync(
-            GetDocumentStore(), EWebhookEventType.PullRequestReadyForReview, moveLinkedIssues: false);
+            Store, EWebhookEventType.PullRequestReadyForReview, moveLinkedIssues: false);
         var cards = Substitute.For<IGitHubProjectCards>();
         cards.MovePullRequestAsync(default!, default!, default!, default, default, default, default)
             .ReturnsForAnyArgs(ECardOutcome.Moved);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var recipient = new ProjectAutomationRecipient(
             session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
@@ -314,14 +314,14 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
     public async Task A_rule_that_opts_in_adds_a_linked_issue_that_is_not_on_the_board()
     {
         var store = await SeededStoreAsync(
-            GetDocumentStore(), EWebhookEventType.PullRequestReadyForReview, autoAddToBoard: true);
+            Store, EWebhookEventType.PullRequestReadyForReview, autoAddToBoard: true);
         var cards = Substitute.For<IGitHubProjectCards>();
         cards.MovePullRequestAsync(default!, default!, default!, default, default, default, default)
             .ReturnsForAnyArgs(ECardOutcome.NotOnBoard);
         cards.GetClosingIssuesAsync(default, default!, default!, default, default)
             .ReturnsForAnyArgs<IReadOnlyList<(string Repo, int Number)>>([("MintPlayer.Spark", 376)]);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var recipient = new ProjectAutomationRecipient(
             session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
 

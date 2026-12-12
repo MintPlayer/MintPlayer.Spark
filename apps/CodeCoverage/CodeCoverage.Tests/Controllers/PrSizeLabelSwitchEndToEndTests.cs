@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -7,7 +8,6 @@ using CodeCoverage.Feedback;
 using CodeCoverage.PrSize;
 using CodeCoverage.Tests._Infrastructure;
 using MintPlayer.Spark.Messaging.Models;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Controllers;
@@ -18,6 +18,7 @@ namespace CodeCoverage.Tests.Controllers;
 /// stores nothing; "Remove labels" stores and queues a removal per inheriting repository, "Keep labels" stores and queues
 /// none, and Cancel stores nothing. A changed scale queues a reconcile (D4.2).
 /// </summary>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class PrSizeLabelSwitchEndToEndTests(OwnerPrivacyHostFixture host) : IClassFixture<OwnerPrivacyHostFixture>
 {
@@ -92,24 +93,26 @@ public class PrSizeLabelSwitchEndToEndTests(OwnerPrivacyHostFixture host) : ICla
     /// <summary>The labeller on for acme, and the public repository (which inherits) carrying one label it wrote.</summary>
     private async Task ArrangeAsync()
     {
-        using var session = host.Store.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         var account = await session.LoadAsync<Account>(host.AccountId);
         account.PrSizeLabels = true;
         if (account.PrSizeLabelScale.Count == 0) account.PrSizeLabelScale = PrSizeDefaults.Scale();
         var repository = await session.LoadAsync<Repository>(host.PublicRepositoryId);
         repository.PrSizeLabels = LookupReferences.EPrSizeLabelPolicy.Inherit;
         repository.PrSizeLabelState = [new ManagedLabel { RowId = "m", Name = "size/M", Color = "eebb00", Description = "30 to 99 lines" }];
-        foreach (var message in await session.Query<SparkMessage>().Where(m => m.QueueName == CoverageQueues.PrSizeLabels).ToListAsync())
+        foreach (var message in await session.ToListAsync(session.Query<SparkMessage>().Where(m => m.QueueName == CoverageQueues.PrSizeLabels)))
             session.Delete(message);
         await session.SaveChangesAsync();
-        // The save's question counts the repositories through the overview index; let it see this state first.
-        await session.Query<Repository, Indexes.Repositories_Overview>().Customize(c => c.WaitForNonStaleResults()).Take(1).ToListAsync();
+        // The save's question counts the repositories through the overview view; let it see this state first. The view is
+        // the app's: an xUnit v3 test project is an executable, so the index generator gives it an undeployed copy of every
+        // generated view under CodeCoverage.Tests.Indexes, which a bare `Indexes.` here would name.
+        await session.ToListAsync(session.Query<global::CodeCoverage.Indexes.VRepository, global::CodeCoverage.Indexes.Repositories_Overview_View>().Take(1));
     }
 
     /// <summary>The class shares one host: put back what the other tests assert on.</summary>
     private async Task RestoreAsync()
     {
-        using var session = host.Store.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         var account = await session.LoadAsync<Account>(host.AccountId);
         account.PrSizeLabels = false;
         account.PrSizeLabelScale = PrSizeDefaults.Scale();
@@ -119,7 +122,7 @@ public class PrSizeLabelSwitchEndToEndTests(OwnerPrivacyHostFixture host) : ICla
 
     private async Task<Account> LoadAccountAsync()
     {
-        using var session = host.Store.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         return await session.LoadAsync<Account>(host.AccountId);
     }
 
@@ -133,11 +136,12 @@ public class PrSizeLabelSwitchEndToEndTests(OwnerPrivacyHostFixture host) : ICla
         var deadline = DateTime.UtcNow.AddSeconds(10);
         while (true)
         {
-            using var session = host.Store.OpenAsyncSession();
-            var messages = await session.Query<SparkMessage>().Customize(c => c.WaitForNonStaleResults())
-                .Where(m => m.QueueName == CoverageQueues.PrSizeLabels).ToListAsync();
+            using var session = host.Store.OpenSession();
+            var messages = await session.ToListAsync(session.Query<SparkMessage>()
+                .Where(m => m.QueueName == CoverageQueues.PrSizeLabels));
             var count = messages.Count(m => m.MessageType.Contains(typeof(T).Name, StringComparison.Ordinal)
-                && m.PayloadJson.Contains(host.PublicRepositoryId, StringComparison.Ordinal));
+                // The payload carries the loaded (lower-case) id (#536 D7).
+                && m.PayloadJson.Contains(host.PublicRepositoryId, StringComparison.OrdinalIgnoreCase));
             if (count >= expected || DateTime.UtcNow > deadline) return count;
             await Task.Delay(100);
         }

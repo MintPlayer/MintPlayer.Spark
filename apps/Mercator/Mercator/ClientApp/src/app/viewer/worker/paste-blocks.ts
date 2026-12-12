@@ -1,0 +1,83 @@
+import {
+  blockCreateCommand,
+  blocksInCreationOrder,
+  remapHeadReferences,
+  type BlockSpec,
+  type ClipboardBlock,
+  type ClipboardPayload,
+  type Command,
+  type HeadTargets,
+  type Operation,
+  type RecordObject,
+  type RecordValue,
+} from '@mintplayer/mercator-cad';
+
+// The blocks a paste creates (styles PRD D45): a shape that inserts a block the drawing lacks travels with the block's
+// definition, and the paste makes the block first, a nested block before the block that inserts it, so the copied inserts
+// find it. Apart from the worker so that it can be tested.
+
+/** What the worker lends the creation. */
+export interface BlockCreation {
+  readonly payload: ClipboardPayload;
+  /** The blocks of the payload the drawing lacks (`missingHeads(...).blocks`). */
+  readonly missing: readonly ClipboardBlock[];
+  /** The target's handles by kind and upper-cased name; the blocks made are added to `blocks`. */
+  readonly targets: { readonly [kind in keyof HeadTargets]: Map<string, string> };
+  readonly commandName: string;
+  /** The block record table's handle and record as the drawing holds it now. */
+  readonly table: readonly [string, RecordObject];
+  /** The handle of layer 0, which a block's own BLOCK and ENDBLK sit on. */
+  readonly layerZero: string;
+  take(): number;
+  /** The saves' bookkeeping: the table changed (it came from the server), and a head record, or a block's entity record, was made. */
+  loadedHead(handle: string): void;
+  placedHead(handle: string): void;
+  placedEntity(handle: string, blockHandle: string, isEntity: boolean): void;
+}
+
+const compose = (name: string, first: Command, second: Command): Command => ({
+  name,
+  operations: [...first.operations, ...second.operations],
+  inverses: [...second.inverses, ...first.inverses],
+});
+
+/** The block record table's record as the open document's table stands: its entries by name and in order (§5.37). */
+export function blockTableRecord(original: RecordObject, entries: readonly { readonly handle: number; readonly name: string }[]): RecordObject {
+  const items: RecordValue[] = entries.map((entry) => ({ $h: entry.handle.toString(16).toUpperCase() }));
+  const pairs: [string, RecordValue][] = entries.map((entry, index) => [entry.name.toUpperCase(), index]);
+  return { ...original, items, byName: { $m: pairs } };
+}
+
+/**
+ * The command that creates the missing blocks with their definitions, or null when there are none to make. The shapes' records
+ * are remapped to the drawing's layers, linetypes and blocks; a block the drawing already has is not touched (its own wins).
+ */
+export function createBlocks(context: BlockCreation): Command | null {
+  let command: Command | null = null;
+  let table = context.table;
+  for (const block of blocksInCreationOrder(context.missing)) {
+    // A reference out of the shape that is no head row names nothing in this drawing (S7): it is dropped.
+    const shapes = (block.entities ?? []).map((shape) => {
+      const inside = new Set(shape.map(([key]) => key));
+      return shape.map(([key, record]) => [key, remapHeadReferences(record, context.payload.heads, context.targets, inside).value] as const);
+    });
+    const spec: BlockSpec = { name: block.name, base: block.base, shapes, layer: context.layerZero, keepLayers: true };
+    const made = blockCreateCommand(context.commandName, table, spec, context.take, {});
+    if ('refused' in made) continue;
+    const tableOperation = made.operations[0];
+    if (tableOperation.op === 'put') table = [table[0], tableOperation.record];
+    const blockOperation = made.operations[1];
+    if (blockOperation.op !== 'put') continue;
+    const blockHandle = blockOperation.handle;
+    context.targets.blocks.set(block.name.toUpperCase(), blockHandle);
+    context.loadedHead(context.table[0]);
+    // The table, the block record, BLOCK and ENDBLK are the head's; each shape's records are the block's entity cell's.
+    made.operations.forEach((operation: Operation, index: number) => {
+      if (operation.op !== 'put' || index === 0) return;
+      if (index < 4) context.placedHead(operation.handle);
+      else context.placedEntity(operation.handle, blockHandle, operation.record['$k'] !== undefined);
+    });
+    command = command === null ? made : compose(context.commandName, command, made);
+  }
+  return command;
+}

@@ -1,12 +1,17 @@
 @use '../../styles/actionbar';
 
 :host {
+  // It grows to fill `main`, so a short list keeps what follows it (an app's footer) at the bottom. A paged list is
+  // never shrunk below its rows: `main` is a flex column, and with `min-height: 0` it was squeezed to the space left,
+  // its rows spilled out, and the footer sat after the squeezed box, over the table.
   display: flex;
   flex-direction: column;
   flex: 1;
-  min-height: 0;
 
   &.virtual-scrolling {
+    // Only the virtual datatable takes the space left and scrolls its own viewport, so only it may shrink to it.
+    min-height: 0;
+
     // Bleed out of main's padding on both sides and the bottom so the datatable's own viewport is
     // flush with the scrollport. Reads the same `--spark-main-padding` the action bar cancels, so
     // there is one source for the inset rather than a literal copied per call site.

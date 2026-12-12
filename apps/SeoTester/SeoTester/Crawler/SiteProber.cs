@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using MintPlayer.SourceGenerators.Attributes;
 using SeoTester.Checks;
 using SeoTester.Crawling;
 using SeoTester.Dns;
@@ -25,8 +26,14 @@ public sealed record ProbeOutcome(RobotsTxt Robots, RobotsFacts RobotsFacts, Sit
 /// probes for exposed files run only when the run was granted them (verified sites by default, D11). A failing
 /// measurement makes its checks "error" (never a fail) and the probe carries on.
 /// </summary>
-public sealed class SiteProber(ISeoFetcher fetcher, ExternalLookups lookups, TimeProvider time, ILogger<SiteProber> logger)
+[Register(ServiceLifetime.Scoped, SeoCrawlerServices.ServicesMethod)]
+public sealed partial class SiteProber
 {
+    [Inject] private readonly ISeoFetcher fetcher;
+    [Inject] private readonly ExternalLookups lookups;
+    [Inject] private readonly TimeProvider time;
+    [Inject] private readonly ILogger<SiteProber> logger;
+
     private const int SmallFile = 64 * 1024;
     private const int MaxSitemapBytes = 10 * 1024 * 1024;
     private const int MaxChildSitemaps = 3;

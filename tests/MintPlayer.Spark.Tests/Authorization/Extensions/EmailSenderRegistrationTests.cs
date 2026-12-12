@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -41,14 +42,13 @@ public class EmailSenderRegistrationTests(SparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     services.AddAuthorization();
                     services.AddRouting();
                     configure?.Invoke(services);
                 })
                 .Configure(app => app.UseRouting()))
-            .StartAsync();
+            .StartReadiedAsync();
     }
 
     /// <summary>

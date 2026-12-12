@@ -4,10 +4,8 @@ using CodeCoverage.Indexes;
 using CodeCoverage.LookupReferences;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Recipients;
 
@@ -17,7 +15,7 @@ namespace CodeCoverage.Recipients;
 /// </summary>
 public partial class ProjectAutomationRecipient : IRecipient<ProjectAutomationMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IGitHubProjectCards cards;
     [Inject] private readonly ILogger<ProjectAutomationRecipient> logger;
 
@@ -47,12 +45,12 @@ public partial class ProjectAutomationRecipient : IRecipient<ProjectAutomationMe
             return;
         }
 
-        var boards = await session.Query<GitHubProject, GitHubProjects_Overview>()
+        var boardRows = await session.ToListAsync(session.Query<VGitHubProject, GitHubProjects_Overview_View>()
             .Where(p => p.OwnerLogin == owner
                         && p.AutomationEnabled
                         && p.Connection != RepositoryConnection.Disconnected)
-            .Take(MaxBoardsPerOwner)
-            .ToListAsync(cancellationToken);
+            .Take(MaxBoardsPerOwner), cancellationToken);
+        var boards = await session.LoadDocumentsAsync<GitHubProject>(boardRows.Select(p => p.Id), cancellationToken);
 
         if (boards.Count == 0)
             return;

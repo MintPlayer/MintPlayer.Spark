@@ -34,9 +34,10 @@ public class SparkRateLimiterOptions
     /// </para>
     /// <para>
     /// All prefixes share one bucket per client IP, exactly as <c>/spark</c> and <c>/connect</c>
-    /// already do: the budget is a per-caller allowance, not a per-route one. For a distinct budget
-    /// on one route, declare a named ASP.NET rate-limiting policy and attach it to that endpoint
-    /// with <c>[EnableRateLimiting]</c>; this option decides <em>scope</em>, not per-route cost.
+    /// already do: the budget is a per-caller allowance, not a per-route one. For a stricter limit
+    /// on one route, attach a named ASP.NET policy with <c>[EnableRateLimiting]</c>, which applies on
+    /// top of this one; for a budget of its own, larger or not, name one in <see cref="Budgets"/>.
+    /// This option decides <em>scope</em>, not per-route cost.
     /// </para>
     /// <para>
     /// Must not be empty. A limiter asked to meter nothing is a security control that silently does
@@ -50,4 +51,33 @@ public class SparkRateLimiterOptions
     /// </para>
     /// </summary>
     public string[] PathPrefixes { get; set; } = ["/spark", "/connect"];
+
+    /// <summary>
+    /// Budgets of their own, by name. An endpoint carrying <see cref="SparkRateLimitBudgetAttribute"/> with a name found
+    /// here draws on the caller's bucket of that name instead of the shared one, inside <see cref="PathPrefixes"/> or not.
+    /// <para>
+    /// For a route whose callers legitimately send many cheap requests, such as a viewer reading a drawing's parts one
+    /// request each: the shared budget would refuse them, and an ASP.NET policy attached to the route can only add to it,
+    /// never loosen it. A name with no budget here draws on the shared bucket, so a misspelling never unthrottles a route.
+    /// </para>
+    /// </summary>
+    public Dictionary<string, SparkRateLimitBudget> Budgets { get; } = new(StringComparer.Ordinal);
+}
+
+/// <summary>A named budget of <see cref="SparkRateLimiterOptions.Budgets"/>: requests per window, per client IP.</summary>
+public sealed class SparkRateLimitBudget
+{
+    public int PermitLimit { get; set; } = 150;
+
+    public TimeSpan Window { get; set; } = TimeSpan.FromSeconds(10);
+}
+
+/// <summary>
+/// The endpoint's requests draw on the caller's budget of this name (<see cref="SparkRateLimiterOptions.Budgets"/>)
+/// instead of the shared one.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class SparkRateLimitBudgetAttribute(string name) : Attribute
+{
+    public string Name { get; } = name;
 }

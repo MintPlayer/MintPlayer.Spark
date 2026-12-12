@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import path from 'node:path';
 import { test } from 'node:test';
 
 import {
@@ -202,4 +203,27 @@ test('an absolute workspace path with no <source> resolves', () => {
 
 test('no upload glob reaches a demo app', () => {
   for (const g of UPLOAD_GLOBS) assert.doesNotMatch(g, /^apps\/(\*|DemoApp|Fleet|HR|QnA|SparkId)\//);
+});
+
+// Owner, 2026-12-04 (#751): the production apps' suites, Mercator's libraries and its SPA are measured. CI wrote these
+// reports before and threw them away. The C# folders carry the suffix the test jobs give them (`--<artifact>`).
+test('the production apps, the Mercator libraries and the Mercator SPA are expected and uploaded', () => {
+  const reports = [
+    'apps/Mercator/Mercator.Tests/coverage/1a2b--apps/coverage.cobertura.xml',
+    'apps/MintPlayer/MintPlayer.Tests/coverage/1a2b--apps/coverage.cobertura.xml',
+    'apps/MintPlayer/MintPlayer.Migration.Tests/coverage/1a2b--libs/coverage.cobertura.xml',
+    'apps/SeoTester/SeoTester.Tests/coverage/1a2b--seotester-1/coverage.cobertura.xml',
+    ...['cad', 'core', 'formats', 'render', 'snap'].map((lib) => `libs/mercator/${lib}/coverage/cobertura-coverage.xml`),
+    'coverage/@spark-apps/mercator/cobertura-coverage.xml',
+  ];
+  for (const report of reports) {
+    assert.ok(
+      EXPECTED_REPORTS.some((entry) => entry.glob !== undefined && path.matchesGlob(report, entry.glob)),
+      `${report} is an expected report`,
+    );
+    assert.ok(
+      UPLOAD_GLOBS.some((glob) => path.matchesGlob(report, glob)),
+      `${report} is uploaded`,
+    );
+  }
 });

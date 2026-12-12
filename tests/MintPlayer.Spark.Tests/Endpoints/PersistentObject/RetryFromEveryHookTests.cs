@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -214,7 +215,7 @@ public class RetryFromEveryHookTests(RetryFromEveryHookTests.Host host)
     /// prompt and the status, never the rows, so a sibling's probes cannot change their answer.
     /// The retry answer travels in each request body, so the host carries nothing between cases.
     /// </summary>
-    public sealed class Host : SharedSparkHost<RetryProbeContext>
+    public sealed class Host : SparkSharedHost<RetryProbeContext>
     {
         public string CookieHeader { get; private set; } = null!;
         public string XsrfToken { get; private set; } = null!;
@@ -226,7 +227,7 @@ public class RetryFromEveryHookTests(RetryFromEveryHookTests.Host host)
         }
 
         protected override SparkEndpointFactory<RetryProbeContext> CreateFactory() => new(
-            Store,
+            Database,
             [ProbeModel(), LineModel(), ReadModel()],
             configureServices: services =>
             {
@@ -263,7 +264,7 @@ public class RetryFromEveryHookTests(RetryFromEveryHookTests.Host host)
     {
         var probe = await SeedAsync();
         await AssertEmitsRetryAsync(
-            HttpMethod.Post, "/spark/po/delete", Wire.Typed(ProbeTypeId, id: probe.Id, etag: await StoredEtag.OfAsync(Store, probe.Id!)), "Delete?");
+            HttpMethod.Post, "/spark/po/delete", Wire.Typed(ProbeTypeId, id: probe.Id, etag: await StoredEtag.OfAsync<RetryProbe>(host.Factory.GetService<ISparkStore>(), probe.Id!)), "Delete?");
     }
 
     [Fact]
@@ -443,7 +444,7 @@ public class RetryFromEveryHookTests(RetryFromEveryHookTests.Host host)
             Lines = [new RetryProbeLine { Description = "Consultancy" }],
         };
 
-        using var session = Store.OpenAsyncSession();
+        using var session = host.Factory.OpenSession();
         await session.StoreAsync(probe);
         await session.SaveChangesAsync();
         return probe;
@@ -453,7 +454,7 @@ public class RetryFromEveryHookTests(RetryFromEveryHookTests.Host host)
     {
         var read = new RetryProbeRead { Reference = "READ-1" };
 
-        using var session = Store.OpenAsyncSession();
+        using var session = host.Factory.OpenSession();
         await session.StoreAsync(read);
         await session.SaveChangesAsync();
         return read;

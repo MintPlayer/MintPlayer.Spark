@@ -15,7 +15,6 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using MintPlayer.Spark.Authorization.Identity;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Mcp._Infrastructure;
@@ -45,11 +44,8 @@ public sealed class CoverageMcpHostCollection : ICollectionFixture<CoverageMcpHo
 /// Also trusts a test key for the <c>GitHubOidc</c> scheme, so a workflow token the app itself accepts can be shown to be
 /// refused on <c>/mcp</c> (D23). The MCP call limits are off: these tests make many anonymous calls from one address.
 /// </remarks>
-public sealed class CoverageMcpHostFixture : CoverageRavenTest, IAsyncLifetime
+public sealed class CoverageMcpHostFixture : CoverageHostFixture
 {
-    public IDocumentStore Store { get; private set; } = null!;
-    public CoverageWebAppFactory Factory { get; private set; } = null!;
-
     /// <summary>The key a test GitHub Actions token is signed with; the host's <c>GitHubOidc</c> scheme trusts it.</summary>
     public RsaSecurityKey WorkflowKey { get; } = new(RSA.Create(2048)) { KeyId = "test-workflow-key" };
 
@@ -59,50 +55,33 @@ public sealed class CoverageMcpHostFixture : CoverageRavenTest, IAsyncLifetime
     /// <summary>The seeded users' personal access tokens and acme's upload token.</summary>
     internal CoverageMcpSeed.Credentials Credentials { get; private set; } = null!;
 
-    public Task InitializeAsync()
-    {
-        Store = GetDocumentStore();
-        Factory = new CoverageWebAppFactory(Store, services =>
-            {
-                services.RemoveAll<IGitHubUserTokenService>();
-                services.AddSingleton<IGitHubUserTokenService>(new StubGitHubUserTokens());
+    protected override CoverageWebAppFactory CreateFactory() => new(Database, services =>
+        {
+            services.RemoveAll<IGitHubUserTokenService>();
+            services.AddSingleton<IGitHubUserTokenService>(new StubGitHubUserTokens());
 
-                // GitHub's REST API (the user's owners, comparisons): a new handler per pipeline, over one script, because
-                // the factory disposes the handlers it rotates.
-                services.AddHttpClient(Microsoft.Extensions.Options.Options.DefaultName)
-                    .ConfigurePrimaryHttpMessageHandler(() => new StubGitHubApi(GitHubApi));
+            // GitHub's REST API (the user's owners, comparisons): a new handler per pipeline, over one script, because
+            // the factory disposes the handlers it rotates.
+            services.AddHttpClient(Microsoft.Extensions.Options.Options.DefaultName)
+                .ConfigurePrimaryHttpMessageHandler(() => new StubGitHubApi(GitHubApi));
 
-                services.PostConfigure<JwtBearerOptions>(GitHubOidc.SchemeName, options =>
-                {
-                    options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(
-                        new OpenIdConnectConfiguration { Issuer = GitHubOidc.Issuer, SigningKeys = { WorkflowKey } });
-                    options.TokenValidationParameters.IssuerSigningKey = WorkflowKey;
-                });
-            },
-            settings: new Dictionary<string, string?>
+            services.PostConfigure<JwtBearerOptions>(GitHubOidc.SchemeName, options =>
             {
-                ["Spark:Mcp:Quota:AnonymousPerMinute"] = "0",
-                ["Spark:Mcp:Quota:SignedInPerMinute"] = "0",
+                options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(
+                    new OpenIdConnectConfiguration { Issuer = GitHubOidc.Issuer, SigningKeys = { WorkflowKey } });
+                options.TokenValidationParameters.IssuerSigningKey = WorkflowKey;
             });
+        },
+        settings: new Dictionary<string, string?>
+        {
+            ["Spark:Mcp:Quota:AnonymousPerMinute"] = "0",
+            ["Spark:Mcp:Quota:SignedInPerMinute"] = "0",
+        });
 
-        // Boot here, so a startup failure is attributed to the fixture (see CoverageWebHostFixture).
-        _ = Factory.CreateClient();
-        Credentials = CoverageMcpSeed.SeedAsync(Store, GitHubApi).GetAwaiter().GetResult();
-        WaitForIndexing(Store);
-        return Task.CompletedTask;
-    }
-
-    /// <summary>The same three independent, non-throwing teardown steps as <see cref="CoverageWebHostFixture"/>.</summary>
-    public async Task DisposeAsync()
+    protected override async Task OnBootedAsync()
     {
-        try { await Factory.DisposeAsync(); }
-        catch (Exception ex) { Console.WriteLine($"[CoverageMcpHostFixture] host disposal faulted: {ex}"); }
-
-        try { Store?.Dispose(); }
-        catch (Exception ex) { Console.WriteLine($"[CoverageMcpHostFixture] store disposal faulted: {ex}"); }
-
-        try { base.Dispose(); }
-        catch (Exception ex) { Console.WriteLine($"[CoverageMcpHostFixture] RavenDB test-driver disposal faulted: {ex}"); }
+        Credentials = await CoverageMcpSeed.SeedAsync(Store, GitHubApi);
+        await WaitForViewsAsync();
     }
 
     /// <summary>A GitHub Actions workflow token for <c>acme/open</c>, signed with <see cref="WorkflowKey"/>.</summary>

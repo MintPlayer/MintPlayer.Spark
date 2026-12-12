@@ -37,15 +37,85 @@ public partial class TemplateContentTests
         projects.Where(p => !outputs.Contains(p) || !outputs.Contains("../" + p)).Should().BeEmpty("primaryOutputs lists every project in both layouts");
     }
 
-    /// <summary>The test project is built on MintPlayer.Spark.Testing (SparkTestDriver), which the template pins (core).</summary>
+    /// <summary>
+    /// No file ends with a conditional block. When the condition is false, the template engine leaves the block's
+    /// closing <c>#endif</c> behind if it is the file's last line: <c>--no-client</c> generated a Program.cs ending in a
+    /// stray <c>#endif</c>, which fails to build with CS1028 (#756 M4, 2026-12-05). Content that only some choices
+    /// get belongs in a file of its own, excluded by a source modifier.
+    /// </summary>
     [Fact]
-    public void The_tests_project_references_the_testing_package_and_the_host()
+    public void No_template_file_ends_with_a_conditional_directive()
     {
-        var csproj = XDocument.Parse(TemplateRepository.Read("SparkApp.Tests/SparkApp.Tests.csproj"));
+        var content = Path.Combine(TemplateRepository.TemplateProject, "content");
+        string[] text = [".cs", ".csproj", ".props", ".targets", ".json", ".slnx", ".ts", ".html", ".scss", ".xml"];
+        var files = Directory.EnumerateFiles(content, "*", SearchOption.AllDirectories)
+            .Where(path => text.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+            .Where(path => !Path.GetRelativePath(content, path).Replace('\\', '/').Split('/')
+                .Any(part => part is "bin" or "obj" or "node_modules" or "dist" or ".angular"))
+            .ToList();
 
-        csproj.Descendants("PackageReference").Select(r => r.Attribute("Include")?.Value).Should().Contain("MintPlayer.Spark.Testing");
+        files.Should().NotBeEmpty();
+        files.Where(path => File.ReadAllLines(path).LastOrDefault(line => line.Trim().Length > 0) is { } last && Directive().IsMatch(last))
+            .Select(path => Path.GetRelativePath(content, path))
+            .Should().BeEmpty("a false block at the end of a file leaves its #endif in the generated file");
+    }
+
+    /// <summary>
+    /// The test project is neutral on every store (#756 D8): <c>SparkTestDriver</c> runs it on the store whose testing
+    /// package it references, under that store's condition, and the template pins each of them (core). The package adds
+    /// the database line on build (#777 D6), so the project writes none. InMemory has no package of its own, so its
+    /// project gets <c>SparkTestDatabase.cs</c> with the line, and every other store's project goes without the file.
+    /// </summary>
+    [Fact]
+    public void The_tests_project_references_the_chosen_stores_testing_package_and_the_host()
+    {
+        var text = TemplateRepository.Read("SparkApp.Tests/SparkApp.Tests.csproj");
+        var csproj = XDocument.Parse(text);
+        (string Condition, string Package)[] stores =
+        [
+            ("IsRaven", "MintPlayer.Spark.Testing.RavenDB"),
+            ("IsSqlServer", "MintPlayer.Spark.Testing.SqlServer"),
+            ("IsPostgreSql", "MintPlayer.Spark.Testing.PostgreSql"),
+        ];
+
+        foreach (var (condition, package) in stores)
+        {
+            Blocks(text, condition).Should().Contain(block => block.Contains($"<PackageReference Include=\"{package}\" />"), condition);
+            Manifest.Core.Select(p => Path.GetFileNameWithoutExtension(p.Project)).Should().Contain(package);
+        }
+        TemplateRepository.Read("SparkApp.Tests/SparkTestDatabase.cs")
+            .Should().Contain("[assembly: SparkTestDatabase<InMemorySparkTestDatabaseProvider>]").And.NotContain("#if");
+        var sources = JsonNode.Parse(TemplateRepository.Read(".template.config/template.json"))!["sources"]!.AsArray();
+        foreach (var source in sources)
+            source!["modifiers"]!.AsArray()
+                .Any(modifier => (string?)modifier!["condition"] == "(!IsInMemory)"
+                    && modifier["exclude"]!.AsArray().Any(path => (string?)path == "SparkApp.Tests/SparkTestDatabase.cs"))
+                .Should().BeTrue("only the InMemory project writes its line; a store's package adds it");
         csproj.Descendants("ProjectReference").Select(r => r.Attribute("Include")?.Value).Should().Contain(@"..\SparkApp\SparkApp.csproj");
-        Manifest.Core.Select(p => Path.GetFileNameWithoutExtension(p.Project)).Should().Contain("MintPlayer.Spark.Testing");
+        TemplateRepository.Read("SparkApp.Tests/PersonTests.cs").Should().Contain(": SparkTestDriver");
+    }
+
+    /// <summary>Each store's package is referenced by the host under its condition, and the template pins it (#756 D8).</summary>
+    [Fact]
+    public void The_host_references_the_chosen_stores_package()
+    {
+        var csproj = TemplateRepository.Read("SparkApp/SparkApp.csproj");
+        var program = TemplateRepository.Read("SparkApp/Program.cs");
+        (string Condition, string Package, string Registration)[] stores =
+        [
+            ("IsRaven", "MintPlayer.Spark.RavenDB", "spark.UseRavenDb();"),
+            ("IsSqlServer", "MintPlayer.Spark.SqlServer", "spark.UseSqlServer();"),
+            ("IsPostgreSql", "MintPlayer.Spark.PostgreSql", "spark.UsePostgreSql();"),
+        ];
+
+        foreach (var (condition, package, registration) in stores)
+        {
+            Blocks(csproj, condition).Should().Contain(block => block.Contains($"<PackageReference Include=\"{package}\" />"), condition);
+            Blocks(program, condition).Should().Contain(block => block.Contains(registration), condition);
+            Manifest.Core.Select(p => Path.GetFileNameWithoutExtension(p.Project)).Should().Contain(package);
+        }
+        Blocks(csproj, "IsRelational").Should().Contain(block => block.Contains("<PackageReference Include=\"MintPlayer.Spark.Relational.Design\""),
+            "synchronize loads the migration writer from the host's bin");
     }
 
     [Fact]
@@ -83,6 +153,24 @@ public partial class TemplateContentTests
             .ToList();
 
         missing.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// #728 Dec7: the client's frame is a choice, <c>&lt;spark-shell&gt;</c> by default or <c>&lt;spark-navbar&gt;</c>, and
+    /// <c>dotnet new</c> (so <c>spark new</c>) takes it as <c>--layout</c>.
+    /// </summary>
+    [Fact]
+    public void The_client_frame_is_the_layout_choice()
+    {
+        var layout = TemplateRepository.Symbols(Generated.TemplateJson)["Layout"]!;
+        layout["choices"]!.AsArray().Select(c => c!["choice"]!.GetValue<string>()).Should().Equal("shell", "navbar");
+        layout["defaultValue"]!.GetValue<string>().Should().Be("shell");
+        JsonNode.Parse(Generated.CliHostJson)!["symbolInfo"]!["Layout"]!["longName"]!.GetValue<string>().Should().Be("layout");
+
+        var shell = TemplateRepository.Read("SparkApp/ClientApp/src/app/shell/shell.component.ts");
+        Blocks(shell, "IsNavbar").Should().Contain(block => block.Contains("<spark-navbar"))
+            .And.Contain(block => block.Contains("'@mintplayer/ng-spark/layout/navbar'"));
+        shell.Should().Contain("<spark-shell").And.Contain("'@mintplayer/ng-spark/layout/shell'");
     }
 
     [Fact]

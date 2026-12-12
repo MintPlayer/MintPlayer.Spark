@@ -45,7 +45,7 @@ internal partial class ActionsResolver : IActionsResolver
         var typeName = typeof(T).Name;
 
         // 1. Try entity-specific actions (e.g., PersonActions)
-        var actionsType = FindActionsType($"{typeName}Actions");
+        var actionsType = FindActionsTypeFor(typeof(T));
         if (actionsType != null)
         {
             var actions = serviceProvider.GetService(actionsType)
@@ -117,25 +117,35 @@ internal partial class ActionsResolver : IActionsResolver
     /// The actions class named for <paramref name="entityType"/> (<c>{Entity}Actions</c>), without creating
     /// one: null when the type has none and is served by a registered or the default actions class.
     /// </summary>
-    internal static Type? FindActionsTypeFor(Type entityType) => FindActionsType($"{entityType.Name}Actions");
+    /// <remarks>
+    /// Keyed by the type, with static factories, so the lookup every <see cref="Resolve{T}"/> makes allocates neither the
+    /// class name nor a cache key string nor a closure (#701 M1).
+    /// </remarks>
+    internal static Type? FindActionsTypeFor(Type entityType)
+        => ReflectionCache.GetOrAdd<(string Op, Type Entity), Type?>(
+            ("ActionsResolver.FindActionsTypeFor", entityType),
+            static key => FindActionsType($"{key.Entity.Name}Actions"));
 
     private static Type? FindActionsType(string typeName)
     {
         // Negative caching matters here: when no Actions class exists for an entity, the
         // resolver still walks every loaded assembly on every request unless the null
         // is cached. ReflectionCache caches null too via Lazy<object?>.
-        return ReflectionCache.GetOrAdd<Type?>(
-            $"actionsType|{typeName}",
-            () =>
+        return ReflectionCache.GetOrAdd<(string Op, string TypeName), Type?>(
+            ("ActionsResolver.FindActionsType", typeName),
+            static key =>
             {
+                var typeName = key.TypeName;
                 // F3. Collect every match rather than taking the first. Returning the first made
                 // resolution depend on assembly enumeration order — which is not deterministic and
                 // is not something an author controls — and the answer was then cached for the
                 // process lifetime. Two classes with the same simple name in different namespaces
                 // therefore resolved to whichever the CLR happened to load first, so a duplicate
                 // could displace the real actions class and silently unrestrict its entity.
+                // Only an assembly built on Spark can declare an actions class; a same-named class anywhere else is not
+                // a match. Reading every loaded assembly's types also loaded the whole runtime's (#701 Spike D).
                 var matches = new List<Type>();
-                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                foreach (var assembly in SparkAssemblies.DependingOnSpark())
                 {
                     try
                     {

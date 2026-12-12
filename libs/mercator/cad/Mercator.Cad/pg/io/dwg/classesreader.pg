@@ -1,0 +1,96 @@
+// ACadSharp's DwgClassesReader (IO/DWG/DwgStreamReaders/DwgClassesReader.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: from R2007 the section starts with the R2004 fields (BS, RC, RC, B), as AutoCAD's twins
+// have them; ACadSharp reads a BL and a B (PRD §5.6, "Batch W2b").
+import { List } from "std.collections"
+import { ACadVersion } from "../../types"
+import { DxfClass, DxfClassCollection, ProxyFlags } from "../../classes/dxfclass"
+import { Notification, NotificationType } from "../notification"
+import { DwgBitReader } from "./bitreader"
+import { DwgFileHeader, classesEndSentinel, classesStartSentinel, sectionClasses, sentinelMatches } from "./sections"
+
+// DwgClassesReader.Read: the classes section into `classes`, a class whose DXF name is there already left out.
+// From R2007 the names are in a string stream at the end of the section; ACadSharp reads them through a merged
+// reader, here a second reader over the same bytes.
+fn readClassesSection(reader: DwgBitReader, header: DwgFileHeader, classes: DxfClassCollection,
+    notifications: List<Notification>) {
+  let version = (i32)header.version
+  let r2004Plus = version >= (i32)ACadVersion.AC1018
+  let r2007Plus = version >= (i32)ACadVersion.AC1021
+  if sentinelMatches(reader.readSentinel(), classesStartSentinel) == false {
+    classesSentinelWarning(notifications)
+  }
+
+  // RL: the size of the class data; the end, in bytes before R2007 and in bits from then on.
+  let size = (i53)reader.readInt()
+  var endSection: i53 = (i53)reader.position + size
+  // R2010 and later, when the maintenance version is past 3, and R2018: an RL, maybe the size's high 32 bits.
+  if version >= (i32)ACadVersion.AC1024 && header.maintenanceVersion > 3 || version > (i32)ACadVersion.AC1027 {
+    reader.readInt()
+  }
+
+  var text = reader
+  var flagPosition: i53 = 0
+  if r2007Plus {
+    // RL: the size in bits; the string stream flag is its last bit.
+    let start = reader.positionInBits()
+    flagPosition = start + (i53)reader.readInt() - 1
+    let savedOffset = reader.positionInBits()
+    endSection = reader.setPositionByFlag(flagPosition)
+    reader.setPositionInBits(savedOffset)
+    text = DwgBitReader.create(header.version, reader.data, reader.encoding)
+    text.setPositionInBits(endSection)
+  }
+
+  if r2004Plus {
+    // BS: the largest class number; RC, RC: 0; B: true. ACadSharp reads a BL and a B from R2007, which take the same
+    // 35 bits only while the largest number is above 255 (AutoCAD's twins: BS 549, RC 0, RC 0, B 1 in R2010 and R2018).
+    reader.readBitShort()
+    reader.readByte()
+    reader.readByte()
+    reader.readBit()
+  }
+
+  while classesPosition(reader, r2007Plus) < endSection {
+    let dxfClass = DxfClass()
+    dxfClass.classNumber = reader.readBitShort()
+    // In R13 the class's version; from R14 its proxy flags.
+    dxfClass.proxyFlags = (ProxyFlags)(i32)(u16)reader.readBitShort()
+    dxfClass.applicationName = text.readVariableText()
+    dxfClass.cppClassName = text.readVariableText()
+    dxfClass.dxfName = text.readVariableText()
+    dxfClass.wasZombie = reader.readBit()
+    dxfClass.itemClassId = reader.readBitShort()
+    if r2004Plus {
+      // BL: the objects of the class in the drawing; BL, BL: the DWG and maintenance versions; BL, BL: 0.
+      dxfClass.instanceCount = reader.readBitLong()
+      dxfClass.dwgVersion = (ACadVersion)reader.readBitLong()
+      dxfClass.maintenanceVersion = (i16)reader.readBitLong()
+      reader.readBitLong()
+      reader.readBitLong()
+    }
+    classes.tryAdd(dxfClass)
+  }
+
+  if r2007Plus {
+    reader.setPositionInBits(flagPosition + 1)
+  }
+  // RS: the CRC.
+  reader.resetShift()
+  if sentinelMatches(reader.readSentinel(), classesEndSentinel) == false {
+    classesSentinelWarning(notifications)
+  }
+}
+
+// getCurrPos: where the class data is read, in the unit of the section's end.
+fn classesPosition(reader: DwgBitReader, r2007Plus: bool): i53 {
+  if r2007Plus {
+    return reader.positionInBits()
+  }
+  return (i53)reader.position
+}
+
+fn classesSentinelWarning(notifications: List<Notification>) {
+  notifications.add(Notification(NotificationType.Warning, "Invalid section sentinel found in ${sectionClasses}"))
+}

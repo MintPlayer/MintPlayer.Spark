@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using MintPlayer.Spark.Authorization.Extensions;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Authorization.ResourceServer;
 
@@ -33,6 +35,7 @@ public sealed class RequireScopeAttribute : AuthorizeAttribute, IAuthorizationRe
     public IEnumerable<IAuthorizationRequirement> GetRequirements() => [new SparkScopeRequirement(Scopes)];
 }
 
+[Register(typeof(Microsoft.AspNetCore.Authorization.IAuthorizationHandler), ServiceLifetime.Singleton, "SparkResourceServerServices", Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed class SparkScopeRequirementHandler : AuthorizationHandler<SparkScopeRequirement>
 {
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, SparkScopeRequirement requirement)

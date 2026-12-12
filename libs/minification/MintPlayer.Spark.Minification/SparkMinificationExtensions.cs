@@ -1,8 +1,10 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Builder;
 using WebMarkupMin.AspNetCoreLatest;
 using WebMarkupMin.Core;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Minification;
 
@@ -40,15 +42,15 @@ public static class SparkMinificationExtensions
             options.PostConfigure(o => configuration.GetSection(SparkMinificationOptions.SectionName).Bind(o));
 
         // WebMarkupMin logs a page it could not minify (and leaves it as it was) through its own logger interface, which
-        // defaults to a null logger. Before AddWebMarkupMin, whose registration is a TryAdd.
-        builder.Services.TryAddSingleton<WebMarkupMin.Core.Loggers.ILogger, AspNetCoreLogger>();
+        // defaults to a null logger. Its logger ([assembly: Register] in AssemblyInfo.cs) goes before AddWebMarkupMin,
+        // whose registration is a TryAdd. SparkHtmlMinification is [Register] on the class.
+        builder.Services.AddSparkMinificationServices();
         builder.Services
             .AddWebMarkupMin(SparkHtmlMinification.ConfigureWebMarkupMin)
             .AddHtmlMinification();
         builder.Services.AddOptions<HtmlMinificationOptions>()
             .Configure<IOptions<SparkMinificationOptions>>((html, spark) => SparkHtmlMinification.ConfigureHtml(html, spark.Value));
 
-        builder.Services.AddSingleton<SparkHtmlMinification>();
         builder.Registry.AddMiddleware(
             app => app.ApplicationServices.GetRequiredService<SparkHtmlMinification>().Use(app),
             SparkMiddlewareStage.BeforePrerendering);
@@ -60,8 +62,12 @@ public static class SparkMinificationExtensions
 /// The WebMarkupMin wiring behind <see cref="SparkMinificationExtensions.AddMinification"/>. Its settings are fixed
 /// here and not exposed (PRD G4, G5): only <see cref="SparkMinificationOptions"/> is public.
 /// </summary>
-internal sealed class SparkHtmlMinification(IOptions<SparkMinificationOptions> options, ILogger<SparkHtmlMinification> logger)
+[Register(ServiceLifetime.Singleton)]
+internal sealed partial class SparkHtmlMinification
 {
+    [Inject] private readonly IOptions<SparkMinificationOptions> options;
+    [Inject] private readonly ILogger<SparkHtmlMinification> logger;
+
     /// <summary>
     /// Never minified: the development server's paths (the ones <c>UseSparkPrerendering</c> excludes from rendering), and
     /// the template files, whose bytes the Angular service worker checks against the hashes in <c>ngsw.json</c>.

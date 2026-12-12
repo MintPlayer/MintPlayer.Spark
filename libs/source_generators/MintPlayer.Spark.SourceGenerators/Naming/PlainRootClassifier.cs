@@ -39,6 +39,8 @@ internal static class PlainRootClassifier
 
                 // The synchronizer reads public roots only, and a root hidden by a derived one is not the root.
                 if (property.IsStatic || property.DeclaredAccessibility != Accessibility.Public) continue;
+                // An [IgnoreProperty] root is a stored collection that is no persistent object (#756 M8j): no model root.
+                if (property.IsIgnoredForSparkModel()) continue;
                 if (property.Type is not INamedTypeSymbol { TypeArguments.Length: 1 } queryable
                     || !SymbolEqualityComparer.Default.Equals(queryable.OriginalDefinition, rootQueryable))
                     continue;

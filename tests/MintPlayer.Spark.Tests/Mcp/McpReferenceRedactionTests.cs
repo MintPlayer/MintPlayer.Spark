@@ -17,8 +17,8 @@ namespace MintPlayer.Spark.Tests.Mcp;
 /// same caller: the references are absent from <c>get</c>, <c>describe</c> and <c>query</c> alike.
 /// Fixtures: <see cref="ReferenceTargetRightsTests"/>' <c>RtCar</c> (references <c>RtDriver</c>).
 /// </summary>
-public class McpReferenceRedactionTests(SparkSharedDatabase database)
-    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
+public class McpReferenceRedactionTests(McpSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<McpSharedDatabase>
 {
     private static readonly Guid CarTypeId = Guid.Parse("4c9d0000-00a1-4000-8000-0000000000a1");
     private static readonly Guid DriverTypeId = Guid.Parse("4c9d0000-00a2-4000-8000-0000000000a2");
@@ -75,19 +75,19 @@ public class McpReferenceRedactionTests(SparkSharedDatabase database)
 
     private async Task<SparkEndpointFactory<RtContext>> StartAsync(params string[] grants)
     {
-        using (var session = Store.OpenAsyncSession())
-        {
-            await session.StoreAsync(new RtDriver { Name = "Dora" }, "rtdrivers/mcp-1");
-            await session.StoreAsync(new RtCar { Name = "Alpha", Driver = "rtdrivers/mcp-1", Passengers = ["rtdrivers/mcp-1"], Owner = "rtdrivers/mcp-1" }, CarId);
-            await session.SaveChangesAsync();
-        }
-
-        return McpTestHost.Create<RtContext>(Store, Models(), SparkTestSecurity.Empty.Granting(grants),
+        var factory = McpTestHost.Create<RtContext>(Database, Models(), SparkTestSecurity.Empty.Granting(grants),
             configureServices: services =>
             {
                 services.AddScoped<RtCarActions>();
                 services.AddScoped<RtDriverActions>();
             });
+        // Through the host, whose model maps the fixtures on every store (#777).
+        await factory.SeedAsync(async session =>
+        {
+            await session.StoreAsync(new RtDriver { Name = "Dora" }, "rtdrivers/mcp-1");
+            await session.StoreAsync(new RtCar { Name = "Alpha", Driver = "rtdrivers/mcp-1", Passengers = ["rtdrivers/mcp-1"], Owner = "rtdrivers/mcp-1" }, CarId);
+        });
+        return factory;
     }
 
     [Theory]
@@ -122,7 +122,7 @@ public class McpReferenceRedactionTests(SparkSharedDatabase database)
 
         var describe = await CallAsync(client, "acme_describe", new { type = "RtCar" });
         await CallAsync(client, "acme_query", new { query = "rtcars" }); // creates the auto index
-        await WaitForIndexesAsync();
+        await WaitForConsistencyAsync();
         var query = await CallAsync(client, "acme_query", new { query = "rtcars" });
 
         describe.IsToolError.Should().BeFalse(describe.ToolText);
@@ -168,15 +168,17 @@ public class McpReferenceRedactionTests(SparkSharedDatabase database)
     public async Task A_sort_or_a_filter_on_a_hidden_reference_changes_nothing_as_on_the_web()
     {
         await using var factory = await StartAsync("QueryRead/RtCar");
-        using (var session = Store.OpenAsyncSession())
+        await factory.SeedAsync(async session =>
         {
+            // The drivers exist: a relational store keys a reference, and the caller cannot read them either way.
+            await session.StoreAsync(new RtDriver { Name = "Sort 1" }, "rtdrivers/mcp-sort-1");
+            await session.StoreAsync(new RtDriver { Name = "Sort 2" }, "rtdrivers/mcp-sort-2");
             await session.StoreAsync(new RtCar { Name = "Sort A", Driver = "rtdrivers/mcp-sort-2" }, "rtcars/mcp-sort-a");
             await session.StoreAsync(new RtCar { Name = "Sort B", Driver = "rtdrivers/mcp-sort-1" }, "rtcars/mcp-sort-b");
-            await session.SaveChangesAsync();
-        }
+        });
         var client = factory.CreateClient();
         await CallAsync(client, "acme_query", new { query = "rtcars" }); // creates the auto index
-        await WaitForIndexesAsync();
+        await WaitForConsistencyAsync();
         var sort = new[] { new { property = "Driver", direction = "desc" } };
         var filters = new[] { new { name = "Driver", includes = new[] { "rtdrivers/mcp-sort-1" } } };
 

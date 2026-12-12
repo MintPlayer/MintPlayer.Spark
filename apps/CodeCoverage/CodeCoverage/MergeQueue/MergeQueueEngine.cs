@@ -1,3 +1,5 @@
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using CodeCoverage.Commands;
@@ -5,15 +7,16 @@ using CodeCoverage.CommitGraph;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
+using CodeCoverage.Formatting;
 using CodeCoverage.Git.MergeQueue;
 using CodeCoverage.LookupReferences;
 using CodeCoverage.WorkflowHooks;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Logging;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 using QueueDocument = CodeCoverage.Entities.MergeQueue;
 
 namespace CodeCoverage.MergeQueue;
@@ -51,7 +54,7 @@ public interface IMergeQueueEngine
 [Register(typeof(IMergeQueueEngine), ServiceLifetime.Scoped)]
 public partial class MergeQueueEngine : IMergeQueueEngine
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> forgeQueues;
     [Inject] private readonly IEnumerable<IForgeInstallationPermissions> permissionSources;
@@ -72,6 +75,10 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     private readonly List<Func<CancellationToken, Task>> afterSave = [];
     /// <summary>Dispatch, correlation, waiting, provenance, the fork guard, artifacts and writer tokens (dependency-updates PRD N1).</summary>
     [Inject] private readonly IWorkflowHook hook;
+    /// <summary>#691 D41: queued, merged and removed go to the repository account's webhooks, saved with the transition.</summary>
+    [Inject] private readonly Webhooks.CoverageWebhookPublisher webhooks;
+    /// <summary>#714 Dec5, Dec11: drift and the summary-job offer, written down for the managers' bell, saved with the step.</summary>
+    [Inject] private readonly IRulesetNotices notices;
 
     /// <summary>Retries of a step after a transient failure; the failure after the last retry evicts (§0 D58).</summary>
     public const int MaxTransientRetries = 6;
@@ -85,6 +92,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     internal static readonly TimeSpan HeadModifiedRetryDelay = TimeSpan.FromSeconds(15);
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
+    private static DateTimeOffset Utc(DateTime utc) => new(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
 
     /// <summary>What every handler works with: the repository, its forge's two seams and its queue document.</summary>
     private sealed record Context(Repository Repository, Account? Account, IForgeIntegration Forge, IForgeMergeQueue Queue, QueueDocument Document);
@@ -94,7 +102,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     public async Task HandleSignalAsync(MergeQueueSignalMessage signal, CancellationToken cancellationToken = default)
     {
         // Writes: what the obsolete UseOptimisticConcurrency = true maps to (RavenDB 7.2, §0 D74).
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var ct = cancellationToken;
 
         if (signal.Kind == EMergeQueueSignal.Command)
@@ -240,7 +248,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
 
     public async Task HandleStepAsync(MergeQueueStepMessage step, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var ct = cancellationToken;
 
         var entry = await session.LoadAsync<MergeQueueEntry>(step.EntryId, ct);
@@ -315,7 +323,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         string? invocation = null)
     {
         var repository = context.Repository;
-        var id = MergeQueueEntry.DocumentId(repository.Id!, number);
+        var id = MergeQueueEntry.DocumentId(repository.Id.Value, number);
         var entry = await session.LoadAsync<MergeQueueEntry>(id, ct);
 
         // A replayed label or a second /queue for a pull request already in the queue changes nothing.
@@ -337,7 +345,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         var parsed = MergeQueueYml.Parse(yml, defaultBranch ?? "main");
         // D-O16: every read of the default branch's coverage.yml records what it says about the queue for the repository page.
         if (defaultBranch is not null)
-            Dependencies.Lifecycle.DependencyFileMergeQueue.Record(session, repository.Id!, yml, defaultBranch);
+            Dependencies.Lifecycle.DependencyFileMergeQueue.Record(session, repository.Id.Value, yml, defaultBranch);
 
         // A label speaks only when it is the configured one, on a repository that turned the queue on. Anything else is
         // somebody else's label and is ignored without a word; a comment or the button always gets an answer.
@@ -352,7 +360,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
 
         if (entry is null)
         {
-            entry = new MergeQueueEntry { Id = id, Repository = repository.Id!, Number = number };
+            entry = new MergeQueueEntry { Id = Id<MergeQueueEntry>.FromTrusted(id), Repository = repository.Id.Value, Number = number };
             await session.StoreAsync(entry, id, ct);
         }
         BeginRun(entry, pull, actor, source);
@@ -360,10 +368,10 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         // #660 G11: every run has a log, whatever queued it; a /queue command's record points at it (G7).
         entry.CommandInvocation = invocation;
         var logKey = RunLogKey(repository, entry);
-        entry.LogId = LogIds.ForKey(logKey);
+        entry.LogId = LogIds.ForKey(logKey).Value;
         // Related to the repository, not the entry: a merge-queue entry is no persistent object, so only the repository's
         // own gate can open the log (G15, ISparkReadAccess).
-        await using var runLog = commands.OpenLog(null, logKey, repository.Id);
+        await using var runLog = commands.OpenLog(null, logKey, repository.Id.Value);
         logger.LogInformation("Merge queue: @{Actor} queued #{Number} in {Repository} ({Source}), run {Run}", actor, number, repository.FullName, source, entry.Run);
         var runId = entry.Run.ToString(CultureInfo.InvariantCulture);
         var runLogId = entry.LogId;
@@ -387,11 +395,13 @@ public partial class MergeQueueEngine : IMergeQueueEngine
 
         afterSave.Add(token => commands.StartedAsync(invocation, $"Queued as run {runId}.", mergeQueueRun: runId, cancellationToken: token));
         Transition(entry, EMergeQueueEntryState.Queued, $"queued by @{actor} ({source.ToString().ToLowerInvariant()})");
+        await webhooks.PublishAsync(new MergeQueueEntryQueued(MergeQueuePullRequest.Of(entry, context.Repository), Utc(Now)),
+            context.Repository, $"{entry.Id}/{entry.Run}/queued", ct);
         var waiting = context.Document.LaneFor(entry.BaseBranch).Waiting;
         if (await SourceOrderPositionAsync(context, entry, waiting, ct) is { } before)
-            waiting.Insert(before, entry.Id!);
+            waiting.Insert(before, entry.Id.Value);
         else
-            waiting.Add(entry.Id!);
+            waiting.Add(entry.Id.Value);
         // Its turn first: on an idle lane it starts at once, and its first check run is the one in progress. A pull request
         // that waits gets its "Queued" check, with "Remove from queue" (§0 O32), from the line's refresh, or here when it is
         // further back than the refresh reaches.
@@ -432,6 +442,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         entry.AuthorLogin = pull.AuthorLogin;
         entry.Title = pull.Title;
         entry.CoAuthors = null;
+        entry.BackportOf = null;
         entry.EnqueuedAtUtc = Now;
         entry.StateChangedAtUtc = Now;
         entry.StartedAtUtc = null;
@@ -453,6 +464,11 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         entry.DirectMerge = false;
         entry.RequiredChecks = [];
         entry.ExpectedChecks = [];
+        entry.ExpectedCheckApps = [];
+        entry.DroppedExpectedChecks = [];
+        entry.StuckSinceUtc = null;
+        entry.StuckChecks = [];
+        entry.StuckCommented = false;
         entry.CheckRetries = 0;
         entry.MergeRequestId = null;
         entry.MergeCommitSha = null;
@@ -548,9 +564,27 @@ public partial class MergeQueueEngine : IMergeQueueEngine
             entry.Warnings.Add("The branch requires approval of the most recent push by someone else. The queue's commit is the most recent push, so the merge would be refused; turn that rule off for queue branches.");
         entry.RequiredChecks = [.. rules.RequiredChecks.Order(StringComparer.Ordinal)];
 
-        // O12's expected minimum (§0 D45): the checks the pull request's own CI reported on the pinned head.
-        entry.ExpectedChecks = [.. await context.Queue.GetCheckNamesOnCommitAsync(repository, pull.HeadSha, ct)];
-        await RecordReportedChecksAsync(context, entry.ExpectedChecks.Select(name => new ForgeCheck { Name = name }), ct);
+        // O12's expected minimum (§0 D45): the checks that reported on the pinned head, each with its App, which decides
+        // whether it may be dropped as stale later (#714 Dec9). Only on a branch that requires no check (#809 D1, D2): a
+        // check something other than a push started (a label, an edit, a review) never reports on the queue's commit, so
+        // a branch that requires checks has those as its minimum, as GitHub's own queue does. The head is read either
+        // way, for the repository's known checks (D4).
+        var onHead = await context.Queue.GetChecksOnCommitAsync(repository, pull.HeadSha, ct);
+        IReadOnlyList<ForgeReportedCheck> expected = entry.RequiredChecks.Count == 0 ? onHead : [];
+        entry.ExpectedChecks = [.. expected.Select(check => check.Name)];
+        entry.ExpectedCheckApps = expected
+            .Where(check => check is { Kind: EForgeCheckKind.CheckRun, AppSlug.Length: > 0 })
+            .ToDictionary(check => check.Name, check => check.AppSlug!, StringComparer.Ordinal);
+        await RecordReportedChecksAsync(context, onHead.Select(check => new ForgeCheck
+        {
+            Name = check.Name,
+            Kind = check.Kind,
+            AppSlug = check.AppSlug,
+            AppId = check.AppId,
+            OnPullRequest = check.OnPullRequest,
+        }), ct);
+        // #714 Dec11: a list with one entry per job is offered the switch to one summary job, once.
+        await notices.OfferSummaryJobAsync(repository, pull.BaseRef, rules, ct);
         return null;
     }
 
@@ -625,7 +659,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     private async Task<bool> IsBotsOwnRollingHeadAsync(Context context, MergeQueueEntry entry, CancellationToken ct)
     {
         // #568 D13: a release line's rolling branch is the line's run's.
-        if (!DependencyUpdateRun.IsRollingBranch(entry.HeadBranch, out var line) || context.Repository.Id is not { } repositoryId)
+        if (!DependencyUpdateRun.IsRollingBranch(entry.HeadBranch, out var line) || context.Repository.Id.Value is not { Length: > 0 } repositoryId)
             return false;
         var run = await session.LoadAsync<DependencyUpdateRun>(DependencyUpdateRun.ForRepository(repositoryId, line), ct);
         return run is { PullRequestNumber: { } number, RollingSha: { } rolling, RollingBotSha: { } bot }
@@ -640,7 +674,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     /// </summary>
     private async Task<bool> IsAppsOwnBackportAsync(Context context, MergeQueueEntry entry, CancellationToken ct)
         => !entry.IsFork && context.Repository.Id is { } repositoryId
-           && await session.LoadAsync<BackportPullRequest>(BackportPullRequest.DocumentId(repositoryId, entry.Number), ct) is not null;
+           && await session.LoadAsync<BackportPullRequest>(BackportPullRequest.DocumentId(repositoryId.Value, entry.Number), ct) is not null;
 
     /// <summary>
     /// A ruleset on the pull request's <c>backport/*</c> head restricts its creation, updates and deletion, and the App is
@@ -800,13 +834,13 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     {
         if (waiting.Count == 0 || !await HoldsAsync(context, entry, ct)) return null;
         var repositoryId = context.Repository.Id!;
-        if (await session.LoadAsync<BackportPullRequest>(BackportPullRequest.DocumentId(repositoryId, entry.Number), ct) is not { SourceSha: { } source })
+        if (await session.LoadAsync<BackportPullRequest>(BackportPullRequest.DocumentId(repositoryId.Value, entry.Number), ct) is not { SourceSha: { } source })
             return null;
 
         for (var i = 0; i < waiting.Count; i++)
         {
             if (await session.LoadAsync<MergeQueueEntry>(waiting[i], ct) is not { IsFork: false } other) continue;
-            if (await session.LoadAsync<BackportPullRequest>(BackportPullRequest.DocumentId(repositoryId, other.Number), ct) is not { SourceSha: { } otherSource }
+            if (await session.LoadAsync<BackportPullRequest>(BackportPullRequest.DocumentId(repositoryId.Value, other.Number), ct) is not { SourceSha: { } otherSource }
                 || string.Equals(source, otherSource, StringComparison.OrdinalIgnoreCase))
                 continue;
             try
@@ -833,7 +867,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     private async Task QueueApprovedBackportAsync(Context context, int number, CancellationToken ct)
     {
         var repository = context.Repository;
-        if (repository.Id is not { } repositoryId || repository.DefaultBranch is not { } defaultBranch) return;
+        if (repository.Id.Value is not { Length: > 0 } repositoryId || repository.DefaultBranch is not { } defaultBranch) return;
         if (await session.LoadAsync<BackportPullRequest>(BackportPullRequest.DocumentId(repositoryId, number), ct) is not { } backport) return;
 
         // Like a fresh backport (#570 M7, D12): only where the default branch's backport.enqueue and mergeQueue.branches
@@ -856,7 +890,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         }
         if (!approved) return;
         // The context may hold an unsaved queue document (a repository whose queue never held anything); enqueueing needs it.
-        await session.StoreAsync(context.Document, context.Document.Id, ct);
+        await session.StoreAsync(context.Document, context.Document.Id.Value, ct);
         await EnqueueAsync(context, number, PackageVersioning.BackportRegenerationEngine.QueueActor, EMergeQueueCommandSource.Backports, null, ct);
     }
 
@@ -978,7 +1012,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     private async Task DequeueAsync(Context context, int number, string actor, EMergeQueueCommandSource source, string? label, CancellationToken ct,
         string? invocation = null)
     {
-        if (await LoadActiveAsync(context.Repository.Id!, number, ct) is not { } entry)
+        if (await LoadActiveAsync(context.Repository.Id.Value, number, ct) is not { } entry)
         {
             afterSave.Add(token => commands.FinishAsync(invocation, ECommandOutcome.NoChange, $"#{number} is not in the queue.", token));
             return;
@@ -1024,7 +1058,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         var repository = context.Repository;
         if (!HasCheckButtons(context) || repository.DefaultBranch is not { } defaultBranch) return;
         // A queued pull request's check is its run's own.
-        if (await LoadActiveAsync(repository.Id!, number, ct) is not null) return;
+        if (await LoadActiveAsync(repository.Id.Value, number, ct) is not null) return;
 
         try
         {
@@ -1065,6 +1099,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         // §0 D60: once per run, while the branch still holds the pull request's own commits (after PUBLISH it holds the
         // queue's squash, whose trailers carry them over to a later run).
         entry.CoAuthors ??= [.. CoAuthorTrailers(await context.Queue.GetPullRequestCommitsAsync(repository, entry.Number, ct), entry.AuthorLogin, options.Value.CommitterEmail)];
+        entry.BackportOf ??= BackportOf(pull, repository);
 
         // O20 case 1: the head already contains the latest base, so the commit to merge is the head itself. Its checks
         // decide; nothing is rebased, published or regenerated.
@@ -1074,6 +1109,14 @@ public partial class MergeQueueEngine : IMergeQueueEngine
             entry.BaseSha = baseSha;
             entry.FinalSha = entry.ExpectedHeadSha;
             entry.DirectMerge = true;
+            // #714 D3 (S2 on the sandbox, 2026-11-28): no prepare runs here, so the .github/** paths the head changes come
+            // from this comparison, renames on both sides as the prepare's --no-renames diff gives them. The stuck wait's
+            // workflow hint reads them; a truncated comparison can only leave the hint out.
+            entry.WorkflowPaths = [.. comparison.Files
+                .SelectMany(file => new[] { file.Path, file.PreviousPath })
+                .OfType<string>()
+                .Where(path => path.StartsWith(".github/", StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.Ordinal)];
             await EnterAwaitingChecksAsync(context, entry, "the head already contains the latest base", ct);
             return;
         }
@@ -1327,6 +1370,14 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         // that declares it: GitHub refuses an undeclared input.
         if (entry.IsFork && entry.ForkInputWorkflows.Contains(file, StringComparer.Ordinal))
             inputs[MergeQueueForkGuard.ForkInput] = "true";
+        // #657 D17/D18: the formatting workflow proves the whitespace resolutions from the two sides the prepare merged, the
+        // base it rebased onto and the head it took; it computes the merge base itself.
+        if (file == FormattingWorkflow.FileName)
+        {
+            inputs["mode"] = "pipeline";
+            inputs["ours_sha"] = entry.BaseSha!;
+            inputs["theirs_sha"] = entry.ExpectedHeadSha;
+        }
         var request = new WorkflowHookRequest(file, entry.QueueBranch, inputs, TimeSpan.FromMinutes(entry.Config.PostRebaseTimeoutMinutes), RegeneratePurpose);
         var dispatch = await hook.DispatchAsync(Saga(context, entry), request, dispatched =>
         {
@@ -1725,9 +1776,21 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     {
         var state = await context.Queue.GetCheckStateAsync(context.Repository, entry.FinalSha!, ct);
         await RecordReportedChecksAsync(context,
-            state.CheckRuns.Select(run => new ForgeCheck { Name = run.Name, Kind = EForgeCheckKind.CheckRun, AppSlug = run.AppSlug })
-                .Concat(state.Statuses.Select(status => new ForgeCheck { Name = status.Context, Kind = EForgeCheckKind.Status })), ct);
+            state.CheckRuns
+                .Select(run => new ForgeCheck
+                {
+                    Name = run.Name,
+                    Kind = EForgeCheckKind.CheckRun,
+                    AppSlug = run.AppSlug,
+                    AppId = run.AppId,
+                })
+                .Concat(state.Statuses.Select(status => new ForgeCheck
+                {
+                    Name = status.Context,
+                    Kind = EForgeCheckKind.Status,
+                })), ct);
         var gate = CheckGate.Evaluate(state, entry.Config.CheckExclusions, entry.RequiredChecks, entry.ExpectedChecks);
+        gate = await StuckAsync(context, entry, state, gate, ct);
 
         switch (gate.Verdict)
         {
@@ -1786,7 +1849,239 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         var generation = entry.Generation;
         await EvaluateChecksAsync(context, entry, fromPoll: false, ct);
         if (entry.State == EMergeQueueEntryState.AwaitingChecks && entry.Generation == generation)
-            await EvictAsync(context, entry, "checks-timeout", $"Checks on `{Short(entry.FinalSha)}` did not finish within {entry.Config.ChecksTimeoutMinutes} minutes (`checks.timeout`).", ct: ct, holdable: true);
+            await EvictAsync(context, entry, "checks-timeout", entry.StuckChecks.Count > 0
+                // #714 Dec7: a check that never reported is named, with the rule that waits for it, not "did not finish".
+                ? $"Checks on `{Short(entry.FinalSha)}` never reported within {entry.Config.ChecksTimeoutMinutes} minutes (`checks.timeout`), although every other check finished:\n\n"
+                    + MissingList(entry.StuckChecks) + "\n\n" + StuckAdvice(entry)
+                : $"Checks on `{Short(entry.FinalSha)}` did not finish within {entry.Config.ChecksTimeoutMinutes} minutes (`checks.timeout`).", ct: ct, holdable: true);
+    }
+
+    // ═══ Step 4b: a check that never reports (#714) ═════════════════════════════════════════════════
+
+    /// <summary>
+    /// #714: the gate waits for nothing but names that never reported (C1, <see cref="CheckGateResult.Stuck"/>). While it
+    /// does, at every look:
+    /// <list type="bullet">
+    /// <item>a required name sends the queue back to the branch's rules (C2, Dec7): a fixed ruleset frees the entry at
+    /// once, whoever fixed it, since GitHub tells an App without Administration nothing about ruleset edits;</item>
+    /// <item>once it held for a poll interval, an expected name a GitHub Actions run reported is dropped when the base changed
+    /// its workflows (C4, Dec9, S3's rule). A required name, a commit status or another App's run is never dropped;</item>
+    /// <item>the check run names what it waits for and why (C3), and once it held for a poll interval the pull request gets
+    /// one comment (Dec8) and a required name becomes a notice for the managers' bell (Dec5).</item>
+    /// </list>
+    /// The 60-minute timeout stays (Dec7: no early eviction): a workflow started by <c>workflow_run</c>, or an outside
+    /// status, may legitimately come late.
+    /// </summary>
+    /// <returns>The gate to act on: evaluated again when the rules or the expected names changed.</returns>
+    private async Task<CheckGateResult> StuckAsync(Context context, MergeQueueEntry entry, ForgeCheckState state, CheckGateResult gate, CancellationToken ct)
+    {
+        if (!gate.Stuck)
+        {
+            await UnstickAsync(context, entry, gate, ct);
+            return gate;
+        }
+
+        // Held: stuck at an earlier look a poll interval ago as well (S3's condition 4). A workflow that workflow_run starts
+        // shows its suite only once the run that triggers it has completed, so for a moment every suite can look done.
+        var held = entry.StuckSinceUtc is { } since && Now - since >= ChecksPollInterval;
+        entry.StuckSinceUtc ??= Now;
+
+        // C2: only a required name can be freed by the rules, so only then are they read again (about 3 calls).
+        ForgeBranchRules? rules = null;
+        if (gate.Missing.Any(name => entry.RequiredChecks.Contains(name, StringComparer.Ordinal)))
+        {
+            rules = await ReadRulesQuietlyAsync(context, entry, ct);
+            if (rules is not null)
+            {
+                List<string> required = [.. rules.RequiredChecks.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+                if (!required.SequenceEqual(entry.RequiredChecks, StringComparer.Ordinal))
+                {
+                    entry.Note(Now, $"the branch's required checks changed: {Changes(entry.RequiredChecks, required)}");
+                    entry.RequiredChecks = required;
+                }
+            }
+        }
+
+        // C4 (Dec9): S3's four conditions. Condition 3 is gate.Stuck, 4 is held.
+        if (held && entry.BaseChangedWorkflows)
+        {
+            List<string> stale = [.. gate.Missing.Where(name => !entry.RequiredChecks.Contains(name, StringComparer.Ordinal)
+                && entry.ExpectedCheckApps.TryGetValue(name, out var app) && app == CheckGate.WorkflowRunsAppSlug)];
+            if (stale.Count > 0)
+            {
+                entry.ExpectedChecks.RemoveAll(name => stale.Contains(name, StringComparer.Ordinal));
+                entry.DroppedExpectedChecks.AddRange(stale.Where(name => !entry.DroppedExpectedChecks.Contains(name, StringComparer.Ordinal)));
+                entry.Note(Now, $"no longer waiting for {Names(stale)}: reported on the queued head, and gone since `{entry.BaseBranch}` changed its workflows");
+            }
+        }
+
+        var again = CheckGate.Evaluate(state, entry.Config.CheckExclusions, entry.RequiredChecks, entry.ExpectedChecks);
+        if (!again.Stuck)
+        {
+            if (rules is not null)
+                await notices.ResolveFixedAsync(context.Repository, entry.BaseBranch, rules, ct);
+            await UnstickAsync(context, entry, again, ct, changed: true);
+            return again;
+        }
+
+        var missing = MissingChecks(entry, again.Missing, rules);
+        var changed = !SameMissing(entry.StuckChecks, missing);
+        entry.StuckChecks = missing;
+
+        if (held && !entry.StuckCommented)
+        {
+            entry.StuckCommented = true;
+            changed = true;
+            List<string> required = [.. missing.Where(m => m.Required).Select(m => m.Name)];
+            if (required.Count > 0)
+                await notices.RaiseMissingCheckAsync(context.Repository, entry.BaseBranch, required,
+                    [.. state.CheckRuns.Select(run => run.Name).Concat(state.Statuses.Select(status => status.Context)).Where(name => name != CheckGate.QueueCheckName)],
+                    entry.Number, ct);
+            entry.Note(Now, $"stuck on {Names(missing.Select(m => m.Name))}, which never reported; commented on the pull request");
+            await BestEffortAsync(() => context.Queue.PostCommentAsync(context.Repository, entry.Number, StuckComment(entry), ct), "stuck comment");
+        }
+        if (changed)
+            await PublishCheckAsync(context, entry, ct);
+        return again;
+    }
+
+    /// <summary>
+    /// The required checks pinned to one App (GitHub's <c>integration_id</c>) that only other Apps reported on the final
+    /// commit, each with the App that did (#714 Dec4, Dec5). Empty when there are none or the forge would not answer.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, long>> PinMismatchesAsync(Context context, MergeQueueEntry entry, CancellationToken ct)
+    {
+        if (entry.FinalSha is not { Length: > 0 } sha || await ReadRulesQuietlyAsync(context, entry, ct) is not { } rules)
+            return new Dictionary<string, long>();
+        var pinned = rules.RequiredCheckSources().Where(source => source.Check.IntegrationId is not null).ToList();
+        if (pinned.Count == 0) return new Dictionary<string, long>();
+
+        ForgeCheckState state;
+        try
+        {
+            state = await context.Queue.GetCheckStateAsync(context.Repository, sha, ct);
+        }
+        catch (Exception ex) when (ex is ForgeAccessDeniedException || IsTransient(ex, ct))
+        {
+            logger.LogWarning(ex, "Merge queue: could not read the checks of {Sha} in {Repository} for their App pins", Short(sha), context.Repository.FullName);
+            return new Dictionary<string, long>();
+        }
+
+        var mismatches = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        foreach (var source in pinned)
+        {
+            var runs = state.CheckRuns.Where(run => run.Name == source.Check.Context).ToList();
+            if (runs.Count > 0 && runs.All(run => run.AppId is { } app && app != source.Check.IntegrationId))
+                mismatches[source.Check.Context] = runs[0].AppId!.Value;
+        }
+        return mismatches;
+    }
+
+    /// <summary>The gate is no longer stuck: the check run's title goes back. A verdict publishes its own check, so only a wait republishes here.</summary>
+    private async Task UnstickAsync(Context context, MergeQueueEntry entry, CheckGateResult gate, CancellationToken ct, bool changed = false)
+    {
+        if (entry.StuckSinceUtc is null && entry.StuckChecks.Count == 0 && !changed) return;
+        var shown = entry.StuckChecks.Count > 0;
+        entry.StuckSinceUtc = null;
+        entry.StuckChecks = [];
+        if (gate.Verdict == ECheckVerdict.Pending && (shown || changed))
+            await PublishCheckAsync(context, entry, ct);
+    }
+
+    /// <summary>The branch's rules, or null when the forge would not answer now: the stuck entry keeps what it had and asks again at its next look.</summary>
+    private async Task<ForgeBranchRules?> ReadRulesQuietlyAsync(Context context, MergeQueueEntry entry, CancellationToken ct)
+    {
+        try
+        {
+            return await context.Queue.GetBranchRulesAsync(context.Repository, entry.BaseBranch, ct);
+        }
+        catch (Exception ex) when (ex is ForgeAccessDeniedException || IsTransient(ex, ct))
+        {
+            logger.LogWarning(ex, "Merge queue: could not read the rules of {Branch} in {Repository} again", entry.BaseBranch, context.Repository.FullName);
+            return null;
+        }
+    }
+
+    /// <summary>Each missing name with the rule that waits for it (C3): the rules just read when there are any, else what the entry knows.</summary>
+    private static List<MergeQueueMissingCheck> MissingChecks(MergeQueueEntry entry, IReadOnlyList<string> missing, ForgeBranchRules? rules)
+    {
+        var sources = rules?.RequiredCheckSources() ?? [];
+        var result = new List<MergeQueueMissingCheck>();
+        foreach (var name in missing)
+        {
+            var from = sources.Where(source => source.Check.Context == name).ToList();
+            if (from.Count > 0)
+                result.AddRange(from.Select(source => new MergeQueueMissingCheck
+                {
+                    Name = name,
+                    Required = true,
+                    RulesetId = source.RulesetId,
+                    RulesetName = source.RulesetName,
+                    BranchProtection = source.RulesetId is null,
+                }));
+            else
+                result.Add(new MergeQueueMissingCheck
+                {
+                    Name = name,
+                    Required = entry.RequiredChecks.Contains(name, StringComparer.Ordinal),
+                });
+        }
+        return result;
+    }
+
+    private static bool SameMissing(IReadOnlyList<MergeQueueMissingCheck> a, IReadOnlyList<MergeQueueMissingCheck> b)
+        => a.Count == b.Count && a.Zip(b).All(pair => pair.First.Name == pair.Second.Name && pair.First.Source() == pair.Second.Source());
+
+    /// <summary>One line per missing name: "- `name`: required by ruleset 'x' (id)".</summary>
+    internal static string MissingList(IEnumerable<MergeQueueMissingCheck> missing)
+        => string.Join("\n", missing.Select(m => $"- `{m.Name}`: {m.Source()}"));
+
+    /// <summary>
+    /// #714 Dec8: the one comment of a stuck entry. "Hasn't reported", never "doesn't exist": the queue never reads the
+    /// workflow files, so it cannot know a job is gone.
+    /// </summary>
+    private string StuckComment(MergeQueueEntry entry)
+        => $"The merge queue is waiting for checks that haven't reported on `{Short(entry.FinalSha)}`, although every other check has finished:\n\n"
+           + MissingList(entry.StuckChecks) + "\n\n"
+           + StuckAdvice(entry) + "\n\n"
+           + $"If nothing changes, the queue removes this pull request at {entry.StateChangedAtUtc.AddMinutes(entry.Config.ChecksTimeoutMinutes):yyyy-MM-dd HH:mm} UTC (`checks.timeout`, {entry.Config.ChecksTimeoutMinutes} minutes).";
+
+    /// <summary>What the people reading the comment, the check run or the eviction can do about a check that never reports.</summary>
+    private static string StuckAdvice(MergeQueueEntry entry)
+    {
+        var advice = new List<string>();
+        // D3: the likeliest cause, when this pull request is the one that touched the workflows.
+        if (entry.WorkflowPaths.Any(MergeQueueWorkflowGuard.IsWorkflowFile))
+            advice.Add("This pull request changes workflow files: a job it renamed, joined or split may still be required under its old name.");
+        if (entry.StuckChecks.Any(m => m.Required))
+            advice.Add("The repository's managers are notified in CodeCoverage. Running \"Set up rulesets\" there brings the rulesets in line, "
+                + "and the queue picks the fix up by itself at its next look, every two minutes.");
+        if (entry.StuckChecks.Any(m => !m.Required))
+            advice.Add("A check that reported on the pull request before it was queued is waited for until it reports on the queue's commit too."
+                + (entry.RequiredChecks.Count == 0 ? " " + ExpectedNameFix : string.Empty));
+        return string.Join("\n\n", advice);
+    }
+
+    /// <summary>
+    /// #809 D3: the generic way out of a wait for a name the queued head carried, whatever the check is called. Such a name
+    /// is expected only on a branch that requires no check (D1).
+    /// </summary>
+    internal const string ExpectedNameFix = "The branch requires no check, so every check on the queued head is waited for, "
+        + "even one that something other than a push started (a label, an edit, a review) and that will not report again. "
+        + "Make the branch require the checks the queue must wait for; one summary job that depends on the others is enough, "
+        + "and \"Set up rulesets\" in CodeCoverage writes that ruleset. The queue then waits for those instead.";
+
+    private static string Names(IEnumerable<string> names) => string.Join(", ", names.Distinct(StringComparer.Ordinal).Select(name => $"`{name}`"));
+
+    private static string Changes(IReadOnlyCollection<string> before, IReadOnlyCollection<string> after)
+    {
+        var added = after.Where(name => !before.Contains(name, StringComparer.Ordinal)).ToList();
+        var dropped = before.Where(name => !after.Contains(name, StringComparer.Ordinal)).ToList();
+        return string.Join("; ", new[]
+        {
+            added.Count > 0 ? $"added {Names(added)}" : null,
+            dropped.Count > 0 ? $"dropped {Names(dropped)}" : null,
+        }.OfType<string>());
     }
 
     // ═══ Step 5: merge (O9, D13, D17, O18) ══════════════════════════════════════════════════════════
@@ -1880,6 +2175,17 @@ public partial class MergeQueueEngine : IMergeQueueEngine
                 break;
 
             default:
+                // #714 Dec4, Dec5: the gate ignores pins, so a pinned check another App reported passes here and GitHub
+                // refuses the merge. That is drift the managers can fix with the setup, so it is named and written down.
+                if (await PinMismatchesAsync(context, entry, ct) is { Count: > 0 } pins)
+                {
+                    await notices.RaisePinMismatchAsync(context.Repository, entry.BaseBranch, pins, entry.Number, ct);
+                    await EvictAsync(context, entry, "merge-refused",
+                        $"The forge refused the merge: {request.Message ?? "no reason given"}\n\n"
+                        + string.Join("\n", pins.Select(pin => $"- `{pin.Key}` is required from another App than the one that reported it (App {pin.Value.ToString(CultureInfo.InvariantCulture)})."))
+                        + "\n\nThe repository's managers are notified in CodeCoverage. Running \"Set up rulesets\" there pins each check to the App that reports it now; queue the pull request again after that.", ct: ct);
+                    break;
+                }
                 await EvictAsync(context, entry, "merge-refused",
                     $"The forge refused the merge: {request.Message ?? "no reason given"}\n\nIf this branch requires approval of the most recent push or dismisses stale approvals, turn those off for branches the queue manages: the queue's own commit is the most recent push, and it evicts any push it did not make.", ct: ct);
                 break;
@@ -1908,9 +2214,9 @@ public partial class MergeQueueEngine : IMergeQueueEngine
 
         // §0 D106: the linked issues, through the outbox, so the step is queued exactly when the merge is recorded. A crash
         // before the save leaves the entry merging, and whichever of the poll or the merged event completes it queues it.
-        await outbox.EnqueueAsync(session, new MergeQueueStepMessage
+        await outbox.EnqueueAsync(new MergeQueueStepMessage
         {
-            EntryId = entry.Id!, Run = entry.Run, Generation = entry.Generation, Step = EMergeQueueStep.CloseIssues,
+            EntryId = entry.Id.Value, Run = entry.Run, Generation = entry.Generation, Step = EMergeQueueStep.CloseIssues,
         }, new BroadcastOptions { Delay = CloseIssuesDelay }, ct);
     }
 
@@ -2007,17 +2313,23 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         FinishCommand(entry, state, message);
         entry.FinishedAtUtc = Now;
         context.Document.Record(Outcome(entry));
+        // #691 D41. A refused /queue never entered the queue (RefuseAsync), so it raises nothing: the command's reply says it.
+        var pull = MergeQueuePullRequest.Of(entry, context.Repository);
+        object ended = state == EMergeQueueEntryState.Merged
+            ? new MergeQueueEntryMerged(pull, entry.MergeCommitSha, Utc(Now))
+            : new MergeQueueEntryRemoved(pull, state.ToString().ToLowerInvariant(), state == EMergeQueueEntryState.Evicted ? entry.EvictionReason : null, entry.EvictionMessage, Utc(Now));
+        await webhooks.PublishAsync(ended, context.Repository, $"{entry.Id}/{entry.Run}/ended", ct);
 
         var lane = context.Document.LaneFor(entry.BaseBranch);
-        if (lane.Current == entry.Id) lane.Current = null;
-        lane.Waiting.Remove(entry.Id!);
+        if (string.Equals(lane.Current, entry.Id.Value, StringComparison.OrdinalIgnoreCase)) lane.Current = null;
+        lane.Waiting.Remove(entry.Id.Value);
 
         // D5: the queue branch goes once the run is over, under a lease on the commit we left there. Only a run that
         // dispatched ever pushed one (§0 D65), so a run that did not has nothing to delete.
         if (entry.QueueBranchSha is { } pushed)
-            await outbox.EnqueueAsync(session, new MergeQueueStepMessage
+            await outbox.EnqueueAsync(new MergeQueueStepMessage
             {
-                EntryId = entry.Id!, Run = entry.Run, Generation = entry.Generation, Step = EMergeQueueStep.Cleanup,
+                EntryId = entry.Id.Value, Run = entry.Run, Generation = entry.Generation, Step = EMergeQueueStep.Cleanup,
                 QueueBranch = entry.QueueBranch, ExpectedSha = pushed,
             }, null, ct);
 
@@ -2224,9 +2536,9 @@ public partial class MergeQueueEngine : IMergeQueueEngine
             EWorkflowHookStep.PollRun => engine.ScheduleAsync(entry, EMergeQueueStep.PollRun, delay, cancellationToken),
             EWorkflowHookStep.Timeout => engine.ScheduleAsync(entry, EMergeQueueStep.Timeout, delay, cancellationToken),
             // §0 D53: not gated on the entry (CancelRunAsync), so it carries the run.
-            EWorkflowHookStep.CancelRun => engine.outbox.EnqueueAsync(engine.session, new MergeQueueStepMessage
+            EWorkflowHookStep.CancelRun => engine.outbox.EnqueueAsync(new MergeQueueStepMessage
             {
-                EntryId = entry.Id!, Run = entry.Run, Generation = entry.Generation, Step = EMergeQueueStep.CancelRun, RunId = runId,
+                EntryId = entry.Id.Value, Run = entry.Run, Generation = entry.Generation, Step = EMergeQueueStep.CancelRun, RunId = runId,
             }, null, cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, null),
         };
@@ -2278,9 +2590,22 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     private static string CommitMessage(MergeQueueEntry entry)
         => CommitBody(entry) is { } body ? $"{CommitTitle(entry)}\n\n{body}" : CommitTitle(entry);
 
-    /// <summary>The merge's <c>commit_message</c>: the co-author trailers, or nothing (§0 D60).</summary>
-    private static string? CommitBody(MergeQueueEntry entry)
-        => entry.CoAuthors is { Count: > 0 } coAuthors ? string.Join('\n', coAuthors) : null;
+    /// <summary>The merge's <c>commit_message</c>: the trailers (<c>Backport-of:</c>, then the co-authors), or nothing (§0 D60, #693 D5).</summary>
+    internal static string? CommitBody(MergeQueueEntry entry)
+    {
+        var trailers = new List<string>();
+        if (entry.BackportOf is { } original) trailers.Add($"Backport-of: #{original.ToString(CultureInfo.InvariantCulture)}");
+        if (entry.CoAuthors is { } coAuthors) trailers.AddRange(coAuthors);
+        return trailers.Count > 0 ? string.Join('\n', trailers) : null;
+    }
+
+    /// <summary>
+    /// #693 D5: the original of a backport. The app's own marker counts anywhere; a hand-made backport's "Backport of #N"
+    /// body or <c>backport/N-…</c> head only on a branch other than the default one, where a backport can land.
+    /// </summary>
+    internal static int? BackportOf(ForgePullRequest pull, Repository repository)
+        => PackageVersioning.BackportProvenance.FromMarker(pull.Body, repository.FullName)
+           ?? (repository.DefaultBranch is { } main && pull.BaseRef != main ? PackageVersioning.BackportProvenance.FromText(pull.Body, pull.HeadRef) : null);
 
     /// <summary>The most co-authors one squashed commit credits (§0 D60). GitHub lists 250 commits at most, but a single
     /// commit message may credit any number, and the message must stay within the writer's limit.</summary>
@@ -2379,7 +2704,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
 
     /// <summary>A scope on the run's log, for a handler that works on <paramref name="entry"/>; null for a run without one.</summary>
     private ILoggerScope? OpenRunLog(MergeQueueEntry? entry)
-        => entry?.LogId is { } logId && logId.StartsWith(LogIds.Prefix, StringComparison.Ordinal)
+        => entry?.LogId is { } logId && logId.StartsWith(LogIds.Prefix, StringComparison.OrdinalIgnoreCase)
             ? commands.OpenLog(null, logId[LogIds.Prefix.Length..], entry.Repository)
             : null;
 
@@ -2419,15 +2744,16 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     {
         var repository = context.Repository;
         foreach (var due in ForgeCheck.Due(repository.KnownChecks, reported, Now))
-            await outbox.EnqueueAsync(session,
-                new ForgeWebhookMessage<CheckReported>(repository.Provider, new CheckReported(repository.Id!, due.Name, due.Kind, due.AppSlug)),
+            await outbox.EnqueueAsync(
+                new ForgeWebhookMessage<CheckReported>(repository.Provider,
+                    new CheckReported(repository.Id.Value, due.Name, due.Kind, due.AppSlug, due.OnPullRequest, due.AppId)),
                 cancellationToken: ct);
     }
 
     private Task ScheduleAsync(MergeQueueEntry entry, EMergeQueueStep step, TimeSpan? delay, CancellationToken ct)
-        => outbox.EnqueueAsync(session, new MergeQueueStepMessage
+        => outbox.EnqueueAsync(new MergeQueueStepMessage
         {
-            EntryId = entry.Id!,
+            EntryId = entry.Id.Value,
             Run = entry.Run,
             Generation = entry.Generation,
             Step = step,
@@ -2446,12 +2772,12 @@ public partial class MergeQueueEngine : IMergeQueueEngine
             return null;
         }
 
-        var id = QueueDocument.DocumentId(repository.Id);
+        var id = QueueDocument.DocumentId(repository.Id.Value);
         var document = await session.LoadAsync<QueueDocument>(id, ct);
         if (document is null)
         {
             if (!create && !orUnsaved) return null;
-            document = new QueueDocument { Id = id, Repository = repository.Id };
+            document = new QueueDocument { Id = Id<QueueDocument>.FromTrusted(id), Repository = repository.Id.Value };
             if (create) await session.StoreAsync(document, id, ct);
         }
         var account = repository.Account is null ? null : await session.LoadAsync<Account>(repository.Account, ct);
@@ -2482,7 +2808,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     {
         var sha = entry.ExpectedHeadSha;
         if (string.IsNullOrEmpty(sha)) return;
-        var position = context.Document.Lanes.FirstOrDefault(l => l.BaseBranch == entry.BaseBranch)?.PositionOf(entry.Id!);
+        var position = context.Document.Lanes.FirstOrDefault(l => l.BaseBranch == entry.BaseBranch)?.PositionOf(entry.Id.Value);
         var check = MergeQueueCheckRenderer.Render(entry, position, DetailsUrl(context.Repository), offer: offer, buttons: HasCheckButtons(context));
         var existing = string.Equals(entry.QueueCheckSha, sha, StringComparison.OrdinalIgnoreCase) ? entry.QueueCheckId : null;
         // §0 D92: the run moved to a new head (the queue's own publish). Its run on the commit left behind is completed first,
@@ -2528,11 +2854,11 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     /// </summary>
     private async Task RecordLatestCheckAsync(Context context, int number, string sha, long checkRunId, CancellationToken ct)
     {
-        var id = MergeQueueLatestCheck.DocumentId(context.Repository.Id!, number);
+        var id = MergeQueueLatestCheck.DocumentId(context.Repository.Id.Value, number);
         var latest = await session.LoadAsync<MergeQueueLatestCheck>(id, ct);
         if (latest is null)
         {
-            latest = new MergeQueueLatestCheck { Id = id, Repository = context.Repository.Id!, Number = number };
+            latest = new MergeQueueLatestCheck { Id = Id<MergeQueueLatestCheck>.FromTrusted(id), Repository = context.Repository.Id.Value, Number = number };
             await session.StoreAsync(latest, id, ct);
         }
         latest.Sha = sha;

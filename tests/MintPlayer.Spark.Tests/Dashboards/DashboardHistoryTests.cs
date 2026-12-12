@@ -20,7 +20,7 @@ namespace MintPlayer.Spark.Tests.Dashboards;
 /// under two concurrent samplers, single-valued series, and a collection configuration that merges instead of
 /// replacing another collection's policies or revisions.
 /// </summary>
-public class DashboardHistoryTests : SparkTestDriver
+public class DashboardHistoryTests : RavenSparkTestDriver
 {
     /// <summary>One sampler host: its own lease identity, the shared database.</summary>
     private DashboardSampler Sampler(DashboardCatalog catalog, IDocumentStore? store = null)
@@ -32,6 +32,8 @@ public class DashboardHistoryTests : SparkTestDriver
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton(Options.Create(new SparkDashboardsOptions()));
         services.AddSingleton<DashboardStorage>();
+        services.AddSingleton<IDashboardHistory>(sp => sp.GetRequiredService<DashboardStorage>());
+        services.AddSingleton<MintPlayer.Spark.Abstractions.Storage.ISparkAtomicValues>(sp => new MintPlayer.Spark.Storage.Raven.RavenAtomicValues(sp.GetRequiredService<IDocumentStore>()));
         services.AddSingleton<DashboardReader>();
         services.AddSingleton<DashboardSamplerLease>();
         services.AddSingleton<IHostApplicationLifetime, NoLifetime>();
@@ -55,7 +57,7 @@ public class DashboardHistoryTests : SparkTestDriver
     private async Task<TimeSeriesEntry[]> EntriesAsync(string series)
     {
         using var session = Store.OpenAsyncSession();
-        return await session.TimeSeriesFor(DashboardStorage.DocumentId("HtDashboard"), series).GetAsync() ?? [];
+        return await session.TimeSeriesFor(DashboardStorage.DocumentId("HtDashboard").Value, series).GetAsync() ?? [];
     }
 
     [Fact]
@@ -63,7 +65,9 @@ public class DashboardHistoryTests : SparkTestDriver
     {
         var catalog = Catalog("Gauge");
         var a = Sampler(catalog);
-        using var otherClient = new DocumentStore { Urls = Store.Urls, Database = Store.Database, Certificate = Store.Certificate }.Initialize();
+        // The second host is a separate client with the same conventions as the first: without them, whichever sampler
+        // stored the dashboard document first decided the run (a bare client cannot set the typed Id).
+        using var otherClient = new DocumentStore { Urls = Store.Urls, Database = Store.Database, Certificate = Store.Certificate }.ApplySparkConventions().Initialize();
         var b = Sampler(catalog, otherClient);
         var first = a.SlotOf(DateTime.UtcNow);
         const int slots = 25;

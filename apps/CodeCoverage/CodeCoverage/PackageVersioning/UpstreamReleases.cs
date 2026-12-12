@@ -1,9 +1,10 @@
+using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -64,7 +65,7 @@ public static partial class UpstreamReleases
 
     /// <summary>Records the releases a versioning run put in place, for later backports to find (D11). The first repository
     /// to release a package keeps it.</summary>
-    public static async Task RecordAsync(IAsyncDocumentSession session, string repositoryId, IEnumerable<VersioningRunRelease> releases,
+    public static async Task RecordAsync(ISparkSession session, string repositoryId, IEnumerable<VersioningRunRelease> releases,
         CancellationToken cancellationToken)
     {
         var recorded = releases.Where(r => r.TagOutcome is ("created" or "already-present") && r.Id.Length > 0 && r.Version.Length > 0 && r.Kind is ("npm" or "nuget"))
@@ -81,7 +82,7 @@ public static partial class UpstreamReleases
             var record = records.GetValueOrDefault(id);
             if (record is null)
             {
-                record = new PackageReleaseRecord { Id = id, Repository = repositoryId, Kind = release.Kind, Package = release.Id };
+                record = new PackageReleaseRecord { Id = Id<PackageReleaseRecord>.FromTrusted(id), Repository = repositoryId, Kind = release.Kind, Package = release.Id };
                 await session.StoreAsync(record, id, cancellationToken);
                 records[id] = record;
             }
@@ -97,7 +98,7 @@ public static partial class UpstreamReleases
     }
 
     /// <summary>The "probably needs" section of one line's report; empty when the change raised nothing.</summary>
-    public static async Task<string> DiagnoseAsync(IAsyncDocumentSession session, IForgeVersioning forge, Repository repository, string defaultBranch,
+    public static async Task<string> DiagnoseAsync(ISparkSession session, IForgeVersioning forge, Repository repository, string defaultBranch,
         string line, IReadOnlyList<GitWriterDependencyRaise>? raises, CancellationToken cancellationToken)
     {
         if (raises is not { Count: > 0 }) return string.Empty;
@@ -144,12 +145,12 @@ public static partial class UpstreamReleases
     private sealed record Upstream(Repository Repository, PackageReleaseRecord Record);
 
     /// <summary>The repository that releases the package, when it may be named here: public, or this repository itself.</summary>
-    private static async Task<Upstream?> UpstreamAsync(IAsyncDocumentSession session, Repository repository, string kind, string package,
+    private static async Task<Upstream?> UpstreamAsync(ISparkSession session, Repository repository, string kind, string package,
         CancellationToken cancellationToken)
     {
         var record = await session.LoadAsync<PackageReleaseRecord>(PackageReleaseRecord.DocumentId(kind, package), cancellationToken);
         if (record is null) return null;
-        var upstream = string.Equals(record.Repository, repository.Id, StringComparison.OrdinalIgnoreCase)
+        var upstream = string.Equals(record.Repository, repository.Id.Value, StringComparison.OrdinalIgnoreCase)
             ? repository
             : await session.LoadAsync<Repository>(record.Repository, cancellationToken);
         if (upstream is null || upstream.Provider != repository.Provider) return null;

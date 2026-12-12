@@ -1,3 +1,6 @@
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace MintPlayer.Spark.Sharing;
 
 /// <summary>
@@ -9,6 +12,7 @@ namespace MintPlayer.Spark.Sharing;
 /// Which object is read is fixed by the share service before anything runs: the token's object, and queries with
 /// it as their parent.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 internal sealed class SparkShareGrant
 {
     private HashSet<string>? allowed;

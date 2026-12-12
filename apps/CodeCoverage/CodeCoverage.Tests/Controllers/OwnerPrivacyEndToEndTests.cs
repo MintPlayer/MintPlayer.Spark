@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using System.Security.Claims;
 using System.Text;
@@ -17,7 +18,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Services;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Controllers;
@@ -43,6 +43,7 @@ namespace CodeCoverage.Tests.Controllers;
 /// outsider, whatever it is called.
 /// </para>
 /// </remarks>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class OwnerPrivacyEndToEndTests(OwnerPrivacyHostFixture host) : IClassFixture<OwnerPrivacyHostFixture>
 {
@@ -55,7 +56,7 @@ public class OwnerPrivacyEndToEndTests(OwnerPrivacyHostFixture host) : IClassFix
 
     /// <summary>What a visitor may read of an account: the forge's own public profile, and whether we are connected to it.</summary>
     public static readonly string[] PublicAccountAttributes =
-        ["Login", "Type", "AvatarUrl", "Provider", "Connection", "DisconnectedReason", "DisconnectedAtUtc"];
+        ["Login", "Type", "AvatarUrl", "CustomAvatar", "Provider", "Connection", "DisconnectedReason", "DisconnectedAtUtc"];
 
     /// <summary>Owner-only: settings, and the server-side key.</summary>
     public static readonly string[] PrivateAccountAttributes =
@@ -64,7 +65,7 @@ public class OwnerPrivacyEndToEndTests(OwnerPrivacyHostFixture host) : IClassFix
         "DependencyUpdates", "DependencyScheduleFrequency", "DependencyScheduleWeekday", "DependencyScheduleHour",
         "DependencyTimeZone", "DependencyCooldown", "DependencyBisectBudget", "DependencyRules", "DependencyOnboardingMergeQueue",
         "PrSizeLabels", "PrSizeLabelScale", "PrSizeIgnoreRules", "PrSizeLabelsUnavailable",
-        "PrTitleCorrection", "ReleaseOnTag", "AutoCutReleaseBranches", "ReleaseRole",
+        "PrTitleCorrection", "ReleaseOnTag", "AutoCutReleaseBranches", "ReleaseRole", "Changelog", "PrTemplate",
     ];
 
     /// <summary>What a visitor of a repository they may see may read: its identity, coverage and connection.</summary>
@@ -82,7 +83,7 @@ public class OwnerPrivacyEndToEndTests(OwnerPrivacyHostFixture host) : IClassFix
         "DependencyUpdates", "DependencySchedulePolicy", "DependencyScheduleFrequency", "DependencyScheduleWeekday",
         "DependencyScheduleHour", "DependencyCooldown", "DependencyBisectBudget", "DependencyOnboardingMergeQueue", "MergeQueueInCoverageYml",
         "PrSizeLabels", "PrSizeIgnoreRules", "PrSizeLabelState", "PrSizeLabelsEffective",
-        "PrTitleCorrection", "ReleaseOnTag", "AutoCutReleaseBranches", "ReleaseRole",
+        "PrTitleCorrection", "ReleaseOnTag", "AutoCutReleaseBranches", "ReleaseRole", "Changelog", "PrTemplate",
     ];
 
     /// <summary>Callers who manage nothing of acme: a visitor and a signed-in stranger.</summary>
@@ -341,7 +342,7 @@ public class OwnerPrivacyEndToEndTests(OwnerPrivacyHostFixture host) : IClassFix
 
         account.Should().NotBe(HttpStatusCode.OK, "the account write filter admits the organization's owners only");
         repository.Should().NotBe(HttpStatusCode.OK, "the repository write filter admits owners and that repository's admins only");
-        using var session = host.Store.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         (await session.LoadAsync<Account>(host.AccountId)).DeleteBranchOnPrClose.Should().BeTrue();
         (await session.LoadAsync<Repository>(host.PrivateRepositoryId)).DeleteBranchOnPrClose.Should().Be(EDeleteBranchPolicy.Enabled);
     }
@@ -355,7 +356,7 @@ public class OwnerPrivacyEndToEndTests(OwnerPrivacyHostFixture host) : IClassFix
 
         account.Should().NotBe(HttpStatusCode.OK);
         repository.Should().NotBe(HttpStatusCode.OK);
-        using var session = host.Store.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         (await session.LoadAsync<Account>(host.AccountId)).PrSizeLabels.Should().BeFalse();
         (await session.LoadAsync<Repository>(host.PrivateRepositoryId)).PrSizeLabels.Should().Be(EPrSizeLabelPolicy.Inherit);
     }
@@ -378,7 +379,7 @@ public class OwnerPrivacyEndToEndTests(OwnerPrivacyHostFixture host) : IClassFix
 
         repository.Should().Be(HttpStatusCode.OK, $"R39: a repository's settings also accept an administrator of that repository ({body})");
         account.Should().NotBe(HttpStatusCode.OK, "administering one repository is not managing the account");
-        using var session = host.Store.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         (await session.LoadAsync<Repository>(host.AdministeredRepositoryId)).DeleteBranchOnPrClose.Should().Be(EDeleteBranchPolicy.Disabled);
         (await session.LoadAsync<Account>(host.AccountId)).DeleteBranchOnPrClose.Should().BeTrue();
     }
@@ -397,7 +398,7 @@ public class OwnerPrivacyEndToEndTests(OwnerPrivacyHostFixture host) : IClassFix
         account.Should().Be(HttpStatusCode.OK, accountBody);
         repository.Should().Be(HttpStatusCode.OK, repositoryBody);
         autoCut.Should().Be(HttpStatusCode.OK, autoCutBody);
-        using (var session = host.Store.OpenAsyncSession())
+        using (var session = host.Store.OpenSession())
         {
             (await session.LoadAsync<Account>(host.AccountId)).PrTitleCorrection.Should().BeTrue();
             var saved = await session.LoadAsync<Repository>(host.AdministeredRepositoryId);
@@ -490,25 +491,22 @@ public class OwnerPrivacyEndToEndTests(OwnerPrivacyHostFixture host) : IClassFix
 /// (an organization with every owner-only setting filled with a findable value), its public repository <c>open</c> and its
 /// private repository <c>secret</c>.
 /// <para>
-/// On <see cref="SparkTestDriver"/>, whose store carries Spark's conventions, as the host's does: the host reads what the
+/// On <see cref="RavenSparkTestDriver"/>, whose store carries Spark's conventions, as the host's does: the host reads what the
 /// tests write to its database. Without them a <see cref="System.Drawing.Color"/> is stored as <c>"0, 153, 0"</c>, which
 /// the host's <c>#rrggbb</c> converter cannot read.
 /// </para>
 /// </summary>
-public sealed class OwnerPrivacyHostFixture : SparkTestDriver
+public sealed class OwnerPrivacyHostFixture : CoverageHostFixture
 {
-    // Like CoverageRavenTest: fork pull requests get no licence, and nothing here needs a licensed feature.
-    protected override bool RequireLicense => false;
-
-    public const string OwnerUserId = "SparkUsers/privacy-owner";
-    public const string StrangerUserId = "SparkUsers/privacy-stranger";
-    public const string AdminUserId = "SparkUsers/privacy-admin";
+    public const string OwnerUserId = "sparkusers/privacy-owner";
+    public const string StrangerUserId = "sparkusers/privacy-stranger";
+    public const string AdminUserId = "sparkusers/privacy-admin";
     /// <summary>Reaches acme's installation (read access), membership role <c>member</c>: manages nothing (R39).</summary>
-    public const string MemberUserId = "SparkUsers/privacy-member";
+    public const string MemberUserId = "sparkusers/privacy-member";
     /// <summary>Reaches acme's installation, not an owner of the organization, ADMIN of acme/open and acme/admin-only.</summary>
-    public const string RepoAdminUserId = "SparkUsers/privacy-repo-admin";
+    public const string RepoAdminUserId = "sparkusers/privacy-repo-admin";
     /// <summary>User B: owns the organization globex and reaches its installation <see cref="OtherInstallation"/>; nobody else does.</summary>
-    public const string OtherOwnerUserId = "SparkUsers/privacy-other-owner";
+    public const string OtherOwnerUserId = "sparkusers/privacy-other-owner";
     /// <summary>acme's installation of the App, reached by the owner, the member and the repository admin.</summary>
     public const string AcmeInstallation = "5555";
     /// <summary>globex's installation of the App, reached by <see cref="OtherOwnerUserId"/> alone.</summary>
@@ -522,9 +520,6 @@ public sealed class OwnerPrivacyHostFixture : SparkTestDriver
     public const string RepositoryCheckMarker = "privacy-marker-repository-check";
     public const string BadgeTokenMarker = "privacy-marker-badge-token";
 
-    public new IDocumentStore Store => base.Store;
-    public CoverageWebAppFactory Factory { get; private set; } = null!;
-
     public string AccountId { get; } = Account.DocumentId(EForgeProvider.GitHub, 5);
     public string PublicRepositoryId { get; } = Repository.DocumentId(EForgeProvider.GitHub, 4601);
     public string PrivateRepositoryId { get; } = Repository.DocumentId(EForgeProvider.GitHub, 4602);
@@ -535,10 +530,7 @@ public sealed class OwnerPrivacyHostFixture : SparkTestDriver
     public string OtherAccountId { get; } = Account.DocumentId(EForgeProvider.GitHub, 6);
     public string[] OtherRepositoryIds { get; } = [Repository.DocumentId(EForgeProvider.GitHub, 4701), Repository.DocumentId(EForgeProvider.GitHub, 4702)];
 
-    public override async Task InitializeAsync()
-    {
-        await base.InitializeAsync();
-        Factory = new CoverageWebAppFactory(Store, services =>
+    protected override CoverageWebAppFactory CreateFactory() => new(Database, services =>
         {
             services.AddSingleton<IStartupFilter, TestPrincipalStartupFilter>();
             services.RemoveAll<IForgeIntegrationResolver>();
@@ -549,9 +541,10 @@ public sealed class OwnerPrivacyHostFixture : SparkTestDriver
         {
             [$"{CoverageAdministrators.Section}:0"] = $"github:{AdminGitHubId}",
         });
-        _ = Factory.CreateClient();
 
-        using (var session = Store.OpenAsyncSession())
+    protected override async Task OnBootedAsync()
+    {
+        using (var session = Store.OpenSession())
         {
             await session.StoreAsync(User("privacy-owner", "880001"), OwnerUserId);
             await session.StoreAsync(User("privacy-stranger", "880002"), StrangerUserId);
@@ -594,7 +587,7 @@ public sealed class OwnerPrivacyHostFixture : SparkTestDriver
                 }, Repository.DocumentId(EForgeProvider.GitHub, id));
             await session.SaveChangesAsync();
         }
-        await Store.WaitForIndexingAsync();
+        await WaitForViewsAsync();
     }
 
     private Repository Repo(long id, string name, bool isPrivate) => new()
@@ -672,18 +665,6 @@ public sealed class OwnerPrivacyHostFixture : SparkTestDriver
             using var response = await client.SendAsync(request);
             return (response.StatusCode, await response.Content.ReadAsStringAsync());
         }
-    }
-
-    public override async Task DisposeAsync()
-    {
-        try { await Factory.DisposeAsync(); }
-        catch (Exception ex) { Console.WriteLine($"[OwnerPrivacyHostFixture] host disposal faulted: {ex}"); }
-
-        try { await base.DisposeAsync(); }
-        catch (Exception ex) { Console.WriteLine($"[OwnerPrivacyHostFixture] store disposal faulted: {ex}"); }
-
-        try { base.Dispose(); }
-        catch (Exception ex) { Console.WriteLine($"[OwnerPrivacyHostFixture] RavenDB test-driver disposal faulted: {ex}"); }
     }
 
     /// <summary>Signs the request in as the user id in <see cref="UserHeader"/>; no group claims.</summary>
@@ -813,8 +794,8 @@ public sealed class OwnerPrivacyHostFixture : SparkTestDriver
 
         public Task<IReadOnlyDictionary<string, bool>> CheckAdministratorAsync(Account account, IReadOnlyList<Repository> repositories, string login,
             CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyDictionary<string, bool>>(repositories.Where(r => r.Id is not null)
-                .ToDictionary(r => r.Id!, r => login == Login && Administers(r.GitHubId)));
+            => Task.FromResult<IReadOnlyDictionary<string, bool>>(repositories.Where(r => !r.Id.IsEmpty)
+                .ToDictionary(r => r.Id.Value, r => login == Login && Administers(r.GitHubId)));
 
         public async Task<IReadOnlySet<string>> GetAdministeredRepositoriesAsync(Account account, IReadOnlyList<Repository> repositories,
             CancellationToken cancellationToken = default)

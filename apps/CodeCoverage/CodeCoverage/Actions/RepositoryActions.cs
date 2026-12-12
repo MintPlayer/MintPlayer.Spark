@@ -6,11 +6,9 @@ using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Actions;
 
@@ -31,7 +29,7 @@ namespace CodeCoverage.Actions;
 public partial class RepositoryActions : DefaultPersistentObjectActions<Repository>, IBeforeSave<Repository>, IAfterSaveCommitted<Repository>
 {
     [Inject] private readonly ISparkVisibility visibility;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly MintPlayer.Spark.Abstractions.Authorization.IPermissionService permissions;
     [Inject] private readonly MintPlayer.Spark.Messaging.Abstractions.IMessageBus messageBus;
     [Inject] private readonly IManager manager;
@@ -237,8 +235,8 @@ public partial class RepositoryActions : DefaultPersistentObjectActions<Reposito
         // in place would have let any signed-in user edit any public repository's settings.
         //
         // Owners only, no public tier. An empty owner set matches nothing, which is the correct
-        // reading of "signed in, manages nothing". `.In()` rather than Contains -- see
-        // ApiTokenActions for what a non-translatable predicate costs.
+        // reading of "signed in, manages nothing". The predicate is pushed into the query: see ApiTokenActions for what a
+        // non-translatable one costs, and why Contains is translatable through the Spark session.
         //
         // R39 (D-O12): the owners the viewer MANAGES, plus the repositories they administer on the forge — not the owner set,
         // which a read-only member of an organization reaches as well.
@@ -246,7 +244,9 @@ public partial class RepositoryActions : DefaultPersistentObjectActions<Reposito
         {
             var managed = await visibility.GetManagedOwnersAsync();
             var administered = await visibility.GetAdministeredRepositoryIdsAsync();
-            return repository => repository.OwnerKey.In(managed) || repository.Id.In(administered);
+            // Typed, so the store matches the document key ignoring case; the RavenDB query rewriter turns Contains into an In.
+            var administeredIds = administered.Select(Id<Repository>.FromTrusted).ToArray();
+            return repository => managed.Contains(repository.OwnerKey) || administeredIds.Contains(repository.Id);
         }
 
         // The one place the two READ rules diverge. "Query" is the grid — a listing, which must stop
@@ -294,8 +294,10 @@ public partial class RepositoryActions : DefaultPersistentObjectActions<Reposito
         if (account is null || !await visibility.CanManageOwnerAsync(account.OwnerKey))
             return Enumerable.Empty<Repository>().AsQueryable();
 
-        return session.Query<Repository, Indexes.Repositories_Overview>()
-            .Where(r => r.Account == account.Id);
+        // The view's entities, not its rows: the grid reads every attribute of the document, and a row carries only the
+        // indexed ones. On RavenDB the index answers, so the query makes no auto-index (D-O18, #756 M8i).
+        return session.Query<Repository, Indexes.Repositories_Overview_View>()
+            .Where(r => r.Account == account.Id.Value);
     }
 
     /// <summary>
@@ -328,10 +330,12 @@ public partial class RepositoryActions : DefaultPersistentObjectActions<Reposito
     /// queries drop parentId upstream (Spark#242); the framework still applies
     /// the row filter and sorting on top.
     /// </summary>
-    public IRavenQueryable<Repository> Account_Repositories(CustomQueryArgs args)
+    public IQueryable<Repository> Account_Repositories(CustomQueryArgs args)
     {
         args.EnsureParent("Account");
-        return session.Query<Repository, Indexes.Repositories_Overview>()
+        // The view's entities, not its rows: the grid reads every attribute of the document, and a row carries only the
+        // indexed ones. On RavenDB the index answers, so the query makes no auto-index (D-O18, #756 M8i).
+        return session.Query<Repository, Indexes.Repositories_Overview_View>()
             .Where(r => r.Account == args.Parent!.Id);
     }
 }

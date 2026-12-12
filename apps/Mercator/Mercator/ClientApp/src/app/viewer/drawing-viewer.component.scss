@@ -1,0 +1,602 @@
+@use '../tool-button' as *;
+@use 'strip-button' as *;
+
+:host {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #1e1e1e;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  /* A held finger aims (§5.29): no text selection and no iOS callout over the drawing. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The drawing takes the focus for the shape's menu keys (§5.54): a ring for the keyboard only, inside its edge. */
+canvas:focus {
+  outline: none;
+}
+
+canvas:focus-visible {
+  outline: 2px solid #6ea8fe;
+  outline-offset: -2px;
+}
+
+canvas.windowing,
+canvas.measuring {
+  cursor: crosshair;
+}
+
+/* The loupe (§5.29): over the canvas, never in the way of its pointer. Its size is LOUPE_SIZE's. */
+canvas.loupe {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.6);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+  display: none;
+
+  &.shown {
+    display: block;
+  }
+}
+
+/* The grid (§5.39): under the overlay, over the canvas. */
+/* The axes of the active system drawn on the drawing (styles PRD D38): X red, Y green, labelled. */
+.axes-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+
+  path {
+    fill: none;
+    stroke-width: 1.5;
+    opacity: 0.85;
+  }
+
+  .axis-x {
+    stroke: #d9302c;
+  }
+
+  .axis-y {
+    stroke: #2a9d3f;
+  }
+
+  text {
+    font-size: 13px;
+    font-weight: 700;
+    text-anchor: middle;
+    dominant-baseline: middle;
+    stroke: none;
+  }
+
+  text.axis-x {
+    fill: #d9302c;
+  }
+
+  text.axis-y {
+    fill: #2a9d3f;
+  }
+}
+
+.grid-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+
+  path {
+    fill: none;
+    stroke: rgb(255 255 255 / 0.25);
+    stroke-width: 1;
+    shape-rendering: crispEdges;
+  }
+}
+
+/* A shape's comment on hover (styles PRD D42): over the canvas, never in the way of its pointer. */
+.comment-tip {
+  position: absolute;
+  z-index: 4;
+  max-width: 20rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8125rem;
+  color: #eee;
+  white-space: pre-wrap;
+  pointer-events: none;
+  background: rgb(0 0 0 / 0.75);
+}
+
+/* The one-off snap menu (§5.39), where Shift + right click was. */
+.snap-menu {
+  position: absolute;
+  z-index: 4;
+  font-size: 0.8125rem;
+
+  button {
+    display: block;
+    width: 100%;
+    text-align: left;
+  }
+}
+
+/* Measuring (§5.24): drawn over the canvas, never in the way of its pointer. */
+/* A large selection's outlines (styles PRD S7), drawn as the overlay's `.selected` below look. */
+.selection-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.measure-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+
+  .band {
+    fill: rgb(77 208 225 / 0.12);
+    stroke: #4dd0e1;
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+  }
+
+  polyline.band {
+    fill: none;
+  }
+
+  .picked {
+    fill: #fff;
+  }
+
+  /* A drafting command's preview (§5.34): what it would draw at the cursor. */
+  .preview {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
+  }
+
+  .preview-dot {
+    fill: #fff;
+  }
+
+  /* Tracking, polar and ortho lines (§5.39): dotted, with a tooltip naming them. */
+  .guide {
+    fill: none;
+    stroke: #9ccc65;
+    stroke-width: 1;
+    stroke-dasharray: 2 4;
+  }
+
+  .acquired {
+    fill: none;
+    stroke: #9ccc65;
+    stroke-width: 1.5;
+  }
+
+  .tip {
+    fill: #fff;
+    paint-order: stroke;
+    stroke: rgb(0 0 0 / 0.7);
+    stroke-width: 3;
+  }
+
+  /* The curve an object prompt would pick (§5.35). */
+  .highlight {
+    fill: none;
+    stroke: #4dd0e1;
+    stroke-width: 3;
+    stroke-opacity: 0.8;
+  }
+
+  /* The selection (§5.37): AutoCAD draws it dashed and highlighted. */
+  .selected {
+    fill: none;
+    stroke: #6ea8fe;
+    stroke-width: 2;
+    stroke-dasharray: 5 3;
+  }
+
+  /* Grips (§5.38), as AutoCAD colours them: cold blue, green under the cursor, red when hot. */
+  .grip {
+    fill: #2f6fed;
+    stroke: #ffffff;
+    stroke-width: 1;
+
+    &.hover {
+      fill: #2fb344;
+    }
+
+    &.hot {
+      fill: #e03131;
+    }
+  }
+
+  .selected-dot {
+    fill: #6ea8fe;
+  }
+
+  /* A linked vertex (§5.42): a small filled circle, so the mode shows while a command or grips are active. */
+  .link-dot {
+    fill: #ffc107;
+    stroke: rgb(0 0 0 / 0.6);
+    stroke-width: 0.75;
+    pointer-events: none;
+  }
+
+  /* A selection window: blue and solid left to right, green and dashed as a crossing, as AutoCAD draws them. */
+  .select-window,
+  .select-lasso {
+    fill: rgb(13 110 253 / 0.15);
+    stroke: #6ea8fe;
+    stroke-width: 1;
+
+    &.crossing {
+      fill: rgb(25 135 84 / 0.15);
+      stroke: #75b798;
+      stroke-dasharray: 6 4;
+    }
+  }
+
+  /* A finger polygon's first vertex: a 24 px close target (lasso PRD D19), tapped through the canvas, never itself. */
+  .lasso-first {
+    fill: rgb(13 110 253 / 0.25);
+    stroke: #6ea8fe;
+    stroke-width: 1.5;
+    pointer-events: none;
+  }
+
+  /* AutoCAD's AutoSnap marker: its glyph, stroked. */
+  .marker {
+    fill: none;
+    stroke: #ffd400;
+    stroke-width: 2;
+  }
+
+  .marker-name {
+    font-size: 0.75rem;
+    fill: #ffd400;
+    stroke: rgb(0 0 0 / 0.8);
+    stroke-width: 3;
+    paint-order: stroke;
+  }
+
+  /* A point on a shape (point-on-shape PRD D19): the legs to its neighbours, labelled, and the held point's filled marker. */
+  .panel-leg {
+    fill: none;
+    stroke: #ffd400;
+    stroke-width: 2;
+    stroke-dasharray: 6 3;
+  }
+
+  .panel-leg-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    fill: #ffd400;
+    stroke: rgb(0 0 0 / 0.8);
+    stroke-width: 3;
+    paint-order: stroke;
+  }
+
+  .held-marker {
+    fill: #ffd400;
+    stroke: #000;
+    stroke-width: 1.5;
+  }
+
+  /* A tap's preview (D13, D20): red, pulsing for the 3 s it lasts. */
+  .tap-marker {
+    fill: rgb(229 72 77 / 0.25);
+    stroke: #e5484d;
+    stroke-width: 3;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: tap-pulse 0.8s ease-in-out infinite;
+  }
+}
+
+@keyframes tap-pulse {
+  0%,
+  100% {
+    transform: scale(0.85);
+    opacity: 1;
+  }
+
+  50% {
+    transform: scale(1.2);
+    opacity: 0.55;
+  }
+}
+
+/*
+ * Under the viewer's bar, on the left (§5.50): the lease's bars, then the measuring readout. Only they take the pointer,
+ * not the column around them.
+ */
+.side-notes {
+  position: absolute;
+  top: 3.25rem;
+
+  // Without the bar over the canvas (the editor docks it, §5.51), the notes start at the canvas's top.
+  :host(.bars-outside) & {
+    top: 0.5rem;
+  }
+  left: 0.5rem;
+  max-width: min(36rem, calc(100% - 1rem));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+// The readout is read, not touched (owner, 2026-12-08, styles PRD D54): a touch or click on it reaches the drawing under
+// it, so a finger aims there too. On a phone it covered the drawing's middle and swallowed the touch. Its buttons (End,
+// the angle unit and its menu) still take theirs.
+.side-notes > .measure-readout {
+  pointer-events: none;
+
+  button {
+    pointer-events: auto;
+  }
+}
+
+.measure-readout {
+  min-width: 15rem;
+  font-size: 0.875rem;
+}
+
+.measure-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.measure-hint {
+  margin: 0.25rem 0 0.5rem;
+  opacity: 0.75;
+}
+
+.readout-row {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}
+
+.readout-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * The canvas's bottom edge: in the lab, the layouts (§5.23) and the aids on the left, the coordinates (§5.25) on the
+ * right; on a narrow screen the coordinates wrap onto a line above. In the editor, only the command strip (§5.54). Only
+ * the items take the pointer, not the gaps between them.
+ */
+.bottom-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  /* wrap-reverse turns the cross axis over: its start is the bottom edge. */
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.coordinate-strip {
+  margin-left: auto;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8125rem;
+  color: #eee;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.crs {
+  font-weight: 600;
+}
+
+.unverified {
+  opacity: 0.75;
+  font-size: 0.75rem;
+}
+
+/*
+ * As wide empty as with a metric value (`X 152 345.678 m`), and as high: the status bar keeps its rows as the cursor
+ * comes and goes (§5.51). Only ETRS89's degrees are wider. A row of empty cells alone would else be no row, and the
+ * canvas would shrink under the finger that shows the coordinates (line tools PRD D34).
+ */
+.coordinate {
+  flex: 0 0 auto;
+  min-width: 16ch;
+  min-height: 1lh;
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.axis {
+  margin-right: 0.375rem;
+  opacity: 0.75;
+}
+
+.drawing-unit-icon {
+  display: none;
+}
+
+/*
+ * A phone: three rows, as before the units came. The CRS, the scale and the units; the coordinates; the second CRS with
+ * its own. One more row would take its height from the canvas.
+ */
+@include narrow-strip {
+  .coordinate-strip {
+    column-gap: 0.375rem;
+
+    button {
+      @include strip-button;
+    }
+  }
+
+  // `X 152008.123 m` and `X 152008123 mm` still fit, two of them beside the second CRS's button in a phone's own font.
+  .coordinate {
+    min-width: 15ch;
+    font-size: 0.75rem;
+  }
+
+  .drawing-unit-icon {
+    display: inline-block;
+    margin-right: 0.25rem;
+  }
+
+  .drawing-unit-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.approximate {
+  cursor: help;
+  color: #fc6;
+
+  &.exact {
+    visibility: hidden;
+  }
+}
+
+/* The zoom window while it is dragged (§5.22). */
+/* A finger polygon's check and cross (lasso PRD D19): 44 px squares over the canvas; the viewer places them (LASSO_BUTTON). */
+.lasso-controls {
+  position: absolute;
+  display: flex;
+  gap: 0;
+  z-index: 5;
+
+  button {
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+}
+
+.zoom-window {
+  position: absolute;
+  pointer-events: none;
+  border: 1px dashed #eee;
+  background: rgb(255 255 255 / 0.08);
+}
+
+/* A command's aliases beside its name in the Draw menu (§5.34). */
+.alias {
+  margin-left: 1.5rem;
+  float: right;
+  opacity: 0.6;
+}
+
+/*
+ * The saves' status beside the drawing's name (§5.36), as wide whatever it says: the toolbar keeps its rows (§5.51). A
+ * longer message shows in full in its tooltip.
+ */
+.save-status {
+  flex: 0 0 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.75;
+  margin-right: 0.5rem;
+}
+
+/* The lease's bars (§5.36), above the measuring readout. */
+.lease-bars {
+  font-size: 0.875rem;
+
+  button {
+    margin-left: 0.5rem;
+  }
+}
+
+.viewer-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 100%;
+  display: flex;
+  /* A phone's width does not hold the whole bar: it wraps, rather than squeezing the drawing's name to nothing (§5.30). */
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem;
+  font-size: 0.875rem;
+  color: #eee;
+  background: rgb(0 0 0 / 0.6);
+}
+
+/* The toolbar's buttons (§5.51): the tool windows' (`_tool-button.scss`), wherever the bar is shown. */
+.tool {
+  @include tool-button;
+}
+
+/* The layouts as pills (§5.54): a toolbar in the editor, the bottom bar's first item in the lab. */
+.layout-pills {
+  max-width: 100%;
+  padding: 0.125rem;
+  font-size: 0.8125rem;
+  background: rgb(0 0 0 / 0.6);
+  white-space: nowrap;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0 0.5rem 0 0.25rem;
+}
+
+.failed {
+  color: #f88;
+}
+
+/* A rule between two groups of the bar (the re-group, D12). */
+.bar-separator {
+  align-self: stretch;
+  width: 1px;
+  margin: 2px 4px;
+  background: currentColor;
+  opacity: 0.3;
+}

@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
@@ -11,7 +12,7 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// queue could take and does not hold, kept when one leaves the queue without merging, and a click is a command that
 /// goes through every check a label or <c>/queue</c> goes through. The click's webhook is <c>MergeQueueWebhookTests</c>'s.
 /// </summary>
-public class MergeQueueCheckButtonTests : CoverageRavenTest
+public class MergeQueueCheckButtonTests : CoverageTest
 {
     private const string Panel = "https://coverage.example/github/r/acme/widget";
     private const string Guide = "https://coverage.example/merge-queue/setup";
@@ -19,7 +20,7 @@ public class MergeQueueCheckButtonTests : CoverageRavenTest
 
     private async Task<MergeQueueHarness> HarnessAsync()
     {
-        var harness = new MergeQueueHarness(GetDocumentStore());
+        var harness = new MergeQueueHarness(Store);
         await harness.SeedAsync();
         return harness;
     }
@@ -334,7 +335,8 @@ public class MergeQueueCheckButtonTests : CoverageRavenTest
         existing.Should().Be(waitingRun, "the waiting run ends, completed as it was");
         ended.Title.Should().Be("Dequeued");
         ShouldOfferTheButton(ended, number: Second);
-        (await h.QueueDocumentAsync())!.LaneFor("master").Waiting.Should().Equal([MergeQueueEntry.DocumentId(RepositoryId, Third)]);
+        // The entry's id as loaded, lower case (#536 D7).
+        (await h.QueueDocumentAsync())!.LaneFor("master").Waiting.Should().Equal([MergeQueueEntry.DocumentId(RepositoryId, Third).ToLowerInvariant()]);
     }
 
     /// <summary>Who may click it is who may <c>/dequeue</c>: the author or a writer. Anyone else is noted and ignored, as there.</summary>
@@ -357,7 +359,7 @@ public class MergeQueueCheckButtonTests : CoverageRavenTest
 
     private static async Task<MergeQueueLatestCheck?> LatestAsync(MergeQueueHarness h)
     {
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         return await session.LoadAsync<MergeQueueLatestCheck>(MergeQueueLatestCheck.DocumentId(RepositoryId, Number));
     }
 

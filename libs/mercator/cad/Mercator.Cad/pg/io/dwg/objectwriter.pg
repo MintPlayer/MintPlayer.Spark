@@ -1,0 +1,4066 @@
+// ACadSharp's DwgObjectWriter (IO/DWG/DwgStreamWriters/DwgObjectWriter.cs and DwgObjectWriter.Objects.cs @4ef6c6a,
+// MIT; see libs/mercator/cad/NOTICE.md): the objects of a DWG, the inverse of objectreader.pg, which it mirrors type for
+// type. R2000 and later, the versions the writer writes (D9).
+//
+// Each object goes to a merged writer (bitwriter.pg), then to the stream: its size (MS), from R2010 the size of its
+// handles in bits (MC), its data and handles, and the CRC over all of them. `map` gives each handle the offset of its
+// object in the stream, which the object map takes (writeHandlesSection); before R2004 the caller adds the offset of
+// the objects in the file.
+//
+// The order is ACadSharp's: from R2004 the RL 0x0DCA; the block control object and its block headers; the layer, text
+// style, line type, view, UCS, viewport, application and dimension style tables with their entries; before R2004 the
+// viewport entity header control object; each block's BLOCK, entities and ENDBLK; then the objects, the root
+// dictionary first and each object's extension dictionary and dictionary entries after it, in the order met.
+//
+// It writes the tables, the blocks' BLOCK and ENDBLK, every entity type the model has (an insert's attributes and a
+// polyline's vertices with their SEQEND) and the objects (Mercator PRD §5.6, batches W3, W4a and W4b). An unknown
+// entity or object is not written, and nothing names it.
+//
+// Where ACadSharp differs:
+// - Materials, visual styles, suns, backgrounds and solid histories are read as unknown objects (opaque.pg), and the
+//   links to them are written when the file holds them (links.pg), else 0; ACadSharp's writes a layer's material 0
+//   and drops an entity's ByBlock. An entity's own visual styles and shadow flags are not kept. The DXF writer does
+//   the same.
+// - A layer's frozen flag sets bit 1 only; ACadSharp's sets bit 4 (frozen in new viewports) with it.
+// - A layout writes its maximum limits; ACadSharp's writes the minimum limits twice. Its viewports are the paper space
+//   block's, its UCS and base UCS the layout's; ACadSharp's writes one of the two by the orthographic type.
+// - A block header writes its preview, and every insert of the block, in any block; ACadSharp's writes no preview and
+//   only the model space's inserts.
+// - The plot view of a layout or plot settings (R2004+) is the view the plot view name names.
+// - An XRecord's handles are the ones it holds; ACadSharp's writes 0 for a handle whose object it does not find.
+// - An XRecord's and the extended data's strings from R2007 are the count of characters and the UTF-16 characters,
+//   without a terminator, as AutoCAD writes them; ACadSharp's TU adds a terminator.
+// - The model layout's last active viewport is the *Active viewport table entry, as AutoCAD's twins have it (the
+//   model's lastActiveViewport is an entity, which a model layout has none of); ACadSharp's writes 0.
+// - An anonymous block whose name has no * (the twins' my-dynamic-block, R2000 to R2007) is written as *U, as AutoCAD
+//   does; ACadSharp's writes the name's first two characters.
+// - A DBCOLOR from R2004 writes the index 0 before its RGB and names, as AutoCAD does; ACadSharp's the approximate one.
+// - A view's R2007+ ambient color is AutoCAD's RGB 51, 51, 51; ACadSharp's writes index 250.
+// - A table style's second unknown BL after its description (R2010+) is 101, as in every twin; ACadSharp's writes 0.
+// - A SPLINE from R2013 stores the scenario 1, as each twin's splines do, with control points or fit data; the flags
+//   and the knot parameterization say which data follow. ACadSharp's stores 2 for fit data and sets the spline's own
+//   flags while writing it.
+// - A true color's index is AutoCAD's nearest palette entry (Color.approxIndex), as the twins hold it.
+// - The configuration (CadWriterConfiguration) is ACadSharp's: writeShapes (true by default, where ACadSharp's is
+//   false: D9), writeXData and writeXRecords. From R2013 an object's data storage bit is set only when the data storage
+//   is written (writeAcisData); ACadSharp's sets it for every modeler geometry, so with WriteACISData false its file
+//   names data it does not hold. writeDynamicBlockData has nothing to leave out: the model keeps no dynamic block data.
+// - A VIEWPORT writes its style sheet and its named and base UCS; ACadSharp's writes "" and null handles.
+// - A block header's attribute bit is the block's own flag (2), as the DXF writer writes it; ACadSharp's sets it for
+//   any ATTDEF, constant ones too (writeBlockHeader).
+// - A dimension style's DIMATFIT goes in the short the specification calls DIMFIT, from R2000; ACadSharp's writes 3
+//   there (see the object reader).
+// - ACIS data go out as the data are: SAT text (version 1, mirrored, in blocks of 4096 bytes) or SAB (version 2), as
+//   AutoCAD writes the twins' SAT up to R2010; ACadSharp's writes version 2 from R2004 whatever the data.
+// - A region's or solid's wireframe writes its point and isolines (modelergeometry.pg); ACadSharp's writes none for
+//   the twins' regions and solids, which hold those alone.
+// - ACAD_TABLE, from R2010: the unknown BS ACadSharp writes 38 is the one read (unknownFlags, the twins' 22 and 6);
+//   each cell of the table's own content holds its geometry, the round-trip TABLEGEOMETRY's cell, as AutoCAD writes it
+//   (ACadSharp's flag 0); a block content names its block (ACadSharp's a null handle); and the round-trip TABLECONTENT
+//   and TABLEGEOMETRY its ACAD_XREC_ROUNDTRIP record names are written, under the record's handles, with the record as
+//   their owner, as the DXF writer writes them (ACadSharp's writes neither, and names them by 0 when it has not read
+//   them). Before R2010 the table's overrides of its style are written with their values, and a visibility
+//   override is 1 for an invisible border, as the reader keeps it; ACadSharp's writes the title's suppression only and
+//   inverts the visibility.
+//
+// The twins' objects are AutoCAD's bit for bit and handle for handle (objectwriter.test.ts), but for these, each of
+// which the model does not keep: the null entries of the control objects and the handles the DIMSTYLE control lists
+// after its RC; the inserts of a block that no block holds; the dictionary entries of types not written (an entity's
+// DIMASSOC, block representation data, spatial filter, from R2010 annotative text context data); R2000's VP_ENT_HDR
+// entries, and a viewport's handle to its own; a layer's color book names; an entity's reactors to its DIMASSOC
+// objects; an entity's book color, written as its DBCOLOR's true color; an MTEXT's extents, written 0 (twice from
+// R2018), as the DXF writer leaves them out; the graphics AutoCAD stores with a MESH, WIPEOUT, IMAGE, PDFUNDERLAY,
+// MULTILEADER and ACAD_TABLE; from R2010 a table's own content, which the model takes from its round-trip content (528's
+// merged cells keep an empty value in AutoCAD's, and a cell of several contents is the anonymous block AutoCAD makes of
+// them, #733 item 5, which also sets that cell's flag in AutoCAD's round-trip TABLECONTENT); from R2013 the data store
+// bit of a view or layout with a thumbnail; from R2018 a multiline attribute's MTEXT, whose line type and material
+// AutoCAD gives as handles to the ByLayer entries where ours says ByLayer by its flags. Before R2010 a table's
+// round-trip objects are not read, so they are not written; its record still names them.
+import { Bytes, BinaryWriter } from "std.binary"
+import { List, Map, Set } from "std.collections"
+import { Encoding } from "std.encoding"
+import "std.strings"
+import { ACadVersion, DwgReferenceType, ObjectType } from "../../types"
+import {
+  AppId, CadDictionary, CadDictionaryWithDefault, CadObject, ExtendedData, ExtendedDataBinaryChunk,
+  ExtendedDataControlString, ExtendedDataCoordinate, ExtendedDataDirection, ExtendedDataDisplacement,
+  ExtendedDataDistance, ExtendedDataHandle, ExtendedDataInteger16, ExtendedDataInteger32, ExtendedDataLayer,
+  ExtendedDataReal, ExtendedDataRecord, ExtendedDataScale, ExtendedDataString, ExtendedDataWorldCoordinate,
+  NonGraphicalObject, StandardFlags, TableEntry, UnknownNonGraphicalObject
+} from "../../cadobject"
+import { CadDocument } from "../../document"
+import { DxfClassCollection } from "../../classes/dxfclass"
+import { Color } from "../../color"
+import { lineWeightToIndex } from "../../lineweight"
+import { XY, XYZ, xyZero, xyzZero } from "../../math/points"
+import { Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord"
+import { Entity } from "../../entities/entity"
+import {
+  AttributeType, ColumnType, LwPolylineFlags, TextHorizontalAlignment, TextMirrorFlag, TextVerticalAlignmentType
+} from "../../entities/entityenums"
+import { Ellipse, KnotParametrization, Ray, Spline, SplineFlags, SplineFlags1, XLine } from "../../entities/curves"
+import {
+  Dimension, DimensionAligned, DimensionAngular2Line, DimensionAngular3Pt, DimensionArc, DimensionDiameter,
+  DimensionLinear, DimensionOrdinate, DimensionRadius, DimensionType
+} from "../../entities/dimension"
+import {
+  BoundaryPathFlags, Hatch, HatchArcEdge, HatchEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge,
+  HatchSplineEdge
+} from "../../entities/hatch"
+import { CadWipeoutBase, ClipMode, ClipType } from "../../entities/image"
+import { HookLineDirection, Leader, Tolerance } from "../../entities/leader"
+import { Arc, Circle, Line, Point } from "../../entities/line"
+import { LwPolyline } from "../../entities/lwpolyline"
+import { Mesh } from "../../entities/mesh"
+import {
+  MultiLeader, MultiLeaderLeaderLine, MultiLeaderLeaderRoot, MultiLeaderObjectContextData
+} from "../../entities/multileader"
+import { MLine } from "../../entities/mline"
+import {
+  PolyfaceMesh, PolygonMesh, Polyline, Polyline2D, Polyline3D, PolylineFlags, SmoothSurfaceType, Vertex, Vertex2D,
+  VertexFaceRecord
+} from "../../entities/polyline"
+import { Shape } from "../../entities/shape"
+import {
+  CellType, TableCell, TableCellContent, TableCellContentGeometry, TableContent, TableCustomDataEntry, TableEntity,
+  TableGeometry, TableGeometryCell, TableRoundTripObject, tableOverrideBorder, tableRoundTripReference, tableRowStyles
+} from "../../entities/tableentity"
+import {
+  CadDateTime, CadValue, CadValueData, CadValueDate, CadValueDouble, CadValueLong, CadValueObject,
+  cadDateTimeToSystemTime, cadValuePoint, cadValueText
+} from "../../cadvalue"
+import { Face3D, InvisibleEdgeFlags, Solid } from "../../entities/solid"
+import { AttributeBase, AttributeDefinition, MText, TextEntity } from "../../entities/text"
+import { Insert, Seqend } from "../../entities/insert"
+import {
+  ModelerGeometry, ModelerWire, Solid3D, emptyGuid, isBinaryAcis, mirrorAcis
+} from "../../entities/modelergeometry"
+import { UnderlayEntity } from "../../entities/underlay"
+import { UnknownEntity } from "../../entities/unknownentity"
+import { Viewport } from "../../entities/viewport"
+import { Table } from "../../tables/table"
+import { Layer, LayerFlags } from "../../tables/layer"
+import { LineType, LineTypeShapeFlags, lineTypeByBlockName, lineTypeByLayerName, lineTypeContinuousName } from "../../tables/linetype"
+import { StyleFlags, TextStyle } from "../../tables/textstyle"
+import { DimensionStyle } from "../../tables/dimensionstyle"
+import { TextDirection } from "../../tables/dimensionenums"
+import { UCS, VPort, View, ViewModeType, vportActiveName } from "../../tables/views"
+import { Group } from "../../objects/group"
+import { ImageDefinition, ImageDefinitionReactor, RasterVariables } from "../../objects/imagedefinition"
+import { Layout, PlotSettings } from "../../objects/layout"
+import { MLineStyle, MLineStyleFlags } from "../../objects/mlinestyle"
+import { MultiLeaderStyle } from "../../objects/multileaderstyle"
+import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable } from "../../objects/smallobjects"
+import { TableCellBorder, TableCellStyle, TableContentFormat, TableStyle } from "../../objects/tablestyle"
+import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
+import {
+  GroupCodeValueType, XRecord, XRecordBool, XRecordByte, XRecordChunk, XRecordHandle, XRecordInt16, XRecordInt32,
+  XRecordInt64, XRecordPoint, XRecordReal, XRecordString, groupCodeValueType
+} from "../../objects/xrecord"
+import { Notification, NotificationType } from "../notification"
+import { CadWriterConfiguration } from "../writerconfiguration"
+import { upperHex } from "../dxf/dxfstreamwriter"
+import { DwgBitWriter } from "./bitwriter"
+import { DwgBitReader } from "./bitreader"
+import { Crc8 } from "./crc"
+import { OpaqueDwgData } from "../../objects/opaque"
+import { isOpaqueLeftOut, opaqueDwgFor, opaqueLeftOutMessage } from "../opaquewriting"
+import { materialFlags } from "../links"
+
+class DwgObjectWriter {
+  // Each handle written, to the offset of its object in the stream.
+  let map: Map<i53, i53> = Map<i53, i53>()
+  private let notifications: List<Notification>
+  private let document: CadDocument
+  private let classes: DxfClassCollection
+  private let version: ACadVersion
+  private let encoding: Encoding
+  // Before R2004: the viewport entity header control object's handle, which the document does not keep.
+  private let viewportEntityControl: i53
+  private let configuration: CadWriterConfiguration
+  private let out: BinaryWriter = BinaryWriter(65536)
+  private let writer: DwgBitWriter
+  // The objects still to write, from objectsHead on, and the handles met.
+  private let objects: List<NonGraphicalObject> = List<NonGraphicalObject>()
+  private var objectsHead: i32 = 0
+  private let met: Set<i53> = Set<i53>()
+  // The objects the links lead to (linkReference), written after the rest.
+  private let linked: List<NonGraphicalObject> = List<NonGraphicalObject>()
+  // The tables' round-trip objects their records name, written under the records' handles.
+  private let roundTrips: List<TableRoundTripObject> = List<TableRoundTripObject>()
+  // The types reported as not written, once each.
+  private let unwritten: Set<string> = Set<string>()
+  // Each block record's inserts, by the record's handle (made when first needed).
+  private let inserts: Map<i53, List<Insert>> = Map<i53, List<Insert>>()
+  private var insertsFound: bool = false
+  // The entities around the one being written, for the R2000 links.
+  private var previous: Entity? = null
+  private var following: Entity? = null
+  private let r2004Pre: bool
+  private let r2004Plus: bool
+  private let r2007Plus: bool
+  private let r2010Plus: bool
+  private let r2013Plus: bool
+  private let r2018Plus: bool
+
+  constructor(document: CadDocument, classes: DxfClassCollection, encoding: Encoding, viewportEntityControl: i53,
+      configuration: CadWriterConfiguration, notifications: List<Notification>) {
+    this.document = document
+    this.classes = classes
+    this.version = document.header.version
+    this.encoding = encoding
+    this.viewportEntityControl = viewportEntityControl
+    this.configuration = configuration
+    this.notifications = notifications
+    let v = (i32)this.version
+    if v < (i32)ACadVersion.AC1015 {
+      throw Error("Dwg version not supported for writing: ${v}")
+    }
+    this.r2004Pre = v < (i32)ACadVersion.AC1018
+    this.r2004Plus = v >= (i32)ACadVersion.AC1018
+    this.r2007Plus = v >= (i32)ACadVersion.AC1021
+    this.r2010Plus = v >= (i32)ACadVersion.AC1024
+    this.r2013Plus = v >= (i32)ACadVersion.AC1027
+    this.r2018Plus = v >= (i32)ACadVersion.AC1032
+    this.writer = DwgBitWriter.merged(this.version, encoding)
+  }
+
+  // Write: every object, in ACadSharp's order; the stream's bytes.
+  fn write(): Bytes {
+    if this.r2004Plus {
+      this.out.writeI32(0x0DCA)
+    }
+    let root = this.document.rootDictionary
+    if root != null {
+      this.enqueue(root)
+    }
+    this.writeBlockControl()
+    this.writeTable(this.document.layers)
+    this.writeTable(this.document.textStyles)
+    this.writeLineTypeControl()
+    this.writeTable(this.document.views)
+    this.writeTable(this.document.ucss)
+    this.writeTable(this.document.vports)
+    this.writeTable(this.document.appIds)
+    // Last of the tables: the dimension styles refer to blocks.
+    this.writeTable(this.document.dimensionStyles)
+    if this.r2004Pre {
+      this.writeViewportEntityControl()
+    }
+    this.writeBlockEntities()
+    this.writeObjects()
+    return this.out.toBytes()
+  }
+
+  private fn notify(type: NotificationType, message: string) {
+    this.notifications.add(Notification(type, message))
+  }
+
+  private fn enqueue(item: NonGraphicalObject) {
+    if this.met.add(item.handle) {
+      this.objects.add(item)
+    }
+  }
+
+  // A link to an object read as an unknown one (links.pg): its handle, and the object written after the rest
+  // (writeObjects); 0 for none and for an object this file does not hold.
+  private fn linkReference(type: DwgReferenceType, target: NonGraphicalObject?) {
+    var handle: i53 = 0
+    if target != null && this.isWritten(target) {
+      this.linked.add(target)
+      handle = target.handle
+    }
+    this.writer.handleReference(type, handle)
+  }
+
+  // registerObject: the object's size, from R2010 its handles' size in bits, its bytes and their CRC, into the stream.
+  private fn registerObject(handle: i53) {
+    let w = this.writer
+    w.writeSpearShift()
+    let data = w.toBytes()
+    this.registerBytes(handle, data, (i53)data.length * 8 - w.savedPositionInBits)
+  }
+
+  // An object's bytes into the stream: their size, from R2010 the handle stream's size in bits, the bytes and the CRC.
+  private fn registerBytes(handle: i53, data: Bytes, handleBits: i53) {
+    let size = BinaryWriter(8)
+    writeModularShort(size, data.length)
+    if this.r2010Plus {
+      writeModularChar(size, handleBits)
+    }
+    let prefix = size.toBytes()
+    var crc = Crc8.getCrcValue(0xC0C1u16, prefix, 0, prefix.length)
+    crc = Crc8.getCrcValue(crc, data, 0, data.length)
+    this.map.set(handle, (i53)this.out.position)
+    this.out.writeBytes(prefix)
+    this.out.writeBytes(data)
+    this.out.writeU16(crc)
+  }
+
+  // An unknown object or entity from the bytes its DWG held (opaque.pg; opaqueDwgFor gives them only for this version),
+  // its size and CRC made anew. A type of a class takes the class's number here, by its DXF name. Its extension
+  // dictionary and the objects its handles name are written with it: an object only an unknown one names (a viewport
+  // table entry's SUN, say) has nothing else that leads the writer to it.
+  private fn writeOpaque(item: CadObject, opaque: OpaqueDwgData, references: List<CadObject>) {
+    var type = opaque.typeNumber
+    if (i32)type >= 500 {
+      let found = this.classes.getByName(item.objectName())
+      if found == null {
+        this.notify(NotificationType.Warning, "Dxf Class not found for ${item.objectName()} with handle ${item.handle}")
+        return
+      }
+      type = found.classNumber
+    }
+    this.registerBytes(item.handle, this.rebuilt(item, opaque, type), opaque.handleBits)
+    let dictionary = item.xDictionary
+    if dictionary != null {
+      this.enqueue(dictionary)
+    }
+    for reference in references {
+      if reference is NonGraphicalObject found && this.isWritten(found) {
+        this.enqueue(found)
+      }
+    }
+  }
+
+  // The bytes as written: the type under its number here, and the model's extended data (writeExtendedData, which the
+  // configuration may leave empty, as the DXF writer writes an unknown object's); every other bit as the file held it,
+  // so the same bytes when neither changed. The data's size in bits changes with them: before R2010 the RL after the type
+  // says it; from R2010 the handle stream ends the bytes, with the text stream, its size and its flag before it, so
+  // zero bits before the text stream (or the flag) keep the bytes whole (DwgBitReader.setPositionByFlag).
+  private fn rebuilt(item: CadObject, opaque: OpaqueDwgData, type: i16): Bytes {
+    let reader = DwgBitReader.create(this.version, opaque.data)
+    reader.readObjectType()
+    var sizeInBits: i53 = 0
+    if !this.r2010Plus {
+      sizeInBits = (i53)reader.readRawLong()
+    }
+    let handleStart = reader.positionInBits()
+    reader.handleReference()
+    let extendedStart = reader.positionInBits()
+    var size = (i32)reader.readBitShort()
+    while size != 0 {
+      reader.handleReference()
+      reader.readBytes(size)
+      size = (i32)reader.readBitShort()
+    }
+    let extendedEnd = reader.positionInBits()
+    let extended = DwgBitWriter.forVersion(this.version, this.encoding)
+    this.writeExtendedData(item, extended)
+    let extendedBits = extended.positionInBits()
+    extended.writeSpearShift()
+    let w = DwgBitWriter.forVersion(this.version, this.encoding)
+    w.writeObjectType(type)
+    let typeChange = w.positionInBits() - (if this.r2010Plus { handleStart } else { handleStart - 32 })
+    let change = typeChange + extendedBits - (extendedEnd - extendedStart)
+    if !this.r2010Plus {
+      w.writeRawLong((i32)(sizeInBits + change))
+    }
+    let total = (i53)opaque.data.length * 8
+    copyOpaqueBits(reader, w, handleStart, extendedStart)
+    copyOpaqueBits(DwgBitReader.create(this.version, extended.toBytes()), w, 0, extendedBits)
+    if !this.r2010Plus {
+      copyOpaqueBits(reader, w, extendedEnd, total)
+    } else {
+      let tail = reader.setPositionByFlag(total - opaque.handleBits - 1)
+      copyOpaqueBits(reader, w, extendedEnd, tail)
+      while (w.positionInBits() + total - tail) % 8 != 0 {
+        w.writeBit(false)
+      }
+      copyOpaqueBits(reader, w, tail, total)
+    }
+    w.writeSpearShift()
+    return w.toBytes()
+  }
+
+  // The type an object is written under: a class's number for an object of a class, and for a layout or a
+  // placeholder before R2004 while the drawing has their classes; null when the class is not there.
+  private fn typeNumber(item: CadObject): i16? {
+    let type = item.objectType()
+    var byClass = type == ObjectType.UNLISTED
+    if this.r2004Pre && (type == ObjectType.LAYOUT || type == ObjectType.ACDBPLACEHOLDER) {
+      byClass = this.classes.getByName(item.objectName()) != null
+    }
+    if !byClass {
+      return (i16)(i32)type
+    }
+    let found = this.classes.getByName(item.objectName())
+    if found == null {
+      return null
+    }
+    return found.classNumber
+  }
+
+  // writeCommonData: the type, before R2010 room for the size in bits, the handle and the extended data. False, and
+  // nothing written, for an object whose class the drawing does not have.
+  private fn writeCommonData(item: CadObject): bool {
+    let type = this.typeNumber(item)
+    if type == null {
+      this.notify(NotificationType.Warning, "Dxf Class not found for ${item.objectName()} with handle ${item.handle}")
+      return false
+    }
+    this.writeObjectStart(type, item.handle)
+    this.writeExtendedData(item)
+    return true
+  }
+
+  private fn writeObjectStart(type: i16, handle: i53) {
+    let w = this.writer
+    w.resetStream()
+    w.writeObjectType(type)
+    if !this.r2010Plus {
+      w.savePositionForSize()
+    }
+    w.mainHandleReference(DwgReferenceType.Undefined, handle)
+  }
+
+  // The extended data: for each application its size, its handle and its records, then a size of 0. None when the
+  // configuration says so (writeXData). Into the object's writer, or another (rebuilt).
+  private fn writeExtendedData(item: CadObject, into: DwgBitWriter? = null) {
+    let w = into ?? this.writer
+    let data = item.extendedData
+    if data != null && this.configuration.writeXData {
+      for entry in data {
+        let records = this.extendedDataBytes(entry)
+        w.writeBitShort((i16)records.length)
+        w.mainHandleReference(DwgReferenceType.HardPointer, entry.appId.handle)
+        w.writeBytes(records)
+      }
+    }
+    w.writeBitShort(0i16)
+  }
+
+  // Each record: its code less 1000 and its value, as the reader reads them.
+  private fn extendedDataBytes(entry: ExtendedData): Bytes {
+    let b = DwgBitWriter.forVersion(this.version, this.encoding)
+    for item in entry.records {
+      b.writeByte((u8)(extendedDataCode(item) - 1000))
+      match item {
+        ExtendedDataString(value) => this.writeDataText(b, value),
+        ExtendedDataControlString(isClosing) => b.writeByte(if isClosing { 1u8 } else { 0u8 }),
+        ExtendedDataLayer(handle) => writeBigEndianHandle(b, handle),
+        ExtendedDataBinaryChunk(value) => writeChunk(b, value),
+        ExtendedDataHandle(handle) => writeBigEndianHandle(b, handle),
+        ExtendedDataCoordinate(value) => b.write3RawDouble(value),
+        ExtendedDataWorldCoordinate(value) => b.write3RawDouble(value),
+        ExtendedDataDisplacement(value) => b.write3RawDouble(value),
+        ExtendedDataDirection(value) => b.write3RawDouble(value),
+        ExtendedDataReal(value) => b.writeRawDouble(value),
+        ExtendedDataDistance(value) => b.writeRawDouble(value),
+        ExtendedDataScale(value) => b.writeRawDouble(value),
+        ExtendedDataInteger16(value) => b.writeRawShort(value),
+        ExtendedDataInteger32(value) => b.writeRawLong(value)
+      }
+    }
+    return b.toBytes()
+  }
+
+  // A text in the object's data rather than its text stream (extended data, an XRecord), as the reader's
+  // readTextUnicode reads it: before R2007 the byte count, the code page and the bytes; from R2007 the count of
+  // characters and the UTF-16 characters, without the terminator the bit writer's TU adds, as the twins hold them.
+  private fn writeDataText(b: DwgBitWriter, value: string) {
+    if !this.r2007Plus {
+      b.writeTextUnicode(value)
+      return
+    }
+    b.writeRawShort((i16)value.len())
+    b.writeBytes(lineTypeUnicode.encode(value))
+  }
+
+  private fn writeCommonNonEntityData(item: CadObject): bool {
+    if !this.writeCommonData(item) {
+      return false
+    }
+    let owner = item.owner
+    this.writer.handleReference(DwgReferenceType.SoftPointer, if owner != null { owner.handle } else { 0 })
+    this.writeReactorsAndDictionaryHandle(item)
+    return true
+  }
+
+  private fn writeCommonEntityData(entity: Entity): bool {
+    if !this.writeCommonData(entity) {
+      return false
+    }
+    // No proxy graphics.
+    this.writer.writeBit(false)
+    this.writeEntityMode(entity)
+    return true
+  }
+
+  // The entity mode: 1 for paper space, 2 for model space, 0 with the owner's handle for any other block.
+  private fn entityMode(entity: Entity): i32 {
+    let owner = entity.owner
+    if owner == null {
+      return 0
+    }
+    let paper = this.document.paperSpace()
+    if paper != null && owner.handle == paper.handle {
+      return 1
+    }
+    let model = this.document.modelSpace()
+    if model != null && owner.handle == model.handle {
+      return 2
+    }
+    return 0
+  }
+
+  private fn writeEntityMode(entity: Entity) {
+    let w = this.writer
+    let mode = this.entityMode(entity)
+    w.write2Bits(mode)
+    if mode == 0 {
+      let owner = entity.owner
+      w.handleReference(DwgReferenceType.SoftPointer, if owner != null { owner.handle } else { 0 })
+    }
+    this.writeReactorsAndDictionaryHandle(entity)
+    if !this.r2004Plus {
+      // R2000: the previous and next entities, unless they are the handles either side.
+      let previous = this.previous
+      let following = this.following
+      let linked = previous != null && previous.handle == entity.handle - 1 && following != null
+        && following.handle == entity.handle + 1
+      w.writeBit(linked)
+      if !linked {
+        w.handleReference(DwgReferenceType.SoftPointer, if previous != null { previous.handle } else { 0 })
+        w.handleReference(DwgReferenceType.SoftPointer, if following != null { following.handle } else { 0 })
+      }
+    }
+    // A book color is the true color of its DBCOLOR in the model (documentbuilder.pg).
+    w.writeEnColor(entity.color, entity.transparency, false)
+    w.writeBitDouble(entity.lineTypeScale)
+    let layer = entity.layer
+    w.handleReference(DwgReferenceType.HardPointer, if layer != null { layer.handle } else { 0 })
+    let lineType = entity.lineType
+    let flags = lineTypeFlags(lineType)
+    w.write2Bits(flags)
+    if flags == 3 && lineType != null {
+      w.handleReference(DwgReferenceType.HardPointer, lineType.handle)
+    }
+    if this.r2007Plus {
+      // The material: ByLayer, ByBlock or by handle (links.pg); one this file does not hold (ByBlock's too) is
+      // ByLayer. No shadow flags.
+      let material = entity.material
+      var materialBits = materialFlags(this.document, material)
+      if materialBits != 0 && (material == null || !this.isWritten(material)) {
+        materialBits = 0
+      }
+      w.write2Bits(materialBits)
+      if materialBits == 3 {
+        this.linkReference(DwgReferenceType.HardPointer, material)
+      }
+      w.writeByte(0u8)
+    }
+    // The plot style ByLayer.
+    w.write2Bits(0)
+    if this.r2010Plus {
+      // No full, face or edge visual style.
+      w.writeBit(false)
+      w.writeBit(false)
+      w.writeBit(false)
+    }
+    w.writeBitShort(if entity.isInvisible { 1i16 } else { 0i16 })
+    w.writeByte((u8)lineWeightToIndex(entity.lineWeight))
+  }
+
+  // The reactors, the extension dictionary, and from R2013 whether the data storage holds data of the object's.
+  private fn writeReactorsAndDictionaryHandle(item: CadObject) {
+    let w = this.writer
+    // Not an unknown object left out (opaquewriting.pg), which the file would not hold.
+    let written = List<CadObject>()
+    let reactors = item.reactors
+    if reactors != null {
+      for reactor in reactors {
+        if !isOpaqueLeftOut(reactor, true, this.version) {
+          written.add(reactor)
+        }
+      }
+    }
+    w.writeBitLong(written.count)
+    for reactor in written {
+      w.handleReference(DwgReferenceType.SoftPointer, reactor.handle)
+    }
+    let dictionary = item.xDictionary
+    if this.r2004Plus {
+      w.writeBit(dictionary == null)
+      if dictionary != null {
+        w.handleReference(DwgReferenceType.HardOwnership, dictionary.handle)
+      }
+    } else {
+      w.handleReference(DwgReferenceType.HardOwnership, if dictionary != null { dictionary.handle } else { 0 })
+    }
+    if this.r2013Plus {
+      // Only when the data storage is written (writeAcisData); ACadSharp's sets it for every modeler geometry.
+      w.writeBit(this.configuration.writeAcisData && hasStoredData(item))
+    }
+    if dictionary != null {
+      this.enqueue(dictionary)
+    }
+  }
+
+  // The xref bits of a table entry: from R2007 the xref index + 1 (0x100 for a dependent entry), before it the
+  // referenced bit, the index and the dependent bit.
+  private fn writeXrefDependantBit(entry: TableEntry) {
+    let w = this.writer
+    let flags = (i32)entry.flags
+    if this.r2007Plus {
+      w.writeBitShort(if (flags & (i32)StandardFlags.XrefDependent) != 0 { 0x100i16 } else { 0i16 })
+      return
+    }
+    w.writeBit((flags & (i32)StandardFlags.Referenced) != 0)
+    w.writeBitShort(0i16)
+    w.writeBit((flags & (i32)StandardFlags.XrefDependent) != 0)
+  }
+
+  // writeTable: the control object, its count and entries, then each entry.
+  private fn writeTable<T: TableEntry>(table: Table<T>) {
+    if !this.writeCommonNonEntityData(table) {
+      return
+    }
+    let w = this.writer
+    w.writeBitLong(table.count)
+    if table.objectType() == ObjectType.DIMSTYLE_CONTROL_OBJ {
+      // Undocumented: a byte found only in the dimension style control object.
+      w.writeByte(0u8)
+    }
+    for i in 0..table.count {
+      w.handleReference(DwgReferenceType.SoftOwnership, table.at(i).handle)
+    }
+    this.registerObject(table.handle)
+    for i in 0..table.count {
+      this.writeEntry(table.at(i))
+    }
+  }
+
+  // The block control object: the blocks but the model and paper space, then those two.
+  private fn writeBlockControl() {
+    let table = this.document.blockRecords
+    if !this.writeCommonNonEntityData(table) {
+      return
+    }
+    let w = this.writer
+    let others = List<BlockRecord>()
+    for i in 0..table.count {
+      let blockRecord =table.at(i)
+      if !isSpaceName(blockRecord.name) {
+        others.add(blockRecord)
+      }
+    }
+    w.writeBitLong(others.count)
+    for blockRecord in others {
+      w.handleReference(DwgReferenceType.SoftOwnership, blockRecord.handle)
+    }
+    let model = this.document.modelSpace()
+    let paper = this.document.paperSpace()
+    w.handleReference(DwgReferenceType.HardOwnership, if model != null { model.handle } else { 0 })
+    w.handleReference(DwgReferenceType.HardOwnership, if paper != null { paper.handle } else { 0 })
+    this.registerObject(table.handle)
+    for i in 0..table.count {
+      this.writeBlockHeader(table.at(i))
+    }
+  }
+
+  // The line type control object: the line types but ByLayer and ByBlock, then ByBlock and ByLayer.
+  private fn writeLineTypeControl() {
+    let table = this.document.lineTypes
+    if !this.writeCommonNonEntityData(table) {
+      return
+    }
+    let w = this.writer
+    let others = List<LineType>()
+    for i in 0..table.count {
+      let lineType = table.at(i)
+      if !isByName(lineType.name) {
+        others.add(lineType)
+      }
+    }
+    w.writeBitLong(others.count)
+    for lineType in others {
+      w.handleReference(DwgReferenceType.SoftOwnership, lineType.handle)
+    }
+    let byBlock = table.get(lineTypeByBlockName)
+    let byLayer = table.get(lineTypeByLayerName)
+    w.handleReference(DwgReferenceType.HardOwnership, if byBlock != null { byBlock.handle } else { 0 })
+    w.handleReference(DwgReferenceType.HardOwnership, if byLayer != null { byLayer.handle } else { 0 })
+    this.registerObject(table.handle)
+    for i in 0..table.count {
+      this.writeLineType(table.at(i))
+    }
+  }
+
+  // Before R2004: the viewport entity header control object, with no entries.
+  private fn writeViewportEntityControl() {
+    this.writeObjectStart((i16)(i32)ObjectType.VP_ENT_HDR_CTRL_OBJ, this.viewportEntityControl)
+    let w = this.writer
+    // No extended data, no owner, no reactors, no extension dictionary, no entries.
+    w.writeBitShort(0i16)
+    w.handleReference(DwgReferenceType.SoftPointer, 0)
+    w.writeBitLong(0)
+    w.handleReference(DwgReferenceType.HardOwnership, 0)
+    w.writeBitLong(0)
+    this.registerObject(this.viewportEntityControl)
+  }
+
+  private fn writeEntry(entry: TableEntry) {
+    if entry is Layer layer {
+      this.writeLayer(layer)
+    } else if entry is TextStyle style {
+      this.writeTextStyle(style)
+    } else if entry is LineType lineType {
+      this.writeLineType(lineType)
+    } else if entry is View view {
+      this.writeView(view)
+    } else if entry is UCS ucs {
+      this.writeUcs(ucs)
+    } else if entry is VPort vport {
+      this.writeVPort(vport)
+    } else if entry is AppId appId {
+      this.writeAppId(appId)
+    } else if entry is DimensionStyle dimensionStyle {
+      this.writeDimensionStyle(dimensionStyle)
+    } else if entry is BlockRecord blockRecord {
+      this.writeBlockHeader(blockRecord)
+    } else {
+      this.notifyUnwritten(entry.objectName())
+    }
+  }
+
+  private fn notifyUnwritten(name: string) {
+    if this.unwritten.add(name) {
+      this.notify(NotificationType.NotImplemented, "Object type not written: ${name}")
+    }
+  }
+
+  // The entities a block writes: all but the types not written and the unknown ones without data of this version
+  // (opaquewriting.pg). The block header's owned list (its first and last before R2004) and the R2000 links between
+  // entities name only these, so a reader never follows a handle to an object the file does not hold.
+  private fn entitiesOf(blockRecord: BlockRecord): List<Entity> {
+    let found = List<Entity>()
+    for entity in blockRecord.entities {
+      if this.isEntityWritten(entity) {
+        found.add(entity)
+      }
+    }
+    return found
+  }
+
+  // An unknown object or entity left out, reported once per type.
+  private fn notifyOpaqueLeftOut(item: CadObject) {
+    if this.unwritten.add("opaque ${item.objectName()}") {
+      this.notify(NotificationType.Warning, opaqueLeftOutMessage(item, this.version))
+    }
+  }
+
+  // The inserts of a block record, in any block.
+  private fn insertsOf(blockRecord: BlockRecord): List<Insert> {
+    if !this.insertsFound {
+      this.insertsFound = true
+      let records = this.document.blockRecords
+      for i in 0..records.count {
+        for entity in records.at(i).entities {
+          if entity is Insert insert {
+            let block = insert.block
+            if block != null {
+              if !this.inserts.has(block.handle) {
+                this.inserts.set(block.handle, List<Insert>())
+              }
+              this.inserts.get(block.handle)!.add(insert)
+            }
+          }
+        }
+      }
+    }
+    return this.inserts.get(blockRecord.handle) ?? List<Insert>()
+  }
+
+  private fn writeBlockHeader(blockRecord: BlockRecord) {
+    if !this.writeCommonNonEntityData(blockRecord) {
+      return
+    }
+    let w = this.writer
+    let block = blockRecord.blockEntity
+    let flags = (i32)block.flags
+    let entities = this.entitiesOf(blockRecord)
+    w.writeVariableText(blockHeaderName(blockRecord))
+    this.writeXrefDependantBit(blockRecord)
+    w.writeBit((flags & (i32)BlockTypeFlags.Anonymous) != 0)
+    // The block's own flag, as the DXF writer writes it; ACadSharp's sets it for any ATTDEF (HasAttributes), constant
+    // ones too, which the flag leaves out (2: non-constant attribute definitions). 18 blocks in 7 of the owner's
+    // real-survey DWGs gained it: 5 with only constant definitions, 13 that their files leave unflagged.
+    w.writeBit((flags & (i32)BlockTypeFlags.NonConstantAttributeDefinitions) != 0)
+    let isXRef = (flags & ((i32)BlockTypeFlags.XRef | (i32)BlockTypeFlags.XRefOverlay)) != 0
+    w.writeBit((flags & (i32)BlockTypeFlags.XRef) != 0)
+    w.writeBit((flags & (i32)BlockTypeFlags.XRefOverlay) != 0)
+    w.writeBit(block.isUnloaded)
+    if this.r2004Plus && !isXRef {
+      w.writeBitLong(entities.count)
+    }
+    w.write3BitDouble(block.basePoint)
+    w.writeVariableText(block.xRefPath)
+    let inserts = this.insertsOf(blockRecord)
+    for insert in inserts {
+      w.writeByte(1u8)
+    }
+    w.writeByte(0u8)
+    w.writeVariableText(block.comments)
+    let preview = blockRecord.preview
+    if preview != null {
+      w.writeBitLong(preview.length)
+      w.writeBytes(preview)
+    } else {
+      w.writeBitLong(0)
+    }
+    if this.r2007Plus {
+      w.writeBitShort((i16)(i32)blockRecord.units)
+      w.writeBit(blockRecord.isExplodable)
+      w.writeByte(if blockRecord.canScale { 1u8 } else { 0u8 })
+    }
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    w.handleReference(DwgReferenceType.HardOwnership, block.handle)
+    if this.r2004Pre && !isXRef {
+      if entities.count > 0 {
+        w.handleReference(DwgReferenceType.SoftPointer, entities[0].handle)
+        w.handleReference(DwgReferenceType.SoftPointer, entities[entities.count - 1].handle)
+      } else {
+        w.handleReference(DwgReferenceType.SoftPointer, 0)
+        w.handleReference(DwgReferenceType.SoftPointer, 0)
+      }
+    }
+    if this.r2004Plus {
+      for entity in entities {
+        w.handleReference(DwgReferenceType.HardOwnership, entity.handle)
+      }
+    }
+    w.handleReference(DwgReferenceType.HardOwnership, blockRecord.blockEnd.handle)
+    for insert in inserts {
+      w.handleReference(DwgReferenceType.SoftPointer, insert.handle)
+    }
+    w.handleReference(DwgReferenceType.HardPointer, blockRecord.layoutHandle)
+    this.registerObject(blockRecord.handle)
+  }
+
+  private fn writeLayer(layer: Layer) {
+    if !this.writeCommonNonEntityData(layer) {
+      return
+    }
+    let w = this.writer
+    w.writeVariableText(layer.name)
+    this.writeXrefDependantBit(layer)
+    let flags = (i32)layer.layerFlags
+    var values = lineWeightToIndex(layer.lineWeight) << 5
+    if (flags & (i32)LayerFlags.Frozen) != 0 {
+      values = values | 1
+    }
+    if !layer.isOn {
+      values = values | 2
+    }
+    if (flags & (i32)LayerFlags.FrozenNewViewports) != 0 {
+      values = values | 4
+    }
+    if (flags & (i32)LayerFlags.Locked) != 0 {
+      values = values | 8
+    }
+    if layer.plotFlag {
+      values = values | 16
+    }
+    w.writeBitShort((i16)values)
+    w.writeCmColor(layer.color)
+    // The external reference block.
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    w.handleReference(DwgReferenceType.HardPointer, layer.plotStyleName)
+    if this.r2007Plus {
+      this.linkReference(DwgReferenceType.HardPointer, layer.material)
+    }
+    let lineType = layer.lineType
+    w.handleReference(DwgReferenceType.HardPointer, if lineType != null { lineType.handle } else { 0 })
+    if this.r2013Plus {
+      w.handleReference(DwgReferenceType.HardPointer, 0)
+    }
+    this.registerObject(layer.handle)
+  }
+
+  private fn writeTextStyle(style: TextStyle) {
+    if !this.writeCommonNonEntityData(style) {
+      return
+    }
+    let w = this.writer
+    let flags = (i32)style.styleFlags
+    // AutoCAD's shape file styles have no name in the file, and the table names them on reading (unnamed0, …): those go
+    // out without one again. A shape file's own name is kept (ACadSharp's writes none for any shape file).
+    let nameless = (flags & (i32)StyleFlags.IsShape) != 0 && this.document.textStyles.hasMadeName(style)
+    w.writeVariableText(if nameless { "" } else { style.name })
+    this.writeXrefDependantBit(style)
+    w.writeBit((flags & (i32)StyleFlags.IsShape) != 0)
+    w.writeBit((flags & (i32)StyleFlags.VerticalText) != 0)
+    w.writeBitDouble(style.height)
+    w.writeBitDouble(style.width)
+    w.writeBitDouble(style.obliqueAngle)
+    w.writeByte((u8)(i32)style.mirrorFlag)
+    w.writeBitDouble(style.lastHeight)
+    w.writeVariableText(style.filename)
+    w.writeVariableText(style.bigFontFilename)
+    // The external reference block.
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    this.registerObject(style.handle)
+  }
+
+  // A line type: its segments, then the text area its text segments' texts are in (256 bytes until R2004, 512 from
+  // R2007 when it has text), each text's offset in place of its shape number.
+  private fn writeLineType(lineType: LineType) {
+    if !this.writeCommonNonEntityData(lineType) {
+      return
+    }
+    let w = this.writer
+    w.writeVariableText(lineType.name)
+    this.writeXrefDependantBit(lineType)
+    w.writeVariableText(lineType.description)
+    w.writeBitDouble(lineType.patternLength)
+    w.writeByte(lineType.alignment)
+    w.writeByte((u8)lineType.segments.count)
+    var hasText = false
+    for segment in lineType.segments {
+      if ((i32)segment.flags & (i32)LineTypeShapeFlags.Text) != 0 {
+        hasText = true
+      }
+    }
+    var area: Bytes? = null
+    if !this.r2007Plus {
+      area = Bytes(256)
+    } else if hasText {
+      area = Bytes(512)
+    }
+    var cursor = 0
+    for segment in lineType.segments {
+      var shapeNumber = segment.shapeNumber
+      let isText = ((i32)segment.flags & (i32)LineTypeShapeFlags.Text) != 0
+      let textArea = area
+      if isText && textArea != null {
+        shapeNumber = 0i16
+        if !segment.text.isEmpty() {
+          let text = if this.r2007Plus { lineTypeUnicode.encode(segment.text) } else { this.encoding.encode(segment.text) }
+          let terminator = if this.r2007Plus { 2 } else { 1 }
+          if cursor + text.length + terminator <= textArea.length {
+            shapeNumber = (i16)cursor
+            text.copyTo(textArea, cursor, 0, text.length)
+            cursor += text.length + terminator
+          }
+        }
+      }
+      w.writeBitDouble(segment.length)
+      w.writeBitShort(shapeNumber)
+      w.writeRawDouble(segment.offset.x)
+      w.writeRawDouble(segment.offset.y)
+      w.writeBitDouble(segment.scale)
+      w.writeBitDouble(segment.rotation)
+      w.writeBitShort((i16)(i32)segment.flags)
+    }
+    let written = area
+    if written != null {
+      w.writeBytes(written)
+    }
+    // The external reference block, then each segment's shape file.
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    for segment in lineType.segments {
+      let style = segment.style
+      w.handleReference(DwgReferenceType.HardPointer, if style != null { style.handle } else { 0 })
+    }
+    this.registerObject(lineType.handle)
+  }
+
+  private fn writeAppId(appId: AppId) {
+    if !this.writeCommonNonEntityData(appId) {
+      return
+    }
+    let w = this.writer
+    w.writeVariableText(appId.name)
+    this.writeXrefDependantBit(appId)
+    w.writeByte(0u8)
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    this.registerObject(appId.handle)
+  }
+
+  private fn writeDimensionStyle(style: DimensionStyle) {
+    if !this.writeCommonNonEntityData(style) {
+      return
+    }
+    let w = this.writer
+    w.writeVariableText(style.name)
+    this.writeXrefDependantBit(style)
+    w.writeVariableText(style.postFix)
+    w.writeVariableText(style.alternateDimensioningSuffix)
+    w.writeBitDouble(style.scaleFactor)
+    w.writeBitDouble(style.arrowSize)
+    w.writeBitDouble(style.extensionLineOffset)
+    w.writeBitDouble(style.dimensionLineIncrement)
+    w.writeBitDouble(style.extensionLineExtension)
+    w.writeBitDouble(style.rounding)
+    w.writeBitDouble(style.dimensionLineExtension)
+    w.writeBitDouble(style.plusTolerance)
+    w.writeBitDouble(style.minusTolerance)
+    if this.r2007Plus {
+      w.writeBitDouble(style.fixedExtensionLineLength)
+      w.writeBitDouble(style.joggedRadiusDimensionTransverseSegmentAngle)
+      w.writeBitShort((i16)(i32)style.textBackgroundFillMode)
+      w.writeCmColor(style.textBackgroundColor)
+    }
+    w.writeBit(style.generateTolerances)
+    w.writeBit(style.limitsGeneration)
+    w.writeBit(style.textInsideHorizontal)
+    w.writeBit(style.textOutsideHorizontal)
+    w.writeBit(style.suppressFirstExtensionLine)
+    w.writeBit(style.suppressSecondExtensionLine)
+    w.writeBitShort((i16)(i32)style.textVerticalAlignment)
+    w.writeBitShort((i16)(i32)style.zeroHandling)
+    w.writeBitShort((i16)(i32)style.angularZeroHandling)
+    if this.r2007Plus {
+      w.writeBitShort((i16)(i32)style.arcLengthSymbolPosition)
+    }
+    w.writeBitDouble(style.textHeight)
+    w.writeBitDouble(style.centerMarkSize)
+    w.writeBitDouble(style.tickSize)
+    w.writeBitDouble(style.alternateUnitScaleFactor)
+    w.writeBitDouble(style.linearScaleFactor)
+    w.writeBitDouble(style.textVerticalPosition)
+    w.writeBitDouble(style.toleranceScaleFactor)
+    w.writeBitDouble(style.dimensionLineGap)
+    w.writeBitDouble(style.alternateUnitRounding)
+    w.writeBit(style.alternateUnitDimensioning)
+    w.writeBitShort(style.alternateUnitDecimalPlaces)
+    w.writeBit(style.textOutsideExtensions)
+    w.writeBit(style.separateArrowBlocks)
+    w.writeBit(style.textInsideExtensions)
+    w.writeBit(style.suppressOutsideExtensions)
+    w.writeCmColor(style.dimensionLineColor)
+    w.writeCmColor(style.extensionLineColor)
+    w.writeCmColor(style.textColor)
+    w.writeBitShort(style.angularDecimalPlaces)
+    w.writeBitShort(style.decimalPlaces)
+    w.writeBitShort(style.toleranceDecimalPlaces)
+    w.writeBitShort((i16)(i32)style.alternateUnitFormat)
+    w.writeBitShort(style.alternateUnitToleranceDecimalPlaces)
+    w.writeBitShort((i16)(i32)style.angularUnit)
+    w.writeBitShort((i16)(i32)style.fractionFormat)
+    w.writeBitShort((i16)(i32)style.linearUnitFormat)
+    w.writeBitShort((i16)style.decimalSeparator)
+    w.writeBitShort((i16)(i32)style.textMovement)
+    w.writeBitShort((i16)(i32)style.textHorizontalAlignment)
+    w.writeBit(style.suppressFirstDimensionLine)
+    w.writeBit(style.suppressSecondDimensionLine)
+    w.writeBitShort((i16)(i32)style.toleranceAlignment)
+    w.writeBitShort((i16)(i32)style.toleranceZeroHandling)
+    w.writeBitShort((i16)(i32)style.alternateUnitZeroHandling)
+    w.writeBitShort((i16)(i32)style.alternateUnitToleranceZeroHandling)
+    w.writeBit(style.cursorUpdate)
+    // DIMATFIT, in the slot the specification calls DIMFIT (see the object reader).
+    w.writeBitShort((i16)(i32)style.dimensionTextArrowFit)
+    if this.r2007Plus {
+      w.writeBit(style.isExtensionLineLengthFixed)
+    }
+    if this.r2010Plus {
+      w.writeBit(style.textDirection == TextDirection.RightToLeft)
+      w.writeBitDouble(style.altMzf)
+      w.writeVariableText(style.altMzs)
+      w.writeBitDouble(style.mzf)
+      w.writeVariableText(style.mzs)
+    }
+    w.writeBitShort((i16)(i32)style.dimensionLineWeight)
+    w.writeBitShort((i16)(i32)style.extensionLineWeight)
+    // Bit 1 of DXF 70, unused.
+    w.writeBit(false)
+    // The external reference block.
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(style.style))
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(style.leaderArrow))
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(style.arrowBlock))
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(style.dimArrow1))
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(style.dimArrow2))
+    if this.r2007Plus {
+      w.handleReference(DwgReferenceType.HardPointer, handleOf(style.lineType))
+      w.handleReference(DwgReferenceType.HardPointer, handleOf(style.lineTypeExt1))
+      w.handleReference(DwgReferenceType.HardPointer, handleOf(style.lineTypeExt2))
+    }
+    this.registerObject(style.handle)
+  }
+
+  private fn writeUcs(ucs: UCS) {
+    if !this.writeCommonNonEntityData(ucs) {
+      return
+    }
+    let w = this.writer
+    w.writeVariableText(ucs.name)
+    this.writeXrefDependantBit(ucs)
+    w.write3BitDouble(ucs.origin)
+    w.write3BitDouble(ucs.xAxis)
+    w.write3BitDouble(ucs.yAxis)
+    w.writeBitDouble(ucs.elevation)
+    w.writeBitShort((i16)(i32)ucs.orthographicViewType)
+    w.writeBitShort((i16)(i32)ucs.orthographicType)
+    // The external reference block, the base and the named UCS.
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    this.registerObject(ucs.handle)
+  }
+
+  // The view mode's first four bits: perspective, front and back clipping, and the fourth clear for 16 (see the
+  // reader's readViewModeBits).
+  private fn writeViewModeBits(mode: ViewModeType) {
+    let w = this.writer
+    let bits = (i32)mode
+    w.writeBit((bits & (i32)ViewModeType.PerspectiveView) != 0)
+    w.writeBit((bits & (i32)ViewModeType.FrontClipping) != 0)
+    w.writeBit((bits & (i32)ViewModeType.BackClipping) != 0)
+    w.writeBit((bits & (i32)ViewModeType.FrontClippingZ) == 0)
+  }
+
+  private fn writeView(view: View) {
+    if !this.writeCommonNonEntityData(view) {
+      return
+    }
+    let w = this.writer
+    w.writeVariableText(view.name)
+    this.writeXrefDependantBit(view)
+    w.writeBitDouble(view.height)
+    w.writeBitDouble(view.width)
+    w.write2RawDouble(view.center)
+    w.write3BitDouble(view.target)
+    w.write3BitDouble(view.direction)
+    w.writeBitDouble(view.angle)
+    w.writeBitDouble(view.lensLength)
+    w.writeBitDouble(view.frontClipping)
+    w.writeBitDouble(view.backClipping)
+    this.writeViewModeBits(view.viewMode)
+    w.writeByte((u8)(i32)view.renderMode)
+    if this.r2007Plus {
+      // The default lights, the lighting type, the brightness, the contrast and the ambient color, which the model
+      // does not keep for a view: AutoCAD's, as the R2007+ twins' view holds them (the ambient color RGB 51, 51, 51,
+      // where ACadSharp writes index 250).
+      w.writeBit(true)
+      w.writeByte(1u8)
+      w.writeBitDouble(0.0)
+      w.writeBitDouble(0.0)
+      w.writeCmColor(Color.fromRgb(51u8, 51u8, 51u8))
+    }
+    w.writeBit(((i32)view.flags & 1) != 0)
+    w.writeBit(view.isUcsAssociated)
+    if view.isUcsAssociated {
+      w.write3BitDouble(view.ucsOrigin)
+      w.write3BitDouble(view.ucsXAxis)
+      w.write3BitDouble(view.ucsYAxis)
+      w.writeBitDouble(view.ucsElevation)
+      w.writeBitShort((i16)(i32)view.ucsOrthographicType)
+    }
+    // The external reference block.
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    if this.r2007Plus {
+      w.writeBit(view.isPlottable)
+      this.linkReference(DwgReferenceType.SoftPointer, view.background)
+      this.linkReference(DwgReferenceType.HardPointer, view.visualStyle)
+      this.linkReference(DwgReferenceType.HardOwnership, view.sun)
+    }
+    if view.isUcsAssociated {
+      // The base and the named UCS.
+      w.handleReference(DwgReferenceType.HardPointer, 0)
+      w.handleReference(DwgReferenceType.HardPointer, 0)
+    }
+    if this.r2007Plus {
+      // The live section.
+      w.handleReference(DwgReferenceType.SoftPointer, 0)
+    }
+    this.registerObject(view.handle)
+  }
+
+  private fn writeVPort(vport: VPort) {
+    if !this.writeCommonNonEntityData(vport) {
+      return
+    }
+    let w = this.writer
+    w.writeVariableText(vport.name)
+    this.writeXrefDependantBit(vport)
+    w.writeBitDouble(vport.viewHeight)
+    // Stored times the view height.
+    w.writeBitDouble(vport.aspectRatio * vport.viewHeight)
+    w.write2RawDouble(vport.center)
+    w.write3BitDouble(vport.target)
+    w.write3BitDouble(vport.direction)
+    w.writeBitDouble(vport.twistAngle)
+    w.writeBitDouble(vport.lensLength)
+    w.writeBitDouble(vport.frontClippingPlane)
+    w.writeBitDouble(vport.backClippingPlane)
+    this.writeViewModeBits(vport.viewMode)
+    w.writeByte((u8)(i32)vport.renderMode)
+    if this.r2007Plus {
+      w.writeBit(vport.useDefaultLighting)
+      w.writeByte((u8)(i32)vport.defaultLighting)
+      w.writeBitDouble(vport.brightness)
+      w.writeBitDouble(vport.contrast)
+      w.writeCmColor(vport.ambientColor)
+    }
+    w.write2RawDouble(vport.bottomLeft)
+    w.write2RawDouble(vport.topRight)
+    w.writeBit(((i32)vport.viewMode & (i32)ViewModeType.Follow) != 0)
+    w.writeBitShort(vport.circleZoomPercent)
+    // Fast zoom.
+    w.writeBit(true)
+    let icon = (i32)vport.ucsIconDisplay
+    w.writeBit((icon & 1) != 0)
+    w.writeBit((icon & 2) != 0)
+    w.writeBit(vport.showGrid)
+    w.write2RawDouble(vport.gridSpacing)
+    w.writeBit(vport.snapOn)
+    w.writeBit(vport.isometricSnap)
+    w.writeBitShort(vport.snapIsoPair)
+    w.writeBitDouble(vport.snapRotation)
+    w.write2RawDouble(vport.snapBasePoint)
+    w.write2RawDouble(vport.snapSpacing)
+    // An unknown bit, and UCS per viewport.
+    w.writeBit(false)
+    w.writeBit(true)
+    w.write3BitDouble(vport.origin)
+    w.write3BitDouble(vport.xAxis)
+    w.write3BitDouble(vport.yAxis)
+    w.writeBitDouble(vport.elevation)
+    w.writeBitShort((i16)(i32)vport.orthographicType)
+    if this.r2007Plus {
+      w.writeBitShort((i16)(i32)vport.gridFlags)
+      w.writeBitShort(vport.minorGridLinesPerMajorGridLine)
+    }
+    // The external reference block.
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    if this.r2007Plus {
+      this.linkReference(DwgReferenceType.SoftPointer, vport.background)
+      this.linkReference(DwgReferenceType.HardPointer, vport.visualStyle)
+      this.linkReference(DwgReferenceType.HardOwnership, vport.sun)
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(vport.namedUcs))
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(vport.baseUcs))
+    this.registerObject(vport.handle)
+  }
+
+  // Each block's BLOCK, its entities and its ENDBLK.
+  private fn writeBlockEntities() {
+    let records = this.document.blockRecords
+    for i in 0..records.count {
+      let blockRecord =records.at(i)
+      this.writeBlockBegin(blockRecord.blockEntity)
+      // A shape the configuration leaves out is left out silently, as in ACadSharp.
+      for entity in blockRecord.entities {
+        if entity is UnknownEntity {
+          if !this.isEntityWritten(entity) {
+            this.notifyOpaqueLeftOut(entity)
+          }
+        } else if !(entity is Shape) && !this.isEntityWritten(entity) {
+          this.notifyUnwritten(entity.objectName())
+        }
+      }
+      let entities = this.entitiesOf(blockRecord)
+      for j in 0..entities.count {
+        this.previous = if j > 0 { entities[j - 1] } else { null }
+        this.following = if j + 1 < entities.count { entities[j + 1] } else { null }
+        this.writeEntity(entities[j])
+      }
+      this.previous = null
+      this.following = null
+      this.writeBlockEnd(blockRecord.blockEnd)
+    }
+  }
+
+  private fn writeBlockBegin(block: Block) {
+    if !this.writeCommonEntityData(block) {
+      return
+    }
+    this.writer.writeVariableText(block.name)
+    this.registerObject(block.handle)
+  }
+
+  private fn writeBlockEnd(end: BlockEnd) {
+    if !this.writeCommonEntityData(end) {
+      return
+    }
+    this.registerObject(end.handle)
+  }
+
+  // writeEntity: the common data, the type's own, then the entities it owns (an insert's attributes, a polyline's
+  // vertices) and their SEQEND.
+  private fn writeEntity(entity: Entity) {
+    if !this.isEntityWritten(entity) {
+      if entity is UnknownEntity {
+        this.notifyOpaqueLeftOut(entity)
+      } else {
+        this.notifyUnwritten(entity.objectName())
+      }
+      return
+    }
+    if entity is UnknownEntity unknown {
+      this.writeOpaque(unknown, opaqueDwgFor(unknown, this.version)!, unknown.references)
+      return
+    }
+    if !this.writeCommonEntityData(entity) {
+      return
+    }
+    this.writeEntityData(entity)
+    this.registerObject(entity.handle)
+    if entity is Insert insert {
+      if insert.hasAttributes() {
+        let children = List<Entity>()
+        for attribute in insert.attributes {
+          children.add(attribute)
+        }
+        this.writeChildEntities(children, insert.seqend)
+      }
+    } else if entity is Polyline polyline {
+      this.writeChildEntities(polylineChildren(polyline), polyline.seqend)
+    }
+  }
+
+  // The types the writer writes: every entity type the model has but an unknown one, and a shape only when the
+  // configuration says so (writeShapes, true by default where ACadSharp's is false: D9).
+  private fn isEntityWritten(entity: Entity): bool {
+    return entity is Line || entity is Point || entity is Arc || entity is Circle || entity is Ellipse
+      || entity is Spline || entity is Solid || entity is Face3D || entity is Ray || entity is XLine
+      || entity is Polyline || entity is Vertex || entity is LwPolyline || entity is TextEntity || entity is MText
+      || entity is Insert || entity is Seqend || entity is Dimension || entity is Leader || entity is Tolerance
+      || (entity is Shape && this.configuration.writeShapes) || entity is MLine || entity is Viewport || entity is Hatch
+      || entity is CadWipeoutBase
+      || entity is UnderlayEntity || entity is Mesh || entity is ModelerGeometry || entity is MultiLeader
+      || entity is TableEntity || (entity is UnknownEntity && opaqueDwgFor(entity, this.version) != null)
+  }
+
+  // The children of an entity, linked to each other before R2004 as a block's entities are, then the SEQEND, linked
+  // to none.
+  private fn writeChildEntities(children: List<Entity>, seqend: Seqend?) {
+    let previous = this.previous
+    let following = this.following
+    for i in 0..children.count {
+      this.previous = if i > 0 { children[i - 1] } else { null }
+      this.following = if i + 1 < children.count { children[i + 1] } else { null }
+      this.writeEntity(children[i])
+    }
+    this.previous = null
+    this.following = null
+    if seqend != null && this.writeCommonEntityData(seqend) {
+      this.registerObject(seqend.handle)
+    }
+    this.previous = previous
+    this.following = following
+  }
+
+  private fn writeEntityData(entity: Entity) {
+    if entity is TableEntity table {
+      this.writeTableEntity(table)
+    } else if entity is Arc arc {
+      this.writeCircleData(arc)
+      this.writer.writeBitDouble(arc.startAngle)
+      this.writer.writeBitDouble(arc.endAngle)
+    } else if entity is Circle circle {
+      this.writeCircleData(circle)
+    } else if entity is Line line {
+      this.writeLine(line)
+    } else if entity is Point point {
+      this.writePoint(point)
+    } else if entity is Ellipse ellipse {
+      this.writeEllipse(ellipse)
+    } else if entity is Spline spline {
+      this.writeSpline(spline)
+    } else if entity is Solid solid {
+      this.writeSolid(solid)
+    } else if entity is Face3D face {
+      this.writeFace3D(face)
+    } else if entity is Ray ray {
+      this.writer.write3BitDouble(ray.startPoint)
+      this.writer.write3BitDouble(ray.direction)
+    } else if entity is XLine xline {
+      this.writer.write3BitDouble(xline.firstPoint)
+      this.writer.write3BitDouble(xline.direction)
+    } else if entity is Polyline polyline {
+      this.writePolyline(polyline)
+    } else if entity is Vertex vertex {
+      this.writeVertex(vertex)
+    } else if entity is LwPolyline lwPolyline {
+      this.writeLwPolyline(lwPolyline)
+    } else if entity is AttributeBase attribute {
+      this.writeAttribute(attribute)
+    } else if entity is TextEntity text {
+      this.writeTextData(text)
+    } else if entity is MText mText {
+      this.writeMTextData(mText)
+    } else if entity is Insert insert {
+      this.writeInsert(insert)
+    } else if entity is Dimension dimension {
+      this.writeDimension(dimension)
+    } else if entity is Leader leader {
+      this.writeLeader(leader)
+    } else if entity is Tolerance tolerance {
+      this.writeTolerance(tolerance)
+    } else if entity is Shape shape {
+      this.writeShape(shape)
+    } else if entity is MLine mLine {
+      this.writeMLine(mLine)
+    } else if entity is Viewport viewport {
+      this.writeViewport(viewport)
+    } else if entity is Hatch hatch {
+      this.writeHatch(hatch)
+    } else if entity is CadWipeoutBase image {
+      this.writeCadImage(image)
+    } else if entity is UnderlayEntity underlay {
+      this.writePdfUnderlay(underlay)
+    } else if entity is Mesh mesh {
+      this.writeMesh(mesh)
+    } else if entity is MultiLeader mLeader {
+      this.writeMultiLeader(mLeader)
+    } else if entity is ModelerGeometry geometry {
+      this.writeModelerGeometry(geometry)
+      if entity is Solid3D solid && this.r2007Plus {
+        this.linkReference(DwgReferenceType.HardOwnership, solid.history)
+      }
+    }
+  }
+
+  // VIEWPORT: its place in paper space, the view it shows, its frozen layers, its clip boundary and its UCSs, then from
+  // R2007 its background, visual style, shade plot and sun (links.pg). The R2000 VP_ENT_HDR is not kept (0).
+  private fn writeViewport(viewport: Viewport) {
+    let w = this.writer
+    w.write3BitDouble(viewport.center)
+    w.writeBitDouble(viewport.width)
+    w.writeBitDouble(viewport.height)
+    w.write3BitDouble(viewport.viewTarget)
+    w.write3BitDouble(viewport.viewDirection)
+    w.writeBitDouble(viewport.twistAngle)
+    w.writeBitDouble(viewport.viewHeight)
+    w.writeBitDouble(viewport.lensLength)
+    w.writeBitDouble(viewport.frontClipPlane)
+    w.writeBitDouble(viewport.backClipPlane)
+    w.writeBitDouble(viewport.snapAngle)
+    w.write2RawDouble(viewport.viewCenter)
+    w.write2RawDouble(viewport.snapBase)
+    w.write2RawDouble(viewport.snapSpacing)
+    w.write2RawDouble(viewport.gridSpacing)
+    w.writeBitShort(viewport.circleZoomPercent)
+    if this.r2007Plus {
+      w.writeBitShort(viewport.majorGridLineFrequency)
+    }
+    w.writeBitLong(viewport.frozenLayers.count)
+    w.writeBitLong((i32)viewport.status)
+    w.writeVariableText(viewport.styleSheetName)
+    w.writeByte((u8)(i32)viewport.renderMode)
+    w.writeBit(viewport.displayUcsIcon)
+    w.writeBit(viewport.ucsPerViewport)
+    w.write3BitDouble(viewport.ucsOrigin)
+    w.write3BitDouble(viewport.ucsXAxis)
+    w.write3BitDouble(viewport.ucsYAxis)
+    w.writeBitDouble(viewport.elevation)
+    w.writeBitShort((i16)(i32)viewport.ucsOrthographicType)
+    if this.r2004Plus {
+      w.writeBitShort((i16)(i32)viewport.shadePlotMode)
+    }
+    if this.r2007Plus {
+      w.writeBit(viewport.useDefaultLighting)
+      w.writeByte((u8)(i32)viewport.defaultLightingType)
+      w.writeBitDouble(viewport.brightness)
+      w.writeBitDouble(viewport.contrast)
+      w.writeCmColor(viewport.ambientLightColor)
+    }
+    for layer in viewport.frozenLayers {
+      w.handleReference(if this.r2004Plus { DwgReferenceType.SoftPointer } else { DwgReferenceType.HardPointer },
+        layer.handle)
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(viewport.boundary))
+    if this.r2004Pre {
+      w.handleReference(DwgReferenceType.HardPointer, 0)
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(viewport.namedUcs))
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(viewport.baseUcs))
+    if this.r2007Plus {
+      this.linkReference(DwgReferenceType.SoftPointer, viewport.background)
+      this.linkReference(DwgReferenceType.HardPointer, viewport.visualStyle)
+      this.linkReference(DwgReferenceType.SoftPointer, viewport.shadePlot)
+      this.linkReference(DwgReferenceType.HardOwnership, viewport.sun)
+    }
+  }
+
+  // HATCH: from R2004 its gradient, then its plane, pattern name, boundary paths (a polyline path's single polyline,
+  // each other's edges, and the entities each was made from), style, pattern lines, pixel size and seed points.
+  private fn writeHatch(hatch: Hatch) {
+    let w = this.writer
+    if this.r2004Plus {
+      let gradient = hatch.gradientColor
+      w.writeBitLong(if gradient.enabled { 1 } else { 0 })
+      w.writeBitLong(gradient.reserved)
+      w.writeBitDouble(gradient.angle)
+      w.writeBitDouble(gradient.shift)
+      w.writeBitLong(if gradient.isSingleColorGradient { 1 } else { 0 })
+      w.writeBitDouble(gradient.colorTint)
+      w.writeBitLong(gradient.colors.count)
+      for color in gradient.colors {
+        w.writeBitDouble(color.value)
+        w.writeCmColor(color.color)
+      }
+      w.writeVariableText(gradient.name)
+    }
+    w.writeBitDouble(hatch.elevation)
+    w.write3BitDouble(hatch.normal)
+    w.writeVariableText(hatch.pattern.name)
+    w.writeBit(hatch.isSolid)
+    w.writeBit(hatch.isAssociative)
+    w.writeBitLong(hatch.paths.count)
+    var hasDerivedBoundary = false
+    for path in hatch.paths {
+      let flags = (i32)path.flags
+      w.writeBitLong(flags)
+      if (flags & (i32)BoundaryPathFlags.Derived) != 0 {
+        hasDerivedBoundary = true
+      }
+      if (flags & (i32)BoundaryPathFlags.Polyline) != 0 {
+        for edge in path.edges {
+          if edge is HatchPolylineEdge polyline {
+            this.writeHatchPolyline(polyline)
+            break
+          }
+        }
+      } else {
+        w.writeBitLong(path.edges.count)
+        for edge in path.edges {
+          this.writeHatchEdge(edge)
+        }
+      }
+      w.writeBitLong(path.entities.count)
+      for entity in path.entities {
+        w.handleReference(DwgReferenceType.SoftPointer, entity.handle)
+      }
+    }
+    w.writeBitShort((i16)(i32)hatch.style)
+    w.writeBitShort((i16)(i32)hatch.patternType)
+    if !hatch.isSolid {
+      w.writeBitDouble(hatch.patternAngle)
+      w.writeBitDouble(hatch.patternScale)
+      w.writeBit(hatch.isDouble)
+      w.writeBitShort((i16)hatch.pattern.lines.count)
+      for line in hatch.pattern.lines {
+        w.writeBitDouble(line.angle)
+        w.write2BitDouble(line.basePoint)
+        w.write2BitDouble(line.offset)
+        w.writeBitShort((i16)line.dashLengths.count)
+        for length in line.dashLengths {
+          w.writeBitDouble(length)
+        }
+      }
+    }
+    if hasDerivedBoundary {
+      w.writeBitDouble(hatch.pixelSize)
+    }
+    w.writeBitLong(hatch.seedPoints.count)
+    for point in hatch.seedPoints {
+      w.write2RawDouble(point)
+    }
+  }
+
+  // An edge of a boundary path that is not a polyline: its type, then its data.
+  private fn writeHatchEdge(edge: HatchEdge) {
+    let w = this.writer
+    w.writeByte((u8)(i32)edge.edgeType())
+    if edge is HatchLineEdge line {
+      w.write2RawDouble(line.start)
+      w.write2RawDouble(line.end)
+    } else if edge is HatchArcEdge arc {
+      w.write2RawDouble(arc.center)
+      w.writeBitDouble(arc.radius)
+      w.writeBitDouble(arc.startAngle)
+      w.writeBitDouble(arc.endAngle)
+      w.writeBit(arc.counterClockWise)
+    } else if edge is HatchEllipseEdge ellipse {
+      w.write2RawDouble(ellipse.center)
+      w.write2RawDouble(ellipse.majorAxisEndPoint)
+      w.writeBitDouble(ellipse.radiusRatio)
+      w.writeBitDouble(ellipse.startAngle)
+      w.writeBitDouble(ellipse.endAngle)
+      w.writeBit(ellipse.counterClockWise)
+    } else if edge is HatchSplineEdge spline {
+      w.writeBitLong(spline.degree)
+      w.writeBit(spline.isRational)
+      w.writeBit(spline.isPeriodic)
+      w.writeBitLong(spline.knots.count)
+      w.writeBitLong(spline.controlPoints.count)
+      for knot in spline.knots {
+        w.writeBitDouble(knot)
+      }
+      for point in spline.controlPoints {
+        w.write2RawDouble(XY(point.x, point.y))
+        if spline.isRational {
+          w.writeBitDouble(point.z)
+        }
+      }
+      if this.r2010Plus {
+        w.writeBitLong(spline.fitPoints.count)
+        if spline.fitPoints.count > 0 {
+          for point in spline.fitPoints {
+            w.write2RawDouble(point)
+          }
+          w.write2RawDouble(spline.startTangent)
+          w.write2RawDouble(spline.endTangent)
+        }
+      }
+    }
+  }
+
+  // The polyline of a polyline boundary path: whether it has bulges, whether it is closed, then each vertex and its
+  // bulge (the vertex's z).
+  private fn writeHatchPolyline(polyline: HatchPolylineEdge) {
+    let w = this.writer
+    let hasBulge = polyline.hasBulge()
+    w.writeBit(hasBulge)
+    w.writeBit(polyline.isClosed)
+    w.writeBitLong(polyline.vertices.count)
+    for vertex in polyline.vertices {
+      w.write2RawDouble(XY(vertex.x, vertex.y))
+      if hasBulge {
+        w.writeBitDouble(vertex.z)
+      }
+    }
+  }
+
+  // IMAGE and WIPEOUT: the picture's place, size and display, its clip boundary, then its definition and the
+  // definition's reactor, which the image owns and which is written with the objects.
+  private fn writeCadImage(image: CadWipeoutBase) {
+    let w = this.writer
+    w.writeBitLong(image.classVersion)
+    w.write3BitDouble(image.insertPoint)
+    w.write3BitDouble(image.uVector)
+    w.write3BitDouble(image.vVector)
+    w.write2RawDouble(image.size)
+    w.writeBitShort((i16)(i32)image.flags)
+    w.writeBit(image.clippingState)
+    w.writeByte(image.brightness)
+    w.writeByte(image.contrast)
+    w.writeByte(image.fade)
+    if this.r2010Plus {
+      w.writeBit(image.clipMode == ClipMode.Inside)
+    }
+    let clipType = image.clipType()
+    w.writeBitShort((i16)(i32)clipType)
+    if clipType == ClipType.Rectangular {
+      for i in 0..2 {
+        w.write2RawDouble(if i < image.clipBoundaryVertices.count { image.clipBoundaryVertices[i] } else { xyZero })
+      }
+    } else {
+      w.writeBitLong(image.clipBoundaryVertices.count)
+      for vertex in image.clipBoundaryVertices {
+        w.write2RawDouble(vertex)
+      }
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(image.definition))
+    let reactor = image.definitionReactor
+    w.handleReference(DwgReferenceType.HardOwnership, handleOf(reactor))
+    if reactor != null {
+      this.enqueue(reactor)
+    }
+  }
+
+  private fn writePdfUnderlay(underlay: UnderlayEntity) {
+    let w = this.writer
+    w.write3BitDouble(underlay.normal)
+    w.write3BitDouble(underlay.insertPoint)
+    w.writeBitDouble(underlay.rotation)
+    w.writeBitDouble(underlay.xScale)
+    w.writeBitDouble(underlay.yScale)
+    w.writeBitDouble(underlay.zScale)
+    w.writeByte((u8)(i32)underlay.flags)
+    w.writeByte(underlay.contrast)
+    w.writeByte(underlay.fade)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(underlay.definition))
+    w.writeBitLong(underlay.clipBoundaryVertices.count)
+    for vertex in underlay.clipBoundaryVertices {
+      w.write2RawDouble(vertex)
+    }
+  }
+
+  // MESH: its vertices, its faces (the list's length, then each face's count and indices), its edges and their
+  // creases (the edges that have one, from the first), and an unknown BL, 0.
+  private fn writeMesh(mesh: Mesh) {
+    let w = this.writer
+    w.writeBitShort(mesh.version)
+    w.writeBit(mesh.blendCrease)
+    w.writeBitLong(mesh.subdivisionLevel)
+    w.writeBitLong(mesh.vertices.count)
+    for vertex in mesh.vertices {
+      w.write3BitDouble(vertex)
+    }
+    var faceListSize = 0
+    for face in mesh.faces {
+      faceListSize += face.count + 1
+    }
+    w.writeBitLong(faceListSize)
+    for face in mesh.faces {
+      w.writeBitLong(face.count)
+      for index in face {
+        w.writeBitLong(index)
+      }
+    }
+    w.writeBitLong(mesh.edges.count)
+    for edge in mesh.edges {
+      w.writeBitLong(edge.start)
+      w.writeBitLong(edge.end)
+    }
+    var creaseCount = 0
+    while creaseCount < mesh.edges.count && mesh.edges[creaseCount].crease != null {
+      creaseCount += 1
+    }
+    w.writeBitLong(creaseCount)
+    for i in 0..creaseCount {
+      w.writeBitDouble(mesh.edges[i].crease ?? 0.0)
+    }
+    w.writeBitLong(0)
+  }
+
+  // REGION, 3DSOLID and BODY: before R2013 the ACIS data (from R2013 they are in the data storage section), the
+  // wireframe, from R2007 the materials (none kept), from R2013 the GUID.
+  private fn writeModelerGeometry(geometry: ModelerGeometry) {
+    let w = this.writer
+    if !this.r2013Plus {
+      let data = geometry.acisData
+      let hasData = data != null && data.length > 0
+      w.writeBit(!hasData)
+      if data != null && hasData {
+        this.writeModelerGeometryData(data)
+      }
+    }
+    let hasWireframe = geometry.hasWireframeData()
+    w.writeBit(hasWireframe)
+    if hasWireframe {
+      let hasPoint = geometry.point.x != 0.0 || geometry.point.y != 0.0 || geometry.point.z != 0.0
+      w.writeBit(hasPoint)
+      if hasPoint {
+        w.write3BitDouble(geometry.point)
+      }
+      // The isolines, then whether isoline data follow: in the twins 4 isolines with the bit set and no wires.
+      w.writeBitLong(geometry.isolines)
+      let hasIsolines = geometry.wires.count > 0 || geometry.isolines > 0
+      w.writeBit(hasIsolines)
+      if hasIsolines {
+        w.writeBitLong(geometry.wires.count)
+        for wire in geometry.wires {
+          this.writeWire(wire)
+        }
+      }
+      w.writeBitLong(geometry.silhouettes.count)
+      for silhouette in geometry.silhouettes {
+        if this.r2010Plus {
+          w.writeBitLongLong(silhouette.viewportId)
+        } else {
+          w.writeBitLong((i32)silhouette.viewportId)
+        }
+        w.write3BitDouble(silhouette.viewportTarget)
+        w.write3BitDouble(silhouette.viewportDirectionFromTarget)
+        w.write3BitDouble(silhouette.viewportUpDirection)
+        w.writeBit(silhouette.viewportPerspective)
+        w.writeBit(silhouette.wires.count > 0)
+        if silhouette.wires.count > 0 {
+          w.writeBitLong(silhouette.wires.count)
+          for wire in silhouette.wires {
+            this.writeWire(wire)
+          }
+        }
+      }
+      let wireframeData = geometry.wireframeAcisData
+      let hasWireframeData = wireframeData != null && wireframeData.length > 0
+      w.writeBit(!hasWireframeData)
+      if wireframeData != null && hasWireframeData {
+        this.writeModelerGeometryData(wireframeData)
+      }
+    }
+    if this.r2007Plus {
+      w.writeBitLong(0)
+    }
+    if this.r2013Plus {
+      w.writeBit(geometry.guid != emptyGuid)
+      this.writeGuid(geometry.guid)
+      w.writeBitLong(0)
+    }
+  }
+
+  // ACIS data: SAT text as version 1, mirrored in blocks each with its byte count and a count of 0 after them; SAB as
+  // version 2, its bytes with no length (a reader finds its end marker).
+  private fn writeModelerGeometryData(data: Bytes) {
+    let w = this.writer
+    let binary = isBinaryAcis(data)
+    w.writeBit(!binary)
+    w.writeBitShort(if binary { 2i16 } else { 1i16 })
+    if binary {
+      w.writeBytes(data)
+      return
+    }
+    let mirrored = mirrorAcis(data)
+    var offset = 0
+    while offset < mirrored.length {
+      let size = if mirrored.length - offset < acisBlockSize { mirrored.length - offset } else { acisBlockSize }
+      w.writeBitLong(size)
+      w.writeBytes(mirrored.slice(offset, offset + size))
+      offset += size
+    }
+    w.writeBitLong(0)
+  }
+
+  // One isoline of a wireframe.
+  private fn writeWire(wire: ModelerWire) {
+    let w = this.writer
+    w.writeByte(wire.type)
+    w.writeBitLong(wire.selectionMarker)
+    w.writeBitShort(wire.color.index)
+    w.writeBitLong(wire.acisIndex)
+    w.writeBitLong(wire.points.count)
+    for point in wire.points {
+      w.write3BitDouble(point)
+    }
+    w.writeBit(wire.applyTransformPresent)
+    if wire.applyTransformPresent {
+      w.write3BitDouble(wire.xAxis)
+      w.write3BitDouble(wire.yAxis)
+      w.write3BitDouble(wire.zAxis)
+      w.write3BitDouble(wire.translation)
+      w.writeBitDouble(wire.scale)
+      w.writeBit(wire.hasRotation)
+      w.writeBit(wire.hasReflection)
+      w.writeBit(wire.hasShear)
+    }
+  }
+
+  // A GUID's "D" text as a BL, two BS and eight bytes, as .NET's Guid(int, short, short, byte × 8) holds it.
+  private fn writeGuid(guid: string) {
+    let w = this.writer
+    var digits = ""
+    for i in 0..guid.len() {
+      if guid.codePointAt(i) != 45 {
+        digits = digits + guid.substring(i, i + 1)
+      }
+    }
+    var a = hexNumber(digits, 0, 8)
+    if a >= 0x80000000i64 {
+      a -= 0x100000000i64
+    }
+    var b = hexNumber(digits, 8, 12)
+    if b >= 0x8000i64 {
+      b -= 0x10000i64
+    }
+    var c = hexNumber(digits, 12, 16)
+    if c >= 0x8000i64 {
+      c -= 0x10000i64
+    }
+    w.writeBitLong((i32)a)
+    w.writeBitShort((i16)b)
+    w.writeBitShort((i16)c)
+    for i in 0..8 {
+      w.writeByte((u8)hexNumber(digits, 16 + i * 2, 18 + i * 2))
+    }
+  }
+
+  // MULTILEADER: from R2010 its version (2), its context, then its own properties. Before R2010 the arrowheads, which
+  // the model does not keep, are none.
+  private fn writeMultiLeader(mLeader: MultiLeader) {
+    let w = this.writer
+    if this.r2010Plus {
+      w.writeBitShort(2i16)
+    }
+    this.writeMultiLeaderContext(mLeader.contextData)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(mLeader.style))
+    w.writeBitLong((i32)mLeader.propertyOverrideFlags)
+    w.writeBitShort((i16)(i32)mLeader.pathType)
+    w.writeCmColor(mLeader.lineColor)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(mLeader.leaderLineType))
+    w.writeBitLong((i32)mLeader.leaderLineWeight)
+    w.writeBit(mLeader.enableLanding)
+    w.writeBit(mLeader.enableDogleg)
+    w.writeBitDouble(mLeader.landingDistance)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(mLeader.arrowhead))
+    w.writeBitDouble(mLeader.arrowheadSize)
+    w.writeBitShort((i16)(i32)mLeader.contentType)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(mLeader.textStyle))
+    w.writeBitShort((i16)(i32)mLeader.textLeftAttachment)
+    w.writeBitShort((i16)(i32)mLeader.textRightAttachment)
+    w.writeBitShort((i16)(i32)mLeader.textAngle)
+    w.writeBitShort((i16)(i32)mLeader.textAlignment)
+    w.writeCmColor(mLeader.textColor)
+    w.writeBit(mLeader.textFrame)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(mLeader.blockContent))
+    w.writeCmColor(mLeader.blockContentColor)
+    w.write3BitDouble(mLeader.blockContentScale)
+    w.writeBitDouble(mLeader.blockContentRotation)
+    w.writeBitShort((i16)(i32)mLeader.blockContentConnection)
+    w.writeBit(mLeader.enableAnnotationScale)
+    if !this.r2010Plus {
+      w.writeBitLong(0)
+    }
+    w.writeBitLong(mLeader.blockAttributes.count)
+    for attribute in mLeader.blockAttributes {
+      w.handleReference(DwgReferenceType.HardPointer, handleOf(attribute.attributeDefinition))
+      w.writeVariableText(attribute.text)
+      w.writeBitShort(attribute.index)
+      w.writeBitDouble(attribute.width)
+    }
+    w.writeBit(mLeader.textDirectionNegative)
+    w.writeBitShort(mLeader.textAligninIPE)
+    w.writeBitShort((i16)(i32)mLeader.textAttachmentPoint)
+    w.writeBitDouble(mLeader.scaleFactor)
+    if this.r2010Plus {
+      w.writeBitShort((i16)(i32)mLeader.textAttachmentDirection)
+      w.writeBitShort((i16)(i32)mLeader.textBottomAttachment)
+      w.writeBitShort((i16)(i32)mLeader.textTopAttachment)
+    }
+    if this.r2013Plus {
+      w.writeBit(mLeader.extendedToText)
+    }
+  }
+
+  // A multileader's context: its leader roots, then its text or block content, then its base.
+  private fn writeMultiLeaderContext(context: MultiLeaderObjectContextData) {
+    let w = this.writer
+    w.writeBitLong(context.leaderRoots.count)
+    for root in context.leaderRoots {
+      this.writeLeaderRoot(root)
+    }
+    w.writeBitDouble(context.scaleFactor)
+    w.write3BitDouble(context.contentBasePoint)
+    w.writeBitDouble(context.textHeight)
+    w.writeBitDouble(context.arrowheadSize)
+    w.writeBitDouble(context.landingGap)
+    w.writeBitShort((i16)(i32)context.textLeftAttachment)
+    w.writeBitShort((i16)(i32)context.textRightAttachment)
+    w.writeBitShort((i16)(i32)context.textAlignment)
+    w.writeBitShort((i16)(i32)context.blockContentConnection)
+    w.writeBit(context.hasTextContents)
+    if context.hasTextContents {
+      w.writeVariableText(context.textLabel)
+      w.write3BitDouble(context.textNormal)
+      w.handleReference(DwgReferenceType.HardPointer, handleOf(context.textStyle))
+      w.write3BitDouble(context.textLocation)
+      w.write3BitDouble(context.direction)
+      w.writeBitDouble(context.textRotation)
+      w.writeBitDouble(context.boundaryWidth)
+      w.writeBitDouble(context.boundaryHeight)
+      w.writeBitDouble(context.lineSpacingFactor)
+      w.writeBitShort((i16)(i32)context.lineSpacing)
+      w.writeCmColor(context.textColor)
+      w.writeBitShort((i16)(i32)context.textAttachmentPoint)
+      w.writeBitShort((i16)(i32)context.flowDirection)
+      w.writeCmColor(context.backgroundFillColor)
+      w.writeBitDouble(context.backgroundScaleFactor)
+      w.writeBitLong(context.backgroundTransparency)
+      w.writeBit(context.backgroundFillEnabled)
+      w.writeBit(context.backgroundMaskFillOn)
+      w.writeBitShort(context.columnType)
+      w.writeBit(context.textHeightAutomatic)
+      w.writeBitDouble(context.columnWidth)
+      w.writeBitDouble(context.columnGutter)
+      w.writeBit(context.columnFlowReversed)
+      w.writeBitLong(context.columnSizes.count)
+      for size in context.columnSizes {
+        w.writeBitDouble(size)
+      }
+      w.writeBit(context.wordBreak)
+      w.writeBit(false)
+    } else {
+      w.writeBit(context.hasContentsBlock)
+      if context.hasContentsBlock {
+        w.handleReference(DwgReferenceType.SoftPointer, handleOf(context.blockContent))
+        w.write3BitDouble(context.blockContentNormal)
+        w.write3BitDouble(context.blockContentLocation)
+        w.write3BitDouble(context.blockContentScale)
+        w.writeBitDouble(context.blockContentRotation)
+        w.writeCmColor(context.blockContentColor)
+        for i in 0..16 {
+          w.writeBitDouble(if i < context.transformationMatrix.count { context.transformationMatrix[i] } else { 0.0 })
+        }
+      }
+    }
+    w.write3BitDouble(context.basePoint)
+    w.write3BitDouble(context.baseDirection)
+    w.write3BitDouble(context.baseVertical)
+    w.writeBit(context.normalReversed)
+    if this.r2010Plus {
+      w.writeBitShort((i16)(i32)context.textTopAttachment)
+      w.writeBitShort((i16)(i32)context.textBottomAttachment)
+    }
+  }
+
+  private fn writeLeaderRoot(root: MultiLeaderLeaderRoot) {
+    let w = this.writer
+    w.writeBit(root.contentValid)
+    w.writeBit(root.unknown)
+    w.write3BitDouble(root.connectionPoint)
+    w.write3BitDouble(root.direction)
+    w.writeBitLong(root.breakStartEndPointsPairs.count)
+    for pair in root.breakStartEndPointsPairs {
+      w.write3BitDouble(pair.startPoint)
+      w.write3BitDouble(pair.endPoint)
+    }
+    w.writeBitLong(root.leaderIndex)
+    w.writeBitDouble(root.landingDistance)
+    w.writeBitLong(root.lines.count)
+    for line in root.lines {
+      this.writeLeaderLine(line)
+    }
+    if this.r2010Plus {
+      w.writeBitShort((i16)(i32)root.textAttachmentDirection)
+    }
+  }
+
+  private fn writeLeaderLine(line: MultiLeaderLeaderLine) {
+    let w = this.writer
+    w.writeBitLong(line.points.count)
+    for point in line.points {
+      w.write3BitDouble(point)
+    }
+    w.writeBitLong(line.breakInfoEntries.count)
+    for info in line.breakInfoEntries {
+      w.writeBitLong(info.segmentIndex)
+      w.writeBitLong(info.startEndPoints.count)
+      for pair in info.startEndPoints {
+        w.write3BitDouble(pair.startPoint)
+        w.write3BitDouble(pair.endPoint)
+      }
+    }
+    w.writeBitLong(line.index)
+    if this.r2010Plus {
+      w.writeBitShort((i16)(i32)line.pathType)
+      w.writeCmColor(line.lineColor)
+      w.handleReference(DwgReferenceType.HardPointer, handleOf(line.lineType))
+      w.writeBitLong((i32)line.lineWeight)
+      w.writeBitDouble(line.arrowheadSize)
+      w.handleReference(DwgReferenceType.HardPointer, handleOf(line.arrowhead))
+      w.writeBitLong((i32)line.overrideFlags)
+    }
+  }
+
+  private fn writeCircleData(circle: Circle) {
+    let w = this.writer
+    w.write3BitDouble(circle.center)
+    w.writeBitDouble(circle.radius)
+    w.writeBitThickness(circle.thickness)
+    w.writeBitExtrusion(circle.normal)
+  }
+
+  // LINE: whether both points lie at z = 0, then each coordinate of the start as an RD and of the end as a DD on it.
+  private fn writeLine(line: Line) {
+    let w = this.writer
+    let start = line.startPoint
+    let end = line.endPoint
+    let flat = start.z == 0.0 && end.z == 0.0
+    w.writeBit(flat)
+    w.writeRawDouble(start.x)
+    w.writeBitDoubleWithDefault(start.x, end.x)
+    w.writeRawDouble(start.y)
+    w.writeBitDoubleWithDefault(start.y, end.y)
+    if !flat {
+      w.writeRawDouble(start.z)
+      w.writeBitDoubleWithDefault(start.z, end.z)
+    }
+    w.writeBitThickness(line.thickness)
+    w.writeBitExtrusion(line.normal)
+  }
+
+  private fn writePoint(point: Point) {
+    let w = this.writer
+    w.write3BitDouble(point.location)
+    w.writeBitThickness(point.thickness)
+    w.writeBitExtrusion(point.normal)
+    w.writeBitDouble(point.rotation)
+  }
+
+  private fn writeEllipse(ellipse: Ellipse) {
+    let w = this.writer
+    w.write3BitDouble(ellipse.center)
+    w.write3BitDouble(ellipse.majorAxisEndPoint)
+    w.write3BitDouble(ellipse.normal)
+    w.writeBitDouble(ellipse.radiusRatio)
+    w.writeBitDouble(ellipse.startParameter)
+    w.writeBitDouble(ellipse.endParameter)
+  }
+
+  // SPLINE: 1 for control points and knots, 2 for fit data. From R2013 the flags and the knot parameterization say
+  // which, as the reader takes them, and the stored scenario is 1 whichever it is: AutoCAD's twins store 1 for each
+  // spline, with control points (1075) or fit data (1076, and sample_AC1027's 434). Before, the fit points method.
+  private fn writeSpline(spline: Spline) {
+    let w = this.writer
+    var scenario = 1
+    if this.r2013Plus {
+      let custom = spline.knotParametrization == KnotParametrization.Custom
+      scenario = if custom || ((i32)spline.flags1 & (i32)SplineFlags1.UseKnotParameter) == 0 { 1 } else { 2 }
+      w.writeBitLong(1)
+      w.writeBitLong((i32)spline.flags1)
+      w.writeBitLong((i32)spline.knotParametrization)
+    } else {
+      scenario = if ((i32)spline.flags1 & (i32)SplineFlags1.MethodFitPoints) != 0 { 2 } else { 1 }
+      w.writeBitLong(scenario)
+    }
+    w.writeBitLong(spline.degree)
+    if scenario == 1 {
+      let flags = (i32)spline.flags
+      let weighted = spline.weights.count > 0
+      w.writeBit((flags & (i32)SplineFlags.Rational) != 0)
+      w.writeBit((flags & (i32)SplineFlags.Closed) != 0)
+      w.writeBit((flags & (i32)SplineFlags.Periodic) != 0)
+      w.writeBitDouble(spline.knotTolerance)
+      w.writeBitDouble(spline.controlPointTolerance)
+      w.writeBitLong(spline.knots.count)
+      w.writeBitLong(spline.controlPoints.count)
+      w.writeBit(weighted)
+      for knot in spline.knots {
+        w.writeBitDouble(knot)
+      }
+      for i in 0..spline.controlPoints.count {
+        w.write3BitDouble(spline.controlPoints[i])
+        if weighted {
+          w.writeBitDouble(if i < spline.weights.count { spline.weights[i] } else { 1.0 })
+        }
+      }
+      return
+    }
+    w.writeBitDouble(spline.fitTolerance)
+    w.write3BitDouble(spline.startTangent)
+    w.write3BitDouble(spline.endTangent)
+    w.writeBitLong(spline.fitPoints.count)
+    for point in spline.fitPoints {
+      w.write3BitDouble(point)
+    }
+  }
+
+  // SOLID and TRACE (its type from the entity): the corners' x and y, at the first corner's elevation.
+  private fn writeSolid(solid: Solid) {
+    let w = this.writer
+    w.writeBitThickness(solid.thickness)
+    w.writeBitDouble(solid.firstCorner.z)
+    w.write2RawDouble(XY(solid.firstCorner.x, solid.firstCorner.y))
+    w.write2RawDouble(XY(solid.secondCorner.x, solid.secondCorner.y))
+    w.write2RawDouble(XY(solid.thirdCorner.x, solid.thirdCorner.y))
+    w.write2RawDouble(XY(solid.fourthCorner.x, solid.fourthCorner.y))
+    w.writeBitExtrusion(solid.normal)
+  }
+
+  private fn writeFace3D(face: Face3D) {
+    let w = this.writer
+    let noFlags = face.flags == InvisibleEdgeFlags.None
+    let first = face.firstCorner
+    let zIsZero = first.z == 0.0
+    w.writeBit(noFlags)
+    w.writeBit(zIsZero)
+    w.writeRawDouble(first.x)
+    w.writeRawDouble(first.y)
+    if !zIsZero {
+      w.writeRawDouble(first.z)
+    }
+    w.write3BitDoubleWithDefault(first, face.secondCorner)
+    w.write3BitDoubleWithDefault(face.secondCorner, face.thirdCorner)
+    w.write3BitDoubleWithDefault(face.thirdCorner, face.fourthCorner)
+    if !noFlags {
+      w.writeBitShort((i16)(i32)face.flags)
+    }
+  }
+
+  // The heavy polylines: each kind's data, then the vertices (from R2004 their count and handles, before it the first
+  // and the last) and the SEQEND.
+  private fn writePolyline(polyline: Polyline) {
+    let w = this.writer
+    if polyline is Polyline2D {
+      w.writeBitShort((i16)(i32)polyline.flags)
+      w.writeBitShort((i16)(i32)polyline.smoothSurface)
+      w.writeBitDouble(polyline.startWidth)
+      w.writeBitDouble(polyline.endWidth)
+      w.writeBitThickness(polyline.thickness)
+      w.writeBitDouble(polyline.elevation)
+      w.writeBitExtrusion(polyline.normal)
+    } else if polyline is Polyline3D {
+      // Bit 0 a quadratic, bit 1 a cubic spline fit; then bit 0 of the next byte closes it.
+      var splineFlags = 0
+      if polyline.smoothSurface == SmoothSurfaceType.Quadratic {
+        splineFlags = 1
+      } else if polyline.smoothSurface == SmoothSurfaceType.Cubic {
+        splineFlags = 2
+      }
+      w.writeByte((u8)splineFlags)
+      let closed = ((i32)polyline.flags & (i32)PolylineFlags.ClosedPolylineOrClosedPolygonMeshInM) != 0
+      w.writeByte(if closed { 1u8 } else { 0u8 })
+    } else if polyline is PolyfaceMesh mesh {
+      w.writeBitShort((i16)mesh.vertices.count)
+      w.writeBitShort((i16)mesh.faces.count)
+    } else if polyline is PolygonMesh mesh {
+      w.writeBitShort((i16)(i32)mesh.flags)
+      w.writeBitShort((i16)(i32)mesh.smoothSurface)
+      w.writeBitShort(mesh.mVertexCount)
+      w.writeBitShort(mesh.nVertexCount)
+      w.writeBitShort(mesh.mSmoothSurfaceDensity)
+      w.writeBitShort(mesh.nSmoothSurfaceDensity)
+    }
+    let children = polylineChildren(polyline)
+    if this.r2004Plus {
+      w.writeBitLong(children.count)
+      for child in children {
+        w.handleReference(DwgReferenceType.HardOwnership, child.handle)
+      }
+    } else {
+      w.handleReference(DwgReferenceType.SoftPointer, if children.count > 0 { children[0].handle } else { 0 })
+      w.handleReference(DwgReferenceType.SoftPointer,
+        if children.count > 0 { children[children.count - 1].handle } else { 0 })
+    }
+    w.handleReference(DwgReferenceType.HardOwnership, handleOf(polyline.seqend))
+  }
+
+  private fn writeVertex(vertex: Vertex) {
+    let w = this.writer
+    if vertex is VertexFaceRecord face {
+      w.writeBitShort(face.index1)
+      w.writeBitShort(face.index2)
+      w.writeBitShort(face.index3)
+      w.writeBitShort(face.index4)
+      return
+    }
+    w.writeByte((u8)(i32)vertex.flags)
+    w.write3BitDouble(vertex.location)
+    if !(vertex is Vertex2D) {
+      return
+    }
+    // Equal widths are one negative width.
+    if vertex.startWidth != 0.0 && vertex.endWidth == vertex.startWidth {
+      w.writeBitDouble(-vertex.startWidth)
+    } else {
+      w.writeBitDouble(vertex.startWidth)
+      w.writeBitDouble(vertex.endWidth)
+    }
+    w.writeBitDouble(vertex.bulge)
+    if this.r2010Plus {
+      w.writeBitLong(vertex.id)
+    }
+    w.writeBitDouble(vertex.curveTangent)
+  }
+
+  // LWPOLYLINE: the flags say which values follow; the vertices' ids, which ACadSharp's writer drops, too.
+  private fn writeLwPolyline(polyline: LwPolyline) {
+    let w = this.writer
+    var bulges = false
+    var widths = false
+    var ids = false
+    for vertex in polyline.vertices {
+      bulges = bulges || vertex.bulge != 0.0
+      widths = widths || vertex.startWidth != 0.0 || vertex.endWidth != 0.0
+      ids = ids || vertex.id != 0
+    }
+    let normal = polyline.normal
+    let tilted = normal.x != 0.0 || normal.y != 0.0 || normal.z != 1.0
+    var flags = 0
+    if ((i32)polyline.flags & (i32)LwPolylineFlags.Plinegen) != 0 {
+      flags = flags | 0x100
+    }
+    if ((i32)polyline.flags & (i32)LwPolylineFlags.Closed) != 0 {
+      flags = flags | 0x200
+    }
+    if polyline.constantWidth != 0.0 {
+      flags = flags | 4
+    }
+    if polyline.elevation != 0.0 {
+      flags = flags | 8
+    }
+    if polyline.thickness != 0.0 {
+      flags = flags | 2
+    }
+    if tilted {
+      flags = flags | 1
+    }
+    if bulges {
+      flags = flags | 0x10
+    }
+    if ids {
+      flags = flags | 0x400
+    }
+    if widths {
+      flags = flags | 0x20
+    }
+    w.writeBitShort((i16)flags)
+    if polyline.constantWidth != 0.0 {
+      w.writeBitDouble(polyline.constantWidth)
+    }
+    if polyline.elevation != 0.0 {
+      w.writeBitDouble(polyline.elevation)
+    }
+    if polyline.thickness != 0.0 {
+      w.writeBitDouble(polyline.thickness)
+    }
+    if tilted {
+      w.write3BitDouble(normal)
+    }
+    let count = polyline.vertices.count
+    w.writeBitLong(count)
+    if bulges {
+      w.writeBitLong(count)
+    }
+    if ids {
+      w.writeBitLong(count)
+    }
+    if widths {
+      w.writeBitLong(count)
+    }
+    if count > 0 {
+      var last = polyline.vertices[0].location
+      w.write2RawDouble(last)
+      for i in 1..count {
+        let location = polyline.vertices[i].location
+        w.write2BitDoubleWithDefault(last, location)
+        last = location
+      }
+    }
+    if bulges {
+      for vertex in polyline.vertices {
+        w.writeBitDouble(vertex.bulge)
+      }
+    }
+    if ids {
+      for vertex in polyline.vertices {
+        w.writeBitLong(vertex.id)
+      }
+    }
+    if widths {
+      for vertex in polyline.vertices {
+        w.writeBitDouble(vertex.startWidth)
+        w.writeBitDouble(vertex.endWidth)
+      }
+    }
+  }
+
+  // TEXT, and the text of an ATTRIB or ATTDEF: the data flags say which values are their defaults and left out.
+  private fn writeTextData(text: TextEntity) {
+    let w = this.writer
+    let insert = text.insertPoint
+    let alignment = text.alignmentPoint
+    var flags = 0
+    if insert.z == 0.0 {
+      flags = flags | 1
+    }
+    if alignment.x == 0.0 && alignment.y == 0.0 && alignment.z == 0.0 {
+      flags = flags | 2
+    }
+    if text.obliqueAngle == 0.0 {
+      flags = flags | 4
+    }
+    if text.rotation == 0.0 {
+      flags = flags | 8
+    }
+    if text.widthFactor == 1.0 {
+      flags = flags | 0x10
+    }
+    if text.mirror == TextMirrorFlag.None {
+      flags = flags | 0x20
+    }
+    if text.horizontalAlignment == TextHorizontalAlignment.Left {
+      flags = flags | 0x40
+    }
+    if text.verticalAlignment == TextVerticalAlignmentType.Baseline {
+      flags = flags | 0x80
+    }
+    w.writeByte((u8)flags)
+    if (flags & 1) == 0 {
+      w.writeRawDouble(insert.z)
+    }
+    w.writeRawDouble(insert.x)
+    w.writeRawDouble(insert.y)
+    if (flags & 2) == 0 {
+      w.writeBitDoubleWithDefault(insert.x, alignment.x)
+      w.writeBitDoubleWithDefault(insert.y, alignment.y)
+    }
+    w.writeBitExtrusion(text.normal)
+    w.writeBitThickness(text.thickness)
+    if (flags & 4) == 0 {
+      w.writeRawDouble(text.obliqueAngle)
+    }
+    if (flags & 8) == 0 {
+      w.writeRawDouble(text.rotation)
+    }
+    w.writeRawDouble(text.height)
+    if (flags & 0x10) == 0 {
+      w.writeRawDouble(text.widthFactor)
+    }
+    w.writeVariableText(text.value)
+    if (flags & 0x20) == 0 {
+      w.writeBitShort((i16)(i32)text.mirror)
+    }
+    if (flags & 0x40) == 0 {
+      w.writeBitShort((i16)(i32)text.horizontalAlignment)
+    }
+    if (flags & 0x80) == 0 {
+      w.writeBitShort((i16)(i32)text.verticalAlignment)
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(text.style))
+  }
+
+  // ATTRIB and ATTDEF: the text, the attribute's own data, and a definition's prompt.
+  private fn writeAttribute(attribute: AttributeBase) {
+    let w = this.writer
+    this.writeTextData(attribute)
+    if this.r2010Plus {
+      w.writeByte(attribute.version)
+    }
+    if this.r2018Plus {
+      let mText = attribute.mText
+      let multiLine = mText != null && (attribute.attributeType == AttributeType.MultiLine
+        || attribute.attributeType == AttributeType.ConstantMultiLine)
+      w.writeByte((u8)(i32)(if mText == null { AttributeType.SingleLine } else { attribute.attributeType }))
+      if multiLine && mText != null {
+        this.writeEntityMode(mText)
+        this.writeMTextData(mText)
+        // No annotative data.
+        w.writeBitShort(0i16)
+      }
+    }
+    w.writeVariableText(attribute.tagName)
+    // The field length, unused.
+    w.writeBitShort(0i16)
+    w.writeByte((u8)(i32)attribute.flags)
+    if this.r2007Plus {
+      w.writeBit(attribute.isLocked)
+    }
+    if attribute is AttributeDefinition definition {
+      if this.r2010Plus {
+        w.writeByte(definition.version)
+      }
+      w.writeVariableText(definition.prompt)
+    }
+  }
+
+  // MTEXT: the extents, which the model does not keep, are 0 as in ACadSharp; from R2018 the text is not annotative
+  // or has its context.
+  private fn writeMTextData(mText: MText) {
+    let w = this.writer
+    w.write3BitDouble(mText.insertPoint)
+    w.write3BitDouble(mText.normal)
+    w.write3BitDouble(mText.alignmentPoint)
+    w.writeBitDouble(mText.rectangleWidth)
+    if this.r2007Plus {
+      w.writeBitDouble(mText.rectangleHeight)
+    }
+    w.writeBitDouble(mText.height)
+    w.writeBitShort((i16)(i32)mText.attachmentPoint)
+    w.writeBitShort((i16)(i32)mText.drawingDirection)
+    w.writeBitDouble(0.0)
+    w.writeBitDouble(0.0)
+    w.writeVariableText(mText.value)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(mText.style))
+    w.writeBitShort((i16)(i32)mText.lineSpacingStyle)
+    w.writeBitDouble(mText.lineSpacing)
+    w.writeBit(false)
+    if this.r2004Plus {
+      let fill = (i32)mText.backgroundFillFlags
+      w.writeBitLong(fill)
+      if (fill & 1) != 0 || (this.r2018Plus && (fill & 16) != 0) {
+        w.writeBitDouble(mText.backgroundScale)
+        w.writeCmColor(mText.backgroundColor)
+        w.writeBitLong((i32)mText.backgroundTransparency.value)
+      }
+    }
+    if !this.r2018Plus {
+      return
+    }
+    w.writeBit(!mText.isAnnotative)
+    if mText.isAnnotative {
+      return
+    }
+    // The annotative context, with the redundant fields.
+    w.writeBitShort(4i16)
+    w.writeBit(true)
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    w.writeBitLong((i32)mText.attachmentPoint)
+    w.write3BitDouble(mText.alignmentPoint)
+    w.write3BitDouble(mText.insertPoint)
+    w.writeBitDouble(mText.rectangleWidth)
+    w.writeBitDouble(mText.rectangleHeight)
+    w.writeBitDouble(0.0)
+    w.writeBitDouble(0.0)
+    let columns = mText.columnData
+    w.writeBitShort((i16)(i32)columns.columnType)
+    if columns.columnType == ColumnType.NoColumns {
+      return
+    }
+    w.writeBitLong(columns.columnCount)
+    w.writeBitDouble(columns.width)
+    w.writeBitDouble(columns.gutter)
+    w.writeBit(columns.autoHeight)
+    w.writeBit(columns.flowReversed)
+    if !columns.autoHeight && columns.columnType == ColumnType.DynamicColumns {
+      for height in columns.heights {
+        w.writeBitDouble(height)
+      }
+    }
+  }
+
+  // INSERT and MINSERT: the scale as compactly as it goes, the array's counts and spacing, the block, and the
+  // attributes (from R2004 their count and handles, before it the first and the last) with their SEQEND.
+  private fn writeInsert(insert: Insert) {
+    let w = this.writer
+    w.write3BitDouble(insert.insertPoint)
+    let x = if insert.xScale == 0.0 { 1.0 } else { insert.xScale }
+    let y = if insert.yScale == 0.0 { 1.0 } else { insert.yScale }
+    let z = if insert.zScale == 0.0 { 1.0 } else { insert.zScale }
+    if x == 1.0 && y == 1.0 && z == 1.0 {
+      w.write2Bits(3)
+    } else if x == y && x == z {
+      w.write2Bits(2)
+      w.writeRawDouble(x)
+    } else if x == 1.0 {
+      w.write2Bits(1)
+      w.writeBitDoubleWithDefault(1.0, y)
+      w.writeBitDoubleWithDefault(1.0, z)
+    } else {
+      w.write2Bits(0)
+      w.writeRawDouble(x)
+      w.writeBitDoubleWithDefault(x, y)
+      w.writeBitDoubleWithDefault(x, z)
+    }
+    w.writeBitDouble(insert.rotation)
+    w.write3BitDouble(insert.normal)
+    let hasAttributes = insert.hasAttributes()
+    w.writeBit(hasAttributes)
+    if this.r2004Plus && hasAttributes {
+      w.writeBitLong(insert.attributes.count)
+    }
+    if insert.isMultiple() {
+      w.writeBitShort((i16)insert.columnCount)
+      w.writeBitShort((i16)insert.rowCount)
+      w.writeBitDouble(insert.columnSpacing)
+      w.writeBitDouble(insert.rowSpacing)
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(insert.block))
+    if !hasAttributes {
+      return
+    }
+    if this.r2004Plus {
+      for attribute in insert.attributes {
+        w.handleReference(DwgReferenceType.HardOwnership, attribute.handle)
+      }
+    } else {
+      w.handleReference(DwgReferenceType.SoftPointer, insert.attributes[0].handle)
+      w.handleReference(DwgReferenceType.SoftPointer, insert.attributes[insert.attributes.count - 1].handle)
+    }
+    w.handleReference(DwgReferenceType.HardOwnership, handleOf(insert.seqend))
+  }
+
+  // The DIMENSIONs: the common data, the kind's points, then the style and the block. The scale and rotation of the
+  // block's insert, which the model does not keep, are 1 and 0, as in ACadSharp.
+  private fn writeDimension(dimension: Dimension) {
+    let w = this.writer
+    if this.r2010Plus {
+      w.writeByte(dimension.version)
+    }
+    w.write3BitDouble(dimension.normal)
+    let middle = dimension.textMiddlePoint
+    w.write2RawDouble(XY(middle.x, middle.y))
+    w.writeBitDouble(middle.z)
+    // Bit 0 the text at its default place, bit 1 the block reference; bit 3 is set in every dimension of the twins
+    // (its meaning is not documented; ACadSharp leaves it commented out).
+    var flags = if dimension.isTextUserDefinedLocation { 8 } else { 9 }
+    if ((i32)dimension.flags & (i32)DimensionType.BlockReference) != 0 {
+      flags = flags | 2
+    }
+    w.writeByte((u8)flags)
+    w.writeVariableText(dimension.text)
+    w.writeBitDouble(dimension.textRotation)
+    w.writeBitDouble(dimension.horizontalDirection)
+    w.writeBitDouble(1.0)
+    w.writeBitDouble(1.0)
+    w.writeBitDouble(1.0)
+    w.writeBitDouble(0.0)
+    w.writeBitShort((i16)(i32)dimension.attachmentPoint)
+    w.writeBitShort((i16)(i32)dimension.lineSpacingStyle)
+    w.writeBitDouble(dimension.lineSpacingFactor)
+    w.writeBitDouble(dimension.measurement)
+    if this.r2007Plus {
+      w.writeBit(false)
+      w.writeBit(dimension.flipArrow1)
+      w.writeBit(dimension.flipArrow2)
+    }
+    w.write2RawDouble(XY(dimension.insertionPoint.x, dimension.insertionPoint.y))
+    if dimension is DimensionAligned aligned {
+      w.write3BitDouble(aligned.firstPoint)
+      w.write3BitDouble(aligned.secondPoint)
+      w.write3BitDouble(aligned.definitionPoint)
+      w.writeBitDouble(aligned.extLineRotation)
+      if dimension is DimensionLinear linear {
+        w.writeBitDouble(linear.rotation)
+      }
+    } else if dimension is DimensionAngular3Pt angular3 {
+      w.write3BitDouble(angular3.definitionPoint)
+      w.write3BitDouble(angular3.firstPoint)
+      w.write3BitDouble(angular3.secondPoint)
+      w.write3BitDouble(angular3.angleVertex)
+    } else if dimension is DimensionAngular2Line angular2 {
+      w.write2RawDouble(XY(angular2.dimensionArc.x, angular2.dimensionArc.y))
+      w.write3BitDouble(angular2.firstPoint)
+      w.write3BitDouble(angular2.secondPoint)
+      w.write3BitDouble(angular2.angleVertex)
+      w.write3BitDouble(angular2.definitionPoint)
+    } else if dimension is DimensionArc arcLength {
+      w.write3BitDouble(arcLength.definitionPoint)
+      w.write3BitDouble(arcLength.firstPoint)
+      w.write3BitDouble(arcLength.secondPoint)
+      w.write3BitDouble(arcLength.center)
+      w.writeBit(arcLength.isPartial)
+      w.writeBitDouble(arcLength.startAngle)
+      w.writeBitDouble(arcLength.endAngle)
+      w.writeBit(arcLength.hasLeader)
+      w.write3BitDouble(arcLength.leaderPoint1)
+      w.write3BitDouble(arcLength.leaderPoint2)
+    } else if dimension is DimensionDiameter diameter {
+      w.write3BitDouble(diameter.angleVertex)
+      w.write3BitDouble(diameter.definitionPoint)
+      w.writeBitDouble(diameter.leaderLength)
+    } else if dimension is DimensionRadius radius {
+      w.write3BitDouble(radius.definitionPoint)
+      w.write3BitDouble(radius.angleVertex)
+      w.writeBitDouble(radius.leaderLength)
+    } else if dimension is DimensionOrdinate ordinate {
+      w.write3BitDouble(ordinate.definitionPoint)
+      w.write3BitDouble(ordinate.featureLocation)
+      w.write3BitDouble(ordinate.leaderEndpoint)
+      w.writeByte(if ordinate.isOrdinateTypeX { 1u8 } else { 0u8 })
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(dimension.style))
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(dimension.block))
+  }
+
+  // LEADER: the plane's origin is the first vertex; the box of the annotation up to R2007; the unknowns are 0.
+  private fn writeLeader(leader: Leader) {
+    let w = this.writer
+    w.writeBit(false)
+    w.writeBitShort((i16)(i32)leader.creationType)
+    w.writeBitShort((i16)(i32)leader.pathType)
+    w.writeBitLong(leader.vertices.count)
+    for vertex in leader.vertices {
+      w.write3BitDouble(vertex)
+    }
+    w.write3BitDouble(if leader.vertices.count > 0 { leader.vertices[0] } else { xyzZero })
+    w.write3BitDouble(leader.normal)
+    w.write3BitDouble(leader.horizontalDirection)
+    w.write3BitDouble(leader.blockOffset)
+    w.write3BitDouble(leader.annotationOffset)
+    if (i32)this.version <= (i32)ACadVersion.AC1021 {
+      w.writeBitDouble(leader.textHeight)
+      w.writeBitDouble(leader.textWidth)
+    }
+    w.writeBit(leader.hookLineDirection == HookLineDirection.Same)
+    w.writeBit(leader.arrowHeadEnabled)
+    w.writeBitShort(0i16)
+    w.writeBit(false)
+    w.writeBit(false)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(leader.associatedAnnotation))
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(leader.style))
+  }
+
+  private fn writeTolerance(tolerance: Tolerance) {
+    let w = this.writer
+    w.write3BitDouble(tolerance.insertionPoint)
+    w.write3BitDouble(tolerance.direction)
+    w.write3BitDouble(tolerance.normal)
+    w.writeVariableText(tolerance.text)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(tolerance.style))
+  }
+
+  private fn writeShape(shape: Shape) {
+    let w = this.writer
+    w.write3BitDouble(shape.insertionPoint)
+    w.writeBitDouble(shape.size)
+    w.writeBitDouble(shape.rotation)
+    w.writeBitDouble(shape.relativeXScale)
+    w.writeBitDouble(shape.obliqueAngle)
+    w.writeBitDouble(shape.thickness)
+    w.writeBitShort((i16)shape.shapeIndex)
+    w.write3BitDouble(shape.normal)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(shape.shapeStyle))
+  }
+
+  // MLINE: each vertex has a segment per line of the style.
+  private fn writeMLine(mLine: MLine) {
+    let w = this.writer
+    w.writeBitDouble(mLine.scaleFactor)
+    w.writeByte((u8)(i32)mLine.justification)
+    w.write3BitDouble(mLine.startPoint)
+    w.write3BitDouble(mLine.normal)
+    w.writeBitShort((i16)(i32)mLine.flags)
+    let lineCount = if mLine.vertices.count > 0 { mLine.vertices[0].segments.count } else { 0 }
+    w.writeByte((u8)lineCount)
+    w.writeBitShort((i16)mLine.vertices.count)
+    for vertex in mLine.vertices {
+      w.write3BitDouble(vertex.position)
+      w.write3BitDouble(vertex.direction)
+      w.write3BitDouble(vertex.miter)
+      for segment in vertex.segments {
+        w.writeBitShort((i16)segment.parameters.count)
+        for parameter in segment.parameters {
+          w.writeBitDouble(parameter)
+        }
+        w.writeBitShort((i16)segment.areaFillParameters.count)
+        for parameter in segment.areaFillParameters {
+          w.writeBitDouble(parameter)
+        }
+      }
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(mLine.style))
+  }
+
+  // The objects met, in order; each adds the ones it owns at the end.
+  private fn writeObjects() {
+    var linkedHead = 0
+    while this.objectsHead < this.objects.count || linkedHead < this.linked.count {
+      if this.objectsHead == this.objects.count {
+        // An object a link leads to, after the ones the dictionaries hold (links.pg): most are theirs as well.
+        this.enqueue(this.linked[linkedHead])
+        linkedHead += 1
+        continue
+      }
+      let item = this.objects[this.objectsHead]
+      this.objectsHead += 1
+      let roundTrip = this.roundTripOf(item)
+      if roundTrip != null {
+        this.writeRoundTrip(roundTrip)
+      } else {
+        this.writeObject(item)
+      }
+    }
+  }
+
+  private fn roundTripOf(item: CadObject): TableRoundTripObject? {
+    for found in this.roundTrips {
+      if found.item == item {
+        return found
+      }
+    }
+    return null
+  }
+
+  // Whether an object is one the writer writes: of a type it has a writer for, an XRecord only when the configuration
+  // says so (writeXRecords), and an unknown object when it has data of this version (opaquewriting.pg).
+  private fn isWritten(item: NonGraphicalObject): bool {
+    if item is UnknownNonGraphicalObject {
+      return opaqueDwgFor(item, this.version) != null
+    }
+    return (item is CadDictionary || item is AcdbPlaceHolder
+      || item is BookColor || item is DictionaryVariable || item is Group || item is ImageDefinition
+      || item is ImageDefinitionReactor || item is PlotSettings || item is MultiLeaderStyle || item is MLineStyle
+      || item is PdfUnderlayDefinition || item is RasterVariables || item is Scale || item is SortEntitiesTable
+      || item is TableStyle || (item is XRecord && this.configuration.writeXRecords))
+  }
+
+  private fn writeObject(item: NonGraphicalObject) {
+    if !this.isWritten(item) {
+      // An XRecord the configuration leaves out is left out silently, as in ACadSharp.
+      if item is UnknownNonGraphicalObject {
+        this.notifyOpaqueLeftOut(item)
+      } else if !(item is XRecord) {
+        this.notifyUnwritten(item.objectName())
+      }
+      return
+    }
+    if item is UnknownNonGraphicalObject unknown {
+      this.writeOpaque(unknown, opaqueDwgFor(unknown, this.version)!, unknown.references)
+      return
+    }
+    if !this.writeCommonNonEntityData(item) {
+      return
+    }
+    if item is CadDictionaryWithDefault withDefault {
+      this.writeDictionary(withDefault)
+      let fallback = withDefault.defaultEntry
+      this.writer.handleReference(DwgReferenceType.HardPointer, handleOf(fallback))
+      // The default entry is written too when it is none of the entries, as in an R14 drawing's ACAD_PLOTSTYLENAME:
+      // ACadSharp's writer follows the entries only, so the file named an object it did not hold.
+      if fallback is NonGraphicalObject entry && this.isWritten(entry) {
+        this.enqueue(entry)
+      }
+    } else if item is CadDictionary dictionary {
+      this.writeDictionary(dictionary)
+    } else if item is AcdbPlaceHolder placeHolder {
+      // No data of its own.
+    } else if item is BookColor bookColor {
+      this.writeBookColor(bookColor)
+    } else if item is DictionaryVariable variable {
+      this.writer.writeByte((u8)variable.objectSchemaNumber)
+      this.writer.writeVariableText(variable.value)
+    } else if item is Group group {
+      this.writeGroup(group)
+    } else if item is ImageDefinition definition {
+      this.writeImageDefinition(definition)
+    } else if item is ImageDefinitionReactor reactor {
+      this.writer.writeBitLong(reactor.classVersion)
+    } else if item is Layout layout {
+      this.writePlotSettings(layout)
+      this.writeLayout(layout)
+    } else if item is PlotSettings settings {
+      this.writePlotSettings(settings)
+    } else if item is MultiLeaderStyle leaderStyle {
+      this.writeMultiLeaderStyle(leaderStyle)
+    } else if item is MLineStyle lineStyle {
+      this.writeMLineStyle(lineStyle)
+    } else if item is PdfUnderlayDefinition underlay {
+      this.writer.writeVariableText(underlay.file)
+      this.writer.writeVariableText(underlay.page)
+    } else if item is RasterVariables variables {
+      this.writeRasterVariables(variables)
+    } else if item is Scale scale {
+      this.writeScale(scale)
+    } else if item is SortEntitiesTable sortTable {
+      this.writeSortEntitiesTable(sortTable)
+    } else if item is TableStyle tableStyle {
+      this.writeTableStyle(tableStyle)
+    } else if item is XRecord xRecord {
+      this.writeXRecord(xRecord)
+    }
+    this.registerObject(item.handle)
+  }
+
+  // A dictionary's entries the writer writes, their count, the cloning flags and the hard owner flag, then each key and
+  // handle; the entries are written after the objects met before them.
+  private fn writeDictionary(dictionary: CadDictionary) {
+    let w = this.writer
+    let names = dictionary.entryNames()
+    let entries = dictionary.entries()
+    let keys = List<string>()
+    let written = List<NonGraphicalObject>()
+    for i in 0..entries.count {
+      if this.isWritten(entries[i]) {
+        keys.add(names[i])
+        written.add(entries[i])
+      } else if entries[i] is UnknownNonGraphicalObject {
+        this.notifyOpaqueLeftOut(entries[i])
+      }
+    }
+    w.writeBitLong(written.count)
+    w.writeBitShort((i16)(i32)dictionary.cloningFlags)
+    w.writeByte(if dictionary.hardOwnerFlag { 1u8 } else { 0u8 })
+    for i in 0..written.count {
+      w.writeVariableText(keys[i])
+      w.handleReference(DwgReferenceType.SoftOwnership, written[i].handle)
+    }
+    for entry in written {
+      this.enqueue(entry)
+    }
+  }
+
+  // DBCOLOR: before R2004 the color's index; from it an index of 0, the RGB and the names, as the twins hold them.
+  private fn writeBookColor(bookColor: BookColor) {
+    let w = this.writer
+    let color = bookColor.color
+    if !this.r2004Plus {
+      w.writeBitShort(color.getApproxIndex())
+      return
+    }
+    w.writeBitShort(0i16)
+    w.writeBitLong((i32)(0xC2000000u32 | (u32)((i32)color.r << 16 | (i32)color.g << 8 | (i32)color.b)))
+    var flags = 0
+    if !bookColor.colorName.isEmpty() {
+      flags = flags | 1
+    }
+    if !bookColor.bookName.isEmpty() {
+      flags = flags | 2
+    }
+    w.writeByte((u8)flags)
+    if !bookColor.colorName.isEmpty() {
+      w.writeVariableText(bookColor.colorName)
+    }
+    if !bookColor.bookName.isEmpty() {
+      w.writeVariableText(bookColor.bookName)
+    }
+  }
+
+  private fn writeGroup(group: Group) {
+    let w = this.writer
+    w.writeVariableText(group.description)
+    w.writeBitShort(if group.isUnnamed() { 1i16 } else { 0i16 })
+    w.writeBitShort(if group.selectable { 1i16 } else { 0i16 })
+    // Not an unknown entity left out (opaquewriting.pg).
+    let members = List<Entity>()
+    for entity in group.entities {
+      if !isOpaqueLeftOut(entity, true, this.version) {
+        members.add(entity)
+      }
+    }
+    w.writeBitLong(members.count)
+    for entity in members {
+      w.handleReference(DwgReferenceType.HardPointer, entity.handle)
+    }
+  }
+
+  private fn writeImageDefinition(definition: ImageDefinition) {
+    let w = this.writer
+    w.writeBitLong(definition.classVersion)
+    w.write2RawDouble(definition.size)
+    w.writeVariableText(definition.fileName)
+    w.writeBit(definition.isLoaded)
+    w.writeByte((u8)(i32)definition.units)
+    w.write2RawDouble(definition.defaultSize)
+  }
+
+  private fn writeRasterVariables(variables: RasterVariables) {
+    let w = this.writer
+    w.writeBitLong(variables.classVersion)
+    w.writeBitShort(if variables.isDisplayFrameShown { 1i16 } else { 0i16 })
+    w.writeBitShort((i16)(i32)variables.displayQuality)
+    w.writeBitShort((i16)(i32)variables.units)
+  }
+
+  private fn writeScale(scale: Scale) {
+    let w = this.writer
+    // DXF 70, 0.
+    w.writeBitShort(0i16)
+    w.writeVariableText(scale.name)
+    w.writeBitDouble(scale.paperUnits)
+    w.writeBitDouble(scale.drawingUnits)
+    w.writeBit(scale.isUnitScale)
+  }
+
+  // The block, then each entity's sort handle (in the data) and the entity.
+  private fn writeSortEntitiesTable(table: SortEntitiesTable) {
+    let w = this.writer
+    w.handleReference(DwgReferenceType.SoftPointer, handleOf(table.blockOwner))
+    w.writeBitLong(table.sorters.count)
+    for sorter in table.sorters {
+      w.mainHandleReference(DwgReferenceType.Undefined, sorter.sortHandle)
+      w.handleReference(DwgReferenceType.SoftPointer, sorter.entity.handle)
+    }
+  }
+
+  // The plot settings of a PLOTSETTINGS or a LAYOUT.
+  private fn writePlotSettings(plot: PlotSettings) {
+    let w = this.writer
+    w.writeVariableText(plot.pageName)
+    w.writeVariableText(plot.systemPrinterName)
+    w.writeBitShort((i16)(i32)plot.flags)
+    w.writeBitDouble(plot.unprintableMargin.left)
+    w.writeBitDouble(plot.unprintableMargin.bottom)
+    w.writeBitDouble(plot.unprintableMargin.right)
+    w.writeBitDouble(plot.unprintableMargin.top)
+    w.writeBitDouble(plot.paperWidth)
+    w.writeBitDouble(plot.paperHeight)
+    w.writeVariableText(plot.paperSize)
+    w.writeBitDouble(plot.plotOriginX)
+    w.writeBitDouble(plot.plotOriginY)
+    w.writeBitShort((i16)(i32)plot.paperUnits)
+    w.writeBitShort((i16)(i32)plot.paperRotation)
+    w.writeBitShort((i16)(i32)plot.plotType)
+    w.writeBitDouble(plot.windowLowerLeftX)
+    w.writeBitDouble(plot.windowLowerLeftY)
+    w.writeBitDouble(plot.windowUpperLeftX)
+    w.writeBitDouble(plot.windowUpperLeftY)
+    if this.r2004Pre {
+      w.writeVariableText(plot.plotViewName)
+    }
+    w.writeBitDouble(plot.numeratorScale)
+    w.writeBitDouble(plot.denominatorScale)
+    w.writeVariableText(plot.styleSheet)
+    w.writeBitShort((i16)plot.scaledFit)
+    w.writeBitDouble(plot.standardScale)
+    w.write2BitDouble(plot.paperImageOrigin)
+    if this.r2004Plus {
+      w.writeBitShort((i16)(i32)plot.shadePlotMode)
+      w.writeBitShort((i16)(i32)plot.shadePlotResolutionMode)
+      w.writeBitShort(plot.shadePlotDpi)
+      // The plot view, by its name.
+      let view = if plot.plotViewName.isEmpty() { null } else { this.document.views.get(plot.plotViewName) }
+      w.handleReference(DwgReferenceType.HardPointer, handleOf(view))
+    }
+    if this.r2007Plus {
+      // The visual style.
+      w.handleReference(DwgReferenceType.SoftPointer, 0)
+    }
+  }
+
+  private fn writeLayout(layout: Layout) {
+    let w = this.writer
+    w.writeVariableText(layout.name)
+    w.writeBitLong(layout.tabOrder)
+    w.writeBitShort((i16)(i32)layout.layoutFlags)
+    w.write3BitDouble(layout.origin)
+    w.write2RawDouble(layout.minLimits)
+    w.write2RawDouble(layout.maxLimits)
+    w.write3BitDouble(layout.insertionBasePoint)
+    w.write3BitDouble(layout.xAxis)
+    w.write3BitDouble(layout.yAxis)
+    w.writeBitDouble(layout.elevation)
+    w.writeBitShort((i16)(i32)layout.ucsOrthographicType)
+    w.write3BitDouble(layout.minExtents)
+    w.write3BitDouble(layout.maxExtents)
+    let viewports = List<Viewport>()
+    let block = layout.associatedBlock
+    if block != null {
+      for entity in block.entities {
+        if entity is Viewport viewport {
+          viewports.add(viewport)
+        }
+      }
+    }
+    if this.r2004Plus {
+      w.writeBitLong(viewports.count)
+    }
+    w.handleReference(DwgReferenceType.SoftPointer, handleOf(layout.associatedBlock))
+    // The model layout's last active viewport is the *Active viewport table entry, which the model does not keep on
+    // the layout (its lastActiveViewport is an entity).
+    var lastActive = handleOf(layout.lastActiveViewport)
+    if lastActive == 0 && !layout.isPaperSpace() {
+      lastActive = handleOf(this.document.vports.get(vportActiveName))
+    }
+    w.handleReference(DwgReferenceType.SoftPointer, lastActive)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(layout.baseUcs))
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(layout.ucs))
+    if this.r2004Plus {
+      for viewport in viewports {
+        w.handleReference(DwgReferenceType.SoftPointer, viewport.handle)
+      }
+    }
+  }
+
+  private fn writeMultiLeaderStyle(style: MultiLeaderStyle) {
+    let w = this.writer
+    if this.r2010Plus {
+      // DXF 179, the version: 2.
+      w.writeBitShort(2i16)
+    }
+    w.writeBitShort((i16)(i32)style.contentType)
+    w.writeBitShort((i16)(i32)style.multiLeaderDrawOrder)
+    w.writeBitShort((i16)(i32)style.leaderDrawOrder)
+    w.writeBitLong(style.maxLeaderSegmentsPoints)
+    w.writeBitDouble(style.firstSegmentAngleConstraint)
+    w.writeBitDouble(style.secondSegmentAngleConstraint)
+    w.writeBitShort((i16)(i32)style.pathType)
+    w.writeCmColor(style.lineColor)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(style.leaderLineType))
+    w.writeBitLong((i32)style.leaderLineWeight)
+    w.writeBit(style.enableLanding)
+    w.writeBitDouble(style.landingGap)
+    w.writeBit(style.enableDogleg)
+    w.writeBitDouble(style.landingDistance)
+    w.writeVariableText(style.description)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(style.arrowhead))
+    w.writeBitDouble(style.arrowheadSize)
+    w.writeVariableText(style.defaultTextContents)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(style.textStyle))
+    w.writeBitShort((i16)(i32)style.textLeftAttachment)
+    w.writeBitShort((i16)(i32)style.textRightAttachment)
+    w.writeBitShort((i16)(i32)style.textAngle)
+    w.writeBitShort((i16)(i32)style.textAlignment)
+    w.writeCmColor(style.textColor)
+    w.writeBitDouble(style.textHeight)
+    w.writeBit(style.textFrame)
+    w.writeBit(style.textAlignAlwaysLeft)
+    w.writeBitDouble(style.alignSpace)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(style.blockContent))
+    w.writeCmColor(style.blockContentColor)
+    w.write3BitDouble(style.blockContentScale)
+    w.writeBit(style.enableBlockContentScale)
+    w.writeBitDouble(style.blockContentRotation)
+    w.writeBit(style.enableBlockContentRotation)
+    w.writeBitShort((i16)(i32)style.blockContentConnection)
+    w.writeBitDouble(style.scaleFactor)
+    w.writeBit(style.isAnnotative)
+    w.writeBit(style.overwritePropertyValue)
+    w.writeBitDouble(style.breakGapSize)
+    if this.r2010Plus {
+      w.writeBitShort((i16)(i32)style.textAttachmentDirection)
+      w.writeBitShort((i16)(i32)style.textTopAttachment)
+      w.writeBitShort((i16)(i32)style.textBottomAttachment)
+    }
+    if this.r2013Plus {
+      w.writeBit(style.unknownFlag298)
+    }
+  }
+
+  // The DWG's flag bits are DXF's with 1 and 2, 32 and 64, and 512 and 1024 the other way round.
+  private fn writeMLineStyle(style: MLineStyle) {
+    let w = this.writer
+    w.writeVariableText(style.name)
+    w.writeVariableText(style.description)
+    let flags = (i32)style.flags
+    var stored = 0
+    if (flags & (i32)MLineStyleFlags.DisplayJoints) != 0 {
+      stored = stored | 1
+    }
+    if (flags & (i32)MLineStyleFlags.FillOn) != 0 {
+      stored = stored | 2
+    }
+    if (flags & (i32)MLineStyleFlags.StartSquareCap) != 0 {
+      stored = stored | 16
+    }
+    if (flags & (i32)MLineStyleFlags.StartRoundCap) != 0 {
+      stored = stored | 32
+    }
+    if (flags & (i32)MLineStyleFlags.StartInnerArcsCap) != 0 {
+      stored = stored | 64
+    }
+    if (flags & (i32)MLineStyleFlags.EndSquareCap) != 0 {
+      stored = stored | 256
+    }
+    if (flags & (i32)MLineStyleFlags.EndRoundCap) != 0 {
+      stored = stored | 512
+    }
+    if (flags & (i32)MLineStyleFlags.EndInnerArcsCap) != 0 {
+      stored = stored | 1024
+    }
+    w.writeBitShort((i16)stored)
+    w.writeCmColor(style.fillColor)
+    w.writeBitDouble(style.startAngle)
+    w.writeBitDouble(style.endAngle)
+    w.writeByte((u8)style.elements.count)
+    for element in style.elements {
+      w.writeBitDouble(element.offset)
+      w.writeCmColor(element.color)
+      if this.r2018Plus {
+        w.handleReference(DwgReferenceType.HardPointer, handleOf(element.lineType))
+      } else {
+        w.writeBitShort((i16)this.lineTypeIndex(element.lineType))
+      }
+    }
+  }
+
+  // A multiline style element's line type before R2018: 32767 ByLayer, 32766 ByBlock, else its place in the table.
+  private fn lineTypeIndex(lineType: LineType?): i32 {
+    if lineType == null {
+      return 32767
+    }
+    let upper = lineType.name.toUpper()
+    if upper == lineTypeByLayerName.toUpper() {
+      return 32767
+    }
+    if upper == lineTypeByBlockName.toUpper() {
+      return 32766
+    }
+    let table = this.document.lineTypes
+    for i in 0..table.count {
+      if table.at(i) == lineType {
+        return i
+      }
+    }
+    return 32767
+  }
+
+  // A table style: until R2007 the older format, with the data, title and header rows; from R2010 the table cell
+  // style, then the title, header and data cell styles and the others.
+  private fn writeTableStyle(style: TableStyle) {
+    let w = this.writer
+    if !this.r2010Plus {
+      w.writeVariableText(style.description)
+      w.writeBitShort((i16)(i32)style.flowDirection)
+      w.writeBitShort(style.flags)
+      w.writeBitDouble(style.horizontalCellMargin)
+      w.writeBitDouble(style.verticalCellMargin)
+      w.writeBit(style.suppressTitle)
+      w.writeBit(style.suppressHeaderRow)
+      this.writeRowCellStyle(style.dataCellStyle)
+      this.writeRowCellStyle(style.titleCellStyle)
+      this.writeRowCellStyle(style.headerCellStyle)
+      return
+    }
+    // Unknowns: RC 0, then after the description BL 0 and BL 101, as every R2010+ twin has them (ACadSharp 0 and 0).
+    w.writeByte(0u8)
+    w.writeVariableText(style.description)
+    w.writeBitLong(0)
+    w.writeBitLong(101)
+    w.handleReference(DwgReferenceType.HardOwnership, 0)
+    this.writeCellStyleWithId(style.tableCellStyle)
+    let styles = List<TableCellStyle>()
+    styles.add(style.titleCellStyle)
+    styles.add(style.headerCellStyle)
+    styles.add(style.dataCellStyle)
+    for cellStyle in style.cellStyles {
+      styles.add(cellStyle)
+    }
+    w.writeBitLong(styles.count)
+    for i in 0..styles.count {
+      w.writeBitLong(if i < 3 { i + 1 } else { 98 + i })
+      this.writeCellStyleWithId(styles[i])
+    }
+  }
+
+  private fn writeCellStyleWithId(cellStyle: TableCellStyle) {
+    let w = this.writer
+    this.writeCellStyle(cellStyle)
+    w.writeBitLong(cellStyle.id)
+    w.writeBitLong((i32)cellStyle.styleClass)
+    w.writeVariableText(cellStyle.name)
+  }
+
+  // A cell style's data, when it has any, and the borders it applies.
+  private fn writeCellStyle(cellStyle: TableCellStyle) {
+    let w = this.writer
+    w.writeBitLong((i32)cellStyle.type)
+    w.writeBitShort(if cellStyle.hasData { 1i16 } else { 0i16 })
+    if !cellStyle.hasData {
+      return
+    }
+    w.writeBitLong((i32)cellStyle.cellPropertyOverrideFlags)
+    w.writeBitLong((i32)cellStyle.tableCellStylePropertyFlags)
+    w.writeFullCmColor(cellStyle.backgroundColor)
+    w.writeBitLong((i32)cellStyle.contentLayoutFlags)
+    this.writeContentFormat(cellStyle)
+    let marginFlags = (i32)cellStyle.marginOverrideFlags
+    w.writeBitShort((i16)marginFlags)
+    if (marginFlags & 1) != 0 {
+      w.writeBitDouble(cellStyle.verticalMargin)
+      w.writeBitDouble(cellStyle.horizontalMargin)
+      w.writeBitDouble(cellStyle.bottomMargin)
+      w.writeBitDouble(cellStyle.rightMargin)
+      w.writeBitDouble(cellStyle.marginHorizontalSpacing)
+      w.writeBitDouble(cellStyle.marginVerticalSpacing)
+    }
+    let borders = List<TableCellBorder>()
+    let edges = List<i32>()
+    addAppliedBorder(borders, edges, cellStyle.topBorder, 1)
+    addAppliedBorder(borders, edges, cellStyle.rightBorder, 2)
+    addAppliedBorder(borders, edges, cellStyle.bottomBorder, 4)
+    addAppliedBorder(borders, edges, cellStyle.leftBorder, 8)
+    addAppliedBorder(borders, edges, cellStyle.verticalInsideBorder, 16)
+    addAppliedBorder(borders, edges, cellStyle.horizontalInsideBorder, 32)
+    w.writeBitLong(borders.count)
+    for i in 0..borders.count {
+      let border = borders[i]
+      w.writeBitLong(edges[i])
+      w.writeBitLong((i32)border.propertyOverrideFlags)
+      w.writeBitLong((i32)border.type)
+      w.writeFullCmColor(border.color)
+      w.writeBitLong((i32)border.lineWeight)
+      w.handleReference(DwgReferenceType.HardPointer, handleOf(border.lineType))
+      w.writeBitLong(if border.isInvisible { 1 } else { 0 })
+      w.writeBitDouble(border.doubleLineSpacing)
+    }
+  }
+
+  // A content format (20.4.101.3): a cell style's or a cell content's.
+  private fn writeContentFormat(format: TableContentFormat) {
+    let w = this.writer
+    w.writeBitLong((i32)format.propertyOverrideFlags)
+    w.writeBitLong(format.propertyFlags)
+    w.writeBitLong(format.valueDataType)
+    w.writeBitLong(format.valueUnitType)
+    w.writeVariableText(format.valueFormatString)
+    w.writeBitDouble(format.rotation)
+    w.writeBitDouble(format.scale)
+    w.writeBitLong(format.alignment)
+    w.writeFullCmColor(format.color)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(format.textStyle))
+    w.writeBitDouble(format.textHeight)
+  }
+
+  // A row of the older table style format.
+  private fn writeRowCellStyle(style: TableCellStyle) {
+    let w = this.writer
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(style.textStyle))
+    w.writeBitDouble(style.textHeight)
+    w.writeBitShort((i16)(i32)style.cellAlignment)
+    w.writeFullCmColor(style.textColor)
+    w.writeFullCmColor(style.backgroundColor)
+    w.writeBit(style.isFillColorOn)
+    this.writeBorderStyle(style.topBorder)
+    this.writeBorderStyle(style.horizontalInsideBorder)
+    this.writeBorderStyle(style.bottomBorder)
+    this.writeBorderStyle(style.leftBorder)
+    this.writeBorderStyle(style.verticalInsideBorder)
+    this.writeBorderStyle(style.rightBorder)
+    if this.r2007Plus {
+      w.writeBitLong(style.valueDataType)
+      w.writeBitLong(style.valueUnitType)
+      w.writeVariableText(style.valueFormatString)
+    }
+  }
+
+  private fn writeBorderStyle(border: TableCellBorder) {
+    let w = this.writer
+    w.writeBitShort((i16)(i32)border.lineWeight)
+    w.writeBit(!border.isInvisible)
+    w.writeFullCmColor(border.color)
+  }
+
+  // ACAD_TABLE (readTableEntity): the insert, then from R2010 the table's content and its breaks; before R2010 the
+  // older format's columns, rows and cells, then the table's overrides of its style.
+  private fn writeTableEntity(table: TableEntity) {
+    let w = this.writer
+    this.writeInsert(table)
+    if this.r2010Plus {
+      // Unknowns, as ACadSharp writes them: RC 0, a null handle, BL 0, then BL 0 from R2013 or B 1 before it.
+      w.writeByte(0u8)
+      w.handleReference(DwgReferenceType.SoftPointer, 0)
+      w.writeBitLong(0)
+      if this.r2013Plus {
+        w.writeBitLong(0)
+      } else {
+        w.writeBit(true)
+      }
+      this.writeTableContent(table.content, tableCellGeometries(table))
+      // An unknown BS (tableentity.pg, unknownFlags), the twins' 22 and 6, which ACadSharp writes 38.
+      w.writeBitShort(table.unknownFlags)
+      w.write3BitDouble(table.horizontalDirection)
+      w.writeBitLong(if table.hasBreakData { 1 } else { 0 })
+      if table.hasBreakData {
+        let breakData = table.breakData
+        w.writeBitLong((i32)breakData.flags)
+        w.writeBitLong((i32)breakData.flowDirection)
+        w.writeBitDouble(breakData.breakSpacing)
+        // Two unknowns, and one after each height, which the reader drops (ACadSharp's 0).
+        w.writeBitLong(0)
+        w.writeBitLong(0)
+        w.writeBitLong(breakData.heights.count)
+        for breakHeight in breakData.heights {
+          w.write3BitDouble(breakHeight.position)
+          w.writeBitDouble(breakHeight.height)
+          w.writeBitLong(0)
+        }
+      }
+      w.writeBitLong(table.breakRowRanges.count)
+      for range in table.breakRowRanges {
+        w.write3BitDouble(range.position)
+        w.writeBitLong(range.startRowIndex)
+        w.writeBitLong(range.endRowIndex)
+      }
+      return
+    }
+    let columns = table.columns()
+    let rows = table.rows()
+    w.writeBitShort((i16)table.valueFlag)
+    w.write3BitDouble(table.horizontalDirection)
+    w.writeBitLong(columns.count)
+    w.writeBitLong(rows.count)
+    for column in columns {
+      w.writeBitDouble(column.width)
+    }
+    for row in rows {
+      w.writeBitDouble(row.height)
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(table.style))
+    for row in rows {
+      for c in 0..columns.count {
+        this.writeTableCellData(if c < row.cells.count { row.cells[c] } else { TableCell() })
+      }
+    }
+    this.writeTableOverrides(table)
+  }
+
+  // The older format's overrides of the table's style: its flags (the DXF's 93) and a value for each, the rows' in
+  // title, header and data order, then the border color, line weight and visibility overrides (94, 95, 96), each its
+  // flags and a value per flag. The values are the content's style override's, where both readers keep them, or the
+  // table style's when it has none.
+  private fn writeTableOverrides(table: TableEntity) {
+    let w = this.writer
+    let source = table.content.styleOverride ?? table.style
+    let rowStyles = tableRowStyles(source)
+    let flags = (i32)table.overrideFlag
+    w.writeBit(flags != 0)
+    if flags != 0 {
+      w.writeBitLong(flags)
+      if (flags & 0x1) != 0 {
+        w.writeBit(source.suppressTitle)
+      }
+      if (flags & 0x4) != 0 {
+        w.writeBitShort((i16)(i32)source.flowDirection)
+      }
+      if (flags & 0x8) != 0 {
+        w.writeBitDouble(source.horizontalCellMargin)
+      }
+      if (flags & 0x10) != 0 {
+        w.writeBitDouble(source.verticalCellMargin)
+      }
+      for colorBit in 5..8 {
+        if (flags & (1 << colorBit)) != 0 {
+          w.writeFullCmColor(rowStyles[colorBit - 5].textColor)
+        }
+      }
+      for fillBit in 8..11 {
+        if (flags & (1 << fillBit)) != 0 {
+          w.writeBit(!rowStyles[fillBit - 8].isFillColorOn)
+        }
+      }
+      for fillColorBit in 11..14 {
+        if (flags & (1 << fillColorBit)) != 0 {
+          w.writeFullCmColor(rowStyles[fillColorBit - 11].backgroundColor)
+        }
+      }
+      for alignBit in 14..17 {
+        if (flags & (1 << alignBit)) != 0 {
+          w.writeBitShort((i16)(i32)rowStyles[alignBit - 14].cellAlignment)
+        }
+      }
+      for styleBit in 17..20 {
+        if (flags & (1 << styleBit)) != 0 {
+          w.handleReference(DwgReferenceType.HardPointer, handleOf(rowStyles[styleBit - 17].textStyle))
+        }
+      }
+      for heightBit in 20..23 {
+        if (flags & (1 << heightBit)) != 0 {
+          w.writeBitDouble(rowStyles[heightBit - 20].textHeight)
+        }
+      }
+    }
+    this.writeBorderOverrides(source, (i32)table.overrideBorderColor, 0)
+    this.writeBorderOverrides(source, (i32)table.overrideBorderLineWeight, 1)
+    this.writeBorderOverrides(source, (i32)table.overrideBorderVisibility, 2)
+  }
+
+  // One block of border overrides: whether there are any, their flags, then for each flag its border's color (kind
+  // 0), line weight (1) or visibility (2, 1 for an invisible border).
+  private fn writeBorderOverrides(source: TableStyle, flags: i32, kind: i32) {
+    let w = this.writer
+    w.writeBit(flags != 0)
+    if flags == 0 {
+      return
+    }
+    w.writeBitLong(flags)
+    for bit in 0..18 {
+      if (flags & (1 << bit)) != 0 {
+        let border = tableOverrideBorder(source, bit)
+        if kind == 0 {
+          w.writeFullCmColor(border.color)
+        } else if kind == 1 {
+          w.writeBitShort((i16)(i32)border.lineWeight)
+        } else {
+          w.writeBitShort(if border.isInvisible { 1i16 } else { 0i16 })
+        }
+      }
+    }
+  }
+
+  // A cell of the older format (readTableCellData): its type, edges, merge and spans, its block (0 for a text cell),
+  // its text before R2007 or its block's scale, its overrides of its style, and from R2007 its value. A block cell's
+  // attributes are not kept (none).
+  private fn writeTableCellData(cell: TableCell) {
+    let w = this.writer
+    w.writeBitShort((i16)(i32)cell.type)
+    w.writeByte((u8)cell.edgeFlags)
+    w.writeBit(cell.mergedValue)
+    w.writeBit(cell.autoFit)
+    w.writeBitLong(cell.borderWidth)
+    w.writeBitLong(cell.borderHeight)
+    w.writeBitDouble(cell.rotation)
+    let block = tableCellBlock(cell)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(block))
+    if cell.type == CellType.Text && block == null && !this.r2007Plus {
+      w.writeVariableText(tableCellText(cell))
+    } else if cell.type == CellType.Block {
+      w.writeBitDouble(cell.blockScale)
+      w.writeBit(false)
+    }
+    let style = cell.styleOverride
+    let flags = (i32)style.overrideFlags
+    w.writeBit(flags != 0)
+    if flags != 0 {
+      w.writeBitLong(flags)
+      w.writeByte((u8)cell.virtualEdgeFlag)
+      if (flags & 0x01) != 0 {
+        w.writeBitShort((i16)(i32)style.cellAlignment)
+      }
+      if (flags & 0x02) != 0 {
+        w.writeBit(style.isFillColorOn)
+      }
+      if (flags & 0x04) != 0 {
+        w.writeFullCmColor(style.backgroundColor)
+      }
+      if (flags & 0x08) != 0 {
+        w.writeFullCmColor(style.contentColor)
+      }
+      if (flags & 0x10) != 0 {
+        w.handleReference(DwgReferenceType.HardPointer, handleOf(style.textStyle))
+      }
+      if (flags & 0x20) != 0 {
+        w.writeBitDouble(style.textHeight)
+      }
+      this.writeCellBorderOverride(style.topBorder, flags, 0x40, 0x400, 0x4000)
+      this.writeCellBorderOverride(style.rightBorder, flags, 0x80, 0x800, 0x8000)
+      this.writeCellBorderOverride(style.bottomBorder, flags, 0x100, 0x1000, 0x10000)
+      this.writeCellBorderOverride(style.leftBorder, flags, 0x200, 0x2000, 0x20000)
+    }
+    if this.r2007Plus {
+      // An unknown BL, which the reader drops (ACadSharp's 0).
+      w.writeBitLong(0)
+      this.writeCadValue(tableCellValue(cell))
+    }
+  }
+
+  // A border's color, line weight and visibility override, each when its bit is set; a visibility is 1 for an
+  // invisible border, as the reader keeps it.
+  private fn writeCellBorderOverride(border: TableCellBorder, flags: i32, colorBit: i32, weightBit: i32,
+      visibilityBit: i32) {
+    let w = this.writer
+    if (flags & colorBit) != 0 {
+      w.writeFullCmColor(border.color)
+    }
+    if (flags & weightBit) != 0 {
+      w.writeBitShort((i16)(i32)border.lineWeight)
+    }
+    if (flags & visibilityBit) != 0 {
+      w.writeBitShort(if border.isInvisible { 1i16 } else { 0i16 })
+    }
+  }
+
+  // A table's content from R2010, without the common object data (readTableContent, 20.4.97): its name and
+  // description, its columns, its rows and their cells, its fields (the model keeps none), its own cell style
+  // override, its merged ranges, then its table style. The cells' geometries, row by row, are the table's own
+  // content's; the round-trip TABLECONTENT has none.
+  private fn writeTableContent(content: TableContent, geometries: List<TableGeometryCell>?) {
+    let w = this.writer
+    let style = content.style
+    var cellIndex = 0
+    w.writeVariableText(content.name)
+    w.writeVariableText(content.description)
+    w.writeBitLong(content.columns.count)
+    for column in content.columns {
+      w.writeVariableText(column.name)
+      w.writeBitLong(column.customData)
+      this.writeCustomTableData(column.customDataCollection)
+      this.writeCellStyle(column.cellStyleOverride)
+      w.writeBitLong(tableComponentStyleId(style, column.cellStyle))
+      w.writeBitDouble(column.width)
+    }
+    w.writeBitLong(content.rows.count)
+    for row in content.rows {
+      w.writeBitLong(row.cells.count)
+      for cell in row.cells {
+        this.writeTableCell(cell, style, if geometries != null { geometries[cellIndex] } else { null })
+        cellIndex += 1
+      }
+      w.writeBitLong(row.customData)
+      this.writeCustomTableData(row.customDataCollection)
+      this.writeCellStyle(row.cellStyleOverride)
+      w.writeBitLong(tableComponentStyleId(style, row.cellStyle))
+      w.writeBitDouble(row.height)
+    }
+    w.writeBitLong(0)
+    this.writeCellStyle(content.cellStyleOverride)
+    w.writeBitLong(content.mergedCellRanges.count)
+    for range in content.mergedCellRanges {
+      w.writeBitLong(range.topRowIndex)
+      w.writeBitLong(range.leftColumnIndex)
+      w.writeBitLong(range.bottomRowIndex)
+      w.writeBitLong(range.rightColumnIndex)
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(style))
+  }
+
+  // A cell from R2010 (readTableCell): its state, tooltip and custom data, its data link (not kept: a null handle and
+  // counts of 0), its contents, its style override and style, then its geometry behind a flag: the TABLEGEOMETRY's
+  // cell (its flags, size and contents' count, a null handle and its first content's geometry), or 0 for none.
+  private fn writeTableCell(cell: TableCell, style: TableStyle, geometry: TableGeometryCell?) {
+    let w = this.writer
+    w.writeBitLong((i32)cell.stateFlags)
+    w.writeVariableText(cell.toolTip)
+    w.writeBitLong(cell.customData)
+    this.writeCustomTableData(cell.customDataCollection)
+    w.writeBitLong(if cell.hasLinkedData { 1 } else { 0 })
+    if cell.hasLinkedData {
+      w.handleReference(DwgReferenceType.HardPointer, 0)
+      w.writeBitLong(0)
+      w.writeBitLong(0)
+      w.writeBitLong(0)
+    }
+    w.writeBitLong(cell.contents.count)
+    for content in cell.contents {
+      this.writeTableCellContent(content)
+    }
+    this.writeCellStyle(cell.styleOverride)
+    w.writeBitLong(tableComponentStyleId(style, cell.style))
+    if geometry == null {
+      w.writeBitLong(0)
+      return
+    }
+    w.writeBitLong(1)
+    w.writeBitLong(geometry.flags)
+    w.writeBitDouble(geometry.width)
+    w.writeBitDouble(geometry.height)
+    w.writeBitLong(geometry.contents.count)
+    w.handleReference(DwgReferenceType.SoftPointer, 0)
+    if geometry.contents.count != 0 {
+      this.writeCellContentGeometry(geometry.contents[0])
+    }
+  }
+
+  private fn writeCellContentGeometry(content: TableCellContentGeometry) {
+    let w = this.writer
+    w.write3BitDouble(content.distanceTopLeft)
+    w.write3BitDouble(content.distanceCenter)
+    w.writeBitDouble(content.contentWidth)
+    w.writeBitDouble(content.contentHeight)
+    w.writeBitDouble(content.width)
+    w.writeBitDouble(content.height)
+    w.writeBitLong(content.flags)
+  }
+
+  // A cell's content (readTableCellContent): a value, a field (not kept: a null handle) or a block, no attributes (not
+  // kept), then its format when it has one.
+  private fn writeTableCellContent(content: TableCellContent) {
+    let w = this.writer
+    let type = (i32)content.contentType
+    w.writeBitLong(type)
+    if type == 1 {
+      this.writeCadValue(content.cadValue)
+    } else if type == 2 {
+      w.handleReference(DwgReferenceType.HardPointer, 0)
+    } else if type == 4 {
+      w.handleReference(DwgReferenceType.HardPointer, handleOf(cadValueObjectOf(content.cadValue.value)))
+    }
+    w.writeBitLong(0)
+    let format = content.format
+    w.writeBitShort(if format.hasData { 1i16 } else { 0i16 })
+    if format.hasData {
+      this.writeContentFormat(format)
+    }
+  }
+
+  // Named values (readCustomTableData, 20.4.100): their count, then each name and value.
+  private fn writeCustomTableData(entries: List<TableCustomDataEntry>) {
+    let w = this.writer
+    w.writeBitLong(entries.count)
+    for entry in entries {
+      w.writeVariableText(entry.name)
+      this.writeCadValue(entry.value)
+    }
+  }
+
+  // A value (readCadValue, 20.4.98), as R2007 and later hold one (no table value is in an older DWG): its flags and
+  // type, its data unless it is empty, then its units, format and formatted text.
+  private fn writeCadValue(value: CadValue) {
+    let w = this.writer
+    w.writeBitLong(value.flags)
+    let type = (i32)value.valueType
+    w.writeBitLong(type)
+    if !value.isEmpty() {
+      let data = value.value
+      if type == 0 || type == 1 {
+        w.writeBitLong(cadValueLongOf(data))
+      } else if type == 2 {
+        w.writeBitDouble(cadValueDoubleOf(data))
+      } else if type == 4 || type == 0x200 {
+        this.writeStringCadValue(cadValueText(data) ?? "")
+      } else if type == 8 {
+        let date = cadValueDateOf(data)
+        if date == null {
+          w.writeBitLong(0)
+        } else {
+          let bytes = cadDateTimeToSystemTime(date)
+          w.writeBitLong(bytes.length)
+          w.writeBytes(bytes)
+        }
+      } else if type == 0x10 || type == 0x20 {
+        let point = cadValuePoint(data)
+        if point == null {
+          w.writeBitLong(0)
+        } else if type == 0x10 {
+          w.writeBitLong(16)
+          w.write2RawDouble(XY(point.x, point.y))
+        } else {
+          w.writeBitLong(24)
+          w.write3RawDouble(point)
+        }
+      } else if type == 0x40 {
+        w.handleReference(DwgReferenceType.SoftPointer, handleOf(cadValueObjectOf(data)))
+      } else {
+        throw Error("CadValue of type ${type} not implemented")
+      }
+    }
+    w.writeBitLong((i32)value.units)
+    w.writeVariableText(value.format)
+    w.writeVariableText(value.formattedValue)
+  }
+
+  // A value's text (readStringCadValue): its UTF-16 bytes and a 16-bit zero, their count first; an empty text is a
+  // count of 0, as ACadSharp writes it.
+  private fn writeStringCadValue(text: string) {
+    let w = this.writer
+    if text.isEmpty() {
+      w.writeBitLong(0)
+      return
+    }
+    let bytes = lineTypeUnicode.encode(text)
+    w.writeBitLong(bytes.length + 2)
+    w.writeBytes(bytes)
+    w.writeByte(0u8)
+    w.writeByte(0u8)
+  }
+
+  // A table's round-trip TABLECONTENT or TABLEGEOMETRY, under the handle and owner its record gives it
+  // (readTableContentObject, readTableGeometry).
+  private fn writeRoundTrip(roundTrip: TableRoundTripObject) {
+    let item = roundTrip.item
+    let type = this.typeNumber(item)
+    if type == null {
+      this.notify(NotificationType.Warning, "Dxf Class not found for ${item.objectName()} with handle ${roundTrip.handle}")
+      return
+    }
+    this.writeObjectStart(type, roundTrip.handle)
+    this.writeExtendedData(item)
+    this.writer.handleReference(DwgReferenceType.SoftPointer, roundTrip.owner)
+    this.writeReactorsAndDictionaryHandle(item)
+    if item is TableContent content {
+      this.writeTableContent(content, null)
+    } else if item is TableGeometry geometry {
+      this.writeTableGeometry(geometry)
+    }
+    this.registerObject(roundTrip.handle)
+  }
+
+  // TABLEGEOMETRY: its row, column and cell counts, then each cell's flags, size, a handle the model does not keep (0)
+  // and its contents' geometry.
+  private fn writeTableGeometry(geometry: TableGeometry) {
+    let w = this.writer
+    w.writeBitLong(geometry.rowCount)
+    w.writeBitLong(geometry.columnCount)
+    w.writeBitLong(geometry.cells.count)
+    for cell in geometry.cells {
+      w.writeBitLong(cell.flags)
+      w.writeBitDouble(cell.width)
+      w.writeBitDouble(cell.height)
+      w.handleReference(DwgReferenceType.SoftPointer, 0)
+      w.writeBitLong(cell.contents.count)
+      for content in cell.contents {
+        this.writeCellContentGeometry(content)
+      }
+    }
+  }
+
+  // An XRecord: its entries' bytes (each code and value, as the reader reads them), their size, then the cloning
+  // flags.
+  private fn writeXRecord(xRecord: XRecord) {
+    let b = DwgBitWriter.forVersion(this.version, this.encoding)
+    for entry in xRecord.entries {
+      let code = entry.code
+      b.writeRawShort((i16)code)
+      match entry.value {
+        XRecordString(value) => this.writeDataText(b, value),
+        XRecordPoint(value) => b.write3RawDouble(value),
+        XRecordReal(value) => b.writeRawDouble(value),
+        XRecordByte(value) => b.writeByte(value),
+        XRecordInt16(value) => b.writeRawShort(value),
+        XRecordInt32(value) => b.writeRawLong(value),
+        XRecordInt64(value) => writeRawULong(b, value),
+        XRecordBool(value) => b.writeByte(if value { 1u8 } else { 0u8 }),
+        XRecordChunk(value) => writeChunk(b, value),
+        XRecordHandle(handle) => this.writeXRecordHandle(b, code, handle)
+      }
+    }
+    let data = b.toBytes()
+    let w = this.writer
+    w.writeBitLong(data.length)
+    w.writeBytes(data)
+    w.writeBitShort((i16)(i32)xRecord.cloningFlags)
+    // The table objects a table's round-trip record names come after the objects met before them, under the handles
+    // the record writes and with the record as their owner, as the DXF writer writes them.
+    for entry in xRecord.entries {
+      let reference = entry.reference
+      if reference is NonGraphicalObject item && (item is TableContent || item is TableGeometry) {
+        let handle = match entry.value {
+          XRecordHandle(value) => value,
+          _ => item.handle
+        }
+        this.roundTrips.add(TableRoundTripObject(item, handle, xRecord.handle))
+        if this.met.add(handle) {
+          this.objects.add(item)
+        }
+      } else if reference is UnknownNonGraphicalObject unknown && this.isWritten(unknown) {
+        // An unknown object only the record names (opaque.pg): before R2010 a table's TABLECONTENT, TABLEGEOMETRY
+        // and DATATABLE, which nothing else leads the writer to.
+        this.enqueue(unknown)
+      }
+    }
+  }
+
+  // A handle of an XRecord: as hexadecimal text under 320–329, as 8 bytes under an object id's code.
+  private fn writeXRecordHandle(b: DwgBitWriter, code: i32, handle: i53) {
+    if groupCodeValueType(code) == GroupCodeValueType.Handle {
+      this.writeDataText(b, upperHex(handle))
+    } else {
+      writeRawULong(b, (u64)handle)
+    }
+  }
+}
+
+// The DXF code of an extended data record.
+fn extendedDataCode(item: ExtendedDataRecord): i32 => match item {
+  ExtendedDataString(value) => 1000,
+  ExtendedDataControlString(isClosing) => 1002,
+  ExtendedDataLayer(handle) => 1003,
+  ExtendedDataBinaryChunk(value) => 1004,
+  ExtendedDataHandle(handle) => 1005,
+  ExtendedDataCoordinate(value) => 1010,
+  ExtendedDataWorldCoordinate(value) => 1011,
+  ExtendedDataDisplacement(value) => 1012,
+  ExtendedDataDirection(value) => 1013,
+  ExtendedDataReal(value) => 1040,
+  ExtendedDataDistance(value) => 1041,
+  ExtendedDataScale(value) => 1042,
+  ExtendedDataInteger16(value) => 1070,
+  ExtendedDataInteger32(value) => 1071
+}
+
+// The line type flags of an entity: 0 ByLayer, 1 ByBlock, 2 Continuous, 3 a line type by handle.
+fn lineTypeFlags(lineType: LineType?): i32 {
+  if lineType == null {
+    return 0
+  }
+  let upper = lineType.name.toUpper()
+  if upper == lineTypeByLayerName.toUpper() {
+    return 0
+  }
+  if upper == lineTypeByBlockName.toUpper() {
+    return 1
+  }
+  if upper == lineTypeContinuousName.toUpper() {
+    return 2
+  }
+  return 3
+}
+
+// The name a block header holds: an anonymous block's prefix (*D, *U, …), *U for an anonymous block whose name has
+// none (the R2000 to R2007 twins' dynamic block my-dynamic-block), a layout block's name without its digits.
+fn blockHeaderName(blockRecord: BlockRecord): string {
+  let name = blockRecord.name
+  if blockRecord.isAnonymous {
+    if !name.startsWith("*") {
+      return "*U"
+    }
+    return name.substring(0, if name.len() < 2 { name.len() } else { 2 })
+  }
+  if blockRecord.layoutHandle != 0 {
+    var stripped = ""
+    for i in 0..name.len() {
+      let c = name.codePointAt(i)
+      if c < 48 || c > 57 {
+        stripped = stripped + name.substring(i, i + 1)
+      }
+    }
+    return stripped
+  }
+  return name
+}
+
+fn isSpaceName(name: string): bool {
+  let upper = name.toUpper()
+  return upper == blockModelSpaceName.toUpper() || upper == blockPaperSpaceName.toUpper()
+}
+
+fn isByName(name: string): bool {
+  let upper = name.toUpper()
+  return upper == lineTypeByLayerName.toUpper() || upper == lineTypeByBlockName.toUpper()
+}
+
+// Whether the data storage (R2013+) holds the object's data: a solid's, region's or body's ACIS data.
+fn hasStoredData(item: CadObject): bool {
+  if item is ModelerGeometry geometry {
+    return geometry.acisData != null
+  }
+  return false
+}
+
+// The cell style ID of a table's row, column or cell: 1, 2 and 3 for its table style's title, header and data cell
+// styles (as the builder takes them), else the style's own ID; 0 for none.
+fn tableComponentStyleId(style: TableStyle, cellStyle: TableCellStyle?): i32 {
+  if cellStyle == null {
+    return 0
+  }
+  if cellStyle == style.titleCellStyle {
+    return 1
+  }
+  if cellStyle == style.headerCellStyle {
+    return 2
+  }
+  if cellStyle == style.dataCellStyle {
+    return 3
+  }
+  return cellStyle.id
+}
+
+// The geometry of a table's cells, row by row, as its own content holds them from R2010: its round-trip
+// TABLEGEOMETRY's cells, when it has one of the content's shape; null otherwise.
+fn tableCellGeometries(table: TableEntity): List<TableGeometryCell>? {
+  let geometry = tableRoundTripReference(table, 361) as TableGeometry
+  if geometry == null {
+    return null
+  }
+  let rows = table.rows()
+  var count = 0
+  for row in rows {
+    count += row.cells.count
+  }
+  if geometry.rowCount != rows.count || geometry.columnCount != table.columns().count || geometry.cells.count != count {
+    return null
+  }
+  return geometry.cells
+}
+
+// The block of an older-format cell: its first content's that holds one; null for none.
+fn tableCellBlock(cell: TableCell): BlockRecord? {
+  for content in cell.contents {
+    let found = cadValueObjectOf(content.cadValue.value)
+    if found is BlockRecord block {
+      return block
+    }
+  }
+  return null
+}
+
+// The text of an older-format text cell before R2007: its first text content's, else "".
+fn tableCellText(cell: TableCell): string {
+  for content in cell.contents {
+    let text = cadValueText(content.cadValue.value)
+    if text != null {
+      return text
+    }
+  }
+  return ""
+}
+
+// The value of an older-format cell from R2007: its first content that holds no block, else an empty value (flags 1).
+fn tableCellValue(cell: TableCell): CadValue {
+  for content in cell.contents {
+    if !(cadValueObjectOf(content.cadValue.value) is BlockRecord) {
+      return content.cadValue
+    }
+  }
+  let empty = CadValue()
+  empty.flags = 1
+  return empty
+}
+
+fn cadValueLongOf(data: CadValueData?): i32 {
+  if data == null {
+    return 0
+  }
+  return match data {
+    CadValueLong(value) => value,
+    _ => 0
+  }
+}
+
+fn cadValueDoubleOf(data: CadValueData?): f64 {
+  if data == null {
+    return 0.0
+  }
+  return match data {
+    CadValueDouble(value) => value,
+    _ => 0.0
+  }
+}
+
+fn cadValueDateOf(data: CadValueData?): CadDateTime? {
+  if data == null {
+    return null
+  }
+  return match data {
+    CadValueDate(value) => value,
+    _ => null
+  }
+}
+
+fn cadValueObjectOf(data: CadValueData?): CadObject? {
+  if data == null {
+    return null
+  }
+  return match data {
+    CadValueObject(value) => value,
+    _ => null
+  }
+}
+
+// A polyline's vertices, and a polyface mesh's faces after them, in the order AutoCAD's files hold them.
+fn polylineChildren(polyline: Polyline): List<Entity> {
+  let children = List<Entity>()
+  for vertex in polyline.vertices {
+    children.add(vertex)
+  }
+  if polyline is PolyfaceMesh mesh {
+    for face in mesh.faces {
+      children.add(face)
+    }
+  }
+  return children
+}
+
+fn handleOf(item: CadObject?): i53 {
+  if item == null {
+    return 0
+  }
+  return item.handle
+}
+
+fn addAppliedBorder(borders: List<TableCellBorder>, edges: List<i32>, border: TableCellBorder, edge: i32) {
+  if border.applyBorder {
+    borders.add(border)
+    edges.add(edge)
+  }
+}
+
+// A handle's 8 bytes, most significant first.
+fn writeBigEndianHandle(b: DwgBitWriter, handle: i53) {
+  var i = 7
+  while i >= 0 {
+    var shifted = handle
+    for j in 0..i {
+      shifted = shifted / 256
+    }
+    b.writeByte((u8)(shifted % 256))
+    i -= 1
+  }
+}
+
+// A 64-bit number, little-endian.
+fn writeRawULong(b: DwgBitWriter, value: u64) {
+  b.writeUInt((u32)(value & 0xFFFFFFFFu64))
+  b.writeUInt((u32)(value >> 32))
+}
+
+// A byte count and the bytes.
+fn writeChunk(b: DwgBitWriter, value: Bytes) {
+  b.writeByte((u8)value.length)
+  b.writeBytes(value)
+}
+
+// The bits from `from` to `to` of an unknown object's bytes, unchanged (rebuilt).
+fn copyOpaqueBits(reader: DwgBitReader, w: DwgBitWriter, from: i53, to: i53) {
+  if from >= to {
+    return
+  }
+  reader.setPositionInBits(from)
+  var left = to - from
+  while left > 0 {
+    w.writeBit(reader.readBit())
+    left -= 1
+  }
+}
+
+// MS: 15 bits per two bytes, the second byte's high bit set while more follow.
+fn writeModularShort(out: BinaryWriter, value: i32) {
+  var rest = value
+  while rest >= 0x8000 {
+    out.writeU8((u8)(rest & 0xFF))
+    out.writeU8((u8)(((rest >> 8) & 0x7F) | 0x80))
+    rest = rest >> 15
+  }
+  out.writeU8((u8)(rest & 0xFF))
+  out.writeU8((u8)((rest >> 8) & 0x7F))
+}
+
+// MC, unsigned: 7 bits per byte, the high bit set while more follow.
+fn writeModularChar(out: BinaryWriter, value: i53) {
+  var rest = (i64)value
+  while rest >= 0x80i64 {
+    out.writeU8((u8)((rest & 0x7Fi64) | 0x80i64))
+    rest = rest >> 7
+  }
+  out.writeU8((u8)rest)
+}
+
+// The bytes of SAT text per block of version 1 ACIS data.
+let acisBlockSize: i32 = 4096
+
+// The number the hex digits of `text` from `start` to `end` spell; a character that is not a hex digit counts 0.
+fn hexNumber(text: string, start: i32, end: i32): i64 {
+  var value = 0i64
+  for i in start..end {
+    let c = if i < text.len() { text.codePointAt(i) } else { 48 }
+    var digit = 0
+    if c >= 48 && c <= 57 {
+      digit = c - 48
+    } else if c >= 65 && c <= 70 {
+      digit = c - 55
+    } else if c >= 97 && c <= 102 {
+      digit = c - 87
+    }
+    value = value * 16i64 + (i64)digit
+  }
+  return value
+}
+
+// Encoding.Unicode, the text of a line type's text area from R2007.
+let lineTypeUnicode: Encoding = Encoding.utf16le()

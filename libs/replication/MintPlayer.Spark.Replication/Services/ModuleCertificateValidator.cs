@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
-using MintPlayer.Spark.Replication.Abstractions.Configuration;
+using MintPlayer.Spark.Replication.Registry;
 
 namespace MintPlayer.Spark.Replication.Services;
 
@@ -32,7 +32,7 @@ internal enum ModuleCertificateValidation
 internal partial class ModuleCertificateValidator : IModuleCertificateValidator
 {
     [Inject] private readonly IOptions<SparkReplicationOptions> optionsAccessor;
-    [Inject] private readonly IModuleDirectory moduleDirectory;
+    [Inject] private readonly IReplicationRegistry moduleDirectory;
     [Inject] private readonly IHostEnvironment hostEnvironment;
     [Inject] private readonly ILogger<ModuleCertificateValidator> logger;
 
@@ -61,7 +61,7 @@ internal partial class ModuleCertificateValidator : IModuleCertificateValidator
             // leaving no trace, is indistinguishable afterwards from never having been set.
             logger.LogWarning(
                 "Cross-module call from '{Module}' accepted with certificate validation Disabled — " +
-                "/spark/etl/deploy and /spark/sync/apply are unauthenticated in this process.",
+                "/spark/sync/apply and /spark/replication/* are unauthenticated in this process.",
                 requestingModule);
             return ModuleCertificateValidation.Ok;
         }
@@ -99,11 +99,11 @@ internal partial class ModuleCertificateValidator : IModuleCertificateValidator
         // Legacy entries without a pinned thumbprint fail closed. Operators upgrading
         // from pre-mTLS need to either (a) re-register each module so the pin lands,
         // or (b) flip RequireClientCertificate=false in dev while rolling out.
-        if (string.IsNullOrEmpty(moduleInfo.ClientCertificateThumbprint))
+        if (string.IsNullOrEmpty(moduleInfo.CertificateThumbprint))
             return ModuleCertificateValidation.ThumbprintMismatch;
 
         var presentedThumbprint = clientCert.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256);
-        if (!string.Equals(presentedThumbprint, moduleInfo.ClientCertificateThumbprint, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(presentedThumbprint, moduleInfo.CertificateThumbprint, StringComparison.OrdinalIgnoreCase))
             return ModuleCertificateValidation.ThumbprintMismatch;
 
         return ModuleCertificateValidation.Ok;

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
 using MintPlayer.Spark;
+using MintPlayer.Spark.Commands;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Authorization.Configuration;
 using MintPlayer.Spark.Authorization.Extensions;
@@ -8,6 +9,9 @@ using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Boards;
 using MintPlayer.Spark.Dashboards;
 using MintPlayer.Spark.Extensions;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Files;
+using MintPlayer.Spark.Files.FileSystem;
 using MintPlayer.Spark.History;
 using MintPlayer.Spark.IdentityProvider.Extensions;
 using MintPlayer.Spark.MailManager;
@@ -87,6 +91,16 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddRecipients();
     spark.AddHistory();
 
+    // The report PDFs (Reports/) are objects of Files' store, written in the save that stores their report (#756 A4):
+    // on RavenDB still the attachment report.pdf of the report's document. A store without attachments keeps them in
+    // the folder SeoTester:Files:Root names. The model has no file attribute, so Files takes no upload and needs no
+    // malware scanner.
+    spark.AddFiles(files =>
+    {
+        if (builder.Configuration["SeoTester:Files:Root"] is { Length: > 0 } root)
+            files.UseFileSystem(root);
+    });
+
     // X2: every fetch of a user-chosen URL goes through an SSRF-safe client (Spark:SafeHttp), and in Production only in
     // the seo-fetcher container (D54, AddSeoCrawler below): this process registers no general-purpose client for them.
 
@@ -95,7 +109,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddSettings(typeof(SeoSettings));
     spark.AddQuotas(typeof(SeoQuotas));
 
-    // F16, D28 on the dashboards package (#504, D13): the operator dashboard's figures and the RavenDB statistics,
+    // F16, D28 on the dashboards package (#504, D13): the operator dashboard's figures and the store statistics,
     // pushed live; security.json binds dashboards:administrators to Administrators.
     spark.AddDashboards(dashboards => dashboards
         .Add(OperatorDashboardActions.TypeName, d => d.Provider<OperatorDashboardFigures>().DatabaseStatistics()));
@@ -162,21 +176,15 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddRateLimiter();
 });
 
-builder.Services.AddScoped<ISparkShareGate, SharingSwitch>();
+// SeoTester's services, each with its lifetime in [Register] above the class: the sharing switch; M8's verification (F3),
+// the audit start (§4.3), the catalogue (D32), the abuse log (D28) and D26's cascade; M12's scheduled monitoring (F9:
+// the 15-minute sweep, Monitoring/) and its alerts (F10). The crawl pipeline's are opt-in, through AddSeoCrawler below.
+builder.Services.AddSeoTester();
 
-// M8: verification (F3), the audit start (§4.3), the catalogue (D32), the abuse log (D28) and D26's cascade.
 // D54: every request to a target (crawl, probe, TLS, DNS, registries, PageSpeed, verification proofs, og:image, the
 // browser's routed requests) goes through ISeoFetcher: in this process outside Production, the seo-fetcher container
 // in Production (SeoTester:Fetcher, which refuses InProcess there).
 builder.Services.AddSeoCrawler(builder.Configuration, SeoFetchingServices.ResolveMode(builder.Configuration, builder.Environment));
-builder.Services.AddScoped<SiteVerification>();
-builder.Services.AddScoped<AuditStarter>();
-builder.Services.AddScoped<AuditLog>();
-builder.Services.AddScoped<CatalogueSnapshots>();
-builder.Services.AddScoped<IOrganizationDataHandler, SeoOrganizationData>();
-// M12: scheduled monitoring (F9: the 15-minute sweep, Monitoring/) and its alerts (F10).
-builder.Services.AddScoped<MonitoringScheduler>();
-builder.Services.AddScoped<SiteAlerter>();
 // D47: /privacy and /terms (Legal/); the operator's identity is configuration, and production warns while it is missing.
 builder.Services.Configure<SeoLegalOptions>(builder.Configuration.GetSection(SeoLegalOptions.SectionName));
 builder.Services.AddHostedService<LegalConfigurationCheck>();
@@ -192,16 +200,12 @@ builder.Services.AddSpaStaticFilesImproved(configuration =>
     configuration.RootPath = "ClientApp/dist/ClientApp/browser";
 });
 
-// The --spark-* commands are build steps, not run modes: they need no database or credentials and return before Build().
-if (builder.SynchronizeSparkModelsIfRequested(args))
-    return;
-if (builder.InitializeSparkSecurityIfRequested(args))
-    return;
-// --spark-verify-security fails the build when the rights reachable WITHOUT signing in change (App_Data/securityPosture.txt).
-if (builder.VerifySparkSecurityIfRequested(args))
-    return;
-
 var app = builder.Build();
+
+// Spark's commands (--spark-help lists them): model synchronization, security, and every package's own. Building the
+// host constructs no service and opens no connection, so the ones that need no database run in CI.
+if (await app.RunSparkCommandIfRequestedAsync(args))
+    return;
 
 if (builder.Configuration.GetValue("Spark:HttpsRedirection", true))
     app.UseHttpsRedirection();

@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -5,15 +7,14 @@ using CodeCoverage.MergeQueue;
 using CodeCoverage.PackageVersioning;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.PackageVersioning;
 
 /// <summary>#570 M8b, PRD D5, D16, D18: default backport labels when a pull request opens, and the "Backport targets" check.</summary>
-public class BackportTargetsRecipientTests : CoverageRavenTest
+public class BackportTargetsRecipientTests : CoverageTest
 {
-    private const string RepositoryId = "Repositories/570";
+    private const string RepositoryId = "repositories/570";
     private static readonly string Head = new('h', 40);
     private const string Lines = "versioning:\n  lines: {}\n";
 
@@ -43,14 +44,14 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
         => writer.VersioningEcosystemsAsync(Arg.Any<GitWriterEcosystemsRequest>(), Arg.Any<CancellationToken>())
             .Returns(new GitWriterEcosystemsResult(GitWriterEcosystemsResult.Planned, null, ecosystems, null, 1));
 
-    private async Task HandleAsync(IDocumentStore store, bool opened = true, string title = "feat: guard")
+    private async Task HandleAsync(ISparkStore store, bool opened = true, string title = "feat: guard")
     {
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository { FullName = "acme/widgets", Provider = EForgeProvider.GitHub, DefaultBranch = "main" }, RepositoryId);
             await seed.SaveChangesAsync();
         }
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await new BackportTargetsRecipient(session, new SingleForgeResolver(integration), [forge], [git], [labels], writer, NullLogger<BackportTargetsRecipient>.Instance)
             .HandleAsync(new BackportTargetsMessage { RepositoryId = RepositoryId, Number = 7, HeadSha = Head, Title = title, Opened = opened });
     }
@@ -58,7 +59,7 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task An_opened_pull_request_is_labelled_for_every_supported_line_it_changes_and_checked()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Yml(Lines + "backport:\n  lines:\n    dotnet-10.x: keep\n");
 
         await HandleAsync(store);
@@ -75,7 +76,7 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Fixes_mode_labels_only_the_current_line_of_a_feature()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Yml(Lines + "backport:\n  defaultLabels: fixes\n  lines:\n    dotnet-10.x: keep\n");
 
         await HandleAsync(store);
@@ -87,7 +88,7 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_push_or_a_pull_request_that_already_carries_a_backport_label_only_gets_the_check()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Yml(Lines);
 
         await HandleAsync(store, opened: false);
@@ -102,7 +103,7 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_without_release_lines_is_left_alone()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Yml("versioning:\n  mode: server\n");
 
         await HandleAsync(store);
@@ -114,7 +115,7 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_head_that_moved_on_waits_for_its_own_message()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Yml(Lines);
         writer.VersioningEcosystemsAsync(Arg.Any<GitWriterEcosystemsRequest>(), Arg.Any<CancellationToken>())
             .Returns(new GitWriterEcosystemsResult("head-mismatch", null, [], null, 1));
@@ -133,7 +134,7 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
     [InlineData("timeout")]
     public async Task A_writer_that_names_no_ecosystems_leaves_the_pull_request_alone(string trouble)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Yml(Lines);
         var writes = writer.VersioningEcosystemsAsync(Arg.Any<GitWriterEcosystemsRequest>(), Arg.Any<CancellationToken>());
         switch (trouble)
@@ -160,7 +161,7 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
     [InlineData(false)]
     public async Task A_forge_that_refuses_or_fails_is_logged_not_thrown(bool denied)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Yml(Lines);
         labels.AddLabelAsync(Arg.Any<Repository>(), 7, Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(denied ? new ForgeAccessDeniedException("403", "issues: write") : new ForgeRequestException("502", 502)));
@@ -173,7 +174,7 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_rate_limit_is_left_to_the_message_bus()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Yml(Lines);
         labels.AddLabelAsync(Arg.Any<Repository>(), 7, Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new ForgeRateLimitedException(TimeSpan.FromMinutes(1), null, EForgeRateLimitKind.Secondary, "slow down")));
@@ -186,13 +187,13 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_forge_without_labels_or_a_disconnected_repository_is_left_alone()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         Yml(Lines);
         labels.Provider.Returns(EForgeProvider.GitLab);
         await HandleAsync(store);
 
         labels.Provider.Returns(EForgeProvider.GitHub);
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             (await session.LoadAsync<Repository>(RepositoryId)).Connection = RepositoryConnection.Disconnected;
             await session.SaveChangesAsync();
@@ -213,18 +214,18 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
     [InlineData("unknown-repository", false)]
     public async Task Only_a_persons_pull_request_into_the_default_branch_is_forwarded(string kind, bool forwarded)
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository { FullName = "acme/widgets", Provider = EForgeProvider.GitHub, DefaultBranch = "main", Archived = kind == "archived" }, RepositoryId);
             await seed.SaveChangesAsync();
         }
         var bus = new RecordingMessageBus();
-        var evt = new PullRequestUpdated(kind == "unknown-repository" ? "Repositories/404" : RepositoryId, 7, Head,
+        var evt = new PullRequestUpdated(kind == "unknown-repository" ? "repositories/404" : RepositoryId, 7, Head,
             kind == "backport-head" ? "backport/6-dotnet-10.x" : "feature/guard", kind == "other-base" ? "release/dotnet-10.x" : "main", new string('b', 40),
             "fix: guard", IsFirstOpen: true, AuthorIsBot: kind == "bot");
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await new BackportTargetsEventsRecipient(session, bus).HandleAsync(new ForgeWebhookMessage<PullRequestUpdated>(EForgeProvider.GitHub, evt));
 
         if (forwarded)

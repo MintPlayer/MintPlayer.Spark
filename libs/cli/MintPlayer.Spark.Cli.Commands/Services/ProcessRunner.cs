@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Text;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Cli.Services;
 
@@ -9,6 +11,7 @@ public sealed record ProcessResult(int ExitCode, string Output);
 /// Runs the tools <c>spark</c> drives (<c>dotnet new</c>, <c>npm install</c>, the app's synchronizer). A streamed run
 /// shares the console, so the user sees the tool's own output and prompts; a captured run returns it instead.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed class ProcessRunner
 {
     public async Task<ProcessResult> RunAsync(

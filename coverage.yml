@@ -106,7 +106,15 @@ versioning:
     - name: spark-templates
       packages: [MintPlayer.Spark.Templates, MintPlayer.Spark.Cli, create-spark-app]
   packages:
-    "@mintplayer/ng-spark": { prerelease: upstream }
+    # ng-spark's scanning entry point ships the GS1 core's TypeScript twin, which its build generates from the Polyglot
+    # sources (never committed, owner 2026-12-01). A change to those sources, or to the compiler the csproj pins, is a
+    # change to ng-spark (D4 amendment).
+    "@mintplayer/ng-spark":
+      prerelease: upstream
+      inputs:
+        - libs/gs1/MintPlayer.Spark.Gs1/pg
+        - libs/gs1/MintPlayer.Spark.Gs1/pgconfig.json
+        - libs/gs1/MintPlayer.Spark.Gs1/MintPlayer.Spark.Gs1.csproj
     MintPlayer.Versioning.MSBuild: { prerelease: upstream }
     MintPlayer.Spark.Webhooks.GitHub: { prerelease: preview }
     MintPlayer.Spark.Webhooks.GitHub.DevTunnel: { prerelease: preview }

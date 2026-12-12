@@ -1,24 +1,23 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
-using Raven.Client.Documents;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
 /// <summary>The team mails: the invitation link (D3).</summary>
-internal sealed class OidcTeamMail(
-    OidcPortalMail mail,
-    OidcPortalLinks links,
-    IHttpContextAccessor httpContextAccessor,
-    IDocumentStore store,
-    SparkIdentityProviderOptions options,
-    ILogger<OidcTeamMail> logger)
+[Register(ServiceLifetime.Singleton)]
+internal sealed partial class OidcTeamMail
 {
-    private sealed class Name
-    {
-        public string? UserName { get; set; }
-    }
+    [Inject] private readonly OidcPortalMail mail;
+    [Inject] private readonly OidcPortalLinks links;
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OidcUserDocuments users;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+    [Inject] private readonly ILogger<OidcTeamMail> logger;
 
     public async Task SendInvitationAsync(OidcApplication app, string email, string role, string token, CancellationToken ct)
     {
@@ -28,7 +27,7 @@ internal sealed class OidcTeamMail(
         string link;
         try
         {
-            link = links.Invitation(http, app.Id!, token);
+            link = links.Invitation(http, app.Id.Value, token);
         }
         catch (InvalidOperationException ex)
         {
@@ -40,8 +39,8 @@ internal sealed class OidcTeamMail(
         string? inviter = null;
         if (app.Members.LastOrDefault(m => m.Email == email)?.InvitedBy is { } inviterId)
         {
-            using var session = store.OpenAsyncSession();
-            inviter = (await session.LoadAsync<Name>(inviterId, ct))?.UserName;
+            using var session = store.OpenSession();
+            inviter = (await users.LoadAsync(session, [inviterId], ct)).Values.FirstOrDefault()?.UserName;
         }
 
         await mail.SendAsync(email, null, null, OidcPortalMailTemplates.Invitation, new

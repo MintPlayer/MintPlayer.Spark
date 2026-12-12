@@ -1,14 +1,13 @@
+using MintPlayer.Spark;
 using CodeCoverage.Commands;
 using CodeCoverage.Dependencies.Policy;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Dependencies.Lifecycle;
 
@@ -62,7 +61,7 @@ public partial class DependencyUpdateEventsRecipient :
     IRecipient<ForgeWebhookMessage<ReleasePublished>>,
     IRecipient<ForgeWebhookMessage<BranchCommitPushed>>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ICommandLifecycle commands;
 
@@ -179,7 +178,7 @@ public partial class DependencyUpdateEventsRecipient :
         if (!repositoryId.StartsWith("Repositories/", StringComparison.OrdinalIgnoreCase)) return [];
         var runs = new List<DependencyUpdateRun>();
         if (await session.LoadAsync<DependencyUpdateRun>(DependencyUpdateRun.ForRepository(repositoryId), ct) is { } main) runs.Add(main);
-        runs.AddRange(await session.Advanced.LoadStartingWithAsync<DependencyUpdateRun>(DependencyUpdateRun.LinesPrefix(repositoryId), pageSize: 64, token: ct));
+        runs.AddRange(await session.LoadStartingWithAsync<DependencyUpdateRun>(DependencyUpdateRun.LinesPrefix(repositoryId), pageSize: 64, cancellationToken: ct));
         return runs;
     }
 
@@ -203,7 +202,7 @@ public interface IDependencyPropagation
 [Register(typeof(IDependencyPropagation), ServiceLifetime.Scoped)]
 public partial class DependencyPropagation : IDependencyPropagation
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IDependencyStateStore stateStore;
     [Inject] private readonly IMessageOutbox outbox;
     [Inject] private readonly IMessageBus messageBus;
@@ -221,7 +220,7 @@ public partial class DependencyPropagation : IDependencyPropagation
         fleet.ProducerEvents.RemoveAll(mine.Contains);
         if (fleet.ProducerEvents.Count > DependencyFleetState.MaxEntries)
             fleet.ProducerEvents = [.. fleet.ProducerEvents.OrderByDescending(e => e.AtUtc).Take(DependencyFleetState.MaxEntries)];
-        await outbox.EnqueueAsync(session, new DependencyPropagationMessage
+        await outbox.EnqueueAsync(new DependencyPropagationMessage
         {
             AccountId = message.AccountId, ProducerRepositoryId = message.ProducerRepositoryId, EventAtUtc = message.AtUtc,
         }, new BroadcastOptions { Delay = Debounce }, cancellationToken);
@@ -239,21 +238,21 @@ public partial class DependencyPropagation : IDependencyPropagation
         if (producer is null || producer.Produces.Count == 0) return;
         var produced = producer.Produces.Select(p => (Eco: p.Ecosystem.ToLowerInvariant(), p.Name)).ToHashSet();
 
-        var repositories = await session.Query<Repository, Indexes.Repositories_Overview>()
+        var repositoriesRows = await session.ToListAsync(session.Query<Indexes.VRepository, Indexes.Repositories_Overview_View>()
             .Where(r => r.OwnerKey == producer.OwnerKey)
-            .Take(1024)
-            .ToListAsync(cancellationToken);
-        var candidates = repositories.Where(r => r.Id is not null && r.Id != message.ProducerRepositoryId && r.Connection != RepositoryConnection.Disconnected && !r.Archived).ToList();
+            .Take(1024), cancellationToken);
+        var repositories = await session.LoadDocumentsAsync<Repository>(repositoriesRows.Select(r => r.Id), cancellationToken);
+        var candidates = repositories.Where(r => !r.Id.IsEmpty && !string.Equals(r.Id.Value, message.ProducerRepositoryId, StringComparison.OrdinalIgnoreCase) && r.Connection != RepositoryConnection.Disconnected && !r.Archived).ToList();
         if (candidates.Count == 0) return;
-        var manifests = await session.LoadAsync<RepositoryManifest>(candidates.Select(r => RepositoryManifest.ForRepository(r.Id!)), cancellationToken);
+        var manifests = await session.LoadAsync<RepositoryManifest>(candidates.Select(r => RepositoryManifest.ForRepository(r.Id.Value)), cancellationToken);
         foreach (var consumer in candidates)
         {
-            if (manifests.GetValueOrDefault(RepositoryManifest.ForRepository(consumer.Id!)) is not { } manifest
+            if (manifests.GetValueOrDefault(RepositoryManifest.ForRepository(consumer.Id.Value)) is not { } manifest
                 || !manifest.Consumes.Any(d => produced.Contains((d.Ecosystem.ToLowerInvariant(), d.Name))))
                 continue;
             await messageBus.BroadcastOnceAsync(new DependencyUpdateSignalMessage
             {
-                RepositoryId = consumer.Id!, Kind = EDependencySignal.Trigger, Trigger = EDependencyRunTrigger.OwnRelease,
+                RepositoryId = consumer.Id.Value, Kind = EDependencySignal.Trigger, Trigger = EDependencyRunTrigger.OwnRelease,
             }, $"dependency-own:{consumer.Id}:{message.ProducerRepositoryId}:{message.EventAtUtc.Ticks}", cancellationToken);
         }
     }

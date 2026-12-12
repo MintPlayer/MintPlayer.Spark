@@ -13,10 +13,8 @@ namespace DemoApp.Actions;
 /// to be a decision somebody wrote down rather than a gap nobody noticed.
 /// </para>
 /// </summary>
-public class AddressActions : DefaultPersistentObjectActions<Address>, ISparkOwnsRowSecurity
+public partial class AddressActions : DefaultPersistentObjectActions<Address>, ISparkOwnsRowSecurity
 {
-    public AddressActions(IEntityMapper entityMapper) : base(entityMapper) { }
-
     /// <inheritdoc />
     public string RowSecurityRationale =>
         "Demo data, published in full on purpose — see PersonActions. Addresses here are sample records with no owner.";

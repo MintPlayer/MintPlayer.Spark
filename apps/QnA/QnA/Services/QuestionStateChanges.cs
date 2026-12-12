@@ -1,3 +1,5 @@
+using MintPlayer.SourceGenerators.Attributes;
+
 namespace QnA.Services;
 
 /// <summary>
@@ -11,6 +13,7 @@ namespace QnA.Services;
 /// Scoped: the change lives for the one request that asked for it. The entity mapper writes only
 /// writable model attributes, which is why the action cannot simply set the value on the object.
 /// </remarks>
+[Register(ServiceLifetime.Scoped)]
 public sealed class QuestionStateChanges
 {
     private readonly Dictionary<string, bool> closed = new(StringComparer.Ordinal);

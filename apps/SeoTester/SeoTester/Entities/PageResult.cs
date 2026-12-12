@@ -5,14 +5,15 @@ namespace SeoTester.Entities;
 
 /// <summary>
 /// The latest result of one page of a site (<c>docs/seo_analyzer_PRD.md</c> F6, §4.2): expires 7 days after it was written
-/// (D8, <c>expiresAfter</c> in the model; X1 hides it from every read the moment it is due, before RavenDB's sweep). Its id
-/// is <c>{siteId}/pages/{urlHash}</c>, so a scan's fetch of the page replaces the result an earlier scan wrote instead of
+/// (D8, <c>expiresAfter</c> in the model; X1 hides it from every read the moment it is due, before the store's sweep). Its id
+/// is <c>PageResults/{siteId}/pages/{urlHash}</c>, so a scan's fetch of the page replaces the result an earlier scan wrote instead of
 /// adding a copy per scan (owner decision 2026-10-12); <see cref="RunId"/> names the scan that wrote it. Shown as a
 /// sub-query of that scan; what each scan measured stays on its <see cref="AuditRun"/> (totals, samples, the delta).
 /// </summary>
-public class PageResult : IOrganizationOwned, IExpiring
+[IdKind(SparkIdKind.Natural)]
+public partial class PageResult : IOrganizationOwned, IExpiring
 {
-    public string? Id { get; set; }
+    public Id<PageResult> Id { get; set; }
 
     [Reference(typeof(AuditRun))]
     public string? RunId { get; set; }
@@ -87,14 +88,20 @@ public class PageResult : IOrganizationOwned, IExpiring
     /// The site, never its origin: the same origin can be a site of several organizations, and the page is read under its
     /// site's organization.
     /// </summary>
-    public static string OwnerOf(AuditRun run) => run.SiteId ?? run.Id!;
+    public static string OwnerOf(AuditRun run) => run.SiteId ?? run.Id.Value;
+
+    /// <summary>
+    /// What every id starts with: its collection, as a relational store requires of a natural id (#756 M9). The ids
+    /// written before were <c>{owner}/pages/{hash}</c>; <c>M_202612061800_NaturalIdsUnderTheirCollection</c> moved them.
+    /// </summary>
+    public const string IdPrefix = "PageResults/";
 
     /// <summary>The prefix every page id of <paramref name="owner"/> (<see cref="OwnerOf"/>) starts with (read by prefix, no index).</summary>
-    public static string PrefixFor(string owner) => $"{owner}/pages/";
+    public static string PrefixFor(string owner) => $"{IdPrefix}{owner}/pages/";
 
     /// <summary>The id of the page <paramref name="url"/> of <paramref name="owner"/> (<see cref="OwnerOf"/>): a hash, so any URL makes a valid id.</summary>
     public static string IdFor(string owner, string url)
-        => $"{owner}/pages/{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url)))[..32]}";
+        => $"{PrefixFor(owner)}{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url)))[..32]}";
 }
 
 /// <summary>A check's result on one page. Texts are rendered from the catalogue and <see cref="Detail"/>, never stored.</summary>

@@ -32,10 +32,10 @@ public class KeyedEmbeddedBreadcrumbColumnTests(KeyedEmbeddedBreadcrumbColumnTes
     private static readonly Guid ServiceQueryId = Guid.Parse("8e3f2c74-5fb6-4c3a-ad99-4b7e1f2a6c33");
 
     /// <summary>One host for the class (M8 item 5): a composed query, so there are no documents to share.</summary>
-    public sealed class Host : SharedSparkHost<TestSparkContext>
+    public sealed class Host : SparkSharedHost<TestSparkContext>
     {
         protected override SparkEndpointFactory<TestSparkContext> CreateFactory()
-            => new SparkEndpointFactory(Store, [ServiceModel(), GateModel()]);
+            => new SparkEndpointFactory(Database, [ServiceModel(), GateModel()]);
     }
 
     /// <summary>Keyed exactly as <c>ValueObjectKeyGenerator</c> keys a <c>[ValueObject]</c>.</summary>

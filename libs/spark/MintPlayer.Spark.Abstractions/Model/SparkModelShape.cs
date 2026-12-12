@@ -151,12 +151,17 @@ public static class SparkModelShape
     /// "not part of this hash" rather than "empty" — a hash written before those files were covered
     /// must keep verifying, or every existing application reports drift on upgrade.
     /// </param>
+    /// <param name="storedGettersHash">
+    /// Roll-up over the stored getters' formulas (<see cref="ModelHashFile.StoredGetters"/>, #536 O13); absent when the
+    /// model has none, so such a model's hash stays what it was.
+    /// </param>
     public static string ComputeModelHash(
         IReadOnlyDictionary<string, string> perEntityHashes,
         string contextRootsHash,
         string modelFilesHash,
         string? configFilesHash = null,
-        string? layersHash = null)
+        string? layersHash = null,
+        string? storedGettersHash = null)
     {
         var builder = new StringBuilder();
         foreach (var entry in perEntityHashes.OrderBy(e => e.Key, StringComparer.Ordinal))
@@ -173,6 +178,10 @@ public static class SparkModelShape
         // The layers each composed entry came from (composition D7), when a library states any.
         if (layersHash is not null)
             builder.Append("layers:").Append(layersHash).Append('\n');
+
+        // The stored getters' formulas (#536 O13), when the model has any.
+        if (storedGettersHash is not null)
+            builder.Append("getters:").Append(storedGettersHash).Append('\n');
 
         return Sha256Hex(builder.ToString());
     }
@@ -194,7 +203,16 @@ public static class SparkModelShape
 
         var elementType = GetCollectionElementType(underlying);
         if (elementType != null)
+        {
+            // Before IsComplexType: SparkFile/SparkImage are classes with properties, so a
+            // List<SparkImage> would otherwise be classified as AsDetail (#700 SP1).
+            if (GetFileDataType(elementType) is { } fileElementType)
+                return fileElementType;
             return IsComplexType(elementType) ? "AsDetail" : GetDataType(elementType);
+        }
+
+        if (GetFileDataType(underlying) is { } fileDataType)
+            return fileDataType;
 
         return underlying switch
         {
@@ -213,6 +231,19 @@ public static class SparkModelShape
             _ when IsComplexType(underlying) => "AsDetail",
             _ => "string"
         };
+    }
+
+    /// <summary>
+    /// <c>Image</c> for <see cref="SparkImage"/> (and subclasses), <c>BinaryFile</c> for any other
+    /// <see cref="SparkFile"/>, otherwise <see langword="null"/> (#700). Image is tested first because it
+    /// derives from SparkFile.
+    /// </summary>
+    public static string? GetFileDataType(Type type)
+    {
+        var underlying = Nullable.GetUnderlyingType(type) ?? type;
+        if (typeof(SparkImage).IsAssignableFrom(underlying)) return SparkFileDataTypes.Image;
+        if (typeof(SparkFile).IsAssignableFrom(underlying)) return SparkFileDataTypes.BinaryFile;
+        return null;
     }
 
     /// <summary>
@@ -273,6 +304,11 @@ public static class SparkModelShape
             return false;
 
         if (type == typeof(TranslatedString))
+            return false;
+
+        // #700 M10: the same for a stored file. GetDataType classifies it as BinaryFile/Image, but the model
+        // synchronizer's discovery asked this method and wrote SparkFile.json/SparkImage.json as embedded models.
+        if (GetFileDataType(type) is not null)
             return false;
 
         return type.GetCachedProperties().Length > 0;

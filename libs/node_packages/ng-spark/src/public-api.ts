@@ -12,16 +12,23 @@
 //   @mintplayer/ng-spark/query-list         (SparkQueryListComponent)
 //   @mintplayer/ng-spark/retry-action-modal (SparkRetryActionModalComponent)
 //   @mintplayer/ng-spark/icon               (SparkIconComponent)
-//   @mintplayer/ng-spark/shell              (SparkShellComponent + slots, SparkProgramUnitsComponent, SparkLanguageSelectorComponent)
+//   @mintplayer/ng-spark/program-units      (SparkProgramUnitsStore, reloadProgramUnitsOn, SparkReturnNavigationService)
+//   @mintplayer/ng-spark/layout/shell       (SparkShellComponent + its slots: the sidebar frame)
+//   @mintplayer/ng-spark/layout/navbar      (SparkNavbarComponent + its slots: the top-bar frame)
+//   @mintplayer/ng-spark/layout/slots       (the slots both frames share: *sparkLayoutEnd, *sparkLayoutActions, *sparkLayoutMainHeader)
+//   @mintplayer/ng-spark/layout/program-units-accordion (SparkProgramUnitsComponent, the shell's menu)
+//   @mintplayer/ng-spark/layout/program-unit-label      (SparkProgramUnitLabelComponent, a unit's icon and name)
+//   @mintplayer/ng-spark/layout/language-selector       (SparkLanguageSelectorComponent)
 //   @mintplayer/ng-spark/panels             (SPARK_DETAIL_PANELS, SPARK_DETAIL_ACTIONS, SPARK_DETAIL_LAYOUTS, SPARK_QUERY_LIST_ACTIONS + with* features, contexts)
 //   @mintplayer/ng-spark/dashboards         (withDashboards, sparkDashboardRenderers: tile layout, spark-meter, spark-stat, spark-dashboard-table)
 //   @mintplayer/ng-spark/soft-delete        (withSoftDelete, Deleted toggle, Restore/Purge, SparkSoftDeleteService)
 //   @mintplayer/ng-spark/history            (withHistory, <spark-po-history>, SparkHistoryService)
 //   @mintplayer/ng-spark/contributions      (withContributions, sparkContributionRenderers: attribution row + lineDiff, revert)
 //   @mintplayer/ng-spark/search             (withSearch, withOpenSearchDescription, sparkSearchRoutes, <spark-site-search>, SparkSearchService)
+//   @mintplayer/ng-spark/files              (withFileAttributes: BinaryFile/Image upload, detail and column renderers; SparkFilesService)
 
 export type { SparkConfig } from './lib/spark-config';
 export { SPARK_CONFIG, defaultSparkConfig } from './lib/spark-config';
-export { SPARK_AUTH_STATE } from './lib/spark-auth-state';
+export { SPARK_AUTH_STATE, sparkSignedIn } from './lib/spark-auth-state';
 export { provideSpark, sparkFeature, withConfig, SparkFeatureOrder } from './lib/provide-spark';
 export type { SparkFeature } from './lib/provide-spark';

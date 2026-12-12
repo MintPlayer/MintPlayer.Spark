@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
@@ -11,7 +12,7 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// regenerate workflows one after the other, their patches published together, a writer whose resolver changed, and
 /// documents written before O36.
 /// </summary>
-public class MergeQueueResolutionEngineTests : CoverageRavenTest
+public class MergeQueueResolutionEngineTests : CoverageTest
 {
     private const string Security = "apps/A/App_Data/security.json";
     private const string ModelHashes = "apps/A/App_Data/modelHashes.json";
@@ -50,7 +51,7 @@ public class MergeQueueResolutionEngineTests : CoverageRavenTest
 
     private async Task<MergeQueueHarness> HarnessAsync(string? yml = null)
     {
-        var harness = new MergeQueueHarness(GetDocumentStore());
+        var harness = new MergeQueueHarness(Store);
         if (yml is not null)
             harness.Forge.Files[$"master/{CodeCoverage.Feedback.CoverageYml.FileName}"] = yml;
         await harness.SeedAsync();
@@ -84,6 +85,34 @@ public class MergeQueueResolutionEngineTests : CoverageRavenTest
         wire[1].Strategy.Should().Be("keep-both");
         wire[1].Validate.Should().Equal(["json-no-duplicate-keys"]);
         wire[1].Regenerate.Should().Be(false);
+    }
+
+    /// <summary>#657 D17/D18: a whitespace resolution dispatches formatting.yml with the two sides it proves the resolution from.</summary>
+    [Fact]
+    public async Task A_whitespace_resolution_dispatches_formatting_yml_with_both_sides()
+    {
+        var h = await HarnessAsync("""
+            mergeQueue:
+              enabled: true
+              branches: [master]
+              autoResolveDefaults: [formatting]
+              keepBothDefaults: false
+            """);
+        h.Queue.Blobs["master:.github/workflows/formatting.yml"] = "f0f0";
+        h.Queue.Blobs[$"{Prepared}:.github/workflows/formatting.yml"] = "f0f0";
+        h.Writer.PrepareResults.Enqueue(PreparedWith(new GitWriterResolution("src/A.cs", "whitespace", true, 0)));
+
+        await h.EnqueueAsync();
+        await h.DrainAsync();
+
+        var entry = await h.EntryAsync();
+        entry.State.Should().Be(EMergeQueueEntryState.Regenerating);
+        entry.RegenerateWorkflows.Should().Equal(["formatting.yml"]);
+        var dispatch = h.Queue.Dispatches.Should().ContainSingle().Which;
+        dispatch.Workflow.Should().Be("formatting.yml");
+        (dispatch.Inputs["mode"], dispatch.Inputs["ours_sha"], dispatch.Inputs["theirs_sha"], dispatch.Inputs["expected_sha"])
+            .Should().Be(("pipeline", BaseSha, entry.ExpectedHeadSha, Prepared));
+        h.Writer.Prepares.Single().AutoResolve[0].Strategy.Should().Be("whitespace");
     }
 
     [Fact]
@@ -369,7 +398,7 @@ public class MergeQueueResolutionEngineTests : CoverageRavenTest
         await h.DrainAsync();
 
         // Rewrite the stored entry as a pre-O36 document: the run only in the legacy fields.
-        using (var session = h.Store.OpenAsyncSession())
+        using (var session = h.Store.OpenSession())
         {
             var stored = (await session.LoadAsync<MergeQueueEntry>(MergeQueueEntry.DocumentId(RepositoryId, Number)))!;
             stored.Dispatches = [];

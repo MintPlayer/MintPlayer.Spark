@@ -1,3 +1,5 @@
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Tests._Infrastructure;
 using CodeCoverage.Actions;
 using CodeCoverage.Entities;
@@ -11,9 +13,6 @@ using MintPlayer.Spark.Queries;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Services.Breadcrumb;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 using System.Security.Claims;
 using Xunit;
 using ProjectColumn = CodeCoverage.Entities.ProjectColumn;
@@ -28,9 +27,8 @@ namespace CodeCoverage.Tests.Actions;
 /// Each class is built through its generated constructor with the dependencies a case cares about
 /// and substitutes for the rest, the same way <see cref="WriteRowFilterTests"/> does.
 /// </remarks>
-public class RemainingActionsTests : CoverageRavenTest
+public class RemainingActionsTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     /// <summary>Builds <typeparamref name="T"/>, taking each constructor argument from <paramref name="deps"/> when one fits.</summary>
     private static T Create<T>(params object[] deps)
@@ -49,8 +47,7 @@ public class RemainingActionsTests : CoverageRavenTest
                     accessor.HttpContext.Returns((HttpContext?)null);
                     return accessor;
                 }
-                try { return Substitute.For([p.ParameterType], null); }
-                catch { return null; }
+                return StandIn.For(p.ParameterType);
             })
             .ToArray();
         return (T)ctor.Invoke(args);
@@ -68,7 +65,7 @@ public class RemainingActionsTests : CoverageRavenTest
         var service = Substitute.For<IMyAccountsService>();
         service.GetAsync(Arg.Any<CancellationToken>(), Arg.Any<bool>(), Arg.Any<EForgeProvider?>())
             .Returns(Task.FromResult(new MyAccountsResult("https://example.invalid/connect",
-                [.. repoCounts.Select((count, i) => new MyAccountRow($"Accounts/github/{i}", $"a{i}", "github", "User", null, count, null, true))],
+                [.. repoCounts.Select((count, i) => new MyAccountRow($"accounts/github/{i}", $"a{i}", "github", "User", null, count, null, true))],
                 false)));
         return service;
     }
@@ -312,9 +309,9 @@ public class RemainingActionsTests : CoverageRavenTest
     // Parent-scoped custom queries
     // ------------------------------------------------------------------------------------------
 
-    private static async Task SeedRepositoriesAsync(IDocumentStore store)
+    private static async Task SeedRepositoriesAsync(ISparkStore store)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Repository
         {
             GitHubId = 1, Name = "mine", FullName = "acme/mine", OwnerLogin = "acme", Account = Account.DocumentId(EForgeProvider.GitHub, 1),
@@ -331,16 +328,16 @@ public class RemainingActionsTests : CoverageRavenTest
     /// <summary>The token picker's options for <paramref name="parent"/>, as the caller managing only <c>github:acme</c>.</summary>
     private async Task<List<string>> SelectableRepositoriesAsync(PersistentObject? parent)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoriesAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         var offered = await Create<RepositoryActions>(Managing("github:acme"), session)
             .ApiToken_SelectableRepositories(QueryArgs(parent));
-        // An unresolvable parent answers with an in-memory empty sequence, which RavenDB's
-        // ToListAsync cannot materialize.
-        var rows = offered is IRavenQueryable<Repository> raven ? await raven.ToListAsync() : offered.ToList();
+        // Run through the Spark session, as the query pipeline does: it executes a view's query and an in-memory empty
+        // sequence alike (#756).
+        var rows = await session.ToListAsync(offered);
         return [.. rows.Select(r => r.FullName)];
     }
 
@@ -357,7 +354,7 @@ public class RemainingActionsTests : CoverageRavenTest
     public async Task Token_picker_on_a_token_offers_its_accounts_repositories()
     {
         var token = Page("ApiToken", nameof(ApiToken.Account));
-        token.Id = "ApiTokens/1";
+        token.Id = "apitokens/1";
         token[nameof(ApiToken.Account)].Value = Account.DocumentId(EForgeProvider.GitHub, 1);
 
         (await SelectableRepositoriesAsync(token)).Should().Equal("acme/mine");
@@ -377,13 +374,14 @@ public class RemainingActionsTests : CoverageRavenTest
     [Fact]
     public async Task Account_Repositories_lists_the_repositories_of_its_parent_account()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoriesAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
         var parent = new PersistentObject { Id = Account.DocumentId(EForgeProvider.GitHub, 2), Name = "Account", ObjectTypeId = Guid.NewGuid() };
 
-        var listed = await Create<RepositoryActions>(Managing(), session).Account_Repositories(QueryArgs(parent)).ToListAsync();
+        var listed = await session
+            .ToListAsync(Create<RepositoryActions>(Managing(), session).Account_Repositories(QueryArgs(parent)));
 
         listed.Select(r => r.FullName).Should().Equal("other/theirs");
     }
@@ -391,8 +389,8 @@ public class RemainingActionsTests : CoverageRavenTest
     [Fact]
     public async Task Project_Columns_offers_the_parent_boards_columns_and_nothing_elsewhere()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new GitHubProject
             {
@@ -400,7 +398,7 @@ public class RemainingActionsTests : CoverageRavenTest
             }, GitHubProject.DocumentId("PVT_cols"));
             await seed.SaveChangesAsync();
         }
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var actions = Create<ProjectColumnActions>(session);
         var board = new PersistentObject { Id = GitHubProject.DocumentId("PVT_cols"), Name = "GitHubProject", ObjectTypeId = Guid.NewGuid() };
         var missing = new PersistentObject { Id = GitHubProject.DocumentId("PVT_none"), Name = "GitHubProject", ObjectTypeId = Guid.NewGuid() };
@@ -422,10 +420,10 @@ public class RemainingActionsTests : CoverageRavenTest
     /// acme owns <c>mine</c> and the private <c>second</c>, which share <c>build</c>; other owns <c>theirs</c>, whose check
     /// must never reach acme's account list.
     /// </summary>
-    private static async Task SeedKnownChecksAsync(IDocumentStore store)
+    private static async Task SeedKnownChecksAsync(ISparkStore store)
     {
         await SeedRepositoriesAsync(store);
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         var mine = await seed.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, 1));
         mine!.KnownChecks = [KnownCheck("build", 2), KnownCheck("GitGuardian Security Checks", 1)];
         var theirs = await seed.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, 2));
@@ -444,9 +442,9 @@ public class RemainingActionsTests : CoverageRavenTest
     [Fact]
     public async Task Repository_ForgeChecks_offers_a_manager_the_parent_repositorys_checks()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedKnownChecksAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var mine = Parent("Repository", Repository.DocumentId(EForgeProvider.GitHub, 1));
 
         var offered = await Create<ForgeCheckActions>(Managing("github:acme"), session).Repository_ForgeChecks(QueryArgs(mine));
@@ -458,15 +456,15 @@ public class RemainingActionsTests : CoverageRavenTest
     [Fact]
     public async Task Repository_PullRequestChecks_offers_only_checks_seen_on_a_pull_request()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedKnownChecksAsync(store);
-        using (var patch = store.OpenAsyncSession())
+        using (var patch = store.OpenSession())
         {
             var repository = await patch.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, 1));
             repository!.KnownChecks.Single(c => c.Id == "build").OnPullRequest = true;
             await patch.SaveChangesAsync();
         }
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var mine = Parent("Repository", Repository.DocumentId(EForgeProvider.GitHub, 1));
 
         (await Create<ForgeCheckActions>(Managing("github:acme"), session).Repository_PullRequestChecks(QueryArgs(mine)))
@@ -479,9 +477,9 @@ public class RemainingActionsTests : CoverageRavenTest
     [Fact]
     public async Task Repository_ForgeChecks_offers_nothing_to_a_non_manager_or_under_another_parent()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedKnownChecksAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var mine = Parent("Repository", Repository.DocumentId(EForgeProvider.GitHub, 1));
 
         (await Create<ForgeCheckActions>(Managing("github:other"), session).Repository_ForgeChecks(QueryArgs(mine))).Should().BeEmpty();
@@ -495,10 +493,10 @@ public class RemainingActionsTests : CoverageRavenTest
     [Fact]
     public async Task Account_ForgeChecks_offers_a_manager_one_row_per_name_over_the_accounts_repositories()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedKnownChecksAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
         var acme = Parent("Account", Account.DocumentId(EForgeProvider.GitHub, 1));
 
         var offered = (await Create<ForgeCheckActions>(Managing("github:acme"), session).Account_ForgeChecks(QueryArgs(acme))).ToList();
@@ -514,16 +512,16 @@ public class RemainingActionsTests : CoverageRavenTest
     [Fact]
     public async Task Account_ForgeChecks_gives_one_row_for_names_that_differ_only_in_case()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedKnownChecksAsync(store);
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             var second = await seed.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, 3));
             second!.KnownChecks = [KnownCheck("Build", 6)];
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         var offered = (await Create<ForgeCheckActions>(Managing("github:acme"), session)
             .Account_ForgeChecks(QueryArgs(Parent("Account", Account.DocumentId(EForgeProvider.GitHub, 1))))).ToList();
@@ -535,10 +533,10 @@ public class RemainingActionsTests : CoverageRavenTest
     [Fact]
     public async Task Account_ForgeChecks_offers_nothing_to_a_non_manager_or_under_another_parent()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedKnownChecksAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
         var acme = Parent("Account", Account.DocumentId(EForgeProvider.GitHub, 1));
 
         (await Create<ForgeCheckActions>(Managing("github:other"), session).Account_ForgeChecks(QueryArgs(acme))).Should().BeEmpty();
@@ -578,8 +576,8 @@ public class RemainingActionsTests : CoverageRavenTest
     [InlineData("build (ubuntu-latest, 22.x)")]
     public async Task OnLoadAsync_serves_a_check_by_its_name_without_a_document(string name)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var mapped = new List<ForgeCheck>();
 
         var po = await Create<ForgeCheckActions>(MapperCapturing(mapped), session).OnLoadAsync(name, parent: null);
@@ -593,7 +591,9 @@ public class RemainingActionsTests : CoverageRavenTest
         po.Can.Should().NotBeNull();
         po.Can!.Edit.Should().BeFalse();
         po.Can.Delete.Should().BeFalse();
-        session.Advanced.NumberOfRequests.Should().Be(0, "the page echoes the id; it reads nothing, so it is no existence oracle");
+        // RavenDB counts a session's requests; the other stores have no counter (#777).
+        if (Store.ProviderName == SparkStoreProviders.RavenDb)
+            session.AsRavenSession().Advanced.NumberOfRequests.Should().Be(0, "the page echoes the id; it reads nothing, so it is no existence oracle");
     }
 
     [Theory]
@@ -601,8 +601,8 @@ public class RemainingActionsTests : CoverageRavenTest
     [InlineData("   ")]
     public async Task OnLoadAsync_refuses_a_blank_name(string name)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var mapped = new List<ForgeCheck>();
 
         (await Create<ForgeCheckActions>(MapperCapturing(mapped), session).OnLoadAsync(name, parent: null)).Should().BeNull();
@@ -620,14 +620,14 @@ public class RemainingActionsTests : CoverageRavenTest
     [Fact]
     public async Task A_new_tokens_plaintext_is_shown_once_after_the_save()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var accountId = Account.DocumentId(EForgeProvider.GitHub, 1);
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Account { GitHubId = 1, Login = "acme" }, accountId);
             await seed.SaveChangesAsync();
         }
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var client = Substitute.For<IClientAccessor>();
         var actions = Create<ApiTokenActions>(Managing("github:acme"), session, ManagerServing(Page("ApiToken"), client));
         var token = new ApiToken { Description = "ci" };
@@ -639,7 +639,7 @@ public class RemainingActionsTests : CoverageRavenTest
         await actions.AfterSaveAsync(po, token);
 
         token.Hash.Should().NotBeNullOrEmpty();
-        token.Account.Should().Be(accountId);
+        token.Account.Should().Be(Id<Account>.FromTrusted(accountId));
         client.Received(1).Notify(Arg.Is<string>(m => m.StartsWith("Copy this now, it is shown once: covt_")),
             NotificationKind.Success, TimeSpan.FromMinutes(10));
     }
@@ -647,24 +647,26 @@ public class RemainingActionsTests : CoverageRavenTest
     [Fact]
     public async Task Account_UploadTokens_lists_the_tokens_of_its_parent_account()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Account { GitHubId = 1, Login = "acme" }, Account.DocumentId(EForgeProvider.GitHub, 1));
             await seed.StoreAsync(new Account { GitHubId = 2, Login = "other" }, Account.DocumentId(EForgeProvider.GitHub, 2));
-            await seed.StoreAsync(new ApiToken { Account = Account.DocumentId(EForgeProvider.GitHub, 1), Description = "mine" }, ApiToken.NewDocumentId());
-            await seed.StoreAsync(new ApiToken { Account = Account.DocumentId(EForgeProvider.GitHub, 2), Description = "theirs" }, ApiToken.NewDocumentId());
+            await seed.StoreAsync(new Account { GitHubId = 1, Login = "acme", Provider = EForgeProvider.GitLab }, Account.DocumentId(EForgeProvider.GitLab, 1));
+            await seed.StoreAsync(new ApiToken { Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, 1)), Description = "mine" }, ApiToken.NewDocumentId());
+            await seed.StoreAsync(new ApiToken { Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, 2)), Description = "theirs" }, ApiToken.NewDocumentId());
             // Same numeric id on another forge: matched by document id, so never listed here.
-            await seed.StoreAsync(new ApiToken { Account = Account.DocumentId(EForgeProvider.GitLab, 1), Description = "gitlab twin" }, ApiToken.NewDocumentId());
+            await seed.StoreAsync(new ApiToken { Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitLab, 1)), Description = "gitlab twin" }, ApiToken.NewDocumentId());
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
         var parent = Page("Account", nameof(Account.Login));
         parent.Id = Account.DocumentId(EForgeProvider.GitHub, 1);
         parent[nameof(Account.Login)].Value = "acme";
 
-        var tokens = await Create<ApiTokenActions>(Managing(), session).Account_UploadTokens(QueryArgs(parent)).ToListAsync();
+        var tokens = await session
+            .ToListAsync(Create<ApiTokenActions>(Managing(), session).Account_UploadTokens(QueryArgs(parent)));
 
         tokens.Select(t => t.Description).Should().Equal("mine");
     }

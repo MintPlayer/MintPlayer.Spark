@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Settings.Models;
@@ -14,9 +15,12 @@ namespace MintPlayer.Spark.Settings.Interceptors;
 /// <item>after a committed save or delete the saving instance drops its snapshot, so the change applies there at once.</item>
 /// </list>
 /// </summary>
-internal sealed class SettingInterceptors(SparkSettingsCatalog catalog, ISparkSettings settings)
+internal sealed partial class SettingInterceptors
     : IBeforeSave<Setting>, IAfterSave<Setting>, IAfterDelete<Setting>
 {
+    [Inject] private readonly SparkSettingsCatalog catalog;
+    [Inject] private readonly ISparkSettings settings;
+
     public ValueTask OnBeforeSaveAsync(Setting entity, SaveContext context)
     {
         if (context.Before is Setting stored)

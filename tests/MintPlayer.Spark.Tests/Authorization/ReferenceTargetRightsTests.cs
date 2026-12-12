@@ -83,7 +83,7 @@ public class ReferenceTargetRightsTests : SparkTestDriver
     private async Task<(SparkClient Client, HttpClient Http)> StartAsync(string[] grants)
     {
         var factory = new SparkEndpointFactory<RtContext>(
-            Store,
+            Database,
             [CarModel(), DriverModel()],
             configureServices: services =>
             {
@@ -97,7 +97,7 @@ public class ReferenceTargetRightsTests : SparkTestDriver
         disposables.Add(client);
         disposables.Add(http);
 
-        await SeedAsync(async session =>
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new RtDriver { Name = "Dora" }, "rtdrivers/1");
             await session.StoreAsync(new RtDriver { Name = "Zeno" }, "rtdrivers/2");
@@ -290,7 +290,7 @@ public class ReferenceTargetRightsTests : SparkTestDriver
 
     private async Task<RtCar> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = factories.OfType<SparkEndpointFactory<RtContext>>().Last().OpenSession();
         return (await session.LoadAsync<RtCar>(id))!;
     }
 

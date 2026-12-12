@@ -3,7 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SPARK_RETURN_URL_STATE_KEY, SparkLanguageService, SparkReturnNavigationService, SparkService } from '@mintplayer/ng-spark/services';
+import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
+import { SPARK_RETURN_URL_STATE_KEY, SparkReturnNavigationService } from '@mintplayer/ng-spark/program-units';
 import { SPARK_DETAIL_ACTIONS, SPARK_QUERY_LIST_ACTIONS, SparkDetailContext, SparkQueryListContext } from '@mintplayer/ng-spark/panels';
 import { SparkSoftDeleteService } from './spark-soft-delete.service';
 import { SparkDeletedToggleComponent } from './spark-deleted-toggle.component';

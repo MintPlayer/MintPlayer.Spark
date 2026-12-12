@@ -1,9 +1,7 @@
 using CodeCoverage.Entities;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Dependencies.Lifecycle;
 
@@ -61,17 +59,17 @@ public static class DependencyUpdateSwitch
     /// An account's switch, fanned out over its connected repositories that inherit the account's setting (the others
     /// decide for themselves, so their resolved setting did not change). Not expedited.
     /// </summary>
-    public static async Task<int> FanOutAsync(IAsyncDocumentSession session, IMessageBus bus, string accountId, string transition, DateTimeOffset occurredAt,
+    public static async Task<int> FanOutAsync(ISparkSession session, IMessageBus bus, string accountId, string transition, DateTimeOffset occurredAt,
         CancellationToken ct)
     {
-        var repositories = await session.Query<Repository, Indexes.Repositories_Overview>()
+        var repositoriesRows = await session.ToListAsync(session.Query<Indexes.VRepository, Indexes.Repositories_Overview_View>()
             .Where(r => r.Account == accountId)
-            .Take(1024)
-            .ToListAsync(ct);
-        var followers = repositories.Where(r => r.Id is not null && r.Connection != RepositoryConnection.Disconnected && !r.Archived
+            .Take(1024), ct);
+        var repositories = await session.LoadDocumentsAsync<Repository>(repositoriesRows.Select(r => r.Id), ct);
+        var followers = repositories.Where(r => !r.Id.IsEmpty && r.Connection != RepositoryConnection.Disconnected && !r.Archived
             && r.DependencyUpdates == LookupReferences.EDependencyUpdatesPolicy.Inherit).ToList();
         foreach (var repository in followers)
-            await SignalAsync(bus, repository.Id!, transition, occurredAt, expedite: false, ct);
+            await SignalAsync(bus, repository.Id.Value, transition, occurredAt, expedite: false, ct);
         return followers.Count;
     }
 }

@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -7,28 +8,24 @@ using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Messaging.Services;
 using MintPlayer.Spark.Testing;
 using NSubstitute;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.Tests.Messaging;
 
 /// <summary>
-/// End-to-end tests for <see cref="MessageSubscriptionWorker"/> driving real RavenDB
-/// subscriptions via <see cref="SparkTestDriver"/>. Each test seeds a <see cref="SparkMessage"/>,
-/// starts the worker, and polls for the resulting terminal document state.
+/// End-to-end tests for <see cref="MessageSubscriptionWorker"/> driving the case's store's real subscriptions
+/// (<see cref="MintPlayer.Spark.Abstractions.Storage.ISparkSubscriptions"/>: RavenDB's data subscriptions, the
+/// others' cursors; #777). Each test seeds a <see cref="SparkMessage"/>, starts the worker, and polls for the
+/// resulting terminal document state.
 /// <para>
 /// Workers are intentionally constructed directly (bypassing <see cref="MessageSubscriptionManager"/>)
 /// so tests stay focused on a single queue. <c>MaxDocsPerBatch = 1</c> on the worker means
 /// each message transitions independently.
 /// </para>
 /// </summary>
-public class MessageSubscriptionWorkerE2ETests : SparkTestDriver
+public class MessageSubscriptionWorkerE2ETests : MessagingTestDriver
 {
     private static readonly TimeSpan PollTimeout = TimeSpan.FromSeconds(20);
 
-    // MessageRetrySweeper queries the SparkMessages_ByQueue index (the redelivery tests
-    // depend on it); production deploys it via AddMessaging's middleware.
-    protected override IEnumerable<System.Reflection.Assembly> IndexAssemblies
-        => [typeof(MintPlayer.Spark.Messaging.Indexes.SparkMessages_ByQueue).Assembly];
 
     public record SuccessMessage(string Id);
     public record FailMessage(string Id);
@@ -125,12 +122,12 @@ public class MessageSubscriptionWorkerE2ETests : SparkTestDriver
 
     private async Task<string> SeedAsync<T>(T payload, int maxAttempts = 5)
     {
-        var bus = new MessageBus(Store, Options.Create(new SparkMessagingOptions { MaxAttempts = maxAttempts }));
+        var bus = new MessageBus(Store, NSubstitute.Substitute.For<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(), Options.Create(new SparkMessagingOptions { MaxAttempts = maxAttempts }));
         await bus.BroadcastAsync(payload);
 
-        await Store.WaitForIndexingAsync();
-        using var session = Store.OpenAsyncSession();
-        var stored = await session.Query<SparkMessage>().SingleAsync();
+        await WaitForConsistencyAsync();
+        using var session = OpenSession();
+        var stored = (await session.ToListAsync(session.Query<SparkMessage>())).Single();
         return stored.Id!;
     }
 
@@ -138,7 +135,7 @@ public class MessageSubscriptionWorkerE2ETests : SparkTestDriver
         => AsyncWait.ForAsync(
             async () =>
             {
-                using var session = Store.OpenAsyncSession();
+                using var session = OpenSession();
                 return await session.LoadAsync<SparkMessage>(id);
             },
             predicate,
@@ -163,20 +160,14 @@ public class MessageSubscriptionWorkerE2ETests : SparkTestDriver
     {
         return new MessageSubscriptionWorker(
             queueName,
+            Subscriptions,
             Store,
             serviceProvider,
             serviceProvider.GetRequiredService<IOptions<SparkMessagingOptions>>(),
-            NullLoggerFactory.Instance);
+            NullLoggerFactory.Instance,
+            // The driver readied the case's store before the test, so its readiness is complete at once (#536 D41, #777).
+            new MintPlayer.Spark.Abstractions.Storage.SparkStoreReadiness(NSubstitute.Substitute.For<IServiceProvider>()));
     }
-
-    /// <summary>
-    /// A lease manager that reports the lease as held, because these tests drive the workers
-    /// directly rather than through <see cref="MessageSubscriptionManager"/>, which is what
-    /// normally sets it. Without this the sweeper would skip every pass and the redelivery tests
-    /// would fail for the wrong reason.
-    /// </summary>
-    private MessagingLeaseManager HeldLease()
-        => new(Store, NullLogger<MessagingLeaseManager>.Instance) { IsHeld = true };
 
     /// <summary>
     /// The wake-up mechanism for parked messages. Redelivery tests must run one alongside
@@ -189,6 +180,8 @@ public class MessageSubscriptionWorkerE2ETests : SparkTestDriver
             Store,
             Options.Create(options ?? new SparkMessagingOptions { FallbackPollInterval = TimeSpan.FromSeconds(1) }),
             NullLogger<MessageRetrySweeper>.Instance,
+            // The lease reads as held: these tests drive the workers directly, not through MessageSubscriptionManager,
+            // which normally sets it. Otherwise the sweeper skips every pass and the redelivery tests fail for the wrong reason.
             HeldLease());
     }
 
@@ -204,7 +197,8 @@ public class MessageSubscriptionWorkerE2ETests : SparkTestDriver
         // reads its set from registered IRecipient<T> services via IServiceCollectionAccessor, so
         // both are wired with the same ServiceCollection.
         services.AddSingleton<IMessageTypeAllowList, MessageTypeAllowList>();
-        services.AddSingleton<IDocumentStore>(Store);
+        services.AddSingleton<MessageRecipientRegistry>();
+        AddStore(services); // #536 D40: the case's store (#777)
         services.AddSingleton(Options.Create(options ?? new SparkMessagingOptions { MaxAttempts = 5 }));
         services.AddLogging();
         services.AddScoped<MessageCheckpoint>();
@@ -292,12 +286,14 @@ public class MessageSubscriptionWorkerE2ETests : SparkTestDriver
             return new ServiceCollectionAccessor(inner);
         });
         services.AddSingleton<IMessageTypeAllowList, MessageTypeAllowList>();
+        // The processor lists recipients from the registry (#800 D6): one that knows none.
+        services.AddSingleton(new MessageRecipientRegistry(accessor: null));
         // Everything the worker needs beyond its recipients. This test builds its provider inline
         // rather than through the shared helper — because it deliberately makes the allow-list and
         // the resolvable recipients disagree — so the rest has to be added explicitly. Without
         // MessageProcessor the batch handler throws on resolution and the message simply stays
         // Pending, which is a confusing way for this to fail.
-        services.AddSingleton<IDocumentStore>(Store);
+        AddStore(services); // #536 D40: the case's store (#777)
         services.AddSingleton(Options.Create(new SparkMessagingOptions { MaxAttempts = 5 }));
         services.AddLogging();
         services.AddScoped<MessageCheckpoint>();
@@ -489,12 +485,12 @@ public class MessageSubscriptionWorkerE2ETests : SparkTestDriver
         var recipient = new SuccessRecipient();
         var sp = ProviderFor<SuccessMessage, SuccessRecipient>(recipient);
 
-        var bus = new MessageBus(Store, Options.Create(new SparkMessagingOptions()));
+        var bus = new MessageBus(Store, NSubstitute.Substitute.For<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(), Options.Create(new SparkMessagingOptions()));
         await bus.DelayBroadcastAsync(new SuccessMessage("orders/delayed"), TimeSpan.FromSeconds(1));
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
         string id;
-        using (var session = Store.OpenAsyncSession())
-            id = (await session.Query<SparkMessage>().SingleAsync()).Id!;
+        using (var session = OpenSession())
+            id = (await session.ToListAsync(session.Query<SparkMessage>())).Single().Id!;
 
         var worker = NewWorker(typeof(SuccessMessage).FullName!, sp);
         var sweeper = NewSweeper();
@@ -587,7 +583,7 @@ public class MessageSubscriptionWorkerE2ETests : SparkTestDriver
         var touched = await NewSweeper().SweepOnceAsync(CancellationToken.None);
         touched.Should().Be(2);
 
-        using var verify = Store.OpenAsyncSession();
+        using var verify = OpenSession();
         (await verify.LoadAsync<SparkMessage>(dueFailedId)).WakeUp.Should().BeTrue();
         (await verify.LoadAsync<SparkMessage>(duePendingId)).WakeUp.Should().BeTrue();
         (await verify.LoadAsync<SparkMessage>(futureFailedId)).WakeUp.Should().BeFalse();

@@ -38,9 +38,9 @@ public class NestedRefreshEndpointTests(NestedRefreshEndpointTests.Host host)
     /// One host for the class (M8 item 5). A refresh writes nothing; the cases that do store a
     /// policy get a server-assigned id and only ever load that id back.
     /// </summary>
-    public sealed class Host : SharedSparkHost<NestedRefreshContext>
+    public sealed class Host : SparkSharedHost<NestedRefreshContext>
     {
-        protected override SparkEndpointFactory<NestedRefreshContext> CreateFactory() => new(Store, [
+        protected override SparkEndpointFactory<NestedRefreshContext> CreateFactory() => new(Database, [
             NestedRefreshModels.Policy(PolicyTypeId),
             NestedRefreshModels.Gate(GateTypeId),
             NestedRefreshModels.Row(RowTypeId),
@@ -249,7 +249,7 @@ public class NestedRefreshEndpointTests(NestedRefreshEndpointTests.Host host)
         // silently drops a field passes every assertion made about what it returns.
         var created = await _client.CreatePersistentObjectAsync(PolicyWithGate("fixed", 75));
 
-        using var session = Store.OpenAsyncSession();
+        using var session = host.Factory.OpenSession();
         var stored = await session.LoadAsync<NestedRefreshPolicy>(created.Id);
 
         stored.Gate.Should().NotBeNull();
@@ -267,7 +267,7 @@ public class NestedRefreshEndpointTests(NestedRefreshEndpointTests.Host host)
         edited.Etag = created.Etag;
         await _client.UpdatePersistentObjectAsync(edited);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = host.Factory.OpenSession();
         var stored = await session.LoadAsync<NestedRefreshPolicy>(created.Id);
 
         stored.Gate!.Mode.Should().Be("fixed");
@@ -289,7 +289,7 @@ public class NestedRefreshEndpointTests(NestedRefreshEndpointTests.Host host)
 
         created.Id.Should().NotBeNullOrEmpty();
 
-        using var session = Store.OpenAsyncSession();
+        using var session = host.Factory.OpenSession();
         var stored = await session.LoadAsync<NestedRefreshPolicy>(created.Id);
         stored.Gate!.Target.Should().Be(null);
     }
@@ -329,7 +329,7 @@ public class NestedRefreshEndpointTests(NestedRefreshEndpointTests.Host host)
 
     private async Task<string> SeedPolicyAsync(string name)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = host.Factory.OpenSession();
         var policy = new NestedRefreshPolicy { Name = name };
         await session.StoreAsync(policy);
         await session.SaveChangesAsync();

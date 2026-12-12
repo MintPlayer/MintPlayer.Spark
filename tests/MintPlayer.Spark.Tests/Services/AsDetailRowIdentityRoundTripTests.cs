@@ -101,10 +101,10 @@ public class AsDetailRowIdentityRoundTripTests(AsDetailRowIdentityRoundTripTests
     /// One host for the class (M8 item 5). Each case creates its own order under a server-assigned
     /// id and only ever point-loads that id, so a sibling's orders are unreachable from it.
     /// </summary>
-    public sealed class Host : SharedSparkHost<OrderContext>
+    public sealed class Host : SparkSharedHost<OrderContext>
     {
         protected override SparkEndpointFactory<OrderContext> CreateFactory()
-            => new(Store, [OrderModel(), LineModel()]);
+            => new(Database, [OrderModel(), LineModel()]);
     }
 
     private readonly SparkEndpointFactory<OrderContext> _factory = host.Factory;
@@ -159,7 +159,7 @@ public class AsDetailRowIdentityRoundTripTests(AsDetailRowIdentityRoundTripTests
     /// <summary>Reads the stored document, never the object the save returned.</summary>
     private async Task<Order> FromDatabaseAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var order = await session.LoadAsync<Order>(id);
         order.Should().NotBeNull($"'{id}' should exist in the database");
         return order!;
@@ -216,7 +216,7 @@ public class AsDetailRowIdentityRoundTripTests(AsDetailRowIdentityRoundTripTests
             OrderPo(null, "ORD-3", Line(null, "apple", 1), Line(null, "pear", 2)));
 
         // Stamp the server-owned field the way a background process would.
-        using (var session = Store.OpenAsyncSession())
+        using (var session = _factory.OpenSession())
         {
             var order = await session.LoadAsync<Order>(created.Id);
             order.Lines[0].Note = "restocked 2026-09-09";

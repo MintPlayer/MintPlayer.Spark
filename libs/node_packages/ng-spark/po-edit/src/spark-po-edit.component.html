@@ -21,6 +21,8 @@
     </bs-alert>
   }
 
+  <spark-page-notifications [notifications]="item()?.notifications" />
+
   <spark-po-conflict-dialog
     [conflicts]="pendingConflicts()"
     [referenceLabels]="conflictReferenceLabels()"

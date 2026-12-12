@@ -2,16 +2,14 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Indexes;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Services;
 
 [Register(typeof(IBaseResolver), ServiceLifetime.Scoped)]
 public partial class BaseResolver : IBaseResolver
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
 
     // Generous enough to step over a run of cancelled/uncovered default-branch
@@ -50,15 +48,14 @@ public partial class BaseResolver : IBaseResolver
         // learn their default branch, so the head's own branch beats nothing.
         var branch = repository.DefaultBranch ?? head.Branch;
         var query = session.Query<VCommit, Commits_ByRepository>()
-            .Where(r => r.Repository == repository.Id && r.HasCoverage);
+            .Where(r => r.Repository == repository.Id.Value && r.HasCoverage);
         if (branch is not null)
             query = query.Where(r => r.Branch == branch);
 
-        var candidates = await query
+        var candidatesRows = await session.ToListAsync(query
             .OrderByDescending(r => r.Date)
-            .OfType<Commit>()
-            .Take(WalkLimit)
-            .ToListAsync(cancellationToken);
+            .Take(WalkLimit), cancellationToken);
+        var candidates = await session.LoadDocumentsAsync<Commit>(candidatesRows.Select(r => r.Id), cancellationToken);
 
         foreach (var candidate in candidates)
         {
@@ -81,7 +78,7 @@ public partial class BaseResolver : IBaseResolver
     /// </summary>
     private async Task<string?> UsableBuildIdAsync(Commit? commit, CancellationToken cancellationToken)
     {
-        if (commit?.Coverage is null || commit.LatestBuildId is null || commit.Id is null)
+        if (commit?.Coverage is null || commit.LatestBuildId is null || commit.Id.IsEmpty)
             return null;
 
         // ⚠️ Fork-contributed coverage is never a comparison base, and this is the chokepoint all
@@ -97,10 +94,10 @@ public partial class BaseResolver : IBaseResolver
         // An assembled commit is usable by definition (the assembly is the
         // preferred base); a bare finalized build remains acceptable for commits
         // that predate assemblies.
-        if (await session.Advanced.ExistsAsync(CommitAssembly.DocumentId(commit.Id), cancellationToken))
+        if (await session.ExistsAsync(typeof(CommitAssembly), CommitAssembly.DocumentId(commit.Id.Value), cancellationToken))
             return commit.LatestBuildId;
 
-        return await session.Advanced.ExistsAsync(BuildTreeSummary.DocumentId(commit.LatestBuildId), cancellationToken)
+        return await session.ExistsAsync(typeof(BuildTreeSummary), BuildTreeSummary.DocumentId(commit.LatestBuildId), cancellationToken)
             ? commit.LatestBuildId
             : null;
     }

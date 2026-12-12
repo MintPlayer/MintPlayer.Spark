@@ -51,6 +51,34 @@ public class VersioningConfigTests
         => new VersioningConfig { Packages = new() { ["not an id"] = new VersioningPackageConfig() } }.Validate()
             .Should().Equal("versioning.packages: 'not an id' is not a package id.");
 
+    // A package built from sources outside its folder, such as a Polyglot twin generated at build time, names them as
+    // inputs. They are pathspecs taken literally, so a glob would match nothing; only a path as git names it is kept.
+    [Theory]
+    [InlineData("")]
+    [InlineData("../outside")]
+    [InlineData("/etc")]
+    [InlineData("libs/../gs1")]
+    [InlineData("libs/gs1/")]
+    [InlineData("libs/gs1/pg/*.pg")]
+    [InlineData("libs/gs1/pg/a?.pg")]
+    public void A_package_input_must_be_a_repository_path(string input)
+        => new VersioningConfig { Packages = new() { ["@acme/web"] = new() { Inputs = [input] } } }.Validate()
+            .Should().Equal($"versioning.packages.@acme/web.inputs: '{input}' is not a repository path (a folder or a file, no globs).");
+
+    [Fact]
+    public void A_package_names_sixteen_inputs_at_most()
+        => new VersioningConfig { Packages = new() { ["@acme/web"] = new() { Inputs = [.. Enumerable.Range(0, 17).Select(i => $"src/{i}")] } } }.Validate()
+            .Should().Equal("versioning.packages.@acme/web.inputs lists more than 16 paths.");
+
+    [Fact]
+    public void Accepted_package_inputs_reach_the_settings()
+    {
+        var config = new VersioningConfig { Packages = new() { ["@acme/web"] = new() { Inputs = ["libs/gs1/pg", "libs/gs1/Gs1.csproj"] } } };
+        config.Validate().Should().BeEmpty();
+
+        config.ToSettings().PackageInputs["@acme/web"].Should().Equal("libs/gs1/pg", "libs/gs1/Gs1.csproj");
+    }
+
     [Fact]
     public void Accepted_groups_reach_the_settings_as_lockstep_groups()
     {

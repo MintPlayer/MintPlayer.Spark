@@ -1,5 +1,5 @@
 using CodeCoverage.Entities;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Services;
 
@@ -16,17 +16,17 @@ namespace CodeCoverage.Services;
 public interface IGitHubIndexQueries
 {
     /// <summary>Repositories whose current <c>owner/name</c> is <paramref name="fullName"/>, on any forge.</summary>
-    Task<List<Repository>> RepositoriesNamedAsync(IAsyncDocumentSession session, string fullName, int take, CancellationToken cancellationToken);
+    Task<List<Repository>> RepositoriesNamedAsync(ISparkSession session, string fullName, int take, CancellationToken cancellationToken);
 
     /// <summary>Repositories that used to be known as <paramref name="fullName"/>, on any forge.</summary>
-    Task<List<Repository>> RepositoriesPreviouslyNamedAsync(IAsyncDocumentSession session, string fullName, int take, CancellationToken cancellationToken);
+    Task<List<Repository>> RepositoriesPreviouslyNamedAsync(ISparkSession session, string fullName, int take, CancellationToken cancellationToken);
 
     /// <summary>Whether an account with this owner key exists.</summary>
-    Task<bool> AccountExistsAsync(IAsyncDocumentSession session, string ownerKey, CancellationToken cancellationToken);
+    Task<bool> AccountExistsAsync(ISparkSession session, string ownerKey, CancellationToken cancellationToken);
 
     /// <summary>The repositories of one account.</summary>
-    Task<List<Repository>> RepositoriesOfAccountAsync(IAsyncDocumentSession session, string accountId, int take, CancellationToken cancellationToken);
+    Task<List<Repository>> RepositoriesOfAccountAsync(ISparkSession session, string accountId, int take, CancellationToken cancellationToken);
 
     /// <summary>The project boards of one account.</summary>
-    Task<List<GitHubProject>> ProjectsOfAccountAsync(IAsyncDocumentSession session, string accountId, int take, CancellationToken cancellationToken);
+    Task<List<GitHubProject>> ProjectsOfAccountAsync(ISparkSession session, string accountId, int take, CancellationToken cancellationToken);
 }

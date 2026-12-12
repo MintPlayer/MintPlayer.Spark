@@ -1,10 +1,10 @@
+using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Text.Json;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Dependencies.Policy;
 using CodeCoverage.Entities;
 using Microsoft.AspNetCore.Mvc;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 
 namespace CodeCoverage.Controllers;
 
@@ -20,10 +20,11 @@ public partial class BrowseController
     {
         var listing = await scope.ListAccountAsync(provider, login, cancellationToken);
         if (listing is null) return Refuse();
-        var visible = listing.Repositories.Where(r => r.Id is not null).ToList();
-        var account = visible.FirstOrDefault(r => r.Account is not null)?.Account is { } accountId
-            ? await session.LoadAsync<Account>(accountId, cancellationToken)
-            : await session.Query<Account, Indexes.Accounts_Overview>().Where(a => a.OwnerKey == listing.OwnerKey).FirstOrDefaultAsync(cancellationToken);
+        var visible = listing.Repositories.Where(r => !r.Id.IsEmpty).ToList();
+        var accountId = visible.FirstOrDefault(r => r.Account is not null)?.Account
+            ?? (await session.FirstOrDefaultAsync(session.Query<Indexes.VAccount, Indexes.Accounts_Overview_View>()
+                .Where(a => a.OwnerKey == listing.OwnerKey), cancellationToken))?.Id;
+        var account = accountId is null ? null : await session.LoadAsync<Account>(accountId, cancellationToken);
         var input = await DependencyInputAsync(visible, account, cancellationToken);
         return Ok(DependencyFleetView.Build(input));
     }
@@ -41,7 +42,7 @@ public partial class BrowseController
 
     private async Task<DependencyFleetInput> DependencyInputAsync(IReadOnlyList<Repository> visible, Account? account, CancellationToken cancellationToken)
     {
-        var ids = visible.Select(r => r.Id!).ToList();
+        var ids = visible.Select(r => r.Id.Value).ToList();
         if (ids.Count == 0)
             return new DependencyFleetInput { Repositories = [], Account = account, Now = DateTimeOffset.UtcNow };
 
@@ -49,19 +50,16 @@ public partial class BrowseController
         var runs = await session.LoadAsync<DependencyUpdateRun>(ids.Select(DependencyUpdateRun.ForRepository), cancellationToken);
         var states = await session.LoadAsync<DependencyUpdateState>(ids.Select(DependencyUpdateState.ForRepository), cancellationToken);
         var manifests = await session.LoadAsync<RepositoryManifest>(ids.Select(RepositoryManifest.ForRepository), cancellationToken);
-        // The run data holds the lookup report too (large); only the report is read, as a server-side projection.
-        var dataIds = ids.Select(DependencyUpdateRunData.ForRepository).ToList();
-        var reports = await session.Query<DependencyUpdateRunData>()
-            .Where(d => d.Id.In(dataIds))
-            .Select(d => new ReportOnly { Id = d.Id, ReportJson = d.ReportJson })
-            .ToListAsync(cancellationToken);
-        var fleet = account?.Id is { } accountId ? await session.LoadAsync<DependencyFleetState>(DependencyFleetState.ForAccount(accountId), cancellationToken) : null;
+        // The run data is read whole, for its report: the lookup, plans and patches beside it are most of the document
+        // (#756 M8f: 4.9 KB of 38.9 KB on a local copy). It used to be a server-side RQL projection of the report alone;
+        // a view would keep that, at the price of a production index for one page.
+        var data = await session.LoadAsync<DependencyUpdateRunData>(ids.Select(DependencyUpdateRunData.ForRepository), cancellationToken);
+        var fleet = account?.Id is { } accountId ? await session.LoadAsync<DependencyFleetState>(DependencyFleetState.ForAccount(accountId.Value), cancellationToken) : null;
 
-        var byData = reports.Where(r => r.Id is not null && r.ReportJson is not null).ToDictionary(r => r.Id!, r => r.ReportJson!, StringComparer.OrdinalIgnoreCase);
-        var reportByRepo = new Dictionary<string, DependencyRunReport>(StringComparer.Ordinal);
+        var reportByRepo = new Dictionary<string, DependencyRunReport>(StringComparer.OrdinalIgnoreCase);
         foreach (var id in ids)
         {
-            if (!byData.TryGetValue(DependencyUpdateRunData.ForRepository(id), out var json))
+            if (data.GetValueOrDefault(DependencyUpdateRunData.ForRepository(id))?.ReportJson is not { } json)
                 continue;
             try
             {
@@ -87,18 +85,12 @@ public partial class BrowseController
         };
     }
 
-    private static Dictionary<string, T> Pick<T>(IEnumerable<string> ids, Dictionary<string, T> loaded, Func<string, string> idOf) where T : class
+    private static Dictionary<string, T> Pick<T>(IEnumerable<string> ids, IReadOnlyDictionary<string, T?> loaded, Func<string, string> idOf) where T : class
     {
-        var result = new Dictionary<string, T>(StringComparer.Ordinal);
+        var result = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
         foreach (var id in ids)
             if (loaded.GetValueOrDefault(idOf(id)) is { } document)
                 result[id] = document;
         return result;
-    }
-
-    private sealed class ReportOnly
-    {
-        public string? Id { get; set; }
-        public string? ReportJson { get; set; }
     }
 }

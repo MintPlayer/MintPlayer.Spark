@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
@@ -6,8 +7,6 @@ using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -29,9 +28,10 @@ public class RefusedWriteEvictionTests : SparkTestDriver
     {
         await base.InitializeAsync();
         factory = new SparkEndpointFactory<EvContext>(
-            Store,
+            Database,
             [NoteModel()],
-            configureServices: services => services.AddScoped<EvNoteActions>(),
+            // EvSide is no persistent object: only the interceptor writes it, so the store learns its table here (#777).
+            configureServices: services => services.AddScoped<EvNoteActions>().AddSparkStoredType<EvSide>(),
             configureSpark: spark => spark.AddInterceptor<EvSideWritingInterceptor>());
     }
 
@@ -41,21 +41,21 @@ public class RefusedWriteEvictionTests : SparkTestDriver
         await base.DisposeAsync();
     }
 
-    private Task SeedAsync(params (string Id, string Title)[] notes) => SeedAsync(async session =>
+    private Task SeedAsync(params (string Id, string Title)[] notes) => factory.SeedAsync(async session =>
     {
         foreach (var (id, title) in notes)
             await session.StoreAsync(new EvNote { Title = title }, id);
     });
 
-    private async Task<bool> ExistsAsync(string id)
+    private async Task<bool> ExistsAsync<T>(string id) where T : class
     {
-        using var session = Store.OpenAsyncSession();
-        return await session.Advanced.ExistsAsync(id);
+        using var session = factory.OpenSession();
+        return await session.ExistsAsync(typeof(T), id);
     }
 
     private async Task<string?> TitleAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = factory.OpenSession();
         return (await session.LoadAsync<EvNote>(id))?.Title;
     }
 
@@ -82,9 +82,9 @@ public class RefusedWriteEvictionTests : SparkTestDriver
             await db.SavePersistentObjectAsync(Edit("EvNotes/2", "allowed"));
         }
 
-        (await ExistsAsync($"EvSides/saved/{EvNoteActions.Forbidden}")).Should().BeFalse(
+        (await ExistsAsync<EvSide>($"EvSides/saved/{EvNoteActions.Forbidden}")).Should().BeFalse(
             "the side document belongs to the refused save; the next SaveChangesAsync must not commit it");
-        (await ExistsAsync("EvSides/saved/allowed")).Should().BeTrue("the allowed save's own side document is written");
+        (await ExistsAsync<EvSide>("EvSides/saved/allowed")).Should().BeTrue("the allowed save's own side document is written");
         (await TitleAsync("EvNotes/1")).Should().Be("one", "the refused target is untouched");
         (await TitleAsync("EvNotes/2")).Should().Be("allowed");
     }
@@ -96,7 +96,7 @@ public class RefusedWriteEvictionTests : SparkTestDriver
 
         using (var scope = factory.CreateScope())
         {
-            var session = scope.ServiceProvider.GetRequiredService<IAsyncDocumentSession>();
+            var session = scope.ServiceProvider.GetRequiredService<ISparkSession>();
             var db = scope.ServiceProvider.GetRequiredService<IDatabaseAccess>();
 
             // Earlier in the request, something changed a document and has not saved yet.
@@ -109,7 +109,7 @@ public class RefusedWriteEvictionTests : SparkTestDriver
         }
 
         (await TitleAsync("EvNotes/2")).Should().Be("pending", "a change made before the refused save is not the refused save's to take back");
-        (await ExistsAsync($"EvSides/saved/{EvNoteActions.Forbidden}")).Should().BeFalse();
+        (await ExistsAsync<EvSide>($"EvSides/saved/{EvNoteActions.Forbidden}")).Should().BeFalse();
     }
 
     [Fact]
@@ -127,11 +127,11 @@ public class RefusedWriteEvictionTests : SparkTestDriver
             await db.DeletePersistentObjectAsync(NoteTypeId, "EvNotes/4");
         }
 
-        (await ExistsAsync($"EvSides/deleted/{EvSideWritingInterceptor.Locked}")).Should().BeFalse(
+        (await ExistsAsync<EvSide>($"EvSides/deleted/{EvSideWritingInterceptor.Locked}")).Should().BeFalse(
             "the side document belongs to the refused delete; the next SaveChangesAsync must not commit it");
-        (await ExistsAsync("EvSides/deleted/four")).Should().BeTrue("the allowed delete's own side document is written");
-        (await ExistsAsync("EvNotes/3")).Should().BeTrue("the refused delete deleted nothing");
-        (await ExistsAsync("EvNotes/4")).Should().BeFalse();
+        (await ExistsAsync<EvSide>("EvSides/deleted/four")).Should().BeTrue("the allowed delete's own side document is written");
+        (await ExistsAsync<EvNote>("EvNotes/3")).Should().BeTrue("the refused delete deleted nothing");
+        (await ExistsAsync<EvNote>("EvNotes/4")).Should().BeFalse();
     }
 
     private static EntityTypeFile NoteModel() => new()
@@ -182,7 +182,7 @@ public class EvNoteActions(IEntityMapper mapper) : DefaultPersistentObjectAction
 /// Stores a side document in every before-hook — what Contributions does with a contribution — and
 /// refuses the delete of a <see cref="Locked"/> note after storing it.
 /// </summary>
-public sealed class EvSideWritingInterceptor(IAsyncDocumentSession session) : IBeforeSave, IBeforeDelete
+public sealed class EvSideWritingInterceptor(ISparkSession session) : IBeforeSave, IBeforeDelete
 {
     public const string Locked = "locked";
 

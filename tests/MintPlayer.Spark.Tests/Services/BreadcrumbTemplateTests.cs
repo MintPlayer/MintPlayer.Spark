@@ -110,4 +110,31 @@ public class BreadcrumbTemplateTests
         tokens[1].Should().BeOfType<FieldToken>().Which.AttributeName.Should().Be("Name");
         tokens[2].Should().BeEquivalentTo(new LiteralToken("}"));
     }
+
+    [Fact]
+    public void Parsing_a_template_parsed_before_allocates_nothing()
+    {
+        // The resolver and the embedded renderer parse the type's template once per row they render (#701, PRD F6).
+        var template = new string("{Name} ({City})".AsSpan());
+        BreadcrumbTemplate.Parse(template);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+            BreadcrumbTemplate.Parse(template);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.Should().Be(0);
+        BreadcrumbTemplate.Parse(template).Should().HaveCount(4);
+    }
+
+    [Fact]
+    public void A_malformed_template_throws_every_time()
+    {
+        var template = new string("{Name".AsSpan());
+
+        var act = () => BreadcrumbTemplate.Parse(template);
+
+        act.Should().Throw<FormatException>();
+        act.Should().Throw<FormatException>();
+    }
 }

@@ -1,3 +1,6 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions;
 using System.Text.Json;
 using CodeCoverage.CommitGraph;
 using CodeCoverage.Entities;
@@ -5,7 +8,6 @@ using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -17,13 +19,13 @@ public class GitHubAvatarResolverTests
 
     private static Repository Target(string fullName = "acme/widget", bool installed = true) => new()
     {
-        Id = Repository.DocumentId(EForgeProvider.GitHub, 910040), GitHubId = 910040, Name = "widget", FullName = fullName,
+        Id = Id<Repository>.FromTrusted(Repository.DocumentId(EForgeProvider.GitHub, 910040)), GitHubId = 910040, Name = "widget", FullName = fullName,
         OwnerLogin = "acme", Account = installed ? AccountId : null,
     };
 
     private static GitHubAvatarResolver Resolver(StubGitHub github, long? installationId = 4242)
     {
-        var session = Substitute.For<IAsyncDocumentSession>();
+        var session = Substitute.For<ISparkSession>();
         session.LoadAsync<Account>(AccountId, Arg.Any<CancellationToken>()).Returns(new Account { GitHubId = 77, Login = "acme", InstallationId = installationId });
         return new GitHubAvatarResolver(session, github, NullLogger<GitHubAvatarResolver>.Instance);
     }

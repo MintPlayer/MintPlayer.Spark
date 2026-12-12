@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
-using Raven.Client.Documents.Session;
 using SeoTester.Entities;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace SeoTester.Rendering;
 
@@ -13,7 +13,7 @@ namespace SeoTester.Rendering;
 public static partial class RenderSample
 {
     /// <summary>The sample among the pages <paramref name=run/> stored (<see cref="Crawler.RunPipeline.LoadRunPagesAsync"/>).</summary>
-    public static async Task<List<PageResult>> PickAsync(IAsyncDocumentSession session, AuditRun run, CrawlFrontier? frontier, int count, CancellationToken cancellationToken)
+    public static async Task<List<PageResult>> PickAsync(ISparkSession session, AuditRun run, CrawlFrontier? frontier, int count, CancellationToken cancellationToken)
         => count <= 0 ? [] : Pick(await Crawler.RunPipeline.LoadRunPagesAsync(session, run, frontier, cancellationToken), count);
 
     public static List<PageResult> Pick(IEnumerable<PageResult> pages, int count)

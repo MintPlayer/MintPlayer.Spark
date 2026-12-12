@@ -1,6 +1,5 @@
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
-using Raven.Client.Exceptions;
+using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Entities;
 
 namespace SeoTester.Catalogue;
@@ -18,8 +17,11 @@ namespace SeoTester.Catalogue;
 /// Idempotent and safe on several instances: writes are optimistic, so an administrator's save in between makes the
 /// pass retry from the fresh document instead of overwriting it.
 /// </summary>
-internal sealed class CatalogueSeeder(IDocumentStore store, ILogger<CatalogueSeeder> logger) : IHostedLifecycleService
+internal sealed partial class CatalogueSeeder : IHostedLifecycleService
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ILogger<CatalogueSeeder> logger;
+
     private const int Attempts = 5;
 
     public async Task StartedAsync(CancellationToken cancellationToken)
@@ -33,7 +35,7 @@ internal sealed class CatalogueSeeder(IDocumentStore store, ILogger<CatalogueSee
                     logger.LogInformation("Check catalogue: {Added} added, {Refreshed} refreshed from the shipped catalogue.", added, refreshed);
                 return;
             }
-            catch (ConcurrencyException) when (attempt < Attempts)
+            catch (SparkStoreConcurrencyException) when (attempt < Attempts)
             {
                 // An administrator saved an entry (or another instance seeded) in between; read again.
             }
@@ -43,8 +45,8 @@ internal sealed class CatalogueSeeder(IDocumentStore store, ILogger<CatalogueSee
     /// <summary>One pass over <paramref name="shipped"/>: the number of entries added and refreshed.</summary>
     internal async Task<(int Added, int Refreshed)> SeedAsync(IReadOnlyList<ShippedCheck> shipped, CancellationToken cancellationToken)
     {
-        using var session = store.OpenAsyncSession();
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        using var session = store.OpenSession();
+        session.OptimisticConcurrency = true;
 
         int added = 0, refreshed = 0;
         foreach (var chunk in shipped.Chunk(128))
@@ -64,7 +66,7 @@ internal sealed class CatalogueSeeder(IDocumentStore store, ILogger<CatalogueSee
                 {
                     var created = new CheckDefinition();
                     CheckDefinitionMapping.Apply(check, created);
-                    // An empty change vector: the write fails if the document appeared in the meantime.
+                    // An empty version: the write fails if the document appeared in the meantime.
                     await session.StoreAsync(created, string.Empty, id, cancellationToken);
                     added++;
                 }

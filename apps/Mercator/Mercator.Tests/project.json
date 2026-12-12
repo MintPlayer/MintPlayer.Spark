@@ -1,0 +1,31 @@
+{
+  "name": "Mercator.Tests",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "targets": {
+    "test": {
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/apps/Mercator/Mercator/App_Data/**/*",
+        "{workspaceRoot}/apps/Mercator/Mercator/appsettings*.json",
+        "{workspaceRoot}/libs/mercator/cad/conformance/**/*",
+        "{workspaceRoot}/tools/ci/build-libredwg.sh",
+        { "env": "MERCATOR_AUDIT_PYTHON" },
+        { "env": "MERCATOR_DWGREAD" },
+        "{workspaceRoot}/tools/test-shard.mjs",
+        { "env": "SPARK_TEST_FILTER" },
+        { "env": "SPARK_TEST_DATABASE" }
+      ],
+      "options": {
+        "cwd": "apps/Mercator/Mercator.Tests",
+        "command": "node ../../../tools/test-shard.mjs . dotnet test --no-build --no-restore --settings ../../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage",
+        "args": []
+      },
+      "configurations": {
+        "local": {
+          "command": "dotnet test --no-build --no-restore"
+        }
+      }
+    }
+  }
+}

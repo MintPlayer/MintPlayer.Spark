@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Commands;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -5,7 +7,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Logging;
-using Raven.Client.Documents;
 
 namespace CodeCoverage.Tests.Commands;
 
@@ -65,9 +66,9 @@ internal sealed class RecordingLoggerScopes<T> : ILoggerScopeProvider<T>
         return Task.CompletedTask;
     }
 
-    private sealed class Scope(string id) : ILoggerScope
+    private sealed class Scope(MintPlayer.Spark.Abstractions.Id<MintPlayer.Spark.Logging.Models.Log> id) : ILoggerScope
     {
-        public string Id { get; } = id;
+        public MintPlayer.Spark.Abstractions.Id<MintPlayer.Spark.Logging.Models.Log> Id { get; } = id;
         public ILogger Logger => NullLogger.Instance;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         public void Dispose() { }
@@ -76,8 +77,9 @@ internal sealed class RecordingLoggerScopes<T> : ILoggerScopeProvider<T>
 
 internal static class CommandTestKit
 {
-    public static CommandLifecycle Lifecycle(IDocumentStore store, IForgeCommentReactions reactions, TimeProvider? time = null,
-        RecordingLoggerScopes<CommandLifecycle>? logs = null, int? retentionDays = null)
+    /// <summary>The lifecycle over the test's store (#756 M8j, #777).</summary>
+    public static CommandLifecycle Lifecycle(ISparkStore store, IForgeCommentReactions reactions,
+        TimeProvider? time = null, RecordingLoggerScopes<CommandLifecycle>? logs = null, int? retentionDays = null)
         => new(store, [reactions], logs ?? new RecordingLoggerScopes<CommandLifecycle>(),
             new ConfigurationBuilder().AddInMemoryCollection(retentionDays is { } days
                 ? new Dictionary<string, string?> { ["Coverage:Retention:CommandInvocationDays"] = days.ToString(System.Globalization.CultureInfo.InvariantCulture) }
@@ -85,9 +87,9 @@ internal static class CommandTestKit
             time ?? TimeProvider.System, NullLogger<CommandLifecycle>.Instance);
 
     /// <summary>The command record of a comment in a repository.</summary>
-    public static async Task<CommandInvocation?> InvocationAsync(IDocumentStore store, Repository repository, long commentId)
+    public static async Task<CommandInvocation?> InvocationAsync(ISparkStore store, Repository repository, long commentId)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await session.LoadAsync<CommandInvocation>(CommandInvocation.DocumentId(repository.Provider, repository.GitHubId, commentId));
     }
 }

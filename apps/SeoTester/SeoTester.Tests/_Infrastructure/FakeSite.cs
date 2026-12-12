@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using Raven.Client.Documents;
 using SeoTester.Entities;
 using SeoTester.LookupReferences;
 
@@ -30,13 +29,13 @@ internal static class FakeSite
         web.Pages["https://hstspreload.org/api/v2/status?domain=example.com"] = new FakeResponse(HttpStatusCode.OK, Fixture("hsts_status_example.com.json"), ContentType: "application/json");
     }
 
-    public static async Task<AuditRun> WaitForAsync(IDocumentStore store, string runId, Func<AuditRun, bool> until, TimeSpan timeout)
+    public static async Task<AuditRun> WaitForAsync(ISparkStore store, string runId, Func<AuditRun, bool> until, TimeSpan timeout)
     {
         var watch = Stopwatch.StartNew();
         AuditRun? run = null;
         while (watch.Elapsed < timeout)
         {
-            using (var session = store.OpenAsyncSession())
+            using (var session = store.OpenSession())
                 run = await session.LoadAsync<AuditRun>(runId);
             if (run is not null && until(run))
                 return run;
@@ -45,6 +44,6 @@ internal static class FakeSite
         throw new TimeoutException($"Run {runId} did not get there within {timeout}: status {run?.Status}, phase {run?.Phase}, pages {run?.PagesDone}, error {run?.Error}.");
     }
 
-    public static Task<AuditRun> FinishedAsync(IDocumentStore store, string runId, TimeSpan? timeout = null)
+    public static Task<AuditRun> FinishedAsync(ISparkStore store, string runId, TimeSpan? timeout = null)
         => WaitForAsync(store, runId, r => AuditRunStatus.Finished.Contains(r.Status), timeout ?? TimeSpan.FromSeconds(90));
 }

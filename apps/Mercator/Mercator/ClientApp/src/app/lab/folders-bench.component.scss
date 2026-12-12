@@ -1,0 +1,17 @@
+// The file manager fills what the window leaves below the bench's bar; its splitter needs a height.
+.folders-bench bs-file-manager {
+  display: block;
+  height: 70vh;
+}
+
+.folders-bench-attempts {
+  th,
+  td {
+    padding: 0.125rem 0.5rem;
+  }
+}
+
+.folders-bench-tree {
+  max-height: 50vh;
+  overflow: auto;
+}

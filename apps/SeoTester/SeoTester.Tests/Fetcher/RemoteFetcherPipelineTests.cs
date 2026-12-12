@@ -34,9 +34,9 @@ public class RemoteFetcherPipelineTests(SeoRemoteFetcherHostFixture host)
         var site = await SeedSiteAsync(host, Acme, hostName: h);
 
         await SetSettingAsync(host, SeoQuotas.Audits.Limit.Key, "-1");
-        var (status, body, raw) = await ActionAsync(host, SiteTypeId, "Site", "StartAudit", site.Id!, Max);
+        var (status, body, raw) = await ActionAsync(host, SiteTypeId, "Site", "StartAudit", site.Id.Value, Max);
         status.Should().Be(HttpStatusCode.OK, raw);
-        var run = await FakeSite.FinishedAsync(host.Database, body.GetProperty("result").GetProperty("runId").GetString()!);
+        var run = await FakeSite.FinishedAsync(host.Store, body.GetProperty("result").GetProperty("runId").GetString()!);
 
         run.Status.Should().Be(AuditRunStatus.Completed, run.Error);
         run.PagesDone.Should().Be(4, "/, /a, /b, /old: /private is disallowed");
@@ -67,9 +67,9 @@ public class RemoteFetcherPipelineTests(SeoRemoteFetcherHostFixture host)
         host.Web.Redirect(redirected.Origin + "/", "https://attacker.example.org/");
         host.Web.Page("https://attacker.example.org/", $"<html><head>{OwnershipProof.MetaTag(redirected.VerificationToken!)}</head></html>");
 
-        (await ActionAsync(host, SiteTypeId, "Site", "VerifySite", byDns.Id!, Ann)).Body.GetProperty("result").GetProperty("outcome").GetString().Should().Be("Verified");
-        (await ActionAsync(host, SiteTypeId, "Site", "VerifySite", byFile.Id!, Ann)).Body.GetProperty("result").GetProperty("outcome").GetString().Should().Be("Verified");
-        (await ActionAsync(host, SiteTypeId, "Site", "VerifySite", redirected.Id!, Ann)).Body.GetProperty("result").GetProperty("outcome").GetString().Should().Be("NoProof");
+        (await ActionAsync(host, SiteTypeId, "Site", "VerifySite", byDns.Id.Value, Ann)).Body.GetProperty("result").GetProperty("outcome").GetString().Should().Be("Verified");
+        (await ActionAsync(host, SiteTypeId, "Site", "VerifySite", byFile.Id.Value, Ann)).Body.GetProperty("result").GetProperty("outcome").GetString().Should().Be("Verified");
+        (await ActionAsync(host, SiteTypeId, "Site", "VerifySite", redirected.Id.Value, Ann)).Body.GetProperty("result").GetProperty("outcome").GetString().Should().Be("NoProof");
 
         host.Web.RequestsTo("attacker.example.org").Should().BeEmpty("the fetcher's verification client refuses a redirect off the origin");
         host.AppWeb.Requests.Should().BeEmpty();
@@ -107,7 +107,7 @@ public sealed class SeoRemoteFetcherHostFixture : SeoTesterHostFixture
         await base.InitializeAsync();
     }
 
-    protected override SeoTesterWebAppFactory CreateFactory() => new(Store, HostSettings, dns: null, web: AppWeb, tls: null,
+    protected override SeoTesterWebAppFactory CreateFactory() => new(Database, HostSettings, dns: null, web: AppWeb, tls: null,
         configureServices: services =>
         {
             services.AddSingleton<SeoTester.Dns.ISeoDns>(AppDns);

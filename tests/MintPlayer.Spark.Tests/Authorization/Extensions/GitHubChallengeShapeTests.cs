@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Builder;
@@ -44,8 +45,7 @@ public class GitHubChallengeShapeTests(SparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     TestSparkAuth.Builder(services).AddGitHub(options =>
                     {
                         options.ClientId = ClientId;
@@ -62,7 +62,7 @@ public class GitHubChallengeShapeTests(SparkSharedDatabase database)
                     app.UseEndpoints(endpoints =>
                         endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
     }
 
     /// <summary>A client that does not follow the redirect, so the Location header survives.</summary>
@@ -145,8 +145,7 @@ public class GitHubChallengeShapeTests(SparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
                     TestSparkAuth.Builder(services).AddGitHub(options =>
                     {
                         options.ClientId = ClientId;
@@ -165,7 +164,7 @@ public class GitHubChallengeShapeTests(SparkSharedDatabase database)
                     app.UseEndpoints(endpoints =>
                         endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         var query = System.Web.HttpUtility.ParseQueryString((await ChallengeLocationAsync(host)).Query);
 

@@ -1,6 +1,7 @@
 using System.Net.Security;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Http;
 using SeoTester.Checks;
 using SeoTester.Tls;
@@ -20,8 +21,12 @@ public interface ITlsProber
 /// through <see cref="ISafeHttpSockets"/> under the crawler client's rules: the same address allow-list, no DNS
 /// rebinding, the same ports. HTTP/3 is read from <c>Alt-Svc</c> only (no <c>libmsquic</c> in the image, S2 decision).
 /// </summary>
-public sealed class TlsProber(ISafeHttpSockets sockets, ILogger<TlsProber> logger) : ITlsProber
+[Register(typeof(ITlsProber), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
+public sealed partial class TlsProber : ITlsProber
 {
+    [Inject] private readonly ISafeHttpSockets sockets;
+    [Inject] private readonly ILogger<TlsProber> logger;
+
     private static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(10);
 
     public async Task<TlsFacts> ProbeAsync(string host, int port, CancellationToken cancellationToken)

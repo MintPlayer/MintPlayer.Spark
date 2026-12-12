@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Operations.Revisions;
@@ -7,13 +8,15 @@ using Raven.Client.Documents.Operations.TimeSeries;
 using Raven.Client.Documents.Queries.TimeSeries;
 using Raven.Client.ServerWide.Operations;
 using Sparrow;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Dashboards.Services;
 
 /// <summary>The backing document of a dashboard's history (D14): it holds the time series and nothing else.</summary>
-internal sealed class SparkDashboard
+[IdKind(SparkIdKind.Natural)]
+internal sealed partial class SparkDashboard
 {
-    public string? Id { get; set; }
+    public Id<SparkDashboard> Id { get; set; }
     public string? Name { get; set; }
 }
 
@@ -34,14 +37,20 @@ internal sealed class SparkDashboard
 /// (S11), so a sample is one <see cref="double"/> per series; there is no other way to append.
 /// </para>
 /// </remarks>
-internal sealed class DashboardStorage(IDocumentStore store, IOptions<SparkDashboardsOptions> options, ILogger<DashboardStorage> logger)
+[Register(ServiceLifetime.Singleton, "SparkDashboardHistoryServices", Mode = ERegistrationMode.TryAdd)]
+internal sealed partial class DashboardStorage : IDashboardHistory
 {
+    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IOptions<SparkDashboardsOptions> options;
+    [Inject] private readonly ILogger<DashboardStorage> logger;
+
     public const string Collection = "SparkDashboards";
 
     /// <summary>The rollup policy's name: a rolled-up series is <c>{name}@rollup</c>.</summary>
     public const string RollupPolicy = "rollup";
 
-    public static string DocumentId(string dashboard) => $"{Collection}/{dashboard}";
+    /// <summary><c>sparkdashboards/{dashboard}</c>, lower case (#536 D7); an existing <c>SparkDashboards/{Name}</c> loads as it.</summary>
+    public static Id<SparkDashboard> DocumentId(string dashboard) => Id<SparkDashboard>.FromTrusted($"{Collection}/{dashboard}");
 
     // ---- configuration -------------------------------------------------------------------------------------
 
@@ -122,10 +131,10 @@ internal sealed class DashboardStorage(IDocumentStore store, IOptions<SparkDashb
         if (samples.Count == 0)
             return;
 
-        var id = DocumentId(dashboard);
+        var id = DocumentId(dashboard).Value;
         using var session = store.OpenAsyncSession();
         if (await session.LoadAsync<SparkDashboard>(id, cancellationToken) is null)
-            await session.StoreAsync(new SparkDashboard { Id = id, Name = dashboard }, id, cancellationToken);
+            await session.StoreAsync(new SparkDashboard { Id = DocumentId(dashboard), Name = dashboard }, id, cancellationToken);
         foreach (var (series, value) in samples)
             session.TimeSeriesFor(id, RqlIdentifier.Collection(series)).Append(timestamp, value);
         await session.SaveChangesAsync(cancellationToken);
@@ -146,7 +155,7 @@ internal sealed class DashboardStorage(IDocumentStore store, IOptions<SparkDashb
 
         using var session = store.OpenAsyncSession();
         var results = await session.Advanced.AsyncRawQuery<TimeSeriesAggregationResult>(rql)
-            .AddParameter("id", DocumentId(dashboard))
+            .AddParameter("id", DocumentId(dashboard).Value)
             .AddParameter("from", from)
             .AddParameter("to", to)
             .AddParameter("g", $"{Math.Max(1, (int)Math.Ceiling(bucket.TotalMinutes))} minutes")

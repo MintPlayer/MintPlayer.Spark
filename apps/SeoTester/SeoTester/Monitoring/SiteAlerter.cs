@@ -1,9 +1,9 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Notifications;
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Organizations.Models;
 using MintPlayer.Spark.Settings;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
+using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Catalogue;
 using SeoTester.Crawler;
 using SeoTester.Entities;
@@ -19,12 +19,14 @@ namespace SeoTester.Monitoring;
 /// monitoring gate (D11: "scheduled monitoring + alerts", verified-only by default) and the site's schedule: a site
 /// without monitoring gets the run's ordinary completion notice only.
 /// </summary>
-public sealed class SiteAlerter(
-    IDocumentStore store,
-    ISparkSettings settings,
-    ISparkNotifier notifier,
-    ILogger<SiteAlerter> logger)
+[Register(ServiceLifetime.Scoped)]
+public sealed partial class SiteAlerter
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly ISparkNotifier notifier;
+    [Inject] private readonly ILogger<SiteAlerter> logger;
+
     /// <summary>The notification category of an alert (<c>seo-alert-score-drop</c>, …); also the Web Push topic.</summary>
     public static string CategoryOf(SiteAlertKind kind) => kind switch
     {
@@ -37,7 +39,8 @@ public sealed class SiteAlerter(
 
     /// <summary>
     /// Alerts the members of <paramref name="run"/>'s site about what it found, compared with <paramref name="previous"/>
-    /// (the site's completed run before it, or null). Never throws: the run is over either way.
+    /// (the site's completed run before it, or null). The alerts are written in the scope's session, which the caller
+    /// saves with the run's completion (#536 D50). Never throws: an alert that fails must not keep the run from completing.
     /// </summary>
     public async Task<IReadOnlyList<SiteAlert>> AlertAsync(AuditRun run, AuditRun? previous, ScoringSnapshot snapshot, int? score, IReadOnlyList<RunCheckResult> results, CancellationToken cancellationToken)
     {
@@ -45,7 +48,7 @@ public sealed class SiteAlerter(
         {
             if (run.SiteId is not { } siteId)
                 return [];
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             var site = await session.LoadAsync<Site>(siteId, cancellationToken);
             if (site is null || !MonitoringPlan.IsScheduled(site.Monitoring))
                 return [];
@@ -72,7 +75,7 @@ public sealed class SiteAlerter(
                     UserIds = members,
                     Title = title,
                     Body = body,
-                    Url = RunPipeline.RunUrl(run.Id!),
+                    Url = RunPipeline.RunUrl(run.Id.Value),
                     OrganizationId = site.OrganizationId,
                     Category = CategoryOf(alert.Kind),
                     Urgent = alert.Kind != SiteAlertKind.ScoreDrop,
@@ -87,7 +90,10 @@ public sealed class SiteAlerter(
         }
     }
 
-    /// <summary>Tells <paramref name="userIds"/> about a monitored site (a skipped scheduled run). Never throws.</summary>
+    /// <summary>
+    /// Tells <paramref name="userIds"/> about a monitored site (a skipped scheduled run), in the scope's session: the caller
+    /// saves (#536 D50). Never throws.
+    /// </summary>
     public async Task NotifyAsync(Site site, IReadOnlyCollection<string> userIds, string title, string? body, string category, CancellationToken cancellationToken)
     {
         if (userIds.Count == 0)
@@ -99,7 +105,7 @@ public sealed class SiteAlerter(
                 UserIds = userIds,
                 Title = title.Length > 200 ? title[..200] : title,
                 Body = body,
-                Url = "/po/site/" + Uri.EscapeDataString(site.Id!),
+                Url = "/po/site/" + Uri.EscapeDataString(site.Id.Value),
                 OrganizationId = site.OrganizationId,
                 Category = category,
             }, cancellationToken);
@@ -115,11 +121,10 @@ public sealed class SiteAlerter(
     {
         if (organizationId is null)
             return [];
-        using var session = store.OpenAsyncSession();
-        var memberships = await session.Query<OrganizationMembership>()
+        using var session = store.OpenSession();
+        var memberships = await session.ToListAsync(session.Query<OrganizationMembership>()
             .Where(m => m.OrganizationId == organizationId)
-            .Take(1024)
-            .ToListAsync(cancellationToken);
+            .Take(1024), cancellationToken);
         return memberships.Where(m => m.Role >= role && m.UserId is not null).Select(m => m.UserId!).Distinct().ToList();
     }
 

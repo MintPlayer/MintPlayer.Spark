@@ -29,7 +29,7 @@ public class ModerationSuspensionSpikeTests(ITestOutputHelper output) : MintPlay
     public async Task S_MOD_C_a_cookie_survives_until_the_next_stamp_validation_and_a_bearer_token_until_it_expires()
     {
         var clock = new MoClock { Now = DateTimeOffset.UtcNow };
-        await using var host = await AccountTestHost.StartAsync(Store,
+        await using var host = await AccountTestHost.StartAsync(Database,
             services: s =>
             {
                 s.RemoveAll<TimeProvider>();

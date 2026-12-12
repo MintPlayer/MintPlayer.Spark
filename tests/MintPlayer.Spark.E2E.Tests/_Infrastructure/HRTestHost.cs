@@ -4,7 +4,7 @@ namespace MintPlayer.Spark.E2E.Tests._Infrastructure;
 
 /// <summary>
 /// Runs the HR demo app on <see cref="SparkAppTestHost"/>. HR is a replication module, so it needs a
-/// SparkModules database of its own. It stopped hosting the identity provider when SparkId took over
+/// replication registry of its own. It stopped hosting the identity provider when SparkId took over
 /// (<c>docs/identity_provider_platform_PRD.md</c> I0).
 /// </summary>
 /// <remarks>
@@ -40,8 +40,11 @@ public sealed class HRTestHost : SparkAppTestHost
         {
             ["ModuleName"] = "HR",
             ["ModuleUrl"] = context.HttpsUrl,
-            ["SparkModulesUrls"] = new JsonArray(context.RavenUrls[0]),
-            ["SparkModulesDatabase"] = TestModulesDatabase,
+            ["Registry"] = new JsonObject
+            {
+                ["Urls"] = new JsonArray(context.RavenUrls[0]),
+                ["Database"] = TestModulesDatabase,
+            },
         };
 
         return Task.CompletedTask;

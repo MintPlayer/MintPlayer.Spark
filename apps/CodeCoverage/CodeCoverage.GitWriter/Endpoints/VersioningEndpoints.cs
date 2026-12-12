@@ -90,9 +90,14 @@ internal sealed partial class GitWriterVersioningRunEndpoint : IPostEndpoint<Ver
         if (wire.Lines is { } linesWire && (lines = ReleaseLinePattern.TryParse(linesWire.Text, out _)) is null) return null;
         var linePins = wire.LinePins ?? [];
         if (linePins.Count > Limits.MaxPackagesPerRun || !linePins.All(p => Identifiers.IsPackageId(p.Key) && Ecosystems.IsName(p.Value))) return null;
+        var packageInputs = wire.PackageInputs ?? [];
+        if (packageInputs.Count > Limits.MaxPackagesPerRun || !packageInputs.All(p => Identifiers.IsPackageId(p.Key)
+            && p.Value is { Count: <= VersioningConfig.MaxPackageInputs } paths && paths.All(VersioningConfig.IsInputPath))) return null;
         var linePrerelease = wire.LinePrerelease ?? [];
         if (linePrerelease.Count > VersioningConfig.MaxLinePrerelease
             || !linePrerelease.All(p => ReleaseLine.TryParse(p.Key)?.ToString() == p.Key)) return null;
+        var include = wire.ChangelogInclude ?? [];
+        if (!include.All(t => t is not null && VersioningChangelogConfig.Includable.Contains(t))) return null;
         return new VersioningSettings
         {
             Ignore = ignore,
@@ -103,7 +108,9 @@ internal sealed partial class GitWriterVersioningRunEndpoint : IPostEndpoint<Ver
             PrereleasePins = new Dictionary<string, Versioning.Versions.PrereleasePin>(pins, StringComparer.Ordinal),
             Lines = lines,
             LinePins = new Dictionary<string, string>(linePins, StringComparer.Ordinal),
+            PackageInputs = packageInputs.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)p.Value, StringComparer.Ordinal),
             LinePrerelease = new Dictionary<string, Versioning.Versions.PrereleasePin>(linePrerelease, StringComparer.Ordinal),
+            ChangelogInclude = include.ToHashSet(StringComparer.Ordinal),
         };
     }
 
@@ -129,6 +136,8 @@ internal sealed partial class GitWriterVersioningPlanEndpoint : IPostEndpoint<Ve
 {
     public static string Path => "/jobs/versioning/plan";
 
+    public const string PromotedRule = "only a release line's plan, with lines on, can be planned as promoted";
+
     [Inject] private readonly VersioningRunService runs;
     [Inject] private readonly IOptions<GitWriterOptions> options;
 
@@ -151,9 +160,11 @@ internal sealed partial class GitWriterVersioningPlanEndpoint : IPostEndpoint<Ve
             return refusal.Result();
         if (!refusal.Check(GitWriterVersioningRunEndpoint.LineOf(settings, branch, defaultBranch, out var line), "branch", GitWriterVersioningRunEndpoint.LineRule))
             return refusal.Result();
+        if (!refusal.Check(!request.Promoted || line is not null, "promoted", PromotedRule))
+            return refusal.Result();
 
         return Results.Json(await runs.PlanAsync(new VersioningPlanJob($"{request.Provider}/{request.RepoId}", cloneUrl, credential, branch, defaultBranch, commit,
-            request.BranchMajor, settings) { Line = line }), GitWriterHost.Json);
+            request.BranchMajor, settings) { Line = line, Notes = request.Notes, Promoted = request.Promoted }), GitWriterHost.Json);
     }
 }
 

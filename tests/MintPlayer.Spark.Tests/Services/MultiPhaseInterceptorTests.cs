@@ -27,7 +27,7 @@ public class MultiPhaseInterceptorTests : SparkTestDriver
     {
         var log = new InterceptionLog();
         await using var factory = new SparkEndpointFactory<InterceptedContext>(
-            Store,
+            Database,
             [InterceptedNoteModel.For(NoteTypeId)],
             configureServices: services => services.AddSingleton(log),
             configureSpark: spark => spark.AddInterceptor<AllPhasesInterceptor>());

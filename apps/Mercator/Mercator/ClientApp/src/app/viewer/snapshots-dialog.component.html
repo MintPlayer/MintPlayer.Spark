@@ -1,0 +1,105 @@
+<bs-modal [open]="open()" (openChange)="open.set($event)">
+  <ng-container *bsModalHeader>{{ 'app.snapshots' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the name fields need their own <bs-form> for their styles. -->
+    <bs-form>
+      <bs-input-group class="take-row">
+        <input
+          type="text"
+          autocomplete="off"
+          maxlength="100"
+          [placeholder]="'app.snapshotsNamePlaceholder' | t"
+          [title]="'app.snapshotsNameTitle' | t"
+          [value]="name()"
+          (input)="name.set($any($event.target).value)"
+          (keydown.enter)="take()"
+          data-snapshot-name
+        />
+        <button type="button" [color]="colors.primary" [disabled]="busy() || full()" (click)="take()" [title]="'app.snapshotsTakeTitle' | t" data-snapshot-take>
+          <spark-icon name="clock-history" />
+          {{ 'app.snapshotsTake' | t }}
+        </button>
+      </bs-input-group>
+    </bs-form>
+    @if (error(); as key) {
+      <bs-alert color="danger" data-snapshot-error>{{ key | t }}</bs-alert>
+    }
+    @if (full()) {
+      <bs-alert color="warning" data-snapshot-full>{{ 'app.snapshotsErrorCap' | t }}</bs-alert>
+    }
+    <bs-table [hover]="true">
+      <thead>
+        <tr>
+          <th>{{ 'app.snapshotsName' | t }}</th>
+          <th>{{ 'app.snapshotsDate' | t }}</th>
+          <th class="size">{{ 'app.snapshotsSize' | t }}</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of snapshots(); track row.id) {
+          <tr [attr.data-snapshot]="row.id" [attr.data-snapshot-automatic]="row.automatic">
+            <td>
+              @if (isPending(row, 'rename')) {
+                <bs-form>
+                  <input
+                    type="text"
+                    autocomplete="off"
+                    maxlength="100"
+                    [title]="'app.snapshotsRenameFieldTitle' | t"
+                    [value]="draftName()"
+                    (input)="renameDraft($any($event.target).value)"
+                    (keydown.enter)="confirm()"
+                    data-snapshot-rename-field
+                  />
+                </bs-form>
+              } @else {
+                {{ row.name }}
+                @if (row.automatic) {
+                  <span class="automatic">{{ 'app.snapshotsAutomatic' | t }}</span>
+                }
+              }
+            </td>
+            <td>{{ row.createdAt | date: 'medium' }}</td>
+            <td class="size">{{ size(row.bytes) }}</td>
+            <td class="actions">
+              @if (isPending(row, 'restore') || isPending(row, 'delete') || isPending(row, 'rename')) {
+                <button type="button" [color]="colors.primary" [disabled]="busy()" (click)="confirm()" [title]="(isPending(row, 'rename') ? 'app.snapshotsRenameSaveTitle' : 'app.snapshotsConfirmTitle') | t" data-snapshot-confirm>
+                  {{ (isPending(row, 'rename') ? 'app.snapshotsRenameSave' : 'app.snapshotsConfirm') | t }}
+                </button>
+                <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="pending.set(null)" [title]="'app.snapshotsCancelTitle' | t" data-snapshot-cancel>{{ 'common.cancel' | t }}</button>
+              } @else {
+                <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="ask({ kind: 'restore', id: row.id })" [title]="'app.snapshotsRestoreTitle' | t" data-snapshot-restore>
+                  <spark-icon name="arrow-counterclockwise" />
+                  {{ 'app.snapshotsRestore' | t }}
+                </button>
+                <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="rename(row)" [attr.aria-label]="'app.snapshotsRename' | t" [title]="'app.snapshotsRenameTitle' | t" data-snapshot-rename>
+                  <spark-icon name="pencil" />
+                </button>
+                <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="ask({ kind: 'delete', id: row.id })" [attr.aria-label]="'app.snapshotsDelete' | t" [title]="'app.snapshotsDeleteTitle' | t" data-snapshot-delete>
+                  <spark-icon name="trash" />
+                </button>
+              }
+            </td>
+          </tr>
+          @if (isPending(row, 'restore')) {
+            <tr class="question">
+              <td colspan="4"><bs-alert color="warning" data-snapshot-restore-question>{{ 'app.snapshotsRestoreConfirm' | t }}</bs-alert></td>
+            </tr>
+          } @else if (isPending(row, 'delete')) {
+            <tr class="question">
+              <td colspan="4"><bs-alert color="warning" data-snapshot-delete-question>{{ 'app.snapshotsDeleteConfirm' | t }}</bs-alert></td>
+            </tr>
+          }
+        } @empty {
+          <tr>
+            <td class="empty" colspan="4" data-snapshot-empty>{{ 'app.snapshotsEmpty' | t }}</td>
+          </tr>
+        }
+      </tbody>
+    </bs-table>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="open.set(false)" [title]="'app.snapshotsCloseTitle' | t">{{ 'app.snapshotsClose' | t }}</button>
+  </ng-container>
+</bs-modal>

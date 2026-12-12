@@ -40,8 +40,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // One slug per app the E2E suite hosts (SparkAppDescriptor.CoverageSlug): Fleet, QnA since #460 M13, HR since #264,
-// SparkId since the identity-provider platform (docs/identity_provider_platform_PRD.md I0), MintPlayer since SSR (docs/spark_ssr_PRD.md M5).
-const E2E_HOST_REPORT = /^tests\/MintPlayer\.Spark\.E2E\.Tests\/coverage\/(fleet|qna|hr|sparkid|mintplayer)-host-[^/]+\/coverage\.cobertura\.xml$/;
+// SparkId since the identity-provider platform (docs/identity_provider_platform_PRD.md I0), MintPlayer since SSR (docs/spark_ssr_PRD.md M5),
+// SqlDemo since the relational providers (#536 M9), Readings since the replication demo (#756 M2b).
+const E2E_HOST_REPORT = /^tests\/MintPlayer\.Spark\.E2E\.Tests\/coverage\/(fleet|qna|hr|sparkid|mintplayer|sqldemo|readings)-host-[^/]+\/coverage\.cobertura\.xml$/;
 
 /**
  * The marker SparkAppTestHost writes into a host's report directory before it starts the app under
@@ -130,10 +131,38 @@ export const EXPECTED_REPORTS = [
     match: E2E_HOST_REPORT,
     required: hostReportRequired('mintplayer'),
   },
+  // The SqlDemo host (SqlDemoTestHost, #536), the same shape: the framework on PostgreSQL.
+  {
+    name: 'E2E SqlDemo host subprocess coverage',
+    glob: 'tests/MintPlayer.Spark.E2E.Tests/coverage/sqldemo-host-*/coverage.cobertura.xml',
+    match: E2E_HOST_REPORT,
+    required: hostReportRequired('sqldemo'),
+  },
+  // The Readings host (ReadingsTestHost, #756 M2b): SqlDemo's replication consumer, on PostgreSQL too.
+  {
+    name: 'E2E Readings host subprocess coverage',
+    glob: 'tests/MintPlayer.Spark.E2E.Tests/coverage/readings-host-*/coverage.cobertura.xml',
+    match: E2E_HOST_REPORT,
+    required: hostReportRequired('readings'),
+  },
   { name: 'MintPlayer.Spark.SourceGenerators.Tests', glob: 'tests/MintPlayer.Spark.SourceGenerators.Tests/coverage/**/coverage.cobertura.xml' },
   { name: 'MintPlayer.Spark.Client.Tests', glob: 'tests/MintPlayer.Spark.Client.Tests/coverage/**/coverage.cobertura.xml' },
   { name: 'CodeCoverage.Tests', glob: 'apps/CodeCoverage/CodeCoverage.Tests/coverage/**/coverage.cobertura.xml' },
+  // The other production apps (mercator.mintplayer.com, mintplayer.com, seotester.mintplayer.com) and Mercator's
+  // libraries and SPA (owner, 2026-12-04, #751): CI wrote these reports and threw them away.
+  { name: 'Mercator.Tests', glob: 'apps/Mercator/Mercator.Tests/coverage/**/coverage.cobertura.xml' },
+  { name: 'MintPlayer.Tests', glob: 'apps/MintPlayer/MintPlayer.Tests/coverage/**/coverage.cobertura.xml' },
+  { name: 'MintPlayer.Migration.Tests', glob: 'apps/MintPlayer/MintPlayer.Migration.Tests/coverage/**/coverage.cobertura.xml' },
+  { name: 'SeoTester.Tests', glob: 'apps/SeoTester/SeoTester.Tests/coverage/**/coverage.cobertura.xml' },
+  { name: '@mintplayer/mercator-cad', glob: 'libs/mercator/cad/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/mercator-core', glob: 'libs/mercator/core/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/mercator-formats', glob: 'libs/mercator/formats/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/mercator-render', glob: 'libs/mercator/render/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/mercator-snap', glob: 'libs/mercator/snap/coverage/cobertura-coverage.xml' },
+  { name: '@spark-apps/mercator (SPA)', glob: 'coverage/@spark-apps/mercator/cobertura-coverage.xml' },
   { name: '@mintplayer/ng-spark', glob: 'libs/node_packages/ng-spark/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/preset-diff', glob: 'libs/node_packages/preset-diff/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/keymap', glob: 'libs/node_packages/keymap/coverage/cobertura-coverage.xml' },
   { name: '@spark-apps/code-coverage (SPA)', glob: 'coverage/@spark-apps/code-coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/coverage-upload-action', glob: 'apps/CodeCoverage/action/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/dependency-update-action', glob: 'apps/CodeCoverage/dependency-action/coverage/cobertura-coverage.xml' },
@@ -141,15 +170,20 @@ export const EXPECTED_REPORTS = [
 
 /**
  * Mirrors the `files:` list of the workflows' "Upload coverage" step: what is verified
- * is what is uploaded. Apps are limited to apps/CodeCoverage — the demo apps are not
- * measured (docs/coverage_increase_PRD.md).
+ * is what is uploaded. Apps are limited to the production ones (CodeCoverage, Mercator,
+ * MintPlayer, SeoTester) — the demo apps are not measured (docs/coverage_increase_PRD.md).
  */
 export const UPLOAD_GLOBS = [
   'tests/*/coverage/**/coverage.cobertura.xml',
   'apps/CodeCoverage/*/coverage/**/coverage.cobertura.xml',
+  'apps/Mercator/*/coverage/**/coverage.cobertura.xml',
+  'apps/MintPlayer/*/coverage/**/coverage.cobertura.xml',
+  'apps/SeoTester/*/coverage/**/coverage.cobertura.xml',
   'libs/node_packages/*/coverage/cobertura-coverage.xml',
+  'libs/mercator/*/coverage/cobertura-coverage.xml',
   'apps/CodeCoverage/CodeCoverage/ClientApp/coverage/cobertura-coverage.xml',
   'coverage/@spark-apps/code-coverage/cobertura-coverage.xml',
+  'coverage/@spark-apps/mercator/cobertura-coverage.xml',
   'apps/CodeCoverage/action/coverage/cobertura-coverage.xml',
   'apps/CodeCoverage/dependency-action/coverage/cobertura-coverage.xml',
 ];

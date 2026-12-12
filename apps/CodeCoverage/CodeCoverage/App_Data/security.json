@@ -10,10 +10,12 @@
     "c0e5ad00-0000-4000-8000-000000000001": "Administrators"
   },
   "bindings": {
-    "dashboards:administrators": [ "Administrators" ]
+    "dashboards:administrators": [ "Administrators" ],
+    "notifications:users": [ "Signed-in users" ]
   },
   "libraries": {
-    "identity-provider": false
+    "identity-provider": false,
+    "organizations": false
   },
   "rights": [
     {
@@ -32,6 +34,12 @@
       "key": "c0e5a9e1-0000-4000-8000-000000000011",
       "resource": "QueryRead/Account",
       "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b7",
+      "resource": "ClearAvatar/Account",
+      "groupId": "c0e5ad00-0000-4000-8000-000000000001",
       "isDenied": false
     },
     {
@@ -85,6 +93,18 @@
     {
       "key": "c0e5a9e1-0000-4000-8000-000000000014",
       "resource": "QueryRead/Build",
+      "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b8",
+      "resource": "QueryRead/ChangelogRelease",
+      "groupId": "00000000-0000-0000-0000-000000000000",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b9",
+      "resource": "QueryRead/ChangelogRelease",
       "groupId": "00000000-0000-0000-0000-000000000001",
       "isDenied": false
     },
@@ -329,6 +349,18 @@
       "isDenied": false
     },
     {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000c7",
+      "resource": "FormatRepository/Repository",
+      "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000c8",
+      "resource": "LintRepository/Repository",
+      "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
       "key": "c0e5a9e1-0000-4000-8000-000000000012",
       "resource": "QueryRead/Repository",
       "groupId": "00000000-0000-0000-0000-000000000001",
@@ -391,6 +423,18 @@
     {
       "key": "c0e5a9e1-0000-4000-8000-0000000000b0",
       "resource": "New/SetUpFeatures",
+      "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000ba",
+      "resource": "QueryRead/UpcomingChangelog",
+      "groupId": "00000000-0000-0000-0000-000000000000",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000bb",
+      "resource": "QueryRead/UpcomingChangelog",
       "groupId": "00000000-0000-0000-0000-000000000001",
       "isDenied": false
     },

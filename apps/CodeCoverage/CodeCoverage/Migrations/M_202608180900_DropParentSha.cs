@@ -28,10 +28,18 @@ public partial class M_202608180900_DropParentSha : ISparkMigration
     public static long Version => 202608180900;
     public static string? Description => "Drop Commit.ParentSha: two writers left an unclassifiable mixture";
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IDocumentStore? raven;
+
+    /// <summary>RavenDB's store: the documents this migration converts were only ever written to RavenDB (#756 PRD D3 (b)).</summary>
+    private IDocumentStore store => raven ?? throw new InvalidOperationException("A RavenDB migration ran without RavenDB.");
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
+        // RavenDB only (#756 PRD D3 (b)): IDocumentStore is registered by UseRavenDb alone, and a database on another
+        // store never held these documents.
+        if (raven is null)
+            return;
+
         var operation = await store.Operations.SendAsync(
             new PatchByQueryOperation(new IndexQuery
             {

@@ -1,0 +1,86 @@
+// D9's opaque round-tripping on the writers' side (opaque.pg, docs/mercator_PRD.md §5.7). An unknown object or entity
+// is written only into the format and version it was read from, from what that file held: its fields are not known,
+// so it cannot be converted. Any other target leaves it out, with one notification per type. The writers leave out
+// with it whatever names it: a dictionary's entry, a reactor, a group's member.
+//
+// Before R2004 a DWG chains a block's entities by handle (each names the one before and after it), which an unknown
+// entity's bytes hold as they were. So the DWG writer leaves an unknown entity out of R2000; none of the owner's 19
+// real R2000 DWGs has one.
+import { ACadVersion, versionName } from "../types"
+import { CadObject, UnknownNonGraphicalObject } from "../cadobject"
+import { UnknownEntity } from "../entities/unknownentity"
+import { OpaqueDwgData, OpaqueDxfData } from "../objects/opaque"
+
+// Whether the object is an unknown object or entity.
+fn isOpaque(item: CadObject): bool => item is UnknownNonGraphicalObject || item is UnknownEntity
+
+// The DWG data a DWG writer of `version` writes for an unknown object or entity; null for any other object, and for
+// one without DWG data of that version.
+fn opaqueDwgFor(item: CadObject, version: ACadVersion): OpaqueDwgData? {
+  var data: OpaqueDwgData? = null
+  if item is UnknownNonGraphicalObject unknownObject {
+    data = unknownObject.dwg
+  } else if item is UnknownEntity unknownEntity {
+    if (i32)version < (i32)ACadVersion.AC1018 {
+      return null
+    }
+    data = unknownEntity.dwg
+  }
+  let found = data
+  if found == null || found.version != version {
+    return null
+  }
+  return found
+}
+
+// The DXF data a DXF writer of `version` writes for an unknown object or entity; null as for opaqueDwgFor.
+fn opaqueDxfFor(item: CadObject, version: ACadVersion): OpaqueDxfData? {
+  var data: OpaqueDxfData? = null
+  if item is UnknownNonGraphicalObject unknownObject {
+    data = unknownObject.dxf
+  } else if item is UnknownEntity unknownEntity {
+    data = unknownEntity.dxf
+  }
+  let found = data
+  if found == null || found.version != version {
+    return null
+  }
+  return found
+}
+
+// Whether a writer of the format (`dwg`) and version leaves the object out: an unknown object or entity it has no data
+// for. Anything else is written as the model holds it.
+fn isOpaqueLeftOut(item: CadObject, dwg: bool, version: ACadVersion): bool {
+  if !isOpaque(item) {
+    return false
+  }
+  if dwg {
+    return opaqueDwgFor(item, version) == null
+  }
+  return opaqueDxfFor(item, version) == null
+}
+
+// The notification for an unknown object or entity a writer of `version` leaves out: where it was read from.
+fn opaqueLeftOutMessage(item: CadObject, version: ACadVersion): string {
+  var source = "nothing it can be written from"
+  var dwg: OpaqueDwgData? = null
+  var dxf: OpaqueDxfData? = null
+  if item is UnknownNonGraphicalObject unknownObject {
+    dwg = unknownObject.dwg
+    dxf = unknownObject.dxf
+  } else if item is UnknownEntity unknownEntity {
+    dwg = unknownEntity.dwg
+    dxf = unknownEntity.dxf
+  }
+  let fromDwg = dwg
+  let fromDxf = dxf
+  if fromDwg != null {
+    if item is UnknownEntity && fromDwg.version == version {
+      return "${item.objectName()} is an unknown entity, which a DWG before R2004 chains by handle; left out"
+    }
+    source = "a DWG ${versionName(fromDwg.version)}"
+  } else if fromDxf != null {
+    source = "a DXF ${versionName(fromDxf.version)}"
+  }
+  return "${item.objectName()} was read from ${source} and is written only to that format and version; left out"
+}

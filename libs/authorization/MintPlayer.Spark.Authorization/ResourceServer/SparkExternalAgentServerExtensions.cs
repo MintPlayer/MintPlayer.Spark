@@ -70,7 +70,8 @@ public static class SparkExternalAgentServerExtensions
         builder.Services.AddSingleton(options);
         builder.Services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, ExternalAgentTokenHandler>(ExternalAgentServer.Scheme, _ => { });
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAgentCredentialScheme, ExternalAgentServerScheme>());
+        // Its IAgentCredentialScheme: [Register] on the class (SparkExternalAgentServerServices).
+        builder.Services.AddSparkExternalAgentServerServices();
 
         builder.Registry.AddMiddleware(app =>
         {

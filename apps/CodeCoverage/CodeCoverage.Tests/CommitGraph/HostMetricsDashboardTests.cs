@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Testing;
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using System.Net.WebSockets;
 using System.Security.Claims;
@@ -16,7 +18,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Authorization.Identity;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.CommitGraph;
@@ -27,6 +28,7 @@ namespace CodeCoverage.Tests.CommitGraph;
 /// either; anyone else gets Spark's one answer for a missing object, on the load, on the live subscription and on the
 /// query; and the mirror figures survive a sidecar that does not answer.
 /// </summary>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class HostMetricsDashboardTests(HostMetricsHostFixture host) : IClassFixture<HostMetricsHostFixture>
 {
@@ -134,7 +136,7 @@ public class HostMetricsDashboardTests(HostMetricsHostFixture host) : IClassFixt
         var (status, body) = await host.ExecuteQueryAsync(MirrorsQueryId, HostMetricsHostFixture.AdminUserId);
 
         status.Should().Be(HttpStatusCode.OK, body);
-        body.Should().Contain(Repository.DocumentId(EForgeProvider.GitHub, 7101));
+        body.Should().Contain(Repository.DocumentId(EForgeProvider.GitHub, 7101).ToLowerInvariant());
         body.Should().Contain("SizeBytes");
         body.Should().Contain("250");
     }
@@ -166,22 +168,17 @@ public class HostMetricsDashboardTests(HostMetricsHostFixture host) : IClassFixt
 /// <see cref="FakeSidecar"/>, a header-driven test principal (the user id only; groups come from the app's own
 /// membership), no dashboard cache, no sampler, and two seeded users told apart only by their GitHub user id.
 /// </summary>
-public sealed class HostMetricsHostFixture : CoverageRavenTest, IAsyncLifetime
+public sealed class HostMetricsHostFixture : CoverageHostFixture
 {
-    public const string AdminUserId = "SparkUsers/hostmetrics-admin";
-    public const string MemberUserId = "SparkUsers/hostmetrics-member";
+    public const string AdminUserId = "sparkusers/hostmetrics-admin";
+    public const string MemberUserId = "sparkusers/hostmetrics-member";
     private const string AdminGitHubId = "424242";
     private const string MemberGitHubId = "515151";
     private const string UserHeader = "X-Test-User";
 
-    public IDocumentStore Store { get; private set; } = null!;
-    public CoverageWebAppFactory Factory { get; private set; } = null!;
     public FakeSidecar Sidecar { get; } = new() { Stats = new(FreeBytes: 600, TotalBytes: 1_000, MirrorCount: 2, MirrorBytes: 350) };
 
-    public async Task InitializeAsync()
-    {
-        Store = GetDocumentStore();
-        Factory = new CoverageWebAppFactory(Store, services =>
+    protected override CoverageWebAppFactory CreateFactory() => new(Database, services =>
         {
             services.AddSingleton<ICommitGraphSidecar>(sp => new CommitGraphSidecarClient(
                 new HttpClient(Sidecar, disposeHandler: false) { BaseAddress = new Uri(FakeSidecar.BaseUrl) },
@@ -193,9 +190,10 @@ public sealed class HostMetricsHostFixture : CoverageRavenTest, IAsyncLifetime
             ["Spark:Dashboards:CacheDuration"] = "00:00:00",
             ["Spark:Dashboards:Sample"] = "false",
         });
-        _ = Factory.CreateClient();
 
-        using (var session = Store.OpenAsyncSession())
+    protected override async Task OnBootedAsync()
+    {
+        using (var session = Store.OpenSession())
         {
             await session.StoreAsync(User("hostmetrics-admin", AdminGitHubId), AdminUserId);
             await session.StoreAsync(User("hostmetrics-member", MemberGitHubId), MemberUserId);
@@ -205,7 +203,7 @@ public sealed class HostMetricsHostFixture : CoverageRavenTest, IAsyncLifetime
             await session.StoreAsync(new CommitGraphMetrics { Evictions = 3, Refusals = 4 }, CommitGraphMetrics.DocumentId);
             await session.SaveChangesAsync();
         }
-        WaitForIndexing(Store);
+        await WaitForViewsAsync();
     }
 
     private static SparkUser User(string name, string gitHubId) => new()
@@ -215,9 +213,10 @@ public sealed class HostMetricsHostFixture : CoverageRavenTest, IAsyncLifetime
         Logins = [new SparkUserLogin { LoginProvider = "GitHub", ProviderKey = gitHubId, ProviderDisplayName = "GitHub" }],
     };
 
-    private static Task SeedStateAsync(Raven.Client.Documents.Session.IAsyncDocumentSession session, long repoId, bool hasMirror, long size)
+    private static Task SeedStateAsync(ISparkSession session, long repoId, bool hasMirror, long size)
     {
-        var repository = Repository.DocumentId(EForgeProvider.GitHub, repoId);
+        // Lower case, as every store gives a reference back (a relational one lowers it).
+        var repository = Repository.DocumentId(EForgeProvider.GitHub, repoId).ToLowerInvariant();
         return session.StoreAsync(new RepositoryGraphState { Repository = repository, HasMirror = hasMirror, SizeBytes = size },
             RepositoryGraphState.ForRepository(repository));
     }
@@ -247,18 +246,6 @@ public sealed class HostMetricsHostFixture : CoverageRavenTest, IAsyncLifetime
         if (user is not null)
             client.ConfigureRequest = request => request.Headers[UserHeader] = user;
         return new LiveSocket(await client.ConnectAsync(new Uri("http://localhost/spark/live"), CancellationToken.None));
-    }
-
-    public new async Task DisposeAsync()
-    {
-        try { await Factory.DisposeAsync(); }
-        catch (Exception ex) { Console.WriteLine($"[HostMetricsHostFixture] host disposal faulted: {ex}"); }
-
-        try { Store?.Dispose(); }
-        catch (Exception ex) { Console.WriteLine($"[HostMetricsHostFixture] store disposal faulted: {ex}"); }
-
-        try { base.Dispose(); }
-        catch (Exception ex) { Console.WriteLine($"[HostMetricsHostFixture] RavenDB test-driver disposal faulted: {ex}"); }
     }
 
     /// <summary>Signs the request in as the user id in <see cref="UserHeader"/>; no group claims.</summary>

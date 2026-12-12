@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using CodeCoverage.Git;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.GitWriter.Jobs;
 
@@ -33,6 +34,7 @@ internal sealed class JobAbortedException(string reason, string? detail = null) 
 /// free-space floor before anything starts, the wall clock (the running git process tree is killed when it passes), and the
 /// disk cap, measured by a watchdog while the job runs. The job directory is deleted when the job ends, however it ends.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 public sealed class JobRunner : IDisposable
 {
     private readonly GitRunner git;

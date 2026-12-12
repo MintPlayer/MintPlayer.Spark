@@ -1,5 +1,7 @@
+using System.Linq.Expressions;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Views;
 using MintPlayer.Spark.Client;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
@@ -31,10 +33,10 @@ public class EmbeddedDetailTypeTests(EmbeddedDetailTypeTests.Host host)
     /// One host for the class (M8 item 5): every case reads the entity-type catalogue, nothing
     /// writes. The one case that needs other rights boots its own.
     /// </summary>
-    public sealed class Host : SharedSparkHost<TestSparkContext>
+    public sealed class Host : SparkSharedHost<TestSparkContext>
     {
         protected override SparkEndpointFactory<TestSparkContext> CreateFactory()
-            => new SparkEndpointFactory(Store, [ProbeModel(), LineModel()], security: ParentOnly());
+            => new SparkEndpointFactory(Database, [ProbeModel(), LineModel()], security: ParentOnly());
     }
 
     private static readonly Guid ProbeTypeId = Guid.Parse("aa11bb22-cc33-4d44-9e55-ff6677889900");
@@ -42,6 +44,20 @@ public class EmbeddedDetailTypeTests(EmbeddedDetailTypeTests.Host host)
     private static readonly Guid ProbeQueryId = Guid.Parse("cc33dd44-ee55-4f66-b077-112233445566");
 
     public sealed class DetailProbeLine { public string Id { get; set; } = ""; public string Sku { get; set; } = ""; }
+
+    /// <summary>
+    /// The view the row type's <c>IndexName</c> names. A store without indexes refuses a model that binds an undeclared one;
+    /// a view is served by every provider (#536 D32). Not armed, so no host deploys it: it only has to exist. It yields a
+    /// row type of its own, as every view does: the stored type is its source.
+    /// </summary>
+    public sealed class DetailProbeLines_Search : SparkView<DetailProbeLineRow>
+    {
+        public override Expression<Func<ISparkViewSource, IQueryable<DetailProbeLineRow>>> Map => s =>
+            s.Set<DetailProbeLine>().Select(l => new DetailProbeLineRow { Id = l.Id, Sku = l.Sku });
+    }
+
+    /// <summary>A row of <see cref="DetailProbeLines_Search"/>.</summary>
+    public sealed class DetailProbeLineRow { public string Id { get; set; } = ""; public string Sku { get; set; } = ""; }
     public sealed record DetailProbeRow(string Id, string Reference, List<DetailProbeLine> Lines);
 
     /// <summary>The row type — no query of its own, and granted nothing in the test's security file.</summary>
@@ -55,7 +71,7 @@ public class EmbeddedDetailTypeTests(EmbeddedDetailTypeTests.Host host)
             Breadcrumb = "{Sku}",
             // Present so the pruning assertions have something to prune.
             QueryType = "Demo.VDetailProbeLine",
-            IndexName = "DetailProbeLines/Search",
+            IndexName = nameof(DetailProbeLines_Search),
             Alias = "orderline",
             Attributes =
             [
@@ -154,7 +170,7 @@ public class EmbeddedDetailTypeTests(EmbeddedDetailTypeTests.Host host)
     {
         // The gate is the parent's right. Without it there is no parent to hang the row type on.
         await using var factory = new SparkEndpointFactory(
-            Store, [ProbeModel(), LineModel()], security: SparkTestSecurity.Empty.Granting("QueryRead/Unrelated"));
+            Database, [ProbeModel(), LineModel()], security: SparkTestSecurity.Empty.Granting("QueryRead/Unrelated"));
 
         using var client = new SparkClient(factory.CreateClient(), ownsClient: true);
         var types = await client.ListEntityTypesAsync();

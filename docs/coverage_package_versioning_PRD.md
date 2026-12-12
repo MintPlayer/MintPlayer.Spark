@@ -174,6 +174,23 @@ A package gets a new tag in a run only when one of these is true:
 and a missed input is a change that never ships. The static parser follows linked items it can see; S1 measures what it
 can't, and the action's packed-package list (D5) is the safety net for whole packages, not for files.
 
+**Amendment (2026-12-01): `versioning.packages.<id>.inputs`.** That trap became real when Spark stopped committing
+generated files (owner, 2026-12-01). `@mintplayer/ng-spark` ships the GS1 core's TypeScript twin, which its build now
+generates from `libs/gs1/MintPlayer.Spark.Gs1/pg`. While the twin was committed, a `.pg` change also changed a file in
+ng-spark's folder. Without it, a `.pg`-only fix would release the NuGet package alone: ng-spark would get neither a tag
+nor its `angular` backport label (`ChangedEcosystems` uses the same test), and npm would keep the old GS1 code.
+
+- **The setting:** a package lists extra repository paths, folders or files, that count as its inputs:
+  `"@mintplayer/ng-spark": { inputs: [libs/gs1/MintPlayer.Spark.Gs1/pg, …] }`.
+- **What it changes:** the planner adds them to the package's own inputs (`ReleasePlanner.InputsOf`). That covers
+  "did it change", the ecosystems a change touches, and the commits its notes list.
+- **Paths are literal:** the diff passes them to `git diff-tree` as literal pathspecs, so a glob would match nothing.
+  `VersioningConfig` and the writer's re-check therefore accept only a path as git names it: no `..`, no leading or
+  trailing `/`, no `*`, `?` or `[`, and at most 16 per package.
+- Tests: `VersioningConfigTests` (refused paths, the limit, the settings), `ReleasePlannerTests`
+  (`A_package_releases_when_one_of_its_extra_inputs_changes`: nothing without the setting, a release with it, and the
+  path in the notes' inputs), `VersioningSettingsTests` (the setting crosses the wire, and malformed ones are refused).
+
 ### D5 — The server parses the graph statically; the action supplies only what needs a build (Q5)
 
 **The server never executes consumer code.** Running `dotnet msbuild` or `nx graph` on a consumer's repository runs
@@ -412,8 +429,12 @@ Prior art: one of the owner's private apps.
   1. the ticked box in the PR template;
   2. the type already in the title;
   3. a `bug` label on a linked issue → `fix`;
-  4. the issue number in the branch name (`issues/#123`), whose labels are then checked as in step 3;
-  5. `feat`.
+  4. ~~the issue number in the branch name (`issues/#123`), whose labels are then checked as in step 3;~~
+  5. ~~`feat`.~~
+
+  **Superseded (#693 D6, D12, `coverage_changelog_PRD.md`):** the branch name is never read and there is no `feat`
+  default. A button the title check offers comes first; with no signal the title stays untyped and the check asks.
+  Title correction is also on whenever the changelog is (`Repository.ResolvePrTitleCorrection`).
 
   Bot PRs (`chore(deps)`) keep their own type.
 - **When:** `opened`, `edited`, `reopened` on unmerged PRs. A check run reports the result. The bot ignores `edited`
@@ -423,9 +444,13 @@ Prior art: one of the owner's private apps.
 
 ### D15 — One GitHub Release per tag, behind a policy (Q11)
 
-- Title `<PackageId> <version>`. Notes: the corrected titles of the PRs that touched the package since its previous
-  tag, grouped `feat` / `fix` / other. A dependent-only release says "Dependency update: <id> <version>". Prereleases
+- Title `<PackageId> <version>`. ~~Notes: the corrected titles of the PRs that touched the package since its previous
+  tag, grouped `feat` / `fix` / other. A dependent-only release says "Dependency update: <id> <version>".~~ Prereleases
   are marked as such.
+- **Superseded (#693, `coverage_changelog_PRD.md`):** the notes are the changelog sections (Breaking changes, Features,
+  Fixes, Performance, Reverts, Changes, Public API; D6), frozen in the tag's annotation (D3). A package released only because a dependency moved
+  gets no Release of its own, and one Release per run, marked latest, lists every package (D7). The nupkg carries the
+  notes as `PackageReleaseNotes` (D11).
 - **Policy** release-on-tag: Inherit / Enabled / Disabled, Account default **Enabled** (owner).
 - Created sequentially with backoff (secondary rate limits). The guide warns that a consumer workflow `on: release`
   fires once per Release.

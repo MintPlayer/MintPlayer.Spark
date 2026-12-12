@@ -1,0 +1,186 @@
+// ACadSharp's MultiLeaderStyle and the enums it shares with the multileader (Objects/MultiLeaderStyle.cs,
+// Objects/LeaderContentType.cs, Objects/MultiLeaderDrawOrderType.cs, Objects/LeaderDrawOrderType.cs,
+// MultiLeaderPathType.cs, TextAttachmentType.cs, TextAngleType.cs, TextAlignmentType.cs,
+// Tables/BlockContentConnectionType.cs, TextAttachmentDirectionType.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the leader line type, arrowhead, text style and block content are null until the readers
+// set them; ACadSharp starts from new ByLayer and Standard objects that belong to no document.
+import { ObjectType } from "../types"
+import { XYZ } from "../math/points"
+import { Color, colorByBlock } from "../color"
+import { LineWeightType } from "../lineweight"
+import { NonGraphicalObject } from "../cadobject"
+import { LineType } from "../tables/linetype"
+import { TextStyle } from "../tables/textstyle"
+import { BlockRecord } from "../blocks/blockrecord"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+// The default style's name.
+let multiLeaderStyleDefaultName: string = "Standard"
+
+// DXF 170: what a multileader points at.
+enum LeaderContentType {
+  None = 0,
+  Block = 1,
+  MText = 2,
+  Tolerance = 3
+}
+
+// DXF 171.
+enum MultiLeaderDrawOrderType {
+  ContentFirst = 0,
+  LeaderFirst = 1
+}
+
+// DXF 172.
+enum LeaderDrawOrderType {
+  LeaderHeadFirst = 0,
+  LeaderTailFirst = 1
+}
+
+// DXF 173.
+enum MultiLeaderPathType {
+  Invisible = 0,
+  StraightLineSegments = 1,
+  Spline = 2
+}
+
+// DXF 174, 178, 272 and 273: where the leader meets the text.
+enum TextAttachmentType {
+  TopOfTopLine = 0,
+  MiddleOfTopLine = 1,
+  MiddleOfText = 2,
+  MiddleOfBottomLine = 3,
+  BottomOfBottomLine = 4,
+  BottomLine = 5,
+  BottomOfTopLineUnderlineBottomLine = 6,
+  BottomOfTopLineUnderlineTopLine = 7,
+  BottomofTopLineUnderlineAll = 8,
+  CenterOfText = 9,
+  CenterOfTextOverline = 10
+}
+
+// DXF 175.
+enum TextAngleType {
+  ParllelToLastLeaderLine = 0,
+  Horizontal = 1,
+  Optimized = 2
+}
+
+// DXF 176.
+enum TextAlignmentType {
+  Left = 0,
+  Center = 1,
+  Right = 2
+}
+
+// DXF 177.
+enum BlockContentConnectionType {
+  BlockExtents = 0,
+  BasePoint = 1
+}
+
+// DXF 271.
+enum TextAttachmentDirectionType {
+  Horizontal = 0,
+  Vertical = 1
+}
+
+// The look of a multileader, kept in the ACAD_MLEADERSTYLE dictionary.
+[DxfSubClass("AcDbMLeaderStyle")]
+class MultiLeaderStyle : NonGraphicalObject {
+  [DxfCodeValue([46])]
+  var alignSpace: f64 = 0.0
+  [DxfCodeValue([341], DxfReferenceType.Handle)]
+  var arrowhead: BlockRecord? = null
+  [DxfCodeValue([44])]
+  var arrowheadSize: f64 = 0.18
+  [DxfCodeValue([343], DxfReferenceType.Handle)]
+  var blockContent: BlockRecord? = null
+  [DxfCodeValue([94])]
+  var blockContentColor: Color = colorByBlock
+  [DxfCodeValue([177])]
+  var blockContentConnection: BlockContentConnectionType = BlockContentConnectionType.BlockExtents
+  // DXF 141, in radians.
+  [DxfCodeValue([141], DxfReferenceType.IsAngle)]
+  var blockContentRotation: f64 = 0.0
+  // DXF 47, 49 and 140.
+  var blockContentScale: XYZ = XYZ(1.0, 1.0, 1.0)
+  [DxfCodeValue([143])]
+  var breakGapSize: f64 = 0.125
+  [DxfCodeValue([170])]
+  var contentType: LeaderContentType = LeaderContentType.MText
+  [DxfCodeValue([300])]
+  var defaultTextContents: string = ""
+  [DxfCodeValue([3])]
+  var description: string = ""
+  [DxfCodeValue([294])]
+  var enableBlockContentRotation: bool = false
+  [DxfCodeValue([293])]
+  var enableBlockContentScale: bool = false
+  [DxfCodeValue([291])]
+  var enableDogleg: bool = true
+  [DxfCodeValue([290])]
+  var enableLanding: bool = true
+  // DXF 40, in radians.
+  [DxfCodeValue([40])]
+  var firstSegmentAngleConstraint: f64 = 0.0
+  [DxfCodeValue([296])]
+  var isAnnotative: bool = false
+  [DxfCodeValue([43])]
+  var landingDistance: f64 = 0.36
+  [DxfCodeValue([42])]
+  var landingGap: f64 = 0.09
+  [DxfCodeValue([172])]
+  var leaderDrawOrder: LeaderDrawOrderType = LeaderDrawOrderType.LeaderHeadFirst
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
+  var leaderLineType: LineType? = null
+  [DxfCodeValue([92])]
+  var leaderLineWeight: LineWeightType = LineWeightType.ByBlock
+  [DxfCodeValue([91])]
+  var lineColor: Color = colorByBlock
+  [DxfCodeValue([90])]
+  var maxLeaderSegmentsPoints: i32 = 2
+  [DxfCodeValue([171])]
+  var multiLeaderDrawOrder: MultiLeaderDrawOrderType = MultiLeaderDrawOrderType.ContentFirst
+  [DxfCodeValue([295])]
+  var overwritePropertyValue: bool = false
+  [DxfCodeValue([173])]
+  var pathType: MultiLeaderPathType = MultiLeaderPathType.Invisible
+  [DxfCodeValue([142])]
+  var scaleFactor: f64 = 1.0
+  // DXF 41, in radians.
+  [DxfCodeValue([41])]
+  var secondSegmentAngleConstraint: f64 = 0.0
+  [DxfCodeValue([297])]
+  var textAlignAlwaysLeft: bool = false
+  [DxfCodeValue([176])]
+  var textAlignment: TextAlignmentType = TextAlignmentType.Left
+  [DxfCodeValue([175])]
+  var textAngle: TextAngleType = TextAngleType.Horizontal
+  [DxfCodeValue([271])]
+  var textAttachmentDirection: TextAttachmentDirectionType = TextAttachmentDirectionType.Horizontal
+  [DxfCodeValue([272])]
+  var textBottomAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
+  [DxfCodeValue([93])]
+  var textColor: Color = colorByBlock
+  [DxfCodeValue([292])]
+  var textFrame: bool = false
+  [DxfCodeValue([45])]
+  var textHeight: f64 = 0.18
+  [DxfCodeValue([174])]
+  var textLeftAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
+  [DxfCodeValue([178])]
+  var textRightAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
+  [DxfCodeValue([342], DxfReferenceType.Handle)]
+  var textStyle: TextStyle? = null
+  [DxfCodeValue([273])]
+  var textTopAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
+  // DXF 298, which only DXF names.
+  [DxfCodeValue([298])]
+  var unknownFlag298: bool = false
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MLEADERSTYLE"
+}

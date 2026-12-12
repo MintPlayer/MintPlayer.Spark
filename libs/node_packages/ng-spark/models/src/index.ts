@@ -1,4 +1,5 @@
 export * from './translated-string';
+export * from './page-notification';
 export * from './validation-rule';
 export * from './validation-error';
 export * from './showed-on';
@@ -21,7 +22,11 @@ export * from './selection-rule';
 export * from './selection-mode';
 export * from './sub-query';
 export * from './refresh-overlay';
+export * from './client-actions';
 export * from './rule-evaluation';
 export * from './primitive-array';
 export * from './spark-app-url';
+export * from './spark-section-reveal';
+export * from './spark-language-param';
 export * from './spark-links';
+export * from './spark-file';

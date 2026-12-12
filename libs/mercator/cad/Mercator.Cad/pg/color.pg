@@ -1,0 +1,200 @@
+// ACadSharp's Color.cs and Transparency.cs (@4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+// Both are C# structs over one number; here they are records over it, so equality stays by value.
+
+// Color: an AutoCAD Color Index (0 ByBlock, 1-255, 256 ByLayer, 257 ByEntity, AutoCAD's "None"), or a 24-bit true
+// color stored as R | G << 8 | B << 16 with bit 30 set.
+record Color(value: u32) {
+  let isTrueColor: bool => this.value > 257u32
+  let index: i16 => if this.isTrueColor { (i16)(-1) } else { (i16)this.value }
+  let isByBlock: bool => this.index == 0
+  let isByLayer: bool => this.index == 256
+  let trueColor: i32 => if this.isTrueColor { (i32)(this.value ^ trueColorFlag) } else { -1 }
+
+  // GetRgb: a true color's own bytes, or the index's palette entry (256 and 257 wrap to the dummy entry 0, as the
+  // C# `(byte)` cast does).
+  let r: u8 => this.rgbAt(0)
+  let g: u8 => this.rgbAt(1)
+  let b: u8 => this.rgbAt(2)
+
+  fn rgbAt(k: i32): u8 {
+    if this.isTrueColor {
+      return (u8)(this.value >> (k * 8))
+    }
+    return indexRgb[(i32)(this.value & 0xFFu32) * 3 + k]
+  }
+
+  // Color(short index).
+  static fn fromIndex(index: i16): Color {
+    if index < 0 || index > 257 {
+      throw Error("True index must be a value between 0 and 257.")
+    }
+    return Color((u32)index)
+  }
+
+  // Color(byte r, byte g, byte b).
+  static fn fromRgb(r: u8, g: u8, b: u8): Color => Color.fromTrueColor((u32)r | ((u32)g << 8) | ((u32)b << 16))
+
+  // FromTrueColor (the private Color(uint) constructor).
+  static fn fromTrueColor(color: u32): Color {
+    if color > maxTrueColor {
+      throw Error("True color must be a 24 bit color.")
+    }
+    return Color(color | trueColorFlag)
+  }
+
+  // A color's full value, as the DWG's CMC holds it and a DXF's MLEADER and MLEADERSTYLE write it (90–94):
+  // 0xC0000000 is ByLayer, a value with 0x01000000 set an index in its low byte (0xC1000000 ByBlock, 0xC3 an index),
+  // any other value its RGB bytes (0xC2 a true color). The method 0xC8 is AutoCAD's "None" (kNone), whose index is
+  // 257 (kACInone): the DXF twins write it as 62 = 257 where their DWG holds 0xC8 (sample_AC1024's table formats, 126
+  // backgrounds). ACadSharp reads it as true-colour black.
+  static fn fromCmValue(rgb: u32): Color {
+    if rgb == 0xC0000000u32 {
+      return colorByLayer
+    }
+    if (rgb >> 24) == 0xC8u32 {
+      return colorByEntity
+    }
+    if (rgb & 0x01000000u32) != 0u32 {
+      return Color.fromIndex((i16)(rgb & 0xFFu32))
+    }
+    return Color.fromRgb((u8)(rgb >> 16), (u8)(rgb >> 8), (u8)rgb)
+  }
+
+  // The index AutoCAD gives a true color (AcCmEntityColor::lookUpACI): the palette entry 1–255 nearest by RGB
+  // distance, the lowest index on a tie (0,255,255 is 4, not 130). It gives every (420, 62) pair the twins' DXF write,
+  // 11 colors over 217 objects: 155,66,236 is 193, 128,61,194 183, 125,33,79 247, 226,144,0 42, 44,136,27 86 (PRD
+  // §5.3, "The ACI palette"). ACadSharp's ApproxIndex returns the first entry whose summed channel difference is 0, or
+  // index 1 or 2: 155,66,236 gives 2.
+  static fn approxIndex(r: u8, g: u8, b: u8): u8 {
+    var best = 1
+    var bestDistance = 0x7FFFFFFF
+    for i in 1..256 {
+      let dr = (i32)r - (i32)indexRgb[i * 3]
+      let dg = (i32)g - (i32)indexRgb[i * 3 + 1]
+      let db = (i32)b - (i32)indexRgb[i * 3 + 2]
+      let distance = dr * dr + dg * dg + db * db
+      if distance < bestDistance {
+        bestDistance = distance
+        best = i
+      }
+    }
+    return (u8)best
+  }
+
+  fn getApproxIndex(): i16 => if this.isTrueColor { (i16)Color.approxIndex(this.r, this.g, this.b) } else { this.index }
+
+  // The full value, the inverse of fromCmValue, in AutoCAD's color methods: ByLayer 0xC0000000, ByBlock 0xC1000000, a
+  // true color 0xC2 with its RGB bytes, an index 0xC3 with the index, None 0xC8000000. The DWG twins hold exactly
+  // these (sample_AC1018 to AC1032: 0xC3 with 1, 4, 6, 7, 0x0A, 0x3F, 0x41, 0x50 and 0xA5; never 0xC1 with an index).
+  // ACadSharp's DXF writer puts every index under 0xC1, which reads ByLayer (256) back as ByBlock and None (257) as
+  // index 1; its DWG writer puts ByBlock and None under 0xC3.
+  fn toCmValue(): u32 {
+    if this.isTrueColor {
+      return 0xC2000000u32 | ((u32)this.r << 16) | ((u32)this.g << 8) | (u32)this.b
+    }
+    if this.isByLayer {
+      return 0xC0000000u32
+    }
+    if this.isByBlock {
+      return 0xC1000000u32
+    }
+    if this.value == 257u32 {
+      return 0xC8000000u32
+    }
+    return 0xC3000000u32 | this.value
+  }
+}
+
+let maxTrueColor: u32 = 0x01000000u32
+let trueColorFlag: u32 = 0x40000000u32
+
+// The named colors, shared: a record cannot change.
+let colorByBlock: Color = Color(0u32)
+let colorByLayer: Color = Color(256u32)
+let colorByEntity: Color = Color(257u32)
+// Color.Default: index 7, white on a dark background and black on a light one.
+let colorDefault: Color = Color(7u32)
+
+// Transparency: -1 ByLayer, 100 ByBlock, else 0 (opaque) to 90 percent.
+record Transparency(value: i16) {
+  let isByBlock: bool => this.value == 100
+  let isByLayer: bool => this.value == -1
+
+  // Transparency(short value), through the Value setter's range check.
+  static fn of(percent: i16): Transparency {
+    if percent != -1 && percent != 100 && (percent < 0 || percent > 90) {
+      throw Error("Transparency must be in range from 0 to 90.")
+    }
+    return Transparency(percent)
+  }
+
+  // FromAlphaValue: the alpha byte (the value's low byte) as a percentage, clamped to 0-90.
+  static fn fromAlphaValue(alphaValue: i32): Transparency {
+    let alpha = (i32)(100.0 - ((f64)(alphaValue & 0xFF) / 255.0) * 100.0)
+    if alpha == -1 {
+      return transparencyByLayer
+    }
+    if alpha == 100 {
+      return transparencyByBlock
+    }
+    if alpha < 0 {
+      return Transparency(0i16)
+    }
+    if alpha > 90 {
+      return Transparency(90i16)
+    }
+    return Transparency((i16)alpha)
+  }
+
+  // ToAlphaValue: ByBlock 0x01000000; any other value 0x02000000 with its alpha byte, 255 × (100 − value) / 100
+  // truncated. ACadSharp's writers call it only for a value of 0 or more, never ByLayer.
+  fn toAlphaValue(): i32 {
+    if this.isByBlock {
+      return 0x01000000
+    }
+    let alpha = (i32)(255.0 * (100.0 - (f64)this.value) / 100.0) & 0xFF
+    return 0x02000000 | alpha
+  }
+}
+
+let transparencyByLayer: Transparency = Transparency((i16)(-1))
+let transparencyByBlock: Transparency = Transparency(100i16)
+let transparencyOpaque: Transparency = Transparency(0i16)
+
+// Generated from dxf-parser src/AutoCadColorIndex.ts @0df7a37a by libs/mercator/cad/tools/gen-color-palette.mjs; do
+// not edit by hand. The RGB of each AutoCAD Color Index, three bytes per index (entry 0 is a dummy): AutoCAD's own
+// table, the one approxIndex searches (see there).
+let indexRgb: u8[] = [
+  0u8, 0u8, 0u8,  255u8, 0u8, 0u8,  255u8, 255u8, 0u8,  0u8, 255u8, 0u8,  0u8, 255u8, 255u8,  0u8, 0u8, 255u8,  255u8, 0u8, 255u8,  255u8, 255u8, 255u8,
+  128u8, 128u8, 128u8,  192u8, 192u8, 192u8,  255u8, 0u8, 0u8,  255u8, 127u8, 127u8,  204u8, 0u8, 0u8,  204u8, 102u8, 102u8,  153u8, 0u8, 0u8,  153u8, 76u8, 76u8,
+  127u8, 0u8, 0u8,  127u8, 63u8, 63u8,  76u8, 0u8, 0u8,  76u8, 38u8, 38u8,  255u8, 63u8, 0u8,  255u8, 159u8, 127u8,  204u8, 51u8, 0u8,  204u8, 127u8, 102u8,
+  153u8, 38u8, 0u8,  153u8, 95u8, 76u8,  127u8, 31u8, 0u8,  127u8, 79u8, 63u8,  76u8, 19u8, 0u8,  76u8, 47u8, 38u8,  255u8, 127u8, 0u8,  255u8, 191u8, 127u8,
+  204u8, 102u8, 0u8,  204u8, 153u8, 102u8,  153u8, 76u8, 0u8,  153u8, 114u8, 76u8,  127u8, 63u8, 0u8,  127u8, 95u8, 63u8,  76u8, 38u8, 0u8,  76u8, 57u8, 38u8,
+  255u8, 191u8, 0u8,  255u8, 223u8, 127u8,  204u8, 153u8, 0u8,  204u8, 178u8, 102u8,  153u8, 114u8, 0u8,  153u8, 133u8, 76u8,  127u8, 95u8, 0u8,  127u8, 111u8, 63u8,
+  76u8, 57u8, 0u8,  76u8, 66u8, 38u8,  255u8, 255u8, 0u8,  255u8, 255u8, 127u8,  204u8, 204u8, 0u8,  204u8, 204u8, 102u8,  152u8, 152u8, 0u8,  152u8, 152u8, 76u8,
+  127u8, 127u8, 0u8,  127u8, 127u8, 63u8,  76u8, 76u8, 0u8,  76u8, 76u8, 38u8,  191u8, 255u8, 0u8,  223u8, 255u8, 127u8,  153u8, 204u8, 0u8,  178u8, 204u8, 102u8,
+  114u8, 152u8, 0u8,  133u8, 152u8, 76u8,  95u8, 127u8, 0u8,  111u8, 127u8, 63u8,  57u8, 76u8, 0u8,  66u8, 76u8, 38u8,  127u8, 255u8, 0u8,  191u8, 255u8, 127u8,
+  102u8, 204u8, 0u8,  153u8, 204u8, 102u8,  76u8, 152u8, 0u8,  114u8, 152u8, 76u8,  63u8, 127u8, 0u8,  95u8, 127u8, 63u8,  38u8, 76u8, 0u8,  57u8, 76u8, 38u8,
+  63u8, 255u8, 0u8,  159u8, 255u8, 127u8,  51u8, 204u8, 0u8,  127u8, 204u8, 102u8,  38u8, 152u8, 0u8,  95u8, 152u8, 76u8,  31u8, 127u8, 0u8,  79u8, 127u8, 63u8,
+  19u8, 76u8, 0u8,  47u8, 76u8, 38u8,  0u8, 255u8, 0u8,  127u8, 255u8, 127u8,  0u8, 204u8, 0u8,  102u8, 204u8, 102u8,  0u8, 152u8, 0u8,  76u8, 152u8, 76u8,
+  0u8, 127u8, 0u8,  63u8, 127u8, 63u8,  0u8, 76u8, 0u8,  38u8, 76u8, 38u8,  0u8, 255u8, 63u8,  127u8, 255u8, 159u8,  0u8, 204u8, 51u8,  102u8, 204u8, 127u8,
+  0u8, 152u8, 38u8,  76u8, 152u8, 95u8,  0u8, 127u8, 31u8,  63u8, 127u8, 79u8,  0u8, 76u8, 19u8,  38u8, 76u8, 47u8,  0u8, 255u8, 127u8,  127u8, 255u8, 191u8,
+  0u8, 204u8, 102u8,  102u8, 204u8, 153u8,  0u8, 152u8, 76u8,  76u8, 152u8, 114u8,  0u8, 127u8, 63u8,  63u8, 127u8, 95u8,  0u8, 76u8, 38u8,  38u8, 76u8, 57u8,
+  0u8, 255u8, 191u8,  127u8, 255u8, 223u8,  0u8, 204u8, 153u8,  102u8, 204u8, 178u8,  0u8, 152u8, 114u8,  76u8, 152u8, 133u8,  0u8, 127u8, 95u8,  63u8, 127u8, 111u8,
+  0u8, 76u8, 57u8,  38u8, 76u8, 66u8,  0u8, 255u8, 255u8,  127u8, 255u8, 255u8,  0u8, 204u8, 204u8,  102u8, 204u8, 204u8,  0u8, 152u8, 152u8,  76u8, 152u8, 152u8,
+  0u8, 127u8, 127u8,  63u8, 127u8, 127u8,  0u8, 76u8, 76u8,  38u8, 76u8, 76u8,  0u8, 191u8, 255u8,  127u8, 223u8, 255u8,  0u8, 153u8, 204u8,  102u8, 178u8, 204u8,
+  0u8, 114u8, 152u8,  76u8, 133u8, 152u8,  0u8, 95u8, 127u8,  63u8, 111u8, 127u8,  0u8, 57u8, 76u8,  38u8, 66u8, 76u8,  0u8, 127u8, 255u8,  127u8, 191u8, 255u8,
+  0u8, 102u8, 204u8,  102u8, 153u8, 204u8,  0u8, 76u8, 152u8,  76u8, 114u8, 152u8,  0u8, 63u8, 127u8,  63u8, 95u8, 127u8,  0u8, 38u8, 76u8,  38u8, 57u8, 76u8,
+  0u8, 63u8, 255u8,  127u8, 159u8, 255u8,  0u8, 51u8, 204u8,  102u8, 127u8, 204u8,  0u8, 38u8, 152u8,  76u8, 95u8, 152u8,  0u8, 31u8, 127u8,  63u8, 79u8, 127u8,
+  0u8, 19u8, 76u8,  38u8, 47u8, 76u8,  0u8, 0u8, 255u8,  127u8, 127u8, 255u8,  0u8, 0u8, 204u8,  102u8, 102u8, 204u8,  0u8, 0u8, 152u8,  76u8, 76u8, 152u8,
+  0u8, 0u8, 127u8,  63u8, 63u8, 127u8,  0u8, 0u8, 76u8,  38u8, 38u8, 76u8,  63u8, 0u8, 255u8,  159u8, 127u8, 255u8,  51u8, 0u8, 204u8,  127u8, 102u8, 204u8,
+  38u8, 0u8, 152u8,  95u8, 76u8, 152u8,  31u8, 0u8, 127u8,  79u8, 63u8, 127u8,  19u8, 0u8, 76u8,  47u8, 38u8, 76u8,  127u8, 0u8, 255u8,  191u8, 127u8, 255u8,
+  102u8, 0u8, 204u8,  153u8, 102u8, 204u8,  76u8, 0u8, 152u8,  114u8, 76u8, 152u8,  63u8, 0u8, 127u8,  95u8, 63u8, 127u8,  38u8, 0u8, 76u8,  57u8, 38u8, 76u8,
+  191u8, 0u8, 255u8,  223u8, 127u8, 255u8,  153u8, 0u8, 204u8,  178u8, 102u8, 204u8,  114u8, 0u8, 152u8,  133u8, 76u8, 152u8,  95u8, 0u8, 127u8,  111u8, 63u8, 127u8,
+  57u8, 0u8, 76u8,  66u8, 38u8, 76u8,  255u8, 0u8, 255u8,  255u8, 127u8, 255u8,  204u8, 0u8, 204u8,  204u8, 102u8, 204u8,  152u8, 0u8, 152u8,  152u8, 76u8, 152u8,
+  127u8, 0u8, 127u8,  127u8, 63u8, 127u8,  76u8, 0u8, 76u8,  76u8, 38u8, 76u8,  255u8, 0u8, 191u8,  255u8, 127u8, 223u8,  204u8, 0u8, 153u8,  204u8, 102u8, 178u8,
+  152u8, 0u8, 114u8,  152u8, 76u8, 133u8,  127u8, 0u8, 95u8,  127u8, 63u8, 111u8,  76u8, 0u8, 57u8,  76u8, 38u8, 66u8,  255u8, 0u8, 127u8,  255u8, 127u8, 191u8,
+  204u8, 0u8, 102u8,  204u8, 102u8, 153u8,  152u8, 0u8, 76u8,  152u8, 76u8, 114u8,  127u8, 0u8, 63u8,  127u8, 63u8, 95u8,  76u8, 0u8, 38u8,  76u8, 38u8, 57u8,
+  255u8, 0u8, 63u8,  255u8, 127u8, 159u8,  204u8, 0u8, 51u8,  204u8, 102u8, 127u8,  152u8, 0u8, 38u8,  152u8, 76u8, 95u8,  127u8, 0u8, 31u8,  127u8, 63u8, 79u8,
+  76u8, 0u8, 19u8,  76u8, 38u8, 47u8,  51u8, 51u8, 51u8,  91u8, 91u8, 91u8,  132u8, 132u8, 132u8,  173u8, 173u8, 173u8,  214u8, 214u8, 214u8,  255u8, 255u8, 255u8
+]

@@ -1,0 +1,70 @@
+// D9's opaque round-tripping (docs/mercator_PRD.md §5.7): an object or entity the model does not hold (an unknown
+// object or entity, a proxy) keeps what its file held, and a writer of the same format and version writes that back.
+// ACadSharp has no counterpart: its readers keep only an unknown object's common data, and its writers leave it out.
+//
+// Its own module, apart from cadobject.pg, which holds UnknownNonGraphicalObject: xrecord.pg's value type would be the
+// natural one for a DXF group, but it imports cadobject.pg.
+import { List } from "std.collections"
+import { Bytes } from "std.binary"
+import { ACadVersion } from "../types"
+
+// A DWG object as it was read: from its type on, its data, its strings (from R2007) and its handles, without the size
+// before it and the CRC after it, which the writer makes anew.
+class OpaqueDwgData {
+  let version: ACadVersion
+  // The type it was read under: a built-in type below 500, else its class's number, which the writer renumbers by the
+  // class's DXF name.
+  let typeNumber: i16
+  let data: Bytes
+  // From R2010, the size of its handle stream in bits, which the size before the data gives; 0 before R2010.
+  let handleBits: i53
+  // The handles its handle stream names past its common data, from which the builder finds the objects (references)
+  // that a writer writes with it.
+  let referenceHandles: List<i53> = List<i53>()
+
+  constructor(version: ACadVersion, typeNumber: i16, data: Bytes, handleBits: i53) {
+    this.version = version
+    this.typeNumber = typeNumber
+    this.data = data
+    this.handleBits = handleBits
+  }
+}
+
+// A DXF group's value, by the kind the reader read it as.
+union OpaqueValue {
+  OpaqueText(value: string),
+  OpaqueReal(value: f64),
+  // A 16-, 32- or 64-bit integer or a byte; the writer writes it at its code's width.
+  OpaqueInteger(value: i64),
+  OpaqueBool(value: bool),
+  OpaqueHandle(value: i53),
+  OpaqueChunk(value: Bytes)
+}
+
+// A handle group's handle; null for any other value.
+fn opaqueHandle(value: OpaqueValue): i53? => match value {
+  OpaqueHandle(handle) => handle,
+  _ => null
+}
+
+class OpaqueGroup {
+  let code: i32
+  let value: OpaqueValue
+
+  constructor(code: i32, value: OpaqueValue) {
+    this.code = code
+    this.value = value
+  }
+}
+
+// A DXF object or entity as it was read: its groups from its first subclass marker (100) on, in their order. The
+// common groups before it (handle, reactors, extension dictionary, owner) and the extended data (1001 on) are read
+// into the object as for any other, and the writer writes them from it.
+class OpaqueDxfData {
+  let version: ACadVersion
+  let groups: List<OpaqueGroup> = List<OpaqueGroup>()
+
+  constructor(version: ACadVersion) {
+    this.version = version
+  }
+}

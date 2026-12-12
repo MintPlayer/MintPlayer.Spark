@@ -1,0 +1,75 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "0fbb72bb-28d0-4a34-a670-1a12432ed6c9",
+    "name": "Reading",
+    "clrType": "Readings.Entities.Reading",
+    "breadcrumb": "{Title}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "28d6fb28-68eb-46b1-8f6a-d20ab3d625fb",
+        "name": "Author",
+        "dataType": "Reference",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 4,
+        "query": "GetAuthors",
+        "referenceType": "Readings.Replicated.Author",
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "47b4a337-404b-461e-a693-3034bebbaa03",
+        "name": "Date",
+        "dataType": "date",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "5327dc6c-c208-4abe-8ca8-a5625bb85ee0",
+        "name": "Title",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "ef92204c-51cd-4f98-b9a6-f13ae7807a00",
+        "name": "Venue",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": [
+    {
+      "id": "a55ea69f-f16f-4c79-aaef-b194b1169bb2",
+      "name": "GetReadings",
+      "source": "Database.Readings",
+      "sortColumns": [
+        {
+          "property": "Title",
+          "direction": "asc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "Reading"
+    }
+  ]
+}

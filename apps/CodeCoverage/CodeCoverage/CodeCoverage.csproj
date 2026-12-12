@@ -14,11 +14,11 @@
 		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
 		<PackageReference Include="MintPlayer.AspNetCore.Endpoints" Version="11.4.1" />
 		<PackageReference Include="MintPlayer.AspNetCore.SpaServices" Version="11.0.0" />
-		<PackageReference Include="MintPlayer.SourceGenerators" Version="13.1.2">
+		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.1.0">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="13.1.2" GeneratePathProperty="true" />
+		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="14.1.0" GeneratePathProperty="true" />
 		<PackageReference Include="YamlDotNet" Version="18.1.0" />
 		<!-- The dependency-update contract (docs/code-coverage/dependency-updates-PRD.md §13.11.2): every document a runner
 		     returns is validated against its schema before it is deserialized, and every plan the bot writes before it is
@@ -31,6 +31,8 @@
 		<EmbeddedResource Include="..\contracts\dependency-update\*.schema.json" LogicalName="DependencyContracts.%(Filename)%(Extension)" />
 		<!-- The onboarding pull request's workflow templates (R16), one source with the action's own template tests. -->
 		<EmbeddedResource Include="..\dependency-action\templates\*.yml" LogicalName="DependencyTemplates.%(Filename)%(Extension)" />
+		<!-- #657 D2: the Formatting checkbox installs this template. Here, not under docs/, which the image's build context leaves out. -->
+		<EmbeddedResource Include="Formatting\formatting.yml" LogicalName="FormattingTemplates.formatting.yml" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -62,11 +64,21 @@
 		<!-- #660: the command logs (spark.AddLogs()). -->
 		<ProjectReference Include="..\..\..\libs\logging\MintPlayer.Spark.Logging\MintPlayer.Spark.Logging.csproj" />
 		<ProjectReference Include="..\..\..\libs\messaging\MintPlayer.Spark.Messaging\MintPlayer.Spark.Messaging.csproj" />
+		<!-- #657 M8 (D14): a format run's outcome reaches its requester through ISparkNotifier (the bell, mail, Web Push). -->
+		<ProjectReference Include="..\..\..\libs\notifications\MintPlayer.Spark.Notifications\MintPlayer.Spark.Notifications.csproj" />
+		<ProjectReference Include="..\..\..\libs\webhooks\MintPlayer.Spark.Apps\MintPlayer.Spark.Apps.csproj" />
 		<ProjectReference Include="..\..\..\libs\mail\MintPlayer.Spark.MailManager\MintPlayer.Spark.MailManager.csproj" />
 		<!-- The MCP server for AI agents (plan M6) and its embedded authorization server (ForMcp().AgentsOnly(), PRD D24). -->
 		<ProjectReference Include="..\..\..\libs\mcp\MintPlayer.Spark.Mcp\MintPlayer.Spark.Mcp.csproj" />
 		<ProjectReference Include="..\..\..\libs\identity_provider\MintPlayer.Spark.IdentityProvider\MintPlayer.Spark.IdentityProvider.csproj" />
 		<ProjectReference Include="..\..\..\libs\migrations\MintPlayer.Spark.Migrations\MintPlayer.Spark.Migrations.csproj" />
+		<!-- #700 M11: custom avatars. Stored in Garage through S3, scanned by clamd, re-encoded by SkiaSharp. Keep the
+		     Dockerfile's COPY list and the deploy/image-check path filters in step. -->
+		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files\MintPlayer.Spark.Files.csproj" />
+		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files.FileSystem\MintPlayer.Spark.Files.FileSystem.csproj" />
+		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files.S3\MintPlayer.Spark.Files.S3.csproj" />
+		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files.ClamAV\MintPlayer.Spark.Files.ClamAV.csproj" />
+		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files.Images.SkiaSharp\MintPlayer.Spark.Files.Images.SkiaSharp.csproj" />
 		<ProjectReference Include="..\..\..\libs\webhooks\MintPlayer.Spark.Webhooks.GitHub\MintPlayer.Spark.Webhooks.GitHub.csproj" />
 		<ProjectReference Include="..\..\..\libs\webhooks\MintPlayer.Spark.Webhooks.GitHub.DevTunnel\MintPlayer.Spark.Webhooks.GitHub.DevTunnel.csproj" />
 		<ProjectReference Include="..\..\..\libs\source_generators\MintPlayer.Spark.SourceGenerators\MintPlayer.Spark.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

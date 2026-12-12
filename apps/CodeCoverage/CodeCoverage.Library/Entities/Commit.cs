@@ -7,10 +7,11 @@ namespace CodeCoverage.Entities;
 /// A commit we have seen (via push/pull_request webhooks or a coverage upload).
 /// Document id is Commits/{repoGitHubId}/{sha} so any source can upsert idempotently.
 /// </summary>
-public class Commit
+[IdKind(SparkIdKind.Natural)]
+public partial class Commit
 {
     /// <summary>Document id of this commit, <c>Commits/{repoGitHubId}/{sha}</c>.</summary>
-    public string? Id { get; set; }
+    public Id<Commit> Id { get; set; }
 
     /// <summary>The repository this commit belongs to.</summary>
     [Reference(typeof(Repository))]
@@ -198,7 +199,10 @@ public class Commit
         repositoryId = 0;
 
         var parts = commitId?.Split('/');
-        if (parts is not { Length: >= 3 } || parts[0] != "Commits")
+        // A document a commit owns carries its own collection in front of the commit's id (#777).
+        if (parts is { Length: > 1 } && OwnedCollections.Contains(parts[0]))
+            parts = parts[1..];
+        if (parts is not { Length: >= 3 } || !string.Equals(parts[0], "Commits", StringComparison.OrdinalIgnoreCase))
             return false;
 
         // Current shape: Commits/{provider}/{repositoryId}/...
@@ -209,4 +213,9 @@ public class Commit
         provider = EForgeProvider.GitHub;
         return long.TryParse(parts[1], out repositoryId);
     }
+
+    /// <summary>The collections of the documents a commit owns, whose ids are the collection, then an id under the commit's.</summary>
+    private static readonly HashSet<string> OwnedCollections = new(
+        new[] { Build.Prefix, FileCoverage.Prefix, BuildTreeSummary.Prefix, CommitAssembly.Prefix }.Select(p => p.TrimEnd('/')),
+        StringComparer.OrdinalIgnoreCase);
 }

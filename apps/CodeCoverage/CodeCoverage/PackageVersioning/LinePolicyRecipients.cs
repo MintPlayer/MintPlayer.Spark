@@ -3,6 +3,7 @@ using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
 
 namespace CodeCoverage.PackageVersioning;
@@ -25,7 +26,7 @@ public sealed record LinePolicyMessage
 /// </summary>
 public partial class LinePolicyEventsRecipient : IRecipient<ForgeWebhookMessage<PullRequestUpdated>>
 {
-    [Inject] private readonly Raven.Client.Documents.Session.IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
 
     public async Task HandleAsync(ForgeWebhookMessage<PullRequestUpdated> message, CancellationToken cancellationToken = default)
@@ -51,7 +52,7 @@ public partial class LinePolicyEventsRecipient : IRecipient<ForgeWebhookMessage<
 /// </remarks>
 public partial class LinePolicyRecipient : IRecipient<LinePolicyMessage>
 {
-    [Inject] private readonly Raven.Client.Documents.Session.IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver integrations;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
@@ -61,7 +62,7 @@ public partial class LinePolicyRecipient : IRecipient<LinePolicyMessage>
     {
         var repository = await session.LoadAsync<Repository>(message.RepositoryId, cancellationToken);
         if (repository is null || repository.Connection == RepositoryConnection.Disconnected || repository.Archived) return;
-        if (repository.DefaultBranch is not { } defaultBranch || repository.Id is not { } repositoryId) return;
+        if (repository.DefaultBranch is not { } defaultBranch || repository.Id.Value is not { Length: > 0 } repositoryId) return;
         if (forges.FirstOrDefault(f => f.Provider == repository.Provider) is not { } forge
             || queues.FirstOrDefault(q => q.Provider == repository.Provider) is not { } git)
             return;

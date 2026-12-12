@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,9 +16,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Services;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -48,7 +49,7 @@ public partial class VersioningController : ControllerBase
     public const string CheckName = "Versioning";
     internal static readonly GitWriterTagger Tagger = new("CodeCoverage versioning", "versioning@noreply.coverage.mintplayer.com");
 
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
     [Inject] private readonly IGitWriterSidecar writer;
@@ -58,6 +59,7 @@ public partial class VersioningController : ControllerBase
     [Inject] private readonly TimeProvider clock;
     [Inject] private readonly ILogger<VersioningController> logger;
     [Inject] private readonly IDataProtectionProvider dataProtection;
+    [Inject] private readonly Webhooks.CoverageWebhookPublisher webhooks;
 
     /// <summary>See <c>UploadsController.Oidc</c>: GitHub is the only OIDC scheme registered.</summary>
     private static ForgeOidcProfile Oidc => ForgeOidcProfile.GitHub;
@@ -148,7 +150,7 @@ public partial class VersioningController : ControllerBase
         if (queues.FirstOrDefault(q => q.Provider == repository.Provider) is not { } forge)
             return Answer(StatusCodes.Status503ServiceUnavailable, "failed", "unavailable", "This forge has no git writer access.");
 
-        using var held = await locks.TryEnterAsync(repository.Id!, cancellationToken);
+        using var held = await locks.TryEnterAsync(repository.Id.Value, cancellationToken);
         if (held is null)
             return Answer(StatusCodes.Status503ServiceUnavailable, "failed", "busy", "Another versioning run of this repository is still going.");
 
@@ -211,7 +213,7 @@ public partial class VersioningController : ControllerBase
         if (queues.FirstOrDefault(q => q.Provider == repository.Provider) is not { } forge)
             return Answer(StatusCodes.Status503ServiceUnavailable, "failed", "unavailable", "This forge has no git writer access.");
 
-        using var held = await locks.TryEnterAsync(repository.Id!, cancellationToken);
+        using var held = await locks.TryEnterAsync(repository.Id.Value, cancellationToken);
         if (held is null)
             return Answer(StatusCodes.Status503ServiceUnavailable, "failed", "busy", "Another versioning run of this repository is still going.");
 
@@ -250,7 +252,7 @@ public partial class VersioningController : ControllerBase
         if (repository is null)
             return Forbidden("The repository is not known to CodeCoverage: install the GitHub App on it.");
 
-        var ids = tags.Distinct(StringComparer.Ordinal).ToDictionary(t => t, t => ReleaseVersion.DocumentId(repository.Id!, t), StringComparer.Ordinal);
+        var ids = tags.Distinct(StringComparer.Ordinal).ToDictionary(t => t, t => ReleaseVersion.DocumentId(repository.Id.Value, t), StringComparer.Ordinal);
         var records = await session.LoadAsync<ReleaseVersion>(ids.Values, cancellationToken);
         var refused = ids.Where(p => records.GetValueOrDefault(p.Value) is not { } r || r.Tag != p.Key || r.PlacedCommit != commit)
             .Select(p => p.Key).Order(StringComparer.Ordinal).ToList();
@@ -259,8 +261,8 @@ public partial class VersioningController : ControllerBase
 
     private VersioningRun NewRecord(Repository repository, long repoId, long runId, int runAttempt, string branch, string commit) => new()
     {
-        Id = VersioningRun.DocumentId(repository.Provider, repoId, runId, runAttempt),
-        Repository = repository.Id!,
+        Id = Id<VersioningRun>.FromTrusted(VersioningRun.DocumentId(repository.Provider, repoId, runId, runAttempt)),
+        Repository = repository.Id.Value,
         Branch = branch,
         Commit = commit,
         WorkflowRef = User.FindFirst(Oidc.WorkflowRefClaim)?.Value,
@@ -273,17 +275,19 @@ public partial class VersioningController : ControllerBase
         CancellationToken cancellationToken)
     {
         Record(record, response);
-        await session.StoreAsync(record, record.Id, cancellationToken);
+        await session.StoreAsync(record, record.Id.Value, cancellationToken);
         // #570 D11: which repository releases each package, and what each release brought, for a later backport's report.
-        await UpstreamReleases.RecordAsync(session, repository.Id!, record.Releases, cancellationToken);
+        await UpstreamReleases.RecordAsync(session, repository.Id.Value, record.Releases, cancellationToken);
+        // #691 D41: saved with the run record; keyed by the run, so the action's retry of the same call sends nothing twice.
+        await webhooks.PublishAsync(VersioningRunResult.Of(record, repository, clock.GetUtcNow().UtcDateTime), repository, record.Id.Value, cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
         // D15: the Releases follow on the versioning lane, one at a time, so a secondary rate limit parks the message
         // instead of holding this request (and the action's fallback clock) open.
         if (record.Releases.Any(r => r.Release is not null))
-            await messageBus.BroadcastAsync(new CreateVersionReleasesMessage { RunId = record.Id! }, cancellationToken);
+            await messageBus.BroadcastAsync(new CreateVersionReleasesMessage { RunId = record.Id.Value }, cancellationToken);
         // D12: so does the cut of a release branch when a platform major moved.
         if (record.BranchCuts.Count > 0)
-            await messageBus.BroadcastAsync(new CutReleaseBranchesMessage { RunId = record.Id! }, cancellationToken);
+            await messageBus.BroadcastAsync(new CutReleaseBranchesMessage { RunId = record.Id.Value }, cancellationToken);
         await ReportAsync(repository, record.Commit, branch, response, cancellationToken);
         return StatusCode(status, response);
     }
@@ -318,7 +322,7 @@ public partial class VersioningController : ControllerBase
             var result = await writer.TagsAsync(new GitWriterTagsRequest(
                 repository.Provider.ToCanonicalString(), repository.GitHubId.ToString(CultureInfo.InvariantCulture), access.CloneUrl,
                 new CommitGraph.SidecarCredential(access.Username, access.Password), [branch], Tagger,
-                [.. plan.Tags.Select(t => new GitWriterTag(t.Name, plan.Commit, t.ApiHash))], plan.Run, plan.Fingerprint, plan.Scoped), cancellationToken);
+                [.. plan.Tags.Select(t => new GitWriterTag(t.Name, plan.Commit, t.ApiHash, t.Notes))], plan.Run, plan.Fingerprint, plan.Scoped), cancellationToken);
             return (result.Outcome, result.Reason) switch
             {
                 (GitWriterTagsResult.Tagged, _) => (StatusCodes.Status200OK, Released(planned, result.Tags ?? [])),
@@ -414,7 +418,7 @@ public partial class VersioningController : ControllerBase
         record.Releases = response.Releases.Take(VersioningRun.MaxNotes).Select(r => new VersioningRunRelease
         {
             Id = r.Id, Kind = r.Kind, Version = r.Version, Tag = r.Tag, Reasons = [.. r.Reasons ?? []], TaggedByHand = r.TaggedByHand, TagOutcome = r.TagOutcome,
-            Release = r.Release is { } notes ? new VersioningRunReleaseNotes { Name = notes.Name, Body = notes.Body, Prerelease = notes.Prerelease } : null,
+            Release = r.Release is { } notes ? new VersioningRunReleaseNotes { Name = notes.Name, Body = notes.Body, Prerelease = notes.Prerelease, DependencyOnly = notes.DependencyOnly } : null,
         }).ToList();
         record.Refused = response.Refused.Take(VersioningRun.MaxNotes).Select(n => new VersioningRunNote { Id = n.Id, Reason = n.Reason }).ToList();
         record.Skipped = response.Skipped;

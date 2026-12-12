@@ -1,0 +1,4578 @@
+// ACadSharp's DwgObjectReader (IO/DWG/DwgStreamReaders/DwgObjectReader.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md):
+// reads the objects, starting from the header's handles and following every handle an object refers to, into the
+// templates the document builder puts together.
+//
+// Where ACadSharp differs:
+// - The types so far (Mercator plan, Stage 1): the tables' control objects and their APPID, BLOCK_HEADER, DIMSTYLE,
+//   LAYER, LTYPE, STYLE, UCS, VIEW, VPORT and VP_ENT_HDR entries (the last read and dropped, as no document keeps
+//   them); the objects DICTIONARY, ACDBDICTIONARYWDFLT, MLINESTYLE, MLEADERSTYLE, LAYOUT, PLOTSETTINGS, GROUP,
+//   XRECORD, ACDBPLACEHOLDER, DICTIONARYVAR, SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR,
+//   RASTERVARIABLES, PDFDEFINITION and TABLESTYLE; and the entities TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND,
+//   INSERT, MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT, LWPOLYLINE, ELLIPSE, SPLINE, SOLID, TRACE (a Solid's subclass),
+//   3DFACE, RAY, XLINE, the heavy POLYLINEs (2D, 3D, polyface and polygon mesh) and their VERTEXes, the seven
+//   DIMENSIONs and ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY, MESH,
+//   REGION, 3DSOLID, BODY, MULTILEADER (with its own context) and ACAD_TABLE (with its table content from R2010; a
+//   TABLECONTENT object of its own is not read, as in ACadSharp). Any other type is read as far as its common
+//   data, as an unknown entity or object (which the builder drops), with one NotImplemented notification per type. A
+//   class the reader does not have is read the same way; ACadSharp reads the classes it knows and warns about the
+//   others.
+// - A dimension's BlockReference bit (DXF 70's 32) is read from bit 1 of its flags, as the ODA specification has it;
+//   ACadSharp sets it on every dimension. A multiline's open/closed short is its DXF 71 flags; ACadSharp sets Closed
+//   alone for a closed one, HasVertices alone for an open one.
+// - A spline that the DWG keeps as fit data alone is read so: the control points AutoCAD computes from it (and writes
+//   to DXF) are not computed here.
+// - The readers are made once and moved to each object, where ACadSharp makes them per object: the S13 budget
+//   (Mercator PRD §5). Each object's handle is taken out of the handle map when it is read, which marks it read.
+// - R13–R14's DIMTIH, DIMTOH, DIMSE1 and DIMSE2 go into their own fields; ACadSharp puts each one field off.
+// - A view's and a viewport's mode has 16 when the fourth mode bit is clear, as the ODA specification and the DXF twins
+//   have it; ACadSharp sets 16 when the bit is set, and a viewport keeps the 16 of its default mode either way.
+// - A UCS, VIEW or VPORT with a blank name is not read, as ACadSharp's name setter throws; a VP_ENT_HDR's is kept.
+// - A VPORT's UCSICON is its two bits, on (1) and at the origin (2), as DXF 74 holds them; ACadSharp keeps its
+//   default (on at the origin) when both are clear and reads the origin bit alone as on at the origin.
+// - A multileader style's R2010+ attachments go top (DXF 273) first, then bottom (272), as the ODA specification and
+//   ACadSharp's own comments have them; ACadSharp reads the first into bottom. The samples have the same value in
+//   both. Its annotative bit (296) comes before the property changed bit (295): the S4 samples'
+//   style named Annotative reads 296 = 1 so, in every version, where ACadSharp's order makes it not annotative.
+// - A DICTIONARYVAR keeps its schema number (DXF 280), which ACadSharp reads and drops.
+// - A PDF definition's file and page are read as every other string is, from the string stream in R2007+; ACadSharp
+//   reads them from the object stream. Both give the samples' twins' values.
+// - A mesh's trailing count after its creases (an unknown BL) is read and dropped, as ACadSharp does.
+// - Modeler geometry with no ACIS data has null, where ACadSharp's is an empty array. So does a block record whose
+//   preview has no bytes, as the DXF reader gives it (a DXF holds no 310 for it): the owner's real-survey DWGs hold
+//   size 0 for every block record.
+// - A table keeps what ACadSharp's readers read and drop: a value's object (a handle value), a cell content's block
+//   and its format's text style, a cell's style override from R2010 and its text style override before, and before
+//   R2010 the table's overrides of its style and borders, with their flags (tableentity.pg). A content's
+//   attributes are read and not kept: ACadSharp's template for them throws NotImplementedException when built. A
+//   table's colors are full CMCs in every version, as ACadSharp reads them (ReadCmColor(useTextStream: R2004Pre)).
+//   From R2010 the unknown BS after the content is kept (unknownFlags), where ACadSharp drops it.
+// - A modeler geometry's wireframe keeps its isolines, which ACadSharp's reads as its wires' count again and drops.
+// - A table's value of an empty 2D or 3D point is null, where ACadSharp's SetValue throws; an R2007+ string value of
+//   fewer than 2 bytes is "", where its GetString throws; a date's parts are kept as read, where its DateTime throws
+//   on parts out of range.
+// - An XRECORD handle written as hexadecimal text fails past 53 bits, where ACadSharp's takes 64.
+// - A layout's list of viewport handles is read and not kept yet (its last active viewport is), nor are the plot view
+//   and visual style of plot settings.
+// - The links to objects read as unknown ones are kept (links.pg): an entity's and a layer's material (ByBlock too,
+//   which ACadSharp drops), the background, visual style and sun of a VPORT, VIEW and viewport, a viewport's shade
+//   plot and a 3D solid's history, which ACadSharp reads and does not follow.
+// - Proxy graphics are read past. Book colors, an entity's own visual styles and shadow flags, plot styles, the
+//   layer's control handle, a block's insert handles and the multileader data of an attribute are read and dropped,
+//   as are the model and paper space lists of the entities (which ACadSharp's DWG builder does not use either).
+// - A layer's plot style handle is its PlotStyleName, as ACadSharp's DXF reader sets it from DXF 390; ACadSharp's DWG
+//   reader drops it. The DXF twins give the DWG's handle.
+// - An object that fails gets an Error notification ending with the exception's message, since a notification has
+//   no exception attached. A LWPOLYLINE that fails says the message instead of the exception's type.
+// - Text read from an absent string stream is "", as ACadSharp's merged reader gives it; ACadSharp's plain text
+//   reader reads on past the end of the data there.
+// - Object types print as numbers: Polyglot's enums have no names at run time in TypeScript.
+// - An entity's color book color (its ENC's 0x4000) is its DBCOLOR's color (CadEntityTemplate), as the DXF twins hold
+//   it; ACadSharp's passes the handle over and keeps ByBlock. An ENC of size 0 keeps the transparency ByLayer
+//   (bitreader.pg, readEnColor), where ACadSharp's makes it opaque (owner, 2026-12-01: fix them).
+// - A dimension style's R2000+ short after DIMUPT is DIMATFIT, and DIMFIT is AutoCAD's default 3; ACadSharp's reads
+//   the short into DimensionFit and loses DIMATFIT (readDimensionStyle).
+import "std.strings"
+import { Bytes } from "std.binary"
+import { Encoding } from "std.encoding"
+import { List, Map, Set } from "std.collections"
+import { ACadVersion, ObjectType } from "../../types"
+import { NotificationType } from "../notification"
+import { XY, XYZ } from "../../math/points"
+import { Color, Transparency, colorDefault } from "../../color"
+import { LineWeightType, lineWeightFromIndex } from "../../lineweight"
+import { AngularUnitFormat, LinearUnitFormat, UnitsType } from "../../units"
+import {
+  AppId, CadDictionary, CadDictionaryWithDefault, CadObject, DictionaryCloningFlags, ExtendedDataRecord,
+  StandardFlags, TableEntry, UnknownNonGraphicalObject, ExtendedDataBinaryChunk, ExtendedDataControlString, makeExtendedDataHandle,
+  ExtendedDataInteger16, ExtendedDataInteger32, makeExtendedDataPoint, makeExtendedDataReal,
+  ExtendedDataString
+} from "../../cadobject"
+import { Table } from "../../tables/table"
+import { Layer, LayerFlags } from "../../tables/layer"
+import { LineType, LineTypeShapeFlags } from "../../tables/linetype"
+import { StyleFlags, TextStyle } from "../../tables/textstyle"
+import { DimensionStyle } from "../../tables/dimensionstyle"
+import {
+  AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment,
+  DimensionTextVerticalAlignment, FractionFormat, TextArrowFitType, TextDirection, TextMovement, ToleranceAlignment,
+  ZeroHandling
+} from "../../tables/dimensionenums"
+import {
+  DefaultLightingType, GridFlags, OrthographicType, RenderMode, ShadePlotMode, UCS, UscIconType, VPort, View,
+  ViewModeType, ViewportEntityHeader
+} from "../../tables/views"
+import { MLineStyle, MLineStyleFlags } from "../../objects/mlinestyle"
+import {
+  Layout, LayoutFlags, PaperMargin, PlotFlags, PlotPaperUnits, PlotRotation, PlotSettings, PlotType,
+  ShadePlotResolutionMode
+} from "../../objects/layout"
+import { Group } from "../../objects/group"
+import {
+  GroupCodeValueType, XRecord, groupCodeValueType, XRecordBool, XRecordByte, XRecordChunk,
+  XRecordHandle, XRecordInt16, XRecordInt32, XRecordInt64, XRecordPoint, XRecordReal,
+  XRecordString
+} from "../../objects/xrecord"
+import {
+  BlockContentConnectionType, LeaderContentType, LeaderDrawOrderType, MultiLeaderDrawOrderType, MultiLeaderPathType,
+  MultiLeaderStyle, TextAlignmentType, TextAngleType, TextAttachmentDirectionType, TextAttachmentType
+} from "../../objects/multileaderstyle"
+import {
+  ImageDefinition, ImageDefinitionReactor, ImageDisplayQuality, ImageUnits, RasterVariables, ResolutionUnit
+} from "../../objects/imagedefinition"
+import {
+  AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable
+} from "../../objects/smallobjects"
+import {
+  AttachmentPointType, AttributeFlags, AttributeType, BackgroundFillFlags, ColumnType, DrawingDirectionType,
+  LineSpacingStyleType, LwPolylineFlags, TextHorizontalAlignment, TextMirrorFlag, TextVerticalAlignmentType
+} from "../../entities/entityenums"
+import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text"
+import { Insert, Seqend } from "../../entities/insert"
+import { Arc, Circle, Line, Point } from "../../entities/line"
+import { LwPolyline, LwPolylineVertex } from "../../entities/lwpolyline"
+import { Ellipse, KnotParametrization, Ray, Spline, SplineFlags, SplineFlags1, XLine } from "../../entities/curves"
+import { Face3D, InvisibleEdgeFlags, Solid, Trace } from "../../entities/solid"
+import {
+  PolyfaceMesh, PolygonMesh, PolygonMeshVertex, Polyline2D, Polyline3D, PolylineFlags, SmoothSurfaceType, Vertex,
+  Vertex2D, Vertex3D, VertexFaceMesh, VertexFaceRecord, VertexFlags
+} from "../../entities/polyline"
+import { UnknownEntity } from "../../entities/unknownentity"
+import { OpaqueDwgData } from "../../objects/opaque"
+import {
+  Dimension, DimensionAligned, DimensionAngular2Line, DimensionAngular3Pt, DimensionArc, DimensionDiameter,
+  DimensionLinear, DimensionOrdinate, DimensionRadius, DimensionType
+} from "../../entities/dimension"
+import { HookLineDirection, Leader, LeaderCreationType, LeaderPathType, Tolerance } from "../../entities/leader"
+import { Shape } from "../../entities/shape"
+import { MLine, MLineFlags, MLineJustification, MLineSegment, MLineVertex } from "../../entities/mline"
+import { Viewport, ViewportStatusFlags } from "../../entities/viewport"
+import {
+  BoundaryPathFlags, GradientColor, Hatch, HatchArcEdge, HatchEdge, HatchEdgeType, HatchEllipseEdge, HatchLineEdge,
+  HatchPattern, HatchPatternLine, HatchPatternType, HatchPolylineEdge, HatchSplineEdge, HatchStyleType
+} from "../../entities/hatch"
+import { CadWipeoutBase, ClipMode, ClipType, ImageDisplayFlags, RasterImage, Wipeout } from "../../entities/image"
+import { PdfUnderlay, UnderlayDisplayFlags } from "../../entities/underlay"
+import { Mesh, MeshEdge } from "../../entities/mesh"
+import {
+  Body, ModelerGeometry, ModelerSilhouette, ModelerWire, Region, Solid3D, acisDataEnd, mirrorAcis
+} from "../../entities/modelergeometry"
+import {
+  FlowDirectionType, LeaderLinePropertyOverrideFlags, MultiLeader, MultiLeaderBlockAttribute, MultiLeaderBreakInfo,
+  MultiLeaderLeaderLine, MultiLeaderLeaderRoot, MultiLeaderObjectContextData, MultiLeaderPropertyOverrideFlags,
+  StartEndPointPair, TextAttachmentPointType
+} from "../../entities/multileader"
+import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
+import {
+  BorderPropertyFlags, BorderType, CellAlignmentType, CellContentLayoutFlags, CellOverrideFlags, CellStyleClass,
+  CellStylePropertyFlags, CellStyleType, MarginFlags, TableCellBorder, TableCellStyle, TableFlowDirectionType,
+  TableStyle
+} from "../../objects/tablestyle"
+import {
+  BorderOverrideFlags, BreakFlowDirection, BreakOptionFlags, CellType, TableBreakHeight, TableBreakRowRange, TableCell,
+  TableCellContent, TableCellContentGeometry, TableCellContentType, TableCellRange, TableCellStateFlags, TableColumn,
+  TableContent, TableCustomDataEntry, TableEntity, TableGeometry, TableGeometryCell, TableOverrideFlags, TableRow,
+  tableOverrideBorder, tableRowStyles, tableStyleOverride
+} from "../../entities/tableentity"
+import {
+  CadDateTime, CadValue, CadValueType, CadValueUnitType, cadDateTimeFromSystemTime, cadDateTimeFromUnixSeconds,
+  CadValueDate,
+  CadValueDouble, CadValueLong, CadValuePoint2D, CadValuePoint3D, CadValueString
+} from "../../cadvalue"
+import {
+  Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName
+} from "../../blocks/blockrecord"
+import { DxfClassCollection } from "../../classes/dxfclass"
+import { DwgBitReader } from "./bitreader"
+import {
+  CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate,
+  CadCellStyleTemplate, CadContentFormatTemplate, CadTableCellContentTemplate, CadTableCellTemplate,
+  CadTableComponentTemplate, CadTableContentTemplate, CadTableEntityTemplate, CadTableStyleTemplate, CadValueTemplate,
+  CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate,
+  CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate,
+  CadLineTypeTemplate, CadMLeaderLineTemplate, CadMLeaderStyleTemplate, CadMLeaderTemplate, CadMLineStyleTemplate,
+  CadMLineTemplate, CadShapeTemplate,
+  CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate,
+  CadToleranceTemplate, CadPolyLineTemplate, CadUnderlayTemplate, CadViewportTemplate, CadVPortTemplate,
+  CadWipeoutBaseTemplate, CadXRecordTemplate, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate,
+  EntityPass, streamedEntity
+} from "../documentbuilder"
+import { DwgDocumentBuilder } from "./dwgdocumentbuilder"
+import { DwgObjectBytes } from "./objectbytes"
+import { DwgObjectMap } from "./handlereader"
+import { LinkKind } from "../links"
+
+// CSMath's MathHelper.Epsilon: the radius of a circle or arc read as 0 or less.
+let dwgRadiusEpsilon: f64 = 0.000000000001
+
+// The text of a linetype segment that looks like UTF-16 in a single-byte drawing (readLineTypeTextString).
+let lineTypeUnicodeText: Encoding = Encoding.utf16le()
+
+// The text of a table's string value from R2007 (readStringCadValue).
+let cadValueUnicodeText: Encoding = Encoding.utf16le()
+
+// Encoding.IsSingleByte, from the code page: UTF-8, UTF-16, UTF-32, GB18030 and the double-byte Asian pages are not.
+fn isSingleByteCodePage(codePage: i32): bool {
+  return codePage != 65001 && codePage != 1200 && codePage != 1201 && codePage != 12000 && codePage != 12001
+    && codePage != 54936 && codePage != 932 && codePage != 936 && codePage != 949 && codePage != 950
+    && codePage != 1361
+}
+
+// looksLikeUtf16Le: from `offset`, two-byte units with a zero high byte up to a zero unit, at least one of them not 0.
+fn looksLikeUtf16Le(buffer: Bytes, offset: i32): bool {
+  if offset < 0 || offset + 1 >= buffer.length {
+    return false
+  }
+  var sawNonZero = false
+  var i = offset
+  while i + 1 < buffer.length {
+    let lo = (i32)buffer[i]
+    let hi = (i32)buffer[i + 1]
+    if lo == 0 && hi == 0 {
+      return sawNonZero
+    }
+    if hi != 0 {
+      return false
+    }
+    if lo != 0 {
+      sawNonZero = true
+    }
+    i += 2
+  }
+  return false
+}
+
+// ulong.TryParse with NumberStyles.HexNumber: the hexadecimal number between optional ASCII blanks; null for anything
+// else. A handle needs 53 bits at most here, where ACadSharp takes 64.
+fn parseHexHandle(text: string): i53? {
+  let digits = text.trimAscii()
+  if digits.isEmpty() {
+    return null
+  }
+  var value: i53 = 0
+  for i in 0..digits.len() {
+    let c = digits.codePointAt(i)
+    var digit = -1
+    if c >= 48 && c <= 57 {
+      digit = c - 48
+    } else if c >= 65 && c <= 70 {
+      digit = c - 55
+    } else if c >= 97 && c <= 102 {
+      digit = c - 87
+    }
+    // Above this, one more digit passes 2^53 - 1.
+    if digit < 0 || value > 562949953421311 {
+      return null
+    }
+    value = value * 16 + (i53)digit
+  }
+  return value
+}
+
+// The built-in types that are entities; the others are objects (DXF classes have their own flag).
+fn isBuiltInEntityType(value: i32): bool {
+  return (value >= 1 && value <= 0x29 && value != 9) || (value >= 0x2B && value <= 0x2F) || value == 0x4A
+    || value == 0x4B || value == 0x4D || value == 0x4E || value == 0x1F2
+}
+
+// The built-in types other than the unknown and undefined ones, which ACadSharp looks up as classes.
+fn isBuiltInType(value: i32): bool {
+  if value == 0 || value == 9 || value == 0x36 || value == 0x37 || value == 0x3A || value == 0x3B {
+    return false
+  }
+  return (value >= 1 && value <= 0x52) || value == 0x1F2 || value == 0x1F3
+}
+
+// What an object's buffer holds past the object and its CRC: the bytes after it, as the whole section gave its readers.
+let objectMargin: i32 = 256
+
+class DwgObjectReader {
+  private let version: ACadVersion
+  private let builder: DwgDocumentBuilder
+  private let classes: DxfClassCollection
+  // The objects by their pages; each object is copied out into a buffer of its own, which the readers read.
+  private let objects: DwgObjectBytes
+  // Each handle to where its object starts, and whether it was read.
+  private let map: DwgObjectMap
+  // The handles to read, from queueHead on.
+  private var queue: List<i53> = List<i53>()
+  private var queueHead: i32 = 0
+  // The drawing's encoding, for the text of a linetype's segments.
+  private let encoding: Encoding
+  private let crcReader: DwgBitReader
+  private let objectReader: DwgBitReader
+  private let handlesReader: DwgBitReader
+  // R2007+: the string stream at the end of the object's data.
+  private let stringReader: DwgBitReader
+  // The object reader before R2007, the string reader from R2007 on.
+  private var textReader: DwgBitReader
+  private var objectInitialPos: i53 = 0
+  // The size of the object's data in bytes, from its start (objectInitialPos).
+  private var objectSize: i53 = 0
+  // The object's type as read, and from R2010 its handle stream's size in bits: an unknown object's opaque data.
+  private var objectTypeNumber: i16 = 0i16
+  private var objectHandleBits: i53 = 0
+  // The types already reported as not implemented.
+  private var unimplemented: Set<i32> = Set<i32>()
+  // An import's entities pass (D33) reads each entity's children itself and follows no other handle.
+  private var listing: bool = false
+  private let r13_14Only: bool
+  private let r13_15Only: bool
+  private let r2000Plus: bool
+  private let r2004Plus: bool
+  private let r2007Plus: bool
+  private let r2010Plus: bool
+  private let r2013Plus: bool
+  private let r2018Plus: bool
+
+  // `objects` are the file's before R2004, the AcDbObjects section's from R2004 on; `encoding` is the drawing's.
+  constructor(version: ACadVersion, builder: DwgDocumentBuilder, objects: DwgObjectBytes, encoding: Encoding,
+      handles: List<i53>, map: DwgObjectMap, classes: DxfClassCollection) {
+    this.version = version
+    this.builder = builder
+    this.classes = classes
+    this.objects = objects
+    this.map = map
+    this.encoding = encoding
+    let none = Bytes(0)
+    this.crcReader = DwgBitReader.create(version, none)
+    this.objectReader = DwgBitReader.create(version, none, encoding)
+    this.handlesReader = DwgBitReader.create(version, none, encoding)
+    this.stringReader = DwgBitReader.create(version, none, encoding)
+    this.textReader = this.objectReader
+    for handle in handles {
+      this.queue.add(handle)
+    }
+    let v = (i32)version
+    this.r13_14Only = version == ACadVersion.AC1012 || version == ACadVersion.AC1014
+    this.r13_15Only = v >= (i32)ACadVersion.AC1012 && v <= (i32)ACadVersion.AC1015
+    this.r2000Plus = v >= (i32)ACadVersion.AC1015
+    this.r2004Plus = v >= (i32)ACadVersion.AC1018
+    this.r2007Plus = v >= (i32)ACadVersion.AC1021
+    this.r2010Plus = v >= (i32)ACadVersion.AC1024
+    this.r2013Plus = v >= (i32)ACadVersion.AC1027
+    this.r2018Plus = v >= (i32)ACadVersion.AC1032
+  }
+
+  // Read: every object the handles lead to, each into the builder.
+  fn read() {
+    while this.queueHead < this.queue.count {
+      let handle = this.queue[this.queueHead]
+      this.queueHead += 1
+      if this.queueHead == this.queue.count {
+        this.queue = List<i53>()
+        this.queueHead = 0
+      }
+      if this.builder.hasTemplate(handle) {
+        continue
+      }
+      let offset = this.map.take(handle)
+      if offset == null {
+        continue
+      }
+      this.readAt(handle, offset)
+    }
+  }
+
+  // The object at `offset` into the builder; null when it could not be read. An import's head pass keeps where an
+  // entity starts and drops what its read reported: the entities pass reads it again, and reports it then.
+  private fn readAt(handle: i53, offset: i53): CadTemplate? {
+    let type = this.getEntityType(offset)
+    let reported = this.builder.notificationCount()
+    var template: CadTemplate? = null
+    try {
+      template = this.readObject(type)
+    } catch (e: Error) {
+      let dxf = this.classes.getByClassNumber((i16)(i32)type)
+      if dxf != null {
+        this.notify(NotificationType.Error,
+          "Could not read ${dxf.dxfName} number ${dxf.classNumber} with handle: ${handle}: ${e.message}")
+      } else {
+        this.notify(NotificationType.Error, "Could not read ${(i32)type} with handle: ${handle}: ${e.message}")
+      }
+      return null
+    }
+    let read = template
+    if read == null {
+      return null
+    }
+    if this.builder.pass == EntityPass.Head {
+      if read is CadEntityTemplate entityTemplate {
+        if streamedEntity(entityTemplate.entity) {
+          this.map.keepEntity(handle)
+          this.builder.dropNotificationsFrom(reported)
+        }
+      }
+    }
+    this.builder.addTemplate(read)
+    return read
+  }
+
+  // An import's entities pass (D33): each block record's entities, the blocks' before the layouts', read again where
+  // the head pass found them, each with its attributes or vertices and its SEQEND, and handed on in the record's order.
+  // The whole read's lists (CadBlockRecordTemplate) are the same: a record's chain before R2004, its handles after.
+  fn readEntities() {
+    this.listing = true
+    this.queue = List<i53>()
+    this.queueHead = 0
+    // The head pass dropped what its entities reported, a type not implemented among it.
+    this.unimplemented = Set<i32>()
+    let layouts = List<CadBlockRecordTemplate>()
+    for template in this.builder.blockRecordTemplates {
+      let name = template.blockRecord.name.toUpperAscii()
+      if name.startsWith(blockModelSpaceName.toUpperAscii()) || name.startsWith(blockPaperSpaceName.toUpperAscii()) {
+        layouts.add(template)
+      } else {
+        this.readList(template)
+      }
+    }
+    for template in layouts {
+      this.readList(template)
+    }
+  }
+
+  private fn readList(listing: CadBlockRecordTemplate) {
+    let owner = listing.blockRecord
+    let first = listing.firstEntityHandle ?? 0
+    if first == 0 {
+      for handle in listing.ownedHandles {
+        this.readListed(handle, owner)
+      }
+      return
+    }
+    // builder.entityChain's walk.
+    let end = listing.lastEntityHandle ?? 0
+    var current = this.readListed(first, owner)
+    if current == null {
+      this.notify(NotificationType.Warning, "Leading entity with handle ${first} not found.")
+      current = this.readListed(end, owner)
+    }
+    while true {
+      let template = current
+      if template == null {
+        break
+      }
+      let entity = template.entity
+      if entity.handle == end {
+        break
+      }
+      current = this.readListed(template.nextEntity ?? entity.handle + 1, owner)
+    }
+  }
+
+  // An entity of `owner`'s list, then its children, which go with it; null for one the head pass did not read, or read
+  // already.
+  private fn readListed(handle: i53, owner: BlockRecord): CadEntityTemplate? {
+    let offset = this.map.takeEntity(handle)
+    if offset == null {
+      return null
+    }
+    let mark = this.builder.pendingCount()
+    let template = this.readAt(handle, offset) as CadEntityTemplate
+    if template == null {
+      return null
+    }
+    this.builder.streamListed(template, owner, mark)
+    this.readChildren(template)
+    return template
+  }
+
+  // An insert's attributes and a polyline's vertices, and their SEQEND, as their templates name them.
+  private fn readChildren(template: CadEntityTemplate) {
+    if template is CadInsertTemplate insert {
+      let first = insert.firstAttributeHandle
+      if first != null {
+        this.readChain(first, insert.endAttributeHandle ?? 0)
+      } else {
+        let owned = insert.ownedHandles
+        if owned != null {
+          for handle in owned {
+            this.readChild(handle)
+          }
+        }
+      }
+      this.readChild(insert.seqendHandle ?? 0)
+    } else if template is CadPolyLineTemplate polyline {
+      let first = polyline.firstVertexHandle
+      if first != null {
+        this.readChain(first, polyline.lastVertexHandle ?? 0)
+      } else {
+        for handle in polyline.ownedHandles {
+          this.readChild(handle)
+        }
+      }
+      this.readChild(polyline.seqendHandle ?? 0)
+    }
+  }
+
+  // The entities builder.entityChain finds from `first` to `end`, read.
+  private fn readChain(first: i53, end: i53) {
+    var current = this.readChild(first)
+    if current == null {
+      current = this.readChild(end)
+    }
+    while true {
+      let template = current
+      if template == null {
+        break
+      }
+      let entity = template.entity
+      if entity.handle == end {
+        break
+      }
+      current = this.readChild(template.nextEntity ?? entity.handle + 1)
+    }
+  }
+
+  private fn readChild(handle: i53): CadEntityTemplate? {
+    let offset = this.map.takeEntity(handle)
+    if offset == null {
+      return null
+    }
+    return this.readAt(handle, offset) as CadEntityTemplate
+  }
+
+  private fn notify(type: NotificationType, message: string) {
+    this.builder.notify(type, message)
+  }
+
+  // A handle still to be read goes into the queue; the entities pass reads what it reads itself.
+  private fn enqueue(handle: i53) {
+    if !this.listing && this.map.unread(handle) {
+      this.queue.add(handle)
+    }
+  }
+
+  // getEntityType: moves the readers to the object at `offset` and reads its type; INVALID for an empty object. The
+  // readers read the object in its page (D33), or a copy where it crosses into the next: its size first, then the
+  // object with its CRC and a margin.
+  private fn getEntityType(offset: i53): ObjectType {
+    let head = this.objects.span(offset, 16)
+    this.crcReader.reset(head)
+    this.crcReader.position = this.objects.spanStart
+    let objectBytes = this.crcReader.readModularShort()
+    if objectBytes > 0 {
+      if this.r2010Plus {
+        this.crcReader.readModularChar()
+      }
+      let length = this.crcReader.position - this.objects.spanStart + (i32)objectBytes + 2 + objectMargin
+      let bytes = this.objects.span(offset, length)
+      this.crcReader.reset(bytes)
+      this.objectReader.reset(bytes)
+      this.handlesReader.reset(bytes)
+      this.stringReader.reset(bytes)
+    }
+    this.crcReader.position = this.objects.spanStart
+    let size = this.crcReader.readModularShort()
+    if size <= 0 {
+      return ObjectType.INVALID
+    }
+    this.objectSize = (i53)size
+    let sizeInBits = (i53)size * 8
+    if this.r2010Plus {
+      let handleSize = this.crcReader.readModularChar()
+      this.objectHandleBits = handleSize
+      let handleSectionOffset = this.crcReader.positionInBits() + sizeInBits - handleSize
+      this.objectReader.setPositionInBits(this.crcReader.positionInBits())
+      this.objectInitialPos = this.objectReader.positionInBits()
+      let type = this.objectReader.readObjectType()
+      this.objectTypeNumber = (i16)(i32)type
+      this.handlesReader.setPositionInBits(handleSectionOffset)
+      this.stringReader.setPositionByFlag(handleSectionOffset - 1)
+      this.textReader = this.stringReader
+      return type
+    }
+    this.objectReader.setPositionInBits(this.crcReader.positionInBits())
+    this.textReader = this.objectReader
+    this.objectInitialPos = this.objectReader.positionInBits()
+    this.objectHandleBits = 0
+    let type = this.objectReader.readObjectType()
+    this.objectTypeNumber = (i16)(i32)type
+    return type
+  }
+
+  // handleReference: a handle from the handle stream; an object not read yet goes into the queue.
+  private fn handleReference(referenceHandle: i53 = 0): i53 {
+    let value = this.handlesReader.handleReference(referenceHandle)
+    if value != 0 && !this.builder.hasTemplate(value) {
+      this.enqueue(value)
+    }
+    return value
+  }
+
+  // R2000–R2007: the size of the object's data in bits, after which the handles start.
+  private fn updateHandleReader() {
+    let size = (i53)this.objectReader.readRawLong()
+    this.handlesReader.setPositionInBits(size + this.objectInitialPos)
+    if this.version == ACadVersion.AC1021 {
+      this.stringReader.setPositionByFlag(size + this.objectInitialPos - 1)
+      this.textReader = this.stringReader
+    }
+  }
+
+  // ReadVariableText through the text reader; "" when the object has no string stream.
+  private fn readVariableText(): string {
+    if this.textReader.isEmpty {
+      return ""
+    }
+    return this.textReader.readVariableText()
+  }
+
+  private fn readObject(type: ObjectType): CadTemplate? {
+    if type == ObjectType.LINE {
+      return this.readLine()
+    } else if type == ObjectType.LWPOLYLINE {
+      return this.readLwPolyline()
+    } else if type == ObjectType.TEXT {
+      return this.readText()
+    } else if type == ObjectType.INSERT {
+      return this.readInsert(false)
+    } else if type == ObjectType.MINSERT {
+      return this.readInsert(true)
+    } else if type == ObjectType.POINT {
+      return this.readPoint()
+    } else if type == ObjectType.CIRCLE {
+      return this.readCircle()
+    } else if type == ObjectType.ARC {
+      return this.readArc()
+    } else if type == ObjectType.ELLIPSE {
+      return this.readEllipse()
+    } else if type == ObjectType.SPLINE {
+      return this.readSpline()
+    } else if type == ObjectType.SOLID || type == ObjectType.TRACE {
+      return this.readSolid(type == ObjectType.TRACE)
+    } else if type == ObjectType.FACE3D {
+      return this.read3dFace()
+    } else if type == ObjectType.RAY {
+      return this.readRay()
+    } else if type == ObjectType.XLINE {
+      return this.readXLine()
+    } else if type == ObjectType.REGION {
+      return this.readModelerGeometry(Region())
+    } else if type == ObjectType.SOLID3D {
+      return this.readSolid3D()
+    } else if type == ObjectType.BODY {
+      return this.readModelerGeometry(Body())
+    } else if type == ObjectType.DIMENSION_ORDINATE {
+      return this.readDimension(DimensionOrdinate())
+    } else if type == ObjectType.DIMENSION_LINEAR {
+      return this.readDimension(DimensionLinear())
+    } else if type == ObjectType.DIMENSION_ALIGNED {
+      return this.readDimension(DimensionAligned())
+    } else if type == ObjectType.DIMENSION_ANG_3_Pt {
+      return this.readDimension(DimensionAngular3Pt())
+    } else if type == ObjectType.DIMENSION_ANG_2_Ln {
+      return this.readDimension(DimensionAngular2Line())
+    } else if type == ObjectType.DIMENSION_RADIUS {
+      return this.readDimension(DimensionRadius())
+    } else if type == ObjectType.DIMENSION_DIAMETER {
+      return this.readDimension(DimensionDiameter())
+    } else if type == ObjectType.LEADER {
+      return this.readLeader()
+    } else if type == ObjectType.TOLERANCE {
+      return this.readTolerance()
+    } else if type == ObjectType.SHAPE {
+      return this.readShape()
+    } else if type == ObjectType.MLINE {
+      return this.readMLine()
+    } else if type == ObjectType.VIEWPORT {
+      return this.readViewport()
+    } else if type == ObjectType.HATCH {
+      return this.readHatch()
+    } else if type == ObjectType.POLYLINE_2D {
+      return this.readPolyline2D()
+    } else if type == ObjectType.POLYLINE_3D {
+      return this.readPolyline3D()
+    } else if type == ObjectType.POLYLINE_PFACE {
+      return this.readPolyfaceMesh()
+    } else if type == ObjectType.POLYLINE_MESH {
+      return this.readPolylineMesh()
+    } else if type == ObjectType.VERTEX_2D {
+      return this.readVertex2D()
+    } else if type == ObjectType.VERTEX_3D {
+      return this.readVertex3D(Vertex3D())
+    } else if type == ObjectType.VERTEX_PFACE {
+      return this.readVertex3D(VertexFaceMesh())
+    } else if type == ObjectType.VERTEX_MESH {
+      return this.readVertex3D(PolygonMeshVertex())
+    } else if type == ObjectType.VERTEX_PFACE_FACE {
+      return this.readPfaceVertex()
+    } else if type == ObjectType.MTEXT {
+      let mText = MText()
+      let template = CadTextEntityTemplate(mText)
+      this.readMText(template, mText, true)
+      return template
+    } else if type == ObjectType.ATTRIB {
+      return this.readAttribute(AttributeEntity())
+    } else if type == ObjectType.ATTDEF {
+      return this.readAttribute(AttributeDefinition())
+    } else if type == ObjectType.BLOCK {
+      return this.readBlock()
+    } else if type == ObjectType.ENDBLK {
+      let template = CadEntityTemplate(BlockEnd(null))
+      this.readCommonEntityData(template)
+      return template
+    } else if type == ObjectType.SEQEND {
+      let template = CadEntityTemplate(Seqend())
+      this.readCommonEntityData(template)
+      return template
+    } else if type == ObjectType.DICTIONARY {
+      return this.readDictionary()
+    } else if type == ObjectType.BLOCK_CONTROL_OBJ {
+      let table = Table<BlockRecord>(ObjectType.BLOCK_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      template.modelSpaceHandle = this.handleReference()
+      template.paperSpaceHandle = this.handleReference()
+      this.builder.blockRecords = table
+      return template
+    } else if type == ObjectType.BLOCK_HEADER {
+      return this.readBlockHeader()
+    } else if type == ObjectType.LAYER_CONTROL_OBJ {
+      let table = Table<Layer>(ObjectType.LAYER_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      this.builder.layers = table
+      return template
+    } else if type == ObjectType.LAYER {
+      return this.readLayer()
+    } else if type == ObjectType.STYLE_CONTROL_OBJ {
+      let table = Table<TextStyle>(ObjectType.STYLE_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      this.builder.textStyles = table
+      return template
+    } else if type == ObjectType.STYLE {
+      return this.readTextStyle()
+    } else if type == ObjectType.LTYPE_CONTROL_OBJ {
+      // ByLayer and ByBlock follow the entries.
+      let table = Table<LineType>(ObjectType.LTYPE_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      template.entryHandles.add(this.handleReference())
+      template.entryHandles.add(this.handleReference())
+      this.builder.lineTypes = table
+      return template
+    } else if type == ObjectType.LTYPE {
+      return this.readLineType()
+    } else if type == ObjectType.APPID_CONTROL_OBJ {
+      let table = Table<AppId>(ObjectType.APPID_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      this.builder.appIds = table
+      return template
+    } else if type == ObjectType.APPID {
+      return this.readAppId()
+    } else if type == ObjectType.DIMSTYLE_CONTROL_OBJ {
+      let table = Table<DimensionStyle>(ObjectType.DIMSTYLE_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      this.builder.dimensionStyles = table
+      return template
+    } else if type == ObjectType.DIMSTYLE {
+      return this.readDimStyle()
+    } else if type == ObjectType.UCS_CONTROL_OBJ {
+      let table = Table<UCS>(ObjectType.UCS_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      this.builder.ucss = table
+      return template
+    } else if type == ObjectType.UCS {
+      return this.readUcs()
+    } else if type == ObjectType.VIEW_CONTROL_OBJ {
+      let table = Table<View>(ObjectType.VIEW_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      this.builder.views = table
+      return template
+    } else if type == ObjectType.VIEW {
+      return this.readView()
+    } else if type == ObjectType.VPORT_CONTROL_OBJ {
+      let table = Table<VPort>(ObjectType.VPORT_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      this.builder.vports = table
+      return template
+    } else if type == ObjectType.VPORT {
+      return this.readVPort()
+    } else if type == ObjectType.VP_ENT_HDR_CTRL_OBJ {
+      // A table no document keeps: its entries are read and dropped.
+      return this.readDocumentTable(Table<ViewportEntityHeader>(ObjectType.VP_ENT_HDR_CTRL_OBJ))
+    } else if type == ObjectType.VP_ENT_HDR {
+      return this.readViewportEntityHeader()
+    } else if type == ObjectType.MLINESTYLE {
+      return this.readMLineStyle()
+    } else if type == ObjectType.GROUP {
+      return this.readGroup()
+    } else if type == ObjectType.XRECORD {
+      return this.readXRecord()
+    } else if type == ObjectType.ACDBPLACEHOLDER {
+      return this.readPlaceHolder()
+    } else if type == ObjectType.LAYOUT {
+      return this.readLayout()
+    } else if type == ObjectType.OLEFRAME || type == ObjectType.DUMMY {
+      let template = this.readUnknownEntity("")
+      this.notify(NotificationType.Warning,
+        "Unlisted object with DXF name ${(i32)type} has been read as an UnknownEntity")
+      return template
+    } else if type == ObjectType.VBA_PROJECT || type == ObjectType.LONG_TRANSACTION {
+      let template = this.readUnknownNonGraphicalObject("")
+      this.notify(NotificationType.Warning,
+        "Unlisted object with DXF name ${(i32)type} has been read as an UnknownNonGraphicalObject")
+      return template
+    }
+    let value = (i32)type
+    if isBuiltInType(value) {
+      return this.readNotImplemented(isBuiltInEntityType(value), "", value, "${value}")
+    }
+    return this.readUnlistedType((i16)value)
+  }
+
+  // readUnlistedType: an object of a DXF class, found by its number.
+  private fn readUnlistedType(classNumber: i16): CadTemplate? {
+    let dxfClass = this.classes.getByClassNumber(classNumber)
+    if dxfClass == null {
+      this.notify(NotificationType.Warning, "Class number ${classNumber} not found in classes dictionary.")
+      return null
+    }
+    let name = dxfClass.dxfName
+    if name == "LWPLINE" || name == "LWPOLYLINE" {
+      return this.readLwPolyline()
+    } else if name == "ARC_DIMENSION" {
+      return this.readDimension(DimensionArc())
+    } else if name == "HATCH" {
+      return this.readHatch()
+    } else if name == "IMAGE" {
+      return this.readCadImage(RasterImage())
+    } else if name == "WIPEOUT" {
+      return this.readCadImage(Wipeout())
+    } else if name == "PDFDEFINITION" {
+      return this.readPdfDefinition()
+    } else if name == "PDFUNDERLAY" {
+      return this.readPdfUnderlay()
+    } else if name == "MESH" {
+      return this.readMesh()
+    } else if name == "MULTILEADER" {
+      return this.readMultiLeader()
+    } else if name == "ACAD_TABLE" {
+      return this.readTableEntity()
+    } else if name == "DICTIONARYWDFLT" || name == "ACDBDICTIONARYWDFLT" {
+      return this.readDictionaryWithDefault()
+    } else if name == "ACDBPLACEHOLDER" {
+      return this.readPlaceHolder()
+    } else if name == "DBCOLOR" {
+      return this.readDbColor()
+    } else if name == "DICTIONARYVAR" {
+      return this.readDictionaryVar()
+    } else if name == "GROUP" {
+      return this.readGroup()
+    } else if name == "IMAGEDEF" {
+      return this.readImageDefinition()
+    } else if name == "IMAGEDEF_REACTOR" {
+      return this.readImageDefinitionReactor()
+    } else if name == "LAYOUT" {
+      return this.readLayout()
+    } else if name == "MLEADERSTYLE" {
+      return this.readMultiLeaderStyle()
+    } else if name == "PLOTSETTINGS" {
+      return this.readPlotSettingsObject()
+    } else if name == "RASTERVARIABLES" {
+      return this.readRasterVariables()
+    } else if name == "SCALE" {
+      return this.readScale()
+    } else if name == "SORTENTSTABLE" {
+      return this.readSortentsTable()
+    } else if name == "TABLESTYLE" {
+      return this.readTableStyle()
+    } else if name == "XRECORD" {
+      return this.readXRecord()
+    } else if name == "TABLECONTENT" && this.r2010Plus {
+      return this.readTableContentObject()
+    } else if name == "TABLEGEOMETRY" && this.r2010Plus {
+      return this.readTableGeometry()
+    }
+    return this.readNotImplemented(dxfClass.isAnEntity, name, (i32)classNumber, name)
+  }
+
+  // A type the port does not read yet: its common data, as an unknown entity or object, reported once per type.
+  private fn readNotImplemented(isEntity: bool, dxfClassName: string, key: i32, typeName: string): CadTemplate {
+    let template = if isEntity {
+      this.readUnknownEntity(dxfClassName)
+    } else {
+      this.readUnknownNonGraphicalObject(dxfClassName)
+    }
+    if this.unimplemented.add(key) {
+      this.notify(NotificationType.NotImplemented, "Object type not implemented: ${typeName}")
+    }
+    return template
+  }
+
+  // An unknown entity or object keeps its bytes for a writer of this version (D9's opaque round-tripping, opaque.pg),
+  // and the handles past its common data, whose objects are read too; ACadSharp's keeps the common data only.
+  private fn readUnknownEntity(dxfClassName: string): CadTemplate {
+    let entity = UnknownEntity(dxfClassName)
+    let template = CadEntityTemplate(entity)
+    this.readCommonEntityData(template)
+    entity.dwg = this.opaqueData(entity.handle)
+    return template
+  }
+
+  private fn readUnknownNonGraphicalObject(dxfClassName: string): CadTemplate {
+    let item = UnknownNonGraphicalObject(dxfClassName)
+    let template = CadTemplate(item)
+    this.readCommonNonEntityData(template)
+    item.dwg = this.opaqueData(item.handle)
+    return template
+  }
+
+  // The object's bytes from its type on (objectInitialPos is at a byte), and the handles from the handle reader's
+  // position to the object's end, where its padding reads as handle 0. A handle that cannot be read ends the list.
+  private fn opaqueData(handle: i53): OpaqueDwgData {
+    let start = (i32)(this.objectInitialPos / 8)
+    let data = this.objectReader.data.slice(start, start + (i32)this.objectSize)
+    let opaque = OpaqueDwgData(this.version, this.objectTypeNumber, data, this.objectHandleBits)
+    let end = this.objectInitialPos + this.objectSize * 8 - 7
+    try {
+      while this.handlesReader.positionInBits() < end {
+        let found = this.handleReference(handle)
+        if found != 0 && found != handle {
+          opaque.referenceHandles.add(found)
+        }
+      }
+    } catch (e: Error) {
+      // Past the object's end: the handles read so far stand.
+    }
+    return opaque
+  }
+
+  // readCommonData: the handle and the extended data.
+  private fn readCommonData(template: CadTemplate) {
+    let v = (i32)this.version
+    if v >= (i32)ACadVersion.AC1015 && v < (i32)ACadVersion.AC1024 {
+      this.updateHandleReader()
+    }
+    template.cadObject.handle = this.objectReader.handleReference()
+    this.readExtendedData(template)
+  }
+
+  private fn readExtendedData(template: CadTemplate) {
+    var size = (i32)this.objectReader.readBitShort()
+    while size != 0 {
+      let appHandle = this.objectReader.handleReference()
+      let endPos = (i53)this.objectReader.position + (i53)size
+      let records = this.readExtendedDataRecords(endPos)
+      template.addExtendedData(appHandle, records)
+      size = (i32)this.objectReader.readBitShort()
+    }
+  }
+
+  private fn readExtendedDataRecords(endPos: i53): List<ExtendedDataRecord> {
+    let records = List<ExtendedDataRecord>()
+    let reader = this.objectReader
+    while (i53)reader.position < endPos {
+      let dxfCode = 1000 + (i32)reader.readByte()
+      if dxfCode == 1000 || dxfCode == 1001 {
+        records.add(ExtendedDataString(reader.readTextUnicode()))
+      } else if dxfCode == 1002 {
+        records.add(ExtendedDataControlString(reader.readByte() == 1u8))
+      } else if dxfCode == 1003 || dxfCode == 1005 {
+        records.add(makeExtendedDataHandle(dxfCode, this.readBigEndianHandle()))
+      } else if dxfCode == 1004 {
+        let length = (i32)reader.readByte()
+        records.add(ExtendedDataBinaryChunk(reader.readBytes(length)))
+      } else if dxfCode >= 1010 && dxfCode <= 1013 {
+        records.add(makeExtendedDataPoint(dxfCode, this.readRawXYZ()))
+      } else if dxfCode >= 1040 && dxfCode <= 1042 {
+        records.add(makeExtendedDataReal(dxfCode, reader.readDouble()))
+      } else if dxfCode == 1070 {
+        records.add(ExtendedDataInteger16(reader.readShort()))
+      } else if dxfCode == 1071 {
+        records.add(ExtendedDataInteger32(reader.readRawLong()))
+      } else {
+        reader.readBytes((i32)(endPos - (i53)reader.position))
+        this.notify(NotificationType.Warning, "Unknown code for extended data: ${dxfCode}")
+        return records
+      }
+    }
+    return records
+  }
+
+  // Eight bytes, most significant first.
+  private fn readBigEndianHandle(): i53 {
+    var value: i53 = 0
+    for i in 0..8 {
+      value = value * 256 + (i53)this.objectReader.readByte()
+    }
+    return value
+  }
+
+  private fn readRawXYZ(): XYZ {
+    let x = this.objectReader.readDouble()
+    let y = this.objectReader.readDouble()
+    let z = this.objectReader.readDouble()
+    return XYZ(x, y, z)
+  }
+
+  private fn readCommonEntityData(template: CadEntityTemplate) {
+    this.readCommonData(template)
+    if this.objectReader.readBit() {
+      var size: i53 = 0
+      if this.r2010Plus {
+        size = (i53)this.objectReader.readBitLongLong()
+      } else {
+        size = (i53)this.objectReader.readRawLong()
+      }
+      // The proxy graphics, read past.
+      this.objectReader.setPositionInBits(this.objectReader.positionInBits() + size * 8)
+    }
+    if this.r13_14Only {
+      this.updateHandleReader()
+    }
+    this.readEntityMode(template)
+  }
+
+  private fn readEntityMode(template: CadEntityTemplate) {
+    let entity = template.entity
+    template.entityMode = this.objectReader.read2Bits()
+    if template.entityMode == 0u8 {
+      template.ownerHandle = this.handlesReader.handleReference(entity.handle)
+    }
+    this.readReactorsAndDictionaryHandle(template)
+    if this.r13_14Only {
+      template.layerHandle = this.handleReference()
+      if !this.objectReader.readBit() {
+        template.lineTypeHandle = this.handleReference()
+      }
+    }
+    if !this.r2004Plus {
+      if !this.objectReader.readBit() {
+        template.prevEntity = this.handleReference(entity.handle)
+        template.nextEntity = this.handleReference(entity.handle)
+      } else {
+        this.enqueue(entity.handle - 1)
+        this.enqueue(entity.handle + 1)
+      }
+    }
+    let enColor = this.objectReader.readEnColor()
+    entity.color = enColor.color
+    entity.transparency = enColor.transparency
+    if this.r2004Plus && enColor.isBookColor {
+      template.bookColorHandle = this.handleReference()
+    }
+    entity.lineTypeScale = this.objectReader.readBitDouble()
+    if !this.r2000Plus {
+      entity.isInvisible = ((i32)this.objectReader.readBitShort() & 1) == 1
+      return
+    }
+    template.layerHandle = this.handleReference()
+    template.ltypeFlags = (i32)this.objectReader.read2Bits()
+    if template.ltypeFlags == 3 {
+      template.lineTypeHandle = this.handleReference()
+    }
+    if this.r2007Plus {
+      // The material: 0 ByLayer (none), 1 ByBlock (the drawing's, once the dictionaries are built), 3 by handle.
+      let materialFlags = this.objectReader.read2Bits()
+      if materialFlags == 3u8 {
+        template.link(this.handleReference(), LinkKind.Material)
+      } else if materialFlags == 1u8 {
+        this.builder.materialByBlock(entity)
+      }
+      // The shadow flags.
+      this.objectReader.readByte()
+    }
+    if this.objectReader.read2Bits() == 3u8 {
+      this.handleReference()
+    }
+    if this.r2010Plus {
+      if this.objectReader.readBit() {
+        this.handleReference()
+      }
+      if this.objectReader.readBit() {
+        this.handleReference()
+      }
+      if this.objectReader.readBit() {
+        this.handleReference()
+      }
+    }
+    entity.isInvisible = ((i32)this.objectReader.readBitShort() & 1) == 1
+    entity.lineWeight = lineWeightFromIndex((i32)this.objectReader.readByte())
+  }
+
+  private fn readCommonNonEntityData(template: CadTemplate) {
+    this.readCommonData(template)
+    if this.r13_14Only {
+      this.updateHandleReader()
+    }
+    template.ownerHandle = this.handleReference(template.cadObject.handle)
+    this.readReactorsAndDictionaryHandle(template)
+  }
+
+  private fn readReactorsAndDictionaryHandle(template: CadTemplate) {
+    let count = this.objectReader.readBitLong()
+    for i in 0..count {
+      template.addReactorHandle(this.handleReference())
+    }
+    // R2004+: a set bit means there is no extension dictionary handle.
+    var missing = false
+    if this.r2004Plus {
+      missing = this.objectReader.readBit()
+    }
+    if !missing {
+      template.xDictHandle = this.handleReference()
+    }
+    if this.r2013Plus {
+      template.hasDsBinaryData = this.objectReader.readBit()
+    }
+  }
+
+  private fn readXrefDependantBit(entry: TableEntry) {
+    if this.r2007Plus {
+      let xrefIndex = (i32)this.objectReader.readBitShort()
+      if (xrefIndex & 0x100) != 0 {
+        entry.flags = (StandardFlags)((i32)entry.flags | (i32)StandardFlags.XrefDependent)
+      }
+      return
+    }
+    if this.objectReader.readBit() {
+      entry.flags = (StandardFlags)((i32)entry.flags | (i32)StandardFlags.Referenced)
+    }
+    this.objectReader.readBitShort()
+    if this.objectReader.readBit() {
+      entry.flags = (StandardFlags)((i32)entry.flags | (i32)StandardFlags.XrefDependent)
+    }
+  }
+
+  // A table entry's name, unless it is blank. Blank is ASCII whitespace here; .NET's IsNullOrWhiteSpace also counts
+  // the Unicode spaces, which Polyglot has no test for.
+  private fn readEntryName(entry: TableEntry) {
+    let name = this.readVariableText()
+    if !name.trimAscii().isEmpty() {
+      entry.name = name
+    }
+  }
+
+  private fn readDocumentTable(table: CadObject): CadTableTemplate {
+    let template = CadTableTemplate(table)
+    this.readCommonNonEntityData(template)
+    let count = this.objectReader.readBitLong()
+    for i in 0..count {
+      template.entryHandles.add(this.handleReference())
+    }
+    return template
+  }
+
+  private fn readDictionary(): CadTemplate {
+    let dictionary = CadDictionary()
+    let template = CadDictionaryTemplate(dictionary)
+    this.readCommonDictionary(template, dictionary)
+    return template
+  }
+
+  // The data a dictionary and a dictionary with a default share: the entries and the flags.
+  private fn readCommonDictionary(template: CadDictionaryTemplate, dictionary: CadDictionary) {
+    this.readCommonNonEntityData(template)
+    let count = this.objectReader.readBitLong()
+    if this.version == ACadVersion.AC1014 {
+      this.objectReader.readByte()
+    }
+    if this.r2000Plus {
+      dictionary.cloningFlags = (DictionaryCloningFlags)((i32)this.objectReader.readBitShort())
+      dictionary.hardOwnerFlag = this.objectReader.readByte() > 0u8
+    }
+    for i in 0..count {
+      let name = this.readVariableText()
+      let handle = this.handleReference()
+      if handle == 0 || name.isEmpty() {
+        continue
+      }
+      template.addEntry(name, handle)
+    }
+  }
+
+  private fn readBlockHeader(): CadTemplate {
+    let blockRecord = BlockRecord()
+    let block = blockRecord.blockEntity
+    let template = CadBlockRecordTemplate(blockRecord)
+    this.builder.blockRecordTemplates.add(template)
+    this.readCommonNonEntityData(template)
+    // Only the model and paper space take their name here; the others take the BLOCK's (setBlockToRecord).
+    let name = this.readVariableText()
+    let upper = name.toUpper()
+    let modelSpace: string = blockModelSpaceName
+    let paperSpace: string = blockPaperSpaceName
+    if upper == modelSpace.toUpper() || upper == paperSpace.toUpper() {
+      blockRecord.name = name
+    }
+    this.readXrefDependantBit(blockRecord)
+    var flags = (i32)block.flags
+    if this.objectReader.readBit() {
+      flags = flags | (i32)BlockTypeFlags.Anonymous
+    }
+    // Whether it has attribute definitions: the DXF's 70 bit 2, which ACadSharp reads and drops (the twins' DXFs set it
+    // on the three blocks with attribute definitions, model space among them).
+    if this.objectReader.readBit() {
+      flags = flags | (i32)BlockTypeFlags.NonConstantAttributeDefinitions
+    }
+    if this.objectReader.readBit() {
+      flags = flags | (i32)BlockTypeFlags.XRef
+    }
+    if this.objectReader.readBit() {
+      flags = flags | (i32)BlockTypeFlags.XRefOverlay
+    }
+    block.flags = (BlockTypeFlags)flags
+    if this.r2000Plus {
+      block.isUnloaded = this.objectReader.readBit()
+    }
+    let isXRef = (flags & ((i32)BlockTypeFlags.XRef | (i32)BlockTypeFlags.XRefOverlay)) != 0
+    var ownedCount = 0
+    if this.r2004Plus && !isXRef {
+      ownedCount = this.objectReader.readBitLong()
+    }
+    block.basePoint = this.objectReader.read3BitDouble()
+    block.xRefPath = this.readVariableText()
+    var insertCount = 0
+    if this.r2000Plus {
+      while this.objectReader.readByte() != 0u8 {
+        insertCount += 1
+      }
+      block.comments = this.readVariableText()
+      let previewSize = this.objectReader.readBitLong()
+      blockRecord.preview = if previewSize > 0 { this.objectReader.readBytes(previewSize) } else { null }
+    }
+    if this.r2007Plus {
+      blockRecord.units = (UnitsType)((i32)this.objectReader.readBitShort())
+      blockRecord.isExplodable = this.objectReader.readBit()
+      blockRecord.canScale = this.objectReader.readByte() > 0u8
+    }
+    // The block control object.
+    this.handleReference()
+    template.beginBlockHandle = this.handleReference()
+    if this.r13_15Only && !isXRef {
+      template.firstEntityHandle = this.handleReference()
+      template.lastEntityHandle = this.handleReference()
+    }
+    if this.r2004Plus {
+      for i in 0..ownedCount {
+        template.ownedHandles.add(this.handleReference())
+      }
+    }
+    template.endBlockHandle = this.handleReference()
+    if this.r2000Plus {
+      // The inserts of the block.
+      for i in 0..insertCount {
+        this.handleReference()
+      }
+      blockRecord.layoutHandle = this.handleReference()
+    }
+    return template
+  }
+
+  private fn readLayer(): CadTemplate {
+    let layer = Layer()
+    let template = CadLayerTemplate(layer)
+    this.readCommonNonEntityData(template)
+    this.readEntryName(layer)
+    this.readXrefDependantBit(layer)
+    var flags = (i32)layer.layerFlags
+    if this.r13_14Only {
+      if this.objectReader.readBit() {
+        flags = flags | (i32)LayerFlags.Frozen
+      }
+      layer.isOn = !this.objectReader.readBit()
+      if this.objectReader.readBit() {
+        flags = flags | (i32)LayerFlags.FrozenNewViewports
+      }
+      if this.objectReader.readBit() {
+        flags = flags | (i32)LayerFlags.Locked
+      }
+    }
+    if this.r2000Plus {
+      let values = (i32)this.objectReader.readBitShort()
+      if (values & 1) != 0 {
+        flags = flags | (i32)LayerFlags.Frozen
+      }
+      layer.isOn = (values & 2) == 0
+      if (values & 4) != 0 {
+        flags = flags | (i32)LayerFlags.FrozenNewViewports
+      }
+      if (values & 8) != 0 {
+        flags = flags | (i32)LayerFlags.Locked
+      }
+      layer.plotFlag = (values & 16) != 0
+      layer.lineWeight = lineWeightFromIndex((values & 0x3E0) >> 5)
+    }
+    layer.layerFlags = (LayerFlags)flags
+    let color = this.objectReader.readCmColor(this.textReader)
+    layer.color = if color.isByBlock || color.isByLayer { colorDefault } else { color }
+    // The layer control object.
+    this.handleReference()
+    if this.r2000Plus {
+      layer.plotStyleName = this.handleReference()
+    }
+    if this.r2007Plus {
+      template.link(this.handleReference(), LinkKind.Material)
+    }
+    template.lineTypeHandle = this.handleReference()
+    if this.r2013Plus {
+      this.handleReference()
+    }
+    return template
+  }
+
+  // An APPID's template is a plain one, as in ACadSharp: the table's entry handles add it to the table.
+  private fn readAppId(): CadTemplate {
+    let appId = AppId()
+    let template = CadTemplate(appId)
+    this.readCommonNonEntityData(template)
+    this.readEntryName(appId)
+    this.readXrefDependantBit(appId)
+    this.objectReader.readByte()
+    this.handleReference()
+    return template
+  }
+
+  private fn readTextStyle(): CadTemplate {
+    let style = TextStyle()
+    let template = CadTableEntryTemplate(style)
+    this.readCommonNonEntityData(template)
+    this.readEntryName(style)
+    this.readXrefDependantBit(style)
+    var flags = (i32)style.styleFlags
+    if this.objectReader.readBit() {
+      flags = flags | (i32)StyleFlags.IsShape
+    }
+    if this.objectReader.readBit() {
+      flags = flags | (i32)StyleFlags.VerticalText
+    }
+    style.styleFlags = (StyleFlags)flags
+    style.height = this.objectReader.readBitDouble()
+    style.width = this.objectReader.readBitDouble()
+    style.obliqueAngle = this.objectReader.readBitDouble()
+    style.mirrorFlag = (TextMirrorFlag)((i32)this.objectReader.readByte())
+    style.lastHeight = this.objectReader.readBitDouble()
+    style.filename = this.readVariableText()
+    style.bigFontFilename = this.readVariableText()
+    // The style control object.
+    this.handleReference()
+    return template
+  }
+
+  // The name of a UCS, VIEW or VPORT, which ACadSharp sets without testing for blank: its TableEntry.Name setter throws
+  // on a blank name, and the object is not read.
+  private fn readRequiredEntryName(entry: TableEntry) {
+    let name = this.readVariableText()
+    if name.trimAscii().isEmpty() {
+      throw Error("Table entry [${entry.objectName()}] must have a name")
+    }
+    entry.name = name
+  }
+
+  private fn readDimStyle(): CadTemplate {
+    let style = DimensionStyle()
+    let template = CadDimensionStyleTemplate(style)
+    this.readCommonNonEntityData(template)
+    this.readEntryName(style)
+    this.readXrefDependantBit(style)
+    let reader = this.objectReader
+    if this.r13_14Only {
+      style.generateTolerances = reader.readBit()
+      style.limitsGeneration = reader.readBit()
+      // DIMTIH, DIMTOH, DIMSE1 and DIMSE2, in that order. ACadSharp puts them one field off (DIMTIH into
+      // TextOutsideHorizontal, DIMTOH into SuppressFirstExtensionLine, DIMSE1 into SuppressSecondExtensionLine and
+      // DIMSE2 into TextInsideHorizontal); R2000+ reads the same four into their own fields, as here.
+      style.textInsideHorizontal = reader.readBit()
+      style.textOutsideHorizontal = reader.readBit()
+      style.suppressFirstExtensionLine = reader.readBit()
+      style.suppressSecondExtensionLine = reader.readBit()
+      style.alternateUnitDimensioning = reader.readBit()
+      style.textOutsideExtensions = reader.readBit()
+      style.separateArrowBlocks = reader.readBit()
+      style.textInsideExtensions = reader.readBit()
+      style.suppressOutsideExtensions = reader.readBit()
+      style.alternateUnitDecimalPlaces = (i16)reader.readByte()
+      style.zeroHandling = (ZeroHandling)((i32)reader.readRawChar())
+      style.suppressFirstDimensionLine = reader.readBit()
+      style.suppressSecondDimensionLine = reader.readBit()
+      style.toleranceAlignment = (ToleranceAlignment)((i32)reader.readRawChar())
+      style.textHorizontalAlignment = (DimensionTextHorizontalAlignment)((i32)reader.readByte())
+      style.dimensionFit = (i16)reader.readRawChar()
+      style.cursorUpdate = reader.readBit()
+      style.toleranceZeroHandling = (ZeroHandling)((i32)reader.readByte())
+      style.alternateUnitZeroHandling = (ZeroHandling)((i32)reader.readByte())
+      style.alternateUnitToleranceZeroHandling = (ZeroHandling)((i32)reader.readByte())
+      style.textVerticalAlignment = (DimensionTextVerticalAlignment)((i32)reader.readByte())
+      style.dimensionUnit = reader.readBitShort()
+      style.angularUnit = (AngularUnitFormat)((i32)reader.readBitShort())
+      style.decimalPlaces = reader.readBitShort()
+      style.toleranceDecimalPlaces = reader.readBitShort()
+      style.alternateUnitFormat = (LinearUnitFormat)((i32)reader.readBitShort())
+      style.alternateUnitToleranceDecimalPlaces = reader.readBitShort()
+      style.scaleFactor = reader.readBitDouble()
+      style.arrowSize = reader.readBitDouble()
+      style.extensionLineOffset = reader.readBitDouble()
+      style.dimensionLineIncrement = reader.readBitDouble()
+      style.extensionLineExtension = reader.readBitDouble()
+      style.rounding = reader.readBitDouble()
+      style.dimensionLineExtension = reader.readBitDouble()
+      style.plusTolerance = reader.readBitDouble()
+      style.minusTolerance = reader.readBitDouble()
+      style.textHeight = reader.readBitDouble()
+      style.centerMarkSize = reader.readBitDouble()
+      style.tickSize = reader.readBitDouble()
+      style.alternateUnitScaleFactor = reader.readBitDouble()
+      style.linearScaleFactor = reader.readBitDouble()
+      style.textVerticalPosition = reader.readBitDouble()
+      style.toleranceScaleFactor = reader.readBitDouble()
+      style.dimensionLineGap = reader.readBitDouble()
+      style.postFix = this.readVariableText()
+      style.alternateDimensioningSuffix = this.readVariableText()
+      // DIMBLK, DIMBLK1 and DIMBLK2 by name.
+      template.arrowBlockName = this.readVariableText()
+      template.dimArrow1Name = this.readVariableText()
+      template.dimArrow2Name = this.readVariableText()
+      style.dimensionLineColor = reader.readColorByIndex()
+      style.extensionLineColor = reader.readColorByIndex()
+      style.textColor = reader.readColorByIndex()
+    }
+    if this.r2000Plus {
+      style.postFix = this.readVariableText()
+      style.alternateDimensioningSuffix = this.readVariableText()
+      style.scaleFactor = reader.readBitDouble()
+      style.arrowSize = reader.readBitDouble()
+      style.extensionLineOffset = reader.readBitDouble()
+      style.dimensionLineIncrement = reader.readBitDouble()
+      style.extensionLineExtension = reader.readBitDouble()
+      style.rounding = reader.readBitDouble()
+      style.dimensionLineExtension = reader.readBitDouble()
+      style.plusTolerance = reader.readBitDouble()
+      style.minusTolerance = reader.readBitDouble()
+    }
+    if this.r2007Plus {
+      style.fixedExtensionLineLength = reader.readBitDouble()
+      style.joggedRadiusDimensionTransverseSegmentAngle = reader.readBitDouble()
+      style.textBackgroundFillMode = (DimensionTextBackgroundFillMode)((i32)reader.readBitShort())
+      style.textBackgroundColor = reader.readCmColor(this.textReader)
+    }
+    if this.r2000Plus {
+      style.generateTolerances = reader.readBit()
+      style.limitsGeneration = reader.readBit()
+      style.textInsideHorizontal = reader.readBit()
+      style.textOutsideHorizontal = reader.readBit()
+      style.suppressFirstExtensionLine = reader.readBit()
+      style.suppressSecondExtensionLine = reader.readBit()
+      style.textVerticalAlignment = (DimensionTextVerticalAlignment)((i32)reader.readBitShort())
+      style.zeroHandling = (ZeroHandling)((i32)reader.readBitShort())
+      style.angularZeroHandling = (AngularZeroHandling)((i32)reader.readBitShort())
+    }
+    if this.r2007Plus {
+      style.arcLengthSymbolPosition = (ArcLengthSymbolPosition)((i32)reader.readBitShort())
+    }
+    if this.r2000Plus {
+      style.textHeight = reader.readBitDouble()
+      style.centerMarkSize = reader.readBitDouble()
+      style.tickSize = reader.readBitDouble()
+      style.alternateUnitScaleFactor = reader.readBitDouble()
+      style.linearScaleFactor = reader.readBitDouble()
+      style.textVerticalPosition = reader.readBitDouble()
+      style.toleranceScaleFactor = reader.readBitDouble()
+      style.dimensionLineGap = reader.readBitDouble()
+      style.alternateUnitRounding = reader.readBitDouble()
+      style.alternateUnitDimensioning = reader.readBit()
+      style.alternateUnitDecimalPlaces = reader.readBitShort()
+      style.textOutsideExtensions = reader.readBit()
+      style.separateArrowBlocks = reader.readBit()
+      style.textInsideExtensions = reader.readBit()
+      style.suppressOutsideExtensions = reader.readBit()
+      style.dimensionLineColor = reader.readCmColor(this.textReader)
+      style.extensionLineColor = reader.readCmColor(this.textReader)
+      style.textColor = reader.readCmColor(this.textReader)
+      style.angularDecimalPlaces = reader.readBitShort()
+      style.decimalPlaces = reader.readBitShort()
+      style.toleranceDecimalPlaces = reader.readBitShort()
+      style.alternateUnitFormat = (LinearUnitFormat)((i32)reader.readBitShort())
+      style.alternateUnitToleranceDecimalPlaces = reader.readBitShort()
+      style.angularUnit = (AngularUnitFormat)((i32)reader.readBitShort())
+      style.fractionFormat = (FractionFormat)((i32)reader.readBitShort())
+      style.linearUnitFormat = (LinearUnitFormat)((i32)reader.readBitShort())
+      // A char in ACadSharp: the short's 16 bits.
+      style.decimalSeparator = (i32)reader.readBitShort() & 0xFFFF
+      style.textMovement = (TextMovement)((i32)reader.readBitShort())
+      style.textHorizontalAlignment = (DimensionTextHorizontalAlignment)((i32)reader.readBitShort())
+      style.suppressFirstDimensionLine = reader.readBit()
+      style.suppressSecondDimensionLine = reader.readBit()
+      style.toleranceAlignment = (ToleranceAlignment)((i32)reader.readBitShort())
+      style.toleranceZeroHandling = (ZeroHandling)((i32)reader.readBitShort())
+      style.alternateUnitZeroHandling = (ZeroHandling)((i32)reader.readBitShort())
+      style.alternateUnitToleranceZeroHandling = (ZeroHandling)((i32)reader.readBitShort())
+      style.cursorUpdate = reader.readBit()
+      // DIMATFIT (289), which the specification and ACadSharp call DIMFIT (287): R2000 split DIMFIT into DIMATFIT and
+      // DIMTMOVE, and DIMTMOVE has its own slot above, so this short is the only place the DWG keeps DIMATFIT.
+      // ACadSharp reads it into DimensionFit and writes 3 there, so a style's DIMATFIT was lost (S4's
+      // dimension_linear.dxf: 0 read back as 3). DIMFIT, which the DWG does not hold from R2000, is AutoCAD's
+      // default 3, as the DXF reader gives it (setDxfOmittedDimensionDefaults): every DXF seen leaves 287 out, the
+      // twins' 36 records and the 19 styles of the owner's DWG/DXF pairs.
+      style.dimensionTextArrowFit = (TextArrowFitType)((i32)reader.readBitShort())
+      style.dimensionFit = 3i16
+    }
+    if this.r2007Plus {
+      style.isExtensionLineLengthFixed = reader.readBit()
+    }
+    if this.r2010Plus {
+      style.textDirection = if reader.readBit() { TextDirection.RightToLeft } else { TextDirection.LeftToRight }
+      style.altMzf = reader.readBitDouble()
+      style.altMzs = this.readVariableText()
+      style.mzf = reader.readBitDouble()
+      style.mzs = this.readVariableText()
+    }
+    if this.r2000Plus {
+      style.dimensionLineWeight = (LineWeightType)((i32)reader.readBitShort())
+      style.extensionLineWeight = (LineWeightType)((i32)reader.readBitShort())
+    }
+    // Sets bit 1 of DXF 70, unused.
+    reader.readBit()
+    template.externalBlockHandle = this.handleReference()
+    template.textStyleHandle = this.handleReference()
+    if this.r2000Plus {
+      template.leaderArrowHandle = this.handleReference()
+      template.arrowBlockHandle = this.handleReference()
+      template.dimArrow1Handle = this.handleReference()
+      template.dimArrow2Handle = this.handleReference()
+    }
+    if this.r2007Plus {
+      template.lineTypeHandle = this.handleReference()
+      template.lineTypeExt1Handle = this.handleReference()
+      template.lineTypeExt2Handle = this.handleReference()
+    }
+    return template
+  }
+
+  // A UCS's template is a plain one, as in ACadSharp: the table's entry handles add it to the table.
+  private fn readUcs(): CadTemplate {
+    let ucs = UCS()
+    let template = CadTemplate(ucs)
+    this.readCommonNonEntityData(template)
+    this.readRequiredEntryName(ucs)
+    this.readXrefDependantBit(ucs)
+    let reader = this.objectReader
+    ucs.origin = reader.read3BitDouble()
+    ucs.xAxis = reader.read3BitDouble()
+    ucs.yAxis = reader.read3BitDouble()
+    if this.r2000Plus {
+      ucs.elevation = reader.readBitDouble()
+      ucs.orthographicViewType = (OrthographicType)((i32)reader.readBitShort())
+      ucs.orthographicType = (OrthographicType)((i32)reader.readBitShort())
+    }
+    // The UCS control object.
+    this.handleReference()
+    if this.r2000Plus {
+      // The base and the named UCS, which ACadSharp drops.
+      this.handleReference()
+      this.handleReference()
+    }
+    return template
+  }
+
+  private fn readView(): CadTemplate {
+    let view = View()
+    let template = CadTableEntryTemplate(view)
+    this.readCommonNonEntityData(template)
+    this.readRequiredEntryName(view)
+    this.readXrefDependantBit(view)
+    let reader = this.objectReader
+    view.height = reader.readBitDouble()
+    view.width = reader.readBitDouble()
+    view.center = reader.read2RawDouble()
+    view.target = reader.read3BitDouble()
+    view.direction = reader.read3BitDouble()
+    view.angle = reader.readBitDouble()
+    view.lensLength = reader.readBitDouble()
+    view.frontClipping = reader.readBitDouble()
+    view.backClipping = reader.readBitDouble()
+    view.viewMode = this.readViewModeBits()
+    if this.r2000Plus {
+      view.renderMode = (RenderMode)((i32)reader.readByte())
+    }
+    if this.r2007Plus {
+      // The default lights, the lighting type, the brightness, the contrast and the ambient color, which ACadSharp
+      // drops for a view.
+      reader.readBit()
+      reader.readByte()
+      reader.readBitDouble()
+      reader.readBitDouble()
+      reader.readCmColor(this.textReader)
+    }
+    // Paper space: bit 1 of DXF 70.
+    if reader.readBit() {
+      view.flags = (StandardFlags)((i32)view.flags | 1)
+    }
+    if this.r2000Plus {
+      view.isUcsAssociated = reader.readBit()
+      if view.isUcsAssociated {
+        view.ucsOrigin = reader.read3BitDouble()
+        view.ucsXAxis = reader.read3BitDouble()
+        view.ucsYAxis = reader.read3BitDouble()
+        view.ucsElevation = reader.readBitDouble()
+        view.ucsOrthographicType = (OrthographicType)((i32)reader.readBitShort())
+      }
+    }
+    // The view control object.
+    this.handleReference()
+    if this.r2007Plus {
+      view.isPlottable = reader.readBit()
+      template.link(this.handleReference(), LinkKind.Background)
+      template.link(this.handleReference(), LinkKind.VisualStyle)
+      template.link(this.handleReference(), LinkKind.Sun)
+    }
+    if this.r2000Plus && view.isUcsAssociated {
+      // The base and the named UCS.
+      this.handleReference()
+      this.handleReference()
+    }
+    if this.r2007Plus {
+      // The live section.
+      this.handleReference()
+    }
+    return template
+  }
+
+  // DXF 71's bits 1, 2 and 4 from the first three bits, and 16 when the fourth is clear: the ODA specification has the
+  // fourth bit as the opposite of 16, as the DXF twins of the sample drawings bear out. ACadSharp sets 16 when the bit is
+  // set, and ORs the bits onto the entry's default mode, which for a viewport has 16 already.
+  private fn readViewModeBits(): ViewModeType {
+    var bits = 0
+    if this.objectReader.readBit() {
+      bits = bits | (i32)ViewModeType.PerspectiveView
+    }
+    if this.objectReader.readBit() {
+      bits = bits | (i32)ViewModeType.FrontClipping
+    }
+    if this.objectReader.readBit() {
+      bits = bits | (i32)ViewModeType.BackClipping
+    }
+    if !this.objectReader.readBit() {
+      bits = bits | (i32)ViewModeType.FrontClippingZ
+    }
+    return (ViewModeType)bits
+  }
+
+  private fn readVPort(): CadTemplate {
+    let vport = VPort()
+    let template = CadVPortTemplate(vport)
+    this.readCommonNonEntityData(template)
+    this.readRequiredEntryName(vport)
+    this.readXrefDependantBit(vport)
+    let reader = this.objectReader
+    vport.viewHeight = reader.readBitDouble()
+    // Stored times the view height.
+    vport.aspectRatio = reader.readBitDouble() / vport.viewHeight
+    vport.center = reader.read2RawDouble()
+    vport.target = reader.read3BitDouble()
+    vport.direction = reader.read3BitDouble()
+    vport.twistAngle = reader.readBitDouble()
+    vport.lensLength = reader.readBitDouble()
+    vport.frontClippingPlane = reader.readBitDouble()
+    vport.backClippingPlane = reader.readBitDouble()
+    vport.viewMode = this.readViewModeBits()
+    if this.r2000Plus {
+      vport.renderMode = (RenderMode)((i32)reader.readByte())
+    }
+    if this.r2007Plus {
+      vport.useDefaultLighting = reader.readBit()
+      vport.defaultLighting = (DefaultLightingType)((i32)reader.readByte())
+      vport.brightness = reader.readBitDouble()
+      vport.contrast = reader.readBitDouble()
+      vport.ambientColor = reader.readCmColor(this.textReader)
+    }
+    vport.bottomLeft = reader.read2RawDouble()
+    vport.topRight = reader.read2RawDouble()
+    // UCSFOLLOW: bit 8 of DXF 71.
+    if reader.readBit() {
+      vport.viewMode = (ViewModeType)((i32)vport.viewMode | (i32)ViewModeType.Follow)
+    }
+    vport.circleZoomPercent = reader.readBitShort()
+    // Fast zoom.
+    reader.readBit()
+    // UCSICON (DXF 74): bit 0 shown, bit 1 at the origin.
+    let iconOn = reader.readBit()
+    let iconAtOrigin = reader.readBit()
+    vport.ucsIconDisplay = (UscIconType)((if iconOn { 1 } else { 0 }) + (if iconAtOrigin { 2 } else { 0 }))
+    vport.showGrid = reader.readBit()
+    vport.gridSpacing = reader.read2RawDouble()
+    vport.snapOn = reader.readBit()
+    vport.isometricSnap = reader.readBit()
+    vport.snapIsoPair = reader.readBitShort()
+    vport.snapRotation = reader.readBitDouble()
+    vport.snapBasePoint = reader.read2RawDouble()
+    vport.snapSpacing = reader.read2RawDouble()
+    if this.r2000Plus {
+      // An unknown bit, and UCS per viewport.
+      reader.readBit()
+      reader.readBit()
+      vport.origin = reader.read3BitDouble()
+      vport.xAxis = reader.read3BitDouble()
+      vport.yAxis = reader.read3BitDouble()
+      vport.elevation = reader.readBitDouble()
+      vport.orthographicType = (OrthographicType)((i32)reader.readBitShort())
+    }
+    if this.r2007Plus {
+      vport.gridFlags = (GridFlags)((i32)reader.readBitShort())
+      vport.minorGridLinesPerMajorGridLine = reader.readBitShort()
+    }
+    // The viewport control object.
+    this.handleReference()
+    if this.r2007Plus {
+      template.link(this.handleReference(), LinkKind.Background)
+      template.link(this.handleReference(), LinkKind.VisualStyle)
+      template.link(this.handleReference(), LinkKind.Sun)
+    }
+    if this.r2000Plus {
+      template.namedUcsHandle = this.handleReference()
+      template.baseUcsHandle = this.handleReference()
+    }
+    return template
+  }
+
+  // An entry no document keeps, read past its handles.
+  private fn readViewportEntityHeader(): CadTemplate {
+    let header = ViewportEntityHeader()
+    let template = CadTableEntryTemplate(header)
+    this.readCommonNonEntityData(template)
+    // Blank in R14 drawings; ACadSharp's ViewportEntityHeader.Name takes it without the test.
+    header.name = this.readVariableText()
+    this.readXrefDependantBit(header)
+    // Bit 1 of DXF 70.
+    this.objectReader.readBit()
+    // The control object, the extension dictionary and the external reference block.
+    this.handleReference()
+    this.handleReference()
+    this.handleReference()
+    return template
+  }
+
+  private fn readMLineStyle(): CadTemplate {
+    let style = MLineStyle()
+    let template = CadMLineStyleTemplate(style)
+    this.readCommonNonEntityData(template)
+    let reader = this.objectReader
+    style.name = this.readVariableText()
+    style.description = this.readVariableText()
+    // The DWG bits 1 and 2, 32 and 64, and 512 and 1024 are DXF's the other way round.
+    let stored = (i32)reader.readBitShort()
+    var flags = 0
+    if (stored & 1) != 0 {
+      flags = flags | (i32)MLineStyleFlags.DisplayJoints
+    }
+    if (stored & 2) != 0 {
+      flags = flags | (i32)MLineStyleFlags.FillOn
+    }
+    if (stored & 16) != 0 {
+      flags = flags | (i32)MLineStyleFlags.StartSquareCap
+    }
+    if (stored & 32) != 0 {
+      flags = flags | (i32)MLineStyleFlags.StartRoundCap
+    }
+    if (stored & 64) != 0 {
+      flags = flags | (i32)MLineStyleFlags.StartInnerArcsCap
+    }
+    if (stored & 256) != 0 {
+      flags = flags | (i32)MLineStyleFlags.EndSquareCap
+    }
+    if (stored & 512) != 0 {
+      flags = flags | (i32)MLineStyleFlags.EndRoundCap
+    }
+    if (stored & 1024) != 0 {
+      flags = flags | (i32)MLineStyleFlags.EndInnerArcsCap
+    }
+    style.flags = (MLineStyleFlags)flags
+    style.fillColor = reader.readCmColor(this.textReader)
+    style.startAngle = reader.readBitDouble()
+    style.endAngle = reader.readBitDouble()
+    let lines = (i32)reader.readByte()
+    for i in 0..lines {
+      let elementTemplate = MLineStyleElementTemplate()
+      let element = elementTemplate.element
+      element.offset = reader.readBitDouble()
+      element.color = reader.readCmColor(this.textReader)
+      if this.r2018Plus {
+        elementTemplate.lineTypeHandle = this.handleReference()
+      } else {
+        elementTemplate.lineTypeIndex = (i32)reader.readBitShort()
+      }
+      template.elementTemplates.add(elementTemplate)
+      style.elements.add(element)
+    }
+    return template
+  }
+
+  private fn readDictionaryWithDefault(): CadTemplate {
+    let dictionary = CadDictionaryWithDefault()
+    let template = CadDictionaryWithDefaultTemplate(dictionary)
+    this.readCommonDictionary(template, dictionary)
+    template.defaultEntryHandle = this.handleReference()
+    return template
+  }
+
+  private fn readPlaceHolder(): CadTemplate {
+    let template = CadTemplate(AcdbPlaceHolder())
+    this.readCommonNonEntityData(template)
+    return template
+  }
+
+  private fn readDictionaryVar(): CadTemplate {
+    let variable = DictionaryVariable()
+    let template = CadTemplate(variable)
+    this.readCommonNonEntityData(template)
+    variable.objectSchemaNumber = (i32)this.objectReader.readByte()
+    variable.value = this.readVariableText()
+    return template
+  }
+
+  private fn readScale(): CadTemplate {
+    let scale = Scale()
+    let template = CadTemplate(scale)
+    this.readCommonNonEntityData(template)
+    let reader = this.objectReader
+    // DXF 70, which ODA writes as 0.
+    reader.readBitShort()
+    scale.name = this.readVariableText()
+    scale.paperUnits = reader.readBitDouble()
+    scale.drawingUnits = reader.readBitDouble()
+    scale.isUnitScale = reader.readBit()
+    return template
+  }
+
+  private fn readDbColor(): CadTemplate {
+    let bookColor = BookColor()
+    let template = CadTemplate(bookColor)
+    this.readCommonNonEntityData(template)
+    let reader = this.objectReader
+    let colorIndex = reader.readBitShort()
+    if !this.r2004Plus {
+      bookColor.color = Color.fromIndex(colorIndex)
+      return template
+    }
+    let trueColor = reader.readBitLong()
+    let flags = (i32)reader.readByte()
+    if (flags & 1) != 0 {
+      bookColor.colorName = this.readVariableText()
+    }
+    if (flags & 2) != 0 {
+      bookColor.bookName = this.readVariableText()
+    }
+    bookColor.color = Color.fromRgb((u8)((trueColor >> 16) & 255), (u8)((trueColor >> 8) & 255),
+      (u8)(trueColor & 255))
+    if !bookColor.colorName.isEmpty() {
+      bookColor.name = "${bookColor.bookName}$${bookColor.colorName}"
+    }
+    return template
+  }
+
+  private fn readGroup(): CadTemplate {
+    let group = Group()
+    let template = CadGroupTemplate(group)
+    this.readCommonNonEntityData(template)
+    let reader = this.objectReader
+    group.description = this.readVariableText()
+    // Unnamed: the name says so too (a leading *).
+    reader.readBitShort()
+    group.selectable = reader.readBitShort() > 0i16
+    let count = reader.readBitLong()
+    for i in 0..count {
+      template.addHandle(this.handleReference())
+    }
+    return template
+  }
+
+  private fn readImageDefinition(): CadTemplate {
+    let definition = ImageDefinition()
+    let template = CadTemplate(definition)
+    this.readCommonNonEntityData(template)
+    let reader = this.objectReader
+    definition.classVersion = reader.readBitLong()
+    definition.size = reader.read2RawDouble()
+    definition.fileName = this.readVariableText()
+    definition.isLoaded = reader.readBit()
+    definition.units = (ResolutionUnit)((i32)reader.readByte())
+    definition.defaultSize = reader.read2RawDouble()
+    return template
+  }
+
+  private fn readImageDefinitionReactor(): CadTemplate {
+    let reactor = ImageDefinitionReactor()
+    let template = CadTemplate(reactor)
+    this.readCommonNonEntityData(template)
+    reactor.classVersion = this.objectReader.readBitLong()
+    return template
+  }
+
+  private fn readRasterVariables(): CadTemplate {
+    let variables = RasterVariables()
+    let template = CadTemplate(variables)
+    this.readCommonNonEntityData(template)
+    let reader = this.objectReader
+    variables.classVersion = reader.readBitLong()
+    variables.isDisplayFrameShown = reader.readBitShort() != 0i16
+    variables.displayQuality = (ImageDisplayQuality)((i32)reader.readBitShort())
+    variables.units = (ImageUnits)((i32)reader.readBitShort())
+    return template
+  }
+
+  private fn readSortentsTable(): CadTemplate {
+    let table = SortEntitiesTable()
+    let template = CadSortEntitiesTableTemplate(table)
+    this.readCommonNonEntityData(template)
+    template.blockOwnerHandle = this.handleReference()
+    let count = this.objectReader.readBitLong()
+    for i in 0..count {
+      // The sort handle is in the object's data, not in the handles; it need not be an object's.
+      let sortHandle = this.objectReader.handleReference()
+      let entityHandle = this.handleReference()
+      template.values.add(SortEntryTemplate(sortHandle, entityHandle))
+    }
+    return template
+  }
+
+  private fn readPlotSettingsObject(): CadTemplate {
+    let settings = PlotSettings()
+    let template = CadTemplate(settings)
+    this.readCommonNonEntityData(template)
+    this.readPlotSettings(settings)
+    return template
+  }
+
+  // The plot settings of a PLOTSETTINGS or a LAYOUT. A scale of 0 or less, or a shade plot DPI outside 100–32767,
+  // fails the object, as ACadSharp's setters throw on them.
+  private fn readPlotSettings(plot: PlotSettings) {
+    let reader = this.objectReader
+    plot.pageName = this.readVariableText()
+    plot.systemPrinterName = this.readVariableText()
+    plot.flags = (PlotFlags)((i32)reader.readBitShort())
+    let margin = PaperMargin()
+    margin.left = reader.readBitDouble()
+    margin.bottom = reader.readBitDouble()
+    margin.right = reader.readBitDouble()
+    margin.top = reader.readBitDouble()
+    plot.unprintableMargin = margin
+    plot.paperWidth = reader.readBitDouble()
+    plot.paperHeight = reader.readBitDouble()
+    plot.paperSize = this.readVariableText()
+    plot.plotOriginX = reader.readBitDouble()
+    plot.plotOriginY = reader.readBitDouble()
+    plot.paperUnits = (PlotPaperUnits)((i32)reader.readBitShort())
+    plot.paperRotation = (PlotRotation)((i32)reader.readBitShort())
+    plot.plotType = (PlotType)((i32)reader.readBitShort())
+    plot.windowLowerLeftX = reader.readBitDouble()
+    plot.windowLowerLeftY = reader.readBitDouble()
+    plot.windowUpperLeftX = reader.readBitDouble()
+    plot.windowUpperLeftY = reader.readBitDouble()
+    if this.r13_15Only {
+      plot.plotViewName = this.readVariableText()
+    }
+    let numerator = reader.readBitDouble()
+    if numerator <= 0.0 {
+      throw Error("NumeratorScale must be greater than zero: ${numerator}")
+    }
+    plot.numeratorScale = numerator
+    let denominator = reader.readBitDouble()
+    if denominator <= 0.0 {
+      throw Error("DenominatorScale must be greater than zero: ${denominator}")
+    }
+    plot.denominatorScale = denominator
+    plot.styleSheet = this.readVariableText()
+    plot.scaledFit = (i32)reader.readBitShort()
+    plot.standardScale = reader.readBitDouble()
+    plot.paperImageOrigin = reader.read2BitDouble()
+    if this.r2004Plus {
+      plot.shadePlotMode = (ShadePlotMode)((i32)reader.readBitShort())
+      plot.shadePlotResolutionMode = (ShadePlotResolutionMode)((i32)reader.readBitShort())
+      let dpi = reader.readBitShort()
+      if dpi < 100i16 {
+        throw Error("The valid shade plot DPI values range from 100 to 32767: ${dpi}")
+      }
+      plot.shadePlotDpi = dpi
+      // The plot view.
+      this.handleReference()
+    }
+    if this.r2007Plus {
+      // The visual style.
+      this.handleReference()
+    }
+  }
+
+  private fn readLayout(): CadTemplate {
+    let layout = Layout()
+    let template = CadLayoutTemplate(layout)
+    this.readCommonNonEntityData(template)
+    this.readPlotSettings(layout)
+    let reader = this.objectReader
+    layout.name = this.readVariableText()
+    layout.tabOrder = reader.readBitLong()
+    layout.layoutFlags = (LayoutFlags)((i32)reader.readBitShort())
+    layout.origin = reader.read3BitDouble()
+    layout.minLimits = reader.read2RawDouble()
+    layout.maxLimits = reader.read2RawDouble()
+    layout.insertionBasePoint = reader.read3BitDouble()
+    layout.xAxis = reader.read3BitDouble()
+    layout.yAxis = reader.read3BitDouble()
+    layout.elevation = reader.readBitDouble()
+    layout.ucsOrthographicType = (OrthographicType)((i32)reader.readBitShort())
+    layout.minExtents = reader.read3BitDouble()
+    layout.maxExtents = reader.read3BitDouble()
+    var viewports = 0
+    if this.r2004Plus {
+      viewports = reader.readBitLong()
+    }
+    template.paperSpaceBlockHandle = this.handleReference()
+    template.activeViewportHandle = this.handleReference()
+    template.baseUcsHandle = this.handleReference()
+    template.namedUcsHandle = this.handleReference()
+    // The viewports: read, and not kept yet.
+    for i in 0..viewports {
+      this.handleReference()
+    }
+    return template
+  }
+
+  private fn readMultiLeaderStyle(): CadTemplate {
+    let style = MultiLeaderStyle()
+    let template = CadMLeaderStyleTemplate(style)
+    this.readCommonNonEntityData(template)
+    let reader = this.objectReader
+    if this.r2010Plus {
+      // DXF 179, the version: 2.
+      reader.readBitShort()
+    }
+    style.contentType = (LeaderContentType)((i32)reader.readBitShort())
+    style.multiLeaderDrawOrder = (MultiLeaderDrawOrderType)((i32)reader.readBitShort())
+    style.leaderDrawOrder = (LeaderDrawOrderType)((i32)reader.readBitShort())
+    style.maxLeaderSegmentsPoints = reader.readBitLong()
+    style.firstSegmentAngleConstraint = reader.readBitDouble()
+    style.secondSegmentAngleConstraint = reader.readBitDouble()
+    style.pathType = (MultiLeaderPathType)((i32)reader.readBitShort())
+    style.lineColor = reader.readCmColor(this.textReader)
+    template.leaderLineTypeHandle = this.handleReference()
+    style.leaderLineWeight = (LineWeightType)reader.readBitLong()
+    style.enableLanding = reader.readBit()
+    style.landingGap = reader.readBitDouble()
+    style.enableDogleg = reader.readBit()
+    style.landingDistance = reader.readBitDouble()
+    style.description = this.readVariableText()
+    template.arrowheadHandle = this.handleReference()
+    style.arrowheadSize = reader.readBitDouble()
+    style.defaultTextContents = this.readVariableText()
+    template.mTextStyleHandle = this.handleReference()
+    style.textLeftAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    style.textRightAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    style.textAngle = (TextAngleType)((i32)reader.readBitShort())
+    style.textAlignment = (TextAlignmentType)((i32)reader.readBitShort())
+    style.textColor = reader.readCmColor(this.textReader)
+    style.textHeight = reader.readBitDouble()
+    style.textFrame = reader.readBit()
+    style.textAlignAlwaysLeft = reader.readBit()
+    style.alignSpace = reader.readBitDouble()
+    template.blockContentHandle = this.handleReference()
+    style.blockContentColor = reader.readCmColor(this.textReader)
+    style.blockContentScale = reader.read3BitDouble()
+    style.enableBlockContentScale = reader.readBit()
+    style.blockContentRotation = reader.readBitDouble()
+    style.enableBlockContentRotation = reader.readBit()
+    style.blockContentConnection = (BlockContentConnectionType)((i32)reader.readBitShort())
+    style.scaleFactor = reader.readBitDouble()
+    // Annotative (DXF 296) comes before property changed (295).
+    style.isAnnotative = reader.readBit()
+    style.overwritePropertyValue = reader.readBit()
+    style.breakGapSize = reader.readBitDouble()
+    if this.r2010Plus {
+      style.textAttachmentDirection = (TextAttachmentDirectionType)((i32)reader.readBitShort())
+      // DXF 273, then 272.
+      style.textTopAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+      style.textBottomAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    }
+    if this.r2013Plus {
+      style.unknownFlag298 = reader.readBit()
+    }
+    return template
+  }
+
+  private fn readXRecord(): CadTemplate {
+    let xRecord = XRecord()
+    let template = CadXRecordTemplate(xRecord)
+    this.readCommonNonEntityData(template)
+    let reader = this.objectReader
+    let size = (i53)reader.readBitLong()
+    let end = size + (i53)reader.position
+    while (i53)reader.position < end {
+      // The DXF code, then its value; a string is the text of extended data.
+      let code = (i32)reader.readShort()
+      let kind = groupCodeValueType(code)
+      if kind == GroupCodeValueType.String || kind == GroupCodeValueType.ExtendedDataString {
+        xRecord.createEntry(code, XRecordString(reader.readTextUnicode()))
+      } else if kind == GroupCodeValueType.Point3D {
+        xRecord.createEntry(code, XRecordPoint(this.readRawXYZ()))
+      } else if kind == GroupCodeValueType.Double || kind == GroupCodeValueType.ExtendedDataDouble {
+        xRecord.createEntry(code, XRecordReal(reader.readDouble()))
+      } else if kind == GroupCodeValueType.Byte {
+        xRecord.createEntry(code, XRecordByte(reader.readByte()))
+      } else if kind == GroupCodeValueType.Int16 || kind == GroupCodeValueType.ExtendedDataInt16 {
+        xRecord.createEntry(code, XRecordInt16(reader.readShort()))
+      } else if kind == GroupCodeValueType.Int32 || kind == GroupCodeValueType.ExtendedDataInt32 {
+        xRecord.createEntry(code, XRecordInt32(reader.readRawLong()))
+      } else if kind == GroupCodeValueType.Int64 {
+        xRecord.createEntry(code, XRecordInt64(reader.readRawULong()))
+      } else if kind == GroupCodeValueType.Handle {
+        let hex = reader.readTextUnicode()
+        let parsed = parseHexHandle(hex)
+        if parsed != null {
+          template.addHandleReference(xRecord.createEntry(code, XRecordHandle(parsed)))
+        } else {
+          this.notify(NotificationType.Warning, "Failed to parse ${hex} to handle")
+        }
+      } else if kind == GroupCodeValueType.Bool {
+        xRecord.createEntry(code, XRecordBool(reader.readByte() > 0u8))
+      } else if kind == GroupCodeValueType.Chunk || kind == GroupCodeValueType.ExtendedDataChunk {
+        let length = (i32)reader.readByte()
+        xRecord.createEntry(code, XRecordChunk(reader.readBytes(length)))
+      } else if kind == GroupCodeValueType.ObjectId || kind == GroupCodeValueType.ExtendedDataHandle {
+        // The object it names is read too, where ACadSharp reads only the handle stream's: a table's round-trip
+        // TABLECONTENT and TABLEGEOMETRY are named only here (sample_AC1024: 1863 and 1864).
+        let handle = (i53)reader.readRawULong()
+        template.addHandleReference(xRecord.createEntry(code, XRecordHandle(handle)))
+        if handle != 0 && !this.builder.hasTemplate(handle) {
+          this.enqueue(handle)
+        }
+      } else {
+        this.notify(NotificationType.Warning,
+          "Unidentified GroupCodeValueType ${code} for XRecord [${xRecord.handle}]")
+      }
+    }
+    if this.r2000Plus {
+      xRecord.cloningFlags = (DictionaryCloningFlags)((i32)reader.readBitShort())
+    }
+    // The handles up to the end of the object: the objects it refers to, read so that they are read too.
+    let handlesEnd = this.objectInitialPos + this.objectSize * 8 - 7
+    while this.handlesReader.positionInBits() < handlesEnd {
+      this.handleReference()
+    }
+    return template
+  }
+
+  private fn readLineType(): CadTemplate {
+    let lineType = LineType()
+    let template = CadLineTypeTemplate(lineType)
+    this.readCommonNonEntityData(template)
+    this.readEntryName(lineType)
+    this.readXrefDependantBit(lineType)
+    lineType.description = this.readVariableText()
+    // The total length.
+    this.objectReader.readBitDouble()
+    lineType.alignment = this.objectReader.readRawChar()
+    let dashes = (i32)this.objectReader.readByte()
+    var isText = false
+    for i in 0..dashes {
+      let segmentTemplate = LineTypeSegmentTemplate()
+      let segment = segmentTemplate.segment
+      segment.length = this.objectReader.readBitDouble()
+      segment.shapeNumber = this.objectReader.readBitShort()
+      let x = this.objectReader.readDouble()
+      let y = this.objectReader.readDouble()
+      segment.offset = XY(x, y)
+      segment.scale = this.objectReader.readBitDouble()
+      segment.rotation = this.objectReader.readBitDouble()
+      segment.flags = (LineTypeShapeFlags)((i32)this.objectReader.readBitShort())
+      if ((i32)segment.flags & (i32)LineTypeShapeFlags.Text) != 0 {
+        isText = true
+      }
+      template.segmentTemplates.add(segmentTemplate)
+    }
+    var textArea: Bytes? = null
+    if (i32)this.version <= (i32)ACadVersion.AC1018 {
+      textArea = this.objectReader.readBytes(256)
+    }
+    if this.r2007Plus && isText {
+      textArea = this.objectReader.readBytes(512)
+    }
+    if isText {
+      this.readLineTypeSegmentTexts(template, textArea)
+    }
+    // The linetype control object.
+    this.handleReference()
+    for segmentTemplate in template.segmentTemplates {
+      segmentTemplate.styleHandle = this.handleReference()
+    }
+    return template
+  }
+
+  // readLineTypeSegmentTexts: each text segment's shape number is where its text starts in the text area.
+  private fn readLineTypeSegmentTexts(template: CadLineTypeTemplate, textArea: Bytes?) {
+    let area = textArea
+    if area == null {
+      return
+    }
+    if area.length == 0 {
+      return
+    }
+    for segmentTemplate in template.segmentTemplates {
+      let segment = segmentTemplate.segment
+      if ((i32)segment.flags & (i32)LineTypeShapeFlags.Text) == 0 {
+        continue
+      }
+      let offset = (i32)(u16)segment.shapeNumber
+      if offset >= area.length {
+        this.notify(NotificationType.Warning,
+          "Unable to read linetype text segment; offset ${offset} is outside the available buffer (${area.length} bytes).")
+        segment.text = ""
+        segment.shapeNumber = 0i16
+        continue
+      }
+      segment.text = this.readLineTypeTextString(area, offset)
+      segment.shapeNumber = 0i16
+    }
+  }
+
+  private fn readLineTypeTextString(buffer: Bytes, offset: i32): string {
+    if offset < 0 || offset >= buffer.length {
+      return ""
+    }
+    if isSingleByteCodePage(this.encoding.codePage) && looksLikeUtf16Le(buffer, offset) {
+      var end = offset
+      var found = false
+      while !found && end + 1 < buffer.length {
+        if (i32)buffer[end] == 0 && (i32)buffer[end + 1] == 0 {
+          found = true
+        } else {
+          end += 2
+        }
+      }
+      return lineTypeUnicodeText.decodeRange(buffer, offset, end - offset)
+    }
+    var endAscii = offset
+    while endAscii < buffer.length && (i32)buffer[endAscii] != 0 {
+      endAscii += 1
+    }
+    if endAscii == offset {
+      return ""
+    }
+    return this.encoding.decodeRange(buffer, offset, endAscii - offset)
+  }
+
+  private fn readBlock(): CadTemplate {
+    let block = Block(null)
+    let template = CadEntityTemplate(block)
+    this.readCommonEntityData(template)
+    let name = this.readVariableText()
+    if !name.trimAscii().isEmpty() {
+      block.name = name
+    }
+    return template
+  }
+
+  private fn readLine(): CadTemplate {
+    let line = Line()
+    let template = CadEntityTemplate(line)
+    this.readCommonEntityData(template)
+    if this.r13_14Only {
+      line.startPoint = this.objectReader.read3BitDouble()
+      line.endPoint = this.objectReader.read3BitDouble()
+    }
+    if this.r2000Plus {
+      // Whether both points lie at z = 0.
+      let flat = this.objectReader.readBit()
+      let startX = this.objectReader.readDouble()
+      let endX = this.objectReader.readBitDoubleWithDefault(startX)
+      let startY = this.objectReader.readDouble()
+      let endY = this.objectReader.readBitDoubleWithDefault(startY)
+      var startZ = 0.0
+      var endZ = 0.0
+      if !flat {
+        startZ = this.objectReader.readDouble()
+        endZ = this.objectReader.readBitDoubleWithDefault(startZ)
+      }
+      line.startPoint = XYZ(startX, startY, startZ)
+      line.endPoint = XYZ(endX, endY, endZ)
+    }
+    line.thickness = this.objectReader.readBitThickness()
+    line.normal = this.objectReader.readBitExtrusion()
+    return template
+  }
+
+  private fn readPoint(): CadTemplate {
+    let point = Point()
+    let template = CadEntityTemplate(point)
+    this.readCommonEntityData(template)
+    point.location = this.objectReader.read3BitDouble()
+    point.thickness = this.objectReader.readBitThickness()
+    point.normal = this.objectReader.readBitExtrusion()
+    point.rotation = this.objectReader.readBitDouble()
+    return template
+  }
+
+  private fn readCircleData(circle: Circle) {
+    circle.center = this.objectReader.read3BitDouble()
+    let radius = this.objectReader.readBitDouble()
+    circle.radius = if radius <= 0.0 { dwgRadiusEpsilon } else { radius }
+    circle.thickness = this.objectReader.readBitThickness()
+    circle.normal = this.objectReader.readBitExtrusion()
+  }
+
+  private fn readCircle(): CadTemplate {
+    let circle = Circle()
+    let template = CadEntityTemplate(circle)
+    this.readCommonEntityData(template)
+    this.readCircleData(circle)
+    return template
+  }
+
+  private fn readArc(): CadTemplate {
+    let arc = Arc()
+    let template = CadEntityTemplate(arc)
+    this.readCommonEntityData(template)
+    this.readCircleData(arc)
+    arc.startAngle = this.objectReader.readBitDouble()
+    arc.endAngle = this.objectReader.readBitDouble()
+    return template
+  }
+
+  private fn readEllipse(): CadTemplate {
+    let ellipse = Ellipse()
+    let template = CadEntityTemplate(ellipse)
+    this.readCommonEntityData(template)
+    ellipse.center = this.objectReader.read3BitDouble()
+    ellipse.majorAxisEndPoint = this.objectReader.read3BitDouble()
+    ellipse.normal = this.objectReader.read3BitDouble()
+    let ratio = this.objectReader.readBitDouble()
+    ellipse.radiusRatio = if ratio <= 0.0 { dwgRadiusEpsilon } else if ratio > 1.0 { 1.0 } else { ratio }
+    ellipse.startParameter = this.objectReader.readBitDouble()
+    ellipse.endParameter = this.objectReader.readBitDouble()
+    return template
+  }
+
+  private fn readSpline(): CadTemplate {
+    let spline = Spline()
+    let template = CadEntityTemplate(spline)
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    // 1 for control points and knots, 2 for fit points; from R2013 on, taken from the knot parameter and the flags, as
+    // the stored value can say 1 for a spline that has only fit data (sample_AC1027's SPLINE 434).
+    var scenario = reader.readBitLong()
+    if this.r2013Plus {
+      spline.flags1 = (SplineFlags1)reader.readBitLong()
+      if ((i32)spline.flags1 & (i32)SplineFlags1.Closed) != 0 {
+        spline.flags = (SplineFlags)((i32)spline.flags | (i32)SplineFlags.Closed)
+      }
+      spline.knotParametrization = (KnotParametrization)reader.readBitLong()
+      let custom = spline.knotParametrization == KnotParametrization.Custom
+      scenario = if custom || ((i32)spline.flags1 & (i32)SplineFlags1.UseKnotParameter) == 0 { 1 } else { 2 }
+    } else if scenario == 2 {
+      spline.flags1 = (SplineFlags1)((i32)spline.flags1 | (i32)SplineFlags1.MethodFitPoints)
+    } else {
+      spline.knotParametrization = KnotParametrization.Custom
+    }
+    spline.degree = reader.readBitLong()
+    var fitCount = 0
+    var knotCount = 0
+    var controlCount = 0
+    var weighted = false
+    if scenario == 1 {
+      var flags = (i32)spline.flags
+      if reader.readBit() {
+        flags = flags | (i32)SplineFlags.Rational
+      }
+      if reader.readBit() {
+        flags = flags | (i32)SplineFlags.Closed
+      }
+      if reader.readBit() {
+        flags = flags | (i32)SplineFlags.Periodic
+      }
+      spline.flags = (SplineFlags)flags
+      spline.knotTolerance = reader.readBitDouble()
+      spline.controlPointTolerance = reader.readBitDouble()
+      knotCount = reader.readBitLong()
+      controlCount = reader.readBitLong()
+      weighted = reader.readBit()
+    } else if scenario == 2 {
+      spline.fitTolerance = reader.readBitDouble()
+      spline.startTangent = reader.read3BitDouble()
+      spline.endTangent = reader.read3BitDouble()
+      fitCount = reader.readBitLong()
+    }
+    for i in 0..knotCount {
+      spline.knots.add(reader.readBitDouble())
+    }
+    for j in 0..controlCount {
+      spline.controlPoints.add(reader.read3BitDouble())
+      if weighted {
+        spline.weights.add(reader.readBitDouble())
+      }
+    }
+    for k in 0..fitCount {
+      spline.fitPoints.add(reader.read3BitDouble())
+    }
+    return template
+  }
+
+  // readSolid: a SOLID, and a TRACE, whose data are the same (ACadSharp reads it as a SOLID).
+  private fn readSolid(trace: bool): CadTemplate {
+    var solid: Solid = Solid()
+    if trace {
+      solid = Trace()
+    }
+    let template = CadEntityTemplate(solid)
+    this.readCommonEntityData(template)
+    solid.thickness = this.objectReader.readBitThickness()
+    let elevation = this.objectReader.readBitDouble()
+    let first = this.objectReader.read2RawDouble()
+    solid.firstCorner = XYZ(first.x, first.y, elevation)
+    let second = this.objectReader.read2RawDouble()
+    solid.secondCorner = XYZ(second.x, second.y, elevation)
+    let third = this.objectReader.read2RawDouble()
+    solid.thirdCorner = XYZ(third.x, third.y, elevation)
+    let fourth = this.objectReader.read2RawDouble()
+    solid.fourthCorner = XYZ(fourth.x, fourth.y, elevation)
+    solid.normal = this.objectReader.readBitExtrusion()
+    return template
+  }
+
+  private fn read3dFace(): CadTemplate {
+    let face = Face3D()
+    let template = CadEntityTemplate(face)
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    if this.r13_14Only {
+      face.firstCorner = reader.read3BitDouble()
+      face.secondCorner = reader.read3BitDouble()
+      face.thirdCorner = reader.read3BitDouble()
+      face.fourthCorner = reader.read3BitDouble()
+      face.flags = (InvisibleEdgeFlags)((i32)reader.readBitShort())
+    }
+    if this.r2000Plus {
+      let noFlags = reader.readBit()
+      let zIsZero = reader.readBit()
+      let x = reader.readDouble()
+      let y = reader.readDouble()
+      var z = 0.0
+      if !zIsZero {
+        z = reader.readDouble()
+      }
+      face.firstCorner = XYZ(x, y, z)
+      face.secondCorner = reader.read3BitDoubleWithDefault(face.firstCorner)
+      face.thirdCorner = reader.read3BitDoubleWithDefault(face.secondCorner)
+      face.fourthCorner = reader.read3BitDoubleWithDefault(face.thirdCorner)
+      if !noFlags {
+        face.flags = (InvisibleEdgeFlags)((i32)reader.readBitShort())
+      }
+    }
+    return template
+  }
+
+  private fn readRay(): CadTemplate {
+    let ray = Ray()
+    let template = CadEntityTemplate(ray)
+    this.readCommonEntityData(template)
+    ray.startPoint = this.objectReader.read3BitDouble()
+    ray.direction = this.objectReader.read3BitDouble()
+    return template
+  }
+
+  private fn readXLine(): CadTemplate {
+    let xline = XLine()
+    let template = CadEntityTemplate(xline)
+    this.readCommonEntityData(template)
+    xline.firstPoint = this.objectReader.read3BitDouble()
+    xline.direction = this.objectReader.read3BitDouble()
+    return template
+  }
+
+  private fn readPolyline2D(): CadTemplate {
+    let polyline = Polyline2D()
+    let template = CadPolyLineTemplate(polyline)
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    polyline.setFlags((PolylineFlags)((i32)reader.readBitShort()))
+    polyline.smoothSurface = (SmoothSurfaceType)((i32)reader.readBitShort())
+    polyline.startWidth = reader.readBitDouble()
+    polyline.endWidth = reader.readBitDouble()
+    polyline.thickness = reader.readBitThickness()
+    polyline.elevation = reader.readBitDouble()
+    polyline.normal = reader.readBitExtrusion()
+    this.readPolylineVertexHandles(template)
+    return template
+  }
+
+  private fn readPolyline3D(): CadTemplate {
+    let polyline = Polyline3D()
+    let template = CadPolyLineTemplate(polyline)
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    // Bit 0 a quadratic and bit 1 a cubic spline fit; then bit 0 of the next byte closes it.
+    let splineFlags = (i32)reader.readByte()
+    var flags = (i32)polyline.flags
+    if (splineFlags & 1) != 0 {
+      polyline.smoothSurface = SmoothSurfaceType.Quadratic
+    } else if (splineFlags & 2) != 0 {
+      polyline.smoothSurface = SmoothSurfaceType.Cubic
+    }
+    if (splineFlags & 3) != 0 {
+      flags = flags | (i32)PolylineFlags.SplineFit
+    }
+    if ((i32)reader.readByte() & 1) != 0 {
+      flags = flags | (i32)PolylineFlags.ClosedPolylineOrClosedPolygonMeshInM
+    }
+    polyline.setFlags((PolylineFlags)flags)
+    this.readPolylineVertexHandles(template)
+    return template
+  }
+
+  private fn readPolyfaceMesh(): CadTemplate {
+    let mesh = PolyfaceMesh()
+    let template = CadPolyLineTemplate(mesh)
+    this.readCommonEntityData(template)
+    // The vertex and face counts, which the vertices themselves give.
+    this.objectReader.readBitShort()
+    this.objectReader.readBitShort()
+    this.readPolylineVertexHandles(template)
+    return template
+  }
+
+  private fn readPolylineMesh(): CadTemplate {
+    let mesh = PolygonMesh()
+    let template = CadPolyLineTemplate(mesh)
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    mesh.setFlags((PolylineFlags)((i32)reader.readBitShort()))
+    mesh.smoothSurface = (SmoothSurfaceType)((i32)reader.readBitShort())
+    mesh.mVertexCount = reader.readBitShort()
+    mesh.nVertexCount = reader.readBitShort()
+    mesh.mSmoothSurfaceDensity = reader.readBitShort()
+    mesh.nSmoothSurfaceDensity = reader.readBitShort()
+    this.readPolylineVertexHandles(template)
+    return template
+  }
+
+  // The vertices: from R2004 on their count in the data and their handles, before that the first and last; then the
+  // SEQEND. (ACadSharp reads a polygon mesh's first and last before the owned vertices and the others' after: no
+  // version has both, so the stream is the same.)
+  private fn readPolylineVertexHandles(template: CadPolyLineTemplate) {
+    if this.r2004Plus {
+      let count = this.objectReader.readBitLong()
+      for i in 0..count {
+        template.addOwnedHandle(this.handleReference())
+      }
+    }
+    if this.r13_15Only {
+      template.firstVertexHandle = this.handleReference()
+      template.lastVertexHandle = this.handleReference()
+    }
+    template.seqendHandle = this.handleReference()
+  }
+
+  private fn readVertex2D(): CadTemplate {
+    let vertex = Vertex2D()
+    let template = CadEntityTemplate(vertex)
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    vertex.setFlags((VertexFlags)((i32)reader.readByte()))
+    vertex.location = reader.read3BitDouble()
+    // A negative start width is both widths, and no end width follows.
+    let width = reader.readBitDouble()
+    if width < 0.0 {
+      vertex.startWidth = -width
+      vertex.endWidth = -width
+    } else {
+      vertex.startWidth = width
+      vertex.endWidth = reader.readBitDouble()
+    }
+    vertex.bulge = reader.readBitDouble()
+    if this.r2010Plus {
+      vertex.id = reader.readBitLong()
+    }
+    vertex.curveTangent = reader.readBitDouble()
+    return template
+  }
+
+  // A 3D polyline's, a polygon mesh's or a polyface mesh's vertex.
+  private fn readVertex3D(vertex: Vertex): CadTemplate {
+    let template = CadEntityTemplate(vertex)
+    this.readCommonEntityData(template)
+    vertex.setFlags((VertexFlags)((i32)this.objectReader.readByte()))
+    vertex.location = this.objectReader.read3BitDouble()
+    return template
+  }
+
+  private fn readPfaceVertex(): CadTemplate {
+    let face = VertexFaceRecord()
+    let template = CadEntityTemplate(face)
+    this.readCommonEntityData(template)
+    face.index1 = this.objectReader.readBitShort()
+    face.index2 = this.objectReader.readBitShort()
+    face.index3 = this.objectReader.readBitShort()
+    face.index4 = this.objectReader.readBitShort()
+    return template
+  }
+
+  // readLWPolyline: a failure keeps what was read, with an Error notification.
+  private fn readLwPolyline(): CadTemplate {
+    let polyline = LwPolyline()
+    let template = CadEntityTemplate(polyline)
+    try {
+      this.readLwPolylineData(template, polyline)
+    } catch (e: Error) {
+      this.notify(NotificationType.Error, "Exception while reading LwPolyline: ${e.message}")
+    }
+    return template
+  }
+
+  private fn readLwPolylineData(template: CadEntityTemplate, polyline: LwPolyline) {
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    let flags = (i32)reader.readBitShort()
+    var polylineFlags = (i32)polyline.flags
+    if (flags & 0x100) != 0 {
+      polylineFlags = polylineFlags | (i32)LwPolylineFlags.Plinegen
+    }
+    if (flags & 0x200) != 0 {
+      polylineFlags = polylineFlags | (i32)LwPolylineFlags.Closed
+    }
+    polyline.flags = (LwPolylineFlags)polylineFlags
+    if (flags & 4) != 0 {
+      polyline.constantWidth = reader.readBitDouble()
+    }
+    if (flags & 8) != 0 {
+      polyline.elevation = reader.readBitDouble()
+    }
+    if (flags & 2) != 0 {
+      polyline.thickness = reader.readBitDouble()
+    }
+    if (flags & 1) != 0 {
+      polyline.normal = reader.read3BitDouble()
+    }
+    let vertexCount = reader.readBitLong()
+    var bulgeCount = 0
+    if (flags & 0x10) != 0 {
+      bulgeCount = reader.readBitLong()
+    }
+    var idCount = 0
+    if (flags & 0x400) != 0 {
+      idCount = reader.readBitLong()
+    }
+    var widthCount = 0
+    if (flags & 0x20) != 0 {
+      widthCount = reader.readBitLong()
+    }
+    if this.r13_14Only {
+      for i in 0..vertexCount {
+        polyline.vertices.add(LwPolylineVertex(reader.read2RawDouble()))
+      }
+    }
+    if this.r2000Plus && vertexCount > 0 {
+      var location = reader.read2RawDouble()
+      polyline.vertices.add(LwPolylineVertex(location))
+      for j in 1..vertexCount {
+        location = reader.read2BitDoubleWithDefault(location)
+        polyline.vertices.add(LwPolylineVertex(location))
+      }
+    }
+    for k in 0..bulgeCount {
+      polyline.vertices[k].bulge = reader.readBitDouble()
+    }
+    for l in 0..idCount {
+      polyline.vertices[l].id = reader.readBitLong()
+    }
+    for m in 0..widthCount {
+      let vertex = polyline.vertices[m]
+      vertex.startWidth = reader.readBitDouble()
+      vertex.endWidth = reader.readBitDouble()
+    }
+  }
+
+  private fn readText(): CadTemplate {
+    let text = TextEntity()
+    let template = CadTextEntityTemplate(text)
+    this.readCommonTextData(template, text)
+    return template
+  }
+
+  // ATTRIB and ATTDEF; a definition ends with its prompt.
+  private fn readAttribute(attribute: AttributeBase): CadTemplate {
+    let template = CadAttributeTemplate(attribute)
+    this.readCommonTextData(template, attribute)
+    this.readCommonAttData(template, attribute)
+    if attribute is AttributeDefinition definition {
+      if this.r2010Plus {
+        definition.version = this.objectReader.readByte()
+      }
+      definition.prompt = this.readVariableText()
+    }
+    return template
+  }
+
+  private fn readCommonAttData(template: CadAttributeTemplate, attribute: AttributeBase) {
+    if this.r2010Plus {
+      attribute.version = this.objectReader.readByte()
+    }
+    if this.r2018Plus {
+      attribute.attributeType = (AttributeType)((i32)this.objectReader.readByte())
+    }
+    if attribute.attributeType == AttributeType.MultiLine || attribute.attributeType == AttributeType.ConstantMultiLine {
+      let mText = MText()
+      attribute.mText = mText
+      let mTextTemplate = CadTextEntityTemplate(mText)
+      template.mTextTemplate = mTextTemplate
+      this.readEntityMode(mTextTemplate)
+      this.readMText(mTextTemplate, mText, false)
+      let dataSize = (i32)this.objectReader.readBitShort()
+      if dataSize > 0 {
+        // The annotative data and its application, dropped.
+        this.objectReader.readBytes(dataSize)
+        this.handleReference()
+        this.objectReader.readBitShort()
+      }
+    }
+    attribute.tagName = this.readVariableText()
+    // The field length.
+    this.objectReader.readBitShort()
+    attribute.flags = (AttributeFlags)((i32)this.objectReader.readByte())
+    if this.r2007Plus {
+      attribute.isLocked = this.objectReader.readBit()
+    }
+  }
+
+  private fn readCommonTextData(template: CadTextEntityTemplate, text: TextEntity) {
+    this.readCommonEntityData(template)
+    if this.r13_14Only {
+      this.readTextDataR13(template, text)
+      return
+    }
+    let reader = this.objectReader
+    let dataFlags = (i32)reader.readByte()
+    var elevation = 0.0
+    if (dataFlags & 1) == 0 {
+      elevation = reader.readDouble()
+    }
+    let insert = reader.read2RawDouble()
+    text.insertPoint = XYZ(insert.x, insert.y, elevation)
+    if (dataFlags & 2) == 0 {
+      let x = reader.readBitDoubleWithDefault(insert.x)
+      let y = reader.readBitDoubleWithDefault(insert.y)
+      text.alignmentPoint = XYZ(x, y, elevation)
+    }
+    text.normal = reader.readBitExtrusion()
+    text.thickness = reader.readBitThickness()
+    if (dataFlags & 4) == 0 {
+      text.obliqueAngle = reader.readDouble()
+    }
+    if (dataFlags & 8) == 0 {
+      text.rotation = reader.readDouble()
+    }
+    text.height = reader.readDouble()
+    if (dataFlags & 0x10) == 0 {
+      text.widthFactor = reader.readDouble()
+    }
+    text.value = this.readVariableText()
+    if (dataFlags & 0x20) == 0 {
+      text.mirror = (TextMirrorFlag)((i32)reader.readBitShort())
+    }
+    if (dataFlags & 0x40) == 0 {
+      text.horizontalAlignment = (TextHorizontalAlignment)((i32)reader.readBitShort())
+    }
+    if (dataFlags & 0x80) == 0 {
+      text.verticalAlignment = (TextVerticalAlignmentType)((i32)reader.readBitShort())
+    }
+    template.styleHandle = this.handleReference()
+  }
+
+  // R13–R14: every value is there, none compressed by the data flags of later versions.
+  private fn readTextDataR13(template: CadTextEntityTemplate, text: TextEntity) {
+    let reader = this.objectReader
+    let elevation = reader.readBitDouble()
+    let insert = reader.read2RawDouble()
+    text.insertPoint = XYZ(insert.x, insert.y, elevation)
+    let alignment = reader.read2RawDouble()
+    text.alignmentPoint = XYZ(alignment.x, alignment.y, elevation)
+    text.normal = reader.read3BitDouble()
+    text.thickness = reader.readBitDouble()
+    text.obliqueAngle = reader.readBitDouble()
+    text.rotation = reader.readBitDouble()
+    text.height = reader.readBitDouble()
+    text.widthFactor = reader.readBitDouble()
+    text.value = this.readVariableText()
+    text.mirror = (TextMirrorFlag)((i32)reader.readBitShort())
+    text.horizontalAlignment = (TextHorizontalAlignment)((i32)reader.readBitShort())
+    text.verticalAlignment = (TextVerticalAlignmentType)((i32)reader.readBitShort())
+    template.styleHandle = this.handleReference()
+  }
+
+  private fn readMText(template: CadTextEntityTemplate, mText: MText, readCommon: bool) {
+    let reader = this.objectReader
+    if readCommon {
+      this.readCommonEntityData(template)
+    }
+    mText.insertPoint = reader.read3BitDouble()
+    mText.normal = reader.read3BitDouble()
+    mText.alignmentPoint = reader.read3BitDouble()
+    mText.rectangleWidth = reader.readBitDouble()
+    if this.r2007Plus {
+      mText.rectangleHeight = reader.readBitDouble()
+    }
+    mText.height = reader.readBitDouble()
+    mText.attachmentPoint = (AttachmentPointType)((i32)reader.readBitShort())
+    mText.drawingDirection = (DrawingDirectionType)((i32)reader.readBitShort())
+    // The extents' height and width.
+    reader.readBitDouble()
+    reader.readBitDouble()
+    mText.value = this.readVariableText()
+    template.styleHandle = this.handleReference()
+    if this.r2000Plus {
+      mText.lineSpacingStyle = (LineSpacingStyleType)((i32)reader.readBitShort())
+      mText.lineSpacing = reader.readBitDouble()
+      reader.readBit()
+    }
+    if this.r2004Plus {
+      let fill = reader.readBitLong()
+      mText.backgroundFillFlags = (BackgroundFillFlags)fill
+      if (fill & 1) != 0 || ((i32)this.version > (i32)ACadVersion.AC1027 && (fill & 16) != 0) {
+        mText.backgroundScale = reader.readBitDouble()
+        mText.backgroundColor = reader.readCmColor(this.textReader)
+        let transparency = (i16)reader.readBitLong()
+        if transparency >= 0i16 && transparency <= 90i16 {
+          mText.backgroundTransparency = Transparency(transparency)
+        }
+      }
+    }
+    if !this.r2018Plus {
+      return
+    }
+    mText.isAnnotative = !reader.readBit()
+    if mText.isAnnotative {
+      return
+    }
+    // The annotative context: version, default flag, application, attachment, directions and extents, dropped.
+    reader.readBitShort()
+    reader.readBit()
+    this.handleReference()
+    reader.readBitLong()
+    reader.read3BitDouble()
+    reader.read3BitDouble()
+    reader.readBitDouble()
+    reader.readBitDouble()
+    reader.readBitDouble()
+    reader.readBitDouble()
+    let columns = mText.columnData
+    columns.columnType = (ColumnType)((i32)reader.readBitShort())
+    if columns.columnType == ColumnType.NoColumns {
+      return
+    }
+    let count = reader.readBitLong()
+    columns.width = reader.readBitDouble()
+    columns.gutter = reader.readBitDouble()
+    columns.autoHeight = reader.readBit()
+    columns.flowReversed = reader.readBit()
+    if !columns.autoHeight && columns.columnType == ColumnType.DynamicColumns && count > 0 {
+      for i in 0..count {
+        columns.heights.add(reader.readBitDouble())
+      }
+    }
+  }
+
+  private fn readInsert(multiple: bool): CadTemplate {
+    let insert = Insert()
+    let template = CadInsertTemplate(insert)
+    this.readInsertCommonData(template, insert)
+    if multiple {
+      insert.columnCount = (u16)this.objectReader.readBitShort()
+      insert.rowCount = (u16)this.objectReader.readBitShort()
+      insert.columnSpacing = this.objectReader.readBitDouble()
+      insert.rowSpacing = this.objectReader.readBitDouble()
+    }
+    this.readInsertCommonHandles(template)
+    return template
+  }
+
+  private fn readInsertCommonData(template: CadInsertTemplate, insert: Insert) {
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    insert.insertPoint = reader.read3BitDouble()
+    if this.r13_14Only {
+      let scale = reader.read3BitDouble()
+      insert.xScale = scale.x
+      insert.yScale = scale.y
+      insert.zScale = scale.z
+    }
+    if this.r2000Plus {
+      let mode = reader.read2Bits()
+      if mode == 0u8 {
+        insert.xScale = reader.readDouble()
+        insert.yScale = reader.readBitDoubleWithDefault(insert.xScale)
+        insert.zScale = reader.readBitDoubleWithDefault(insert.xScale)
+      } else if mode == 1u8 {
+        insert.yScale = reader.readBitDoubleWithDefault(insert.xScale)
+        insert.zScale = reader.readBitDoubleWithDefault(insert.xScale)
+      } else if mode == 2u8 {
+        let xyz = reader.readDouble()
+        insert.xScale = xyz
+        insert.yScale = xyz
+        insert.zScale = xyz
+      } else {
+        insert.xScale = 1.0
+        insert.yScale = 1.0
+        insert.zScale = 1.0
+      }
+    }
+    insert.rotation = reader.readBitDouble()
+    insert.normal = reader.read3BitDouble()
+    template.hasAtts = reader.readBit()
+    template.ownedObjectsCount = 0
+    if this.r2004Plus && template.hasAtts {
+      template.ownedObjectsCount = reader.readBitLong()
+    }
+  }
+
+  private fn readInsertCommonHandles(template: CadInsertTemplate) {
+    template.blockHeaderHandle = this.handleReference()
+    if !template.hasAtts {
+      return
+    }
+    if this.r13_15Only {
+      template.firstAttributeHandle = this.handleReference()
+      template.endAttributeHandle = this.handleReference()
+    } else if this.r2004Plus {
+      for i in 0..template.ownedObjectsCount {
+        template.addOwnedHandle(this.handleReference())
+      }
+    }
+    template.seqendHandle = this.handleReference()
+  }
+
+  // readDimAligned, readDimLinear, readDimAng3Pt, readDimLine2pt, readDimArc, readDimDiameter, readDimRadius and
+  // readDimOrdinate: the common data, the kind's own, then the style and the block.
+  private fn readDimension(dimension: Dimension): CadTemplate {
+    let template = CadDimensionTemplate(dimension)
+    this.readCommonDimensionData(template)
+    let reader = this.objectReader
+    if dimension is DimensionAligned aligned {
+      aligned.firstPoint = reader.read3BitDouble()
+      aligned.secondPoint = reader.read3BitDouble()
+      aligned.definitionPoint = reader.read3BitDouble()
+      aligned.extLineRotation = reader.readBitDouble()
+      if dimension is DimensionLinear linear {
+        linear.rotation = reader.readBitDouble()
+      }
+    } else if dimension is DimensionAngular3Pt angular3 {
+      angular3.definitionPoint = reader.read3BitDouble()
+      angular3.firstPoint = reader.read3BitDouble()
+      angular3.secondPoint = reader.read3BitDouble()
+      angular3.angleVertex = reader.read3BitDouble()
+    } else if dimension is DimensionAngular2Line angular2 {
+      let arc = reader.read2RawDouble()
+      angular2.dimensionArc = XYZ(arc.x, arc.y, angular2.textMiddlePoint.z)
+      angular2.firstPoint = reader.read3BitDouble()
+      angular2.secondPoint = reader.read3BitDouble()
+      angular2.angleVertex = reader.read3BitDouble()
+      angular2.definitionPoint = reader.read3BitDouble()
+    } else if dimension is DimensionArc arcLength {
+      arcLength.definitionPoint = reader.read3BitDouble()
+      arcLength.firstPoint = reader.read3BitDouble()
+      arcLength.secondPoint = reader.read3BitDouble()
+      arcLength.center = reader.read3BitDouble()
+      arcLength.isPartial = reader.readBit()
+      arcLength.startAngle = reader.readBitDouble()
+      arcLength.endAngle = reader.readBitDouble()
+      arcLength.hasLeader = reader.readBit()
+      arcLength.leaderPoint1 = reader.read3BitDouble()
+      arcLength.leaderPoint2 = reader.read3BitDouble()
+    } else if dimension is DimensionDiameter diameter {
+      diameter.angleVertex = reader.read3BitDouble()
+      diameter.definitionPoint = reader.read3BitDouble()
+      diameter.leaderLength = reader.readBitDouble()
+    } else if dimension is DimensionRadius radius {
+      radius.definitionPoint = reader.read3BitDouble()
+      radius.angleVertex = reader.read3BitDouble()
+      radius.leaderLength = reader.readBitDouble()
+    } else if dimension is DimensionOrdinate ordinate {
+      ordinate.definitionPoint = reader.read3BitDouble()
+      ordinate.featureLocation = reader.read3BitDouble()
+      ordinate.leaderEndpoint = reader.read3BitDouble()
+      ordinate.isOrdinateTypeX = ((i32)reader.readByte() & 1) != 0
+    }
+    template.styleHandle = this.handleReference()
+    template.blockHandle = this.handleReference()
+    return template
+  }
+
+  // readCommonDimensionData: what every dimension has before its own points.
+  private fn readCommonDimensionData(template: CadDimensionTemplate) {
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    let dimension = template.dimension
+    if this.r2010Plus {
+      dimension.version = reader.readByte()
+    }
+    dimension.normal = reader.read3BitDouble()
+    let middle = reader.read2RawDouble()
+    // The z of the text's middle point and of the insertion point.
+    let elevation = reader.readBitDouble()
+    dimension.textMiddlePoint = XYZ(middle.x, middle.y, elevation)
+    // Bit 0 is the opposite of DXF 70's 128 (TextUserDefinedLocation), bit 1 its 32 (BlockReference).
+    let flags = (i32)reader.readByte()
+    dimension.isTextUserDefinedLocation = (flags & 1) == 0
+    dimension.setFlag(DimensionType.BlockReference, (flags & 2) != 0)
+    dimension.text = this.readVariableText()
+    dimension.textRotation = reader.readBitDouble()
+    dimension.horizontalDirection = reader.readBitDouble()
+    // The scale (x, y, z) and rotation of the block's insert, dropped as in ACadSharp.
+    reader.readBitDouble()
+    reader.readBitDouble()
+    reader.readBitDouble()
+    reader.readBitDouble()
+    if this.r2000Plus {
+      dimension.attachmentPoint = (AttachmentPointType)((i32)reader.readBitShort())
+      dimension.lineSpacingStyle = (LineSpacingStyleType)((i32)reader.readBitShort())
+      dimension.lineSpacingFactor = reader.readBitDouble()
+      dimension.measurement = reader.readBitDouble()
+    }
+    if this.r2007Plus {
+      // An unknown bit (DXF 73).
+      reader.readBit()
+      dimension.flipArrow1 = reader.readBit()
+      dimension.flipArrow2 = reader.readBit()
+    }
+    let insertion = reader.read2RawDouble()
+    dimension.insertionPoint = XYZ(insertion.x, insertion.y, elevation)
+  }
+
+  private fn readLeader(): CadTemplate {
+    let leader = Leader()
+    let template = CadLeaderTemplate(leader)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    // An unknown bit, always 0.
+    reader.readBit()
+    leader.creationType = (LeaderCreationType)((i32)reader.readBitShort())
+    leader.pathType = (LeaderPathType)((i32)reader.readBitShort())
+    let count = reader.readBitLong()
+    for i in 0..count {
+      leader.vertices.add(reader.read3BitDouble())
+    }
+    // The origin of the leader's plane, by default the first vertex; dropped as in ACadSharp.
+    reader.read3BitDouble()
+    leader.normal = reader.read3BitDouble()
+    leader.horizontalDirection = reader.read3BitDouble()
+    leader.blockOffset = reader.read3BitDouble()
+    if (i32)this.version >= (i32)ACadVersion.AC1014 {
+      leader.annotationOffset = reader.read3BitDouble()
+    }
+    if this.r13_14Only {
+      // DIMGAP when the leader was made, times DIMSCALE. ACadSharp writes it into the leader's own default style,
+      // which the builder then replaces, so it drops it too.
+      reader.readBitDouble()
+    }
+    // The annotation's box, up to R2007: an R2010+ leader read so has a height of 1 and a width of 0 against its twin's
+    // 1.84 and 16.37 (sample_AC1024's LEADER 512), and its arrowhead off; read without, it has the twin's hook line
+    // and arrowhead. The twin's box then comes from the annotation.
+    if (i32)this.version <= (i32)ACadVersion.AC1021 {
+      leader.textHeight = reader.readBitDouble()
+      leader.textWidth = reader.readBitDouble()
+    }
+    if reader.readBit() {
+      leader.hookLineDirection = HookLineDirection.Same
+    }
+    leader.arrowHeadEnabled = reader.readBit()
+    if this.r13_14Only {
+      // The arrowhead type, DIMASZ times DIMSCALE, two unknown bits, an unknown short, the ByBlock color and two
+      // unknown bits.
+      reader.readBitShort()
+      reader.readBitDouble()
+      reader.readBit()
+      reader.readBit()
+      reader.readBitShort()
+      reader.readBitShort()
+      reader.readBit()
+      reader.readBit()
+    }
+    if this.r2000Plus {
+      // An unknown short and two unknown bits.
+      reader.readBitShort()
+      reader.readBit()
+      reader.readBit()
+    }
+    template.annotationHandle = this.handleReference()
+    template.dimStyleHandle = this.handleReference()
+    return template
+  }
+
+  private fn readTolerance(): CadTemplate {
+    let tolerance = Tolerance()
+    let template = CadToleranceTemplate(tolerance)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    if this.r13_14Only {
+      // An unknown short, the height, and DIMGAP times DIMSCALE, dropped as in ACadSharp.
+      reader.readBitShort()
+      reader.readBitDouble()
+      reader.readBitDouble()
+    }
+    tolerance.insertionPoint = reader.read3BitDouble()
+    tolerance.direction = reader.read3BitDouble()
+    tolerance.normal = reader.read3BitDouble()
+    tolerance.text = this.readVariableText()
+    template.dimensionStyleHandle = this.handleReference()
+    return template
+  }
+
+  private fn readShape(): CadTemplate {
+    let shape = Shape()
+    let template = CadShapeTemplate(shape)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    shape.insertionPoint = reader.read3BitDouble()
+    shape.size = reader.readBitDouble()
+    shape.rotation = reader.readBitDouble()
+    shape.relativeXScale = reader.readBitDouble()
+    shape.obliqueAngle = reader.readBitDouble()
+    shape.thickness = reader.readBitDouble()
+    shape.shapeIndex = (u16)reader.readBitShort()
+    shape.normal = reader.read3BitDouble()
+    template.shapeFileHandle = this.handleReference()
+    return template
+  }
+
+  private fn readMLine(): CadTemplate {
+    let mLine = MLine()
+    let template = CadMLineTemplate(mLine)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    mLine.scaleFactor = reader.readBitDouble()
+    mLine.justification = (MLineJustification)((i32)reader.readByte())
+    mLine.startPoint = reader.read3BitDouble()
+    mLine.normal = reader.read3BitDouble()
+    // Open 1, closed 3: DXF 71's HasVertices and Closed bits.
+    mLine.flags = (MLineFlags)((i32)reader.readBitShort())
+    let lineCount = (i32)reader.readByte()
+    let vertexCount = (i32)reader.readBitShort()
+    for i in 0..vertexCount {
+      let vertex = MLineVertex()
+      vertex.position = reader.read3BitDouble()
+      vertex.direction = reader.read3BitDouble()
+      vertex.miter = reader.read3BitDouble()
+      for j in 0..lineCount {
+        let segment = MLineSegment()
+        let parameterCount = (i32)reader.readBitShort()
+        for k in 0..parameterCount {
+          segment.parameters.add(reader.readBitDouble())
+        }
+        let fillCount = (i32)reader.readBitShort()
+        for m in 0..fillCount {
+          segment.areaFillParameters.add(reader.readBitDouble())
+        }
+        vertex.segments.add(segment)
+      }
+      mLine.vertices.add(vertex)
+    }
+    template.mLineStyleHandle = this.handleReference()
+    return template
+  }
+
+  private fn readViewport(): CadTemplate {
+    let viewport = Viewport()
+    let template = CadViewportTemplate(viewport)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    viewport.center = reader.read3BitDouble()
+    viewport.width = reader.readBitDouble()
+    viewport.height = reader.readBitDouble()
+    if this.r2000Plus {
+      viewport.viewTarget = reader.read3BitDouble()
+      viewport.viewDirection = reader.read3BitDouble()
+      viewport.twistAngle = reader.readBitDouble()
+      viewport.viewHeight = reader.readBitDouble()
+      viewport.lensLength = reader.readBitDouble()
+      viewport.frontClipPlane = reader.readBitDouble()
+      viewport.backClipPlane = reader.readBitDouble()
+      viewport.snapAngle = reader.readBitDouble()
+      viewport.viewCenter = reader.read2RawDouble()
+      viewport.snapBase = reader.read2RawDouble()
+      viewport.snapSpacing = reader.read2RawDouble()
+      viewport.gridSpacing = reader.read2RawDouble()
+      viewport.circleZoomPercent = reader.readBitShort()
+    }
+    if this.r2007Plus {
+      viewport.majorGridLineFrequency = reader.readBitShort()
+    }
+    var frozenLayerCount = 0
+    if this.r2000Plus {
+      frozenLayerCount = reader.readBitLong()
+      viewport.status = (ViewportStatusFlags)reader.readBitLong()
+      viewport.styleSheetName = this.readVariableText()
+      viewport.renderMode = (RenderMode)((i32)reader.readByte())
+      viewport.displayUcsIcon = reader.readBit()
+      viewport.ucsPerViewport = reader.readBit()
+      viewport.ucsOrigin = reader.read3BitDouble()
+      viewport.ucsXAxis = reader.read3BitDouble()
+      viewport.ucsYAxis = reader.read3BitDouble()
+      viewport.elevation = reader.readBitDouble()
+      viewport.ucsOrthographicType = (OrthographicType)((i32)reader.readBitShort())
+    }
+    if this.r2004Plus {
+      viewport.shadePlotMode = (ShadePlotMode)((i32)reader.readBitShort())
+    }
+    if this.r2007Plus {
+      viewport.useDefaultLighting = reader.readBit()
+      viewport.defaultLightingType = (DefaultLightingType)((i32)reader.readByte())
+      viewport.brightness = reader.readBitDouble()
+      viewport.contrast = reader.readBitDouble()
+      viewport.ambientLightColor = reader.readCmColor(this.textReader)
+    }
+    if this.r13_14Only {
+      // The VP_ENT_HDR, which no document keeps.
+      this.handleReference()
+    }
+    if this.r2000Plus {
+      for i in 0..frozenLayerCount {
+        template.frozenLayerHandles.add(this.handleReference())
+      }
+      template.boundaryHandle = this.handleReference()
+    }
+    if this.version == ACadVersion.AC1015 {
+      // The VP_ENT_HDR again.
+      this.handleReference()
+    }
+    if this.r2000Plus {
+      template.namedUcsHandle = this.handleReference()
+      template.baseUcsHandle = this.handleReference()
+    }
+    if this.r2007Plus {
+      template.link(this.handleReference(), LinkKind.Background)
+      template.link(this.handleReference(), LinkKind.VisualStyle)
+      template.link(this.handleReference(), LinkKind.ShadePlot)
+      template.link(this.handleReference(), LinkKind.Sun)
+    }
+    return template
+  }
+
+  private fn readHatch(): CadTemplate {
+    let hatch = Hatch()
+    let template = CadHatchTemplate(hatch)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    if this.r2004Plus {
+      let gradient = hatch.gradientColor
+      gradient.enabled = reader.readBitLong() != 0
+      gradient.reserved = reader.readBitLong()
+      gradient.angle = reader.readBitDouble()
+      gradient.shift = reader.readBitDouble()
+      gradient.isSingleColorGradient = reader.readBitLong() != 0
+      gradient.colorTint = reader.readBitDouble()
+      let colorCount = reader.readBitLong()
+      for i in 0..colorCount {
+        let color = GradientColor()
+        color.value = reader.readBitDouble()
+        color.color = reader.readCmColor(this.textReader)
+        gradient.colors.add(color)
+      }
+      gradient.name = this.readVariableText()
+    }
+    hatch.elevation = reader.readBitDouble()
+    hatch.normal = reader.read3BitDouble()
+    hatch.pattern = HatchPattern(this.readVariableText())
+    hatch.isSolid = reader.readBit()
+    hatch.isAssociative = reader.readBit()
+    let pathCount = reader.readBitLong()
+    var hasDerivedBoundary = false
+    for j in 0..pathCount {
+      let pathTemplate = CadBoundaryPathTemplate()
+      let flags = reader.readBitLong()
+      pathTemplate.path.flags = (BoundaryPathFlags)flags
+      if (flags & (i32)BoundaryPathFlags.Derived) != 0 {
+        hasDerivedBoundary = true
+      }
+      if (flags & (i32)BoundaryPathFlags.Polyline) == 0 {
+        let edgeCount = reader.readBitLong()
+        for k in 0..edgeCount {
+          let edge = this.readHatchEdge()
+          if edge != null {
+            pathTemplate.path.edges.add(edge)
+          }
+        }
+      } else {
+        pathTemplate.path.edges.add(this.readHatchPolyline())
+      }
+      let handleCount = reader.readBitLong()
+      for m in 0..handleCount {
+        pathTemplate.addHandle(this.handleReference())
+      }
+      template.pathTemplates.add(pathTemplate)
+    }
+    hatch.style = (HatchStyleType)((i32)reader.readBitShort())
+    hatch.patternType = (HatchPatternType)((i32)reader.readBitShort())
+    if !hatch.isSolid {
+      hatch.patternAngle = reader.readBitDouble()
+      hatch.patternScale = reader.readBitDouble()
+      hatch.isDouble = reader.readBit()
+      let lineCount = (i32)reader.readBitShort()
+      for n in 0..lineCount {
+        let line = HatchPatternLine()
+        line.angle = reader.readBitDouble()
+        line.basePoint = reader.read2BitDouble()
+        line.offset = reader.read2BitDouble()
+        let dashCount = (i32)reader.readBitShort()
+        for p in 0..dashCount {
+          line.dashLengths.add(reader.readBitDouble())
+        }
+        hatch.pattern.lines.add(line)
+      }
+    }
+    if hasDerivedBoundary {
+      hatch.pixelSize = reader.readBitDouble()
+    }
+    let seedCount = reader.readBitLong()
+    for q in 0..seedCount {
+      hatch.seedPoints.add(reader.read2RawDouble())
+    }
+    return template
+  }
+
+  // An edge of a boundary path that is not a polyline; null for an unknown type, which ACadSharp skips as well.
+  private fn readHatchEdge(): HatchEdge? {
+    let reader = this.objectReader
+    let type = (i32)reader.readByte()
+    if type == (i32)HatchEdgeType.Line {
+      let line = HatchLineEdge()
+      line.start = reader.read2RawDouble()
+      line.end = reader.read2RawDouble()
+      return line
+    } else if type == (i32)HatchEdgeType.CircularArc {
+      let arc = HatchArcEdge()
+      arc.center = reader.read2RawDouble()
+      arc.radius = reader.readBitDouble()
+      arc.startAngle = reader.readBitDouble()
+      arc.endAngle = reader.readBitDouble()
+      arc.counterClockWise = reader.readBit()
+      return arc
+    } else if type == (i32)HatchEdgeType.EllipticArc {
+      let ellipse = HatchEllipseEdge()
+      ellipse.center = reader.read2RawDouble()
+      ellipse.majorAxisEndPoint = reader.read2RawDouble()
+      ellipse.radiusRatio = reader.readBitDouble()
+      ellipse.startAngle = reader.readBitDouble()
+      ellipse.endAngle = reader.readBitDouble()
+      ellipse.counterClockWise = reader.readBit()
+      return ellipse
+    } else if type == (i32)HatchEdgeType.Spline {
+      let spline = HatchSplineEdge()
+      spline.degree = reader.readBitLong()
+      spline.isRational = reader.readBit()
+      spline.isPeriodic = reader.readBit()
+      let knotCount = reader.readBitLong()
+      let controlCount = reader.readBitLong()
+      for i in 0..knotCount {
+        spline.knots.add(reader.readBitDouble())
+      }
+      // A control point's z is its weight: 1 for a spline that is not rational, as the DXF reader gives it; ACadSharp's
+      // DWG reader gives 0 there and its DXF reader 1, so a hatch read from a DWG changed through our DXF (6 of the
+      // owner's real-survey DWGs).
+      for j in 0..controlCount {
+        let point = reader.read2RawDouble()
+        var weight = 1.0
+        if spline.isRational {
+          weight = reader.readBitDouble()
+        }
+        spline.controlPoints.add(XYZ(point.x, point.y, weight))
+      }
+      if this.r2010Plus {
+        let fitCount = reader.readBitLong()
+        if fitCount > 0 {
+          for k in 0..fitCount {
+            spline.fitPoints.add(reader.read2RawDouble())
+          }
+          spline.startTangent = reader.read2RawDouble()
+          spline.endTangent = reader.read2RawDouble()
+        }
+      }
+      return spline
+    }
+    return null
+  }
+
+  // The polyline edge of a polyline boundary path; each vertex's bulge in its z.
+  private fn readHatchPolyline(): HatchPolylineEdge {
+    let reader = this.objectReader
+    let polyline = HatchPolylineEdge()
+    let hasBulges = reader.readBit()
+    polyline.isClosed = reader.readBit()
+    let count = reader.readBitLong()
+    for i in 0..count {
+      let vertex = reader.read2RawDouble()
+      var bulge = 0.0
+      if hasBulges {
+        bulge = reader.readBitDouble()
+      }
+      polyline.vertices.add(XYZ(vertex.x, vertex.y, bulge))
+    }
+    return polyline
+  }
+
+  // readCadImage: an IMAGE or a WIPEOUT.
+  private fn readCadImage(image: CadWipeoutBase): CadTemplate {
+    let template = CadWipeoutBaseTemplate(image)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    image.classVersion = reader.readBitLong()
+    image.insertPoint = reader.read3BitDouble()
+    image.uVector = reader.read3BitDouble()
+    image.vVector = reader.read3BitDouble()
+    image.size = reader.read2RawDouble()
+    image.flags = (ImageDisplayFlags)((i32)reader.readBitShort())
+    image.clippingState = reader.readBit()
+    image.brightness = reader.readByte()
+    image.contrast = reader.readByte()
+    image.fade = reader.readByte()
+    if this.r2010Plus && reader.readBit() {
+      image.clipMode = ClipMode.Inside
+    }
+    let clipType = (i32)reader.readBitShort()
+    if clipType == (i32)ClipType.Rectangular {
+      image.clipBoundaryVertices.add(reader.read2RawDouble())
+      image.clipBoundaryVertices.add(reader.read2RawDouble())
+    } else if clipType == (i32)ClipType.Polygonal {
+      let count = reader.readBitLong()
+      for i in 0..count {
+        image.clipBoundaryVertices.add(reader.read2RawDouble())
+      }
+    }
+    template.imgDefHandle = this.handleReference()
+    template.imgReactorHandle = this.handleReference()
+    return template
+  }
+
+  private fn readPdfDefinition(): CadTemplate {
+    let definition = PdfUnderlayDefinition()
+    let template = CadTemplate(definition)
+    this.readCommonNonEntityData(template)
+    definition.file = this.readVariableText()
+    definition.page = this.readVariableText()
+    return template
+  }
+
+  private fn readPdfUnderlay(): CadTemplate {
+    let underlay = PdfUnderlay()
+    let template = CadUnderlayTemplate(underlay)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    underlay.normal = reader.read3BitDouble()
+    underlay.insertPoint = reader.read3BitDouble()
+    underlay.rotation = reader.readBitDouble()
+    underlay.xScale = reader.readBitDouble()
+    underlay.yScale = reader.readBitDouble()
+    underlay.zScale = reader.readBitDouble()
+    underlay.flags = (UnderlayDisplayFlags)((i32)reader.readByte())
+    underlay.contrast = reader.readByte()
+    underlay.fade = reader.readByte()
+    template.definitionHandle = this.handleReference()
+    let count = reader.readBitLong()
+    for i in 0..count {
+      underlay.clipBoundaryVertices.add(reader.read2RawDouble())
+    }
+    return template
+  }
+
+  private fn readMesh(): CadTemplate {
+    let mesh = Mesh()
+    let template = CadEntityTemplate(mesh)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    mesh.version = reader.readBitShort()
+    mesh.blendCrease = reader.readBit()
+    mesh.subdivisionLevel = reader.readBitLong()
+    let vertexCount = reader.readBitLong()
+    for i in 0..vertexCount {
+      mesh.vertices.add(reader.read3BitDouble())
+    }
+    // The length of the face list: each face's count and its indices.
+    let faceListSize = reader.readBitLong()
+    var listed = 0
+    while listed < faceListSize {
+      let size = reader.readBitLong()
+      if size < 0 {
+        throw Error("Mesh face of ${size} vertices")
+      }
+      let face = List<i32>()
+      for j in 0..size {
+        face.add(reader.readBitLong())
+      }
+      mesh.faces.add(face)
+      listed += size + 1
+    }
+    let edgeCount = reader.readBitLong()
+    for k in 0..edgeCount {
+      let start = reader.readBitLong()
+      let end = reader.readBitLong()
+      mesh.edges.add(MeshEdge(start, end))
+    }
+    let creaseCount = reader.readBitLong()
+    for m in 0..creaseCount {
+      mesh.edges[m].crease = reader.readBitDouble()
+    }
+    // Unknown, dropped as in ACadSharp.
+    reader.readBitLong()
+    return template
+  }
+
+  // readModelerGeometry: a REGION's, 3DSOLID's or BODY's ACIS data (before R2013), its wireframe, materials (R2007+)
+  // and GUID (R2013+). The materials are followed and not kept, as in ACadSharp.
+  private fn readModelerGeometry(geometry: ModelerGeometry): CadEntityTemplate {
+    let template = CadEntityTemplate(geometry)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    // R2013+ keeps the ACIS data in the data storage section instead.
+    if !this.r2013Plus {
+      // The ACIS empty bit.
+      if !reader.readBit() {
+        geometry.acisData = this.readModelerGeometryData(geometry)
+      }
+    }
+    // Whether wireframe data are present.
+    if reader.readBit() {
+      if reader.readBit() {
+        geometry.point = reader.read3BitDouble()
+      }
+      // The number of isolines: 4 in the twins, whose isolines list no wires. ACadSharp's reader drops it.
+      geometry.isolines = reader.readBitLong()
+      if reader.readBit() {
+        let wireCount = reader.readBitLong()
+        for i in 0..wireCount {
+          geometry.wires.add(this.readWire())
+        }
+      }
+      let silhouetteCount = reader.readBitLong()
+      for j in 0..silhouetteCount {
+        let silhouette = ModelerSilhouette()
+        silhouette.viewportId = (if this.r2010Plus { reader.readBitLongLong() } else { (i64)reader.readBitLong() })
+        silhouette.viewportTarget = reader.read3BitDouble()
+        silhouette.viewportDirectionFromTarget = reader.read3BitDouble()
+        silhouette.viewportUpDirection = reader.read3BitDouble()
+        silhouette.viewportPerspective = reader.readBit()
+        if reader.readBit() {
+          let silhouetteWireCount = reader.readBitLong()
+          for k in 0..silhouetteWireCount {
+            silhouette.wires.add(this.readWire())
+          }
+        }
+        geometry.silhouettes.add(silhouette)
+      }
+      // The ACIS empty bit of the wireframe's own data.
+      if !reader.readBit() {
+        geometry.wireframeAcisData = this.readModelerGeometryData(geometry)
+      }
+    }
+    if this.r2007Plus {
+      let materialCount = reader.readBitLong()
+      for m in 0..materialCount {
+        // Two unknown BLs.
+        reader.readBitLong()
+        reader.readBitLong()
+        this.handleReference()
+      }
+    }
+    if this.r2013Plus {
+      // Unknown, dropped as in ACadSharp (DXF 290 says whether there is a GUID).
+      reader.readBit()
+      geometry.guid = this.readGuid()
+      // Unknown, dropped as in ACadSharp.
+      reader.readBitLong()
+    }
+    return template
+  }
+
+  // readModelerGeometryData: version 1 is blocks of mirrored SAT text, each with its byte count, until a count of 0;
+  // version 2 an ACIS file with no length, so it is read up to the object's end, cut past its end-of-data marker and
+  // the position put back there. Null when there are no data.
+  private fn readModelerGeometryData(geometry: ModelerGeometry): Bytes? {
+    let reader = this.objectReader
+    // Unknown.
+    reader.readBit()
+    let version = reader.readBitShort()
+    if version == 1i16 {
+      let blocks = List<Bytes>()
+      var total = 0
+      var blockSize = reader.readBitLong()
+      while blockSize > 0 {
+        let block = mirrorAcis(reader.readBytes(blockSize))
+        blocks.add(block)
+        total += block.length
+        blockSize = reader.readBitLong()
+      }
+      if total == 0 {
+        return null
+      }
+      let data = Bytes(total)
+      var offset = 0
+      for block in blocks {
+        block.copyTo(data, offset, 0, block.length)
+        offset += block.length
+      }
+      return data
+    }
+    if version == 2i16 {
+      let current = reader.positionInBits()
+      let remaining = (i32)((this.objectInitialPos + this.objectSize * 8 - current) / 8)
+      if remaining <= 0 {
+        return null
+      }
+      let raw = reader.readBytes(remaining)
+      let end = acisDataEnd(raw)
+      reader.setPositionInBits(current + (i53)end * 8)
+      return raw.slice(0, end)
+    }
+    this.builder.notify(
+      NotificationType.Warning,
+      "Modeler geometry data version ${version} not recognized for ${geometry.objectName()}"
+    )
+    return null
+  }
+
+  // readWire: one isoline of a wireframe; its color index is capped at 256 (ByLayer).
+  private fn readWire(): ModelerWire {
+    let reader = this.objectReader
+    let wire = ModelerWire()
+    wire.type = reader.readByte()
+    wire.selectionMarker = reader.readBitLong()
+    var color = reader.readBitShort()
+    if color > 256i16 {
+      color = 256i16
+    }
+    wire.color = Color.fromIndex(color)
+    wire.acisIndex = reader.readBitLong()
+    let pointCount = reader.readBitLong()
+    for i in 0..pointCount {
+      wire.points.add(reader.read3BitDouble())
+    }
+    wire.applyTransformPresent = reader.readBit()
+    if wire.applyTransformPresent {
+      wire.xAxis = reader.read3BitDouble()
+      wire.yAxis = reader.read3BitDouble()
+      wire.zAxis = reader.read3BitDouble()
+      wire.translation = reader.read3BitDouble()
+      wire.scale = reader.readBitDouble()
+      wire.hasRotation = reader.readBit()
+      wire.hasReflection = reader.readBit()
+      wire.hasShear = reader.readBit()
+    }
+    return wire
+  }
+
+  // readGuid: a BL, two BS and eight bytes, as .NET's Guid(int, short, short, byte × 8), in its "D" text.
+  private fn readGuid(): string {
+    let reader = this.objectReader
+    let a = reader.readBitLong()
+    let b = reader.readBitShort()
+    let c = reader.readBitShort()
+    var text = lowerHex((i64)a, 8) + "-" + lowerHex((i64)b, 4) + "-" + lowerHex((i64)c, 4) + "-"
+    for i in 0..8 {
+      if i == 2 {
+        text = text + "-"
+      }
+      text = text + lowerHex((i64)reader.readByte(), 2)
+    }
+    return text
+  }
+
+  // readSolid3D: a 3DSOLID, then its history (R2007+), which ACadSharp reads and does not follow (links.pg).
+  private fn readSolid3D(): CadTemplate {
+    let template = this.readModelerGeometry(Solid3D())
+    if this.r2007Plus {
+      template.link(this.handleReference(), LinkKind.History)
+    }
+    return template
+  }
+
+  // readMultiLeader: a MULTILEADER, its context first, then its own properties.
+  private fn readMultiLeader(): CadTemplate {
+    let mLeader = MultiLeader()
+    let template = CadMLeaderTemplate(mLeader)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    if this.r2010Plus {
+      // DXF 270, the version (2), dropped as in ACadSharp.
+      reader.readBitShort()
+    }
+    this.readMultiLeaderAnnotContext(mLeader.contextData, template)
+    template.leaderStyleHandle = this.handleReference()
+    mLeader.propertyOverrideFlags = (MultiLeaderPropertyOverrideFlags)reader.readBitLong()
+    mLeader.pathType = (MultiLeaderPathType)((i32)reader.readBitShort())
+    mLeader.lineColor = reader.readCmColor(this.textReader)
+    template.leaderLineTypeHandle = this.handleReference()
+    mLeader.leaderLineWeight = (LineWeightType)reader.readBitLong()
+    mLeader.enableLanding = reader.readBit()
+    mLeader.enableDogleg = reader.readBit()
+    mLeader.landingDistance = reader.readBitDouble()
+    template.arrowheadHandle = this.handleReference()
+    mLeader.arrowheadSize = reader.readBitDouble()
+    mLeader.contentType = (LeaderContentType)((i32)reader.readBitShort())
+    template.mTextStyleHandle = this.handleReference()
+    mLeader.textLeftAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    mLeader.textRightAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    mLeader.textAngle = (TextAngleType)((i32)reader.readBitShort())
+    mLeader.textAlignment = (TextAlignmentType)((i32)reader.readBitShort())
+    mLeader.textColor = reader.readCmColor(this.textReader)
+    mLeader.textFrame = reader.readBit()
+    template.blockContentHandle = this.handleReference()
+    mLeader.blockContentColor = reader.readCmColor(this.textReader)
+    mLeader.blockContentScale = reader.read3BitDouble()
+    mLeader.blockContentRotation = reader.readBitDouble()
+    mLeader.blockContentConnection = (BlockContentConnectionType)((i32)reader.readBitShort())
+    mLeader.enableAnnotationScale = reader.readBit()
+    // ACadSharp's R2007Pre, which takes R2007 in.
+    if !this.r2010Plus {
+      // The arrowheads: each an is-default bit and a handle, read and not kept, as in ACadSharp.
+      let arrowheadCount = reader.readBitLong()
+      for i in 0..arrowheadCount {
+        reader.readBit()
+        this.handleReference()
+      }
+    }
+    let blockLabelCount = reader.readBitLong()
+    for j in 0..blockLabelCount {
+      template.blockAttributeHandles.add(this.handleReference())
+      let attribute = MultiLeaderBlockAttribute()
+      attribute.text = this.readVariableText()
+      attribute.index = reader.readBitShort()
+      attribute.width = reader.readBitDouble()
+      mLeader.blockAttributes.add(attribute)
+    }
+    mLeader.textDirectionNegative = reader.readBit()
+    mLeader.textAligninIPE = reader.readBitShort()
+    mLeader.textAttachmentPoint = (TextAttachmentPointType)((i32)reader.readBitShort())
+    mLeader.scaleFactor = reader.readBitDouble()
+    if this.r2010Plus {
+      mLeader.textAttachmentDirection = (TextAttachmentDirectionType)((i32)reader.readBitShort())
+      mLeader.textBottomAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+      mLeader.textTopAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    }
+    if this.r2013Plus {
+      mLeader.extendedToText = reader.readBit()
+    }
+    return template
+  }
+
+  // readMultiLeaderAnnotContext: the leader roots, then the content (text or a block) and the base.
+  private fn readMultiLeaderAnnotContext(context: MultiLeaderObjectContextData, template: CadMLeaderTemplate) {
+    let reader = this.objectReader
+    let rootCount = reader.readBitLong()
+    for i in 0..rootCount {
+      context.leaderRoots.add(this.readLeaderRoot(template))
+    }
+    context.scaleFactor = reader.readBitDouble()
+    context.contentBasePoint = reader.read3BitDouble()
+    context.textHeight = reader.readBitDouble()
+    context.arrowheadSize = reader.readBitDouble()
+    context.landingGap = reader.readBitDouble()
+    context.textLeftAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    context.textRightAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    context.textAlignment = (TextAlignmentType)((i32)reader.readBitShort())
+    context.blockContentConnection = (BlockContentConnectionType)((i32)reader.readBitShort())
+    context.hasTextContents = reader.readBit()
+    if context.hasTextContents {
+      context.textLabel = this.readVariableText()
+      context.textNormal = reader.read3BitDouble()
+      template.contextTextStyleHandle = this.handleReference()
+      context.textLocation = reader.read3BitDouble()
+      context.direction = reader.read3BitDouble()
+      context.textRotation = reader.readBitDouble()
+      context.boundaryWidth = reader.readBitDouble()
+      context.boundaryHeight = reader.readBitDouble()
+      context.lineSpacingFactor = reader.readBitDouble()
+      context.lineSpacing = (LineSpacingStyleType)((i32)reader.readBitShort())
+      context.textColor = reader.readCmColor(this.textReader)
+      context.textAttachmentPoint = (TextAttachmentPointType)((i32)reader.readBitShort())
+      context.flowDirection = (FlowDirectionType)((i32)reader.readBitShort())
+      context.backgroundFillColor = reader.readCmColor(this.textReader)
+      context.backgroundScaleFactor = reader.readBitDouble()
+      context.backgroundTransparency = reader.readBitLong()
+      context.backgroundFillEnabled = reader.readBit()
+      context.backgroundMaskFillOn = reader.readBit()
+      context.columnType = reader.readBitShort()
+      context.textHeightAutomatic = reader.readBit()
+      context.columnWidth = reader.readBitDouble()
+      context.columnGutter = reader.readBitDouble()
+      context.columnFlowReversed = reader.readBit()
+      let columnCount = reader.readBitLong()
+      for j in 0..columnCount {
+        context.columnSizes.add(reader.readBitDouble())
+      }
+      context.wordBreak = reader.readBit()
+      // Unknown.
+      reader.readBit()
+    } else {
+      context.hasContentsBlock = reader.readBit()
+      if context.hasContentsBlock {
+        template.contextBlockRecordHandle = this.handleReference()
+        context.blockContentNormal = reader.read3BitDouble()
+        context.blockContentLocation = reader.read3BitDouble()
+        context.blockContentScale = reader.read3BitDouble()
+        context.blockContentRotation = reader.readBitDouble()
+        context.blockContentColor = reader.readCmColor(this.textReader)
+        for k in 0..16 {
+          context.transformationMatrix.add(reader.readBitDouble())
+        }
+      }
+    }
+    context.basePoint = reader.read3BitDouble()
+    context.baseDirection = reader.read3BitDouble()
+    context.baseVertical = reader.read3BitDouble()
+    context.normalReversed = reader.readBit()
+    if this.r2010Plus {
+      context.textTopAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+      context.textBottomAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    }
+  }
+
+  // readLeaderRoot: a leader root and its lines.
+  private fn readLeaderRoot(template: CadMLeaderTemplate): MultiLeaderLeaderRoot {
+    let reader = this.objectReader
+    let root = MultiLeaderLeaderRoot()
+    root.contentValid = reader.readBit()
+    root.unknown = reader.readBit()
+    root.connectionPoint = reader.read3BitDouble()
+    root.direction = reader.read3BitDouble()
+    let pairCount = reader.readBitLong()
+    for i in 0..pairCount {
+      let start = reader.read3BitDouble()
+      let end = reader.read3BitDouble()
+      root.breakStartEndPointsPairs.add(StartEndPointPair(start, end))
+    }
+    root.leaderIndex = reader.readBitLong()
+    root.landingDistance = reader.readBitDouble()
+    let lineCount = reader.readBitLong()
+    for j in 0..lineCount {
+      root.lines.add(this.readLeaderLine(template))
+    }
+    if this.r2010Plus {
+      root.textAttachmentDirection = (TextAttachmentDirectionType)((i32)reader.readBitShort())
+    }
+    return root
+  }
+
+  // readLeaderLine: a leader line's points, breaks and (R2010+) its own properties.
+  private fn readLeaderLine(template: CadMLeaderTemplate): MultiLeaderLeaderLine {
+    let reader = this.objectReader
+    let line = MultiLeaderLeaderLine()
+    let lineTemplate = CadMLeaderLineTemplate(line)
+    template.leaderLineTemplates.add(lineTemplate)
+    let pointCount = reader.readBitLong()
+    for i in 0..pointCount {
+      line.points.add(reader.read3BitDouble())
+    }
+    let breakCount = reader.readBitLong()
+    for j in 0..breakCount {
+      let info = MultiLeaderBreakInfo()
+      info.segmentIndex = reader.readBitLong()
+      let pairCount = reader.readBitLong()
+      for k in 0..pairCount {
+        let start = reader.read3BitDouble()
+        let end = reader.read3BitDouble()
+        info.startEndPoints.add(StartEndPointPair(start, end))
+      }
+      line.breakInfoEntries.add(info)
+    }
+    line.index = reader.readBitLong()
+    if this.r2010Plus {
+      line.pathType = (MultiLeaderPathType)((i32)reader.readBitShort())
+      line.lineColor = reader.readCmColor(this.textReader)
+      lineTemplate.lineTypeHandle = this.handleReference()
+      line.lineWeight = (LineWeightType)reader.readBitLong()
+      line.arrowheadSize = reader.readBitDouble()
+      lineTemplate.arrowSymbolHandle = this.handleReference()
+      line.overrideFlags = (LeaderLinePropertyOverrideFlags)reader.readBitLong()
+    }
+    return line
+  }
+
+  // ReadCmColor(R2004Pre), as the table readers call it: a full CMC in every version.
+  private fn readTableColor(): Color => this.objectReader.readFullCmColor(this.textReader)
+
+  // readTableEntity: the insert, then from R2010 the table content, else the cells of the older format and the
+  // table's overrides, which ACadSharp reads and drops and the content's style override keeps.
+  // A table's round-trip TABLECONTENT (from R2010; see documentbuilder.pg, applyRoundTripTables): the content as the
+  // table holds its own (20.4.99).
+  private fn readTableContentObject(): CadTemplate {
+    let content = TableContent()
+    let template = CadTableContentTemplate(content)
+    this.readCommonNonEntityData(template)
+    this.readTableContent(content, template)
+    return template
+  }
+
+  // A table's round-trip TABLEGEOMETRY (from R2010): its row, column and cell counts, then each cell as the table's
+  // cell holds it after its flag (readTableCell): its flags, width and height, a handle, and its contents' geometries.
+  private fn readTableGeometry(): CadTemplate {
+    let reader = this.objectReader
+    let geometry = TableGeometry()
+    let template = CadTemplate(geometry)
+    this.readCommonNonEntityData(template)
+    geometry.rowCount = reader.readBitLong()
+    geometry.columnCount = reader.readBitLong()
+    let cellCount = reader.readBitLong()
+    for i in 0..cellCount {
+      let cell = TableGeometryCell()
+      cell.flags = reader.readBitLong()
+      cell.width = reader.readBitDouble()
+      cell.height = reader.readBitDouble()
+      this.handleReference()
+      let contentCount = reader.readBitLong()
+      for j in 0..contentCount {
+        cell.contents.add(this.readCellContentGeometry())
+      }
+      geometry.cells.add(cell)
+    }
+    return template
+  }
+
+  private fn readCellContentGeometry(): TableCellContentGeometry {
+    let reader = this.objectReader
+    let geometry = TableCellContentGeometry()
+    geometry.distanceTopLeft = reader.read3BitDouble()
+    geometry.distanceCenter = reader.read3BitDouble()
+    geometry.contentWidth = reader.readBitDouble()
+    geometry.contentHeight = reader.readBitDouble()
+    geometry.width = reader.readBitDouble()
+    geometry.height = reader.readBitDouble()
+    geometry.flags = reader.readBitLong()
+    return geometry
+  }
+
+  private fn readTableEntity(): CadTemplate {
+    let table = TableEntity()
+    let template = CadTableEntityTemplate(table)
+    this.builder.tableRead(table)
+    this.readInsertCommonData(template, table)
+    this.readInsertCommonHandles(template)
+    let reader = this.objectReader
+    if this.r2010Plus {
+      reader.readByte()
+      template.nullHandle = this.handleReference()
+      reader.readBitLong()
+      if this.r2013Plus {
+        reader.readBitLong()
+      } else {
+        reader.readBit()
+      }
+      let contentTemplate = CadTableContentTemplate(table.content)
+      template.contentTemplate = contentTemplate
+      this.readTableContent(table.content, contentTemplate)
+      template.styleHandle = contentTemplate.styleHandle
+      // An unknown BS (tableentity.pg, unknownFlags), which ACadSharp reads and drops, and its writer writes 38.
+      table.unknownFlags = reader.readBitShort()
+      table.horizontalDirection = reader.read3BitDouble()
+      table.hasBreakData = reader.readBitLong() == 1
+      if table.hasBreakData {
+        let breakData = table.breakData
+        breakData.flags = (BreakOptionFlags)reader.readBitLong()
+        breakData.flowDirection = (BreakFlowDirection)reader.readBitLong()
+        breakData.breakSpacing = reader.readBitDouble()
+        reader.readBitLong()
+        reader.readBitLong()
+        let heightCount = reader.readBitLong()
+        for i in 0..heightCount {
+          let breakHeight = TableBreakHeight()
+          breakHeight.position = reader.read3BitDouble()
+          breakHeight.height = reader.readBitDouble()
+          reader.readBitLong()
+          breakData.heights.add(breakHeight)
+        }
+      }
+      let rangeCount = reader.readBitLong()
+      for j in 0..rangeCount {
+        let range = TableBreakRowRange()
+        range.position = reader.read3BitDouble()
+        range.startRowIndex = reader.readBitLong()
+        range.endRowIndex = reader.readBitLong()
+        table.breakRowRanges.add(range)
+      }
+      return template
+    }
+    table.valueFlag = (i32)reader.readBitShort()
+    table.horizontalDirection = reader.read3BitDouble()
+    let columnCount = reader.readBitLong()
+    let rowCount = reader.readBitLong()
+    for k in 0..columnCount {
+      let column = TableColumn()
+      column.width = reader.readBitDouble()
+      table.columns().add(column)
+    }
+    for m in 0..rowCount {
+      let row = TableRow()
+      row.height = reader.readBitDouble()
+      table.rows().add(row)
+    }
+    template.styleHandle = this.handleReference()
+    for n in 0..table.rows().count {
+      for c in 0..table.columns().count {
+        let cell = TableCell()
+        table.rows()[n].cells.add(cell)
+        let cellTemplate = CadTableCellTemplate(cell)
+        template.cellTemplates.add(cellTemplate)
+        this.readTableCellData(cellTemplate, template)
+      }
+    }
+    // The table's overrides of its style, kept as the content's style override (ACadSharp reads them and keeps the
+    // title's suppression only): its flags (the DXF's 93), then a value per flag, the rows' in title, header and data
+    // order. A row's color is its text color and its fill none the inverse of its style's fill on, as a TABLESTYLE
+    // holds them.
+    if reader.readBit() {
+      let styleOverride = TableStyle()
+      table.content.styleOverride = styleOverride
+      let rowStyles = tableRowStyles(styleOverride)
+      let flags = reader.readBitLong()
+      table.overrideFlag = (TableOverrideFlags)flags
+      if (flags & 0x1) != 0 {
+        styleOverride.suppressTitle = reader.readBit()
+      }
+      if (flags & 0x4) != 0 {
+        styleOverride.flowDirection = (TableFlowDirectionType)(i32)reader.readBitShort()
+      }
+      if (flags & 0x8) != 0 {
+        styleOverride.horizontalCellMargin = reader.readBitDouble()
+      }
+      if (flags & 0x10) != 0 {
+        styleOverride.verticalCellMargin = reader.readBitDouble()
+      }
+      for colorBit in 5..8 {
+        if (flags & (1 << colorBit)) != 0 {
+          rowStyles[colorBit - 5].textColor = this.readTableColor()
+        }
+      }
+      for fillBit in 8..11 {
+        if (flags & (1 << fillBit)) != 0 {
+          rowStyles[fillBit - 8].isFillColorOn = !reader.readBit()
+        }
+      }
+      for fillColorBit in 11..14 {
+        if (flags & (1 << fillColorBit)) != 0 {
+          rowStyles[fillColorBit - 11].backgroundColor = this.readTableColor()
+        }
+      }
+      for alignBit in 14..17 {
+        if (flags & (1 << alignBit)) != 0 {
+          rowStyles[alignBit - 14].cellAlignment = (CellAlignmentType)(i32)reader.readBitShort()
+        }
+      }
+      for styleBit in 17..20 {
+        if (flags & (1 << styleBit)) != 0 {
+          let styleTemplate = CadCellStyleTemplate(rowStyles[styleBit - 17])
+          styleTemplate.textStyleHandle = this.handleReference()
+          template.overrideStyleTemplates.add(styleTemplate)
+        }
+      }
+      for heightBit in 20..23 {
+        if (flags & (1 << heightBit)) != 0 {
+          rowStyles[heightBit - 20].textHeight = reader.readBitDouble()
+        }
+      }
+    }
+    // The border color, line weight and visibility overrides (the DXF's 94, 95 and 96), each a block of flags and a
+    // value per flag, kept in the style override's row styles' borders (tableOverrideBorder); ACadSharp reads and
+    // drops them. A visibility is 1 for an invisible border, as a cell's.
+    if reader.readBit() {
+      let colorFlags = reader.readBitLong()
+      table.overrideBorderColor = (BorderOverrideFlags)colorFlags
+      for b1 in 0..18 {
+        if (colorFlags & (1 << b1)) != 0 {
+          tableOverrideBorder(tableStyleOverride(table), b1).color = this.readTableColor()
+        }
+      }
+    }
+    if reader.readBit() {
+      let weightFlags = reader.readBitLong()
+      table.overrideBorderLineWeight = (BorderOverrideFlags)weightFlags
+      for b2 in 0..18 {
+        if (weightFlags & (1 << b2)) != 0 {
+          tableOverrideBorder(tableStyleOverride(table), b2).lineWeight = (LineWeightType)(i32)reader.readBitShort()
+        }
+      }
+    }
+    if reader.readBit() {
+      let visibilityFlags = reader.readBitLong()
+      table.overrideBorderVisibility = (BorderOverrideFlags)visibilityFlags
+      for b3 in 0..18 {
+        if (visibilityFlags & (1 << b3)) != 0 {
+          tableOverrideBorder(tableStyleOverride(table), b3).isInvisible = reader.readBitShortAsBool()
+        }
+      }
+    }
+    return template
+  }
+
+  // readTableCellData: a cell before R2010.
+  private fn readTableCellData(cellTemplate: CadTableCellTemplate, table: CadTableEntityTemplate) {
+    let reader = this.objectReader
+    let cell = cellTemplate.cell
+    cell.type = (CellType)((i32)reader.readBitShort())
+    cell.edgeFlags = (i16)reader.readByte()
+    cell.mergedValue = reader.readBit()
+    cell.autoFit = reader.readBit()
+    cell.borderWidth = reader.readBitLong()
+    cell.borderHeight = reader.readBitLong()
+    cell.rotation = reader.readBitDouble()
+    cellTemplate.blockRecordHandle = this.handleReference()
+    if cell.type == CellType.Text && (cellTemplate.blockRecordHandle ?? 0) == 0 && !this.r2007Plus {
+      let textContent = TableCellContent()
+      textContent.cadValue.valueType = CadValueType.String
+      textContent.cadValue.value = CadValueString(this.readVariableText())
+      cell.contents.add(textContent)
+    } else if cell.type == CellType.Block {
+      cell.blockScale = reader.readBitDouble()
+      if reader.readBit() {
+        // Each attribute definition, its index and its text, read and not kept, as in ACadSharp.
+        let attributeCount = (i32)reader.readBitShort()
+        for i in 0..attributeCount {
+          this.handleReference()
+          reader.readBitShort()
+          this.readVariableText()
+        }
+      }
+    }
+    if reader.readBit() {
+      let flags = reader.readBitLong()
+      let style = cell.styleOverride
+      style.overrideFlags = (CellOverrideFlags)flags
+      cell.virtualEdgeFlag = (i16)reader.readByte()
+      if (flags & 0x01) != 0 {
+        style.cellAlignment = (CellAlignmentType)((i32)reader.readBitShort())
+      }
+      if (flags & 0x02) != 0 {
+        style.isFillColorOn = reader.readBit()
+      }
+      if (flags & 0x04) != 0 {
+        style.backgroundColor = this.readTableColor()
+      }
+      if (flags & 0x08) != 0 {
+        style.contentColor = this.readTableColor()
+      }
+      if (flags & 0x10) != 0 {
+        cellTemplate.textStyleOverrideHandle = this.handleReference()
+      }
+      if (flags & 0x20) != 0 {
+        style.textHeight = reader.readBitDouble()
+      }
+      this.readCellBorderOverride(style.topBorder, flags, 0x40, 0x400, 0x4000)
+      this.readCellBorderOverride(style.rightBorder, flags, 0x80, 0x800, 0x8000)
+      this.readCellBorderOverride(style.bottomBorder, flags, 0x100, 0x1000, 0x10000)
+      this.readCellBorderOverride(style.leftBorder, flags, 0x200, 0x2000, 0x20000)
+    }
+    if this.r2007Plus {
+      reader.readBitLong()
+      let valueContent = TableCellContent()
+      cell.contents.add(valueContent)
+      this.readCadValue(valueContent.cadValue, table.valueTemplates)
+    }
+  }
+
+  // A border's color, line weight and visibility override, each present when its bit is set.
+  private fn readCellBorderOverride(border: TableCellBorder, flags: i32, colorBit: i32, weightBit: i32,
+      visibilityBit: i32) {
+    let reader = this.objectReader
+    if (flags & colorBit) != 0 {
+      border.color = this.readTableColor()
+    }
+    if (flags & weightBit) != 0 {
+      border.lineWeight = (LineWeightType)((i32)reader.readBitShort())
+    }
+    // The DXF's 289/285/286/288, 1 for an invisible border; ACadSharp inverts it. The sample twins' overridden borders
+    // hold 0 here, no DXF group, and are visible in their R2010+ table content (GRIDFORMAT 93 = 0).
+    if (flags & visibilityBit) != 0 {
+      border.isInvisible = reader.readBitShortAsBool()
+    }
+  }
+
+  // readTableContent: the content of a table from R2010, without the common object data (20.4.97).
+  private fn readTableContent(content: TableContent, template: CadTableContentTemplate) {
+    let reader = this.objectReader
+    content.name = this.readVariableText()
+    content.description = this.readVariableText()
+    let columnCount = reader.readBitLong()
+    for i in 0..columnCount {
+      let column = TableColumn()
+      let columnTemplate = CadTableComponentTemplate(column)
+      content.columns.add(column)
+      template.componentTemplates.add(columnTemplate)
+      column.name = this.readVariableText()
+      column.customData = reader.readBitLong()
+      let columnDataCount = reader.readBitLong()
+      for j in 0..columnDataCount {
+        let columnEntry = TableCustomDataEntry()
+        this.readCustomTableData(columnEntry, template.valueTemplates)
+        column.customDataCollection.add(columnEntry)
+      }
+      let columnStyle = CadCellStyleTemplate(column.cellStyleOverride)
+      columnTemplate.cellStyleTemplate = columnStyle
+      this.readCellStyle(columnStyle)
+      columnTemplate.styleId = reader.readBitLong()
+      column.width = reader.readBitDouble()
+    }
+    let rowCount = reader.readBitLong()
+    for k in 0..rowCount {
+      let row = TableRow()
+      let rowTemplate = CadTableComponentTemplate(row)
+      content.rows.add(row)
+      template.componentTemplates.add(rowTemplate)
+      let cellCount = reader.readBitLong()
+      for m in 0..cellCount {
+        let cell = TableCell()
+        let cellTemplate = CadTableCellTemplate(cell)
+        template.cellTemplates.add(cellTemplate)
+        this.readTableCell(cellTemplate, template.valueTemplates)
+        row.cells.add(cell)
+      }
+      row.customData = reader.readBitLong()
+      let rowDataCount = reader.readBitLong()
+      for n in 0..rowDataCount {
+        let rowEntry = TableCustomDataEntry()
+        this.readCustomTableData(rowEntry, template.valueTemplates)
+        row.customDataCollection.add(rowEntry)
+      }
+      let rowStyle = CadCellStyleTemplate(row.cellStyleOverride)
+      rowTemplate.cellStyleTemplate = rowStyle
+      this.readCellStyle(rowStyle)
+      rowTemplate.styleId = reader.readBitLong()
+      row.height = reader.readBitDouble()
+    }
+    let fieldCount = reader.readBitLong()
+    for f in 0..fieldCount {
+      template.fieldHandles.add(this.handlesReader.handleReference(0))
+    }
+    let contentStyle = CadCellStyleTemplate(content.cellStyleOverride)
+    template.cellStyleTemplate = contentStyle
+    this.readCellStyle(contentStyle)
+    let rangeCount = reader.readBitLong()
+    for r in 0..rangeCount {
+      let range = TableCellRange()
+      range.topRowIndex = reader.readBitLong()
+      range.leftColumnIndex = reader.readBitLong()
+      range.bottomRowIndex = reader.readBitLong()
+      range.rightColumnIndex = reader.readBitLong()
+      content.mergedCellRanges.add(range)
+    }
+    template.styleHandle = this.handleReference()
+  }
+
+  // readTableCell: a cell from R2010.
+  private fn readTableCell(cellTemplate: CadTableCellTemplate, values: List<CadValueTemplate>) {
+    let reader = this.objectReader
+    let cell = cellTemplate.cell
+    cell.stateFlags = (TableCellStateFlags)reader.readBitLong()
+    cell.toolTip = this.readVariableText()
+    cell.customData = reader.readBitLong()
+    let dataCount = reader.readBitLong()
+    for i in 0..dataCount {
+      let entry = TableCustomDataEntry()
+      this.readCustomTableData(entry, values)
+      cell.customDataCollection.add(entry)
+    }
+    cell.hasLinkedData = reader.readBitLong() == 1
+    if cell.hasLinkedData {
+      // The data link, its row and column count and an unknown.
+      cellTemplate.blockRecordHandle = this.handlesReader.handleReference(0)
+      reader.readBitLong()
+      reader.readBitLong()
+      reader.readBitLong()
+    }
+    let contentCount = reader.readBitLong()
+    for j in 0..contentCount {
+      let content = TableCellContent()
+      cell.contents.add(content)
+      let contentTemplate = CadTableCellContentTemplate(content)
+      cellTemplate.contentTemplates.add(contentTemplate)
+      this.readTableCellContent(contentTemplate, values)
+    }
+    let styleOverride = CadCellStyleTemplate(cell.styleOverride)
+    cellTemplate.styleOverrideTemplate = styleOverride
+    this.readCellStyle(styleOverride)
+    cellTemplate.styleId = reader.readBitLong()
+    let unknownFlag = reader.readBitLong()
+    if unknownFlag != 0 {
+      reader.readBitLong()
+      reader.readBitDouble()
+      reader.readBitDouble()
+      let geometryFlags = reader.readBitLong()
+      cellTemplate.unknownHandle = this.handleReference()
+      if geometryFlags != 0 {
+        cell.geometry = this.readCellContentGeometry()
+      }
+    }
+  }
+
+  // readTableCellContent: a value, a field or a block, its attributes (read and not kept: ACadSharp's template for
+  // them throws when built) and its format.
+  private fn readTableCellContent(template: CadTableCellContentTemplate, values: List<CadValueTemplate>) {
+    let reader = this.objectReader
+    let contentType = reader.readBitLong()
+    template.content.contentType = (TableCellContentType)contentType
+    if contentType == 1 {
+      this.readCadValue(template.content.cadValue, values)
+    } else if contentType == 2 {
+      template.fieldHandle = this.handleReference()
+    } else if contentType == 4 {
+      template.blockRecordHandle = this.handleReference()
+    }
+    let attributeCount = reader.readBitLong()
+    for i in 0..attributeCount {
+      this.handleReference()
+      this.readVariableText()
+      reader.readBitLong()
+    }
+    let format = template.content.format
+    format.hasData = reader.readBitShortAsBool()
+    if format.hasData {
+      let formatTemplate = CadContentFormatTemplate(format)
+      template.formatTemplate = formatTemplate
+      this.readCellContentFormat(formatTemplate)
+    }
+  }
+
+  // readCustomTableData: a named value (20.4.100).
+  private fn readCustomTableData(entry: TableCustomDataEntry, values: List<CadValueTemplate>) {
+    entry.name = this.readVariableText()
+    this.readCadValue(entry.value, values)
+  }
+
+  // readCadValue (20.4.98). A handle's object is found when the table is built.
+  private fn readCadValue(value: CadValue, values: List<CadValueTemplate>) {
+    let reader = this.objectReader
+    if this.r2007Plus {
+      value.flags = reader.readBitLong()
+    }
+    let valueType = reader.readBitLong()
+    value.valueType = (CadValueType)valueType
+    if !this.r2007Plus || !value.isEmpty() {
+      if valueType == 0 || valueType == 1 {
+        value.value = CadValueLong(reader.readBitLong())
+      } else if valueType == 2 {
+        value.value = CadValueDouble(reader.readBitDouble())
+      } else if valueType == 4 || valueType == 0x200 {
+        value.value = CadValueString(this.readStringCadValue())
+      } else if valueType == 8 {
+        let date = this.readDateCadValue()
+        if date != null {
+          value.value = CadValueDate(date)
+        }
+      } else if valueType == 0x10 {
+        if reader.readBitLong() > 0 {
+          value.value = CadValuePoint2D(reader.read2RawDouble())
+        }
+      } else if valueType == 0x20 {
+        if reader.readBitLong() > 0 {
+          value.value = CadValuePoint3D(reader.read3RawDouble())
+        }
+      } else if valueType == 0x40 {
+        let valueTemplate = CadValueTemplate(value)
+        valueTemplate.valueHandle = this.handleReference()
+        values.add(valueTemplate)
+      } else {
+        throw Error("CadValue of type ${valueType} not implemented")
+      }
+    }
+    if this.r2007Plus {
+      value.units = (CadValueUnitType)reader.readBitLong()
+      value.format = this.readVariableText()
+      value.formattedValue = this.readVariableText()
+    }
+  }
+
+  // readStringCadValue: a byte count and the bytes; UTF-16 without its closing zero from R2007, else the drawing's
+  // code page. Fewer than 2 bytes from R2007 are "", where ACadSharp's GetString throws.
+  private fn readStringCadValue(): string {
+    let length = this.objectReader.readBitLong()
+    let bytes = this.objectReader.readBytes(length)
+    if this.r2007Plus {
+      if length < 2 {
+        return ""
+      }
+      return cadValueUnicodeText.decode(bytes.slice(0, length - 2))
+    }
+    return this.encoding.decode(bytes)
+  }
+
+  // readDateCadValue: from R2007 the date's parts as 16-bit numbers (16 bytes with one skipped after the month, or
+  // 14), before it the seconds since 1970 in a big-endian 64-bit number. ACadSharp's DateTime refuses parts out of
+  // range, which fails the object; here they are kept.
+  private fn readDateCadValue(): CadDateTime? {
+    let size = this.objectReader.readBitLong()
+    if size <= 0 {
+      return null
+    }
+    let bytes = this.objectReader.readBytes(size)
+    if this.r2007Plus {
+      return cadDateTimeFromSystemTime(bytes)
+    }
+    if size != 8 {
+      return null
+    }
+    let high = (i64)bigEndianInt32(bytes, 0)
+    let low = (i64)bigEndianInt32(bytes, 4)
+    return cadDateTimeFromUnixSeconds((high << 32) | (low & 0xFFFFFFFFi64))
+  }
+
+  // readCellContentFormat (20.4.101.3).
+  private fn readCellContentFormat(template: CadContentFormatTemplate) {
+    let reader = this.objectReader
+    let format = template.format
+    format.propertyOverrideFlags = (CellStylePropertyFlags)reader.readBitLong()
+    format.propertyFlags = reader.readBitLong()
+    format.valueDataType = reader.readBitLong()
+    format.valueUnitType = reader.readBitLong()
+    format.valueFormatString = this.readVariableText()
+    format.rotation = reader.readBitDouble()
+    format.scale = reader.readBitDouble()
+    format.alignment = reader.readBitLong()
+    format.color = this.readTableColor()
+    template.textStyleHandle = this.handleReference()
+    format.textHeight = reader.readBitDouble()
+  }
+
+  // readCellStyle (20.4.101.4): a cell style's data, when it has any, and its borders.
+  private fn readCellStyle(template: CadCellStyleTemplate) {
+    let reader = this.objectReader
+    let cellStyle = template.cellStyle
+    cellStyle.type = (CellStyleType)reader.readBitLong()
+    cellStyle.hasData = reader.readBitShortAsBool()
+    if !cellStyle.hasData {
+      return
+    }
+    cellStyle.cellPropertyOverrideFlags = (CellStylePropertyFlags)reader.readBitLong()
+    cellStyle.tableCellStylePropertyFlags = (CellStylePropertyFlags)reader.readBitLong()
+    cellStyle.backgroundColor = this.readTableColor()
+    cellStyle.contentLayoutFlags = (CellContentLayoutFlags)reader.readBitLong()
+    this.readCellContentFormat(template)
+    let marginFlags = (i32)reader.readBitShort()
+    cellStyle.marginOverrideFlags = (MarginFlags)marginFlags
+    if (marginFlags & 1) != 0 {
+      cellStyle.verticalMargin = reader.readBitDouble()
+      cellStyle.horizontalMargin = reader.readBitDouble()
+      cellStyle.bottomMargin = reader.readBitDouble()
+      cellStyle.rightMargin = reader.readBitDouble()
+      cellStyle.marginHorizontalSpacing = reader.readBitDouble()
+      cellStyle.marginVerticalSpacing = reader.readBitDouble()
+    }
+    let borderCount = reader.readBitLong()
+    for i in 0..borderCount {
+      let edge = reader.readBitLong()
+      if edge == 1 {
+        this.readBorder(template, cellStyle.topBorder)
+      } else if edge == 2 {
+        this.readBorder(template, cellStyle.rightBorder)
+      } else if edge == 4 {
+        this.readBorder(template, cellStyle.bottomBorder)
+      } else if edge == 8 {
+        this.readBorder(template, cellStyle.leftBorder)
+      } else if edge == 16 {
+        this.readBorder(template, cellStyle.verticalInsideBorder)
+      } else if edge == 32 {
+        this.readBorder(template, cellStyle.horizontalInsideBorder)
+      }
+    }
+  }
+
+  // readBorder: one border of a cell style.
+  private fn readBorder(template: CadCellStyleTemplate, border: TableCellBorder) {
+    let reader = this.objectReader
+    border.propertyOverrideFlags = (BorderPropertyFlags)reader.readBitLong()
+    border.type = (BorderType)reader.readBitLong()
+    border.color = this.readTableColor()
+    border.lineWeight = (LineWeightType)reader.readBitLong()
+    template.borders.add(border)
+    template.borderLineTypeHandles.add(this.handleReference())
+    border.isInvisible = reader.readBitLong() == 1
+    border.doubleLineSpacing = reader.readBitDouble()
+    border.applyBorder = true
+  }
+
+  // readTableStyle: until R2007 the older format, with the data, title and header row styles; from R2010 the table
+  // cell style and the others.
+  private fn readTableStyle(): CadTemplate {
+    let reader = this.objectReader
+    let style = TableStyle()
+    let template = CadTableStyleTemplate(style)
+    this.readCommonNonEntityData(template)
+    // ACadSharp's R2007Pre, which takes R2007 in.
+    if !this.r2010Plus {
+      style.description = this.readVariableText()
+      style.flowDirection = (TableFlowDirectionType)((i32)reader.readBitShort())
+      style.flags = reader.readBitShort()
+      style.horizontalCellMargin = reader.readBitDouble()
+      style.verticalCellMargin = reader.readBitDouble()
+      style.suppressTitle = reader.readBit()
+      style.suppressHeaderRow = reader.readBit()
+      this.readRowCellStyle(template, style.dataCellStyle)
+      this.readRowCellStyle(template, style.titleCellStyle)
+      this.readRowCellStyle(template, style.headerCellStyle)
+      return template
+    }
+    reader.readByte()
+    style.description = this.readVariableText()
+    reader.readBitLong()
+    reader.readBitLong()
+    this.handleReference()
+    let tableCellStyle = CadCellStyleTemplate(style.tableCellStyle)
+    template.tableCellStyleTemplate = tableCellStyle
+    this.readCellStyle(tableCellStyle)
+    style.tableCellStyle.id = reader.readBitLong()
+    style.tableCellStyle.styleClass = (CellStyleClass)reader.readBitLong()
+    style.tableCellStyle.name = this.readVariableText()
+    let styleCount = reader.readBitLong()
+    for i in 0..styleCount {
+      let cellStyle = TableCellStyle()
+      let cellStyleTemplate = CadCellStyleTemplate(cellStyle)
+      template.cellStyleTemplates.add(cellStyleTemplate)
+      reader.readBitLong()
+      this.readCellStyle(cellStyleTemplate)
+      cellStyle.id = reader.readBitLong()
+      cellStyle.styleClass = (CellStyleClass)reader.readBitLong()
+      cellStyle.name = this.readVariableText()
+    }
+    return template
+  }
+
+  // readRowCellStyle: a row style of the older table style format.
+  private fn readRowCellStyle(template: CadTableStyleTemplate, style: TableCellStyle) {
+    let reader = this.objectReader
+    let cellStyleTemplate = CadCellStyleTemplate(style)
+    template.cellStyleTemplates.add(cellStyleTemplate)
+    cellStyleTemplate.textStyleHandle = this.handleReference()
+    style.textHeight = reader.readBitDouble()
+    style.cellAlignment = (CellAlignmentType)((i32)reader.readBitShort())
+    style.textColor = this.readTableColor()
+    style.backgroundColor = this.readTableColor()
+    style.isFillColorOn = reader.readBit()
+    this.readBorderStyle(style.topBorder)
+    this.readBorderStyle(style.horizontalInsideBorder)
+    this.readBorderStyle(style.bottomBorder)
+    this.readBorderStyle(style.leftBorder)
+    this.readBorderStyle(style.verticalInsideBorder)
+    this.readBorderStyle(style.rightBorder)
+    if this.r2007Plus {
+      style.valueDataType = reader.readBitLong()
+      style.valueUnitType = reader.readBitLong()
+      style.valueFormatString = this.readVariableText()
+    }
+  }
+
+  // readBorderStyle: a border of the older table style format.
+  private fn readBorderStyle(border: TableCellBorder) {
+    let reader = this.objectReader
+    border.lineWeight = (LineWeightType)((i32)reader.readBitShort())
+    border.isInvisible = !reader.readBit()
+    border.color = this.readTableColor()
+  }
+}
+
+// A 16-bit little-endian number at `offset`, sign-extended.
+fn littleEndianInt16(bytes: Bytes, offset: i32): i32 {
+  let value = (i32)bytes[offset] | ((i32)bytes[offset + 1] << 8)
+  return (if value >= 0x8000 { value - 0x10000 } else { value })
+}
+
+// A 32-bit big-endian number at `offset`.
+fn bigEndianInt32(bytes: Bytes, offset: i32): i32 {
+  return ((i32)bytes[offset] << 24) | ((i32)bytes[offset + 1] << 16) | ((i32)bytes[offset + 2] << 8)
+    | (i32)bytes[offset + 3]
+}
+
+// The lowest `digits` hexadecimal digits of a value, lower case.
+fn lowerHex(value: i64, digits: i32): string {
+  var text = ""
+  var rest = value
+  for i in 0..digits {
+    text = "0123456789abcdef".charAt((i32)(rest & 15i64)) + text
+    rest = rest >> 4
+  }
+  return text
+}

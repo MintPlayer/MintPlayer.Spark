@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.Identity;
+using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Authorization.Identity;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
@@ -103,7 +106,7 @@ public class ForgeIntegrationConformanceTests
             new MergeQueueRulesetPlan([new DeleteClassicProtectionStep([])], []), "user-token")),
         (nameof(IForgeMergeQueue.GetCheckStateAsync), q => q.GetCheckStateAsync(SampleRepository, SampleSha)),
         (nameof(IForgeMergeQueue.RerunChecksAsync), q => q.RerunChecksAsync(SampleRepository, [new ForgeCheckRun(1, "build", "completed", "failure", 11, "github-actions", null)])),
-        (nameof(IForgeMergeQueue.GetCheckNamesOnCommitAsync), q => q.GetCheckNamesOnCommitAsync(SampleRepository, SampleSha)),
+        (nameof(IForgeMergeQueue.GetChecksOnCommitAsync), q => q.GetChecksOnCommitAsync(SampleRepository, SampleSha)),
         (nameof(IForgeMergeQueue.GetReportedCheckNamesAsync), q => q.GetReportedCheckNamesAsync(SampleRepository)),
         (nameof(IForgeMergeQueue.DispatchWorkflowAsync), q => q.DispatchWorkflowAsync(SampleRepository, "regenerate.yml", "mq/main/pr-1", new Dictionary<string, string>())),
         (nameof(IForgeMergeQueue.GetWorkflowRunAsync), q => q.GetWorkflowRunAsync(SampleRepository, 1)),
@@ -132,7 +135,7 @@ public class ForgeIntegrationConformanceTests
 
     private const string SampleSha = "4a5b6c7d8e9f00112233445566778899aabbccdd";
 
-    private static Repository SampleRepository =>new() { Id = "Repositories/1", OwnerLogin = "acme", Name = "widget" };
+    private static Repository SampleRepository =>new() { Id = Id<Repository>.FromTrusted("Repositories/1"), OwnerLogin = "acme", Name = "widget" };
 
     public static TheoryData<Type> Implementations
     {
@@ -357,7 +360,8 @@ public class ForgeIntegrationConformanceTests
             .First();
 
         var arguments = constructor.GetParameters()
-            .Select(p => p.ParameterType.IsInterface ? Substitute.For([p.ParameterType], null) : null)
+            // A class other than UserManager keeps null; the generated constructors refuse null for UserManager (#776).
+            .Select(p => p.ParameterType.IsInterface || p.ParameterType == typeof(UserManager<SparkUser>) ? StandIn.For(p.ParameterType) : null)
             .ToArray();
 
         return (T)constructor.Invoke(arguments);

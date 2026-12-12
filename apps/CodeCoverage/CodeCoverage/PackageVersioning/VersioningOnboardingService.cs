@@ -4,7 +4,7 @@ using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
 using CodeCoverage.Versioning.Versions;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -55,7 +55,7 @@ public sealed record VersioningOnboardingOutcome(string Outcome, string Note, in
 [Register(typeof(IVersioningOnboardingService), ServiceLifetime.Scoped)]
 public partial class VersioningOnboardingService : IVersioningOnboardingService
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
     [Inject] private readonly IGitWriterSidecar writer;
@@ -66,7 +66,7 @@ public partial class VersioningOnboardingService : IVersioningOnboardingService
 
     public async Task<bool> PushSeedsAsync(Repository repository, bool afterCuts = false, CancellationToken cancellationToken = default)
     {
-        var state = await session.LoadAsync<VersioningOnboardingState>(VersioningOnboardingState.ForRepository(repository.Id!), cancellationToken);
+        var state = await session.LoadAsync<VersioningOnboardingState>(VersioningOnboardingState.ForRepository(repository.Id.Value), cancellationToken);
         if (state is null || repository.DefaultBranch is not { } defaultBranch) return true;
         // docs/onboarding_merge_backfill_PRD.md D1: a merge with no seeds still backfills, when the onboarding asked for it.
         // D2: not before the onboarding's line cuts, which only the merge handler runs (#638 D7).

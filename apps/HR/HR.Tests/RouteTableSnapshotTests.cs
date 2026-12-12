@@ -12,18 +12,18 @@ namespace HR.Tests;
 /// See <see cref="RouteTableSnapshot"/> for what a line records; set <c>SPARK_UPDATE_ROUTE_SNAPSHOT=1</c>
 /// to accept an intended change, then review the fixture diff like code.
 /// </remarks>
-public class RouteTableSnapshotTests : SparkTestDriver
+public class RouteTableSnapshotTests : RavenSparkTestDriver
 {
     [Fact]
     public Task Route_table_matches_the_committed_snapshot()
         => SparkAppRouteHost<global::HR.HRContext>.AssertSnapshotAsync(
             "HR/HR",
-            Store,
+            Store.AsSparkTestDatabase(),
             new Dictionary<string, string?>
             {
                 ["Spark:Replication:ModuleUrl"] = "http://localhost",
-                ["Spark:Replication:SparkModulesUrls:0"] = Store.Urls[0],
-                ["Spark:Replication:SparkModulesDatabase"] = Store.Database + "-modules",
+                ["Spark:Replication:Registry:Urls:0"] = Store.Urls[0],
+                ["Spark:Replication:Registry:Database"] = Store.Database + "-modules",
             },
             "apps/HR/HR.Tests/RouteSnapshots/HR.txt");
 }

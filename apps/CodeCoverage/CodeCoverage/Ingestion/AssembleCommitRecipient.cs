@@ -1,6 +1,6 @@
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Ingestion;
 
@@ -12,7 +12,7 @@ namespace CodeCoverage.Ingestion;
 /// </summary>
 public partial class AssembleCommitRecipient : IRecipient<AssembleCommitMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ICommitAssembler assembler;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<AssembleCommitRecipient> logger;

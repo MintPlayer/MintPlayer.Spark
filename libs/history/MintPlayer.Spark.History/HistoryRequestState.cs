@@ -1,9 +1,13 @@
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace MintPlayer.Spark.History;
 
 /// <summary>
 /// Per-request hand-off inside the History package: the revision a revert is restoring (so the
 /// interceptor can make its values exact).
 /// </summary>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed class HistoryRequestState
 {
     /// <summary>The revision entity <see cref="SparkHistory.RevertAsync"/> is saving back; null otherwise.</summary>

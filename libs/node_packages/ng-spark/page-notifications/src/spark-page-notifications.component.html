@@ -1,0 +1,5 @@
+@for (notification of notifications() ?? []; track $index) {
+  <bs-alert [color]="colorOf(notification.kind)" class="mb-3 spark-page-notification">
+    {{ notification.message | resolveTranslation }}
+  </bs-alert>
+}

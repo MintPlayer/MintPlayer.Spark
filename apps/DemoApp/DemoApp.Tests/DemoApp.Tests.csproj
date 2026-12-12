@@ -39,8 +39,18 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing\MintPlayer.Spark.Testing.csproj" />
+    <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\MintPlayer.Spark.Testing.RavenDB.csproj" />
+    <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\MintPlayer.Spark.Testing.PostgreSql.csproj" />
     <ProjectReference Include="..\DemoApp\DemoApp.csproj" />
+  </ItemGroup>
+
+  <!--
+    #777 D6: the repository's switching provider. This suite runs its SparkDatabase=Any classes on every store, one CI
+    leg each, so its database line (SparkTestDatabase.cs) names this provider, which picks the store
+    SPARK_TEST_DATABASE names.
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\..\tests\Shared\SparkCiTestDatabaseProvider.cs" Link="_Shared\SparkCiTestDatabaseProvider.cs" />
   </ItemGroup>
 
 </Project>

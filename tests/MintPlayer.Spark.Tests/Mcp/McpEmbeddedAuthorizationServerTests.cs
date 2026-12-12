@@ -23,10 +23,10 @@ namespace MintPlayer.Spark.Tests.Mcp;
 /// Setup 3 end to end (MCP PRD D4, D5, D6, D12, D17, §6.2; plan M3b): the embedded authorization server with
 /// <c>idp.ForMcp()</c> signs an agent in through a Client ID Metadata Document or anonymous loopback registration,
 /// code + PKCE with <c>resource</c>, the agent consent screen, and <c>/mcp</c> accepting exactly its tokens. Real
-/// Identity, real RavenDB, the real IdentityProvider and Mcp gate; a scripted public client (the spike's approach).
+/// Identity on the test's store, the real IdentityProvider and Mcp gate; a scripted public client (the spike's approach).
 /// </summary>
-public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
-    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
+public class McpEmbeddedAuthorizationServerTests(McpSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<McpSharedDatabase>
 {
     private const string LoopbackRedirect = "http://127.0.0.1:53682/callback";
 
@@ -40,7 +40,7 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
     {
         var clientId = DocumentUrl("claude");
         var documents = new McpEmbeddedHost.DocumentServer().Serve(clientId, McpEmbeddedHost.Document(clientId));
-        var factory = McpEmbeddedHost.Create(Store, documents, configureMcp);
+        var factory = McpEmbeddedHost.Create(Database, documents, configureMcp);
         var created = await McpAccountHost.CreateUserAsync(factory, Name(user));
         return (factory, new McpAgentClient(factory.CreateClient(), clientId, LoopbackRedirect), created);
     }
@@ -57,7 +57,7 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
     [Fact]
     public async Task The_metadata_documents_advertise_what_MCP_clients_look_for()
     {
-        await using var factory = McpEmbeddedHost.Create(Store);
+        await using var factory = McpEmbeddedHost.Create(Database);
         var client = factory.CreateClient();
 
         var server = (await client.GetFromJsonAsync<JsonObject>("/.well-known/oauth-authorization-server"))!;
@@ -73,7 +73,7 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
         resource["resource"]!.GetValue<string>().Should().Be(McpTestHost.CanonicalUrl);
         Strings(resource["authorization_servers"]).Should().Equal(McpEmbeddedHost.Issuer);
 
-        var anonymous = await InitializeAsync(client);
+        var anonymous = await McpWire.InitializeAsync(client);
         anonymous.Status.Should().Be(HttpStatusCode.OK, "RequireSignIn is off: anonymous use keeps working");
     }
 
@@ -112,8 +112,8 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
         whoami.Status.Should().Be(HttpStatusCode.OK);
         whoami.ToolText.Should().Contain($"id={user.Id}").And.Contain("authenticated=True");
 
-        using var session = Store.OpenAsyncSession();
-        var grant = await session.LoadAsync<AgentGrant>(AgentGrantIds.Application(user.Id!, agent.ClientId));
+        using var session = factory.OpenSession();
+        var grant = await session.LoadAsync<AgentGrant>(AgentGrantIds.Application(user.Id!, agent.ClientId).Value);
         grant.Should().NotBeNull("the consent writes the agent grant (D12)");
         grant!.Kind.Should().Be(EAgentKind.MetadataDocument);
         grant.VerifiedHost.Should().Be("agent.example");
@@ -124,7 +124,7 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
     [Fact]
     public async Task A_dynamically_registered_client_signs_in_on_any_loopback_port_and_path()
     {
-        await using var factory = McpEmbeddedHost.Create(Store);
+        await using var factory = McpEmbeddedHost.Create(Database);
         var user = await McpAccountHost.CreateUserAsync(factory, Name("dcr"));
         var client = factory.CreateClient();
 
@@ -163,7 +163,7 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
     [InlineData("http://user@127.0.0.1/callback")]
     public async Task Anonymous_registration_refuses_a_non_loopback_redirect(string redirect)
     {
-        await using var factory = McpEmbeddedHost.Create(Store);
+        await using var factory = McpEmbeddedHost.Create(Database);
 
         var response = await factory.CreateClient().PostAsJsonAsync("/connect/register", new { client_name = "x", redirect_uris = new[] { "http://127.0.0.1/cb", redirect } });
 
@@ -174,7 +174,7 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
     [Fact]
     public async Task Anonymous_registration_accepts_exactly_VS_Codes_redirects()
     {
-        await using var factory = McpEmbeddedHost.Create(Store);
+        await using var factory = McpEmbeddedHost.Create(Database);
 
         // What VS Code sends (microsoft/vscode src/vs/base/common/oauth.ts:947-972).
         var response = await factory.CreateClient().PostAsJsonAsync("/connect/register", new
@@ -227,14 +227,14 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
 
         // The same user, client, grant and a live record: only the audience differs.
         var generator = factory.GetService<OidcTokenGenerator>();
-        using (var session = Store.OpenAsyncSession())
+        using (var session = factory.OpenSession())
         {
             var app = await session.LoadAsync<OidcApplication>(OidcAgentClients.ApplicationId(agent.ClientId));
             var fleet = new OidcScopeDefinition("fleet.read", "fleet", OidcResourceKinds.Api, null, null, [], false, false, false);
             var (token, jti) = generator.GenerateAccessToken(user, app!, McpEmbeddedHost.Issuer, [fleet], 5);
             await session.StoreAsync(new OidcToken
             {
-                Id = OidcTokenReference.DocumentId(jti), ApplicationId = app!.Id!, AuthorizationId = authorizationId, Subject = user.Id!,
+                Id = MintPlayer.Spark.Abstractions.Id<OidcToken>.FromTrusted(OidcTokenReference.DocumentId(jti)), ApplicationId = app.Id.Value, AuthorizationId = authorizationId, Subject = user.Id!,
                 Type = OidcTokenTypes.AccessToken, Scopes = ["fleet.read"], Status = "valid", CreatedAt = DateTime.UtcNow, ExpiresAt = DateTime.UtcNow.AddMinutes(5),
             });
             await session.SaveChangesAsync();
@@ -286,8 +286,8 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
 
         (await factory.GetService<OidcGrantWithdrawal>().WithdrawAsync(user.Id!, appId, null, null, CancellationToken.None)).Should().BeTrue();
 
-        using var session = Store.OpenAsyncSession();
-        (await session.LoadAsync<AgentGrant>(AgentGrantIds.Application(user.Id!, agent.ClientId))).Should().BeNull("revoking either revokes both");
+        using var session = factory.OpenSession();
+        (await session.LoadAsync<AgentGrant>(AgentGrantIds.Application(user.Id!, agent.ClientId).Value)).Should().BeNull("revoking either revokes both");
         (await WhoAmIAsync(factory.CreateClient(), access)).Status.Should().Be(HttpStatusCode.Unauthorized);
     }
 
@@ -305,7 +305,7 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
         (await WhoAmIAsync(factory.CreateClient(), tokens["access_token"]!.GetValue<string>())).Status.Should().Be(HttpStatusCode.Unauthorized);
         (await agent.RefreshAsync(tokens["refresh_token"]!.GetValue<string>())).Status.Should().Be(HttpStatusCode.BadRequest,
             "the linked OAuth grant was withdrawn, so the agent cannot mint a new token either");
-        using var session = Store.OpenAsyncSession();
+        using var session = factory.OpenSession();
         (await session.LoadAsync<OidcGrant>(OidcGrantReference.DocumentId(user.Id!, OidcAgentClients.ApplicationId(agent.ClientId))))!
             .Status.Should().Be("revoked");
     }
@@ -325,8 +325,8 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
 
         var forged = await agent.PostConsentAsync(html, requestId, permission: "write");
         forged.StatusCode.Should().Be(HttpStatusCode.BadRequest, "a forged POST cannot widen the choice");
-        using var session = Store.OpenAsyncSession();
-        (await session.LoadAsync<AgentGrant>(AgentGrantIds.Application(user.Id!, agent.ClientId))).Should().BeNull();
+        using var session = factory.OpenSession();
+        (await session.LoadAsync<AgentGrant>(AgentGrantIds.Application(user.Id!, agent.ClientId).Value)).Should().BeNull();
     }
 
     [Fact]
@@ -337,8 +337,8 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
         var tokens = await agent.SignInAndRedeemAsync(user.Email!, permission: "write");
 
         Payload(tokens["access_token"]!.GetValue<string>())["scope"]!.GetValue<string>().Split(' ').Should().Contain("mcp:write");
-        using var session = Store.OpenAsyncSession();
-        (await session.LoadAsync<AgentGrant>(AgentGrantIds.Application(user.Id!, agent.ClientId)))!.Permissions
+        using var session = factory.OpenSession();
+        (await session.LoadAsync<AgentGrant>(AgentGrantIds.Application(user.Id!, agent.ClientId).Value))!.Permissions
             .Should().Be(EAgentPermission.Read | EAgentPermission.Write);
     }
 
@@ -453,7 +453,7 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
     [Fact]
     public async Task An_unused_dynamic_registration_is_pruned_with_its_grants()
     {
-        await using var factory = McpEmbeddedHost.Create(Store);
+        await using var factory = McpEmbeddedHost.Create(Database);
         var user = await McpAccountHost.CreateUserAsync(factory, Name("prune"));
         var client = factory.CreateClient();
         var registered = await client.PostAsJsonAsync("/connect/register", new { client_name = "old", redirect_uris = new[] { "http://127.0.0.1/cb" } });
@@ -464,13 +464,13 @@ public class McpEmbeddedAuthorizationServerTests(SparkSharedDatabase database)
         var cleanup = factory.GetService<IEnumerable<IHostedService>>().OfType<OidcAgentClientCleanupService>().Single();
         (await cleanup.PruneAsync(DateTime.UtcNow, CancellationToken.None)).Should().Be(0, "a client used just now stays");
 
-        await Store.WaitForIndexingAsync();
+        await factory.WaitForConsistencyAsync();
         var pruned = await cleanup.PruneAsync(DateTime.UtcNow.AddDays(31), CancellationToken.None);
         pruned.Should().BeGreaterThan(0);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = factory.OpenSession();
         (await session.LoadAsync<OidcApplication>(OidcAgentClients.ApplicationId(clientId))).Should().BeNull();
-        (await session.LoadAsync<AgentGrant>(AgentGrantIds.Application(user.Id!, clientId))).Should().BeNull();
+        (await session.LoadAsync<AgentGrant>(AgentGrantIds.Application(user.Id!, clientId).Value)).Should().BeNull();
         (await WhoAmIAsync(client, access)).Status.Should().Be(HttpStatusCode.Unauthorized);
     }
 

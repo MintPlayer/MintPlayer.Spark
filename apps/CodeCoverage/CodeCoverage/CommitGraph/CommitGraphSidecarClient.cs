@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.CommitGraph;
 
@@ -45,8 +46,11 @@ public interface ICommitGraphSidecar
 }
 
 /// <summary>A typed <see cref="HttpClient"/> over the sidecar contract.</summary>
-public sealed partial class CommitGraphSidecarClient(HttpClient http, IOptions<CommitGraphOptions> options) : ICommitGraphSidecar
+public sealed partial class CommitGraphSidecarClient : ICommitGraphSidecar
 {
+    [Inject] private readonly HttpClient http;
+    [Inject] private readonly IOptions<CommitGraphOptions> options;
+
     /// <summary>A page read is a few hundred milliseconds even on vscode (S3); this only bounds a hung sidecar.</summary>
     private static readonly TimeSpan GraphTimeout = TimeSpan.FromSeconds(30);
 
@@ -132,7 +136,8 @@ public sealed partial class CommitGraphSidecarClient(HttpClient http, IOptions<C
         return true;
     }
 
-    [GeneratedRegex("^Repositories/(?<provider>[a-z]+)/(?<repo>[0-9A-Za-z_-]{1,64})$")]
+    // A loaded id is lower case, a stored reference keeps its legacy casing (#536 D7); the path is the same for both.
+    [GeneratedRegex("^(?i:repositories)/(?<provider>[a-z]+)/(?<repo>[0-9A-Za-z_-]{1,64})$")]
     private static partial Regex RepositoryIdShape();
 }
 

@@ -6,15 +6,17 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
 
 namespace SeoTester.Tests._Infrastructure;
 
 /// <summary>
-/// Boots SeoTester's real <c>Program</c> in-process against the embedded RavenDB: the app's own App_Data (model,
-/// security.json, model hashes) as content root, placeholder credentials for the four providers, the pickup folder
-/// for mail, and a principal taken from test headers (<see cref="SeoPrincipalStartupFilter"/>).
+/// Boots SeoTester's real <c>Program</c> in-process on the test's database, the store <c>SPARK_TEST_DATABASE</c> names
+/// (#756 M6): the app's own App_Data (model, security.json, model hashes) as content root, placeholder credentials for
+/// the four providers, the pickup folder for mail, and a principal taken from test headers
+/// (<see cref="SeoPrincipalStartupFilter"/>).
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
@@ -24,9 +26,11 @@ namespace SeoTester.Tests._Infrastructure;
 /// process-wide, so two hosts must never boot at once.</item>
 /// <item>Settings go through <c>UseSetting</c> (host configuration), because Program reads
 /// <c>builder.Configuration</c> while it registers services (<c>AddExternalProviders</c>).</item>
+/// <item><b>Booted by <see cref="Boot"/></b>, inside <see cref="SparkStoreOverride"/>: <c>AddSpark</c> registers the test
+/// database's provider, and the app's own <c>UseRavenDb()</c> registers nothing.</item>
 /// </list>
 /// </remarks>
-public sealed class SeoTesterWebAppFactory(IDocumentStore store, IReadOnlyDictionary<string, string?>? settings = null, FakeDns? dns = null, FakeWeb? web = null, FakeTls? tls = null,
+public sealed class SeoTesterWebAppFactory(ISparkTestDatabase database, IReadOnlyDictionary<string, string?>? settings = null, FakeDns? dns = null, FakeWeb? web = null, FakeTls? tls = null,
     Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
 {
     public const string EnvironmentName = "IntegrationTest";
@@ -34,14 +38,27 @@ public sealed class SeoTesterWebAppFactory(IDocumentStore store, IReadOnlyDictio
     /// <summary>The four providers of PRD §4.1, with obviously fake ids: no test reaches a provider.</summary>
     public static readonly string[] ProviderSections = ["MicrosoftAccount", "GitHub", "Twitter", "Google"];
 
+    /// <summary>Starts the app on the test database. Call it before anything else touches the host.</summary>
+    public void Boot()
+    {
+        // The app's Program runs when the host is first used: inside the scope, on a thread that inherits it.
+        using (SparkStoreOverride.Use(database.UseProvider))
+        {
+            var stores = Services.GetServices<ISparkStore>().Count();
+            if (stores != 1)
+                throw new InvalidOperationException($"SeoTester booted with {stores} stores, not the test database's alone.");
+        }
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(EnvironmentName);
         builder.UseContentRoot(SeoTesterPaths.AppDirectory);
 
-        builder.UseSetting("Spark:RavenDb:Urls:0", store.Urls[0]);
-        builder.UseSetting("Spark:RavenDb:Database", store.Database);
-        builder.UseSetting("Spark:DataProtection:Storage", "RavenDb");
+        builder.UseSetting("Spark:DataProtection:Storage", "Store");
+        // RavenDB keeps the report PDFs as attachments; another store keeps them in a folder (Program.cs, #756 A4).
+        if (database.ProviderName != "RavenDB")
+            builder.UseSetting("SeoTester:Files:Root", Path.Combine(Path.GetTempPath(), $"seotester-tests-files-{Environment.ProcessId}"));
         builder.UseSetting("Spark:HttpsRedirection", "false");
         builder.UseSetting("Spark:Auth:PublicBaseUrl", "http://localhost");
         builder.UseSetting("Spark:Mail:PickupFolder", Path.Combine(Path.GetTempPath(), $"seotester-tests-mail-{Environment.ProcessId}"));
@@ -63,6 +80,7 @@ public sealed class SeoTesterWebAppFactory(IDocumentStore store, IReadOnlyDictio
 
         builder.ConfigureTestServices(services =>
         {
+            database.ConfigureServices(services);
             services.AddSingleton<IStartupFilter, SeoPrincipalStartupFilter>();
             // Nothing a test runs leaves the machine: DNS, the web (verification, the crawler, the registries) and TLS
             // answer from tables. FakeWeb replaces only the primary handlers, so the SSRF-safe handlers still run.
@@ -188,12 +206,19 @@ internal static class SeoRequests
 }
 
 /// <summary>The one SeoTester host the tests share (see <see cref="SeoTesterWebAppFactory"/>'s remarks).</summary>
-public class SeoTesterHostFixture : SparkTestDriver
+public class SeoTesterHostFixture : SparkSharedDatabase
 {
     /// <summary>Host settings of this fixture (a subclass tunes the crawl for its collection).</summary>
     protected virtual IReadOnlyDictionary<string, string?>? HostSettings => null;
 
-    public IDocumentStore Database => Store;
+    /// <summary>
+    /// The app's store, for a test that seeds or reads past the app's actions. It hides the shared database's on purpose:
+    /// the app's container declares the app's stored types, which a relational store needs to find their tables.
+    /// </summary>
+    public new ISparkStore Store => Factory.Services.GetRequiredService<ISparkStore>();
+
+    /// <summary>The store the host runs on (<see cref="ISparkTestDatabase.ProviderName"/>): <c>RavenDB</c>, <c>PostgreSql</c>, ….</summary>
+    public string DatabaseProvider => Database.ProviderName;
 
     public SeoTesterWebAppFactory Factory { get; private set; } = null!;
 
@@ -207,16 +232,17 @@ public class SeoTesterHostFixture : SparkTestDriver
     public FakeTls Tls { get; } = new();
 
     /// <summary>Ann owns Acme (Max Member, Vic Viewer); Bob owns Globex; Ann and Max have personal organizations.</summary>
-    public Task SeedOrganizationsAsync() => SeedFromJsonAsync("Data/organizations.json");
+    /// <remarks>Through the host's own services, so the rows land in whichever store it runs on (#756 A7).</remarks>
+    public Task SeedOrganizationsAsync() => SparkJsonFixtures.ImportAsync(Factory.Services, Database, "Data/organizations.json");
 
     /// <summary>
-    /// Waits until every index of the test database is up to date: Spark's queries read auto-indexes without waiting, so a
-    /// test that seeds documents and then queries through the application waits here in between.
+    /// Waits until the store's indexes and views are up to date: Spark's queries read them without waiting, so a test that
+    /// seeds documents and then queries through the application waits here in between.
     /// </summary>
-    public void WaitForIndexes() => WaitForIndexing(Store, timeout: TimeSpan.FromSeconds(30));
+    public Task WaitForIndexesAsync() => Database.WaitForConsistencyAsync(Factory.Services, TimeSpan.FromSeconds(30));
 
     /// <summary>The host this fixture runs (a subclass puts the fakes elsewhere: the remote fetcher's, D54).</summary>
-    protected virtual SeoTesterWebAppFactory CreateFactory() => new(Store, HostSettings, dns: Dns, web: Web, tls: Tls);
+    protected virtual SeoTesterWebAppFactory CreateFactory() => new(Database, HostSettings, dns: Dns, web: Web, tls: Tls);
 
     /// <summary>A client without a cookie jar: each request carries exactly the cookies the test gives it.</summary>
     public HttpClient CreateClient() => Factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false });
@@ -224,10 +250,10 @@ public class SeoTesterHostFixture : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        await SeedOrganizationsAsync();
         Factory = CreateFactory();
         // Boot here, so a startup failure is reported by the fixture and not by whichever test runs first.
-        _ = Factory.CreateClient();
+        Factory.Boot();
+        await SeedOrganizationsAsync();
     }
 
     /// <summary>Stops the host and starts a new one on the same database: a deploy or a crash in the middle of a run.</summary>
@@ -235,7 +261,7 @@ public class SeoTesterHostFixture : SparkTestDriver
     {
         await Factory.DisposeAsync();
         Factory = CreateFactory();
-        _ = Factory.CreateClient();
+        Factory.Boot();
     }
 
     public override async Task DisposeAsync()

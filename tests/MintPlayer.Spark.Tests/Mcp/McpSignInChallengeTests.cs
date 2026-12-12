@@ -17,14 +17,14 @@ namespace MintPlayer.Spark.Tests.Mcp;
 /// real HTTP 401 whose JSON-RPC error tells the agent how to start its client's sign-in, uniformly for exposed,
 /// unexposed and unknown targets. Without OAuth the refusal stays a tool error (covered by <see cref="McpServerTests"/>).
 /// </summary>
-public class McpSignInChallengeTests(SparkSharedDatabase database)
-    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
+public class McpSignInChallengeTests(McpSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<McpSharedDatabase>
 {
     private const string MetadataUrl = "https://acme.example/.well-known/oauth-protected-resource/mcp";
     private const string ServerIssuer = "https://id.acme.example";
 
     private SparkEndpointFactory<GuardedContext> Create(SparkTestSecurity security, Action<MintPlayer.Spark.Mcp.SparkMcpOptions>? configure = null)
-        => McpTestHost.Create(Store, security, configure,
+        => McpTestHost.Create(Database, security, configure,
             configureSpark: spark => spark.Services.AddSingleton<IAgentCredentialScheme, StubOAuthScheme>());
 
     [Fact]
@@ -46,12 +46,12 @@ public class McpSignInChallengeTests(SparkSharedDatabase database)
     [Fact]
     public async Task Personal_tokens_alone_publish_no_metadata_and_challenge_plainly()
     {
-        await using var factory = McpTestHost.Create(Store, SparkTestSecurity.Empty, mcp => mcp.RequireSignIn = true);
+        await using var factory = McpTestHost.Create(Database, SparkTestSecurity.Empty, mcp => mcp.RequireSignIn = true);
         var client = factory.CreateClient();
 
         (await client.GetAsync("/.well-known/oauth-protected-resource/mcp")).StatusCode.Should().Be(HttpStatusCode.NotFound,
             "with no OAuth setup there is nowhere to sign in (PRD §4.2, setup 1)");
-        var reply = await InitializeAsync(client);
+        var reply = await McpWire.InitializeAsync(client);
         reply.Status.Should().Be(HttpStatusCode.Unauthorized);
         reply.Response.Headers.WwwAuthenticate.ToString().Should().Be("Bearer");
     }
@@ -106,7 +106,7 @@ public class McpSignInChallengeTests(SparkSharedDatabase database)
     {
         await using var factory = Create(SparkTestSecurity.Empty, mcp => mcp.RequireSignIn = true);
 
-        var reply = await InitializeAsync(factory.CreateClient());
+        var reply = await McpWire.InitializeAsync(factory.CreateClient());
 
         reply.Status.Should().Be(HttpStatusCode.Unauthorized);
         reply.Response.Headers.WwwAuthenticate.ToString().Should().Contain($"resource_metadata=\"{MetadataUrl}\"");
@@ -125,12 +125,8 @@ public class McpSignInChallengeTests(SparkSharedDatabase database)
         reply.Response.Headers.WwwAuthenticate.ToString().Should().StartWith("Bearer error=\"invalid_token\", resource_metadata=");
     }
 
-    private async Task SeedAsync()
-    {
-        using var session = Store.OpenAsyncSession();
-        await session.StoreAsync(new GuardedDoc { Name = "alpha", IsVisible = true }, "GuardedDocs/challenge-visible");
-        await session.SaveChangesAsync();
-    }
+    private Task SeedAsync()
+        => SeedAsync(session => session.StoreAsync(new GuardedDoc { Name = "alpha", IsVisible = true }, "GuardedDocs/challenge-visible"));
 
     /// <summary>An embedded-server registration on the stub bearer: what idp.ForMcp() registers, without the IdP.</summary>
     private sealed class StubOAuthScheme : IAgentCredentialScheme

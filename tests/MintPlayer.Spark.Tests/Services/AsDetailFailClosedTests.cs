@@ -84,8 +84,8 @@ public class AsDetailFailClosedTests : SparkTestDriver
         };
 
         var parent = new Parent();
-        using var session = Store.OpenAsyncSession();
-        var act = () => mapper.PopulateObjectValuesAsync(po, parent, session.AsSparkSession());
+        using var session = OpenSession();
+        var act = () => mapper.PopulateObjectValuesAsync(po, parent, session);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*no registered model*",

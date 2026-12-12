@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Tests._Infrastructure;
 using System.Collections.Concurrent;
 using System.Linq.Expressions;
@@ -16,8 +17,6 @@ using MintPlayer.Spark.History;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.SoftDelete;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Operations.Revisions;
 using Xunit.Abstractions;
 
 namespace MintPlayer.Spark.Tests.History;
@@ -40,6 +39,9 @@ public class HistoryTests(ITestOutputHelper output) : SparkTestDriver
 
     private readonly List<IAsyncDisposable> factories = [];
 
+    /// <summary>The last host started. Seeds and reads go through its store, so they are versioned as the app's are (#777).</summary>
+    private SparkEndpointFactory<HiContext>? current;
+
     public override async Task DisposeAsync()
     {
         foreach (var factory in factories)
@@ -50,14 +52,14 @@ public class HistoryTests(ITestOutputHelper output) : SparkTestDriver
     private async Task<Host> StartAsync(string? userId = Alice, SparkTestSecurity? security = null, Action<SparkHistoryOptions>? history = null)
     {
         var factory = new SparkEndpointFactory<HiContext>(
-            Store,
+            Database,
             [NoteModel(), LineModel()],
             configureServices: services =>
             {
                 services.AddSingleton<HiRecorder>();
                 services.AddTestAfterCommitOutbox();
                 services.AddScoped<HiNoteActions>();
-                services.AddScoped<ISparkCurrentUser>(_ => new HiUser(userId));
+                services.AddScoped<ISparkCurrentPrincipal>(_ => new HiUser(userId));
             },
             configureSpark: spark =>
             {
@@ -68,61 +70,12 @@ public class HistoryTests(ITestOutputHelper output) : SparkTestDriver
             },
             security: security ?? SparkTestSecurity.Permissive);
         factories.Add(factory);
+        current = factory;
         var (cookie, xsrf) = await factory.MintAntiforgeryAsync();
         return new Host(factory, factory.CreateClient(), cookie, xsrf);
     }
 
     // ---- T10: revisions configured from the model -------------------------------------------------
-
-    [Fact]
-    public async Task Startup_merges_the_models_revisions_into_the_database_and_keeps_everything_else()
-    {
-        await Store.Maintenance.SendAsync(new ConfigureRevisionsOperation(new RevisionsConfiguration
-        {
-            Default = new RevisionsCollectionConfiguration { Disabled = true, MinimumRevisionsToKeep = 1 },
-            Collections = new() { ["HiOthers"] = new() { Disabled = false, MinimumRevisionsToKeep = 2 } },
-        }));
-
-        var host = await StartAsync();
-
-        var config = await ReadRevisionsConfigAsync();
-        config.Collections[NotesCollection].Disabled.Should().BeFalse("the model enables revisions for HiNote");
-        config.Collections["HiOthers"].MinimumRevisionsToKeep.Should().Be(2, "a collection no model type configures is kept");
-        config.Default!.MinimumRevisionsToKeep.Should().Be(1, "the default is kept");
-
-        // Idempotent: the same model again changes nothing, and sends nothing.
-        var changed = await RevisionsConfigurator.ApplyAsync(Store, host.Factory.GetService<IModelLoader>(), host.Factory.GetService<IOptions<SparkHistoryOptions>>().Value, NullLogger.Instance);
-        changed.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Startup_merges_the_configured_revision_limits_and_keeps_every_other_collection()
-    {
-        await Store.Maintenance.SendAsync(new ConfigureRevisionsOperation(new RevisionsConfiguration
-        {
-            Default = new RevisionsCollectionConfiguration { Disabled = true, MinimumRevisionsToKeep = 1 },
-            Collections = new() { ["HiOthers"] = new() { Disabled = false, MinimumRevisionsToKeep = 2, MinimumRevisionAgeToKeep = TimeSpan.FromDays(3) } },
-        }));
-
-        var host = await StartAsync(history: o =>
-        {
-            o.Revisions.PurgeOnDelete = true;
-            o.Types["hinote"] = new SparkRevisionTypeOptions { MinimumRevisionsToKeep = 2 };
-        });
-
-        var notes = (await ReadRevisionsConfigAsync()).Collections[NotesCollection];
-        notes.Disabled.Should().BeFalse();
-        notes.MinimumRevisionsToKeep.Should().Be(2, "the per-type limit (case-insensitive type name)");
-        notes.MinimumRevisionAgeToKeep.Should().Be(SparkHistoryOptions.DefaultMinimumRevisionAgeToKeep, "the model sets no age, so the default applies");
-        notes.PurgeOnDelete.Should().BeTrue("the model's purgeOnDelete false defers to the default");
-        var config = await ReadRevisionsConfigAsync();
-        config.Collections["HiOthers"].MinimumRevisionsToKeep.Should().Be(2, "a collection no model type configures is kept");
-        config.Collections["HiOthers"].MinimumRevisionAgeToKeep.Should().Be(TimeSpan.FromDays(3));
-        config.Default!.MinimumRevisionsToKeep.Should().Be(1, "the default is kept");
-
-        (await RevisionsConfigurator.ApplyAsync(Store, host.Factory.GetService<IModelLoader>(), host.Factory.GetService<IOptions<SparkHistoryOptions>>().Value, NullLogger.Instance))
-            .Should().BeEmpty("the same options again send nothing");
-    }
 
     // ---- stamping ----------------------------------------------------------------------------------
 
@@ -145,22 +98,6 @@ public class HistoryTests(ITestOutputHelper output) : SparkTestDriver
     }
 
     // ---- H2 + reads --------------------------------------------------------------------------------
-
-    [Fact]
-    public async Task H2_the_etag_a_save_returns_is_the_newest_revisions_change_vector()
-    {
-        var host = await StartAsync();
-        var note = await SeedNoteAsync("v1");
-
-        var (status, body) = await host.SendAsync("/spark/po/update", UpdateBody(note.Id!, await EtagAsync(note.Id!), ("Title", "v2")));
-
-        status.Should().Be(HttpStatusCode.OK);
-        var etag = body.GetProperty("result").GetProperty("etag").GetString();
-        using var session = Store.OpenAsyncSession();
-        var newest = (await session.Advanced.Revisions.GetMetadataForAsync(note.Id!, 0, 1))[0]["@change-vector"]?.ToString();
-        output.WriteLine($"etag={etag} newestRevision={newest}");
-        etag.Should().Be(newest);
-    }
 
     [Fact]
     public async Task Revisions_are_listed_newest_first_with_who_wrote_them()
@@ -212,6 +149,10 @@ public class HistoryTests(ITestOutputHelper output) : SparkTestDriver
         var note = await SeedNoteAsync("mine");
         var hidden = await SeedNoteAsync("hidden", owner: "hidden");
         var other = await SeedNoteAsync("other");
+        // A relational store counts versions per row, so the other row's first version would name the note's own first
+        // revision there: two edits give it one the note never had, on every store (#777).
+        await UpdateRawAsync(other.Id!, n => n.Title = "other, edited");
+        await UpdateRawAsync(other.Id!, n => n.Title = "other, edited again");
         var otherCv = await CurrentChangeVectorAsync(other.Id!);
 
         (await host.SendAsync("/spark/po/revisions", Wire.Typed(NoteTypeId, id: note.Id))).Status.Should().Be(HttpStatusCode.OK);
@@ -273,59 +214,6 @@ public class HistoryTests(ITestOutputHelper output) : SparkTestDriver
     }
 
     // ---- revert --------------------------------------------------------------------------------------
-
-    [Fact]
-    public async Task H3_revert_restores_every_model_attribute_through_the_save_pipeline()
-    {
-        var host = await StartAsync(Bob);
-        var original = new HiNote
-        {
-            Title = "v1",
-            Label = new TranslatedString { Translations = { ["en"] = "one" } },
-            DueAt = new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.FromHours(2)),
-            Lines = [new HiLine { Text = "a", Quantity = 1 }, new HiLine { Text = "b", Quantity = 2 }],
-            CreatedBy = Alice,
-        };
-        using (var session = Store.OpenAsyncSession())
-        {
-            await session.StoreAsync(original);
-            await session.SaveChangesAsync();
-        }
-        var v1 = await CurrentChangeVectorAsync(original.Id!);
-        await UpdateRawAsync(original.Id!, n =>
-        {
-            n.Title = "v2";
-            n.Label = new TranslatedString { Translations = { ["en"] = "two", ["nl"] = "twee" } };
-            n.DueAt = new DateTimeOffset(2026, 6, 1, 8, 30, 0, TimeSpan.FromHours(-5));
-            n.Lines = [new HiLine { Text = "b", Quantity = 5 }, new HiLine { Text = "c", Quantity = 3 }];
-        });
-        await PatchUndeclaredFieldAsync(original.Id!, "added after v1");
-
-        // Without the History package's fix: the base save merges TranslatedString per language.
-        await SaveRevisionContentAsPlainEditAsync(host, original.Id!, v1);
-        var plainEdit = await LoadAsync<HiNote>(original.Id!);
-        output.WriteLine($"plain edit of v1's values: Label={JsonSerializer.Serialize(plainEdit!.Label?.Translations)}");
-        await UpdateRawAsync(original.Id!, n => n.Label = new TranslatedString { Translations = { ["en"] = "two", ["nl"] = "twee" } });
-
-        var (status, body) = await host.SendAsync("/spark/po/revert", Wire.Typed(NoteTypeId, new { changeVector = v1 }, original.Id));
-
-        status.Should().Be(HttpStatusCode.OK);
-        var reverted = await LoadAsync<HiNote>(original.Id!);
-        var undeclared = await LoadAsync<HiNoteWithLegacy>(original.Id!);
-        output.WriteLine($"reverted: Title={reverted!.Title} Label={JsonSerializer.Serialize(reverted.Label?.Translations)} DueAt={reverted.DueAt:O} Lines={JsonSerializer.Serialize(reverted.Lines)} Legacy={undeclared!.Legacy} CreatedBy={reverted.CreatedBy} ModifiedBy={reverted.ModifiedBy}");
-
-        plainEdit.Label!.Translations.Should().ContainKey("nl", "the base save merges languages — a plain edit cannot remove one");
-        reverted.Title.Should().Be("v1");
-        reverted.Label!.Translations.Keys.Should().Equal(["en"], "a revert makes a TranslatedString exact");
-        reverted.Label.Translations["en"].Should().Be("one");
-        reverted.DueAt!.Value.Should().Be(original.DueAt!.Value);
-        reverted.DueAt!.Value.Offset.Should().Be(TimeSpan.FromHours(2), "the offset survives");
-        reverted.Lines.Select(l => (l.Text, l.Quantity)).Should().Equal(("a", 1), ("b", 2));
-        undeclared.Legacy.Should().Be("added after v1", "a field the model does not declare is not reverted");
-        reverted.CreatedBy.Should().Be(Alice, "CreatedBy is immutable");
-        reverted.ModifiedBy.Should().Be(Bob, "a revert is a write by its caller");
-        body.GetProperty("result").GetProperty("id").GetString().Should().Be(original.Id);
-    }
 
     [Fact]
     public async Task Revert_needs_Revert_and_Edit_and_honours_the_disabled_action_hook()
@@ -492,15 +380,19 @@ public class HistoryTests(ITestOutputHelper output) : SparkTestDriver
 
     // ---- helpers ---------------------------------------------------------------------------------------
 
-    private string NotesCollection => Store.Conventions.FindCollectionName(typeof(HiNote));
-
-    private async Task<RevisionsConfiguration> ReadRevisionsConfigAsync()
-        => (await Store.Maintenance.SendAsync(new RevisionsConfigurator.GetRevisionsConfigurationOperation()))!;
+    private string NotesCollection
+    {
+        get
+        {
+            using var session = current!.OpenSession();
+            return session.GetCollectionName(typeof(HiNote));
+        }
+    }
 
     private async Task<HiNote> SeedNoteAsync(string title, string? owner = null, string? secret = null)
     {
         var note = new HiNote { Title = title, Owner = owner, Secret = secret };
-        using var session = Store.OpenAsyncSession();
+        using var session = current!.OpenSession();
         await session.StoreAsync(note);
         await session.SaveChangesAsync();
         return note;
@@ -508,46 +400,22 @@ public class HistoryTests(ITestOutputHelper output) : SparkTestDriver
 
     private async Task UpdateRawAsync(string id, Action<HiNote> change)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = current!.OpenSession();
         var note = await session.LoadAsync<HiNote>(id);
         change(note);
         await session.SaveChangesAsync();
     }
 
-    private async Task PatchUndeclaredFieldAsync(string id, string value)
-    {
-        await Store.Operations.SendAsync(new Raven.Client.Documents.Operations.PatchOperation(id, null, new Raven.Client.Documents.Operations.PatchRequest
-        {
-            Script = "this.Legacy = args.value;",
-            Values = { ["value"] = value },
-        }));
-    }
-
-    /// <summary>The base pipeline alone: v1's values saved as an ordinary edit (what a revert would be without the package's fix).</summary>
-    private async Task SaveRevisionContentAsPlainEditAsync(Host host, string id, string changeVector)
-    {
-        using var scope = host.Factory.CreateScope();
-        var mapper = scope.ServiceProvider.GetRequiredService<IEntityMapper>();
-        var databaseAccess = scope.ServiceProvider.GetRequiredService<IDatabaseAccess>();
-        using var session = Store.OpenAsyncSession();
-        var revision = await session.Advanced.Revisions.GetAsync<HiNote>(changeVector);
-        var po = mapper.AsSystem().ToPersistentObject(revision, NoteTypeId);
-        po.Id = id;
-        foreach (var attribute in po.Attributes)
-            attribute.IsValueChanged = true;
-        await databaseAccess.SavePersistentObjectAsync(po);
-    }
-
     private async Task<string> CurrentChangeVectorAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = current!.OpenSession();
         var note = await session.LoadAsync<HiNote>(id);
-        return session.Advanced.GetChangeVectorFor(note);
+        return session.GetVersion(note)!;
     }
 
     private async Task<T?> LoadAsync<T>(string id) where T : class
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = current!.OpenSession();
         return await session.LoadAsync<T>(id);
     }
 
@@ -568,7 +436,7 @@ public class HistoryTests(ITestOutputHelper output) : SparkTestDriver
     });
 
     /// <summary>The etag of the stored version, which every update and delete names (#467, D14).</summary>
-    private Task<string> EtagAsync(string id) => StoredEtag.OfAsync(Store, id);
+    private Task<string> EtagAsync(string id) => StoredEtag.OfAsync<HiNote>(current!.GetService<ISparkStore>(), id);
 
     private static object UpdateBody(string id, string etag, params (string Name, object Value)[] attributes) => Wire.Typed(NoteTypeId, new
     {
@@ -655,6 +523,225 @@ public class HistoryTests(ITestOutputHelper output) : SparkTestDriver
             }
         }
     }
+
+    /// <summary>The RavenDB half: the database's revisions configuration, its revision metadata, and a raw patch of an undeclared field are RavenDB's own (#777 S6).</summary>
+    public sealed class OnRavenDB(ITestOutputHelper output) : MintPlayer.Spark.Testing.RavenSparkTestDriver
+    {
+        [Fact]
+        public async Task Startup_merges_the_models_revisions_into_the_database_and_keeps_everything_else()
+        {
+            await Store.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Revisions.ConfigureRevisionsOperation(new Raven.Client.Documents.Operations.Revisions.RevisionsConfiguration
+            {
+                Default = new Raven.Client.Documents.Operations.Revisions.RevisionsCollectionConfiguration { Disabled = true, MinimumRevisionsToKeep = 1 },
+                Collections = new() { ["HiOthers"] = new() { Disabled = false, MinimumRevisionsToKeep = 2 } },
+            }));
+
+            var host = await StartAsync();
+
+            var config = await ReadRevisionsConfigAsync();
+            config.Collections[NotesCollection].Disabled.Should().BeFalse("the model enables revisions for HiNote");
+            config.Collections["HiOthers"].MinimumRevisionsToKeep.Should().Be(2, "a collection no model type configures is kept");
+            config.Default!.MinimumRevisionsToKeep.Should().Be(1, "the default is kept");
+
+            // Idempotent: the same model again changes nothing, and sends nothing.
+            var changed = await RevisionsConfigurator.ApplyAsync(host.Factory.GetService<MintPlayer.Spark.Abstractions.Storage.ISparkRevisions>(), host.Factory.GetService<MintPlayer.Spark.Abstractions.Storage.ISparkStore>(), host.Factory.GetService<IModelLoader>(), host.Factory.GetService<IOptions<SparkHistoryOptions>>().Value, NullLogger.Instance);
+            changed.Should().BeEmpty();
+        }
+
+        [Fact]
+        public async Task Startup_merges_the_configured_revision_limits_and_keeps_every_other_collection()
+        {
+            await Store.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Revisions.ConfigureRevisionsOperation(new Raven.Client.Documents.Operations.Revisions.RevisionsConfiguration
+            {
+                Default = new Raven.Client.Documents.Operations.Revisions.RevisionsCollectionConfiguration { Disabled = true, MinimumRevisionsToKeep = 1 },
+                Collections = new() { ["HiOthers"] = new() { Disabled = false, MinimumRevisionsToKeep = 2, MinimumRevisionAgeToKeep = TimeSpan.FromDays(3) } },
+            }));
+
+            var host = await StartAsync(history: o =>
+            {
+                o.Revisions.PurgeOnDelete = true;
+                o.Types["hinote"] = new SparkRevisionTypeOptions { MinimumRevisionsToKeep = 2 };
+            });
+
+            var notes = (await ReadRevisionsConfigAsync()).Collections[NotesCollection];
+            notes.Disabled.Should().BeFalse();
+            notes.MinimumRevisionsToKeep.Should().Be(2, "the per-type limit (case-insensitive type name)");
+            notes.MinimumRevisionAgeToKeep.Should().Be(SparkHistoryOptions.DefaultMinimumRevisionAgeToKeep, "the model sets no age, so the default applies");
+            notes.PurgeOnDelete.Should().BeTrue("the model's purgeOnDelete false defers to the default");
+            var config = await ReadRevisionsConfigAsync();
+            config.Collections["HiOthers"].MinimumRevisionsToKeep.Should().Be(2, "a collection no model type configures is kept");
+            config.Collections["HiOthers"].MinimumRevisionAgeToKeep.Should().Be(TimeSpan.FromDays(3));
+            config.Default!.MinimumRevisionsToKeep.Should().Be(1, "the default is kept");
+
+            (await RevisionsConfigurator.ApplyAsync(host.Factory.GetService<MintPlayer.Spark.Abstractions.Storage.ISparkRevisions>(), host.Factory.GetService<MintPlayer.Spark.Abstractions.Storage.ISparkStore>(), host.Factory.GetService<IModelLoader>(), host.Factory.GetService<IOptions<SparkHistoryOptions>>().Value, NullLogger.Instance))
+                .Should().BeEmpty("the same options again send nothing");
+        }
+
+        [Fact]
+        public async Task H2_the_etag_a_save_returns_is_the_newest_revisions_change_vector()
+        {
+            var host = await StartAsync();
+            var note = await SeedNoteAsync("v1");
+
+            var (status, body) = await host.SendAsync("/spark/po/update", UpdateBody(note.Id!, await EtagAsync(note.Id!), ("Title", "v2")));
+
+            status.Should().Be(HttpStatusCode.OK);
+            var etag = body.GetProperty("result").GetProperty("etag").GetString();
+            using var session = Store.OpenAsyncSession();
+            var newest = (await session.Advanced.Revisions.GetMetadataForAsync(note.Id!, 0, 1))[0]["@change-vector"]?.ToString();
+            output.WriteLine($"etag={etag} newestRevision={newest}");
+            etag.Should().Be(newest);
+        }
+
+        [Fact]
+        public async Task H3_revert_restores_every_model_attribute_through_the_save_pipeline()
+        {
+            var host = await StartAsync(Bob);
+            var original = new HiNote
+            {
+                Title = "v1",
+                Label = new TranslatedString { Translations = { ["en"] = "one" } },
+                DueAt = new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.FromHours(2)),
+                Lines = [new HiLine { Text = "a", Quantity = 1 }, new HiLine { Text = "b", Quantity = 2 }],
+                CreatedBy = Alice,
+            };
+            using (var session = Store.OpenAsyncSession())
+            {
+                await session.StoreAsync(original);
+                await session.SaveChangesAsync();
+            }
+            var v1 = await CurrentChangeVectorAsync(original.Id!);
+            await UpdateRawAsync(original.Id!, n =>
+            {
+                n.Title = "v2";
+                n.Label = new TranslatedString { Translations = { ["en"] = "two", ["nl"] = "twee" } };
+                n.DueAt = new DateTimeOffset(2026, 6, 1, 8, 30, 0, TimeSpan.FromHours(-5));
+                n.Lines = [new HiLine { Text = "b", Quantity = 5 }, new HiLine { Text = "c", Quantity = 3 }];
+            });
+            await PatchUndeclaredFieldAsync(original.Id!, "added after v1");
+
+            // Without the History package's fix: the base save merges TranslatedString per language.
+            await SaveRevisionContentAsPlainEditAsync(host, original.Id!, v1);
+            var plainEdit = await LoadAsync<HiNote>(original.Id!);
+            output.WriteLine($"plain edit of v1's values: Label={JsonSerializer.Serialize(plainEdit!.Label?.Translations)}");
+            await UpdateRawAsync(original.Id!, n => n.Label = new TranslatedString { Translations = { ["en"] = "two", ["nl"] = "twee" } });
+
+            var (status, body) = await host.SendAsync("/spark/po/revert", Wire.Typed(NoteTypeId, new { changeVector = v1 }, original.Id));
+
+            status.Should().Be(HttpStatusCode.OK);
+            var reverted = await LoadAsync<HiNote>(original.Id!);
+            var undeclared = await LoadAsync<HiNoteWithLegacy>(original.Id!);
+            output.WriteLine($"reverted: Title={reverted!.Title} Label={JsonSerializer.Serialize(reverted.Label?.Translations)} DueAt={reverted.DueAt:O} Lines={JsonSerializer.Serialize(reverted.Lines)} Legacy={undeclared!.Legacy} CreatedBy={reverted.CreatedBy} ModifiedBy={reverted.ModifiedBy}");
+
+            plainEdit.Label!.Translations.Should().ContainKey("nl", "the base save merges languages — a plain edit cannot remove one");
+            reverted.Title.Should().Be("v1");
+            reverted.Label!.Translations.Keys.Should().Equal(["en"], "a revert makes a TranslatedString exact");
+            reverted.Label.Translations["en"].Should().Be("one");
+            reverted.DueAt!.Value.Should().Be(original.DueAt!.Value);
+            reverted.DueAt!.Value.Offset.Should().Be(TimeSpan.FromHours(2), "the offset survives");
+            reverted.Lines.Select(l => (l.Text, l.Quantity)).Should().Equal(("a", 1), ("b", 2));
+            undeclared.Legacy.Should().Be("added after v1", "a field the model does not declare is not reverted");
+            reverted.CreatedBy.Should().Be(Alice, "CreatedBy is immutable");
+            reverted.ModifiedBy.Should().Be(Bob, "a revert is a write by its caller");
+            body.GetProperty("result").GetProperty("id").GetString().Should().Be(original.Id);
+        }
+
+        private async Task<Raven.Client.Documents.Operations.Revisions.RevisionsConfiguration> ReadRevisionsConfigAsync()
+            => (await Store.Maintenance.SendAsync(new MintPlayer.Spark.Storage.Raven.RavenSparkRevisions.GetRevisionsConfigurationOperation()))!;
+
+        private async Task PatchUndeclaredFieldAsync(string id, string value)
+        {
+            await Store.Operations.SendAsync(new Raven.Client.Documents.Operations.PatchOperation(id, null, new Raven.Client.Documents.Operations.PatchRequest
+            {
+                Script = "this.Legacy = args.value;",
+                Values = { ["value"] = value },
+            }));
+        }
+
+        /// <summary>The base pipeline alone: v1's values saved as an ordinary edit (what a revert would be without the package's fix).</summary>
+        private async Task SaveRevisionContentAsPlainEditAsync(Host host, string id, string changeVector)
+        {
+            using var scope = host.Factory.CreateScope();
+            var mapper = scope.ServiceProvider.GetRequiredService<IEntityMapper>();
+            var databaseAccess = scope.ServiceProvider.GetRequiredService<IDatabaseAccess>();
+            using var session = Store.OpenAsyncSession();
+            var revision = await session.Advanced.Revisions.GetAsync<HiNote>(changeVector);
+            var po = mapper.AsSystem().ToPersistentObject(revision, NoteTypeId);
+            po.Id = id;
+            foreach (var attribute in po.Attributes)
+                attribute.IsValueChanged = true;
+            await databaseAccess.SavePersistentObjectAsync(po);
+        }
+
+        private readonly List<IAsyncDisposable> factories = [];
+
+        public override async Task DisposeAsync()
+        {
+            foreach (var factory in factories)
+                await factory.DisposeAsync();
+            await base.DisposeAsync();
+        }
+
+        private async Task<Host> StartAsync(string? userId = Alice, SparkTestSecurity? security = null, Action<SparkHistoryOptions>? history = null)
+        {
+            var factory = new SparkEndpointFactory<HiContext>(
+                Store.AsSparkTestDatabase(),
+                [NoteModel(), LineModel()],
+                configureServices: services =>
+                {
+                    services.AddSingleton<HiRecorder>();
+                    services.AddTestAfterCommitOutbox();
+                    services.AddScoped<HiNoteActions>();
+                    services.AddScoped<ISparkCurrentPrincipal>(_ => new HiUser(userId));
+                },
+                configureSpark: spark =>
+                {
+                    spark.AddSoftDelete();
+                    spark.AddHistory(history);
+                    spark.AddInterceptor<HiObserver>();
+                    spark.AddHistoryUserNameResolver<HiNames>();
+                },
+                security: security ?? SparkTestSecurity.Permissive);
+            factories.Add(factory);
+            var (cookie, xsrf) = await factory.MintAntiforgeryAsync();
+            return new Host(factory, factory.CreateClient(), cookie, xsrf);
+        }
+
+        private async Task<HiNote> SeedNoteAsync(string title, string? owner = null, string? secret = null)
+        {
+            var note = new HiNote { Title = title, Owner = owner, Secret = secret };
+            using var session = Store.OpenAsyncSession();
+            await session.StoreAsync(note);
+            await session.SaveChangesAsync();
+            return note;
+        }
+
+        private async Task UpdateRawAsync(string id, Action<HiNote> change)
+        {
+            using var session = Store.OpenAsyncSession();
+            var note = await session.LoadAsync<HiNote>(id);
+            change(note);
+            await session.SaveChangesAsync();
+        }
+
+        private async Task<string> CurrentChangeVectorAsync(string id)
+        {
+            using var session = Store.OpenAsyncSession();
+            var note = await session.LoadAsync<HiNote>(id);
+            return session.Advanced.GetChangeVectorFor(note);
+        }
+
+        private async Task<T?> LoadAsync<T>(string id) where T : class
+        {
+            using var session = Store.OpenAsyncSession();
+            return await session.LoadAsync<T>(id);
+        }
+
+        /// <summary>The etag of the stored version, which every update and delete names (#467, D14).</summary>
+        private Task<string> EtagAsync(string id) => StoredEtag.OfAsync(Store, id);
+
+        private string NotesCollection => Store.Conventions.FindCollectionName(typeof(HiNote));
+    }
 }
 
 public class HiNote : IAuditable, ISoftDeletable
@@ -718,7 +805,7 @@ public sealed class HiNames : IHistoryUserNameResolver
             .ToDictionary(id => id, id => id == "users/alice" ? "Alice" : "Bob"));
 }
 
-public sealed class HiUser(string? id) : ISparkCurrentUser
+public sealed class HiUser(string? id) : ISparkCurrentPrincipal
 {
     public string? Id => id;
     public bool IsAuthenticated => id is not null;

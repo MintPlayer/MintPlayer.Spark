@@ -3,9 +3,25 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "libs/node_packages/ng-spark",
   "projectType": "library",
+  "implicitDependencies": ["MintPlayer.Spark.Gs1"],
   "targets": {
+    "generate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/gs1/MintPlayer.Spark.Gs1"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/gs1/MintPlayer.Spark.Gs1/pg/**/*",
+        "{workspaceRoot}/libs/gs1/MintPlayer.Spark.Gs1/pgconfig.json",
+        "{workspaceRoot}/libs/gs1/MintPlayer.Spark.Gs1/MintPlayer.Spark.Gs1.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs"
+      ],
+      "outputs": ["{projectRoot}/scanning/src/gs1"]
+    },
     "test": {
       "executor": "nx:run-commands",
+      "dependsOn": ["generate"],
       "options": {
         "command": "vitest run --config vitest.config.ts --coverage",
         "cwd": "libs/node_packages/ng-spark"
@@ -18,6 +34,7 @@
     },
     "build": {
       "executor": "@nx/angular:package",
+      "dependsOn": ["generate"],
       "outputs": ["{projectRoot}/dist"],
       "options": {
         "project": "libs/node_packages/ng-spark/ng-package.json",
@@ -26,6 +43,7 @@
     },
     "watch": {
       "executor": "nx:run-commands",
+      "dependsOn": ["generate"],
       "options": {
         "command": "ng-packagr -p ng-package.json --watch",
         "cwd": "libs/node_packages/ng-spark",

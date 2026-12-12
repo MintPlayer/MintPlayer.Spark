@@ -6,3 +6,4 @@ export * from './reference-query-tree-select-provider';
 export * from './reference-target';
 export * from './spark-po-new-modal.component';
 export * from './spark-po-new-modal.service';
+export * from './client-actions-scope';

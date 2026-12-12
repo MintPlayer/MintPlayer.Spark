@@ -1,10 +1,8 @@
 using CodeCoverage.Entities;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Cron;
 using MintPlayer.Spark;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Ingestion;
 
@@ -36,7 +34,11 @@ namespace CodeCoverage.Ingestion;
 /// </remarks>
 public partial class ReapReportAttachmentsCronJob : ISparkCronJob
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly IRunDataFiles runData;
+
+    private MintPlayer.Spark.Files.Storage.IFileStore files => runData.Store;
+    private MintPlayer.Spark.Files.Storage.ISparkEntityFiles entityFiles => runData.Entities;
     [Inject] private readonly IConfiguration configuration;
     [Inject] private readonly ILogger<ReapReportAttachmentsCronJob> logger;
 
@@ -64,31 +66,19 @@ public partial class ReapReportAttachmentsCronJob : ISparkCronJob
 
         var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
 
-        // ⚠️ `ReportsReapedAtUtc == null` would match nothing here. A document
-        // that has never carried the field has no index entry for it, and
-        // equality-to-null does not match an absent field — which is every build
-        // written before this job existed, i.e. the entire backlog the sweep is
-        // meant to reclaim. Ask whether the field exists instead.
+        // ⚠️ Both shapes of "not reaped" have to match: a build written before
+        // ReportsReapedAtUtc existed has no such field at all, and one written since
+        // carries an explicit null. Production holds both for as long as any
+        // pre-#420 build survives. Spark's session reads `== null` as either (#536
+        // O11; on RavenDB it adds `not exists`), where RavenDB's own equality to null
+        // matched the explicit null alone.
         //
-        // WhereLessThan on FinalizedAtUtc excludes open builds for the same
-        // reason: an unfinalized build has no value there, so it cannot match.
-        // Both shapes have to match, and neither predicate catches the other:
-        // a build written before this field existed has NO entry for it, which
-        // `= null` does not match; a build written since carries an explicit
-        // null, which `exists` does match. Production will hold both for as long
-        // as any pre-#420 build survives.
-        var builds = await session.Advanced
-            .AsyncDocumentQuery<Build, Indexes.Builds_Overview>()
-            .WhereLessThan(b => b.FinalizedAtUtc, cutoff)
-            .AndAlso()
-            .OpenSubclause()
-                .Not
-                .WhereExists(b => b.ReportsReapedAtUtc)
-                .OrElse()
-                .WhereEquals(b => b.ReportsReapedAtUtc, (DateTime?)null)
-            .CloseSubclause()
-            .Take(MaxBuildsPerRun)
-            .ToListAsync(cancellationToken);
+        // The range on FinalizedAtUtc excludes open builds: an unfinalized build has
+        // no value there, so it cannot match.
+        var buildsRows = await session.ToListAsync(session.Query<Indexes.VBuild, Indexes.Builds_Overview_View>()
+            .Where(b => b.FinalizedAtUtc < cutoff && b.ReportsReapedAtUtc == null)
+            .Take(MaxBuildsPerRun), cancellationToken);
+        var builds = await session.LoadDocumentsAsync<Build>(buildsRows.Select(r => r.Id), cancellationToken);
 
         if (builds.Count == 0)
             return;
@@ -105,9 +95,9 @@ public partial class ReapReportAttachmentsCronJob : ISparkCronJob
 
             try
             {
-                foreach (var name in ReportAttachmentNames(build))
+                foreach (var name in await ReportAttachmentNamesAsync(build, cancellationToken))
                 {
-                    session.Advanced.Attachments.Delete(build, name);
+                    await entityFiles.DeleteAsync(session, build.Id.Value, name, cancellationToken);
                     reapedAttachments++;
                 }
 
@@ -133,25 +123,25 @@ public partial class ReapReportAttachmentsCronJob : ISparkCronJob
     }
 
     /// <summary>
-    /// The build's report attachments — every attachment it holds except the
-    /// per-session filelists.
+    /// The build's report objects in Files' store: every object it holds except the
+    /// per-session file lists.
     /// </summary>
     /// <remarks>
-    /// Read off the loaded entity's metadata rather than from
-    /// <c>BuildSession.RawFileNames</c>, so an attachment that never made it into
-    /// that list is still reclaimed, and asked of the metadata rather than the
-    /// server, so enumerating costs no request.
-    /// <para>
-    /// The test is the trailing segment, not a prefix or an extension:
-    /// <c>UploadAttachments.FileListName</c> ends in exactly <c>/filelist</c>,
-    /// while a report is <c>sessions/{id}/{index}-{name}</c>. A report that the
-    /// uploader actually called "filelist" sanitises to <c>…/0-filelist</c> and
-    /// so is still correctly treated as a report.
-    /// </para>
+    /// Listed from the store rather than read from <c>BuildSession.RawFileNames</c>,
+    /// so an object that never made it into that list is still reclaimed.
+    /// <see cref="UploadAttachments.IsFileList"/> compares the whole name, so a report
+    /// the uploader actually called "filelist" is still a report.
     /// </remarks>
-    private IEnumerable<string> ReportAttachmentNames(Build build)
-        => session.Advanced.Attachments.GetNames(build)
-            .Select(a => a.Name)
-            .Where(name => !name.EndsWith("/filelist", StringComparison.Ordinal))
-            .ToList();
+    private async Task<List<string>> ReportAttachmentNamesAsync(Build build, CancellationToken cancellationToken)
+    {
+        var prefix = files.EntityPrefix(build.Id.Value);
+        var names = new List<string>();
+        await foreach (var stored in files.ListAsync(prefix, cancellationToken))
+        {
+            if (stored.Key.StartsWith(prefix, StringComparison.Ordinal) && stored.Key[prefix.Length..] is { Length: > 0 } name
+                && !UploadAttachments.IsFileList(name))
+                names.Add(name);
+        }
+        return names;
+    }
 }

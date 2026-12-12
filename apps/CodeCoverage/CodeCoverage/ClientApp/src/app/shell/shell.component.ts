@@ -2,12 +2,12 @@ import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { Color } from '@mintplayer/ng-bootstrap';
-import {
-  SparkLanguageSelectorComponent, SparkShellComponent, SparkShellTopbarEndDirective, SparkShellMainHeaderDirective,
-  SparkShellSidebarTopDirective,
-} from '@mintplayer/ng-spark/shell';
+import { SparkShellComponent, SparkShellSidebarTopDirective } from '@mintplayer/ng-spark/layout/shell';
+import { SparkLayoutEndDirective, SparkLayoutMainHeaderDirective } from '@mintplayer/ng-spark/layout/slots';
+import { SparkLanguageSelectorComponent } from '@mintplayer/ng-spark/layout/language-selector';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkAuthBarComponent } from '@mintplayer/ng-spark/auth/auth-bar';
+import { SparkNotificationBellComponent } from '@mintplayer/ng-spark/notifications';
 
 /**
  * The application frame. All responsive behaviour — breakpoints, the overlay drawer,
@@ -29,11 +29,12 @@ import { SparkAuthBarComponent } from '@mintplayer/ng-spark/auth/auth-bar';
   selector: 'app-shell',
   imports: [
     RouterModule,
-    SparkShellComponent, SparkShellTopbarEndDirective, SparkShellMainHeaderDirective, SparkShellSidebarTopDirective,
+    SparkShellComponent, SparkLayoutEndDirective, SparkLayoutMainHeaderDirective, SparkShellSidebarTopDirective,
     SparkLanguageSelectorComponent,
     BsAlertComponent,
     TranslateKeyPipe,
     SparkAuthBarComponent,
+    SparkNotificationBellComponent,
   ],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',

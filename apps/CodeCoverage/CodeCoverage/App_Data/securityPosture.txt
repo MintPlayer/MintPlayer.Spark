@@ -7,28 +7,34 @@ authorization | MintPlayer.Spark.Authorization | c6fc3af07823
 dashboards | MintPlayer.Spark.Dashboards | 4684f577b028
 identity-provider | MintPlayer.Spark.IdentityProvider | a47cb40caae8 | switched off
 logging | MintPlayer.Spark.Logging | 07ea1af27978
+notifications | MintPlayer.Spark.Notifications | 0da69183be2b
+organizations | MintPlayer.Spark.Organizations | 3f770bc98628 | switched off
 
 ## Reachable without signing in (expanded)
 Browse/Coverage
 Query/Account
 Query/BackportAttempt
 Query/Build
+Query/ChangelogRelease
 Query/CommandInvocation
 Query/Commit
 Query/Home
 Query/Log
 Query/PlatformRelease
 Query/Repository
+Query/UpcomingChangelog
 Query/VersioningRun
 Read/Account
 Read/BackportAttempt
 Read/Build
+Read/ChangelogRelease
 Read/CommandInvocation
 Read/Commit
 Read/Home
 Read/Log
 Read/PlatformRelease
 Read/Repository
+Read/UpcomingChangelog
 Read/VersioningRun
 
 ## Granted to @anonymous
@@ -37,6 +43,7 @@ Anonymous visitors | grant | QueryRead/Account | c0e5a9e1-0000-4000-8000-0000000
 Anonymous visitors | deny | QueryRead/Account/OwnerKey | c0e5a9e1-0000-4000-8000-000000000081 | app
 Anonymous visitors | grant | QueryRead/BackportAttempt | c0e5a9e1-0000-4000-8000-0000000000ae | app
 Anonymous visitors | grant | QueryRead/Build | c0e5a9e1-0000-4000-8000-000000000004 | app
+Anonymous visitors | grant | QueryRead/ChangelogRelease | c0e5a9e1-0000-4000-8000-0000000000b8 | app
 Anonymous visitors | grant | QueryRead/CommandInvocation | c0e5a9e1-0000-4000-8000-0000000000b1 | app
 Anonymous visitors | grant | QueryRead/Commit | c0e5a9e1-0000-4000-8000-000000000003 | app
 Anonymous visitors | deny | QueryRead/Home/AccountCount | c0e5a9e1-0000-4000-8000-000000000088 | app
@@ -45,11 +52,13 @@ Anonymous visitors | grant | QueryRead/PlatformRelease | c0e5a9e1-0000-4000-8000
 Anonymous visitors | grant | QueryRead/Repository | c0e5a9e1-0000-4000-8000-000000000002 | app
 Anonymous visitors | deny | QueryRead/Repository/OwnerKey | c0e5a9e1-0000-4000-8000-000000000083 | app
 Anonymous visitors | deny | QueryRead/Repository/PreviousFullNames | c0e5a9e1-0000-4000-8000-000000000085 | app
+Anonymous visitors | grant | QueryRead/UpcomingChangelog | c0e5a9e1-0000-4000-8000-0000000000ba | app
 Anonymous visitors | grant | QueryRead/VersioningRun | c0e5a9e1-0000-4000-8000-0000000000a7 | app
 Anonymous visitors | grant | Read/Home | c0e5a9e1-0000-4000-8000-000000000041 | app
 Anonymous visitors | grant | Read/Log | c0e5a9e1-0000-4000-8000-0000000000b3 | app
 
 ## Rights
+Administrators | grant | ClearAvatar/Account | c0e5a9e1-0000-4000-8000-0000000000b7 | app
 Administrators | grant | ListAll/Log | c0e5a9e1-0000-4000-8000-0000000000b5 | app
 Administrators | grant | QueryRead/RepositoryGraphState | c0e5a9e1-0000-4000-8000-000000000092 | app
 Administrators | grant | ReadSettings/Account | c0e5a9e1-0000-4000-8000-000000000096 | app
@@ -63,6 +72,8 @@ Signed-in users | grant | Edit/Account | c0e5a9e1-0000-4000-8000-00000000006b | 
 Signed-in users | grant | Edit/GitHubProject | c0e5a9e1-0000-4000-8000-000000000063 | app
 Signed-in users | grant | Edit/Repository | c0e5a9e1-0000-4000-8000-00000000006c | app
 Signed-in users | grant | EnableDependencyUpdates/DependencyOnboardingRow | c0e5a9e1-0000-4000-8000-0000000000a1 | app
+Signed-in users | grant | FormatRepository/Repository | c0e5a9e1-0000-4000-8000-0000000000c7 | app
+Signed-in users | grant | LintRepository/Repository | c0e5a9e1-0000-4000-8000-0000000000c8 | app
 Signed-in users | grant | Manage/RepoSettings | c0e5a9e1-0000-4000-8000-000000000032 | app
 Signed-in users | grant | New/ForgeCheck | c0e5a9e1-0000-4000-8000-0000000000ad | app
 Signed-in users | grant | New/SetUpFeatures | c0e5a9e1-0000-4000-8000-0000000000b0 | app
@@ -72,6 +83,7 @@ Signed-in users | grant | QueryRead/Account | c0e5a9e1-0000-4000-8000-0000000000
 Signed-in users | deny | QueryRead/Account/OwnerKey | c0e5a9e1-0000-4000-8000-000000000082 | app
 Signed-in users | grant | QueryRead/BackportAttempt | c0e5a9e1-0000-4000-8000-0000000000af | app
 Signed-in users | grant | QueryRead/Build | c0e5a9e1-0000-4000-8000-000000000014 | app
+Signed-in users | grant | QueryRead/ChangelogRelease | c0e5a9e1-0000-4000-8000-0000000000b9 | app
 Signed-in users | grant | QueryRead/CommandInvocation | c0e5a9e1-0000-4000-8000-0000000000b2 | app
 Signed-in users | grant | QueryRead/Commit | c0e5a9e1-0000-4000-8000-000000000013 | app
 Signed-in users | grant | QueryRead/ForgeCheck | c0e5a9e1-0000-4000-8000-000000000093 | app
@@ -81,6 +93,7 @@ Signed-in users | grant | QueryRead/ProjectColumn | c0e5a9e1-0000-4000-8000-0000
 Signed-in users | grant | QueryRead/Repository | c0e5a9e1-0000-4000-8000-000000000012 | app
 Signed-in users | deny | QueryRead/Repository/OwnerKey | c0e5a9e1-0000-4000-8000-000000000084 | app
 Signed-in users | deny | QueryRead/Repository/PreviousFullNames | c0e5a9e1-0000-4000-8000-000000000086 | app
+Signed-in users | grant | QueryRead/UpcomingChangelog | c0e5a9e1-0000-4000-8000-0000000000bb | app
 Signed-in users | grant | QueryRead/VersioningRun | c0e5a9e1-0000-4000-8000-0000000000a8 | app
 Signed-in users | grant | QueryReadEditNew/ApiToken | c0e5a9e1-0000-4000-8000-000000000069 | app
 Signed-in users | grant | QueryReadEditNewDelete/DependencyRule | c0e5a9e1-0000-4000-8000-000000000094 | app
@@ -105,6 +118,11 @@ Signed-in users (@authenticated) | grant | Query/PasskeyRow | authorization:pass
 Signed-in users (@authenticated) | grant | Read/Passkeys | authorization:passkeys-read | authorization
 Signed-in users (@authenticated) | grant | RemovePasskey/PasskeyRow | authorization:passkey-rows-remove | authorization
 Signed-in users (@authenticated) | grant | RenamePasskey/PasskeyRow | authorization:passkey-rows-rename | authorization
+Signed-in users (notifications:users) | grant | Delete/Notification | notifications:notifications-delete | notifications
+Signed-in users (notifications:users) | grant | Delete/PushSubscription | notifications:devices-delete | notifications
+Signed-in users (notifications:users) | grant | QueryRead/Notification | notifications:notifications | notifications
+Signed-in users (notifications:users) | grant | QueryRead/PushSubscription | notifications:devices | notifications
+Signed-in users (notifications:users) | grant | QueryReadEditNewDelete/NotificationPreference | notifications:preferences | notifications
 
 ## Inert: libraries switched off in "libraries"
 identity-provider:administrators | grant | ApproveDeveloper/OidcDeveloperRequest | identity-provider:developer-requests-approve | identity-provider
@@ -153,3 +171,11 @@ identity-provider:developers | grant | ResendInvitation/OidcApplicationMemberRow
 identity-provider:developers | grant | RevokeSecret/OidcApplicationSecretRow | identity-provider:secrets-revoke-developers | identity-provider
 identity-provider:developers | grant | SwitchToDevelopment/OidcApplication | identity-provider:application-development-developers | identity-provider
 identity-provider:developers | grant | SwitchToLive/OidcApplication | identity-provider:application-live-developers | identity-provider
+organizations:users | grant | Delete/OrganizationInvitation | organizations:invitations-delete | organizations
+organizations:users | grant | Delete/OrganizationMembership | organizations:memberships-delete | organizations
+organizations:users | grant | InviteOrganizationMember/Organization | organizations:invite-action | organizations
+organizations:users | grant | LeaveOrganization/Organization | organizations:leave-action | organizations
+organizations:users | grant | QueryRead/OrganizationInvitation | organizations:invitations | organizations
+organizations:users | grant | QueryReadEdit/OrganizationMembership | organizations:memberships | organizations
+organizations:users | grant | QueryReadEditNewDelete/Organization | organizations:organizations | organizations
+organizations:users | grant | TransferOrganizationOwnership/OrganizationMembership | organizations:transfer-action | organizations

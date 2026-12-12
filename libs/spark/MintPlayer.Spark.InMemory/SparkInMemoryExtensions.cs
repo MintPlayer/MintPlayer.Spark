@@ -5,6 +5,8 @@ using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.InMemory;
 using MintPlayer.Spark.Storage.InMemory;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark;
 
@@ -27,31 +29,35 @@ public sealed class InMemoryOptions
 
 /// <summary>
 /// <c>UseInMemory()</c>: the process's memory as the application's store (#551 D14). Documents live in a dictionary,
-/// queries run as LINQ-to-objects, and the change feed is in-process; there are no indexes, subscriptions, revisions,
-/// attachments, expiration or full-text search. <b>Data resets on restart</b>: for demos, prototypes and tests.
+/// queries run as LINQ-to-objects, and the change feed, subscriptions (#536 D39) and revisions (S8) are in-process; there
+/// are no indexes, attachments, expiration or full-text search. <b>Data resets on restart</b>: for demos, prototypes and
+/// tests.
 /// </summary>
 public static class SparkInMemoryExtensions
 {
     /// <summary>Uses an in-memory store, seeded by <paramref name="configure"/>.</summary>
-    [global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProvider(global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.InMemory, global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.ChangeNotifications)]
+    [global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProvider(global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.InMemory, global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.ChangeNotifications | global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.Subscriptions | global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.Revisions)]
     public static ISparkBuilder UseInMemory(this ISparkBuilder builder, Action<InMemoryOptions>? configure = null)
     {
+        // A host that boots the application to test it chose another store (#756 A7).
+        if (!global::MintPlayer.Spark.Abstractions.Builder.SparkStoreOverride.Claims(builder))
+            return builder;
+
         var options = new InMemoryOptions();
         configure?.Invoke(options);
 
         var services = builder.Services;
         services.AddSingleton(options);
-        services.TryAddSingleton<InMemoryDatabase>();
         services.AddScoped<ISparkSession>(sp => sp.GetRequiredService<ISparkStore>().OpenSession());
 
-        // Store, query provider and change feed ([Register]ed in this package).
+        // The database, store, query provider, change feed and seeder ([Register]ed in this package).
         services.AddSparkInMemoryServices();
-        services.AddHostedService<InMemorySeeder>();
         return builder;
     }
 }
 
 /// <summary>Announces the store and runs the seeds, before the host serves its first request.</summary>
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class InMemorySeeder : IHostedService
 {
     [MintPlayer.SourceGenerators.Attributes.Inject] private readonly ISparkStore store;

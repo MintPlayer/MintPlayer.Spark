@@ -3,12 +3,10 @@ using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Endpoints;
 using MintPlayer.Spark.Services;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Controllers;
 
@@ -34,7 +32,7 @@ namespace CodeCoverage.Controllers;
 [SparkAuthorize("Browse", "Coverage")]
 public partial class BrowseController : ControllerBase
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     // Which repositories and branches the caller may see, shared with the MCP tools (plan M6): the rule lives there.
     [Inject] private readonly IRepositoryScope scope;
     [Inject] private readonly IForgeIntegrationResolver forges;
@@ -94,10 +92,10 @@ public partial class BrowseController : ControllerBase
         // manifest is never read, so nothing of it can leak into an edge.
         var manifests = visible.Count == 0
             ? new Dictionary<string, RepositoryManifest>()
-            : await session.LoadAsync<RepositoryManifest>(visible.Select(r => RepositoryManifest.ForRepository(r.Id!)), cancellationToken);
+            : await session.LoadAsync<RepositoryManifest>(visible.Select(r => RepositoryManifest.ForRepository(r.Id.Value)), cancellationToken);
         var byRepository = visible.ToDictionary(
-            r => r.Id!,
-            r => manifests.GetValueOrDefault(RepositoryManifest.ForRepository(r.Id!)));
+            r => r.Id.Value,
+            r => manifests.GetValueOrDefault(RepositoryManifest.ForRepository(r.Id.Value)), StringComparer.OrdinalIgnoreCase);
 
         return Ok(Dependencies.DependencyGraph.Build(visible, byRepository));
     }
@@ -126,12 +124,11 @@ public partial class BrowseController : ControllerBase
         if (withCoverageOnly)
             query = query.Where(c => c.HasCoverage);
 
-        var commits = await query
+        var rows = await session.ToListAsync(query
             .OrderByDescending(c => c.Date)
             .Skip(skip)
-            .Take(Math.Min(take, 200))
-            .OfType<Commit>()
-            .ToListAsync(cancellationToken);
+            .Take(Math.Min(take, 200)), cancellationToken);
+        var commits = await session.LoadDocumentsAsync<Commit>(rows.Select(r => r.Id), cancellationToken);
 
         return Ok(commits.Select(c => new CommitInfo(c.Sha, c.Branch, c.PullRequestNumber, c.Message, c.AuthoredAt, c.Coverage)));
     }
@@ -164,11 +161,10 @@ public partial class BrowseController : ControllerBase
         if (!string.IsNullOrEmpty(branch))
             query = query.Where(c => c.Branch == branch);
 
-        var commits = await query
+        var rows = await session.ToListAsync(query
             .OrderByDescending(c => c.Date)
-            .Take(Math.Clamp(take, 1, 200))
-            .OfType<Commit>()
-            .ToListAsync(cancellationToken);
+            .Take(Math.Clamp(take, 1, 200)), cancellationToken);
+        var commits = await session.LoadDocumentsAsync<Commit>(rows.Select(r => r.Id), cancellationToken);
 
         return Ok(commits.Select(c => new CoverageDrop(c.Sha, c.Branch, c.Message, c.AuthoredAt ?? c.FirstSeenAtUtc,
             c.Coverage is { LinesCoverable: > 0 } s ? 100.0 * s.LinesCovered / s.LinesCoverable : null,
@@ -215,11 +211,10 @@ public partial class BrowseController : ControllerBase
         if (!string.IsNullOrEmpty(effectiveBranch))
             query = query.Where(c => c.Branch == effectiveBranch);
 
-        var commits = await query
+        var rows = await session.ToListAsync(query
             .OrderByDescending(c => c.Date)
-            .Take(Math.Clamp(take, 1, 500))
-            .OfType<Commit>()
-            .ToListAsync(cancellationToken);
+            .Take(Math.Clamp(take, 1, 500)), cancellationToken);
+        var commits = await session.LoadDocumentsAsync<Commit>(rows.Select(r => r.Id), cancellationToken);
 
         commits.Reverse();
         return Ok(commits
@@ -301,18 +296,16 @@ public partial class BrowseController : ControllerBase
     {
         var account = await scope.ListAccountAsync(provider, login, cancellationToken);
         if (account is null) return Refuse();
-        var visible = account.Repositories.ToDictionary(r => r.Id!, r => r);
+        var visible = account.Repositories.ToDictionary(r => r.Id.Value, r => r, StringComparer.OrdinalIgnoreCase);
         if (visible.Count == 0) return Ok(new Dictionary<string, double[]>());
 
         var repoIds = visible.Keys.ToArray();
-        var commits = await session.Query<Indexes.VCommit, Indexes.Commits_ByRepository>()
+        var commits = await session.ToListAsync(session.Query<Indexes.VCommit, Indexes.Commits_ByRepository>()
             // The in-memory filter below admits every branch when DefaultBranch is null, so the
             // exclusion has to happen in the query rather than relying on that pass.
-            .Where(c => c.Repository.In(repoIds) && c.HasCoverage && c.ContributedFromFork != true)
+            .Where(c => repoIds.Contains(c.Repository) && c.HasCoverage && c.ContributedFromFork != true)
             .OrderByDescending(c => c.Date)
-            .Take(1000)
-            .OfType<Commit>()
-            .ToListAsync(cancellationToken);
+            .Take(1000), cancellationToken);
 
         var result = commits
             .Where(c => c.Repository is not null && c.Coverage is { LinesCoverable: > 0 })
@@ -362,11 +355,10 @@ public partial class BrowseController : ControllerBase
         if (forge is null) return Refuse();
 
         var ownerKey = new ForgeOwner(forge.Value, login).ToString();
-        var account = await session.Query<Account, Indexes.Accounts_Overview>()
-            .Where(a => a.OwnerKey == ownerKey)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (account is null) return NotFound();
-        return Ok(new AccountRef(account.Id!, account.Login));
+        var account = await session.FirstOrDefaultAsync(session.Query<Indexes.VAccount, Indexes.Accounts_Overview_View>()
+            .Where(a => a.OwnerKey == ownerKey), cancellationToken);
+        if (account?.Id is not { } accountId) return NotFound();
+        return Ok(new AccountRef(accountId, account.Login));
     }
 
     public sealed record AccountRef(string Id, string Login);
@@ -380,23 +372,15 @@ public partial class BrowseController : ControllerBase
         var commit = await session.LoadAsync<Commit>(Commit.DocumentId(repository.Provider, repository.GitHubId, sha), cancellationToken);
         if (commit is null) return NotFound();
 
-        var assembly = await session.LoadAsync<CommitAssembly>(CommitAssembly.DocumentId(commit.Id!), cancellationToken);
+        var assembly = await session.LoadAsync<CommitAssembly>(CommitAssembly.DocumentId(commit.Id.Value), cancellationToken);
 
         var builds = new List<Build>();
-        var buildsPrefix = $"{Commit.DocumentId(repository.Provider, repository.GitHubId, sha)}/builds/";
-        await using (var stream = await session.Advanced.StreamAsync<Build>(
-            startsWith: buildsPrefix, token: cancellationToken))
+        var buildsPrefix = Build.PrefixFor(Commit.DocumentId(repository.Provider, repository.GitHubId, sha));
+        await foreach (var streamed in session.StreamStartingWithAsync<Build>(buildsPrefix, cancellationToken))
         {
-            while (await stream.MoveNextAsync())
-            {
-                // Only DIRECT children of /builds/ are Build documents. Deeper
-                // ids share the prefix — FileCoverage ({buildId}/files/{hash})
-                // and BuildTreeSummary ({buildId}/tree) — and would deserialize
-                // into phantom all-default builds (run "0.0", year-1 dates),
-                // one per covered file.
-                if (stream.Current.Id is { } id && !id.AsSpan(buildsPrefix.Length).Contains('/'))
-                    builds.Add(stream.Current.Document);
-            }
+            // Only DIRECT children of /builds/ are builds: a deeper id under the prefix is none of ours.
+            if (streamed.Id is { } id && !id.AsSpan(buildsPrefix.Length).Contains('/'))
+                builds.Add(streamed.Document);
         }
 
         return Ok(new
@@ -431,7 +415,7 @@ public partial class BrowseController : ControllerBase
             // Per-flag totals of the build the page shows; null before flags
             // had storage. Keys are sanitized flag names — the same values
             // GetTree's ?flag= accepts.
-            FlagTotals = builds.FirstOrDefault(b => b.Id == commit.LatestBuildId)?.FlagCoverage,
+            FlagTotals = builds.FirstOrDefault(b => string.Equals(b.Id.Value, commit.LatestBuildId, StringComparison.OrdinalIgnoreCase))?.FlagCoverage,
             Builds = builds
                 .OrderByDescending(b => b.CreatedAtUtc)
                 .Select(b => new BuildInfo(b.CiRunId, b.CiRunAttempt, b.Status, b.FinalizeReason, b.WorkflowName,
@@ -654,6 +638,6 @@ public partial class BrowseController : ControllerBase
     private RepoInfo ToRepoInfo(Repository r, bool canManage)
         // Id first: the /{provider}/r/{owner}/{name} route resolves it to forward into the
         // generic Spark detail page.
-        => new(r.Id!, r.OwnerLogin, r.Name, r.FullName, r.IsPrivate, r.DefaultBranch, r.LatestCoverage, r.LatestCoverageSha,
+        => new(r.Id.Value, r.OwnerLogin, r.Name, r.FullName, r.IsPrivate, r.DefaultBranch, r.LatestCoverage, r.LatestCoverageSha,
             canManage, canManage ? r.BadgeToken : null, configuration["Coverage:BaseUrl"]?.TrimEnd('/'));
 }

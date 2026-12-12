@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -36,9 +37,8 @@ public class ExternalLoginHandoffTests(SparkSharedDatabase database)
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-                    services.AddSparkAuthentication<SparkUser>();
-                    services.Configure<SparkAuthenticationOptions>(o => o.LocalCredentials = SparkLocalCredentials.Full);
+                    // The module reads its options when it is added (which routes to map), so they go in here.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(o => o.LocalCredentials = SparkLocalCredentials.Full));
                     services.AddTestMailSink();
                     // A cookie scheme stands in for a provider: its challenge is a 302 to LoginPath
                     // carrying the callback URL, which is exactly the part under test.
@@ -62,7 +62,7 @@ public class ExternalLoginHandoffTests(SparkSharedDatabase database)
                     app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 
         return host.GetTestServer();
     }

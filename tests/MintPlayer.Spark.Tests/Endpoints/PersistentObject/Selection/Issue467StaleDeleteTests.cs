@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Tests._Infrastructure;
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using MintPlayer.Spark.Testing;
 using Raven.Client.Documents;
@@ -17,7 +19,7 @@ namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject.Selection;
 /// <c>/po/delete-many</c>), taken from the load or the query row. (b) is a probe: it records what
 /// Raven returns.
 /// </remarks>
-public class Issue467StaleDeleteTests(ITestOutputHelper output) : SparkTestDriver
+public class Issue467StaleDeleteTests : SparkTestDriver
 {
     private const string Id = "I467Items/1";
 
@@ -26,7 +28,7 @@ public class Issue467StaleDeleteTests(ITestOutputHelper output) : SparkTestDrive
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _host = await I467Host.StartAsync(Store);
+        _host = await I467Host.StartAsync(Database);
     }
 
     public override async Task DisposeAsync()
@@ -35,20 +37,23 @@ public class Issue467StaleDeleteTests(ITestOutputHelper output) : SparkTestDrive
         await base.DisposeAsync();
     }
 
-    private Task SeedItemAsync() => SeedAsync(session => session.StoreAsync(new I467Item { Id = Id, Name = "item", Remark = "original" }));
+    /// <summary>The host's store, which knows the #467 types on every store (#777).</summary>
+    private ISparkStore HostStore => _host.Factory.GetService<ISparkStore>();
+
+    private Task SeedItemAsync() => _host.Factory.SeedAsync(session => session.StoreAsync(new I467Item { Id = Id, Name = "item", Remark = "original" }));
 
     /// <summary>User A's edit, landing after user B loaded the grid.</summary>
     private async Task EditConcurrentlyAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = HostStore.OpenSession();
         var item = await session.LoadAsync<I467Item>(Id);
-        item.Remark = "edited by A";
+        item!.Remark = "edited by A";
         await session.SaveChangesAsync();
     }
 
     private async Task<I467Item?> LoadStoredAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = HostStore.OpenSession();
         return await session.LoadAsync<I467Item>(Id);
     }
 
@@ -90,7 +95,8 @@ public class Issue467StaleDeleteTests(ITestOutputHelper output) : SparkTestDrive
         using var doc = System.Text.Json.JsonDocument.Parse(body);
         var root = doc.RootElement.TryGetProperty("result", out var result) ? result : doc.RootElement;
         return root.GetProperty("items").EnumerateArray()
-            .Where(item => item.GetProperty("id").GetString() == Id)
+            // Ids compare ignoring case: a relational store keeps them lower case (#536 D7).
+            .Where(item => string.Equals(item.GetProperty("id").GetString(), Id, StringComparison.OrdinalIgnoreCase))
             .Select(item => item.TryGetProperty("etag", out var etag) ? etag.GetString() : null)
             .Single();
     }
@@ -103,9 +109,7 @@ public class Issue467StaleDeleteTests(ITestOutputHelper output) : SparkTestDrive
         await SeedItemAsync();
         await EditConcurrentlyAsync();
 
-        string stored;
-        using (var session = Store.OpenAsyncSession())
-            stored = session.Advanced.GetChangeVectorFor(await session.LoadAsync<I467Item>(Id));
+        var stored = await StoredEtag.OfAsync<I467Item>(HostStore, Id);
 
         (await ListedEtagAsync()).Should().Be(stored);
     }
@@ -163,95 +167,113 @@ public class Issue467StaleDeleteTests(ITestOutputHelper output) : SparkTestDrive
         (await LoadStoredAsync()).Should().BeNull();
     }
 
-    // ---- S5 (b) projection probe -------------------------------------------------------------------
-
-    public class I467ItemsIndex : AbstractIndexCreationTask<I467Item>
+    /// <summary>
+    /// The RavenDB half: which change vector a projected index result carries is a question about RavenDB's
+    /// projections (#467 S5b, #777 S6).
+    /// </summary>
+    public sealed class OnRavenDB(ITestOutputHelper output) : MintPlayer.Spark.Testing.RavenSparkTestDriver
     {
-        public I467ItemsIndex()
+        private Task SeedItemAsync() => SeedAsync(session => session.StoreAsync(new I467Item { Id = Id, Name = "item", Remark = "original" }));
+
+        /// <summary>User A's edit, landing after user B loaded the grid.</summary>
+        private async Task EditConcurrentlyAsync()
         {
-            Map = items => from i in items select new { i.Name, i.Remark };
-            StoreAllFields(FieldStorage.Yes);
-        }
-    }
-
-    public class I467ItemView
-    {
-        public string? Id { get; set; }
-        public string? Name { get; set; }
-        public string? Remark { get; set; }
-    }
-
-    // S5b / D14: does a projected result carry the DOCUMENT's change vector? Records every variant;
-    // asserts the variant D14 needs (stored-field index projection, streamed with metadata).
-    [Fact]
-    public async Task S5b_probe_projection_change_vector_vs_document_change_vector()
-    {
-        await SeedItemAsync();
-        await EditConcurrentlyAsync(); // a second version, so a stale/index-entry CV would differ
-        await new I467ItemsIndex().ExecuteAsync(Store);
-        await WaitForIndexesAsync();
-
-        string documentCv;
-        using (var session = Store.OpenAsyncSession())
-        {
-            var doc = await session.LoadAsync<I467Item>(Id);
-            documentCv = session.Advanced.GetChangeVectorFor(doc);
-        }
-        output.WriteLine($"document CV                                  : {documentCv}");
-
-        var observed = new Dictionary<string, string?>();
-
-        // 1. Index projection (stored fields), materialised: is the projected object tracked?
-        using (var session = Store.OpenAsyncSession())
-        {
-            var list = await session.Query<I467Item, I467ItemsIndex>().ProjectInto<I467ItemView>().ToListAsync();
-            observed["index ProjectInto, GetChangeVectorFor"] = Try(() => session.Advanced.GetChangeVectorFor(list[0]));
-            observed["index ProjectInto, metadata @change-vector"] = Try(() => session.Advanced.GetMetadataFor(list[0]).TryGetValue("@change-vector", out var cv) ? cv?.ToString() : "(absent)");
+            using var session = Store.OpenAsyncSession();
+            var item = await session.LoadAsync<I467Item>(Id);
+            item.Remark = "edited by A";
+            await session.SaveChangesAsync();
         }
 
-        // 2. Index projection, streamed: StreamResult carries ChangeVector + Metadata per result.
-        using (var session = Store.OpenAsyncSession())
+        // ---- S5 (b) projection probe -------------------------------------------------------------------
+
+        public class I467ItemsIndex : AbstractIndexCreationTask<I467Item>
         {
-            var query = session.Query<I467Item, I467ItemsIndex>().ProjectInto<I467ItemView>();
-            await using var stream = await session.Advanced.StreamAsync(query);
-            while (await stream.MoveNextAsync())
+            public I467ItemsIndex()
             {
-                observed["index ProjectInto, stream ChangeVector"] = stream.Current.ChangeVector ?? "(null)";
-                observed["index ProjectInto, stream metadata @change-vector"] =
-                    stream.Current.Metadata.TryGetValue("@change-vector", out var cv) ? cv?.ToString() : "(absent)";
+                Map = items => from i in items select new { i.Name, i.Remark };
+                StoreAllFields(FieldStorage.Yes);
             }
         }
 
-        // 3. Collection (auto-index) query with a select projection, materialised and streamed.
-        using (var session = Store.OpenAsyncSession())
+        public class I467ItemView
         {
-            var list = await session.Query<I467Item>().Select(i => new I467ItemView { Id = i.Id, Name = i.Name }).ToListAsync();
-            observed["collection Select, GetChangeVectorFor"] = Try(() => session.Advanced.GetChangeVectorFor(list[0]));
-
-            var query = session.Query<I467Item>().Select(i => new I467ItemView { Id = i.Id, Name = i.Name });
-            await using var stream = await session.Advanced.StreamAsync(query);
-            while (await stream.MoveNextAsync())
-                observed["collection Select, stream ChangeVector"] = stream.Current.ChangeVector ?? "(null)";
+            public string? Id { get; set; }
+            public string? Name { get; set; }
+            public string? Remark { get; set; }
         }
 
-        // 4. Full-entity index query (no projection): the baseline.
-        using (var session = Store.OpenAsyncSession())
+        // S5b / D14: does a projected result carry the DOCUMENT's change vector? Records every variant;
+        // asserts the variant D14 needs (stored-field index projection, streamed with metadata).
+        [Fact]
+        public async Task S5b_probe_projection_change_vector_vs_document_change_vector()
         {
-            var list = await session.Query<I467Item, I467ItemsIndex>().ToListAsync();
-            observed["index full entity, GetChangeVectorFor"] = Try(() => session.Advanced.GetChangeVectorFor(list[0]));
+            await SeedItemAsync();
+            await EditConcurrentlyAsync(); // a second version, so a stale/index-entry CV would differ
+            await new I467ItemsIndex().ExecuteAsync(Store);
+            await WaitForIndexesAsync();
+
+            string documentCv;
+            using (var session = Store.OpenAsyncSession())
+            {
+                var doc = await session.LoadAsync<I467Item>(Id);
+                documentCv = session.Advanced.GetChangeVectorFor(doc);
+            }
+            output.WriteLine($"document CV                                  : {documentCv}");
+
+            var observed = new Dictionary<string, string?>();
+
+            // 1. Index projection (stored fields), materialised: is the projected object tracked?
+            using (var session = Store.OpenAsyncSession())
+            {
+                var list = await session.Query<I467Item, I467ItemsIndex>().ProjectInto<I467ItemView>().ToListAsync();
+                observed["index ProjectInto, GetChangeVectorFor"] = Try(() => session.Advanced.GetChangeVectorFor(list[0]));
+                observed["index ProjectInto, metadata @change-vector"] = Try(() => session.Advanced.GetMetadataFor(list[0]).TryGetValue("@change-vector", out var cv) ? cv?.ToString() : "(absent)");
+            }
+
+            // 2. Index projection, streamed: StreamResult carries ChangeVector + Metadata per result.
+            using (var session = Store.OpenAsyncSession())
+            {
+                var query = session.Query<I467Item, I467ItemsIndex>().ProjectInto<I467ItemView>();
+                await using var stream = await session.Advanced.StreamAsync(query);
+                while (await stream.MoveNextAsync())
+                {
+                    observed["index ProjectInto, stream ChangeVector"] = stream.Current.ChangeVector ?? "(null)";
+                    observed["index ProjectInto, stream metadata @change-vector"] =
+                        stream.Current.Metadata.TryGetValue("@change-vector", out var cv) ? cv?.ToString() : "(absent)";
+                }
+            }
+
+            // 3. Collection (auto-index) query with a select projection, materialised and streamed.
+            using (var session = Store.OpenAsyncSession())
+            {
+                var list = await session.Query<I467Item>().Select(i => new I467ItemView { Id = i.Id, Name = i.Name }).ToListAsync();
+                observed["collection Select, GetChangeVectorFor"] = Try(() => session.Advanced.GetChangeVectorFor(list[0]));
+
+                var query = session.Query<I467Item>().Select(i => new I467ItemView { Id = i.Id, Name = i.Name });
+                await using var stream = await session.Advanced.StreamAsync(query);
+                while (await stream.MoveNextAsync())
+                    observed["collection Select, stream ChangeVector"] = stream.Current.ChangeVector ?? "(null)";
+            }
+
+            // 4. Full-entity index query (no projection): the baseline.
+            using (var session = Store.OpenAsyncSession())
+            {
+                var list = await session.Query<I467Item, I467ItemsIndex>().ToListAsync();
+                observed["index full entity, GetChangeVectorFor"] = Try(() => session.Advanced.GetChangeVectorFor(list[0]));
+            }
+
+            foreach (var (key, value) in observed)
+                output.WriteLine($"{key,-45}: {value}{(value == documentCv ? "   (== document CV)" : string.Empty)}");
+
+            var summary = string.Join(" | ", observed.Select(kv => $"{kv.Key} = {kv.Value}"));
+            observed["index ProjectInto, stream ChangeVector"].Should().Be(documentCv,
+                $"D14 needs the document's change vector on a projected row; document CV = {documentCv}; observed: {summary}");
         }
 
-        foreach (var (key, value) in observed)
-            output.WriteLine($"{key,-45}: {value}{(value == documentCv ? "   (== document CV)" : string.Empty)}");
-
-        var summary = string.Join(" | ", observed.Select(kv => $"{kv.Key} = {kv.Value}"));
-        observed["index ProjectInto, stream ChangeVector"].Should().Be(documentCv,
-            $"D14 needs the document's change vector on a projected row; document CV = {documentCv}; observed: {summary}");
-    }
-
-    private static string? Try(Func<string?> probe)
-    {
-        try { return probe() ?? "(null)"; }
-        catch (Exception ex) { return $"throws {ex.GetType().Name}: {ex.Message.Split('\n')[0]}"; }
+        private static string? Try(Func<string?> probe)
+        {
+            try { return probe() ?? "(null)"; }
+            catch (Exception ex) { return $"throws {ex.GetType().Name}: {ex.Message.Split('\n')[0]}"; }
+        }
     }
 }

@@ -4,11 +4,12 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Authorization.Agents;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Services;
-using Raven.Client.Documents;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Mcp;
 
@@ -16,11 +17,13 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// Setup 3 for the Mcp package (MCP PRD D4): the embedded authorization server's access tokens on <c>/mcp</c>. The
 /// token's <c>sub</c> is the local user id, so the user's groups come from the store per request (§4.6).
 /// </summary>
-internal sealed class OidcAgentCredentialScheme(
-    AgentGrantStore grants,
-    SparkIdentityProviderOptions options,
-    IHostEnvironment environment) : IAgentCredentialScheme
+[Register(typeof(MintPlayer.Spark.Abstractions.IAgentCredentialScheme), ServiceLifetime.Singleton, "OidcMcpLocalEndpointServices", Mode = ERegistrationMode.TryAddEnumerable)]
+internal sealed partial class OidcAgentCredentialScheme : IAgentCredentialScheme
 {
+    [Inject] private readonly AgentGrantStore grants;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+    [Inject] private readonly IHostEnvironment environment;
+
     public const string SchemeName = "Spark.IdentityProvider.Agent";
 
     /// <summary>The claim carrying the agent grant's id, set by <see cref="OidcAgentBearerHandler"/>.</summary>
@@ -49,7 +52,7 @@ internal sealed class OidcAgentCredentialScheme(
         if (grant is null)
             return null;
 
-        var agent = new AgentInformation(grant.Kind, grant.ClientId, grant.VerifiedHost, grant.Name, principal) { GrantId = grant.Id };
+        var agent = new AgentInformation(grant.Kind, grant.ClientId, grant.VerifiedHost, grant.Name, principal) { GrantId = grant.Id.Value };
         return new AgentCredential(agent, grant.ToScope());
     }
 }
@@ -62,20 +65,19 @@ internal sealed class OidcAgentCredentialScheme(
 /// user's current security stamp (D11, D12). The principal carries the role and group claims of the user's cookie
 /// (<see cref="IAgentRoleClaimsProvider"/>), made per request.
 /// </summary>
-internal sealed partial class OidcAgentBearerHandler(
-    IOptionsMonitor<AuthenticationSchemeOptions> schemeOptions,
-    ILoggerFactory loggerFactory,
-    UrlEncoder encoder,
-    IDocumentStore store,
-    OidcKeyRing keys,
-    OidcIssuer issuer,
-    OidcMcpResources resources,
-    AgentGrantStore grants,
-    AgentRequestUser users,
-    IAgentRoleClaimsProvider roleClaims,
-    TimeProvider time)
-    : AuthenticationHandler<AuthenticationSchemeOptions>(schemeOptions, loggerFactory, encoder)
+internal sealed partial class OidcAgentBearerHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
+    // The generator forwards AuthenticationHandler's current constructor (options, logger, encoder), never the
+    // obsolete one taking ISystemClock (MintPlayer.SourceGenerators 14, Dotnet.Tools#222).
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OidcKeyRing keys;
+    [Inject] private readonly OidcIssuer issuer;
+    [Inject] private readonly OidcMcpResources resources;
+    [Inject] private readonly AgentGrantStore grants;
+    [Inject] private readonly AgentRequestUser users;
+    [Inject] private readonly IAgentRoleClaimsProvider roleClaims;
+    [Inject] private readonly TimeProvider time;
+
     private const string BearerPrefix = "Bearer ";
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -88,7 +90,7 @@ internal sealed partial class OidcAgentBearerHandler(
         if (token.Count(c => c == '.') != 2)
             return AuthenticateResult.NoResult();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var resolved = await AccessTokens.ResolveAsync(session, keys, token, issuer.Resolve(Request), Context.RequestAborted);
         if (resolved is null)
             return Refuse("not a token of this server");
@@ -109,7 +111,7 @@ internal sealed partial class OidcAgentBearerHandler(
         if (AgentRequestUser.IsLockedOut(user, time.GetUtcNow()))
             return Refuse("user locked out");
 
-        var grant = await grants.GetAsync(AgentGrantIds.Application(userId, clientId), Context.RequestAborted);
+        var grant = await grants.GetAsync(AgentGrantIds.Application(userId, clientId).Value, Context.RequestAborted);
         if (grant is null || !string.Equals(grant.UserId, userId, StringComparison.Ordinal)
             || !string.Equals(grant.OidcGrantId, resolved.Record?.AuthorizationId, StringComparison.Ordinal))
             return Refuse("no agent grant");
@@ -129,7 +131,7 @@ internal sealed partial class OidcAgentBearerHandler(
                 new Claim("name", user.UserName ?? userId),
                 new Claim("client_id", clientId),
                 new Claim("scope", resolved.Scope ?? string.Empty),
-                new Claim(OidcAgentCredentialScheme.GrantClaim, grant.Id!),
+                new Claim(OidcAgentCredentialScheme.GrantClaim, grant.Id.Value),
                 .. roles.Claims,
             ],
             Scheme.Name, "name", roles.RoleClaimType);

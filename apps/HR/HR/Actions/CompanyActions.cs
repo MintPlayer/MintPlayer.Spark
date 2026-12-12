@@ -14,10 +14,8 @@ namespace HR.Actions;
 /// to be a decision somebody wrote down rather than a gap nobody noticed.
 /// </para>
 /// </summary>
-public class CompanyActions : DefaultPersistentObjectActions<Company>, ISparkOwnsRowSecurity
+public partial class CompanyActions : DefaultPersistentObjectActions<Company>, ISparkOwnsRowSecurity
 {
-    public CompanyActions(IEntityMapper entityMapper) : base(entityMapper) { }
-
     /// <summary>
     /// A company added from a person's Company picker (<b>Add new</b>, reference add-new PRD) gets a short
     /// popup: the brand colours are left for the company's own page. The name is already prefilled with

@@ -365,7 +365,7 @@ and shared by `[SparkAuthorize(Group = …)]`, which matches a provider-returned
 by that group's untranslated name.
 
 **The current user.** Code that needs *who* rather than *which groups* — audit stamping, moderation —
-injects `ISparkCurrentUser` (`Id`, `IsAuthenticated`), scoped, which reads the principal's
+injects `ISparkCurrentPrincipal` (`Id`, `IsAuthenticated`), scoped, which reads the principal's
 `NameIdentifier` claim by default. It is an id, never a name; replace the registration to resolve it
 differently.
 
@@ -572,7 +572,8 @@ exist?" for a caller who may not see it.
 ## In tests
 
 ```csharp
-new SparkEndpointFactory<MyContext>(store, models,
+// Inside a SparkTestDriver<MyContext>: Database is the test's own, on whichever store the project picks.
+new SparkEndpointFactory<MyContext>(Database, models,
     security: SparkTestSecurity.Permissive.Without("Secret"));
 ```
 

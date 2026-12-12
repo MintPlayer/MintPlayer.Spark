@@ -4,8 +4,6 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Organizations.Models;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Organizations;
 
@@ -76,13 +74,12 @@ public class OrganizationsRootPickerTests : OrganizationsTestHost
         var nob = await SeedUserAsync("nob");
         var acme = await SeedOrganizationAsync("Acme", ann, (vic, OrganizationRole.Viewer));
         var other = await SeedOrganizationAsync("Other", own);
-        using (var session = Store.OpenAsyncSession())
-            await session.Query<Organization>().Customize(c => c.WaitForNonStaleResults()).ToListAsync();
+        await Factory.WaitForConsistencyAsync(TimeSpan.FromSeconds(30));
 
         var callers = new (string Label, string? UserId, HttpStatusCode Status, string Ids)[]
         {
-            ("member", vic.Id, HttpStatusCode.OK, acme.Id!),
-            ("owner", own.Id, HttpStatusCode.OK, other.Id!),
+            ("member", vic.Id, HttpStatusCode.OK, acme.Id.Value),
+            ("owner", own.Id, HttpStatusCode.OK, other.Id.Value),
             ("no organization", nob.Id, HttpStatusCode.OK, ""),
             ("anonymous", null, HttpStatusCode.Unauthorized, "-"),
         };

@@ -1,7 +1,7 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Settings;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
+using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Entities;
 using SeoTester.LookupReferences;
 using SeoTester.Messaging;
@@ -16,13 +16,15 @@ namespace SeoTester.Monitoring;
 /// <c>ManifestScanScheduler</c> pattern) and their next slot. The message's recipient starts the audit through
 /// <c>AuditStarter</c>, under the same gates, quota and cool-down as a member's click.
 /// </summary>
-public sealed class MonitoringScheduler(
-    IDocumentStore store,
-    IMessageBus bus,
-    ISparkSettings settings,
-    TimeProvider time,
-    ILogger<MonitoringScheduler> logger)
+[Register(ServiceLifetime.Scoped)]
+public sealed partial class MonitoringScheduler
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IMessageBus bus;
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly TimeProvider time;
+    [Inject] private readonly ILogger<MonitoringScheduler> logger;
+
     /// <summary>Dispatches up to <paramref name="batch"/> due slots; returns how many.</summary>
     public async Task<int> DispatchDueAsync(int batch, CancellationToken cancellationToken)
     {
@@ -31,22 +33,24 @@ public sealed class MonitoringScheduler(
             return 0;
 
         var now = time.GetUtcNow().UtcDateTime;
-        using var session = store.OpenAsyncSession();
-        var query = session.Query<Site>()
-            // Not stale: a slot advanced by the previous sweep must not be dispatched again (its key would dedupe it, but
-            // then the slot would never advance). Untracked: the only write is the patch below.
-            .Customize(c => c.NoTracking().WaitForNonStaleResults(TimeSpan.FromSeconds(10)))
-            .Where(s => s.NextMonitoringRunAtUtc <= now && s.Monitoring.In(MonitoringSchedule.Weekly, MonitoringSchedule.Monthly));
+        using var session = store.OpenSession();
+        IReadOnlyList<string> scheduled = [MonitoringSchedule.Weekly, MonitoringSchedule.Monthly];
+        // Not stale: a slot advanced by the previous sweep must not be dispatched again (its key would dedupe it, but
+        // then the slot would never advance).
+        var query = session.Query<Site>(TimeSpan.FromSeconds(10))
+            .Where(s => s.NextMonitoringRunAtUtc <= now && scheduled.Contains(s.Monitoring!));
         if (gate == SeoFeatureScope.VerifiedOnly)
             query = query.Where(s => s.IsVerified);
-        var due = await query.OrderBy(s => s.NextMonitoringRunAtUtc).Take(batch).ToListAsync(cancellationToken);
+        var due = await session.ToListAsync(query.OrderBy(s => s.NextMonitoringRunAtUtc).Take(batch), cancellationToken);
 
         foreach (var site in due)
         {
+            // Untracked: the only write is the patch below, so the save never writes back a site as this sweep read it.
+            session.Evict(site);
             var slot = site.NextMonitoringRunAtUtc!.Value;
-            await bus.BroadcastOnceAsync(new MonitoredAuditMessage(site.Id!, slot), MonitoringPlan.SlotKey(site.Id!, slot), cancellationToken);
+            await bus.BroadcastOnceAsync(new MonitoredAuditMessage(site.Id.Value, slot), MonitoringPlan.SlotKey(site.Id.Value, slot), cancellationToken);
             // A patch of the one field: the sweep never writes back a profile edit or a verification it did not read.
-            session.Advanced.Patch<Site, DateTime?>(site.Id!, s => s.NextMonitoringRunAtUtc, MonitoringPlan.NextAfter(site.Monitoring, slot, now));
+            session.PatchSet<Site, DateTime?>(site.Id.Value, s => s.NextMonitoringRunAtUtc, MonitoringPlan.NextAfter(site.Monitoring, slot, now));
         }
         if (due.Count > 0)
         {

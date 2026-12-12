@@ -1,8 +1,9 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Ingestion;
 using Microsoft.Extensions.Logging.Abstractions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Ingestion;
@@ -12,15 +13,14 @@ namespace CodeCoverage.Tests.Ingestion;
 /// summaries) are deleted; the Commit survives with its display summary but
 /// no dangling LatestBuildId; default-branch commits are never touched.
 /// </summary>
-public class DeletePullRequestBuildsRecipientTests : CoverageRavenTest
+public class DeletePullRequestBuildsRecipientTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoGitHubId = 99;
 
-    private static async Task<string> SeedPrCommit(IDocumentStore store, string sha, string branch, int prNumber)
+    private static async Task<string> SeedPrCommit(ISparkStore store, string sha, string branch, int prNumber)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var buildId = Build.DocumentId(EForgeProvider.GitHub, RepoGitHubId, sha, 1, 1);
         await session.StoreAsync(new Commit
         {
@@ -42,8 +42,8 @@ public class DeletePullRequestBuildsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Merged_pr_build_documents_are_deleted_and_the_commit_survives_clean()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository
             {
@@ -54,15 +54,15 @@ public class DeletePullRequestBuildsRecipientTests : CoverageRavenTest
         }
         var prBuildId = await SeedPrCommit(store, "feat0000", "feature", prNumber: 5);
         var masterBuildId = await SeedPrCommit(store, "mast0000", "master", prNumber: 5);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var recipient = new DeletePullRequestBuildsRecipient(session, NullLogger<DeletePullRequestBuildsRecipient>.Instance);
             await recipient.HandleAsync(new DeletePullRequestBuildsMessage { RepositoryGitHubId = RepoGitHubId, PullRequestNumber = 5 });
         }
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         (await verify.LoadAsync<Build>(prBuildId)).Should().BeNull();
         (await verify.LoadAsync<BuildTreeSummary>(BuildTreeSummary.DocumentId(prBuildId))).Should().BeNull();
         (await verify.LoadAsync<FileCoverage>(FileCoverage.DocumentId(prBuildId, "libs/a/x.ts"))).Should().BeNull();
@@ -81,8 +81,8 @@ public class DeletePullRequestBuildsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Other_pull_requests_data_is_untouched()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository
             {
@@ -92,15 +92,15 @@ public class DeletePullRequestBuildsRecipientTests : CoverageRavenTest
             await seed.SaveChangesAsync();
         }
         var otherBuildId = await SeedPrCommit(store, "other000", "another-feature", prNumber: 6);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var recipient = new DeletePullRequestBuildsRecipient(session, NullLogger<DeletePullRequestBuildsRecipient>.Instance);
             await recipient.HandleAsync(new DeletePullRequestBuildsMessage { RepositoryGitHubId = RepoGitHubId, PullRequestNumber = 5 });
         }
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         (await verify.LoadAsync<Build>(otherBuildId)).Should().NotBeNull();
     }
 }

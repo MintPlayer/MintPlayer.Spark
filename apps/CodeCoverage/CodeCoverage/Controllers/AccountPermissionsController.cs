@@ -2,11 +2,9 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using Microsoft.AspNetCore.Mvc;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Services;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Controllers;
 
@@ -22,7 +20,7 @@ namespace CodeCoverage.Controllers;
 [SparkAuthorize("Manage", "RepoSettings")]
 public partial class AccountPermissionsController : ControllerBase
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly IEnumerable<IForgeInstallationPermissions> permissionSources;
 
@@ -45,9 +43,9 @@ public partial class AccountPermissionsController : ControllerBase
         if (!owners.Contains(ownerKey, StringComparer.OrdinalIgnoreCase))
             return NotFound();
 
-        var account = await session.Query<Account, Indexes.Accounts_Overview>()
-            .Where(a => a.OwnerKey == ownerKey)
-            .FirstOrDefaultAsync(cancellationToken);
+        var row = await session.FirstOrDefaultAsync(session.Query<Indexes.VAccount, Indexes.Accounts_Overview_View>()
+            .Where(a => a.OwnerKey == ownerKey), cancellationToken);
+        var account = row?.Id is { } accountId ? await session.LoadAsync<Account>(accountId, cancellationToken) : null;
         if (account is null)
             return NotFound();
 

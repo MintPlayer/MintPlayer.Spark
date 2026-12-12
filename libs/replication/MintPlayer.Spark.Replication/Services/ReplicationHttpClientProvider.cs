@@ -3,7 +3,7 @@ using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
-using MintPlayer.Spark.Replication.Abstractions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Replication.Services;
 
@@ -23,15 +23,11 @@ internal interface IReplicationHttpClientProvider
     HttpClient GetClient(string targetModule);
 }
 
-internal sealed class ReplicationHttpClientProvider : IReplicationHttpClientProvider, IDisposable
+[Register(typeof(IReplicationHttpClientProvider), ServiceLifetime.Singleton)]
+internal sealed partial class ReplicationHttpClientProvider : IReplicationHttpClientProvider, IDisposable
 {
-    private readonly IOptions<SparkReplicationOptions> _optionsAccessor;
+    [Inject] private readonly IOptions<SparkReplicationOptions> _optionsAccessor;
     private readonly ConcurrentDictionary<string, HttpClient> _byTarget = new(StringComparer.OrdinalIgnoreCase);
-
-    public ReplicationHttpClientProvider(IOptions<SparkReplicationOptions> optionsAccessor)
-    {
-        _optionsAccessor = optionsAccessor;
-    }
 
     public HttpClient GetClient(string targetModule)
     {
@@ -66,7 +62,7 @@ internal sealed class ReplicationHttpClientProvider : IReplicationHttpClientProv
                 handler.ClientCertificateOptions = ClientCertificateOption.Manual;
             }
 
-            return new HttpClient(handler, disposeHandler: true);
+            return new HttpClient(handler, disposeHandler: true) { Timeout = _optionsAccessor.Value.HttpTimeout };
         });
     }
 

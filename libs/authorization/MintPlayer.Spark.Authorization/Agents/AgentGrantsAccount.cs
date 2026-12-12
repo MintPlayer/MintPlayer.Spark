@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 
 namespace MintPlayer.Spark.Authorization.Agents;
@@ -17,14 +18,16 @@ namespace MintPlayer.Spark.Authorization.Agents;
 /// not silently trimmed, so what the page shows is what was stored. The call still intersects every layer again
 /// (D6): the grant only ever narrows.
 /// </remarks>
-internal sealed partial class AgentGrantsAccount(
-    AgentGrantStore grants,
-    AgentRequestUser users,
-    IServiceProvider services,
-    IEnumerable<ISparkConnectedApplicationSource> sources,
-    TimeProvider time,
-    ILogger<AgentGrantsAccount> logger)
+[Register(ServiceLifetime.Scoped, "SparkAgentAccessServices", Mode = ERegistrationMode.TryAdd)]
+internal sealed partial class AgentGrantsAccount
 {
+    [Inject] private readonly AgentGrantStore grants;
+    [Inject] private readonly AgentRequestUser users;
+    [Inject] private readonly IServiceProvider services;
+    [Inject] private readonly IEnumerable<ISparkConnectedApplicationSource> sources;
+    [Inject] private readonly TimeProvider time;
+    [Inject] private readonly ILogger<AgentGrantsAccount> logger;
+
     private const int MaxNameLength = 100;
 
     /// <summary>Whether the page has anything to show: the Mcp package (agents) or a contributing package.</summary>
@@ -119,7 +122,7 @@ internal sealed partial class AgentGrantsAccount(
             SecurityStamp = user.SecurityStamp ?? string.Empty,
         };
         await grants.SaveAsync(grant, cancellationToken);
-        LogTokenCreated(logger, userId, grant.Id, grant.ExpiresAt.Value);
+        LogTokenCreated(logger, userId, grant.Id.Value, grant.ExpiresAt.Value);
 
         return AgentResult<AgentTokenCreated>.Ok(new AgentTokenCreated(token, AgentGrantIds.KeyOf(grant), grant.ExpiresAt.Value));
     }
@@ -127,7 +130,7 @@ internal sealed partial class AgentGrantsAccount(
     /// <summary>Changes a grant's types and read/changes; the agent's next call uses them.</summary>
     public async Task<AgentResult<bool>> UpdateAsync(ClaimsPrincipal principal, string userId, AgentGrantUpdateRequest request, CancellationToken cancellationToken)
     {
-        if (AgentGrantIds.FromKey(userId, request.Key) is not { } id || await grants.GetOwnAsync(userId, id, cancellationToken) is not { } grant)
+        if (AgentGrantIds.FromKey(userId, request.Key) is not { } id || await grants.GetOwnAsync(userId, id.Value, cancellationToken) is not { } grant)
             return AgentResult<bool>.NotFound();
 
         var exposure = Exposure;
@@ -151,7 +154,7 @@ internal sealed partial class AgentGrantsAccount(
             grant.SecurityStamp = user.SecurityStamp ?? string.Empty;
         }
         await grants.SaveAsync(grant, cancellationToken);
-        LogGrantChanged(logger, userId, grant.Id!, grant.Permissions.ToString(), grant.Types is null ? "all" : string.Join(",", grant.Types.Select(t => t.Name)));
+        LogGrantChanged(logger, userId, grant.Id.Value, grant.Permissions.ToString(), grant.Types is null ? "all" : string.Join(",", grant.Types.Select(t => t.Name)));
         return AgentResult<bool>.Ok(true);
     }
 
@@ -162,7 +165,7 @@ internal sealed partial class AgentGrantsAccount(
     /// </summary>
     public async Task<bool> RevokeAsync(string userId, string? key, CancellationToken cancellationToken)
     {
-        if (AgentGrantIds.FromKey(userId, key) is not { } id || await grants.GetOwnAsync(userId, id, cancellationToken) is not { } grant)
+        if (AgentGrantIds.FromKey(userId, key) is not { } id || await grants.GetOwnAsync(userId, id.Value, cancellationToken) is not { } grant)
             return false;
 
         if (grant.Kind == EAgentKind.ExternalAuthorizationServer)
@@ -170,12 +173,12 @@ internal sealed partial class AgentGrantsAccount(
             grant.RevokedAt ??= time.GetUtcNow();
             await grants.SaveAsync(grant, cancellationToken);
         }
-        else if (!await grants.DeleteAsync(userId, id, cancellationToken))
+        else if (!await grants.DeleteAsync(userId, id.Value, cancellationToken))
         {
             return false;
         }
 
-        LogGrantRevoked(logger, userId, id);
+        LogGrantRevoked(logger, userId, id.Value);
 
         // D12: an embedded-server grant is linked with its OAuth grant; revoking one revokes the other, so the agent's
         // refresh token stops working too, not only its next call.
@@ -226,7 +229,7 @@ internal sealed partial class AgentGrantsAccount(
         => new(EAgentKind.PersonalAccessToken, tokenId, null, name, principal);
 
     private static AgentInformation AgentOf(AgentGrant grant, ClaimsPrincipal principal)
-        => new(grant.Kind, grant.ClientId, grant.VerifiedHost, grant.Name, principal) { GrantId = grant.Id };
+        => new(grant.Kind, grant.ClientId, grant.VerifiedHost, grant.Name, principal) { GrantId = grant.Id.Value };
 
     private static string StatusOf(AgentGrant grant, Identity.SparkUser? user, DateTimeOffset now)
     {

@@ -1,12 +1,15 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Dashboards.Services;
 
 /// <summary>
 /// Samples every value declared with <see cref="SparkDashboardBuilder.History"/> once per
-/// <see cref="SparkDashboardsOptions.SampleInterval"/> into its time series (D14, D29).
+/// <see cref="SparkDashboardsOptions.SampleInterval"/> into its <see cref="IDashboardHistory"/> (D14, D29): RavenDB's time
+/// series, or a store's sample rows (#536 D45).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,16 +22,19 @@ namespace MintPlayer.Spark.Dashboards.Services;
 /// nothing is sampled, because a series without a retention policy grows for ever.
 /// </para>
 /// </remarks>
-internal sealed class DashboardSampler(
-    DashboardCatalog catalog,
-    DashboardReader reader,
-    DashboardStorage storage,
-    DashboardSamplerLease lease,
-    IHostApplicationLifetime lifetime,
-    IOptions<SparkDashboardsOptions> options,
-    TimeProvider time,
-    ILogger<DashboardSampler> logger) : BackgroundService
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable, Forward = true)]
+internal sealed partial class DashboardSampler : BackgroundService
 {
+    [Inject] private readonly DashboardCatalog catalog;
+    [Inject] private readonly DashboardReader reader;
+    [Inject] private readonly IDashboardHistory storage;
+    [Inject] private readonly DashboardSamplerLease lease;
+    [Inject] private readonly IHostApplicationLifetime lifetime;
+    [Inject] private readonly IOptions<SparkDashboardsOptions> options;
+    [Inject] private readonly TimeProvider time;
+    [Inject] private readonly ILogger<DashboardSampler> logger;
+
     /// <summary>The lease lasts three slots: a holder may miss two before a standby takes over.</summary>
     private TimeSpan Ttl => options.Value.SampleInterval * 3;
 
@@ -62,7 +68,7 @@ internal sealed class DashboardSampler(
         }
         catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
         {
-            logger.LogError(ex, "Could not configure the {Collection} collection's time-series policies and revisions; dashboard history is not sampled.", DashboardStorage.Collection);
+            logger.LogError(ex, "Could not prepare the dashboard history (on RavenDB, the {Collection} collection's time-series policies and revisions); dashboard history is not sampled.", DashboardStorage.Collection);
             return;
         }
 

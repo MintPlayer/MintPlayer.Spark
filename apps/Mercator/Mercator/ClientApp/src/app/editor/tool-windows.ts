@@ -1,0 +1,305 @@
+import {
+  dockOpenPanes,
+  openDockPane,
+  reconcileDockLayout,
+  showDockPane,
+  type DockFloatingStackLayout,
+  type DockLayoutInput,
+  type DockLayoutNode,
+  type DockLayoutSnapshot,
+  type DockPaneAnchor,
+  type DockPanesOptions,
+} from '@mintplayer/ng-bootstrap/dock';
+import { SELECT_PANE, type ToolNode, type ToolTree } from './tool-presets';
+import { isOwn, toolIcon, toolName, type Translate } from './tool-tree';
+
+/*
+ * The editor's tool windows (owner, 2026-12-03, §5.50): the viewer's commands in windows of icons, as a surveyor's CAD
+ * (Pythagoras) has them, which float over the drawing, dock beside it and close, through ng-bootstrap's dock. The
+ * command line and the palette (Ctrl+K) stay; the top bar has a toggle per window instead of the windows' commands
+ * (§5.53). The dock draws the windows, the toolbars and their trays itself since ng-bootstrap#474 (§5.52).
+ *
+ * Which windows there are, and what stands in them, is the user's tool set (`tool-set.service.ts`,
+ * docs/mercator_tool_customization_PRD.md); here is where they stand.
+ */
+
+/** The drawing's pane: the viewer, docked, under the windows. */
+export const DRAWING_PANE = 'drawing';
+/** The viewer's toolbar (owner, §5.51): a toolbar of the dock, in its top tray. */
+export const TOOLBAR_PANE = 'toolbar';
+/** The viewer's status bar (owner, §5.51): the CRS and the coordinates (§5.54), a toolbar of the dock's bottom tray. */
+export const STATUS_PANE = 'status';
+/** The layouts as pills (owner, §5.54): a toolbar of the dock's bottom tray. */
+export const LAYOUTS_PANE = 'layouts';
+/** The drafting aids, GRID to LINK (owner, §5.54): a toolbar of the dock's bottom tray. */
+export const AIDS_PANE = 'aids';
+
+/**
+ * Styles PRD D23, D54: the Styles panel's window in a style drawing, and the same window as the Layers window in an
+ * ordinary drawing (its layers' colours and states, which the Layers command opens there). One pane, so a kept
+ * arrangement holds one window whatever the drawing it was kept in. It holds a panel, so no tool set has it.
+ */
+export const STYLES_PANE = 'styles';
+
+/** The Customize window (docs/mercator_tool_customization_PRD.md D18): there while the user customizes, and never kept. */
+export const CUSTOMIZE_PANE = 'customize';
+
+/** A window as the top bar and the Windows menu show it. */
+export interface ToolWindow {
+  readonly pane: string;
+  /** Its title in the page's language, or the user's own name for it. */
+  readonly title: string;
+  readonly icon: string;
+}
+
+/** The windows, in the Windows menu's order: the user's, then the Styles window (Layers in an ordinary drawing, D54). */
+export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate): readonly ToolWindow[] {
+  return [
+    ...tree.map((window) => ({ pane: window.id, title: toolName(window.data, t), icon: toolIcon(window) })),
+    { pane: STYLES_PANE, title: t(styleDrawing ? 'app.windowStyles' : 'app.layers'), icon: 'layers' },
+  ];
+}
+
+/**
+ * The panes as the dock shows them (§5.52), by code and never in the layout, with their titles in the page's language:
+ * - the drawing, without a frame or a tab, never moved, floated or closed;
+ * - the toolbar and the status bar, toolbars of the dock that move by their thumbs but never close;
+ * - the tool windows, each with a caption to move it by and a ×, as wide (docked beside the drawing) or as tall (above
+ *   or below it) as its bar; and while the user customizes them, the Customize window.
+ */
+export function toolPaneOptions(windows: readonly ToolWindow[], customizing: boolean, t: Translate): DockPanesOptions {
+  const tool = (title: string) => ({ title, kind: 'tool' as const, size: 'auto' as const });
+  return {
+    [DRAWING_PANE]: { title: t('app.windowDrawing'), chrome: 'none', closable: false, movable: false, floatable: false },
+    [TOOLBAR_PANE]: { title: t('app.windowToolbar'), kind: 'toolbar', closable: false },
+    [STATUS_PANE]: { title: t('app.windowStatus'), kind: 'toolbar', closable: false },
+    [LAYOUTS_PANE]: { title: t('app.windowLayouts'), kind: 'toolbar', closable: false },
+    [AIDS_PANE]: { title: t('app.windowAids'), kind: 'toolbar', closable: false },
+    ...Object.fromEntries(windows.map((window) => [window.pane, tool(window.title)])),
+    ...(customizing ? { [CUSTOMIZE_PANE]: tool(t('app.windowCustomize')) } : {}),
+  };
+}
+
+/** What the windows' places follow: the user's windows, the dock's panes (`toolPaneOptions`) and its size. */
+export interface ToolDock {
+  readonly tree: ToolTree;
+  readonly options: DockPanesOptions;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The windows a wide screen opens with, top down along the drawing's right edge, as far as the user still has them. */
+const DEFAULT_WINDOWS: readonly (readonly string[])[] = [[SELECT_PANE, 'navigate', 'measure'], ['draw', 'annotate'], ['modify', 'organise'], ['properties', 'ucs']];
+
+/**
+ * A bar's measures (`tool-bar.component.scss`): six buttons of 34 by 32 a row, 6 from its edge, each over its neighbours'
+ * borders. The dock sizes each window to its bar; these only place the windows.
+ */
+const COLUMNS = 6;
+const COLUMN = 34;
+const ROW = 32;
+const OVERLAP = 1;
+const PADDING = 6;
+/** Between two groups: the gap, the rule and its space. */
+const SEPARATOR = 13;
+/**
+ * What the dock adds around a bar, as measured (§5.52): a window's frame, a tool window's caption, the small tabs of a
+ * window of two panes, and a tray of one row of buttons. Only the windows' places depend on them: a wrong one
+ * moves a window by as much, and never cuts its bar.
+ */
+const FRAME = 2;
+const CAPTION = 25;
+const TABS = 30;
+const TRAY = 47;
+const WINDOW_WIDTH = COLUMNS * COLUMN - (COLUMNS - 1) * OVERLAP + 2 * PADDING + FRAME;
+/** The Styles window's (Layers in an ordinary drawing, D54), at its panel's least: 18rem. */
+const PANEL_WINDOW_WIDTH = 288 + FRAME;
+
+/** From this width up, the windows float over the drawing; on a tablet's or a phone's, they are tabs below it (§5.53). */
+export const WIDE_DOCK = 992;
+const MARGIN = 8;
+/** The windows open under the toolbar's tray and above the status bar's. */
+const TOP = TRAY + MARGIN;
+const BOTTOM = TRAY + MARGIN;
+
+/** A bar's height: each group's rows, with a separator between two groups. */
+function barHeight(window: ToolNode | undefined): number {
+  const groups = (window?.children ?? []).map((group) => Math.ceil((group.children?.length ?? 0) / COLUMNS)).filter((rows) => rows > 0);
+  const heights = groups.reduce((sum, rows) => sum + rows * ROW - (rows - 1) * OVERLAP, 0);
+  return Math.max(ROW, heights + Math.max(0, groups.length - 1) * SEPARATOR);
+}
+
+/**
+ * The default windows' places down the right edge: a column, and another to its left when the first is full. They give no
+ * width or height: the dock sizes each window to its bar.
+ */
+function defaultWindows({ tree, width, height }: ToolDock): DockFloatingStackLayout[] {
+  let left = width - MARGIN - WINDOW_WIDTH;
+  let top = TOP;
+  return DEFAULT_WINDOWS.map((panes) => panes.filter((pane) => tree.some((window) => window.id === pane)))
+    .filter((panes) => panes.length > 0)
+    .map((panes) => {
+      const bars = panes.map((pane) => barHeight(tree.find((window) => window.id === pane)));
+      const h = FRAME + CAPTION + (panes.length > 1 ? TABS : 0) + 2 * PADDING + Math.max(...bars);
+      if (top > TOP && top + h > height - BOTTOM) {
+        left -= WINDOW_WIDTH + MARGIN;
+        top = TOP;
+      }
+      const window: DockFloatingStackLayout = {
+        id: panes[0],
+        bounds: { left: Math.max(0, left), top },
+        root: { kind: 'stack', panes, activePane: panes[0] },
+        activePane: panes[0],
+      };
+      top += h + MARGIN;
+      return window;
+    });
+}
+
+/**
+ * The layout a drawing opens with on a dock this large: the drawing, the toolbar in the top tray, and in the bottom one
+ * the status bar lowest, under the layouts and the aids (§5.54). The bottom tray stacks its rows upwards, and a row does
+ * not wrap: a wide screen gives the layouts and the aids one row, a narrower one a row each. A wide screen floats the
+ * windows along the drawing's right edge. A narrower one (a phone's, a tablet's) docks all of them below the drawing as
+ * one stack of tabs, each bar one row (§5.53), with Select in front (lasso PRD D9): no window covers the drawing, and
+ * every tool is two taps away. The user's own windows and the Customize window take their places after those.
+ */
+export function defaultToolLayout(dock: ToolDock): DockLayoutSnapshot {
+  const narrow = dock.width < WIDE_DOCK;
+  const bottom = narrow
+    ? [{ panes: [STATUS_PANE] }, { panes: [AIDS_PANE] }, { panes: [LAYOUTS_PANE] }]
+    : [{ panes: [STATUS_PANE] }, { panes: [LAYOUTS_PANE, AIDS_PANE] }];
+  const toolbars = { top: [{ panes: [TOOLBAR_PANE] }], bottom };
+  const drawing: DockLayoutNode = { kind: 'stack', panes: [DRAWING_PANE] };
+  // The Styles window opens when a style drawing does (the editor), not with the tools.
+  const panes = dock.tree.map((window) => window.id);
+  const layout: DockLayoutSnapshot =
+    narrow && panes.length > 0
+      ? {
+          root: {
+            kind: 'split',
+            direction: 'vertical',
+            children: [drawing, { kind: 'stack', panes, activePane: panes.includes(SELECT_PANE) ? SELECT_PANE : panes[0] }],
+          },
+          floating: [],
+          toolbars,
+        }
+      : { root: drawing, floating: narrow ? [] : defaultWindows(dock), toolbars };
+  return withWindows(layout, [...panes.filter(isOwn), CUSTOMIZE_PANE], dock);
+}
+
+/** The drawing and its bars, without a window: what shows until the dock's size and the user's windows are known. */
+export const BARE_LAYOUT: DockLayoutSnapshot = {
+  root: { kind: 'stack', panes: [DRAWING_PANE] },
+  floating: [],
+  toolbars: { top: [{ panes: [TOOLBAR_PANE] }], bottom: [{ panes: [STATUS_PANE] }, { panes: [LAYOUTS_PANE, AIDS_PANE] }] },
+};
+
+/** Where a bar of the viewer stands when a layout from before it existed is opened (§5.54). */
+const BAR_PLACES: Readonly<Record<string, DockPaneAnchor>> = {
+  [TOOLBAR_PANE]: { kind: 'tray', side: 'top', row: 0, index: 0 },
+  [STATUS_PANE]: { kind: 'tray', side: 'bottom', row: 0, index: 0 },
+  [LAYOUTS_PANE]: { kind: 'tray', side: 'bottom', row: 1, index: 0 },
+  [AIDS_PANE]: { kind: 'tray', side: 'bottom', row: 1, index: 1 },
+};
+
+const panesIn = (node: DockLayoutNode | null | undefined): string[] => (!node ? [] : node.kind === 'stack' ? node.panes : node.children.flatMap(panesIn));
+
+/**
+ * Where a window goes that never stood anywhere:
+ * - on a narrow screen among the tabs below the drawing (§5.53), or below it by itself when no other window is docked;
+ * - on a wide one with the windows it opens with by default, or else floating where its default window stands;
+ * - the user's own, and the Styles window (D54), left of the default windows' columns, under the toolbar, so it covers none
+ *   of their tools: in the corner, the Styles window covered the Layers command among others;
+ * - the Customize window in the left corner, away from all of them.
+ */
+function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): DockPaneAnchor {
+  const { width, height } = dock;
+  if (width < WIDE_DOCK) {
+    const beside = panesIn(layout.root).find((docked) => docked !== DRAWING_PANE);
+    return beside === undefined ? { kind: 'beside', pane: DRAWING_PANE, zone: 'bottom' } : { kind: 'stack', with: beside };
+  }
+  if (pane === CUSTOMIZE_PANE) return { kind: 'floating', bounds: { left: MARGIN, top: TOP } };
+  const open = new Set(dockOpenPanes(layout));
+  const mate = DEFAULT_WINDOWS.find((panes) => panes.includes(pane))?.find((other) => open.has(other));
+  if (mate !== undefined) return { kind: 'stack', with: mate };
+  const defaults = defaultWindows(dock);
+  const home = defaults.find((window) => panesIn(window.root).includes(pane));
+  if (home !== undefined) return { kind: 'floating', bounds: home.bounds };
+  const columns = Math.min(width, ...defaults.map((window) => window.bounds.left));
+  const left = columns - MARGIN - (pane === STYLES_PANE ? PANEL_WINDOW_WIDTH : WINDOW_WIDTH);
+  // One under the other's caption, so each can be taken hold of.
+  const above = isOwn(pane) ? [...open].filter(isOwn).length : 0;
+  return { kind: 'floating', bounds: { left: Math.max(0, left), top: Math.min(TOP + above * (CAPTION + MARGIN), Math.max(TOP, height - BOTTOM - 2 * ROW)) } };
+}
+
+/**
+ * The layout with a closed tool window opened: where the dock last had it, or where a new one goes. On a screen that got
+ * smaller, a window that would hang over the edge moves inside.
+ */
+export function withToolPane(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): DockLayoutSnapshot {
+  const stood = layout.closed?.some((closed) => closed.pane === pane && closed.at.length > 0) === true;
+  return inside(openDockPane(layout, pane, dock.options, stood ? undefined : placeOf(layout, pane, dock)), dock);
+}
+
+const withWindows = (layout: DockLayoutSnapshot, panes: readonly string[], dock: ToolDock): DockLayoutSnapshot =>
+  panes.filter((pane) => pane in dock.options).reduce((arranged, pane) => withToolPane(arranged, pane, dock), layout);
+
+/**
+ * A tool window shown, as a command shows one (D54: Layers in an ordinary drawing): opened when it is closed, as the
+ * Windows menu opens it, or brought to the front of its stack when it is open. Unlike the menu's toggle it never closes
+ * the window.
+ */
+export function withToolPaneShown(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): DockLayoutSnapshot {
+  return dockOpenPanes(layout).includes(pane) ? showDockPane(layout, pane, dock.options) : withToolPane(layout, pane, dock);
+}
+
+/** Any layout the dock takes or writes back, as a snapshot: the dock writes back snapshots, but takes a bare node too. */
+export function snapshotOf(input: DockLayoutInput): DockLayoutSnapshot {
+  if (input === null) return { root: null, floating: [] };
+  if ('kind' in input) return { root: input, floating: [] };
+  return { root: input.root, floating: input.floating ?? [], toolbars: input.toolbars, closed: input.closed };
+}
+
+/** The dock keeps a window without a width by its corner alone; its bar's is known here. */
+function inside(layout: DockLayoutSnapshot, { width }: ToolDock): DockLayoutSnapshot {
+  return {
+    ...layout,
+    floating: layout.floating.map((window) =>
+      window.bounds.width !== undefined || window.bounds.left <= width - WINDOW_WIDTH
+        ? window
+        : { ...window, bounds: { ...window.bounds, left: Math.max(0, width - WINDOW_WIDTH) } },
+    ),
+  };
+}
+
+/** A kept arrangement with the windows the user has now. */
+export interface ArrangedLayout {
+  readonly layout: DockLayoutSnapshot;
+  /** The user's own windows that stood in it and are not among the windows now. */
+  readonly lost: readonly string[];
+}
+
+/**
+ * An arrangement kept from an earlier visit, or the one on the screen, with the windows the user has now
+ * (docs/mercator_tool_customization_PRD.md D14): one that is gone leaves it, and one it doesn't know takes its place in it.
+ * What is no arrangement at all (nothing kept yet, a hand edit) gives the default.
+ */
+export function arrangedLayout(kept: unknown, dock: ToolDock): ArrangedLayout {
+  const { layout, dropped, added } = reconcileDockLayout(kept, {
+    panes: Object.keys(dock.options),
+    place: (pane) => BAR_PLACES[pane] ?? 'closed',
+    paneOptions: dock.options,
+    viewport: { width: dock.width, height: dock.height },
+  });
+  const lost = dropped.filter(isOwn);
+  if (added.includes(DRAWING_PANE)) return { layout: defaultToolLayout(dock), lost };
+  // The Styles window is opened by its drawing.
+  return { layout: withWindows(inside(layout, dock), added.filter((pane) => pane !== STYLES_PANE && !(pane in BAR_PLACES)), dock), lost };
+}
+
+/** The arrangement as it is kept: the Customize window is only there while the user customizes (D18). */
+export function keptLayout(layout: DockLayoutSnapshot, options: DockPanesOptions): DockLayoutSnapshot {
+  if (!(CUSTOMIZE_PANE in options)) return layout;
+  return reconcileDockLayout(layout, { panes: Object.keys(options).filter((pane) => pane !== CUSTOMIZE_PANE), paneOptions: options }).layout;
+}

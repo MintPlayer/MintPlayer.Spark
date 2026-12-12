@@ -25,7 +25,7 @@ public class MailEndpointQueryTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory(Store, [], configureSpark: spark =>
+        _factory = new SparkEndpointFactory(Database, [], configureSpark: spark =>
         {
             spark.AddMessaging();
             spark.AddMailManager(o =>

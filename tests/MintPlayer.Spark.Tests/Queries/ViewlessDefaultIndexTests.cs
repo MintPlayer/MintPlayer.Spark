@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.Extensions.Hosting;
@@ -5,9 +7,7 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using NSubstitute;
-using Raven.Client.Documents;
 using Raven.Client.Documents.Indexes;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Queries;
 
@@ -19,6 +19,9 @@ namespace MintPlayer.Spark.Tests.Queries;
 /// </summary>
 public class ViewlessDefaultIndexTests : SparkTestDriver
 {
+    /// <summary>The book, so a relational store maps its table for the live query's collection (#777).</summary>
+    protected override void ConfigureServices(IServiceCollection services) => services.AddSparkStoredType<VlBook>();
+
     public class VlBook
     {
         public string? Id { get; set; }
@@ -195,15 +198,7 @@ public class ViewlessDefaultIndexTests : SparkTestDriver
         }
     }
 
-    // ---- Executor and live collections ----
-
-    private readonly List<IAsyncDisposable> _factories = [];
-
-    public override async Task DisposeAsync()
-    {
-        foreach (var factory in _factories) await factory.DisposeAsync();
-        await base.DisposeAsync();
-    }
+    // ---- Live collections (the executor cases bind a native index: OnRavenDB) ----
 
     private static EntityTypeFile BookModel(bool authorSortable) => new()
     {
@@ -239,61 +234,6 @@ public class ViewlessDefaultIndexTests : SparkTestDriver
         SortColumns = [new SortColumn { Property = nameof(VlBook.Title), Direction = "asc" }],
     };
 
-    private async Task<IQueryExecutor> ExecutorAsync(bool authorSortable)
-    {
-        var factory = new SparkEndpointFactory<VlBookContext>(Store, [BookModel(authorSortable)],
-            configureIndexCatalog: catalog => catalog.RegisterIndex(typeof(VlBooks_ByTitle)));
-        _factories.Add(factory);
-        using (var session = Store.OpenAsyncSession())
-        {
-            await session.StoreAsync(new VlBook { Title = "b", Author = "zed" }, "vlbooks/1");
-            await session.StoreAsync(new VlBook { Title = "a", Author = "amy" }, "vlbooks/2");
-            await session.StoreAsync(new VlBook { Title = "c", Author = "max" }, "vlbooks/3");
-            await session.SaveChangesAsync();
-        }
-        WaitForIndexing(Store);
-        return factory.GetService<IQueryExecutor>();
-    }
-
-    [Fact]
-    public async Task A_viewless_default_returns_sorted_entity_documents()
-    {
-        var executor = await ExecutorAsync(authorSortable: false);
-
-        var page = await executor.ExecuteQueryAsync(BooksQuery(), skip: 0, take: 2);
-        var descending = await executor.ExecuteQueryAsync(
-            BooksQuery().WithSortColumns([new SortColumn { Property = nameof(VlBook.Title), Direction = "desc" }]), skip: 0, take: 50);
-
-        page.Items.Select(i => i.Id).Should().Equal(["vlbooks/2", "vlbooks/1"]);
-        page.TotalItems.Should().Be(3);
-        page.Items[0].Values.First(v => v.Key == nameof(VlBook.Author)).Value!.ToString()
-            .Should().Be("amy", "the rows are entity documents, so a field the map does not emit still has its value");
-        descending.Items.Select(i => i.Id).Should().Equal(["vlbooks/3", "vlbooks/1", "vlbooks/2"]);
-    }
-
-    [Fact]
-    public async Task A_caller_sort_outside_the_emitted_fields_is_refused_instead_of_failing()
-    {
-        var executor = await ExecutorAsync(authorSortable: false);
-
-        var result = await executor.ExecuteQueryAsync(
-            BooksQuery().WithSortColumns([new SortColumn { Property = nameof(VlBook.Author), Direction = "asc" }]), skip: 0, take: 50);
-
-        result.Items.Should().HaveCount(3, "canSort false refuses the sort silently; RavenDB never sees it");
-    }
-
-    [Fact]
-    public async Task Without_the_minted_flags_the_same_sort_reaches_RavenDB_and_fails()
-    {
-        // Why the synchronizer mints canSort false outside the surface: SP4's 500.
-        var executor = await ExecutorAsync(authorSortable: true);
-
-        var act = () => executor.ExecuteQueryAsync(
-            BooksQuery().WithSortColumns([new SortColumn { Property = nameof(VlBook.Author), Direction = "asc" }]), skip: 0, take: 50);
-
-        await act.Should().ThrowAsync<Exception>();
-    }
-
     [Fact]
     public void A_live_query_on_a_viewless_default_watches_its_own_collection()
     {
@@ -301,8 +241,79 @@ public class ViewlessDefaultIndexTests : SparkTestDriver
         var loader = Substitute.For<IModelLoader>();
         loader.GetEntityTypeByName(nameof(VlBook)).Returns(definition);
 
-        var collections = MintPlayer.Spark.Live.LiveQueryCollections.Resolve(BooksQuery(), loader, Catalog(), new MintPlayer.Spark.Storage.Raven.RavenSparkStore(Store));
+        var collections = MintPlayer.Spark.Live.LiveQueryCollections.Resolve(BooksQuery(), loader, Catalog(), Store);
 
         collections.Should().BeEquivalentTo(["VlBooks"]);
+    }
+
+    /// <summary>
+    /// The RavenDB half: the viewless default binds a native RavenDB index, which a store without native indexes refuses
+    /// ("Declare it as a SparkView"), and RavenDB refuses a sort on a field that index does not emit, which is why the
+    /// synchronizer mints canSort false (#777 S6).
+    /// </summary>
+    public sealed class OnRavenDB : MintPlayer.Spark.Testing.RavenSparkTestDriver
+    {
+        [Fact]
+        public async Task A_viewless_default_returns_sorted_entity_documents()
+        {
+            var executor = await ExecutorAsync(authorSortable: false);
+
+            var page = await executor.ExecuteQueryAsync(BooksQuery(), skip: 0, take: 2);
+            var descending = await executor.ExecuteQueryAsync(
+                BooksQuery().WithSortColumns([new SortColumn { Property = nameof(VlBook.Title), Direction = "desc" }]), skip: 0, take: 50);
+
+            page.Items.Select(i => i.Id).Should().Equal(["vlbooks/2", "vlbooks/1"]);
+            page.TotalItems.Should().Be(3);
+            page.Items[0].Values.First(v => v.Key == nameof(VlBook.Author)).Value!.ToString()
+                .Should().Be("amy", "the rows are entity documents, so a field the map does not emit still has its value");
+            descending.Items.Select(i => i.Id).Should().Equal(["vlbooks/3", "vlbooks/1", "vlbooks/2"]);
+        }
+
+        [Fact]
+        public async Task A_caller_sort_outside_the_emitted_fields_is_refused_instead_of_failing()
+        {
+            var executor = await ExecutorAsync(authorSortable: false);
+
+            var result = await executor.ExecuteQueryAsync(
+                BooksQuery().WithSortColumns([new SortColumn { Property = nameof(VlBook.Author), Direction = "asc" }]), skip: 0, take: 50);
+
+            result.Items.Should().HaveCount(3, "canSort false refuses the sort silently; RavenDB never sees it");
+        }
+
+        [Fact]
+        public async Task Without_the_minted_flags_the_same_sort_reaches_RavenDB_and_fails()
+        {
+            // Why the synchronizer mints canSort false outside the surface: SP4's 500.
+            var executor = await ExecutorAsync(authorSortable: true);
+
+            var act = () => executor.ExecuteQueryAsync(
+                BooksQuery().WithSortColumns([new SortColumn { Property = nameof(VlBook.Author), Direction = "asc" }]), skip: 0, take: 50);
+
+            await act.Should().ThrowAsync<Exception>();
+        }
+
+        private readonly List<IAsyncDisposable> _factories = [];
+
+        public override async Task DisposeAsync()
+        {
+            foreach (var factory in _factories) await factory.DisposeAsync();
+            await base.DisposeAsync();
+        }
+
+        private async Task<IQueryExecutor> ExecutorAsync(bool authorSortable)
+        {
+            var factory = new SparkEndpointFactory<VlBookContext>(Store.AsSparkTestDatabase(), [BookModel(authorSortable)],
+                configureIndexCatalog: catalog => catalog.RegisterIndex(typeof(VlBooks_ByTitle)));
+            _factories.Add(factory);
+            using (var session = Store.OpenAsyncSession())
+            {
+                await session.StoreAsync(new VlBook { Title = "b", Author = "zed" }, "vlbooks/1");
+                await session.StoreAsync(new VlBook { Title = "a", Author = "amy" }, "vlbooks/2");
+                await session.StoreAsync(new VlBook { Title = "c", Author = "max" }, "vlbooks/3");
+                await session.SaveChangesAsync();
+            }
+            WaitForIndexing(Store);
+            return factory.GetService<IQueryExecutor>();
+        }
     }
 }

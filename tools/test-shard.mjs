@@ -3,7 +3,9 @@
 //
 //   SPARK_TEST_SHARD=2/4 node tools/test-shard.mjs <project dir> dotnet test --no-build ...
 //
-// Without SPARK_TEST_SHARD the command runs unchanged, so local runs and `nx run-many` see no difference.
+// Without SPARK_TEST_SHARD (and SPARK_TEST_FILTER, below) the command runs unchanged, so local runs and
+// `nx run-many` see no difference. SPARK_TEST_SHARD_PROJECTS names the projects a job shards (shardFor); the job's
+// other projects then run whole.
 // With it, `--filter` and a per-shard trx logger are appended:
 //
 // - The test classes are found in the project's sources (a file with a [Fact] or [Theory]) and packed into
@@ -29,7 +31,7 @@ const WEIGHTS_FILE = path.join(ROOT, 'tools', 'test-shard-weights.json');
 
 /** Tests that start RavenDB (embedded) or an app host take seconds each; pure unit tests take milliseconds. */
 export const RAVEN_FACTOR = 4;
-const HEAVY = /\b(SparkTestDriver|RavenTestDriver|SparkSharedDatabase|CoverageRavenTest|WebApplicationFactory|TestServer|SparkAppTestHost|IDocumentStore)\b/;
+const HEAVY = /\b(RavenSparkTestDriver|RavenTestDriver|RavenSparkSharedDatabase|SparkTestDriver|SparkSharedDatabase|CoverageRavenTest|WebApplicationFactory|TestServer|SparkAppTestHost|IDocumentStore)\b/;
 const TEST_ATTRIBUTE = /\[(Fact|Theory|InlineData)\b/g;
 const HAS_TEST = /\[(Fact|Theory)\b/;
 const CLASS = /^\s*(?:(?:public|internal|sealed|static|partial|abstract)\s+)*class\s+([A-Za-z_][A-Za-z0-9_]*)/gm;
@@ -127,6 +129,25 @@ export function filterFor(groups, index) {
     .join('&');
 }
 
+/** One VSTest filter that every given filter must pass (the shard's and SPARK_TEST_FILTER's); null for none. */
+export function combineFilters(filters) {
+  const set = filters.filter(Boolean);
+  if (set.length === 0) return null;
+  return set.length === 1 ? set[0] : set.map((f) => `(${f})`).join('&');
+}
+
+/**
+ * The shard `projectDir` runs, or null to run it whole. SPARK_TEST_SHARD_PROJECTS (project folder names, comma-separated)
+ * limits SPARK_TEST_SHARD to the projects it names, so one job can shard a long suite and run the small ones beside it
+ * whole: every suite in a job runs through this script, and a shard of a small suite would leave its other half unrun
+ * (#777 D11, CI's database legs). Unset, SPARK_TEST_SHARD applies to every project of the job.
+ */
+export function shardFor(projectDir, env) {
+  const only = (env.SPARK_TEST_SHARD_PROJECTS ?? '').split(',').map((p) => p.trim()).filter(Boolean);
+  if (only.length > 0 && !only.includes(path.basename(path.resolve(projectDir)))) return null;
+  return parseShard(env.SPARK_TEST_SHARD);
+}
+
 export function parseShard(value) {
   const m = /^(\d+)\/(\d+)$/.exec(value ?? '');
   if (!m) return null;
@@ -173,13 +194,22 @@ function main(argv) {
   }
 
   const [projectDir, command, ...args] = argv;
-  const shard = parseShard(process.env.SPARK_TEST_SHARD);
+  const shard = shardFor(projectDir, process.env);
+  const filters = [];
   if (shard) {
     const groups = pack(applyWeights(discover(path.resolve(projectDir)), loadWeights()), shard.count);
-    args.push('--filter', filterFor(groups, shard.index));
+    filters.push(filterFor(groups, shard.index));
     args.push('--logger', `trx;LogFileName=shard-${shard.index}-of-${shard.count}.trx`);
     console.log(`Shard ${shard.index}/${shard.count}: ${shard.index < shard.count ? `${groups[shard.index - 1].classes.length} classes` : 'every class the other shards do not run'}.`);
   }
+  // SPARK_TEST_FILTER narrows the run further: CI's SQL Server and PostgreSQL legs pass `SparkDatabase=Any`, the
+  // provider-neutral classes (#536 M9, SparkTestTraits).
+  if (process.env.SPARK_TEST_FILTER) {
+    filters.push(process.env.SPARK_TEST_FILTER);
+    console.log(`Filter: ${process.env.SPARK_TEST_FILTER}.`);
+  }
+  const filter = combineFilters(filters);
+  if (filter) args.push('--filter', filter);
   const child = spawn(command, args, { stdio: 'inherit' });
   child.on('exit', (code, signal) => process.exit(signal ? 1 : code ?? 1));
 }

@@ -18,12 +18,13 @@ namespace SeoTester.Tests.Rendering;
 /// side by side → aggregate, then the PDF. Its own host (browser on, a fake PSI key). Needs Playwright's Chromium.
 /// </summary>
 [Collection(RenderHostCollection.Name)]
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 public class RenderPipelineTests(RenderHostFixture host, ITestOutputHelper output)
 {
     private async Task<string> StartAsync(Site site, string user = Max)
     {
         await SetSettingAsync(host, SeoQuotas.Audits.Limit.Key, "-1");
-        var (status, body, raw) = await ActionAsync(host, SiteTypeId, "Site", "StartAudit", site.Id!, user);
+        var (status, body, raw) = await ActionAsync(host, SiteTypeId, "Site", "StartAudit", site.Id.Value, user);
         status.Should().Be(HttpStatusCode.OK, raw);
         return body.GetProperty("result").GetProperty("runId").GetString()!;
     }
@@ -87,7 +88,7 @@ public class RenderPipelineTests(RenderHostFixture host, ITestOutputHelper outpu
         PsiAnswers(site.Origin, "psi_mintplayer_mobile_perf.json");
         var runId = await StartAsync(site);
 
-        var run = await FakeSite.FinishedAsync(host.Database, runId, TimeSpan.FromMinutes(3));
+        var run = await FakeSite.FinishedAsync(host.Store, runId, TimeSpan.FromMinutes(3));
 
         run.Status.Should().Be(AuditRunStatus.Completed, run.Error);
         var results = run.CheckResults.ToDictionary(r => r.CheckId);
@@ -157,7 +158,7 @@ public class RenderPipelineTests(RenderHostFixture host, ITestOutputHelper outpu
         PsiAnswers(site.Origin, "psi_429_quota_zero.json", HttpStatusCode.TooManyRequests);
         var runId = await StartAsync(site);
 
-        var run = await FakeSite.FinishedAsync(host.Database, runId, TimeSpan.FromMinutes(3));
+        var run = await FakeSite.FinishedAsync(host.Store, runId, TimeSpan.FromMinutes(3));
 
         run.Status.Should().Be(AuditRunStatus.Completed, run.Error);
         var results = run.CheckResults.ToDictionary(r => r.CheckId);

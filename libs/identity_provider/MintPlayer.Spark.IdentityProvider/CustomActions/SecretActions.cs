@@ -5,7 +5,6 @@ using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.IdentityProvider.Actions;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.IdentityProvider.CustomActions;
 
@@ -18,7 +17,7 @@ namespace MintPlayer.Spark.IdentityProvider.CustomActions;
 internal sealed partial class GenerateSecretAction : ICustomAction
 {
     [Inject] private readonly IManager manager;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly OidcPortalAccess access;
     [Inject] private readonly OidcAudit audit;
 
@@ -45,7 +44,7 @@ internal sealed partial class GenerateSecretAction : ICustomAction
             CreatedAt = DateTime.UtcNow,
         };
         app.Secrets.Add(secret);
-        await audit.RecordAsync(session, OidcAuditKinds.SecretGenerated, access.UserId, app.Id, ipAddress: access.IpAddress,
+        await audit.RecordAsync(session, OidcAuditKinds.SecretGenerated, access.UserId, app.Id.Value, ipAddress: access.IpAddress,
             details: new Dictionary<string, string> { ["secretId"] = secret.SecretId }, ct: cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
 
@@ -61,7 +60,7 @@ internal sealed partial class GenerateSecretAction : ICustomAction
 internal sealed partial class RevokeSecretAction : ICustomAction
 {
     [Inject] private readonly IManager manager;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly OidcPortalAccess access;
     [Inject] private readonly OidcAudit audit;
 
@@ -79,7 +78,7 @@ internal sealed partial class RevokeSecretAction : ICustomAction
         foreach (var secret in revoked)
         {
             app.Secrets.Remove(secret);
-            await audit.RecordAsync(session, OidcAuditKinds.SecretRevoked, access.UserId, app.Id, ipAddress: access.IpAddress,
+            await audit.RecordAsync(session, OidcAuditKinds.SecretRevoked, access.UserId, app.Id.Value, ipAddress: access.IpAddress,
                 details: new Dictionary<string, string> { ["secretId"] = secret.SecretId! }, ct: cancellationToken);
         }
 
