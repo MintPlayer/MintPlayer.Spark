@@ -966,7 +966,7 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
       for attribute in insert.attributes {
         this.writeEntity(attribute)
       }
-      this.writeSeqend(entity, insert.seqend)
+      this.writeSeqend(insert.seqend)
     } else if entity is Polyline polyline {
       for vertex in polyline.vertices {
         this.writeEntity(vertex)
@@ -976,22 +976,15 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
           this.writeEntity(face)
         }
       }
-      this.writeSeqend(entity, polyline.seqend)
+      this.writeSeqend(polyline.seqend)
     }
   }
 
-  // A SEQEND: the owner's own, or one made for it on the owner's layer.
-  private fn writeSeqend(owner: Entity, seqend: Seqend?) {
+  // The owner's SEQEND; numberEntities (writerupdates.pg) made one where it was missing.
+  private fn writeSeqend(seqend: Seqend?) {
     if seqend != null {
       this.writeMapped(seqend, seqendDxfMap)
-      return
     }
-    this.writer.writeString(0, "SEQEND")
-    this.writer.writeHandle(5, 0)
-    this.writer.writeHandle(330, owner.handle)
-    this.writer.writeString(100, "AcDbEntity")
-    let layer = owner.layer
-    this.writer.writeString(8, if layer != null { layer.name } else { "0" })
   }
 
   // AcDbHatch, in AutoCAD's order: the elevation point, the normal, the pattern's name, the solid fill and associativity

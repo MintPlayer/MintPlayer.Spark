@@ -35,7 +35,7 @@ import { DxfBlocksSectionWriter, DxfEntitiesSectionWriter } from "./dxfentitywri
 import { DxfObjectsSectionWriter } from "./dxfobjectswriter"
 import { DxfAcdsDataSectionWriter, acdsGeometries } from "./dxfacdsdatawriter"
 import { DxfClassCollection } from "../../classes/dxfclass"
-import { updateImageReactors, updatedDxfClasses } from "../writerupdates"
+import { numberEntities, updateHandles, updateImageReactors, updatedDxfClasses } from "../writerupdates"
 
 // What writeDxf gives: the file, and what was reported while writing it.
 record DxfWriteResult(data: Bytes, notifications: List<Notification>)
@@ -87,13 +87,15 @@ class DxfWriter {
     return writer.toBytes()
   }
 
-  // The version check, then CadWriterBase.Write's updates: the image reactors, and the classes of what is written.
+  // The version check, the handles still missing, then CadWriterBase.Write's updates: the image reactors, and the classes
+  // of what is written.
   fn prepare(): DxfClassCollection {
     let version = this.document.header.version
     if (i32)version < (i32)ACadVersion.AC1012 {
       let shown = versionName(version)
       throw Error("File version not supported for writing: ${shown}")
     }
+    updateHandles(this.document)
     updateImageReactors(this.document)
     return updatedDxfClasses(this.document, this.configuration.resetDxfClasses, false)
   }
@@ -181,14 +183,20 @@ class DxfWriter {
   }
 }
 
+// The handles a file written in parts sets aside: one SEQEND each for over four million survey points.
+let partHandles: i53 = 4194304
+
 // A DXF file written in parts, so that a drawing too big to hold at once still exports (Mercator PRD §5.43): the same
 // sections as writeDxf, in the same order, each call giving the bytes written since the one before. The caller walks
 // the file: start, then for each block record blockStart, its entities (blockEntities, none for model space and paper
 // space) and blockEnd, then blocksEnd, entitiesStart, the entities of model space and paper space, entitiesEnd and
 // finish. Each entity is written as it is handed in, so the caller may drop it; the extension dictionaries it named are
 // kept for OBJECTS, and an ACDSDATA section (ACIS data) is not written, as it needs every entity at once.
+// An entity handed in without a handle gets one, as writeDxf gives it. HEADER, with the next free handle ($HANDSEED), is
+// out before the first entity is seen, so a range is set aside for them: `partHandles` above the document's own.
 class DxfPartWriter {
   let notifications: List<Notification> = List<Notification>()
+  private var nextHandle: i53
   private let base: DxfWriter
   private let document: CadDocument
   private let holder: DxfObjectHolder = DxfObjectHolder()
@@ -203,6 +211,8 @@ class DxfPartWriter {
     this.configuration = used
     this.base = DxfWriter(document, binary, used)
     this.classes = this.base.prepare()
+    this.nextHandle = document.header.handleSeed
+    document.header.handleSeed = this.nextHandle + partHandles
     this.writer = this.base.createStreamWriter()
     this.blocks = DxfBlocksSectionWriter(this.writer, document, this.holder, used, this.notifications)
   }
@@ -227,6 +237,7 @@ class DxfPartWriter {
   }
 
   fn blockEntities(entities: List<Entity>): Bytes {
+    this.nextHandle = numberEntities(entities, this.nextHandle)
     for entity in entities {
       this.blocks.writeEntity(entity)
     }

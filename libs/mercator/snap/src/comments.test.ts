@@ -66,6 +66,20 @@ describe('commentOf and setComment', () => {
     expect(i.attributes[0].value).toBe('Boom 50 cm');
   });
 
+  it('reads and sets the comment a Pythagoras point brought in its ATTRIB `Comment`, its code (#802, D2)', () => {
+    const i = insert();
+    const code = new AttributeEntity();
+    code.tagName = 'Comment';
+    code.value = 'tp';
+    i.attributes.push(code);
+    expect(commentOf(i)).toBe('tp');
+    setComment(i, 'boom');
+    expect(i.attributes).toEqual([code]);
+    expect([code.value, code.flags, commentOf(i)]).toEqual(['boom', AttributeFlags.None, 'boom']);
+    setComment(i, '');
+    expect([i.attributes, commentOf(i)]).toEqual([[], '']);
+  });
+
   it('leaves the INSERT\'s other attributes alone, and takes only the COMMENT one away when the comment is cleared', () => {
     const i = insert();
     const other = new AttributeEntity();

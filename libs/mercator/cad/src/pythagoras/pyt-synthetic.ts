@@ -123,26 +123,83 @@ export const label = (
 const memberBlob = (members: readonly number[]): string => members.map((m) => String.fromCharCode(m & 255, (m >> 8) & 255, (m >> 16) & 255, (m >>> 24) & 255)).join('');
 const rgbOf = (rgb: readonly [number, number, number]): Bytes[] => rgb.flatMap((c, i): Bytes[] => (c === 0 ? [] : [v(i + 1, c)]));
 
+const xy = (id: number, at: readonly [number, number]): Bytes => g(id, d(1, at[0]), d(2, at[1]));
+
+/** A circle (group 7): its pen, its centre g6, and a point on it g7. */
+export const circle = (seq: number, center: readonly [number, number], on: readonly [number, number], options: { layer?: number; lineStyle?: number } = {}): Bytes =>
+  g(7, header(seq, seq + 1000, options.layer ?? null), pen(options.lineStyle ?? null, null, 10), xy(6, center), xy(7, on));
+
+/** A user coordinate system (group 5) on two points: their sequence numbers v5 and v6, their places g7 and g8. */
+export const system = (seq: number, from: number, to: number, origin: readonly [number, number], onAxis: readonly [number, number]): Bytes =>
+  g(5, header(seq, seq + 1000, 4094), v(5, from), v(6, to), xy(7, origin), xy(8, onAxis));
+
+/** A run of a text box: its text, its font's number, its size, and its flags (1 italic, 2 bold, 4 underlined). */
+export interface SyntheticRun {
+  readonly text: string;
+  readonly font?: number;
+  readonly size?: number;
+  readonly flags?: number;
+}
+
 /**
- * A plane of the second kind (group 3): its outline colour g7, a corner g8, its fill g16, and its members in g20, whose v1
+ * A text box (group 12): its place g2, its size on paper d3 and d4, its anchor v5 (0 left, left out) and v6 (2 top), and its
+ * text g13: the fonts by number, then a g7 per row of cells, each cell its row v4, its column v5 and its words.
+ */
+export const textBox = (
+  seq: number,
+  at: readonly [number, number],
+  rows: readonly (readonly (readonly SyntheticRun[])[])[],
+  options: { layer?: number; sheet?: boolean; width?: number; across?: number; down?: number; ascent?: number } = {},
+): Bytes =>
+  g(
+    12,
+    header(seq, seq + 1000, options.layer ?? null, null, options.sheet ?? false),
+    xy(2, at),
+    d(3, options.width ?? 0.05),
+    d(4, 0.01),
+    ...(options.across === undefined ? [] : [v(5, options.across)]),
+    v(6, options.down ?? 2),
+    v(12, 255),
+    g(
+      13,
+      g(4, g(1, s(3, 'Courier')), g(1, s(3, 'Arial')), g(1)),
+      ...rows.map((cells, row) =>
+        g(
+          7,
+          v(1, cells.length),
+          ...cells.map((runs, column) =>
+            g(
+              2,
+              v(4, row + 1),
+              v(5, column + 1),
+              g(8, v(1, 1), g(2, d(5, options.ascent ?? 0), g(8, ...runs.map((run) => g(1, g(2, v(1, run.font ?? 1), v(2, run.size ?? 10), s(3, String.fromCharCode(run.flags ?? 0))), s(3, run.text)))))),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+/**
+ * A plane of the second kind (group 3): its colour g7, a corner g8, its second colour g16, and its members in g20, whose v1
  * is 2 for a plane the DWG export outlines and 3 for one it does not (styles PRD S12).
  */
 export const plane3 = (
   seq: number,
   members: readonly number[],
-  options: { outlined: boolean; outline: readonly [number, number, number]; fill: readonly [number, number, number] },
+  options: { outlined: boolean; color: readonly [number, number, number]; second: readonly [number, number, number] },
 ): Bytes =>
   g(
     3,
     header(seq, seq + 1000),
     v(5, members.length),
     v(6, 11),
-    g(7, ...rgbOf(options.outline)),
+    g(7, ...rgbOf(options.color)),
     g(8, d(1, 0), d(2, 0)),
     d(9, 1),
     d(10, 1),
     g(14),
-    g(16, ...rgbOf(options.fill)),
+    g(16, ...rgbOf(options.second)),
     g(20, v(1, options.outlined ? 2 : 3), s(2, memberBlob(members))),
   );
 

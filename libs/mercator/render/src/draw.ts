@@ -1,5 +1,5 @@
 import {
-  Arc, AttributeDefinition, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, Dimension, Ellipse, Entity, Face3D, Hatch,
+  Arc, AttributeDefinition, AttributeFlags, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, Dimension, Ellipse, Entity, Face3D, Hatch,
   HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags, Leader, Line,
   LineType, LineWeightType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MText, MultiLeader, Point, PolyfaceMesh, Polyline, Polyline2D,
   Polyline3D, PolylineFlags, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment, TextVerticalAlignmentType,
@@ -425,7 +425,8 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
 
   if (entity instanceof Insert) {
     // A table is an INSERT of its own anonymous block, so it draws here too.
-    for (const attribute of entity.attributes) draw(attribute, sink, context, parent);
+    // A hidden attribute is data, not drawing: a symbol's comment (styles PRD D42) is one.
+    for (const attribute of entity.attributes) if ((attribute.flags & AttributeFlags.Hidden) === 0) draw(attribute, sink, context, parent);
     if (entity.block !== null && !(context.options.instanceSymbols === true && parent.depth === 0 && isPrintSymbol(entity.block))) {
       insert(entity, entity.block, sink, context, parent, layer, style, linetypeOf);
     }
@@ -781,15 +782,20 @@ function glyphs(sink: DrawSink, m: Matrix, x: number, y: number, rotation: numbe
 /** Multiline text's content without its formatting: paragraphs as lines, stacked fractions as a/b, codes left out. */
 export function mtextLines(value: string): string[] {
   const text = value
+    // The escaped characters first, set aside: what follows an escaped backslash is text, not a code.
+    .replace(/\\\\/g, '\u0000')
+    .replace(/\\\{/g, '\u0001')
+    .replace(/\\\}/g, '\u0002')
     .replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/\\S([^;]*?)[\^/#]([^;]*?);/g, '$1/$2')
     .replace(/\\[ACcFfHhQTtWp][^;]*;/g, '')
     .replace(/\\[LlOoKkNX]/g, '')
     .replace(/\\~/g, ' ')
-    .replace(/\\\\/g, '\u0000')
     .replace(/\\[Pp]/g, '\n')
     .replace(/[{}]/g, '')
-    .replace(/\u0000/g, '\\');
+    .replace(/\u0000/g, '\\')
+    .replace(/\u0001/g, '{')
+    .replace(/\u0002/g, '}');
   return plainText(text).split('\n');
 }
 

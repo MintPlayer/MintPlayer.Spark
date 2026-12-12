@@ -14,10 +14,12 @@ import { XY, XYZ } from '../generated/math/points';
 import { Layer } from '../generated/tables/layer';
 import { UnitsType } from '../generated/units';
 import { LineType, LineTypeSegment } from '../generated/tables/linetype';
+import { UCS } from '../generated/tables/views';
 import { pythagorasLineWeight, type PythagorasLib } from './lib-format';
 import {
   parsePythagorasDrawing,
   type PytArc,
+  type PytCircle,
   type PytColor,
   type PytLabel,
   type PytLine,
@@ -25,20 +27,23 @@ import {
   type PytPlane,
   type PytPoint,
   type PytPolyline,
+  type PytRun,
   type PytSymbol,
   type PytText,
+  type PytTextBox,
   type PythagorasDrawing,
 } from './pyt-format';
 
 // A Pythagoras drawing as the library's own model, built as Pythagoras' DWG export builds it (its help,
 // "export_autocad_drawing"): a layer per Pythagoras layer, one block per symbol the drawing uses, a point as an INSERT of
-// its symbol's block with ATTRIBs (the point number, the height Z, the code), lines, polylines and arcs as LINE, LWPOLYLINE
-// and ARC, texts and automatic labels as MTEXT (styles PRD D51), planes as solid HATCHes with the outline the export draws
-// (D52), and a line style as an LTYPE of its dashes.
+// its symbol's block with ATTRIBs (the point number, the height Z, the code), lines, polylines, arcs and circles as LINE,
+// LWPOLYLINE, ARC and CIRCLE, texts, text boxes and automatic labels as MTEXT (styles PRD D51), planes as solid HATCHes with
+// the outline the export draws (D52), and a line style as an LTYPE of its dashes. A user coordinate system, which the export
+// leaves out, is a named UCS, as Mercator keeps its own (docs/mercator_pythagoras_PRD.md D5).
 //
 // What is not carried over, and said so in `notes`: the symbol part of a complex line style, a plane whose boundary is not
-// resolved, raster images, the objects of the sheet layout, the coordinate system, and the layers' own colours (the
-// file's objects carry their own).
+// resolved, raster images, the objects of the sheet layout, and the layers' own colours (the file's objects carry their
+// own).
 
 export interface PytReadOptions {
   /** PYTHAGOR.LIB, parsed: the symbols the drawing uses by id (32 and up) but does not store. */
@@ -125,6 +130,16 @@ const TEXT_HEIGHT_PER_SIZE = 0.00018875;
 /** The scale a drawing without a sheet sizes its texts by: 1:200, the scale of the surveys we have. */
 const DEFAULT_SHEET_SCALE = 0.005;
 
+/**
+ * A text as an MTEXT's value: its line breaks (a carriage return in the file) as \P, as the DWG export writes them, its tabs
+ * as they are, and the characters MTEXT reads as codes escaped. Any other control character is a code of Pythagoras' own.
+ */
+const mtextOf = (text: string): string =>
+  text
+    .replace(/[\\{}]/g, '\\$&')
+    .replace(/\r\n|\r|\n/g, '\\P')
+    .replace(/[\x00-\x08\x0b-\x1f]/g, '');
+
 const weightOf = pythagorasLineWeight;
 
 function lineWeightOf(pen: PytPen): number {
@@ -135,13 +150,16 @@ function lineWeightOf(pen: PytPen): number {
 const colorOf = (color: PytColor): Color | null => (color === null ? null : Color.fromRgb((color >> 16) & 255, (color >> 8) & 255, color & 255));
 
 const ARC_SAMPLES = 8;
-/** The kinds the decoder counts but does not read, by what they are (styles PRD S12): one, many. */
+/** The kinds the decoder counts but does not read, by what they are (docs/mercator_pythagoras_PRD.md F14, F15): one, many. */
 const UNREAD_KINDS: Readonly<Record<string, readonly [string, string]>> = {
-  '5': ['dimension', 'dimensions'],
   '10': ['raster image', 'raster images'],
-  '12': ['text box', 'text boxes'],
+  '18': ['mesh', 'meshes'],
 };
-const ATTRIBUTE_TAGS = ['Pointnumber', 'Code', 'Z'] as const;
+/**
+ * A point's attributes, named as Pythagoras' own DWG export names them: its import puts `Comment` back in the point's
+ * comment, and leaves any other name beside the point as a loose text (docs/mercator_pythagoras_PRD.md F4, D2).
+ */
+const ATTRIBUTE_TAGS = ['Pointnumber', 'Comment', 'Z'] as const;
 /** The dashes of the stock line types the DWG export always has (after the standard AutoCAD ones). */
 const STOCK_LINETYPES: readonly (readonly [string, readonly number[]])[] = [
   ['INVISIBLE', [0, -1.25]],
@@ -151,6 +169,8 @@ const STOCK_LINETYPES: readonly (readonly [string, readonly number[]])[] = [
   ['DASHDOTDOT', [2, -0.25, 0, -0.25, 0, -0.25]],
 ];
 const ATTRIBUTE_HEIGHT = 0.4;
+/** What a table entry's name may not hold in a DXF. */
+const UNNAMEABLE = /[<>/\\":;,?*|=`]/g;
 
 /** Builds the model; `emit` receives every entity with the block that owns it. */
 class Builder {
@@ -197,7 +217,7 @@ class Builder {
     this.layerByIndex.set(-1, this.zero);
     const seen = new Set<string>(document.layers.entries().map((l) => l.name.toLowerCase()));
     for (const layer of drawing.layers) {
-      let name = layer.name.replace(/[<>/\\":;?*|=`]/g, '_').trim();
+      let name = layer.name.replace(UNNAMEABLE, '_').trim();
       if (name === '') name = `Layer ${layer.index}`;
       while (seen.has(name.toLowerCase())) name += '_';
       seen.add(name.toLowerCase());
@@ -228,11 +248,39 @@ class Builder {
     const usedStyles = new Set<number>();
     for (const o of drawing.objects) {
       if (o.kind === 'point') usedSymbols.add(o.symbol);
-      if (o.kind === 'line' || o.kind === 'polyline' || o.kind === 'arc') if (o.pen.lineStyle !== null) usedStyles.add(o.pen.lineStyle);
+      if (o.kind === 'line' || o.kind === 'polyline' || o.kind === 'arc' || o.kind === 'circle') if (o.pen.lineStyle !== null) usedStyles.add(o.pen.lineStyle);
     }
     for (const id of [...usedStyles].sort((a, b) => a - b)) this.lineType(id);
     for (const id of [...usedSymbols].sort((a, b) => a - b)) this.block(id);
+    this.systems();
     document.header.handleSeed = this.handle;
+  }
+
+  /**
+   * The user coordinate systems, each named after its two points' numbers, as Pythagoras lists it (`12-15`), or by its place
+   * in the file when one of them has no number.
+   */
+  private systems(): void {
+    const systems = this.drawing.objects.filter((o) => o.kind === 'system');
+    if (systems.length === 0) return;
+    const wanted = new Set(systems.flatMap((o) => [o.from, o.to]));
+    const numbers = new Map<number, string | null>();
+    for (const o of this.drawing.objects) if (o.kind === 'point' && wanted.has(o.seq)) numbers.set(o.seq, o.number);
+    const names = new Set<string>(this.document.ucss.entries().map((u) => u.name.toLowerCase()));
+    systems.forEach((o, i) => {
+      const [from, to] = [numbers.get(o.from) ?? '', numbers.get(o.to) ?? ''];
+      const own = `${from}-${to}`.replace(UNNAMEABLE, '_').trim();
+      const name = from === '' || to === '' ? `System ${i + 1}` : own;
+      let unique = name;
+      for (let n = 2; names.has(unique.toLowerCase()); n++) unique = `${name} (${n})`;
+      names.add(unique.toLowerCase());
+      const ucs = new UCS(unique);
+      ucs.handle = this.next();
+      ucs.origin = new XYZ(o.x, o.y, 0);
+      ucs.xAxis = new XYZ(Math.cos(o.angle), Math.sin(o.angle), 0);
+      ucs.yAxis = new XYZ(-Math.sin(o.angle), Math.cos(o.angle), 0);
+      this.document.ucss.add(ucs);
+    });
   }
 
   private lineType(id: number): LineType | null {
@@ -297,6 +345,8 @@ class Builder {
     while (names.has(name.toLowerCase())) name += '_';
     const record = new BlockRecord(name);
     record.handle = this.next();
+    record.blockEntity.handle = this.next();
+    record.blockEnd.handle = this.next();
     this.document.blockRecords.add(record);
     this.blockBySymbol.set(id, record);
     if (stored !== undefined) this.symbolSteps(stored, record);
@@ -454,6 +504,7 @@ class Builder {
     return this.layerByIndex.get(index) ?? this.zero;
   }
 
+  /** Puts a finished entity in the model space: nothing may change it after this, for `emit` may have stored it. */
   private put(entity: Entity, layer: Layer, pen: PytPen | null, color: PytColor): void {
     entity.layer = layer;
     entity.handle = this.next();
@@ -515,8 +566,17 @@ class Builder {
         case 'arc':
           this.arc(o);
           break;
+        case 'circle':
+          this.circle(o);
+          break;
+        case 'system':
+          // A table entry, not an entity: `systems` made it.
+          break;
         case 'text':
           this.text(o);
+          break;
+        case 'textBox':
+          this.textBox(o);
           break;
         case 'label':
           this.label(o);
@@ -628,14 +688,15 @@ class Builder {
     const block = this.block(p.symbol);
     const insert = new Insert();
     insert.block = block;
-    insert.insertPoint = new XYZ(p.x, p.y, 0);
+    // The height too, which the export leaves out when its "Objecten in 2D" is on: Pythagoras reads a point's Z here alone,
+    // and takes 0 as none (docs/mercator_pythagoras_PRD.md F4, F5, D3).
+    insert.insertPoint = new XYZ(p.x, p.y, p.z ?? 0);
     // The symbols are drawn turned by the drawing's rotation, then by the point's own angle.
     insert.rotation = (((p.angle + this.drawing.rotation) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
     if (Number.isFinite(p.scaleX) && p.scaleX !== 0) insert.xScale = p.scaleX;
     if (Number.isFinite(p.scaleY) && p.scaleY !== 0) insert.yScale = p.scaleY;
     const layer = this.layerOf(p.layer);
-    this.put(insert, layer, null, p.color);
-    const values: Record<string, string | null> = { Pointnumber: p.number, Code: p.code, Z: (p.z ?? 0).toFixed(3) };
+    const values: Record<string, string | null> = { Pointnumber: p.number, Comment: p.code, Z: (p.z ?? 0).toFixed(3) };
     ATTRIBUTE_TAGS.forEach((tag, i) => {
       const value = values[tag];
       if (value === null || value === undefined) return;
@@ -649,6 +710,8 @@ class Builder {
       attribute.owner = insert;
       insert.attributes.push(attribute);
     });
+    // Last, with its attributes on it: the app's import stores an entity the moment it gets it.
+    this.put(insert, layer, null, p.color);
   }
 
   /**
@@ -675,6 +738,13 @@ class Builder {
     this.put(arc, this.layerOf(a.layer), a.pen, null);
   }
 
+  private circle(c: PytCircle): void {
+    const circle = new Circle();
+    circle.center = new XYZ(c.x, c.y, 0);
+    circle.radius = c.radius;
+    this.put(circle, this.layerOf(c.layer), c.pen, null);
+  }
+
   /**
    * A text as the DWG export writes it (S12, measured on two surveys, 49 texts): an MTEXT centred on its point, its
    * height the size on paper (0.18875 mm per unit) over the current sheet's scale, and its angle turned half a turn when it
@@ -696,13 +766,49 @@ class Builder {
     this.put(text, this.layerOf(l.layer), null, l.color === 0 ? null : l.color);
   }
 
+  /**
+   * A text box as the DWG export writes one (docs/mercator_pythagoras_PRD.md F13, measured on one box): an MTEXT as wide as
+   * the box, held at the box's own anchor, its text in the first run's size and the other sizes and styles inside it. Under a
+   * top anchor the first line hangs its ascent down, where an MTEXT hangs its height, so it goes down by the difference. A
+   * table's cells become its rows' lines, tabs between them. A box has no angle of its own: it lies along the sheet.
+   */
+  private textBox(box: PytTextBox): void {
+    const size = box.rows.flat(2)[0]?.size;
+    if (size === undefined) return;
+    const text = new MText();
+    text.height = size * TEXT_HEIGHT_PER_SIZE * this.paper();
+    text.value = box.rows.map((row) => row.map((cell) => cell.map((run) => this.styled(run, size)).join('')).join('\t')).join('\\P');
+    text.rectangleWidth = box.width * this.paper();
+    text.attachmentPoint = ((2 - Math.min(box.down, 2)) * 3 + Math.min(box.across, 2) + 1) as AttachmentPointType;
+    const angle = this.drawing.rotation;
+    const drop = box.down === 2 ? Math.max(0, box.ascent * this.paper() - text.height) : 0;
+    text.insertPoint = new XYZ(box.x + drop * Math.sin(angle), box.y - drop * Math.cos(angle), 0);
+    text.alignmentPoint = new XYZ(Math.cos(angle), Math.sin(angle), 0);
+    this.put(text, this.layerOf(box.layer), null, null);
+  }
+
+  /** A run as an MTEXT's inline codes, in a group of its own when it is bold, italic, underlined or of another size. */
+  private styled(run: PytRun, size: number): string {
+    const codes = [
+      run.bold || run.italic ? `\\f${run.font ?? 'Arial'}|b${run.bold ? 1 : 0}|i${run.italic ? 1 : 0};` : '',
+      run.size === size ? '' : `\\H${+(run.size * TEXT_HEIGHT_PER_SIZE * this.paper()).toFixed(6)};`,
+      run.underlined ? '\\L' : '',
+    ].join('');
+    return codes === '' ? mtextOf(run.text) : `{${codes}${mtextOf(run.text)}}`;
+  }
+
+  /** How much a length on paper is in the model: the current sheet's scale, turned round. */
+  private paper(): number {
+    const sheet = this.drawing.sheets[this.drawing.currentSheet];
+    return 1 / (sheet !== undefined && sheet.scale > 0 ? sheet.scale : DEFAULT_SHEET_SCALE);
+  }
+
   /** A text centred on (x, y), as high as Pythagoras draws a text of `size` on the current sheet, along `angle`. */
   private centred(value: string, x: number, y: number, size: number, angle: number): MText {
     const text = new MText();
-    text.value = value;
+    text.value = mtextOf(value);
     text.insertPoint = new XYZ(x, y, 0);
-    const sheet = this.drawing.sheets[this.drawing.currentSheet];
-    text.height = (size * TEXT_HEIGHT_PER_SIZE) / (sheet !== undefined && sheet.scale > 0 ? sheet.scale : DEFAULT_SHEET_SCALE);
+    text.height = size * TEXT_HEIGHT_PER_SIZE * this.paper();
     text.attachmentPoint = AttachmentPointType.MiddleCenter;
     text.alignmentPoint = new XYZ(Math.cos(angle), Math.sin(angle), 0);
     return text;

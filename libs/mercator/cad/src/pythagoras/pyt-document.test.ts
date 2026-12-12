@@ -12,7 +12,8 @@ import { LineWeightType } from '../generated/lineweight';
 import { UnitsType } from '../generated/units';
 import { pythagorasLineWeight, type PythagorasLib, type PythagorasSymbol } from './lib-format';
 import { PYT_BUILTIN_SYMBOLS, readPythagorasDrawing, streamPyt } from './pyt';
-import { arc, definitionsStream, drawingBytes, g, header, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, settingsStream, symbolDefinition, text } from './pyt-synthetic';
+import { PartEncoder } from '../records';
+import { arc, circle, definitionsStream, drawingBytes, g, header, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, settingsStream, symbolDefinition, system, text, textBox } from './pyt-synthetic';
 
 const sample = (): Uint8Array =>
   drawingBytes([
@@ -113,10 +114,12 @@ describe('readPythagorasDrawing', () => {
     expect(inserts).toHaveLength(4);
     const [first, second] = inserts;
     expect(first.block!.name).toBe('INVISIBLE');
-    expect([first.insertPoint.x, first.insertPoint.y]).toEqual([1000.5, 2000.25]);
+    // The height on the INSERT, and the code as `Comment`: where Pythagoras' own import looks for them (#802, F4).
+    expect([first.insertPoint.x, first.insertPoint.y, first.insertPoint.z]).toEqual([1000.5, 2000.25, 7.5]);
+    expect(second.insertPoint.z).toBe(0);
     expect(first.attributes.map((a) => [a.tagName, a.value])).toEqual([
       ['Pointnumber', '12'],
-      ['Code', 'tp'],
+      ['Comment', 'tp'],
       ['Z', '7.500'],
     ]);
     expect(first.rotation).toBeCloseTo(0.5, 9);
@@ -231,8 +234,8 @@ describe('readPythagorasDrawing', () => {
         point(4, 0, 10, null, 0),
         arc(5, [5, 10], 5, 3, 4),
         plane(6, [1, 2, 3, 5, 4, 1]),
-        plane3(7, [1, 2, 3, 4], { outlined: true, outline: [188, 188, 188], fill: [255, 255, 255] }),
-        plane3(8, [1, 2, 3, 4], { outlined: false, outline: [188, 188, 188], fill: [255, 255, 255] }),
+        plane3(7, [1, 2, 3, 4], { outlined: true, color: [188, 188, 188], second: [255, 255, 255] }),
+        plane3(8, [1, 2, 3, 4], { outlined: false, color: [188, 188, 188], second: [255, 255, 255] }),
       ]),
     ]);
     const { entities } = modelOf(bytes);
@@ -244,7 +247,8 @@ describe('readPythagorasDrawing', () => {
     expect(first.isClosed).toBe(true);
     expect(first.vertices.map((vx) => [vx.location.x, vx.location.y, vx.bulge])).toEqual([[0, 0, 0], [10, 0, 0], [10, 10, expect.closeTo(1, 9)], [0, 10, 0]]);
     expect([first.color.r, first.color.g, first.color.b, first.lineWeight]).toEqual([0, 0, 255, 20]);
-    // The second kind: in its outline colour g7, 0.05 mm, as the export draws it.
+    // The second kind: in its colour g7, 0.05 mm, as the export draws it; and filled in it, outlined or not (#802, F8).
+    expect(entities.filter((e) => e instanceof Hatch).slice(1).map((h) => [h.color.r, h.color.g, h.color.b])).toEqual([[188, 188, 188], [188, 188, 188]]);
     expect(second.isClosed).toBe(true);
     expect(second.vertices.map((vx) => [vx.location.x, vx.location.y, vx.bulge])).toEqual([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]]);
     expect([second.color.r, second.color.g, second.color.b, second.lineWeight]).toEqual([188, 188, 188, 5]);
@@ -253,11 +257,89 @@ describe('readPythagorasDrawing', () => {
   });
 
   it('names in its notes the kinds it does not carry over, and says nothing of a group', () => {
-    const bytes = drawingBytes([objectStream(1, [g(10, header(1, 99)), g(10, header(2, 99)), g(7, header(3, 99)), g(14, header(4, 99, 4095)), point(5, 1, 2, 0, 0)])]);
+    const bytes = drawingBytes([objectStream(1, [g(10, header(1, 99)), g(10, header(2, 99)), g(18, header(6, 99)), g(19, header(3, 99)), g(14, header(4, 99, 4095)), point(5, 1, 2, 0, 0)])]);
     const { notes } = modelOf(bytes);
     expect(notes).toContain('2 raster images are not carried over');
-    expect(notes).toContain('1 object of kind 7 is not carried over');
+    expect(notes).toContain('1 mesh is not carried over');
+    expect(notes).toContain('1 object of kind 19 is not carried over');
     expect(notes.some((n) => n.includes('14'))).toBe(false);
+  });
+
+  it('writes a text\'s line breaks as \\P, as the DWG export does, and escapes what MTEXT reads as a code (#802)', () => {
+    const bytes = drawingBytes([objectStream(1, [text(1, [1, 2], 'Links boven\rtweede regel'), text(2, [1, 2], 'C:\\P {x}'), text(3, [1, 2], 'a\x1bb')])]);
+    expect(modelOf(bytes).entities.map((e) => (e as MText).value)).toEqual(['Links boven\\Ptweede regel', 'C:\\\\P \\{x\\}', 'ab']);
+  });
+
+  it('makes a circle a CIRCLE in its pen, its line style\'s type made for it (#802, F11)', () => {
+    const bytes = drawingBytes([
+      settingsStream(['Alpha'], 0),
+      definitionsStream([lineStyleDefinition(61, 'Dashes', 3, [{ to: 1, draw: true }, { to: 2, draw: false }])]),
+      objectStream(1, [circle(1, [30, 45], [30, 60], { layer: 0, lineStyle: 61 })]),
+    ]);
+    const [made] = modelOf(bytes).entities as Circle[];
+    expect(made).toBeInstanceOf(Circle);
+    expect([made.center.x, made.center.y, made.radius, made.layer!.name, made.lineType!.name]).toEqual([30, 45, 15, 'Alpha', 'Dashes']);
+  });
+
+  it('makes each user coordinate system a named UCS, after its points\' numbers when both have one (#802, F12)', () => {
+    const bytes = drawingBytes([
+      objectStream(1, [
+        point(1, 10, 50, null, 0, { number: '12' }),
+        point(2, 40, 90, null, 0, { number: '1*5' }),
+        point(3, 0, 0, null, 0),
+        system(4, 1, 2, [10, 50], [40, 90]),
+        system(5, 1, 2, [10, 50], [40, 90]),
+        system(6, 1, 3, [10, 50], [0, 0]),
+      ]),
+    ]);
+    const { document, notes, entities } = modelOf(bytes);
+    expect(document.ucss.entries().map((u) => u.name)).toEqual(['12-1_5', '12-1_5 (2)', 'System 3']);
+    const [ucs] = document.ucss.entries();
+    expect([ucs.origin.x, ucs.origin.y]).toEqual([10, 50]);
+    expect([ucs.xAxis.x, ucs.xAxis.y, ucs.yAxis.x, ucs.yAxis.y].map((x) => +x.toFixed(9))).toEqual([0.6, 0.8, -0.8, 0.6]);
+    expect(ucs.handle).toBeGreaterThan(0);
+    expect(entities).toHaveLength(3);
+    expect(notes).toEqual([]);
+  });
+
+  it('makes a text box an MTEXT of its width, held at its anchor, with its styles inline (#802, F13)', () => {
+    // 1:500: a size of 23 is 23 × 0.18875 mm on paper, 2.170625 in the model.
+    const scales = { scales: [0.002] };
+    const bytes = drawingBytes([
+      settingsStream(['Alpha'], 0, scales),
+      objectStream(1, [
+        textBox(1, [5, 125], [[[{ text: 'Vet', flags: 2, size: 23 }, { text: ' en ', size: 23 }, { text: 'schuin', flags: 5, size: 23 }, { text: 'klein', size: 10 }]]], { width: 0.12, ascent: 0.0075 }),
+        textBox(2, [50, 60], [[[{ text: 'x' }], [{ text: 'y' }]], [[{ text: 'een\rtwee' }]]], { across: 2, down: 0, ascent: 0.0075 }),
+        textBox(3, [0.1, 0.1], [[[{ text: 'legend' }]]], { sheet: true }),
+        textBox(4, [1, 1], [[[]]]),
+      ]),
+    ]);
+    const { entities, notes } = modelOf(bytes);
+    const [first, second] = entities as MText[];
+    expect(entities).toHaveLength(2);
+    expect(first.value).toBe('{\\fArial|b1|i0;Vet} en {\\fArial|b0|i1;\\Lschuin}{\\H0.94375;klein}');
+    expect([first.height, first.rectangleWidth]).toEqual([expect.closeTo(2.170625, 9), expect.closeTo(60, 9)]);
+    expect(first.attachmentPoint).toBe(AttachmentPointType.TopLeft);
+    // Down by the ascent less the text's height.
+    expect([first.insertPoint.x, first.insertPoint.y]).toEqual([5, expect.closeTo(125 - (3.75 - 2.170625), 9)]);
+    expect(second.value).toBe('x\ty\\Peen\\Ptwee');
+    expect(second.attachmentPoint).toBe(AttachmentPointType.BottomRight);
+    expect([second.insertPoint.x, second.insertPoint.y]).toEqual([50, 60]);
+    expect(notes).toEqual(['1 objects of the sheet layout (frames, legend, scale box) are not carried over']);
+  });
+
+  it('lays a text box along a turned sheet', () => {
+    const bytes = drawingBytes([settingsStream(['Alpha'], Math.PI / 2, { scales: [0.002] }), objectStream(1, [textBox(1, [5, 5], [[[{ text: 'x' }]]], { ascent: 0.0075 })])]);
+    const [box] = modelOf(bytes).entities as MText[];
+    const drop = 3.75 - 0.94375;
+    expect([box.insertPoint.x, box.insertPoint.y, box.alignmentPoint.x, box.alignmentPoint.y].map((x) => +x.toFixed(9))).toEqual([5 + drop, 5, 0, 1]);
+  });
+
+  it('gives every block a handle for its BLOCK and its ENDBLK (#802, F1)', () => {
+    const { document } = modelOf(sample());
+    const handles = document.blockRecords.entries().filter((b) => !b.name.startsWith('*')).flatMap((b) => [b.handle, b.blockEntity.handle, b.blockEnd.handle]);
+    expect(handles).not.toContain(0);
+    expect(new Set(handles).size).toBe(handles.length);
   });
 
   it('gives every entity an owner, a layer and a unique handle below the handle seed', () => {
@@ -338,6 +420,22 @@ describe('streamPyt', () => {
     // 4 points, a line, a polyline, an arc, a text, and a plane with its outline.
     expect(places.get('*Model_Space')!.length).toBe(4 + 1 + 1 + 1 + 1 + 2);
     expect(document.header.handleSeed).toBeGreaterThan(0x100);
+  });
+
+  it('hands on a point with its attributes on it: the import stores an entity the moment it gets it (#802)', () => {
+    const encoder = new PartEncoder();
+    const stored: string[][] = [];
+    streamPyt(sample(), {
+      skipped: () => undefined,
+      stub: () => null,
+      begin: () => undefined,
+      entity: (entity, _owner, place) => {
+        const records = encoder.entity(entity, place);
+        if (entity instanceof Insert) stored.push(records.filter(([, r]) => r.$t === 'AttributeEntity').map(([, r]) => String(r['tagName'])));
+      },
+    });
+    expect(stored[0]).toEqual(['Pointnumber', 'Comment', 'Z']);
+    expect(stored.slice(1)).toEqual([['Z'], ['Z'], ['Z']]);
   });
 
   it('matches readPythagorasDrawing entity for entity', () => {

@@ -51,13 +51,23 @@
 //                      g6, g7, g11 and g12 (a frame or leader, by the look of them) are not read.
 //   group 9   plane:   g1 header, g6 {centroid}, d7 area, g9 {s2 a blob of u32 little-endian numbers: the boundary}, g10 pen.
 //                      The DWG export draws its outline in that pen, as a polyline over its members, an arc a bulge.
-//   group 3   plane, the second kind: g1 header, v5 the member count, g7 {colour} its outline's, g8 a corner, g16 {colour}
-//                      its fill, g20 {v1, s2 the members}. The DWG export outlines it (g7's colour, 0.05 mm) when v1 is 2;
-//                      when v1 is 3 the plane lies on a polyline the drawing holds anyway (182 planes of a survey).
+//   group 3   plane, the second kind: g1 header, v5 the member count, g7 {colour} its colour, fill and outline, g8 a corner,
+//                      g20 {v1, s2 the members}. The DWG export outlines it (0.05 mm) when v1 is 2; when v1 is 3 the plane lies
+//                      on a polyline the drawing holds anyway. g16 is a second colour, white wherever it was looked at: the
+//                      export gave g7's to all 182 hatches of a survey (docs/mercator_pythagoras_PRD.md F8).
+//   group 7   circle:  g1 header, g5 pen, g6 {d1 x, d2 y} the centre, g7 {d1 x, d2 y} a point on it.
+//   group 5   user coordinate system: g1 header, v5 and v6 the sequence numbers of its origin point and its X axis point,
+//                      g7 and g8 {d1 x, d2 y} their places. The DWG export leaves it out.
+//   group 12  text box: g1 header, g2 {d1 x, d2 y} its place, d3 and d4 its width and height on paper, v5 and v6 which point
+//                      of it that is (v5: 0 left, 1 centre, 2 right; v6: 0 bottom, 1 middle, 2 top), g13 the text: g4 the
+//                      fonts (g1 {s3 name} each, numbered from 0), g7 one per row, with a g2 per cell {v4 row, v5 column, g8
+//                      its words: g2 {d5 the ascent, g8 runs: g1 {g2 {v1 font, v2 the size, s3 one byte of flags: 1
+//                      italic, 2 bold, 4 underlined}, s3 the text}}}. These three kinds were read from synthetic drawings
+//                      with known values (docs/mercator_pythagoras_PRD.md F11-F13).
 //   group 14  a group: a header alone (layer 4095); the other objects name it in their header's v11. Two surveys: every
 //                      object with a v11 names one (125,364 and 254,004). Nothing to draw, so it is passed over, not counted.
-//   group 10  raster image, 5, 7, 12: read as `unread` (counted, not decoded). Over the owner's 123 drawings: 153, 133,
-//                      236 and 82 objects; a group 3 is the second kind of plane.
+//   group 10  raster image, and 18, a mesh: counted as `unread`, not decoded. An image's pixels are a file beside the drawing
+//                      or a stream of type 4 in a format of its own (docs/mercator_pythagoras_PRD.md F14, F15).
 // A drawing keeps no handle: the sequence number is the identity.
 //
 // SETTINGS (1/1). The layer table is a group 5 whose first child is a group 2 of 4094 slots; slot i is a group 1 with a
@@ -211,7 +221,57 @@ export interface PytPlane extends PytObjectBase {
   readonly outline: PytPen | null;
 }
 
-export type PytObject = PytPoint | PytLine | PytPolyline | PytArc | PytText | PytLabel | PytPlane;
+export interface PytCircle extends PytObjectBase {
+  readonly kind: 'circle';
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+  readonly pen: PytPen;
+}
+
+/** A user coordinate system: an origin point, and a point on its X axis. */
+export interface PytSystem extends PytObjectBase {
+  readonly kind: 'system';
+  readonly x: number;
+  readonly y: number;
+  /** Radians, its X axis from the drawing's, counter-clockwise. */
+  readonly angle: number;
+  /** The sequence numbers of its two points. */
+  readonly from: number;
+  readonly to: number;
+}
+
+/** A stretch of a text box's text in one style. */
+export interface PytRun {
+  readonly text: string;
+  /** The font's name, null when the file names none. */
+  readonly font: string | null;
+  /** The size on paper, as a text's. */
+  readonly size: number;
+  readonly bold: boolean;
+  readonly italic: boolean;
+  readonly underlined: boolean;
+}
+
+export interface PytTextBox extends PytObjectBase {
+  readonly kind: 'textBox';
+  /** The place of its anchor. */
+  readonly x: number;
+  readonly y: number;
+  /** Its size on paper, in metres. */
+  readonly width: number;
+  readonly height: number;
+  /** Which point of the box lies on its place: 0 left, 1 centre, 2 right. */
+  readonly across: number;
+  /** And 0 bottom, 1 middle, 2 top. */
+  readonly down: number;
+  /** The height of its first word above the base line, on paper, in metres. */
+  readonly ascent: number;
+  /** Its text: the rows, each its cells from left to right. A box that is no table is one cell. */
+  readonly rows: readonly (readonly (readonly PytRun[])[])[];
+}
+
+export type PytObject = PytPoint | PytLine | PytPolyline | PytArc | PytText | PytLabel | PytPlane | PytCircle | PytSystem | PytTextBox;
 
 /**
  * One step of a symbol. Coordinates are as the file stores them, turned to (x, y). An arc is drawn round the current position
@@ -535,6 +595,52 @@ function polylineOf(object: Group, h: Header): PytPolyline | null {
   return { kind: 'polyline', ...base(h), vertices, pen: penOf(sub(object, 5)) };
 }
 
+/** A run's flags, the one byte of its style's s3. */
+const RUN_ITALIC = 1;
+const RUN_BOLD = 2;
+const RUN_UNDERLINED = 4;
+
+function textBoxOf(object: Group, h: Header): PytTextBox | null {
+  const at = sub(object, 2);
+  const body = sub(object, 13);
+  if (at === undefined || body === undefined) return null;
+  const fonts = subs(sub(body, 4) ?? { g: 4, kids: [] }, 1).map((font) => str(font, 3) ?? null);
+  const runsOf = (word: Group): PytRun[] =>
+    subs(sub(word, 8) ?? { g: 8, kids: [] }, 1).map((run) => {
+      const style = sub(run, 2);
+      const flags = style === undefined ? 0 : (rawStr(style, 3) ?? '').charCodeAt(0) || 0;
+      return {
+        text: str(run, 3) ?? '',
+        font: style === undefined ? null : (fonts[num(style, 'v', 1) ?? 0] ?? null),
+        size: (style === undefined ? undefined : num(style, 'v', 2)) ?? 10,
+        bold: (flags & RUN_BOLD) !== 0,
+        italic: (flags & RUN_ITALIC) !== 0,
+        underlined: (flags & RUN_UNDERLINED) !== 0,
+      };
+    });
+  const cells = subs(body, 7).flatMap((row) => subs(row, 2));
+  const wordsOf = (cell: Group): Group[] => subs(sub(cell, 8) ?? { g: 8, kids: [] }, 2);
+  const rows = new Map<number, { column: number; runs: PytRun[] }[]>();
+  for (const cell of cells) {
+    const row = num(cell, 'v', 4) ?? 0;
+    if (!rows.has(row)) rows.set(row, []);
+    rows.get(row)!.push({ column: num(cell, 'v', 5) ?? 0, runs: wordsOf(cell).flatMap(runsOf).filter((run) => run.text !== '') });
+  }
+  const first = cells.flatMap(wordsOf)[0];
+  return {
+    kind: 'textBox',
+    ...base(h),
+    x: num(at, 'd', 1) ?? 0,
+    y: num(at, 'd', 2) ?? 0,
+    width: num(object, 'd', 3) ?? 0,
+    height: num(object, 'd', 4) ?? 0,
+    across: num(object, 'v', 5) ?? 0,
+    down: num(object, 'v', 6) ?? 0,
+    ascent: first === undefined ? 0 : (num(first, 'd', 5) ?? 0),
+    rows: [...rows].sort(([a], [b]) => a - b).map(([, row]) => row.sort((a, b) => a.column - b.column).map((cell) => cell.runs)),
+  };
+}
+
 function decodeObject(object: Group, unread: Record<number, number>): PytObject | null {
   const h = headerOf(object);
   if (h === null) {
@@ -591,7 +697,7 @@ function decodeObject(object: Group, unread: Record<number, number>): PytObject 
     case 9:
     case 3: {
       // Two kinds of plane: group 9 (centroid g6, area d7, members in g9's s2, pen g10) and group 3 (a corner g8, members in
-      // g20's s2, fill g16).
+      // g20's s2, colour g7).
       const c = sub(object, object.g === 9 ? 6 : 8);
       const blob = sub(object, object.g === 9 ? 9 : 20);
       const members: number[] = [];
@@ -599,13 +705,28 @@ function decodeObject(object: Group, unread: Record<number, number>): PytObject 
       if (raw !== undefined) {
         for (let i = 0; i + 4 <= raw.length; i += 4) members.push((raw.charCodeAt(i) | (raw.charCodeAt(i + 1) << 8) | (raw.charCodeAt(i + 2) << 16) | (raw.charCodeAt(i + 3) << 24)) >>> 0);
       }
-      const fill = sub(object, 16);
-      const pen = object.g === 9 ? penOf(sub(object, 10)) : { lineStyle: null, color: colorOf(fill), width: 10, scale: 1 };
+      const pen = object.g === 9 ? penOf(sub(object, 10)) : { lineStyle: null, color: colorOf(sub(object, 7)), width: 10, scale: 1 };
       // The DWG export outlines a plane of the first kind in its pen, and one of the second kind whose members' v1 is 2 in
-      // g7's colour at 0.05 mm; one whose v1 is 3 lies on a polyline the drawing has anyway (S12, D52).
-      const outline = object.g === 9 ? pen : blob !== undefined && num(blob, 'v', 1) === 2 ? { lineStyle: null, color: colorOf(sub(object, 7)), width: 5, scale: 1 } : null;
+      // its colour at 0.05 mm; one whose v1 is 3 lies on a polyline the drawing has anyway (S12, D52).
+      const outline = object.g === 9 ? pen : blob !== undefined && num(blob, 'v', 1) === 2 ? { ...pen, width: 5 } : null;
       return { kind: 'plane', ...base(h), x: c === undefined ? 0 : (num(c, 'd', 1) ?? 0), y: c === undefined ? 0 : (num(c, 'd', 2) ?? 0), area: num(object, 'd', 7) ?? 0, boundary: members, pen, outline };
     }
+    case 7:
+    case 5: {
+      // A circle, its centre and a point on it; or a coordinate system, its origin and a point on its X axis.
+      const from = sub(object, object.g === 7 ? 6 : 7);
+      const to = sub(object, object.g === 7 ? 7 : 8);
+      if (from === undefined || to === undefined) return null;
+      const x = num(from, 'd', 1) ?? 0;
+      const y = num(from, 'd', 2) ?? 0;
+      const dx = (num(to, 'd', 1) ?? 0) - x;
+      const dy = (num(to, 'd', 2) ?? 0) - y;
+      if (dx === 0 && dy === 0) return null;
+      if (object.g === 7) return { kind: 'circle', ...base(h), x, y, radius: Math.hypot(dx, dy), pen: penOf(sub(object, 5)) };
+      return { kind: 'system', ...base(h), x, y, angle: Math.atan2(dy, dx), from: num(object, 'v', 5) ?? 0, to: num(object, 'v', 6) ?? 0 };
+    }
+    case 12:
+      return textBoxOf(object, h);
     case 14:
       // A group: nothing to draw (see the format notes above).
       return null;
