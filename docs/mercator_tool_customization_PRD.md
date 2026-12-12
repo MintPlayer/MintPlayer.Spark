@@ -1,7 +1,7 @@
 # PRD and plan: tool windows a user arranges, over presets (#822)
 
-**Status (2026-12-12):** proposed. The owner's decisions so far are D1–D4 and D23–D25 (§4). D5–D22 are Claude's proposals, taken
-from the evidence in §2 and open to the owner's override. Q4 and Q5 (§4) wait for the owner. Nothing is built.
+**Status (2026-12-12):** proposed. The owner's decisions so far are D1–D4 and D23–D26 (§4). D5–D22 are Claude's proposals, taken
+from the evidence in §2 and open to the owner's override. Q5 (§4) waits for the owner. Nothing is built.
 
 This file is both the PRD and the plan. It amends, with a pointer there when the work lands:
 
@@ -184,6 +184,15 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
   - The presets themselves keep one place per command, as the re-group map has it. A unit test checks that.
   - "Add a command" should show where a command already stands. Whether the bar can do that is part of S2. What is
     missing goes into one ng-bootstrap issue, together with the Delete key of D16, and #822 doesn't wait for it.
+- **D26 — `@mintplayer/preset-diff` is published to npm from this pull request on** (Q4, A, 2026-12-12), versioned on its
+  own from `1.0.0`.
+  - It gets what `@mintplayer/webhooks-receiver` has: a build to `dist`, an entry in `coverage.yml`, and its own push
+    step in `dotnet-build-master.yml`.
+  - **The owner's part:** the first publish is by hand, because npm offers a trusted publisher only for a package that
+    exists. Then the trusted publisher, approved with a passkey. It expires when no release uses it within two days, so
+    both are done right before a release.
+  - **The route is untested.** On 2026-12-12 `@mintplayer/webhooks-receiver` was not on npm (`npm view`: E404) and had no
+    version tag, so no release has pushed it yet. Until their first publish, the npm step may fail for both packages.
 
 ### Claude's proposals (the owner may override)
 
@@ -280,7 +289,7 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
 | Q1 | Which tool sets, and what does a user see who never chose? | **A (recommended):** three sets. "All tools" is today's map and stays the default; AutoCAD and Pythagoras each leave out the other's line tools. **B:** two sets, following the keyboard's preset. That one is Pythagoras by default, so TRIM, EXTEND, BREAK and LENGTHEN would vanish for everyone who never chose. **C:** two sets with every tool, in a different order. | **Answered: A** (D23) |
 | Q2 | Is the tool set paired with the keyboard preset? | **A (recommended):** two separate choices. Choosing one offers the other ("Use AutoCAD's keys too?") only when they differ. **B:** one choice sets both. A user who likes Pythagoras' keys and AutoCAD's windows then can't have them. | **Answered: A**, with the offer narrowed (D24) |
 | Q3 | May a command stand in more than one place? | **A (recommended):** yes, so "My tools" can hold favourites while Draw stays complete. **B:** no; adding a command moves it. Simpler to explain, but a window of favourites then empties the others. | **Answered: A** (D25) |
-| Q4 | Is `@mintplayer/preset-diff` published to npm from this pull request on? | **A (recommended):** yes, versioned on its own from `1.0.0`, like `@mintplayer/webhooks-receiver`. D2 asks that another project can use it at once. The first publish is by hand, by you, and then its trusted publisher. **B:** private in this workspace until a second project wants it. | Open |
+| Q4 | Is `@mintplayer/preset-diff` published to npm from this pull request on? | **A (recommended):** yes, versioned on its own from `1.0.0`, like `@mintplayer/webhooks-receiver`. D2 asks that another project can use it at once. The first publish is by hand, by you, and then its trusted publisher. **B:** private in this workspace until a second project wants it. | **Answered: A** (D26) |
 | Q5 | The keymap engine (`libs/mercator/core/src/keymap.ts`, 515 lines) is generic too. Does it move out now? | **A (recommended):** no; its own issue, so this pull request stays about the windows. Its diff has no order, so it gains nothing from D5. **B:** in this pull request, as `@mintplayer/keymap`. | Open |
 
 ## 5. Design
@@ -401,4 +410,4 @@ service too. This branch is then rebased onto master.
   decided D2 and D3.
 - **2026-12-12:** ng-bootstrap 22.39.0 was published with the widgets. F1–F8 were read in the code and in the published
   packages. This file was written. The owner answered Q1 (D23) and
-  Q2 (D24) and Q3 (D25). **NEXT:** Q4 and Q5, one at a time.
+  Q2 (D24), Q3 (D25) and Q4 (D26). **NEXT:** Q5.
