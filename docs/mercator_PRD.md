@@ -6529,7 +6529,7 @@ drawing already has.
   - Other shapes in the selection (texts, blocks, dimensions) are left alone, and the dialog says how many.
   - A new pattern scale or angle rescales or rotates the stored pattern lines, as AutoCAD's HATCHEDIT does.
 - **The status bar becomes three toolbars of the dock** (§5.52):
-  - **Layouts:** one pill per layout (`bs-nav`, pills), model space first.
+  - **Layouts:** one pill per layout (`bs-nav`, pills), model space first. *Since §5.56 D91: a `bs-button-group`.*
   - **Drafting aids:** GRID, SNAP, ORTHO, POLAR, OSNAP, OTRACK, DYN and LINK.
   - **Status:** the CRS and the coordinates, with the second CRS (§5.25).
 - **Where the three toolbars go:**
@@ -6610,7 +6610,8 @@ drawing already has.
     saved before them falls back to the default.
   - **Default, wide:** Status lowest, with Layouts and the aids sharing the row above it.
   - **Default, narrow:** a row each, because a tray row does not wrap.
-  - The layouts are `bs-nav` pills of buttons, and model space's pill shows even when it is the only one.
+  - The layouts are `bs-nav` pills of buttons, and model space's pill shows even when it is the only one. *Since §5.56
+    D91 they are a `bs-button-group`.*
 - **The command strip:**
   - It is always in the page, clipped to a pixel while hidden so that a typed key still lands in its field.
   - It shows while `commandOpened() || commandPrompt() !== null`. The lab, which has no toolbar, always shows it.
@@ -6833,6 +6834,13 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
     one; choosing an open one closes it. Ctrl+click (⌘ on a Mac) on a pill does the same.
   - The new pane takes half of the active one: to its right when the active pane is wider than tall, or else below it.
     The active one stays active: the user asked to see the other, not to go to it.
+  - A closed sketch's room goes back to the sketch beside it, with the × and with the menu alike. Tool windows docked
+    beside the sketches keep theirs.
+    - The first build left it to the dock, which shares a closed pane's room among all that is left in its split. Found in
+      the owner's own arrangement, with the windows docked to the right: model space went from 787 px to 587 px wide after
+      the layout beside it had been opened and closed once.
+    - Now `withoutSketch` gives the room to the neighbour, and the editor uses it for a × too (`layoutChanged`): 787 px
+      before and after.
   - *Rejected:* the dock's tabs instead of the pills. Every sketch would then have a tab from the start. That undoes
     the owner's pills, and takes a tab strip's height from every drawing with a paper layout.
 - **D82 — One open sketch looks as it does today:** no caption, no frame, never moved or closed. With two or more, each
@@ -6896,6 +6904,17 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
   dynamic input and the coordinates show in the active pane. GRID and the axes show in every pane.
 - **D90 — A paper layout not on screen holds no tiles,** as today: its pane is closed or behind another tab. Its camera
   stays.
+- **D91 — The layouts are one `bs-button-group`, not `bs-nav` pills** (the owner, 2026-12-12). Where this document says
+  "pill", it is that layout's button.
+  - A nav is a list of links (`role="list"` in ng-bootstrap). These are buttons that switch what a pane shows, and a
+    button group is a `role="group"` with a name: "Layouts".
+  - The active layout is the `primary` button and the others are `secondary`, like the status bar's buttons. A layout open
+    beside the active one keeps its light blue ring.
+  - The group is one line, at most 40 rem wide, and scrolls sideways beyond that. The nav wrapped: with 20 layouts in a
+    1200 px dock it took two lines and 1104 px, and squeezed the drafting aids beside it into a column that made the tray
+    254 px high.
+- **D92 — A command line message wraps** instead of ending in an ellipsis. Beside another sketch the strip is half as
+  wide, and D84's message lost its end, "Press Escape to end it", the part that says what to do.
 
 #### Milestones
 
@@ -6921,7 +6940,7 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
 
 **Checked (2026-12-12):**
 
-- Unit tests: the dock functions and the kept sketches (13), `SketchView` (7), the tool windows beside a sketch (4),
+- Unit tests: the dock functions and the kept sketches (16), `SketchView` (7), the tool windows beside a sketch (4),
   and what a command or a measurement was given (3).
 - In Chromium (`MercatorSketchPanesTests`), on line.dxf with a viewport added to its paper layout:
   - Opened beside model space, the layout gets the right half. A line drawn in model space shows through its viewport.
@@ -6931,6 +6950,9 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
     its first point is the press in the layout, and the line is drawn there.
 - The viewer's and the tool windows' browser tests, on a desktop, a tablet and a phone, pass as before: one sketch
   looks and works as it did.
+- By hand, on the running app with the windows docked to the right, after showing it to the owner: the room of a closed
+  sketch (D81), the button group with 2 and with 20 layouts (D91), and the wrapped message (D92). The room has a browser
+  test too (`A_closed_layout_gives_its_room_back_and_a_window_docked_beside_it_keeps_its_own`).
 - **Not checked:** two sketches on a phone or a tablet, and in Firefox. S18 measured the copies in both browsers, on a
   page of its own.
 

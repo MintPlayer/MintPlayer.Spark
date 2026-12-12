@@ -115,10 +115,10 @@ import {
 } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
+import { BsButtonGroupComponent } from '@mintplayer/ng-bootstrap/button-group';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/card';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
-import { BsNavComponent, BsNavItemComponent, BsNavLinkDirective } from '@mintplayer/ng-bootstrap/nav';
 import { BsContextMenuDirective } from '@mintplayer/ng-bootstrap/context-menu';
 import { SparkSessionNotifications } from '@mintplayer/ng-spark/client-operations';
 import { SparkFileTaskCancelled, SparkFileTaskDialogService, SparkUploadSessionsService } from '@mintplayer/ng-spark/files';
@@ -452,6 +452,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
   selector: 'app-drawing-viewer',
   imports: [
     BsAlertComponent,
+    BsButtonGroupComponent,
     BsButtonTypeDirective,
     BsCardBodyComponent,
     BsCardComponent,
@@ -459,9 +460,6 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     BsDropdownItemComponent,
     BsDropdownMenuComponent,
     BsContextMenuDirective,
-    BsNavComponent,
-    BsNavItemComponent,
-    BsNavLinkDirective,
     CommandHelpComponent,
     CommandLineComponent,
     CommandPaletteComponent,
@@ -517,13 +515,13 @@ export class DrawingViewerComponent {
   readonly sketchPane = viewChild<TemplateRef<unknown>>('sketchPane');
   /** The sketches that have a pane of their own, by their layouts' owners: the page's, which docks them. */
   readonly openSketches = input<ReadonlySet<string>>(new Set());
-  /** A layout's pill was pressed, or its item in "Side by side" (D81): the page that docks the sketches shows it. */
+  /** A layout's button was pressed, or its item in "Side by side" (D81): the page that docks the sketches shows it. */
   readonly layoutAsked = output<{ owner: string; beside: boolean }>();
   /** The bar over the drawing: its name, its saves and the drawing's buttons and menus. */
   readonly topBar = viewChild<TemplateRef<unknown>>('topBar');
   /** The bar's input group: the command line's toggle, the palette and the shortcuts (the re-group, D12). */
   readonly inputBar = viewChild<TemplateRef<unknown>>('inputBar');
-  /** The layouts, as pills (§5.54): a toolbar of the editor's dock. */
+  /** The layouts' buttons (§5.54): a toolbar of the editor's dock. */
   readonly layoutsBar = viewChild<TemplateRef<unknown>>('layoutsBar');
   /** The drafting aids (§5.54): a toolbar of the editor's dock. */
   readonly aidsBar = viewChild<TemplateRef<unknown>>('aidsBar');
@@ -1299,7 +1297,7 @@ export class DrawingViewerComponent {
     this.schedule(sketch);
   }
 
-  /** A layout's pill (§5.54) or its item in "Side by side" (§5.56, D81): the page that docks the sketches shows it. */
+  /** A layout's button (§5.54) or its item in "Side by side" (§5.56, D81): the page that docks the sketches shows it. */
   protected askLayout(owner: unknown, beside: boolean): void {
     if (typeof owner !== 'string') return;
     if (this.barsOutside()) this.layoutAsked.emit({ owner, beside });
@@ -1361,7 +1359,7 @@ export class DrawingViewerComponent {
     this.activate(index);
   }
 
-  /** A sketch's name, as its pill has it. */
+  /** A sketch's name, as its button has it. */
   private sketchName(sketch: SketchView): string {
     return sketch.model ? this.lang.t('app.modelSpace') : (sketch.layout?.name ?? '');
   }

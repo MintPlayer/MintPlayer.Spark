@@ -619,12 +619,15 @@ canvas.loupe {
   @include tool-button;
 }
 
-/* The layouts as pills (§5.54): a toolbar in the editor, the bottom bar's first item in the lab. */
-.layout-pills {
-  max-width: 100%;
-  padding: 0.125rem;
-  font-size: 0.8125rem;
-  background: rgb(0 0 0 / 0.6);
+/*
+ * The layouts' buttons (§5.54, §5.56 D91): a toolbar in the editor, the bottom bar's first item in the lab. A drawing with
+ * many layouts scrolls them sideways: a group is one line, and the aids beside it keep their room.
+ */
+.layout-buttons {
+  // Not a percentage: the toolbar would then ask for the width of every button. The scrolling lets the row shrink it.
+  max-width: 40rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
   white-space: nowrap;
 
   // A layout that stands beside the active one (§5.56, D81).

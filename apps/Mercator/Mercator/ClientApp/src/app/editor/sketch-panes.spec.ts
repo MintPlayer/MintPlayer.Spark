@@ -53,7 +53,7 @@ describe('the drawing’s sketches (PRD §5.56, D80)', () => {
   });
 });
 
-describe('a pill and the menu beside them (D81)', () => {
+describe('a layout\'s button and the menu beside them (D81)', () => {
   it('shows a closed sketch in the active one’s place, its tabs and its split as they were', () => {
     const layout = layoutOf(split('horizontal', [2, 1], stack(DRAWING_PANE, 'draw'), stack('styles')), [PAPER, 'measure']);
     const shown = withSketchInPlace(layout, PAPER, DRAWING_PANE);
@@ -79,6 +79,28 @@ describe('a pill and the menu beside them (D81)', () => {
     expect(withoutSketch(withoutSketch(layout, PAPER), SECOND).root).toEqual(stack(DRAWING_PANE));
     // In tabs, the one in front stays in front.
     expect(withoutSketch(layoutOf({ kind: 'stack', panes: [DRAWING_PANE, PAPER], activePane: PAPER }), DRAWING_PANE).root).toEqual(stack(PAPER));
+  });
+});
+
+describe('the room of a sketch that closes (D81)', () => {
+  it('goes back to the sketch it came from, and the windows docked beside them keep theirs', () => {
+    for (const docked of [split('horizontal', [2, 1], stack(DRAWING_PANE), stack('draw')), split('horizontal', [1, 2], stack('draw'), stack(DRAWING_PANE))]) {
+      const beside = withSketchBeside(layoutOf(docked), PAPER, DRAWING_PANE, 'horizontal');
+      expect(withoutSketch(beside, PAPER).root).toEqual(docked);
+      const below = withSketchBeside(layoutOf(docked), PAPER, DRAWING_PANE, 'vertical');
+      expect(withoutSketch(below, PAPER).root).toEqual(docked);
+    }
+  });
+
+  it('goes to the next one when the first closes, and to the windows only without a sketch beside it', () => {
+    const beside = layoutOf(split('horizontal', [1, 1, 1], stack(DRAWING_PANE), stack(PAPER), stack('draw')));
+    expect(withoutSketch(beside, DRAWING_PANE).root).toEqual(split('horizontal', [2, 1], stack(PAPER), stack('draw')));
+    const apart = layoutOf(split('vertical', [1, 1], stack(DRAWING_PANE), split('horizontal', [1, 3, 1], stack('draw'), stack(PAPER), stack('modify'))));
+    expect(withoutSketch(apart, PAPER).root).toEqual(split('vertical', [1, 1], stack(DRAWING_PANE), split('horizontal', [1, 1], stack('draw'), stack('modify'))));
+  });
+
+  it('forgets where it stood: its button chooses that', () => {
+    expect(withoutSketch(layoutOf(stack(DRAWING_PANE), [PAPER, 'draw']), PAPER).closed?.map(({ pane }) => pane)).toEqual(['draw']);
   });
 });
 

@@ -18,7 +18,8 @@
 <!-- The drawing's sketches, its toolbar and its status bar in the dock's trays (§5.52), and its tool windows over it or
      docked beside it (§5.50). -->
 <bs-dock-manager
-  [(layout)]="layout"
+  [layout]="layout()"
+  (layoutChange)="layoutChanged($event)"
   [panes]="paneOptions()"
   [labels]="labels()"
   (panesClosed)="panesClosed($event.panes)"
@@ -90,7 +91,7 @@
         </div>
       </div>
     } @else if (pane === layoutsPane || pane === aidsPane) {
-      <!-- The layouts as pills, and the drafting aids: each a toolbar of its own (owner, §5.54). -->
+      <!-- The layouts' buttons, and the drafting aids: each a toolbar of its own (owner, §5.54). -->
       <div
         class="pane-bar"
         data-bs-theme="dark"

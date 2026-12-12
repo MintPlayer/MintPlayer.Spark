@@ -538,24 +538,24 @@
 <app-command-help [(open)]="commandHelpOpen" />
 <ng-template #layoutsBar>
   @if (state() === 'ready') {
-    <!-- The layouts (§5.23), model space first: Pythagoras' drawings, as pills in a toolbar of their own (owner, §5.54). -->
-    <bs-nav class="layout-pills" variant="pills" data-bs-theme="dark" data-viewer-layouts>
+    <!-- The layouts (§5.23), model space first: Pythagoras' drawings, as one group of buttons in a toolbar of their own
+         (owner, §5.54 and §5.56 D91). -->
+    <bs-button-group class="layout-buttons" [label]="'app.windowLayouts' | t" data-bs-theme="dark" data-viewer-layouts>
       @for (layout of layouts(); track layout.owner; let i = $index) {
-        <bs-nav-item>
-          <button
-            type="button"
-            [class.active]="i === activeLayout()"
-            [class.open]="i !== activeLayout() && openSketches().has(layout.owner)"
-            [attr.aria-current]="i === activeLayout() ? 'true' : null"
-            (click)="askLayout(layout.owner, $event.ctrlKey || $event.metaKey)"
-            [title]="(barsOutside() ? 'app.viewerLayoutBesideTitle' : 'app.viewerLayoutTitle') | t"
-            [attr.data-layout]="layout.owner"
-          >
-            {{ layout.model ? ('app.modelSpace' | t) : layout.name }}
-          </button>
-        </bs-nav-item>
+        <button
+          type="button"
+          [color]="i === activeLayout() ? colors.primary : colors.secondary"
+          [class.active]="i === activeLayout()"
+          [class.open]="i !== activeLayout() && openSketches().has(layout.owner)"
+          [attr.aria-current]="i === activeLayout() ? 'true' : null"
+          (click)="askLayout(layout.owner, $event.ctrlKey || $event.metaKey)"
+          [title]="(barsOutside() ? 'app.viewerLayoutBesideTitle' : 'app.viewerLayoutTitle') | t"
+          [attr.data-layout]="layout.owner"
+        >
+          {{ layout.model ? ('app.modelSpace' | t) : layout.name }}
+        </button>
       }
-    </bs-nav>
+    </bs-button-group>
     @if (barsOutside() && layouts().length > 1) {
       <!-- Two sketches or more at once (§5.56, D81): an item opens its sketch beside the active one, or closes it again. -->
       <button type="button" class="tool menu" [title]="'app.viewerSideBySideTitle' | t" [attr.aria-label]="'app.sideBySide' | t" data-viewer-side-by-side>

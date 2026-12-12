@@ -1515,6 +1515,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **Built the same day** (M1–M5), with what differs from the design written into its decisions.
   - **Found by the first browser run:** the dock puts a pane's × at the far end of its caption, under the tool windows.
     It stands after the sketch's name now (D82). Lower windows were measured and rejected: a third column on a laptop.
+  - **Found while showing it to the owner:** a closed sketch's room went to the docked tool windows (D81), and the command
+    line's message was cut off in a narrow pane (D92). The owner asked for a button group instead of nav pills (D91).
 - **NEXT:**
   - ~~**The sketch panes' build** (PRD §5.56, M1–M5).~~ Built.
   - **Stage 3** (PR 4), from S9. S11 needs #699 on master; only the parametric constraints (D19) wait for it.

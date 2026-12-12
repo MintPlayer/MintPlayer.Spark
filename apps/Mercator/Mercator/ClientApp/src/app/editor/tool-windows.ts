@@ -33,7 +33,7 @@ export const isSketchPane = (pane: string): boolean => pane === DRAWING_PANE || 
 export const TOOLBAR_PANE = 'toolbar';
 /** The viewer's status bar (owner, §5.51): the CRS and the coordinates (§5.54), a toolbar of the dock's bottom tray. */
 export const STATUS_PANE = 'status';
-/** The layouts as pills (owner, §5.54): a toolbar of the dock's bottom tray. */
+/** The layouts' buttons (owner, §5.54): a toolbar of the dock's bottom tray. */
 export const LAYOUTS_PANE = 'layouts';
 /** The drafting aids, GRID to LINK (owner, §5.54): a toolbar of the dock's bottom tray. */
 export const AIDS_PANE = 'aids';
@@ -299,7 +299,7 @@ export function arrangedLayout(kept: unknown, dock: ToolDock): ArrangedLayout {
   });
   const lost = dropped.filter(isOwn);
   if (added.includes(DRAWING_PANE) && !dockOpenPanes(layout).some((pane) => pane !== DRAWING_PANE && isSketchPane(pane))) return { layout: defaultToolLayout(dock), lost };
-  // The Styles window is opened by its drawing, and a sketch by its pill (§5.56).
+  // The Styles window is opened by its drawing, and a sketch by its layout's button (§5.56).
   return { layout: withWindows(inside(layout, dock), added.filter((pane) => pane !== STYLES_PANE && !isSketchPane(pane) && !(pane in BAR_PLACES)), dock), lost };
 }
 

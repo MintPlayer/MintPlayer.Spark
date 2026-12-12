@@ -78,12 +78,12 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
     /// <summary>The panes on screen: the dock keeps a closed pane's content in the page, hidden.</summary>
     private static ILocator Shown(IPage page) => page.Locator("[data-sketch]:visible");
 
-    private static ILocator Pill(IPage page, string owner) => page.Locator($"[data-viewer-layouts] [data-layout='{owner}']");
+    private static ILocator LayoutButton(IPage page, string owner) => page.Locator($"[data-viewer-layouts] [data-layout='{owner}']");
 
     private static async Task ExpectActiveAsync(IPage page, string sketch) =>
         await Pw.Expect(page.Locator("[data-sketch-active]")).ToHaveAttributeAsync("data-sketch", sketch, new() { Timeout = Timeout });
 
-    /// <summary>"Side by side" after the pills, and a layout in it.</summary>
+    /// <summary>"Side by side" after the layouts' buttons, and a layout in it.</summary>
     private static async Task BesideAsync(IPage page, string owner)
     {
         await page.Locator("[data-viewer-side-by-side]").ClickAsync();
@@ -169,13 +169,13 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         await ExpectActiveAsync(page, "model");
         await paper.ClickAsync(new() { Position = Corner });
         await ExpectActiveAsync(page, Paper);
-        await Pw.Expect(Pill(page, Paper)).ToHaveClassAsync(new Regex(@"\bactive\b"));
-        await Pw.Expect(Pill(page, Model)).ToHaveClassAsync(new Regex(@"\bopen\b"));
+        await Pw.Expect(LayoutButton(page, Paper)).ToHaveClassAsync(new Regex(@"\bactive\b"));
+        await Pw.Expect(LayoutButton(page, Model)).ToHaveClassAsync(new Regex(@"\bopen\b"));
         await WaitForCopyAsync(model, lit => lit > 0, "model space shows a copy once the layout is the active one");
         // And so does its caption.
         await page.Locator(".dock-caption__title[data-pane='drawing']").ClickAsync();
         await ExpectActiveAsync(page, "model");
-        await Pill(page, Paper).ClickAsync();
+        await LayoutButton(page, Paper).ClickAsync();
         await ExpectActiveAsync(page, Paper);
         await Pw.Expect(Shown(page)).ToHaveCountAsync(2);
 
@@ -195,21 +195,62 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
     }
 
     [Fact]
-    public async Task A_command_stays_with_the_sketch_it_was_given_a_point_in_and_a_pill_swaps_one_pane()
+    public async Task A_closed_layout_gives_its_room_back_and_a_window_docked_beside_it_keeps_its_own()
+    {
+        var page = await OpenDrawingAsync("sketch-room");
+        // The Draw window docked to the right of the drawing, as a user drags it there, in the arrangement the browser keeps.
+        await page.EvaluateAsync("""
+            () => {
+              const layout = JSON.parse(localStorage.getItem('mercator.toolWindows'));
+              const at = layout.floating.findIndex((window) => JSON.stringify(window.root).includes('"draw"'));
+              const [draw] = layout.floating.splice(at, 1);
+              layout.root = { kind: 'split', direction: 'horizontal', children: [layout.root, draw.root], sizes: [0.7, 0.3] };
+              localStorage.setItem('mercator.toolWindows', JSON.stringify(layout));
+            }
+            """);
+        await page.ReloadAsync();
+        await ReadyAsync(page);
+        var model = Sketch(page, "model");
+        var draw = page.Locator("[data-tool-window='draw']");
+        await Pw.Expect(page.Locator(".dock-caption[data-pane='draw']")).ToBeVisibleAsync();
+        var whole = (await model.BoundingBoxAsync())!.Width;
+        var docked = (await draw.BoundingBoxAsync())!.X;
+
+        async Task ExpectRoomBackAsync(string how)
+        {
+            await Pw.Expect(Shown(page)).ToHaveCountAsync(1);
+            await ExpectActiveAsync(page, "model");
+            Math.Abs((await model.BoundingBoxAsync())!.Width - whole).Should().BeLessThanOrEqualTo(2, "model space has its room back, closed by {0}", how);
+            Math.Abs((await draw.BoundingBoxAsync())!.X - docked).Should().BeLessThanOrEqualTo(2, "and Draw stands where it did, closed by {0}", how);
+        }
+
+        await BesideAsync(page, Paper);
+        await Pw.Expect(Shown(page)).ToHaveCountAsync(2);
+        await page.Locator($".dock-caption__close[data-pane='sketch:{Paper}']").ClickAsync();
+        await ExpectRoomBackAsync("its ×");
+
+        await BesideAsync(page, Paper);
+        await Pw.Expect(Shown(page)).ToHaveCountAsync(2);
+        await BesideAsync(page, Paper);
+        await ExpectRoomBackAsync("the menu");
+    }
+
+    [Fact]
+    public async Task A_command_stays_with_the_sketch_it_was_given_a_point_in_and_a_button_swaps_one_pane()
     {
         var page = await OpenDrawingAsync("sketch-commands");
         var paper = Sketch(page, Paper);
 
-        // A pill shows its layout in the one pane there is (D81), as it did before there were panes.
-        await Pill(page, Paper).ClickAsync();
+        // A button shows its layout in the one pane there is (D81), as it did before there were panes.
+        await LayoutButton(page, Paper).ClickAsync();
         await ExpectActiveAsync(page, Paper);
         await Pw.Expect(Shown(page)).ToHaveCountAsync(1);
         await Pw.Expect(page.Locator(".dock-caption[data-pane^='sketch:']")).ToHaveCountAsync(0);
-        await Pill(page, Model).ClickAsync();
+        await LayoutButton(page, Model).ClickAsync();
         await ExpectActiveAsync(page, "model");
 
         // Ctrl+click opens it beside instead.
-        await Pill(page, Paper).ClickAsync(new() { Modifiers = [KeyboardModifier.Control] });
+        await LayoutButton(page, Paper).ClickAsync(new() { Modifiers = [KeyboardModifier.Control] });
         await Pw.Expect(paper).ToBeVisibleAsync(new() { Timeout = Timeout });
         await ExpectActiveAsync(page, "model");
 
@@ -236,7 +277,7 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         await page.Keyboard.PressAsync("Escape");
         await Pw.Expect(prompt).Not.ToContainTextAsync("Next point");
         await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync();
-        await Pill(page, Model).ClickAsync();
+        await LayoutButton(page, Model).ClickAsync();
         await ExpectActiveAsync(page, "model");
         await WaitForCopyAsync(paper, lit => lit > before + 20, $"the layout has the line of 40 pixels ({before} lit pixels before it)");
     }

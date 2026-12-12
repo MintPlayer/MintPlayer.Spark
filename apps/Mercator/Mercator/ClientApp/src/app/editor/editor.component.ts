@@ -174,7 +174,7 @@ export default class EditorComponent {
   });
   /** What each pane is (§5.52), with its title in the page's language: the windows' captions and tabs. */
   protected readonly paneOptions = computed(() => ({ ...this.toolOptions(), ...sketchPaneOptions(this.sketches(), this.open()) }));
-  /** The sketches that have a pane, by their layouts' owners: their pills are marked. */
+  /** The sketches that have a pane, by their layouts' owners: their buttons are marked. */
   protected readonly openSketches = computed<ReadonlySet<string>>(() => new Set(this.sketches().filter(({ pane }) => this.open().has(pane)).map(({ owner }) => owner)));
 
   private readonly finger = mainPointerIsFinger();
@@ -205,8 +205,8 @@ export default class EditorComponent {
   }));
 
   /**
-   * The dock's layout, two-way: the drawing and its bars until the dock's size and the user's windows are known, then the
-   * visit's (below).
+   * The dock's layout, both ways (`layoutChanged`): the drawing and its bars until the dock's size and the user's windows
+   * are known, then the visit's (below).
    */
   protected readonly layout = signal<DockLayoutInput>(BARE_LAYOUT);
   /** The panes the layout shows, for the Windows menu's marks. */
@@ -358,9 +358,9 @@ export default class EditorComponent {
   }
 
   /**
-   * A layout's pill, or its item in "Side by side" (§5.56, D81). A pill shows its sketch in the active one's pane, or goes
-   * to the pane it has. The menu, and Ctrl+click on a pill, opens it beside the active one, which stays active, or closes
-   * its pane.
+   * A layout's button, or its item in "Side by side" (§5.56, D81). A button shows its sketch in the active one's pane, or
+   * goes to the pane it has. The menu, and Ctrl+click on a button, opens it beside the active one, which stays active, or
+   * closes its pane.
    */
   protected sketchAsked(owner: string, beside: boolean): void {
     const viewer = this.viewer();
@@ -377,6 +377,16 @@ export default class EditorComponent {
       const wide = host === undefined || host.clientWidth >= host.clientHeight;
       this.layout.set(withSketchBeside(layout, asked.pane, active.pane, wide ? 'horizontal' : 'vertical'));
     } else if (open.size > 1) this.layout.set(withoutSketch(layout, asked.pane));
+  }
+
+  /**
+   * What the user did in the dock. The room of a sketch they closed goes to the sketch next to it, as the menu does it
+   * (D81); the dock would share it among the tool windows docked there too.
+   */
+  protected layoutChanged(layout: DockLayoutInput): void {
+    const open = new Set(dockOpenPanes(layout));
+    const closed = [...this.open()].find((pane) => isSketchPane(pane) && !open.has(pane));
+    this.layout.set(closed === undefined ? layout : withoutSketch(snapshotOf(this.layout()), closed));
   }
 
   /** A sketch's tab makes it the active one (D83). */

@@ -1175,7 +1175,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         // The toolbar toggles the windows instead of repeating their tools (owner, §5.53): one per window, pressed while open.
         await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-tool-window-button='draw']")).ToHaveAttributeAsync("aria-pressed", "true");
         await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-viewer-extents]")).ToHaveCountAsync(0);
-        // The status bar holds the coordinates alone; the layouts' pills and the drafting aids are toolbars of their own,
+        // The status bar holds the coordinates alone; the layouts' buttons and the drafting aids are toolbars of their own,
         // above it in the bottom tray (owner, §5.54).
         await Pw.Expect(page.Locator("[data-bar='status'] [data-viewer-coordinates]")).ToBeVisibleAsync();
         await Pw.Expect(page.Locator("[data-bar='status'] [data-viewer-aid]")).ToHaveCountAsync(0);
