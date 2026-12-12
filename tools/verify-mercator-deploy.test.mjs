@@ -133,7 +133,7 @@ test('the Dockerfile and both workflows name exactly the csproj graph', () => {
   assert.deepEqual(libFilters(pathsOf(DEPLOY, 'push')), libs, 'mercator-deploy.yml deploys on a change to any library of the closure');
   const apps = closure.filter((p) => p.startsWith('apps/')).map((p) => `${path.posix.dirname(p)}/**`);
   for (const filter of apps) assert.ok(pathsOf(DEPLOY, 'push').includes(filter), `the deploy filter has ${filter}`);
-  for (const filter of ['libs/mercator/**', 'libs/node_packages/ng-spark/**', 'tools/mercator-grids.mjs', 'tools/polyglot-generate.mjs']) {
+  for (const filter of ['libs/mercator/**', 'libs/node_packages/ng-spark/**', 'libs/node_packages/preset-diff/**', 'libs/node_packages/keymap/**', 'tools/mercator-grids.mjs', 'tools/polyglot-generate.mjs']) {
     assert.ok(pathsOf(DEPLOY, 'push').includes(filter), `the deploy filter has ${filter} (built into the image by Nx)`);
   }
   const deployPaths = pathsOf(DEPLOY, 'push').filter((p) => !p.startsWith('.github/'));

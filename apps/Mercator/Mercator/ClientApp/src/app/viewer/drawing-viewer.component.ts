@@ -55,7 +55,6 @@ import {
   LENGTH_UNITS,
   lengthScaleOf,
   parseDrawingLength,
-  label,
   measureReadout,
   parseBearing,
   pasteOffset,
@@ -69,6 +68,7 @@ import {
   type Segment,
   type Vec2,
 } from '@mintplayer/mercator-core';
+import { label } from '@mintplayer/keymap';
 import { loadBd72Grid } from '@mintplayer/mercator-core/bd72-grid';
 import type { Draft, ExportOptions, GroupInfo } from '@mintplayer/mercator-cad';
 import {

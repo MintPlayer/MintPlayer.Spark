@@ -22,7 +22,9 @@
             "@mintplayer/mercator-core",
             "@mintplayer/mercator-formats",
             "@mintplayer/mercator-render",
-            "@mintplayer/mercator-snap"
+            "@mintplayer/mercator-snap",
+            "@mintplayer/preset-diff",
+            "@mintplayer/keymap"
           ]
         },
         { "env": "SPARK_E2E_HOST_COVERAGE" },
