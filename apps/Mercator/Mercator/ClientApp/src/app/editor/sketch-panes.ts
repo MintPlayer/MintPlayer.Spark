@@ -1,0 +1,235 @@
+import type { DockLayoutNode, DockLayoutSnapshot, DockPanesOptions, DockSplitNode, DockStackNode } from '@mintplayer/ng-bootstrap/dock';
+import { DRAWING_PANE, isSketchPane, SKETCH_PREFIX } from './tool-windows';
+
+/*
+ * The drawing's sketches in the dock (owner, 2026-12-03; docs/mercator_PRD.md §5.56): a pane per layout, side by side.
+ * Where the tool windows stand is one arrangement for every drawing (`tool-windows.ts`); how a drawing's sketches stand is
+ * its own. So the dock's layout is kept in two parts: folded, with the drawing's pane alone, and the tree of its sketches.
+ */
+
+/** A layout of the drawing as the dock shows it. */
+export interface Sketch {
+  readonly pane: string;
+  /** Its layout, by its block record's handle. */
+  readonly owner: string;
+  readonly title: string;
+}
+
+/** The drawing's sketches, in the order of its layouts: model space stands in the drawing's own pane (D80). */
+export function sketchesOf(layouts: readonly { readonly owner: string; readonly name: string; readonly model: boolean }[], modelName: string): readonly Sketch[] {
+  return layouts.map(({ owner, name, model }) => ({
+    pane: model ? DRAWING_PANE : SKETCH_PREFIX + owner,
+    owner,
+    title: model ? modelName : name,
+  }));
+}
+
+/**
+ * The sketches' panes (D82): the only one open has no caption and no frame, and never moves or closes. With two or more,
+ * each has a caption with its name and a ×, and docks beside another or into its tabs: the dock gives a caption to a tool's
+ * pane, and a document's only a tab. None floats: it would cover another sketch.
+ */
+export function sketchPaneOptions(sketches: readonly Sketch[], open: ReadonlySet<string>): DockPanesOptions {
+  const alone = sketches.filter(({ pane }) => open.has(pane)).length < 2;
+  return Object.fromEntries(
+    sketches.map(({ pane, title }) => [
+      pane,
+      alone && open.has(pane)
+        ? { title, chrome: 'none' as const, closable: false, movable: false, floatable: false }
+        : { title, kind: 'tool' as const, floatable: false },
+    ]),
+  );
+}
+
+const weightsOf = (split: DockSplitNode): number[] => split.children.map((_, i) => split.sizes?.[i] ?? 1);
+
+/** A split's children, or what is left of it: a split of one is that one. */
+function splitOf(direction: DockSplitNode['direction'], parts: readonly { readonly node: DockLayoutNode; readonly weight: number }[]): DockLayoutNode | null {
+  if (parts.length < 2) return parts[0]?.node ?? null;
+  return { kind: 'split', direction, children: parts.map(({ node }) => node), sizes: parts.map(({ weight }) => weight) };
+}
+
+/** A stack with other panes; null when there are none. The pane in front stays there if it is still in it. */
+function stackOf(panes: readonly string[], front: string | undefined): DockStackNode | null {
+  const [first] = panes;
+  if (first === undefined) return null;
+  return { kind: 'stack', panes: [...panes], activePane: front !== undefined && panes.includes(front) ? front : first };
+}
+
+/** The node with each of its stacks as `change` makes it; one that is null goes, and leaves its place to the others. */
+function withStacks(node: DockLayoutNode, change: (stack: DockStackNode) => DockLayoutNode | null): DockLayoutNode | null {
+  if (node.kind === 'stack') return change(node);
+  const weights = weightsOf(node);
+  return splitOf(
+    node.direction,
+    node.children.flatMap((child, i) => {
+      const changed = withStacks(child, change);
+      return changed === null ? [] : [{ node: changed, weight: weights[i] }];
+    }),
+  );
+}
+
+const withRoot = (layout: DockLayoutSnapshot, change: (stack: DockStackNode) => DockLayoutNode | null): DockLayoutNode | null =>
+  layout.root === null ? null : withStacks(layout.root, change);
+
+/** The closed panes the dock remembers the places of, without these: a sketch's place is its pill's to choose. */
+const closedWithout = (layout: DockLayoutSnapshot, gone: (pane: string) => boolean) => layout.closed?.filter(({ pane }) => !gone(pane));
+
+/** A closed sketch in an open one's place, as its pill shows it (D81). */
+export function withSketchInPlace(layout: DockLayoutSnapshot, pane: string, of: string): DockLayoutSnapshot {
+  return {
+    ...layout,
+    root: withRoot(layout, (stack) => (stack.panes.includes(of) ? stackOf(stack.panes.map((other) => (other === of ? pane : other)), pane) : stack)),
+    closed: closedWithout(layout, (closed) => closed === pane),
+  };
+}
+
+/** A closed sketch beside an open one, or below it: it takes half of that one's pane, and of no other (D81). */
+export function withSketchBeside(layout: DockLayoutSnapshot, pane: string, beside: string, direction: DockSplitNode['direction']): DockLayoutSnapshot {
+  const opened: DockStackNode = { kind: 'stack', panes: [pane], activePane: pane };
+  const split = (node: DockLayoutNode): DockLayoutNode => {
+    if (node.kind === 'stack') return node.panes.includes(beside) ? { kind: 'split', direction, children: [node, opened], sizes: [1, 1] } : node;
+    const weights = weightsOf(node);
+    const parts = node.children.flatMap((child, i) => {
+      // In a split that runs the same way, the new pane is one more of its children.
+      if (child.kind === 'stack' && node.direction === direction && child.panes.includes(beside)) {
+        return [
+          { node: child, weight: weights[i] / 2 },
+          { node: opened, weight: weights[i] / 2 },
+        ];
+      }
+      return [{ node: split(child), weight: weights[i] }];
+    });
+    return { ...node, children: parts.map((part) => part.node), sizes: parts.map(({ weight }) => weight) };
+  };
+  return {
+    ...layout,
+    root: layout.root === null ? opened : split(layout.root),
+    closed: closedWithout(layout, (closed) => closed === pane),
+  };
+}
+
+/** The layout without a sketch's pane. */
+export function withoutSketch(layout: DockLayoutSnapshot, pane: string): DockLayoutSnapshot {
+  return { ...layout, root: withRoot(layout, (stack) => (stack.panes.includes(pane) ? stackOf(stack.panes.filter((other) => other !== pane), stack.activePane) : stack)) };
+}
+
+/** How the sketches stand to each other, without the tool windows docked among them; null when none is open. */
+export function sketchTree(layout: DockLayoutSnapshot): DockLayoutNode | null {
+  return withRoot(layout, (stack) => stackOf(stack.panes.filter(isSketchPane), stack.activePane));
+}
+
+/**
+ * The layout with the drawing's pane alone, as it is kept for every drawing (D88): it stands where the first sketch does,
+ * and takes the room of the others.
+ */
+export function foldSketches(layout: DockLayoutSnapshot): DockLayoutSnapshot {
+  let placed = false;
+  const fold = (node: DockLayoutNode): DockLayoutNode | null => {
+    if (node.kind === 'stack') {
+      const at = node.panes.findIndex(isSketchPane);
+      if (at < 0) return node;
+      const tools = (panes: readonly string[]) => panes.filter((pane) => !isSketchPane(pane));
+      if (placed) return stackOf(tools(node.panes), node.activePane);
+      placed = true;
+      const front = node.activePane === undefined || isSketchPane(node.activePane) ? DRAWING_PANE : node.activePane;
+      return stackOf([...node.panes.slice(0, at), DRAWING_PANE, ...tools(node.panes.slice(at))], front);
+    }
+    const weights = weightsOf(node);
+    const parts: { node: DockLayoutNode; weight: number }[] = [];
+    let drawing: { weight: number } | undefined;
+    let freed = 0;
+    node.children.forEach((child, i) => {
+      const before = placed;
+      const folded = fold(child);
+      if (folded === null) {
+        freed += weights[i];
+        return;
+      }
+      const part = { node: folded, weight: weights[i] };
+      parts.push(part);
+      if (placed && !before) drawing = part;
+    });
+    if (drawing !== undefined) drawing.weight += freed;
+    return splitOf(node.direction, parts);
+  };
+  return { ...layout, root: layout.root === null ? null : fold(layout.root), closed: closedWithout(layout, isSketchPane) };
+}
+
+/**
+ * A folded layout with a drawing's sketches where its one pane stands (D88). A sketch the drawing no longer has is left
+ * out; without any, the drawing's pane stays alone.
+ */
+export function unfoldSketches(layout: DockLayoutSnapshot, tree: DockLayoutNode | null, sketches: ReadonlySet<string>): DockLayoutSnapshot {
+  const known = tree === null ? null : withStacks(tree, (stack) => stackOf(stack.panes.filter((pane) => sketches.has(pane)), stack.activePane));
+  if (known === null) return layout;
+  const root = withRoot(layout, (stack) => {
+    if (!stack.panes.includes(DRAWING_PANE)) return stack;
+    // The windows among the drawing's tabs go with the first sketch.
+    let tools = stack.panes.filter((pane) => pane !== DRAWING_PANE);
+    const front = stack.activePane !== undefined && tools.includes(stack.activePane) ? stack.activePane : undefined;
+    return withStacks(known, (first) => {
+      if (tools.length === 0) return first;
+      const joined = stackOf([...first.panes, ...tools], front ?? first.activePane);
+      tools = [];
+      return joined;
+    });
+  });
+  return { ...layout, root, closed: closedWithout(layout, isSketchPane) };
+}
+
+/** How a drawing's sketches were left: how they stand to each other, and which was active. */
+export interface KeptSketches {
+  readonly root: DockLayoutNode;
+  /** The active one's pane. */
+  readonly active: string;
+}
+
+interface KeptDrawing extends KeptSketches {
+  readonly drawing: string;
+}
+
+/** The browser keeps the drawings the user left last. */
+const KEPT_DRAWINGS = 50;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+function isNode(value: unknown): value is DockLayoutNode {
+  if (!isRecord(value)) return false;
+  if (value['kind'] === 'stack') {
+    const panes = value['panes'];
+    return Array.isArray(panes) && panes.length > 0 && panes.every((pane) => typeof pane === 'string');
+  }
+  const { kind, direction, children, sizes } = value;
+  return (
+    kind === 'split' &&
+    (direction === 'horizontal' || direction === 'vertical') &&
+    Array.isArray(children) &&
+    children.every(isNode) &&
+    (sizes === undefined || (Array.isArray(sizes) && sizes.every((size) => typeof size === 'number' && size > 0)))
+  );
+}
+
+const panesOf = (node: DockLayoutNode): string[] => (node.kind === 'stack' ? node.panes : node.children.flatMap(panesOf));
+
+const isKeptDrawing = (value: unknown): value is KeptDrawing => {
+  if (!isRecord(value) || typeof value['drawing'] !== 'string' || typeof value['active'] !== 'string' || !isNode(value['root'])) return false;
+  const panes = panesOf(value['root']);
+  // The dock shows a pane once.
+  return new Set(panes).size === panes.length;
+};
+
+/** What the browser kept, however it was changed by hand since. */
+const keptDrawings = (store: unknown): KeptDrawing[] => (Array.isArray(store) ? store.filter(isKeptDrawing) : []);
+
+/** A drawing's sketches as they were left (D88), or null. */
+export function keptSketches(store: unknown, drawing: string): KeptSketches | null {
+  return keptDrawings(store).find((kept) => kept.drawing === drawing) ?? null;
+}
+
+/** The store with a drawing's sketches as they are now; with model space alone, as every drawing opens, there is nothing to keep. */
+export function keepSketches(store: unknown, drawing: string, { root, active }: KeptSketches): readonly KeptDrawing[] {
+  const others = keptDrawings(store).filter((kept) => kept.drawing !== drawing);
+  const asOpened = root.kind === 'stack' && root.panes.length === 1 && root.panes[0] === DRAWING_PANE;
+  return asOpened ? others : [{ drawing, root, active }, ...others].slice(0, KEPT_DRAWINGS);
+}

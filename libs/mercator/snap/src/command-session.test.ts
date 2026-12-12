@@ -170,6 +170,48 @@ describe('a drafting command (D30, PRD §5.34)', () => {
   });
 });
 
+describe('what a command was given (PRD §5.56, D84)', () => {
+  it('is nothing until its first answer, which Escape at a later prompt does not take back', async () => {
+    const { value } = host();
+    const ctx = context();
+    const session = new CommandSession('line', run('line'), value);
+    await settle();
+    expect(session.given).toBe(false);
+    session.hover([3, 4], ctx);
+    expect(session.given).toBe(false);
+    session.pick([0, 0], ctx);
+    await settle();
+    expect(session.given).toBe(true);
+    session.escape();
+    await session.ended;
+  });
+
+  it('is the selection a select prompt has so far, or the one it took from before', async () => {
+    const select: CommandRun = async (io) => {
+      await io.select({ prompt: 'selectObjects' });
+      await io.point({ prompt: 'basePoint' });
+    };
+    const { value } = host();
+    const waiting = new CommandSession('probe', select, value);
+    await settle();
+    expect(waiting.request?.kind).toBe('select');
+    expect(waiting.given).toBe(false);
+    value.selection.apply([{ handle: '1', cell: 0 }], 'replace');
+    expect(waiting.given).toBe(true);
+    waiting.escape();
+    await waiting.ended;
+
+    const other = host();
+    other.value.selection.apply([{ handle: '1', cell: 0 }], 'replace');
+    const taken = new CommandSession('probe', select, other.value);
+    await settle();
+    expect(taken.request?.kind).toBe('point');
+    expect(taken.given).toBe(true);
+    taken.escape();
+    await taken.ended;
+  });
+});
+
 describe('the requests beyond a point (PRD §5.35)', () => {
   // A session that asks `ask` four times, and what it was answered.
   async function answers(ask: (io: CommandIo) => Promise<unknown>, steps: ((session: CommandSession) => unknown)[]) {

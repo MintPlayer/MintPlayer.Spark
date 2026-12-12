@@ -19,6 +19,7 @@ import map from 'bootstrap-icons/icons/map.svg';
 import pencil from 'bootstrap-icons/icons/pencil.svg';
 import plusSquare from 'bootstrap-icons/icons/plus-square.svg';
 import layers from 'bootstrap-icons/icons/layers.svg';
+import layoutSplit from 'bootstrap-icons/icons/layout-split.svg';
 import lightbulb from 'bootstrap-icons/icons/lightbulb.svg';
 import lightbulbOff from 'bootstrap-icons/icons/lightbulb-off.svg';
 import lock from 'bootstrap-icons/icons/lock.svg';
@@ -48,6 +49,8 @@ import { TOOL_ICONS } from './editor/tool-icons';
 const APP_ICONS: Record<string, string> = {
   // The layers panel (PRD §5.21): on and off, frozen and thawed, locked and unlocked.
   'layers': layers,
+  // Two layouts or more at once (PRD §5.56).
+  'layout-split': layoutSplit,
   'lightbulb': lightbulb,
   'lightbulb-off': lightbulbOff,
   'lock': lock,

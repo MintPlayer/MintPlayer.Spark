@@ -1512,9 +1512,12 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   confirmed the order: this first, then Stage 3.
   - **S18 decided the drawing:** copying every pane makes one pane 6 times slower in Chromium and 24 times in Firefox, so
     the one WebGL canvas stands in the active pane and only the others get copies, when they change.
+  - **Built the same day** (M1–M5), with what differs from the design written into its decisions.
+  - **Found by the first browser run:** the dock puts a pane's × at the far end of its caption, under the tool windows.
+    It stands after the sketch's name now (D82). Lower windows were measured and rejected: a third column on a laptop.
 - **NEXT:**
-  - **The sketch panes' build** (PRD §5.56, M1–M5).
-  - **Then Stage 3** (PR 4), from S9. S11 needs #699 on master; only the parametric constraints (D19) wait for it.
+  - ~~**The sketch panes' build** (PRD §5.56, M1–M5).~~ Built.
+  - **Stage 3** (PR 4), from S9. S11 needs #699 on master; only the parametric constraints (D19) wait for it.
   - CI's model and security checks leave Mercator out (#814, #821 says the same). Its model check fails today (#813), so
     that fix comes first or in the same pull request.
   - ~~#804 (the owner, 2026-12-08): the line tools.~~ Built and merged (#823). #822, the tool windows' customisation, is

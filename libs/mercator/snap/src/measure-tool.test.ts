@@ -45,6 +45,17 @@ describe('a measuring tool on the page (PRD §5.24)', () => {
     expect(tool.cursor).toBeNull();
   });
 
+  it('was given something from its first point until its last (PRD §5.56, D84)', () => {
+    const tool = new MeasureTool('distance');
+    const at = context();
+    expect(tool.given).toBe(false);
+    tool.pick([X + 3, Y + 4], at);
+    expect(tool.given).toBe(true);
+    tool.pick([X + 6, Y + 8], at);
+    expect(tool.measurement.done).toBe(true);
+    expect(tool.given).toBe(false);
+  });
+
   it('starts the next measurement of its kind with the pick after one is done, and offers snaps from the last point', () => {
     const tool = new MeasureTool('distance');
     const at = context();

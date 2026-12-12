@@ -17,6 +17,12 @@ bs-dock-manager {
   container-type: inline-size;
 }
 
+// A sketch's caption (PRD §5.56, D82): its × stands after the name, as on a tab. The tool windows float along the
+// drawing's right edge, over the far end of the right pane's caption, where the dock puts it. The caption is the dock's.
+bs-dock-manager ::ng-deep .dock-caption:is([data-pane='drawing'], [data-pane^='sketch:']) .dock-caption__title {
+  flex-grow: 0;
+}
+
 // Styles PRD D54: an ordinary drawing's Layers window. The list fills its window and scrolls inside it, both ways,
 // since the dock clips a pane's overflow: a window narrower than its rows scrolls sideways to them (owner, 2026-12-08).
 app-layer-list.layers-window {

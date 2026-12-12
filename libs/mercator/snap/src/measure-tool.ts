@@ -42,6 +42,11 @@ export class MeasureTool {
     this.measurement = new Measurement(kind);
   }
 
+  /** Whether a measurement has begun and not ended: moving the tool elsewhere would lose its points (§5.56, D84). */
+  get given(): boolean {
+    return this.measurement.points.length > 0 && !this.measurement.done;
+  }
+
   hover(world: Vec2 | null, context: MeasureContext): void {
     this.cursor = world === null ? null : this.locate(world, context);
   }

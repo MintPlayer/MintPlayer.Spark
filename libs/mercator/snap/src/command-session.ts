@@ -587,6 +587,14 @@ export class CommandSession {
   done = false;
   /** Settles when the command ends; rejects only on an error of the command's own, not on Escape. */
   readonly ended: Promise<void>;
+  /**
+   * Whether the command was given anything: an answer, a held point, a selection begun or one it took from before. One that
+   * was not can start again elsewhere with nothing lost (§5.56, D84).
+   */
+  get given(): boolean {
+    return this.answered || this.held !== null || this.extending !== null || (this.request?.kind === 'select' && this.host.selection.size > 0);
+  }
+  private answered = false;
   private answer: ((value: unknown) => void) | null = null;
   private cancel: ((error: CommandCancelled) => void) | null = null;
 
@@ -628,6 +636,7 @@ export class CommandSession {
         else if (host.selection.size > 0 && !this.done) {
           const entities = host.selection.entities();
           host.selection.clear();
+          this.answered = true;
           return Promise.resolve(entities);
         }
         return ask({ ...request, kind: 'select', enter: true });
@@ -963,6 +972,7 @@ export class CommandSession {
   private respond(value: unknown): void {
     const answer = this.answer;
     if (answer === null) return;
+    this.answered = true;
     this.answer = null;
     this.cancel = null;
     this.request = null;

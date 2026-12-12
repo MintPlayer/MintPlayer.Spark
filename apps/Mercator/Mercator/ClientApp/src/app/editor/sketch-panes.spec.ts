@@ -1,0 +1,171 @@
+import { reconcileDockLayout, type DockLayoutNode, type DockLayoutSnapshot } from '@mintplayer/ng-bootstrap/dock';
+import { describe, expect, it } from 'vitest';
+import {
+  foldSketches,
+  keepSketches,
+  keptSketches,
+  sketchesOf,
+  sketchPaneOptions,
+  sketchTree,
+  unfoldSketches,
+  withoutSketch,
+  withSketchBeside,
+  withSketchInPlace,
+} from './sketch-panes';
+import { DRAWING_PANE } from './tool-windows';
+
+const PAPER = 'sketch:1B';
+const SECOND = 'sketch:2C';
+const SKETCHES = sketchesOf(
+  [
+    { owner: '17', name: 'Model', model: true },
+    { owner: '1B', name: 'Layout1', model: false },
+    { owner: '2C', name: 'Layout2', model: false },
+  ],
+  'Modèle',
+);
+const ALL = new Set(SKETCHES.map(({ pane }) => pane));
+
+const stack = (...panes: string[]): DockLayoutNode => ({ kind: 'stack', panes, activePane: panes[0] });
+const split = (direction: 'horizontal' | 'vertical', sizes: number[], ...children: DockLayoutNode[]): DockLayoutNode => ({ kind: 'split', direction, children, sizes });
+const layoutOf = (root: DockLayoutNode | null, closed: string[] = []): DockLayoutSnapshot => ({ root, floating: [], closed: closed.map((pane) => ({ pane, at: [] })) });
+
+describe('the drawing’s sketches (PRD §5.56, D80)', () => {
+  it('gives model space the drawing’s pane, and a paper layout one by its handle', () => {
+    expect(SKETCHES).toEqual([
+      { pane: DRAWING_PANE, owner: '17', title: 'Modèle' },
+      { pane: PAPER, owner: '1B', title: 'Layout1' },
+      { pane: SECOND, owner: '2C', title: 'Layout2' },
+    ]);
+  });
+
+  it('leaves the only one open bare and fixed, and gives two their captions, never floating (D82)', () => {
+    const alone = sketchPaneOptions(SKETCHES, new Set([PAPER, 'draw']));
+    expect(alone[PAPER]).toEqual({ title: 'Layout1', chrome: 'none', closable: false, movable: false, floatable: false });
+    expect(alone[DRAWING_PANE]).toEqual({ title: 'Modèle', kind: 'tool', floatable: false });
+
+    const both = sketchPaneOptions(SKETCHES, new Set([PAPER, DRAWING_PANE]));
+    for (const pane of [PAPER, DRAWING_PANE]) {
+      expect(both[pane]?.kind).toBe('tool');
+      expect(both[pane]?.closable).not.toBe(false);
+      expect(both[pane]?.floatable).toBe(false);
+    }
+  });
+});
+
+describe('a pill and the menu beside them (D81)', () => {
+  it('shows a closed sketch in the active one’s place, its tabs and its split as they were', () => {
+    const layout = layoutOf(split('horizontal', [2, 1], stack(DRAWING_PANE, 'draw'), stack('styles')), [PAPER, 'measure']);
+    const shown = withSketchInPlace(layout, PAPER, DRAWING_PANE);
+    expect(shown.root).toEqual(split('horizontal', [2, 1], stack(PAPER, 'draw'), stack('styles')));
+    expect(shown.closed?.map(({ pane }) => pane)).toEqual(['measure']);
+  });
+
+  it('opens one beside the active one in half of its pane, and of no other', () => {
+    const alone = withSketchBeside(layoutOf(stack(DRAWING_PANE)), PAPER, DRAWING_PANE, 'horizontal');
+    expect(alone.root).toEqual(split('horizontal', [1, 1], stack(DRAWING_PANE), stack(PAPER)));
+
+    // In a split that runs the same way it is one more child.
+    const third = withSketchBeside(alone, SECOND, DRAWING_PANE, 'horizontal');
+    expect(third.root).toEqual(split('horizontal', [0.5, 0.5, 1], stack(DRAWING_PANE), stack(SECOND), stack(PAPER)));
+
+    const below = withSketchBeside(alone, SECOND, PAPER, 'vertical');
+    expect(below.root).toEqual(split('horizontal', [1, 1], stack(DRAWING_PANE), split('vertical', [1, 1], stack(PAPER), stack(SECOND))));
+  });
+
+  it('closes one, and the others take its place', () => {
+    const layout = layoutOf(split('horizontal', [1, 1], stack(DRAWING_PANE), split('vertical', [1, 1], stack(PAPER), stack(SECOND))));
+    expect(withoutSketch(layout, PAPER).root).toEqual(split('horizontal', [1, 1], stack(DRAWING_PANE), stack(SECOND)));
+    expect(withoutSketch(withoutSketch(layout, PAPER), SECOND).root).toEqual(stack(DRAWING_PANE));
+    // In tabs, the one in front stays in front.
+    expect(withoutSketch(layoutOf({ kind: 'stack', panes: [DRAWING_PANE, PAPER], activePane: PAPER }), DRAWING_PANE).root).toEqual(stack(PAPER));
+  });
+});
+
+describe('the sketches apart from the windows (D88)', () => {
+  const sideBySide = layoutOf(split('vertical', [3, 1], split('horizontal', [1, 2], stack(DRAWING_PANE), stack(PAPER)), stack('draw', 'modify')), [SECOND, 'measure']);
+
+  it('folds them into the drawing’s one pane, with the room of them all', () => {
+    const folded = foldSketches(sideBySide);
+    expect(folded.root).toEqual(split('vertical', [3, 1], stack(DRAWING_PANE), stack('draw', 'modify')));
+    expect(folded.closed?.map(({ pane }) => pane)).toEqual(['measure']);
+    // A paper layout alone folds into the same.
+    expect(foldSketches(withoutSketch(sideBySide, DRAWING_PANE)).root).toEqual(folded.root);
+    // One that stands elsewhere gives its room to the first.
+    const apart = layoutOf(split('horizontal', [2, 1, 1], stack(DRAWING_PANE), stack('draw'), stack(PAPER)));
+    expect(foldSketches(apart).root).toEqual(split('horizontal', [3, 1], stack(DRAWING_PANE), stack('draw')));
+  });
+
+  it('keeps a window docked among the sketches’ tabs', () => {
+    const folded = foldSketches(layoutOf({ kind: 'stack', panes: ['draw', PAPER, DRAWING_PANE], activePane: PAPER }));
+    expect(folded.root).toEqual({ kind: 'stack', panes: ['draw', DRAWING_PANE], activePane: DRAWING_PANE });
+  });
+
+  it('reads how they stand to each other, and puts them back where the one pane is', () => {
+    const tree = sketchTree(sideBySide);
+    expect(tree).toEqual(split('horizontal', [1, 2], stack(DRAWING_PANE), stack(PAPER)));
+    expect(unfoldSketches(foldSketches(sideBySide), tree, ALL).root).toEqual(sideBySide.root);
+
+    // The windows among the drawing's tabs go with the first sketch.
+    const tabbed = unfoldSketches(layoutOf({ kind: 'stack', panes: [DRAWING_PANE, 'draw'], activePane: 'draw' }), tree, ALL);
+    expect(tabbed.root).toEqual(split('horizontal', [1, 2], { kind: 'stack', panes: [DRAWING_PANE, 'draw'], activePane: 'draw' }, stack(PAPER)));
+  });
+
+  it('leaves out a sketch the drawing no longer has, and leaves the drawing’s pane alone without any', () => {
+    const tree = split('horizontal', [1, 2], stack('sketch:FF'), stack(PAPER));
+    const folded = layoutOf(stack(DRAWING_PANE));
+    expect(unfoldSketches(folded, tree, ALL).root).toEqual(stack(PAPER));
+    expect(unfoldSketches(folded, stack('sketch:FF'), ALL)).toEqual(folded);
+    expect(unfoldSketches(folded, null, ALL)).toEqual(folded);
+  });
+
+  it('gives the dock layouts it takes as they are', () => {
+    const open = new Set([DRAWING_PANE, PAPER, SECOND]);
+    const layout = withSketchBeside(withSketchBeside(layoutOf(stack(DRAWING_PANE)), PAPER, DRAWING_PANE, 'horizontal'), SECOND, PAPER, 'vertical');
+    const taken = reconcileDockLayout(layout, { panes: [...open], paneOptions: sketchPaneOptions(SKETCHES, open) });
+    expect(taken.dropped).toEqual([]);
+    expect(taken.added).toEqual([]);
+    // The same panes in the same proportions: the dock makes a split's sizes one in total.
+    expect(sketchTree(taken.layout)).toEqual(
+      split('horizontal', [0.5, 0.5], stack(DRAWING_PANE), split('vertical', [0.5, 0.5], stack(PAPER), stack(SECOND))),
+    );
+  });
+});
+
+describe('the sketches a browser keeps (D88)', () => {
+  const root = split('horizontal', [1, 1], stack(DRAWING_PANE), stack(PAPER));
+
+  it('keeps them per drawing, the last one first, and nothing for one that shows model space alone', () => {
+    const one = keepSketches(null, 'drawings/1', { root, active: PAPER });
+    expect(keptSketches(one, 'drawings/1')).toMatchObject({ root, active: PAPER });
+    expect(keptSketches(one, 'drawings/2')).toBeNull();
+
+    const two = keepSketches(one, 'drawings/2', { root: stack(PAPER), active: PAPER });
+    expect(two.map(({ drawing }) => drawing)).toEqual(['drawings/2', 'drawings/1']);
+    expect(keepSketches(two, 'drawings/1', { root: stack(DRAWING_PANE), active: DRAWING_PANE }).map(({ drawing }) => drawing)).toEqual(['drawings/2']);
+  });
+
+  it('keeps fifty', () => {
+    let store: unknown = null;
+    for (let i = 0; i < 55; i++) store = keepSketches(store, `drawings/${i}`, { root, active: PAPER });
+    expect((store as { drawing: string }[]).map(({ drawing }) => drawing)).toEqual(Array.from({ length: 50 }, (_, i) => `drawings/${54 - i}`));
+  });
+
+  it('reads nothing from what is not its own', () => {
+    const kept = (change: object) => [{ drawing: 'drawings/1', root, active: PAPER, ...change }];
+    expect(keptSketches(kept({}), 'drawings/1')).not.toBeNull();
+    for (const store of [
+      'text',
+      [null],
+      kept({ active: 3 }),
+      kept({ root: { kind: 'stack', panes: [] } }),
+      kept({ root: { kind: 'stack', panes: [1] } }),
+      kept({ root: { kind: 'split', direction: 'diagonal', children: [stack(PAPER)] } }),
+      kept({ root: split('horizontal', [1, 0], stack(DRAWING_PANE), stack(PAPER)) }),
+      // The dock shows a pane once.
+      kept({ root: split('horizontal', [1, 1], stack(PAPER), stack(PAPER)) }),
+    ]) {
+      expect(keptSketches(store, 'drawings/1')).toBeNull();
+    }
+  });
+});

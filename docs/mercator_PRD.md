@@ -6832,22 +6832,33 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
   - The menu "Side by side", after the pills, marks the open sketches. Choosing a closed one opens it beside the active
     one; choosing an open one closes it. Ctrl+click (⌘ on a Mac) on a pill does the same.
   - The new pane takes half of the active one: to its right when the active pane is wider than tall, or else below it.
+    The active one stays active: the user asked to see the other, not to go to it.
   - *Rejected:* the dock's tabs instead of the pills. Every sketch would then have a tab from the start. That undoes
     the owner's pills, and takes a tab strip's height from every drawing with a paper layout.
-- **D82 — One open sketch looks as it does today:** no tab, no frame, never moved or closed. With two or more, each pane
-  has its tab with the sketch's name and a ×, and moves by it: beside another pane, or into its tabs. The active one has
-  an accent frame.
+- **D82 — One open sketch looks as it does today:** no caption, no frame, never moved or closed. With two or more, each
+  pane has a caption with the sketch's name and a ×, and moves by it: beside another pane, or into its tabs. The active
+  one has an accent frame.
+  - The panes are then the dock's `tool` kind. It draws a × only in a tool pane's caption; a `document` pane has just a
+    tab (`@mintplayer/ui-core` 1.14.0, `Tt` in `dock/index.mjs`: `close` is built inside the caption alone).
+  - The dock emits `paneActivated` for a pressed tab and not for a pressed caption, so the editor listens for that itself.
+  - The × stands after the sketch's name, as on a tab, and not at the caption's far end. The first browser run found it
+    there under the tool windows, which float along the drawing's right edge: the right pane could not be closed by it.
+  - *Rejected:* the windows a caption (25 px) lower by default. In a dock of 1126 by 600 (a 1366 px laptop) that makes
+    three columns of windows over the drawing instead of two, for every drawing.
   - A sketch's pane docks and never floats: it would cover another sketch, which is what side by side avoids.
 - **D83 — One sketch is active,** the one the commands, the selection, the Properties panel, the coordinates and the
   named views belong to.
-  - A press of the main button or a finger, a pill, or the pane's tab makes a sketch active. The selection is then let
-    go, as a change of tab already does (§5.23).
+  - A press of the main button or a finger, a pill, or the pane's caption or tab makes a sketch active. So does the right
+    button, whose menu is about the shape under it. The selection is then let go, as a change of tab already does (§5.23).
   - The wheel and the middle button zoom and pan the pane under the pointer, and change nothing else.
 - **D84 — A command stays with its sketch.** Its points are that sketch's coordinates, so one from another sketch would
   be wrong.
   - A command or measuring tool that was given something stays, and a press in another pane only pans it. The command
     line says which sketch it runs in, and that Escape ends it. Switching by a pill or a tab still ends it, as today.
-  - One that was given nothing yet goes along: pressing Line and then clicking in another pane draws there.
+  - One that was given nothing yet goes along: pressing Line and then clicking in another pane draws there. It stays
+    armed and is not started again, since it holds nothing of the sketch it leaves.
+  - What counts as given: an answer, a held point, a selection begun or taken from before (`CommandSession.given`), and a
+    measurement's points until its last (`MeasureTool.given`). A grip's drag and a copy's base point are always bound.
 - **D85 — One renderer. Its canvas stands in the active pane; the others show a copy (S18).**
   - The active pane costs what it cost before: 0.7 ms, not 4.1 ms (Chromium) or 19.4 ms (Firefox).
   - Every sketch shares the cells, rasters, layer states and edit layers on the GPU. A command in model space shows in
@@ -6868,8 +6879,13 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
   - The worker's list is what all visible panes lack, the active one's first.
 - **D87 — The viewer moves out of the drawing's pane.** It stays the session, with its dialogs, and gives the panes a
   template, as it gives the bars theirs (§5.51): `sketch`, for one sketch by its handle.
-  - What one pane has is a `SketchView`: the layout's tiles, the camera, its canvases, and its grid and axes.
-  - The command line, the lease's bars and the measuring readout move into the active pane and keep their state.
+  - What one pane has is a `SketchView`: the layout's tiles, the camera, its canvas, and its grid and axes.
+  - The command line, the lease's bars and the measuring readout move into the active pane and keep their state. With the
+    renderer's canvas and the overlays they are one element, the layer, which the frame moves from pane to pane.
+  - The renderer's canvas lies under the pane's own one, which takes the pointer. The pane's own is empty in the active
+    pane, and holds the copy in the others.
+  - A text being written in place is committed before the active sketch changes, so it lands in the sketch it was
+    written in.
   - The lab's viewer, which has no dock, shows the active sketch's template itself.
 - **D88 — A drawing's sketches come back as they were left,** in the browser (`localStorage`, `mercator.sketches`): how
   they were split, and which was active. The last 50 drawings are kept.
@@ -6890,6 +6906,33 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
 | M3 | The dock: `sketch-panes.ts` (open, replace, beside, close, fold, unfold) and the editor (D80–D82, D88) |
 | M4 | The pills, the "Side by side" menu and the strings (D81) |
 | M5 | Tests: the dock functions, the kept sketches, `SketchView`; E2E with two sketches side by side |
+
+#### Built (2026-12-12): M1–M5
+
+- **The renderer** (`renderer.ts`): `setSize`, the part of the canvas a view is drawn in.
+- **The viewer** (`viewer/sketch-view.ts`, `drawing-viewer.component.ts`): a `SketchView` per layout, its pane's template
+  (`sketchPane`), and the layer. `planFrames` plans every visible pane in one call, and `drawSketches` draws the
+  changed copies and then the active pane.
+- **The dock** (`editor/sketch-panes.ts`, pure functions): a sketch in place of another, beside it, closed; the sketches
+  folded into the drawing's one pane, and unfolded; what `mercator.sketches` keeps, read back only where it is valid.
+- **The editor:** the viewer stands outside the dock. `mercator.toolWindows` gets the folded layout, so another drawing
+  never sees this one's sketches.
+- **The pills** and the "Side by side" menu. The menu shows from two layouts up, and its last open item can't be chosen.
+
+**Checked (2026-12-12):**
+
+- Unit tests: the dock functions and the kept sketches (13), `SketchView` (7), the tool windows beside a sketch (4),
+  and what a command or a measurement was given (3).
+- In Chromium (`MercatorSketchPanesTests`), on line.dxf with a viewport added to its paper layout:
+  - Opened beside model space, the layout gets the right half. A line drawn in model space shows through its viewport.
+  - The wheel over a pane leaves the other one active; a press, a caption and a pill make it active.
+  - The drawing opens again with both sketches and the same one active. The × gives model space its room back.
+  - Line with its first point in model space stays there, and the command line says so. Line without one goes along:
+    its first point is the press in the layout, and the line is drawn there.
+- The viewer's and the tool windows' browser tests, on a desktop, a tablet and a phone, pass as before: one sketch
+  looks and works as it did.
+- **Not checked:** two sketches on a phone or a tablet, and in Firefox. S18 measured the copies in both browsers, on a
+  page of its own.
 
 ## 6. Scope by stage
 

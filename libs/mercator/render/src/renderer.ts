@@ -296,6 +296,7 @@ export class Renderer {
    */
   applyLayers = true;
   private layerTexture: WebGLTexture | null = null;
+  private size: readonly [number, number] | null = null;
 
   constructor(
     readonly canvas: RenderCanvas,
@@ -484,8 +485,7 @@ export class Renderer {
     const view = pass?.view ?? this.view;
     const { x, y, pixel } = view;
     const rotation = viewRotation(view);
-    const width = gl.drawingBufferWidth;
-    const height = gl.drawingBufferHeight;
+    const [width, height] = this.drawnSize();
     const stats: FrameStats = { tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 };
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
@@ -593,6 +593,18 @@ export class Renderer {
     else gl.clearColor(background[0], background[1], background[2], 1);
     gl.clearStencil(0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+  }
+
+  /**
+   * The size of the view `renderTiles` draws, in device pixels, from the canvas's bottom left (§5.56): several views share
+   * one canvas, as large as the largest of them, and each is copied from there. Null: the whole canvas.
+   */
+  setSize(size: readonly [number, number] | null): void {
+    this.size = size;
+  }
+
+  private drawnSize(): readonly [number, number] {
+    return this.size ?? [this.gl.drawingBufferWidth, this.gl.drawingBufferHeight];
   }
 
   setView(view: View): void {
