@@ -406,8 +406,8 @@ Hence D15: both families stay.
   - The properties panel's rows show their number in the user's unit, without the unit after it. The strip says which
     unit it is.
 
-- **D34 — On a phone, the coordinate strip is compact, so the units cost the canvas nothing** (2026-12-12).
-  - **The defect:** the strip wraps, and at 390 px "Drawing unit: m" took a row of its own. The canvas lost 42 px, and the
+- **D34 — On a phone, the coordinate strip is compact, and it never changes its height** (2026-12-12).
+  - **The first defect:** the strip wraps, and at 390 px "Drawing unit: m" took a row of its own. The canvas lost 42 px, and the
     command strip, which lies over the canvas's bottom, moved up by as much. A tap meant for the canvas hit the strip.
   - **Found by** `On_a_phone_the_lassos_check_and_cross_stay_clear_of_Enter_…` (`MercatorDraftingTests`): its third
     tap, at y = 386, was inside the strip. The test was right, and is unchanged.
@@ -417,14 +417,24 @@ Hence D15: both families stay.
     |---|---|---|
     | Without the three unit buttons, as before | 303.5 | 420 |
     | With them, wrapped | 261.5 | 378 |
-    | Compact (this decision) | 323.5 | 440 |
-    | Compact, with the cursor's coordinates showing | 304 | 420.5 |
+    | Now, with or without the cursor's coordinates | 305.5 | 422 |
+
+  - **The second defect:** a row of empty coordinate cells was 0 px high, and 20 px once a held finger showed the
+    coordinates. So the canvas shrank, and the drawing moved from under the finger by half of that.
+    - One such row moved it 10 px, and the snap held. That was so before the units came.
+    - A wide font, as CI's, wraps the compact strip once more. Two such rows moved it 20 px, and the snap was lost: the
+      phone's measure test in `MercatorViewerTests` failed on CI.
+    - Reproduced on Windows with the strip in Verdana: the canvas went from 319.5 to 280.5 px and that test failed. With
+      the cells as high empty as filled it stays 280.5, and the test passes.
+    - The rule was there already (main PRD §5.51: the bar keeps its rows as the cursor comes and goes). Only the cells'
+      width kept it.
 
   - **Below 576 px:**
     - the strip's buttons are 28 px high (`viewer/_strip-button.scss`), over the 24 px a finger needs;
     - an icon stands for the words "Drawing unit:", which stay the button's name for a screen reader;
-    - a coordinate's cell is 15 characters wide instead of 16, so the second CRS keeps its two cells beside or right below
-      it.
+    - a coordinate's cell is 15 characters of 12 px instead of 16 of 13 px. So three rows are enough in a phone's own
+      font too (checked with Arial, whose digits are as wide as Android's).
+  - **At every width:** an empty coordinate cell is as high as a filled one.
   - "(assumed)" still fits on the first row, in English.
   - **Rejected:** hiding the units on a phone. D24's units govern every number there too.
 
