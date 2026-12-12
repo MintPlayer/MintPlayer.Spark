@@ -8,9 +8,21 @@ namespace Mercator.Services;
 /// <summary>One change to a preset's bindings, as the client sends it (docs/mercator_shortcuts_PRD.md §4.1a).</summary>
 public sealed record ShortcutChangeRequest(string? Command, string? Kind, string? Op, string? Value);
 
+/// <summary>One change to a tool set, as the client sends it (docs/mercator_tool_customization_PRD.md §5.2).</summary>
+public sealed record ToolChangeRequest(
+    string? Op,
+    string? Id,
+    string? Parent = null,
+    string? After = null,
+    string? Before = null,
+    ToolChangeDataRequest? Data = null);
+
+/// <summary>A window's or a group's name, or a button's command.</summary>
+public sealed record ToolChangeDataRequest(string? Name = null, string? Command = null);
+
 /// <summary>
 /// What the caller may change of their settings: a member left out (null) is left as it is. An empty
-/// <paramref name="ShortcutChanges"/> clears the changes.
+/// <paramref name="ShortcutChanges"/> or <paramref name="ToolChanges"/> clears those changes.
 /// </summary>
 public sealed record UserSettingsRequest(
     bool? LinkedByDefault,
@@ -18,12 +30,15 @@ public sealed record UserSettingsRequest(
     List<ShortcutChangeRequest>? ShortcutChanges = null,
     string? LineWeightDisplay = null,
     string? LengthUnit = null,
-    string? AngleUnit = null);
+    string? AngleUnit = null,
+    string? ToolPreset = null,
+    List<ToolChangeRequest>? ToolChanges = null);
 
 /// <summary>
 /// The caller's own settings (docs/mercator_PRD.md D11, §5.42; docs/mercator_shortcuts_PRD.md D23;
-/// docs/mercator_styles_symbols_PRD.md D55): the LINK mode a drawing without one of its own takes, the keyboard preset
-/// with the user's changes over it, and how lines show their weights.
+/// docs/mercator_styles_symbols_PRD.md D55; docs/mercator_tool_customization_PRD.md D13): the LINK mode a drawing without
+/// one of its own takes, the keyboard preset and the tool set, each with the user's changes over it, and how lines show
+/// their weights.
 /// Each call is about the signed-in user and no other, so there is no id in the request to forge.
 /// </summary>
 [Register(ServiceLifetime.Scoped)]
@@ -33,7 +48,12 @@ public sealed partial class MercatorUserSettingsService
     public const string DefaultLineWeightDisplay = "printed";
     public const string DefaultLengthUnit = "m";
     public const string DefaultAngleUnit = "gon";
+    public const string DefaultToolPreset = "all";
     public const int MaxShortcutChanges = 500;
+    public const int MaxToolChanges = 500;
+    public const int MaxToolNameLength = 40;
+    /// <summary>The most windows of a user's own.</summary>
+    public const int MaxOwnToolWindows = 20;
 
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly MercatorAccess access;
@@ -41,6 +61,13 @@ public sealed partial class MercatorUserSettingsService
     /// <summary>A command id, as the registry's ids are (<c>zoomExtents</c>, <c>circle2p</c>).</summary>
     [GeneratedRegex(@"^[a-z][A-Za-z0-9]{0,47}\z")]
     internal static partial Regex CommandId();
+
+    /// <summary>
+    /// What a tool change names: a window or a group in it (<c>draw</c>, <c>draw/circles</c>), a button (<c>cmd:line</c>),
+    /// or something of the user's own (<c>u-</c> and letters or digits).
+    /// </summary>
+    [GeneratedRegex(@"^(?:[a-z][A-Za-z0-9]{0,47}(?:/[a-z][A-Za-z0-9]{0,47})?|cmd:[a-z][A-Za-z0-9]{0,47}|u-[a-z0-9]{1,32})\z")]
+    internal static partial Regex ToolId();
 
     /// <summary>An alias: it starts with a letter, so it cannot be mistaken for a coordinate.</summary>
     [GeneratedRegex(@"^[A-Z][A-Z0-9]{0,15}\z")]
@@ -94,6 +121,21 @@ public sealed partial class MercatorUserSettingsService
                 })
                 .ToList();
         }
+        if (request.ToolPreset is { } toolPreset) settings.ToolPreset = toolPreset;
+        if (request.ToolChanges is { } toolChanges)
+        {
+            settings.ToolChanges = toolChanges
+                .Select(c => new ToolChange
+                {
+                    Op = c.Op!,
+                    Id = c.Id!,
+                    Parent = c.Parent,
+                    After = c.After,
+                    Before = c.Before,
+                    Data = c.Data is null ? null : new ToolChangeData { Name = c.Data.Name?.Trim(), Command = c.Data.Command },
+                })
+                .ToList();
+        }
         await session.SaveChangesAsync(ct);
         return TypedResults.Ok(Shape(settings));
     }
@@ -109,6 +151,18 @@ public sealed partial class MercatorUserSettingsService
         shortcutChanges = (settings?.ShortcutChanges ?? [])
             .Select(c => new { command = c.Command, kind = c.Kind, op = c.Op, value = c.Value })
             .ToList(),
+        toolPreset = settings?.ToolPreset ?? DefaultToolPreset,
+        toolChanges = (settings?.ToolChanges ?? [])
+            .Select(c => new
+            {
+                op = c.Op,
+                id = c.Id,
+                parent = c.Parent,
+                after = c.After,
+                before = c.Before,
+                data = c.Data is null ? null : new { name = c.Data.Name, command = c.Data.Command },
+            })
+            .ToList(),
     };
 
     private static IResult? Validate(UserSettingsRequest request)
@@ -121,7 +175,14 @@ public sealed partial class MercatorUserSettingsService
             return DrawingService.Problem(400, "settings.lengthUnit", "The length unit is mm, cm, m, km, in, ft, yd or mi.");
         if (request.AngleUnit is { } angleUnit && angleUnit is not ("deg" or "gon" or "dms"))
             return DrawingService.Problem(400, "settings.angleUnit", "The angle unit is deg, gon or dms.");
-        if (request.ShortcutChanges is not { } changes) return null;
+        if (request.ToolPreset is { } toolPreset && toolPreset is not ("all" or "autocad" or "pythagoras"))
+            return DrawingService.Problem(400, "settings.toolPreset", "The tool set is all, autocad or pythagoras.");
+        return (request.ShortcutChanges is { } shortcuts ? ValidateShortcuts(shortcuts) : null)
+            ?? (request.ToolChanges is { } tools ? ValidateTools(tools) : null);
+    }
+
+    private static IResult? ValidateShortcuts(List<ShortcutChangeRequest> changes)
+    {
         if (changes.Count > MaxShortcutChanges)
             return DrawingService.Problem(400, "settings.shortcutChanges", $"At most {MaxShortcutChanges} shortcut changes can be stored.");
         foreach (var change in changes)
@@ -142,6 +203,35 @@ public sealed partial class MercatorUserSettingsService
             if (!ok)
                 return DrawingService.Problem(400, "settings.shortcutValue", $"'{change.Value}' is not a valid {change.Kind}.");
         }
+        return null;
+    }
+
+    private static IResult? ValidateTools(List<ToolChangeRequest> changes)
+    {
+        if (changes.Count > MaxToolChanges)
+            return DrawingService.Problem(400, "settings.toolChanges", $"At most {MaxToolChanges} tool changes can be stored.");
+        foreach (var change in changes)
+        {
+            if (change is null || change.Op is not ("remove" or "place" or "set"))
+                return DrawingService.Problem(400, "settings.toolOp", "A tool change is remove, place or set.");
+            if (change.Id is null || new[] { change.Id, change.Parent, change.After, change.Before }.Any(id => id is not null && !ToolId().IsMatch(id)))
+                return DrawingService.Problem(400, "settings.toolId", "A tool change names a window, a group or a button by its id.");
+            if (change.Op != "place" && (change.Parent ?? change.After ?? change.Before) is not null)
+                return DrawingService.Problem(400, "settings.toolPlace", "Only a place has a parent and neighbours.");
+            // The user's own ones come with what they are; one of the set is moved without.
+            var needsData = change.Op == "set" || (change.Op == "place" && change.Id.StartsWith("u-", StringComparison.Ordinal));
+            if (needsData != change.Data is not null)
+                return DrawingService.Problem(400, "settings.toolData", "What the user made or renamed comes with its data, and nothing else does.");
+            if (change.Data is null) continue;
+            if (change.Data is { Name: null, Command: null } or { Name: not null, Command: not null } || (change.Op == "set" && change.Data.Name is null))
+                return DrawingService.Problem(400, "settings.toolData", "A window or a group has a name, and a button a command.");
+            if (change.Data.Name is { } name && (name.Trim() is not { Length: > 0 and <= MaxToolNameLength } || name.Any(char.IsControl)))
+                return DrawingService.Problem(400, "settings.toolName", $"A name has 1 to {MaxToolNameLength} characters.");
+            if (change.Data.Command is { } command && !CommandId().IsMatch(command))
+                return DrawingService.Problem(400, "settings.toolCommand", "A command id starts with a lower-case letter and holds letters and digits.");
+        }
+        if (changes.Count(c => c.Op == "place" && c.Parent is null && c.Data is not null) > MaxOwnToolWindows)
+            return DrawingService.Problem(400, "settings.toolWindows", $"At most {MaxOwnToolWindows} windows can be your own.");
         return null;
     }
 

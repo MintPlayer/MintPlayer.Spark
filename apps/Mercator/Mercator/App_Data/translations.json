@@ -232,6 +232,141 @@
       "fr": "Afficher ou masquer les axes",
       "nl": "Assen tonen of verbergen"
     },
+    "barAddCommand": {
+      "en": "Add a tool to {0}",
+      "fr": "Ajouter un outil à {0}",
+      "nl": "Een gereedschap toevoegen aan {0}"
+    },
+    "barAdded": {
+      "en": "{0} added to {1}.",
+      "fr": "{0} ajouté à {1}.",
+      "nl": "{0} toegevoegd aan {1}."
+    },
+    "barAddGroup": {
+      "en": "Add group",
+      "fr": "Ajouter un groupe",
+      "nl": "Groep toevoegen"
+    },
+    "barConfirmEmpty": {
+      "en": "Take everything out of this window?",
+      "fr": "Retirer tout de cette fenêtre ?",
+      "nl": "Alles uit dit venster halen?"
+    },
+    "barConfirmRemoveGroup": {
+      "en": "Remove {0} and its buttons ({1})?",
+      "fr": "Retirer {0} et ses boutons ({1}) ?",
+      "nl": "{0} met zijn knoppen ({1}) verwijderen?"
+    },
+    "barConfirmReset": {
+      "en": "Put this window back as the tool set has it?",
+      "fr": "Remettre cette fenêtre telle qu'elle est dans le jeu d'outils ?",
+      "nl": "Dit venster terugzetten zoals het in de gereedschapsset staat?"
+    },
+    "barEmptyName": {
+      "en": "A group needs a name.",
+      "fr": "Un groupe doit avoir un nom.",
+      "nl": "Een groep heeft een naam nodig."
+    },
+    "barFilter": {
+      "en": "Search the tools",
+      "fr": "Chercher un outil",
+      "nl": "Een gereedschap zoeken"
+    },
+    "barGroupAdded": {
+      "en": "Group {0} added.",
+      "fr": "Groupe {0} ajouté.",
+      "nl": "Groep {0} toegevoegd."
+    },
+    "barGroupName": {
+      "en": "Group name",
+      "fr": "Nom du groupe",
+      "nl": "Naam van de groep"
+    },
+    "barGroupRemoved": {
+      "en": "Group {0} removed.",
+      "fr": "Groupe {0} retiré.",
+      "nl": "Groep {0} verwijderd."
+    },
+    "barGroupRenamed": {
+      "en": "Group renamed to {0}.",
+      "fr": "Groupe renommé en {0}.",
+      "nl": "Groep hernoemd naar {0}."
+    },
+    "barInstructions": {
+      "en": "Press Enter for this item's options. Alt with an arrow key moves it, Alt+Home or Alt+End to either end of its group, Alt+Page Up and Alt+Page Down to the previous or next group.",
+      "fr": "Appuyez sur Entrée pour les options de cet élément. Alt avec une flèche le déplace, Alt+Début ou Alt+Fin vers l'un des bouts de son groupe, Alt+Page précédente et Alt+Page suivante vers le groupe précédent ou suivant.",
+      "nl": "Druk op Enter voor de opties van dit item. Alt met een pijltoets verplaatst het, Alt+Home of Alt+End naar het begin of het einde van zijn groep, Alt+Page Up en Alt+Page Down naar de vorige of de volgende groep."
+    },
+    "barMore": {
+      "en": "More",
+      "fr": "Plus",
+      "nl": "Meer"
+    },
+    "barMoveCancelled": {
+      "en": "{0} stays where it was.",
+      "fr": "{0} reste à sa place.",
+      "nl": "{0} blijft staan waar het stond."
+    },
+    "barMoved": {
+      "en": "{0} moved to position {1} of {2} in {3}.",
+      "fr": "{0} déplacé en position {1} sur {2} dans {3}.",
+      "nl": "{0} verplaatst naar positie {1} van {2} in {3}."
+    },
+    "barMovePickedUp": {
+      "en": "{0}, picked up, position {1} of {2} in {3}. The arrow keys move it, Enter drops it, Escape puts it back.",
+      "fr": "{0}, saisi, position {1} sur {2} dans {3}. Les flèches le déplacent, Entrée le dépose, Échap le remet à sa place.",
+      "nl": "{0}, opgepakt, positie {1} van {2} in {3}. De pijltoetsen verplaatsen het, Enter zet het neer, Escape zet het terug."
+    },
+    "barMoveRefused": {
+      "en": "{0} cannot be moved there.",
+      "fr": "{0} ne peut pas être déplacé là.",
+      "nl": "{0} kan daar niet staan."
+    },
+    "barMoveTo": {
+      "en": "Move to {0}",
+      "fr": "Déplacer vers {0}",
+      "nl": "Verplaatsen naar {0}"
+    },
+    "barMoveToWindow": {
+      "en": "Move to {0} ({1})",
+      "fr": "Déplacer vers {0} ({1})",
+      "nl": "Verplaatsen naar {0} ({1})"
+    },
+    "barMoveWithKeys": {
+      "en": "Move with the arrow keys",
+      "fr": "Déplacer avec les flèches",
+      "nl": "Verplaatsen met de pijltoetsen"
+    },
+    "barMoving": {
+      "en": "{0}, position {1} of {2} in {3}.",
+      "fr": "{0}, position {1} sur {2} dans {3}.",
+      "nl": "{0}, positie {1} van {2} in {3}."
+    },
+    "barNoCommands": {
+      "en": "No tools match.",
+      "fr": "Aucun outil ne correspond.",
+      "nl": "Geen gereedschap komt overeen."
+    },
+    "barRemoved": {
+      "en": "{0} removed from {1}.",
+      "fr": "{0} retiré de {1}.",
+      "nl": "{0} verwijderd uit {1}."
+    },
+    "barRemoveGroup": {
+      "en": "Remove group",
+      "fr": "Retirer le groupe",
+      "nl": "Groep verwijderen"
+    },
+    "barReset": {
+      "en": "Reset",
+      "fr": "Réinitialiser",
+      "nl": "Herstellen"
+    },
+    "barWasReset": {
+      "en": "Window reset.",
+      "fr": "Fenêtre réinitialisée.",
+      "nl": "Venster hersteld."
+    },
     "bearing": {
       "en": "Bearing",
       "fr": "Gisement",
@@ -4997,6 +5132,11 @@
       "fr": "Choisissez un préréglage, puis modifiez les touches, les alias saisis et les doubles-clics de chaque commande. Vos modifications sont conservées par-dessus le préréglage.",
       "nl": "Kies een voorinstelling en pas daarna de toetsen, getypte afkortingen en dubbelklikken van elke opdracht aan. Je wijzigingen blijven bewaard bovenop de voorinstelling."
     },
+    "shortcutsLoadFailed": {
+      "en": "Your shortcuts could not be loaded, so they can't be changed now.",
+      "fr": "Vos raccourcis n’ont pas pu être chargés. Ils ne peuvent donc pas être modifiés maintenant.",
+      "nl": "Je sneltoetsen konden niet worden geladen. Je kunt ze nu dus niet wijzigen."
+    },
     "shortcutsNoMatch": {
       "en": "No command matches.",
       "fr": "Aucune commande ne correspond.",
@@ -5912,6 +6052,46 @@
       "fr": "Mercator",
       "nl": "Mercator"
     },
+    "toolGroupCircles": {
+      "en": "Circles and curves",
+      "fr": "Cercles et courbes",
+      "nl": "Cirkels en krommen"
+    },
+    "toolGroupCleanup": {
+      "en": "Clean up",
+      "fr": "Nettoyer",
+      "nl": "Opruimen"
+    },
+    "toolGroupConstructions": {
+      "en": "Constructions",
+      "fr": "Constructions",
+      "nl": "Constructies"
+    },
+    "toolGroupEdges": {
+      "en": "Edit lines",
+      "fr": "Modifier des lignes",
+      "nl": "Lijnen bewerken"
+    },
+    "toolGroupLines": {
+      "en": "Lines",
+      "fr": "Lignes",
+      "nl": "Lijnen"
+    },
+    "toolGroupPoints": {
+      "en": "Points and symbols",
+      "fr": "Points et symboles",
+      "nl": "Punten en symbolen"
+    },
+    "toolGroupShapes": {
+      "en": "Shapes",
+      "fr": "Formes",
+      "nl": "Vormen"
+    },
+    "toolGroupTransform": {
+      "en": "Move and copy",
+      "fr": "Déplacer et copier",
+      "nl": "Verplaatsen en kopiëren"
+    },
     "toolLasso": {
       "en": "Lasso select",
       "fr": "Sélection au lasso",
@@ -5922,10 +6102,155 @@
       "fr": "Déplacer la vue",
       "nl": "Pannen"
     },
+    "toolsCustomize": {
+      "en": "Customize…",
+      "fr": "Personnaliser…",
+      "nl": "Aanpassen…"
+    },
+    "toolsCustomizeHint": {
+      "en": "Drag a button to move it, or click it for its options. A tool you take away keeps its shortcut, and you can still search for it.",
+      "fr": "Faites glisser un bouton pour le déplacer, ou cliquez dessus pour ses options. Un outil retiré garde son raccourci, et vous pouvez toujours le chercher.",
+      "nl": "Sleep een knop om hem te verplaatsen, of klik erop voor zijn opties. Een gereedschap dat je weghaalt, houdt zijn sneltoets, en je kunt het nog altijd opzoeken."
+    },
+    "toolsCustomizeTitle": {
+      "en": "Choose which tools you see, and where",
+      "fr": "Choisir les outils affichés et leur place",
+      "nl": "Kiezen welke gereedschappen je ziet, en waar"
+    },
+    "toolsDoneTitle": {
+      "en": "Use the tools again",
+      "fr": "Utiliser à nouveau les outils",
+      "nl": "De gereedschappen weer gebruiken"
+    },
     "toolSelect": {
       "en": "Select (rectangle)",
       "fr": "Sélectionner (rectangle)",
       "nl": "Selecteren (rechthoek)"
+    },
+    "toolSet": {
+      "en": "Tool set",
+      "fr": "Jeu d'outils",
+      "nl": "Gereedschapsset"
+    },
+    "toolSetAll": {
+      "en": "All tools",
+      "fr": "Tous les outils",
+      "nl": "Alle gereedschappen"
+    },
+    "toolSetConfirm": {
+      "en": "This removes all your changes to the tool windows, and the windows you made yourself.",
+      "fr": "Cela supprime toutes vos modifications des fenêtres d'outils, ainsi que les fenêtres que vous avez créées.",
+      "nl": "Dit verwijdert al je wijzigingen aan de werkvensters, en de vensters die je zelf maakte."
+    },
+    "toolSetConfirmTitle": {
+      "en": "Take the tool set as it is, losing your changes",
+      "fr": "Prendre le jeu d'outils tel quel, en perdant vos modifications",
+      "nl": "De gereedschapsset nemen zoals ze is, waarbij je wijzigingen verloren gaan"
+    },
+    "toolSetOfferKeys": {
+      "en": "Use the keyboard shortcuts of {0} too?",
+      "fr": "Utiliser aussi les raccourcis clavier de {0} ?",
+      "nl": "Ook de sneltoetsen van {0} gebruiken?"
+    },
+    "toolSetOfferTools": {
+      "en": "Use the tool windows of {0} too?",
+      "fr": "Utiliser aussi les fenêtres d'outils de {0} ?",
+      "nl": "Ook de werkvensters van {0} gebruiken?"
+    },
+    "toolSetTitle": {
+      "en": "The tools the windows hold before you change them",
+      "fr": "Les outils que contiennent les fenêtres avant vos modifications",
+      "nl": "De gereedschappen die de vensters bevatten voor je ze wijzigt"
+    },
+    "toolsLoadFailed": {
+      "en": "Your own tool windows could not be loaded. These are the standard ones.",
+      "fr": "Vos propres fenêtres d'outils n’ont pas pu être chargées. Voici les fenêtres standard.",
+      "nl": "Je eigen werkvensters konden niet worden geladen. Dit zijn de standaardvensters."
+    },
+    "toolsMine": {
+      "en": "My tools",
+      "fr": "Mes outils",
+      "nl": "Mijn gereedschappen"
+    },
+    "toolsMineGroup": {
+      "en": "Tools",
+      "fr": "Outils",
+      "nl": "Gereedschappen"
+    },
+    "toolsNewWindow": {
+      "en": "New window",
+      "fr": "Nouvelle fenêtre",
+      "nl": "Nieuw venster"
+    },
+    "toolsNewWindowTitle": {
+      "en": "Make a window for the tools you choose",
+      "fr": "Créer une fenêtre pour les outils de votre choix",
+      "nl": "Een venster maken voor de gereedschappen die je kiest"
+    },
+    "toolsRemoveConfirm": {
+      "en": "Remove {0}? Its tools keep their shortcuts.",
+      "fr": "Retirer {0} ? Ses outils gardent leurs raccourcis.",
+      "nl": "{0} verwijderen? De gereedschappen houden hun sneltoetsen."
+    },
+    "toolsRemoveTitle": {
+      "en": "Remove this window",
+      "fr": "Retirer cette fenêtre",
+      "nl": "Dit venster verwijderen"
+    },
+    "toolsRenameTitle": {
+      "en": "Rename this window",
+      "fr": "Renommer cette fenêtre",
+      "nl": "Dit venster hernoemen"
+    },
+    "toolsResetAll": {
+      "en": "Reset all",
+      "fr": "Tout réinitialiser",
+      "nl": "Alles herstellen"
+    },
+    "toolsResetAllTitle": {
+      "en": "Put every window back as the tool set has it",
+      "fr": "Remettre chaque fenêtre telle qu'elle est dans le jeu d'outils",
+      "nl": "Elk venster terugzetten zoals het in de gereedschapsset staat"
+    },
+    "toolsRetry": {
+      "en": "Try again",
+      "fr": "Réessayer",
+      "nl": "Opnieuw proberen"
+    },
+    "toolsRetryTitle": {
+      "en": "Load your settings again",
+      "fr": "Charger à nouveau vos paramètres",
+      "nl": "Je instellingen opnieuw laden"
+    },
+    "toolsSaved": {
+      "en": "Saved",
+      "fr": "Enregistré",
+      "nl": "Opgeslagen"
+    },
+    "toolsSaveFailed": {
+      "en": "Your changes could not be saved. They are kept on this screen, and saved with your next change.",
+      "fr": "Vos modifications n’ont pas pu être enregistrées. Elles restent à l'écran, et seront enregistrées avec la prochaine.",
+      "nl": "Je wijzigingen konden niet worden opgeslagen. Ze blijven op dit scherm, en worden met je volgende wijziging bewaard."
+    },
+    "toolsSaveRetryTitle": {
+      "en": "Save your changes again",
+      "fr": "Enregistrer à nouveau vos modifications",
+      "nl": "Je wijzigingen opnieuw opslaan"
+    },
+    "toolsTooManyWindows": {
+      "en": "You have the most windows of your own there can be: {0}.",
+      "fr": "Vous avez atteint le nombre maximum de fenêtres créées : {0}.",
+      "nl": "Je hebt het hoogste aantal eigen vensters: {0}."
+    },
+    "toolsWindowName": {
+      "en": "Window name",
+      "fr": "Nom de la fenêtre",
+      "nl": "Naam van het venster"
+    },
+    "toolsWindows": {
+      "en": "Windows",
+      "fr": "Fenêtres",
+      "nl": "Vensters"
     },
     "trueColorPickerTitle": {
       "en": "Pick the colour by dragging in the picker",
@@ -6238,6 +6563,11 @@
       "en": "Coordinate systems",
       "fr": "Systèmes de coordonnées",
       "nl": "Coördinatenstelsels"
+    },
+    "windowCustomize": {
+      "en": "Customize",
+      "fr": "Personnaliser",
+      "nl": "Aanpassen"
     },
     "windowDrawing": {
       "en": "Drawing",

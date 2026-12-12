@@ -11,8 +11,8 @@ using MintPlayer.Spark.Testing;
 namespace Mercator.Tests;
 
 /// <summary>
-/// The caller's settings (docs/mercator_shortcuts_PRD.md D13, D23, D24, §4.1a): the PUT's merge and reset, the validation
-/// of the stored form, and the export.
+/// The caller's settings (docs/mercator_shortcuts_PRD.md D13, D23, D24, §4.1a; docs/mercator_tool_customization_PRD.md D13):
+/// the PUT's merge and reset, the validation of the stored forms, and the export.
 /// </summary>
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 public sealed class UserSettingsTests : MercatorTest
@@ -83,6 +83,8 @@ public sealed class UserSettingsTests : MercatorTest
         body.GetProperty("lineWeightDisplay").GetString().Should().Be("printed");
         body.GetProperty("lengthUnit").GetString().Should().Be("m");
         body.GetProperty("angleUnit").GetString().Should().Be("gon");
+        body.GetProperty("toolPreset").GetString().Should().Be("all");
+        body.GetProperty("toolChanges").GetArrayLength().Should().Be(0);
     }
 
     [Fact]
@@ -307,5 +309,148 @@ public sealed class UserSettingsTests : MercatorTest
 
         var none = JsonSerializer.SerializeToElement(await contributor.GetPersonalDataAsync(new Account("users/9"), default), JsonSerializerOptions.Web);
         none.GetProperty("shortcutPreset").GetString().Should().Be("pythagoras");
+    }
+
+    private static UserSettingsRequest Tools(params ToolChangeRequest[] changes) => new(null, ToolChanges: [.. changes]);
+
+    /// <summary>A window of the user's own with a group and a button, a moved and a removed button, and a renamed group.</summary>
+    private static ToolChangeRequest[] Customized() =>
+    [
+        new("remove", "cmd:break"),
+        new("set", "modify/edges", Data: new(Name: "Edges and corners")),
+        new("place", "cmd:trim", "modify/edges", Before: "cmd:offset"),
+        new("place", "u-19c2a7", After: "draw", Before: "annotate", Data: new(Name: "My tools")),
+        new("place", "u-5d10be", "u-19c2a7", Data: new(Name: "Daily")),
+        new("place", "u-7f3a90", "u-5d10be", Data: new(Command: "line")),
+    ];
+
+    [Fact]
+    public async Task The_tool_set_and_its_changes_are_stored_and_returned_as_they_were_sent()
+    {
+        var sp = Container();
+        Status(await Put(sp, new UserSettingsRequest(null, ToolPreset: "autocad", ToolChanges: [.. Customized()]))).Should().Be(200);
+
+        var body = Body(await Get(sp));
+        body.GetProperty("toolPreset").GetString().Should().Be("autocad");
+        var changes = body.GetProperty("toolChanges").EnumerateArray().ToList();
+        changes.Select(c => c.GetProperty("op").GetString()).Should().Equal("remove", "set", "place", "place", "place", "place");
+        changes[0].GetProperty("id").GetString().Should().Be("cmd:break");
+        changes[0].GetProperty("data").ValueKind.Should().Be(JsonValueKind.Null);
+        changes[1].GetProperty("data").GetProperty("name").GetString().Should().Be("Edges and corners");
+        changes[2].GetProperty("parent").GetString().Should().Be("modify/edges");
+        changes[2].GetProperty("after").ValueKind.Should().Be(JsonValueKind.Null);
+        changes[2].GetProperty("before").GetString().Should().Be("cmd:offset");
+        changes[3].GetProperty("parent").ValueKind.Should().Be(JsonValueKind.Null);
+        changes[3].GetProperty("after").GetString().Should().Be("draw");
+        changes[5].GetProperty("data").GetProperty("command").GetString().Should().Be("line");
+    }
+
+    [Fact]
+    public async Task The_keyboard_and_the_tool_set_never_change_each_other()
+    {
+        var sp = Container();
+        await Put(sp, new UserSettingsRequest(null, ToolPreset: "autocad", ToolChanges: [.. Customized()]));
+
+        // Another keyboard preset, as the shortcuts page resets to one (D24).
+        await Put(sp, new UserSettingsRequest(null, "pythagoras", []));
+        var stored = await StoredAsync();
+        stored!.ToolPreset.Should().Be("autocad");
+        stored.ToolChanges.Should().HaveCount(6);
+
+        await Put(sp, new UserSettingsRequest(null, null, [Change("alias", "PL")]));
+        await Put(sp, new UserSettingsRequest(null, ToolPreset: "all", ToolChanges: []));
+        stored = await StoredAsync();
+        stored!.ToolPreset.Should().Be("all");
+        stored.ToolChanges.Should().BeEmpty();
+        stored.ShortcutPreset.Should().Be("pythagoras");
+        stored.ShortcutChanges.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_tool_change_of_something_unknown_is_kept()
+    {
+        var sp = Container();
+        Status(await Put(sp, Tools(new("remove", "cmd:somethingNewer"), new("place", "cmd:trim", "newWindow/newGroup")))).Should().Be(200);
+        (await StoredAsync())!.ToolChanges.Select(c => c.Id).Should().Equal("cmd:somethingNewer", "cmd:trim");
+    }
+
+    public static TheoryData<string, ToolChangeRequest> InvalidToolChanges => new()
+    {
+        { "settings.toolOp", new(null, "cmd:line") },
+        { "settings.toolOp", new("move", "cmd:line") },
+        { "settings.toolId", new("remove", null) },
+        { "settings.toolId", new("remove", "") },
+        { "settings.toolId", new("remove", "cmd:") },
+        { "settings.toolId", new("remove", "cmd:Line") },
+        { "settings.toolId", new("remove", "draw/lines/more") },
+        { "settings.toolId", new("remove", "u-") },
+        { "settings.toolId", new("remove", "u-A1") },
+        { "settings.toolId", new("remove", "cmd:line\n") },
+        { "settings.toolId", new("remove", "<b>") },
+        { "settings.toolId", new("place", "cmd:line", "a b") },
+        { "settings.toolId", new("place", "cmd:line", "draw/lines", After: "a b") },
+        { "settings.toolId", new("place", "cmd:line", "draw/lines", Before: "a b") },
+        { "settings.toolPlace", new("remove", "cmd:line", "draw/lines") },
+        { "settings.toolPlace", new("set", "draw/lines", After: "draw", Data: new(Name: "Lines")) },
+        { "settings.toolData", new("remove", "cmd:line", Data: new(Name: "Line")) },
+        { "settings.toolData", new("place", "cmd:line", "draw/lines", Data: new(Command: "line")) },
+        { "settings.toolData", new("place", "u-1") },
+        { "settings.toolData", new("place", "u-1", Data: new()) },
+        { "settings.toolData", new("place", "u-1", Data: new("Line", "line")) },
+        { "settings.toolData", new("set", "draw/lines") },
+        { "settings.toolData", new("set", "cmd:line", Data: new(Command: "arc")) },
+        { "settings.toolName", new("place", "u-1", Data: new(Name: "  ")) },
+        { "settings.toolName", new("place", "u-1", Data: new(Name: "a\nb")) },
+        { "settings.toolName", new("set", "draw", Data: new(Name: new string('x', 41))) },
+        { "settings.toolCommand", new("place", "u-1", "draw/lines", Data: new(Command: "Line")) },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidToolChanges))]
+    public async Task An_invalid_tool_change_is_refused_and_nothing_is_written(string code, ToolChangeRequest change)
+    {
+        var sp = Container();
+        var result = await Put(sp, Tools(new("remove", "cmd:arc"), change));
+        Status(result).Should().Be(400);
+        Body(result).GetRawText().Should().Contain(code);
+        (await StoredAsync()).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task An_unknown_tool_set_is_refused()
+    {
+        var sp = Container();
+        Status(await Put(sp, new UserSettingsRequest(null, ToolPreset: "revit"))).Should().Be(400);
+        (await StoredAsync()).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Tool_changes_windows_and_names_have_a_limit()
+    {
+        var sp = Container();
+        ToolChangeRequest[] Buttons(int n) => [.. Enumerable.Range(0, n).Select(i => new ToolChangeRequest("place", $"u-{i}", "draw/lines", Data: new(Command: "line")))];
+        ToolChangeRequest[] Windows(int n) => [.. Enumerable.Range(0, n).Select(i => new ToolChangeRequest("place", $"u-{i}", Data: new(Name: new string('x', 40))))];
+
+        Status(await Put(sp, Tools(Buttons(501)))).Should().Be(400);
+        Status(await Put(sp, Tools(Windows(21)))).Should().Be(400);
+        (await StoredAsync()).Should().BeNull();
+        Status(await Put(sp, Tools(Buttons(500)))).Should().Be(200);
+        Status(await Put(sp, Tools(Windows(20)))).Should().Be(200);
+        (await StoredAsync())!.ToolChanges.Should().HaveCount(20);
+    }
+
+    [Fact]
+    public async Task The_personal_data_export_holds_the_tool_windows()
+    {
+        var sp = Container();
+        await Put(sp, new UserSettingsRequest(null, ToolPreset: "pythagoras", ToolChanges: [.. Customized()]));
+
+        using var scope = sp.CreateScope();
+        var contributor = ActivatorUtilities.CreateInstance<MercatorSettingsPersonalData>(scope.ServiceProvider);
+        var export = JsonSerializer.SerializeToElement(await contributor.GetPersonalDataAsync(new Account("users/1"), default), JsonSerializerOptions.Web);
+
+        export.GetProperty("toolPreset").GetString().Should().Be("pythagoras");
+        export.GetProperty("toolChanges").EnumerateArray().Select(c => c.GetProperty("id").GetString())
+            .Should().Contain("u-19c2a7");
     }
 }
