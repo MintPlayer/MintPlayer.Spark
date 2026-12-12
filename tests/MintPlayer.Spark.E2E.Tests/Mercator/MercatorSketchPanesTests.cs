@@ -78,6 +78,25 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
     /// <summary>The panes on screen: the dock keeps a closed pane's content in the page, hidden.</summary>
     private static ILocator Shown(IPage page) => page.Locator("[data-sketch]:visible");
 
+    /// <summary>The dock's tab of a sketch's pane, while two or more are open (D82).</summary>
+    private static ILocator Tab(IPage page, string pane) => page.Locator($".dock-tab[data-pane='{pane}']");
+
+    /// <summary>Drags a sketch's tab onto a side of another's pane, or into its tabs: the arrows the dock shows over it.</summary>
+    private static async Task DragTabAsync(IPage page, string pane, ILocator over, string zone)
+    {
+        var tab = (await Tab(page, pane).BoundingBoxAsync())!;
+        var target = (await over.BoundingBoxAsync())!;
+        await page.Mouse.MoveAsync(tab.X + 15, tab.Y + tab.Height / 2);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(tab.X + 30, tab.Y + tab.Height + 30, new() { Steps = 5 });
+        await page.Mouse.MoveAsync(target.X + target.Width * 0.3f, target.Y + target.Height * 0.3f, new() { Steps = 10 });
+        var arrow = page.Locator($".dock-drop-joystick__button[data-zone='{zone}']");
+        await Pw.Expect(arrow).ToBeVisibleAsync();
+        var at = (await arrow.BoundingBoxAsync())!;
+        await page.Mouse.MoveAsync(at.X + at.Width / 2, at.Y + at.Height / 2, new() { Steps = 5 });
+        await page.Mouse.UpAsync();
+    }
+
     private static ILocator LayoutButton(IPage page, string owner) => page.Locator($"[data-viewer-layouts] [data-layout='{owner}']");
 
     private static async Task ExpectActiveAsync(IPage page, string sketch) =>
@@ -137,17 +156,17 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         var model = Sketch(page, "model");
         var paper = Sketch(page, Paper);
 
-        // One sketch looks as a drawing always did (D82): no caption and no frame.
+        // One sketch looks as a drawing always did (D82): no tab and no frame.
         await Pw.Expect(Shown(page)).ToHaveCountAsync(1);
-        await Pw.Expect(page.Locator(".dock-caption[data-pane='drawing']")).ToHaveCountAsync(0);
+        await Pw.Expect(Tab(page, "drawing")).ToHaveCountAsync(0);
         var whole = (await model.BoundingBoxAsync())!;
 
         // Beside it (D81): the new pane takes the right half, and model space stays the active one.
         await BesideAsync(page, Paper);
         await Pw.Expect(paper).ToBeVisibleAsync(new() { Timeout = Timeout });
         await ExpectActiveAsync(page, "model");
-        await Pw.Expect(page.Locator(".dock-caption[data-pane='drawing']")).ToBeVisibleAsync();
-        await Pw.Expect(page.Locator($".dock-caption[data-pane='sketch:{Paper}']")).ToContainTextAsync("Layout1");
+        await Pw.Expect(Tab(page, "drawing")).ToBeVisibleAsync();
+        await Pw.Expect(Tab(page, $"sketch:{Paper}")).ToContainTextAsync("Layout1");
         var left = (await model.BoundingBoxAsync())!;
         var right = (await paper.BoundingBoxAsync())!;
         right.X.Should().BeGreaterThanOrEqualTo(left.X + left.Width, "the layout stands to the right of model space");
@@ -172,8 +191,8 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         await Pw.Expect(LayoutButton(page, Paper)).ToHaveClassAsync(new Regex(@"\bactive\b"));
         await Pw.Expect(LayoutButton(page, Model)).ToHaveClassAsync(new Regex(@"\bopen\b"));
         await WaitForCopyAsync(model, lit => lit > 0, "model space shows a copy once the layout is the active one");
-        // And so does its caption.
-        await page.Locator(".dock-caption__title[data-pane='drawing']").ClickAsync();
+        // And so does its tab.
+        await Tab(page, "drawing").ClickAsync();
         await ExpectActiveAsync(page, "model");
         await LayoutButton(page, Paper).ClickAsync();
         await ExpectActiveAsync(page, Paper);
@@ -185,17 +204,16 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         await Pw.Expect(Shown(page)).ToHaveCountAsync(2, new() { Timeout = Timeout });
         await ExpectActiveAsync(page, Paper);
 
-        // Its ×, beside the name and clear of the windows over the drawing's right, closes a pane; the one left takes over,
-        // as large as before, and with no caption.
-        await page.Locator($".dock-caption__close[data-pane='sketch:{Paper}']").ClickAsync();
+        // The menu closes a pane; the one left takes over, as large as before, and with no tab.
+        await BesideAsync(page, Paper);
         await ExpectActiveAsync(page, "model");
         await Pw.Expect(Shown(page)).ToHaveCountAsync(1);
-        await Pw.Expect(page.Locator(".dock-caption[data-pane='drawing']")).ToHaveCountAsync(0);
+        await Pw.Expect(Tab(page, "drawing")).ToHaveCountAsync(0);
         Math.Abs((await model.BoundingBoxAsync())!.Width - whole.Width).Should().BeLessThanOrEqualTo(1, "model space has its room back");
     }
 
     [Fact]
-    public async Task A_closed_layout_gives_its_room_back_and_a_window_docked_beside_it_keeps_its_own()
+    public async Task A_window_docked_beside_the_layouts_stays_as_it_is_while_one_opens_moves_and_closes()
     {
         var page = await OpenDrawingAsync("sketch-room");
         // The Draw window docked to the right of the drawing, as a user drags it there, in the arrangement the browser keeps.
@@ -216,23 +234,58 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         var whole = (await model.BoundingBoxAsync())!.Width;
         var docked = (await draw.BoundingBoxAsync())!.X;
 
+        // Draw stands where it did, and its tools take as many rows as they need (D93), not one row with "More". The dock
+        // shares a moved pane's room first and takes the editor's sizes when the drag has ended, so this waits for them.
+        async Task ExpectDrawAsItWasAsync(string when)
+        {
+            await Pw.Expect(draw).Not.ToHaveClassAsync(new Regex(@"\brow\b"));
+            var clock = Stopwatch.StartNew();
+            while (Math.Abs((await draw.BoundingBoxAsync())!.X - docked) > 6)
+            {
+                if (clock.ElapsedMilliseconds > Timeout)
+                    throw new Xunit.Sdk.XunitException($"Draw stands where it did {when}, at {docked}, but is at {(await draw.BoundingBoxAsync())!.X}");
+                await Task.Delay(50);
+            }
+        }
+
         async Task ExpectRoomBackAsync(string how)
         {
             await Pw.Expect(Shown(page)).ToHaveCountAsync(1);
             await ExpectActiveAsync(page, "model");
-            Math.Abs((await model.BoundingBoxAsync())!.Width - whole).Should().BeLessThanOrEqualTo(2, "model space has its room back, closed by {0}", how);
-            Math.Abs((await draw.BoundingBoxAsync())!.X - docked).Should().BeLessThanOrEqualTo(2, "and Draw stands where it did, closed by {0}", how);
+            await ExpectDrawAsItWasAsync(how);
+            Math.Abs((await model.BoundingBoxAsync())!.Width - whole).Should().BeLessThanOrEqualTo(2, "model space has its room back, {0}", how);
         }
 
+        await ExpectDrawAsItWasAsync("with one layout open");
         await BesideAsync(page, Paper);
         await Pw.Expect(Shown(page)).ToHaveCountAsync(2);
-        await page.Locator($".dock-caption__close[data-pane='sketch:{Paper}']").ClickAsync();
-        await ExpectRoomBackAsync("its ×");
+        await ExpectDrawAsItWasAsync("with two layouts open");
+
+        // Its tab moves a layout (D82): below the other, and then into its tabs.
+        var paper = Sketch(page, Paper);
+        await DragTabAsync(page, $"sketch:{Paper}", model, "bottom");
+        await Pw.Expect(Shown(page)).ToHaveCountAsync(2);
+        await ExpectDrawAsItWasAsync("with one layout below the other");
+        var above = (await model.BoundingBoxAsync())!;
+        var below = (await paper.BoundingBoxAsync())!;
+        below.Y.Should().BeGreaterThanOrEqualTo(above.Y + above.Height, "the layout was dropped below model space");
+        Math.Abs(below.Width - above.Width).Should().BeLessThanOrEqualTo(1, "and is as wide");
+
+        await DragTabAsync(page, $"sketch:{Paper}", model, "center");
+        await Pw.Expect(Shown(page)).ToHaveCountAsync(1);
+        await Pw.Expect(Tab(page, "drawing")).ToBeVisibleAsync();
+        await Pw.Expect(Tab(page, $"sketch:{Paper}")).ToBeVisibleAsync();
+        await ExpectDrawAsItWasAsync("with the two as tabs");
+        await Tab(page, "drawing").ClickAsync();
+        await ExpectActiveAsync(page, "model");
 
         await BesideAsync(page, Paper);
+        await ExpectRoomBackAsync("closed by the menu");
+
+        await LayoutButton(page, Paper).ClickAsync(new() { Modifiers = [KeyboardModifier.Control] });
         await Pw.Expect(Shown(page)).ToHaveCountAsync(2);
-        await BesideAsync(page, Paper);
-        await ExpectRoomBackAsync("the menu");
+        await LayoutButton(page, Paper).ClickAsync(new() { Modifiers = [KeyboardModifier.Control] });
+        await ExpectRoomBackAsync("closed by Ctrl+click");
     }
 
     [Fact]
@@ -245,7 +298,7 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         await LayoutButton(page, Paper).ClickAsync();
         await ExpectActiveAsync(page, Paper);
         await Pw.Expect(Shown(page)).ToHaveCountAsync(1);
-        await Pw.Expect(page.Locator(".dock-caption[data-pane^='sketch:']")).ToHaveCountAsync(0);
+        await Pw.Expect(Tab(page, $"sketch:{Paper}")).ToHaveCountAsync(0);
         await LayoutButton(page, Model).ClickAsync();
         await ExpectActiveAsync(page, "model");
 
@@ -273,7 +326,8 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         await paper.ClickAsync(new() { Position = Corner });
         await ExpectActiveAsync(page, Paper);
         await Pw.Expect(prompt).ToContainTextAsync("Next point");
-        await paper.ClickAsync(new() { Position = new() { X = 30, Y = 70 } });
+        // Above the sheet: a press on its edge would hold the point there, and the first Escape only lets go of that.
+        await paper.ClickAsync(new() { Position = new() { X = 70, Y = 30 } });
         await page.Keyboard.PressAsync("Escape");
         await Pw.Expect(prompt).Not.ToContainTextAsync("Next point");
         await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync();

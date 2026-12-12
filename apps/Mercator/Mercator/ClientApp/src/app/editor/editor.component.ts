@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -38,6 +38,7 @@ import {
   withoutSketch,
   withSketchBeside,
   withSketchInPlace,
+  withWindowsKept,
   type Sketch,
 } from './sketch-panes';
 import { barMessages } from './tool-bar-messages';
@@ -209,6 +210,7 @@ export default class EditorComponent {
    * are known, then the visit's (below).
    */
   protected readonly layout = signal<DockLayoutInput>(BARE_LAYOUT);
+  private readonly injector = inject(Injector);
   /** The panes the layout shows, for the Windows menu's marks. */
   protected readonly open = computed<ReadonlySet<string>>(() => new Set(dockOpenPanes(this.layout())));
   /** Whether the dock stands on the page, and has a size. */
@@ -380,26 +382,26 @@ export default class EditorComponent {
   }
 
   /**
-   * What the user did in the dock. The room of a sketch they closed goes to the sketch next to it, as the menu does it
-   * (D81); the dock would share it among the tool windows docked there too.
+   * What the user did in the dock. A sketch they moved leaves the windows docked beside it as large as they were (D81).
+   *
+   * The dock tells of a drop while its drag still runs, and takes no layout until that has ended, a timer later. So the
+   * sizes go to it after the next render and a timer of our own, which stands behind the dock's.
    */
   protected layoutChanged(layout: DockLayoutInput): void {
-    const open = new Set(dockOpenPanes(layout));
-    const closed = [...this.open()].find((pane) => isSketchPane(pane) && !open.has(pane));
-    this.layout.set(closed === undefined ? layout : withoutSketch(snapshotOf(this.layout()), closed));
+    const after = snapshotOf(layout);
+    const kept = withWindowsKept(snapshotOf(this.layout()), after);
+    this.layout.set(layout);
+    if (kept === after) return;
+    const resize = () => {
+      if (this.layout() === layout) this.layout.set(kept);
+    };
+    afterNextRender(() => setTimeout(resize), { injector: this.injector });
   }
 
   /** A sketch's tab makes it the active one (D83). */
   protected paneActivated(pane: string): void {
     const owner = this.sketches().find((sketch) => sketch.pane === pane)?.owner;
     if (owner !== undefined) this.viewer()?.openLayout(owner);
-  }
-
-  /** So does its caption, beside its ×: the dock tells nothing of a press there. */
-  protected captionPressed(target: EventTarget | null): void {
-    if (!(target instanceof Element) || target.closest('.dock-caption__close') !== null) return;
-    const pane = target.closest<HTMLElement>('.dock-caption[data-pane]')?.dataset['pane'];
-    if (pane !== undefined) this.paneActivated(pane);
   }
 
   private toolDock(): ToolDock {

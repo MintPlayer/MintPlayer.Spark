@@ -583,12 +583,14 @@ export class Renderer {
     return stats;
   }
 
-  /** Clears the canvas to the background, for a frame drawn in passes (§5.23). */
+  /**
+   * Clears the canvas to the background, for a frame drawn in passes (§5.23). All of it: a clear does not look at the
+   * viewport, which stays the one of the view being drawn (`setSize`).
+   */
   clearFrame(): void {
     const gl = this.gl;
     const background = BACKGROUND[this.options.background ?? 'dark'];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     if (this.options.transparent) gl.clearColor(0, 0, 0, 0);
     else gl.clearColor(background[0], background[1], background[2], 1);
     gl.clearStencil(0);

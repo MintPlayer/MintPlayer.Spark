@@ -1513,10 +1513,12 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **S18 decided the drawing:** copying every pane makes one pane 6 times slower in Chromium and 24 times in Firefox, so
     the one WebGL canvas stands in the active pane and only the others get copies, when they change.
   - **Built the same day** (M1–M5), with what differs from the design written into its decisions.
-  - **Found by the first browser run:** the dock puts a pane's × at the far end of its caption, under the tool windows.
-    It stands after the sketch's name now (D82). Lower windows were measured and rejected: a third column on a laptop.
   - **Found while showing it to the owner:** a closed sketch's room went to the docked tool windows (D81), and the command
     line's message was cut off in a narrow pane (D92). The owner asked for a button group instead of nav pills (D91).
+  - **Found by the owner:** the panes could not be dragged (D82), and the docked tool windows had become one row with "More"
+    (D93). Both came from making the panes the dock's tools, for the × in a tool's caption. They are documents with the
+    dock's own tabs now. The × on a document's tab is asked for in ng-bootstrap#487; until then the menu closes a layout.
+  - **Found beside it:** a narrower pane's copy was stretched (D85), and a moved sketch resized the docked windows (D81).
 - **NEXT:**
   - ~~**The sketch panes' build** (PRD §5.56, M1–M5).~~ Built.
   - **Stage 3** (PR 4), from S9. S11 needs #699 on master; only the parametric constraints (D19) wait for it.

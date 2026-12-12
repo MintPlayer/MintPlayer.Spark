@@ -24,7 +24,6 @@
   [labels]="labels()"
   (panesClosed)="panesClosed($event.panes)"
   (paneActivated)="paneActivated($event.pane)"
-  (click)="captionPressed($event.target)"
 >
   <ng-container *bsDockManagerPane="let pane; let orientation = orientation; let floating = floating">
     @if (isSketchPane(pane)) {

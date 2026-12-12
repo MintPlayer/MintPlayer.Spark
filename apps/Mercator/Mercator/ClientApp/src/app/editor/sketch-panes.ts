@@ -25,18 +25,19 @@ export function sketchesOf(layouts: readonly { readonly owner: string; readonly 
 }
 
 /**
- * The sketches' panes (D82): the only one open has no caption and no frame, and never moves or closes. With two or more,
- * each has a caption with its name and a ×, and docks beside another or into its tabs: the dock gives a caption to a tool's
- * pane, and a document's only a tab. None floats: it would cover another sketch.
+ * The sketches' panes (D82): documents of the dock, as the drawing's pane always was. The only one open has no tab and
+ * never moves. With two or more, the dock gives each its tab, which moves it beside another pane or among its tabs. None
+ * floats: it would cover another sketch.
+ *
+ * They are never tools, though only a tool's caption has a ×: the dock lays a tool window out by where it stands from the
+ * nearest document. Without one, every docked window would be a single row with "More" (D93).
  */
 export function sketchPaneOptions(sketches: readonly Sketch[], open: ReadonlySet<string>): DockPanesOptions {
   const alone = sketches.filter(({ pane }) => open.has(pane)).length < 2;
   return Object.fromEntries(
     sketches.map(({ pane, title }) => [
       pane,
-      alone && open.has(pane)
-        ? { title, chrome: 'none' as const, closable: false, movable: false, floatable: false }
-        : { title, kind: 'tool' as const, floatable: false },
+      alone && open.has(pane) ? { title, chrome: 'none' as const, closable: false, movable: false, floatable: false } : { title, floatable: false },
     ]),
   );
 }
@@ -129,7 +130,7 @@ export function withoutSketch(layout: DockLayoutSnapshot, pane: string): DockLay
     if (gone !== undefined) {
       const { at, weight } = gone;
       // The one before it first: a sketch opens after the one it is put beside.
-      const heir = [parts[at - 1], parts[at], ...parts].find((part) => part !== undefined && panesOf(part.node).some(isSketchPane));
+      const heir = [parts[at - 1], parts[at], ...parts].find((part) => part !== undefined && hasSketch(part.node));
       if (heir !== undefined) heir.weight += weight;
     }
     return splitOf(node.direction, parts);
@@ -139,6 +140,52 @@ export function withoutSketch(layout: DockLayoutSnapshot, pane: string): DockLay
     root: layout.root === null ? null : without(layout.root),
     closed: closedWithout(layout, (closed) => closed === pane),
   };
+}
+
+/** Which panes stand where, without their sizes and which is in front. */
+const shapeOf = (node: DockLayoutNode): string => (node.kind === 'stack' ? `[${node.panes.join()}]` : `${node.direction}(${node.children.map(shapeOf).join()})`);
+
+const windowsOf = (node: DockLayoutNode): string =>
+  panesOf(node)
+    .filter((pane) => !isSketchPane(pane))
+    .sort()
+    .join();
+
+const hasSketch = (node: DockLayoutNode): boolean => panesOf(node).some(isSketchPane);
+
+const splitsIn = (node: DockLayoutNode): DockSplitNode[] => (node.kind === 'stack' ? [] : [node, ...node.children.flatMap(splitsIn)]);
+
+/**
+ * What the user did in the dock, with the tool windows docked beside the sketches as large as they were when a sketch moved
+ * (D81): the dock shares the room a pane leaves among all that is left in its split, the windows too. A divider's drag and
+ * a window's own move stay as the dock has them.
+ */
+export function withWindowsKept(before: DockLayoutSnapshot, after: DockLayoutSnapshot): DockLayoutSnapshot {
+  if (before.root === null || after.root === null || shapeOf(before.root) === shapeOf(after.root)) return after;
+  const splits = splitsIn(before.root);
+  let changed = false;
+  const keep = (node: DockLayoutNode): DockLayoutNode => {
+    if (node.kind === 'stack') return node;
+    const children = node.children.map(keep);
+    const weights = weightsOf(node);
+    const windows = windowsOf(node);
+    const was = windows === '' ? undefined : splits.find((split) => split.direction === node.direction && windowsOf(split) === windows);
+    if (was === undefined) return { ...node, children };
+    const total = weightsOf(was).reduce((sum, weight) => sum + weight, 0);
+    const shareOf = (child: DockLayoutNode): number | undefined => {
+      const at = was.children.findIndex((other) => !hasSketch(other) && windowsOf(other) === windowsOf(child));
+      return at < 0 ? undefined : weightsOf(was)[at] / total;
+    };
+    const shares = children.map((child) => (hasSketch(child) ? null : shareOf(child)));
+    // Windows that stand to each other in another way than before have no size to keep.
+    if (shares.includes(undefined) || !shares.includes(null)) return { ...node, children };
+    const rest = 1 - shares.reduce<number>((sum, share) => sum + (share ?? 0), 0);
+    const sketches = weights.reduce((sum, weight, i) => (shares[i] === null ? sum + weight : sum), 0);
+    changed = true;
+    return { ...node, children, sizes: shares.map((share, i) => share ?? (weights[i] / sketches) * rest) };
+  };
+  const root = keep(after.root);
+  return changed ? { ...after, root } : after;
 }
 
 /** How the sketches stand to each other, without the tool windows docked among them; null when none is open. */

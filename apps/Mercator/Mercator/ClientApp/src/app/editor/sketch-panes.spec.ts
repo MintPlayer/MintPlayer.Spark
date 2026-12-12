@@ -10,6 +10,7 @@ import {
   unfoldSketches,
   withoutSketch,
   withSketchBeside,
+  withWindowsKept,
   withSketchInPlace,
 } from './sketch-panes';
 import { DRAWING_PANE } from './tool-windows';
@@ -39,16 +40,19 @@ describe('the drawing’s sketches (PRD §5.56, D80)', () => {
     ]);
   });
 
-  it('leaves the only one open bare and fixed, and gives two their captions, never floating (D82)', () => {
+  it('leaves the only one open bare and fixed, and gives two their tabs, never floating (D82)', () => {
     const alone = sketchPaneOptions(SKETCHES, new Set([PAPER, 'draw']));
     expect(alone[PAPER]).toEqual({ title: 'Layout1', chrome: 'none', closable: false, movable: false, floatable: false });
-    expect(alone[DRAWING_PANE]).toEqual({ title: 'Modèle', kind: 'tool', floatable: false });
+    expect(alone[DRAWING_PANE]).toEqual({ title: 'Modèle', floatable: false });
 
     const both = sketchPaneOptions(SKETCHES, new Set([PAPER, DRAWING_PANE]));
-    for (const pane of [PAPER, DRAWING_PANE]) {
-      expect(both[pane]?.kind).toBe('tool');
-      expect(both[pane]?.closable).not.toBe(false);
-      expect(both[pane]?.floatable).toBe(false);
+    expect(both[PAPER]).toEqual({ title: 'Layout1', floatable: false });
+    expect(both[DRAWING_PANE]).toEqual({ title: 'Modèle', floatable: false });
+  });
+
+  it('never makes one a tool, so that the windows docked beside them wrap their tools (D93)', () => {
+    for (const open of [[DRAWING_PANE], [PAPER], [DRAWING_PANE, PAPER], [DRAWING_PANE, PAPER, SECOND]]) {
+      for (const options of Object.values(sketchPaneOptions(SKETCHES, new Set(open)))) expect(options?.kind ?? 'document').toBe('document');
     }
   });
 });
@@ -101,6 +105,32 @@ describe('the room of a sketch that closes (D81)', () => {
 
   it('forgets where it stood: its button chooses that', () => {
     expect(withoutSketch(layoutOf(stack(DRAWING_PANE), [PAPER, 'draw']), PAPER).closed?.map(({ pane }) => pane)).toEqual(['draw']);
+  });
+});
+
+describe('a sketch the user moves in the dock (D81)', () => {
+  const tools = split('vertical', [1, 1], stack('properties', 'ucs'), stack('draw'));
+  const before = layoutOf(split('horizontal', [3, 5, 2], stack(DRAWING_PANE), stack(PAPER), tools));
+  const sizesOf = (layout: DockLayoutSnapshot) => (layout.root?.kind === 'split' ? layout.root.sizes?.map((size) => Number(size.toFixed(6))) : undefined);
+
+  it('leaves the windows docked beside the sketches as large as they were', () => {
+    // Below the other: the dock has shared its room with the windows.
+    const below = layoutOf(split('horizontal', [5.5, 4.5], split('vertical', [1, 1], stack(DRAWING_PANE), stack(PAPER)), tools));
+    expect(sizesOf(withWindowsKept(before, below))).toEqual([0.8, 0.2]);
+    // Into its tabs, and then out again to its left, where the two keep how they stand to each other.
+    const tabs = layoutOf(split('horizontal', [5.5, 4.5], stack(DRAWING_PANE, PAPER), tools));
+    expect(sizesOf(withWindowsKept(before, tabs))).toEqual([0.8, 0.2]);
+    const left = layoutOf(split('horizontal', [1, 3, 4], stack(PAPER), stack(DRAWING_PANE), tools));
+    expect(sizesOf(withWindowsKept(withWindowsKept(before, tabs), left))).toEqual([0.2, 0.6, 0.2]);
+  });
+
+  it('leaves a divider, a tab and a window the user moved as the dock has them', () => {
+    const dragged = layoutOf(split('horizontal', [3, 3, 4], stack(DRAWING_PANE), stack(PAPER), tools));
+    expect(withWindowsKept(before, dragged)).toBe(dragged);
+    const closed = layoutOf(split('horizontal', [3, 3, 4], stack(DRAWING_PANE), stack(PAPER), stack('draw')));
+    expect(withWindowsKept(before, closed)).toBe(closed);
+    const apart = layoutOf(split('horizontal', [1, 1, 1, 1], stack('draw'), stack(DRAWING_PANE), stack(PAPER), stack('properties', 'ucs')));
+    expect(withWindowsKept(before, apart)).toBe(apart);
   });
 });
 

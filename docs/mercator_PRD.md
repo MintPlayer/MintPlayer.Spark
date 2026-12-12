@@ -6834,29 +6834,41 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
     one; choosing an open one closes it. Ctrl+click (⌘ on a Mac) on a pill does the same.
   - The new pane takes half of the active one: to its right when the active pane is wider than tall, or else below it.
     The active one stays active: the user asked to see the other, not to go to it.
-  - A closed sketch's room goes back to the sketch beside it, with the × and with the menu alike. Tool windows docked
-    beside the sketches keep theirs.
-    - The first build left it to the dock, which shares a closed pane's room among all that is left in its split. Found in
-      the owner's own arrangement, with the windows docked to the right: model space went from 787 px to 587 px wide after
-      the layout beside it had been opened and closed once.
-    - Now `withoutSketch` gives the room to the neighbour, and the editor uses it for a × too (`layoutChanged`): 787 px
-      before and after.
+  - A closed sketch's room goes back to the sketch beside it. Tool windows docked beside the sketches keep theirs, and
+    also when a sketch moves.
+    - The first build left it to the dock, which shares the room a pane leaves among all that is left in its split. Found
+      in the owner's own arrangement, with the windows docked to the right: model space went from 787 px to 587 px wide
+      after the layout beside it had been opened and closed once. A sketch dragged below the other widened the windows
+      from 377 px to 670 px.
+    - Now `withoutSketch` gives a closed one's room to its neighbour: 787 px before and after. After a move,
+      `withWindowsKept` gives the windows the share they had: 377 px before, 380 px after (one divider fewer).
+    - The dock reports a drop while its drag still runs, and ignores a layout it gets before the drag has ended
+      (`replaceLayout` in ui-core's `dock.core.ts`: `if (interacting()) return`). The editor therefore answers after the
+      next render and one timer, which always come after the dock's own.
   - *Rejected:* the dock's tabs instead of the pills. Every sketch would then have a tab from the start. That undoes
     the owner's pills, and takes a tab strip's height from every drawing with a paper layout.
-- **D82 — One open sketch looks as it does today:** no caption, no frame, never moved or closed. With two or more, each
-  pane has a caption with the sketch's name and a ×, and moves by it: beside another pane, or into its tabs. The active
-  one has an accent frame.
-  - The panes are then the dock's `tool` kind. It draws a × only in a tool pane's caption; a `document` pane has just a
-    tab (`@mintplayer/ui-core` 1.14.0, `Tt` in `dock/index.mjs`: `close` is built inside the caption alone).
-  - The dock emits `paneActivated` for a pressed tab and not for a pressed caption, so the editor listens for that itself.
-  - The × stands after the sketch's name, as on a tab, and not at the caption's far end. The first browser run found it
-    there under the tool windows, which float along the drawing's right edge: the right pane could not be closed by it.
-  - *Rejected:* the windows a caption (25 px) lower by default. In a dock of 1126 by 600 (a 1366 px laptop) that makes
-    three columns of windows over the drawing instead of two, for every drawing.
+- **D82 — One open sketch looks as it does today:** no tab, no frame, never moved or closed. With two or more, each pane
+  has the dock's own tab with the sketch's name, and moves by it: beside another pane, or among its tabs. The active one
+  has an accent frame. *Revised on 2026-12-12, after the owner tried it.*
+  - The dock draws the tabs, and the editor adds nothing to them (the owner: "rendering its own panel-header rather than
+    using the one from ng-bootstrap").
+  - A document's tab has no × (`@mintplayer/ui-core` 1.14.0 draws one only in a tool's caption and on a floating window).
+    So a sketch is closed by the "Side by side" menu or Ctrl+click on its button. The × is asked for in
+    [mintplayer-ng-bootstrap#487](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/487).
   - A sketch's pane docks and never floats: it would cover another sketch, which is what side by side avoids.
+    - Over its own stack such a pane gets no arrows from the dock. A sketch that was dropped among another's tabs leaves
+      them by the arrows at the dock's outer edges, by the keyboard (M on its tab, then an arrow key), or by the menu.
+  - *Rejected:* the dock's `tool` kind, for its caption with a ×. This was the first build.
+    - The panes could not be moved: dragging a caption tears the pane off into a window, which these may not.
+    - The docked tool windows lost their shape (D93).
+    - The × had to be moved beside the name with a style on the dock's own classes, because the tool windows float over the
+      caption's far end. And the editor had to listen for a press on the caption, which the dock doesn't report
+      ([#486](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/486)).
+  - *Rejected:* documents without the dock's tabs, and a header of our own with a × and a drag handle. It did not look like
+    the dock's, and a pane among another's tabs had both a tab and the header.
 - **D83 — One sketch is active,** the one the commands, the selection, the Properties panel, the coordinates and the
   named views belong to.
-  - A press of the main button or a finger, a pill, or the pane's caption or tab makes a sketch active. So does the right
+  - A press of the main button or a finger, a pill, or the pane's tab makes a sketch active. So does the right
     button, whose menu is about the shape under it. The selection is then let go, as a change of tab already does (§5.23).
   - The wheel and the middle button zoom and pan the pane under the pointer, and change nothing else.
 - **D84 — A command stays with its sketch.** Its points are that sketch's coordinates, so one from another sketch would
@@ -6874,6 +6886,9 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
   - The renderer draws a pane into the bottom-left part of its canvas (`Renderer.setSize`), which is as large as the
     largest visible pane. In one task it draws the changed copies first and the active pane last, and the browser shows
     only the last.
+  - A pane narrower than the canvas showed its copy stretched to the canvas's size: `clearFrame`, which begins a frame
+    drawn in passes, set the viewport back to the whole canvas. With panes of 291 and 511 px, model space's circles were
+    ellipses, 1.76 times as wide as high. A clear doesn't look at the viewport, so `clearFrame` leaves it alone now.
   - *Rejected:* copying every pane, which makes the common case, one pane, 6 times slower in Chromium and 24 times in
     Firefox.
   - *Rejected:* a context per pane. Each would hold its own copy of model space and of the whole drawing state (layers,
@@ -6915,6 +6930,11 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
     254 px high.
 - **D92 — A command line message wraps** instead of ending in an ellipsis. Beside another sketch the strip is half as
   wide, and D84's message lost its end, "Press Escape to end it", the part that says what to do.
+- **D93 — A sketch's pane is always one of the dock's documents, never a tool.** The dock lays a docked tool window out by
+  where it stands from the nearest document (`paneOrientation` in ui-core's `core/panes.ts`): beside it, the tools wrap
+  over as many rows as they need; above or below it, they are one row with "More".
+  - With every sketch a tool there was no document, and the answer is then always one row. The owner saw it at once: the
+    docked windows showed a few tools and "More", where master shows them all.
 
 #### Milestones
 
@@ -6944,15 +6964,20 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
   and what a command or a measurement was given (3).
 - In Chromium (`MercatorSketchPanesTests`), on line.dxf with a viewport added to its paper layout:
   - Opened beside model space, the layout gets the right half. A line drawn in model space shows through its viewport.
-  - The wheel over a pane leaves the other one active; a press, a caption and a pill make it active.
-  - The drawing opens again with both sketches and the same one active. The × gives model space its room back.
+  - The wheel over a pane leaves the other one active; a press, a tab and a pill make it active.
+  - The drawing opens again with both sketches and the same one active. Closing one gives model space its room back.
   - Line with its first point in model space stays there, and the command line says so. Line without one goes along:
     its first point is the press in the layout, and the line is drawn there.
 - The viewer's and the tool windows' browser tests, on a desktop, a tablet and a phone, pass as before: one sketch
   looks and works as it did.
-- By hand, on the running app with the windows docked to the right, after showing it to the owner: the room of a closed
-  sketch (D81), the button group with 2 and with 20 layouts (D91), and the wrapped message (D92). The room has a browser
-  test too (`A_closed_layout_gives_its_room_back_and_a_window_docked_beside_it_keeps_its_own`).
+- By hand, on the running app with the windows docked to the right, after showing it to the owner:
+  - The room of a closed sketch (D81), the button group with 2 and with 20 layouts (D91), and the wrapped message (D92).
+  - A sketch moved by its tab: below the other, among its tabs, and out of them by an outer arrow and by the keyboard
+    (D82). Each time the docked windows kept their size (D81), and beside the sketches their tools wrapped (D93).
+  - Two panes of 291 and 511 px: the circles in model space's copy are round (D85).
+- The docked windows, the moves and the room have a browser test
+  (`A_window_docked_beside_the_layouts_stays_as_it_is_while_one_opens_moves_and_closes`). The viewport has a unit test
+  (`renderer.test.ts`).
 - **Not checked:** two sketches on a phone or a tablet, and in Firefox. S18 measured the copies in both browsers, on a
   page of its own.
 
