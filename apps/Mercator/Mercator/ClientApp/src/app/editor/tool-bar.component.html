@@ -1,0 +1,19 @@
+<!-- `tool` is no Bootstrap variant: the buttons take their colours from this component's styles. -->
+<bs-button-bar
+  [attr.aria-label]="name()"
+  [commands]="commands()"
+  [groups]="groups()"
+  [mode]="mode()"
+  (modeChange)="$event === 'use' && done.emit()"
+  variant="tool"
+  display="icon"
+  [stack]="!row()"
+  connect="mercator-tools"
+  [changed]="changed()"
+  [trackBy]="byNode"
+  [messages]="messages()"
+  (buttonClick)="chosen.emit($event.command.id)"
+  (customizeChange)="customized.emit($event)"
+>
+  <spark-icon *bsButtonBarIconTemplate="let command" class="icon" [name]="command.icon ?? ''" [attr.data-tool]="command.id" />
+</bs-button-bar>

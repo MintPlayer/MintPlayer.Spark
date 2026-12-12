@@ -6237,6 +6237,11 @@
       "fr": "Enregistrer à nouveau vos modifications",
       "nl": "Je wijzigingen opnieuw opslaan"
     },
+    "toolsShowTitle": {
+      "en": "Show this window in front of the others",
+      "fr": "Afficher cette fenêtre devant les autres",
+      "nl": "Dit venster vóór de andere tonen"
+    },
     "toolsTooManyWindows": {
       "en": "You have the most windows of your own there can be: {0}.",
       "fr": "Vous avez atteint le nombre maximum de fenêtres créées : {0}.",

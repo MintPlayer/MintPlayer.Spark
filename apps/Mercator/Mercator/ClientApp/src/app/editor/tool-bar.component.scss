@@ -1,0 +1,41 @@
+/*
+ * The tools as buttons of 34 by 32 pixels (§5.50), as Pythagoras shows them: framed on hover, and in a blue frame while the
+ * tool runs or its mode is on. The bar draws Bootstrap's `.btn`, whose colours it takes from these custom properties,
+ * since no variant sets them. (`tool-windows.ts` places the windows by these numbers; a button lies 1 over the border of
+ * the one beside it and the one below it.)
+ *
+ * A window the dock sizes to its content (§5.52) asks the bar for its width, and one that wraps would give that of one
+ * long line: the intrinsic width says six columns, and the window opens that wide. A window the user resized keeps its
+ * width, and the buttons fill it.
+ */
+:host {
+  --mp-button-bar-btn-padding-x: 7px;
+  --mp-button-bar-btn-padding-y: 3px;
+  --bs-btn-hover-color: inherit;
+  --bs-btn-hover-bg: var(--bs-primary-bg-subtle);
+  --bs-btn-active-color: inherit;
+  --bs-btn-active-bg: var(--bs-primary-bg-subtle);
+  --bs-btn-active-border-color: var(--bs-primary);
+  --bs-btn-disabled-color: inherit;
+
+  display: block;
+  padding: 6px;
+  overflow: auto;
+  contain: inline-size;
+  contain-intrinsic-inline-size: calc(5 * 33px + 34px);
+}
+
+// Docked above or below the drawing: one row, as wide as the dock. What doesn't fit stands under "More".
+:host(.row) {
+  contain: none;
+}
+
+// While customizing, its groups stand below each other. The dock would take the height from the drawing, all of it on a
+// phone, and then from the bars below.
+:host(.row.customizing) {
+  max-block-size: 32dvh;
+}
+
+.icon {
+  font-size: 1.125rem;
+}

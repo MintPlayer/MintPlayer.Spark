@@ -39,6 +39,8 @@ describe('ShortcutsComponent', () => {
     (element as HTMLElement).click();
     fixture.detectChanges();
     await fixture.whenStable();
+    // What follows a save is a few promises later, which nothing reports as pending.
+    await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
   };
   const press = async (fixture: { detectChanges(): void; whenStable(): Promise<void> }, init: KeyboardEventInit & { key: string; code: string }): Promise<void> => {

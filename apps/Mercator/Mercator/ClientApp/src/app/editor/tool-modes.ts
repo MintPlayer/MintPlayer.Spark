@@ -22,6 +22,9 @@ const SELECTING_MODES: ReadonlySet<string> = new Set(['toggleGroups', 'selectAdd
 /** The tools that need a tab that edits (D10). */
 const EDITING_POINTERS: ReadonlySet<string> = new Set(['select', 'lasso']);
 
+/** Whether a tool is a mode, on or off, rather than something that runs. */
+export const isMode = (id: string): boolean => id === 'pan' || id === 'cycleSize' || EDITING_POINTERS.has(id) || SELECTING_MODES.has(id);
+
 /** Whether a tool shows pressed: the running tool, the armed pointer tool, or a mode that is on (D12). */
 export function modePressed(id: string, state: ToolState): boolean {
   switch (id) {
@@ -43,7 +46,7 @@ export function modePressed(id: string, state: ToolState): boolean {
   }
 }
 
-/** Whether a pointer tool or a selecting mode is off for now (D10, D2); other tools are the palette's own business. */
+/** Whether a pointer tool or a selecting mode is off for now (D10, D2); for other tools, see `tool-commands.ts`. */
 export function modeDisabled(id: string, state: ToolState): boolean {
   if (EDITING_POINTERS.has(id) || SELECTING_MODES.has(id)) {
     if (!state.editing) return true;

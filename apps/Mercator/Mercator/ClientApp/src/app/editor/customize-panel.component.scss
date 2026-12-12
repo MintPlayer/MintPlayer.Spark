@@ -1,0 +1,104 @@
+// A column in a tool window: as wide as its window, or as the dock asks it to be when the window takes its width from it.
+:host {
+  display: block;
+  padding: 0.5rem;
+  overflow: auto;
+  contain: inline-size;
+  contain-intrinsic-inline-size: 19rem;
+  font-size: 0.875rem;
+}
+
+// Docked above or below the drawing, as on a phone, it leaves the drawing its place, as the bars do.
+:host(.row) {
+  max-block-size: 32dvh;
+}
+
+.hint {
+  margin-bottom: 0.5rem;
+  color: var(--bs-secondary-color);
+}
+
+.sets {
+  margin-bottom: 0.5rem;
+
+  legend {
+    margin-bottom: 0.25rem;
+    font-size: inherit;
+    font-weight: 600;
+  }
+}
+
+.title {
+  margin: 0.5rem 0 0.25rem;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.windows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.window {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.125rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: none;
+  color: inherit;
+
+  &:hover {
+    background: var(--bs-primary-bg-subtle);
+  }
+}
+
+.name,
+.icon {
+  &:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 1px;
+  }
+}
+
+.actions,
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+}
+
+.saved {
+  color: var(--bs-secondary-color);
+}

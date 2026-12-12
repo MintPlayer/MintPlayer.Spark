@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { modeDisabled, modePressed, type ToolState } from './tool-modes';
+import { isMode, modeDisabled, modePressed, type ToolState } from './tool-modes';
 
 const state = (over: Partial<ToolState> = {}): ToolState => ({
   ready: true,
@@ -9,6 +9,13 @@ const state = (over: Partial<ToolState> = {}): ToolState => ({
   groups: true,
   touchSelect: null,
   ...over,
+});
+
+describe('isMode', () => {
+  it('holds for what is on or off, and not for what runs', () => {
+    expect(['select', 'lasso', 'pan', 'toggleGroups', 'selectAdd', 'selectRemove', 'cycleSize'].every(isMode)).toBe(true);
+    expect(['line', 'zoomIn', 'quickSelect'].some(isMode)).toBe(false);
+  });
 });
 
 /** docs/mercator_lasso_select_PRD.md D12: the palette shows the armed pointer tool and the modes pressed. */

@@ -134,7 +134,7 @@ import { menuHeight } from '../menu-height';
 import { openReportDialog } from '../import/report-file';
 import { CommandHelpComponent } from './command-help.component';
 import { CommandStripFlash } from './command-strip-flash';
-import { CommandLineComponent, typesItself, type CommandSuggestion } from './command-line.component';
+import { CommandLineComponent, keepsKeys, typesItself, type CommandSuggestion } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
 import { ShapeClipboardService } from './shape-clipboard.service';
 // Styles PRD D5, D23, D46, M3, M14: a style drawing's host, its Add layer dialog, and the starter served from the browser.
@@ -2114,7 +2114,7 @@ export class DrawingViewerComponent {
     this.detachGestures = undefined;
     this.windowArmed.set(true);
     const escape = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') this.cancelWindow?.();
+      if (e.key === 'Escape' && !keepsKeys(e.target)) this.cancelWindow?.();
     };
     document.addEventListener('keydown', escape);
     this.cancelWindow = attachZoomWindow(canvas, this.renderer, {
@@ -3018,8 +3018,8 @@ export class DrawingViewerComponent {
   }
 
   private measureKey(e: KeyboardEvent): void {
-    // The palette's Escape closes the palette, and nothing else.
-    if (this.paletteOpen()) return;
+    // The palette's Escape closes the palette, and nothing else; so does a tool window's menu's.
+    if (this.paletteOpen() || keepsKeys(e.target)) return;
     if (e.key === 'Escape') {
       // A held point lets go first (point-on-shape PRD D17); a second Escape ends the command. Escape ends an armed zoom window first.
       if (this.tool instanceof CommandSession && this.tool.releaseHeld()) this.updateMeasure();
@@ -3053,7 +3053,7 @@ export class DrawingViewerComponent {
    * Escape stays fixed (D20): with no tool it lets go of the selection's window, then of the selection (§5.37).
    */
   private editKey(e: KeyboardEvent): void {
-    if (this.state() !== 'ready') return;
+    if (this.state() !== 'ready' || keepsKeys(e.target)) return;
     // Escape cancels a lasso in progress, and ends nothing else (lasso PRD D17).
     if (e.key === 'Escape' && this.cancelLasso()) {
       e.stopPropagation();
