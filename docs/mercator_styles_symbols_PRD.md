@@ -581,8 +581,8 @@ The questions as asked, with Claude's recommendation each time:
   - **The panel's controls:** the dropdown replaces the on, freeze and lock toggles. Per-viewport freezing in layouts
     is unchanged.
 - **D44 — Pythagoras' commands** (English ids; nl uses Pythagoras' labels). **Corrected by #804**
-  (`docs/mercator_line_tools_PRD.md` F9, D2, D18–D20): Ctrl or Alt in `lengthenLine` keeps the original *point* (the
-  end leaves its node), not a copy; a typed number is the change, not the total; `lengthenLine` takes the line, then the
+  (`docs/mercator_line_tools_PRD.md` F9, D2, D18–D20): `lengthenLine` always leaves the original *point* and the lines
+  on it where they are, and Ctrl or Alt makes no copy; a typed number is the change, not the total; `lengthenLine` takes the line, then the
   end; and `connectTrim` keeps the part clicked, takes a point first (Projecteer), and offers Both beside the
   double-click.
   - **`lengthenLine`** ("Verleng lijn"): click a line near an end, and the end follows the cursor along the line, or
@@ -639,7 +639,7 @@ The questions as asked, with Claude's recommendation each time:
       Pythagoras.
     - How: each group is the new-drawing template with the group's items added (`addStyleItems`, snap), written as DXF
       and imported as the starter's copy is (D46). Nothing new on the server.
-    - The owner's library has 19 groups: three of 195 to 244 items, the rest 1 to 17. It uses 19 of the 100 drawings
+    - The owner's library has 19 groups (21 since #802 reads it whole): three of 195 to 244 items, the rest 1 to 17. It uses 19 of the 100 drawings
       an account may hold (D29 of the main PRD).
     - A refusal (the quota) stops the upload; the groups made before it stay, and the message says why.
     - The trap: a user near the quota gets part of the library. The Styles panel's Import, into one open style
@@ -653,6 +653,8 @@ The questions as asked, with Claude's recommendation each time:
     - **Colours:** a shape keeps its pen colour as a true colour. Black (0, 0, 0) means "the item's own" in
       Pythagoras, so that shape stays ByLayer, which a block turns into ByBlock.
     - **Texts:** 262, dropped and counted. The parser does not find a text's position.
+    - **Corrected by #802** (`docs/mercator_pythagoras_PRD.md` F17, F18, D9, D10, 2026-12-12): the fills above were counted
+      but never drawn. They are now, and the texts come along as MTEXTs, at their place.
     - **Pen widths:** decoded. Their unit was unknown (S11); it is hundredths of a millimetre, and since D56 each line
       takes its pen's width as its weight.
   - **Test data:** the owner exported their own library to a local folder. It is read-only, never copied into the
@@ -676,9 +678,9 @@ The questions as asked, with Claude's recommendation each time:
     - **No library needed.** Every drawing stores every symbol it uses: 0 of 24.4 million points in the owner's 124
       drawings name a symbol the drawing does not hold. The built-in symbols (CROSS, SQUARE, TRIANGLE, …, INVISIBLE) are
       drawn from shapes measured off the DWG export.
-    - **Left out, and noted on the upload:** the sheet layout (frame, legend, scale box: in paper space in the DWG), raster
-      images, text boxes, dimensions, and the symbol part of a complex line style (S12's table). The automatic labels
-      are read since D51.
+    - **Left out, and noted on the upload:** the sheet layout (frame, legend, scale box: in paper space in the DWG) and
+      raster images. The automatic labels are read since D51. Circles, text boxes, coordinate systems (which S12 took for
+      dimensions) and whole line styles are read since #802 (`docs/mercator_pythagoras_PRD.md` F11–F13, F19, D5–D7).
   - **The library (`.lib`) in the same upload:** one style drawing per group (D48). The items of a group are laid out in
     rows beside one another (`layoutSeeds`), so a group's 50 symbols no longer lie on top of each other at the origin.
   - **Ground truth:**
@@ -1045,6 +1047,9 @@ Each spike ends with its findings written into this file, with their evidence.
   - **Open in Pythagoras** our DXF and DWG of symbols (INSERT and ATTRIBs), comments, layer states, user systems and
     planes. Open Pythagoras' own export of the same in Mercator.
   - **Output:** the mappings of D6, D42, D43 and D37, confirmed or corrected.
+  - **The second half ran on 2026-12-12** (`docs/mercator_pythagoras_PRD.md` F1–F9): D42 and D43 are confirmed, D6 is
+    corrected (a point's code is the ATTRIB `Comment`, its height the INSERT's Z), and D37's user systems do not travel
+    through DWG or DXF.
   - **Findings, Pythagoras' export in Mercator (2026-12-07):** the owner saved three survey `.pyt` files as DWG with
     Pythagoras 2025. Our reader reads all three (AC1032, header version 33) with no notes:
 
@@ -1163,6 +1168,9 @@ Each spike ends with its findings written into this file, with their evidence.
       - The pattern tile's order, inferred from a hexagon pattern.
       - The pen width's unit, and a few header fields.
       - Colours and pen widths are decoded but not used.
+    - **Superseded by #802** (`docs/mercator_pythagoras_PRD.md` F17, F18, 2026-12-12): the file is read whole, all 713 items,
+      and the layout above is wrong in places: an element starts with its pen, the pairs are (x, y) but for a path's
+      vertices, tag 3 is an arc, a fill is one outline, and a pattern is a `.pat` pattern.
     - **Where it lives:** the format parser moved to `libs/mercator/cad/src/pythagoras/lib-format.ts`, so the `.pyt`
       reader (S12) can share it. The mapping to style items stays in `snap/src/pythagoras-lib.ts`.
 - **S12 — Pythagoras' drawings, `.pyt`** (D49; added 2026-12-07).
@@ -1206,7 +1214,7 @@ Each spike ends with its findings written into this file, with their evidence.
   - **Checked against the DWG exports** (S8's three surveys; the large one is 255,825 entities after the import):
     | | Matches the DWG | Differs |
     |---|---|---|
-    | Points (INSERTs) | Every position exactly; rotation, layer and attribute values on at least 99.9 % | The DWG names the code attribute `Comment`, Mercator `Code` (D6). The DWG gives a point its layer's colour; we keep its symbol's own colours |
+    | Points (INSERTs) | Every position exactly; rotation, layer and attribute values on at least 99.9 % | ~~The DWG names the code attribute `Comment`, Mercator `Code` (D6).~~ Both `Comment` since #802. The DWG gives a point its layer's colour; we keep its symbol's own colours |
     | Stored symbols (blocks) | All 18, 16 and 22 blocks, element by element | The north arrow's red fill: a true colour for us, index 1 in the DWG |
     | Lines, arcs | 1,132 of 1,132 and 67 of 67 on one survey; 153 of 161 lines on another (to the mm) | — |
     | Polylines | 1,374 of the DWG's 1,484 have one of ours on the same corners, closed as the DWG closes them; all 26 of 26 on another survey (2026-12-08, the planes' outlines included) | 110 do not, though none is missing: 106 share their ends with one of ours, with other vertices between (curves sampled at other points, by the look of it); 4 closed rings of 64 vertices share 6 to 8 corners with ours. None has an arc |
@@ -1214,7 +1222,7 @@ Each spike ends with its findings written into this file, with their evidence.
     | Planes' outlines (D52, 2026-12-08) | All 124 and 6: corners, bulges, weight, layer; colours the same | — |
     | Texts | 49 of 49 matched: place, height, angle, centring | One text box (kind 12) not decoded |
     | Labels (D51, 2026-12-08) | All 151 and 223: place, height, direction, layer, centring; colours the same | The DWG puts each in a `*D` block, we write a plain MTEXT; a Z or length has three decimals in the DWG, two in the file and here (127 and 124 labels) |
-    | Left out | — | Sheet layout, raster images, dimensions (kind 5), kinds 7 and 14 |
+    | Left out | — | Sheet layout, raster images, kind 14. Kinds 5 (coordinate systems), 7 (circles) and 12 (text boxes) are read since #802 |
   - **Speed:** uploading as a new drawing took 1.8 s, 12.0 s and 5.7 s for the three `.pyt` files, against 1.0 s,
     79.4 s and 31.5 s for their DWGs.
 

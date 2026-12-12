@@ -25,7 +25,7 @@ import { CadDocument } from "../../document"
 import { codePageFromName, dwgIndexOfEncoding, findEncoding } from "../../text/codepages"
 import { Notification, NotificationType } from "../notification"
 import { DwgWriterConfiguration } from "../writerconfiguration"
-import { updateImageReactors, updatedDxfClasses } from "../writerupdates"
+import { updateHandles, updateImageReactors, updatedDxfClasses } from "../writerupdates"
 import { acdsGeometries } from "../dxf/dxfacdsdatawriter"
 import { DwgFileWriterAC18, DwgSectionData, objectsOffsetAC15, writeFileAC15 } from "./filewriter"
 import { DwgHeaderWriter } from "./headerwriter"
@@ -84,7 +84,8 @@ class DwgWriter {
       throw Error("File version not supported for writing: ${shown}")
     }
     let r2004Plus = v >= (i32)ACadVersion.AC1018
-    // CadWriterBase.Write: the image reactors, then the classes of what is written.
+    // The handles still missing, then CadWriterBase.Write's: the image reactors, and the classes of what is written.
+    updateHandles(this.document)
     updateImageReactors(this.document)
     let classes = updatedDxfClasses(this.document, this.configuration.resetDxfClasses, true)
     let encoding = this.listedEncoding(header.codePage)

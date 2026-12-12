@@ -7,7 +7,6 @@ export type {
   PytLayer,
   PytLine,
   PytLineStyle,
-  PytLineStylePiece,
   PytObject,
   PytPen,
   PytPlane,
@@ -17,7 +16,6 @@ export type {
   PytSheet,
   PytStreamEntry,
   PytSymbol,
-  PytSymbolStep,
   PytText,
   PytVertex,
 } from './pyt-format';

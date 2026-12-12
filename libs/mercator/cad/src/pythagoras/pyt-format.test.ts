@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsePythagorasDrawing, readPytDirectory, type PytArc, type PytLine, type PytPlane, type PytPoint, type PytPolyline, type PytText } from './pyt-format';
-import { arc, definitionsStream, drawingBytes, d, g, header, label, line, lineStyleDefinition, objectStream, plane, point, polyline, s, settingsStream, symbolDefinition, text, v } from './pyt-synthetic';
+import { arc, circle, definitionsStream, drawingBytes, d, g, header, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, s, settingsStream, symbolDefinition, system, text, textBox, v } from './pyt-synthetic';
 
 // Synthetic drawings: invented names and coordinates, written by pyt-synthetic.ts in the format pyt-format.ts documents.
 
@@ -58,17 +58,17 @@ describe('parsePythagorasDrawing', () => {
     const drawing = parsePythagorasDrawing(sample());
     expect(drawing.symbols).toHaveLength(1);
     expect(drawing.symbols[0]).toMatchObject({ id: 900, name: 'Mast', group: 'DXF', ownColors: false });
-    expect(drawing.symbols[0].steps).toEqual([
-      { kind: 'move', x: 0, y: 0 },
-      { kind: 'draw', x: 0, y: 1, width: 10, color: null },
-      { kind: 'draw', x: 1, y: 1, width: 10, color: null },
-    ]);
-    expect(drawing.lineStyles[0]).toMatchObject({ id: 61, name: 'Dashes' });
-    expect(drawing.lineStyles[0].pieces[0].dashes).toEqual([
-      { draw: true, length: 1 },
-      { draw: false, length: 1 },
-      { draw: false, length: 1 },
-    ]);
+    expect(drawing.symbols[0].shapes).toEqual([{ kind: 'path', points: [[0, 0], [0, 1], [1, 1]], pen: { width: 10, color: null } }]);
+    expect(drawing.lineStyles[0]).toEqual({
+      id: 61,
+      group: 'DXF',
+      name: 'Dashes',
+      period: 3,
+      height: 0,
+      sizeFlag: true,
+      // A width that is left out is 0, as in the library (#802, F19).
+      shapes: [{ kind: 'path', points: [[0, 0], [1, 0]], pen: { width: 0, color: null } }],
+    });
   });
 
   it('reads the circles, arcs and fills of a symbol, their colours, and its colour flag', () => {
@@ -83,6 +83,9 @@ describe('parsePythagorasDrawing', () => {
             { circle: 0.25 },
             { arc: { from: [1, 0], to: [0, 1] } },
             { fill: [[0, 0], [1, 0], [1, 1]], red: true },
+            { fill: [[0, 0], [2, 0], { arc: [[0, 0], [2, 0], [0, 2]] }] },
+            { disc: [3, 1], radius: 0.5 },
+            { move: true, x: 0, y: 0 },
             { x: 2, y: 2, red: true },
           ],
           { ownColors: true },
@@ -92,12 +95,15 @@ describe('parsePythagorasDrawing', () => {
     ]);
     const [symbol] = parsePythagorasDrawing(bytes).symbols;
     expect(symbol.ownColors).toBe(true);
-    expect(symbol.steps).toEqual([
-      { kind: 'move', x: 0, y: 0 },
-      { kind: 'circle', radius: 0.25, width: 15, color: null },
-      { kind: 'arc', x: 0, y: 1, fromX: 1, fromY: 0, width: 10, color: null },
-      { kind: 'fill', points: [[0, 0], [1, 0], [1, 1]], color: 0xff0000 },
-      { kind: 'draw', x: 2, y: 2, width: 10, color: 0xff0000 },
+    const none = { width: 0, color: null };
+    expect(symbol.shapes).toEqual([
+      { kind: 'circle', center: [0, 0], radius: 0.25, pen: { width: 15, color: null } },
+      { kind: 'arc', center: [0, 0], radius: 1, start: 0, end: Math.PI / 2, pen: { width: 10, color: null } },
+      { kind: 'fill', outline: [[0, 0, 0], [1, 0, 0], [1, 1, 0]], pen: { width: 0, color: 0xff0000 } },
+      // An arc among the corners is a bulge; one entry alone, its count left out, is a whole circle (#802, F19).
+      { kind: 'fill', outline: [[0, 0, 0], [2, 0, expect.closeTo(Math.tan(Math.PI / 8), 9)], [0, 2, 0]], pen: none },
+      { kind: 'fill', outline: [[2.5, 1, 1], [3.5, 1, 1]], pen: none },
+      { kind: 'path', points: [[0, 0], [2, 2]], pen: { width: 10, color: 0xff0000 } },
     ]);
   });
 
@@ -180,11 +186,52 @@ describe('parsePythagorasDrawing', () => {
   });
 
   it('counts the objects it does not decode', () => {
-    const odd = g(5, header(1, 99));
+    const odd = g(10, header(1, 99));
     const bytes = drawingBytes([objectStream(1, [odd, odd, point(2, 1, 2, 0, 0)])]);
     const drawing = parsePythagorasDrawing(bytes);
-    expect(drawing.unread[5]).toBe(2);
+    expect(drawing.unread[10]).toBe(2);
     expect(drawing.objects).toHaveLength(1);
+  });
+
+  it('gives a plane of the second kind its colour g7, not the white g16 beside it (#802, F8)', () => {
+    const bytes = drawingBytes([
+      objectStream(1, [
+        plane3(1, [5, 6, 7], { outlined: true, color: [0, 0, 255], second: [255, 255, 255] }),
+        plane3(2, [5, 6, 7], { outlined: false, color: [188, 188, 188], second: [255, 255, 255] }),
+      ]),
+    ]);
+    const [first, second] = parsePythagorasDrawing(bytes).objects as PytPlane[];
+    expect([first.pen.color, first.outline]).toEqual([0x0000ff, { lineStyle: null, color: 0x0000ff, width: 5, scale: 1 }]);
+    expect([second.pen.color, second.outline]).toEqual([0xbcbcbc, null]);
+  });
+
+  it('reads a circle from its centre and a point on it (#802, F11)', () => {
+    const { objects, unread } = parsePythagorasDrawing(drawingBytes([objectStream(1, [circle(1, [30, 45], [33, 49], { layer: 2, lineStyle: 61 }), circle(2, [1, 1], [1, 1])])]));
+    expect(objects).toEqual([{ kind: 'circle', seq: 1, id: 1001, layer: 2, onSheet: false, x: 30, y: 45, radius: 5, pen: { lineStyle: 61, color: null, width: 10, scale: 1 } }]);
+    expect(unread).toEqual({});
+  });
+
+  it('reads a user coordinate system from its two points (#802, F12)', () => {
+    const { objects } = parsePythagorasDrawing(drawingBytes([objectStream(1, [system(1, 3, 4, [10, 50], [10, 90])])]));
+    expect(objects).toEqual([{ kind: 'system', seq: 1, id: 1001, layer: 4094, onSheet: false, x: 10, y: 50, angle: Math.PI / 2, from: 3, to: 4 }]);
+  });
+
+  it('reads a text box: its place, size, anchor, and its cells by row and column, each run in its own style (#802, F13)', () => {
+    const bytes = drawingBytes([
+      objectStream(1, [
+        textBox(1, [5, 125], [[[{ text: 'bold', flags: 2, size: 23 }, { text: ' plain', font: 2 }]], [[{ text: 'a', flags: 5 }], [{ text: 'b', font: 0 }]]], { across: 2, down: 1, width: 0.12, ascent: 0.007 }),
+      ]),
+    ]);
+    const plain = { size: 10, bold: false, italic: false, underlined: false };
+    expect(parsePythagorasDrawing(bytes).objects).toEqual([
+      {
+        kind: 'textBox', seq: 1, id: 1001, layer: 0, onSheet: false, x: 5, y: 125, width: 0.12, height: 0.01, across: 2, down: 1, ascent: 0.007,
+        rows: [
+          [[{ ...plain, text: 'bold', font: 'Arial', size: 23, bold: true }, { ...plain, text: ' plain', font: null }]],
+          [[{ ...plain, text: 'a', font: 'Arial', italic: true, underlined: true }], [{ ...plain, text: 'b', font: 'Courier' }]],
+        ],
+      },
+    ]);
   });
 
   it('passes over a group (kind 14): a header the other objects name as their parent, with nothing to draw', () => {

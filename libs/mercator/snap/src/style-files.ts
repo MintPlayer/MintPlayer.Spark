@@ -8,12 +8,44 @@ import { lineTypePlan, patternPlan, styleItems, usableItems, type StyleDisplay, 
 // plans. The worker turns a seed into a layer with its shapes, as one command; nothing here touches records.
 
 /**
- * A filled area of an imported symbol (Pythagoras' fills, S11): its rings, the first the outer one. It becomes a solid
- * HATCH, which a `Draft` cannot describe.
+ * A filled area of an imported symbol (Pythagoras' fills, S11): its rings, the first the outer one, each corner with the
+ * bulge of the side that leaves it when that is an arc. It becomes a solid HATCH, which a `Draft` cannot describe.
  */
 export interface SeedFill {
   readonly kind: 'fill';
-  readonly rings: readonly (readonly (readonly [number, number])[])[];
+  readonly rings: readonly (readonly (readonly [number, number, number?])[])[];
+}
+
+/** Where a text lies: the point `across` (0 left, 1 centre, 2 right) and `down` (0 bottom, 1 middle, 2 top) name, and its angle. */
+export interface TextPlace {
+  readonly at: readonly [number, number];
+  readonly height: number;
+  /** In radians. */
+  readonly angle: number;
+  readonly across: number;
+  readonly down: number;
+}
+
+/** A text of an imported symbol (docs/mercator_pythagoras_PRD.md F18). It becomes an MTEXT. */
+export interface SeedText extends TextPlace {
+  readonly kind: 'text';
+  readonly text: string;
+}
+
+/** What a `Draft` describes, or one of the two it cannot. */
+export type SeedDraft = Draft | SeedFill | SeedText;
+
+/** How wide a letter is taken to be, and how far apart two lines of a text are, in heights of the text. */
+const LETTER_WIDTH = 0.7;
+const LINE_SPACING = 5 / 3;
+
+/** The four corners of the box a text takes, its width by the number of its letters: nothing here measures a font. */
+export function textCorners(lines: readonly string[], { at, height, angle, across, down }: TextPlace): (readonly [number, number])[] {
+  const width = Math.max(1, ...lines.map((line) => line.length)) * height * LETTER_WIDTH;
+  const tall = height * (1 + (Math.max(1, lines.length) - 1) * LINE_SPACING);
+  const [x, y] = [(-across * width) / 2, (-down * tall) / 2];
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  return [[x, y], [x + width, y], [x + width, y + tall], [x, y + tall]].map(([u, v]) => [at[0] + u * cos - v * sin, at[1] + u * sin + v * cos] as const);
 }
 
 /**
@@ -21,7 +53,7 @@ export interface SeedFill {
  * colour the shape takes its layer's, which a symbol's block turns into the INSERT's (ByBlock).
  */
 export interface SeedShape {
-  readonly draft: Draft | SeedFill;
+  readonly draft: SeedDraft;
   readonly role: 'hotspot' | 'snap' | null;
   readonly color?: number;
   /** Its own line weight, in hundredths of a millimetre (one of AutoCAD's); without one it takes its layer's, then the INSERT's. */
@@ -56,7 +88,7 @@ export type SeedBox = readonly [number, number, number, number];
  * The points that bound a shape: its vertices, a circle's or an arc's square (an arc's is the whole circle's, wider
  * than it needs), an ellipse's square of its major axis. A ray or an xline is its base point alone.
  */
-function boundingPoints(draft: Draft | SeedFill): (readonly [number, number])[] {
+function boundingPoints(draft: SeedDraft): (readonly [number, number])[] {
   switch (draft.kind) {
     case 'point':
       return [draft.at];
@@ -84,12 +116,21 @@ function boundingPoints(draft: Draft | SeedFill): (readonly [number, number])[] 
     case 'spline':
       return [...draft.fit];
     case 'fill':
-      return draft.rings.flat();
+      return draft.rings.flatMap((ring) => ring.map(([x, y]) => [x, y] as const));
+    case 'text':
+      return textCorners(draft.text.split(/\r\n|\r|\n/), draft);
   }
 }
 
+/** A seed's shape moved by (dx, dy). */
+function movedDraft(draft: SeedDraft, dx: number, dy: number): SeedDraft {
+  if (draft.kind === 'fill') return { kind: 'fill', rings: draft.rings.map((ring) => ring.map(([x, y, ...bulge]) => [x + dx, y + dy, ...bulge] as const)) };
+  if (draft.kind === 'text') return { ...draft, at: [draft.at[0] + dx, draft.at[1] + dy] };
+  return transformDraft(draft, translation(dx, dy));
+}
+
 /** The box of shapes (a seed's, or a style drawing's), or null for none. */
-export function shapesBox(shapes: Iterable<{ readonly draft: Draft | SeedFill }>): SeedBox | null {
+export function shapesBox(shapes: Iterable<{ readonly draft: SeedDraft }>): SeedBox | null {
   let box: [number, number, number, number] | null = null;
   for (const shape of shapes) {
     for (const [x, y] of boundingPoints(shape.draft)) {
@@ -103,13 +144,7 @@ export function shapesBox(shapes: Iterable<{ readonly draft: Draft | SeedFill }>
 /** A seed moved by (dx, dy): every shape, its hotspots too. */
 export function movedSeed<T extends StyleItemSeed>(seed: T, dx: number, dy: number): T {
   if (dx === 0 && dy === 0) return seed;
-  const move = translation(dx, dy);
-  const shapes = seed.shapes.map((shape): SeedShape =>
-    shape.draft.kind === 'fill'
-      ? { ...shape, draft: { kind: 'fill', rings: shape.draft.rings.map((ring) => ring.map(([x, y]) => [x + dx, y + dy] as const)) } }
-      : { ...shape, draft: transformDraft(shape.draft, move) },
-  );
-  return { ...seed, shapes };
+  return { ...seed, shapes: seed.shapes.map((shape): SeedShape => ({ ...shape, draft: movedDraft(shape.draft, dx, dy) })) };
 }
 
 /**

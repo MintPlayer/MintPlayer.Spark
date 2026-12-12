@@ -59,14 +59,16 @@ function draftRecords(draft: Draft, place: number): [string, RecordObject][] {
 
 /**
  * A style drawing's shape as it goes into a block: its records without what means nothing in another drawing (its layer,
- * linetype, material and extension dictionary are handles of the style drawing; its xdata names its application id by
- * handle). The block takes the layer 0, and a ByLayer linetype becomes ByBlock.
+ * linetype, material, text style and extension dictionary are handles of the style drawing; its xdata names its application
+ * id by handle). The block takes the layer 0, and a ByLayer linetype becomes ByBlock.
  */
 function cleaned(records: readonly (readonly [string, RecordObject])[]): [string, RecordObject][] {
   return records.map(([handle, record], index): [string, RecordObject] => {
     if (index > 0) return [handle, record];
     const copy: RecordObject = { ...record };
     for (const member of ['layer', 'lineType', 'material', 'xDictionary', 'extendedData']) delete copy[member];
+    // A text's is a handle; a hatch's `style` is a number, and its own.
+    if (typeof copy['style'] === 'object') delete copy['style'];
     return [handle, copy];
   });
 }

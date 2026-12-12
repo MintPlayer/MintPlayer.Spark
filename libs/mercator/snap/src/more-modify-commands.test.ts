@@ -204,7 +204,7 @@ describe('styles PRD D44: Pythagoras\' extend, trim and connect commands', () =>
     ]);
     const [[name, handles, op]] = kernels(modified) as [[string, string[], { value: number }]];
     expect([name, handles]).toEqual(['lengthenLine', ['1']]);
-    expect(op).toMatchObject({ op: 'lengthen', mode: 'delta', angle: false, pick: [X + 4, Y], to: null, keepNode: false });
+    expect(op).toMatchObject({ op: 'lengthen', mode: 'delta', angle: false, pick: [X + 4, Y], to: null });
     expect(op.value).toBeCloseTo(3, 9);
   });
 
@@ -263,8 +263,8 @@ describe('styles PRD D44: Pythagoras\' extend, trim and connect commands', () =>
     expect((kernels(modified)[0][2] as unknown as { value: number }).value).toBeCloseTo(5, 9);
   });
 
-  it('D18: Ctrl or Alt at the click carries keepNode, and nothing is copied', async () => {
-    for (const keys of [{ ctrl: true }, { alt: true }]) {
+  it('D18: Ctrl or Alt at the click changes nothing', async () => {
+    const run = async (keys: { ctrl?: boolean; alt?: boolean }) => {
       const { modified } = await drive('lengthenLine', [
         (s) => s.pick([X + 3.5, Y], where),
         (s) => s.pick([X + 3.9, Y], where),
@@ -272,8 +272,12 @@ describe('styles PRD D44: Pythagoras\' extend, trim and connect commands', () =>
         (s) => s.enter(),
         (s) => s.enter(),
       ]);
-      expect(kernels(modified)[0][2]).toMatchObject({ op: 'lengthen', keepNode: true });
-    }
+      return kernels(modified);
+    };
+    const plain = await run({});
+    expect(plain).toHaveLength(1);
+    expect(await run({ ctrl: true })).toEqual(plain);
+    expect(await run({ alt: true })).toEqual(plain);
   });
 
   it('extendSelected and trimSelected: the selection, then the boundary', async () => {

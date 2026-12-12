@@ -1468,7 +1468,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     pen widths and paper-size line styles.
   - **Open, from its PRD:** S8 (Pythagoras opening our files: the PC was locked); the library's 21 undecoded objects,
     262 texts and line styles of two or three lines; a print-size library symbol's unit (none in the library to check);
-    what S12's table leaves out of a `.pyt` (sheet layout, raster images, text boxes, dimensions).
+    what S12's table leaves out of a `.pyt` (sheet layout, raster images, text boxes, dimensions). **Closed by #802** (below)
+    but for the sheet layout and the raster images.
 - **2026-12-08, PR #805: a point on a shape, placed by its distances, in every tool; and the tools re-grouped.** It
   widens #778's first item (the styles PRD's D40) to every point request, the way Pythagoras does it. Its PRD and plan
   in one: `docs/mercator_point_on_shape_PRD.md` (decisions D1–D25, grilled Q1–Q16; spikes S1–S6; milestones M0–M8;
@@ -1497,6 +1498,16 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - #803, Spark's `delete-many` answering 204 with a body, found on the way.
     - Mercator's `--spark-verify-model` fails on master (the style entities' refresh triggers). CI's verify step leaves
       Mercator out.
+- **2026-12-12, #802: the Pythagoras leftovers.** Its PRD and plan in one: `docs/mercator_pythagoras_PRD.md` (findings F1–F22,
+  decisions D1–D10).
+  - **Our files opened in Pythagoras 2025** (S8's second half), and its four line tools watched (#804's S1).
+  - **Fixed:** a DWG from an imported `.pyt` was refused; the import lost its points' numbers, codes and heights; a plane's
+    fill colour; a library's filled areas were never drawn; a line style sized on paper was far too short.
+  - **Extend leaves the lines that share its end,** as Pythagoras does (the owner's answer to Q1; line tools D18, revised).
+  - **Read now:** the symbol library whole (texts, arcs, line styles of several lines, patterns), and a `.pyt`'s circles,
+    coordinate systems, text boxes and complex line styles.
+  - **No migration:** what earlier imports lost comes back only with a new import, and the stored data is not important (the
+    owner).
 - **NEXT:**
   - #804 (the owner, 2026-12-08): fewer, more capable tools, as Pythagoras' Verleng and Verbind/verkort, in place of
     several of today's extend, trim and lengthen tools. Investigated 2026-12-11 in `docs/mercator_line_tools_PRD.md`:

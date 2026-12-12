@@ -18,6 +18,7 @@ import {
   XYZ,
   blockModelSpaceName,
   exportDrawing,
+  partHandles,
   readDwg,
   readDxf,
   toRecords,
@@ -161,7 +162,8 @@ describe('exporting a complex line style', () => {
     model.entities.push(line);
     const { document } = await exported(sourceOf(plain), 'dxf');
     expect(document.modelSpace()!.entities).toHaveLength(1);
-    expect(document.header.handleSeed).toBeLessThan(0x2000);
+    // Beyond the range a DXF in parts sets aside for what has no handle yet.
+    expect(document.header.handleSeed - partHandles).toBeLessThan(0x2000);
   });
 });
 
@@ -239,9 +241,24 @@ describe('exporting the active coordinate system', () => {
     document.header.modelSpaceXAxis = new XYZ(0, 1, 0);
     document.header.modelSpaceYAxis = new XYZ(-1, 0, 0);
     const { document: back } = await exported(sourceOf(document), format, { version: ACadVersion.AC1032 });
+    expect(back.ucss.entries().map((u) => [u.name, u.origin, u.xAxis])).toEqual([['EAST', new XYZ(5, 6, 0), new XYZ(0, 1, 0)]]);
     expect(back.header.ucsName).toBe('EAST');
     expect(back.header.modelSpaceOrigin).toEqual(new XYZ(5, 6, 0));
     expect(back.header.modelSpaceXAxis).toEqual(new XYZ(0, 1, 0));
     expect(back.header.modelSpaceYAxis).toEqual(new XYZ(-1, 0, 0));
+  });
+
+  it('writes a UCS without group 71, which a DXF has only before an orthographic view\'s origin (#802, F3)', async () => {
+    const document = drawing();
+    const ucs = new UCS('EAST');
+    ucs.handle = 0x30;
+    document.ucss.add(ucs);
+    const chunks: Uint8Array[] = [];
+    await exportDrawing(sourceOf(document), { format: 'dxf', version: ACadVersion.AC1032 }, { write: (chunk) => void chunks.push(chunk.slice()) });
+    const lines = chunks.map((chunk) => new TextDecoder().decode(chunk)).join('').split(/\r?\n/).map((l) => l.trim());
+    const at = lines.indexOf('AcDbUCSTableRecord');
+    const codes: number[] = [];
+    for (let i = at + 1; lines[i] !== '0'; i += 2) codes.push(Number(lines[i]));
+    expect(codes).toEqual([2, 70, 10, 20, 30, 11, 21, 31, 12, 22, 32, 79, 146]);
   });
 });

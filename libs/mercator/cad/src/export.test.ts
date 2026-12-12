@@ -12,7 +12,11 @@ import {
   exportVersions,
   mercatorDxfConfiguration,
   fromRecords,
+  AttributeEntity,
+  Insert,
+  partHandles,
   readDwg,
+  readPythagorasDrawing,
   readDxf,
   toRecords,
   travelsWith,
@@ -20,6 +24,7 @@ import {
   writeDxf,
 } from './index';
 import { addDrawOrder } from './testing/draworder';
+import { drawingBytes, objectStream, point, settingsStream } from './pythagoras/pyt-synthetic';
 import { unzip } from './testing/zip';
 
 // §5.43: a drawing goes out as the file the whole document would write, but from the head, the block cells and the
@@ -102,6 +107,72 @@ const same = (a: Uint8Array, b: Uint8Array): string | null => {
   return a.length === b.length ? null : `lengths ${a.length} / ${b.length}`;
 };
 
+// A DXF in parts names a next free handle `partHandles` higher than the whole one: the one difference in its bytes.
+const setAside = (document: CadDocument): CadDocument => {
+  document.header.handleSeed += partHandles;
+  return document;
+};
+
+describe('a drawing with objects that have no handle (#802, F1)', () => {
+  // What Mercator stored of a `.pyt` before its blocks' BLOCK and ENDBLK were numbered, with a COMMENT attribute, which a
+  // command makes without a handle; and a SEQEND for neither point.
+  const stored = (): CadDocument => {
+    const template = readDxf(new Uint8Array(readFileSync(join(__dirname, '..', 'templates', 'new-drawing.dxf')))).document;
+    const bytes = drawingBytes([settingsStream(['Alpha'], 0), objectStream(1, [point(1, 10, 20, 7.5, 0, { number: '12', code: 'tp' }), point(2, 30, 40, 8, 1)])]);
+    const { document } = readPythagorasDrawing(bytes, { document: template });
+    for (const block of document.blockRecords.entries()) {
+      if (isLayout(block.name)) continue;
+      block.blockEntity.handle = 0;
+      block.blockEnd.handle = 0;
+    }
+    const insert = document.modelSpace()!.entities.find((e): e is Insert => e instanceof Insert)!;
+    const comment = new AttributeEntity();
+    comment.tagName = 'COMMENT';
+    comment.value = 'hoek';
+    comment.layer = insert.layer;
+    comment.owner = insert.owner;
+    insert.attributes.push(comment);
+    return document;
+  };
+  const written = async (format: 'dxf' | 'dwg'): Promise<Uint8Array> => {
+    const out = collect();
+    await exportDrawing(split(stored(), 1).source, { format, version: ACadVersion.AC1032 }, out.sink);
+    return out.bytes();
+  };
+
+  it('gives each a handle of its own in a DXF written in parts, under the next free one the header names', async () => {
+    const lines = new TextDecoder().decode(await written('dxf')).split(/\r?\n/);
+    const handles: number[] = [];
+    let type = '';
+    let seed = 0;
+    for (let i = 0; i + 1 < lines.length; i += 2) {
+      const code = Number(lines[i]);
+      const value = lines[i + 1].trim();
+      if (code === 9) type = value;
+      else if (code === 0) type = value;
+      else if (code === 5 && type === '$HANDSEED') seed = parseInt(value, 16);
+      else if ((code === 5 && type !== 'DIMSTYLE' && type !== 'SORTENTSTABLE') || (code === 105 && type === 'DIMSTYLE')) handles.push(parseInt(value, 16));
+    }
+    expect(handles.length).toBeGreaterThan(50);
+    expect(handles).not.toContain(0);
+    expect(new Set(handles).size).toBe(handles.length);
+    expect(seed).toBeGreaterThan(Math.max(...handles));
+  });
+
+  it('gives each a handle of its own in a DWG, with the SEQENDs the points lack', async () => {
+    const { document } = readDwg(await written('dwg'));
+    const inserts = document.modelSpace()!.entities.filter((e): e is Insert => e instanceof Insert);
+    expect(inserts.map((i) => i.attributes.map((a) => a.tagName))).toEqual([['Pointnumber', 'Comment', 'Z', 'COMMENT'], ['Z']]);
+    const handles = [
+      ...document.blockRecords.entries().flatMap((b) => [b.handle, b.blockEntity.handle, b.blockEnd.handle, ...b.entities.map((e) => e.handle)]),
+      ...inserts.flatMap((i) => [...i.attributes.map((a) => a.handle), i.seqend!.handle]),
+    ];
+    expect(handles).not.toContain(0);
+    expect(new Set(handles).size).toBe(handles.length);
+    expect(document.header.handleSeed).toBeGreaterThan(Math.max(...handles));
+  });
+});
+
 describe('exportDrawing', () => {
   const first = () => {
     // The first sample with a layout cell split in more than one cell, and blocks with entities.
@@ -130,7 +201,7 @@ describe('exportDrawing', () => {
     const all = new Map(parts.source.head.records);
     for (const [key, record] of parts.source.blocks) all.set(key, record);
     for (const names of parts.source.layouts.values()) for (const name of names) for (const [key, record] of await parts.source.cell(name)) all.set(key, record);
-    const expected = writeDxf(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all }), false, mercatorDxfConfiguration()).data;
+    const expected = writeDxf(setAside(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all })), false, mercatorDxfConfiguration()).data;
     expect(same(out.bytes(), expected)).toBeNull();
     expect(out.chunks.length).toBeGreaterThan(2);
   });
@@ -144,7 +215,7 @@ describe('exportDrawing', () => {
     const all = new Map(parts.source.head.records);
     for (const [key, record] of parts.source.blocks) all.set(key, record);
     for (const names of parts.source.layouts.values()) for (const name of names) for (const [key, record] of await parts.source.cell(name)) all.set(key, record);
-    const expected = writeDxf(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all }), true, mercatorDxfConfiguration()).data;
+    const expected = writeDxf(setAside(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all })), true, mercatorDxfConfiguration()).data;
     expect(same(out.bytes(), expected)).toBeNull();
     const back = readDxf(out.bytes()).document;
     expect(back.modelSpace()!.entities.length).toBe(document.modelSpace()!.entities.length);
@@ -167,7 +238,7 @@ describe('exportDrawing', () => {
     const all = new Map(parts.source.head.records);
     for (const [key, record] of parts.source.blocks) all.set(key, record);
     for (const names of parts.source.layouts.values()) for (const name of names) for (const [key, record] of await parts.source.cell(name)) all.set(key, record);
-    const expected = writeDxf(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all }), false, mercatorDxfConfiguration()).data;
+    const expected = writeDxf(setAside(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all })), false, mercatorDxfConfiguration()).data;
     expect(same(out.bytes(), expected)).toBeNull();
   });
 

@@ -530,9 +530,9 @@ describe('#804: Connect (SC1 to SC8, SC11, F8)', () => {
   });
 });
 
-describe('#804: Extend (SC12, SC13, SC16, SC17, D18)', () => {
-  const lengthenBy = (entity: Entity, value: number, pick: Vec2, extra: { keepNode?: boolean } = {}) =>
-    runKernel([entity], { op: 'lengthen', mode: 'delta', value, angle: false, pick, to: null, ...extra });
+describe('#804: Extend (SC12, SC13, SC16, SC17)', () => {
+  const lengthenBy = (entity: Entity, value: number, pick: Vec2) =>
+    runKernel([entity], { op: 'lengthen', mode: 'delta', value, angle: false, pick, to: null });
   const local2 = (e: Entity): [number, number][] => [local((e as Line).startPoint), local((e as Line).endPoint)];
 
   it('SC12, SC13: a change typed is added to the length, and a negative one shortens', () => {
@@ -549,13 +549,6 @@ describe('#804: Extend (SC12, SC13, SC16, SC17, D18)', () => {
   it('SC17: only the end segment of a polyline changes', () => {
     const out = lengthenBy(polyline([[0, 0], [10, 0], [10, 5]]), 2, at(10, 5)).replaced[0].pieces[0] as LwPolyline;
     expect(out.vertices.map((v) => local(v.location))).toEqual([[0, 0], [10, 0], [10, 7]]);
-  });
-
-  it('D18: Ctrl or Alt (keepNode) changes the geometry alike, and the line is never copied', () => {
-    const plain = lengthenBy(line(0, 0, 10, 0), 2, at(10, 0));
-    const kept = lengthenBy(line(0, 0, 10, 0), 2, at(10, 0), { keepNode: true });
-    expect(local2(kept.replaced[0].pieces[0])).toEqual(local2(plain.replaced[0].pieces[0]));
-    expect(kept.added).toEqual([]);
   });
 });
 
