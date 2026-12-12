@@ -7,7 +7,7 @@ import { Arc, Circle, Line } from '../generated/entities/line';
 import { Insert } from '../generated/entities/insert';
 import { LwPolyline } from '../generated/entities/lwpolyline';
 import { MText } from '../generated/entities/text';
-import { Hatch } from '../generated/entities/hatch';
+import { Hatch, type HatchPolylineEdge } from '../generated/entities/hatch';
 import { LineWeightType } from '../generated/lineweight';
 import { UnitsType } from '../generated/units';
 import { pythagorasLineWeight, type PythagorasLib, type PythagorasSymbol } from './lib-format';
@@ -369,15 +369,25 @@ describe('readPythagorasDrawing', () => {
       sizeFlag: true,
       bounds: { minX: -0.5, minY: -0.5, maxX: 0.5, maxY: 0.5 },
       shapes: [
-        { kind: 'path', points: [[0, 0], [0, 0.5], [0.5, 0.5]], pen: { width: 10, color: null } },
-        { kind: 'circle', center: [0, 0], radius: 0.5, sweep: 0, pen: { width: 35, color: null } },
+        { kind: 'path', points: [[0, 0], [0.5, 0], [0.5, 0.5]], pen: { width: 10, color: null } },
+        { kind: 'circle', center: [0, 0], radius: 0.5, pen: { width: 35, color: null } },
+        { kind: 'arc', center: [0, 0], radius: 0.25, start: -Math.PI / 2, end: 0, pen: { width: 15, color: 0xff0000 } },
+        { kind: 'fill', outline: [[0, 0, 0], [1, 0, 0.5], [1, 1, 0]], pen: { width: 0, color: 0x0000ff } },
+        { kind: 'text', text: 'W{', at: [0.1, 0.2], height: 0.3, angle: Math.PI / 2, across: 1, down: 1, color: null },
       ],
     };
     const library: PythagorasLib = { items: [well], errors: [], counts: { symbol: 1, lineStyle: 0, pattern: 0, undecoded: 0 } };
     const { document } = readPythagorasDrawing(drawingBytes([objectStream(1, [point(1, 1, 2, 3, 40)])]), { library });
     const block = document.blockRecord('Well')!;
     expect(block.entities.filter((e) => e instanceof Line).map((e) => e.lineWeight)).toEqual([LineWeightType.W9, LineWeightType.W9]);
-    expect(block.entities.filter((e) => e instanceof Circle).map((e) => e.lineWeight)).toEqual([LineWeightType.W35]);
+    expect(block.entities.filter((e) => e instanceof Circle && !(e instanceof Arc)).map((e) => e.lineWeight)).toEqual([LineWeightType.W35]);
+    const [bow, area, letter] = [block.entities.find((e) => e instanceof Arc) as Arc, block.entities.find((e) => e instanceof Hatch) as Hatch, block.entities.find((e) => e instanceof MText) as MText];
+    expect([bow.radius, bow.startAngle, bow.endAngle, bow.lineWeight, bow.color.r]).toEqual([0.25, 1.5 * Math.PI, 0, LineWeightType.W15, 255]);
+    const edge = area.paths[0].edges[0] as HatchPolylineEdge;
+    expect([area.isSolid, area.color.b, edge.isClosed, edge.vertices.map((v) => [v.x, v.y, v.z])]).toEqual([true, 255, true, [[0, 0, 0], [1, 0, 0.5], [1, 1, 0]]]);
+    expect([letter.value, letter.height, letter.insertPoint.x, letter.attachmentPoint]).toEqual(['W\\{', 0.3, 0.1, AttachmentPointType.MiddleCenter]);
+    expect(letter.alignmentPoint.y).toBeCloseTo(1, 9);
+    expect([block.entities[0].color.isByBlock, letter.color.isByBlock]).toEqual([true, true]);
     expect(pythagorasLineWeight(1)).toBe(LineWeightType.W0);
     expect(pythagorasLineWeight(15)).toBe(LineWeightType.W15);
     expect(pythagorasLineWeight(255)).toBe(LineWeightType.W211);

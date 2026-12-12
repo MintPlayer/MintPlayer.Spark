@@ -1,5 +1,5 @@
-import { Arc, Circle, Color, Ellipse, Insert, Line, LwPolyline, LwPolylineFlags, readKeyValues, Solid, STYLE_APP, type BlockRecord, type Entity } from '@mintplayer/mercator-cad';
-import { DrawContext, isPrintSymbol, type SymbolGeometry, type SymbolStyle } from '@mintplayer/mercator-render';
+import { Arc, Circle, Color, Ellipse, Hatch, Insert, Line, LwPolyline, LwPolylineFlags, readKeyValues, Solid, STYLE_APP, type BlockRecord, type Entity } from '@mintplayer/mercator-cad';
+import { DrawContext, hatchLoops, isPrintSymbol, triangulateFill, type SymbolGeometry, type SymbolStyle } from '@mintplayer/mercator-render';
 import type { SymbolBlockInfo, SymbolInstanceData } from './styles-protocol';
 
 // Print-size symbols as GPU instances (styles PRD D4, D31): the INSERTs of print-size symbol blocks are not in the tiles
@@ -60,16 +60,17 @@ function polylinePoints(vertices: readonly { location: { x: number; y: number };
 
 /**
  * A symbol block's geometry in millimetres around its hotspot: the block's lines, arcs, circles, polylines and ellipses as
- * line segments, its SOLIDs as triangles. A snap point or hotspot is no geometry. Text, hatches and nested INSERTs are left
- * out (the library's symbols hold none).
+ * line segments, its SOLIDs and solid hatches as triangles. A snap point or hotspot is no geometry. Text, pattern hatches
+ * and nested INSERTs are left out: an instance is lines and triangles in one colour (D31).
  */
 export function symbolGeometryOf(block: BlockRecord): SymbolGeometry {
   const out: Collector = { lines: [], triangles: [] };
   const base = block.begin.basePoint;
   for (const entity of block.entities) {
     if (entity instanceof Line) chain(out, [[entity.startPoint.x, entity.startPoint.y], [entity.endPoint.x, entity.endPoint.y]], false);
-    else if (entity instanceof Circle) chain(out, arcPoints(entity.center.x, entity.center.y, entity.radius, entity.radius, 0, 0, 2 * Math.PI), false);
+    // An Arc is a Circle too, so it goes first.
     else if (entity instanceof Arc) chain(out, arcPoints(entity.center.x, entity.center.y, entity.radius, entity.radius, 0, entity.startAngle, ccwSweep(entity.startAngle, entity.endAngle)), false);
+    else if (entity instanceof Circle) chain(out, arcPoints(entity.center.x, entity.center.y, entity.radius, entity.radius, 0, 0, 2 * Math.PI), false);
     else if (entity instanceof LwPolyline) {
       const closed = (entity.flags & LwPolylineFlags.Closed) !== 0;
       chain(out, polylinePoints(entity.vertices, closed), closed);
@@ -82,6 +83,9 @@ export function symbolGeometryOf(block: BlockRecord): SymbolGeometry {
       // The corners go 1, 2, 4, 3 around it: two triangles (1, 2, 3) and (2, 3, 4); a triangle's 4 is its 3.
       out.triangles.push(a.x, a.y, b.x, b.y, c.x, c.y);
       if (d.x !== c.x || d.y !== c.y) out.triangles.push(b.x, b.y, c.x, c.y, d.x, d.y);
+    } else if (entity instanceof Hatch && entity.isSolid) {
+      const { coords, triangles } = triangulateFill(hatchLoops(entity), [0, 0]);
+      for (const corner of triangles) out.triangles.push(coords[corner * 2], coords[corner * 2 + 1]);
     }
   }
   // About the hotspot, which is the block's base point.

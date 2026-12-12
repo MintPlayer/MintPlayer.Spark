@@ -18,6 +18,7 @@ import {
   XYZ,
   blockModelSpaceName,
   exportDrawing,
+  partHandles,
   readDwg,
   readDxf,
   toRecords,
@@ -161,7 +162,8 @@ describe('exporting a complex line style', () => {
     model.entities.push(line);
     const { document } = await exported(sourceOf(plain), 'dxf');
     expect(document.modelSpace()!.entities).toHaveLength(1);
-    expect(document.header.handleSeed).toBeLessThan(0x2000);
+    // Beyond the range a DXF in parts sets aside for what has no handle yet.
+    expect(document.header.handleSeed - partHandles).toBeLessThan(0x2000);
   });
 });
 

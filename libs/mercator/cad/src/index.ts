@@ -102,6 +102,7 @@ export * from './style-records';
 export * from './lin';
 export * from './pat';
 export * from './pythagoras/lib-format';
+export { mtextOf } from './pythagoras/pyt-text';
 export * as pythagorasLibSynthetic from './pythagoras/lib-synthetic';
 export * from './layer-mode';
 export * from './ucs';

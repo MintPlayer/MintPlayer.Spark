@@ -2,7 +2,7 @@ import { BlockRecord, blockModelSpaceName, blockPaperSpaceName } from '../genera
 import { Color, colorByBlock } from '../generated/color';
 import { CadDocument } from '../generated/document';
 import type { Entity } from '../generated/entities/entity';
-import { BoundaryPathFlags, Hatch, HatchArcEdge, HatchBoundaryPath, HatchLineEdge, HatchPattern, HatchPatternType } from '../generated/entities/hatch';
+import { BoundaryPathFlags, Hatch, HatchArcEdge, HatchBoundaryPath, HatchLineEdge, HatchPattern, HatchPatternType, HatchPolylineEdge } from '../generated/entities/hatch';
 import { Insert } from '../generated/entities/insert';
 import { Arc, Circle, Line } from '../generated/entities/line';
 import { LwPolyline, LwPolylineVertex } from '../generated/entities/lwpolyline';
@@ -15,7 +15,8 @@ import { Layer } from '../generated/tables/layer';
 import { UnitsType } from '../generated/units';
 import { LineType, LineTypeSegment } from '../generated/tables/linetype';
 import { UCS } from '../generated/tables/views';
-import { pythagorasLineWeight, type PythagorasLib } from './lib-format';
+import { pythagorasLineWeight, type PythagorasLib, type PythagorasShape } from './lib-format';
+import { mtextOf } from './pyt-text';
 import {
   parsePythagorasDrawing,
   type PytArc,
@@ -130,17 +131,10 @@ const TEXT_HEIGHT_PER_SIZE = 0.00018875;
 /** The scale a drawing without a sheet sizes its texts by: 1:200, the scale of the surveys we have. */
 const DEFAULT_SHEET_SCALE = 0.005;
 
-/**
- * A text as an MTEXT's value: its line breaks (a carriage return in the file) as \P, as the DWG export writes them, its tabs
- * as they are, and the characters MTEXT reads as codes escaped. Any other control character is a code of Pythagoras' own.
- */
-const mtextOf = (text: string): string =>
-  text
-    .replace(/[\\{}]/g, '\\$&')
-    .replace(/\r\n|\r|\n/g, '\\P')
-    .replace(/[\x00-\x08\x0b-\x1f]/g, '');
-
 const weightOf = pythagorasLineWeight;
+
+/** The point of an MTEXT that Pythagoras' pair names: 0 left, 1 centre, 2 right, and 0 bottom, 1 middle, 2 top. */
+const attachmentOf = (across: number, down: number): AttachmentPointType => ((2 - Math.min(down, 2)) * 3 + Math.min(across, 2) + 1) as AttachmentPointType;
 
 function lineWeightOf(pen: PytPen): number {
   if (pen.width === 10) return LineWeightType.ByLayer;
@@ -482,21 +476,45 @@ class Builder {
     }
   }
 
-  private librarySymbol(shapes: readonly import('./lib-format').PythagorasShape[], owner: BlockRecord): void {
+  /** A symbol of the library, each line at its pen's weight (styles PRD D56) and in its pen's colour, or else the point's. */
+  private librarySymbol(shapes: readonly PythagorasShape[], owner: BlockRecord): void {
     for (const shape of shapes) {
-      // Each line at its pen's weight (styles PRD D56).
+      const entities: Entity[] = [];
+      const color = colorOf(shape.kind === 'text' ? shape.color : shape.pen.color) ?? colorByBlock;
       if (shape.kind === 'path') {
-        for (let i = 0; i + 1 < shape.points.length; i++) {
-          this.line(owner, shape.points[i][1], shape.points[i][0], shape.points[i + 1][1], shape.points[i + 1][0]).lineWeight = weightOf(shape.pen.width);
+        for (let i = 0; i + 1 < shape.points.length; i++) entities.push(this.line(owner, ...shape.points[i], ...shape.points[i + 1]));
+      } else if (shape.kind === 'circle' || shape.kind === 'arc') {
+        const curve = shape.kind === 'arc' ? new Arc() : new Circle();
+        curve.center = new XYZ(shape.center[0], shape.center[1], 0);
+        curve.radius = shape.radius;
+        if (shape.kind === 'arc') {
+          (curve as Arc).startAngle = normalAngle(shape.start);
+          (curve as Arc).endAngle = normalAngle(shape.end);
         }
-      } else if (shape.kind === 'segment') this.line(owner, shape.from[1], shape.from[0], shape.to[1], shape.to[0]).lineWeight = weightOf(shape.pen.width);
-      else if (shape.kind === 'circle') {
-        const circle = new Circle();
-        circle.center = new XYZ(shape.center[1], shape.center[0], 0);
-        circle.radius = shape.radius;
-        circle.lineWeight = weightOf(shape.pen.width);
-        this.addBlockEntity(circle, owner);
-      } else if (shape.kind === 'fill') for (const ring of shape.rings) this.solid(owner, ring.map(([py, px]) => [px, py] as const));
+        this.addBlockEntity(curve, owner);
+        entities.push(curve);
+      } else if (shape.kind === 'text') {
+        const text = new MText();
+        text.value = mtextOf(shape.text);
+        text.height = shape.height;
+        text.insertPoint = new XYZ(shape.at[0], shape.at[1], 0);
+        text.alignmentPoint = new XYZ(Math.cos(shape.angle), Math.sin(shape.angle), 0);
+        text.attachmentPoint = attachmentOf(shape.across, shape.down);
+        this.addBlockEntity(text, owner);
+        text.color = color;
+      } else if (shape.outline.length >= 2) {
+        // A filled area has no line of its own, so no weight either.
+        const hatch = this.solid(owner, []);
+        const edge = new HatchPolylineEdge();
+        edge.isClosed = true;
+        edge.vertices = shape.outline.map(([x, y, bulge]) => new XYZ(x, y, bulge));
+        hatch.paths[0].edges.push(edge);
+        hatch.color = color;
+      }
+      for (const entity of entities) {
+        entity.color = color;
+        if (shape.kind !== 'text') entity.lineWeight = weightOf(shape.pen.width);
+      }
     }
   }
 
@@ -779,7 +797,7 @@ class Builder {
     text.height = size * TEXT_HEIGHT_PER_SIZE * this.paper();
     text.value = box.rows.map((row) => row.map((cell) => cell.map((run) => this.styled(run, size)).join('')).join('\t')).join('\\P');
     text.rectangleWidth = box.width * this.paper();
-    text.attachmentPoint = ((2 - Math.min(box.down, 2)) * 3 + Math.min(box.across, 2) + 1) as AttachmentPointType;
+    text.attachmentPoint = attachmentOf(box.across, box.down);
     const angle = this.drawing.rotation;
     const drop = box.down === 2 ? Math.max(0, box.ascent * this.paper() - text.height) : 0;
     text.insertPoint = new XYZ(box.x + drop * Math.sin(angle), box.y - drop * Math.cos(angle), 0);
