@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Security.Claims;
 using System.Text.Json;
 using CodeCoverage.CommitGraph;
@@ -12,8 +13,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.CommitGraph;
@@ -27,9 +26,8 @@ namespace CodeCoverage.Tests.CommitGraph;
 /// Run against the real <see cref="RepositoryResolver"/>, as <c>RepositoryExistenceParityTests</c>
 /// is, because the oracle this closes would live in the path, not in the refusal's shape.
 /// </remarks>
-public class CommitGraphVisibilityTests : CoverageRavenTest
+public class CommitGraphVisibilityTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long PrivateRepoId = 5040;
     private const long PublicRepoId = 5041;
@@ -43,9 +41,9 @@ public class CommitGraphVisibilityTests : CoverageRavenTest
         { "nosuchforge", "acme", "secret" },     // unknown forge
     };
 
-    private async Task SeedAsync(IDocumentStore store)
+    private async Task SeedAsync(ISparkStore store)
     {
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(
                 new Account { GitHubId = 5, Provider = EForgeProvider.GitHub, Login = "acme", Type = "Organization" },
@@ -69,15 +67,15 @@ public class CommitGraphVisibilityTests : CoverageRavenTest
             }, RepositoryGraphState.ForRepository(Repository.DocumentId(EForgeProvider.GitHub, PrivateRepoId)));
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
     }
 
-    private static BrowseController Controller(IAsyncDocumentSession session, bool authenticated)
+    private BrowseController Controller(ISparkSession session, bool authenticated)
     {
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
         services.AddMemoryCache();
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         services.AddSingleton<IGitHubInstallationService>(new StubGitHub { Throws = new InvalidOperationException("no GitHub in tests") });
         services.AddSingleton<IGitHubIndexQueries, GitHubIndexQueries>();
         services.AddScoped<IRepositoryResolver, RepositoryResolver>();
@@ -115,13 +113,13 @@ public class CommitGraphVisibilityTests : CoverageRavenTest
     [MemberData(nameof(Variants))]
     public async Task The_graph_refuses_every_variant_with_the_canonical_refusal(string provider, string owner, string name)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        var kit = new CommitGraphKit(store);
+        var kit = new CommitGraphKit(Services);
 
         foreach (var authenticated in new[] { false, true })
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             var result = (await Controller(session, authenticated).GetGraph(
                 provider, owner, name, kit.Get<ICommitGraphReader>(), cancellationToken: CancellationToken.None)).Result!;
 
@@ -133,7 +131,7 @@ public class CommitGraphVisibilityTests : CoverageRavenTest
         // Nothing past the gate ran: no sidecar call, nothing queued, the hidden state untouched.
         kit.Sidecar.Requests.Should().BeEmpty();
         kit.Bus.Messages.Should().BeEmpty();
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         var state = await check.LoadAsync<RepositoryGraphState>(
             RepositoryGraphState.ForRepository(Repository.DocumentId(EForgeProvider.GitHub, PrivateRepoId)));
         state!.LastViewedAtUtc.Should().Be(SyncingSince, "a refused read must not even stamp the view");
@@ -144,11 +142,11 @@ public class CommitGraphVisibilityTests : CoverageRavenTest
     [Fact]
     public async Task A_visible_repository_without_a_mirror_answers_syncing_and_asks_for_the_clone()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
-        var kit = new CommitGraphKit(store);
+        var kit = new CommitGraphKit(Services);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var result = (await Controller(session, authenticated: false).GetGraph(
             "github", "acme", "open", kit.Get<ICommitGraphReader>(), cancellationToken: CancellationToken.None)).Result;
 

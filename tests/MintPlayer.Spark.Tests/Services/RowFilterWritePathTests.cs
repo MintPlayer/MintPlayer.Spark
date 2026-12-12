@@ -34,7 +34,7 @@ public class RowFilterWritePathTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<GuardedContext>(Store, new[] { FilteredDocModel.For(DocTypeId) });
+        _factory = new SparkEndpointFactory<GuardedContext>(Database, new[] { FilteredDocModel.For(DocTypeId) });
         _dbAccess = _factory.GetService<IDatabaseAccess>();
     }
 
@@ -44,7 +44,7 @@ public class RowFilterWritePathTests : SparkTestDriver
         await base.DisposeAsync();
     }
 
-    private Task SeedBobsDocAsync() => SeedAsync(async session =>
+    private Task SeedBobsDocAsync() => _factory.SeedAsync(async session =>
         await session.StoreAsync(new FilteredDoc { Id = "FilteredDocs/bob-1", Name = "Bob's doc", Owner = "bob" }));
 
     /// <summary>
@@ -76,7 +76,7 @@ public class RowFilterWritePathTests : SparkTestDriver
         await act.Should().ThrowAsync<SparkRowLevelAccessDeniedException>(
             "a row the caller cannot see must not be deletable by id");
 
-        using var verify = Store.OpenAsyncSession();
+        using var verify = _factory.OpenSession();
         (await verify.LoadAsync<FilteredDoc>("FilteredDocs/bob-1"))
             .Should().NotBeNull("the refusal must happen before the delete, not after it");
     }

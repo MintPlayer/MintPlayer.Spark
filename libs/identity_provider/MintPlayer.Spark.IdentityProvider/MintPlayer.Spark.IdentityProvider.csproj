@@ -16,7 +16,7 @@
 		<Version>0.0.0-PLACEHOLDER</Version>
 		<Authors>MintPlayer</Authors>
 		<Company>MintPlayer</Company>
-		<Description>Self-contained OIDC Identity Provider for MintPlayer.Spark. Adds Authorization Code + PKCE flow with RavenDB storage. No external OIDC framework required.</Description>
+		<Description>Self-contained OIDC Identity Provider for MintPlayer.Spark. Adds Authorization Code + PKCE flow, stored in the application's Spark store. No external OIDC framework required.</Description>
 		<PackageTags>oidc;identity-provider;openid-connect;authorization-code;pkce;ravendb</PackageTags>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageProjectUrl>https://github.com/MintPlayer/MintPlayer.Spark</PackageProjectUrl>
@@ -49,17 +49,17 @@
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
-		<PackageReference Include="MintPlayer.AspNetCore.Endpoints" Version="11.4.1-rc.0" />
+		<PackageReference Include="MintPlayer.AspNetCore.Endpoints" Version="11.4.1" />
 		<!-- Global usings required by the MintPlayer.AspNetCore.Endpoints source generator output -->
 		<Using Include="Microsoft.AspNetCore.Builder" />
 		<Using Include="Microsoft.AspNetCore.Http" />
 		<Using Include="Microsoft.AspNetCore.Routing" />
-		<PackageReference Include="MintPlayer.SourceGenerators" Version="13.0.0">
+		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.1.0">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="13.0.0" GeneratePathProperty="true" />
-		<PackageReference Include="RavenDB.Client" Version="7.2.6" />
+		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="14.1.0" GeneratePathProperty="true" />
+		<PackageReference Include="RavenDB.Client" Version="7.2.7" />
 	</ItemGroup>
 
 </Project>

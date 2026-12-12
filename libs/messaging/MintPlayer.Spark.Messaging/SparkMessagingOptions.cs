@@ -156,6 +156,30 @@ public class SparkMessagingOptions
     public Dictionary<string, SparkQueueOptions> Queues { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Queue-name prefixes a library publishes onto without declaring each queue (#766): replication makes a queue per
+    /// peer module, named after a module it discovers at run time. The single subscription makes a lane per queue on
+    /// demand, so such a queue is handled with the defaults of an undeclared queue (<c>MaxConcurrency</c> 1). Refused in
+    /// <see cref="ESubscriptionMode.SubscriptionPerQueue"/> mode, where an undeclared queue would have no worker.
+    /// </summary>
+    public HashSet<string> DynamicQueuePrefixes { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Whether <paramref name="queueName"/> starts with one of <see cref="DynamicQueuePrefixes"/>.</summary>
+    public bool IsDynamicQueue(string queueName)
+        => DynamicQueuePrefixes.Any(prefix => queueName.StartsWith(prefix, StringComparison.Ordinal));
+
+    /// <summary>
+    /// How long a coalesced message waits when another process still holds an older message with its key (#766 D7):
+    /// a lease that moved, or a dead host's claim not yet reclaimed. The sweeper wakes it at the end.
+    /// </summary>
+    public TimeSpan CoalesceDeferral { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// How long the coalesce step waits for RavenDB's index to include every committed message (#766 D7). Past it the
+    /// message is deferred by <see cref="CoalesceDeferral"/> rather than handled on an answer that may miss one.
+    /// </summary>
+    public TimeSpan CoalesceQueryWait { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// The single feeder's page size (#460, M16/M16b): on each subscription wake-up the feeder reads
     /// this many claimable messages from the sorted index (<c>Priority desc, Sequence asc</c>), merges
     /// them with the subscription batch (also at most this many), and claims the lot highest priority

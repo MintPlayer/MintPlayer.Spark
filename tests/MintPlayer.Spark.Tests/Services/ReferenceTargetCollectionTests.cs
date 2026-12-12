@@ -1,11 +1,10 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Model;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client;
-using Raven.Client.Documents.Linq;
 using System.Text.Json;
 
 namespace MintPlayer.Spark.Tests.Services;
@@ -34,8 +33,18 @@ public class ReferenceTargetCollectionTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<RtContext>(Store, [PersonModel(), StopModel(), CarModel()]);
+        // The account is no persistent object here, so a relational store maps it only as declared (#777).
+        _factory = new SparkEndpointFactory<RtContext>(
+            Database,
+            [PersonModel(), StopModel(), CarModel()],
+            configureServices: services => services.AddSparkStoredType<RT_Account>());
     }
+
+    /// <summary>
+    /// A relational store keys a reference column to its target's table, so no row there holds a dangling id: the seed
+    /// itself is refused ("refers to a row that does not exist"). The case is RavenDB's and memory's (#777).
+    /// </summary>
+    private bool KeysReferences => Database.ProviderName is SparkStoreProviders.SqlServer or SparkStoreProviders.PostgreSql;
 
     public override async Task DisposeAsync()
     {
@@ -52,7 +61,7 @@ public class ReferenceTargetCollectionTests : SparkTestDriver
 
     private async Task SeedAsync(params (object Entity, string Id)[] docs)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         foreach (var (entity, id) in docs)
             await session.StoreAsync(entity, id);
         await session.SaveChangesAsync();
@@ -60,7 +69,7 @@ public class ReferenceTargetCollectionTests : SparkTestDriver
 
     private async Task<RT_Car?> LoadCarAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         return await session.LoadAsync<RT_Car>(id);
     }
 
@@ -140,23 +149,6 @@ public class ReferenceTargetCollectionTests : SparkTestDriver
     }
 
     [Fact]
-    public async Task A_reference_to_a_document_whose_stored_clr_type_no_longer_resolves_saves()
-    {
-        // Coverage's pre-monorepo documents: in the right collection, under a type name that no longer exists.
-        using (var seed = Store.OpenAsyncSession())
-        {
-            var person = new RT_Person { Name = "Legacy" };
-            await seed.StoreAsync(person, "rt_people/legacy");
-            seed.Advanced.GetMetadataFor(person)[Constants.Documents.Metadata.RavenClrType] = "Gone.Namespace.Person, Gone.Assembly";
-            await seed.SaveChangesAsync();
-        }
-
-        var saved = await SaveAsync(Car(driver: "rt_people/legacy"));
-
-        (await LoadCarAsync(saved.Id!))!.Driver.Should().Be("rt_people/legacy");
-    }
-
-    [Fact]
     public async Task A_reference_array_of_target_documents_saves()
     {
         await SeedAsync((new RT_Person { Name = "Ada" }, "rt_people/1"), (new RT_Person { Name = "Bob" }, "rt_people/2"));
@@ -186,9 +178,10 @@ public class ReferenceTargetCollectionTests : SparkTestDriver
         (await LoadCarAsync(saved.Id!))!.Badge.Should().Be("gold");
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task A_dangling_id_the_row_already_holds_does_not_block_an_edit()
     {
+        Skip.If(KeysReferences, "A store with foreign keys holds no dangling reference.");
         // Stored before the check existed; the target is gone. The caller only changes the plate.
         await SeedAsync((new RT_Car { Plate = "OLD", Driver = "rt_people/deleted", Passengers = ["rt_people/deleted"] }, "rt_cars/1"));
 
@@ -200,12 +193,27 @@ public class ReferenceTargetCollectionTests : SparkTestDriver
     }
 
     [Fact]
+    public async Task A_dangling_typed_id_the_row_already_holds_does_not_block_an_edit()
+    {
+        // The stored ids were read only as strings and lists, so a typed id the row holds counted as the caller's new claim.
+        await SeedAsync((new RT_Car { Plate = "OLD", Owner = Id<RT_Person>.FromTrusted("rt_people/deleted") }, "rt_cars/1"));
+
+        var po = Car(id: "rt_cars/1", plate: "NEW");
+        po.AddAttribute(new PersistentObjectAttribute { Name = "Owner", DataType = "Reference", Value = "rt_people/deleted", IsValueChanged = true });
+        await SaveAsync(po);
+
+        var car = await LoadCarAsync("rt_cars/1");
+        car!.Plate.Should().Be("NEW");
+        car.Owner.Should().Be(Id<RT_Person>.FromTrusted("rt_people/deleted"));
+    }
+
+    [Fact]
     public async Task A_reference_to_a_document_this_request_stored_but_has_not_committed_saves()
     {
         // An Actions class (or a write batch) that creates the person and then the car in one request:
         // the person exists only in the request session until the car's save commits both.
         using var scope = _factory.CreateScope();
-        var session = scope.ServiceProvider.GetRequiredService<Raven.Client.Documents.Session.IAsyncDocumentSession>();
+        var session = scope.ServiceProvider.GetRequiredService<ISparkSession>();
         await session.StoreAsync(new RT_Person { Name = "New" }, "rt_people/new");
 
         var saved = await scope.ServiceProvider.GetRequiredService<IDatabaseAccess>().SavePersistentObjectAsync(Car(driver: "rt_people/new"));
@@ -216,7 +224,7 @@ public class ReferenceTargetCollectionTests : SparkTestDriver
     [Fact]
     public async Task Clearing_a_reference_saves()
     {
-        await SeedAsync((new RT_Car { Plate = "CAR-1", Driver = "rt_people/deleted" }, "rt_cars/1"));
+        await SeedAsync((new RT_Person { Name = "Ada" }, "rt_people/1"), (new RT_Car { Plate = "CAR-1", Driver = "rt_people/1" }, "rt_cars/1"));
 
         var po = Car(id: "rt_cars/1");
         po.AddAttribute(new PersistentObjectAttribute { Name = "Driver", DataType = "Reference", Value = null, IsValueChanged = true });
@@ -244,8 +252,8 @@ public class ReferenceTargetCollectionTests : SparkTestDriver
 
         error.AttributeName.Should().Be("Driver");
         error.RuleType.Should().Be("referenceTarget");
-        using var session = Store.OpenAsyncSession();
-        (await session.Advanced.AsyncDocumentQuery<RT_Car>().WaitForNonStaleResults().CountAsync()).Should().Be(0);
+        using var session = _factory.OpenSession();
+        (await session.CountAsync(session.Query<RT_Car>(SparkSeeding.DefaultTimeout))).Should().Be(0);
     }
 
     [Fact]
@@ -334,9 +342,58 @@ public class ReferenceTargetCollectionTests : SparkTestDriver
                     Id = Guid.NewGuid(), Name = "Stops", DataType = "AsDetail", AsDetailType = typeof(RT_Stop).FullName, IsArray = true,
                 },
                 Ref("Badge", typeof(RT_Badge)),
+                Ref("Owner", typeof(RT_Person)),
             ],
         },
     };
+
+    /// <summary>The RavenDB half: a document whose stored CLR type no longer resolves needs a raw document (#777 S6).</summary>
+    public sealed class OnRavenDB : MintPlayer.Spark.Testing.RavenSparkTestDriver
+    {
+        [Fact]
+        public async Task A_reference_to_a_document_whose_stored_clr_type_no_longer_resolves_saves()
+        {
+            // Coverage's pre-monorepo documents: in the right collection, under a type name that no longer exists.
+            using (var seed = Store.OpenAsyncSession())
+            {
+                var person = new RT_Person { Name = "Legacy" };
+                await seed.StoreAsync(person, "rt_people/legacy");
+                seed.Advanced.GetMetadataFor(person)[Raven.Client.Constants.Documents.Metadata.RavenClrType] = "Gone.Namespace.Person, Gone.Assembly";
+                await seed.SaveChangesAsync();
+            }
+
+            var saved = await SaveAsync(Car(driver: "rt_people/legacy"));
+
+            (await LoadCarAsync(saved.Id!))!.Driver.Should().Be("rt_people/legacy");
+        }
+
+        private SparkEndpointFactory<RtContext> _factory = null!;
+
+        public override async Task InitializeAsync()
+        {
+            await base.InitializeAsync();
+            _factory = new SparkEndpointFactory<RtContext>(Store.AsSparkTestDatabase(), [PersonModel(), StopModel(), CarModel()]);
+        }
+
+        public override async Task DisposeAsync()
+        {
+            await _factory.DisposeAsync();
+            await base.DisposeAsync();
+        }
+
+        /// <summary>One save = one scope = one session, the way a request works.</summary>
+        private async Task<PersistentObject> SaveAsync(PersistentObject po)
+        {
+            using var scope = _factory.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<IDatabaseAccess>().SavePersistentObjectAsync(po);
+        }
+
+        private async Task<RT_Car?> LoadCarAsync(string id)
+        {
+            using var session = Store.OpenAsyncSession();
+            return await session.LoadAsync<RT_Car>(id);
+        }
+    }
 }
 
 public class RT_Person
@@ -385,6 +442,10 @@ public class RT_Car
 
     [Reference(typeof(RT_Badge))]
     public string? Badge { get; set; }
+
+    /// <summary>A typed id (#536 D23).</summary>
+    [Reference(typeof(RT_Person))]
+    public Id<RT_Person>? Owner { get; set; }
 }
 
 public class RT_PersonActions : DefaultPersistentObjectActions<RT_Person>

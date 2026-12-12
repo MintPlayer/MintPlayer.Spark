@@ -1,7 +1,9 @@
+using MintPlayer.Spark.Abstractions.ClientOperations;
+
 namespace MintPlayer.Spark.Abstractions;
 
 /// <summary>
-/// Something whose actions can be withheld: a persistent object or a query result.
+/// Something whose actions can be withheld, and that can say why: a persistent object or a query result.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,4 +28,20 @@ public interface IDisablable
     /// separate concerns can each withhold what they own without coordinating. Blank names are ignored.
     /// </summary>
     void DisableActions(params string[] actionNames);
+
+    /// <summary>
+    /// Says something on the page this object or query result is shown on (#735): drawn as a <c>&lt;bs-alert&gt;</c>
+    /// above the page's content. The pattern for "not now, and here is why" is this with
+    /// <see cref="DisableActions"/>: withhold the action, and say why.
+    /// </summary>
+    /// <remarks>
+    /// Additive. Said at load (and, on a <see cref="PersistentObject"/>, by any hook holding it); at submit the
+    /// target only answers which actions are withheld, so a notification added then is not shown.
+    /// </remarks>
+    void AddNotification(TranslatedString message, NotificationKind kind = NotificationKind.Info);
+
+    /// <inheritdoc cref="AddNotification(TranslatedString, NotificationKind)"/>
+    /// <param name="message">One text, shown in every language.</param>
+    /// <param name="kind">How it reads.</param>
+    void AddNotification(string message, NotificationKind kind = NotificationKind.Info);
 }

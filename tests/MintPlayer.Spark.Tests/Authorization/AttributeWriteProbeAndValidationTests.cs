@@ -6,7 +6,6 @@ using MintPlayer.Spark.Client;
 using MintPlayer.Spark.Models;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Authorization;
 
@@ -70,7 +69,7 @@ public class AttributeWriteProbeAndValidationTests : SparkTestDriver
     private async Task<SparkClient> StartAsync(SparkTestSecurity security)
     {
         var factory = new SparkEndpointFactory<WvContext>(
-            Store,
+            Database,
             [ItemModel()],
             configureServices: services => services.AddScoped<WvItemActions>(),
             security: security);
@@ -78,7 +77,7 @@ public class AttributeWriteProbeAndValidationTests : SparkTestDriver
         var client = new SparkClient(factory.CreateClient(), ownsClient: true);
         clients.Add(client);
 
-        await SeedAsync(async session =>
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new WvItem { Code = "X", Name = "victim", Pin = "p-x" }, WvItem.GetId("X"));
             await session.StoreAsync(new WvItem { Code = "L", Name = "locked", Pin = "p-stored", Locked = true }, WvItem.GetId("L"));
@@ -137,10 +136,11 @@ public class AttributeWriteProbeAndValidationTests : SparkTestDriver
 
         var saved = await client.UpdatePersistentObjectAsync(po!);
 
-        saved.Id.Should().Be(WvItem.GetId("U"));
+        // Ids compare ignoring case: a relational store keeps them lower case (#536 D7).
+        saved.Id!.ToLowerInvariant().Should().Be(WvItem.GetId("U").ToLowerInvariant());
         (await LoadAsync(WvItem.GetId("U"))).Code.Should().Be("Z");
-        using var session = Store.OpenAsyncSession();
-        (await session.Advanced.ExistsAsync(WvItem.GetId("Z"))).Should().BeFalse("no second document appears under the new key");
+        using var session = factories.OfType<SparkEndpointFactory<WvContext>>().Last().OpenSession();
+        (await session.ExistsAsync(typeof(WvItem), WvItem.GetId("Z"))).Should().BeFalse("no second document appears under the new key");
     }
 
     // ---- 2: validation on the values the save will keep -------------------------------------------
@@ -206,7 +206,7 @@ public class AttributeWriteProbeAndValidationTests : SparkTestDriver
 
     private async Task<WvItem> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = factories.OfType<SparkEndpointFactory<WvContext>>().Last().OpenSession();
         return (await session.LoadAsync<WvItem>(id))!;
     }
 

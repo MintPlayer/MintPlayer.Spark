@@ -66,7 +66,7 @@ public class RefreshQueryEnvelopeTests : SparkTestDriver
     {
         await base.InitializeAsync();
         _factory = new(
-            Store,
+            Database,
             [ProbeModel()],
             configureServices: services =>
             {
@@ -158,7 +158,7 @@ public class RefreshQueryEnvelopeTests : SparkTestDriver
     private async Task<RefProbe> SeedAsync(string reference)
     {
         var probe = new RefProbe { Reference = reference };
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         await session.StoreAsync(probe);
         await session.SaveChangesAsync();
         return probe;

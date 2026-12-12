@@ -1,3 +1,6 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Dependencies.Policy;
 using CodeCoverage.Entities;
@@ -6,7 +9,6 @@ using CodeCoverage.LookupReferences;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
 using Xunit;
 using RecordingBus = CodeCoverage.Tests.Dependencies.Lifecycle.DependencyOnboardingSurfaceTests.RecordingBus;
 
@@ -16,18 +18,18 @@ namespace CodeCoverage.Tests.Dependencies.Lifecycle;
 /// The saga's lane and its filters (DependencyUpdateRecipients.cs): which forge events become signals on which run (the
 /// default branch's or a release line's, #568 D13), the producer events of §7.6, and the debounced release propagation.
 /// </summary>
-public class DependencyUpdateRecipientsTests : CoverageRavenTest
+public class DependencyUpdateRecipientsTests : CoverageTest
 {
-    private const string AccountId = "Accounts/7001";
+    private const string AccountId = "accounts/7001";
     private static readonly string RepositoryId = Repository.DocumentId(EForgeProvider.GitHub, 7001);
     private static readonly string ConsumerId = Repository.DocumentId(EForgeProvider.GitHub, 7002);
     private const string Line = "dotnet-10.x";
 
     private static ForgeWebhookMessage<T> Webhook<T>(T evt) where T : class, IForgeEvent => new(EForgeProvider.GitHub, evt);
 
-    private static async Task SeedAsync(IDocumentStore store, params (object Document, string Id)[] documents)
+    private static async Task SeedAsync(ISparkStore store, params (object Document, string Id)[] documents)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         foreach (var (document, id) in documents) await seed.StoreAsync(document, id);
         await seed.SaveChangesAsync();
     }
@@ -35,7 +37,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     private static (DependencyUpdateRun, string) Run(string? line = null, Action<DependencyUpdateRun>? configure = null)
     {
         var id = DependencyUpdateRun.ForRepository(RepositoryId, line);
-        var run = new DependencyUpdateRun { Id = id, Repository = RepositoryId, Line = line };
+        var run = new DependencyUpdateRun { Id = Id<DependencyUpdateRun>.FromTrusted(id), Repository = RepositoryId, Line = line };
         configure?.Invoke(run);
         return (run, id);
     }
@@ -50,11 +52,13 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
         => (new RepositoryManifest { Repository = repositoryId, OwnerKey = new ForgeOwner(EForgeProvider.GitHub, "acme").ToString(), Produces = produces ?? [], Consumes = consumes ?? [] },
             RepositoryManifest.ForRepository(repositoryId));
 
-    private static async Task<RecordingBus> EventsAsync(IDocumentStore store, Func<DependencyUpdateEventsRecipient, Task> act)
+    private Tests.Commands.FakeCommentReactions Reactions { get; } = new();
+
+    private async Task<RecordingBus> EventsAsync(ISparkStore store, Func<DependencyUpdateEventsRecipient, Task> act)
     {
         var bus = new RecordingBus();
-        using var session = store.OpenAsyncSession();
-        await act(new DependencyUpdateEventsRecipient(session, bus));
+        using var session = store.OpenSession();
+        await act(new DependencyUpdateEventsRecipient(session, bus, Tests.Commands.CommandTestKit.Lifecycle(store, Reactions)));
         return bus;
     }
 
@@ -91,7 +95,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     [Fact]
     public async Task A_command_on_the_runs_pull_request_signals_that_run_with_its_details()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (main, mainId) = Run(configure: r => r.PullRequestNumber = 12);
         var (line, lineId) = Run(Line, r => r.PullRequestNumber = 13);
         await SeedAsync(store, (main, mainId), (line, lineId));
@@ -106,12 +110,54 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
         signal.Command.Should().Be(EDependencyCommand.Hold);
         signal.Argument.Should().Be("until friday");
         signal.Actor.Should().Be("octo");
+        signal.Malformed.Should().BeFalse();
+        Reactions.Added.Should().BeEmpty("the run's engine reacts, not the recipient");
+    }
+
+    [Fact]
+    public async Task Issue683_a_malformed_command_reaches_the_run_as_malformed()
+    {
+        var store = Store;
+        var (main, mainId) = Run(configure: r => r.PullRequestNumber = 12);
+        await SeedAsync(store, (main, mainId));
+
+        var bus = await EventsAsync(store, r => r.HandleAsync(Webhook(new DependencyCommandIssued(RepositoryId, 12, 99, EDependencyCommand.Unhold, null, "octo", Malformed: true))));
+
+        bus.Signals.Should().ContainSingle().Which.Signal.Malformed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_command_on_another_pull_request_of_a_repository_that_uses_the_updater_gets_thumbs_down()
+    {
+        var store = Store;
+        var (main, mainId) = Run(configure: r => r.PullRequestNumber = 12);
+        await SeedAsync(store, (main, mainId), Repo(RepositoryId, 7001));
+
+        var bus = await EventsAsync(store, r => r.HandleAsync(Webhook(new DependencyCommandIssued(RepositoryId, 40, 98, EDependencyCommand.Approve, "nx", "octo"))));
+
+        bus.Signals.Should().BeEmpty();
+        Reactions.On(98).Should().Equal([EForgeReaction.ThumbsDown], "#660: the bot says it read the command and why it did nothing");
+        var repository = new Repository { Provider = EForgeProvider.GitHub, GitHubId = 7001 };
+        var record = await Tests.Commands.CommandTestKit.InvocationAsync(store, repository, 98);
+        record!.Outcome.Should().Be(ECommandOutcome.Refused);
+        record.Message.Should().Contain("#40 is not a dependency update pull request");
+    }
+
+    [Fact]
+    public async Task A_command_in_a_repository_without_dependency_runs_is_left_to_other_bots()
+    {
+        var store = Store;
+        await SeedAsync(store, Repo(RepositoryId, 7001));
+
+        await EventsAsync(store, r => r.HandleAsync(Webhook(new DependencyCommandIssued(RepositoryId, 40, 98, EDependencyCommand.Hold, "nx", "octo"))));
+
+        Reactions.Added.Should().BeEmpty("other bots read /hold too");
     }
 
     [Fact]
     public async Task A_completed_run_signals_only_the_run_waiting_for_it()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (main, mainId) = Run(configure: r => r.Runs.Add(new DependencyWorkflowRun { RunId = 501 }));
         var (line, lineId) = Run(Line, r => r.Runs.Add(new DependencyWorkflowRun { RunId = 502 }));
         await SeedAsync(store, (main, mainId), (line, lineId));
@@ -127,7 +173,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     [Fact]
     public async Task Changed_checks_signal_a_run_awaiting_or_bisecting_on_that_rolling_commit_case_insensitively()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var sha = new string('c', 40);
         var (main, mainId) = Run(configure: r => { r.State = EDependencyRunState.AwaitingChecks; r.RollingSha = sha.ToUpperInvariant(); });
         var (line, lineId) = Run(Line, r => { r.State = EDependencyRunState.Bisecting; r.RollingSha = sha; });
@@ -143,7 +189,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     [Fact]
     public async Task A_merged_or_closed_pull_request_signals_the_run_whose_update_or_onboarding_it_is()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (main, mainId) = Run(configure: r => r.OnboardingPullRequestNumber = 21);
         var (line, lineId) = Run(Line, r => r.PullRequestNumber = 22);
         await SeedAsync(store, (main, mainId), (line, lineId));
@@ -160,9 +206,27 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     }
 
     [Fact]
+    public async Task Issue683_H5_a_reopened_pull_request_from_a_rolling_branch_the_run_no_longer_tracks_signals_that_run()
+    {
+        var store = Store;
+        var (main, mainId) = Run();
+        var (line, lineId) = Run(Line, r => r.PullRequestNumber = 22);
+        await SeedAsync(store, (main, mainId), (line, lineId));
+
+        var orphan = await EventsAsync(store, r => r.HandleAsync(Webhook(new PullRequestReopened(RepositoryId, 21, main.RollingBranchName))));
+        var tracked = await EventsAsync(store, r => r.HandleAsync(Webhook(new PullRequestReopened(RepositoryId, 22, line.RollingBranchName))));
+        var human = await EventsAsync(store, r => r.HandleAsync(Webhook(new PullRequestReopened(RepositoryId, 23, "feature/x"))));
+
+        var o = orphan.Signals.Should().ContainSingle().Which.Signal;
+        (o.Kind, o.Line, o.Number).Should().Be((EDependencySignal.Reopened, (string?)null, (int?)21));
+        tracked.Sent.Should().BeEmpty("the run still tracks it");
+        human.Sent.Should().BeEmpty("not a rolling branch");
+    }
+
+    [Fact]
     public async Task An_event_for_a_repository_id_outside_the_collection_loads_nothing_and_signals_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
 
         var bus = await EventsAsync(store, r => r.HandleAsync(Webhook(new PullRequestClosed("projects/42", 1))));
 
@@ -172,7 +236,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     [Fact]
     public async Task An_alert_starts_a_security_run_on_the_default_branch_and_on_every_line_with_a_run()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (repository, repositoryId) = Repo(RepositoryId, 7001);
         var (line, lineId) = Run(Line);
         await SeedAsync(store, (new Account { GitHubId = 7001, Login = "acme" }, AccountId), (repository, repositoryId), (line, lineId));
@@ -192,7 +256,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     [Fact]
     public async Task An_alert_is_ignored_for_an_unknown_repository_or_one_with_updates_off()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (repository, repositoryId) = Repo(RepositoryId, 7001, dependencyUpdates: false);
         await SeedAsync(store, (repository, repositoryId));
 
@@ -206,7 +270,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     [Fact]
     public async Task A_producers_release_and_default_branch_push_become_producer_events()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (repository, repositoryId) = Repo(RepositoryId, 7001);
         await SeedAsync(store, (repository, repositoryId), Manifest(RepositoryId, produces: [new ManifestPackage { Ecosystem = "npm", Name = "@acme/core" }]));
         var publishedAt = new DateTimeOffset(2026, 11, 7, 9, 0, 0, TimeSpan.FromHours(2));
@@ -226,7 +290,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     [InlineData("mq/main/12")]
     public async Task A_push_to_another_branch_or_a_bot_branch_is_not_a_producer_event(string branch)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (repository, repositoryId) = Repo(RepositoryId, 7001);
         await SeedAsync(store, (repository, repositoryId), Manifest(RepositoryId, produces: [new ManifestPackage { Ecosystem = "npm", Name = "@acme/core" }]));
 
@@ -238,7 +302,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_that_produces_nothing_or_has_no_account_is_not_a_producer()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (repository, repositoryId) = Repo(RepositoryId, 7001);
         var (orphan, orphanId) = Repo(ConsumerId, 7002);
         orphan.Account = null;
@@ -256,49 +320,47 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     [Fact]
     public async Task Recording_keeps_the_newest_events_per_producer_and_queues_the_debounced_propagation()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var outbox = Substitute.For<IMessageOutbox>();
         var start = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
 
         for (var i = 0; i < DependencyPropagation.EventsPerProducer + 3; i++)
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             var propagation = new DependencyPropagation(session, new DependencyStateStore(session), outbox, new RecordingBus());
             await propagation.RecordAsync(new DependencyProducerEventMessage { AccountId = AccountId, ProducerRepositoryId = RepositoryId, Kind = "push", Reference = $"r{i}", AtUtc = start.AddMinutes(i) });
         }
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         var fleet = await check.LoadAsync<DependencyFleetState>(DependencyFleetState.ForAccount(AccountId));
         fleet.ProducerEvents.Should().HaveCount(DependencyPropagation.EventsPerProducer);
         fleet.ProducerEvents.Min(e => e.AtUtc).Should().Be(start.AddMinutes(3));
         await outbox.Received(DependencyPropagation.EventsPerProducer + 3).EnqueueAsync(
-            Arg.Any<Raven.Client.Documents.Session.IAsyncDocumentSession>(),
             Arg.Is<DependencyPropagationMessage>(m => m.AccountId == AccountId && m.ProducerRepositoryId == RepositoryId),
             Arg.Is<BroadcastOptions?>(o => o!.Delay == DependencyPropagation.Debounce),
             Arg.Any<CancellationToken>());
     }
 
-    private static async Task<RecordingBus> PropagateAsync(IDocumentStore store, DateTime eventAtUtc)
+    private static async Task<RecordingBus> PropagateAsync(ISparkStore store, DateTime eventAtUtc)
     {
         var bus = new RecordingBus();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var propagation = new DependencyPropagation(session, new DependencyStateStore(session), Substitute.For<IMessageOutbox>(), bus);
         await propagation.PropagateAsync(new DependencyPropagationMessage { AccountId = AccountId, ProducerRepositoryId = RepositoryId, EventAtUtc = eventAtUtc });
         return bus;
     }
 
-    private static async Task SeedFleetAsync(IDocumentStore store, DateTime latest)
+    private static async Task SeedFleetAsync(ISparkStore store, DateTime latest)
     {
-        var fleet = new DependencyFleetState { Id = DependencyFleetState.ForAccount(AccountId) };
+        var fleet = new DependencyFleetState { Id = Id<DependencyFleetState>.FromTrusted(DependencyFleetState.ForAccount(AccountId)) };
         fleet.ProducerEvents.Add(new DependencyProducerEvent { ProducerRepository = RepositoryId, Kind = "release", AtUtc = latest });
-        await SeedAsync(store, (fleet, fleet.Id));
+        await SeedAsync(store, (fleet, fleet.Id.Value));
     }
 
     [Fact]
     public async Task Propagation_starts_an_own_release_run_on_each_connected_consumer_of_a_produced_package_once()
     {
-        using var store = GetDocumentStore();
-        await new global::CodeCoverage.Indexes.Repositories_Overview().ExecuteAsync(store);
+        var store = Store;
         var at = new DateTime(2026, 11, 7, 8, 0, 0, DateTimeKind.Utc);
         var (producer, producerId) = Repo(RepositoryId, 7001);
         var (consumer, consumerId) = Repo(ConsumerId, 7002);
@@ -314,21 +376,21 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
             Manifest(unrelatedId, consumes: [new ManifestDependency { Ecosystem = "npm", Name = "Acme.Core" }]),
             Manifest(archivedId, consumes: [new ManifestDependency { Ecosystem = "nuget", Name = "Acme.Core" }]));
         await SeedFleetAsync(store, at);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var bus = await PropagateAsync(store, at);
 
         var (signal, options) = bus.Signals.Should().ContainSingle().Which;
-        signal.RepositoryId.Should().Be(ConsumerId);
+        signal.RepositoryId.Should().Be(ConsumerId.ToLowerInvariant());
         signal.Kind.Should().Be(EDependencySignal.Trigger);
         signal.Trigger.Should().Be(EDependencyRunTrigger.OwnRelease);
-        options.DeduplicationKey.Should().Be($"dependency-own:{ConsumerId}:{RepositoryId}:{at.Ticks}");
+        options.DeduplicationKey.Should().Be($"dependency-own:{ConsumerId.ToLowerInvariant()}:{RepositoryId}:{at.Ticks}");
     }
 
     [Fact]
     public async Task Propagation_of_an_older_event_than_the_latest_or_of_an_unknown_fleet_does_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var at = new DateTime(2026, 11, 7, 8, 0, 0, DateTimeKind.Utc);
 
         (await PropagateAsync(store, at)).Sent.Should().BeEmpty("there is no fleet state");
@@ -340,7 +402,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     [Fact]
     public async Task Propagation_stops_when_the_producer_has_no_manifest_or_no_package()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var at = new DateTime(2026, 11, 7, 8, 0, 0, DateTimeKind.Utc);
         await SeedFleetAsync(store, at);
 

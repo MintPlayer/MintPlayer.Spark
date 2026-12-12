@@ -1,0 +1,20 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.commentTitle' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the field needs its own <bs-form> for its styles. -->
+    <bs-form>
+      <textarea
+        rows="4"
+        [title]="'app.commentTextTitle' | t"
+        [value]="value()"
+        [attr.aria-label]="'app.propComment' | t"
+        (input)="typed($event)"
+        data-comment-text
+      ></textarea>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.commentCancelTitle' | t" (click)="dismissed.emit()" data-comment-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [title]="'app.commentApplyTitle' | t" (click)="apply()" data-comment-apply>{{ 'app.commentApply' | t }}</button>
+  </ng-container>
+</bs-modal>

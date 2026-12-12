@@ -1,0 +1,676 @@
+// ACadSharp's DwgStreamReaderBase and DwgStreamReaderAC12/AC15/AC18/AC21/AC24 (IO/DWG/DwgStreamReaders), with the
+// parts of CSUtilities' StreamIO they read through (@4ef6c6a / @07a173b, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// The bit-level reader of every DWG section, minus the Stream: it reads a Bytes buffer. `position` is the next
+// whole byte. While `bitShift` is not 0, the byte before it is partly read, and every read takes its remaining bits
+// first. Handles, bit positions and modular chars are i53 (Polyglot#83 R7): a handle needs no bit operations, and a
+// bit position passes 2^31 in a section over 256 MB.
+import { Bytes, BinaryReader } from "std.binary"
+import { Encoding } from "std.encoding"
+import "std.strings"
+import { ACadVersion, DwgReferenceType, ObjectType } from "../../types"
+import { XY, XYZ, axisZ } from "../../math/points"
+import { Color, Transparency, colorByBlock, transparencyByLayer } from "../../color"
+import { encodingForDwgIndex } from "../../text/codepages"
+import { ElapsedTime, JulianDate } from "../../time"
+
+// ReadEnColor's three results: the color and its two out parameters.
+record EnColor(color: Color, transparency: Transparency, isBookColor: bool)
+
+// Encoding.Unicode, the text of R2007 and later.
+let unicodeText: Encoding = Encoding.utf16le()
+
+// DwgStreamReaderBase, with DwgStreamReaderAC12 (R13/R14), which adds nothing.
+open class DwgBitReader {
+  var data: Bytes
+  var bitShift: i32 = 0
+  var isEmpty: bool = false
+  // StreamIO.Encoding: the text of R2004 and earlier. ACadSharp starts from Encoding.Default (UTF-8 on .NET) and
+  // the DWG reader sets the drawing's code page.
+  var encoding: Encoding
+  // The reference type of the last handleReference (ACadSharp's `out DwgReferenceType`).
+  var referenceType: DwgReferenceType = DwgReferenceType.Undefined
+  private var pos: i32
+  private var lastByte: i32 = 0
+  private let scratch: Bytes
+  private let scratchReader: BinaryReader
+
+  constructor(data: Bytes, position: i32 = 0) {
+    this.data = data
+    this.pos = position
+    this.encoding = Encoding.utf8()
+    this.scratch = Bytes(8)
+    this.scratchReader = BinaryReader(this.scratch)
+  }
+
+  // GetStreamHandler: the reader for a version. R12 and earlier are not supported.
+  static fn create(version: ACadVersion, data: Bytes, encoding: Encoding? = null): DwgBitReader {
+    let reader = DwgBitReader.forVersion(version, data)
+    reader.encoding = encoding ?? reader.encoding
+    return reader
+  }
+
+  static fn forVersion(version: ACadVersion, data: Bytes): DwgBitReader {
+    if version == ACadVersion.AC1012 || version == ACadVersion.AC1014 {
+      return DwgBitReader(data)
+    }
+    if version == ACadVersion.AC1015 {
+      return DwgBitReaderAC15(data)
+    }
+    if version == ACadVersion.AC1018 {
+      return DwgBitReaderAC18(data)
+    }
+    if version == ACadVersion.AC1021 {
+      return DwgBitReaderAC21(data)
+    }
+    if version == ACadVersion.AC1024 || version == ACadVersion.AC1027 || version == ACadVersion.AC1032 {
+      return DwgBitReaderAC24(data)
+    }
+    throw Error("File version not supported: ${(i32)version}")
+  }
+
+  // Over another buffer, from its start: the object reader moves its readers from object to object, each object in a
+  // buffer of its own (D33).
+  fn reset(data: Bytes) {
+    this.data = data
+    this.pos = 0
+    this.bitShift = 0
+    this.lastByte = 0
+    this.isEmpty = false
+  }
+
+  // Position: setting it drops a partly read byte.
+  var position: i32 {
+    get => this.pos
+    set(value) {
+      this.pos = value
+      this.bitShift = 0
+    }
+  }
+
+  let length: i32 => this.data.length
+
+  // ReadByte: the next 8 bits.
+  fn readByte(): u8 {
+    let next = (i32)this.data[this.pos]
+    this.pos += 1
+    if this.bitShift == 0 {
+      this.lastByte = next
+      return (u8)next
+    }
+    let value = (this.lastByte << this.bitShift) | (next >> (8 - this.bitShift))
+    this.lastByte = next
+    return (u8)value
+  }
+
+  // ReadBytes.
+  fn readBytes(length: i32): Bytes {
+    let arr = Bytes(length)
+    this.readInto(arr, 0, length)
+    return arr
+  }
+
+  // applyShiftToArr, into a caller's buffer at `offset`.
+  fn readInto(arr: Bytes, offset: i32, length: i32) {
+    this.data.copyTo(arr, offset, this.pos, length)
+    this.pos += length
+    if this.bitShift == 0 {
+      return
+    }
+    let shift = 8 - this.bitShift
+    var i = offset
+    let end = offset + length
+    while i < end {
+      let lastByteValue = this.lastByte << this.bitShift
+      this.lastByte = (i32)arr[i]
+      arr[i] = (u8)(lastByteValue | (this.lastByte >> shift))
+      i += 1
+    }
+  }
+
+  // StreamIO's typed reads: little-endian, through the shifted bytes.
+  fn readUShort(): u16 {
+    let b0 = (i32)this.readByte()
+    let b1 = (i32)this.readByte()
+    return (u16)(b0 | (b1 << 8))
+  }
+
+  fn readShort(): i16 => (i16)this.readUShort()
+
+  fn readInt(): i32 {
+    let b0 = (i32)this.readByte()
+    let b1 = (i32)this.readByte()
+    let b2 = (i32)this.readByte()
+    let b3 = (i32)this.readByte()
+    return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+  }
+
+  fn readUInt(): u32 => (u32)this.readInt()
+
+  fn readULong(): u64 {
+    let low = (u64)this.readUInt()
+    let high = (u64)this.readUInt()
+    return low | (high << 32)
+  }
+
+  fn readDouble(): f64 {
+    this.readInto(this.scratch, 0, 8)
+    this.scratchReader.position = 0
+    return this.scratchReader.readF64()
+  }
+
+  fn readString(length: i32, encoding: Encoding): string {
+    if length == 0 {
+      return ""
+    }
+    return encoding.decode(this.readBytes(length))
+  }
+
+  fn read8BitJulianDate(): JulianDate {
+    let day = this.readInt()
+    let milliseconds = this.readInt()
+    return JulianDate(day, milliseconds)
+  }
+
+  fn readDateTime(): JulianDate {
+    let day = this.readBitLong()
+    let milliseconds = this.readBitLong()
+    return JulianDate(day, milliseconds)
+  }
+
+  fn readTimeSpan(): ElapsedTime {
+    let days = this.readBitLong()
+    let milliseconds = this.readBitLong()
+    return ElapsedTime(days, milliseconds)
+  }
+
+  // SetPositionByFlag: from the bit at `position` (the "string stream present" flag), the start of the string
+  // stream; when it is absent, isEmpty and the position at the end. ACadSharp never clears isEmpty, which a reader
+  // used for more than one object would carry over; this one clears it first.
+  fn setPositionByFlag(position: i53): i53 {
+    this.isEmpty = false
+    this.setPositionInBits(position)
+    if this.readBit() {
+      let start = this.stringStreamStart(position)
+      this.setPositionInBits(start)
+      return start
+    }
+    this.isEmpty = true
+    this.position = this.data.length
+    return position
+  }
+
+  // applyFlagToPosition: the string data size sits 16 bytes before the end bit, and 16 more when it has 0x8000 set;
+  // returns where the string data starts.
+  private fn stringStreamStart(lastPos: i53): i53 {
+    var length = lastPos - 16
+    this.setPositionInBits(length)
+    let lowSize = (i32)this.readUShort()
+    if (lowSize & 0x8000) == 0 {
+      return length - (i53)lowSize
+    }
+    length = length - 16
+    this.setPositionInBits(length)
+    let hiSize = (i53)this.readUShort()
+    return length - ((i53)(lowSize & 0x7FFF) + hiSize * 32768)
+  }
+
+  fn read2BitDouble(): XY {
+    let x = this.readBitDouble()
+    let y = this.readBitDouble()
+    return XY(x, y)
+  }
+
+  fn read2BitDoubleWithDefault(defValues: XY): XY {
+    let x = this.readBitDoubleWithDefault(defValues.x)
+    let y = this.readBitDoubleWithDefault(defValues.y)
+    return XY(x, y)
+  }
+
+  // Read2Bits: BB.
+  fn read2Bits(): u8 {
+    var value = 0
+    if this.bitShift == 0 {
+      this.advanceByte()
+      value = this.lastByte >> 6
+      this.bitShift = 2
+    } else if this.bitShift == 7 {
+      let lastValue = (this.lastByte << 1) & 2
+      this.advanceByte()
+      value = lastValue | (this.lastByte >> 7)
+      this.bitShift = 1
+    } else {
+      value = (this.lastByte >> (6 - this.bitShift)) & 3
+      this.bitShift = (this.bitShift + 2) & 7
+    }
+    return (u8)value
+  }
+
+  fn read2RawDouble(): XY {
+    let x = this.readDouble()
+    let y = this.readDouble()
+    return XY(x, y)
+  }
+
+  fn read3BitDouble(): XYZ {
+    let x = this.readBitDouble()
+    let y = this.readBitDouble()
+    let z = this.readBitDouble()
+    return XYZ(x, y, z)
+  }
+
+  fn read3BitDoubleWithDefault(defValues: XYZ): XYZ {
+    let x = this.readBitDoubleWithDefault(defValues.x)
+    let y = this.readBitDoubleWithDefault(defValues.y)
+    let z = this.readBitDoubleWithDefault(defValues.z)
+    return XYZ(x, y, z)
+  }
+
+  fn read3RawDouble(): XYZ {
+    let x = this.readDouble()
+    let y = this.readDouble()
+    let z = this.readDouble()
+    return XYZ(x, y, z)
+  }
+
+  // ReadBit: B.
+  fn readBit(): bool {
+    if this.bitShift == 0 {
+      this.advanceByte()
+      this.bitShift = 1
+      return (this.lastByte & 128) == 128
+    }
+    let value = ((this.lastByte << this.bitShift) & 128) == 128
+    this.bitShift = (this.bitShift + 1) & 7
+    return value
+  }
+
+  fn readBitAsShort(): i16 => if this.readBit() { 1 } else { 0 }
+
+  // ReadBitDouble: BD.
+  fn readBitDouble(): f64 {
+    let code = this.read2Bits()
+    if code == 0 {
+      return this.readDouble()
+    }
+    if code == 1 {
+      return 1.0
+    }
+    if code == 2 {
+      return 0.0
+    }
+    throw Error("Failed to read ReadBitDouble")
+  }
+
+  // ReadBitDoubleWithDefault: DD. 01 patches the default's low 4 bytes, 10 its bytes 4-5 and then 0-3.
+  fn readBitDoubleWithDefault(def: f64): f64 {
+    let code = this.read2Bits()
+    if code == 0 {
+      return def
+    }
+    if code == 1 {
+      let low = (u64)this.readUInt()
+      return f64.fromBits((i64)(((u64)f64.toBits(def) & 0xFFFFFFFF00000000u64) | low))
+    }
+    if code == 2 {
+      let b4 = (u64)this.readByte()
+      let b5 = (u64)this.readByte()
+      let low = (u64)this.readUInt()
+      return f64.fromBits((i64)(((u64)f64.toBits(def) & 0xFFFF000000000000u64) | (b4 << 32) | (b5 << 40) | low))
+    }
+    return this.readDouble()
+  }
+
+  // ReadBitExtrusion: BE, a plain 3BD before R2000.
+  open fn readBitExtrusion(): XYZ => this.read3BitDouble()
+
+  // ReadBitLong: BL.
+  fn readBitLong(): i32 {
+    let code = this.read2Bits()
+    if code == 0 {
+      return this.readInt()
+    }
+    if code == 1 {
+      return (i32)this.readByte()
+    }
+    if code == 2 {
+      return 0
+    }
+    throw Error("Failed to read ReadBitLong")
+  }
+
+  // ReadBitLongLong: BLL, a 3-bit byte count and that many bytes, least significant first.
+  fn readBitLongLong(): i64 {
+    var value = 0u64
+    let size = this.read3Bits()
+    var i = 0
+    while i < size {
+      let b = (u64)this.readByte()
+      value = value + (b << (i * 8))
+      i += 1
+    }
+    return (i64)value
+  }
+
+  // ReadBitShort: BS.
+  fn readBitShort(): i16 {
+    let code = this.read2Bits()
+    if code == 0 {
+      return this.readShort()
+    }
+    if code == 1 {
+      return (i16)this.readByte()
+    }
+    if code == 2 {
+      return 0i16
+    }
+    return 256i16
+  }
+
+  fn readBitShortAsBool(): bool => this.readBitShort() != 0
+
+  // ReadBitThickness: BT, a plain BD before R2000.
+  open fn readBitThickness(): f64 => this.readBitDouble()
+
+  // ReadCmColor: CMC, a color index before R2004.
+  // CMC. `names` reads the color's names where they are stored apart (see DwgBitReaderAC18); ACadSharp's unused
+  // `useTextStream` flag has no use here.
+  open fn readCmColor(names: DwgBitReader? = null): Color => Color.fromIndex(this.readBitShort())
+
+  // CMC in full, as R2004 and later write it: BS index (unused), BL rgb, RC flags, then the color name and book name
+  // when the flags say so. The rgb's top byte 0xC2 is a true color, 0xC3 an index, and 0xC0000000 ByLayer. From R2007
+  // a section keeps its text in a string stream, and `names` reads them there, as ACadSharp's DwgMergedReader does; an
+  // empty stream has no names. ACadSharp's table readers read their colors so in every version
+  // (ReadCmColor(useTextStream: R2004Pre)).
+  fn readFullCmColor(names: DwgBitReader? = null): Color {
+    this.readBitShort()
+    let color = Color.fromCmValue((u32)this.readBitLong())
+    let id = (i32)this.readByte()
+    let text: DwgBitReader = names ?? this
+    if (id & 1) == 1 && text.isEmpty == false {
+      text.readVariableText()
+    }
+    if (id & 2) == 2 && text.isEmpty == false {
+      text.readVariableText()
+    }
+    return color
+  }
+
+  fn readColorByIndex(): Color => Color.fromIndex(this.readBitShort())
+
+  // ReadEnColor: ENC, a color index before R2004.
+  open fn readEnColor(): EnColor {
+    let colorNumber = this.readBitShort()
+    return EnColor(Color.fromIndex(colorNumber), transparencyByLayer, false)
+  }
+
+  // ReadModularChar: MC, 7 bits per byte while the high bit is set.
+  fn readModularChar(): i53 {
+    let first = (i32)this.readByte()
+    var value: i53 = (i53)(first & 0x7F)
+    var more = (first & 0x80) != 0
+    var factor: i53 = 1
+    while more {
+      factor = factor * 128
+      let last = (i32)this.readByte()
+      value = value + (i53)(last & 0x7F) * factor
+      more = (last & 0x80) != 0
+    }
+    return value
+  }
+
+  // ReadModularShort: MS, 15 bits per two bytes while the second byte's high bit is set.
+  fn readModularShort(): i32 {
+    var shift = 15
+    var b1 = (i32)this.readByte()
+    var b2 = (i32)this.readByte()
+    var flag = (b2 & 0x80) == 0
+    var value = b1 | ((b2 & 0x7F) << 8)
+    while !flag {
+      b1 = (i32)this.readByte()
+      b2 = (i32)this.readByte()
+      flag = (b2 & 0x80) == 0
+      value = value | (b1 << shift)
+      shift += 8
+      value = value | ((b2 & 0x7F) << shift)
+      shift += 7
+    }
+    return value
+  }
+
+  // ReadObjectType: OT, a BS before R2010.
+  open fn readObjectType(): ObjectType => (ObjectType)((i32)this.readBitShort())
+
+  fn readRawChar(): u8 => this.readByte()
+
+  // ReadRawLong: RL, a 4-byte signed long.
+  fn readRawLong(): i32 => this.readInt()
+
+  fn readRawULong(): u64 => this.readULong()
+
+  fn readSentinel(): Bytes => this.readBytes(16)
+
+  // ReadSignedModularChar: a modular char whose last byte carries the sign in 0x40. ACadSharp's two branches (byte
+  // aligned or not) read the same bytes; its unaligned one sums in 32 bits, which a value past 2^31 would wrap.
+  fn readSignedModularChar(): i53 {
+    let first = (i32)this.readByte()
+    if (first & 0x80) == 0 {
+      let small = (i53)(first & 0x3F)
+      return if (first & 0x40) != 0 { -small } else { small }
+    }
+    var sum: i53 = (i53)(first & 0x7F)
+    var factor: i53 = 1
+    var current = 0
+    var more = true
+    while more {
+      factor = factor * 128
+      current = (i32)this.readByte()
+      if (current & 0x80) != 0 {
+        sum = sum + (i53)(current & 0x7F) * factor
+      } else {
+        more = false
+      }
+    }
+    let value = sum + (i53)(current & 0x3F) * factor
+    return if (current & 0x40) != 0 { -value } else { value }
+  }
+
+  // HandleReference: H, |CODE (4 bits)|COUNTER (4 bits)|HANDLE or OFFSET|. Sets referenceType from the code's low
+  // two bits, as ACadSharp does (so SoftPointer and HardPointer, 4 and 5, never come out).
+  fn handleReference(referenceHandle: i53 = 0): i53 {
+    let form = (i32)this.readByte()
+    let code = form >> 4
+    let counter = form & 0x0F
+    this.referenceType = (DwgReferenceType)(code & 3)
+    if code <= 0x5 {
+      return this.readHandle(counter)
+    }
+    if code == 0x6 {
+      return referenceHandle + 1
+    }
+    if code == 0x8 {
+      return referenceHandle - 1
+    }
+    if code == 0xA {
+      return referenceHandle + this.readHandle(counter)
+    }
+    if code == 0xC {
+      return referenceHandle - this.readHandle(counter)
+    }
+    throw Error("[HandleReference] invalid reference code with value: ${code}")
+  }
+
+  // readHandle: `length` bytes, most significant first.
+  private fn readHandle(length: i32): i53 {
+    var value: i53 = 0
+    var i = 0
+    while i < length {
+      value = value * 256 + (i53)this.readByte()
+      i += 1
+    }
+    return value
+  }
+
+  // ReadTextUnicode: TU before R2007, a raw short length, the DWG code page index, then the bytes. ACadSharp casts
+  // the index to a Windows code page number, which in practice decodes as UTF-8; this decodes in the page the index
+  // names, as DwgReader does for the drawing's own code page.
+  open fn readTextUnicode(): string {
+    let textLength = (i32)this.readShort()
+    let encodingKey = (i32)this.readByte()
+    if textLength == 0 {
+      return ""
+    }
+    return this.readString(textLength, encodingForDwgIndex(encodingKey))
+  }
+
+  // ReadVariableText: TV, a BS length and the bytes in the drawing's code page.
+  open fn readVariableText(): string {
+    let length = (i32)this.readBitShort()
+    if length > 0 {
+      return this.readString(length, this.encoding).replaceAll("\0", "")
+    }
+    return ""
+  }
+
+  // Advance: skip offset - 1 whole bytes, then read one through the shift.
+  fn advance(offset: i32) {
+    if offset > 1 {
+      this.pos += offset - 1
+    }
+    this.readByte()
+  }
+
+  // AdvanceByte: the next raw byte becomes the partly read one.
+  fn advanceByte() {
+    this.lastByte = (i32)this.data[this.pos]
+    this.pos += 1
+  }
+
+  fn positionInBits(): i53 {
+    var bits: i53 = (i53)this.pos * 8
+    if this.bitShift > 0 {
+      bits = bits + (i53)(this.bitShift - 8)
+    }
+    return bits
+  }
+
+  // ResetShift: drop the partly read byte and read a raw little-endian short.
+  fn resetShift(): u16 {
+    this.bitShift = 0
+    this.advanceByte()
+    let low = this.lastByte
+    this.advanceByte()
+    return (u16)(low | (this.lastByte << 8))
+  }
+
+  fn setPositionInBits(position: i53) {
+    this.position = (i32)(position / 8)
+    this.bitShift = (i32)(position % 8)
+    if this.bitShift > 0 {
+      this.advanceByte()
+    }
+  }
+
+  private fn read3Bits(): i32 {
+    var value = 0
+    if this.readBit() {
+      value = 1
+    }
+    value = value << 1
+    if this.readBit() {
+      value = value | 1
+    }
+    value = value << 1
+    if this.readBit() {
+      value = value | 1
+    }
+    return value
+  }
+}
+
+// DwgStreamReaderAC15 (R2000): the extrusion and thickness gain a "default" bit.
+open class DwgBitReaderAC15 : DwgBitReader {
+  constructor(data: Bytes, position: i32 = 0) {
+    super(data, position)
+  }
+
+  override fn readBitExtrusion(): XYZ => if this.readBit() { axisZ } else { this.read3BitDouble() }
+
+  override fn readBitThickness(): f64 => if this.readBit() { 0.0 } else { this.readBitDouble() }
+}
+
+// DwgStreamReaderAC18 (R2004): colors carry true color, names and transparency.
+open class DwgBitReaderAC18 : DwgBitReaderAC15 {
+  constructor(data: Bytes, position: i32 = 0) {
+    super(data, position)
+  }
+
+  override fn readCmColor(names: DwgBitReader? = null): Color => this.readFullCmColor(names)
+
+  // ENC: BS size and flags. 0x4000 a book color (ByBlock here; the entity's template finds its DBCOLOR), 0x8000 a true
+  // color in a BL, else the index in the low 12 bits; 0x2000 a transparency BL after it, which is ByLayer without it.
+  // A size of 0 is index 0, ByBlock, without a transparency: ACadSharp's makes it opaque, where the DXF twins hold no
+  // transparency (440) for those entities.
+  override fn readEnColor(): EnColor {
+    let size = (i32)this.readBitShort()
+    let flags = size & 0xFF00
+    var color = colorByBlock
+    var isBookColor = false
+    if (flags & 0x4000) > 0 {
+      isBookColor = true
+    } else if (flags & 0x8000) > 0 {
+      let rgb = (u32)this.readBitLong()
+      color = Color.fromRgb((u8)(rgb >> 16), (u8)(rgb >> 8), (u8)rgb)
+    } else {
+      color = Color.fromIndex((i16)(size & 0xFFF))
+    }
+    var transparency = transparencyByLayer
+    if (flags & 0x2000) > 0 {
+      transparency = Transparency.fromAlphaValue(this.readBitLong())
+    }
+    return EnColor(color, transparency, isBookColor)
+  }
+}
+
+// DwgStreamReaderAC21 (R2007): text is UTF-16LE, its length counted in characters.
+open class DwgBitReaderAC21 : DwgBitReaderAC18 {
+  constructor(data: Bytes, position: i32 = 0) {
+    super(data, position)
+  }
+
+  override fn readTextUnicode(): string {
+    let textLength = (i32)this.readShort()
+    if textLength == 0 {
+      return ""
+    }
+    return this.readString((i32)(i16)(textLength << 1), unicodeText).replaceAll("\0", "")
+  }
+
+  override fn readVariableText(): string {
+    let textLength = (i32)this.readBitShort()
+    if textLength == 0 {
+      return ""
+    }
+    return this.readString((i32)(i16)(textLength << 1), unicodeText).replaceAll("\0", "")
+  }
+}
+
+// DwgStreamReaderAC24 (R2010 and later): the object type is a 2-bit code and one or two bytes.
+class DwgBitReaderAC24 : DwgBitReaderAC21 {
+  constructor(data: Bytes, position: i32 = 0) {
+    super(data, position)
+  }
+
+  override fn readObjectType(): ObjectType {
+    let pair = this.read2Bits()
+    var value = 0
+    if pair == 0 {
+      value = (i32)this.readByte()
+    } else if pair == 1 {
+      value = 0x1F0 + (i32)this.readByte()
+    } else {
+      value = (i32)this.readShort()
+    }
+    return (ObjectType)value
+  }
+}

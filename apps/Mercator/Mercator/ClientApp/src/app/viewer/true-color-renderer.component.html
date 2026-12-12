@@ -1,0 +1,13 @@
+<div class="true-color" data-true-color (pointerup)="settle()" (change)="settle()" (keyup)="settle()">
+  <bs-color-picker
+    [size]="options()?.['size'] ?? 140"
+    [allowAlpha]="false"
+    [title]="'app.trueColorPickerTitle' | t"
+    [value]="shown()"
+    (valueChange)="track($event)"
+  ></bs-color-picker>
+  <span class="true-color-code">
+    <span class="true-color-swatch" [style.background-color]="shown()"></span>
+    <code data-true-color-hex>{{ shown() }}</code>
+  </span>
+</div>

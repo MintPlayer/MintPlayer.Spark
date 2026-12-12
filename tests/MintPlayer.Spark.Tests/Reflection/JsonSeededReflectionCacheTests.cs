@@ -45,12 +45,12 @@ public class JsonSeededReflectionCacheTests : SparkTestDriver
             },
         };
 
-        _factory = new SparkEndpointFactory<TestSparkContext>(Store, [personModel]);
+        _factory = new SparkEndpointFactory<TestSparkContext>(Database, [personModel]);
         _executor = _factory.GetService<IQueryExecutor>();
 
         // Seed from the JSON fixture copied to the test output directory by the .csproj
         // <Content Include="Reflection\Fixtures\**\*.json" /> rule.
-        await SeedFromJsonAsync("Reflection/Fixtures/people.json");
+        await _factory.SeedFromJsonAsync("Reflection/Fixtures/people.json");
     }
 
     public override async Task DisposeAsync()
@@ -76,16 +76,16 @@ public class JsonSeededReflectionCacheTests : SparkTestDriver
 
         var rows = result.Items
             .Select(po => (
-                Id: po.Id,
+                Id: po.Id?.ToLowerInvariant(), // ids compare ignoring case: a relational store keeps them lower case (#536 D7)
                 Name: po.Breadcrumb, // GetEntityDisplayName(Breadcrumb = "{LastName}") → AccessorCache.GetGetter
                 FirstName: po.Values.Single(a => a.Key == "FirstName").Value?.ToString(),
                 LastName: po.Values.Single(a => a.Key == "LastName").Value?.ToString()))
             .ToList();
 
         rows.Should().Equal(
-            ("people/2-A", "Hopper", "Grace", "Hopper"),
-            ("people/1-A", "Lovelace", "Ada", "Lovelace"),
-            ("people/3-A", "Torvalds", "Linus", "Torvalds"));
+            ("people/2-a", "Hopper", "Grace", "Hopper"),
+            ("people/1-a", "Lovelace", "Ada", "Lovelace"),
+            ("people/3-a", "Torvalds", "Linus", "Torvalds"));
     }
 
     [Fact]

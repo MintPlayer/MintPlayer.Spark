@@ -1,3 +1,5 @@
+using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -5,7 +7,7 @@ using MintPlayer.Spark.Http;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
-using Raven.Client.Documents;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Mcp;
 
@@ -28,14 +30,16 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// <see cref="SparkIdentityProviderMcpOptions.MetadataDocumentCacheFor"/>.
 /// </para>
 /// </remarks>
-internal sealed partial class OidcClientMetadataDocuments(
-    IDocumentStore store,
-    IHttpClientFactory httpClients,
-    SparkIdentityProviderOptions options,
-    OidcAgentRegistrationLimiter limiter,
-    OidcAudit audit,
-    ILogger<OidcClientMetadataDocuments> logger)
+[Register(ServiceLifetime.Singleton, "OidcAgentServices")]
+internal sealed partial class OidcClientMetadataDocuments
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IHttpClientFactory httpClients;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+    [Inject] private readonly OidcAgentRegistrationLimiter limiter;
+    [Inject] private readonly OidcAudit audit;
+    [Inject] private readonly ILogger<OidcClientMetadataDocuments> logger;
+
     /// <summary>The SSRF-safe named client that fetches metadata documents.</summary>
     public const string HttpClientName = "Spark.IdentityProvider.ClientMetadataDocument";
 
@@ -91,7 +95,7 @@ internal sealed partial class OidcClientMetadataDocuments(
         if (CheckClientId(clientId) is { } invalid)
             return (null, invalid);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var id = OidcAgentClients.ApplicationId(clientId);
         var existing = await session.LoadAsync<OidcApplication>(id, ct);
         if (existing is not null && !string.Equals(existing.ClientId, clientId, StringComparison.Ordinal))
@@ -111,7 +115,7 @@ internal sealed partial class OidcClientMetadataDocuments(
             return (null, error);
         }
 
-        var app = existing ?? new OidcApplication { Id = id, ClientId = clientId, CreatedAt = DateTime.UtcNow, Enabled = true };
+        var app = existing ?? new OidcApplication { Id = Id<OidcApplication>.FromTrusted(id), ClientId = clientId, CreatedAt = DateTime.UtcNow, Enabled = true };
         OidcAgentClients.ApplyAgentDefaults(app, mcp);
         app.AgentRegistration = OidcAgentRegistrations.MetadataDocument;
         app.DisplayName = OidcAgentClients.NameOf(document.ClientName, new Uri(clientId).Host);
@@ -124,7 +128,7 @@ internal sealed partial class OidcClientMetadataDocuments(
         {
             try
             {
-                await OidcClientIdReservation.ReserveAsync(session, app);
+                await OidcClientIdReservation.ReserveAsync(session, app, ct);
             }
             catch (Abstractions.SparkValidationException)
             {
@@ -133,7 +137,7 @@ internal sealed partial class OidcClientMetadataDocuments(
             await session.StoreAsync(app, ct);
         }
 
-        await audit.RecordAsync(session, OidcAuditKinds.MetadataDocumentRegistration, actorId: null, app.Id, ipAddress: address,
+        await audit.RecordAsync(session, OidcAuditKinds.MetadataDocumentRegistration, actorId: null, app.Id.Value, ipAddress: address,
             details: new Dictionary<string, string> { ["clientId"] = clientId, ["created"] = (existing is null).ToString() }, ct: ct);
         await session.SaveChangesAsync(ct);
         return (app, null);

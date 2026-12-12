@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -33,6 +34,7 @@ namespace CodeCoverage.Tests.Controllers;
 /// boots throw "Collection was modified; enumeration operation may not execute".
 /// </para>
 /// </remarks>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class SparkAuthorizeEndToEndTests
 {
@@ -165,7 +167,7 @@ public class SparkAuthorizeEndToEndTests
     /// </summary>
     private async Task SeedParityAsync()
     {
-        using (var seed = fixture.Store.OpenAsyncSession())
+        using (var seed = fixture.Store.OpenSession())
         {
             await seed.StoreAsync(
                 new Entities.Account { GitHubId = 45300, Provider = EForgeProvider.GitHub, Login = "parity-org", Type = "Organization" },
@@ -183,7 +185,7 @@ public class SparkAuthorizeEndToEndTests
             }, Entities.Repository.DocumentId(EForgeProvider.GitHub, ParityPublicId));
             await seed.SaveChangesAsync();
         }
-        fixture.WaitForIndexing();
+        await fixture.WaitForViewsAsync();
     }
 
     /// <summary>
@@ -283,7 +285,7 @@ public class SparkAuthorizeEndToEndTests
     private async Task SeedParityCommitsAsync()
     {
         await SeedParityAsync();
-        using (var seed = fixture.Store.OpenAsyncSession())
+        using (var seed = fixture.Store.OpenSession())
         {
             foreach (var repo in new[] { ParityPrivateId, ParityPublicId })
             {
@@ -301,7 +303,7 @@ public class SparkAuthorizeEndToEndTests
             }
             await seed.SaveChangesAsync();
         }
-        fixture.WaitForIndexing();
+        await fixture.WaitForViewsAsync();
     }
 
     /// <summary>

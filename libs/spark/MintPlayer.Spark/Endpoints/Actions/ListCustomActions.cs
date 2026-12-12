@@ -61,9 +61,16 @@ internal sealed partial class ListCustomActions : IPostEndpoint<ListCustomAction
         var result = new List<ActionDescription>();
         foreach (var action in catalogue.Actions)
         {
+            // A client action (#753, G8) runs in the browser, on an object that lives there: it is offered only on a
+            // JSON-only virtual type, never on a stored one (D11), and needs no C# class.
+            if (action.IsClientAction)
+            {
+                if (entityType.ClrType is not null)
+                    continue;
+            }
             // A custom action needs a C# implementation; New, Edit and Delete are the framework's own
             // (#460 D18, #467 D7) and are governed by the ordinary New/T, Edit/T and Delete/T rights.
-            if (!action.IsBuiltIn && !registeredActions.Contains(action.Name, StringComparer.OrdinalIgnoreCase))
+            else if (!action.IsBuiltIn && !registeredActions.Contains(action.Name, StringComparer.OrdinalIgnoreCase))
                 continue;
 
             // Resource = "{ActionName}/{EntityTypeName}".
@@ -96,7 +103,8 @@ internal sealed partial class ListCustomActions : IPostEndpoint<ListCustomAction
         definition.Variant,
         definition.Offset,
         definition.IsBuiltIn ? true : null,
-        definition.RequiresClient);
+        definition.RequiresClient,
+        definition.IsClientAction ? Models.ActionDefinition.RunsOnClient : null);
 
     /// <summary>
     /// One listed action. Lower-case members because this is the wire shape, serialized as-is. Text is
@@ -118,6 +126,9 @@ internal sealed partial class ListCustomActions : IPostEndpoint<ListCustomAction
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         bool? isDefault,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        string? requiresClient);
+        string? requiresClient,
+        // "client" for an action the browser runs (#753, G8); omitted for one the server runs.
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        string? runsOn);
 #pragma warning restore IDE1006
 }

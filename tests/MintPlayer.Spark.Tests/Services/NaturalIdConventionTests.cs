@@ -15,7 +15,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// assumed from the documentation.
 /// </para>
 /// </summary>
-public class NaturalIdConventionTests : SparkTestDriver
+public class NaturalIdConventionTests : RavenSparkTestDriver
 {
     private class Car : IHasNaturalId
     {
@@ -33,14 +33,13 @@ public class NaturalIdConventionTests : SparkTestDriver
         public string? Label { get; set; }
     }
 
-    // No PreInitialize override: SparkTestDriver installs Spark's id conventions for every
+    // No PreInitialize override: RavenSparkTestDriver installs Spark's id conventions for every
     // fixture. This file used to do it by hand, which is how the gap was noticed.
-    private IDocumentStore SparkStore() => Store;
 
     [Fact]
     public async Task An_entity_that_derives_its_id_is_stored_under_it()
     {
-        var store = SparkStore();
+        var store = Store;
 
         using (var session = store.OpenAsyncSession())
         {
@@ -58,16 +57,16 @@ public class NaturalIdConventionTests : SparkTestDriver
     [Fact]
     public async Task An_ordinary_entity_still_gets_a_generated_id()
     {
-        var store = SparkStore();
+        var store = Store;
 
         using var session = store.OpenAsyncSession();
         var trailer = new Trailer { Label = "flatbed" };
         await session.StoreAsync(trailer);
         await session.SaveChangesAsync();
 
-        trailer.Id.Should().StartWith("Trailers/",
-            "installing the natural-id convention must not disturb the default for everything else");
-        Guid.TryParse(trailer.Id!["Trailers/".Length..], out _).Should().BeTrue();
+        trailer.Id.Should().StartWith("trailers/",
+            "installing the natural-id convention must not disturb the default (lower case since #536 D7) for everything else");
+        Guid.TryParse(trailer.Id!["trailers/".Length..], out _).Should().BeTrue();
     }
 
     /// <summary>
@@ -77,7 +76,7 @@ public class NaturalIdConventionTests : SparkTestDriver
     [Fact]
     public async Task The_derived_id_makes_lookup_by_business_key_a_point_load()
     {
-        var store = SparkStore();
+        var store = Store;
 
         using (var session = store.OpenAsyncSession())
         {
@@ -98,7 +97,7 @@ public class NaturalIdConventionTests : SparkTestDriver
     [Fact]
     public async Task Two_entities_with_the_same_natural_id_are_the_same_document()
     {
-        var store = SparkStore();
+        var store = Store;
 
         using (var first = store.OpenAsyncSession())
         {

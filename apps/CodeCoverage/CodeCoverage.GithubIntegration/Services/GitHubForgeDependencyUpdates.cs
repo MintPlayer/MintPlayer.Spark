@@ -7,8 +7,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
-using Raven.Client.Documents.Session;
 using Account = CodeCoverage.Entities.Account;
 using Repository = CodeCoverage.Entities.Repository;
 
@@ -27,7 +27,7 @@ public partial class GitHubForgeDependencyUpdates : IForgeDependencyUpdates
 {
     [Inject] private readonly IGitHubInstallationService installationService;
     [Inject] private readonly IHttpClientFactory httpClientFactory;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     private static readonly Uri ApiBase = new("https://api.github.com/");
     private const string ApiVersion = "2022-11-28";
@@ -191,17 +191,6 @@ public partial class GitHubForgeDependencyUpdates : IForgeDependencyUpdates
         => new((int)(Num(pull, "number") ?? 0), Str(Child(pull, "head"), "ref") ?? string.Empty, Str(Child(pull, "head"), "sha") ?? string.Empty,
             Str(Child(pull, "base"), "ref") ?? string.Empty, Str(pull, "state") == "open", Flag(pull, "merged") || Str(pull, "merged_at") is not null,
             Flag(pull, "draft"), Str(pull, "html_url"));
-
-    public async Task AddCommentReactionAsync(Repository repository, long commentId, EForgeReaction reaction, CancellationToken cancellationToken = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(commentId);
-        using var reply = await SendAsync(repository, HttpMethod.Post, $"{RepoPath(repository)}/issues/comments/{commentId.ToString(CultureInfo.InvariantCulture)}/reactions",
-            new Dictionary<string, object?>
-            {
-                ["content"] = reaction switch { EForgeReaction.ThumbsUp => "+1", EForgeReaction.ThumbsDown => "-1", _ => "eyes" },
-            }, cancellationToken);
-        EnsureSuccess(reply, "issues=write");
-    }
 
     // ── The check run ───────────────────────────────────────────────────────────────────────────
 

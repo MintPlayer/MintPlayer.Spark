@@ -13,6 +13,7 @@
         </div>
       </bs-alert>
     }
+    <spark-page-notifications [notifications]="currentItem.notifications" />
     @if (showChrome()) {
     <div class="spark-actionbar py-2">
       <bs-priority-nav [items]="navItems()" [moreLabel]="lang.t('common.more')" [collapseAt]="'sm'">
@@ -22,12 +23,12 @@
         </button>
         <!-- Edit and Delete are the composed catalogue's (#467, D8): label, icon and variant included. -->
         @if (editAction(); as edit) {
-          <button *sparkPriorityNavItem="2" [class]="builtInActionClass(edit, 'primary')" (click)="onEdit()">
+          <button *sparkPriorityNavItem="2" [class]="builtInActionClass(edit, 'primary')" [attr.title]="(edit.description | resolveTranslation) || null" (click)="onEdit()">
             @if (edit.icon) { <spark-icon [name]="edit.icon" /> } {{ edit.label | resolveTranslation }}
           </button>
         }
         @if (deleteAction(); as del) {
-          <button *sparkPriorityNavItem="3" [class]="builtInActionClass(del, 'danger')" (click)="onDelete()">
+          <button *sparkPriorityNavItem="3" [class]="builtInActionClass(del, 'danger')" [attr.title]="(del.description | resolveTranslation) || null" (click)="onDelete()">
             @if (del.icon) { <spark-icon [name]="del.icon" /> } {{ del.label | resolveTranslation }}
           </button>
         }
@@ -35,7 +36,7 @@
           @for (action of visibleCustomActions(); track action.name) {
             @let unavailable = customActionUnavailableReason(action);
             <button *sparkPriorityNavItem="10 + action.offset" [class]="customActionClass(action)" [attr.data-action]="action.name"
-                    [disabled]="runningAction() !== null || unavailable !== null" [attr.title]="unavailable" (click)="onCustomAction(action)">
+                    [disabled]="runningAction() !== null || unavailable !== null" [attr.title]="unavailable ?? ((action.description | resolveTranslation) || null)" (click)="onCustomAction(action)">
               {{ action.label | resolveTranslation }}
             </button>
           }
@@ -73,8 +74,10 @@
       <ng-container *ngTemplateOutlet="beforeQueriesTpl; context: { $implicit: currentItem, entityType: et }"></ng-container>
     }
     @for (subQuery of (showQueries() ? subQueries() : []); track subQuery.query) {
-      <!-- The entry's selectionMode overrides the query's own for this parent (#460, D17). -->
-      <spark-query-card [queryId]="subQuery.query" [parentId]="currentItem.id!" [parentType]="et.name"
+      <!-- The entry's selectionMode overrides the query's own for this parent (#460, D17). Its section id is the query's
+           alias (#721), which the server serves as the entry's query. -->
+      <spark-query-card class="spark-section" [attr.id]="sectionIds ? subQuery.query : null"
+                        [queryId]="subQuery.query" [parentId]="currentItem.id!" [parentType]="et.name"
                         [selectionMode]="subQuery.selectionMode ?? null"
                         [parentDeleted]="isDeletedView()"
                         [iconTemplate]="queryIconTemplate()" [captionTemplate]="queryCaptionTemplate()"

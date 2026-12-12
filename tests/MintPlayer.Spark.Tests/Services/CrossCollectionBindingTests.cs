@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Services;
@@ -43,8 +44,12 @@ public class CrossCollectionBindingTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<GuardedContext>(Store,
-            new[] { GuardedDocModel.For(DocTypeId), GuardedCodedModel.For(CodedTypeId) });
+        // The secret and the reference's target are in no model: declared, so a relational store maps their tables (#777).
+        _factory = new SparkEndpointFactory<GuardedContext>(Database,
+            new[] { GuardedDocModel.For(DocTypeId), GuardedCodedModel.For(CodedTypeId) },
+            configureServices: services => services
+                .AddSparkStoredType<Secret>()
+                .AddSparkStoredType<Person>());
         _dbAccess = _factory.GetService<IDatabaseAccess>();
     }
 
@@ -56,7 +61,7 @@ public class CrossCollectionBindingTests : SparkTestDriver
 
     private async Task<string> SeedSecretAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var secret = new Secret { Name = "admin", IsVisible = true, ApiKey = "sk-live-SECRET" };
         await session.StoreAsync(secret);
         await session.SaveChangesAsync();
@@ -82,7 +87,7 @@ public class CrossCollectionBindingTests : SparkTestDriver
 
         await _dbAccess.DeletePersistentObjectAsync(DocTypeId, secretId);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         (await session.LoadAsync<Secret>(secretId)).Should().NotBeNull(
             "a GuardedDoc delete must not erase a Secrets document");
     }
@@ -98,12 +103,18 @@ public class CrossCollectionBindingTests : SparkTestDriver
 
         var act = () => _dbAccess.SavePersistentObjectAsync(po);
 
-        await act.Should().ThrowAsync<SparkRowLevelAccessDeniedException>(
-            "surgically overwriting a foreign document is the core exploit — it must be refused");
+        if (Database.ProviderName is SparkStoreProviders.SqlServer or SparkStoreProviders.PostgreSql)
+            // A relational store keeps each collection in a table of its own: the id cannot reach the secret's row, so the
+            // save is a create under a caller-chosen id, which only an internal caller can make (an HTTP update carries an
+            // etag, and a missing row answers 409). What the exploit needs, the secret's row, is untouched below (#777).
+            await act();
+        else
+            await act.Should().ThrowAsync<SparkRowLevelAccessDeniedException>(
+                "surgically overwriting a foreign document is the core exploit — it must be refused");
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var victim = await session.LoadAsync<Secret>(secretId);
-        victim.Name.Should().Be("admin");
+        victim!.Name.Should().Be("admin");
         victim.ApiKey.Should().Be("sk-live-SECRET", "the secret must survive untouched");
     }
 
@@ -152,8 +163,8 @@ public class CrossCollectionBindingTests : SparkTestDriver
             Name = "Author", DataType = "Reference", Value = secretId, IsValueChanged = true,
         });
 
-        using var session = Store.OpenAsyncSession();
-        await mapper.PopulateObjectValuesAsync(po, container, session.AsSparkSession());
+        using var session = _factory.OpenSession();
+        await mapper.PopulateObjectValuesAsync(po, container, session);
 
         container.Author.Should().BeNull(
             "a reference declared as Person must not resolve a Secrets document by id — that is the "
@@ -170,7 +181,7 @@ public class CrossCollectionBindingTests : SparkTestDriver
         create.AddAttribute(new PersistentObjectAttribute { Name = "Code", DataType = "string", Value = "ABC", IsValueChanged = true });
         create.AddAttribute(new PersistentObjectAttribute { Name = "Payload", DataType = "string", Value = "original", IsValueChanged = true });
         var saved = await _dbAccess.SavePersistentObjectAsync(create);
-        saved.Id.Should().Be(GuardedCoded.GetId("ABC"));
+        saved.Id.Should().Be(GuardedCoded.GetId("ABC").ToLowerInvariant(), "Spark creates every id lower case (#536 D7)");
 
         // A second "create" replaying the same Code derives the same id. Without the H2 fix this
         // takes the New path (GuardedCodedActions permits New) and silently overwrites. With it,
@@ -185,16 +196,16 @@ public class CrossCollectionBindingTests : SparkTestDriver
             "replaying a natural key must not let New rights overwrite an existing document — the "
             + "collision is an edit, and this caller may not edit");
 
-        using var session = Store.OpenAsyncSession();
+        using var session = _factory.OpenSession();
         var doc = await session.LoadAsync<GuardedCoded>(GuardedCoded.GetId("ABC"));
-        doc.Payload.Should().Be("original", "the existing document must be untouched");
+        doc!.Payload.Should().Be("original", "the existing document must be untouched");
     }
 
     [Fact]
     public async Task Same_collection_operations_still_succeed()
     {
         var doc = new GuardedDoc { Name = "legit", IsVisible = true };
-        await SeedAsync(session => session.StoreAsync(doc));
+        await _factory.SeedAsync(session => session.StoreAsync(doc));
         var docId = doc.Id!;
 
         var result = await _dbAccess.GetPersistentObjectAsync(DocTypeId, docId);

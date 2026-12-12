@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Boards.Services;
 
@@ -13,6 +14,7 @@ namespace MintPlayer.Spark.Boards.Services;
 /// The boards the application ships: <c>App_Data/boards.json</c> and <see cref="SparkBoardsOptions.Boards"/> (D11).
 /// Read once and validated at startup; a malformed file refuses startup instead of failing every request.
 /// </summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkBoardRegistry
 {
     public const string FileName = "boards.json";
@@ -32,7 +34,8 @@ internal sealed partial class SparkBoardRegistry
     };
 
     public IReadOnlyDictionary<string, SparkBoardDefinition> Boards
-        => LazyInitializer.EnsureInitialized(ref boards, Load);
+        // Read first: the method group `Load` is a new delegate on every read (#701 M1).
+        => Volatile.Read(ref boards) ?? LazyInitializer.EnsureInitialized(ref boards, Load);
 
     public SparkBoardDefinition? Find(string? id)
         => id is not null && Boards.TryGetValue(id, out var board) ? board : null;

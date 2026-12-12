@@ -1,21 +1,27 @@
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Notifications.Models;
 using MintPlayer.Spark.Notifications.Services;
 using MintPlayer.Spark.WebPush;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Notifications.Messaging;
 
-/// <summary>The queue of Web Push deliveries: one message per device and notification.</summary>
+/// <summary>The notifications' queues.</summary>
 public static class SparkNotificationQueues
 {
+    /// <summary>Web Push deliveries: one message per device and notification.</summary>
     public const string WebPush = "spark-webpush";
+
+    /// <summary>The fan-out of a notification's pushes and mails, once the caller committed it (#536 D50).</summary>
+    public const string FanOut = "spark-notifications";
 }
 
-/// <summary>One push to one device, written to the Messaging outbox in the notifier's <c>SaveChanges</c>.</summary>
+/// <summary>One push to one device, written to the Messaging outbox by a notification's fan-out.</summary>
 [MessageQueue(SparkNotificationQueues.WebPush)]
 public sealed class WebPushDeliveryMessage
 {
@@ -35,21 +41,24 @@ public sealed class WebPushDeliveryMessage
 
 /// <summary>
 /// Sends a <see cref="WebPushDeliveryMessage"/> through the SSRF-safe client (X2). 404/410 deletes the
-/// subscription; 429/5xx throws, so Messaging retries with the queue's backoff; any other refusal is a
-/// configuration problem (VAPID keys, payload) and parks the message as failed.
+/// subscription; 429/5xx throws, so Messaging retries, after the push service's <c>Retry-After</c> when it gave one and
+/// with the queue's backoff otherwise (#800 D10); any other refusal is a configuration problem (VAPID keys, payload) and
+/// parks the message as failed.
 /// </summary>
-internal sealed class WebPushDeliveryHandler(
-    IDocumentStore store,
-    SparkWebPushSender sender,
-    ILogger<WebPushDeliveryHandler> logger) : IRecipient<WebPushDeliveryMessage>
+[Register(typeof(IRecipient<WebPushDeliveryMessage>), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAddEnumerable)]
+internal sealed partial class WebPushDeliveryHandler : IRecipient<WebPushDeliveryMessage>
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkWebPushSender sender;
+    [Inject] private readonly ILogger<WebPushDeliveryHandler> logger;
+
     public async Task HandleAsync(WebPushDeliveryMessage message, CancellationToken cancellationToken = default)
     {
         if (sender.Client is not { } client)
             throw new NonRetryableException("Web Push is not configured (Spark:Notifications:WebPush).");
 
         PushSubscription? subscription;
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             subscription = await session.LoadAsync<PushSubscription>(message.SubscriptionId, cancellationToken);
         if (subscription is null)
             return; // unsubscribed meanwhile
@@ -70,22 +79,33 @@ internal sealed class WebPushDeliveryHandler(
             case WebPushOutcome.Delivered:
                 return;
             case WebPushOutcome.SubscriptionGone:
-                using (var session = store.OpenAsyncSession())
+                using (var session = store.OpenSession())
                 {
-                    session.Delete(message.SubscriptionId);
+                    session.Delete(typeof(PushSubscription), message.SubscriptionId);
                     await session.SaveChangesAsync(cancellationToken);
                 }
                 logger.LogInformation("Push subscription {SubscriptionId} is gone ({Status}); deleted.", message.SubscriptionId, (int)result.StatusCode);
                 return;
             case WebPushOutcome.RetryLater:
-                throw new HttpRequestException($"The push service answered {(int)result.StatusCode}; retrying (Retry-After {result.RetryAfter?.TotalSeconds.ToString() ?? "none"}).");
+                throw RetryLater(result);
             default:
                 throw new NonRetryableException($"The push service refused the message with {(int)result.StatusCode}: {result.Reason}");
         }
     }
+
+    /// <summary>
+    /// What a 429 or 5xx throws, so Messaging retries it. #800 D10: with a <c>Retry-After</c> the push service asked to be
+    /// left alone that long, and a <see cref="RetryAfterException"/> parks the message for it at a fraction of an
+    /// attempt. Without one it is an ordinary failure, with the queue's backoff.
+    /// </summary>
+    internal static Exception RetryLater(WebPushResult result)
+        => result.RetryAfter is { } hint
+            ? new RetryAfterException(hint, $"The push service answered {(int)result.StatusCode}; retrying after its Retry-After of {hint.TotalSeconds} s.")
+            : new HttpRequestException($"The push service answered {(int)result.StatusCode}; retrying with the queue's backoff (no Retry-After).");
 }
 
 /// <summary>The one <see cref="WebPushClient"/> of the application, null while VAPID is not configured.</summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed class SparkWebPushSender : IDisposable
 {
     private readonly VapidAuthorization? vapid;

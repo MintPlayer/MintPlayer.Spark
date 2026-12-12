@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Dashboards.Host;
 
@@ -118,6 +120,7 @@ public static class SparkHostMetrics
 /// <c>usage_usec</c> (the container) against <c>cpu.max</c>'s quota, or every core when it is <c>max</c> (S10); without
 /// cgroups, the process's own processor time. Register it as a singleton: it keeps the previous reading.
 /// </summary>
+[Register(ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 public sealed class SparkCpuUsage
 {
     private readonly string cgroupRoot;

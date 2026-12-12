@@ -1,8 +1,11 @@
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions;
 using System.Globalization;
 using System.Text;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
+using CodeCoverage.Formatting;
 using CodeCoverage.Git;
 using CodeCoverage.Git.MergeQueue;
 using CodeCoverage.MergeQueue;
@@ -10,9 +13,9 @@ using CodeCoverage.WorkflowHooks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -61,7 +64,7 @@ public partial class BackportRegenerationRecipient : IRecipient<BackportRegenera
 /// <summary>A finished workflow run that a pending backport waits for, forwarded onto the versioning lane.</summary>
 public partial class BackportRegenerationEventsRecipient : IRecipient<ForgeWebhookMessage<CiRunCompleted>>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
 
     public async Task HandleAsync(ForgeWebhookMessage<CiRunCompleted> message, CancellationToken cancellationToken = default)
@@ -107,7 +110,7 @@ public sealed record BackportRegenerationPlan(IReadOnlyList<string> Workflows, I
 [Register(typeof(IBackportRegenerationEngine), ServiceLifetime.Scoped)]
 public partial class BackportRegenerationEngine : IBackportRegenerationEngine
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
     [Inject] private readonly IGitWriterSidecar writer;
@@ -116,15 +119,19 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
     [Inject] private readonly TimeProvider time;
     [Inject] private readonly IOptions<MergeQueueOptions> options;
     [Inject] private readonly ILogger<BackportRegenerationEngine> logger;
+    [Inject] private readonly Webhooks.CoverageWebhookPublisher webhooks;
 
     public const int MaxTransientRetries = 6;
 
     /// <summary>Who the merge queue records as having queued a backport (#570 M7); the App, as a writer (<see cref="EMergeQueueCommandSource.Backports"/>).</summary>
     public const string QueueActor = "mintplayer-backports";
 
-    /// <summary>Hands an opened backport pull request to the merge queue (#570 M7, D12); the queue re-checks everything.</summary>
-    internal static Task EnqueueAsync(IMessageOutbox outbox, IAsyncDocumentSession session, string repositoryId, int number, CancellationToken ct)
-        => outbox.EnqueueAsync(session, new MergeQueueSignalMessage
+    /// <summary>
+    /// Hands an opened backport pull request to the merge queue (#570 M7, D12); the queue re-checks everything. Stored in the
+    /// outbox's scope session (#536 D50), so it commits with the caller's save.
+    /// </summary>
+    internal static Task EnqueueAsync(IMessageOutbox outbox, string repositoryId, int number, CancellationToken ct)
+        => outbox.EnqueueAsync(new MergeQueueSignalMessage
         {
             RepositoryId = repositoryId, Kind = EMergeQueueSignal.Command, Number = number, Command = EMergeQueueCommand.Enqueue,
             Actor = QueueActor, Source = EMergeQueueCommandSource.Backports,
@@ -134,10 +141,14 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
     /// Records a backport pull request the App opened (<see cref="BackportPullRequest"/>), so the approval floor and a
     /// writer's approval can tell it from anyone else's. The caller saves the session.
     /// </summary>
-    internal static Task RecordAsync(IAsyncDocumentSession session, string repositoryId, int number, int source, string branch, DateTime nowUtc, CancellationToken ct)
+    internal static Task RecordAsync(ISparkSession session, string repositoryId, int number, int source, string? sourceSha, string branch, DateTime nowUtc,
+        CancellationToken ct)
     {
         var id = BackportPullRequest.DocumentId(repositoryId, number);
-        return session.StoreAsync(new BackportPullRequest { Id = id, Repository = repositoryId, Number = number, Source = source, Branch = branch, OpenedUtc = nowUtc }, id, ct);
+        return session.StoreAsync(new BackportPullRequest
+        {
+            Id = Id<BackportPullRequest>.FromTrusted(id), Repository = repositoryId, Number = number, Source = source, SourceSha = sourceSha, Branch = branch, OpenedUtc = nowUtc,
+        }, id, ct);
     }
     public const string Purpose = "backport regenerate";
 
@@ -167,6 +178,9 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
         }
         if (workflows.Count == 0)
             return new([], [], "`mergeQueue.postRebaseActionName` names no regenerate workflow");
+        // #657 M7 (D17): a whitespace resolution stands only once formatting.yml proved it, from commits the runner can fetch.
+        if (workflows.Contains(FormattingWorkflow.FileName) && (target.ProofOurs is null || target.ProofTheirs is null || target.ProofBase is null))
+            return new([], [], $"the line's platform values were rewritten, so `{FormattingWorkflow.FileName}` cannot prove the whitespace-only resolutions");
 
         // As the merge queue's publish (O37): the list, then each concrete path it does not already allow.
         var globs = new List<string>(section.RegeneratedPaths);
@@ -206,24 +220,24 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
 
     public async Task BeginAsync(Repository repository, BackportRegeneration item, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
-        var id = BackportRegenerations.ForRepository(repository.Id!);
+        session.OptimisticConcurrency = true;
+        var id = BackportRegenerations.ForRepository(repository.Id.Value);
         var document = await session.LoadAsync<BackportRegenerations>(id, cancellationToken);
         if (document is null)
         {
-            document = new BackportRegenerations { Id = id };
+            document = new BackportRegenerations { Id = Id<BackportRegenerations>.FromTrusted(id) };
             await session.StoreAsync(document, id, cancellationToken);
         }
         document.Pending.RemoveAll(p => p.Head == item.Head);
         document.Pending.Add(item);
         item.Note(Now, $"pushed {Short(item.Sha)}; regenerating {item.Paths.Count} file{(item.Paths.Count == 1 ? "" : "s")} with {string.Join(", ", item.Workflows)}");
-        await ScheduleAsync(repository.Id!, item, EBackportRegenerationStep.Dispatch, null, null, cancellationToken);
+        await ScheduleAsync(repository.Id.Value, item, EBackportRegenerationStep.Dispatch, null, null, cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
     }
 
     public async Task HandleStepAsync(BackportRegenerationStepMessage step, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var ct = cancellationToken;
         var repository = await session.LoadAsync<Repository>(step.RepositoryId, ct);
         if (repository is null
@@ -280,7 +294,7 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
             {
                 var delay = TimeSpan.FromSeconds(Math.Min(600, 15 * Math.Pow(2, item.TransientFailures - 1)));
                 logger.LogWarning(ex, "Backport regeneration: {Step} of {Head} in {Repository} failed; retrying in {Delay}", step.Step, item.Head, repository.FullName, delay);
-                await ScheduleAsync(repository.Id!, item, step.Step, delay, step.RunId, ct);
+                await ScheduleAsync(repository.Id.Value, item, step.Step, delay, step.RunId, ct);
             }
         }
         await session.SaveChangesAsync(ct);
@@ -316,12 +330,21 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
         }
 
         var file = item.Workflows[item.Runs.Count];
-        var request = new WorkflowHookRequest(file, item.Head, new Dictionary<string, string>
+        var inputs = new Dictionary<string, string>
         {
             ["expected_sha"] = item.Sha,
             ["pr_number"] = item.Number.ToString(CultureInfo.InvariantCulture),
             ["queue_run_id"] = $"{item.Head.Replace('/', '-')}.{item.Runs.Count + 1}",
-        }, TimeSpan.FromMinutes(item.PostRebaseTimeoutMinutes), Purpose);
+        };
+        // #657 M7 (D18): the proof's three commits; a backport's merge base is the picked commit's own base, never computed.
+        if (file == FormattingWorkflow.FileName)
+        {
+            inputs["mode"] = "pipeline";
+            inputs["ours_sha"] = item.OursSha ?? string.Empty;
+            inputs["theirs_sha"] = item.TheirsSha ?? string.Empty;
+            inputs["merge_base"] = item.MergeBaseSha ?? string.Empty;
+        }
+        var request = new WorkflowHookRequest(file, item.Head, inputs, TimeSpan.FromMinutes(item.PostRebaseTimeoutMinutes), Purpose);
         var dispatch = await hook.DispatchAsync(saga, request, dispatched =>
         {
             // A new generation retires the previous run's timer and poll chain.
@@ -398,7 +421,7 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
 
         // The next workflow runs on the commit this one left.
         item.Generation++;
-        await ScheduleAsync(context.Repository.Id!, item, EBackportRegenerationStep.Dispatch, null, null, ct);
+        await ScheduleAsync(context.Repository.Id.Value, item, EBackportRegenerationStep.Dispatch, null, null, ct);
     }
 
     private Task TimeoutAsync(Context context, CancellationToken ct)
@@ -414,11 +437,13 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
         await hook.AbandonAsync(new Saga(this, context), item.Runs, ct);
         var body = item.Body + (why is null ? RegeneratedNote(item) : NotRegeneratedNote(item.Paths, why));
         var opened = await context.Forge.OpenPullRequestAsync(context.Repository, item.Head, item.Branch, item.Title, body, cancellationToken: ct);
-        await RecordAsync(session, context.Repository.Id!, opened, item.Number, item.Branch, Now, ct);
+        await RecordAsync(session, context.Repository.Id.Value, opened, item.Number, item.SourceSha, item.Branch, Now, ct);
+        await BackportAttempts.RecordAsync(session, webhooks, context.Repository, item.Number, item.SourceSha, item.Branch,
+            why is null ? BackportAttempt.Opened : BackportAttempt.NotRegenerated, opened, why, Now, ct);
         // #570 M7: only a regenerated backport is queued; stale files wait for a person.
         var enqueue = why is null && item.Enqueue;
         if (enqueue)
-            await EnqueueAsync(outbox, session, context.Repository.Id!, opened, ct);
+            await EnqueueAsync(outbox, context.Repository.Id.Value, opened, ct);
         await context.Forge.CommentAsync(context.Repository, item.Number, why is null
             ? $"Backport to `{item.Branch}`: #{opened}, regenerated by {string.Join(", ", item.Workflows.Select(w => $"`{w}`"))}{(enqueue ? ", handed to the merge queue" : "")}."
             : $"Backport to `{item.Branch}`: #{opened}, **not regenerated**: {why}.", ct);
@@ -426,7 +451,7 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
     }
 
     private Task ScheduleAsync(string repositoryId, BackportRegeneration item, EBackportRegenerationStep step, TimeSpan? delay, long? runId, CancellationToken ct)
-        => outbox.EnqueueAsync(session, new BackportRegenerationStepMessage
+        => outbox.EnqueueAsync(new BackportRegenerationStepMessage
         {
             RepositoryId = repositoryId, Head = item.Head, Generation = item.Generation, Step = step, RunId = runId,
         }, delay is null ? null : new BroadcastOptions { Delay = delay }, ct);
@@ -443,9 +468,9 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
 
         public Task ScheduleAsync(EWorkflowHookStep step, TimeSpan? delay, long? runId, CancellationToken cancellationToken) => step switch
         {
-            EWorkflowHookStep.PollRun => engine.ScheduleAsync(context.Repository.Id!, context.Item, EBackportRegenerationStep.PollRun, delay, null, cancellationToken),
-            EWorkflowHookStep.Timeout => engine.ScheduleAsync(context.Repository.Id!, context.Item, EBackportRegenerationStep.Timeout, delay, null, cancellationToken),
-            EWorkflowHookStep.CancelRun => engine.ScheduleAsync(context.Repository.Id!, context.Item, EBackportRegenerationStep.CancelRun, null, runId, cancellationToken),
+            EWorkflowHookStep.PollRun => engine.ScheduleAsync(context.Repository.Id.Value, context.Item, EBackportRegenerationStep.PollRun, delay, null, cancellationToken),
+            EWorkflowHookStep.Timeout => engine.ScheduleAsync(context.Repository.Id.Value, context.Item, EBackportRegenerationStep.Timeout, delay, null, cancellationToken),
+            EWorkflowHookStep.CancelRun => engine.ScheduleAsync(context.Repository.Id.Value, context.Item, EBackportRegenerationStep.CancelRun, null, runId, cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, null),
         };
     }

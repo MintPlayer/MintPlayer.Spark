@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using System.Linq.Expressions;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
@@ -22,6 +24,9 @@ namespace MintPlayer.Spark.Tests.Services;
 /// </remarks>
 public class RowPolicyBreadcrumbTests : SparkTestDriver
 {
+    /// <summary>The documents the tests store, so a relational store maps their tables (#777).</summary>
+    protected override void ConfigureServices(IServiceCollection services) => services.AddSparkStoredType<BpPerson>().AddSparkStoredType<BpCar>().AddSparkStoredType<BpSpot>();
+
     public interface IBpSoftDeletable
     {
         bool IsDeleted { get; set; }
@@ -122,7 +127,7 @@ public class RowPolicyBreadcrumbTests : SparkTestDriver
 
     private async Task SeedAsync(int n)
     {
-        using var seed = Store.OpenAsyncSession();
+        using var seed = OpenSession();
         for (var i = 0; i < n; i++)
         {
             await seed.StoreAsync(new BpPerson { Name = $"P{i}", IsDeleted = i == 1 }, $"people/{i}");
@@ -137,10 +142,10 @@ public class RowPolicyBreadcrumbTests : SparkTestDriver
     {
         await SeedAsync(5);
         var (resolver, spot, _) = Build();
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var spots = (await session.LoadAsync<BpSpot>(Enumerable.Range(0, 5).Select(i => $"spots/{i}"))).Values.Cast<object>().ToList();
 
-        var result = await resolver.ResolveAsync(session.AsSparkSession(), spots, spot);
+        var result = await resolver.ResolveAsync(session, spots, spot);
 
         result.Get("spots/0").Should().Be("CAR-0 (P0) (0,0)", "nothing hides this chain");
         result.Get("cars/1").Should().Be("CAR-1 (—)", "the soft-deleted driver is hidden by a filter policy");
@@ -155,15 +160,15 @@ public class RowPolicyBreadcrumbTests : SparkTestDriver
         const int n = 50;
         await SeedAsync(n);
         var (resolver, spot, counter) = Build();
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var spots = (await session.LoadAsync<BpSpot>(Enumerable.Range(0, n).Select(i => $"spots/{i}"))).Values.Cast<object>().ToList();
 
-        var before = session.Advanced.NumberOfRequests;
-        await resolver.ResolveAsync(session.AsSparkSession(), spots, spot);
-        var added = session.Advanced.NumberOfRequests - before;
+        var before = session.NumberOfRequests;
+        await resolver.ResolveAsync(session, spots, spot);
+        var added = session.NumberOfRequests - before;
 
         added.Should().Be(2, "one batched load per breadcrumb level (cars, then people) — policies add no request");
-        session.Advanced.NumberOfRequests.Should().BeLessThan(30);
+        session.NumberOfRequests.Should().BeLessThan(30);
         counter.Calls.Values.Should().OnlyContain(count => count == 1, "the (type, action) memo covers policies too");
         counter.Calls.Keys.Select(k => k.Action).Distinct().Should().Equal("Read");
     }

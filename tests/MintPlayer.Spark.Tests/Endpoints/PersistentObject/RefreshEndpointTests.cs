@@ -31,10 +31,10 @@ public class RefreshEndpointTests(RefreshEndpointTests.Host host)
     /// One host for the class (M8 item 5). A refresh writes nothing; the save cases create cars
     /// under server-assigned ids and nothing here queries the collection.
     /// </summary>
-    public sealed class Host : SharedSparkHost<RefreshTestContext>
+    public sealed class Host : SparkSharedHost<RefreshTestContext>
     {
         protected override SparkEndpointFactory<RefreshTestContext> CreateFactory()
-            => new(Store, [RefreshTestModels.Car(CarTypeId)]);
+            => new(Database, [RefreshTestModels.Car(CarTypeId)]);
     }
 
     private readonly SparkEndpointFactory<RefreshTestContext> _factory = host.Factory;

@@ -22,10 +22,18 @@ public partial class M_202610162100_BackfillDependencyOnboardingMergeQueue : ISp
     public static string? Description =>
         "Accounts and repositories get the onboarding merge-queue setting with its default, so they can be queried";
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IDocumentStore? raven;
+
+    /// <summary>RavenDB's store: the documents this migration converts were only ever written to RavenDB (#756 PRD D3 (b)).</summary>
+    private IDocumentStore store => raven ?? throw new InvalidOperationException("A RavenDB migration ran without RavenDB.");
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
+        // RavenDB only (#756 PRD D3 (b)): IDocumentStore is registered by UseRavenDb alone, and a database on another
+        // store never held these documents.
+        if (raven is null)
+            return;
+
         await PatchAsync("""
             from Accounts as a update {
                 if (a.DependencyOnboardingMergeQueue === undefined) {

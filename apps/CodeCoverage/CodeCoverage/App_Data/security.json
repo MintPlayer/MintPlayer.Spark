@@ -10,10 +10,12 @@
     "c0e5ad00-0000-4000-8000-000000000001": "Administrators"
   },
   "bindings": {
-    "dashboards:administrators": [ "Administrators" ]
+    "dashboards:administrators": [ "Administrators" ],
+    "notifications:users": [ "Signed-in users" ]
   },
   "libraries": {
-    "identity-provider": false
+    "identity-provider": false,
+    "organizations": false
   },
   "rights": [
     {
@@ -32,6 +34,12 @@
       "key": "c0e5a9e1-0000-4000-8000-000000000011",
       "resource": "QueryRead/Account",
       "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b7",
+      "resource": "ClearAvatar/Account",
+      "groupId": "c0e5ad00-0000-4000-8000-000000000001",
       "isDenied": false
     },
     {
@@ -65,6 +73,18 @@
       "isDenied": false
     },
     {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000ae",
+      "resource": "QueryRead/BackportAttempt",
+      "groupId": "00000000-0000-0000-0000-000000000000",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000af",
+      "resource": "QueryRead/BackportAttempt",
+      "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
       "key": "c0e5a9e1-0000-4000-8000-000000000004",
       "resource": "QueryRead/Build",
       "groupId": "00000000-0000-0000-0000-000000000000",
@@ -73,6 +93,30 @@
     {
       "key": "c0e5a9e1-0000-4000-8000-000000000014",
       "resource": "QueryRead/Build",
+      "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b8",
+      "resource": "QueryRead/ChangelogRelease",
+      "groupId": "00000000-0000-0000-0000-000000000000",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b9",
+      "resource": "QueryRead/ChangelogRelease",
+      "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b1",
+      "resource": "QueryRead/CommandInvocation",
+      "groupId": "00000000-0000-0000-0000-000000000000",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b2",
+      "resource": "QueryRead/CommandInvocation",
       "groupId": "00000000-0000-0000-0000-000000000001",
       "isDenied": false
     },
@@ -215,6 +259,24 @@
       "isDenied": false
     },
     {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b3",
+      "resource": "Read/Log",
+      "groupId": "00000000-0000-0000-0000-000000000000",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b4",
+      "resource": "Read/Log",
+      "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b5",
+      "resource": "ListAll/Log",
+      "groupId": "c0e5ad00-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
       "key": "c0e5a9e1-0000-4000-8000-000000000068",
       "resource": "Read/LookupReferences",
       "groupId": "00000000-0000-0000-0000-000000000001",
@@ -269,6 +331,12 @@
       "isDenied": false
     },
     {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b6",
+      "resource": "ConvertCentralPackages/Repository",
+      "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
       "key": "c0e5a9e1-0000-4000-8000-000000000061",
       "resource": "DeleteData/Repository",
       "groupId": "00000000-0000-0000-0000-000000000001",
@@ -277,6 +345,18 @@
     {
       "key": "c0e5a9e1-0000-4000-8000-00000000006c",
       "resource": "Edit/Repository",
+      "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000c7",
+      "resource": "FormatRepository/Repository",
+      "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000c8",
+      "resource": "LintRepository/Repository",
       "groupId": "00000000-0000-0000-0000-000000000001",
       "isDenied": false
     },
@@ -338,6 +418,24 @@
       "key": "c0e5a9e1-0000-4000-8000-000000000092",
       "resource": "QueryRead/RepositoryGraphState",
       "groupId": "c0e5ad00-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000b0",
+      "resource": "New/SetUpFeatures",
+      "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000ba",
+      "resource": "QueryRead/UpcomingChangelog",
+      "groupId": "00000000-0000-0000-0000-000000000000",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000bb",
+      "resource": "QueryRead/UpcomingChangelog",
+      "groupId": "00000000-0000-0000-0000-000000000001",
       "isDenied": false
     },
     {

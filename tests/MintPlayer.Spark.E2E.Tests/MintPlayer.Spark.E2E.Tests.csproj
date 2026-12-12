@@ -12,11 +12,11 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="MintPlayer.Assertions" Version="11.0.0-rc.6" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
-    <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
+    <PackageReference Include="MintPlayer.Assertions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.64.1" />
     <!-- MimeKit (through MailKit, the version MailManager ships with) reads the .eml files QnA picks up. -->
-    <PackageReference Include="MailKit" Version="4.18.1" />
+    <PackageReference Include="MailKit" Version="4.18.2" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
       <PrivateAssets>all</PrivateAssets>
@@ -31,11 +31,14 @@
 
   <ItemGroup>
     <!-- Embedded Raven + license helper -->
-    <ProjectReference Include="..\..\libs\testing\MintPlayer.Spark.Testing\MintPlayer.Spark.Testing.csproj" />
+    <ProjectReference Include="..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\MintPlayer.Spark.Testing.RavenDB.csproj" />
+    <!-- The PostgreSQL test server, for the apps on PostgreSQL (SqlDemo, #536). This project has no neutral driver, so no
+         database line: each host gets its database from its descriptor's store. -->
+    <ProjectReference Include="..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\MintPlayer.Spark.Testing.PostgreSql.csproj" />
     <!-- SparkUser / SparkUserClaim types for direct admin seeding -->
     <ProjectReference Include="..\..\libs\authorization\MintPlayer.Spark.Authorization\MintPlayer.Spark.Authorization.csproj" />
-    <!-- SyncActionRequest / ModuleInformation payloads for the cross-module sync tests. -->
-    <ProjectReference Include="..\..\libs\replication\MintPlayer.Spark.Replication.Abstractions\MintPlayer.Spark.Replication.Abstractions.csproj" />
+    <!-- SparkReplicationCertificateMode for the hosts' certificate settings. -->
+    <ProjectReference Include="..\..\libs\replication\MintPlayer.Spark.Replication\MintPlayer.Spark.Replication.csproj" />
     <!-- OidcApplication / OidcScope seeding for the JWT credential tests. -->
     <ProjectReference Include="..\..\libs\identity_provider\MintPlayer.Spark.IdentityProvider\MintPlayer.Spark.IdentityProvider.csproj" />
     <!-- Typed HTTP client used by Security/*.cs tests in place of hand-built JSON. -->
@@ -57,6 +60,10 @@
     <Content Include="ReferencePicker\Data\*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="QueryColumns\Data\*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Ssr\Data\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- #700: the real files the Files integration tests sniff, shared rather than copied. -->
+    <Content Include="..\MintPlayer.Spark.Tests\Files\Fixtures\*" Link="Files\Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- #819: the owner's PYTHAGOR.LIB (19 groups), the library a .lib upload is tested with. -->
+    <Content Include="Mercator\Fixtures\PYTHAGOR.LIB" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!--

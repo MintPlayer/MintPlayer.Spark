@@ -1,30 +1,36 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Organizations.Identity;
 using MintPlayer.Spark.Organizations.Models;
 using MintPlayer.Spark.Services;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
-using Raven.Client.Exceptions;
+using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Organizations.Services;
 
 /// <summary>The default <see cref="ISparkOrganizations"/> (scoped).</summary>
-internal sealed class SparkOrganizations(
-    IDocumentStore store,
-    OrganizationMembershipReader reader,
-    CurrentOrganization current,
-    OrganizationMail mail,
-    IEnumerable<IOrganizationDataHandler> dataHandlers,
-    IModelLoader modelLoader,
-    TimeProvider timeProvider,
-    ILogger<SparkOrganizations> logger) : ISparkOrganizations
+/// <remarks>
+/// Each public operation is a unit of work of its own, in a session it opens and saves: on the request session it would
+/// also commit whatever its caller has pending. Only <see cref="DeleteDependentsAsync"/> writes into the caller's.
+/// </remarks>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
+[Register(typeof(ISparkOrganizations), ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd, Forward = true)]
+internal sealed partial class SparkOrganizations : ISparkOrganizations
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OrganizationMembershipReader reader;
+    [Inject] private readonly CurrentOrganization current;
+    [Inject] private readonly OrganizationMail mail;
+    [Inject] private readonly IEnumerable<IOrganizationDataHandler> dataHandlers;
+    [Inject] private readonly IModelLoader modelLoader;
+    [Inject] private readonly TimeProvider timeProvider;
+    [Inject] private readonly ILogger<SparkOrganizations> logger;
+
     /// <summary>The invitation lifetime when the model states no <c>expiresAfter</c> (D18: 14 days).</summary>
     internal static readonly TimeSpan DefaultInvitationLifetime = TimeSpan.FromDays(14);
 
@@ -53,8 +59,8 @@ internal sealed class SparkOrganizations(
         Require(userId, nameof(userId));
         var id = Organization.PersonalIdFor(userId);
 
-        using var session = store.OpenAsyncSession();
-        if (await session.LoadAsync<Organization>(id, cancellationToken) is { } existing)
+        using var session = store.OpenSession();
+        if (await session.LoadAsync<Organization>(id.Value, cancellationToken) is { } existing)
             return existing;
 
         var user = await session.LoadAsync<SparkUser>(userId, cancellationToken)
@@ -70,17 +76,17 @@ internal sealed class SparkOrganizations(
         };
 
         // An empty change vector means "must not exist yet": two first sign-ins racing create it once.
-        await session.StoreAsync(organization, string.Empty, id, cancellationToken);
-        var membership = NewMembership(organization.Id, user, OrganizationRole.Owner, Now);
-        await session.StoreAsync(membership, string.Empty, membership.Id, cancellationToken);
+        await session.StoreAsync(organization, string.Empty, id.Value, cancellationToken);
+        var membership = NewMembership(organization.Id.Value, user, OrganizationRole.Owner, Now);
+        await session.StoreAsync(membership, string.Empty, membership.Id.Value, cancellationToken);
         try
         {
             await session.SaveChangesAsync(cancellationToken);
         }
-        catch (ConcurrencyException)
+        catch (SparkStoreConcurrencyException)
         {
-            using var again = store.OpenAsyncSession();
-            return await again.LoadAsync<Organization>(id, cancellationToken)
+            using var again = store.OpenSession();
+            return await again.LoadAsync<Organization>(id.Value, cancellationToken)
                 ?? throw new InvalidOperationException($"The personal organization of '{userId}' could not be created.");
         }
 
@@ -93,14 +99,14 @@ internal sealed class SparkOrganizations(
         Require(ownerUserId, nameof(ownerUserId));
         name = ValidName(name);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var user = await session.LoadAsync<SparkUser>(ownerUserId, cancellationToken)
             ?? throw new InvalidOperationException($"User '{ownerUserId}' does not exist.");
 
         var organization = new Organization { Id = Organization.NewId(), Name = name, CreatedBy = ownerUserId, CreatedAtUtc = Now };
-        await session.StoreAsync(organization, organization.Id, cancellationToken);
-        var membership = NewMembership(organization.Id!, user, OrganizationRole.Owner, Now);
-        await session.StoreAsync(membership, membership.Id, cancellationToken);
+        await session.StoreAsync(organization, organization.Id.Value, cancellationToken);
+        var membership = NewMembership(organization.Id.Value, user, OrganizationRole.Owner, Now);
+        await session.StoreAsync(membership, membership.Id.Value, cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
 
         reader.Invalidate(ownerUserId);
@@ -114,23 +120,23 @@ internal sealed class SparkOrganizations(
         if (role is OrganizationRole.Owner || !Enum.IsDefined(role))
             throw new SparkValidationException("An invitation gives the Viewer, Member or Admin role. Ownership is transferred to a member.", nameof(OrganizationInvitation.Role));
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var organization = await LoadOrganizationAsync(session, organizationId, cancellationToken);
-        var inviter = await RequireRoleAsync(session, organization.Id!, inviterUserId, OrganizationRole.Admin, cancellationToken);
+        var inviter = await RequireRoleAsync(session, organization.Id.Value, inviterUserId, OrganizationRole.Admin, cancellationToken);
         // D43 (owner correction 2026-10-10): the mail goes out on the inviter's behalf, so the inviter's
         // address must be confirmed. The invitee may not even have an account yet.
         if (!OrganizationEmail.HasConfirmedAddress(await session.LoadAsync<SparkUser>(inviterUserId, cancellationToken)))
             throw new SparkValidationException(InviterUnconfirmedProblem);
 
         // One live link per address: a new invitation replaces the pending one.
-        foreach (var pending in await PendingAsync(session, organization.Id!, OrganizationInvitationKind.Invitation, i => i.Email == email, cancellationToken))
+        foreach (var pending in await PendingAsync(session, organization.Id.Value, OrganizationInvitationKind.Invitation, i => i.Email == email, cancellationToken))
             session.Delete(pending);
 
         var token = NewToken();
         var invitation = new OrganizationInvitation
         {
             Id = OrganizationInvitation.NewId(),
-            OrganizationId = organization.Id,
+            OrganizationId = organization.Id.Value,
             Kind = OrganizationInvitationKind.Invitation,
             Email = email,
             Role = role,
@@ -139,7 +145,7 @@ internal sealed class SparkOrganizations(
             CreatedAtUtc = Now,
             ExpiresAtUtc = Now + InvitationLifetime,
         };
-        await session.StoreAsync(invitation, invitation.Id, cancellationToken);
+        await session.StoreAsync(invitation, invitation.Id.Value, cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
 
         // Mailed to any address, account or not: the answer and the stored record are the same either
@@ -158,10 +164,10 @@ internal sealed class SparkOrganizations(
         if (role is OrganizationRole.Owner || !Enum.IsDefined(role))
             throw new SparkValidationException("A join request asks for the Viewer, Member or Admin role.", nameof(OrganizationInvitation.Role));
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var organization = await session.LoadAsync<Organization>(Require(organizationId, nameof(organizationId)), cancellationToken)
             ?? throw new SparkRowLevelAccessDeniedException("Organization");
-        if (await session.LoadAsync<OrganizationMembership>(OrganizationMembership.IdFor(requesterUserId, organization.Id!), cancellationToken) is not null)
+        if (await session.LoadAsync<OrganizationMembership>(OrganizationMembership.IdFor(requesterUserId, organization.Id).Value, cancellationToken) is not null)
             return false;
 
         var requester = await session.LoadAsync<SparkUser>(requesterUserId, cancellationToken)
@@ -171,14 +177,14 @@ internal sealed class SparkOrganizations(
         if (!OrganizationEmail.HasConfirmedAddress(requester))
             throw new SparkValidationException(RequesterUnconfirmedProblem);
 
-        foreach (var pending in await PendingAsync(session, organization.Id!, OrganizationInvitationKind.JoinRequest, i => i.UserId == requesterUserId, cancellationToken))
+        foreach (var pending in await PendingAsync(session, organization.Id.Value, OrganizationInvitationKind.JoinRequest, i => i.UserId == requesterUserId, cancellationToken))
             session.Delete(pending);
 
         var token = NewToken();
         var request = new OrganizationInvitation
         {
             Id = OrganizationInvitation.NewId(),
-            OrganizationId = organization.Id,
+            OrganizationId = organization.Id.Value,
             Kind = OrganizationInvitationKind.JoinRequest,
             Email = requester.Email,
             UserId = requesterUserId,
@@ -189,11 +195,11 @@ internal sealed class SparkOrganizations(
             CreatedAtUtc = Now,
             ExpiresAtUtc = Now + InvitationLifetime,
         };
-        await session.StoreAsync(request, request.Id, cancellationToken);
+        await session.StoreAsync(request, request.Id.Value, cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
 
         // Every Owner gets the same link; the first who accepts spends it.
-        foreach (var owner in await OwnersAsync(session, organization.Id!, cancellationToken))
+        foreach (var owner in await OwnersAsync(session, organization.Id.Value, cancellationToken))
         {
             if (await session.LoadAsync<SparkUser>(owner.UserId, cancellationToken) is not { Email: { Length: > 0 } ownerEmail } ownerUser)
                 continue;
@@ -214,9 +220,9 @@ internal sealed class SparkOrganizations(
             || !invitationId.StartsWith("OrganizationInvitations/", StringComparison.OrdinalIgnoreCase))
             return OrganizationAcceptance.Invalid;
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         // Spending the link is a delete with the version read here: of two concurrent accepts, one fails.
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
 
         var invitation = await session.LoadAsync<OrganizationInvitation>(invitationId, cancellationToken);
         if (invitation?.TokenHash is null
@@ -235,7 +241,7 @@ internal sealed class SparkOrganizations(
         {
             // Read from storage, not the request's cache: the decision is about who may let people in now.
             // No address rule here (D43): an Owner or Admin decides, and the requester signed in to ask.
-            var approver = await session.LoadAsync<OrganizationMembership>(OrganizationMembership.IdFor(userId, organization.Id!), cancellationToken);
+            var approver = await session.LoadAsync<OrganizationMembership>(OrganizationMembership.IdFor(userId, organization.Id).Value, cancellationToken);
             if (approver is null || approver.Role < OrganizationRole.Admin || invitation.UserId is null)
                 return OrganizationAcceptance.Invalid;
             memberUserId = invitation.UserId;
@@ -252,12 +258,12 @@ internal sealed class SparkOrganizations(
             memberUserId = userId;
         }
 
-        var membershipId = OrganizationMembership.IdFor(memberUserId, organization.Id!);
+        var membershipId = OrganizationMembership.IdFor(memberUserId, organization.Id).Value;
         if (await session.LoadAsync<OrganizationMembership>(membershipId, cancellationToken) is null)
         {
             if (await session.LoadAsync<SparkUser>(memberUserId, cancellationToken) is not { } member)
                 return OrganizationAcceptance.Invalid;
-            var membership = NewMembership(organization.Id!, member, invitation.Role is OrganizationRole.Owner ? OrganizationRole.Admin : invitation.Role, Now);
+            var membership = NewMembership(organization.Id.Value, member, invitation.Role is OrganizationRole.Owner ? OrganizationRole.Admin : invitation.Role, Now);
             await session.StoreAsync(membership, string.Empty, membershipId, cancellationToken);
         }
 
@@ -266,28 +272,28 @@ internal sealed class SparkOrganizations(
         {
             await session.SaveChangesAsync(cancellationToken);
         }
-        catch (ConcurrencyException)
+        catch (SparkStoreConcurrencyException)
         {
             return OrganizationAcceptance.Invalid;
         }
 
         reader.Invalidate(memberUserId);
         logger.LogInformation("{Kind} {InvitationId} accepted by {UserId}: {MemberId} joined {OrganizationId}.",
-            invitation.Kind, invitationId, userId, memberUserId, organization.Id);
-        return new OrganizationAcceptance(true, organization.Id, organization.Name, null);
+            invitation.Kind, invitationId, userId, memberUserId, organization.Id.Value);
+        return new OrganizationAcceptance(true, organization.Id.Value, organization.Name, null);
     }
 
     public async Task LeaveAsync(string organizationId, string userId, CancellationToken cancellationToken = default)
     {
         Require(userId, nameof(userId));
-        using var session = store.OpenAsyncSession();
-        var membership = await session.LoadAsync<OrganizationMembership>(OrganizationMembership.IdFor(userId, Require(organizationId, nameof(organizationId))), cancellationToken)
+        using var session = store.OpenSession();
+        var membership = await session.LoadAsync<OrganizationMembership>(OrganizationMembership.IdFor(userId, Require(organizationId, nameof(organizationId))).Value, cancellationToken)
             ?? throw new SparkRowLevelAccessDeniedException("Organization");
         var organization = await LoadOrganizationAsync(session, organizationId, cancellationToken);
         // Its members may leave a personal organization (D42); its user cannot: it goes with the account.
         if (organization.IsPersonal && membership.Role == OrganizationRole.Owner)
             throw new SparkValidationException("A personal organization cannot be left by its user. It goes with the account.");
-        if (membership.Role == OrganizationRole.Owner && !await HasOtherOwnerAsync(session, organization.Id!, userId, cancellationToken))
+        if (membership.Role == OrganizationRole.Owner && !await HasOtherOwnerAsync(session, organization.Id.Value, userId, cancellationToken))
             throw new SparkValidationException(LastOwnerProblem);
 
         session.Delete(membership);
@@ -302,13 +308,13 @@ internal sealed class SparkOrganizations(
         if (string.Equals(fromUserId, toUserId, StringComparison.OrdinalIgnoreCase))
             throw new SparkValidationException("Choose another member to make Owner.");
 
-        using var session = store.OpenAsyncSession();
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        using var session = store.OpenSession();
+        session.OptimisticConcurrency = true;
         var organization = await LoadOrganizationAsync(session, organizationId, cancellationToken);
-        var from = await RequireRoleAsync(session, organization.Id!, fromUserId, OrganizationRole.Owner, cancellationToken);
+        var from = await RequireRoleAsync(session, organization.Id.Value, fromUserId, OrganizationRole.Owner, cancellationToken);
         if (organization.IsPersonal)
             throw new SparkValidationException(PersonalOwnerProblem);
-        var to = await session.LoadAsync<OrganizationMembership>(OrganizationMembership.IdFor(toUserId, organization.Id!), cancellationToken)
+        var to = await session.LoadAsync<OrganizationMembership>(OrganizationMembership.IdFor(toUserId, organization.Id).Value, cancellationToken)
             ?? throw new SparkValidationException("Only a member can be made Owner. Invite them first.");
 
         to.Role = OrganizationRole.Owner;
@@ -321,9 +327,9 @@ internal sealed class SparkOrganizations(
     public async Task DeleteAsync(string organizationId, string actingUserId, CancellationToken cancellationToken = default)
     {
         Require(actingUserId, nameof(actingUserId));
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var organization = await LoadOrganizationAsync(session, organizationId, cancellationToken);
-        await RequireRoleAsync(session, organization.Id!, actingUserId, OrganizationRole.Owner, cancellationToken);
+        await RequireRoleAsync(session, organization.Id.Value, actingUserId, OrganizationRole.Owner, cancellationToken);
         if (organization.IsPersonal)
             throw new SparkValidationException("A personal organization is deleted with the account.");
 
@@ -339,76 +345,70 @@ internal sealed class SparkOrganizations(
     /// D26's cascade, written into <paramref name="session"/> (the caller saves): every
     /// <see cref="IOrganizationDataHandler"/> first, then the organization's memberships and invitations.
     /// </summary>
-    internal async Task DeleteDependentsAsync(IAsyncDocumentSession session, Organization organization, CancellationToken cancellationToken)
+    internal async Task DeleteDependentsAsync(ISparkSession session, Organization organization, CancellationToken cancellationToken)
     {
         foreach (var handler in dataHandlers)
             await handler.DeleteAsync(organization, cancellationToken);
 
-        foreach (var id in await IdsAsync<OrganizationMembership>(session, organization.Id!, cancellationToken))
-            session.Delete(id);
-        foreach (var id in await IdsAsync<OrganizationInvitation>(session, organization.Id!, cancellationToken))
-            session.Delete(id);
+        foreach (var id in await IdsAsync<OrganizationMembership>(session, organization.Id.Value, cancellationToken))
+            session.Delete(typeof(OrganizationMembership), id);
+        foreach (var id in await IdsAsync<OrganizationInvitation>(session, organization.Id.Value, cancellationToken))
+            session.Delete(typeof(OrganizationInvitation), id);
     }
 
     /// <summary>Whether an Owner other than <paramref name="userId"/> exists.</summary>
-    internal static async Task<bool> HasOtherOwnerAsync(IAsyncDocumentSession session, string organizationId, string userId, CancellationToken cancellationToken)
+    internal static async Task<bool> HasOtherOwnerAsync(ISparkSession session, string organizationId, string userId, CancellationToken cancellationToken)
         => (await OwnersAsync(session, organizationId, cancellationToken)).Any(o => !string.Equals(o.UserId, userId, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The organization's members, read from an index that is waited on: these answers decide whether an Owner remains.</summary>
-    internal static async Task<List<OrganizationMembership>> MembersAsync(IAsyncDocumentSession session, string organizationId, CancellationToken cancellationToken)
+    internal static async Task<List<OrganizationMembership>> MembersAsync(ISparkSession session, string organizationId, CancellationToken cancellationToken)
     {
         var all = new List<OrganizationMembership>();
         for (var skip = 0; ; skip += 1024)
         {
-            var page = await session.Query<OrganizationMembership>()
-                .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(15)))
+            var page = await session.ToListAsync(session.Query<OrganizationMembership>(TimeSpan.FromSeconds(15))
                 .Where(m => m.OrganizationId == organizationId)
-                .Skip(skip).Take(1024)
-                .ToListAsync(cancellationToken);
+                .Skip(skip).Take(1024), cancellationToken);
             all.AddRange(page);
             if (page.Count < 1024)
                 return all;
         }
     }
 
-    private static async Task<List<OrganizationMembership>> OwnersAsync(IAsyncDocumentSession session, string organizationId, CancellationToken cancellationToken)
+    private static async Task<List<OrganizationMembership>> OwnersAsync(ISparkSession session, string organizationId, CancellationToken cancellationToken)
         => (await MembersAsync(session, organizationId, cancellationToken)).Where(m => m.Role == OrganizationRole.Owner).ToList();
 
-    private static async Task<List<string>> IdsAsync<T>(IAsyncDocumentSession session, string organizationId, CancellationToken cancellationToken)
+    private static async Task<List<string>> IdsAsync<T>(ISparkSession session, string organizationId, CancellationToken cancellationToken)
         where T : class, IOrganizationOwned
     {
         var ids = new List<string>();
         for (var skip = 0; ; skip += 1024)
         {
-            var page = await session.Query<T>()
-                .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(15)))
+            var page = await session.ToListAsync(session.Query<T>(TimeSpan.FromSeconds(15))
                 .Where(x => x.OrganizationId == organizationId)
-                .Skip(skip).Take(1024)
-                .ToListAsync(cancellationToken);
-            ids.AddRange(page.Select(x => session.Advanced.GetDocumentId(x)).Where(id => id is not null)!);
+                .Skip(skip).Take(1024), cancellationToken);
+            ids.AddRange(page.Select(x => session.GetId(x)).Where(id => id is not null)!);
             if (page.Count < 1024)
                 return ids;
         }
     }
 
     private static async Task<List<OrganizationInvitation>> PendingAsync(
-        IAsyncDocumentSession session, string organizationId, OrganizationInvitationKind kind,
+        ISparkSession session, string organizationId, OrganizationInvitationKind kind,
         System.Linq.Expressions.Expression<Func<OrganizationInvitation, bool>> match, CancellationToken cancellationToken)
-        => await session.Query<OrganizationInvitation>()
-            // Waited on: a pending link the index has not seen yet would stay live beside its replacement.
-            .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(15)))
+        // Waited on: a pending link the index has not seen yet would stay live beside its replacement.
+        => await session.ToListAsync(session.Query<OrganizationInvitation>(TimeSpan.FromSeconds(15))
             .Where(i => i.OrganizationId == organizationId && i.Kind == kind)
-            .Where(match)
-            .ToListAsync(cancellationToken);
+            .Where(match), cancellationToken);
 
-    private static async Task<Organization> LoadOrganizationAsync(IAsyncDocumentSession session, string organizationId, CancellationToken cancellationToken)
+    private static async Task<Organization> LoadOrganizationAsync(ISparkSession session, string organizationId, CancellationToken cancellationToken)
         => await session.LoadAsync<Organization>(Require(organizationId, nameof(organizationId)), cancellationToken)
             ?? throw new SparkRowLevelAccessDeniedException("Organization");
 
     /// <summary>The acting user's membership, read from storage, when its role is at least <paramref name="required"/>; else the missing-row refusal.</summary>
-    private static async Task<OrganizationMembership> RequireRoleAsync(IAsyncDocumentSession session, string organizationId, string userId, OrganizationRole required, CancellationToken cancellationToken)
+    private static async Task<OrganizationMembership> RequireRoleAsync(ISparkSession session, string organizationId, string userId, OrganizationRole required, CancellationToken cancellationToken)
     {
-        var membership = await session.LoadAsync<OrganizationMembership>(OrganizationMembership.IdFor(userId, organizationId), cancellationToken);
+        var membership = await session.LoadAsync<OrganizationMembership>(OrganizationMembership.IdFor(userId, organizationId).Value, cancellationToken);
         return membership is not null && membership.Role >= required
             ? membership
             : throw new SparkRowLevelAccessDeniedException("Organization");

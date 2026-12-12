@@ -264,7 +264,7 @@ public sealed class XsrfSurfaceHosts : SparkSharedDatabase
     {
         await base.InitializeAsync();
         var docType = GuardedDocModel.For(Guid.Parse("5a5a0000-1111-2222-3333-444455556666"));
-        CoreFactory = new SparkEndpointFactory<GuardedContext>(Store, [docType], security: SparkTestSecurity.Empty);
+        CoreFactory = new SparkEndpointFactory<GuardedContext>(Database, [docType], security: SparkTestSecurity.Empty);
         AuthHost = await StartAuthHostAsync();
     }
 
@@ -282,9 +282,8 @@ public sealed class XsrfSurfaceHosts : SparkSharedDatabase
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-                    services.AddSparkAuthentication<SparkUser>();
-                    services.Configure<SparkAuthenticationOptions>(o => o.LocalCredentials = SparkLocalCredentials.Full);
+                    // The module reads its options when it is added (which routes to map), so they go in here.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(o => o.LocalCredentials = SparkLocalCredentials.Full));
                     services.AddTestMailSink(); // #460 D6: registration needs a mail sender
                     services.AddAuthorization();
                     services.AddRouting();
@@ -297,5 +296,5 @@ public sealed class XsrfSurfaceHosts : SparkSharedDatabase
                     app.UseEndpoints(endpoints =>
                         endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
 }

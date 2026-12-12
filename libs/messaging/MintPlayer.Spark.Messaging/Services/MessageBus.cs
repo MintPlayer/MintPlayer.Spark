@@ -4,12 +4,15 @@ using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Messaging.Models;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 using Newtonsoft.Json;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
+[Register(ServiceLifetime.Scoped)]
+[Register(typeof(IMessageBus), ServiceLifetime.Scoped, Forward = true)]
+[Register(typeof(IMessageOutbox), ServiceLifetime.Scoped, Forward = true)]
 internal partial class MessageBus : IMessageBus, IMessageOutbox
 {
     /// <summary>
@@ -18,8 +21,12 @@ internal partial class MessageBus : IMessageBus, IMessageOutbox
     /// </summary>
     internal const int MaxReadableKeyLength = 64;
 
-    [Inject] private readonly IDocumentStore documentStore;
+    [Inject] private readonly ISparkStore documentStore;
+    /// <summary>The scope's unit of work: the outbox stores into it, and its owner saves it (#536 D50).</summary>
+    [Inject] private readonly ISparkSession scopeSession;
     [Inject] private readonly IOptions<SparkMessagingOptions> options;
+    /// <summary>For the coalescer check at publish; optional so a bus built by hand needs none.</summary>
+    [Inject] private readonly IServiceProvider? serviceProvider = null;
 
     private SparkMessagingOptions Options => options.Value;
 
@@ -55,7 +62,9 @@ internal partial class MessageBus : IMessageBus, IMessageOutbox
         var messageType = typeof(TMessage);
         var sparkMessage = CreateMessage(message, broadcastOptions);
 
-        using var session = documentStore.OpenAsyncSession();
+        // Its own unit of work: a broadcast commits now, whatever the caller saves or drops (EnqueueAsync is the one that
+        // rides the caller's save), and the deduplication's optimistic concurrency stays out of the request session.
+        using var session = documentStore.OpenSession();
 
         if (broadcastOptions.DeduplicationKey is not { } deduplicationKey)
         {
@@ -67,44 +76,55 @@ internal partial class MessageBus : IMessageBus, IMessageOutbox
         // The key goes in the document id, so the database enforces uniqueness.
         var id = DeduplicationId(messageType, deduplicationKey);
 
-        if (await session.Advanced.ExistsAsync(id, cancellationToken))
+        if (await session.ExistsAsync(typeof(SparkMessage), id, cancellationToken))
             return;
 
-        // Empty change vector plus optimistic concurrency means "create only": if another host
+        // An empty expected version plus optimistic concurrency means "create only": if another host
         // stored the same key between the check above and this save, the save fails rather than
         // overwriting — which matters because the existing document may already be mid-flight, and
         // overwriting it would reset a message someone is processing back to Pending.
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
-        await session.StoreAsync(sparkMessage, changeVector: string.Empty, id, cancellationToken);
+        session.OptimisticConcurrency = true;
+        await session.StoreAsync(sparkMessage, string.Empty, id, cancellationToken);
 
         try
         {
             await session.SaveChangesAsync(cancellationToken);
         }
-        catch (Raven.Client.Exceptions.ConcurrencyException)
+        catch (SparkStoreConcurrencyException)
         {
             // Already enqueued by a concurrent caller. That is the requested behaviour.
         }
     }
 
-    public async Task EnqueueAsync<TMessage>(IAsyncDocumentSession session, TMessage message, BroadcastOptions? broadcastOptions = null, CancellationToken cancellationToken = default)
+    public async Task EnqueueAsync<TMessage>(TMessage message, BroadcastOptions? broadcastOptions = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(session);
         broadcastOptions ??= new BroadcastOptions();
 
         // Never the deduplication path: it turns on optimistic concurrency for the whole session, so a
         // duplicate would roll back the caller's own write along with the message (#467, S13).
         if (broadcastOptions.DeduplicationKey is not null)
             throw new ArgumentException(
-                "EnqueueAsync stores into the caller's session and cannot deduplicate; use BroadcastOnceAsync.", nameof(broadcastOptions));
+                "EnqueueAsync stores into the scope's session and cannot deduplicate; use BroadcastOnceAsync.", nameof(broadcastOptions));
 
         // A fresh id: no existing document can be overwritten, and nothing about the session changes.
-        await session.StoreAsync(CreateMessage(message, broadcastOptions), $"SparkMessages/{Guid.NewGuid():N}", cancellationToken);
+        await scopeSession.StoreAsync(CreateMessage(message, broadcastOptions), $"SparkMessages/{Guid.NewGuid():N}", cancellationToken);
     }
 
     private SparkMessage CreateMessage<TMessage>(TMessage message, BroadcastOptions broadcastOptions)
     {
         var messageType = typeof(TMessage);
+        if (broadcastOptions.CoalesceKey is { } coalesceKey)
+        {
+            if (string.IsNullOrWhiteSpace(coalesceKey))
+                throw new ArgumentException("A coalesce key must not be blank.", nameof(broadcastOptions));
+            if (broadcastOptions.DeduplicationKey is not null)
+                throw new ArgumentException("A message cannot have both a deduplication key and a coalesce key.", nameof(broadcastOptions));
+            // Checked here, where the publisher can still fix it, rather than when the message is handled.
+            if (serviceProvider is not null && serviceProvider.GetService(typeof(IMessageCoalescer<TMessage>)) is null)
+                throw new InvalidOperationException(
+                    $"{messageType.Name} is published with a coalesce key, but no IMessageCoalescer<{messageType.Name}> is registered.");
+        }
+
         var queueName = ResolveQueue(messageType, broadcastOptions.Queue);
         var queueOptions = Options.QueueOptionsFor(queueName);
         var now = DateTime.UtcNow;
@@ -114,6 +134,7 @@ internal partial class MessageBus : IMessageBus, IMessageOutbox
             QueueName = queueName,
             MessageType = messageType.AssemblyQualifiedName!,
             PayloadJson = JsonConvert.SerializeObject(message),
+            CoalesceKey = broadcastOptions.CoalesceKey,
             CreatedAtUtc = now,
             NextAttemptAtUtc = broadcastOptions.Delay is { } delay ? now + delay : null,
             Priority = (int)Options.PriorityFor(queueName),
@@ -165,6 +186,15 @@ internal partial class MessageBus : IMessageBus, IMessageOutbox
             throw new ArgumentException(
                 $"Invalid Spark message queue name '{queueOverride}'. Queue names must match [A-Za-z0-9._+`-]+.",
                 nameof(queueOverride));
+
+        if (Options.IsDynamicQueue(queueOverride))
+        {
+            if (Options.SubscriptionMode == ESubscriptionMode.SubscriptionPerQueue && !Options.Queues.ContainsKey(queueOverride))
+                throw new InvalidOperationException(
+                    $"BroadcastOptions.Queue '{queueOverride}' is a dynamic queue, which only the single subscription handles. "
+                    + "Declare it under Spark:Messaging:Queues, or use SubscriptionMode SingleSubscription.");
+            return queueOverride;
+        }
 
         if (!Options.Queues.ContainsKey(queueOverride))
             throw new InvalidOperationException(

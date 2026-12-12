@@ -8,7 +8,6 @@ using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests.Authorization.Extensions;
 using NSubstitute;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.Tests.Authorization.Identity;
 
@@ -37,9 +36,9 @@ public class UserRoleNameTests : SparkTestDriver
 
     /// <summary>Real Identity, the groups <see cref="Administrators"/> and <see cref="Viewers"/>, and an endpoint that
     /// answers <c>User.IsInRole</c> for the caller's cookie.</summary>
-    private static Task<AccountTestHost> StartAsync(IDocumentStore store)
+    private static Task<AccountTestHost> StartAsync(ISparkTestDatabase database)
         => AccountTestHost.StartAsync(
-            store,
+            database,
             services: s => s.AddSingleton(Declaring(Administrators, Viewers)),
             endpoints: e => e.MapGet("/test/in-role", (HttpContext http, string role) => http.User.IsInRole(role) ? "in" : "out"));
 
@@ -57,16 +56,16 @@ public class UserRoleNameTests : SparkTestDriver
         var user = await host.CreateUserAsync(userName, userName + "@example.com");
         if (storedRoles.Length > 0)
         {
-            using var session = Store.OpenAsyncSession();
+            using var session = host.OpenSession();
             (await session.LoadAsync<SparkUser>(user.Id))!.Roles.AddRange(storedRoles);
             await session.SaveChangesAsync();
         }
         return user.Id!;
     }
 
-    private async Task<List<string>> StoredRolesAsync(string userId)
+    private static async Task<List<string>> StoredRolesAsync(AccountTestHost host, string userId)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = host.OpenSession();
         return (await session.LoadAsync<SparkUser>(userId))!.Roles;
     }
 
@@ -81,16 +80,16 @@ public class UserRoleNameTests : SparkTestDriver
     [Fact]
     public async Task A_role_added_through_UserManager_is_kept_and_answered_by_its_declared_name()
     {
-        await using var host = await StartAsync(Store);
+        await using var host = await StartAsync(Database);
         var userId = await CreateUserAsync(host, "ada");
 
         // The caller's casing does not matter: UserManager normalizes the name before the store sees it.
         (await WithUserAsync(host, userId, (users, u) => users.AddToRoleAsync(u, "administrators"))).Succeeded.Should().BeTrue();
         (await WithUserAsync(host, userId, (users, u) => users.AddToRoleAsync(u, "Undeclared"))).Succeeded.Should().BeTrue();
 
-        (await StoredRolesAsync(userId)).Should().Equal(new[] { Administrators, "UNDECLARED" },
+        (await StoredRolesAsync(host, userId)).Should().Equal(new[] { Administrators, "UNDECLARED" },
             "the store keeps the name the group is declared under, and a name no group declares as it was handed over");
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
         var cookie = await host.CookieSignInAsync(host.Client(), "ada@example.com");
         (await InRoleAsync(host, cookie, Administrators)).Should().Be("in", "the cookie's role claim is the declared name");
     }
@@ -98,16 +97,16 @@ public class UserRoleNameTests : SparkTestDriver
     [Fact]
     public async Task A_document_holding_the_role_in_another_casing_answers_by_the_declared_name()
     {
-        await using var host = await StartAsync(Store);
+        await using var host = await StartAsync(Database);
         var userId = await CreateUserAsync(host, "bea", "ADMINISTRATORS", "viewers", "VIEWERS");
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
 
         var cookie = await host.CookieSignInAsync(host.Client(), "bea@example.com");
 
         (await InRoleAsync(host, cookie, Administrators)).Should().Be("in", "a document UserManager wrote before reads by the declared name");
         (await InRoleAsync(host, cookie, Viewers)).Should().Be("in", "and so does one patched by hand");
         (await WithUserAsync(host, userId, (users, u) => users.GetRolesAsync(u))).Should().Equal(Administrators, Viewers);
-        (await StoredRolesAsync(userId)).Should().Equal(new[] { "ADMINISTRATORS", "viewers", "VIEWERS" }, "reading rewrites nothing");
+        (await StoredRolesAsync(host, userId)).Should().Equal(new[] { "ADMINISTRATORS", "viewers", "VIEWERS" }, "reading rewrites nothing");
     }
 
     [Theory]
@@ -116,19 +115,19 @@ public class UserRoleNameTests : SparkTestDriver
     [InlineData(Administrators)]
     public async Task UserManager_removes_a_role_the_document_holds_in_any_casing(string stored)
     {
-        await using var host = await StartAsync(Store);
+        await using var host = await StartAsync(Database);
         var userId = await CreateUserAsync(host, "cy", stored, Viewers);
 
         (await WithUserAsync(host, userId, (users, u) => users.IsInRoleAsync(u, Administrators))).Should().BeTrue();
         (await WithUserAsync(host, userId, (users, u) => users.RemoveFromRoleAsync(u, Administrators))).Succeeded.Should().BeTrue();
 
-        (await StoredRolesAsync(userId)).Should().Equal(Viewers);
+        (await StoredRolesAsync(host, userId)).Should().Equal(Viewers);
     }
 
     [Fact]
     public async Task The_users_in_a_role_are_found_whichever_casing_they_hold_it_in_and_it_is_asked_in()
     {
-        await using var host = await StartAsync(Store);
+        await using var host = await StartAsync(Database);
         var holders = new[]
         {
             await CreateUserAsync(host, "dee", Administrators),
@@ -136,7 +135,7 @@ public class UserRoleNameTests : SparkTestDriver
             await CreateUserAsync(host, "fay", "administrators"),
         }.Order(StringComparer.Ordinal).ToList();
         await CreateUserAsync(host, "gus", Viewers);
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
 
         await host.WithScopeAsync(async sp =>
         {

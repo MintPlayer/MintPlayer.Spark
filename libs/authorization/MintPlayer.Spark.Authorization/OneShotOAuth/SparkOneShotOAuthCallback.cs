@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Authorization.OneShotOAuth;
 
@@ -16,6 +17,7 @@ internal sealed record SparkOneShotOAuthCallbackResult(string? Nonce, string? Er
 /// PKCE verifier, and leaves the token in <see cref="SparkOneShotOAuthStore"/> for the action's pass 2.
 /// Never signs anyone in, and never sends the token to the browser.
 /// </summary>
+[Register(ServiceLifetime.Scoped, "SparkOneShotOAuthServices", Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkOneShotOAuthCallback
 {
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;

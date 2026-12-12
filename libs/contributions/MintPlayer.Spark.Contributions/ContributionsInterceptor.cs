@@ -1,8 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Interceptors;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace MintPlayer.Spark.Contributions;
 
@@ -17,13 +18,14 @@ namespace MintPlayer.Spark.Contributions;
 /// every generated contribution and current type. Writes go into the request session, so they commit
 /// atomically with the save or delete that caused them, and a refusal evicts them (F6).
 /// </remarks>
-internal sealed class ContributionsInterceptor(
-    ContributionCatalog catalog,
-    IAsyncDocumentSession session,
-    ISparkCurrentUser currentUser,
-    ContributionRequestState state,
-    IServiceProvider services) : IAfterMaterialize, IAfterLoad, IBeforeSave, IAfterSave, IBeforeDelete, IAfterDelete
+internal sealed partial class ContributionsInterceptor : IAfterMaterialize, IAfterLoad, IBeforeSave, IAfterSave, IBeforeDelete, IAfterDelete
 {
+    [Inject] private readonly ContributionCatalog catalog;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
+    [Inject] private readonly ContributionRequestState state;
+    [Inject] private readonly IServiceProvider services;
+
     /// <summary>The contributor id of a system-context write (a migration, a sync) that has no user.</summary>
     internal const string SystemContributorId = "system";
 
@@ -45,7 +47,7 @@ internal sealed class ContributionsInterceptor(
         var names = context.Reason == MaterializeReason.Before ? null : services;
         var rows = context.Reason == MaterializeReason.Before ? null : state;
         foreach (var handler in catalog.ForTarget(context.EntityType))
-            await handler.HydrateAsync(context.Entity, context.GetSession(), names, rows);
+            await handler.HydrateAsync(context.Entity, context.Session, names, rows);
     }
 
     /// <summary>
@@ -185,11 +187,11 @@ internal sealed class ContributionsInterceptor(
         // A create: the contribution ids need the target's. Storing it now is what the
         // framework does next anyway (its StoreAsync of a tracked entity is a no-op); a refusal evicts it.
         var entity = context.Entity;
-        var id = session.Advanced.GetDocumentId(entity);
+        var id = session.GetId(entity);
         if (string.IsNullOrEmpty(id))
         {
             await session.StoreAsync(entity);
-            id = session.Advanced.GetDocumentId(entity);
+            id = session.GetId(entity);
         }
         if (string.IsNullOrEmpty(id) || id.EndsWith('/') || id.EndsWith('|'))
             throw new InvalidOperationException(

@@ -61,7 +61,7 @@ public sealed class ScriptedDiffService(CommitComparison? comparison = null)
 
     public Task ReconcileAsync(Account account, CancellationToken cancellationToken = default)
     {
-        Reconciled.Add(account.Id ?? account.OwnerKey);
+        Reconciled.Add(account.Id.IsEmpty ? account.OwnerKey : account.Id.Value);
         return Task.CompletedTask;
     }
 
@@ -85,7 +85,8 @@ public sealed class ScriptedDiffService(CommitComparison? comparison = null)
     /// What <see cref="GetGitAccessAsync"/> answers, per repository document id; a repository not
     /// listed gets anonymous access to a made-up clone URL. Null in the map means "no path".
     /// </summary>
-    public Dictionary<string, ForgeGitAccess?> GitAccess { get; } = [];
+    /// <remarks>Keyed ignoring case: a loaded repository's id is lower case, the tests name it in its legacy casing (#536 D7).</remarks>
+    public Dictionary<string, ForgeGitAccess?> GitAccess { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>How many times git access was asked for.</summary>
     public int GitAccessCalls { get; private set; }
@@ -97,7 +98,7 @@ public sealed class ScriptedDiffService(CommitComparison? comparison = null)
     {
         GitAccessCalls++;
         if (GitAccessFailure is not null) return Task.FromException<ForgeGitAccess?>(GitAccessFailure);
-        return Task.FromResult(repository.Id is not null && GitAccess.TryGetValue(repository.Id, out var access)
+        return Task.FromResult(!repository.Id.IsEmpty && GitAccess.TryGetValue(repository.Id.Value, out var access)
             ? access
             : ForgeGitAccess.Anonymous($"https://forge.example.invalid/{repository.FullName}.git"));
     }
@@ -149,10 +150,17 @@ public sealed class ScriptedDiffService(CommitComparison? comparison = null)
     /// <summary>What <see cref="CompareAsync"/> answers; the constructor's value until a test scripts another.</summary>
     public CommitComparison? Comparison { get; set; } = comparison;
 
+    /// <summary>Answers for one (base, head) pair, ahead of <see cref="Comparison"/>.</summary>
+    public Dictionary<(string Base, string Head), CommitComparison?> Comparisons { get; } = [];
+
+    /// <summary>When set, <see cref="CompareAsync"/> throws it: a forge that cannot compare right now.</summary>
+    public Exception? CompareFailure { get; set; }
+
     public Task<CommitComparison?> CompareAsync(Repository repository, string baseRef, string headSha, CancellationToken cancellationToken = default)
     {
         Calls.Add((baseRef, headSha));
-        return Task.FromResult(Comparison);
+        if (CompareFailure is { } failure) throw failure;
+        return Task.FromResult(Comparisons.TryGetValue((baseRef, headSha), out var scripted) ? scripted : Comparison);
     }
 
     /// <summary>When set, <see cref="GetFileContentAsync"/> throws it: a forge that cannot serve the file right now.</summary>

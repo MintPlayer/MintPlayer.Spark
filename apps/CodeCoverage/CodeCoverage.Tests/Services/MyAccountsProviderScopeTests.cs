@@ -1,8 +1,9 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using Microsoft.Extensions.Configuration;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -17,9 +18,8 @@ namespace CodeCoverage.Tests.Services;
 /// where the other was asked for.
 /// </para>
 /// </summary>
-public class MyAccountsProviderScopeTests : CoverageRavenTest
+public class MyAccountsProviderScopeTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const string Login = "mintplayer";
 
@@ -70,10 +70,10 @@ public class MyAccountsProviderScopeTests : CoverageRavenTest
         Connection = RepositoryConnection.Connected,
     };
 
-    private async Task<IDocumentStore> Seed()
+    private async Task<ISparkStore> Seed()
     {
-        var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         // The SAME numeric id on both forges as well as the same login: ids are only unique per
         // forge, so a scheme that keys on the number alone collapses these two into one document.
@@ -97,17 +97,17 @@ public class MyAccountsProviderScopeTests : CoverageRavenTest
         }
 
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         return store;
     }
 
-    private static MyAccountsService Service(IDocumentStore store, IForgeIntegrationResolver forges)
-        => new(store.OpenAsyncSession(), forges, new ConfigurationBuilder().Build(), new FakeWebHostEnvironment());
+    private static MyAccountsService Service(ISparkStore store, IForgeIntegrationResolver forges)
+        => new(store.OpenSession(), forges, new ConfigurationBuilder().Build(), new FakeWebHostEnvironment());
 
     [Fact]
     public async Task An_unscoped_call_still_fans_out_across_every_linked_forge()
     {
-        using var store = await Seed();
+        var store = await Seed();
         var service = Service(store, new MultiForgeResolver(
             (EForgeProvider.GitHub, [Login]), (EForgeProvider.GitLab, [Login])));
 
@@ -123,7 +123,7 @@ public class MyAccountsProviderScopeTests : CoverageRavenTest
     [InlineData(EForgeProvider.GitLab, "gitlab", 1)]
     public async Task A_scoped_call_sees_only_that_forge(EForgeProvider scope, string canonical, int expectedRepos)
     {
-        using var store = await Seed();
+        var store = await Seed();
         var service = Service(store, new MultiForgeResolver(
             (EForgeProvider.GitHub, [Login]), (EForgeProvider.GitLab, [Login])));
 
@@ -146,7 +146,7 @@ public class MyAccountsProviderScopeTests : CoverageRavenTest
     [Fact]
     public async Task Rows_for_the_same_login_on_two_forges_have_distinct_ids()
     {
-        using var store = await Seed();
+        var store = await Seed();
         var service = Service(store, new MultiForgeResolver(
             (EForgeProvider.GitHub, [Login]), (EForgeProvider.GitLab, [Login])));
 

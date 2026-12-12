@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions;
 namespace CodeCoverage.Entities;
 
 /// <summary>
@@ -21,9 +22,10 @@ namespace CodeCoverage.Entities;
 /// </list>
 /// </para>
 /// </remarks>
-public class BackportPullRequest
+[IdKind(SparkIdKind.Natural)]
+public partial class BackportPullRequest
 {
-    public string? Id { get; set; }
+    public Id<BackportPullRequest> Id { get; set; }
 
     public string Repository { get; set; } = string.Empty;
 
@@ -35,6 +37,10 @@ public class BackportPullRequest
 
     /// <summary>The release line it targets.</summary>
     public string Branch { get; set; } = string.Empty;
+
+    // The backported pull request's merge commit on the default branch (release lines recovery plan, segment B), so the
+    // queue can order a line's backports by master order. Null on a record written before segment B.
+    public string? SourceSha { get; set; }
 
     public DateTime OpenedUtc { get; set; }
 

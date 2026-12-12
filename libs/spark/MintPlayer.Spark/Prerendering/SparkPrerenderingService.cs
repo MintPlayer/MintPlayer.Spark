@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using MintPlayer.AspNetCore.SpaServices.Prerendering.Services;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Prerendering;
 using MintPlayer.Spark.Configuration;
 using MintPlayer.Spark.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Prerendering;
 
@@ -16,7 +18,8 @@ namespace MintPlayer.Spark.Prerendering;
 /// uncacheable (D7).
 /// </para>
 /// </summary>
-internal sealed class SparkPrerenderingService : ISpaPrerenderingService
+[Register(typeof(ISpaPrerenderingService), ServiceLifetime.Scoped, "SparkPrerenderingServices", EGeneratedAccessibility.Internal, Mode = ERegistrationMode.TryAdd)]
+internal sealed partial class SparkPrerenderingService : ISpaPrerenderingService
 {
     /// <summary>The cookie ng-spark keeps the chosen language in (spark-language.service.ts).</summary>
     public const string LanguageCookieName = "spark-lang";
@@ -24,31 +27,13 @@ internal sealed class SparkPrerenderingService : ISpaPrerenderingService
     /// <summary>The query parameter that names the page's language (#604): absent for the default language.</summary>
     public const string LanguageQueryName = "lang";
 
-    private readonly SparkPrerenderDispatcher dispatcher;
-    private readonly IEnumerable<ISparkPrerenderContributor> contributors;
-    private readonly IOptions<SparkPrerenderingOptions> options;
-    private readonly IOptions<SparkTimeZoneOptions> timeZoneOptions;
-    private readonly ICultureLoader cultureLoader;
-    private readonly IRequestCultureResolver cultureResolver;
-    private readonly ILogger<SparkPrerenderingService> logger;
-
-    public SparkPrerenderingService(
-        SparkPrerenderDispatcher dispatcher,
-        IEnumerable<ISparkPrerenderContributor> contributors,
-        IOptions<SparkPrerenderingOptions> options,
-        IOptions<SparkTimeZoneOptions> timeZoneOptions,
-        ICultureLoader cultureLoader,
-        IRequestCultureResolver cultureResolver,
-        ILogger<SparkPrerenderingService> logger)
-    {
-        this.logger = logger;
-        this.dispatcher = dispatcher;
-        this.contributors = contributors;
-        this.options = options;
-        this.timeZoneOptions = timeZoneOptions;
-        this.cultureLoader = cultureLoader;
-        this.cultureResolver = cultureResolver;
-    }
+    [Inject] private readonly SparkPrerenderDispatcher dispatcher;
+    [Inject] private readonly IEnumerable<ISparkPrerenderContributor> contributors;
+    [Inject] private readonly IOptions<SparkPrerenderingOptions> options;
+    [Inject] private readonly IOptions<SparkTimeZoneOptions> timeZoneOptions;
+    [Inject] private readonly ICultureLoader cultureLoader;
+    [Inject] private readonly IRequestCultureResolver cultureResolver;
+    [Inject] private readonly ILogger<SparkPrerenderingService> logger;
 
     public Task BuildRoutes(ISpaRouteBuilder routeBuilder) => Task.CompletedTask;
 

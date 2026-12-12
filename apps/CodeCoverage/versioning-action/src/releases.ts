@@ -27,7 +27,8 @@ export async function createReleases(options: ReleaseOptions, releases: Release[
   const outcomes = new Map<string, ReleaseOutcome>();
   const spaced = spacer(options);
   for (const release of releases) {
-    if (!release.release) continue;
+    // #693 D7: a package that moved only because a dependency did gets no Release of its own; the run's Release lists it.
+    if (!release.release || release.release.dependencyOnly) continue;
     await spaced();
     const outcome = await post(options, `Release ${release.tag}`, '/releases', {
       tag_name: release.tag,
@@ -40,6 +41,128 @@ export async function createReleases(options: ReleaseOptions, releases: Release[
     outcomes.set(release.tag, outcome);
   }
   return outcomes;
+}
+
+export interface RunReleaseRequest {
+  /** The commit the run tagged. */
+  commit: string;
+  /** The branch the run released from; a release line names the tag (`release/<line>/<date>`). */
+  branch: string;
+  defaultBranch: string;
+  /** Today, as `yyyy-MM-dd` (UTC); a parameter so the tests are fixed. */
+  date: string;
+  /** The server's URL, for the links to the package Releases (`https://github.com`). */
+  serverUrl: string;
+  /** Changelog × release lines R2: false on an older release line, whose run Release must not take "Latest" ({@link isCurrentLine}). */
+  latest: boolean;
+}
+
+/** `versioning.lines.pattern`'s default, as `ReleaseLinePattern.DefaultText`. */
+const DEFAULT_LINE_PATTERN = 'release/{ecosystem}-{major}.x';
+
+/** The pattern's regex, with the server's placeholders (`ReleaseLinePattern.TryParse`); null when it is not one. */
+function lineRegex(pattern: string): RegExp | null {
+  if (pattern.split('{ecosystem}').length !== 2 || pattern.split('{major}').length !== 2) return null;
+  const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace('\\{ecosystem\\}', '(?<ecosystem>[a-z][a-z0-9]{0,31})')
+    .replace('\\{major\\}', '(?<major>[1-9][0-9]{0,8})');
+  return new RegExp(`^${escaped}$`);
+}
+
+/**
+ * Changelog × release lines R2: whether a run on `branch` may mark its run Release latest. A release line is current when it
+ * is the highest major of its ecosystem among the line branches, the rule `/release` uses (`ReleaseLinePattern.CurrentLines`);
+ * the default branch, lines off and a branch that is no line stay latest. When the refs cannot be read the answer is false:
+ * GitHub then keeps the current Latest, which is never wrong.
+ */
+export async function isCurrentLine(options: ReleaseOptions, lines: unknown, branch: string, defaultBranch: string): Promise<boolean> {
+  if (branch === defaultBranch || !lines || typeof lines !== 'object') return true;
+  const configured = (lines as Record<string, unknown>).pattern;
+  const pattern = typeof configured === 'string' ? configured : DEFAULT_LINE_PATTERN;
+  const regex = lineRegex(pattern);
+  const mine = regex?.exec(branch)?.groups;
+  if (!regex || !mine) return true;
+  const prefix = pattern.slice(0, pattern.indexOf('{'));
+  const doFetch = options.fetch ?? fetch;
+  const reply = await doFetch(`${options.apiUrl}/repos/${options.repository}/git/matching-refs/heads/${prefix}`, {
+    headers: { authorization: `Bearer ${options.token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
+  });
+  if (!reply.ok) {
+    options.warn(`Run Release: listing the release lines answered HTTP ${reply.status}; the run Release is not marked latest.`);
+    return false;
+  }
+  const refs = (await reply.json()) as { ref?: unknown }[];
+  return !refs.some((r) => {
+    const other = typeof r.ref === 'string' ? regex.exec(r.ref.replace(/^refs\/heads\//, ''))?.groups : undefined;
+    return other?.ecosystem === mine.ecosystem && Number(other.major) > Number(mine.major);
+  });
+}
+
+/** The most `.n` suffixes tried for a run's tag on one day. */
+export const MAX_RUN_TAGS_PER_DAY = 20;
+
+/**
+ * #693 D7: one Release per run, created last and marked latest (unless its line is an older one, R2), so the repository's "Latest release" is the overview. Its
+ * tag is `release/<line>/<yyyy-MM-dd>[.<n>]` on a release line (the branch without its `release/`), else
+ * `release/<yyyy-MM-dd>[.<n>]`; it holds no `/v`, so the engine never reads it as a version tag (S2). It lists every
+ * package the run released, linking each one's own Release, and the dependency-only ones by name.
+ */
+export async function createRunRelease(options: ReleaseOptions, releases: Release[], request: RunReleaseRequest): Promise<ReleaseOutcome | null> {
+  const listed = releases.filter((r) => r.release);
+  if (listed.length === 0) return null;
+  await (options.sleep ?? defaultSleep)(SPACING_MS); // after the package Releases, as GitHub's secondary limits ask
+  const line = request.branch !== request.defaultBranch ? request.branch.replace(/^release\//, '') : null;
+  const base = line ? `release/${line}/${request.date}` : `release/${request.date}`;
+  // R5: the lookup skips taken tags; a 422 already_exists from the create (another run took the tag in between) is
+  // "taken" too, so the loop moves to the next suffix rather than failing.
+  for (let n = 1; n <= MAX_RUN_TAGS_PER_DAY; n++) {
+    const tag = n === 1 ? base : `${base}.${n}`;
+    const free = await isFreeTag(options, tag);
+    if (free === null) return 'failed';
+    if (!free) continue;
+    const outcome = await post(options, `Release ${tag}`, '/releases', {
+      tag_name: tag,
+      target_commitish: request.commit,
+      name: line ? `${line} ${request.date}` : request.date,
+      body: runBody(listed, options.repository, request.serverUrl),
+      prerelease: false,
+      make_latest: request.latest ? 'true' : 'false',
+    }, (status, text) => status === 422 && text.includes('already_exists'));
+    if (outcome !== 'exists') return outcome;
+  }
+  options.warn(`Run Release: every tag from ${base} to ${base}.${MAX_RUN_TAGS_PER_DAY} exists; none was created.`);
+  return 'failed';
+}
+
+/** The run Release's body: a line per package, linked to its own Release unless it moved only with a dependency. */
+export function runBody(releases: Release[], repository: string, serverUrl: string): string {
+  const own = releases.filter((r) => !r.release!.dependencyOnly);
+  const dependents = releases.filter((r) => r.release!.dependencyOnly);
+  const lines: string[] = [];
+  if (own.length > 0) {
+    lines.push('### Packages');
+    for (const r of own) lines.push(`- [${r.id} ${r.version}](${serverUrl.replace(/\/$/, '')}/${repository}/releases/tag/${encodeURIComponent(r.tag).replace(/%2F/g, '/')})`);
+  }
+  if (dependents.length > 0) {
+    if (lines.length > 0) lines.push('');
+    lines.push('### Dependency updates only');
+    for (const r of dependents) lines.push(`- ${r.id} ${r.version}`);
+  }
+  return lines.join('\n');
+}
+
+/** Whether `name` is not a tag yet; null (with a warning) when the lookup fails. */
+async function isFreeTag(options: ReleaseOptions, name: string): Promise<boolean | null> {
+  const doFetch = options.fetch ?? fetch;
+  const reply = await doFetch(`${options.apiUrl}/repos/${options.repository}/git/ref/tags/${name}`, {
+    headers: { authorization: `Bearer ${options.token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
+  });
+  if (reply.status === 404) return true;
+  if (!reply.ok) {
+    options.warn(`Run Release: looking up the tag ${name} answered HTTP ${reply.status}.`);
+    return null;
+  }
+  return false;
 }
 
 /**

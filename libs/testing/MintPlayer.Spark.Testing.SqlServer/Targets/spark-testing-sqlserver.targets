@@ -1,0 +1,20 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+	<!--
+	  #777 D6: the testing package a project references names its database. This compiles SparkTestDatabase.SqlServer.cs,
+	  [assembly: SparkTestDatabase<SqlServerSparkTestDatabaseProvider>], into the test assembly, so the project writes
+	  no line of its own, and switching databases is switching this package.
+
+	  - A project that names another provider (InMemory, or one of its own that picks among several stores) sets
+	    <ImplicitSparkTestDatabase>false</ImplicitSparkTestDatabase> and writes its own line.
+	  - Two provider packages in one project fail the build with CS0579, a duplicate attribute: keep one, or set the
+	    property and write the line.
+
+	  build/, not buildTransitive/: only the project that references the package directly gets the line. A
+	  ProjectReference applies no build/ file, so this repository's test projects write their line themselves.
+	-->
+	<ItemGroup Condition=" '$(ImplicitSparkTestDatabase)' != 'false' ">
+		<Compile Include="$(MSBuildThisFileDirectory)SparkTestDatabase.SqlServer.cs" Link="SparkTestDatabase.SqlServer.cs" Visible="false" />
+	</ItemGroup>
+
+</Project>

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
@@ -13,7 +14,6 @@ using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.History;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -33,12 +33,15 @@ public class MaterializeInterceptorTests : SparkTestDriver
 {
     private static readonly Guid SongTypeId = Guid.Parse("4d7a0000-0000-4000-8000-4d7a00000001");
     private static readonly Guid LineTypeId = Guid.Parse("4d7a0000-0000-4000-8000-4d7a00000002");
-    private const string SongId = "MzSongs/1";
+    private const string SongId = "mzsongs/1";
 
     static MaterializeInterceptorTests()
         => SparkValueObjects.Register(typeof(MzLine), nameof(MzLine.Key), row => ((MzLine)row).Key);
 
     private readonly List<IAsyncDisposable> factories = [];
+
+    /// <summary>The host the test started: its model knows the song and its side documents on every store (#777).</summary>
+    private SparkEndpointFactory<MzContext>? current;
 
     public override async Task DisposeAsync()
     {
@@ -50,13 +53,14 @@ public class MaterializeInterceptorTests : SparkTestDriver
     private async Task<Host> StartAsync(SparkTestSecurity? security = null)
     {
         var factory = new SparkEndpointFactory<MzContext>(
-            Store,
+            Database,
             [SongModel(), LineModel()],
             configureServices: services =>
             {
                 services.AddSingleton<MzRecorder>();
                 services.AddScoped<MzSongActions>();
                 services.AddScoped<MzLineActions>();
+                services.AddSparkStoredType<MzLineDoc>();
             },
             configureSpark: spark =>
             {
@@ -65,6 +69,7 @@ public class MaterializeInterceptorTests : SparkTestDriver
             },
             security: security ?? SparkTestSecurity.Permissive);
         factories.Add(factory);
+        current = factory;
         var (cookie, xsrf) = await factory.MintAntiforgeryAsync();
         return new Host(factory, factory.CreateClient(), cookie, xsrf);
     }
@@ -72,17 +77,18 @@ public class MaterializeInterceptorTests : SparkTestDriver
     /// <summary>A song whose two lines live only in side documents.</summary>
     private async Task SeedAsync(string title = "v1")
     {
-        using var session = Store.OpenAsyncSession();
-        await session.StoreAsync(new MzSong { Title = title }, SongId);
-        await session.StoreAsync(new MzLineDoc { Slot = 1, Text = "one" }, $"{SongId}/lines/1");
-        await session.StoreAsync(new MzLineDoc { Slot = 2, Text = "two" }, $"{SongId}/lines/2");
-        await session.SaveChangesAsync();
+        await current!.SeedAsync(async session =>
+        {
+            await session.StoreAsync(new MzSong { Title = title }, SongId);
+            await session.StoreAsync(new MzLineDoc { Slot = 1, Text = "one" }, $"{SongId}/lines/1");
+            await session.StoreAsync(new MzLineDoc { Slot = 2, Text = "two" }, $"{SongId}/lines/2");
+        });
     }
 
     private async Task<List<string>> SideDocumentsAsync()
     {
-        using var session = Store.OpenAsyncSession();
-        var docs = await session.Advanced.LoadStartingWithAsync<MzLineDoc>($"{SongId}/lines/", pageSize: 1024);
+        using var session = current!.OpenSession();
+        var docs = await session.LoadStartingWithAsync<MzLineDoc>($"{SongId}/lines/", pageSize: 1024);
         return [.. docs.OrderBy(d => d.Slot).Select(d => $"{d.Slot}:{d.Text}")];
     }
 
@@ -153,26 +159,6 @@ public class MaterializeInterceptorTests : SparkTestDriver
         (await SideDocumentsAsync()).Should().HaveCount(2, "the rows the reload hydrated are written back as they were");
     }
 
-    [Fact]
-    public async Task F1_the_stored_document_never_contains_the_satellite_property()
-    {
-        var host = await StartAsync();
-        await SeedAsync();
-        var (_, loaded) = await host.SendAsync("/spark/po/load", Wire.Typed(SongTypeId, id: SongId));
-        var po = JsonNode.Parse(loaded.GetRawText())!.AsObject();
-        var title = po["attributes"]!.AsArray().Single(a => (string?)a!["name"] == "Title")!;
-        title["value"] = "v2";
-        title["isValueChanged"] = true;
-
-        (await host.SendAsync("/spark/po/update", Wire.Typed(SongTypeId, new { persistentObject = po }, SongId))).Status
-            .Should().Be(HttpStatusCode.OK);
-
-        using var session = Store.OpenAsyncSession();
-        var raw = await session.LoadAsync<MzSongRaw>(SongId);
-        raw.Title.Should().Be("v2");
-        raw.Lines.Should().BeNull("[JsonIgnore] keeps the hydrated rows out of the document");
-    }
-
     // ---- F2: replayed writes never post a satellite -----------------------------------------------
 
     [Fact]
@@ -181,17 +167,17 @@ public class MaterializeInterceptorTests : SparkTestDriver
         var host = await StartAsync();
         await SeedAsync("v1");
         var v1 = await ChangeVectorAsync();
-        using (var session = Store.OpenAsyncSession())
+        using (var session = current!.OpenSession())
         {
-            (await session.LoadAsync<MzSong>(SongId)).Title = "v2";
+            (await session.LoadAsync<MzSong>(SongId))!.Title = "v2";
             await session.SaveChangesAsync();
         }
 
         var (status, _) = await host.SendAsync("/spark/po/revert", Wire.Typed(SongTypeId, new { changeVector = v1 }, SongId));
 
         status.Should().Be(HttpStatusCode.OK);
-        using (var session = Store.OpenAsyncSession())
-            (await session.LoadAsync<MzSong>(SongId)).Title.Should().Be("v1");
+        using (var session = current!.OpenSession())
+            (await session.LoadAsync<MzSong>(SongId))!.Title.Should().Be("v1");
         (await SideDocumentsAsync()).Should().Equal(["1:one", "2:two"],
             "the revision never held the rows, so the revert must not post them as empty");
     }
@@ -208,16 +194,16 @@ public class MaterializeInterceptorTests : SparkTestDriver
             await handler.HandleSaveAsync("MzSongs", SongId, new Dictionary<string, object?> { ["Title"] = "synced" }, properties: null);
         }
 
-        using (var session = Store.OpenAsyncSession())
-            (await session.LoadAsync<MzSong>(SongId)).Title.Should().Be("synced");
+        using (var session = current!.OpenSession())
+            (await session.LoadAsync<MzSong>(SongId))!.Title.Should().Be("synced");
         (await SideDocumentsAsync()).Should().HaveCount(2, "a full sync cannot carry a satellite, so it must not post it as empty");
     }
 
     private async Task<string> ChangeVectorAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = current!.OpenSession();
         var song = await session.LoadAsync<MzSong>(SongId);
-        return session.Advanced.GetChangeVectorFor(song);
+        return session.GetVersion(song!)!;
     }
 
     private static JsonElement Attribute(JsonElement body, string name) =>
@@ -274,6 +260,71 @@ public class MaterializeInterceptorTests : SparkTestDriver
             var response = await Client.SendAsync(request);
             var text = await response.Content.ReadAsStringAsync();
             return (response.StatusCode, string.IsNullOrWhiteSpace(text) ? default : JsonDocument.Parse(text).RootElement.Clone());
+        }
+    }
+
+    /// <summary>The RavenDB half: whether the stored document holds the satellite is read as a raw RavenDB document of another type (#777 S6).</summary>
+    public sealed class OnRavenDB : MintPlayer.Spark.Testing.RavenSparkTestDriver
+    {
+        [Fact]
+        public async Task F1_the_stored_document_never_contains_the_satellite_property()
+        {
+            var host = await StartAsync();
+            await SeedAsync();
+            var (_, loaded) = await host.SendAsync("/spark/po/load", Wire.Typed(SongTypeId, id: SongId));
+            var po = JsonNode.Parse(loaded.GetRawText())!.AsObject();
+            var title = po["attributes"]!.AsArray().Single(a => (string?)a!["name"] == "Title")!;
+            title["value"] = "v2";
+            title["isValueChanged"] = true;
+
+            (await host.SendAsync("/spark/po/update", Wire.Typed(SongTypeId, new { persistentObject = po }, SongId))).Status
+                .Should().Be(HttpStatusCode.OK);
+
+            using var session = Store.OpenAsyncSession();
+            var raw = await session.LoadAsync<MzSongRaw>(SongId);
+            raw.Title.Should().Be("v2");
+            raw.Lines.Should().BeNull("[JsonIgnore] keeps the hydrated rows out of the document");
+        }
+
+        private readonly List<IAsyncDisposable> factories = [];
+
+        public override async Task DisposeAsync()
+        {
+            foreach (var factory in factories)
+                await factory.DisposeAsync();
+            await base.DisposeAsync();
+        }
+
+        private async Task<Host> StartAsync(SparkTestSecurity? security = null)
+        {
+            var factory = new SparkEndpointFactory<MzContext>(
+                Store.AsSparkTestDatabase(),
+                [SongModel(), LineModel()],
+                configureServices: services =>
+                {
+                    services.AddSingleton<MzRecorder>();
+                    services.AddScoped<MzSongActions>();
+                    services.AddScoped<MzLineActions>();
+                },
+                configureSpark: spark =>
+                {
+                    spark.AddHistory();
+                    spark.AddInterceptor<MzHydratingInterceptor>();
+                },
+                security: security ?? SparkTestSecurity.Permissive);
+            factories.Add(factory);
+            var (cookie, xsrf) = await factory.MintAntiforgeryAsync();
+            return new Host(factory, factory.CreateClient(), cookie, xsrf);
+        }
+
+        /// <summary>A song whose two lines live only in side documents.</summary>
+        private async Task SeedAsync(string title = "v1")
+        {
+            using var session = Store.OpenAsyncSession();
+            await session.StoreAsync(new MzSong { Title = title }, SongId);
+            await session.StoreAsync(new MzLineDoc { Slot = 1, Text = "one" }, $"{SongId}/lines/1");
+            await session.StoreAsync(new MzLineDoc { Slot = 2, Text = "two" }, $"{SongId}/lines/2");
+            await session.SaveChangesAsync();
         }
     }
 }
@@ -340,18 +391,18 @@ public sealed class MzRecorder
 }
 
 /// <summary>Hydrates <see cref="MzSong.Lines"/> from side documents and writes it back on save.</summary>
-public sealed class MzHydratingInterceptor(MzRecorder recorder, IAsyncDocumentSession session) : IAfterMaterialize, IBeforeSave
+public sealed class MzHydratingInterceptor(MzRecorder recorder, ISparkSession session) : IAfterMaterialize, IBeforeSave
 {
     public bool AppliesTo(Type entityType) => entityType == typeof(MzSong);
 
     public async ValueTask OnAfterMaterializeAsync(MaterializeContext context)
     {
         var song = (MzSong)context.Entity;
-        var loadSession = context.GetSession();
-        var id = loadSession.Advanced.GetDocumentId(song);
+        var loadSession = context.Session;
+        var id = loadSession.GetId(song);
         recorder.CallQueue.Enqueue($"{context.Reason}:{id}");
 
-        var docs = await loadSession.Advanced.LoadStartingWithAsync<MzLineDoc>($"{id}/lines/", pageSize: 1024);
+        var docs = await loadSession.LoadStartingWithAsync<MzLineDoc>($"{id}/lines/", pageSize: 1024);
         song.Lines = [.. docs.OrderBy(d => d.Slot).Select(d => new MzLine { Slot = d.Slot, Text = d.Text })];
     }
 
@@ -365,7 +416,7 @@ public sealed class MzHydratingInterceptor(MzRecorder recorder, IAsyncDocumentSe
         if (string.IsNullOrEmpty(id))
             return;
 
-        var stored = await session.Advanced.LoadStartingWithAsync<MzLineDoc>($"{id}/lines/", pageSize: 1024);
+        var stored = await session.LoadStartingWithAsync<MzLineDoc>($"{id}/lines/", pageSize: 1024);
         foreach (var doc in stored.Where(d => song.Lines.All(l => l.Slot != d.Slot)))
             session.Delete(doc);
         foreach (var line in song.Lines)

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions;
 namespace CodeCoverage.Entities;
 
 /// <summary>
@@ -9,9 +10,10 @@ namespace CodeCoverage.Entities;
 /// Loaded by id only (<see cref="ForRepository"/>), so the <c>workflow_run</c> webhook's filter is one point load. A
 /// backport leaves <see cref="Pending"/> when its pull request opens; the document then holds nothing.
 /// </remarks>
-public class BackportRegenerations
+[IdKind(SparkIdKind.Natural)]
+public partial class BackportRegenerations
 {
-    public string? Id { get; set; }
+    public Id<BackportRegenerations> Id { get; set; }
 
     public List<BackportRegeneration> Pending { get; set; } = [];
 
@@ -51,6 +53,9 @@ public class BackportRegeneration
     /// <summary>The backport branch's head: the backport commit, then each regenerated fold of it.</summary>
     public string Sha { get; set; } = string.Empty;
 
+    /// <summary>The backported pull request's merge commit (segment B), recorded on the pull request once it opens.</summary>
+    public string? SourceSha { get; set; }
+
     /// <summary>The workflows to run, one after the other, each on the commit the one before it left (O36's order).</summary>
     public List<string> Workflows { get; set; } = [];
 
@@ -59,6 +64,16 @@ public class BackportRegeneration
 
     /// <summary>The files that need regenerating, for the note.</summary>
     public List<string> Paths { get; set; } = [];
+
+    /// <summary>#657 M7 (D18): the commits <c>formatting.yml</c> proves a whitespace resolution from: the line's tip the
+    /// change was picked onto, the picked commit, and the commit it was taken against.</summary>
+    public string? OursSha { get; set; }
+
+    /// <inheritdoc cref="OursSha"/>
+    public string? TheirsSha { get; set; }
+
+    /// <inheritdoc cref="OursSha"/>
+    public string? MergeBaseSha { get; set; }
 
     public int PostRebaseTimeoutMinutes { get; set; } = 20;
 

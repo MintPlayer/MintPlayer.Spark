@@ -1,0 +1,219 @@
+// ACadSharp's CadValue, CadValueType and CadValueUnitType (CadValue.cs, CadValueType.cs and CadValueUnitType.cs
+// @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): a typed value, as table cells and their custom data hold them.
+//
+// Where ACadSharp differs:
+// - The value is one union (CadValueData), where ACadSharp's is an object; null when there is none. A date is a
+//   CadDateTime, where ACadSharp's is a DateTime.
+// - An empty 2D or 3D point (no bytes) leaves the value null, where ACadSharp's SetValue throws.
+// - The format and the formatted value start empty, where ACadSharp's start null.
+import { Bytes } from "std.binary"
+import { List } from "std.collections"
+import { XY, XYZ } from "./math/points"
+import { CadObject } from "./cadobject"
+import { DxfCodeValue } from "./attributes"
+
+// DXF 90 of a value: what it holds.
+enum CadValueType {
+  Unknown = 0,
+  Long = 1,
+  Double = 2,
+  String = 4,
+  Date = 8,
+  Point2D = 0x10,
+  Point3D = 0x20,
+  Handle = 0x40,
+  Buffer = 0x80,
+  ResultBuffer = 0x100,
+  General = 0x200
+}
+
+// DXF 94 of a value: its unit.
+enum CadValueUnitType {
+  NoUnits = 0,
+  Distance = 1,
+  Angle = 2,
+  Area = 4,
+  Volume = 8,
+  Currency = 0x10,
+  Percentage = 0x20
+}
+
+// A date and time, as .NET's DateTime(year, month, day, hour, minute, second, millisecond) takes them.
+record CadDateTime(year: i32, month: i32, day: i32, hour: i32, minute: i32, second: i32, millisecond: i32)
+
+// DateTime(1970, 1, 1).AddSeconds(seconds): the proleptic Gregorian date and time that many seconds after the Unix
+// epoch (Howard Hinnant's civil_from_days).
+fn cadDateTimeFromUnixSeconds(seconds: i64): CadDateTime {
+  var days = seconds / 86400i64
+  var rest = seconds % 86400i64
+  if rest < 0i64 {
+    rest = rest + 86400i64
+    days = days - 1i64
+  }
+  let z = days + 719468i64
+  let era = (if z >= 0i64 { z } else { z - 146096i64 }) / 146097i64
+  let doe = z - era * 146097i64
+  let yoe = (doe - doe / 1460i64 + doe / 36524i64 - doe / 146096i64) / 365i64
+  let doy = doe - (365i64 * yoe + yoe / 4i64 - yoe / 100i64)
+  let mp = (5i64 * doy + 2i64) / 153i64
+  let day = doy - (153i64 * mp + 2i64) / 5i64 + 1i64
+  let month = (if mp < 10i64 { mp + 3i64 } else { mp - 9i64 })
+  let year = yoe + era * 400i64 + (if month <= 2i64 { 1i64 } else { 0i64 })
+  return CadDateTime(
+    (i32)year,
+    (i32)month,
+    (i32)day,
+    (i32)(rest / 3600i64),
+    (i32)((rest % 3600i64) / 60i64),
+    (i32)(rest % 60i64),
+    0
+  )
+}
+
+// A date as R2007+ keeps it, a Windows SYSTEMTIME of 16-bit parts: 16 bytes with the day of the week after the month,
+// or 14 without it; null for any other size. The DWG's value data and the DXF's 310 are the same bytes.
+fn cadDateTimeFromSystemTime(bytes: Bytes): CadDateTime? {
+  if bytes.length == 16 {
+    return CadDateTime(
+      int16At(bytes, 0),
+      int16At(bytes, 2),
+      int16At(bytes, 6),
+      int16At(bytes, 8),
+      int16At(bytes, 10),
+      int16At(bytes, 12),
+      int16At(bytes, 14)
+    )
+  }
+  if bytes.length == 14 {
+    return CadDateTime(
+      int16At(bytes, 0),
+      int16At(bytes, 2),
+      int16At(bytes, 4),
+      int16At(bytes, 6),
+      int16At(bytes, 8),
+      int16At(bytes, 10),
+      int16At(bytes, 12)
+    )
+  }
+  return null
+}
+
+// The inverse of cadDateTimeFromSystemTime: a date as its 16-byte SYSTEMTIME, the day of the week (Sunday 0) computed
+// from the date (Howard Hinnant's days_from_civil; the Unix epoch was a Thursday).
+fn cadDateTimeToSystemTime(date: CadDateTime): Bytes {
+  let year = (i64)date.year - (if date.month <= 2 { 1i64 } else { 0i64 })
+  let era = (if year >= 0i64 { year } else { year - 399i64 }) / 400i64
+  let yoe = year - era * 400i64
+  let shifted = (i64)(if date.month > 2 { date.month - 3 } else { date.month + 9 })
+  let doy = (153i64 * shifted + 2i64) / 5i64 + (i64)date.day - 1i64
+  let doe = yoe * 365i64 + yoe / 4i64 - yoe / 100i64 + doy
+  let days = era * 146097i64 + doe - 719468i64
+  let weekday = (i32)(((days % 7i64) + 11i64) % 7i64)
+  let bytes = Bytes(16)
+  let parts: List<i32> = [date.year, date.month, weekday, date.day, date.hour, date.minute, date.second,
+    date.millisecond]
+  for i in 0..parts.count {
+    bytes[2 * i] = (u8)(parts[i] & 0xFF)
+    bytes[2 * i + 1] = (u8)((parts[i] >> 8) & 0xFF)
+  }
+  return bytes
+}
+
+// A 16-bit little-endian number at `offset`, sign-extended.
+fn int16At(bytes: Bytes, offset: i32): i32 {
+  let value = (i32)bytes[offset] | ((i32)bytes[offset + 1] << 8)
+  return (if value >= 0x8000 { value - 0x10000 } else { value })
+}
+
+// What a value holds, by its type.
+union CadValueData {
+  CadValueLong(value: i32)
+  CadValueDouble(value: f64)
+  CadValueString(value: string)
+  CadValueDate(value: CadDateTime)
+  CadValuePoint2D(value: XY)
+  CadValuePoint3D(value: XYZ)
+  CadValueObject(value: CadObject)
+}
+
+// A typed value with its unit and format.
+class CadValue {
+  // DXF 93; bit 0 marks it empty.
+  [DxfCodeValue([93])]
+  var flags: i32 = 0
+  [DxfCodeValue([300])]
+  var format: string = ""
+  [DxfCodeValue([302])]
+  var formattedValue: string = ""
+  [DxfCodeValue([94])]
+  var units: CadValueUnitType = CadValueUnitType.NoUnits
+  var value: CadValueData? = null
+  [DxfCodeValue([90])]
+  var valueType: CadValueType = CadValueType.Unknown
+
+  fn isEmpty(): bool => (this.flags & 1) != 0
+
+  // SetValue(object): the value, when it is of the value's type, a point converted to the type's 2D or 3D; any value
+  // for Unknown. Another value, or one of a buffer type, throws InvalidOperationException's message.
+  fn setValue(data: CadValueData) {
+    let type = this.valueType
+    if type == CadValueType.Unknown {
+      this.value = data
+      return
+    }
+    if type == CadValueType.Point2D || type == CadValueType.Point3D {
+      let point = cadValuePoint(data)
+      if point != null {
+        this.value = if type == CadValueType.Point2D {
+          CadValuePoint2D(XY(point.x, point.y))
+        } else {
+          CadValuePoint3D(point)
+        }
+        return
+      }
+    } else if cadValueOfType(data, type) {
+      this.value = data
+      return
+    }
+    throw Error("Operation is not valid due to the current state of the object.")
+  }
+
+  // SetValue(object, CadValueType): the type, then the value.
+  fn setTypedValue(data: CadValueData, type: CadValueType) {
+    this.valueType = type
+    this.setValue(data)
+  }
+}
+
+// A 2D or 3D point's value as 3D, a 2D one's Z 0 (IVector.Convert); null for any other value.
+fn cadValuePoint(data: CadValueData?): XYZ? {
+  if data == null {
+    return null
+  }
+  return match data {
+    CadValuePoint2D(point) => XYZ(point.x, point.y, 0.0),
+    CadValuePoint3D(point) => point,
+    _ => null
+  }
+}
+
+// Whether the value is of the type, as SetValue takes it: General takes a string, Handle an object.
+fn cadValueOfType(data: CadValueData, type: CadValueType): bool => match data {
+  CadValueLong(value) => type == CadValueType.Long,
+  CadValueDouble(value) => type == CadValueType.Double,
+  CadValueString(value) => type == CadValueType.String || type == CadValueType.General,
+  CadValueDate(value) => type == CadValueType.Date,
+  CadValueObject(value) => type == CadValueType.Handle,
+  _ => false
+}
+
+// `value.Value as string`: the value's text, or null for none or another value.
+fn cadValueText(data: CadValueData?): string? {
+  if data == null {
+    return null
+  }
+  return match data {
+    CadValueString(text) => text,
+    _ => null
+  }
+}

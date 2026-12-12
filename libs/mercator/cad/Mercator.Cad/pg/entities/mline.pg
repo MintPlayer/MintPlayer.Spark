@@ -1,0 +1,77 @@
+// ACadSharp's MLine, its Vertex and Segment, MLineFlags and MLineJustification (Entities/MLine.cs,
+// Entities/MLine.Vertex.cs, Entities/MLineFlags.cs and Entities/MLineJustification.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the style is null until a reader or the caller sets it, where ACadSharp gives a new
+// multiline the style Standard.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XYZ, axisZ, xyzZero } from "../math/points"
+import { MLineStyle } from "../objects/mlinestyle"
+import { Entity } from "./entity"
+import { DxfCodeValue, DxfCollectionCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+// The DXF name.
+let mLineDxfName: string = "MLINE"
+
+// DXF 71 of a multiline.
+enum MLineFlags {
+  None = 0,
+  HasVertices = 1,
+  Closed = 2,
+  NoStartCaps = 4,
+  NoEndCaps = 8
+}
+
+// DXF 70 of a multiline.
+enum MLineJustification {
+  Top = 0,
+  Zero = 1,
+  Bottom = 2
+}
+
+// The parameters of one of the style's lines at a vertex.
+class MLineSegment {
+  // DXF 74's count, each a DXF 41.
+  [DxfCollectionCodeValue([41])]
+  let parameters: List<f64> = List<f64>()
+  // DXF 75's count, each a DXF 42.
+  [DxfCollectionCodeValue([42])]
+  let areaFillParameters: List<f64> = List<f64>()
+}
+
+// A vertex of a multiline.
+class MLineVertex {
+  // The direction of the segment that starts here (DXF 12).
+  [DxfCodeValue([12, 22, 32])]
+  var direction: XYZ = xyzZero
+  [DxfCodeValue([13, 23, 33])]
+  var miter: XYZ = xyzZero
+  [DxfCodeValue([11, 21, 31])]
+  var position: XYZ = xyzZero
+  // One per line of the style (DXF 73).
+  let segments: List<MLineSegment> = List<MLineSegment>()
+}
+
+// A multiline: parallel lines along a path, as its style lays them out.
+[DxfSubClass("AcDbMline")]
+class MLine : Entity {
+  [DxfCodeValue([71])]
+  var flags: MLineFlags = MLineFlags.None
+  [DxfCodeValue([70])]
+  var justification: MLineJustification = MLineJustification.Top
+  [DxfCodeValue([210, 220, 230])]
+  var normal: XYZ = axisZ
+  [DxfCodeValue([40])]
+  var scaleFactor: f64 = 1.0
+  [DxfCodeValue([10, 20, 30])]
+  var startPoint: XYZ = xyzZero
+  // The multiline style (DXF 340).
+  [DxfCodeValue([340], DxfReferenceType.HandleName)]
+  var style: MLineStyle? = null
+  // DXF 72.
+  let vertices: List<MLineVertex> = List<MLineVertex>()
+
+  override fn objectType(): ObjectType => ObjectType.MLINE
+  override fn objectName(): string => mLineDxfName
+}

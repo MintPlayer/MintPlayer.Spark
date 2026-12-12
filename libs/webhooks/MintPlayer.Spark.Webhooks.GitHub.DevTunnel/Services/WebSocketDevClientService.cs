@@ -5,9 +5,12 @@ using MintPlayer.Spark.Webhooks.GitHub.DevTunnel.Configuration;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
 using Octokit.Webhooks;
 using System.Net.WebSockets;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace MintPlayer.Spark.Webhooks.GitHub.DevTunnel.Services;
 
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, "WebSocketDevTunnelServices", Mode = ERegistrationMode.TryAddEnumerable)]
 internal partial class WebSocketDevClientService : BackgroundService
 {
     [Options] private readonly IOptions<WebSocketDevTunnelOptions> _options;

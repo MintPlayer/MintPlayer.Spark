@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Services;
 
@@ -37,6 +38,7 @@ internal sealed record SparkRequestGroups(IReadOnlyList<string> Names, IReadOnly
 /// class as itself.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal partial class SparkGroupMembership
 {
     [Inject] private readonly IGroupMembershipProvider primary;

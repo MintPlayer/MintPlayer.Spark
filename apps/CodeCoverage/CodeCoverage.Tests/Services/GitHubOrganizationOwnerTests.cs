@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using CodeCoverage.Services;
 using Microsoft.AspNetCore.Http;
@@ -6,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Authorization.Identity;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -20,7 +20,7 @@ namespace CodeCoverage.Tests.Services;
 /// The owner's answer is the REAL capture in <c>Fixtures/GitHub/Memberships</c> (see its SOURCE.md); the member and pending
 /// answers are that capture with one field changed, as GitHub documents them.
 /// </remarks>
-public class GitHubOrganizationOwnerTests : CoverageRavenTest
+public class GitHubOrganizationOwnerTests : CoverageTest
 {
     private const string OwnLogin = "acme-owner";
     private const string UserJson = """{ "id": 1001, "login": "acme-owner", "type": "User" }""";
@@ -46,11 +46,11 @@ public class GitHubOrganizationOwnerTests : CoverageRavenTest
         public int MembershipCalls(string path = MembershipPath) => Handler.Requests.Count(r => r.Uri!.AbsolutePath == path);
     }
 
-    private Harness Create(IAsyncDocumentSession session, Func<HttpRequestMessage, HttpResponseMessage> membership)
+    private Harness Create(ISparkSession session, Func<HttpRequestMessage, HttpResponseMessage> membership)
     {
         var user = new SparkUser
         {
-            Id = $"SparkUsers/{Guid.NewGuid():N}",
+            Id = $"sparkusers/{Guid.NewGuid():N}",
             UserName = "SomeoneElsesOrg",
             Logins = [new SparkUserLogin { LoginProvider = "GitHub", ProviderKey = "1001" }],
         };
@@ -64,12 +64,12 @@ public class GitHubOrganizationOwnerTests : CoverageRavenTest
 
         var services = new ServiceCollection();
         services.AddSingleton<IHttpContextAccessor>(new FakeHttpContextAccessor(GitHubAuthTestFakes.PrincipalFor(user)));
-        services.AddSingleton<MintPlayer.Spark.Abstractions.Authentication.ISparkCurrentUser>(new FakeSparkCurrentUser(user.Id));
+        services.AddSingleton<MintPlayer.Spark.Abstractions.Authentication.ISparkCurrentPrincipal>(new FakeSparkCurrentUser(user.Id));
         services.AddSingleton(GitHubAuthTestFakes.UserManagerOver(new InMemoryUserStore().Add(user)));
         services.AddSingleton<IGitHubUserTokenService>(new ScriptedTokenService(_ => new GitHubUserToken("user-token", GitHubTokenState.Ok)));
         services.AddSingleton<IHttpClientFactory>(new SingleClientHttpFactory(handler));
         services.AddSingleton<IMemoryCache>(new MemoryCache(new MemoryCacheOptions()));
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddScoped<IGitHubAccessService, GitHubAccessService>();
         return new(services.BuildServiceProvider().GetRequiredService<IGitHubAccessService>(), handler);
@@ -88,8 +88,8 @@ public class GitHubOrganizationOwnerTests : CoverageRavenTest
     [Fact]
     public async Task An_active_owner_of_the_organization_manages_it()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var harness = Create(session, Answer(HttpStatusCode.OK, OwnerMembership));
 
         (await harness.Access.ManagesOwnerAsync("acme")).Should().BeTrue("the real capture: role admin, state active");
@@ -104,8 +104,8 @@ public class GitHubOrganizationOwnerTests : CoverageRavenTest
     [InlineData("state", "pending")]
     public async Task A_member_a_billing_manager_and_a_pending_owner_do_not_manage_it(string field, string value)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var harness = Create(session, Answer(HttpStatusCode.OK, WithField(OwnerMembership, field, value)));
 
         (await harness.Access.IsOwnerAllowedAsync("acme")).Should().BeTrue("they reach the installation, so they still SEE acme's repositories");
@@ -115,8 +115,8 @@ public class GitHubOrganizationOwnerTests : CoverageRavenTest
     [Fact]
     public async Task Not_a_member_404_does_not_manage_it_and_is_cached()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var harness = Create(session, Answer(HttpStatusCode.NotFound, NotAMember));
 
         (await harness.Access.ManagesOwnerAsync("acme")).Should().BeFalse("the real 404 GitHub answers a non-member");
@@ -142,8 +142,8 @@ public class GitHubOrganizationOwnerTests : CoverageRavenTest
                      Answer(HttpStatusCode.OK, "not json"),
                  })
         {
-            using var store = GetDocumentStore();
-            using var session = store.OpenAsyncSession();
+            var store = Store;
+            using var session = store.OpenSession();
             var harness = Create(session, respond);
 
             (await harness.Access.ManagesOwnerAsync("acme")).Should().BeFalse("fail closed");
@@ -153,8 +153,8 @@ public class GitHubOrganizationOwnerTests : CoverageRavenTest
     [Fact]
     public async Task A_resync_drops_the_cached_answer()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var owner = true;
         var harness = Create(session, _ => StubHttpMessageHandler.Json(HttpStatusCode.OK,
             owner ? OwnerMembership : WithField(OwnerMembership, "role", "member")));
@@ -171,8 +171,8 @@ public class GitHubOrganizationOwnerTests : CoverageRavenTest
     [Fact]
     public async Task The_viewers_own_account_is_managed_without_asking_and_nobody_elses_personal_account_is()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var harness = Create(session, Answer(HttpStatusCode.NotFound, NotAMember));
 
         (await harness.Access.ManagesOwnerAsync(OwnLogin)).Should().BeTrue("a personal account is managed by that user");
@@ -185,8 +185,8 @@ public class GitHubOrganizationOwnerTests : CoverageRavenTest
     [Fact]
     public async Task An_owner_outside_the_owner_set_costs_no_call()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var harness = Create(session, Answer(HttpStatusCode.OK, OwnerMembership));
 
         (await harness.Access.ManagesOwnerAsync("someone-elses-org")).Should().BeFalse();

@@ -1,19 +1,20 @@
 using MintPlayer.Entities;
 using MintPlayer.Media;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Actions;
 
 public partial class SongActions : DefaultPersistentObjectActions<Song>, IBeforeSave<Song>, ISparkOwnsRowSecurity
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageOutbox outbox;
 
     public string RowSecurityRationale => CatalogRowSecurity.Rationale;
@@ -48,7 +49,7 @@ public partial class SongActions : DefaultPersistentObjectActions<Song>, IBefore
         if (thumbnailIds.Length == 0) return result;
         var thumbnails = await session.LoadAsync<MediaThumbnail>(thumbnailIds);
         var typeIds = song.Media.Select(m => m.TypeId).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
-        var types = typeIds.Length == 0 ? new Dictionary<string, MediumType>() : await session.LoadAsync<MediumType>(typeIds);
+        var types = typeIds.Length == 0 ? new Dictionary<string, MediumType?>() : await session.LoadAsync<MediumType>(typeIds);
 
         if (SongHero.Pick(song.Media, types, thumbnails) is { } hero)
         {
@@ -63,14 +64,14 @@ public partial class SongActions : DefaultPersistentObjectActions<Song>, IBefore
     internal const string ThumbnailMediumAttribute = "ThumbnailMedium";
 
     /// <summary>
-    /// Queues the thumbnails of the media this save adds (#601 D11). The message is stored in the save's own
-    /// session, so it commits with the song and is dropped with a refused save.
+    /// Queues the thumbnails of the media this save adds (#601 D11). The outbox stores the message in the scope's
+    /// session, which the save commits through, so it commits with the song and is dropped with a refused save.
     /// </summary>
     public async ValueTask OnBeforeSaveAsync(Song entity, SaveContext context)
     {
         var added = AddedMediaUrls(context.Before as Song, entity);
         if (added.Length > 0)
-            await outbox.EnqueueAsync(context.GetSession(), new MediaUrlsAdded(added));
+            await outbox.EnqueueAsync(new MediaUrlsAdded(added));
     }
 
     /// <summary>The media URLs <paramref name="after"/> has and <paramref name="before"/> had not, that a player plugin recognises.</summary>

@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using System.Text;
 using CodeCoverage.Entities;
@@ -8,8 +10,6 @@ using CodeCoverage.Tests.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Ingestion;
@@ -20,9 +20,8 @@ namespace CodeCoverage.Tests.Ingestion;
 /// Repository 7, default branch master; every fixture commit's files are
 /// <c>src/a.cs</c> and <c>src/b.cs</c> unless stated.
 /// </summary>
-public class CommitAssemblerTests : CoverageRavenTest
+public class CommitAssemblerTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoId = 7;
     private static readonly string RepositoryId = Repository.DocumentId(EForgeProvider.GitHub, RepoId);
@@ -41,11 +40,11 @@ public class CommitAssemblerTests : CoverageRavenTest
     private static string FileList(params (string Path, string Oid)[] entries)
         => string.Join('\n', entries.Select(e => $"{e.Oid} {e.Path}"));
 
-    public static ICommitAssembler CreateAssembler(IDocumentStore store, IAsyncDocumentSession session, IForgeIntegrationResolver diffService)
+    public static ICommitAssembler CreateAssembler(IServiceProvider driver, ISparkStore store, ISparkSession session, IForgeIntegrationResolver diffService)
     {
         var services = new ServiceCollection()
             .AddSingleton(store)
-            .AddSingleton(session)
+            .AddAppSession(session, driver)
             .AddSingleton(diffService)
             .AddSingleton<IBaseResolver, BaseResolver>()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
@@ -53,20 +52,21 @@ public class CommitAssemblerTests : CoverageRavenTest
         return ActivatorUtilities.CreateInstance<CommitAssembler>(services);
     }
 
-    private static ParseSessionRecipient CreateRecipient(IDocumentStore store, IAsyncDocumentSession session)
+    private ParseSessionRecipient CreateRecipient(ISparkStore store, ISparkSession session)
     {
         var services = new ServiceCollection()
             .AddSingleton(store)
-            .AddSingleton(session)
+            .AddAppSession(session, Services)
             .AddSingleton<ICoverageParserFactory, CoverageParserFactory>()
+            .AddSingleton<CodeCoverage.Webhooks.CoverageWebhookPublisher>()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
             .BuildServiceProvider();
         return ActivatorUtilities.CreateInstance<ParseSessionRecipient>(services);
     }
 
-    private static async Task SeedRepository(IDocumentStore store)
+    private static async Task SeedRepository(ISparkStore store)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Repository
         {
             GitHubId = RepoId, Name = "repo", FullName = "org/repo", OwnerLogin = "org", DefaultBranch = "master",
@@ -74,9 +74,9 @@ public class CommitAssemblerTests : CoverageRavenTest
         await seed.SaveChangesAsync();
     }
 
-    private static async Task SeedCommit(IDocumentStore store, string sha, string branch, DateTimeOffset date, string? parentSha = null)
+    private async Task SeedCommit(ISparkStore store, string sha, string branch, DateTimeOffset date, string? parentSha = null)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Commit
         {
             Repository = RepositoryId, Sha = sha, Branch = branch, AuthoredAt = date, ParentSha = parentSha,
@@ -87,7 +87,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     }
 
     /// <summary>Seeds one build with one session, parses it, finalizes it. Returns the build id.</summary>
-    private static async Task<string> Upload(IDocumentStore store, string sha, long runId, string lcov, string fileList,
+    private async Task<string> Upload(ISparkStore store, string sha, long runId, string lcov, string fileList,
         bool partial = false, string? baseSha = null, bool carryForward = true)
     {
         var commitId = Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha);
@@ -95,7 +95,7 @@ public class CommitAssemblerTests : CoverageRavenTest
         var sessionId = $"s{runId}";
         var reportName = UploadAttachments.ReportName(sessionId, 0, "lcov.info");
 
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             var build = new Build
             {
@@ -104,17 +104,17 @@ public class CommitAssemblerTests : CoverageRavenTest
                 Sessions = [new BuildSession { SessionId = sessionId, RootDir = "/w", RawFileNames = [reportName] }],
             };
             await seed.StoreAsync(build, buildId);
-            seed.Advanced.Attachments.Store(build, reportName, new MemoryStream(Encoding.UTF8.GetBytes(lcov)));
-            seed.Advanced.Attachments.Store(build, UploadAttachments.FileListName(sessionId), new MemoryStream(Encoding.UTF8.GetBytes(fileList)));
+            await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, reportName, new MemoryStream(Encoding.UTF8.GetBytes(lcov)), null, CancellationToken.None);
+            await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, UploadAttachments.FileListName(sessionId), new MemoryStream(Encoding.UTF8.GetBytes(fileList)), null, CancellationToken.None);
             await seed.SaveChangesAsync();
         }
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             await CreateRecipient(store, session).HandleAsync(new ParseSessionMessage { BuildId = buildId, SessionId = sessionId });
         }
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var build = await session.LoadAsync<Build>(buildId);
             await BuildFinalizer.Finalize(session, new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
@@ -124,31 +124,31 @@ public class CommitAssemblerTests : CoverageRavenTest
         return buildId;
     }
 
-    private async Task<CommitAssembly?> Assemble(IDocumentStore store, string sha, ScriptedDiffService? diffService = null)
+    private async Task<CommitAssembly?> Assemble(ISparkStore store, string sha, ScriptedDiffService? diffService = null)
     {
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
-        var assembly = await CreateAssembler(store, session, diffService ?? new ScriptedDiffService()).AssembleAsync(Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha));
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
+        var assembly = await CreateAssembler(Services, store, session, diffService ?? new ScriptedDiffService()).AssembleAsync(Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha));
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         return assembly;
     }
 
-    private static async Task<T?> Load<T>(IDocumentStore store, string id)
+    private static async Task<T?> Load<T>(ISparkStore store, string id) where T : class
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await session.LoadAsync<T>(id);
     }
 
-    private static async Task<Dictionary<string, FileCoverage>> AssembledFiles(IDocumentStore store, string sha)
+    private static async Task<Dictionary<string, FileCoverage>> AssembledFiles(ISparkStore store, string sha)
     {
-        using var session = store.OpenAsyncSession();
-        var files = await session.Advanced.LoadStartingWithAsync<FileCoverage>(CommitAssembly.FilesPrefix(Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha)), pageSize: 1024);
+        using var session = store.OpenSession();
+        var files = await session.LoadStartingWithAsync<FileCoverage>(CommitAssembly.FilesPrefix(Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha)), pageSize: 1024);
         return files.ToDictionary(f => f.Path, StringComparer.Ordinal);
     }
 
     /// <summary>Master commit "m1": full upload of a.cs (1/2) and b.cs (3/4) with OIDs A1/B1.</summary>
-    private async Task SeedAssembledBase(IDocumentStore store, DateTimeOffset date)
+    private async Task SeedAssembledBase(ISparkStore store, DateTimeOffset date)
     {
         await SeedRepository(store);
         await SeedCommit(store, "m1", "master", date);
@@ -161,7 +161,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task A_full_upload_assembles_to_exactly_the_build_and_promotes_the_repository()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0);
 
         var assembly = await Load<CommitAssembly>(store, CommitAssembly.DocumentId(Commit.DocumentId(EForgeProvider.GitHub, RepoId, "m1")));
@@ -181,7 +181,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task A_partial_upload_carries_unchanged_files_from_the_declared_base_and_measured_wins()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0);
         await SeedCommit(store, "p1", "feature", T0.AddHours(1), parentSha: "m1");
 
@@ -219,7 +219,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task A_changed_file_the_base_knew_is_not_carried_and_makes_the_assembly_partial()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0);
         await SeedCommit(store, "p2", "feature", T0.AddHours(1));
 
@@ -237,7 +237,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task A_file_absent_from_the_head_list_is_neither_carried_nor_missing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0);
         await SeedCommit(store, "p3", "feature", T0.AddHours(1));
 
@@ -254,7 +254,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task Carrying_from_a_commit_that_itself_carried_keeps_the_original_origin()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0);
         await SeedCommit(store, "p1", "feature", T0.AddHours(1));
         await Upload(store, "p1", runId: 2, LcovAHead, FileList(("src/a.cs", OidA2), ("src/b.cs", OidB1)), partial: true, baseSha: "m1");
@@ -281,7 +281,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task A_run_whose_tests_failed_carries_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0);
         await SeedCommit(store, "p4", "feature", T0.AddHours(1));
 
@@ -299,7 +299,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task A_v1_file_list_without_oids_carries_nothing_and_says_why()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0);
         await SeedCommit(store, "p5", "feature", T0.AddHours(1));
 
@@ -314,7 +314,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task Without_oids_the_compare_api_decides_what_is_unchanged()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0);
         await SeedCommit(store, "p7", "feature", T0.AddHours(1));
 
@@ -333,7 +333,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task Without_oids_a_changed_unmeasured_file_is_reported_via_the_compare_api()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0);
         await SeedCommit(store, "p8", "feature", T0.AddHours(1));
 
@@ -349,7 +349,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task A_truncated_comparison_means_unknown_and_carries_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0);
         await SeedCommit(store, "p9", "feature", T0.AddHours(1));
 
@@ -365,7 +365,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task Deltas_are_null_for_the_first_default_branch_commit_and_stamped_for_its_child()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0); // m1: 4/6 = 66.67%
 
         var m1 = await Load<Commit>(store, Commit.DocumentId(EForgeProvider.GitHub, RepoId, "m1"));
@@ -397,11 +397,11 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task The_backfill_job_verifies_parents_and_stamps_deltas_for_legacy_commits_then_goes_quiet()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0); // m1: 4/6, assembled, parent looked up (scripted: none)
 
         // m2: a legacy commit — coverage copied from a build, no assembly, no parent.
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Commit
             {
@@ -410,17 +410,17 @@ public class CommitAssemblerTests : CoverageRavenTest
             }, Commit.DocumentId(EForgeProvider.GitHub, RepoId, "m2"));
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var github = new ScriptedDiffService();
         github.Parents["m2"] = "m1";
 
         async Task<int> RunJob()
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             var services = new ServiceCollection()
                 .AddSingleton(store)
-                .AddSingleton(session)
+                .AddAppSession(session, Services)
                 .AddSingleton<IForgeIntegration>(github)
                 .AddSingleton<IForgeIntegrationResolver>(github)
                 .AddSingleton<IBaseResolver, BaseResolver>()
@@ -429,11 +429,11 @@ public class CommitAssemblerTests : CoverageRavenTest
                 .BuildServiceProvider();
             var job = ActivatorUtilities.CreateInstance<BackfillCommitDeltasCronJob>(services);
             await job.RunAsync(CancellationToken.None);
-            WaitForIndexing(store);
-            using var count = store.OpenAsyncSession();
-            return await count.Query<CodeCoverage.Indexes.VCommit, CodeCoverage.Indexes.Commits_ByRepository>()
-                .Where(r => r.HasCoverage && !r.ParentLookupDone)
-                .CountAsync();
+            await WaitForConsistencyAsync();
+            using var count = store.OpenSession();
+            var spark = count;
+            return (await spark.ToListAsync(spark.Query<CodeCoverage.Indexes.VCommit, CodeCoverage.Indexes.Commits_ByRepository>()
+                .Where(r => r.HasCoverage && !r.ParentLookupDone))).Count;
         }
 
         (await RunJob()).Should().Be(0);
@@ -455,7 +455,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     [Fact]
     public async Task Reassembling_a_parent_restamps_its_children()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAssembledBase(store, T0);
         await SeedCommit(store, "m2", "master", T0.AddHours(1), parentSha: "m1");
         await Upload(store, "m2", runId: 2, LcovAHead + LcovB, FileList(("src/a.cs", OidA2), ("src/b.cs", OidB1)));

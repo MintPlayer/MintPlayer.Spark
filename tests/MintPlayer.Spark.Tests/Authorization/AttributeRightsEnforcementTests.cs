@@ -7,7 +7,6 @@ using MintPlayer.Spark.Models;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Authorization;
 
@@ -96,23 +95,23 @@ public class AttributeRightsEnforcementTests(AttributeRightsEnforcementTests.Hos
     /// vaults and then only read — searches, filters, loads, the echo action, the schema — so the
     /// seed moved to class setup and the cases share it.
     /// </summary>
-    public sealed class Host : SharedSparkHost<AttrContext>
+    public sealed class Host : SparkSharedHost<AttrContext>
     {
         public override async Task InitializeAsync()
         {
             await base.InitializeAsync();
 
-            using var session = Store.OpenAsyncSession();
-            session.Advanced.WaitForIndexesAfterSaveChanges(RavenIndexingExtensions.DefaultTimeout, throwOnTimeout: true);
-            await session.StoreAsync(new AttrKeeper { Name = "Kay", Code = "kcode777" }, "keepers/1");
-            await session.StoreAsync(new AttrVault { Name = "Anna", Secret = "xbeta", Note = "hiddennote", Pin = "9911", Locked = true, Keeper = "keepers/1" }, "vaults/1");
-            await session.StoreAsync(new AttrVault { Name = "Bert", Secret = "xgamma", Pin = "4321" }, "vaults/2");
-            await session.StoreAsync(new AttrVault { Name = "Cleo", Secret = "xalpha" }, "vaults/3");
-            await session.SaveChangesAsync();
+            await Factory.SeedAsync(async session =>
+            {
+                await session.StoreAsync(new AttrKeeper { Name = "Kay", Code = "kcode777" }, "keepers/1");
+                await session.StoreAsync(new AttrVault { Name = "Anna", Secret = "xbeta", Note = "hiddennote", Pin = "9911", Locked = true, Keeper = "keepers/1" }, "vaults/1");
+                await session.StoreAsync(new AttrVault { Name = "Bert", Secret = "xgamma", Pin = "4321" }, "vaults/2");
+                await session.StoreAsync(new AttrVault { Name = "Cleo", Secret = "xalpha" }, "vaults/3");
+            });
         }
 
         protected override SparkEndpointFactory<AttrContext> CreateFactory() => new(
-            Store,
+            Database,
             [VaultModel(), KeeperModel()],
             configureServices: services =>
             {

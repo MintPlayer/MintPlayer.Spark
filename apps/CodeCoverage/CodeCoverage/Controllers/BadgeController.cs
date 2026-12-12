@@ -7,9 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using MintPlayer.AspNetCore.SpaServices.Xsrf;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Controllers;
 
@@ -32,7 +30,7 @@ namespace CodeCoverage.Controllers;
 [SkipXsrfToken]
 public partial class BadgeController : ControllerBase
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IRepositoryResolver repositories;
     [Inject] private readonly IConfiguration configuration;
 
@@ -137,13 +135,15 @@ public partial class BadgeController : ControllerBase
         System.Linq.Expressions.Expression<Func<Indexes.VCommit, bool>> selector,
         System.Linq.Expressions.Expression<Func<Indexes.VCommit, bool>> coverage,
         CancellationToken cancellationToken)
-        => await session.Query<Indexes.VCommit, Indexes.Commits_ByRepository>()
-            .Where(c => c.Repository == repository.Id)
+    {
+        var newest = await session.FirstOrDefaultAsync(session.Query<Indexes.VCommit, Indexes.Commits_ByRepository>()
+            .Where(c => c.Repository == repository.Id.Value)
             .Where(selector)
             .Where(coverage)
-            .OrderByDescending(c => c.Date)
-            .OfType<Commit>()
-            .FirstOrDefaultAsync(cancellationToken);
+            .OrderByDescending(c => c.Date), cancellationToken);
+        // A view yields rows: the commit is its document (#756 M8i).
+        return newest?.Id is { } id ? await session.LoadAsync<Commit>(id, cancellationToken) : null;
+    }
 
     /// <summary>
     /// Public repos are always viewable. A private repo needs either the repo's

@@ -5,8 +5,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
-using Raven.Client.Documents.Session;
 using Account = CodeCoverage.Entities.Account;
 using Repository = CodeCoverage.Entities.Repository;
 
@@ -22,7 +22,7 @@ public partial class GitHubForgeVersioning : IForgeVersioning
 {
     [Inject] private readonly IGitHubInstallationService installationService;
     [Inject] private readonly IHttpClientFactory httpClientFactory;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     private static readonly Uri ApiBase = new("https://api.github.com/");
     private const string ApiVersion = "2022-11-28";
@@ -55,7 +55,15 @@ public partial class GitHubForgeVersioning : IForgeVersioning
             Merged: pull.TryGetProperty("merged", out var merged) && merged.ValueKind == JsonValueKind.True,
             AuthorIsBot: (user.ValueKind == JsonValueKind.Object && Str(user, "type") == "Bot") || login?.EndsWith("[bot]", StringComparison.Ordinal) == true,
             MergeCommitSha: Str(pull, "merge_commit_sha") is { } sha && merged.ValueKind == JsonValueKind.True ? sha : null,
-            Labels: labels);
+            Labels: labels)
+        {
+            AuthorLogin = login,
+            // A fork's head lives in another repository (null when the fork was deleted: not this repository either).
+            HeadIsFork = !(pull.GetProperty("head").TryGetProperty("repo", out var headRepo) && headRepo.ValueKind == JsonValueKind.Object
+                && pull.GetProperty("base").TryGetProperty("repo", out var baseRepo) && baseRepo.ValueKind == JsonValueKind.Object
+                && headRepo.TryGetProperty("id", out var headId) && baseRepo.TryGetProperty("id", out var baseId)
+                && headId.GetInt64() == baseId.GetInt64()),
+        };
     }
 
     public async Task<ForgeIssue?> GetIssueAsync(Repository repository, int number, CancellationToken cancellationToken = default)
@@ -110,6 +118,16 @@ public partial class GitHubForgeVersioning : IForgeVersioning
         };
         if (check.Completed) body["conclusion"] = check.Conclusion;
         body["output"] = output;
+        if (check.ExternalId is { } externalId) body["external_id"] = externalId;
+        if (check.Actions is { } actions)
+        {
+            if (actions.Count > ForgeQueueCheckAction.MaxActions)
+                throw new ArgumentException($"GitHub shows at most {ForgeQueueCheckAction.MaxActions} buttons on a check run.", nameof(check));
+            body["actions"] = new JsonArray([.. actions.Select(a => (JsonNode)new JsonObject
+            {
+                ["label"] = a.Label, ["description"] = a.Description, ["identifier"] = a.Identifier,
+            })]);
+        }
         return body;
     }
 
@@ -122,8 +140,10 @@ public partial class GitHubForgeVersioning : IForgeVersioning
             ["body"] = release.Body,
             ["prerelease"] = release.Prerelease,
             // Never "latest" by GitHub's own guess: with one Release per package the newest is not the repository's latest.
-            ["make_latest"] = "false",
+            // Only the run's own Release (#693 D7) is.
+            ["make_latest"] = release.Latest ? "true" : "false",
         };
+        if (release.TargetCommit is { } commit) body["target_commitish"] = commit;
         using var reply = await SendAsync(repository, HttpMethod.Post, $"{RepoPath(repository)}/releases", body, cancellationToken);
         if (reply.Status == HttpStatusCode.UnprocessableEntity && reply.HasErrorCode("already_exists")) return ForgeWriteOutcome.Exists;
         reply.EnsureSuccess("contents=write");
@@ -179,6 +199,12 @@ public partial class GitHubForgeVersioning : IForgeVersioning
     {
         using var reply = await SendAsync(repository, HttpMethod.Post, $"{RepoPath(repository)}/issues/{number}/comments", new JsonObject { ["body"] = body }, cancellationToken);
         reply.EnsureSuccess("issues=write or pull_requests=write");
+    }
+
+    public async Task CommentOnCommitAsync(Repository repository, string sha, string body, CancellationToken cancellationToken = default)
+    {
+        using var reply = await SendAsync(repository, HttpMethod.Post, $"{RepoPath(repository)}/commits/{Uri.EscapeDataString(sha)}/comments", new JsonObject { ["body"] = body }, cancellationToken);
+        reply.EnsureSuccess("contents=write");
     }
 
     public async Task DispatchWorkflowAsync(Repository repository, string workflowFile, string branch, CancellationToken cancellationToken = default)

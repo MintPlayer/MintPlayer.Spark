@@ -139,7 +139,7 @@ public static class ActionDogfoodHarness
         start.Environment["Spark__RavenDb__Database"] = store.Database;
         // Production refuses to start without a key-ring location; production itself uses a
         // KeysPath on a mounted volume, the test host keeps the ring in the test database.
-        start.Environment["Spark__DataProtection__Storage"] = "RavenDb";
+        start.Environment["Spark__DataProtection__Storage"] = "Store";
         // The OIDC audience the server validates. Irrelevant on the token path, but a mismatch here
         // is the sort of thing that only shows up much later.
         start.Environment["Coverage__BaseUrl"] = baseUrl;
@@ -150,6 +150,9 @@ public static class ActionDogfoodHarness
         // deliberately not accepted there at all.
         start.Environment["GitHub__Production__ClientId"] = "dogfood-not-a-real-client";
         start.Environment["GitHub__Production__ClientSecret"] = "dogfood-not-a-real-secret";
+        // Production refuses to start with file attributes and no scanner (#700 D5); production itself
+        // scans with coverage-clamav. The coverage upload path stores no files, so no scanner is needed here.
+        start.Environment["Spark__Files__AllowUnscannedFiles"] = "true";
 
         var server = Process.Start(start);
         server.Should().NotBeNull();

@@ -188,7 +188,7 @@ public class PathNormalizerTests
     /// values and 193,420 <c>BuildTreeSummary</c> paths, <b>zero</b> containing a
     /// backslash. That is the whole database, not a sample. This test is what keeps
     /// it true — the stored path is hashed into the document id
-    /// (<c>{buildId}/files/{SHA256(path)}</c>), so a backslash reaching storage would
+    /// (<c>FileCoverages/{build}/files/{SHA256(path)}</c>), so a backslash reaching storage would
     /// split one file across two unreachable documents with no way back.</para>
     ///
     /// <para>Both exits matter. The unmatched exit is the easy one to regress, because

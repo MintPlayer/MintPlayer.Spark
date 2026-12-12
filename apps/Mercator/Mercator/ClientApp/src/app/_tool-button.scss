@@ -1,0 +1,51 @@
+/*
+ * A tool's button, as the tool windows (§5.50) and the toolbar (§5.51) show it: a 32-pixel icon in the text's colour,
+ * framed on hover, and in a blue frame while its tool runs or its mode is on, as Pythagoras marks it. Its name is its
+ * tooltip.
+ */
+@mixin tool-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: inherit;
+  font-size: 1.125rem;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: var(--bs-primary-border-subtle);
+    background: var(--bs-primary-bg-subtle);
+  }
+
+  &[aria-pressed='true'] {
+    border-color: var(--bs-primary);
+    background: var(--bs-primary-bg-subtle);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 1px;
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  /* A button with a menu: a mark in its corner, as a CAD program's flyout has. */
+  &.menu::after {
+    content: '';
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    border-left: 4px solid transparent;
+    border-bottom: 4px solid currentColor;
+    opacity: 0.7;
+  }
+}

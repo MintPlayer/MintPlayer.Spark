@@ -1,11 +1,11 @@
 using System.Text;
 using CodeCoverage.Entities;
 using CodeCoverage.Ingestion.Parsing;
+using CodeCoverage.Webhooks;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Ingestion;
 
@@ -17,10 +17,14 @@ namespace CodeCoverage.Ingestion;
 /// </summary>
 public partial class ParseSessionRecipient : IRecipient<ParseSessionMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
-    [Inject] private readonly IDocumentStore documentStore;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly IRunDataFiles runData;
+
+    private MintPlayer.Spark.Files.Storage.IFileStore files => runData.Store;
+    [Inject] private readonly IServiceScopeFactory scopes;
     [Inject] private readonly ICoverageParserFactory parserFactory;
     [Inject] private readonly ILogger<ParseSessionRecipient> logger;
+    [Inject] private readonly CoverageWebhookPublisher webhooks;
 
     public async Task HandleAsync(ParseSessionMessage message, CancellationToken cancellationToken = default)
     {
@@ -160,8 +164,8 @@ public partial class ParseSessionRecipient : IRecipient<ParseSessionMessage>
                         var (path, matched) = normalizer.Normalize(parsedFile.RawPath);
                         string[] documentIds =
                         [
-                            FileCoverage.DocumentId(build.Id!, path),
-                            .. buildSession.Flags.Select(flag => FileCoverage.FlagDocumentId(build.Id!, flag, path)),
+                            FileCoverage.DocumentId(build.Id.Value, path),
+                            .. buildSession.Flags.Select(flag => FileCoverage.FlagDocumentId(build.Id.Value, flag, path)),
                         ];
                         return (parsedFile, path, matched, documentIds);
                     })
@@ -193,7 +197,7 @@ public partial class ParseSessionRecipient : IRecipient<ParseSessionMessage>
                         {
                             fileCoverage = new FileCoverage
                             {
-                                BuildId = build.Id!,
+                                BuildId = build.Id.Value,
                                 Path = path,
                                 Matched = matched,
                                 // Only when it differs — storing a copy of Path for every
@@ -237,6 +241,8 @@ public partial class ParseSessionRecipient : IRecipient<ParseSessionMessage>
             // sessions touched but this one didn't).
             await session.SaveChangesAsync(cancellationToken);
             await RecomputeBuildSummary(build, cancellationToken);
+            // #691 D41: saved with the outcome it reports.
+            await CoverageWebhooks.PublishReportAsync(webhooks, session, build, buildSession, cancellationToken);
             await session.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex)
@@ -251,11 +257,15 @@ public partial class ParseSessionRecipient : IRecipient<ParseSessionMessage>
     /// that failed (exhausted request budget, faulted connection), and
     /// reporting through it used to throw again — leaving the session
     /// "Pending" with error null, a status that reads like "the worker never
-    /// ran" instead of carrying the diagnosis.
+    /// ran" instead of carrying the diagnosis. Clear() would not do: it forgets
+    /// what is pending, not what broke the session. The fresh session is a
+    /// scope's, so the webhook publisher, which writes to its scope's session
+    /// (#536 D50), stores the event in the commit that records the failure.
     /// </summary>
     private async Task ReportParseFailure(ParseSessionMessage message, Exception ex, CancellationToken cancellationToken)
     {
-        using var freshSession = documentStore.OpenAsyncSession();
+        await using var scope = scopes.CreateAsyncScope();
+        var freshSession = scope.ServiceProvider.GetRequiredService<ISparkSession>();
         var build = await freshSession.LoadAsync<Build>(message.BuildId, cancellationToken);
         var buildSession = build?.Sessions.FirstOrDefault(s => s.SessionId == message.SessionId);
         if (buildSession is null)
@@ -263,19 +273,16 @@ public partial class ParseSessionRecipient : IRecipient<ParseSessionMessage>
 
         buildSession.ParseStatus = "Failed";
         buildSession.Error = ex.Message;
+        await CoverageWebhooks.PublishReportAsync(scope.ServiceProvider.GetRequiredService<CoverageWebhookPublisher>(), freshSession, build!, buildSession, cancellationToken);
         await freshSession.SaveChangesAsync(cancellationToken);
     }
 
     private async Task RecomputeBuildSummary(Build build, CancellationToken cancellationToken)
     {
         var files = new List<FileCoverage>();
-        await using (var stream = await session.Advanced.StreamAsync<FileCoverage>(
-            startsWith: $"{build.Id}/files/", token: cancellationToken))
+        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(FileCoverage.FilesPrefix(build.Id.Value), cancellationToken))
         {
-            while (await stream.MoveNextAsync())
-            {
-                files.Add(stream.Current.Document);
-            }
+            files.Add(streamed.Document);
         }
 
         build.Coverage = CoverageMerger.Summarize(files.Where(f => f.Matched));
@@ -333,13 +340,8 @@ public partial class ParseSessionRecipient : IRecipient<ParseSessionMessage>
 
     private async Task<byte[]?> ReadAttachmentBytes(Build build, string name, CancellationToken cancellationToken)
     {
-        var attachment = await session.Advanced.Attachments.GetAsync(build, name, cancellationToken);
-        if (attachment is null) return null;
-
-        await using var stream = attachment.Stream;
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer, cancellationToken);
-        var bytes = buffer.ToArray();
+        var bytes = await BuildAttachments.ReadStoredAsync(files, build, name, cancellationToken);
+        if (bytes is null) return null;
 
         // Uploads may be gzipped (magic 1f 8b) — the action gzips by default.
         if (bytes.Length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b)

@@ -9,10 +9,11 @@ namespace CodeCoverage.Entities;
 /// Document id is Repositories/{GitHubId} so webhook upserts are idempotent.
 /// </summary>
 [GenerateIndex]
-public class Repository : IForgeConnectable
+[IdKind(SparkIdKind.Natural)]
+public partial class Repository : IForgeConnectable
 {
     /// <summary>Document id of this repository, <c>Repositories/{GitHubId}</c>.</summary>
-    public string? Id { get; set; }
+    public Id<Repository> Id { get; set; }
 
     /// <summary>The GitHub user or organization that owns this repository.</summary>
     [Reference(typeof(Account))]
@@ -246,13 +247,48 @@ public class Repository : IForgeConnectable
     [LookupReference(typeof(AutoCutReleaseBranchPolicy))]
     public EAutoCutReleaseBranchPolicy AutoCutReleaseBranches { get; set; }
 
-    /// <summary>The PR-title policy for this repository and where it comes from; a missing account is off (D14).</summary>
+    /// <summary>Whether the app keeps a changelog for this repository, or the account's setting.</summary>
+    /// <remarks>docs/coverage_changelog_PRD.md D3, D6.</remarks>
+    [IgnoreForIndex]
+    [LookupReference(typeof(ChangelogPolicy))]
+    public EChangelogPolicy Changelog { get; set; }
+
+    /// <summary>Whether onboarding adds a "Type of change" section to this repository's pull-request template, or the account's setting.</summary>
+    /// <remarks>docs/coverage_changelog_PRD.md D13.</remarks>
+    [IgnoreForIndex]
+    [LookupReference(typeof(PrTemplatePolicy))]
+    public EPrTemplatePolicy PrTemplate { get; set; }
+
+    /// <summary>
+    /// The PR-title policy for this repository and where it comes from; a missing account is off (D14). #693 D6: a
+    /// changelog switches it on, unless the repository says Disabled itself.
+    /// </summary>
     public static (bool Enabled, string Source) ResolvePrTitleCorrection(Repository? repository, Account? account)
         => repository?.PrTitleCorrection switch
         {
             EPrTitlePolicy.Enabled => (true, "repository"),
             EPrTitlePolicy.Disabled => (false, "repository"),
-            _ => (account?.PrTitleCorrection ?? false, account is null ? "default" : "organization"),
+            _ when account?.PrTitleCorrection == true => (true, "organization"),
+            _ when ResolveChangelog(repository, account) is (true, var source) => (true, $"{source} changelog"),
+            _ => (false, account is null ? "default" : "organization"),
+        };
+
+    /// <summary>The changelog policy and where it comes from; a missing account is off.</summary>
+    public static (bool Enabled, string Source) ResolveChangelog(Repository? repository, Account? account)
+        => repository?.Changelog switch
+        {
+            EChangelogPolicy.Enabled => (true, "repository"),
+            EChangelogPolicy.Disabled => (false, "repository"),
+            _ => (account?.Changelog ?? false, account is null ? "default" : "organization"),
+        };
+
+    /// <summary>The pull-request template policy (D13); a missing account takes the default, on.</summary>
+    public static (bool Enabled, string Source) ResolvePrTemplate(Repository? repository, Account? account)
+        => repository?.PrTemplate switch
+        {
+            EPrTemplatePolicy.Enabled => (true, "repository"),
+            EPrTemplatePolicy.Disabled => (false, "repository"),
+            _ => ((account?.PrTemplate ?? EPrTemplateDefault.Enabled) == EPrTemplateDefault.Enabled, account is null ? "default" : "organization"),
         };
 
     /// <summary>The release-on-tag policy; a missing account takes the default, on (D15).</summary>
@@ -333,6 +369,36 @@ public class Repository : IForgeConnectable
     [IgnoreForIndex]
     [LookupReference(typeof(MergeQueueBypassRolePolicy))]
     public EMergeQueueBypassRolePolicy MergeQueueBypassRole { get; set; }
+
+    /// <summary>
+    /// The lowest GitHub repository role whose holders may promote the release lines with <c>/release</c> in this
+    /// repository, or the account's setting.
+    /// </summary>
+    /// <remarks>Segment P, P3 (<c>docs/release_lines_recovery_plan.md</c> §2b).</remarks>
+    [IgnoreForIndex]
+    [LookupReference(typeof(ReleaseRolePolicy))]
+    public EReleaseRolePolicy ReleaseRole { get; set; }
+
+    /// <summary>
+    /// The effective release role (P3), the one place the two levels are combined. A missing account resolves to
+    /// <see cref="EReleaseRole.Maintain"/>.
+    /// </summary>
+    public static EReleaseRole ResolveReleaseRole(Repository? repository, Account? account)
+        => repository?.ReleaseRole switch
+        {
+            EReleaseRolePolicy.Write => EReleaseRole.Write,
+            EReleaseRolePolicy.Maintain => EReleaseRole.Maintain,
+            EReleaseRolePolicy.Admin => EReleaseRole.Admin,
+            _ => account?.ReleaseRole ?? EReleaseRole.Maintain,
+        };
+
+    /// <summary>Whether <paramref name="role"/> may release under <paramref name="releaseRole"/> (P3).</summary>
+    public static bool MayRelease(EForgeRepositoryRole role, EReleaseRole releaseRole) => releaseRole switch
+    {
+        EReleaseRole.Write => role >= EForgeRepositoryRole.Write,
+        EReleaseRole.Admin => role >= EForgeRepositoryRole.Admin,
+        _ => role >= EForgeRepositoryRole.Maintain,
+    };
 
     /// <summary>
     /// The effective approval floor and where it came from (<c>repository</c> or <c>organization</c>), the one place

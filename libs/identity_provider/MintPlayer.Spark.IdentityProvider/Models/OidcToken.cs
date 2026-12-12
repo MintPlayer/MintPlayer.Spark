@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions;
+
 namespace MintPlayer.Spark.IdentityProvider.Models;
 
 /// <summary>
@@ -11,9 +13,12 @@ namespace MintPlayer.Spark.IdentityProvider.Models;
 /// <see cref="ExpiresAt"/> itself.
 /// </para>
 /// </summary>
-public class OidcToken
+// Every token's id is a hash of its handle (OidcTokenReference, OidcRequestReference, OidcDeviceCodes), set before it
+// is stored: a natural key, text on a relational store rather than a Guid (#536 D47).
+[IdKind(SparkIdKind.Natural)]
+public partial class OidcToken
 {
-    public string? Id { get; set; }
+    public Id<OidcToken> Id { get; set; }
     public string ApplicationId { get; set; } = string.Empty;
     /// <summary>The <see cref="OidcGrant"/> the token was issued under; empty for machine tokens.</summary>
     public string AuthorizationId { get; set; } = string.Empty;

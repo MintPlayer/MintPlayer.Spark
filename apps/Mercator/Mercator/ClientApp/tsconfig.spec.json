@@ -1,0 +1,14 @@
+/* The unit tests (`nx test @spark-apps/mercator`); the app's own files are in tsconfig.app.json. The specs load the client
+   objects' types from App_Data/Model, as the server serves them, hence JSON modules. */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/spec",
+    "types": ["vitest/globals"],
+    "resolveJsonModule": true
+  },
+  "include": [
+    "src/**/*.spec.ts",
+    "src/**/*.d.ts"
+  ]
+}

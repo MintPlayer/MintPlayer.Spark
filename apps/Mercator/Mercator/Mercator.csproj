@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<IsPackable>false</IsPackable>
+		<!-- The external-login client secrets live here locally; in production in the deployment's .env. -->
+		<UserSecretsId>mercator-app-5b8e1f37</UserSecretsId>
+		<SpaRoot>ClientApp\</SpaRoot>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="MintPlayer.AspNetCore.Endpoints" Version="11.4.1" />
+		<PackageReference Include="MintPlayer.AspNetCore.SpaServices" Version="11.0.0" />
+		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.1.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- The starter style drawing's DXF is built from the new-drawing template's tables (docs/mercator_styles_symbols_PRD.md
+		     D46, S10): the library's C# build makes no default document of its own. -->
+		<EmbeddedResource Include="..\..\..\libs\mercator\cad\templates\new-drawing.dxf" LogicalName="Mercator.StarterTemplate.dxf" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Mercator.Library\Mercator.Library.csproj" />
+		<ProjectReference Include="..\..\..\libs\spark\MintPlayer.Spark\MintPlayer.Spark.csproj" />
+		<ProjectReference Include="..\..\..\libs\spark\MintPlayer.Spark.RavenDB\MintPlayer.Spark.RavenDB.csproj" />
+		<ProjectReference Include="..\..\..\libs\authorization\MintPlayer.Spark.Authorization\MintPlayer.Spark.Authorization.csproj" />
+		<ProjectReference Include="..\..\..\libs\messaging\MintPlayer.Spark.Messaging\MintPlayer.Spark.Messaging.csproj" />
+		<ProjectReference Include="..\..\..\libs\mail\MintPlayer.Spark.MailManager\MintPlayer.Spark.MailManager.csproj" />
+		<!-- D34: an import goes through Spark's upload sessions. -->
+		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files\MintPlayer.Spark.Files.csproj" />
+		<!-- #756 M7: the content's files off RavenDB, when Mercator:Files:Root names a folder. -->
+		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files.FileSystem\MintPlayer.Spark.Files.FileSystem.csproj" />
+		<ProjectReference Include="..\..\..\libs\history\MintPlayer.Spark.History\MintPlayer.Spark.History.csproj" />
+		<!-- D35: named snapshots with restore, shared with the icon editor to come. -->
+		<ProjectReference Include="..\..\..\libs\editor_hosting\MintPlayer.Spark.EditorHosting\MintPlayer.Spark.EditorHosting.csproj" />
+		<ProjectReference Include="..\..\..\libs\source_generators\MintPlayer.Spark.SourceGenerators\MintPlayer.Spark.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\..\..\libs\source_generators\MintPlayer.Spark.LibraryGenerators\MintPlayer.Spark.LibraryGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+
+</Project>

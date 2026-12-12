@@ -19,8 +19,8 @@ namespace MintPlayer.Spark.Tests.Mcp;
 /// everything else, advertises only what it maps, and the M3b agent flows (metadata document, loopback registration,
 /// refresh) still work through it.
 /// </summary>
-public class McpAgentsOnlyProviderTests(SparkSharedDatabase database)
-    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
+public class McpAgentsOnlyProviderTests(McpSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<McpSharedDatabase>
 {
     private const string LoopbackRedirect = "http://127.0.0.1:53682/callback";
 
@@ -65,7 +65,7 @@ public class McpAgentsOnlyProviderTests(SparkSharedDatabase database)
     private string DocumentUrl(string name) => $"https://agent.example/{Scope}/{name}.json";
 
     private SparkEndpointFactory<GuardedContext> AgentsOnly(McpEmbeddedHost.DocumentServer? documents = null)
-        => McpEmbeddedHost.Create(Store, documents, configureProvider: idp => idp.AgentsOnly());
+        => McpEmbeddedHost.Create(Database, documents, configureProvider: idp => idp.AgentsOnly());
 
     private static IEnumerable<string> Strings(JsonNode? array) => array!.AsArray().Select(n => n!.GetValue<string>());
 
@@ -226,12 +226,12 @@ public class McpAgentsOnlyProviderTests(SparkSharedDatabase database)
         // A valid initial access token of an approved developer, as the portal would have issued it: developer registration
         // is not part of this provider, so it registers nothing.
         string initialAccessToken;
-        using (var session = Store.OpenAsyncSession())
+        using (var session = factory.OpenSession())
         {
-            OidcDevelopers.Set(session, user.Id!, new OidcDeveloper
+            await OidcDevelopers.SetAsync(session, user.Id!, new OidcDeveloper
             {
                 Status = OidcDeveloperStatuses.Approved, TermsVersion = 1, RequestedAt = DateTime.UtcNow, DecidedAt = DateTime.UtcNow,
-            });
+            }, CancellationToken.None);
             initialAccessToken = await OidcClientRegistration.IssueInitialAccessTokenAsync(session, user.Id!, CancellationToken.None);
             await session.SaveChangesAsync();
         }
@@ -255,7 +255,7 @@ public class McpAgentsOnlyProviderTests(SparkSharedDatabase database)
     {
         var clientId = DocumentUrl("no-refresh");
         var documents = new McpEmbeddedHost.DocumentServer().Serve(clientId, McpEmbeddedHost.Document(clientId));
-        await using var factory = McpEmbeddedHost.Create(Store, documents, configureProvider: idp =>
+        await using var factory = McpEmbeddedHost.Create(Database, documents, configureProvider: idp =>
         {
             idp.AgentsOnly();
             idp.Flows = SparkIdentityProviderFlows.AuthorizationCode;
@@ -277,7 +277,7 @@ public class McpAgentsOnlyProviderTests(SparkSharedDatabase database)
     [Fact]
     public void An_agent_server_without_the_authorization_code_flow_refuses_startup()
     {
-        var act = () => McpEmbeddedHost.Create(Store, configureProvider: idp => idp.Flows = SparkIdentityProviderFlows.ClientCredentials).CreateClient();
+        var act = () => McpEmbeddedHost.Create(Database, configureProvider: idp => idp.Flows = SparkIdentityProviderFlows.ClientCredentials).CreateClient();
 
         act.Should().Throw<Exception>().Which.ToString().Should().Contain("needs Flows.AuthorizationCode");
     }
@@ -285,7 +285,7 @@ public class McpAgentsOnlyProviderTests(SparkSharedDatabase database)
     [Fact]
     public void Agents_only_beside_another_applications_endpoint_refuses_startup()
     {
-        var act = () => McpRemoteHost.Provider(Store, configureIdp: idp => idp.AgentsOnly()).CreateClient();
+        var act = () => McpRemoteHost.Provider(Database, configureIdp: idp => idp.AgentsOnly()).CreateClient();
 
         act.Should().Throw<Exception>().Which.ToString().Should().Contain("needs Endpoints.UserInfo");
     }

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using System.Net;
 using CodeCoverage.Tests._Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -23,6 +24,7 @@ namespace CodeCoverage.Tests.Controllers;
 /// assertions honest: a host that minted nothing at all would pass them too.
 /// </para>
 /// </remarks>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class BadgeHttpTests
 {

@@ -70,9 +70,21 @@ internal partial class ModelSynchronizer : IModelSynchronizer
         libraryColumnOrders = ColumnOrderMaintenance.LibraryColumnOrders(Libraries ?? SparkLayerCatalog.Libraries);
         var (existingEntityTypes, existingQueries) = LoadExistingEntityTypeFiles();
 
-        // Find all query-root (IQueryable<T>) properties on the SparkContext
+        // Groups and tabs are copied, never made, here (Preserve manually-defined tabs and groups, below), so the files as
+        // read are the ones to check: two sections of one type with the same section id, or a name that gives none, stop the
+        // run before anything is written (#721, Dec7).
+        var sectionProblems = SparkSectionIds.Validate(existingEntityTypes.Values, existingQueries);
+        if (sectionProblems.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Invalid section ids (#721) in {SparkAppData.Relative("Model")}: " + string.Join(" ", sectionProblems)
+                + " Synchronization stopped before writing anything.");
+        }
+
+        // Find all query-root (IQueryable<T>) properties on the SparkContext. A root marked [IgnoreProperty] is a stored
+        // collection that is no persistent object (#756 M8j): it gets no model file.
         var queryableProperties = contextType.GetCachedProperties()
-            .Where(p => SparkContextQueryables.IsQueryRoot(p.PropertyType))
+            .Where(SparkContextQueryables.IsModelRoot)
             .ToList();
 
         // Track types to process (including embedded types)
@@ -449,10 +461,42 @@ internal partial class ModelSynchronizer : IModelSynchronizer
     {
         // Computed after every model file has been written, so the file hash covers the output of
         // this same run.
+        var previous = ModelHashFile.Read(hostEnvironment.ContentRootPath);
         var hashFile = BuildModelHashes(contextType, indexCatalog, hostEnvironment.ContentRootPath);
         hashFile.Write(hostEnvironment.ContentRootPath);
 
         Console.WriteLine($"Model hash: {hashFile.ModelHash} -> {ModelHashFile.PathFor(hostEnvironment.ContentRootPath)}");
+        foreach (var line in DescribeStoredGetterChanges(previous, hashFile))
+            Console.WriteLine(line);
+    }
+
+    /// <summary>
+    /// #536 O13: the stored getters whose formula changed, or that are new, since the previous hash file. A stored
+    /// getter's value is written when its row is saved, on every store, so the rows saved before keep the old value (or
+    /// none). Recomputing them is a data migration the developer chooses, never automatic: rewriting every row
+    /// re-triggers subscriptions and messaging. Empty on a first synchronize, which has nothing to compare.
+    /// </summary>
+    internal static IReadOnlyList<string> DescribeStoredGetterChanges(ModelHashFile? previous, ModelHashFile current)
+    {
+        if (previous is null)
+            return [];
+
+        var before = previous.StoredGetters ?? [];
+        var changed = (current.StoredGetters ?? [])
+            .Where(g => before.TryGetValue(g.Key, out var formula) && !string.Equals(formula, g.Value, StringComparison.Ordinal))
+            .Select(g => g.Key)
+            .ToList();
+        var added = (current.StoredGetters ?? []).Keys.Where(key => !before.ContainsKey(key)).ToList();
+        if (changed.Count == 0 && added.Count == 0)
+            return [];
+
+        var lines = new List<string>();
+        if (changed.Count > 0)
+            lines.Add($"Stored getters whose formula changed: {string.Join(", ", changed)}. Rows saved before keep the old value until they are saved again.");
+        if (added.Count > 0)
+            lines.Add($"Stored getters that are new: {string.Join(", ", added)}. Rows saved before hold no value for them until they are saved again.");
+        lines.Add("  On every store: the value is written when a row is saved. To recompute the saved rows now, add a data migration (ISparkMigration) that loads and saves them.");
+        return lines;
     }
 
     /// <summary>
@@ -497,7 +541,7 @@ internal partial class ModelSynchronizer : IModelSynchronizer
     internal static IReadOnlyList<string> DescribeDescriptionDrift(Type contextType, string contentRootPath)
     {
         var entityTypes = contextType.GetCachedProperties()
-            .Where(p => SparkContextQueryables.IsQueryRoot(p.PropertyType))
+            .Where(SparkContextQueryables.IsModelRoot)
             .Select(p => GetQueryableEntityType(p.PropertyType))
             .Where(t => t is not null)
             .Cast<Type>()
@@ -564,13 +608,16 @@ internal partial class ModelSynchronizer : IModelSynchronizer
         var modelFiles = ModelHashFile.CombineFileHashes(fileHashes);
         var configHashes = ModelHashFile.ComputeConfigHashes(contentRootPath);
         var (libraries, layers) = ModelHashFile.ComputeLayers(contentRootPath);
+        var storedGetters = ModelHashFile.ComputeStoredGetters(shapes.Select(s => s.Type));
 
         return new ModelHashFile
         {
             ModelHash = SparkModelShape.ComputeModelHash(
                 perEntity, contextRoots, modelFiles,
                 configHashes.Count > 0 ? ModelHashFile.CombineFileHashes(configHashes) : null,
-                ModelHashFile.CombineLayerHashes(layers)),
+                ModelHashFile.CombineLayerHashes(layers),
+                storedGetters.Count > 0 ? ModelHashFile.CombineFileHashes(storedGetters) : null),
+            StoredGetters = storedGetters.Count > 0 ? storedGetters : null,
             ContextRoots = contextRoots,
             ModelFiles = modelFiles,
             Files = fileHashes,
@@ -784,7 +831,7 @@ internal partial class ModelSynchronizer : IModelSynchronizer
             Console.WriteLine($"Library model: {entityTypeFile.PersistentObject.Name} is {library.Library}'s; only the delta is written.");
         }
 
-        File.WriteAllText(fileName, SparkSchemaReference.CarryOver(fileName, json));
+        SparkTextFile.Write(fileName, SparkSchemaReference.CarryOver(fileName, json));
         return true;
     }
 
@@ -997,6 +1044,11 @@ internal partial class ModelSynchronizer : IModelSynchronizer
                 if (!SparkStringPresentations.Preserves(existingAttr.DataType, dataType))
                 {
                     existingAttr.DataType = dataType;
+                }
+                else
+                {
+                    // Preserved, in its canonical spelling: the pre-#700 `image` becomes `Image`.
+                    existingAttr.DataType = SparkStringPresentations.Canonical(existingAttr.DataType);
                 }
                 existingAttr.Order = existingAttr.Order > 0 ? existingAttr.Order : order;
 

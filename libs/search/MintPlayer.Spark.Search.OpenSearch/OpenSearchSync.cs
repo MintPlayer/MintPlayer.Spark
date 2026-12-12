@@ -1,8 +1,11 @@
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Search;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Queries;
 using Raven.Client.Documents.Session;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace MintPlayer.Spark.Search.OpenSearch;
 
@@ -16,12 +19,15 @@ namespace MintPlayer.Spark.Search.OpenSearch;
 /// The checkpoint only moves on a non-stale answer. RavenDB indexes in etag order, so while the index is stale a row
 /// modified earlier may still be on its way, and moving past it would lose it.
 /// </remarks>
-internal sealed class OpenSearchSync(
-    OpenSearchEngine engine,
-    IDocumentStore store,
-    SparkOpenSearchOptions options,
-    ILogger<OpenSearchSync> logger) : BackgroundService
+[Register(ServiceLifetime.Singleton)]
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable, Forward = true)]
+internal sealed partial class OpenSearchSync : BackgroundService
 {
+    [Inject] private readonly OpenSearchEngine engine;
+    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly SparkOpenSearchOptions options;
+    [Inject] private readonly ILogger<OpenSearchSync> logger;
+
     private string? lastFailure;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

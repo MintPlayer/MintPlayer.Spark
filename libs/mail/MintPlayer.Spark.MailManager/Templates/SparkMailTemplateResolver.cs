@@ -3,6 +3,8 @@ using System.Reflection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.MailManager.Templates;
 
@@ -100,6 +102,7 @@ internal sealed class EmbeddedMailTemplateStore : ISparkMailTemplateStore
 }
 
 /// <inheritdoc />
+[Register(typeof(ISparkMailTemplateResolver), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkMailTemplateResolver : ISparkMailTemplateResolver
 {
     private readonly IReadOnlyList<ISparkMailTemplateStore> stores;

@@ -1,0 +1,26 @@
+/* A setting's name and its controls, centred on one line (bs-grid, §5.54); on a phone the name stands above them. */
+.export-row {
+  align-items: center;
+  row-gap: 0.25rem;
+  margin-top: 0.75rem;
+}
+
+.export-heading {
+  font-weight: 600;
+}
+
+.export-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.export-note {
+  margin: 0.75rem 0 0;
+  opacity: 0.7;
+}
+
+.export-progress {
+  margin: 0.75rem 0 0;
+  font-variant-numeric: tabular-nums;
+}

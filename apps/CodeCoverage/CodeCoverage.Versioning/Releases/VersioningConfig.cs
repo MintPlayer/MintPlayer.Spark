@@ -33,8 +33,9 @@ namespace CodeCoverage.Versioning.Releases;
 ///       packages: [MintPlayer.Mapper, MintPlayer.Mapper.*]
 ///   packages:
 ///     MintPlayer.SourceGenerators: { anchor: free }   # D7: free, or a framework package id
-///     "@mintplayer/ng-spark": { prerelease: upstream } # D8: a label, or upstream to take the label from what it ships against
+///     "@mintplayer/ng-spark": { prerelease: upstream } # D8: a label, stable, or upstream to take the label from what it ships against
 ///     Acme.Generators: { line: dotnet }  # #568 D19: the ecosystem whose newest line releases an unanchored package
+///     "@acme/web": { inputs: [libs/core/pg] } # D4 amendment: paths outside the package's folder that release it too
 /// </code>
 /// </remarks>
 public sealed class VersioningConfig
@@ -48,13 +49,17 @@ public sealed class VersioningConfig
 	public const int MaxGroups = 64;
 	public const int MaxGroupNameLength = 100;
 	public const int MaxBranchPatternLength = 255;
+	public const int MaxPackageInputs = 16;
 
 	public string? Mode { get; set; }
 	public string? Dispatch { get; set; }
 	public List<string>? ReleaseBranches { get; set; }
 	public List<string>? Ignore { get; set; }
 
-	/// <summary>A label every package releases with (D8), whatever it ships against; <c>upstream</c> or absent mirrors upstream.</summary>
+	/// <summary>
+	/// A label every package releases with (D8), whatever it ships against; <c>stable</c> releases without a label
+	/// (versioning-beta-upstream-PRD G2); <c>upstream</c> or absent mirrors upstream.
+	/// </summary>
 	public string? Prerelease { get; set; }
 
 	public List<VersioningGroupConfig>? Groups { get; set; }
@@ -69,6 +74,9 @@ public sealed class VersioningConfig
 	/// <c>MintPlayerVersioningDependencyRanges</c>.
 	/// </summary>
 	public string? DependencyRanges { get; set; }
+
+	/// <summary>#693 M11: what the release notes write besides their default sections.</summary>
+	public VersioningChangelogConfig? Changelog { get; set; }
 
 	public const string MinimumRanges = "minimum";
 	public const string MajorBoundedRanges = "major-bounded";
@@ -86,7 +94,7 @@ public sealed class VersioningConfig
 		if (Dispatch is not null && !IsWorkflowFile(Dispatch))
 			errors.Add("versioning.dispatch must be a workflow file name under .github/workflows, such as publish.yml.");
 		if (!IsPrerelease(Prerelease))
-			errors.Add($"versioning.prerelease must be one of alpha, beta, next, preview, rc or {UpstreamPrerelease}.");
+			errors.Add($"versioning.prerelease must be one of {PinValues}.");
 		if (DependencyRanges is not (null or MinimumRanges or MajorBoundedRanges))
 			errors.Add($"versioning.dependencyRanges must be '{MinimumRanges}' or '{MajorBoundedRanges}'.");
 
@@ -133,9 +141,13 @@ public sealed class VersioningConfig
 				else if (settings?.Anchor is { } anchor && anchor != "free" && !Identifiers.IsPackageId(anchor))
 					errors.Add($"versioning.packages.{id}.anchor must be 'free' or the id of the package whose major it follows.");
 				else if (!IsPrerelease(settings?.Prerelease))
-					errors.Add($"versioning.packages.{id}.prerelease must be one of alpha, beta, next, preview, rc or {UpstreamPrerelease}.");
+					errors.Add($"versioning.packages.{id}.prerelease must be one of {PinValues}.");
 				else if (settings?.Line is { } line && !Ecosystems.IsName(line))
 					errors.Add($"versioning.packages.{id}.line must be an ecosystem name such as dotnet or angular (lower-case letters and digits).");
+				else if (settings?.Inputs is { Count: > MaxPackageInputs })
+					errors.Add($"versioning.packages.{id}.inputs lists more than {MaxPackageInputs} paths.");
+				else if (settings?.Inputs?.Where(input => !IsInputPath(input)).Take(1).ToList() is [var input])
+					errors.Add($"versioning.packages.{id}.inputs: '{Shown(input)}' is not a repository path (a folder or a file, no globs).");
 			}
 		}
 
@@ -148,8 +160,21 @@ public sealed class VersioningConfig
 				if (ReleaseLine.TryParse(key) is null)
 					errors.Add($"versioning.lines.prerelease: '{Shown(key)}' is not a line such as dotnet-11.x.");
 				else if (!IsPrerelease(setting) || setting is null)
-					errors.Add($"versioning.lines.prerelease.{key} must be one of alpha, beta, next, preview, rc or {UpstreamPrerelease}.");
+					errors.Add($"versioning.lines.prerelease.{key} must be one of {PinValues}.");
 		}
+		if (Lines?.Current is { } current && current is not (VersioningLinesConfig.Promote or VersioningLinesConfig.Backport))
+			errors.Add($"versioning.lines.current must be '{VersioningLinesConfig.Promote}' or '{VersioningLinesConfig.Backport}'.");
+		if (Lines?.Past is { } past && past != VersioningLinesConfig.Backport)
+			errors.Add($"versioning.lines.past must be '{VersioningLinesConfig.Backport}'.");
+		if (Lines?.Trigger is { } trigger && trigger != VersioningLinesConfig.Manual)
+			errors.Add($"versioning.lines.trigger must be '{VersioningLinesConfig.Manual}'.");
+		if (Lines?.Workflow is { } workflow && !IsWorkflowFile(workflow))
+			errors.Add("versioning.lines.workflow must be a workflow file name under .github/workflows, such as publish.yml.");
+		else if (Lines is { Current: VersioningLinesConfig.Promote, Workflow: null })
+			errors.Add("versioning.lines.workflow is required with current: promote: it names the workflow whose success on the default branch makes a commit releasable.");
+		foreach (var type in Changelog?.Include ?? [])
+			if (type is null || !VersioningChangelogConfig.Includable.Contains(type))
+				errors.Add($"versioning.changelog.include: '{Shown(type)}' is not one of {string.Join(", ", VersioningChangelogConfig.Includable)}.");
 		return errors;
 	}
 
@@ -164,7 +189,10 @@ public sealed class VersioningConfig
 		PrereleasePins = (Packages ?? []).Where(p => p.Value?.Prerelease is not null).ToDictionary(p => p.Key, p => Pin(p.Value!.Prerelease), StringComparer.Ordinal),
 		Lines = EffectiveLines,
 		LinePins = (Packages ?? []).Where(p => p.Value?.Line is not null).ToDictionary(p => p.Key, p => p.Value!.Line!, StringComparer.Ordinal),
+		PackageInputs = (Packages ?? []).Where(p => p.Value?.Inputs is { Count: > 0 })
+			.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)[.. p.Value!.Inputs!], StringComparer.Ordinal),
 		LinePrerelease = (Lines?.Prerelease ?? []).ToDictionary(p => ReleaseLine.TryParse(p.Key)!.ToString(), p => Pin(p.Value), StringComparer.Ordinal),
+		ChangelogInclude = (Changelog?.Include ?? []).ToHashSet(StringComparer.Ordinal),
 	};
 
 	/// <summary>
@@ -187,10 +215,11 @@ public sealed class VersioningConfig
 	/// <summary>The line pattern when release lines are on (#568 D15), else null. Only for a section <see cref="Validate"/> accepted.</summary>
 	public ReleaseLinePattern? EffectiveLines => Lines is null ? null : ReleaseLinePattern.Parse(Lines.Pattern ?? ReleaseLinePattern.DefaultText);
 
-	private static PrereleaseLabel? Pin(string? setting) => setting is null or UpstreamPrerelease ? null : Labels.Parse(setting);
+	private static PrereleasePin Pin(string? setting) => PrereleasePin.TryParse(setting, out var pin) ? pin : PrereleasePin.Upstream;
 
-	private static bool IsPrerelease(string? setting)
-		=> setting is null or UpstreamPrerelease or "alpha" or "beta" or "next" or "preview" or "rc";
+	private static bool IsPrerelease(string? setting) => setting is null || PrereleasePin.TryParse(setting, out _);
+
+	private const string PinValues = "alpha, beta, next, preview, rc, stable or upstream";
 
 	private static bool IsWorkflowFile(string name)
 		=> name.Length is > 0 and <= 255 && (name.EndsWith(".yml", StringComparison.Ordinal) || name.EndsWith(".yaml", StringComparison.Ordinal))
@@ -217,8 +246,33 @@ public sealed class VersioningConfig
 	}
 
 	/// <summary>A value quoted in an error: a check-run summary is shown to the repository's readers, so it is bounded and printable.</summary>
+	/// <summary>
+	/// A <c>versioning.packages.&lt;id&gt;.inputs</c> entry (D4 amendment): a folder or a file as git names it, inside the
+	/// repository. The diff takes it as a literal pathspec, so a glob, which would match nothing, is refused.
+	/// </summary>
+	public static bool IsInputPath(string? path)
+		=> path is { Length: > 0 } && path.IndexOfAny(['*', '?', '[']) < 0 && RepoPath.Resolve("", path) == path;
+
 	private static string Shown(string? value)
 		=> value is null ? "(null)" : new string(value.Take(80).Select(c => char.IsControl(c) ? '?' : c).ToArray());
+}
+
+/// <summary>
+/// #693 M11: <c>versioning.changelog</c>. It sits inside <c>versioning:</c> because the action hands the engine only that
+/// section (<c>versioning-action/src/main.ts</c>, <c>versioningSection</c>), so a top-level section would reach the
+/// server host alone.
+/// </summary>
+/// <code>
+/// versioning:
+///   changelog:
+///     include: [docs, refactor]   # types written under "Changes"; by default they are left out
+/// </code>
+public sealed class VersioningChangelogConfig
+{
+	/// <summary>The types the notes leave out by default (#693 D6), so the ones <see cref="Include"/> may name.</summary>
+	public static readonly IReadOnlyList<string> Includable = ["build", "chore", "ci", "docs", "refactor", "style", "test"];
+
+	public List<string>? Include { get; set; }
 }
 
 public sealed class VersioningGroupConfig
@@ -237,6 +291,12 @@ public sealed class VersioningPackageConfig
 
 	/// <summary>#568 D19: the ecosystem whose lines release this package, when the default (NuGet → dotnet, npm → its framework) is wrong.</summary>
 	public string? Line { get; set; }
+
+	/// <summary>
+	/// D4 amendment (2026-12-01): repository paths outside the package's folder whose changes release it too, such as the
+	/// sources of a twin a build step generates into it. At most <see cref="VersioningConfig.MaxPackageInputs"/>.
+	/// </summary>
+	public List<string>? Inputs { get; set; }
 }
 
 /// <summary>The <c>versioning.lines</c> block (#568 D2, D15).</summary>
@@ -250,4 +310,30 @@ public sealed class VersioningLinesConfig
 	/// line goes stable, or stays on a label, apart from <c>versioning.prerelease</c>. A package's own pin still wins.
 	/// </summary>
 	public Dictionary<string, string>? Prerelease { get; set; }
+
+	/// <summary>
+	/// Segment P (P0): how a current line (the highest major among its ecosystem's line branches) takes the default
+	/// branch's changes. <see cref="Promote"/> moves it to a green default-branch commit on <c>/release</c>;
+	/// <see cref="Backport"/> (also null) cherry-picks labelled pull requests onto it.
+	/// </summary>
+	public string? Current { get; set; }
+
+	/// <summary>How the older lines take changes; only <see cref="Backport"/> for now (null is the same).</summary>
+	public string? Past { get; set; }
+
+	/// <summary>What starts a promotion; only <see cref="Manual"/> (<c>/release</c>) for now (null is the same).</summary>
+	public string? Trigger { get; set; }
+
+	/// <summary>
+	/// P2: the workflow file (under <c>.github/workflows</c>) whose run on the default branch marks a commit green; a
+	/// promotion moves a line only to a commit whose run of it concluded <c>success</c>. Required with <c>current: promote</c>.
+	/// </summary>
+	public string? Workflow { get; set; }
+
+	public const string Promote = "promote";
+	public const string Backport = "backport";
+	public const string Manual = "manual";
+
+	/// <summary>Whether current lines are promoted (P0). Only for a section <see cref="VersioningConfig.Validate"/> accepted.</summary>
+	public bool PromotesCurrent => Current == Promote;
 }

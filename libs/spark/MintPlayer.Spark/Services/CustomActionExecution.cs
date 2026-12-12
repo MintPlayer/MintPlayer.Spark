@@ -142,6 +142,12 @@ internal sealed partial class CustomActionExecution : ICustomActionExecution
             return new(CustomActionOutcomeKind.NotFound, Error: $"Custom action '{actionName}' not found");
         }
 
+        // A client action (#753, G8) runs in the browser, never here, whatever ICustomAction class shares its name.
+        if (definition.IsClientAction)
+        {
+            return new(CustomActionOutcomeKind.Invalid, Error: $"Custom action '{actionName}' runs in the browser");
+        }
+
         var action = actionResolver.Resolve(actionName);
         if (action is null)
         {

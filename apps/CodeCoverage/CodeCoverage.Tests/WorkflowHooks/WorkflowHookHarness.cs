@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Tests.CommitGraph;
@@ -5,8 +6,6 @@ using CodeCoverage.Tests.MergeQueue;
 using CodeCoverage.WorkflowHooks;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Tests.WorkflowHooks;
 
@@ -63,9 +62,10 @@ public enum EProbeStep
 }
 
 /// <summary>Drives the probe the way the messaging host would (see <see cref="MergeQueueHarness"/>, which this generalizes).</summary>
-internal sealed class WorkflowHookHarness(IDocumentStore store)
+internal sealed class WorkflowHookHarness(ISparkStore store)
 {
-    public const string DocumentId = "probes/1";
+    /// <summary>Under its collection, <c>ProbeDocuments</c>, as an id must be on a relational store (#777).</summary>
+    public const string DocumentId = "probedocuments/1";
     public const string Expected = "4444444444444444444444444444444444444444";
     public const string Other = "9999999999999999999999999999999999999999";
     public const long RepoGitHubId = 910041;
@@ -86,7 +86,7 @@ internal sealed class WorkflowHookHarness(IDocumentStore store)
         Queue.Blobs[$"{Expected}:{WorkflowPath}"] = "b10b";
         Queue.NextDispatch = new(EForgeDispatchOutcome.Dispatched, 9001, "https://github.com/acme/widget/actions/runs/9001", null);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Entities.Repository
         {
             GitHubId = RepoGitHubId, Name = "widget", FullName = "acme/widget", OwnerLogin = "acme", DefaultBranch = "master", Provider = EForgeProvider.GitHub,
@@ -113,10 +113,10 @@ internal sealed class WorkflowHookHarness(IDocumentStore store)
     public async Task StepAsync(ProbeStep step)
     {
         Handled.Add(step);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var probe = (await session.LoadAsync<ProbeDocument>(step.DocumentId))!;
         var repository = (await session.LoadAsync<Entities.Repository>(RepositoryId))!;
-        await new ProbeSaga(this, session, probe, repository).HandleAsync(step);
+        await new ProbeSaga(this, probe, repository).HandleAsync(step);
         await session.SaveChangesAsync();
     }
 
@@ -151,12 +151,12 @@ internal sealed class WorkflowHookHarness(IDocumentStore store)
 
     public async Task<ProbeDocument> ProbeAsync()
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<ProbeDocument>(DocumentId))!;
     }
 
     /// <summary>The probe's saga: one per handled message, over the document it loaded.</summary>
-    private sealed class ProbeSaga(WorkflowHookHarness harness, IAsyncDocumentSession session, ProbeDocument probe, Entities.Repository repository) : IWorkflowHookSaga
+    private sealed class ProbeSaga(WorkflowHookHarness harness, ProbeDocument probe, Entities.Repository repository) : IWorkflowHookSaga
     {
         public Entities.Repository Repository => repository;
 
@@ -165,7 +165,7 @@ internal sealed class WorkflowHookHarness(IDocumentStore store)
         public void Note(string text) => probe.History.Add($"{harness.Time.GetUtcNow():O} {text}");
 
         public Task ScheduleAsync(EWorkflowHookStep step, TimeSpan? delay, long? runId, CancellationToken cancellationToken)
-            => harness.Outbox.EnqueueAsync(session, new ProbeStep
+            => harness.Outbox.EnqueueAsync(new ProbeStep
             {
                 DocumentId = probe.Id!,
                 Generation = probe.Generation,

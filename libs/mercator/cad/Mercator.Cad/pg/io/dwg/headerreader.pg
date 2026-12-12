@@ -1,0 +1,682 @@
+// ACadSharp's DwgHeaderReader (IO/DWG/DwgStreamReaders/DwgHeaderReader.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): the header section, its variables into a CadHeader and the handles it points at.
+//
+// From R2007 the section keeps its text in a string stream at its end and its handles after its data. ACadSharp
+// reads them through a DwgMergedReader; here three readers over the same bytes do: `main` the data, `text` the
+// strings and `refs` the handles. Before R2007 the three are the section's one reader.
+//
+// It departs from ACadSharp where the DXF twins of the sample drawings show the variable (owner, 2026-12-01): TDCREATE
+// and TDUPDATE are universal time, and the R2004+ BS after OBSCOLOR is INTERSECTIONCOLOR, not INTERFERECOLOR. And
+// twice more, following the Open Design Specification for .dwg files:
+// - The R2000+ flags BL. ACadSharp's reader casts flags & 0x1F to a lineweight as it is, leaves ENDCAPS and
+//   JOINSTYLE unshifted, and compares the masked bits of LWDISPLAY, XEDIT, EXTNAMES and OLESTARTUP with 1, which
+//   never holds. Here CELWEIGHT is a DWG lineweight index (CadUtils.ToValue), ENDCAPS and JOINSTYLE are shifted down
+//   to their values, LWDISPLAY and XEDIT hold when their bit is clear (as ACadSharp's DwgHeaderWriter writes them),
+//   and EXTNAMES and OLESTARTUP when it is set. headerreader.test.ts checks every one against the DXF headers of the
+//   sample drawings.
+// - The R2000+ DIMSD1 and DIMSD2 (suppress the first and second dimension line). ACadSharp's reader stores them
+//   into DIMSE1 and DIMSE2, read a little earlier, and loses those; here they are DIMSD1 and DIMSD2, as ACadSharp's
+//   own R13/R14 branch reads them.
+import { List } from "std.collections"
+import { Math } from "std.math"
+import { ACadVersion } from "../../types"
+import { Color } from "../../color"
+import { CadHeader } from "../../header/cadheader"
+import {
+  AttributeVisibilityMode, DimensionAssociation, EntityPlotStyleType, IndexCreationFlags, ObjectSnapMode,
+  ObjectSortingFlags, PlotStyleMode, ShadeEdgeType, SpaceLineTypeScaling, SplineType, XClipFrameType
+} from "../../header/headerenums"
+import {
+  AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment,
+  DimensionTextVerticalAlignment, FractionFormat, TextArrowFitType, TextDirection, TextMovement, ToleranceAlignment,
+  ZeroHandling
+} from "../../tables/dimensionenums"
+import { ShadowMode, VerticalAlignmentType } from "../../entities/entityenums"
+import { AngularDirection, AngularUnitFormat, LinearUnitFormat, UnitsType } from "../../units"
+import { LineWeightType, lineWeightFromIndex } from "../../lineweight"
+import { Notification, NotificationType } from "../notification"
+import { DwgBitReader } from "./bitreader"
+import { DwgFileHeader, headerEndSentinel, headerStartSentinel, sectionHeader, sentinelMatches } from "./sections"
+import { DwgHeaderHandles } from "./headerhandles"
+
+// DIMJOGANG's bounds: over 5° and under 90°, after rounding to 6 decimals (MathHelper.DegToRad(5), HalfPI).
+let jogAngleMin: f64 = 0.08726646259971647
+let jogAngleMax: f64 = 1.5707963267948966
+
+class DwgHeaderReader {
+  private let main: DwgBitReader
+  private var text: DwgBitReader
+  private var refs: DwgBitReader
+  private let fileHeader: DwgFileHeader
+  private let header: CadHeader
+  private let handles: DwgHeaderHandles
+  private let notifications: List<Notification>
+  private let r13_14Only: bool
+  private let r13_15Only: bool
+  private let r2000Plus: bool
+  private let r2004Pre: bool
+  private let r2004Plus: bool
+  private let r2007Plus: bool
+  private let r2010Plus: bool
+  private let r2013Plus: bool
+  private let r2018Plus: bool
+
+  constructor(reader: DwgBitReader, fileHeader: DwgFileHeader, header: CadHeader, handles: DwgHeaderHandles,
+      notifications: List<Notification>) {
+    this.main = reader
+    this.text = reader
+    this.refs = reader
+    this.fileHeader = fileHeader
+    this.header = header
+    this.handles = handles
+    this.notifications = notifications
+    let version = (i32)fileHeader.version
+    this.r13_14Only = version >= (i32)ACadVersion.AC1012 && version <= (i32)ACadVersion.AC1014
+    this.r13_15Only = version >= (i32)ACadVersion.AC1012 && version <= (i32)ACadVersion.AC1015
+    this.r2000Plus = version >= (i32)ACadVersion.AC1015
+    this.r2004Pre = version < (i32)ACadVersion.AC1018
+    this.r2004Plus = version >= (i32)ACadVersion.AC1018
+    this.r2007Plus = version >= (i32)ACadVersion.AC1021
+    this.r2010Plus = version >= (i32)ACadVersion.AC1024
+    this.r2013Plus = version >= (i32)ACadVersion.AC1027
+    this.r2018Plus = version >= (i32)ACadVersion.AC1032
+  }
+
+  // Read: the whole section.
+  fn read() {
+    let main = this.main
+    let header = this.header
+    header.version = this.fileHeader.version
+    if sentinelMatches(main.readSentinel(), headerStartSentinel) == false {
+      this.sentinelWarning()
+    }
+
+    // RL: the size of the data, in bytes.
+    let size = (i53)main.readRawLong()
+    // R2010 and later, when the maintenance version is past 3, and R2018: an RL, maybe the size's high 32 bits.
+    if this.r2010Plus && this.fileHeader.maintenanceVersion > 3 || this.r2018Plus {
+      main.readRawLong()
+    }
+    let initialPos = main.positionInBits()
+
+    if this.r2007Plus {
+      // RL: the size in bits; the string stream flag is its last bit, and the handles follow it.
+      let sizeInBits = (i53)main.readRawLong()
+      let lastPositionInBits = initialPos + sizeInBits - 1
+      this.text = DwgBitReader.create(this.fileHeader.version, main.data, main.encoding)
+      this.text.setPositionByFlag(lastPositionInBits)
+      this.refs = DwgBitReader.create(this.fileHeader.version, main.data, main.encoding)
+      this.refs.setPositionInBits(lastPositionInBits + 1)
+    }
+
+    this.readSettings()
+    this.readSpaces()
+    this.readDimensionVariables()
+    this.readObjects()
+    this.readLatest()
+
+    // The end: the CRC after the data, then the end sentinel. ACadSharp reports any failure here as an error.
+    try {
+      main.setPositionInBits(initialPos + size * 8)
+      main.resetShift()
+      if sentinelMatches(main.readSentinel(), headerEndSentinel) == false {
+        this.sentinelWarning()
+      }
+    } catch (e: Error) {
+      this.notifications.add(Notification(NotificationType.Error,
+        "An error occurred at the end of the header: ${e.message}"))
+    }
+  }
+
+  // From REQUIREDVERSIONS to CMLSTYLE: the drawing settings, the current entity defaults and the handle seed.
+  private fn readSettings() {
+    let main = this.main
+    let header = this.header
+    let handles = this.handles
+    if this.r2013Plus {
+      header.requiredVersions = main.readBitLongLong()
+    }
+    // BD × 4: 412148564080.0, 1.0, 1.0, 1.0; TV × 4: ""; BL: 24, BL: 0.
+    main.readBitDouble()
+    main.readBitDouble()
+    main.readBitDouble()
+    main.readBitDouble()
+    this.variableText()
+    this.variableText()
+    this.variableText()
+    this.variableText()
+    main.readBitLong()
+    main.readBitLong()
+    if this.r13_14Only {
+      // BS: 0.
+      main.readBitShort()
+    }
+    if this.r2004Pre {
+      // H: the current viewport entity header.
+      this.handle()
+    }
+
+    header.associatedDimensions = main.readBit()
+    header.updateDimensionsWhileDragging = main.readBit()
+    if this.r13_14Only {
+      // DIMSAV.
+      main.readBit()
+    }
+    header.polylineLineTypeGeneration = main.readBit()
+    header.orthoMode = main.readBit()
+    header.regenerationMode = main.readBit()
+    header.fillMode = main.readBit()
+    header.quickTextMode = main.readBit()
+    header.paperSpaceLineTypeScaling = if main.readBit() { SpaceLineTypeScaling.Normal } else { SpaceLineTypeScaling.Viewport }
+    header.limitCheckingOn = main.readBit()
+    if this.r13_14Only {
+      header.blipMode = main.readBit()
+    }
+    if this.r2004Plus {
+      // B: undocumented.
+      main.readBit()
+    }
+    header.userTimer = main.readBit()
+    header.sketchPolylines = main.readBit()
+    header.angularDirection = (AngularDirection)main.readBitAsShort()
+    header.showSplineControlPoints = main.readBit()
+    if this.r13_14Only {
+      // ATTREQ, ATTDIA.
+      main.readBit()
+      main.readBit()
+    }
+    header.mirrorText = main.readBit()
+    header.worldView = main.readBit()
+    if this.r13_14Only {
+      // WIREFRAME.
+      main.readBit()
+    }
+    header.showModelSpace = main.readBit()
+    header.paperSpaceLimitsChecking = main.readBit()
+    header.retainXRefDependentVisibilitySettings = main.readBit()
+    if this.r13_14Only {
+      // DELOBJ.
+      main.readBit()
+    }
+    header.displaySilhouetteCurves = main.readBit()
+    header.createEllipseAsPolyline = main.readBit()
+    header.proxyGraphics = main.readBitShortAsBool()
+    if this.r13_14Only {
+      // DRAGMODE.
+      main.readBitShort()
+    }
+
+    header.spatialIndexMaxTreeDepth = main.readBitShort()
+    header.linearUnitFormat = (LinearUnitFormat)main.readBitShort()
+    let linearUnitPrecision = main.readBitShort()
+    if linearUnitPrecision >= 0 && linearUnitPrecision <= 8 {
+      header.linearUnitPrecision = linearUnitPrecision
+    }
+    header.angularUnit = (AngularUnitFormat)main.readBitShort()
+    let angularUnitPrecision = main.readBitShort()
+    if angularUnitPrecision >= 0 && angularUnitPrecision <= 8 {
+      header.angularUnitPrecision = angularUnitPrecision
+    }
+    if this.r13_14Only {
+      header.objectSnapMode = (ObjectSnapMode)main.readBitShort()
+    }
+    header.attributeVisibility = (AttributeVisibilityMode)main.readBitShort()
+    if this.r13_14Only {
+      // COORDS.
+      main.readBitShort()
+    }
+    header.pointDisplayMode = main.readBitShort()
+    if this.r13_14Only {
+      // PICKSTYLE.
+      main.readBitShort()
+    }
+    if this.r2004Plus {
+      // BL × 3: undocumented.
+      main.readBitLong()
+      main.readBitLong()
+      main.readBitLong()
+    }
+    header.userShort1 = main.readBitShort()
+    header.userShort2 = main.readBitShort()
+    header.userShort3 = main.readBitShort()
+    header.userShort4 = main.readBitShort()
+    header.userShort5 = main.readBitShort()
+    header.numberOfSplineSegments = main.readBitShort()
+    header.surfaceDensityU = main.readBitShort()
+    header.surfaceDensityV = main.readBitShort()
+    header.surfaceType = main.readBitShort()
+    header.surfaceMeshTabulationCount1 = main.readBitShort()
+    header.surfaceMeshTabulationCount2 = main.readBitShort()
+    header.splineType = (SplineType)main.readBitShort()
+    header.shadeEdge = (ShadeEdgeType)main.readBitShort()
+    header.shadeDiffuseToAmbientPercentage = main.readBitShort()
+    header.unitMode = main.readBitShort()
+    header.maxViewportCount = main.readBitShort()
+    let surfaceIsolineCount = main.readBitShort()
+    if surfaceIsolineCount >= 0 && surfaceIsolineCount <= 2047 {
+      header.surfaceIsolineCount = surfaceIsolineCount
+    }
+    header.currentMultiLineJustification = (VerticalAlignmentType)main.readBitShort()
+    let textQuality = main.readBitShort()
+    if textQuality >= 0 && textQuality <= 100 {
+      header.textQuality = textQuality
+    }
+
+    header.lineTypeScale = main.readBitDouble()
+    header.textHeightDefault = main.readBitDouble()
+    header.traceWidthDefault = main.readBitDouble()
+    header.sketchIncrement = main.readBitDouble()
+    header.filletRadius = main.readBitDouble()
+    header.thicknessDefault = main.readBitDouble()
+    header.angleBase = main.readBitDouble()
+    header.pointDisplaySize = main.readBitDouble()
+    header.polylineWidthDefault = main.readBitDouble()
+    header.userDouble1 = main.readBitDouble()
+    header.userDouble2 = main.readBitDouble()
+    header.userDouble3 = main.readBitDouble()
+    header.userDouble4 = main.readBitDouble()
+    header.userDouble5 = main.readBitDouble()
+    header.chamferDistance1 = main.readBitDouble()
+    header.chamferDistance2 = main.readBitDouble()
+    header.chamferLength = main.readBitDouble()
+    header.chamferAngle = main.readBitDouble()
+    let facetResolution = main.readBitDouble()
+    if facetResolution > 0.0 && facetResolution <= 10.0 {
+      header.facetResolution = facetResolution
+    }
+    header.currentMultilineScale = main.readBitDouble()
+    header.currentEntityLinetypeScale = main.readBitDouble()
+
+    header.menuFileName = this.variableText()
+    // TDCREATE and TDUPDATE in universal time, which the twins' DXFs hold as $TDUCREATE and $TDUUPDATE; ACadSharp
+    // sets only the local dates. The DWG has no local time, so they take the same.
+    let created = main.readDateTime()
+    let updated = main.readDateTime()
+    header.universalCreateDateTime = created
+    header.universalUpdateDateTime = updated
+    header.createDateTime = created
+    header.updateDateTime = updated
+    if this.r2004Plus {
+      // BL × 3: undocumented.
+      main.readBitLong()
+      main.readBitLong()
+      main.readBitLong()
+    }
+    header.totalEditingTime = main.readTimeSpan()
+    header.userElapsedTimeSpan = main.readTimeSpan()
+    header.currentEntityColor = this.cmColor()
+    // The handle seed sits in the data, not with the handles.
+    header.handleSeed = main.handleReference()
+
+    handles.clayer = this.handle()
+    handles.textstyle = this.handle()
+    handles.celtype = this.handle()
+    if this.r2007Plus {
+      handles.cmaterial = this.handle()
+    }
+    handles.dimstyle = this.handle()
+    handles.cmlstyle = this.handle()
+    if this.r2000Plus {
+      header.viewportDefaultViewScaleFactor = main.readBitDouble()
+    }
+  }
+
+  // Paper space, then model space: the insertion base, extents, limits, elevation and UCS.
+  private fn readSpaces() {
+    let main = this.main
+    let header = this.header
+    let handles = this.handles
+    header.paperSpaceInsertionBase = main.read3BitDouble()
+    header.paperSpaceExtMin = main.read3BitDouble()
+    header.paperSpaceExtMax = main.read3BitDouble()
+    header.paperSpaceLimitsMin = main.read2RawDouble()
+    header.paperSpaceLimitsMax = main.read2RawDouble()
+    header.paperSpaceElevation = main.readBitDouble()
+    header.paperSpaceUcsOrigin = main.read3BitDouble()
+    header.paperSpaceUcsXAxis = main.read3BitDouble()
+    header.paperSpaceUcsYAxis = main.read3BitDouble()
+    handles.ucsnamePspace = this.handle()
+    if this.r2000Plus {
+      handles.pucsorthoref = this.handle()
+      // BS: PUCSORTHOVIEW.
+      main.readBitShort()
+      handles.pucsbase = this.handle()
+      header.paperSpaceOrthographicTopDOrigin = main.read3BitDouble()
+      header.paperSpaceOrthographicBottomDOrigin = main.read3BitDouble()
+      header.paperSpaceOrthographicLeftDOrigin = main.read3BitDouble()
+      header.paperSpaceOrthographicRightDOrigin = main.read3BitDouble()
+      header.paperSpaceOrthographicFrontDOrigin = main.read3BitDouble()
+      header.paperSpaceOrthographicBackDOrigin = main.read3BitDouble()
+    }
+
+    header.modelSpaceInsertionBase = main.read3BitDouble()
+    header.modelSpaceExtMin = main.read3BitDouble()
+    header.modelSpaceExtMax = main.read3BitDouble()
+    header.modelSpaceLimitsMin = main.read2RawDouble()
+    header.modelSpaceLimitsMax = main.read2RawDouble()
+    header.elevation = main.readBitDouble()
+    header.modelSpaceOrigin = main.read3BitDouble()
+    header.modelSpaceXAxis = main.read3BitDouble()
+    header.modelSpaceYAxis = main.read3BitDouble()
+    handles.ucsnameMspace = this.handle()
+    if this.r2000Plus {
+      handles.ucsorthoref = this.handle()
+      // BS: UCSORTHOVIEW.
+      main.readBitShort()
+      handles.ucsbase = this.handle()
+      header.modelSpaceOrthographicTopDOrigin = main.read3BitDouble()
+      header.modelSpaceOrthographicBottomDOrigin = main.read3BitDouble()
+      header.modelSpaceOrthographicLeftDOrigin = main.read3BitDouble()
+      header.modelSpaceOrthographicRightDOrigin = main.read3BitDouble()
+      header.modelSpaceOrthographicFrontDOrigin = main.read3BitDouble()
+      header.modelSpaceOrthographicBackDOrigin = main.read3BitDouble()
+      header.dimensionPostFix = this.variableText()
+      header.dimensionAlternateDimensioningSuffix = this.variableText()
+    }
+  }
+
+  // The DIM* variables, from DIMTOL to DIMLWE.
+  private fn readDimensionVariables() {
+    let main = this.main
+    let header = this.header
+    let handles = this.handles
+    if this.r13_14Only {
+      header.dimensionGenerateTolerances = main.readBit()
+      header.dimensionLimitsGeneration = main.readBit()
+      header.dimensionTextInsideHorizontal = main.readBit()
+      header.dimensionTextOutsideHorizontal = main.readBit()
+      header.dimensionSuppressFirstExtensionLine = main.readBit()
+      header.dimensionSuppressSecondExtensionLine = main.readBit()
+      header.dimensionAlternateUnitDimensioning = main.readBit()
+      header.dimensionTextOutsideExtensions = main.readBit()
+      header.dimensionSeparateArrowBlocks = main.readBit()
+      header.dimensionTextInsideExtensions = main.readBit()
+      header.dimensionSuppressOutsideExtensions = main.readBit()
+      header.dimensionAlternateUnitDecimalPlaces = (i16)main.readRawChar()
+      header.dimensionZeroHandling = (ZeroHandling)main.readRawChar()
+      header.dimensionSuppressFirstDimensionLine = main.readBit()
+      header.dimensionSuppressSecondDimensionLine = main.readBit()
+      header.dimensionToleranceAlignment = (ToleranceAlignment)main.readRawChar()
+      header.dimensionTextHorizontalAlignment = (DimensionTextHorizontalAlignment)main.readRawChar()
+      header.dimensionFit = (i16)main.readRawChar()
+      header.dimensionCursorUpdate = main.readBit()
+      header.dimensionToleranceZeroHandling = (ZeroHandling)main.readRawChar()
+      header.dimensionAlternateUnitZeroHandling = (ZeroHandling)main.readRawChar()
+      header.dimensionAlternateUnitToleranceZeroHandling = (ZeroHandling)main.readRawChar()
+      header.dimensionTextVerticalAlignment = (DimensionTextVerticalAlignment)main.readRawChar()
+      header.dimensionUnit = main.readBitShort()
+      header.dimensionAngularDimensionDecimalPlaces = main.readBitShort()
+      header.dimensionDecimalPlaces = main.readBitShort()
+      header.dimensionToleranceDecimalPlaces = main.readBitShort()
+      header.dimensionAlternateUnitFormat = (LinearUnitFormat)main.readBitShort()
+      header.dimensionAlternateUnitToleranceDecimalPlaces = main.readBitShort()
+      handles.dimtxsty = this.handle()
+    }
+
+    header.dimensionScaleFactor = main.readBitDouble()
+    header.dimensionArrowSize = main.readBitDouble()
+    header.dimensionExtensionLineOffset = main.readBitDouble()
+    header.dimensionLineIncrement = main.readBitDouble()
+    header.dimensionExtensionLineExtension = main.readBitDouble()
+    header.dimensionRounding = main.readBitDouble()
+    header.dimensionLineExtension = main.readBitDouble()
+    header.dimensionPlusTolerance = main.readBitDouble()
+    header.dimensionMinusTolerance = main.readBitDouble()
+
+    if this.r2007Plus {
+      header.dimensionFixedExtensionLineLength = main.readBitDouble()
+      let joggedAngle = main.readBitDouble()
+      let rounded = Math.round(joggedAngle * 1000000.0) / 1000000.0
+      if rounded > jogAngleMin && rounded < jogAngleMax {
+        header.dimensionJoggedRadiusDimensionTransverseSegmentAngle = joggedAngle
+      }
+      header.dimensionTextBackgroundFillMode = (DimensionTextBackgroundFillMode)main.readBitShort()
+      header.dimensionTextBackgroundColor = this.cmColor()
+    }
+    if this.r2000Plus {
+      header.dimensionGenerateTolerances = main.readBit()
+      header.dimensionLimitsGeneration = main.readBit()
+      header.dimensionTextInsideHorizontal = main.readBit()
+      header.dimensionTextOutsideHorizontal = main.readBit()
+      header.dimensionSuppressFirstExtensionLine = main.readBit()
+      header.dimensionSuppressSecondExtensionLine = main.readBit()
+      header.dimensionTextVerticalAlignment = (DimensionTextVerticalAlignment)main.readBitShort()
+      header.dimensionZeroHandling = (ZeroHandling)main.readBitShort()
+      header.dimensionAngularZeroHandling = (AngularZeroHandling)main.readBitShort()
+    }
+    if this.r2007Plus {
+      header.dimensionArcLengthSymbolPosition = (ArcLengthSymbolPosition)main.readBitShort()
+    }
+
+    header.dimensionTextHeight = main.readBitDouble()
+    header.dimensionCenterMarkSize = main.readBitDouble()
+    header.dimensionTickSize = main.readBitDouble()
+    header.dimensionAlternateUnitScaleFactor = main.readBitDouble()
+    header.dimensionLinearScaleFactor = main.readBitDouble()
+    header.dimensionTextVerticalPosition = main.readBitDouble()
+    header.dimensionToleranceScaleFactor = main.readBitDouble()
+    header.dimensionLineGap = main.readBitDouble()
+
+    if this.r13_14Only {
+      header.dimensionPostFix = this.variableText()
+      header.dimensionAlternateDimensioningSuffix = this.variableText()
+      header.dimensionBlockName = this.variableText()
+      header.dimensionBlockNameFirst = this.variableText()
+      header.dimensionBlockNameSecond = this.variableText()
+    }
+    if this.r2000Plus {
+      header.dimensionAlternateUnitRounding = main.readBitDouble()
+      header.dimensionAlternateUnitDimensioning = main.readBit()
+      header.dimensionAlternateUnitDecimalPlaces = main.readBitShort()
+      header.dimensionTextOutsideExtensions = main.readBit()
+      header.dimensionSeparateArrowBlocks = main.readBit()
+      header.dimensionTextInsideExtensions = main.readBit()
+      header.dimensionSuppressOutsideExtensions = main.readBit()
+    }
+
+    header.dimensionLineColor = this.cmColor()
+    header.dimensionExtensionLineColor = this.cmColor()
+    header.dimensionTextColor = this.cmColor()
+
+    if this.r2000Plus {
+      header.dimensionAngularDimensionDecimalPlaces = main.readBitShort()
+      header.dimensionDecimalPlaces = main.readBitShort()
+      header.dimensionToleranceDecimalPlaces = main.readBitShort()
+      header.dimensionAlternateUnitFormat = (LinearUnitFormat)main.readBitShort()
+      header.dimensionAlternateUnitToleranceDecimalPlaces = main.readBitShort()
+      header.dimensionAngularUnit = (AngularUnitFormat)main.readBitShort()
+      header.dimensionFractionFormat = (FractionFormat)main.readBitShort()
+      header.dimensionLinearUnitFormat = (LinearUnitFormat)main.readBitShort()
+      header.dimensionDecimalSeparator = main.readBitShort()
+      header.dimensionTextMovement = (TextMovement)main.readBitShort()
+      header.dimensionTextHorizontalAlignment = (DimensionTextHorizontalAlignment)main.readBitShort()
+      // DIMSD1, DIMSD2: the dimension lines, where ACadSharp overwrites the extension lines (see the top).
+      header.dimensionSuppressFirstDimensionLine = main.readBit()
+      header.dimensionSuppressSecondDimensionLine = main.readBit()
+      header.dimensionToleranceAlignment = (ToleranceAlignment)main.readBitShort()
+      header.dimensionToleranceZeroHandling = (ZeroHandling)main.readBitShort()
+      header.dimensionAlternateUnitZeroHandling = (ZeroHandling)main.readBitShort()
+      header.dimensionAlternateUnitToleranceZeroHandling = (ZeroHandling)main.readBitShort()
+      header.dimensionCursorUpdate = main.readBit()
+      header.dimensionDimensionTextArrowFit = (TextArrowFitType)main.readBitShort()
+    }
+    if this.r2007Plus {
+      header.dimensionIsExtensionLineLengthFixed = main.readBit()
+    }
+    if this.r2010Plus {
+      header.dimensionTextDirection = if main.readBit() { TextDirection.RightToLeft } else { TextDirection.LeftToRight }
+      header.dimensionAltMzf = main.readBitDouble()
+      header.dimensionAltMzs = this.variableText()
+      header.dimensionMzf = main.readBitDouble()
+      header.dimensionMzs = this.variableText()
+    }
+    if this.r2000Plus {
+      handles.dimtxsty = this.handle()
+      handles.dimldrblk = this.handle()
+      handles.dimblk = this.handle()
+      handles.dimblk1 = this.handle()
+      handles.dimblk2 = this.handle()
+    }
+    if this.r2007Plus {
+      handles.dimltype = this.handle()
+      handles.dimltex1 = this.handle()
+      handles.dimltex2 = this.handle()
+    }
+    if this.r2000Plus {
+      header.dimensionLineWeight = (LineWeightType)main.readBitShort()
+      header.extensionLineWeight = (LineWeightType)main.readBitShort()
+    }
+  }
+
+  // The control objects and dictionaries, and the R2000/R2004 settings among them.
+  private fn readObjects() {
+    let main = this.main
+    let header = this.header
+    let handles = this.handles
+    handles.blockControlObject = this.handle()
+    handles.layerControlObject = this.handle()
+    handles.styleControlObject = this.handle()
+    handles.linetypeControlObject = this.handle()
+    handles.viewControlObject = this.handle()
+    handles.ucsControlObject = this.handle()
+    handles.vportControlObject = this.handle()
+    handles.appidControlObject = this.handle()
+    handles.dimstyleControlObject = this.handle()
+    if this.r13_15Only {
+      handles.viewportEntityHeaderControlObject = this.handle()
+    }
+    handles.dictionaryAcadGroup = this.handle()
+    handles.dictionaryAcadMlinestyle = this.handle()
+    handles.dictionaryNamedObjects = this.handle()
+
+    if this.r2000Plus {
+      header.stackedTextAlignment = main.readBitShort()
+      header.stackedTextSizePercentage = main.readBitShort()
+      header.hyperLinkBase = this.variableText()
+      header.styleSheetName = this.variableText()
+      handles.dictionaryLayouts = this.handle()
+      handles.dictionaryPlotsettings = this.handle()
+      handles.dictionaryPlotstyles = this.handle()
+    }
+    if this.r2004Plus {
+      handles.dictionaryMaterials = this.handle()
+      handles.dictionaryColors = this.handle()
+    }
+    if this.r2007Plus {
+      handles.dictionaryVisualstyle = this.handle()
+      if this.r2013Plus {
+        // H: undocumented, 0 in the R2013 and R2018 twins. ACadSharp stores it over the visual style dictionary,
+        // which loses that one's handle.
+        this.handle()
+      }
+    }
+
+    if this.r2000Plus {
+      // BL: the flags (see the top).
+      let flags = main.readBitLong()
+      header.currentEntityLineWeight = lineWeightFromIndex(flags & 0x1F)
+      header.endCaps = (i16)((flags & 0x60) >> 5)
+      header.joinStyle = (i16)((flags & 0x180) >> 7)
+      header.displayLineWeight = (flags & 0x200) == 0
+      header.xEdit = (flags & 0x400) == 0
+      header.extendedNames = (flags & 0x800) != 0
+      header.plotStyleMode = if (flags & 0x2000) != 0 { PlotStyleMode.ColorDependent } else { PlotStyleMode.Named }
+      header.loadOLEObject = (flags & 0x4000) != 0
+      header.insUnits = (UnitsType)main.readBitShort()
+      header.currentEntityPlotStyle = (EntityPlotStyleType)main.readBitShort()
+      if header.currentEntityPlotStyle == EntityPlotStyleType.ByObjectId {
+        handles.cpsnid = this.handle()
+      }
+      header.fingerPrintGuid = this.variableText()
+      header.versionGuid = this.variableText()
+    }
+    if this.r2004Plus {
+      header.entitySortingFlags = (ObjectSortingFlags)main.readByte()
+      header.indexCreationFlags = (IndexCreationFlags)main.readByte()
+      header.hideText = main.readByte()
+      header.externalReferenceClippingBoundaryType = (XClipFrameType)main.readByte()
+      header.dimensionAssociativity = (DimensionAssociation)main.readByte()
+      header.haloGapPercentage = main.readByte()
+      header.obscuredColor = Color.fromIndex(main.readBitShort())
+      // INTERSECTIONCOLOR, which ACadSharp reads into InterfereColor (a CMC of its own from R2007).
+      header.intersectionColor = Color.fromIndex(main.readBitShort())
+      header.obscuredType = main.readByte()
+      header.intersectionDisplay = main.readByte()
+      header.projectName = this.variableText()
+    }
+
+    handles.paperSpace = this.handle()
+    handles.modelSpace = this.handle()
+    handles.bylayer = this.handle()
+    handles.byblock = this.handle()
+    handles.continuous = this.handle()
+  }
+
+  // R2007 and later: the camera, solids, lofting, geographic, light and shadow settings.
+  private fn readLatest() {
+    if this.r2007Plus == false {
+      return
+    }
+    let main = this.main
+    let header = this.header
+    let handles = this.handles
+    header.cameraDisplayObjects = main.readBit()
+    // BL, BL, BD: undocumented.
+    main.readBitLong()
+    main.readBitLong()
+    main.readBitDouble()
+    let stepsPerSecond = main.readBitDouble()
+    if stepsPerSecond >= 1.0 && stepsPerSecond <= 30.0 {
+      header.stepsPerSecond = stepsPerSecond
+    }
+    header.stepSize = main.readBitDouble()
+    header.dw3DPrecision = main.readBitDouble()
+    header.lensLength = main.readBitDouble()
+    header.cameraHeight = main.readBitDouble()
+    header.solidsRetainHistory = main.readRawChar()
+    header.showSolidsHistory = main.readRawChar()
+    header.sweptSolidWidth = main.readBitDouble()
+    header.sweptSolidHeight = main.readBitDouble()
+    header.draftAngleFirstCrossSection = main.readBitDouble()
+    header.draftAngleSecondCrossSection = main.readBitDouble()
+    header.draftMagnitudeFirstCrossSection = main.readBitDouble()
+    header.draftMagnitudeSecondCrossSection = main.readBitDouble()
+    header.solidLoftedShape = main.readBitShort()
+    header.loftedObjectNormals = main.readRawChar()
+    header.latitude = main.readBitDouble()
+    header.longitude = main.readBitDouble()
+    header.northDirection = main.readBitDouble()
+    header.timeZone = main.readBitLong()
+    header.displayLightGlyphs = main.readRawChar()
+    // RC: undocumented.
+    main.readRawChar()
+    header.dwgUnderlayFramesVisibility = main.readRawChar()
+    header.dgnUnderlayFramesVisibility = main.readRawChar()
+    // B: undocumented.
+    main.readBit()
+    header.interfereColor = this.cmColor()
+    handles.interfereobjvs = this.handle()
+    handles.interferevpvs = this.handle()
+    handles.dragvs = this.handle()
+    header.shadowMode = (ShadowMode)main.readByte()
+    header.shadowPlaneLocation = main.readBitDouble()
+  }
+
+  // TV: from the string stream; "" when the section has none (DwgMergedReader.ReadVariableText).
+  private fn variableText(): string {
+    if this.text.isEmpty {
+      return ""
+    }
+    return this.text.readVariableText()
+  }
+
+  // H: from the handles after the data.
+  private fn handle(): i53 => this.refs.handleReference()
+
+  // CMC: the color from the data, its names from the string stream.
+  private fn cmColor(): Color => this.main.readCmColor(this.text)
+
+  private fn sentinelWarning() {
+    this.notifications.add(Notification(NotificationType.Warning, "Invalid section sentinel found in ${sectionHeader}"))
+  }
+}

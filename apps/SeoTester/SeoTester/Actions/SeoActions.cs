@@ -3,9 +3,7 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Entities;
 
 namespace SeoTester.Actions;
@@ -27,7 +25,7 @@ public partial class SiteActions : DefaultPersistentObjectActions<Site>
 /// <summary>Runs; backs <c>Custom.SiteRuns</c>, a site's runs (newest first). Rows: the organizations row policy.</summary>
 public partial class AuditRunActions : DefaultPersistentObjectActions<AuditRun>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     /// <summary>
     /// M11: a finished run cannot be cancelled, and only a completed one has a report to print, so the page offers
@@ -54,7 +52,7 @@ public partial class AuditRunActions : DefaultPersistentObjectActions<AuditRun>
 /// <summary>Pages; backs <c>Custom.RunPages</c>, a run's pages. Rows: the organizations row policy; expired pages: X1.</summary>
 public partial class PageResultActions : DefaultPersistentObjectActions<PageResult>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     public IQueryable<PageResult> RunPages(CustomQueryArgs args)
         => args.Parent?.Id is { Length: > 0 } runId && string.Equals(args.ParentType, nameof(AuditRun), StringComparison.OrdinalIgnoreCase)

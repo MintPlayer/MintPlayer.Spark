@@ -120,6 +120,12 @@ public sealed record PullRequestUpdated(
 /// </summary>
 public sealed record PullRequestDescribed(string RepositoryId, int Number) : IForgeEvent;
 
+/// <summary>
+/// A person clicked a button of the "PR title" check (#693 D12): <see cref="Identifier"/> is one of
+/// <c>PrTitleButtons</c>' identifiers. GitHub delivers the click only to the App that made the check run.
+/// </summary>
+public sealed record PullRequestTypeChosen(string RepositoryId, int Number, string Identifier, string ActorLogin) : IForgeEvent;
+
 /// <summary>A pull request was merged.</summary>
 /// <param name="HeadRef">The source branch, for the optional delete-after-merge courtesy.</param>
 /// <remarks>
@@ -240,6 +246,8 @@ public sealed record RepositoryConnectionChanged(
 /// </param>
 /// <param name="Label">The label added or removed, for <see cref="EMergeQueueCommandSource.Label"/>: the queue compares it
 /// with the configured one, which the normaliser does not know.</param>
+/// <param name="CommentId">The comment that held the command, for <see cref="Entities.EMergeQueueCommandSource.Comment"/>: the
+/// command lifecycle reacts on it (#660).</param>
 /// <remarks>
 /// A normaliser drops commands a bot sent, the App's own label removals included: the queue only ever acts for a
 /// person (§0 D46).
@@ -250,7 +258,8 @@ public sealed record MergeQueueCommandIssued(
     EMergeQueueCommand Command,
     string ActorLogin,
     Entities.EMergeQueueCommandSource Source,
-    string? Label = null) : IForgeEvent;
+    string? Label = null,
+    long? CommentId = null) : IForgeEvent;
 
 public enum EMergeQueueCommand
 {
@@ -261,6 +270,10 @@ public enum EMergeQueueCommand
 /// <summary>A pull request was closed without being merged.</summary>
 /// <remarks>The merged close is <see cref="PullRequestMerged"/>; the two are never raised for the same close.</remarks>
 public sealed record PullRequestClosed(string RepositoryId, int Number) : IForgeEvent;
+
+/// <summary>A closed pull request was reopened (#683 H5).</summary>
+/// <param name="HeadRef">Its head branch, by which the dependency updater recognises a rolling pull request it no longer tracks.</param>
+public sealed record PullRequestReopened(string RepositoryId, int Number, string HeadRef) : IForgeEvent;
 
 /// <summary>A CI run (a GitHub Actions workflow run, a GitLab pipeline) finished.</summary>
 /// <param name="HeadSha">The commit the run built, which the queue compares with the commit it asked for (D14).</param>
@@ -296,7 +309,8 @@ public sealed record PullRequestReviewed(string RepositoryId, int Number) : IFor
 /// It reported on a pull request (or on the queue's commit for one), which makes it eligible as a ruleset's required
 /// check (#554).
 /// </param>
-public sealed record CheckReported(string RepositoryId, string Name, Entities.EForgeCheckKind? Kind, string? AppSlug, bool OnPullRequest = false) : IForgeEvent;
+public sealed record CheckReported(string RepositoryId, string Name, Entities.EForgeCheckKind? Kind, string? AppSlug, bool OnPullRequest = false,
+    long? AppId = null) : IForgeEvent;
 
 // ── The dependency updater (dependency-updates PRD §7.5, §7.6, R10) ────────────────────────────────────────────────
 //
@@ -317,7 +331,8 @@ public sealed record DependencyCommandIssued(
     long CommentId,
     EDependencyCommand Command,
     string? Argument,
-    string ActorLogin) : IForgeEvent;
+    string ActorLogin,
+    bool Malformed = false) : IForgeEvent;
 
 public enum EDependencyCommand
 {
@@ -333,7 +348,18 @@ public enum EDependencyCommand
 /// repository is on the same account and declares the package. <paramref name="PublishedAt"/> is the forge's time, compared
 /// with the registry's publish time the lookup reports.
 /// </summary>
-public sealed record ReleasePublished(string RepositoryId, string Tag, DateTimeOffset PublishedAt) : IForgeEvent;
+/// <param name="Notes">#693 M11: the Release's title, body and flags, which the changelog page copies.</param>
+public sealed record ReleasePublished(string RepositoryId, string Tag, DateTimeOffset PublishedAt, ForgeReleaseNotes? Notes = null) : IForgeEvent;
+
+/// <summary>
+/// #693 M11: a published Release's notes were edited (D3: corrections after a release edit only the Release), so the
+/// changelog page's copy follows them.
+/// </summary>
+public sealed record ReleaseEdited(string RepositoryId, string Tag, ForgeReleaseNotes Notes) : IForgeEvent;
+
+/// <summary>A Release's text as the forge holds it.</summary>
+/// <param name="Target">The branch or commit the Release names (GitHub's <c>target_commitish</c>).</param>
+public sealed record ForgeReleaseNotes(string Name, string Body, bool Prerelease, string? Target);
 
 /// <summary>
 /// The forge's advisory feed named a vulnerable dependency of the repository (R10): it skips the schedule and the cooldown.
@@ -354,8 +380,27 @@ public sealed record DependencyAlertRaised(string RepositoryId, string Ecosystem
 /// what a bot or the App itself did, and raises nothing when it cannot name the actor.</param>
 /// <param name="Draft">The comment said <c>--draft</c> (#570 D7): a conflicting line gets a draft pull request with the
 /// conflict markers, whatever <c>backport.onConflict</c> says.</param>
+/// <param name="CommentId">The <c>/backport</c> comment, for <see cref="EBackportSource.Comment"/> (#660).</param>
 public sealed record BackportRequested(string RepositoryId, int Number, IReadOnlyList<string> Lines, string ActorLogin, EBackportSource Source,
-    bool Draft = false) : IForgeEvent;
+    bool Draft = false, long? CommentId = null) : IForgeEvent;
+
+/// <summary>
+/// A person asked for release lines to be promoted (segment P): a <c>/release</c> comment on an issue or a pull request.
+/// </summary>
+/// <param name="Number">The issue or pull request the comment is on; the answer is posted there.</param>
+/// <param name="ActorLogin">The signed webhook's sender, never text from the comment. Whether that person may release is
+/// read from the forge per request (P3).</param>
+/// <param name="CommentId">The <c>/release</c> comment (#660).</param>
+public sealed record ReleaseRequested(string RepositoryId, int Number, ReleaseCommentRequest Request, string ActorLogin, long? CommentId = null) : IForgeEvent;
+
+/// <summary>
+/// A person pushed a new tag (segment P, P5): in a repository whose current lines are promoted, a version tag is
+/// validated, recorded and moved to its line's next promotion commit, and an invalid one is deleted.
+/// </summary>
+/// <param name="Tag">The tag's name, without <c>refs/tags/</c>.</param>
+/// <param name="TagObject">What the ref points at (an annotated tag's object, or the commit): the lease of the deletion.</param>
+/// <param name="PusherLogin">The signed webhook's sender; bots (the App, the versioning action) are never reported.</param>
+public sealed record TagPushed(string RepositoryId, string Tag, string TagObject, string PusherLogin) : IForgeEvent;
 
 public enum EBackportSource
 {

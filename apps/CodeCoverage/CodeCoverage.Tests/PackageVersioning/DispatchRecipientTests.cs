@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -6,7 +8,6 @@ using CodeCoverage.PackageVersioning;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Messaging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.PackageVersioning;
@@ -15,9 +16,9 @@ namespace CodeCoverage.Tests.PackageVersioning;
 /// #153 M11 (D3 trigger B): a push to a versioned line dispatches <c>versioning.dispatch</c> only when the writer's plan
 /// for the pushed commit releases something, and a push to any other branch never reaches the forge.
 /// </summary>
-public class DispatchRecipientTests : CoverageRavenTest
+public class DispatchRecipientTests : CoverageTest
 {
-    private const string RepositoryId = "Repositories/153";
+    private const string RepositoryId = "repositories/153";
     private const string Dispatching = "versioning:\n  dispatch: publish.yml\n";
     private static readonly string Sha = new('a', 40);
 
@@ -42,25 +43,25 @@ public class DispatchRecipientTests : CoverageRavenTest
         => writer.VersioningPlanAsync(Arg.Any<GitWriterVersioningPlanRequest>(), Arg.Any<CancellationToken>())
             .Returns(new GitWriterVersioningPlanResult(GitWriterVersioningPlanResult.Planned, null, releases, [], [], null, 1));
 
-    private static async Task SeedAsync(IDocumentStore store, VersioningDispatchState? state = null)
+    private static async Task SeedAsync(ISparkStore store, VersioningDispatchState? state = null)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Repository { FullName = "acme/widgets", Provider = EForgeProvider.GitHub, DefaultBranch = "main" }, RepositoryId);
         if (state is not null) await seed.StoreAsync(state, VersioningDispatchState.ForRepository(RepositoryId));
         await seed.SaveChangesAsync();
     }
 
-    private async Task HandleAsync(IDocumentStore store, string branch)
+    private async Task HandleAsync(ISparkStore store, string branch)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await new VersioningDispatchRecipient(session, new SingleForgeResolver(integration), [forge], [git], writer, TimeProvider.System,
                 NullLogger<VersioningDispatchRecipient>.Instance)
             .HandleAsync(new VersioningDispatchMessage { RepositoryId = RepositoryId, Branch = branch, Sha = Sha });
     }
 
-    private async Task PushAsync(IDocumentStore store, string branch)
+    private async Task PushAsync(ISparkStore store, string branch)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await new VersioningDispatchEventsRecipient(session, bus)
             .HandleAsync(new ForgeWebhookMessage<BranchCommitPushed>(EForgeProvider.GitHub, new BranchCommitPushed(RepositoryId, branch, Sha, "msg", DateTimeOffset.UnixEpoch)));
     }
@@ -68,7 +69,7 @@ public class DispatchRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_merge_that_changes_no_package_dispatches_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         Config(Dispatching);
         Plan();
@@ -84,7 +85,7 @@ public class DispatchRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_merge_that_changes_a_package_dispatches_the_workflow_on_its_branch()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         Config(Dispatching);
         Plan("Acme.Core");
@@ -93,7 +94,7 @@ public class DispatchRecipientTests : CoverageRavenTest
 
         await writer.Received(1).VersioningPlanAsync(Arg.Is<GitWriterVersioningPlanRequest>(r => r.BranchMajor == 8), Arg.Any<CancellationToken>());
         forge.Dispatches.Should().Equal(("publish.yml", "release/8.x"));
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var state = await session.LoadAsync<VersioningDispatchState>(VersioningDispatchState.ForRepository(RepositoryId));
         state!.Dispatch.Should().Be("publish.yml");
         state.ReleaseBranches.Should().Equal("release/*.x");
@@ -102,7 +103,7 @@ public class DispatchRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Without_a_dispatch_setting_the_writer_is_not_asked_and_the_cache_is_dropped()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, new VersioningDispatchState { Dispatch = "publish.yml", ReleaseBranches = ["release/*.x"] });
         Config("versioning:\n");
 
@@ -110,14 +111,14 @@ public class DispatchRecipientTests : CoverageRavenTest
 
         await writer.DidNotReceiveWithAnyArgs().VersioningPlanAsync(default!, default);
         forge.Dispatches.Should().BeEmpty();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         (await session.LoadAsync<VersioningDispatchState>(VersioningDispatchState.ForRepository(RepositoryId))).Should().BeNull();
     }
 
     [Fact]
     public async Task Only_the_default_branch_and_cached_release_lines_are_forwarded()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
 
         await PushAsync(store, "feature/x");
@@ -128,7 +129,7 @@ public class DispatchRecipientTests : CoverageRavenTest
         await bus.Received(1).BroadcastOnceAsync(Arg.Is<VersioningDispatchMessage>(m => m.Branch == "main" && m.Sha == Sha),
             $"versioning-dispatch:{RepositoryId}:main:{Sha}", Arg.Any<CancellationToken>());
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             await session.StoreAsync(new VersioningDispatchState { Dispatch = "publish.yml", ReleaseBranches = ["release/*.x"] }, VersioningDispatchState.ForRepository(RepositoryId));
             await session.SaveChangesAsync();

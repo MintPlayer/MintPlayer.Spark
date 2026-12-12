@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
@@ -18,8 +19,8 @@ namespace MintPlayer.Spark.Tests.Authorization.Identity;
 /// The RavenDB store is real — the pending document's key is <em>derived</em>, and the whole reason
 /// for that (a load rather than a possibly-stale query) is invisible against an in-memory fake.
 /// </remarks>
-public class SparkExternalLoginLinkerTests(SparkSharedDatabase database)
-    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
+public class SparkExternalLoginLinkerTests(SparkAuthSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<SparkAuthSharedDatabase>
 {
     private const string Provider = "GitLab";
     private const string ProviderKey = "gl-17";
@@ -241,7 +242,7 @@ public class SparkExternalLoginLinkerTests(SparkSharedDatabase database)
         var token = TokenOf(h.Sender);
         var secret = token[(token.IndexOf('.') + 1)..];
 
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         var pending = await session.LoadAsync<SparkPendingExternalLogin>(
             "SparkPendingExternalLogins/" + token[..token.IndexOf('.')]);
 

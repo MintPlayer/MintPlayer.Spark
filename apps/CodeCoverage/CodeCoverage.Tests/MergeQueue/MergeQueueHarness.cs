@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
@@ -6,7 +7,7 @@ using CodeCoverage.WorkflowHooks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Tests.MergeQueue;
 
@@ -74,9 +75,9 @@ internal sealed class MergeQueueHarness
                   persist-credentials: false
         """.ReplaceLineEndings("\n");
 
-    private readonly IDocumentStore store;
+    private readonly ISparkStore store;
 
-    public IDocumentStore Store => store;
+    public ISparkStore Store => store;
 
     public FakeForgeMergeQueue Queue { get; } = new();
     public FakeGitWriter Writer { get; } = new();
@@ -90,7 +91,7 @@ internal sealed class MergeQueueHarness
 
     /// <param name="mergeBase">What the forge's compare answers as the merge base of the base tip and the head: the
     /// base itself means the head already contains it (O20 case 1).</param>
-    public MergeQueueHarness(IDocumentStore store, string mergeBase = OldBase)
+    public MergeQueueHarness(ISparkStore store, string mergeBase = OldBase)
     {
         this.store = store;
         Forge = new ScriptedDiffService(new CommitComparison(mergeBase, [], false))
@@ -155,7 +156,7 @@ internal sealed class MergeQueueHarness
 
     public async Task SeedAsync(EForgeProvider provider = EForgeProvider.GitHub)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Account { GitHubId = AccountGitHubId, Login = "acme", InstallationId = 4242 }, AccountId);
         await session.StoreAsync(new Entities.Repository
         {
@@ -173,37 +174,56 @@ internal sealed class MergeQueueHarness
     /// <summary>The saga's clock; a test that moves time sets a <see cref="CommitGraph.MutableTime"/>.</summary>
     public TimeProvider Time { get; set; } = TimeProvider.System;
 
-    private MergeQueueEngine Engine(Raven.Client.Documents.Session.IAsyncDocumentSession session)
-        => new(session, Forge, [Queue], Permissions, WriterOverride ?? Writer, Outbox, Time,
+    /// <summary>Segment G's trial picks: no conflict unless a test scripts one.</summary>
+    public ScriptedTrialPicks TrialPicks { get; } = new();
+
+    /// <summary>Segment F's attention: records the holds, the reminders and the releases.</summary>
+    public ScriptedAttention Attention { get; } = new();
+
+    /// <summary>#660: the reactions the command lifecycle puts on <c>/queue</c> and <c>/dequeue</c> comments.</summary>
+    public Commands.FakeCommentReactions Reactions { get; } = new();
+
+    /// <summary>The run logs and command lines the engine opened and wrote.</summary>
+    public Commands.RecordingLoggerScopes<CodeCoverage.Commands.CommandLifecycle> Logs { get; } = new();
+
+    /// <summary>#691 D41: the webhook events the engine published.</summary>
+    public RecordingWebhooks Webhooks { get; } = new();
+
+    private MergeQueueEngine Engine(ISparkSession session)
+        => new(session, Forge, [Queue], Permissions, WriterOverride ?? Writer, TrialPicks, Attention, Outbox, Time,
             Options.Create(new MergeQueueOptions { GitWriterUrl = "http://writer" }),
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Coverage:BaseUrl"] = "https://coverage.example" }).Build(),
-            NullLogger<MergeQueueEngine>.Instance, new WorkflowHook(NullLogger<WorkflowHook>.Instance));
+            Commands.CommandTestKit.Lifecycle(store, Reactions, Time, Logs),
+            NullLogger<MergeQueueEngine>.Instance, new WorkflowHook(NullLogger<WorkflowHook>.Instance), Webhooks.Publisher,
+            new RulesetNotices(session, Time));
 
     public async Task SignalAsync(MergeQueueSignalMessage signal)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Engine(session).HandleSignalAsync(signal);
     }
 
     public async Task StepAsync(MergeQueueStepMessage step)
     {
         Handled.Add(step);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Engine(session).HandleStepAsync(step);
     }
 
-    public Task EnqueueAsync(string actor = "maintainer", EMergeQueueCommandSource source = EMergeQueueCommandSource.Label, string? label = "merge-queue", int number = Number)
+    public Task EnqueueAsync(string actor = "maintainer", EMergeQueueCommandSource source = EMergeQueueCommandSource.Label, string? label = "merge-queue", int number = Number,
+        long? commentId = null)
         => SignalAsync(new MergeQueueSignalMessage
         {
             RepositoryId = RepositoryId, Kind = EMergeQueueSignal.Command, Number = number,
             Command = EMergeQueueCommand.Enqueue, Actor = actor, Source = source, Label = source == EMergeQueueCommandSource.Label ? label : null,
+            CommentId = commentId,
         });
 
-    public Task DequeueAsync(string actor, int number = Number, EMergeQueueCommandSource source = EMergeQueueCommandSource.Comment)
+    public Task DequeueAsync(string actor, int number = Number, EMergeQueueCommandSource source = EMergeQueueCommandSource.Comment, long? commentId = null)
         => SignalAsync(new MergeQueueSignalMessage
         {
             RepositoryId = RepositoryId, Kind = EMergeQueueSignal.Command, Number = number,
-            Command = EMergeQueueCommand.Dequeue, Actor = actor, Source = source,
+            Command = EMergeQueueCommand.Dequeue, Actor = actor, Source = source, CommentId = commentId,
         });
 
     public Task SignalAsync(EMergeQueueSignal kind, int? number = null, string? sha = null, string? branch = null, long? runId = null)
@@ -242,13 +262,60 @@ internal sealed class MergeQueueHarness
 
     public async Task<MergeQueueEntry> EntryAsync(int number = Number)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<MergeQueueEntry>(MergeQueueEntry.DocumentId(RepositoryId, number)))!;
     }
 
     public async Task<Entities.MergeQueue?> QueueDocumentAsync()
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await session.LoadAsync<Entities.MergeQueue>(Entities.MergeQueue.DocumentId(RepositoryId));
+    }
+}
+
+/// <summary>Segment G's trial picks for the engine's tests: answers <see cref="Verdict"/> (or throws <see cref="Failure"/>) and records each call.</summary>
+internal sealed class ScriptedTrialPicks : CodeCoverage.PackageVersioning.IBackportTrialPicks
+{
+    public CodeCoverage.PackageVersioning.BackportTrialVerdict? Verdict { get; set; }
+    public Exception? Failure { get; set; }
+    public List<(int Number, string BaseSha, string Commit)> Calls { get; } = [];
+
+    public Task<CodeCoverage.PackageVersioning.BackportTrialVerdict?> RunAsync(Entities.Repository repository, int number, string baseSha, string commit, CancellationToken cancellationToken = default)
+    {
+        Calls.Add((number, baseSha, commit));
+        return Failure is { } failure ? Task.FromException<CodeCoverage.PackageVersioning.BackportTrialVerdict?>(failure) : Task.FromResult(Verdict);
+    }
+}
+
+/// <summary>Segment F's attention for the engine's tests: records what the queue told it, answers <see cref="Asked"/> and <see cref="Reminder"/>.</summary>
+internal sealed class ScriptedAttention : CodeCoverage.PackageVersioning.IBackportAttention
+{
+    public string Asked { get; set; } = string.Empty;
+    public Func<int, string?> Reminder { get; set; } = n => $"reminder {n}";
+    public Exception? Failure { get; set; }
+    public List<string> Calls { get; } = [];
+
+    public Task<string> HeldAsync(Entities.Repository repository, MergeQueueEntry held, IReadOnlyList<MergeQueueEntry> waiting, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"held #{held.Number} behind:{string.Join(",", waiting.Select(w => w.Number))}");
+        return Failure is { } failure ? Task.FromException<string>(failure) : Task.FromResult(Asked);
+    }
+
+    public Task BlockedAsync(Entities.Repository repository, MergeQueueEntry held, MergeQueueEntry waiting, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"blocked #{waiting.Number} by #{held.Number}");
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> ReminderAsync(Entities.Repository repository, MergeQueueEntry held, int reminder, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"reminder {reminder} #{held.Number}");
+        return Task.FromResult(Reminder(reminder));
+    }
+
+    public Task ReleasedAsync(Entities.Repository repository, MergeQueueEntry entry, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"released #{entry.Number}");
+        return Task.CompletedTask;
     }
 }

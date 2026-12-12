@@ -5,8 +5,8 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<OutputType>Library</OutputType>
-		<!-- pg/*.pg is transpiled to C# into obj/ on every build; only the TypeScript twin is committed
-		     (docs/polyglot_migration_PRD.md D3). -->
+		<!-- pg/*.pg is transpiled to C# into obj/ on every build. The TypeScript twin in ng-spark's scanning entry point is
+		     written by @mintplayer/ng-spark's Nx `generate` target and is not committed (docs/polyglot_migration_PRD.md D3). -->
 		<PolyglotTargets>csharp</PolyglotTargets>
 
 		<!-- NuGet Package Metadata -->

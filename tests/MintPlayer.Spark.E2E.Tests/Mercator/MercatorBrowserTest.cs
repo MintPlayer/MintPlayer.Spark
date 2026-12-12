@@ -1,0 +1,300 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Playwright;
+using MintPlayer.Spark.E2E.Tests._Infrastructure;
+using Pw = Microsoft.Playwright.Assertions;
+
+namespace MintPlayer.Spark.E2E.Tests.Mercator;
+
+/// <summary>
+/// What Mercator's browser tests share: the screens they run at, a browser context per page (closed after the test), a
+/// new user per test, and running an action from the list's action bar.
+/// </summary>
+public abstract class MercatorBrowserTest : IAsyncLifetime
+{
+    // The import, the upload and the first frame run in the browser, WebGL in software.
+    protected const int Timeout = 60_000;
+
+    /// <summary>A screen to test at: its size in CSS pixels, its pixel ratio, and whether it is touched.</summary>
+    public sealed record Device(int Width, int Height, float Scale, bool Touch);
+
+    /// <remarks>
+    /// The desktop's drawing area is the 1280 by 800 it had before the editor moved into the shell (PRD §5.49): the menu
+    /// (240 px) and the topbar sit beside and above it. The drafting tests pick points clear of the command line's panel
+    /// (40rem at the canvas's bottom left), and those points assume the drawing's centre at 640 px.
+    /// </remarks>
+    protected static readonly Dictionary<string, Device> Devices = new()
+    {
+        ["desktop"] = new(1520, 860, 1, Touch: false),
+        ["tablet"] = new(820, 1180, 2, Touch: true),
+        ["phone"] = new(390, 844, 3, Touch: true),
+    };
+
+    /// <summary>A new user, signed in on a page of their own.</summary>
+    protected sealed record SignedIn(IPage Page, string UserId, string Email, string Password);
+
+    private readonly List<IBrowserContext> _contexts = [];
+
+    // Each page's console errors and uncaught errors, its workers' included: what a failed wait for the viewer reports.
+    private readonly Dictionary<IPage, List<string>> _errors = [];
+
+    protected MercatorBrowserTest(MercatorE2ECollectionFixture fixture) => Fixture = fixture;
+
+    protected MercatorE2ECollectionFixture Fixture { get; }
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        foreach (var context in _contexts) await context.CloseAsync();
+    }
+
+    protected static FilePayload LineFile() => new()
+    {
+        Name = "line.dxf",
+        MimeType = "application/dxf",
+        Buffer = MercatorTestHost.LineDrawing(),
+    };
+
+    /// <summary>
+    /// <c>line.dxf</c> with <paramref name="count"/> more lines in model space, each with a handle of its own (about 120
+    /// bytes a line): line <c>i</c> runs from (152000 + 5 (i mod 1000), 168100 + 5 (i div 1000)) by (3, 3).
+    /// </summary>
+    protected static FilePayload ManyLinesFile(int count)
+    {
+        var text = Encoding.Latin1.GetString(MercatorTestHost.LineDrawing());
+        var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        const int firstHandle = 0x1000;
+
+        // The ENTITIES section ends with "  0 / ENDSEC"; the new lines go just before it.
+        var entities = text.IndexOf($"{newline}ENTITIES{newline}", StringComparison.Ordinal);
+        var end = text.IndexOf($"{newline}  0{newline}ENDSEC", entities, StringComparison.Ordinal) + newline.Length;
+        var lines = new StringBuilder(count * 130);
+        for (var i = 0; i < count; i++)
+        {
+            var x = (152_000 + i % 1000 * 5.0).ToString("0.0", CultureInfo.InvariantCulture);
+            var y = (168_100 + i / 1000 * 5.0).ToString("0.0", CultureInfo.InvariantCulture);
+            var x2 = (152_003 + i % 1000 * 5.0).ToString("0.0", CultureInfo.InvariantCulture);
+            var y2 = (168_103 + i / 1000 * 5.0).ToString("0.0", CultureInfo.InvariantCulture);
+            lines.Append(string.Join(newline,
+                "  0", "LINE", "  5", (firstHandle + i).ToString("X", CultureInfo.InvariantCulture), "330", "17",
+                "100", "AcDbEntity", "  8", "SURVEY", "100", "AcDbLine",
+                " 10", x, " 20", y, " 30", "0.0", " 11", x2, " 21", y2, " 31", "0.0")).Append(newline);
+        }
+        text = text.Insert(end, lines.ToString());
+
+        // The handle seed stays past every handle in the file.
+        var seed = (firstHandle + count).ToString("X", CultureInfo.InvariantCulture);
+        text = Regex.Replace(text, @"(\$HANDSEED\r?\n  5\r?\n)[0-9A-Fa-f]+", $"${{1}}{seed}");
+
+        return new FilePayload
+        {
+            Name = "many-lines.dxf",
+            MimeType = "application/dxf",
+            Buffer = Encoding.Latin1.GetBytes(text),
+        };
+    }
+
+    /// <summary>
+    /// <c>line.dxf</c> with a plane and its border (<c>docs/mercator_PRD.md</c> §5.55, M-e): a solid HATCH 1001 of colour 2
+    /// over (152002, 168006)–(152004, 168008), associative, whose boundary is the closed LWPOLYLINE 1000, ByLayer, around
+    /// (152001, 168005)–(152005, 168009). The polyline is drawn a unit outside the hatch's own path, unlike AutoCAD's, so
+    /// a click on the hatch's edge picks the hatch alone. Both lie inside the lines' extents, so the view opens as on
+    /// <c>line.dxf</c>.
+    /// </summary>
+    protected static FilePayload PlaneWithBorderFile()
+    {
+        var text = Encoding.Latin1.GetString(MercatorTestHost.LineDrawing());
+        var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var entities = text.IndexOf($"{newline}ENTITIES{newline}", StringComparison.Ordinal);
+        var end = text.IndexOf($"{newline}  0{newline}ENDSEC", entities, StringComparison.Ordinal) + newline.Length;
+        string[] polyline =
+        [
+            "  0", "LWPOLYLINE", "  5", "1000", "102", "{ACAD_REACTORS", "330", "1001", "102", "}", "330", "17",
+            "100", "AcDbEntity", "  8", "SURVEY", "100", "AcDbPolyline", " 90", "4", " 70", "1",
+            " 10", "152001.0", " 20", "168005.0", " 10", "152005.0", " 20", "168005.0",
+            " 10", "152005.0", " 20", "168009.0", " 10", "152001.0", " 20", "168009.0",
+        ];
+        string[] hatch =
+        [
+            "  0", "HATCH", "  5", "1001", "330", "17", "100", "AcDbEntity", "  8", "SURVEY", " 62", "2", "100", "AcDbHatch",
+            " 10", "0.0", " 20", "0.0", " 30", "0.0", "210", "0.0", "220", "0.0", "230", "1.0", "  2", "SOLID", " 70", "1",
+            " 71", "1", " 91", "1", " 92", "3", " 72", "0", " 73", "1", " 93", "4",
+            " 10", "152002.0", " 20", "168006.0", " 10", "152004.0", " 20", "168006.0",
+            " 10", "152004.0", " 20", "168008.0", " 10", "152002.0", " 20", "168008.0",
+            " 97", "1", "330", "1000", " 75", "0", " 76", "1", " 98", "0",
+        ];
+        text = text.Insert(end, string.Join(newline, polyline.Concat(hatch)) + newline);
+        text = Regex.Replace(text, @"(\$HANDSEED\r?\n  5\r?\n)[0-9A-Fa-f]+", "${1}1002");
+        return new FilePayload
+        {
+            Name = "plane-with-border.dxf",
+            MimeType = "application/dxf",
+            Buffer = Encoding.Latin1.GetBytes(text),
+        };
+    }
+
+    /// <summary>
+    /// <c>line.dxf</c> with a survey POINT 1000 at (152009, 168008), a few units from every line, inside the lines' extents
+    /// so the view opens as on <c>line.dxf</c>. A point's only grip is the point itself.
+    /// </summary>
+    protected static FilePayload PointFile()
+    {
+        var text = Encoding.Latin1.GetString(MercatorTestHost.LineDrawing());
+        var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var entities = text.IndexOf($"{newline}ENTITIES{newline}", StringComparison.Ordinal);
+        var end = text.IndexOf($"{newline}  0{newline}ENDSEC", entities, StringComparison.Ordinal) + newline.Length;
+        string[] point =
+        [
+            "  0", "POINT", "  5", "1000", "330", "17", "100", "AcDbEntity", "  8", "SURVEY", "100", "AcDbPoint",
+            " 10", "152009.0", " 20", "168008.0", " 30", "0.0",
+        ];
+        text = text.Insert(end, string.Join(newline, point) + newline);
+        text = Regex.Replace(text, @"(\$HANDSEED\r?\n  5\r?\n)[0-9A-Fa-f]+", "${1}1001");
+        return new FilePayload
+        {
+            Name = "point.dxf",
+            MimeType = "application/dxf",
+            Buffer = Encoding.Latin1.GetBytes(text),
+        };
+    }
+
+    protected async Task<IPage> NewPageAsync(Device device, ServiceWorkerPolicy serviceWorkers = ServiceWorkerPolicy.Allow)
+    {
+        var context = await Fixture.Browser.NewContextAsync(new BrowserNewContextOptions
+        {
+            IgnoreHTTPSErrors = true,
+            BaseURL = Fixture.Host.AppUrl,
+            ViewportSize = new ViewportSize
+            {
+                Width = device.Width,
+                Height = device.Height,
+            },
+            DeviceScaleFactor = device.Scale,
+            HasTouch = device.Touch,
+            IsMobile = device.Touch,
+            ServiceWorkers = serviceWorkers,
+        });
+        _contexts.Add(context);
+        var page = await context.NewPageAsync();
+        var errors = new List<string>();
+        _errors[page] = errors;
+        // A web worker's console messages come through the page too.
+        page.Console += (_, message) =>
+        {
+            if (message.Type == "error") lock (errors) errors.Add(message.Worker is null ? message.Text : $"worker: {message.Text}");
+        };
+        page.PageError += (_, error) =>
+        {
+            lock (errors) errors.Add(error);
+        };
+        return page;
+    }
+
+    /// <summary>
+    /// Waits for the viewer on <paramref name="page"/> to have opened its drawing. A drawing that failed, or a viewer
+    /// that never got there, fails the test with what the page showed and the errors it logged.
+    /// </summary>
+    protected async Task WaitForViewerAsync(IPage page)
+    {
+        var status = page.Locator("[data-viewer-status='ready'], [data-viewer-status='failed']");
+        try
+        {
+            await Pw.Expect(status).ToBeVisibleAsync(new() { Timeout = Timeout });
+        }
+        catch (PlaywrightException exception)
+        {
+            throw new Xunit.Sdk.XunitException($"The viewer did not open its drawing. {exception.Message}{Environment.NewLine}{ErrorsOf(page)}");
+        }
+        var state = await status.GetAttributeAsync("data-viewer-status");
+        if (state != "ready")
+        {
+            throw new Xunit.Sdk.XunitException($"The drawing failed to open: {await status.InnerTextAsync()}{Environment.NewLine}{ErrorsOf(page)}");
+        }
+    }
+
+    private string ErrorsOf(IPage page)
+    {
+        if (!_errors.TryGetValue(page, out var errors)) return "The page logged no errors.";
+        lock (errors)
+        {
+            return errors.Count == 0
+                ? "The page logged no errors."
+                : $"The page logged:{Environment.NewLine}{string.Join(Environment.NewLine, errors)}";
+        }
+    }
+
+    /// <summary>A page signed in as a new user of its own, so each test starts with an empty list.</summary>
+    protected async Task<SignedIn> SignInNewUserAsync(Device device, string name)
+    {
+        var email = $"{name}-{Guid.NewGuid():N}@e2e.local";
+        var password = $"Aa1!{Guid.NewGuid():N}";
+        var userId = await Fixture.Host.SeedUserAsync(email, password, groupName: null);
+        var page = await NewPageAsync(device);
+        await BrowserSignIn.SignInAsync(page, Fixture.Host.AppUrl, email, password);
+        return new SignedIn(page, userId, email, password);
+    }
+
+    protected async Task<IPage> SignedInPageAsync(Device device, string name) => (await SignInNewUserAsync(device, name)).Page;
+
+    /// <summary>
+    /// The properties panel of the shape at a canvas position, the one place to edit a shape's style
+    /// (<c>docs/mercator_style_editor_PRD.md</c> D1): the menu of a right click on the shape, then Properties. A right click
+    /// on a shape not selected makes it the selection. The panel has no backdrop and stays beside the drawing, where it can
+    /// cover the next shape a test presses: <see cref="ClosePropertiesAsync"/> closes it first.
+    /// </summary>
+    protected static async Task OpenPropertiesAsync(IPage page, Position at)
+    {
+        await page.Locator("[data-viewer-canvas]").ClickAsync(new() { Button = MouseButton.Right, Position = at });
+        var menu = page.Locator("[data-viewer-shape-menu]");
+        await Pw.Expect(menu).ToBeVisibleAsync();
+        await menu.Locator("[data-shape-menu='properties']").ClickAsync();
+        await Pw.Expect(page.Locator("[data-properties-panel]").First).ToBeVisibleAsync(new() { Timeout = Timeout });
+    }
+
+    /// <summary>
+    /// A field of the properties panel: of its form over the whole selection (<c>all</c>), or with several kinds selected of
+    /// a kind's tab (<c>point</c>, <c>line</c>, <c>plane</c>, <c>other</c>; D2). bs-tab-control renders a tab's content
+    /// outside its bs-tab-page, so the form carries its target itself.
+    /// </summary>
+    protected static ILocator PropertiesField(IPage page, string name, string form = "all") =>
+        page.Locator($"[data-properties-form='{form}'] [data-spark-attribute='{name}']");
+
+    /// <summary>Closes the properties panel with Ctrl+1, its own key (§5.38), which acts from a field of the panel too.</summary>
+    protected static async Task ClosePropertiesAsync(IPage page)
+    {
+        await page.Keyboard.PressAsync("Control+1");
+        await Pw.Expect(page.Locator("[data-properties-panel]")).ToHaveCountAsync(0);
+    }
+
+    /// <summary>
+    /// Uploads <paramref name="files"/> into the folder open on My drawings with the file manager's Upload
+    /// (<c>docs/mercator_drawing_folders_PRD.md</c> D16): its button opens the browser's file chooser. One drawing file opens
+    /// its drawing once it is imported (D7).
+    /// </summary>
+    protected static async Task UploadAsync(IPage page, params FilePayload[] files)
+    {
+        var upload = page.Locator("bs-file-manager [data-fm-command='upload']");
+        await Pw.Expect(upload).ToBeEnabledAsync(new() { Timeout = Timeout });
+        var chooser = await page.RunAndWaitForFileChooserAsync(() => upload.ClickAsync());
+        await chooser.SetFilesAsync(files);
+    }
+
+    /// <summary>
+    /// A tool's button in a tool window (<c>docs/mercator_tool_customization_PRD.md</c> D22). Its icon carries the tool's id.
+    /// A window of one row also holds a hidden copy of every button to measure them by, and those have no action.
+    /// </summary>
+    protected static ILocator Tool(IPage page, string window, string tool) =>
+        page.Locator($"[data-tool-window='{window}'] [data-bb-action='command']:has([data-tool='{tool}'])");
+
+    /// <summary>Runs a list action: from the action bar, or from its "More" menu on a narrow screen.</summary>
+    protected static async Task RunActionAsync(IPage page, string action)
+    {
+        var button = page.Locator($".spark-actionbar [data-action='{action}']").Filter(new() { Visible = true });
+        var more = page.Locator(".spark-actionbar .priority-nav-more-label").Filter(new() { Visible = true });
+        await button.Or(more).First.WaitForAsync(new() { Timeout = Timeout });
+        if (!await button.First.IsVisibleAsync()) await more.First.ClickAsync();
+        await button.First.ClickAsync();
+    }
+}

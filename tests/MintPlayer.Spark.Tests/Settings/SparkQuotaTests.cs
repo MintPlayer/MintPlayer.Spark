@@ -12,7 +12,6 @@ using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
 using MintPlayer.Spark.Tests.Mcp._Infrastructure;
 using MintPlayer.Spark.Tests.Organizations;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Settings;
 
@@ -43,7 +42,7 @@ public class SparkQuotaTests : SparkTestDriver
     }
 
     private SparkEndpointFactory<QpContext> Factory => factory ??= new SparkEndpointFactory<QpContext>(
-        Store,
+        Database,
         [new EntityTypeFile
         {
             PersistentObject = new EntityTypeDefinition
@@ -127,9 +126,9 @@ public class SparkQuotaTests : SparkTestDriver
 
         decisions.Count(d => d.Allowed).Should().Be(5);
         (await quotas.GetUsedAsync(QpQuotas.Probes, "SparkUsers/race")).Should().Be(5);
-        using var session = Store.OpenAsyncSession();
+        using var session = Factory.OpenSession();
         var usage = await session.LoadAsync<SparkQuotaUsage>("SparkQuotaUsages/probes/SparkUsers/race");
-        usage.ExpiresAtUtc.Should().Be(clock.GetUtcNow().UtcDateTime.AddDays(1), "the usage document expires with its last use (X1)");
+        usage!.ExpiresAtUtc.Should().Be(clock.GetUtcNow().UtcDateTime.AddDays(1), "the usage document expires with its last use (X1)");
     }
 
     [Fact]
@@ -150,7 +149,7 @@ public class SparkQuotaTests : SparkTestDriver
     [Fact]
     public async Task An_agents_bearer_caller_spends_its_users_quota_not_one_per_address()
     {
-        await using var host = McpAccountHost.Create(Store, mcp => mcp.AddTools<QuotaKeyProbeTools>());
+        await using var host = McpAccountHost.Create(Database, mcp => mcp.AddTools<QuotaKeyProbeTools>());
         var user = await McpAccountHost.CreateUserAsync(host, "quota-agent");
         var browser = await McpBrowser.SignInAsync(host.CreateClient(), "quota-agent");
         var (token, _) = await browser.CreateTokenAsync("quota-probe");
@@ -187,7 +186,7 @@ public class SparkQuotaTests : SparkTestDriver
     private async Task SetAsync(string key, string value)
     {
         _ = Factory;
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             var setting = await session.LoadAsync<MintPlayer.Spark.Settings.Models.Setting>("Settings/" + key)
                 ?? throw new InvalidOperationException("not seeded: " + key);

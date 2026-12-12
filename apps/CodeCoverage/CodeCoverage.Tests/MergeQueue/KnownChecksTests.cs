@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Dependencies;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -8,8 +10,6 @@ using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Tests.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Operations;
 using Xunit;
 using static CodeCoverage.Tests.MergeQueue.MergeQueueHarness;
 
@@ -21,12 +21,21 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// with its scheduling and its one-time migration. The webhook source is in <see cref="MergeQueueWebhookTests"/>, the
 /// pickers' queries in <c>RemainingActionsTests</c>.
 /// </summary>
-public class KnownChecksTests : CoverageRavenTest
+public class KnownChecksTests : CoverageTest
 {
     private static readonly DateTime Now = new(2026, 10, 15, 12, 0, 0, DateTimeKind.Utc);
 
-    private static ForgeCheck Known(string name, DateTime lastSeen, EForgeCheckKind? kind = EForgeCheckKind.CheckRun, string? app = "github-actions")
-        => new() { Id = name, Name = name, Kind = kind, AppSlug = app, LastSeenUtc = lastSeen };
+    private static ForgeCheck Known(string name, DateTime lastSeen, EForgeCheckKind? kind = EForgeCheckKind.CheckRun, string? app = "github-actions",
+        long? appId = null, bool onPullRequest = false) => new()
+    {
+        Id = name,
+        Name = name,
+        Kind = kind,
+        AppSlug = app,
+        AppId = appId,
+        OnPullRequest = onPullRequest,
+        LastSeenUtc = lastSeen,
+    };
 
     private static ForgeCheck Seen(string name, EForgeCheckKind? kind = EForgeCheckKind.CheckRun, string? app = "github-actions")
         => new() { Name = name, Kind = kind, AppSlug = app };
@@ -95,7 +104,7 @@ public class KnownChecksTests : CoverageRavenTest
     [Fact]
     public async Task Seen_on_a_pull_request_sticks()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store, 1, r => r.KnownChecks = [Known("build", Now.AddDays(-3))]);
 
         await RecordAsync(store, RepoId(1), Now.AddDays(-2), new ForgeCheck { Name = "build", OnPullRequest = true });
@@ -108,9 +117,9 @@ public class KnownChecksTests : CoverageRavenTest
 
     private static string RepoId(long id) => Entities.Repository.DocumentId(EForgeProvider.GitHub, id);
 
-    private static async Task SeedRepositoryAsync(IDocumentStore store, long id, Action<Entities.Repository>? configure = null)
+    private static async Task SeedRepositoryAsync(ISparkStore store, long id, Action<Entities.Repository>? configure = null)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var repository = new Entities.Repository
         {
             GitHubId = id, Name = $"repo{id}", FullName = $"acme/repo{id}", OwnerLogin = "acme", DefaultBranch = "main",
@@ -121,15 +130,15 @@ public class KnownChecksTests : CoverageRavenTest
         await session.SaveChangesAsync();
     }
 
-    private static async Task<Entities.Repository> LoadAsync(IDocumentStore store, long id)
+    private static async Task<Entities.Repository> LoadAsync(ISparkStore store, long id)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<Entities.Repository>(RepoId(id)))!;
     }
 
-    private static async Task RecordAsync(IDocumentStore store, string repositoryId, DateTime now, params ForgeCheck[] reported)
+    private static async Task RecordAsync(ISparkStore store, string repositoryId, DateTime now, params ForgeCheck[] reported)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await new KnownChecksRecorder(session, new FixedTime(now)).RecordAsync(repositoryId, reported);
     }
 
@@ -140,7 +149,7 @@ public class KnownChecksTests : CoverageRavenTest
     [Fact]
     public async Task New_names_are_added_known_ones_refreshed_and_nothing_else_is_touched()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store, 1, r =>
         {
             r.LatestCoverageSha = "abc";
@@ -165,12 +174,14 @@ public class KnownChecksTests : CoverageRavenTest
     /// save ("has been modified by the session and is also taking part in deferred PATCH command"; seen on the local
     /// backfill, 2026-10-15).
     /// </summary>
-    [Fact]
+    [SkippableFact]
     public async Task A_repository_saved_before_known_checks_existed_is_written_to()
     {
-        using var store = GetDocumentStore();
+        Skip.IfNot(Store.ProviderName == SparkStoreProviders.RavenDb, "A document that lacks a field exists only on RavenDB (#777).");
+        var store = Store;
         await SeedRepositoryAsync(store, 1);
-        await store.Operations.SendAsync(new PatchOperation(RepoId(1), null, new PatchRequest { Script = "delete this.KnownChecks;" }));
+        await store.AsRavenStore().Operations.SendAsync(new Raven.Client.Documents.Operations.PatchOperation(RepoId(1), null,
+            new Raven.Client.Documents.Operations.PatchRequest { Script = "delete this.KnownChecks;" }));
 
         await RecordAsync(store, RepoId(1), Now, Seen("build"));
 
@@ -180,7 +191,7 @@ public class KnownChecksTests : CoverageRavenTest
     [Fact]
     public async Task Beyond_the_cap_the_oldest_sighting_goes()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store, 1, r => r.KnownChecks =
             [.. Enumerable.Range(0, ForgeCheck.MaxKnown).Select(i => Known($"check-{i:D3}", Now.AddDays(-2).AddMinutes(i)))]);
 
@@ -196,21 +207,21 @@ public class KnownChecksTests : CoverageRavenTest
     [Fact]
     public async Task A_missing_repository_is_written_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
 
         await RecordAsync(store, RepoId(404), Now, Seen("build"));
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         (await session.LoadAsync<Entities.Repository>(RepoId(404))).Should().BeNull();
     }
 
     [Fact]
     public async Task A_reported_check_event_is_written_down()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store, 1);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await new KnownChecksRecipient(new KnownChecksRecorder(session, new FixedTime(Now)))
                 .HandleAsync(new ForgeWebhookMessage<CheckReported>(EForgeProvider.GitHub,
                     new CheckReported(RepoId(1), "GitGuardian Security Checks", EForgeCheckKind.CheckRun, "gitguardian")));
@@ -223,7 +234,7 @@ public class KnownChecksTests : CoverageRavenTest
     [Fact]
     public async Task The_checks_the_queue_reads_are_reported_with_what_each_read_knows()
     {
-        var h = new MergeQueueHarness(GetDocumentStore(), mergeBase: BaseSha);
+        var h = new MergeQueueHarness(Store, mergeBase: BaseSha);
         await h.SeedAsync();
         h.Queue.CheckStates[Head] = new(Head,
             [new ForgeCheckRun(41, "build", "completed", "success", 11, "github-actions", null)],
@@ -235,20 +246,23 @@ public class KnownChecksTests : CoverageRavenTest
 
         (await h.EntryAsync()).State.Should().Be(EMergeQueueEntryState.Merged);
         var reported = h.Raised.OfType<ForgeWebhookMessage<CheckReported>>().Select(m => m.Event).ToList();
-        reported.Should().Contain(new CheckReported(RepositoryId, "build", null, null), "the expected-minimum read gives the name alone");
-        reported.Should().Contain(new CheckReported(RepositoryId, "build", EForgeCheckKind.CheckRun, "github-actions"));
-        reported.Should().Contain(new CheckReported(RepositoryId, "ci/legacy", EForgeCheckKind.Status, null));
+        reported.Should().Contain(new CheckReported(RepositoryId.ToLowerInvariant(), "build", EForgeCheckKind.CheckRun, "github-actions", OnPullRequest: true, AppId: 15368),
+            "the expected-minimum read says what reported each name on the pull request's head, and which App (#714 Dec4)");
+        reported.Should().Contain(new CheckReported(RepositoryId.ToLowerInvariant(), "build", EForgeCheckKind.CheckRun, "github-actions"));
+        reported.Should().Contain(new CheckReported(RepositoryId.ToLowerInvariant(), "ci/legacy", EForgeCheckKind.Status, null));
     }
 
     [Fact]
     public async Task The_queue_reports_nothing_the_repository_already_knows()
     {
-        var h = new MergeQueueHarness(GetDocumentStore(), mergeBase: BaseSha);
+        var h = new MergeQueueHarness(Store, mergeBase: BaseSha);
         await h.SeedAsync();
-        using (var session = h.Store.OpenAsyncSession())
+        using (var session = h.Store.OpenSession())
         {
             var repository = await session.LoadAsync<Entities.Repository>(RepositoryId);
-            repository!.KnownChecks = [Known("build", DateTime.UtcNow)];
+            // Known as fully as the queue's read reports it: on a pull request, and down to the App's id (#714 Dec4). A known
+            // check missing either is raised once more to fill it in.
+            repository!.KnownChecks = [Known("build", DateTime.UtcNow, appId: 15368, onPullRequest: true)];
             await session.SaveChangesAsync();
         }
 
@@ -261,9 +275,9 @@ public class KnownChecksTests : CoverageRavenTest
 
     // ── The backfill (D109) ──────────────────────────────────────────────────────────────────────────
 
-    private static async Task RefreshAsync(IDocumentStore store, FakeForgeMergeQueue queue, long id)
+    private static async Task RefreshAsync(ISparkStore store, FakeForgeMergeQueue queue, long id)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await new RefreshKnownChecksRecipient(session, [queue], new KnownChecksRecorder(session, TimeProvider.System),
                 NullLogger<RefreshKnownChecksRecipient>.Instance)
             .HandleAsync(new RefreshKnownChecksMessage { RepositoryId = RepoId(id) });
@@ -272,7 +286,7 @@ public class KnownChecksTests : CoverageRavenTest
     [Fact]
     public async Task A_refresh_writes_down_what_reported_on_the_branch_and_the_open_pull_requests()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store, 1);
         var queue = new FakeForgeMergeQueue();
         queue.ReportedChecks.Add(new ForgeReportedCheck("build", EForgeCheckKind.CheckRun, "github-actions"));
@@ -288,7 +302,7 @@ public class KnownChecksTests : CoverageRavenTest
     [InlineData("disconnected")]
     public async Task A_refresh_skips_an_archived_or_disconnected_repository(string state)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store, 1, r =>
         {
             if (state == "archived") r.Archived = true;
@@ -305,7 +319,7 @@ public class KnownChecksTests : CoverageRavenTest
     [Fact]
     public async Task A_refused_refresh_writes_nothing_and_does_not_throw()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store, 1);
         var queue = new FakeForgeMergeQueue { ReportedChecksThrows = new ForgeAccessDeniedException("no", "checks=read") };
 
@@ -314,10 +328,10 @@ public class KnownChecksTests : CoverageRavenTest
         (await LoadAsync(store, 1)).KnownChecks.Should().BeEmpty();
     }
 
-    private static async Task<Account> SeedAccountAsync(IDocumentStore store)
+    private static async Task<Account> SeedAccountAsync(ISparkStore store)
     {
         var account = new Account { GitHubId = 77, Login = "acme", InstallationId = 5 };
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(account, Account.DocumentId(EForgeProvider.GitHub, 77));
             await seed.SaveChangesAsync();
@@ -329,38 +343,37 @@ public class KnownChecksTests : CoverageRavenTest
         return account;
     }
 
-    protected override bool DeployIndexes => true;
-
     [Fact]
     public async Task Every_connected_unarchived_repository_of_the_account_is_queued_once_per_day()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var account = await SeedAccountAsync(store);
         var bus = new RecordingMessageBus();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await new KnownChecksScheduler(session, bus, NullLogger<KnownChecksScheduler>.Instance)
                 .ScheduleAccountAsync(account, waitForIndex: true);
 
-        bus.Of<RefreshKnownChecksMessage>().Select(m => m.RepositoryId).Should().Equal(RepoId(1));
-        bus.DeduplicationKeys.Should().ContainSingle().Which.Should().Be($"known-checks-{RepoId(1)}-{DateTimeOffset.UtcNow:yyyy-MM-dd}");
+        // The loaded repository's id, lower case (#536 D7).
+        bus.Of<RefreshKnownChecksMessage>().Select(m => m.RepositoryId).Should().Equal(RepoId(1).ToLowerInvariant());
+        bus.DeduplicationKeys.Should().ContainSingle().Which.Should().Be($"known-checks-{RepoId(1).ToLowerInvariant()}-{DateTimeOffset.UtcNow:yyyy-MM-dd}");
     }
 
     [Fact]
     public async Task An_installation_reconcile_and_the_nightly_sweep_schedule_the_backfill()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAccountAsync(store);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         var forge = Substitute.For<IForgeIntegration>();
         forge.Provider.Returns(EForgeProvider.GitHub);
         var scheduler = Substitute.For<IKnownChecksScheduler>();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await new ReconcileAccountRecipient(session, new SingleForgeResolver(forge), Substitute.For<IManifestScanScheduler>(),
                     NullLogger<ReconcileAccountRecipient>.Instance, knownChecks: scheduler)
                 .HandleAsync(new ReconcileAccountMessage { Provider = EForgeProvider.GitHub, AccountId = 77 });
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await new ReconcileForgeStateCronJob(session, new SingleForgeResolver(forge), Substitute.For<IManifestScanScheduler>(),
                     NullLogger<ReconcileForgeStateCronJob>.Instance, knownChecks: scheduler)
                 .RunAsync(default);
@@ -368,14 +381,15 @@ public class KnownChecksTests : CoverageRavenTest
         await scheduler.Received(2).ScheduleAccountAsync(Arg.Is<Account>(a => a.Login == "acme"), false, Arg.Any<CancellationToken>());
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task The_migration_queues_one_refresh_per_connected_unarchived_repository()
     {
-        using var store = GetDocumentStore();
+        Skip.IfNot(Store.ProviderName == SparkStoreProviders.RavenDb, "A RavenDB data migration (#756 PRD D3 (b)).");
+        var store = Store;
         await SeedAccountAsync(store);
         var bus = new RecordingMessageBus();
 
-        await new M_202610151200_BackfillRepositoryKnownChecks(store, bus, NullLogger<M_202610151200_BackfillRepositoryKnownChecks>.Instance)
+        await new M_202610151200_BackfillRepositoryKnownChecks(bus, NullLogger<M_202610151200_BackfillRepositoryKnownChecks>.Instance, store.AsRavenStore())
             .UpAsync(default);
 
         bus.Of<RefreshKnownChecksMessage>().Select(m => m.RepositoryId).Order(StringComparer.Ordinal)

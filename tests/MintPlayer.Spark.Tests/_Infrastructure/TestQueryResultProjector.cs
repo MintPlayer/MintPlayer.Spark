@@ -8,5 +8,11 @@ namespace MintPlayer.Spark.Tests._Infrastructure;
 internal static class TestQueryResultProjector
 {
     public static QueryResultProjector For(IAsyncDocumentSession session, IModelLoader? modelLoader = null)
-        => new(session.AsSparkSession(), new SparkEntityLinks(modelLoader ?? Substitute.For<IModelLoader>()));
+        => For(session.AsSparkSession(), modelLoader);
+
+    public static QueryResultProjector For(MintPlayer.Spark.Abstractions.Storage.ISparkSession session, IModelLoader? modelLoader = null)
+    {
+        modelLoader ??= Substitute.For<IModelLoader>();
+        return new(session, new SparkEntityLinks(modelLoader), modelLoader);
+    }
 }

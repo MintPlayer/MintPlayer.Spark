@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Builder;
@@ -40,8 +41,7 @@ public class PasskeyCeremonyStateTests : SparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-                    services.AddSparkAuthentication<SparkUser>();
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>());
 
                     // Disabled keeps the MapIdentityApi surface minimal; the ceremony helpers are
                     // called directly below, so no local-credential route is involved.
@@ -96,7 +96,7 @@ public class PasskeyCeremonyStateTests : SparkTestDriver
                         });
                     });
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
     }
 
     private static async Task<(HttpResponseMessage Response, string Body)> PostAsync(

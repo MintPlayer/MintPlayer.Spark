@@ -1,6 +1,8 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Settings;
 using MintPlayer.Spark.Sharing;
 using SeoTester.Entities;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace SeoTester.Settings;
 
@@ -14,8 +16,12 @@ namespace SeoTester.Settings;
 /// <item><c>AllSites</c> (the default, D11) shares any site.</item>
 /// </list>
 /// </summary>
-internal sealed class SharingSwitch(ISparkSettings settings, Raven.Client.Documents.IDocumentStore store) : ISparkShareGate
+[Register(typeof(ISparkShareGate), ServiceLifetime.Scoped)]
+internal sealed partial class SharingSwitch : ISparkShareGate
 {
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly ISparkStore store;
+
     public async ValueTask<bool> IsEnabledAsync(string typeName, CancellationToken cancellationToken)
         => await settings.GetAsync(SeoSettings.Sharing, cancellationToken) != SeoFeatureScope.Off;
 
@@ -28,7 +34,7 @@ internal sealed class SharingSwitch(ISparkSettings settings, Raven.Client.Docume
             case Site site:
                 return site.IsVerified;
             case AuditRun { SiteId: { Length: > 0 } siteId }:
-                using (var session = store.OpenAsyncSession())
+                using (var session = store.OpenSession())
                     return await session.LoadAsync<Site>(siteId, cancellationToken) is { IsVerified: true };
             default:
                 return false;

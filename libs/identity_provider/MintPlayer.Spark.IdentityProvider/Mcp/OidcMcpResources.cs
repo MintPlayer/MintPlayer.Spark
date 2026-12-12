@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.IdentityProvider.Mcp;
 
@@ -34,8 +34,11 @@ internal sealed record OidcMcpEndpoint(string Audience, string ResourceId, strin
 /// request's <c>Host</c> is the token-passthrough hole the MCP spec forbids, so startup refuses without it. Another
 /// application's URL is configured here, and checked at startup.
 /// </remarks>
-internal sealed class OidcMcpResources(SparkIdentityProviderOptions options)
+[Register(ServiceLifetime.Singleton, "OidcAgentServices")]
+internal sealed partial class OidcMcpResources
 {
+    [Inject] private readonly SparkIdentityProviderOptions options;
+
     /// <summary>The endpoints, this application's first. Empty without <c>ForMcp()</c>/<c>ForMcpResource()</c>.</summary>
     public IReadOnlyList<OidcMcpEndpoint> Endpoints { get; private set; } = [];
 
@@ -112,13 +115,13 @@ internal sealed class OidcMcpResources(SparkIdentityProviderOptions options)
     internal static string RemoteResourceName(string audience)
         => OidcAgentClients.ResourceName + "-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(audience)))[..32];
 
-    public async Task InitializeAsync(IServiceProvider services, IDocumentStore store)
+    public async Task InitializeAsync(IServiceProvider services, ISparkStore store)
     {
         if (options.Mcp is not { } mcp)
             return;
 
         var endpoints = new List<OidcMcpEndpoint>();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         if (mcp.ServesLocalEndpoint)
         {
@@ -180,7 +183,7 @@ internal sealed class OidcMcpResources(SparkIdentityProviderOptions options)
         {
             await session.StoreAsync(new OidcResource
             {
-                Id = offline,
+                Id = Id<OidcResource>.FromTrusted(offline),
                 Kind = OidcResourceKinds.Identity,
                 Name = OidcAgentClients.OfflineAccess,
                 DisplayName = TranslatedString.Create("Stay signed in", "Rester connecté", "Aangemeld blijven"),
@@ -195,7 +198,7 @@ internal sealed class OidcMcpResources(SparkIdentityProviderOptions options)
 
     private static OidcResource NewResource(string id, string name, TranslatedString displayName, TranslatedString description) => new()
     {
-        Id = id,
+        Id = Id<OidcResource>.FromTrusted(id),
         Kind = OidcResourceKinds.Api,
         Name = name,
         DisplayName = displayName,

@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -17,7 +18,7 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// (<c>AttemptCount + RateLimitParks / RateLimitParksPerAttempt &gt;= MaxAttempts</c>), and the dead-letter
 /// reason says whether the parks made up most of it. Also: a shutdown cancellation is not a failure.
 /// </summary>
-public class RetryAfterTests : SparkTestDriver
+public class RetryAfterTests : MessagingTestDriver
 {
     private const string Owner = "this-node/0001";
     private const string Queue = "retry-after-tests";
@@ -45,11 +46,13 @@ public class RetryAfterTests : SparkTestDriver
 
     private readonly CallRecipient recipient = new();
 
-    private ServiceProvider Services()
+    private ServiceProvider Container()
     {
         var services = new ServiceCollection();
         services.AddSingleton<IMessageTypeAllowList>(new AllowAll());
         services.AddSingleton<IRecipient<Call>>(recipient);
+        services.AddSingleton<IServiceCollectionAccessor>(new ServiceCollectionAccessor(services));
+        services.AddSingleton<MessageRecipientRegistry>();
         return services.BuildServiceProvider();
     }
 
@@ -85,10 +88,13 @@ public class RetryAfterTests : SparkTestDriver
         return message.Id!;
     }
 
+    /// <summary>How far a stored time may be from .NET's: PostgreSQL keeps microseconds.</summary>
+    private static readonly TimeSpan Precision = TimeSpan.FromMicroseconds(1);
+
     private async Task<SparkMessage> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
-        return await session.LoadAsync<SparkMessage>(id);
+        using var session = OpenSession();
+        return (await session.LoadAsync<SparkMessage>(id))!;
     }
 
     private void ThrowRetryAfter(TimeSpan hint) => recipient.OnHandle = _ => throw new RetryAfterException(hint, "GitHub rate limit");
@@ -96,7 +102,7 @@ public class RetryAfterTests : SparkTestDriver
 
     private async Task<SparkMessage> RunAsync(string id, SparkMessagingOptions? options = null)
     {
-        using var services = Services();
+        using var services = Container();
         await NewProcessor(services, options).ProcessAsync(id, Owner, CancellationToken.None);
         return await LoadAsync(id);
     }
@@ -118,8 +124,9 @@ public class RetryAfterTests : SparkTestDriver
         handler.LastError.Should().Be("GitHub rate limit");
         handler.RateLimitedUntilUtc!.Value.Should().BeOnOrAfter(before.AddMinutes(10));
         message.Status.Should().Be(EMessageStatus.Failed);
-        message.NextAttemptAtUtc!.Value.Should().Be(handler.RateLimitedUntilUtc!.Value);
-        message.RateLimitedUntilUtc!.Value.Should().Be(handler.RateLimitedUntilUtc!.Value, "the message shows how long it waits for the rate limit");
+        // Within a microsecond: PostgreSQL keeps a column's time to the microsecond, .NET to 100 ns (#777).
+        message.NextAttemptAtUtc!.Value.Should().BeCloseTo(handler.RateLimitedUntilUtc!.Value, Precision);
+        message.RateLimitedUntilUtc!.Value.Should().BeCloseTo(handler.RateLimitedUntilUtc!.Value, Precision, "the message shows how long it waits for the rate limit");
         message.OwnerId.Should().BeNull();
     }
 
@@ -135,7 +142,7 @@ public class RetryAfterTests : SparkTestDriver
         var until = message.Handlers.Single().RateLimitedUntilUtc!.Value;
         until.Should().BeOnOrAfter(before.AddSeconds(30));
         until.Should().BeBefore(before.AddSeconds(60));
-        message.NextAttemptAtUtc.Should().Be(until);
+        message.NextAttemptAtUtc!.Value.Should().BeCloseTo(until, Precision);
     }
 
     [Fact]
@@ -265,7 +272,7 @@ public class RetryAfterTests : SparkTestDriver
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         recipient.OnHandle = async ct => { started.TrySetResult(); await Task.Delay(Timeout.InfiniteTimeSpan, ct); };
         var id = await SeedAsync();
-        using var services = Services();
+        using var services = Container();
         using var stopping = new CancellationTokenSource();
 
         var run = NewProcessor(services).ProcessAsync(id, Owner, stopping.Token, stopping.Token);
@@ -288,7 +295,7 @@ public class RetryAfterTests : SparkTestDriver
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         recipient.OnHandle = async ct => { started.TrySetResult(); await Task.Delay(Timeout.InfiniteTimeSpan, ct); };
         var id = await SeedAsync();
-        using var services = Services();
+        using var services = Container();
         using var timeout = new CancellationTokenSource();
 
         // The timeout token alone: the stopping token never fires.

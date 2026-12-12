@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
@@ -30,7 +31,13 @@ public class SparkRowRuleTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<RowRuleContext>(Store, [GuardedDocModel.For(DocTypeId)]);
+        // The ledger and the open row have no model file here, so a relational store maps them only as declared (#777).
+        _factory = new SparkEndpointFactory<RowRuleContext>(
+            Database,
+            [GuardedDocModel.For(DocTypeId)],
+            configureServices: services => services
+                .AddSparkStoredType<RowRuleLedger>()
+                .AddSparkStoredType<RowRuleOpen>());
     }
 
     public override async Task DisposeAsync()
@@ -40,7 +47,7 @@ public class SparkRowRuleTests : SparkTestDriver
     }
 
     private async Task SeedAsync(params object[] entities)
-        => await base.SeedAsync(async session =>
+        => await _factory.SeedAsync(async session =>
         {
             foreach (var e in entities) await session.StoreAsync(e);
         });
@@ -56,7 +63,7 @@ public class SparkRowRuleTests : SparkTestDriver
             new GuardedDoc { Id = "docs/b", Name = "B", IsVisible = false });
 
         var rule = _factory.GetService<ISparkRowRule<GuardedDoc>>();
-        var session = _factory.GetService<IAsyncDocumentSession>();
+        var session = _factory.GetService<ISparkSession>();
 
         var rows = await rule.ApplyAsync(session.Query<GuardedDoc>(), "Query");
 
@@ -90,27 +97,6 @@ public class SparkRowRuleTests : SparkTestDriver
     }
 
     [Fact]
-    public async Task ApplyAsync_pushes_the_filter_into_the_query()
-    {
-        // The point of expressing the rule as an expression: a scoped type must read its own rows,
-        // not the collection. Asserted on the emitted RQL, because a correct row count is equally
-        // consistent with reading everything and discarding most of it in memory.
-        await SeedAsync(
-            new RowRuleLedger { Id = "ledgers/a", Owner = RowRuleLedgerActions.CurrentOwner, Amount = 1 },
-            new RowRuleLedger { Id = "ledgers/b", Owner = "someone-else", Amount = 2 });
-
-        using var rql = RqlRecorder.Attach(Store);
-
-        var rule = _factory.GetService<ISparkRowRule<RowRuleLedger>>();
-        var session = _factory.GetService<IAsyncDocumentSession>();
-
-        var rows = await rule.ApplyAsync(session.Query<RowRuleLedger>(), "Query");
-
-        rows.Select(l => l.Id).Should().BeEquivalentTo(["ledgers/a"]);
-        rql.Should().ContainSingle().Which.Should().Contain("Owner");
-    }
-
-    [Fact]
     public async Task ApplyAsync_returns_everything_for_a_type_with_no_rule()
     {
         await SeedAsync(
@@ -118,7 +104,7 @@ public class SparkRowRuleTests : SparkTestDriver
             new RowRuleOpen { Id = "opens/b", Name = "B" });
 
         var rule = _factory.GetService<ISparkRowRule<RowRuleOpen>>();
-        var session = _factory.GetService<IAsyncDocumentSession>();
+        var session = _factory.GetService<ISparkSession>();
 
         var rows = await rule.ApplyAsync(session.Query<RowRuleOpen>(), "Query");
 
@@ -161,29 +147,6 @@ public class SparkRowRuleTests : SparkTestDriver
     }
 
     [Fact]
-    public async Task ApplyAsync_over_a_projection_filters_by_reloading_the_base_documents()
-    {
-        // S4. The rule is typed on the document, so it cannot compose into an index projection —
-        // ComposeRowFilterAsync declines and the documents behind the page are batch-loaded and
-        // judged instead. This is the first shape a real consumer hits: CodeCoverage queries
-        // session.Query<VRepository, Repositories_Overview>() exactly like this.
-        await Store.ExecuteIndexAsync(new RowRuleLedgers_Overview());
-        await SeedAsync(
-            new RowRuleLedger { Id = "ledgers/a", Owner = RowRuleLedgerActions.CurrentOwner, Amount = 1 },
-            new RowRuleLedger { Id = "ledgers/b", Owner = "someone-else", Amount = 2 });
-        await Store.WaitForIndexingAsync();
-
-        var rule = _factory.GetService<ISparkRowRule<RowRuleLedger>>();
-        var session = _factory.GetService<IAsyncDocumentSession>();
-
-        var rows = await rule.ApplyAsync(
-            session.Query<VRowRuleLedger, RowRuleLedgers_Overview>().ProjectInto<VRowRuleLedger>(),
-            "Query");
-
-        rows.Select(v => v.Id).Should().BeEquivalentTo(["ledgers/a"]);
-    }
-
-    [Fact]
     public async Task Hooks_are_invoked_once_per_type_and_action_per_request()
     {
         // F7: the memo bounds hook invocations to one per (type, action) per request because
@@ -197,7 +160,7 @@ public class SparkRowRuleTests : SparkTestDriver
 
         var rule = _factory.GetService<ISparkRowRule<RowRuleLedger>>();
         var rowSecurity = _factory.GetService<IRowSecurity>();
-        var session = _factory.GetService<IAsyncDocumentSession>();
+        var session = _factory.GetService<ISparkSession>();
 
         await rule.ApplyAsync(session.Query<RowRuleLedger>(), "Query");
         await rule.GetFilterAsync("Query");
@@ -223,6 +186,74 @@ public class SparkRowRuleTests : SparkTestDriver
             StoreAllFields(Raven.Client.Documents.Indexes.FieldStorage.Yes);
             SearchEngineType = Raven.Client.Documents.Indexes.SearchEngineType.Corax;
         }
+    }
+
+    /// <summary>The RavenDB half: the RQL a filter becomes, and a projection read through a RavenDB index, are the Raven provider's own (#777 S6).</summary>
+    public sealed class OnRavenDB : MintPlayer.Spark.Testing.RavenSparkTestDriver
+    {
+        [Fact]
+        public async Task ApplyAsync_pushes_the_filter_into_the_query()
+        {
+            // The point of expressing the rule as an expression: a scoped type must read its own rows,
+            // not the collection. Asserted on the emitted RQL, because a correct row count is equally
+            // consistent with reading everything and discarding most of it in memory.
+            await SeedAsync(
+                new RowRuleLedger { Id = "ledgers/a", Owner = RowRuleLedgerActions.CurrentOwner, Amount = 1 },
+                new RowRuleLedger { Id = "ledgers/b", Owner = "someone-else", Amount = 2 });
+
+            using var rql = RqlRecorder.Attach(Store);
+
+            var rule = _factory.GetService<ISparkRowRule<RowRuleLedger>>();
+            var session = _factory.GetService<IAsyncDocumentSession>();
+
+            var rows = await rule.ApplyAsync(session.Query<RowRuleLedger>(), "Query");
+
+            rows.Select(l => l.Id).Should().BeEquivalentTo(["ledgers/a"]);
+            rql.Should().ContainSingle().Which.Should().Contain("Owner");
+        }
+
+        [Fact]
+        public async Task ApplyAsync_over_a_projection_filters_by_reloading_the_base_documents()
+        {
+            // S4. The rule is typed on the document, so it cannot compose into an index projection —
+            // ComposeRowFilterAsync declines and the documents behind the page are batch-loaded and
+            // judged instead. This is the first shape a real consumer hits: CodeCoverage queries
+            // session.Query<VRepository, Repositories_Overview>() exactly like this.
+            await Store.ExecuteIndexAsync(new RowRuleLedgers_Overview());
+            await SeedAsync(
+                new RowRuleLedger { Id = "ledgers/a", Owner = RowRuleLedgerActions.CurrentOwner, Amount = 1 },
+                new RowRuleLedger { Id = "ledgers/b", Owner = "someone-else", Amount = 2 });
+            await Store.WaitForIndexingAsync();
+
+            var rule = _factory.GetService<ISparkRowRule<RowRuleLedger>>();
+            var session = _factory.GetService<IAsyncDocumentSession>();
+
+            var rows = await rule.ApplyAsync(
+                session.Query<VRowRuleLedger, RowRuleLedgers_Overview>().ProjectInto<VRowRuleLedger>(),
+                "Query");
+
+            rows.Select(v => v.Id).Should().BeEquivalentTo(["ledgers/a"]);
+        }
+
+        private SparkEndpointFactory<RowRuleContext> _factory = null!;
+
+        public override async Task InitializeAsync()
+        {
+            await base.InitializeAsync();
+            _factory = new SparkEndpointFactory<RowRuleContext>(Store.AsSparkTestDatabase(), [GuardedDocModel.For(DocTypeId)]);
+        }
+
+        public override async Task DisposeAsync()
+        {
+            await _factory.DisposeAsync();
+            await base.DisposeAsync();
+        }
+
+        private async Task SeedAsync(params object[] entities)
+            => await base.SeedAsync(async session =>
+            {
+                foreach (var e in entities) await session.StoreAsync(e);
+            });
     }
 }
 

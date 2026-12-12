@@ -152,10 +152,12 @@ jobs:
 
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
-          docker compose pull
+          # The pull and the prune take the VPS-wide pull lock, as every deploy does: concurrent pulls, and a prune during
+          # another deploy's pull, fail in containerd (mercator-deploy.yml says more).
+          flock -w 120 /tmp/vps-deploy-pull.lock docker compose pull
           docker compose up -d --remove-orphans
 
-          docker image prune -f
+          flock -w 120 /tmp/vps-deploy-pull.lock docker image prune -f || echo "::warning::image prune skipped (the pull lock stayed busy, or the prune failed)"
           docker compose ps
 
           # Readiness that can fail: nginx answers /health once it has loaded the configuration.

@@ -1,0 +1,104 @@
+// ACadSharp's DXF classes (Classes/DxfClass.cs, Classes/DxfClassCollection.cs and Classes/ProxyFlags.cs @4ef6c6a, MIT;
+// see libs/mercator/cad/NOTICE.md).
+import "std.strings"
+import { List, Map } from "std.collections"
+import { ACadVersion } from "../types"
+import { DxfCodeValue } from "../attributes"
+
+// ProxyFlags: what an application may do to an object of the class while the class is not loaded. Bit-coded; a value
+// is any combination of these.
+enum ProxyFlags {
+  None = 0,
+  EraseAllowed = 1,
+  TransformAllowed = 2,
+  ColorChangeAllowed = 4,
+  LayerChangeAllowed = 8,
+  LinetypeChangeAllowed = 16,
+  LinetypeScaleChangeAllowed = 32,
+  VisibilityChangeAllowed = 64,
+  CloningAllowed = 128,
+  LineweightChangeAllowed = 256,
+  PlotStyleNameChangeAllowed = 512,
+  AllOperationsExceptCloningAllowed = 895,
+  AllOperationsAllowed = 1023,
+  DisablesProxyWarningDialog = 1024,
+  R13FormatProxy = 32768
+}
+
+// DxfClass: a custom class, the type of the objects whose object type is its class number.
+class DxfClass {
+  // Posted in an alert when the class is not loaded (DXF 3).
+  [DxfCodeValue([3])]
+  var applicationName: string = dxfClassDefaultApplicationName
+  var classNumber: i16 = 500i16
+  // The C++ class name (DXF 2); ACadSharp's null is "".
+  [DxfCodeValue([2])]
+  var cppClassName: string = ""
+  var dwgVersion: ACadVersion = ACadVersion.Unknown
+  // The record name (DXF 1).
+  [DxfCodeValue([1])]
+  var dxfName: string = ""
+  // The objects of the class in the drawing (DXF 91).
+  [DxfCodeValue([91])]
+  var instanceCount: i32 = 0
+  // 0x1F2 for a class of entities, 0x1F3 for one of objects. ACadSharp also sets it through IsAnEntity, which
+  // the DXF reader does; here that is a write to this field.
+  var itemClassId: i16 = 0i16
+  var maintenanceVersion: i16 = 0i16
+  [DxfCodeValue([90])]
+  var proxyFlags: ProxyFlags = ProxyFlags.None
+  // Not loaded when the file was written (DXF 280).
+  [DxfCodeValue([280])]
+  var wasZombie: bool = false
+
+  constructor() {
+  }
+
+  // DXF 281: derives from AcDbEntity, so it may sit in a block or the entities.
+  [DxfCodeValue([281])]
+  let isAnEntity: bool => this.itemClassId == 0x1F2i16
+}
+
+// DxfClass.DefaultApplicationName.
+let dxfClassDefaultApplicationName: string = "ObjectDBX Classes"
+
+// DxfClassCollection: the classes in the order they were added, one per DXF name. ACadSharp compares the names
+// ignoring case; here that is ASCII case, the only letters a DXF name has.
+class DxfClassCollection {
+  private let entries: List<DxfClass>
+  private let byName: Map<string, DxfClass>
+  private let byNumber: Map<i32, DxfClass>
+
+  constructor() {
+    this.entries = List<DxfClass>()
+    this.byName = Map<string, DxfClass>()
+    this.byNumber = Map<i32, DxfClass>()
+  }
+
+  let count: i32 => this.entries.count
+
+  // The class at `index`, in the order added.
+  fn at(index: i32): DxfClass => this.entries[index]
+
+  // TryAdd: false, and nothing added, when there is a class of that name already.
+  fn tryAdd(item: DxfClass): bool {
+    let key = item.dxfName.toLowerAscii()
+    if this.byName.has(key) {
+      return false
+    }
+    this.byName.set(key, item)
+    this.entries.add(item)
+    // GetByClassNumber is ACadSharp's first match in the dictionary; the first class added with the number.
+    let number = (i32)item.classNumber
+    if this.byNumber.has(number) == false {
+      this.byNumber.set(number, item)
+    }
+    return true
+  }
+
+  fn contains(dxfName: string): bool => this.byName.has(dxfName.toLowerAscii())
+
+  fn getByName(dxfName: string): DxfClass? => this.byName.get(dxfName.toLowerAscii())
+
+  fn getByClassNumber(classNumber: i16): DxfClass? => this.byNumber.get((i32)classNumber)
+}

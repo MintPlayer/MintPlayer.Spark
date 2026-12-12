@@ -3,9 +3,19 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "targets": {
     "test": {
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/tools/test-shard.mjs",
+        "{workspaceRoot}/tools/test-shard-weights.json",
+        { "env": "SPARK_TEST_SHARD" },
+        { "env": "SPARK_TEST_SHARD_PROJECTS" },
+        { "env": "SPARK_TEST_FILTER" },
+        { "env": "SPARK_TEST_DATABASE" }
+      ],
       "options": {
         "cwd": "apps/CodeCoverage/CodeCoverage.Tests",
-        "command": "dotnet test --no-build --no-restore --settings ../../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage --blame-hang --blame-hang-timeout 5m --blame-hang-dump-type none",
+        "command": "node ../../../tools/test-shard.mjs . dotnet test --no-build --no-restore --settings ../../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage --blame-hang --blame-hang-timeout 5m --blame-hang-dump-type none",
         "args": []
       },
       "configurations": {

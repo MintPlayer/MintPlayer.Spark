@@ -1,4 +1,5 @@
 import { PersistentObjectAttribute } from './persistent-object-attribute';
+import { PageNotification } from './page-notification';
 
 /**
  * Per-row action affordances (#236 G5). Present only when the entity type has a row-level rule;
@@ -37,6 +38,11 @@ export interface PersistentObject {
   etag?: string;
   attributes: PersistentObjectAttribute[];
   /**
+   * The object stands for several at once (Vidyano's bulk edit, #753 D15): an attribute whose values differ among
+   * them says so with `differsInBulkEditMode` and has no value. Set by a client action; the server never sends it.
+   */
+  isBulkEdit?: boolean;
+  /**
    * The object this one is being edited inside: an AsDetail row's owner, or the owner a picker's
    * **Add new** was started from, with its own `parent` in turn (reference add-new PRD D12). Sent as
    * context only; the server re-reads every stored level.
@@ -55,6 +61,8 @@ export interface PersistentObject {
    * hook again at submit and refuses a disabled action with 403.
    */
   disabledActions?: string[];
+  /** What the hooks said about this object for its page (#735), drawn as a `<bs-alert>` each. Server-written. */
+  notifications?: PageNotification[];
   /**
    * Read-side facts an add-on attached to this object on load, keyed by the add-on (e.g.
    * `{ contribution: { own: true } }` on a contribution row). Server-written; never sent back.

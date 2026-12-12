@@ -1,11 +1,10 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Indexes;
 using CodeCoverage.Services;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
+using MintPlayer.Spark;
 using CodeCoverage.Tests;
-using Raven.TestDriver;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -21,9 +20,8 @@ namespace CodeCoverage.Tests.Services;
 /// private-but-shared, an unlisted state) breaks this test unless it lands in
 /// both, which is the point.
 /// </summary>
-public class RepositoryVisibilityParityTests : CoverageRavenTest
+public class RepositoryVisibilityParityTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private static Repository Repo(long id, string owner, string name, bool isPrivate) => new()
     {
@@ -43,14 +41,14 @@ public class RepositoryVisibilityParityTests : CoverageRavenTest
         Repo(5, "initech", "confidential", isPrivate: true),
     ];
 
-    private async Task<IDocumentStore> SeedCorpus()
+    private async Task<ISparkStore> SeedCorpus()
     {
-        var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         foreach (var repository in Corpus)
             await session.StoreAsync(repository, Repository.DocumentId(EForgeProvider.GitHub, repository.GitHubId));
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         return store;
     }
 
@@ -70,13 +68,12 @@ public class RepositoryVisibilityParityTests : CoverageRavenTest
         // compares provider-qualified keys, because a bare login unions forges.
         allowedOwners = [.. allowedOwners.Select(ForgeOwner.KeyFromUnqualifiedLogin)];
 
-        using var store = await SeedCorpus();
-        using var session = store.OpenAsyncSession();
+        var store = await SeedCorpus();
+        using var session = store.OpenSession();
 
-        // The /spark surface: a row filter pushed down to RavenDB.
-        var throughRowFilter = await session.Query<Repository, Repositories_Overview>()
-            .Where(RepositoryVisibility.Filter(allowedOwners))
-            .ToListAsync();
+        // The /spark surface: a row filter pushed down to RavenDB, through the Spark session as the app queries (#756).
+        var throughRowFilter = await session.ToListAsync(session.Query<Repository, Repositories_Overview_View>()
+            .Where(RepositoryVisibility.Filter(allowedOwners)));
 
         // The /api/browse surface: the same rule evaluated on a loaded document.
         var throughImperativeCheck = Corpus.Where(r => RepositoryVisibility.IsVisible(r, allowedOwners));
@@ -93,15 +90,14 @@ public class RepositoryVisibilityParityTests : CoverageRavenTest
     [Fact]
     public async Task Both_surfaces_match_an_owner_login_case_insensitively()
     {
-        using var store = await SeedCorpus();
-        using var session = store.OpenAsyncSession();
+        var store = await SeedCorpus();
+        using var session = store.OpenSession();
         // Qualified, like every other owner set the filter sees — the casing is what this test is
         // about, and it must survive the qualification.
         string[] allowed = [ForgeOwner.KeyFromUnqualifiedLogin("ACME")];
 
-        var throughRowFilter = await session.Query<Repository, Repositories_Overview>()
-            .Where(RepositoryVisibility.Filter(allowed))
-            .ToListAsync();
+        var throughRowFilter = await session.ToListAsync(session.Query<Repository, Repositories_Overview_View>()
+            .Where(RepositoryVisibility.Filter(allowed)));
 
         throughRowFilter.Select(r => r.FullName).Should().Contain("acme/secret");
         RepositoryVisibility.IsVisible(Corpus[1], allowed).Should().BeTrue();

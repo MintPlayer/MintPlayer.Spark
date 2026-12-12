@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Search;
 
 namespace MintPlayer.Spark.Search.OpenSearch;
@@ -8,8 +9,10 @@ namespace MintPlayer.Spark.Search.OpenSearch;
 /// typing, the last one as a prefix over the <c>search_as_you_type</c> sub-fields; a fuzzy type also matches within
 /// <c>fuzziness: AUTO</c>. Like every provider it only proposes candidates: the core re-reads them as the caller.
 /// </summary>
-internal sealed class OpenSearchSearchProvider(OpenSearchEngine engine) : ISparkSearchProvider
+internal sealed partial class OpenSearchSearchProvider : ISparkSearchProvider
 {
+    [Inject] private readonly OpenSearchEngine engine;
+
     public Task<IReadOnlyList<SparkSearchCandidate>> SearchAsync(SparkSearchRequest request, CancellationToken cancellationToken)
     {
         var words = SearchTerms.Words(request.Term);

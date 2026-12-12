@@ -16,7 +16,6 @@ using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
 using MintPlayer.Spark.Tests.Organizations;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.Sharing;
 
@@ -71,7 +70,7 @@ public class ShareLinkTests : OrganizationsTestHost
         shared.Body.GetProperty("attributes").EnumerateArray().Select(a => a.GetProperty("name").GetString()).Should().Equal("Title");
         shared.Body.GetProperty("attributes")[0].GetProperty("value").GetString().Should().Be("Launch plan");
         var comments = shared.Body.GetProperty("queries").GetProperty("ShNoteComments");
-        comments.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()).OrderBy(i => i).Should().Equal("ShComments/1", "ShComments/2");
+        comments.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()).OrderBy(i => i).Should().Equal("shcomments/1", "shcomments/2");
         comments.GetProperty("items")[0].GetProperty("values").EnumerateArray().Select(v => v.GetProperty("key").GetString()).Should().Equal("Text");
         comments.GetProperty("columns").EnumerateArray().Select(c => c.GetProperty("name").GetString()).Should().Equal("Text");
         shared.Body.GetProperty("queries").TryGetProperty("AllShComments", out _).Should().BeFalse("a query the type does not declare as its sub-query is never run, even when listed");
@@ -224,7 +223,7 @@ public class ShareLinkTests : OrganizationsTestHost
     {
         var (ann, _, _, note, _) = await SeedAsync();
         var link = await ShareAsync(note.Id!, ann.Id!);
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             var stored = await session.LoadAsync<ShNote>(note.Id);
             stored.ExpiresAtUtc = DateTime.UtcNow.AddMinutes(-1);
@@ -246,7 +245,7 @@ public class ShareLinkTests : OrganizationsTestHost
             persistentObject = new
             {
                 id = note.Id,
-                etag = await StoredEtag.OfAsync(Store, note.Id!),
+                etag = await EtagAsync(note.Id!, typeof(ShNote)),
                 objectTypeId = NoteTypeId,
                 name = "ShNote",
                 attributes = new object[]
@@ -290,14 +289,14 @@ public class ShareLinkTests : OrganizationsTestHost
         var out_ = await SeedUserAsync("out");
         var acme = await SeedOrganizationAsync("Acme", ann, (max, OrganizationRole.Member));
         var globex = await SeedOrganizationAsync("Globex", out_);
-        using var session = Store.OpenAsyncSession();
-        var note = new ShNote { Id = "ShNotes/1", Title = "Launch plan", Secret = "budget 1M", OrganizationId = acme.Id };
-        var other = new ShNote { Id = "ShNotes/2", Title = "Other", Secret = "x", OrganizationId = globex.Id };
+        using var session = Factory.OpenSession();
+        var note = new ShNote { Id = "shnotes/1", Title = "Launch plan", Secret = "budget 1M", OrganizationId = acme.Id.Value };
+        var other = new ShNote { Id = "shnotes/2", Title = "Other", Secret = "x", OrganizationId = globex.Id.Value };
         await session.StoreAsync(note);
         await session.StoreAsync(other);
-        await session.StoreAsync(new ShComment { Id = "ShComments/1", NoteId = note.Id, OrganizationId = acme.Id, Text = "first", Author = "ann" });
-        await session.StoreAsync(new ShComment { Id = "ShComments/2", NoteId = note.Id, OrganizationId = acme.Id, Text = "second", Author = "max" });
-        await session.StoreAsync(new ShComment { Id = "ShComments/3", NoteId = other.Id, OrganizationId = globex.Id, Text = "elsewhere", Author = "out" });
+        await session.StoreAsync(new ShComment { Id = "shcomments/1", NoteId = note.Id, OrganizationId = acme.Id.Value, Text = "first", Author = "ann" });
+        await session.StoreAsync(new ShComment { Id = "shcomments/2", NoteId = note.Id, OrganizationId = acme.Id.Value, Text = "second", Author = "max" });
+        await session.StoreAsync(new ShComment { Id = "shcomments/3", NoteId = other.Id, OrganizationId = globex.Id.Value, Text = "elsewhere", Author = "out" });
         await session.SaveChangesAsync();
         return (ann, max, out_, note, other);
     }
@@ -417,13 +416,13 @@ public class ShComment : IOrganizationOwned
     public string? Author { get; set; }
 }
 
-public class ShNoteActions(IEntityMapper mapper, IAsyncDocumentSession session) : DefaultPersistentObjectActions<ShNote>(mapper)
+public class ShNoteActions(IEntityMapper mapper, MintPlayer.Spark.Abstractions.Storage.ISparkSession session) : DefaultPersistentObjectActions<ShNote>(mapper)
 {
 
     public IQueryable<ShNote> ShNotes() => session.Query<ShNote>();
 }
 
-public class ShCommentActions(IEntityMapper mapper, IAsyncDocumentSession session) : DefaultPersistentObjectActions<ShComment>(mapper)
+public class ShCommentActions(IEntityMapper mapper, MintPlayer.Spark.Abstractions.Storage.ISparkSession session) : DefaultPersistentObjectActions<ShComment>(mapper)
 {
 
     // Comments are organization-owned too: a share read reaches them only because it runs past that policy.

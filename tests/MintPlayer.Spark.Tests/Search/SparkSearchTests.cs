@@ -9,7 +9,6 @@ using MintPlayer.Spark.OpenSearchDescription;
 using MintPlayer.Spark.Search;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Search;
 
@@ -40,7 +39,7 @@ public class SrchContext : SparkContext
 /// </summary>
 internal sealed class SrchEveryoneProvider : ISparkSearchProvider
 {
-    public static readonly string[] Ids = ["SrchSongs/1", "SrchSongs/2", "SrchSongs/10", "SrchSongs/3", "SrchSongs/4", "SrchSongs/5", "SrchSongs/6"];
+    public static readonly string[] Ids = ["srchsongs/1", "srchsongs/2", "srchsongs/10", "srchsongs/3", "srchsongs/4", "srchsongs/5", "srchsongs/6"];
 
     private static IReadOnlyList<SparkSearchCandidate> All(IReadOnlyCollection<string> types)
         => types.Contains(nameof(SrchSong)) ? Ids.Select(id => new SparkSearchCandidate(nameof(SrchSong), id)).ToList() : [];
@@ -54,7 +53,7 @@ internal sealed class SrchEveryoneProvider : ISparkSearchProvider
 
 /// <summary>
 /// Spark search's security half and labels (<c>docs/spark_search_PRD.md</c> D2–D4, D9), through the real endpoints and
-/// the real read path against RavenDB: the provider proposes hidden rows too, and they must disappear without a trace,
+/// the real read path on every store (#777): the provider proposes hidden rows too, and they must disappear without a trace,
 /// including from the namesake count that numbers the labels (no existence oracle).
 /// </summary>
 public class SparkSearchTests : SparkTestDriver
@@ -82,11 +81,14 @@ public class SparkSearchTests : SparkTestDriver
         Queries = [new SparkQuery { Id = Guid.NewGuid(), Name = "SrchSongs", Source = "Database.SrchSongs", EntityType = nameof(SrchSong) }],
     };
 
+    /// <summary>The seed's songs are the model's, so a store with a schema maps them before the seed.</summary>
+    protected override IEnumerable<EntityTypeFile> Models => [SongModel()];
+
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
         await SeedFromJsonAsync("Search/Data/srch-songs.json");
-        _factory = new SparkEndpointFactory<SrchContext>(Store, [SongModel()],
+        _factory = new SparkEndpointFactory<SrchContext>(Database, [SongModel()],
             configureSpark: spark =>
             {
                 spark.AddSearch();
@@ -120,7 +122,7 @@ public class SparkSearchTests : SparkTestDriver
     {
         var hits = await SearchAsync("anything");
 
-        hits.Select(h => h.Id).Should().Equal(["SrchSongs/1", "SrchSongs/10", "SrchSongs/3", "SrchSongs/5"],
+        hits.Select(h => h.Id).Should().Equal(["srchsongs/1", "srchsongs/10", "srchsongs/3", "srchsongs/5"],
             "the provider proposed all seven in this order; the re-read through the list query drops the hidden ones");
     }
 
@@ -129,22 +131,22 @@ public class SparkSearchTests : SparkTestDriver
     {
         var hits = await SearchAsync("anything");
 
-        hits.Single(h => h.Id == "SrchSongs/1").Label.Should().Be("Queen (Srch Song 1)");
-        hits.Single(h => h.Id == "SrchSongs/10").Label.Should().Be("Queen (Srch Song 2)",
-            "SrchSongs/2 is hidden: counting it would make this 3 and tell the caller a third Queen exists");
-        hits.Single(h => h.Id == "SrchSongs/3").Label.Should().Be("Bohemian Rhapsody",
+        hits.Single(h => h.Id == "srchsongs/1").Label.Should().Be("Queen (Srch Song 1)");
+        hits.Single(h => h.Id == "srchsongs/10").Label.Should().Be("Queen (Srch Song 2)",
+            "srchsongs/2 is hidden: counting it would make this 3 and tell the caller a third Queen exists");
+        hits.Single(h => h.Id == "srchsongs/3").Label.Should().Be("Bohemian Rhapsody",
             "its only namesake is hidden, so the label needs no suffix");
-        hits.Single(h => h.Id == "SrchSongs/3").Url.Should().StartWith("/po/").And.Contain("SrchSongs%2F3");
+        hits.Single(h => h.Id == "srchsongs/3").Url.Should().StartWith("/po/").And.Contain("srchsongs%2F3");
     }
 
     [Fact]
     public async Task A_label_resolves_to_exactly_the_object_it_names()
     {
-        (await ResolveAsync("Queen (Srch Song 2)"))!.Id.Should().Be("SrchSongs/10");
-        (await ResolveAsync("queen (srch song 1)"))!.Id.Should().Be("SrchSongs/1", "labels compare ignoring case");
-        (await ResolveAsync("Bohemian Rhapsody"))!.Id.Should().Be("SrchSongs/3");
+        (await ResolveAsync("Queen (Srch Song 2)"))!.Id.Should().Be("srchsongs/10");
+        (await ResolveAsync("queen (srch song 1)"))!.Id.Should().Be("srchsongs/1", "labels compare ignoring case");
+        (await ResolveAsync("Bohemian Rhapsody"))!.Id.Should().Be("srchsongs/3");
         // A title ending in parentheses of its own: "(Remix)" names no type, so the plain label lookup answers.
-        (await ResolveAsync("Top 40 (Remix)"))!.Id.Should().Be("SrchSongs/5");
+        (await ResolveAsync("Top 40 (Remix)"))!.Id.Should().Be("srchsongs/5");
     }
 
     [Fact]
@@ -162,7 +164,7 @@ public class SparkSearchTests : SparkTestDriver
         var hits = (await _client.GetFromJsonAsync<SparkSearchHit[]>("/spark/search/suggest?q=que"))!;
 
         hits.Select(h => h.Label).Should().Contain("Queen (Srch Song 1)").And.Contain("Queen (Srch Song 2)");
-        hits.Select(h => h.Id).Should().NotContain("SrchSongs/2").And.NotContain("SrchSongs/4").And.NotContain("SrchSongs/6");
+        hits.Select(h => h.Id).Should().NotContain("srchsongs/2").And.NotContain("srchsongs/4").And.NotContain("srchsongs/6");
     }
 
     [Fact]

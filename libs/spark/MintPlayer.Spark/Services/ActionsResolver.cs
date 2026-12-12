@@ -1,4 +1,5 @@
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Reflection;
 using MintPlayer.Spark.Actions;
 using System.Reflection;
@@ -44,7 +45,7 @@ internal partial class ActionsResolver : IActionsResolver
         var typeName = typeof(T).Name;
 
         // 1. Try entity-specific actions (e.g., PersonActions)
-        var actionsType = FindActionsType($"{typeName}Actions");
+        var actionsType = FindActionsTypeFor(typeof(T));
         if (actionsType != null)
         {
             var actions = serviceProvider.GetService(actionsType)
@@ -116,25 +117,35 @@ internal partial class ActionsResolver : IActionsResolver
     /// The actions class named for <paramref name="entityType"/> (<c>{Entity}Actions</c>), without creating
     /// one: null when the type has none and is served by a registered or the default actions class.
     /// </summary>
-    internal static Type? FindActionsTypeFor(Type entityType) => FindActionsType($"{entityType.Name}Actions");
+    /// <remarks>
+    /// Keyed by the type, with static factories, so the lookup every <see cref="Resolve{T}"/> makes allocates neither the
+    /// class name nor a cache key string nor a closure (#701 M1).
+    /// </remarks>
+    internal static Type? FindActionsTypeFor(Type entityType)
+        => ReflectionCache.GetOrAdd<(string Op, Type Entity), Type?>(
+            ("ActionsResolver.FindActionsTypeFor", entityType),
+            static key => FindActionsType($"{key.Entity.Name}Actions"));
 
     private static Type? FindActionsType(string typeName)
     {
         // Negative caching matters here: when no Actions class exists for an entity, the
         // resolver still walks every loaded assembly on every request unless the null
         // is cached. ReflectionCache caches null too via Lazy<object?>.
-        return ReflectionCache.GetOrAdd<Type?>(
-            $"actionsType|{typeName}",
-            () =>
+        return ReflectionCache.GetOrAdd<(string Op, string TypeName), Type?>(
+            ("ActionsResolver.FindActionsType", typeName),
+            static key =>
             {
+                var typeName = key.TypeName;
                 // F3. Collect every match rather than taking the first. Returning the first made
                 // resolution depend on assembly enumeration order — which is not deterministic and
                 // is not something an author controls — and the answer was then cached for the
                 // process lifetime. Two classes with the same simple name in different namespaces
                 // therefore resolved to whichever the CLR happened to load first, so a duplicate
                 // could displace the real actions class and silently unrestrict its entity.
+                // Only an assembly built on Spark can declare an actions class; a same-named class anywhere else is not
+                // a match. Reading every loaded assembly's types also loaded the whole runtime's (#701 Spike D).
                 var matches = new List<Type>();
-                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                foreach (var assembly in SparkAssemblies.DependingOnSpark())
                 {
                     try
                     {
@@ -150,17 +161,59 @@ internal partial class ActionsResolver : IActionsResolver
 
                 if (matches.Count > 1)
                 {
+                    // #660 G17: an app (or a downstream library) that specialises a library's actions class under
+                    // the same name is recorded by the generator as [assembly: SparkActionsOverride]. It wins only
+                    // when every other match is one of its own base classes.
+                    if (ChooseOverride(matches, ReadOverrides()) is { } chosen)
+                        return chosen;
+
                     throw new InvalidOperationException(
                         $"'{typeName}' is declared by more than one loaded assembly, so the actions " +
                         $"class for this entity is ambiguous: " +
                         string.Join(", ", matches.Select(t => $"'{t.FullName}' ({t.Assembly.GetName().Name})")) +
                         ". Resolution used to pick whichever assembly loaded first and cache it for the " +
                         "process lifetime, which could silently substitute one type's actions class for " +
-                        "another's. Rename all but one, or register the intended one explicitly as " +
-                        $"'IPersistentObjectActions<>' so it is chosen by contract rather than by name.");
+                        "another's. Rename all but one, register the intended one explicitly as " +
+                        $"'IPersistentObjectActions<>' so it is chosen by contract rather than by name, or, to " +
+                        "specialise a library's actions class, derive from it in a project that runs the Spark " +
+                        "source generator (it records the override as [assembly: SparkActionsOverride]).");
                 }
 
                 return matches.Count == 1 ? matches[0] : null;
             });
+    }
+
+    /// <summary>
+    /// The match a <see cref="SparkActionsOverrideAttribute"/> names and every other match is a base class of; null
+    /// when there is no such match (the caller refuses the ambiguity). A chain (library → downstream library → app,
+    /// each recorded) resolves to its most-derived class; two siblings that both specialise one library class do not.
+    /// </summary>
+    internal static Type? ChooseOverride(IReadOnlyList<Type> matches, IEnumerable<SparkActionsOverrideAttribute> overrides)
+    {
+        var candidates = overrides
+            .Select(o => o.ActionsType)
+            .Where(matches.Contains)
+            .Distinct()
+            .Where(candidate => matches.All(m => m == candidate || m.IsAssignableFrom(candidate)))
+            .ToList();
+        return candidates.Count == 1 ? candidates[0] : null;
+    }
+
+    private static IEnumerable<SparkActionsOverrideAttribute> ReadOverrides()
+    {
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            SparkActionsOverrideAttribute[] attributes;
+            try
+            {
+                attributes = [.. assembly.GetCustomAttributes<SparkActionsOverrideAttribute>()];
+            }
+            catch (Exception ex) when (ex is ReflectionTypeLoadException or FileNotFoundException or TypeLoadException)
+            {
+                continue;
+            }
+            foreach (var attribute in attributes)
+                yield return attribute;
+        }
     }
 }

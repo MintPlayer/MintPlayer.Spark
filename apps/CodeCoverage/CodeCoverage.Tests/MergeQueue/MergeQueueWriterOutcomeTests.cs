@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
@@ -11,13 +12,13 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// moved, a refused push, a refused patch and an answer the saga does not know. Each ends the entry, restarts it, or is a
 /// transient failure that is retried, never a silent stop.
 /// </summary>
-public class MergeQueueWriterOutcomeTests : CoverageRavenTest
+public class MergeQueueWriterOutcomeTests : CoverageTest
 {
     private const string Regenerated = "apps/A/App_Data/modelHashes.json";
 
     private async Task<MergeQueueHarness> HarnessAsync()
     {
-        var harness = new MergeQueueHarness(GetDocumentStore(), OldBase);
+        var harness = new MergeQueueHarness(Store, OldBase);
         await harness.SeedAsync();
         return harness;
     }

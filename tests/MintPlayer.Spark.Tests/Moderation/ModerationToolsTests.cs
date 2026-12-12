@@ -20,7 +20,7 @@ public class ModerationToolsTests : SparkTestDriver
 
     private async Task<MoHost> StartAsync(Action<SparkModerationOptions>? configure = null)
     {
-        var host = await MoHost.StartAsync(Store, configure);
+        var host = await MoHost.StartAsync(Database, configure);
         foreach (var user in new[] { Alice, Bob, Carol, "users/mod" })
             await host.SeedUserAsync(user);
         return host;
@@ -229,19 +229,19 @@ public class ModerationToolsTests : SparkTestDriver
         await host.SendAsync("/spark/moderation/flag", Wire.Typed(MoHost.PostTypeId, new { reason = "meh" }, other), Carol);
         (await host.SendAsync("/spark/moderation/flag", Wire.Typed(MoHost.PostTypeId, new { reason = "" }, post), Carol)).Status.Should().Be(HttpStatusCode.BadRequest);
 
-        var caseId = ModerationIds.FlagCase(post);
+        var caseId = ModerationIds.FlagCase(post).Value;
         (await host.LoadAsync<ReviewCase>(caseId))!.FlagCount.Should().Be(2, "one open flag per user and post");
 
         (await host.SendAsync("/spark/moderation/cases", new { }, Bob)).Status.Should().Be(HttpStatusCode.NotFound, "no Review right");
         var (_, queue) = await host.ModeratorAsync("/spark/moderation/cases", new { });
-        queue.GetProperty("result").EnumerateArray().Select(c => c.GetProperty("id").GetString()).Should().BeEquivalentTo([caseId, ModerationIds.FlagCase(other)]);
+        queue.GetProperty("result").EnumerateArray().Select(c => c.GetProperty("id").GetString()).Should().BeEquivalentTo([caseId, ModerationIds.FlagCase(other).Value]);
 
         (await host.ModeratorAsync("/spark/moderation/case/decide", new { caseId, decision = "uphold" })).Status.Should().Be(HttpStatusCode.OK);
-        (await host.ModeratorAsync("/spark/moderation/case/decide", new { caseId = ModerationIds.FlagCase(other), decision = "decline" })).Status.Should().Be(HttpStatusCode.OK);
+        (await host.ModeratorAsync("/spark/moderation/case/decide", new { caseId = ModerationIds.FlagCase(other).Value, decision = "decline" })).Status.Should().Be(HttpStatusCode.OK);
 
         (await host.SummaryAsync(Bob)).Total.Should().Be(2, "flag upheld: +2, credited at once");
         (await host.SummaryAsync(Carol)).Total.Should().Be(2, "one upheld (+2), one declined (0)");
-        (await host.LoadAsync<ModerationFlag>(ModerationIds.Flag(Carol, other)))!.Status.Should().Be(ModerationCaseStatus.Declined);
+        (await host.LoadAsync<ModerationFlag>(ModerationIds.Flag(Carol, other).Value))!.Status.Should().Be(ModerationCaseStatus.Declined);
     }
 
     // ---- suspensions -----------------------------------------------------------------------------
@@ -334,9 +334,7 @@ public class ModerationToolsTests : SparkTestDriver
         await host.DrainAsync();
         (await host.EventsForAsync(Alice)).Should().NotContain(e => e.Kind == ReputationEventKinds.Reversal, "the author's own delete reverses nothing");
 
-        string? etag;
-        using (var session = host.Store.OpenAsyncSession())
-            etag = session.Advanced.GetChangeVectorFor(await session.LoadAsync<MoPost>(post));
+        var etag = await host.EtagAsync(post);
         (await host.ModeratorAsync("/spark/po/purge", Wire.Typed(MoHost.PostTypeId, new { etag }, id: post))).Status.Should().Be(HttpStatusCode.NoContent);
 
         await host.DrainAsync();

@@ -70,7 +70,7 @@ Routes that declare `IMemberOf<SparkGroup>` directly append their Path to `/spar
 
 - **Request body**: `{ objectTypeId, id, deleted?, retryResults? }` — `deleted` (`exclude` default, `include`, `only`) is honoured through the soft-delete row policy for holders of `ViewDeleted/T` (#460), so a row can be opened from the recycle bin
 - **Response shapes**:
-  - `200 OK` — a bare `PersistentObject` (**not** enveloped); `disabledActions` lists what `OnDisableActionsAsync` withheld for the stored object
+  - `200 OK` — a bare `PersistentObject` (**not** enveloped); `disabledActions` lists what `OnDisableActionsAsync` withheld for the stored object, and `notifications` (`[{ message, kind }]`, omitted when none) what the hooks said for its page (#735)
   - `404 Not Found` — object unknown, type unknown, or denied — indistinguishable by design
   - `449` on retry, enveloped
   - `401` on auth failure where signing in could help
@@ -109,7 +109,7 @@ Routes that declare `IMemberOf<SparkGroup>` directly append their Path to `/spar
     the reference to the parent.
   - The ng-spark create page calls this for every New.
 - **Response shapes**:
-  - `200 OK` — the constructed, unsaved `PersistentObject`, enveloped
+  - `200 OK` — the constructed, unsaved `PersistentObject`, enveloped; `notifications` carries what `OnNewAsync` added (#735)
   - `400 Bad Request` — `{ "errors": [...] }` when `OnNewAsync` refuses
   - `404 Not Found` — unknown type, or an `asDetailAttribute` the parent does not have
   - `449` on retry
@@ -232,7 +232,7 @@ Routes that declare `IMemberOf<SparkGroup>` directly append their Path to `/spar
   - `deleted?` — `exclude` (default) / `include` / `only`; honoured only for holders of `ViewDeleted/T` (#460, T2)
   - `retryResults?` — `OnQueryAsync` can prompt
 - **Response shapes**:
-  - `200 OK` — query result (bare): `{ columns, items, totalItems, skip, take }`. Each item is `{ id, breadcrumb?, etag?, values, typeHints? }`; `etag` is the change vector of the document behind the row — the document's, also for an index projection — which a delete from the list sends back (#467, D14). A row with no document behind it has none.
+  - `200 OK` — query result (bare): `{ columns, items, totalItems, skip, take, disabledActions, notifications? }`; `notifications` (`[{ message, kind }]`, omitted when none) is what `OnDisableActionsAsync` said for the query's page (#735). Each item is `{ id, breadcrumb?, etag?, values, typeHints? }`; `etag` is the change vector of the document behind the row — the document's, also for an index projection — which a delete from the list sends back (#467, D14). A row with no document behind it has none.
   - `400 Bad Request` — unknown sort columns
   - `404 Not Found` — query or parent not found
   - `449` on retry, enveloped

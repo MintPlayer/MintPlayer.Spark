@@ -15,17 +15,17 @@ namespace MintPlayer.Spark.Tests.Mcp;
 /// <summary>
 /// Setup 1 end to end (MCP PRD D4, D6, D11–D15, §4.6; plan M3a): personal access tokens created on the account
 /// page, their grants narrowing every call, store-backed groups, revocation (deletion, expiry, security stamp,
-/// lockout), and the account endpoints' ownership rule. Real Identity, real RavenDB, the real Mcp gate.
+/// lockout), and the account endpoints' ownership rule. Real Identity on the test's store, the real Mcp gate.
 /// </summary>
-public class McpPersonalAccessTokenTests(SparkSharedDatabase database)
-    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
+public class McpPersonalAccessTokenTests(McpSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<McpSharedDatabase>
 {
     private string Name(string localPart) => $"{localPart}-{Scope}";
 
     private async Task<(SparkEndpointFactory<GuardedContext> Factory, McpBrowser Browser, string UserId)> StartAsync(
         string user, Action<SparkMcpOptions>? configure = null, bool developer = true)
     {
-        var factory = McpAccountHost.Create(Store, configure);
+        var factory = McpAccountHost.Create(Database, configure);
         var created = await McpAccountHost.CreateUserAsync(factory, Name(user), developer);
         var browser = await McpBrowser.SignInAsync(factory.CreateClient(), Name(user));
         return (factory, browser, created.Id!);
@@ -52,7 +52,7 @@ public class McpPersonalAccessTokenTests(SparkSharedDatabase database)
         overview.Should().NotContain(token).And.NotContain(token.Split('.')[2], "the list never shows the token")
             .And.NotContain(PersonalAccessTokens.Hash(token), "nor its hash");
 
-        using var session = Store.OpenAsyncSession();
+        using var session = factory.OpenSession();
         var grant = await session.LoadAsync<AgentGrant>(AgentGrantIds.Prefix(userId) + created["key"]!.GetValue<string>());
         grant.Should().NotBeNull();
         grant!.TokenHash.Should().Be(PersonalAccessTokens.Hash(token));
@@ -149,8 +149,8 @@ public class McpPersonalAccessTokenTests(SparkSharedDatabase database)
         var (token, _) = await browser.CreateTokenAsync("agent");
         var client = factory.CreateClient();
 
-        var anonymous = await InitializeAsync(client);
-        var signedIn = await InitializeAsync(client, McpBrowser.Token(token));
+        var anonymous = await McpWire.InitializeAsync(client);
+        var signedIn = await McpWire.InitializeAsync(client, McpBrowser.Token(token));
 
         anonymous.Status.Should().Be(HttpStatusCode.Unauthorized, "every client signs in at connect (D17, S11)");
         anonymous.Response.Headers.WwwAuthenticate.ToString().Should().StartWith("Bearer").And.NotContain("resource_metadata",
@@ -184,10 +184,10 @@ public class McpPersonalAccessTokenTests(SparkSharedDatabase database)
         var (token, key) = await browser.CreateTokenAsync("agent");
         var id = AgentGrantIds.Prefix(userId) + key;
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = factory.OpenSession())
         {
             var grant = await session.LoadAsync<AgentGrant>(id);
-            grant.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+            grant!.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
             await session.SaveChangesAsync();
         }
         factory.GetService<AgentGrantStore>().Invalidate(id);
@@ -332,7 +332,7 @@ public class McpPersonalAccessTokenTests(SparkSharedDatabase database)
         await using var _f = factory;
         var (token, _) = await browser.CreateTokenAsync("agent", "Read, Write");
         var client = factory.CreateClient();
-        using (var session = Store.OpenAsyncSession())
+        using (var session = factory.OpenSession())
         {
             await session.StoreAsync(new GuardedDoc { Name = "web", IsVisible = true }, "GuardedDocs/pat-web-" + Scope);
             await session.SaveChangesAsync();
@@ -378,7 +378,7 @@ public class McpPersonalAccessTokenTests(SparkSharedDatabase database)
     public async Task An_explicit_personal_access_token_flag_starts_when_the_Authorization_package_is_wired()
     {
         // The factory starts the host, which resolves the setups: an explicit flag without its wiring throws there.
-        await using var factory = McpAccountHost.Create(Store, mcp => mcp.Authentication = EAgentAuthentication.PersonalAccessToken);
+        await using var factory = McpAccountHost.Create(Database, mcp => mcp.Authentication = EAgentAuthentication.PersonalAccessToken);
 
         (await ListToolsAsync(factory.CreateClient())).Status.Should().Be(HttpStatusCode.OK);
     }

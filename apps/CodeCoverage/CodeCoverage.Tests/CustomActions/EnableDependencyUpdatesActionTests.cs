@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Dependencies.Onboarding;
 using CodeCoverage.Entities;
@@ -17,7 +18,7 @@ namespace CodeCoverage.Tests.CustomActions;
 /// "Enable dependency updates" (dependency-updates PRD R22, R25, R26): every selected row re-checked, the allowed ones saved
 /// through Spark (so the switch's after-commit hook onboards them, R23), the others reported, never skipped silently.
 /// </summary>
-public class EnableDependencyUpdatesActionTests : CoverageRavenTest
+public class EnableDependencyUpdatesActionTests : CoverageTest
 {
     private static readonly string Foreign = Repository.DocumentId(EForgeProvider.GitHub, 920001);
 
@@ -30,8 +31,8 @@ public class EnableDependencyUpdatesActionTests : CoverageRavenTest
 
         public Task<IReadOnlyDictionary<string, string?>> CheckAsync(IReadOnlyList<Repository> repositories, CancellationToken cancellationToken = default)
         {
-            Checked.AddRange(repositories.Select(r => r.Id!));
-            return Task.FromResult<IReadOnlyDictionary<string, string?>>(repositories.ToDictionary(r => r.Id!, r => r.Id == RepositoryId ? DependencyOnboardingService.Owner : null));
+            Checked.AddRange(repositories.Select(r => r.Id.Value));
+            return Task.FromResult<IReadOnlyDictionary<string, string?>>(repositories.ToDictionary(r => r.Id.Value, r => string.Equals(r.Id.Value, RepositoryId, StringComparison.OrdinalIgnoreCase) ? DependencyOnboardingService.Owner : null));
         }
     }
 
@@ -50,7 +51,7 @@ public class EnableDependencyUpdatesActionTests : CoverageRavenTest
     [InlineData("without", "No")]
     public async Task The_allowed_rows_are_saved_through_spark_and_the_others_reported(string answer, string mergeQueue)
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync(enabled: false);
         await h.StoreAsync(new Repository { GitHubId = 920001, Name = "tool", FullName = "other-org/tool", OwnerLogin = "other-org" }, Foreign);
 
@@ -65,7 +66,7 @@ public class EnableDependencyUpdatesActionTests : CoverageRavenTest
         manager.GetTranslatedMessage("dependencyOnboarding.withoutMergeQueue", Arg.Any<object[]>()).Returns("without");
         manager.Retry.Result.Returns(new RetryResult { Option = answer });
 
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         var action = new EnableDependencyUpdatesAction(onboarding, database, session, manager, NullLogger<EnableDependencyUpdatesAction>.Instance);
         var args = new CustomActionArgs
         {
@@ -74,15 +75,15 @@ public class EnableDependencyUpdatesActionTests : CoverageRavenTest
 
         await action.ExecuteAsync(args);
 
-        onboarding.Checked.Should().Equal([RepositoryId, Foreign]);
+        onboarding.Checked.Should().Equal([RepositoryId.ToLowerInvariant(), Foreign.ToLowerInvariant()]);
         manager.Retry.Received(1).Action(Arg.Any<string>(), Arg.Is<string[]>(o => o.SequenceEqual(new[] { "with", "without" })), "with", null, null, true);
         saved.Should().ContainSingle();
-        saved[0].Id.Should().Be(RepositoryId);
+        saved[0].Id.Should().Be(RepositoryId.ToLowerInvariant());
         saved[0][nameof(Repository.DependencyUpdates)].Value.Should().Be("Enabled");
         saved[0][nameof(Repository.DependencyOnboardingMergeQueue)].Value.Should().Be(mergeQueue);
         var result = (DependencyOnboardingResult)args.Result!;
         result.Enabled.Should().Equal(["acme/widget"]);
-        result.NotEnabled.Should().ContainSingle().Which.Should().Be(new DependencyOnboardingRefusal(Foreign, "other-org/tool", "you don't manage this repository"));
+        result.NotEnabled.Should().ContainSingle().Which.Should().Be(new DependencyOnboardingRefusal(Foreign.ToLowerInvariant(), "other-org/tool", "you don't manage this repository"));
 
         // D-O14: the page's report is the framework's notifications, one for the enabled ones (how many, which, with or
         // without the merge queue) and one per repository that was not, with why.
@@ -98,13 +99,13 @@ public class EnableDependencyUpdatesActionTests : CoverageRavenTest
     [Fact]
     public async Task Nothing_is_saved_when_the_prompt_is_cancelled()
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync(enabled: false);
         var database = Substitute.For<IDatabaseAccess>();
         var manager = Substitute.For<IManager>();
         manager.Retry.Result.Returns(new RetryResult { Option = RetryResult.CancelOption });
 
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         await new EnableDependencyUpdatesAction(new ScriptedOnboarding(), database, session, manager, NullLogger<EnableDependencyUpdatesAction>.Instance)
             .ExecuteAsync(new CustomActionArgs { SelectedItems = [new QueryResultItem { Id = RepositoryId, Values = [] }] });
 

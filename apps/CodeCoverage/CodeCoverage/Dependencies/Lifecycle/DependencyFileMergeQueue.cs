@@ -1,6 +1,6 @@
 using CodeCoverage.Entities;
 using CodeCoverage.MergeQueue;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Dependencies.Lifecycle;
 
@@ -38,16 +38,12 @@ public static class DependencyFileMergeQueue
     /// </summary>
     /// <remarks>
     /// A patch, never a load-and-store: the run document is the saga's, and a whole-document store from another session
-    /// would overwrite whatever the saga wrote in between. The script writes only when the value differs, so the
-    /// document (and the saga's optimistic concurrency on it) is untouched while the file says the same thing; a
-    /// repository without a run document has nothing to record on, and the patch of a missing document is a no-op.
+    /// would overwrite whatever the saga wrote in between. A field set writes nothing when the stored value is the same
+    /// (#756 A2), so the document (and the saga's optimistic concurrency on it) is untouched while the file says the
+    /// same thing; a repository without a run document has nothing to record on, and the patch of a missing document
+    /// is skipped.
     /// </remarks>
-    public static void Record(IAsyncDocumentSession session, string repositoryId, string? yml, string defaultBranch)
-        => session.Advanced.Defer(new Raven.Client.Documents.Commands.Batches.PatchCommandData(
-            DependencyUpdateRun.ForRepository(repositoryId), null,
-            new Raven.Client.Documents.Operations.PatchRequest
-            {
-                Script = "if (this.FileMergeQueue !== args.state) { this.FileMergeQueue = args.state; }",
-                Values = { ["state"] = State(yml, defaultBranch) },
-            }));
+    public static void Record(ISparkSession session, string repositoryId, string? yml, string defaultBranch)
+        => session.PatchSet<DependencyUpdateRun, string?>(
+            DependencyUpdateRun.ForRepository(repositoryId), r => r.FileMergeQueue, State(yml, defaultBranch));
 }

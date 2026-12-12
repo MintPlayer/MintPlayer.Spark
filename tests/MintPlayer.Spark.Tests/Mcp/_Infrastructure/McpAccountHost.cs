@@ -12,7 +12,6 @@ using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Mcp;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.Tests.Mcp._Infrastructure;
 
@@ -36,9 +35,9 @@ internal static class McpAccountHost
         return models;
     }
 
-    public static SparkEndpointFactory<GuardedContext> Create(IDocumentStore store, Action<SparkMcpOptions>? configure = null)
+    public static SparkEndpointFactory<GuardedContext> Create(ISparkTestDatabase database, Action<SparkMcpOptions>? configure = null)
         => new(
-            store,
+            database,
             Models(),
             configureSpark: spark =>
             {

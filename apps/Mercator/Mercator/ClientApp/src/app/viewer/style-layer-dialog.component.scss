@@ -1,0 +1,16 @@
+/* A setting's name and its controls, centred on one line (bs-grid, §5.54); on a phone the name stands above them. */
+.field {
+  align-items: center;
+  row-gap: 0.25rem;
+  margin-top: 0.75rem;
+}
+
+.heading {
+  font-weight: 600;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}

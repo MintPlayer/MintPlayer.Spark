@@ -4,11 +4,13 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Replication;
-using MintPlayer.Spark.Replication.Abstractions.Configuration;
-using MintPlayer.Spark.Replication.Services;
-using NSubstitute;
+using MintPlayer.Spark.Replication.Feeds;
+using MintPlayer.Spark.Replication.Messages;
+using MintPlayer.Spark.Replication.Registry;
 
 namespace MintPlayer.Spark.Tests.Replication;
 
@@ -17,7 +19,7 @@ namespace MintPlayer.Spark.Tests.Replication;
 /// delegates to <see cref="SparkReplicationExtensions.AddSparkReplication"/> (covered
 /// elsewhere) and that the deferred middleware/endpoint registrations both land on the
 /// shared <see cref="SparkModuleRegistry"/> so <c>UseSpark()</c>/<c>MapSpark()</c> activate
-/// the startup work and the ETL endpoints.
+/// the startup check and the replication endpoints.
 /// </summary>
 public class SparkBuilderReplicationExtensionsTests
 {
@@ -40,11 +42,13 @@ public class SparkBuilderReplicationExtensionsTests
 
         builder.AddReplication(o => o.ModuleName = "Mod");
 
-        // Spot-check the registrations AddSparkReplication contributes; the full DI shape
-        // is pinned in SparkReplicationExtensionsTests.
-        builder.Services.Should().Contain(d => d.ServiceType == typeof(ModuleRegistrationService));
-        builder.Services.Should().Contain(d => d.ServiceType == typeof(EtlScriptCollector));
-        builder.Services.Should().Contain(d => d.ServiceType == typeof(EtlTaskManager));
+        // Spot-check the registrations AddSparkReplication contributes.
+        builder.Services.Should().Contain(d => d.ServiceType == typeof(IReplicationRegistry));
+        builder.Services.Should().Contain(d => d.ServiceType == typeof(FeedManager));
+        builder.Services.Should().Contain(d => d.ServiceType == typeof(ISparkReplicationControl));
+        builder.Services.Should().Contain(d => d.ServiceType == typeof(IRecipient<ReplicaWriteBack>));
+        builder.Services.Should().Contain(d => d.ServiceType == typeof(IRecipient<ReplicaPush>));
+        builder.Services.Should().Contain(d => d.ServiceType == typeof(ISparkUncheckedWriteObserver));
     }
 
     [Fact]
@@ -81,7 +85,7 @@ public class SparkBuilderReplicationExtensionsTests
         {
             ["Spark:Replication:ModuleName"] = "Fleet",
             ["Spark:Replication:ModuleUrl"] = "https://fleet.internal:5101",
-            ["Spark:Replication:SparkModulesDatabase"] = "SharedModules",
+            ["Spark:Replication:AllowEtl"] = "false",
             ["Spark:Replication:ClientCertificate:Mode"] = "Production",
             ["Spark:Replication:ClientCertificate:Thumbprint"] = "AB12CD34",
             ["Spark:Replication:ClientCertificate:CertificateFile"] = "/secrets/Fleet.pfx",
@@ -96,7 +100,7 @@ public class SparkBuilderReplicationExtensionsTests
 
         resolved.ModuleName.Should().Be("Fleet");
         resolved.ModuleUrl.Should().Be("https://fleet.internal:5101");
-        resolved.SparkModulesDatabase.Should().Be("SharedModules");
+        resolved.AllowEtl.Should().BeFalse();
         resolved.ClientCertificate.Mode.Should().Be(SparkReplicationCertificateMode.Production);
         resolved.ClientCertificate.Thumbprint.Should().Be("AB12CD34");
         resolved.ClientCertificate.CertificateFile.Should().Be("/secrets/Fleet.pfx");
@@ -139,17 +143,17 @@ public class SparkBuilderReplicationExtensionsTests
         act.Should().NotThrow("ISparkBuilder.Configuration is optional");
     }
 
+    /// <summary>D14: replication delivers through Messaging, so an app without it fails at startup, saying why.</summary>
     [Fact]
-    public void AddReplication_queues_a_middleware_action_that_only_fires_on_WebApplication()
+    public void AddReplication_refuses_to_start_without_Messaging()
     {
         var builder = NewBuilder();
-
         builder.AddReplication(o => o.ModuleName = "Mod");
 
-        // Non-WebApplication path takes the early-return branch; the action must run safely.
-        var app = Substitute.For<IApplicationBuilder>();
-        var act = () => builder.Registry.ApplyMiddleware(app, SparkMiddlewareStage.AfterSpark);
-        act.Should().NotThrow();
+        using var services = builder.Services.BuildServiceProvider();
+        var act = () => builder.Registry.ApplyMiddleware(new ApplicationBuilder(services), SparkMiddlewareStage.AfterSpark);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*AddMessaging*");
     }
 
     [Fact]
@@ -174,7 +178,7 @@ public class SparkBuilderReplicationExtensionsTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <c>/spark/sync/apply</c> and <c>/spark/etl/deploy</c> are machine endpoints authenticated by a
+    /// <c>/spark/sync/apply</c> and <c>/spark/replication/*</c> are machine endpoints authenticated by a
     /// pinned module client certificate over mTLS. They briefly carried
     /// <c>RequireAntiforgeryTokenAttribute(true)</c> as defence in depth, and that broke the feature:
     /// explicit antiforgery metadata is enforced <em>before</em> authentication and applies to
@@ -212,10 +216,8 @@ public class SparkBuilderReplicationExtensionsTests
         // Guard against a vacuous pass: if the mapping ever stops producing these, "no endpoint
         // requires a token" would be trivially true and this test would protect nothing.
         var patterns = routes.Select(r => r.RoutePattern.RawText).ToArray();
-        patterns.Should().Contain("/spark/sync/apply",
-            "this test is only meaningful while it is actually inspecting that endpoint");
-        patterns.Should().Contain("/spark/etl/deploy",
-            "this test is only meaningful while it is actually inspecting that endpoint");
+        foreach (var expected in new[] { "/spark/sync/apply", "/spark/replication/apply", "/spark/replication/digest" })
+            patterns.Should().Contain(expected, "this test is only meaningful while it is actually inspecting that endpoint");
 
         var gated = routes
             .Where(r => r.Metadata.GetMetadata<IAntiforgeryMetadata>() is { RequiresValidation: true })

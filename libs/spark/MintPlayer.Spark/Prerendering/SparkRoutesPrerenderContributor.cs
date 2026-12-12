@@ -3,6 +3,7 @@ using System.Text.Json;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Links;
 using MintPlayer.Spark.Abstractions.Prerendering;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Prerendering;
 
@@ -15,6 +16,7 @@ namespace MintPlayer.Spark.Prerendering;
 /// body) must change it here too, or the page misses it (logged as <c>[spark-ssr] miss</c>).
 /// </para>
 /// </summary>
+[Register(typeof(ISparkPrerenderContributor), ServiceLifetime.Scoped, "SparkPrerenderingServices", EGeneratedAccessibility.Internal, Mode = ERegistrationMode.TryAddEnumerable)]
 internal sealed partial class SparkRoutesPrerenderContributor : ISparkPrerenderContributor
 {
     private const string Api = "/spark";

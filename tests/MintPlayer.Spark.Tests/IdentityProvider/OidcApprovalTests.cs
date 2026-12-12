@@ -54,13 +54,13 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
 
     private async Task<OidcApplication> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         return await session.LoadAsync<OidcApplication>(id);
     }
 
     private async Task UpdateAsync(string id, Action<OidcApplication> change)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         change(await session.LoadAsync<OidcApplication>(id));
         await session.SaveChangesAsync();
     }
@@ -79,15 +79,15 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
     private async Task<string> SeedDeveloperRequestAsync(string localPart, string status = OidcDeveloperStatuses.Requested)
     {
         var user = await SeedUserAsync(UserEmail(localPart));
-        using var session = Store.OpenAsyncSession();
-        OidcDevelopers.Set(session, user.Id!, new OidcDeveloper { Status = status, TermsVersion = 1, RequestedAt = DateTime.UtcNow });
+        using var session = Store.OpenSession();
+        await OidcDevelopers.SetAsync(session, user.Id!, new OidcDeveloper { Status = status, TermsVersion = 1, RequestedAt = DateTime.UtcNow }, CancellationToken.None);
         await session.SaveChangesAsync();
         return user.Id!;
     }
 
     private async Task DecideDeveloperAsync(bool approve, params string[] userIds)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         await OidcDeveloperDecision.DecideAsync(
             Selected(userIds), approve, Substitute.For<IManager>(), session, As(Administrator), Developers, Audit,
             Factory.GetService<OidcPortalMail>(), Factory.GetService<OidcPortalLinks>(), CancellationToken.None);
@@ -176,9 +176,9 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
     {
         var email = UserEmail("dev");
         var user = await SeedUserAsync(email);
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Store.OpenSession())
         {
-            OidcDevelopers.Set(session, user.Id!, new OidcDeveloper { Status = OidcDeveloperStatuses.Revoked, TermsVersion = 1 });
+            await OidcDevelopers.SetAsync(session, user.Id!, new OidcDeveloper { Status = OidcDeveloperStatuses.Revoked, TermsVersion = 1 }, CancellationToken.None);
             await session.SaveChangesAsync();
         }
         var portal = await OidcPortalClient.SignInAsync(Client, email, Password);
@@ -197,10 +197,10 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
     private async Task SeedApiAsync(string owner, bool autoApprove = false)
     {
         _ = Factory;
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         await session.StoreAsync(new OidcResource
         {
-            Id = OidcScopeCatalog.ResourceId(ApiName),
+            Id = Id<OidcResource>.FromTrusted(OidcScopeCatalog.ResourceId(ApiName)),
             Kind = OidcResourceKinds.Api,
             Name = ApiName,
             DisplayName = TranslatedString.Create(ApiName),
@@ -216,7 +216,7 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
     {
         var added = scopes.Select(s => new OidcApplicationScope { Name = s }).ToList();
         app.Scopes.AddRange(added);
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         await OidcApplicationInterceptors.MarkCrossOwnerScopesAsync(session, app, added, requestedBy);
         return added;
     }
@@ -288,7 +288,7 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
     private async Task<OidcApplication> SeedPendingScopeApplicationAsync()
     {
         var app = await SeedApplicationAsync(ClientId("client"));
-        await UpdateAsync(app.Id!, a =>
+        await UpdateAsync(app.Id.Value, a =>
         {
             a.Members.Add(Member("SparkUsers/dev", OidcMemberRoles.Admin));
             a.Scopes.Add(new OidcApplicationScope
@@ -303,14 +303,14 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
 
     private async Task DecideScopeAsync(OidcApplication app, OidcPortalAccess access, bool approve)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         await OidcScopeDecision.DecideAsync(
             Selected($"{app.Id}|{ApiName}.read"), approve, Substitute.For<IManager>(), session, access, Audit,
             Factory.GetService<OidcPortalMail>(), CancellationToken.None);
     }
 
     private async Task<OidcApplicationScope> PendingScopeAsync(OidcApplication app)
-        => (await LoadAsync(app.Id!)).Scopes.Single(s => s.Name == ApiName + ".read");
+        => (await LoadAsync(app.Id.Value)).Scopes.Single(s => s.Name == ApiName + ".read");
 
     [Fact]
     public async Task The_api_owner_approves_a_pending_scope()
@@ -359,7 +359,7 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
     private async Task<OidcApplication> SeedDevelopmentApplicationAsync(string adminId)
     {
         var app = await SeedApplicationAsync(ClientId("client"));
-        await UpdateAsync(app.Id!, a =>
+        await UpdateAsync(app.Id.Value, a =>
         {
             a.Mode = OidcApplicationModes.Development;
             a.Members.Add(Member(adminId, OidcMemberRoles.Admin));
@@ -370,12 +370,12 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
 
     private async Task SwitchToLiveAsync(OidcApplication app, OidcPortalAccess access, bool requireReview)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         var action = new SwitchToLiveAction(
             manager: Substitute.For<IManager>(), session: session, access: access, audit: Audit, options: new Options(requireReview));
         await action.ExecuteAsync(new CustomActionArgs
         {
-            Parent = new PersistentObject { Id = app.Id, Name = nameof(OidcApplication), ObjectTypeId = Guid.NewGuid() },
+            Parent = new PersistentObject { Id = app.Id.Value, Name = nameof(OidcApplication), ObjectTypeId = Guid.NewGuid() },
         });
     }
 
@@ -386,7 +386,7 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
 
         await SwitchToLiveAsync(app, Access("SparkUsers/app-admin", administrator: false), requireReview: false);
 
-        var stored = await LoadAsync(app.Id!);
+        var stored = await LoadAsync(app.Id.Value);
         stored.Mode.Should().Be(OidcApplicationModes.Live);
         stored.GoLiveReview.Should().BeNull();
     }
@@ -398,7 +398,7 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
 
         await SwitchToLiveAsync(app, Access("SparkUsers/app-admin", administrator: false), requireReview: true);
 
-        var stored = await LoadAsync(app.Id!);
+        var stored = await LoadAsync(app.Id.Value);
         stored.Mode.Should().Be(OidcApplicationModes.Development, "the switch waits for an administrator");
         stored.GoLiveReview!.Status.Should().Be(OidcScopeStatuses.Pending);
         stored.GoLiveReview!.RequestedBy.Should().Be("SparkUsers/app-admin");
@@ -412,23 +412,23 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
 
         await SwitchToLiveAsync(app, Access("SparkUsers/team-dev", administrator: false), requireReview: false);
 
-        var stored = await LoadAsync(app.Id!);
+        var stored = await LoadAsync(app.Id.Value);
         stored.Mode.Should().Be(OidcApplicationModes.Development);
         stored.GoLiveReview.Should().BeNull();
     }
 
     private async Task DecideGoLiveAsync(OidcApplication app, OidcPortalAccess access, bool approve)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         await OidcGoLiveDecision.DecideAsync(
-            Selected(app.Id!), approve, Substitute.For<IManager>(), session, access, Audit,
+            Selected(app.Id.Value), approve, Substitute.For<IManager>(), session, access, Audit,
             Factory.GetService<OidcPortalMail>(), CancellationToken.None);
     }
 
     private async Task<OidcApplication> SeedGoLiveRequestAsync()
     {
         var app = await SeedDevelopmentApplicationAsync("SparkUsers/app-admin");
-        await UpdateAsync(app.Id!, a => a.GoLiveReview = new OidcReviewDecision
+        await UpdateAsync(app.Id.Value, a => a.GoLiveReview = new OidcReviewDecision
         {
             Status = OidcScopeStatuses.Pending, RequestedBy = "SparkUsers/app-admin", RequestedAt = DateTime.UtcNow,
         });
@@ -442,7 +442,7 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
 
         await DecideGoLiveAsync(app, Access(Administrator, administrator: true), approve: true);
 
-        var stored = await LoadAsync(app.Id!);
+        var stored = await LoadAsync(app.Id.Value);
         stored.Mode.Should().Be(OidcApplicationModes.Live);
         stored.GoLiveReview!.Status.Should().Be(OidcScopeStatuses.Approved);
         stored.GoLiveReview!.DecidedBy.Should().Be(Administrator);
@@ -455,7 +455,7 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
 
         await DecideGoLiveAsync(app, Access(Administrator, administrator: true), approve: false);
 
-        var stored = await LoadAsync(app.Id!);
+        var stored = await LoadAsync(app.Id.Value);
         stored.Mode.Should().Be(OidcApplicationModes.Development);
         stored.GoLiveReview!.Status.Should().Be(OidcScopeStatuses.Rejected);
     }
@@ -468,7 +468,7 @@ public class OidcApprovalTests(OidcSharedHost host) : OidcTestHost(host), IClass
 
         await DecideGoLiveAsync(app, Access("SparkUsers/app-admin", administrator: false), approve: true);
 
-        var stored = await LoadAsync(app.Id!);
+        var stored = await LoadAsync(app.Id.Value);
         stored.Mode.Should().Be(OidcApplicationModes.Development);
         stored.GoLiveReview!.Status.Should().Be(OidcScopeStatuses.Pending);
     }

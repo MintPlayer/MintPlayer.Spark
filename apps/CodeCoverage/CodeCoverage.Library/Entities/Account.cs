@@ -1,4 +1,5 @@
 using CodeCoverage.Forge;
+using CodeCoverage.LookupReferences;
 using MintPlayer.Spark.Abstractions;
 
 namespace CodeCoverage.Entities;
@@ -9,10 +10,11 @@ namespace CodeCoverage.Entities;
 /// webhook upserts are idempotent.
 /// </summary>
 [GenerateIndex]
-public class Account : IForgeConnectable
+[IdKind(SparkIdKind.Natural)]
+public partial class Account : IForgeConnectable
 {
     /// <summary>Document id of this account, <c>Accounts/{GitHubId}</c>.</summary>
-    public string? Id { get; set; }
+    public Id<Account> Id { get; set; }
 
     /// <summary>GitHub's numeric id for this user or organization; stable even when the login is renamed.</summary>
     /// <remarks>
@@ -29,7 +31,18 @@ public class Account : IForgeConnectable
     public string Type { get; set; } = "User";
 
     /// <summary>URL of the account's GitHub avatar image, shown next to the login.</summary>
+    /// <remarks>Synced from the forge and read-only here. Shown only while there is no <see cref="CustomAvatar"/>.</remarks>
     public string? AvatarUrl { get; set; }
+
+    /// <summary>A profile picture the account's owner uploaded, shown instead of the forge's avatar.</summary>
+    /// <remarks>
+    /// #700 M11 (PRD Q15). Only a managed owner may change it (<c>AccountActions</c> narrows writes); administrators can
+    /// clear it (<c>ClearAvatar</c>). It is re-encoded on upload and scanned before it is served, and it is as visible as the
+    /// account itself: its download answers the uniform 401/404 to anyone who may not read the account.
+    /// <c>AccountAvatar.Resolve</c> (the app) is what every page shows. [IgnoreForIndex]: a stored file has no business in an index.
+    /// </remarks>
+    [IgnoreForIndex]
+    public SparkImage? CustomAvatar { get; set; }
 
     /// <summary>GitHub App installation on this account, when the app is installed.</summary>
     /// <remarks>
@@ -134,6 +147,18 @@ public class Account : IForgeConnectable
     public LookupReferences.EMergeQueueBypassRole MergeQueueBypassRole { get; set; }
 
     /// <summary>
+    /// The lowest GitHub repository role whose holders may promote the release lines with <c>/release</c>, in every
+    /// repository of this account that does not set its own.
+    /// </summary>
+    /// <remarks>
+    /// Segment P, P3 (<c>docs/release_lines_recovery_plan.md</c> §2b); a repository overrides it with
+    /// <see cref="Repository.ReleaseRole"/>. Maintain by default. [IgnoreForIndex]: see <see cref="MergeQueueApprovalFloor"/>.
+    /// </remarks>
+    [IgnoreForIndex]
+    [LookupReference(typeof(LookupReferences.ReleaseRole))]
+    public LookupReferences.EReleaseRole ReleaseRole { get; set; }
+
+    /// <summary>
     /// Keep a rolling dependency-update pull request in every repository of this account that does not decide for itself.
     /// </summary>
     /// <remarks>
@@ -215,6 +240,20 @@ public class Account : IForgeConnectable
     /// <summary>Whether the app cuts <c>release/&lt;major&gt;.x</c> when a platform major moves (D12). On by default, backfilled like <see cref="ReleaseOnTag"/>.</summary>
     [IgnoreForIndex]
     public bool AutoCutReleaseBranches { get; set; } = true;
+
+    /// <summary>
+    /// Whether the app keeps a changelog of this account's repositories and corrects their pull-request titles for it.
+    /// Off by default: it edits somebody else's pull requests.
+    /// </summary>
+    /// <remarks>docs/coverage_changelog_PRD.md D3, D6. A repository overrides it with <see cref="Repository.Changelog"/>.</remarks>
+    [IgnoreForIndex]
+    public bool Changelog { get; set; }
+
+    /// <summary>Whether onboarding adds a "Type of change" section to the pull-request template.</summary>
+    /// <remarks>docs/coverage_changelog_PRD.md D12, D13. The enum's zero is Enabled, so stored accounts read the default.</remarks>
+    [IgnoreForIndex]
+    [LookupReference(typeof(PrTemplateDefault))]
+    public EPrTemplateDefault PrTemplate { get; set; }
 
     /// <summary>The size scale, one label per row (D2). The app creates, renames and deletes these labels itself (D3).</summary>
     [IgnoreForIndex]

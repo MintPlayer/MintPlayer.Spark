@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The mintplayer.com application's own tests (#601: media URLs, thumbnails, the song page's load). -->
+  <!--
+    The mintplayer.com application's own tests (#601: media URLs, thumbnails, the song page's load). Since #756 M5 they
+    run on the neutral harness, on the store SPARK_TEST_DATABASE names (CI sets RavenDB), and boot the real Program
+    (tests/Shared/SparkAppRouteHost.cs): one application per test process.
+  -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -17,9 +21,10 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="MintPlayer.Assertions" Version="11.0.0-rc.6" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
-    <PackageReference Include="WireMock.Net" Version="2.19.0" />
+    <PackageReference Include="MintPlayer.Assertions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="WireMock.Net" Version="2.21.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
       <PrivateAssets>all</PrivateAssets>
@@ -30,15 +35,30 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="MintPlayer.Assertions" />
+    <Using Include="MintPlayer.Spark.Testing" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing\MintPlayer.Spark.Testing.csproj" />
+    <Compile Include="..\..\..\tests\Shared\SparkAppRouteHost.cs" Link="_Shared\SparkAppRouteHost.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\MintPlayer.Spark.Testing.RavenDB.csproj" />
+    <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\MintPlayer.Spark.Testing.PostgreSql.csproj" />
     <ProjectReference Include="..\MintPlayer\MintPlayer.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <None Include="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!--
+    #777 D6: the repository's switching provider. This suite runs its SparkDatabase=Any classes on every store, one CI
+    leg each, so its database line (SparkTestDatabase.cs) names this provider, which picks the store
+    SPARK_TEST_DATABASE names.
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\..\tests\Shared\SparkCiTestDatabaseProvider.cs" Link="_Shared\SparkCiTestDatabaseProvider.cs" />
   </ItemGroup>
 
 </Project>

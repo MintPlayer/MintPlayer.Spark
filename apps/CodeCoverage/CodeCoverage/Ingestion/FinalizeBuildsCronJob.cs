@@ -2,10 +2,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Cron;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Ingestion;
 
@@ -17,10 +15,11 @@ namespace CodeCoverage.Ingestion;
 /// </summary>
 public partial class FinalizeBuildsCronJob : ISparkCronJob
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly MintPlayer.Spark.Messaging.Abstractions.IMessageBus messageBus;
     [Inject] private readonly ILogger<FinalizeBuildsCronJob> logger;
+    [Inject] private readonly Webhooks.CoverageWebhookQueue webhooks;
 
     public static string CronSchedule => "* * * * *";
 
@@ -33,11 +32,11 @@ public partial class FinalizeBuildsCronJob : ISparkCronJob
         var debounceCutoff = now - DebounceAfterLastUpload;
         var timeoutCutoff = now - TimeoutAfterCreation;
 
-        var openBuilds = await session.Query<Build, Indexes.Builds_Overview>()
+        var openBuildsRows = await session.ToListAsync(session.Query<Indexes.VBuild, Indexes.Builds_Overview_View>()
             .Where(b => b.Status == "Open")
             .Where(b => b.LastUploadAtUtc < debounceCutoff || b.CreatedAtUtc < timeoutCutoff)
-            .Take(128)
-            .ToListAsync(cancellationToken);
+            .Take(128), cancellationToken);
+        var openBuilds = await session.LoadDocumentsAsync<Build>(openBuildsRows.Select(r => r.Id), cancellationToken);
 
         if (openBuilds.Count == 0)
             return;
@@ -74,7 +73,7 @@ public partial class FinalizeBuildsCronJob : ISparkCronJob
                           + "The parse worker did not complete — retry the upload; re-parsing is safe and merges idempotently.";
                 }
             }
-            await BuildFinalizer.Finalize(session, forges, build, reason, cancellationToken);
+            await BuildFinalizer.Finalize(session, forges, build, reason, cancellationToken, webhooks);
             logger.LogInformation("Finalized build {BuildId} ({Reason})", build.Id, reason);
             finalized.Add(build);
         }
@@ -89,12 +88,12 @@ public partial class FinalizeBuildsCronJob : ISparkCronJob
         // publishes feedback once the commit's headline is rebuilt.
         foreach (var build in finalized)
         {
-            if (build.Id is null)
+            if (build.Id.IsEmpty)
                 continue;
             if (build.Commit is not null)
-                await messageBus.BroadcastAsync(new AssembleCommitMessage { CommitId = build.Commit, BuildId = build.Id }, cancellationToken);
+                await messageBus.BroadcastAsync(new AssembleCommitMessage { CommitId = build.Commit, BuildId = build.Id.Value }, cancellationToken);
             else
-                await messageBus.BroadcastAsync(new Feedback.PublishFeedbackMessage { BuildId = build.Id }, cancellationToken);
+                await messageBus.BroadcastAsync(new Feedback.PublishFeedbackMessage { BuildId = build.Id.Value }, cancellationToken);
         }
     }
 }

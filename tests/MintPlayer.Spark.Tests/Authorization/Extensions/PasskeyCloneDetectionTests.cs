@@ -75,7 +75,7 @@ public class PasskeyCloneDetectionTests : SparkTestDriver
 
     private async Task<(AccountTestHost Host, SoftwareAuthenticator Authenticator, string UserId)> StartAsync(uint storedCount)
     {
-        var host = await AccountTestHost.StartAsync(Store, SparkLocalCredentials.Disabled,
+        var host = await AccountTestHost.StartAsync(Database, SparkLocalCredentials.Disabled,
             configure: o => o.Passkeys = SparkPasskeys.Enabled,
             services: s => s.Configure<IdentityPasskeyOptions>(o =>
             {

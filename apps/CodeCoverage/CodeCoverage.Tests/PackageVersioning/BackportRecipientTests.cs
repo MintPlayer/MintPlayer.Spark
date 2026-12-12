@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -6,7 +8,6 @@ using CodeCoverage.PackageVersioning;
 using CodeCoverage.Tests.MergeQueue;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.PackageVersioning;
@@ -15,9 +16,9 @@ namespace CodeCoverage.Tests.PackageVersioning;
 /// #153 M10 (D10): who may ask for a backport, and that a line naming no release branch refuses the whole request
 /// before the writer is reached.
 /// </summary>
-public class BackportRecipientTests : CoverageRavenTest
+public class BackportRecipientTests : CoverageTest
 {
-    private const string RepositoryId = "Repositories/153";
+    private const string RepositoryId = "repositories/153";
     private static readonly string Merge = new('c', 40);
 
     private readonly FakeForgeVersioning forge = new()
@@ -29,6 +30,8 @@ public class BackportRecipientTests : CoverageRavenTest
     private readonly IGitWriterSidecar writer = Substitute.For<IGitWriterSidecar>();
     private readonly IBackportRegenerationEngine regenerations = Substitute.For<IBackportRegenerationEngine>();
     private readonly FakeOutbox outbox = new();
+    private readonly RecordingWebhooks webhooks = new();
+    private Tests.Commands.FakeCommentReactions Reactions { get; } = new();
 
     public BackportRecipientTests()
     {
@@ -45,25 +48,29 @@ public class BackportRecipientTests : CoverageRavenTest
             .Returns(new ForgePushAccess(new ForgeWriterAccess("https://example.invalid/acme/widgets.git", "https://example.invalid/acme/widgets.git", "x", "y"), null));
     }
 
-    private Task HandleAsync(IDocumentStore store, string actor, EBackportSource source, params string[] lines)
+    /// <summary>The scope's session of the run <see cref="HandleAsync(ISparkStore, string, EBackportSource, string[])"/> starts.</summary>
+    private ISparkSession? runSession;
+
+    private Task HandleAsync(ISparkStore store, string actor, EBackportSource source, params string[] lines)
         => HandleAsync(store, actor, source, false, lines);
 
-    private async Task HandleAsync(IDocumentStore store, string actor, EBackportSource source, bool draft, params string[] lines)
+    private async Task HandleAsync(ISparkStore store, string actor, EBackportSource source, bool draft, params string[] lines)
     {
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository { FullName = "acme/widgets", Provider = EForgeProvider.GitHub, DefaultBranch = "main" }, RepositoryId);
             await seed.SaveChangesAsync();
         }
-        using var session = store.OpenAsyncSession();
-        await new BackportRecipient(session, new SingleForgeResolver(integration), [forge], [git], writer, regenerations, outbox, TimeProvider.System, NullLogger<BackportRecipient>.Instance)
+        using var session = store.OpenSession();
+        runSession = session;
+        await new BackportRecipient(session, new SingleForgeResolver(integration), [forge], [git], writer, regenerations, outbox, TimeProvider.System, Tests.Commands.CommandTestKit.Lifecycle(store, Reactions), NullLogger<BackportRecipient>.Instance, webhooks.Publisher)
             .HandleAsync(new BackportMessage { RepositoryId = RepositoryId, Number = 7, Lines = lines, ActorLogin = actor, Source = source, Draft = draft });
     }
 
     [Fact]
     public async Task A_line_naming_no_release_branch_refuses_the_whole_request()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
 
         await HandleAsync(store, "maintainer", EBackportSource.Comment, "8.x", "9.x");
 
@@ -96,7 +103,7 @@ public class BackportRecipientTests : CoverageRavenTest
     [InlineData(EBackportSource.Label, false)]
     public async Task An_unmerged_pull_request_is_told_to_use_the_label_only_when_asked_by_comment(EBackportSource source, bool commented)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         forge.PullRequest = forge.PullRequest! with { Merged = false, MergeCommitSha = null };
 
         await HandleAsync(store, "maintainer", source, "8.x");
@@ -109,7 +116,7 @@ public class BackportRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_without_a_versioning_section_has_nothing_to_backport_to()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>()).Returns("coverage:\n  minimum: 80\n");
 
         await HandleAsync(store, "maintainer", EBackportSource.Comment, "8.x");
@@ -129,7 +136,7 @@ public class BackportRecipientTests : CoverageRavenTest
     [MemberData(nameof(WriterUnavailable))]
     public async Task A_writer_that_cannot_run_the_backport_says_so_and_ends_the_credential(string why, Exception? thrown)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         if (why == "no-access")
             git.GetWriterAccessAsync(Arg.Any<Repository>(), null, false, Arg.Any<CancellationToken>()).Returns(new ForgePushAccess(null, "App not installed"));
         else
@@ -142,9 +149,31 @@ public class BackportRecipientTests : CoverageRavenTest
     }
 
     [Fact]
+    public async Task A_promoted_current_line_takes_no_backport_while_a_past_line_still_does()
+    {
+        var store = Store;
+        integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>())
+            .Returns("versioning:\n  lines:\n    current: promote\n    trigger: manual\n    workflow: release.yml\n");
+        foreach (var major in new[] { "10", "11" })
+            git.GetBranchHeadAsync(Arg.Any<Repository>(), $"release/dotnet-{major}.x", Arg.Any<CancellationToken>()).Returns(new string(major[1], 40));
+        git.ListBranchesAsync(Arg.Any<Repository>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(["release/dotnet-10.x", "release/dotnet-11.x"]);
+        GitWriterBackportRequest? sent = null;
+        writer.VersioningBackportAsync(Arg.Do<GitWriterBackportRequest>(r => sent = r), Arg.Any<CancellationToken>())
+            .Returns(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null,
+                [Target(GitWriterBackportTargetResult.Exists) with { Branch = "release/dotnet-10.x" }], null, 1));
+
+        await HandleAsync(store, "maintainer", EBackportSource.Comment, "dotnet-11.x");
+        forge.Comments.Single().Body.Should().Contain("`release/dotnet-11.x` is a current line, promoted with `/release`");
+        await writer.DidNotReceiveWithAnyArgs().VersioningBackportAsync(default!, default);
+
+        await HandleAsync(store, "maintainer", EBackportSource.Comment, "dotnet-10.x", "dotnet-11.x");
+        sent!.Targets.Select(t => t.Branch).Should().Equal("release/dotnet-10.x");
+    }
+
+    [Fact]
     public async Task A_conflict_names_the_files_and_the_cherry_pick_and_a_failure_its_reason()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null,
             [new("release/8.x", "backport/7-8.x", null, GitWriterBackportTargetResult.Conflicted, ["src/Guard.cs"])], null, 1));
 
@@ -153,17 +182,23 @@ public class BackportRecipientTests : CoverageRavenTest
         forge.Comments.Single().Body.Should().Contain("- `release/8.x`: conflicts; nothing was pushed (see below).")
             .And.Contain("`src/Guard.cs`").And.Contain($"git cherry-pick -x {Merge}\n");
         forge.OpenedPullRequests.Should().BeEmpty();
+        var conflicted = await AttemptAsync(store, "release/8.x");
+        conflicted.Outcome.Should().Be(BackportAttempt.Conflicted);
+        conflicted.Detail.Should().Be("src/Guard.cs");
+        conflicted.SourceSha.Should().Be(Merge);
 
         WriterAnswers(new GitWriterBackportResult("failed", "clone-failed", null, null, null, "remote hung up", 1));
         await HandleAsync(store, "maintainer", EBackportSource.Label, "8.x");
 
         forge.Comments[1].Body.Should().Be("The backport failed (clone-failed). remote hung up");
+        // A retry overwrites the record: the latest outcome holds.
+        (await AttemptAsync(store, "release/8.x")).Should().BeEquivalentTo(new { Outcome = BackportAttempt.Failed, Detail = "The backport failed (clone-failed). remote hung up" });
     }
 
     [Fact]
     public async Task Each_line_reports_what_happened_to_it()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         foreach (var major in new[] { "7", "6" })
             git.GetBranchHeadAsync(Arg.Any<Repository>(), $"release/{major}.x", Arg.Any<CancellationToken>()).Returns(new string(major[0], 40));
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null,
@@ -181,12 +216,15 @@ public class BackportRecipientTests : CoverageRavenTest
             + "- `release/7.x`: already holds this change.\n"
             + "- `release/6.x`: the push was rejected. protected branch");
         forge.OpenedPullRequests.Should().BeEmpty();
+        (await AttemptAsync(store, "release/8.x")).Outcome.Should().Be(BackportAttempt.BranchExists);
+        (await AttemptAsync(store, "release/7.x")).Outcome.Should().Be(BackportAttempt.AlreadyOnLine);
+        (await AttemptAsync(store, "release/6.x")).Should().BeEquivalentTo(new { Outcome = BackportAttempt.Failed, Detail = "the push was rejected. protected branch" });
     }
 
     [Fact]
     public async Task A_raised_first_party_package_is_diagnosed_whatever_the_lines_outcome()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null,
             [Target(GitWriterBackportTargetResult.Empty) with { Raises = [new("package.json", "npm", "@acme/ui", "^9.1.0", "^9.2.0", "^8.4.0")] }], null, 1));
 
@@ -198,9 +236,32 @@ public class BackportRecipientTests : CoverageRavenTest
     }
 
     [Fact]
+    public async Task D13_a_platform_only_move_has_nothing_left_and_a_mixed_one_says_what_the_line_kept()
+    {
+        // #638 D13: Tools' master went net10.0;net11.0 → net11.0; release/dotnet-10.x keeps net10.0.
+        var store = Store;
+        git.GetBranchHeadAsync(Arg.Any<Repository>(), "release/7.x", Arg.Any<CancellationToken>()).Returns(new string('7', 40));
+        GitWriterPlatformKept tfm = new("Lib/Lib.csproj", "TargetFramework", "net10.0;net11.0", "net11.0", "net10.0");
+        WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null,
+        [
+            Target(GitWriterBackportTargetResult.Created) with { Kept = [tfm] },
+            Target(GitWriterBackportTargetResult.Empty) with { Branch = "release/7.x", Head = "backport/7-7.x", Kept = [tfm] },
+        ], null, 1));
+
+        await HandleAsync(store, "maintainer", EBackportSource.Label, "8.x", "7.x");
+
+        forge.OpenedPullRequests.Should().ContainSingle().Which.Body.Should().Contain(
+            "This line keeps its platform where the change moves it off the line's major:\n"
+            + "- `Lib/Lib.csproj`: TargetFramework stays `net10.0` (the change went from `net10.0;net11.0` to `net11.0`)\n");
+        forge.Comments.Single().Body.Should().Contain(
+            "- `release/7.x`: nothing left to backport after normalization: the change only moves the platform off this line's major.");
+        (await AttemptAsync(store, "release/7.x")).Should().BeEquivalentTo(new { Outcome = BackportAttempt.AlreadyOnLine, Detail = "nothing left after normalization" });
+    }
+
+    [Fact]
     public async Task The_commit_subjects_sent_are_one_line_each_and_bounded()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         git.GetPullRequestCommitsAsync(Arg.Any<Repository>(), 7, Arg.Any<CancellationToken>()).Returns(
         [
             new ForgePullRequestCommit("a", null, null, null, false, "fix: guard\n\nThe body is not a subject."),
@@ -214,7 +275,15 @@ public class BackportRecipientTests : CoverageRavenTest
         await writer.Received(1).VersioningBackportAsync(
             Arg.Is<GitWriterBackportRequest>(r => r.Subjects.SequenceEqual(new[] { "fix: guard", "(no subject)", new string('x', 256) })),
             Arg.Any<CancellationToken>());
-        forge.Comments.Should().BeEmpty("a backport with no targets to report says nothing");
+        // Segment B: a line the writer does not report is a lost backport, so it is said and recorded.
+        forge.Comments.Single().Body.Should().Contain("- `release/8.x`: the git writer did not report this line; add the label again to retry.");
+        (await AttemptAsync(store, "release/8.x")).Outcome.Should().Be(BackportAttempt.Failed);
+    }
+
+    private static async Task<BackportAttempt> AttemptAsync(ISparkStore store, string branch, string? line = null)
+    {
+        using var check = store.OpenSession();
+        return (await check.LoadAsync<BackportAttempt>(BackportAttempt.DocumentId(EForgeProvider.GitHub, 0, 7, line ?? branch)))!;
     }
 
     public static TheoryData<Exception> ForgeFailures => new()
@@ -227,18 +296,46 @@ public class BackportRecipientTests : CoverageRavenTest
     [MemberData(nameof(ForgeFailures))]
     public async Task A_forge_that_refuses_or_fails_is_logged_not_thrown(Exception thrown)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         git.GetActorRoleAsync(Arg.Any<Repository>(), "maintainer", Arg.Any<CancellationToken>()).Returns<EForgeRepositoryRole>(_ => throw thrown);
 
         await HandleAsync(store, "maintainer", EBackportSource.Comment, "8.x");
 
         forge.Comments.Should().BeEmpty();
+        // Segment B: no comment could be posted, so the repository page shows it, under the line's name as asked.
+        var attempt = await AttemptAsync(store, "8.x");
+        attempt.Outcome.Should().Be(BackportAttempt.Failed);
+        attempt.Detail.Should().StartWith(thrown is ForgeAccessDeniedException ? "the App is missing the pull_requests=write permission" : "the forge answered an error");
+    }
+
+    /// <summary>
+    /// #536 D50: the failure is recorded in the run's own session after Clear(), which keeps the run's request count. Before,
+    /// a fresh session had RavenDB's 30 requests of its own; a run that used its budget must still leave the record.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_run_that_used_its_request_budget_before_the_forge_failed_still_records_the_failure()
+    {
+        Skip.IfNot(Store.ProviderName == SparkStoreProviders.RavenDb, "The cap of 30 requests is RavenDB's session budget (#777).");
+        var store = Store;
+        // The run spends its whole budget, then the forge fails; recording the failure needs one more request (the save).
+        async Task<EForgeRepositoryRole> SpendThenFail()
+        {
+            var session = runSession!.AsRavenSession();
+            while (session.Advanced.NumberOfRequests < session.Advanced.MaxNumberOfRequestsPerSession)
+                await session.LoadAsync<BackportAttempt>($"backportattempts/elsewhere-{session.Advanced.NumberOfRequests}");
+            throw new ForgeRequestException("GitHub answered 502", 502);
+        }
+        git.GetActorRoleAsync(Arg.Any<Repository>(), "maintainer", Arg.Any<CancellationToken>()).Returns(_ => SpendThenFail());
+
+        await HandleAsync(store, "maintainer", EBackportSource.Comment, "8.x");
+
+        (await AttemptAsync(store, "8.x")).Should().BeEquivalentTo(new { Outcome = BackportAttempt.Failed });
     }
 
     [Fact]
     public async Task A_label_or_comment_needs_write_access_but_a_merge_does_not()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         writer.VersioningBackportAsync(Arg.Any<GitWriterBackportRequest>(), Arg.Any<CancellationToken>()).Returns(new GitWriterBackportResult(
             GitWriterBackportResult.Backported, null, "squash", null,
             [new("release/8.x", "backport/7-8.x", new string('d', 40), GitWriterBackportTargetResult.Created, [])], null, 1));
@@ -278,7 +375,7 @@ public class BackportRecipientTests : CoverageRavenTest
     [Fact]
     public async Task The_default_branch_rules_go_with_every_target_and_resolutions_are_listed()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>())
             .Returns(QueueYml + "    - path: \"**/packages.lock.json\"\n      strategy: take-base\n");
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null,
@@ -297,7 +394,7 @@ public class BackportRecipientTests : CoverageRavenTest
     public async Task A_conflicting_line_still_lets_the_clean_line_open_its_pull_request()
     {
         // #570 D6: lines are independent.
-        using var store = GetDocumentStore();
+        var store = Store;
         git.GetBranchHeadAsync(Arg.Any<Repository>(), "release/7.x", Arg.Any<CancellationToken>()).Returns(new string('7', 40));
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null,
         [
@@ -321,7 +418,7 @@ public class BackportRecipientTests : CoverageRavenTest
     public async Task The_backport_section_sends_draft_and_markers_and_a_drafted_line_opens_a_draft()
     {
         // #570 M5, PRD §5.8: D7 onConflict draft and D8 markers, from the default branch.
-        using var store = GetDocumentStore();
+        var store = Store;
         integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>())
             .Returns("versioning:\nbackport:\n  onConflict: draft\n  markers:\n    disable: [setup-action]\n    packages: [\"@mintplayer/*\"]\n");
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null,
@@ -335,6 +432,7 @@ public class BackportRecipientTests : CoverageRavenTest
         forge.DraftHeads.Should().Equal("backport/7-8.x");
         forge.OpenedPullRequests.Single().Body.Should().Contain("**It conflicts**").And.EndWith("- `src/Guard.cs`\n\n" + Marker7);
         forge.Comments.Single().Body.Should().Contain("a draft with 1 conflicting file to resolve").And.NotContain("conflicts on:");
+        (await AttemptAsync(store, "release/8.x")).Should().BeEquivalentTo(new { Outcome = BackportAttempt.Drafted, PullRequest = (int?)1000, Detail = "src/Guard.cs" });
     }
 
     [Theory]   // T1: a /backport comment (with or without --draft) by anyone below write runs nothing
@@ -343,7 +441,7 @@ public class BackportRecipientTests : CoverageRavenTest
     [InlineData(EForgeRepositoryRole.Triage, true)]
     public async Task A_backport_comment_without_write_access_runs_nothing(EForgeRepositoryRole role, bool draft)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         git.GetActorRoleAsync(Arg.Any<Repository>(), "outsider", Arg.Any<CancellationToken>()).Returns(role);
 
         await HandleAsync(store, "outsider", EBackportSource.Comment, draft, "8.x");
@@ -359,7 +457,7 @@ public class BackportRecipientTests : CoverageRavenTest
     [InlineData(false, false)]   // the default stays a comment
     public async Task A_draft_request_drafts_its_lines_under_the_comment_default(bool asked, bool drafted)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null, [Target(GitWriterBackportTargetResult.Created)], null, 1));
 
         await HandleAsync(store, "maintainer", EBackportSource.Comment, asked, "8.x");
@@ -370,7 +468,7 @@ public class BackportRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_broken_backport_section_is_reported_and_its_defaults_apply()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>())
             .Returns("versioning:\nbackport:\n  onConflict: push\n");
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null, [Target(GitWriterBackportTargetResult.Created)], null, 1));
@@ -388,7 +486,7 @@ public class BackportRecipientTests : CoverageRavenTest
     {
         // #570 M6, D9: the derived files (whole-file take-base rules that regenerate) keep the line's side; the pull request
         // opens after the line's workflow.
-        using var store = GetDocumentStore();
+        var store = Store;
         integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>())
             .Returns(QueueYml + "    - path: \"**/packages.lock.json\"\n      strategy: take-base\n      regenerate: true\n      action: lock.yml\n");
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null,
@@ -406,10 +504,11 @@ public class BackportRecipientTests : CoverageRavenTest
             Arg.Is<GitWriterBackportRequest>(r => r.Targets.Single().RegeneratedPaths!.SequenceEqual(new[] { "**/packages.lock.json" })), Arg.Any<CancellationToken>());
         forge.OpenedPullRequests.Should().BeEmpty();
         await regenerations.Received(1).BeginAsync(Arg.Any<Repository>(), Arg.Is<BackportRegeneration>(r =>
-            r.Head == "backport/7-8.x" && r.Branch == "release/8.x" && r.Number == 7 && r.Sha == new string('d', 40)
+            r.Head == "backport/7-8.x" && r.Branch == "release/8.x" && r.Number == 7 && r.Sha == new string('d', 40) && r.SourceSha == Merge
             && r.Workflows.SequenceEqual(new[] { "lock.yml", "regenerate.yml" })
             && r.Paths.Count == 2 && r.Title == "[8.x] fix: guard" && r.Body.StartsWith("Backport of #7 to `release/8.x`.")), Arg.Any<CancellationToken>());
         forge.Comments.Single().Body.Should().Contain("- `release/8.x`: `backport/7-8.x` is pushed; its pull request opens once `lock.yml`, `regenerate.yml` regenerated 2 files on the line");
+        (await AttemptAsync(store, "release/8.x")).Should().BeEquivalentTo(new { Outcome = BackportAttempt.Regenerating, PullRequest = (int?)null });
     }
 
     [Fact]
@@ -417,7 +516,7 @@ public class BackportRecipientTests : CoverageRavenTest
     {
         // Owner, 2026-11-07: #580's backports reset Spark's Model/*.json and translations.json to the line's version, because
         // they are in regeneratedPaths, and lost the change's hand-written edits. Only the take-base files are reset now.
-        using var store = GetDocumentStore();
+        var store = Store;
         integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>())
             .Returns(QueueYml
                 + "    - path: \"**/App_Data/modelHashes.json\"\n      strategy: take-base\n      regenerate: true\n"
@@ -438,7 +537,7 @@ public class BackportRecipientTests : CoverageRavenTest
     public async Task A_line_that_cannot_regenerate_opens_its_pull_request_with_a_note()
     {
         // #570 D9: a regeneration that cannot run never holds the backport back; the pull request says what is stale.
-        using var store = GetDocumentStore();
+        var store = Store;
         integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>())
             .Returns("versioning:\nmergeQueue:\n  keepBothDefaults: false\n");
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null,
@@ -454,7 +553,7 @@ public class BackportRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Under_postRebaseWhen_never_no_regenerated_paths_are_sent()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>())
             .Returns("versioning:\nmergeQueue:\n  postRebaseActionName: regenerate.yml\n  postRebaseWhen: never\n");
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null, [Target(GitWriterBackportTargetResult.Created)], null, 1));
@@ -471,7 +570,7 @@ public class BackportRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_backport_into_a_queue_line_is_handed_to_the_merge_queue()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>()).Returns(EnabledQueue);
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null, [Target(GitWriterBackportTargetResult.Created)], null, 1));
 
@@ -479,12 +578,13 @@ public class BackportRecipientTests : CoverageRavenTest
 
         var signal = outbox.Messages.Select(m => m.Message).OfType<MergeQueueSignalMessage>().Single();
         (signal.RepositoryId, signal.Kind, signal.Number, signal.Command, signal.Source, signal.Actor)
-            .Should().Be((RepositoryId, EMergeQueueSignal.Command, 1000, EMergeQueueCommand.Enqueue, EMergeQueueCommandSource.Backports, BackportRegenerationEngine.QueueActor));
+            .Should().Be((RepositoryId.ToLowerInvariant(), EMergeQueueSignal.Command, 1000, EMergeQueueCommand.Enqueue, EMergeQueueCommandSource.Backports, BackportRegenerationEngine.QueueActor));
         forge.Comments.Single().Body.Should().Contain("- `release/8.x`: #1000, handed to the merge queue");
         // The approval floor and a writer's approval know it as the App's own backport.
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         var record = await check.LoadAsync<BackportPullRequest>(BackportPullRequest.DocumentId(RepositoryId, 1000));
-        (record.Number, record.Source, record.Branch).Should().Be((1000, 7, "release/8.x"));
+        (record.Number, record.Source, record.Branch, record.SourceSha).Should().Be((1000, 7, "release/8.x", Merge));
+        (await AttemptAsync(store, "release/8.x")).Should().BeEquivalentTo(new { Outcome = BackportAttempt.Opened, PullRequest = (int?)1000 });
     }
 
     [Theory]
@@ -494,7 +594,7 @@ public class BackportRecipientTests : CoverageRavenTest
     [InlineData(EnabledQueue, GitWriterBackportTargetResult.Drafted)]
     public async Task A_backport_is_not_enqueued_when_turned_off_outside_the_queue_or_a_draft(string yml, string push)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>()).Returns(yml);
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null, [Target(push) with { Conflicts = ["src/Guard.cs"] }], null, 1));
 
@@ -503,14 +603,14 @@ public class BackportRecipientTests : CoverageRavenTest
         outbox.Messages.Select(m => m.Message).OfType<MergeQueueSignalMessage>().Should().BeEmpty();
         forge.OpenedPullRequests.Should().ContainSingle();
         // Not queued now, but recorded: a writer's approval can still queue it.
-        using (var check = store.OpenAsyncSession())
+        using (var check = store.OpenSession())
             (await check.LoadAsync<BackportPullRequest>(BackportPullRequest.DocumentId(RepositoryId, 1000))).Should().NotBeNull();
     }
 
     [Fact]
     public async Task A_backport_with_stale_regenerated_files_is_not_enqueued()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>()).Returns(EnabledQueue);
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null,
             [Target(GitWriterBackportTargetResult.Created) with { Regenerate = ["app/package-lock.json"] }], null, 1));
@@ -524,7 +624,7 @@ public class BackportRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_line_that_regenerates_first_carries_the_enqueue_decision_to_its_saga()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>())
             .Returns(EnabledQueue + "  postRebaseActionName: regenerate.yml\n");
         WriterAnswers(new GitWriterBackportResult(GitWriterBackportResult.Backported, null, "squash", null,

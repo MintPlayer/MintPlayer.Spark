@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
 using CodeCoverage.PackageVersioning;
 using CodeCoverage.Versioning.Releases;
@@ -14,7 +15,7 @@ public class SupportedLinesTests
     private static PlatformRelease Release(string platform, int major, string phase)
     {
         var channel = platform == "dotnet" ? $"{major}.0" : $"{major}";
-        return new() { Id = PlatformRelease.IdFor(platform, channel), Platform = platform, Channel = channel, Major = major, Name = channel, Phase = phase };
+        return new() { Id = Id<PlatformRelease>.FromTrusted(PlatformRelease.IdFor(platform, channel)), Platform = platform, Channel = channel, Major = major, Name = channel, Phase = phase };
     }
 
     private static readonly PlatformRelease[] Releases =
@@ -31,6 +32,25 @@ public class SupportedLinesTests
 
     private static Dictionary<string, LineSupport> Evaluate(IReadOnlyDictionary<string, string>? overrides = null)
         => SupportedLines.Evaluate(Pattern, Branches, Releases, overrides ?? new Dictionary<string, string>()).ToDictionary(l => l.Line.ToString());
+
+    [Fact]
+    public void A_promoted_current_line_takes_no_backports_even_when_kept_while_the_past_lines_still_do()
+    {
+        // Segment P, P0: the current lines' changes arrive by /release, so a backport would only block the next promotion.
+        var lines = SupportedLines.Evaluate(Pattern, Branches, Releases, new Dictionary<string, string> { ["dotnet-10.x"] = "keep" }, promotesCurrent: true)
+            .ToDictionary(l => l.Line.ToString());
+
+        (lines["dotnet-10.x"].Supported, lines["dotnet-10.x"].Current, lines["dotnet-10.x"].Reason).Should().Be((false, true, SupportedLines.PromotedReason));
+        (lines["angular-22.x"].Supported, lines["angular-22.x"].Current).Should().Be((false, true));
+        lines["dotnet-8.x"].Supported.Should().BeTrue("a past line still takes backports");
+    }
+
+    [Theory]
+    [InlineData("versioning:\n  lines:\n    current: promote\n    workflow: release.yml\n", true)]
+    [InlineData("versioning:\n  lines:\n    current: backport\n", false)]
+    [InlineData(null, false)]
+    public void Promotion_is_read_from_the_lines_current_mode(string? yml, bool promotes)
+        => SupportedLines.PromotesCurrent(yml).Should().Be(promotes);
 
     [Fact]
     public void An_older_line_whose_major_the_lifecycle_data_lacks_is_not_supported_unless_kept()

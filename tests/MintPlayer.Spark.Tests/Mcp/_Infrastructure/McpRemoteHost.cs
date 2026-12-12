@@ -18,7 +18,6 @@ using MintPlayer.Spark.Mcp;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
 using MintPlayer.Spark.Tests.IdentityProvider;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.Tests.Mcp._Infrastructure;
 
@@ -47,13 +46,13 @@ internal static class McpRemoteHost
     public const string RemoteName = "Acme HR";
 
     public static SparkEndpointFactory<GuardedContext> Provider(
-        IDocumentStore store,
+        ISparkTestDatabase database,
         McpEmbeddedHost.DocumentServer? documents = null,
         bool local = false,
         Action<SparkIdentityProviderMcpResource>? configureRemote = null,
         Action<SparkIdentityProviderOptions>? configureIdp = null)
         => new(
-            store,
+            database,
             McpAccountHost.Models(),
             configureServices: services =>
             {
@@ -96,9 +95,9 @@ internal static class McpRemoteHost
             security: SparkTestSecurity.FromJson(McpAccountHost.Security()));
 
     /// <summary>The application at <see cref="RemoteUrl"/>: setup 2 bound to the provider, validating with <paramref name="provider"/>'s keys.</summary>
-    public static SparkEndpointFactory<GuardedContext> Resource(IDocumentStore store, OpenIdConnectConfiguration provider)
+    public static SparkEndpointFactory<GuardedContext> Resource(ISparkTestDatabase database, OpenIdConnectConfiguration provider)
         => new(
-            store,
+            database,
             McpAccountHost.Models(),
             configureServices: services =>
             {
@@ -134,9 +133,9 @@ internal static class McpRemoteHost
             security: SparkTestSecurity.FromJson(McpAccountHost.Security()));
 
     /// <summary>An application with an authorization server of its own, at <see cref="McpEmbeddedHost.Issuer"/> with its own key.</summary>
-    public static SparkEndpointFactory<GuardedContext> OtherEmbeddedServer(IDocumentStore store, string signingKeyPath)
+    public static SparkEndpointFactory<GuardedContext> OtherEmbeddedServer(ISparkTestDatabase database, string signingKeyPath)
         => new(
-            store,
+            database,
             McpAccountHost.Models(),
             configureSpark: spark =>
             {

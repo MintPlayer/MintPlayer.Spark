@@ -5,6 +5,8 @@ using MintPlayer.AspNetCore.SpaServices.Extensions;
 using MintPlayer.Media;
 using MintPlayer.Services;
 using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Commands;
 using MintPlayer.Spark.Authorization.Configuration;
 using MintPlayer.Spark.Authorization.Extensions;
 using MintPlayer.Spark.Authorization.Identity;
@@ -83,7 +85,9 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddOpenSearchDescription(o => o.ShortName = "MintPlayer");
 });
 
-builder.Services.AddScoped<MintPlayerAccess>();
+// MintPlayer's services, each with its lifetime in [Register] above the class; the thumbnail resolvers are opt-in,
+// through AddMediaThumbnails().
+builder.Services.AddMintPlayer();
 builder.Services.AddMediaThumbnails();
 // Liveness for the compose healthcheck and the deploy: no checks registered, so it depends on nothing that can be
 // misconfigured, and a bad secret cannot restart-loop the container.
@@ -110,16 +114,12 @@ builder.Services.AddResponseCompression(options =>
 });
 builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
 
-if (builder.SynchronizeSparkModelsIfRequested(args))
-    return;
-
-if (builder.InitializeSparkSecurityIfRequested(args))
-    return;
-
-if (builder.VerifySparkSecurityIfRequested(args))
-    return;
-
 var app = builder.Build();
+
+// Spark's commands (--spark-help lists them): model synchronization, security, and every package's own. Building the
+// host constructs no service and opens no connection, so the ones that need no database run in CI.
+if (await app.RunSparkCommandIfRequestedAsync(args))
+    return;
 
 if (!app.Environment.IsDevelopment())
     app.UseHsts();

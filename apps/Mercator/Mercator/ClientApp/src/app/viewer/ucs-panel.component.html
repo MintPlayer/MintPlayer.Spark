@@ -1,0 +1,60 @@
+<bs-offcanvas position="end" [open]="open()" (openChange)="open.set($event)">
+  <ng-container *bsOffcanvasHeader>{{ 'app.ucsPanel' | t }}</ng-container>
+  @if (open()) {
+    <div class="plan" data-ucs-panel>
+      <button type="button" [color]="colors.secondary" (click)="plan.emit()" [title]="'app.ucsPanelPlanViewTitle' | t" data-ucs-plan>{{ 'app.ucsPlanView' | t }}</button>
+      <bs-toggle-button
+        color="outline-secondary"
+        name="ucs-plan-follows"
+        [checked]="planFollows()"
+        (checkedChange)="planFollowsChange.emit($event === true)"
+        [inputLabel]="'app.ucsPlanFollows' | t"
+        [title]="'app.ucsPanelPlanFollowsTitle' | t"
+        data-ucs-plan-follows
+      >
+        {{ 'app.ucsPlanFollows' | t }}
+      </bs-toggle-button>
+    </div>
+    @if (refused(); as why) {
+      <bs-alert color="danger" data-ucs-refused>{{ 'app.ucsRefused.' + why | t }}</bs-alert>
+    }
+    <bs-form>
+      <ul class="systems">
+        <li class="system" [class.active]="worldActive()" data-ucs-row="world">
+          <button type="button" class="name" [disabled]="!editable()" (click)="world.emit()" [title]="'app.ucsPanelWorldTitle' | t" data-ucs-activate="world">{{ 'app.ucsWorld' | t }}</button>
+        </li>
+        @for (system of systems(); track system.handle) {
+          <li class="system" [class.active]="isActive(system)" [attr.data-ucs-row]="system.name">
+            @if (renaming() === system.handle) {
+              <input
+                type="text"
+                [value]="system.name"
+                [attr.aria-label]="'app.ucsRename' | t"
+                [title]="'app.ucsPanelRenameFieldTitle' | t"
+                (keydown.enter)="commit(system.handle, $any($event.target).value)"
+                (keydown.escape)="renaming.set(null)"
+                data-ucs-rename-input
+              />
+              <button type="button" class="icon" [attr.aria-label]="'app.ucsRename' | t" [title]="'app.ucsPanelRenameSaveTitle' | t" (click)="commit(system.handle, $any($event.target).closest('li').querySelector('input').value)" data-ucs-rename-ok>
+                <spark-icon name="check-lg" />
+              </button>
+            } @else {
+              <button type="button" class="name" (click)="activated.emit(system.handle)" [title]="'app.ucsPanelActivateTitle' | t" [attr.data-ucs-activate]="system.name">
+                {{ system.name }}
+                <span class="note">{{ angleOf(system) }}</span>
+              </button>
+              <button type="button" class="icon" [disabled]="!editable()" [attr.aria-label]="'app.ucsRename' | t" [title]="'app.ucsPanelRenameTitle' | t" (click)="start(system.handle)" [attr.data-ucs-rename]="system.name">
+                <spark-icon name="pencil" />
+              </button>
+              <button type="button" class="icon" [disabled]="!editable()" [attr.aria-label]="'app.ucsDelete' | t" [title]="'app.ucsPanelDeleteTitle' | t" (click)="deleted.emit(system.handle)" [attr.data-ucs-delete]="system.name">
+                <spark-icon name="trash" />
+              </button>
+            }
+          </li>
+        } @empty {
+          <li class="empty" data-ucs-empty>{{ 'app.ucsEmpty' | t }}</li>
+        }
+      </ul>
+    </bs-form>
+  }
+</bs-offcanvas>

@@ -24,7 +24,7 @@ public class DatabaseAccessRowLevelAuthzTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory<GuardedContext>(Store, new[] { GuardedDocModel.For(DocTypeId) });
+        _factory = new SparkEndpointFactory<GuardedContext>(Database, new[] { GuardedDocModel.For(DocTypeId) });
         _dbAccess = _factory.GetService<IDatabaseAccess>();
     }
 
@@ -35,7 +35,7 @@ public class DatabaseAccessRowLevelAuthzTests : SparkTestDriver
     }
 
     private Task SeedAsync(params GuardedDoc[] docs)
-        => base.SeedAsync(async session =>
+        => _factory.SeedAsync(async session =>
         {
             foreach (var d in docs) await session.StoreAsync(d);
         });

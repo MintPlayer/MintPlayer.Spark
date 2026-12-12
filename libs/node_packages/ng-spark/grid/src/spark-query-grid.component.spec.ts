@@ -13,7 +13,7 @@ import { SparkService, SparkLanguageService, SparkLiveService } from '@mintplaye
 import { Observable, Subject } from 'rxjs';
 import { SPARK_ATTRIBUTE_RENDERERS } from '@mintplayer/ng-spark/renderers';
 import { SparkClientMethodRegistry, SparkQueryRefreshService } from '@mintplayer/ng-spark/client-operations';
-import { SparkQueryRowAction, withQueryRowActions } from '@mintplayer/ng-spark/panels';
+import { SparkQueryRowAction, SparkQueryView, SparkQueryViewContext, withQueryRowActions, withQueryViews } from '@mintplayer/ng-spark/panels';
 import { provideSpark } from '@mintplayer/ng-spark';
 import { EntityType, QueryResultItem, ShowedOn, SparkQuery } from '@mintplayer/ng-spark/models';
 import { settle } from '../../src/test-utils';
@@ -1043,6 +1043,21 @@ describe('SparkQueryGridComponent', () => {
       expect(c.visibleCustomActions().map(a => a.name)).toEqual(['Archive', 'Other']);
     });
 
+    it('draws the notifications the result carries above the grid, re-read per page (#735)', async () => {
+      const notice = { message: { en: 'You have 5 drawings, the most allowed is 5.' }, kind: 2 };
+      const executeQuery = vi.fn().mockResolvedValue({ ...samplePage, disabledActions: ['new'], notifications: [notice] });
+      const { c, fixture } = await setup({ executeQuery });
+
+      fixture.detectChanges();
+      expect(c.notifications()).toEqual([notice]);
+      expect((fixture.nativeElement as HTMLElement).querySelector('spark-page-notifications bs-alert')?.textContent)
+        .toContain('You have 5 drawings, the most allowed is 5.');
+
+      executeQuery.mockResolvedValue(samplePage);
+      await c.fetchFn()!({ page: 2, perPage: 10, sortColumns: [] } as any);
+      expect(c.notifications()).toEqual([]);
+    });
+
     it('stops offering New when the result withholds it, leaving canCreate the bare right (#460, D13)', async () => {
       const executeQuery = vi.fn().mockResolvedValue({ ...samplePage, disabledActions: ['new'] });
       const { c } = await setup({ executeQuery });
@@ -1521,5 +1536,215 @@ describe('SparkQueryGridComponent live', () => {
     expect(events.observed).toBe(true);
     fixture.destroy();
     expect(events.observed).toBe(false);
+  });
+});
+
+/** A query view (#819) that shows what it was told, and remembers every instance made. */
+@Component({
+  selector: 'spark-test-query-view',
+  template: '<div class="test-view">{{ context().query.name }} {{ context().parent?.id }}</div>',
+})
+class TestQueryView {
+  static instances: TestQueryView[] = [];
+  readonly context = input.required<SparkQueryViewContext>();
+  constructor() { TestQueryView.instances.push(this); }
+}
+
+// #819 M3: SPARK_QUERY_VIEWS, a view drawn in place of the grid's selection bar and datatable.
+describe('SparkQueryGridComponent query views (SPARK_QUERY_VIEWS)', () => {
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    TestQueryView.instances = [];
+  });
+
+  /** A view of AllPeople on the query page only. */
+  function pageView(overrides: Partial<SparkQueryView> = {}): SparkQueryView {
+    return {
+      id: 'test-view',
+      component: TestQueryView,
+      matches: (query, _type, host) => query.name === 'AllPeople' && host === 'page',
+      ...overrides,
+    };
+  }
+
+  async function setupWith(views: SparkQueryView[], inputs: Record<string, unknown> = {}, overrides: Partial<Record<string, unknown>> = {}) {
+    const service = makeService(overrides);
+    TestBed.configureTestingModule({
+      providers: [
+        provideNoopAnimations(),
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: SparkService, useValue: service },
+        { provide: SparkLanguageService, useValue: langStub },
+        { provide: SPARK_ATTRIBUTE_RENDERERS, useValue: [] },
+        provideSpark(withQueryViews(...views)),
+      ],
+    });
+    const fixture = TestBed.createComponent(SparkQueryGridComponent);
+    fixture.componentRef.setInput('queryId', 'q-all');
+    for (const [k, v] of Object.entries(inputs)) fixture.componentRef.setInput(k, v);
+    fixture.detectChanges();
+    await settle(fixture);
+    return { fixture, c: fixture.componentInstance, service, el: fixture.nativeElement as HTMLElement };
+  }
+
+  /** What the view drawn last was told. */
+  function context(): SparkQueryViewContext {
+    return TestQueryView.instances.at(-1)!.context();
+  }
+
+  const page = { page: 1, perPage: 500, sortColumns: [] } as any;
+
+  it('a matching view replaces the selection bar and the datatable; the notifications stay', async () => {
+    const { c, el } = await setupWith([pageView()], { viewHost: 'page' });
+
+    expect(c.activeView()?.id).toBe('test-view');
+    expect(el.querySelector('.test-view')?.textContent).toContain('AllPeople');
+    expect(el.querySelector('bs-datatable')).toBeNull();
+    expect(el.querySelector('.spark-selection-bar')).toBeNull();
+    expect(el.querySelector('spark-page-notifications')).not.toBeNull();
+  });
+
+  it('keeps the datatable on a card when the view matches the page only, and for a query it does not match', async () => {
+    const card = await setupWith([pageView()]);
+    expect(card.c.activeView()).toBeNull();
+    expect(card.el.querySelector('bs-datatable')).not.toBeNull();
+    expect(card.el.querySelector('.test-view')).toBeNull();
+
+    TestBed.resetTestingModule();
+    const other = await setupWith([pageView({ matches: query => query.name === 'Other' })], { viewHost: 'page' });
+    expect(other.c.activeView()).toBeNull();
+    expect(other.el.querySelector('bs-datatable')).not.toBeNull();
+  });
+
+  it("the view's rows come from Spark's fetch, with the parent, and the page's notifications follow them", async () => {
+    const notification = { message: 'Delete a drawing first.', kind: 'warning' };
+    const executeQuery = vi.fn().mockResolvedValue({ ...samplePage, notifications: [notification], disabledActions: [] });
+    const { c, service } = await setupWith([pageView()], { viewHost: 'page', parentId: 'folders/a', parentType: 'Folder' }, { executeQuery });
+
+    // No datatable asks for a page: the view does.
+    expect(service.executeQuery).not.toHaveBeenCalled();
+    const result = await context().fetch(page);
+
+    expect(result.data.map(r => r.id)).toEqual(['people/1']);
+    expect(service.executeQuery.mock.calls[0][1]).toEqual(expect.objectContaining({ parentId: 'folders/a', parentType: 'Folder', take: 500 }));
+    expect(context().parent).toEqual({ id: 'folders/a', type: 'Folder' });
+    expect(c.resultCount()).toBe(1);
+    expect(c.notifications()).toEqual([notification]);
+  });
+
+  it("setSelection drives the toolbar's rules, as ticked rows do", async () => {
+    const open = { name: 'Open', label: { en: 'Open' }, showedOn: 'both', selectionRule: '=1', refreshOnCompleted: false } as any;
+    const { c } = await setupWith([pageView()], { viewHost: 'page' }, { getCustomActions: vi.fn().mockResolvedValue([open]) });
+    const action = c.toolbarActions().find(a => a.name === 'Open')!;
+    expect(c.isToolbarActionEnabled(action)).toBe(false);
+
+    context().setSelection([samplePage.items[0]]);
+
+    expect(c.selection().map(r => r.id)).toEqual(['people/1']);
+    expect(context().selection().map(r => r.id)).toEqual(['people/1']);
+    expect(context().selectionMode()).toBe('multiple');
+    expect(c.isToolbarActionEnabled(action)).toBe(true);
+  });
+
+  it('a reload, and an action that refreshes on completion, bump the reload token', async () => {
+    const touch = { name: 'Touch', label: { en: 'Touch' }, showedOn: 'both', selectionRule: '>=1', refreshOnCompleted: true } as any;
+    const { c } = await setupWith([pageView()], { viewHost: 'page' }, { getCustomActions: vi.fn().mockResolvedValue([touch]) });
+    const before = context().reloadToken();
+
+    c.reload();
+    expect(context().reloadToken()).toBe(before + 1);
+
+    context().setSelection([samplePage.items[0]]);
+    await c.onCustomAction(touch);
+    expect(context().reloadToken()).toBe(before + 2);
+  });
+
+  it("the context carries the columns, each cell as the grid draws it, and an error for the grid's alert", async () => {
+    const { fixture, el } = await setupWith([pageView()], { viewHost: 'page' });
+    await context().fetch(page);
+    fixture.detectChanges();
+
+    const [column] = context().columns();
+    expect(column.name).toBe('FirstName');
+    expect(context().cellValue(samplePage.items[0], column)).toBe('Alice');
+
+    context().showError('That folder does not exist.');
+    fixture.detectChanges();
+    expect(el.querySelector('bs-alert')?.textContent).toContain('That folder does not exist.');
+    context().showError(null);
+    fixture.detectChanges();
+    expect(el.querySelector('bs-alert')).toBeNull();
+  });
+
+  it('the context offers New as the grid does: not once the fetched result withholds it', async () => {
+    const executeQuery = vi.fn().mockResolvedValue({ ...samplePage, disabledActions: ['New'] });
+    await setupWith([pageView()], { viewHost: 'page' }, { executeQuery });
+
+    await context().fetch(page);
+    expect(context().offersCreate()).toBe(false);
+
+    executeQuery.mockResolvedValue(samplePage);
+    await context().fetch(page);
+    expect(context().offersCreate()).toBe(true);
+  });
+
+  it('a preset filter that names no attribute reloads nothing; one that does, reloads', async () => {
+    const { fixture } = await setupWith([pageView()], { viewHost: 'page' });
+    const before = context().reloadToken();
+
+    fixture.componentRef.setInput('presetFilters', [{ name: 'shared', includes: ['1'] }]);
+    fixture.detectChanges();
+    await settle(fixture);
+    expect(context().reloadToken()).toBe(before);
+
+    fixture.componentRef.setInput('presetFilters', [{ name: 'FirstName', includes: ['Alice'] }]);
+    fixture.detectChanges();
+    await settle(fixture);
+    expect(context().reloadToken()).toBe(before + 1);
+  });
+
+  it('opens a row where its link points, with the list as the way back', async () => {
+    const { c } = await setupWith([pageView()], { viewHost: 'page' });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const clicked = vi.fn();
+    c.rowClicked.subscribe(clicked);
+    const row = samplePage.items[0];
+
+    expect(context().rowLink(row)).toEqual(['/po', 'person', 'people/1']);
+    context().openRow(row);
+
+    expect(navigate).toHaveBeenCalledWith(['/po', 'person', 'people/1'], expect.objectContaining({ state: expect.any(Object) }));
+    expect(clicked).toHaveBeenCalledWith(row);
+  });
+
+  it('with ownsParentScope, a new parent keeps the grid and the view: only the parent and the fetch change', async () => {
+    const { fixture, c, service } = await setupWith([pageView({ ownsParentScope: true })], { viewHost: 'page', parentId: 'folders/a', parentType: 'Folder' });
+    const view = TestQueryView.instances.at(-1);
+    const fetchBefore = context().fetch;
+    context().setSelection([samplePage.items[0]]);
+
+    fixture.componentRef.setInput('parentId', 'folders/b');
+    fixture.detectChanges();
+    await settle(fixture);
+
+    expect(service.getQuery).toHaveBeenCalledOnce();
+    expect(TestQueryView.instances.at(-1)).toBe(view);
+    expect(context().parent).toEqual({ id: 'folders/b', type: 'Folder' });
+    expect(context().fetch).not.toBe(fetchBefore);
+    expect(c.selection()).toEqual([]);
+    await context().fetch(page);
+    expect(service.executeQuery.mock.calls.at(-1)![1].parentId).toBe('folders/b');
+  });
+
+  it('without ownsParentScope a new parent loads the grid again, as before', async () => {
+    const { fixture, service } = await setupWith([pageView()], { viewHost: 'page', parentId: 'folders/a', parentType: 'Folder' });
+
+    fixture.componentRef.setInput('parentId', 'folders/b');
+    fixture.detectChanges();
+    await settle(fixture);
+
+    expect(service.getQuery).toHaveBeenCalledTimes(2);
   });
 });

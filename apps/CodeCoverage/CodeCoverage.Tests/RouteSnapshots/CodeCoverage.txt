@@ -27,6 +27,7 @@ GET /api/dependency-updates/onboarding | authorize(policy=;roles=;schemes=) | au
 POST /api/github/webhooks | antiforgery=not-required
 GET /api/me/accounts | authorize(policy=;roles=;schemes=) | authorize(policy=MintPlayer.Spark.SparkAuthorize;roles=;schemes=)
 POST /api/me/accounts/resync | antiforgery=required | authorize(policy=;roles=;schemes=) | authorize(policy=MintPlayer.Spark.SparkAuthorize;roles=;schemes=)
+POST /api/me/ruleset-notices | antiforgery=required | authorize(policy=;roles=;schemes=) | authorize(policy=MintPlayer.Spark.SparkAuthorize;roles=;schemes=)
 GET /api/repos/{provider}/{owner}/{name}/merge-queue/candidates | authorize(policy=MintPlayer.Spark.SparkAuthorize;roles=;schemes=) | rate-limit=policy:browse
 DELETE /api/repos/{provider}/{owner}/{name}/merge-queue/{number:int} | antiforgery=required | authorize(policy=MintPlayer.Spark.SparkAuthorize;roles=;schemes=)
 POST /api/repos/{provider}/{owner}/{name}/merge-queue/{number:int} | antiforgery=required | authorize(policy=MintPlayer.Spark.SparkAuthorize;roles=;schemes=)
@@ -40,6 +41,7 @@ GET /api/uploads/status | authorize(policy=;roles=;schemes=ApiToken,GitHubOidc) 
 POST /api/versioning/plan | antiforgery=not-required | authorize(policy=;roles=;schemes=GitHubOidc) | authorize(policy=MintPlayer.Spark.SparkAuthorize;roles=;schemes=) | rate-limit=policy:uploads | request-size-limit=2097152
 POST /api/versioning/release | antiforgery=not-required | authorize(policy=;roles=;schemes=GitHubOidc) | authorize(policy=MintPlayer.Spark.SparkAuthorize;roles=;schemes=) | rate-limit=policy:uploads | request-size-limit=2097152
 POST /api/versioning/run | antiforgery=not-required | authorize(policy=;roles=;schemes=GitHubOidc) | authorize(policy=MintPlayer.Spark.SparkAuthorize;roles=;schemes=) | rate-limit=policy:uploads | request-size-limit=2097152
+POST /api/versioning/tags/verify | antiforgery=not-required | authorize(policy=;roles=;schemes=GitHubOidc) | authorize(policy=MintPlayer.Spark.SparkAuthorize;roles=;schemes=) | rate-limit=policy:uploads | request-size-limit=65536
 GET /badge/{provider}/{owner}/{name}.svg | allow-anonymous | rate-limit=policy:badges | response-cache(duration=300;location=Any;no-store=False;profile=;vary-by-header=)
 GET /connect/authorize
 POST /connect/authorize | antiforgery=not-required
@@ -88,12 +90,21 @@ GET /spark/boards/{board}
 PUT /spark/boards/{board} | antiforgery=required
 GET /spark/boards/{board}/catalog
 GET /spark/culture
+POST /spark/files/commit | antiforgery=required
+GET /spark/files/content/{ticket} | allow-anonymous
+GET /spark/files/download
+POST /spark/files/prepare | antiforgery=required
+POST /spark/files/upload | antiforgery=required | request-size-limit=10551296
 CONNECT,GET /spark/live
 GET /spark/lookupref
 GET /spark/lookupref/{name}
 POST /spark/lookupref/{name} | antiforgery=required
 DELETE /spark/lookupref/{name}/{key} | antiforgery=required
 PUT /spark/lookupref/{name}/{key} | antiforgery=required
+GET /spark/notifications/push/key | authorize(policy=;roles=;schemes=)
+POST /spark/notifications/push/subscribe | antiforgery=required | authorize(policy=;roles=;schemes=)
+POST /spark/notifications/push/unsubscribe | antiforgery=required | authorize(policy=;roles=;schemes=)
+POST /spark/notifications/read | antiforgery=required
 GET /spark/permissions/{entityTypeId}
 POST /spark/po/create | antiforgery=required
 POST /spark/po/delete | antiforgery=required

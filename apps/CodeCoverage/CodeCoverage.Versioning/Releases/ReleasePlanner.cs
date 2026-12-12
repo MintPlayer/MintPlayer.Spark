@@ -26,11 +26,11 @@ public sealed record VersioningSettings
 	/// <summary><c>versioning.releaseBranches</c> (D10): the first pattern with one <c>*</c> names a cut branch (D12).</summary>
 	public IReadOnlyList<string> ReleaseBranches { get; init; } = Releases.ReleaseBranches.Default;
 
-	/// <summary><c>versioning.prerelease</c> (D8): the label every package releases with; null mirrors upstream.</summary>
-	public PrereleaseLabel? Prerelease { get; init; }
+	/// <summary><c>versioning.prerelease</c> (D8): the label every package releases with, stable, or upstream (the default).</summary>
+	public PrereleasePin Prerelease { get; init; }
 
-	/// <summary><c>versioning.packages.&lt;id&gt;.prerelease</c>: a label, or null for <c>upstream</c>; wins over <see cref="Prerelease"/>.</summary>
-	public IReadOnlyDictionary<string, PrereleaseLabel?> PrereleasePins { get; init; } = new Dictionary<string, PrereleaseLabel?>();
+	/// <summary><c>versioning.packages.&lt;id&gt;.prerelease</c>: present wins over <see cref="Prerelease"/>, <c>upstream</c> included.</summary>
+	public IReadOnlyDictionary<string, PrereleasePin> PrereleasePins { get; init; } = new Dictionary<string, PrereleasePin>();
 
 	/// <summary><c>versioning.lines</c> (#568 D15): packages release only from these lines; null releases from the default branch (D18).</summary>
 	public ReleaseLinePattern? Lines { get; init; }
@@ -39,10 +39,19 @@ public sealed record VersioningSettings
 	public IReadOnlyDictionary<string, string> LinePins { get; init; } = new Dictionary<string, string>();
 
 	/// <summary>
-	/// <c>versioning.lines.prerelease</c> (#568 D14), keyed by <see cref="ReleaseLine.ToString"/>: a label, or null for
-	/// <c>upstream</c>; on its line it wins over <see cref="Prerelease"/>, and a package pin wins over it.
+	/// <c>versioning.packages.&lt;id&gt;.inputs</c> (D4 amendment): paths outside a package's folder whose changes release it
+	/// too, such as the sources of a twin generated into it at build time.
 	/// </summary>
-	public IReadOnlyDictionary<string, PrereleaseLabel?> LinePrerelease { get; init; } = new Dictionary<string, PrereleaseLabel?>();
+	public IReadOnlyDictionary<string, IReadOnlyList<string>> PackageInputs { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+
+	/// <summary>
+	/// <c>versioning.lines.prerelease</c> (#568 D14), keyed by <see cref="ReleaseLine.ToString"/>: a label, stable or
+	/// upstream; on its line it wins over <see cref="Prerelease"/>, and a package pin wins over it.
+	/// </summary>
+	public IReadOnlyDictionary<string, PrereleasePin> LinePrerelease { get; init; } = new Dictionary<string, PrereleasePin>();
+
+	/// <summary>#693 M11: <c>versioning.changelog.include</c>, the types the notes write under "Changes" too.</summary>
+	public IReadOnlySet<string> ChangelogInclude { get; init; } = new HashSet<string>();
 }
 
 /// <summary>What the build knows about one packed package (D5): what static parsing cannot read.</summary>
@@ -58,6 +67,9 @@ public sealed record PackageBuildFacts
 
 	/// <summary>The resolved versions of the package's dependencies, by name: what restore actually picked.</summary>
 	public IReadOnlyDictionary<string, string> ResolvedVersions { get; init; } = new Dictionary<string, string>();
+
+	/// <summary>#693 M9: the public API's change since the last tag's version, for the notes.</summary>
+	public ApiDelta? Api { get; init; }
 }
 
 public sealed record ReleaseContext
@@ -98,7 +110,7 @@ public sealed record ReleaseContext
 /// the line that gets a release branch. Null for a free package, which never cuts one.
 /// </param>
 public sealed record PlannedRelease(ProjectNode Project, PackageVersion Version, IReadOnlyList<string> Reasons, string? ApiHash, bool TaggedByHand,
-	string? Since = null, IReadOnlyList<string>? Inputs = null, IReadOnlyList<VersionTag>? Follows = null, int? MovedFromMajor = null)
+	string? Since = null, IReadOnlyList<string>? Inputs = null, IReadOnlyList<VersionTag>? Follows = null, int? MovedFromMajor = null, ApiDelta? Api = null)
 {
 	public string Id => Project.Id!;
 
@@ -110,6 +122,13 @@ public sealed record PackageNote(string Id, string Reason);
 public sealed record ReleasePlan(IReadOnlyList<PlannedRelease> Releases, IReadOnlyList<PackageNote> Skipped, IReadOnlyList<PackageNote> Refused)
 {
 	public PlannedRelease? Of(string id) => Releases.FirstOrDefault(r => r.Id == id);
+
+	/// <summary>
+	/// #638 D2: on a release line, the major of every package the line versions at its own major (an anchored package of
+	/// the line's ecosystem), released or not. The pack reads only that major's tags for them, so a newer major's tags
+	/// reachable from an older line are not taken. Free packages and other ecosystems' are absent. Empty off a line.
+	/// </summary>
+	public IReadOnlyDictionary<string, int> LineMajors { get; init; } = new Dictionary<string, int>();
 }
 
 /// <summary>
@@ -167,6 +186,7 @@ public static class ReleasePlanner
 		var graph = context.Graph;
 		var released = new Dictionary<string, PlannedRelease>(StringComparer.Ordinal);
 		var skipped = new List<PackageNote>();
+		var lineMajors = new Dictionary<string, int>(StringComparer.Ordinal);
 		var refused = new List<PackageNote>();
 		var byHand = context.Tags.On(context.Head).ToDictionary(t => t.Tag.PackageId, StringComparer.Ordinal);
 		var newestMajors = new Dictionary<string, int?>(StringComparer.Ordinal);
@@ -206,6 +226,7 @@ public static class ReleasePlanner
 			}
 
 			var lineMajor = anchor.Major ?? branchMajor ?? history.LastOrDefault()?.Version.Major ?? 1;
+			if (context.Settings.Lines is not null && branchMajor is not null) lineMajors[id] = lineMajor;
 			var lastOnLine = history.LastOrDefault(t => t.Version.Major == lineMajor);
 			var reasons = new List<string>();
 
@@ -241,7 +262,8 @@ public static class ReleasePlanner
 				apiChanged,
 				ReleaseLabel(context, project, anchor, facts, released),
 				onDefaultBranch,
-				branchMajor));
+				branchMajor,
+				id));
 
 			switch (decision)
 			{
@@ -256,7 +278,7 @@ public static class ReleasePlanner
 						? previous.Version.Major
 						: (int?)null;
 					released[id] = new PlannedRelease(project, version, reasons, facts?.ApiHash, TaggedByHand: false,
-						lastOnLine?.Commit, InputsOf(graph, project), follows, movedFrom);
+						lastOnLine?.Commit, InputsOf(graph, context.Settings, project), follows, movedFrom, apiChanged ? facts?.Api : null);
 					break;
 				case VersionDecision.Skip(var why):
 					skipped.Add(new PackageNote(id, why));
@@ -266,7 +288,7 @@ public static class ReleasePlanner
 					break;
 			}
 		}
-		return new ReleasePlan(order.Where(p => released.ContainsKey(p.Id!)).Select(p => released[p.Id!]).ToList(), skipped, refused);
+		return new ReleasePlan(order.Where(p => released.ContainsKey(p.Id!)).Select(p => released[p.Id!]).ToList(), skipped, refused) { LineMajors = lineMajors };
 	}
 
 	/// <summary>
@@ -290,7 +312,7 @@ public static class ReleasePlanner
 			// The anchor could not be read again; the release stands, only its branch cut is left out.
 		}
 		return new PlannedRelease(project, tagged.Version, [$"{tagged.Tag.Name} was released by an earlier run of this commit"],
-			tagged.Annotation!.ApiHash ?? facts?.ApiHash, TaggedByHand: false, sinceOnLine?.Commit, InputsOf(context.Graph, project), MovedFromMajor: movedFrom);
+			tagged.Annotation!.ApiHash ?? facts?.ApiHash, TaggedByHand: false, sinceOnLine?.Commit, InputsOf(context.Graph, context.Settings, project), MovedFromMajor: movedFrom);
 	}
 
 	/// <summary>
@@ -396,7 +418,8 @@ public static class ReleasePlanner
 	/// <summary>
 	/// The label of the release (D8): a pin from <c>versioning.packages.&lt;id&gt;.prerelease</c> or
 	/// <c>versioning.prerelease</c> when there is one, which upstream never overrides; else <see cref="UpstreamLabel"/>.
-	/// On a release line, <c>versioning.lines.prerelease</c> for that line comes between the two (#568 D14).
+	/// On a release line, <c>versioning.lines.prerelease</c> for that line comes between the two (#568 D14). A
+	/// <c>stable</c> pin releases without a label whatever upstream says (versioning-beta-upstream-PRD G2).
 	/// </summary>
 	private static PrereleaseLabel? ReleaseLabel(ReleaseContext context, ProjectNode project, MajorAnchor anchor, PackageBuildFacts? facts,
 		Dictionary<string, PlannedRelease> released)
@@ -404,9 +427,8 @@ public static class ReleasePlanner
 		var settings = context.Settings;
 		var pinned = settings.PrereleasePins.TryGetValue(project.Id!, out var pin)
 			|| context.Line is { } line && settings.LinePrerelease.TryGetValue(line.ToString(), out pin);
-		return pinned
-			? pin ?? UpstreamLabel(context, project, anchor, facts, released)
-			: settings.Prerelease ?? UpstreamLabel(context, project, anchor, facts, released);
+		var effective = pinned ? pin : settings.Prerelease;
+		return effective.IsStable ? null : effective.Label ?? UpstreamLabel(context, project, anchor, facts, released);
 	}
 
 	/// <summary>
@@ -458,14 +480,18 @@ public static class ReleasePlanner
 	{
 		var ignore = settings.Ignore.Select(g => new PathGlob(g)).ToList();
 		var tests = graph.Projects.Where(IsTestProject).Select(p => p.Directory).Where(d => d.Length > 0 && d != project.Directory).ToList();
-		var changed = await diff.ChangedAsync(from, to, InputsOf(graph, project), cancellationToken);
+		var changed = await diff.ChangedAsync(from, to, InputsOf(graph, settings, project), cancellationToken);
 		return changed.Where(path => !ignore.Any(g => g.Matches(path)) && !tests.Any(d => RepoPath.IsUnder(path, d))).ToList();
 	}
 
-	/// <summary>The package's inputs, with those of the non-packable projects it references: they are compiled into it.</summary>
-	private static IReadOnlyList<string> InputsOf(ProjectGraph graph, ProjectNode project)
+	/// <summary>
+	/// The package's inputs, with those of the non-packable projects it references (they are compiled into it) and the
+	/// paths <c>versioning.packages.&lt;id&gt;.inputs</c> names (D4 amendment).
+	/// </summary>
+	private static IReadOnlyList<string> InputsOf(ProjectGraph graph, VersioningSettings settings, ProjectNode project)
 	{
 		var inputs = new SortedSet<string>(StringComparer.Ordinal);
+		if (project.Id is { } id && settings.PackageInputs.TryGetValue(id, out var extra)) inputs.UnionWith(extra);
 		var visited = new HashSet<string>(StringComparer.Ordinal);
 		var pending = new Stack<ProjectNode>([project]);
 		while (pending.TryPop(out var current))

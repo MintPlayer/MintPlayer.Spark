@@ -19,7 +19,8 @@ namespace CodeCoverage.Entities;
 /// them as the <see cref="Tags"/> and <see cref="RefusedPackages"/> summaries.
 /// </para>
 /// </remarks>
-public class VersioningRun
+[IdKind(SparkIdKind.Natural)]
+public partial class VersioningRun
 {
     public const string Prefix = "VersioningRuns/";
     public const int MaxNotes = 500;
@@ -31,7 +32,7 @@ public class VersioningRun
     public static string ForRepository(EForgeProvider provider, long repositoryId)
         => $"{Prefix}{provider.ToString().ToLowerInvariant()}/{repositoryId}/";
 
-    public string? Id { get; set; }
+    public Id<VersioningRun> Id { get; set; }
 
     /// <summary>The <see cref="Entities.Repository"/> document id.</summary>
     [Reference(typeof(Repository))]
@@ -91,6 +92,10 @@ public class VersioningRun
     /// <summary>The release branches a platform major move asks for (D12), created behind the auto-cut policy.</summary>
     [IgnoreProperty]
     public List<VersioningRunBranchCut> BranchCuts { get; set; } = [];
+
+    /// <summary>The tag of the run's own GitHub Release, which lists every package the run released.</summary>
+    /// <remarks>#693 D7: null while pending or with Releases off.</remarks>
+    public string? RunReleaseTag { get; set; }
 }
 
 public sealed class VersioningRunBranchCut
@@ -120,7 +125,7 @@ public sealed class VersioningRunRelease
     public List<string> Reasons { get; set; } = [];
     public bool TaggedByHand { get; set; }
 
-    /// <summary><c>created</c>, <c>already-present</c>, <c>conflict</c> or <c>unreachable</c>; null for a tag a human placed.</summary>
+    /// <summary><c>created</c>, <c>already-present</c>, <c>conflict</c>, <c>unreachable</c> or <c>rejected</c>; null for a tag a human placed.</summary>
     public string? TagOutcome { get; set; }
 
     /// <summary>The GitHub Release to create for the tag (D15); null when the tag is not in place.</summary>
@@ -135,6 +140,9 @@ public sealed class VersioningRunReleaseNotes
     public string Name { get; set; } = string.Empty;
     public string Body { get; set; } = string.Empty;
     public bool Prerelease { get; set; }
+
+    /// <summary>#693 D7: moved only with a dependency, so no Release of its own; the run's Release lists it.</summary>
+    public bool DependencyOnly { get; set; }
 }
 
 public sealed class VersioningRunNote

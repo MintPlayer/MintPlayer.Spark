@@ -1,7 +1,7 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.History;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace QnA.Services;
 
@@ -12,14 +12,14 @@ namespace QnA.Services;
 /// </summary>
 public sealed partial class QnAUserNames : IHistoryUserNameResolver
 {
-    [Inject] private readonly IDocumentStore documentStore;
+    [Inject] private readonly ISparkStore store;
 
     public async Task<IReadOnlyDictionary<string, string>> ResolveAsync(IReadOnlyCollection<string> userIds, CancellationToken cancellationToken)
     {
         if (userIds.Count == 0)
             return new Dictionary<string, string>();
 
-        using var session = documentStore.OpenAsyncSession();
+        using var session = store.OpenSession();
         var users = await session.LoadAsync<SparkUser>(userIds.Distinct(StringComparer.Ordinal), cancellationToken);
         return users
             .Where(u => u.Value is { UserName.Length: > 0 })

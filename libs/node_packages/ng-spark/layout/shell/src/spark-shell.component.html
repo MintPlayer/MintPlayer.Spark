@@ -1,0 +1,58 @@
+<!-- The first focusable element: keyboard and screen-reader users skip the topbar and the menu. A click handler, not a
+     plain #fragment link, because <base href="/"> would resolve "#spark-main" to the home page. -->
+<a class="spark-skip-link" href="#spark-main" (click)="skipToMain($event)">{{ lang.t('shell.skipToContent', 'Skip to main content') }}</a>
+<bs-shell [state]="shellState()" [breakpoint]="breakpoint()" [dismissOnNavigate]="true" [externalToggle]="true"
+          (stateChange)="onShellToggle($event)">
+  <div *bsShellTopbar class="spark-topbar w-100 d-flex align-items-center">
+    @if (topbarStartTpl(); as tpl) {
+      <ng-container *ngTemplateOutlet="tpl" />
+    } @else {
+      <bs-navbar-toggler [open]="isSidebarVisible()" (openChange)="toggleSidebar($event)" />
+    }
+    <div class="ms-auto me-3 d-flex align-items-center gap-2">
+      <!-- Ahead of the trailing chrome, and OUTSIDE the @if below: these actions are additive, so
+           they render whether the host replaced the trailing edge or left the default selector. -->
+      @if (actionsTpl(); as tpl) {
+        <ng-container *ngTemplateOutlet="tpl" />
+      }
+      <!-- Also outside the trailing @if: replacing the end slot (e.g. with spark-auth-bar) keeps it. -->
+      @if (themeToggle()) {
+        <bs-theme-toggle [modes]="themeModes()" />
+      }
+      @if (endTpl(); as tpl) {
+        <ng-container *ngTemplateOutlet="tpl" />
+      } @else {
+        <spark-language-selector />
+      }
+    </div>
+  </div>
+
+  <nav *bsShellSidebar class="spark-sidebar p-2">
+    @if (sidebarHeaderTpl(); as tpl) {
+      <ng-container *ngTemplateOutlet="tpl" />
+    } @else {
+      <h5 class="p-3 border-bottom">{{ title() }}</h5>
+    }
+    @if (sidebarTopTpl(); as tpl) {
+      <div class="spark-sidebar-top">
+        <ng-container *ngTemplateOutlet="tpl" />
+      </div>
+    }
+    <spark-program-units [reloadToken]="reloadToken()" [extraTabs]="tabs()" />
+    @if (sidebarFooterTpl(); as tpl) {
+      <!-- Pinned to the bottom of the sidebar (margin-top: auto in the flex column), however short the menu is. -->
+      <div class="spark-sidebar-footer">
+        <ng-container *ngTemplateOutlet="tpl" />
+      </div>
+    }
+  </nav>
+
+  <!-- The padding lives in the stylesheet as `--spark-main-padding`, not as a `p-4` utility, so the
+       sticky action bar can read it and bleed back out to the scrollport edges. See _actionbar.scss. -->
+  <main id="spark-main" tabindex="-1" [class.spark-main-fill]="fill()">
+    @if (mainHeaderTpl(); as tpl) {
+      <ng-container *ngTemplateOutlet="tpl" />
+    }
+    <ng-content />
+  </main>
+</bs-shell>

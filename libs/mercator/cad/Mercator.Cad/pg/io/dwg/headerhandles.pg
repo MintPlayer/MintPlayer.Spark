@@ -1,0 +1,126 @@
+// ACadSharp's DwgHeaderHandlesCollection (IO/DWG/DwgHeaderHandlesCollection.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): the handles the header section points at, null where the file's version has none.
+import { List } from "std.collections"
+
+class DwgHeaderHandles {
+  // The current layer, text style, linetype, material (R2007+), dimension style and multiline style.
+  var clayer: i53? = null
+  var textstyle: i53? = null
+  var celtype: i53? = null
+  var cmaterial: i53? = null
+  var dimstyle: i53? = null
+  var cmlstyle: i53? = null
+  // The UCSs of paper space and model space, and from R2000 their orthographic references and bases.
+  var ucsnamePspace: i53? = null
+  var pucsorthoref: i53? = null
+  var pucsbase: i53? = null
+  var ucsnameMspace: i53? = null
+  var ucsorthoref: i53? = null
+  var ucsbase: i53? = null
+  // The dimension text style, the arrow blocks (R2000+) and the dimension linetypes (R2007+).
+  var dimtxsty: i53? = null
+  var dimldrblk: i53? = null
+  var dimblk: i53? = null
+  var dimblk1: i53? = null
+  var dimblk2: i53? = null
+  var dimltype: i53? = null
+  var dimltex1: i53? = null
+  var dimltex2: i53? = null
+  // The tables' control objects; the viewport entity headers' up to R2000.
+  var blockControlObject: i53? = null
+  var layerControlObject: i53? = null
+  var styleControlObject: i53? = null
+  var linetypeControlObject: i53? = null
+  var viewControlObject: i53? = null
+  var ucsControlObject: i53? = null
+  var vportControlObject: i53? = null
+  var appidControlObject: i53? = null
+  var dimstyleControlObject: i53? = null
+  var viewportEntityHeaderControlObject: i53? = null
+  // The named object dictionary and the dictionaries in it.
+  var dictionaryAcadGroup: i53? = null
+  var dictionaryAcadMlinestyle: i53? = null
+  var dictionaryNamedObjects: i53? = null
+  var dictionaryLayouts: i53? = null
+  var dictionaryPlotsettings: i53? = null
+  var dictionaryPlotstyles: i53? = null
+  var dictionaryMaterials: i53? = null
+  var dictionaryColors: i53? = null
+  var dictionaryVisualstyle: i53? = null
+  // The current plot style, when it is one object (CEPSNTYPE 3).
+  var cpsnid: i53? = null
+  // The paper and model space block records, and the ByLayer, ByBlock and Continuous linetypes.
+  var paperSpace: i53? = null
+  var modelSpace: i53? = null
+  var bylayer: i53? = null
+  var byblock: i53? = null
+  var continuous: i53? = null
+  // The visual styles of interference objects and viewports and of dragging (R2007+).
+  var interfereobjvs: i53? = null
+  var interferevpvs: i53? = null
+  var dragvs: i53? = null
+
+  constructor() {
+  }
+
+  // GetHandles, without the ones not set: the handles the object reader starts from. ACadSharp lists them in the
+  // order the reader first set them; this is that order from R2000, where R13 and R14 read DIMTXSTY earlier.
+  fn handles(): List<i53> {
+    let all = List<i53>()
+    dwgHeaderHandleAdd(all, this.clayer)
+    dwgHeaderHandleAdd(all, this.textstyle)
+    dwgHeaderHandleAdd(all, this.celtype)
+    dwgHeaderHandleAdd(all, this.cmaterial)
+    dwgHeaderHandleAdd(all, this.dimstyle)
+    dwgHeaderHandleAdd(all, this.cmlstyle)
+    dwgHeaderHandleAdd(all, this.ucsnamePspace)
+    dwgHeaderHandleAdd(all, this.pucsorthoref)
+    dwgHeaderHandleAdd(all, this.pucsbase)
+    dwgHeaderHandleAdd(all, this.ucsnameMspace)
+    dwgHeaderHandleAdd(all, this.ucsorthoref)
+    dwgHeaderHandleAdd(all, this.ucsbase)
+    dwgHeaderHandleAdd(all, this.dimtxsty)
+    dwgHeaderHandleAdd(all, this.dimldrblk)
+    dwgHeaderHandleAdd(all, this.dimblk)
+    dwgHeaderHandleAdd(all, this.dimblk1)
+    dwgHeaderHandleAdd(all, this.dimblk2)
+    dwgHeaderHandleAdd(all, this.dimltype)
+    dwgHeaderHandleAdd(all, this.dimltex1)
+    dwgHeaderHandleAdd(all, this.dimltex2)
+    dwgHeaderHandleAdd(all, this.blockControlObject)
+    dwgHeaderHandleAdd(all, this.layerControlObject)
+    dwgHeaderHandleAdd(all, this.styleControlObject)
+    dwgHeaderHandleAdd(all, this.linetypeControlObject)
+    dwgHeaderHandleAdd(all, this.viewControlObject)
+    dwgHeaderHandleAdd(all, this.ucsControlObject)
+    dwgHeaderHandleAdd(all, this.vportControlObject)
+    dwgHeaderHandleAdd(all, this.appidControlObject)
+    dwgHeaderHandleAdd(all, this.dimstyleControlObject)
+    dwgHeaderHandleAdd(all, this.viewportEntityHeaderControlObject)
+    dwgHeaderHandleAdd(all, this.dictionaryAcadGroup)
+    dwgHeaderHandleAdd(all, this.dictionaryAcadMlinestyle)
+    dwgHeaderHandleAdd(all, this.dictionaryNamedObjects)
+    dwgHeaderHandleAdd(all, this.dictionaryLayouts)
+    dwgHeaderHandleAdd(all, this.dictionaryPlotsettings)
+    dwgHeaderHandleAdd(all, this.dictionaryPlotstyles)
+    dwgHeaderHandleAdd(all, this.dictionaryMaterials)
+    dwgHeaderHandleAdd(all, this.dictionaryColors)
+    dwgHeaderHandleAdd(all, this.dictionaryVisualstyle)
+    dwgHeaderHandleAdd(all, this.cpsnid)
+    dwgHeaderHandleAdd(all, this.paperSpace)
+    dwgHeaderHandleAdd(all, this.modelSpace)
+    dwgHeaderHandleAdd(all, this.bylayer)
+    dwgHeaderHandleAdd(all, this.byblock)
+    dwgHeaderHandleAdd(all, this.continuous)
+    dwgHeaderHandleAdd(all, this.interfereobjvs)
+    dwgHeaderHandleAdd(all, this.interferevpvs)
+    dwgHeaderHandleAdd(all, this.dragvs)
+    return all
+  }
+}
+
+fn dwgHeaderHandleAdd(all: List<i53>, handle: i53?) {
+  if handle != null {
+    all.add(handle)
+  }
+}

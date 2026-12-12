@@ -1,3 +1,6 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Testing;
 using System.Net;
 using System.Text.Json;
 using CodeCoverage.Entities;
@@ -22,6 +25,7 @@ namespace CodeCoverage.Tests.Controllers;
 /// (<see cref="OwnerPrivacyHostFixture.OtherOwnerUserId"/>) owns globex and reaches its installation 6666, which exists in the
 /// database with two private repositories. The forge's listing is scripted the way GitHub answers the viewer's own token.
 /// </remarks>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class DependencyOnboardingTamperEndToEndTests(OwnerPrivacyHostFixture host) : IClassFixture<OwnerPrivacyHostFixture>
 {
@@ -280,7 +284,7 @@ public class DependencyOnboardingTamperEndToEndTests(OwnerPrivacyHostFixture hos
 
         status.Should().NotBe(HttpStatusCode.OK, body);
         ((int)status).Should().BeLessThan(500);
-        using var session = host.Store.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         (await session.LoadAsync<Repository>(host.PrivateRepositoryId)).DependencyOnboardingMergeQueue.Should().Be(default(EDependencyOnboardingMergeQueuePolicy));
     }
 
@@ -291,7 +295,7 @@ public class DependencyOnboardingTamperEndToEndTests(OwnerPrivacyHostFixture hos
 
         status.Should().NotBe(HttpStatusCode.OK, $"the member manages nothing, so it is no row of their query ({body})");
         ((int)status).Should().BeLessThan(500, body);
-        using var session = host.Store.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         (await session.LoadAsync<Repository>(host.PrivateRepositoryId)).DependencyUpdates.Should().Be(EDependencyUpdatesPolicy.Enabled, "the seeded value, unchanged");
         (await session.LoadAsync<Repository>(host.PrivateRepositoryId)).DependencyOnboardingMergeQueue.Should().Be(default(EDependencyOnboardingMergeQueuePolicy));
     }
@@ -344,13 +348,13 @@ public class DependencyOnboardingTamperEndToEndTests(OwnerPrivacyHostFixture hos
             // The toast container colours a toast by comparing this with ng-spark's numeric NotificationKind (Success = 1); a
             // kind in any other form renders white text on no background, a toast nobody sees.
             notifications[0].Kind.Should().Be("1");
-            using var session = host.Store.OpenAsyncSession();
+            using var session = host.Store.OpenSession();
             (await session.LoadAsync<Repository>(host.PrivateRepositoryId)).DependencyOnboardingMergeQueue.Should().Be(EDependencyOnboardingMergeQueuePolicy.Yes);
         }
         finally
         {
             // The class shares one host: put back what the other tests assert on.
-            using var session = host.Store.OpenAsyncSession();
+            using var session = host.Store.OpenSession();
             var repository = await session.LoadAsync<Repository>(host.PrivateRepositoryId);
             repository.DependencyUpdates = EDependencyUpdatesPolicy.Enabled;
             repository.DependencyOnboardingMergeQueue = default;
@@ -363,12 +367,14 @@ public class DependencyOnboardingTamperEndToEndTests(OwnerPrivacyHostFixture hos
     /// write into a wait on it. The whole app runs here (startup gates included), and the onboarding header, its query and
     /// its action must leave the database without a single auto index.
     /// </summary>
-    [Fact]
+    [SkippableFact]
     public async Task The_onboarding_paths_create_no_auto_index()
     {
+        Skip.IfNot(host.Store.ProviderName == SparkStoreProviders.RavenDb, "Auto indexes are RavenDB's (#777).");
+
         // Measured against what the host already holds, because other tests share this host and may query it. Startup
         // itself creates none: NoAutoIndexEndToEndTests (D-O22).
-        async Task<HashSet<string>> AutoIndexesAsync() => [.. (await host.Store.Maintenance.SendAsync(
+        async Task<HashSet<string>> AutoIndexesAsync() => [.. (await host.Store.AsRavenStore().Maintenance.SendAsync(
                 new Raven.Client.Documents.Operations.Indexes.GetIndexNamesOperation(0, 1024)))
             .Where(name => name.StartsWith("Auto/", StringComparison.OrdinalIgnoreCase))];
         var before = await AutoIndexesAsync();
@@ -393,7 +399,7 @@ public class DependencyOnboardingTamperEndToEndTests(OwnerPrivacyHostFixture hos
 
     private async Task AssertBUnchangedAsync()
     {
-        using var session = host.Store.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         foreach (var id in host.OtherRepositoryIds)
         {
             var repository = await session.LoadAsync<Repository>(id);

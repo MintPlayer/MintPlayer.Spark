@@ -87,7 +87,7 @@ SeoTester is a Docker container on Debian on the VPS shared with CodeCoverage. I
 | Sign-in with Microsoft, GitHub, X, Google | `spark.AddExternalProviders(config)`; presets in `SparkExternalProviderExtensions.cs` / `GitHubAuthenticationExtensions.cs`; config `Spark:Auth:Providers:{GitHub,Google,MicrosoftAccount,Twitter}`; X is OAuth 2.0 + PKCE. No new packages needed | research: external logins |
 | PWA-safe popup login | `withExternalLogin()`, `loginWithProvider` (#464/#490) | PR #499 |
 | Account linking | `ExternalLoginLinking.ConfirmByEmail` (D7); unlink guard | research: external logins |
-| Durable background work | `AddMessaging()`, `IMessageOutbox.EnqueueAsync(session,msg)` (atomic with the save), `IRecipient<T>`, `IMessageCheckpoint`, `NonRetryableException`, per-queue `MaxConcurrency`/`MaxPerInterval` | `libs/messaging/.../SparkBuilderExtensions.cs:136`, `IMessageOutbox.cs:187`, `SparkQueueOptions.cs:38,58`, `MessageProcessor.cs:174,260,279-293` |
+| Durable background work | `AddMessaging()`, `IMessageOutbox.EnqueueAsync(msg)` (atomic with the save: the scope's session, #536 D50), `IRecipient<T>`, `IMessageCheckpoint`, `NonRetryableException`, per-queue `MaxConcurrency`/`MaxPerInterval` | `libs/messaging/.../SparkBuilderExtensions.cs:136`, `IMessageOutbox.cs:187`, `SparkQueueOptions.cs:38,58`, `MessageProcessor.cs:174,260,279-293` |
 | Restart survival | the retry sweeper reclaims abandoned claims every 30 s | `Services/MessageRetrySweeper.cs:10-60` |
 | Scheduled sweeps | `ISparkCronJob` + sweep → `BroadcastOnceAsync({siteId}:{slot})` | `SparkCronScheduler.cs:228`, `ManifestScanScheduler.cs:38-72` |
 | Mail | `AddMailManager()`, `ISparkMailer.SendAsync` (MJML) | `ISparkMailer.cs:13-60`, `docs/guide-outgoing-mail.md` |
@@ -206,7 +206,7 @@ Org-owned documents carry `OrganizationId`. Row security for every SeoTester typ
 | `LookupCache` (RDAP, hstspreload, robots, PSI) | `@expires` 1–7 d | small | natural ids (`rdap/example.com`) |
 | `TargetCooldown` | `@expires` = cool-down | tiny | per-target throttle across **all** users for unverified targets (D17) |
 | `CheckDefinition` | permanent | small | admin-editable catalogue (D32) |
-| `RunReport` (M10) | `@expires` 7 d | tiny + a ~90 KB PDF attachment | `{runId}/reports/{en\|nl}`: a printed report (F14), printed again on demand (Q-M10d) |
+| `RunReport` (M10) | `@expires` 7 d | tiny + a ~90 KB PDF attachment | `RunReports/{runId}/reports/{en\|nl}` (#756 M9; `{runId}/reports/…` before): a printed report (F14), printed again on demand (Q-M10d) |
 | `AuditLogEntry` | permanent (`@expires` 1 y, D37) | tiny | who audited what, when, from which org (D28) |
 | `Setting` (X9), `Notification` + `PushSubscription` (X10) | per package | tiny | — |
 
@@ -217,7 +217,7 @@ We never store raw HTML, full PSI JSON or screenshots. Texts, grades and preview
 **`StartAudit`** is a custom action on `Site`. It:
 1. checks the role (Member+), the quotas (X3: runs/day, D14's weekly full crawl), the cool-down, and the robots.txt opt-out;
 2. if a run of the same origin is in progress **and** the user is a member of that run's org, **joins** it by adding a participant (D17, D18);
-3. otherwise creates the `AuditRun` and calls `IMessageOutbox.EnqueueAsync(session, new SiteProbeMessage(runId))` in **one** `SaveChanges`.
+3. otherwise creates the `AuditRun` and calls `IMessageOutbox.EnqueueAsync(new SiteProbeMessage(runId))` (the scope's session, #536 D50) in **one** `SaveChanges`.
 
 Queues (`[MessageQueue]`; per-queue `HandlerTimeout`, X7):
 
@@ -573,7 +573,7 @@ Round 9 (live-update details and loose ends) was answered on 2026-10-10: D33–D
   - **Run summaries are kept forever.**
   - **Per-page results expire after 7 days** (`@expires`), superseding ~~30 d~~ in §4.2.
   - **One result per page and site, the latest** (owner decision 2026-10-12, MCP plan M5 follow-ups): a scan's fetch of a
-    page replaces the result an earlier scan stored (id `{siteId}/pages/{hash}`), and the 7 days count from that fetch.
+    page replaces the result an earlier scan stored (id `PageResults/{siteId}/pages/{hash}`), and the 7 days count from that fetch.
     A run's page list holds the pages whose latest result is still its own; what each run measured (scores, per-check
     totals and samples, the delta) stays on the run. *Evidence:* `CrawlPipelineTests.A_new_scan_replaces_each_pages_result_and_counts_only_the_pages_it_fetched`
     (red on per-run ids: 0 pages under the site), `RunPagesTests`. No migration (owner, 2026-10-12: no important data
@@ -1437,7 +1437,7 @@ Library holds what is pure: `Catalogue/checks.json` and its parser, the scoring 
 |---|---|---|
 | `Site` | `IOrganizationOwned`: Viewer reads; Member edits the profile and starts audits; Admin adds, deletes, verifies, shares (D23, D31) | `live`; origin normalized and unique per organization, fixed after creation; personal organization when the form leaves it empty (D21); server-owned verification and latest-run fields (`SiteSaveInterceptor`) |
 | `AuditRun` | `IOrganizationOwned`, read + share only (never a form) | `live`; status, progress, participants, limits fixed at start, `ScoringSnapshot` + `ScoringVersion`, `CategoryScores` and `CheckResults` value objects; sub-query `site-runs` of `Site` |
-| `PageResult` | `IOrganizationOwned`, read only | `expiresAfter` 7 d (D8), ~~id `{runId}/pages/{hash}`~~ id `{siteId}/pages/{hash}` (one per page and site, the latest; D8), findings value objects; sub-query `run-pages` of `AuditRun` (the pages whose latest result is the run's) |
+| `PageResult` | `IOrganizationOwned`, read only | `expiresAfter` 7 d (D8), ~~id `{runId}/pages/{hash}`~~ ~~id `{siteId}/pages/{hash}`~~ id `PageResults/{siteId}/pages/{hash}` (one per page and site, the latest; D8; the collection in front since #756 M9, as a relational store requires of a natural id), findings value objects; sub-query `run-pages` of `AuditRun` (the pages whose latest result is the run's) |
 | `CheckDefinition` | everyone signed in reads (`ISparkOwnsRowSecurity`, stated rationale); Administrators edit, create, reset | id `CheckDefinitions/{checkId}`; `SeededHash` (not a model attribute) |
 | `AuditLogEntry` | Administrators | `ExpiresAtUtc` = now + `SeoTester:AuditLog:Retention` (1 y, D37) |
 | `TargetCooldown` | not a persistent object | `TargetCooldowns/{host}`, `IExpiring` = the cool-down |
@@ -1548,7 +1548,7 @@ render, PSI and PDF stay M10's.
   the full-crawl ceiling for full crawls), an empty frontier, a cancel, or > 50 % errors after ≥ 10 pages; a verified
   run then checks ≤ 50 external links (one `HEAD` per host, `GET` on 405/501) and adds `crawl` to `StagesDone` and
   enqueues the aggregate (M10's render and PSI stages will each enqueue it when they finish last).
-- **Aggregate** (`AggregateRecipient`): pages are read by id prefix (~~`{runId}/pages/`~~ the site's `{siteId}/pages/`,
+- **Aggregate** (`AggregateRecipient`): pages are read by id prefix (~~`{runId}/pages/`~~ the site's `PageResults/{siteId}/pages/`,
   kept to the URLs the run stored, `CrawlFrontier.Stored`: D8's one result per page; `StreamAsync`: no index, never
   stale), so a page an earlier scan left is not counted and one a concurrent scan of the site fetched again still is; the
   render and PageSpeed findings come from the frontier too (`SampledFindings`), which a concurrent fetch cannot replace; `RunTally` gives one vote per (check, URL), the worst status winning when a page check and the crawl's look at
@@ -1803,7 +1803,7 @@ measured; an unreachable browser makes them errors; neither counts in the score,
 `ReportPage` (self-contained HTML: inline print CSS, no script, no image, every value encoded; scores, categories,
 issues by category with the catalogue's current how-to-fix text and sample URLs, "not measured" with notes) in a context
 with JavaScript off and every request aborted, prints A4, and stores it as the attachment `report.pdf` of
-`RunReport` `{runId}/reports/{en|nl}`, **expiring after 7 days** (X1; a report can always be printed again from the
+`RunReport` `RunReports/{runId}/reports/{en|nl}`, **expiring after 7 days** (X1; a report can always be printed again from the
 kept run, Q-M10d); the requester is notified with `GET /seotester/report.pdf?run=…&culture=…`, which serves it to
 members of the run's organization only and answers 404 to anyone else, exactly as for a missing report (#453).
 *Evidence: `RenderPipelineTests` downloads it as a Viewer (`%PDF-`, 89.5 KB) and gets 404 as Bob (another organization)

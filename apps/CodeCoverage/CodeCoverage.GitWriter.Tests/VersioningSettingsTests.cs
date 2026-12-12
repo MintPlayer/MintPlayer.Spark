@@ -51,9 +51,42 @@ public class VersioningSettingsTests
 
         var settings = GitWriterVersioningRunEndpoint.Settings(System.Text.Json.JsonSerializer.Deserialize<VersioningSettingsWire>(json, GitWriterHost.Json));
 
-        settings!.Prerelease.Should().Be(Versioning.Versions.PrereleaseLabel.Preview);
-        settings.PrereleasePins["@mintplayer/ng-spark"].HasValue.Should().BeFalse();
-        settings.PrereleasePins["Acme"].Should().Be(Versioning.Versions.PrereleaseLabel.Rc);
+        settings!.Prerelease.Should().Be(Versioning.Versions.PrereleasePin.Of(Versioning.Versions.PrereleaseLabel.Preview));
+        settings.PrereleasePins["@mintplayer/ng-spark"].Should().Be(Versioning.Versions.PrereleasePin.Upstream);
+        settings.PrereleasePins["Acme"].Should().Be(Versioning.Versions.PrereleasePin.Of(Versioning.Versions.PrereleaseLabel.Rc));
+    }
+
+    [Fact]
+    public void Stable_pins_survive_the_wire_from_the_app()
+    {
+        // versioning-beta-upstream-PRD G2: "stable" at every level, and distinct from "upstream" (both carry no label).
+        var sent = new Versioning.Releases.VersioningConfig
+        {
+            Prerelease = "stable",
+            Packages = new() { ["MintPlayer.GraphQL"] = new() { Prerelease = "stable" }, ["Acme"] = new() { Prerelease = "upstream" } },
+            Lines = new() { Prerelease = new() { ["dotnet-10.x"] = "stable" } },
+        }.ToSettings();
+        var json = System.Text.Json.JsonSerializer.Serialize(sent, System.Text.Json.JsonSerializerOptions.Web);
+
+        var settings = GitWriterVersioningRunEndpoint.Settings(System.Text.Json.JsonSerializer.Deserialize<VersioningSettingsWire>(json, GitWriterHost.Json));
+
+        settings!.Prerelease.Should().Be(Versioning.Versions.PrereleasePin.Stable);
+        settings.PrereleasePins["MintPlayer.GraphQL"].Should().Be(Versioning.Versions.PrereleasePin.Stable);
+        settings.PrereleasePins["Acme"].Should().Be(Versioning.Versions.PrereleasePin.Upstream);
+        settings.LinePrerelease["dotnet-10.x"].Should().Be(Versioning.Versions.PrereleasePin.Stable);
+    }
+
+    [Fact]
+    public void Changelog_include_survives_the_wire_from_the_app_and_an_unknown_type_is_refused()
+    {
+        // #693 M11: the writer's run composes the notes too, so it needs the types the repository writes under "Changes".
+        var sent = new Versioning.Releases.VersioningConfig { Changelog = new() { Include = ["docs", "ci"] } }.ToSettings();
+        var json = System.Text.Json.JsonSerializer.Serialize(sent, System.Text.Json.JsonSerializerOptions.Web);
+
+        var settings = GitWriterVersioningRunEndpoint.Settings(System.Text.Json.JsonSerializer.Deserialize<VersioningSettingsWire>(json, GitWriterHost.Json));
+
+        settings!.ChangelogInclude.Should().BeEquivalentTo(["docs", "ci"]);
+        GitWriterVersioningRunEndpoint.Settings(new VersioningSettingsWire { ChangelogInclude = ["feat"] }).Should().BeNull();
     }
 
     [Fact]
@@ -71,13 +104,28 @@ public class VersioningSettingsTests
 
         settings!.Lines!.Text.Should().Be("support/{ecosystem}/{major}");
         settings.LinePins["Acme.Generators"].Should().Be("dotnet");
-        settings.LinePrerelease["dotnet-11.x"].HasValue.Should().BeFalse();
-        settings.LinePrerelease["angular-23.x"].Should().Be(Versioning.Versions.PrereleaseLabel.Next);
+        settings.LinePrerelease["dotnet-11.x"].Should().Be(Versioning.Versions.PrereleasePin.Upstream);
+        settings.LinePrerelease["angular-23.x"].Should().Be(Versioning.Versions.PrereleasePin.Of(Versioning.Versions.PrereleaseLabel.Next));
         GitWriterVersioningRunEndpoint.LineOf(settings, "support/dotnet/10", "main", out var line).Should().BeTrue();
         line.Should().Be(new Versioning.Releases.ReleaseLine("dotnet", 10));
         GitWriterVersioningRunEndpoint.LineOf(settings, "main", "main", out line).Should().BeTrue();
         line.Should().BeNull();
         GitWriterVersioningRunEndpoint.LineOf(settings, "release/10.x", "main", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Package_inputs_survive_the_wire_from_the_app()
+    {
+        // A package's extra inputs (a Polyglot twin's sources) decide whether it releases, on the writer's run as well.
+        var sent = new Versioning.Releases.VersioningConfig
+        {
+            Packages = new() { ["@mintplayer/ng-spark"] = new() { Inputs = ["libs/gs1/MintPlayer.Spark.Gs1/pg"] } },
+        }.ToSettings();
+        var json = System.Text.Json.JsonSerializer.Serialize(sent, System.Text.Json.JsonSerializerOptions.Web);
+
+        var settings = GitWriterVersioningRunEndpoint.Settings(System.Text.Json.JsonSerializer.Deserialize<VersioningSettingsWire>(json, GitWriterHost.Json));
+
+        settings!.PackageInputs["@mintplayer/ng-spark"].Should().Equal("libs/gs1/MintPlayer.Spark.Gs1/pg");
     }
 
     [Fact]
@@ -106,8 +154,12 @@ public class VersioningSettingsTests
         new VersioningSettingsWire { Lines = new ReleaseLinesWire { Text = "release/{major}.x" } },
         new VersioningSettingsWire { Lines = new ReleaseLinesWire() },
         new VersioningSettingsWire { LinePins = new() { ["Acme"] = "Dot Net" } },
-        new VersioningSettingsWire { LinePrerelease = new() { ["release/dotnet-11.x"] = null } },
-        new VersioningSettingsWire { LinePrerelease = new() { ["dotnet-011.x"] = null } },
+        new VersioningSettingsWire { LinePrerelease = new() { ["release/dotnet-11.x"] = Versioning.Versions.PrereleasePin.Upstream } },
+        new VersioningSettingsWire { LinePrerelease = new() { ["dotnet-011.x"] = Versioning.Versions.PrereleasePin.Upstream } },
+        new VersioningSettingsWire { PackageInputs = new() { ["not an id"] = ["src"] } },
+        new VersioningSettingsWire { PackageInputs = new() { ["@acme/web"] = ["../outside"] } },
+        new VersioningSettingsWire { PackageInputs = new() { ["@acme/web"] = ["src/*.pg"] } },
+        new VersioningSettingsWire { PackageInputs = new() { ["@acme/web"] = [.. Enumerable.Range(0, 17).Select(i => $"src/{i}")] } },
     };
 
     [Theory]

@@ -40,12 +40,12 @@ public class ApiTokenForgeNeutralRenameTests : CoverageRavenTest
 
     private static Task RunRenameAsync(IDocumentStore store)
         => new M_202609220950_ApiTokenFieldsAreForgeNeutral(
-            store, NullLogger<M_202609220950_ApiTokenFieldsAreForgeNeutral>.Instance)
+            NullLogger<M_202609220950_ApiTokenFieldsAreForgeNeutral>.Instance, store)
         .UpAsync(CancellationToken.None);
 
     private static Task RunAccountReferenceAsync(IDocumentStore store)
         => new M_202610021200_ApiTokenReferencesItsAccount(
-            store, NullLogger<M_202610021200_ApiTokenReferencesItsAccount>.Instance)
+            NullLogger<M_202610021200_ApiTokenReferencesItsAccount>.Instance, store)
         .UpAsync(CancellationToken.None);
 
     /// <summary>

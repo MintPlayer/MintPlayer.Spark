@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions;
 using CodeCoverage.LookupReferences;
 
 namespace CodeCoverage.Entities;
@@ -18,9 +19,10 @@ namespace CodeCoverage.Entities;
 /// do.
 /// </para>
 /// </remarks>
-public class MergeQueueEntry
+[IdKind(SparkIdKind.Natural)]
+public partial class MergeQueueEntry
 {
-    public string? Id { get; set; }
+    public Id<MergeQueueEntry> Id { get; set; }
 
     /// <summary>The repository document id.</summary>
     public string Repository { get; set; } = string.Empty;
@@ -63,6 +65,12 @@ public class MergeQueueEntry
     /// </summary>
     public List<string>? CoAuthors { get; set; }
 
+    /// <summary>
+    /// #693 D5: the pull request this one backports, read with <see cref="CoAuthors"/>; written into the squash as a
+    /// <c>Backport-of: #n</c> trailer, so the changelog lists the change once across the lines. Null for any other.
+    /// </summary>
+    public int? BackportOf { get; set; }
+
     /// <summary>What the pull request's branch should hold now: the pinned head, then each commit the queue published.</summary>
     public string ExpectedHeadSha { get; set; } = string.Empty;
 
@@ -101,7 +109,8 @@ public class MergeQueueEntry
 
     /// <summary>
     /// The <c>.github/**</c> paths where the prepared commit differs from its base (the pull request's own change, or one
-    /// a rename on the base carries there), as the prepare reported them. Allowed only when nothing is dispatched, or
+    /// a rename on the base carries there), as the prepare reported them, or, for a <see cref="DirectMerge"/>, as the
+    /// forge's comparison of the base with the head lists them (#714 D3). Allowed only when nothing is dispatched, or
     /// through O22's bypass role for a same-repository pull request (§0 D63, O25).
     /// </summary>
     public List<string> WorkflowPaths { get; set; } = [];
@@ -167,6 +176,20 @@ public class MergeQueueEntry
     /// <summary>The commit whose checks the queue waits for and that it merges.</summary>
     public string? FinalSha { get; set; }
 
+    /// <summary>The <see cref="FinalSha"/> whose backports were tried (segment G), so a commit is tried and commented on once.</summary>
+    public string? TrialPickedSha { get; set; }
+
+    // ── A held backport's attention (release lines recovery plan, segment F) ─────────────────────────
+
+    /// <summary>When the current hold began; null while the entry is not held.</summary>
+    public DateTime? HeldSinceUtc { get; set; }
+
+    /// <summary>The reminders sent for the current hold: the first one asks again, the second asks the code owners (Q8).</summary>
+    public int HeldReminders { get; set; }
+
+    /// <summary>The heads of the pull requests behind this one that got a "Line blocked by #N" check, to clear when it ends.</summary>
+    public List<string> BlockedHeads { get; set; } = [];
+
     /// <summary>
     /// Whether <see cref="FinalSha"/> is the pinned head itself (O20 case 1: it already contains the latest base), so
     /// nothing was published.
@@ -178,6 +201,33 @@ public class MergeQueueEntry
 
     /// <summary>O12's expected minimum: the checks that reported on the head pinned at enqueue (D45).</summary>
     public List<string> ExpectedChecks { get; set; } = [];
+
+    /// <summary>
+    /// The App slug of each <see cref="ExpectedChecks"/> name that was a check run, read with it at enqueue (#714 Dec9). A
+    /// commit status, or a run whose App the forge did not name, has no entry. Only a GitHub Actions run may be dropped as
+    /// stale once the base changed its workflows (<see cref="DroppedExpectedChecks"/>); a status or another App's run is
+    /// always waited for. Kept apart from <see cref="ExpectedChecks"/> so that list's stored shape does not change.
+    /// </summary>
+    public Dictionary<string, string> ExpectedCheckApps { get; set; } = [];
+
+    /// <summary>
+    /// The expected names this run stopped waiting for, because the base's workflow change removed them (#714 Dec9, S3's
+    /// rule). Shown on the check run.
+    /// </summary>
+    public List<string> DroppedExpectedChecks { get; set; } = [];
+
+    /// <summary>
+    /// Since when the gate has been stuck on <see cref="FinalSha"/>: nothing pending, no suite running, and a required or
+    /// expected name that never reported (#714 C1). Null while it is not. Held for a poll interval, it is the stuck state
+    /// that drops a stale expected name, comments once and records drift (Dec8, Dec9, Dec5).
+    /// </summary>
+    public DateTime? StuckSinceUtc { get; set; }
+
+    /// <summary>The names the gate is stuck on, each with the rule that requires it; empty while it is not stuck (#714 C3).</summary>
+    public List<MergeQueueMissingCheck> StuckChecks { get; set; } = [];
+
+    /// <summary>This run posted its one "checks that never reported" comment (#714 Dec8).</summary>
+    public bool StuckCommented { get; set; }
 
     /// <summary>Failed checks re-run so far (D9).</summary>
     public int CheckRetries { get; set; }
@@ -241,6 +291,14 @@ public class MergeQueueEntry
 
     public DateTime? FinishedAtUtc { get; set; }
 
+    // ── Command and log (#660) ───────────────────────────────────────────────────────────────────────
+
+    /// <summary>The <c>/queue</c> comment's <see cref="CommandInvocation"/> that started this run; the run's end reacts on it (G3).</summary>
+    public string? CommandInvocation { get; set; }
+
+    /// <summary>This run's log (G11): every step and signal of the run appends to it, whatever queued it.</summary>
+    public string? LogId { get; set; }
+
     /// <summary>The run's steps, oldest first, capped at <see cref="MaxHistory"/>.</summary>
     public List<MergeQueueEntryEvent> History { get; set; } = [];
 
@@ -294,6 +352,37 @@ public enum EMergeQueueEntryState
 
     /// <summary>The enqueue itself was refused (role, draft, approvals, configuration, rules).</summary>
     Refused,
+
+    /// <summary>
+    /// A backport the App opened onto a release line went red, conflicted or was pushed over. It keeps its lane, so the
+    /// line takes its backports in order, and resumes on a push to its branch or when its checks turn green (release lines
+    /// recovery plan, segment C). The reason and message are in the eviction fields.
+    /// </summary>
+    Held,
+}
+
+/// <summary>A check the gate waits for that never reported, and where the wait comes from (#714 C3).</summary>
+public sealed class MergeQueueMissingCheck
+{
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>A ruleset or branch protection requires it; false: it reported on the head pinned at enqueue (O12, D45).</summary>
+    public bool Required { get; set; }
+
+    /// <summary>The ruleset that requires it; null for classic branch protection, an expected name, or rules that could not be read.</summary>
+    public long? RulesetId { get; set; }
+
+    public string? RulesetName { get; set; }
+
+    /// <summary>Classic branch protection requires it.</summary>
+    public bool BranchProtection { get; set; }
+
+    /// <summary>Where the wait comes from, in words: "ruleset 'x' (id)", "branch protection", "reported on the queued head".</summary>
+    public string Source()
+        => !Required ? "reported on the queued head"
+            : RulesetId is { } id ? $"required by ruleset '{RulesetName ?? id.ToString(System.Globalization.CultureInfo.InvariantCulture)}' ({id.ToString(System.Globalization.CultureInfo.InvariantCulture)})"
+            : BranchProtection ? "required by the branch protection"
+            : "required by the branch's rules";
 }
 
 public static class MergeQueueEntryStates
@@ -326,6 +415,12 @@ public enum EMergeQueueCommandSource
     /// <see cref="DependencyUpdates"/>, the App counts as a writer and never reaches a bypass role.
     /// </summary>
     Backports,
+
+    /// <summary>
+    /// The pull request a FormatRepository or LintRepository run opened, queued at the requester's choice (#657 D5). The
+    /// actor is the person who started the run, so their own role on the forge applies, as for a label.
+    /// </summary>
+    Formatting,
 }
 
 public sealed class MergeQueueEntryEvent
@@ -426,6 +521,8 @@ public enum EMergeQueueResolveStrategy
     Evict,
     /// <summary>A three-way merge per key of MSBuild files and package.json (#570).</summary>
     KeyedMerge,
+    /// <summary>A whitespace-only conflict takes the pull request's side; <c>formatting.yml</c> proves it (#657 D10, D17).</summary>
+    Whitespace,
 }
 
 public sealed class MergeQueueConfigValue
@@ -467,11 +564,12 @@ public sealed class MergeQueueAutoResolveRule
         EMergeQueueResolveStrategy.LineSet => "line-set",
         EMergeQueueResolveStrategy.Evict => "evict",
         EMergeQueueResolveStrategy.KeyedMerge => "keyed-merge",
+        EMergeQueueResolveStrategy.Whitespace => "whitespace",
         _ => "take-base",
     };
 
     /// <summary>Whether a resolution under this rule needs a regenerate run.</summary>
-    public bool Regenerates() => Regenerate ?? Strategy == EMergeQueueResolveStrategy.TakeBase;
+    public bool Regenerates() => Regenerate ?? Strategy is EMergeQueueResolveStrategy.TakeBase or EMergeQueueResolveStrategy.Whitespace;
 }
 
 /// <summary>When the regenerate workflow runs (§5.2).</summary>

@@ -1,0 +1,41 @@
+// A file the readers take in pieces (docs/mercator_PRD.md D33): they ask for a window at a time, so a file need not be
+// held whole and may pass 2 GiB. The browser's import reads a Blob's slices; a file already in memory is a BytesSource.
+//
+// Not in ACadSharp, whose readers take a .NET Stream.
+import { Bytes } from "std.binary"
+import { Math } from "std.math"
+
+// A file's bytes, by offset.
+interface ByteSource {
+  // The file's length in bytes.
+  fn size(): i53;
+  // `count` bytes from `offset`, or fewer where the file ends first. The readers keep what they are given until they
+  // ask again, and never write to it.
+  fn read(offset: i53, count: i32): Bytes;
+}
+
+// A file in memory. Asked for all of it from the start, it gives the bytes themselves, with no copy.
+class BytesSource : ByteSource {
+  let data: Bytes
+
+  constructor(data: Bytes) {
+    this.data = data
+  }
+
+  fn size(): i53 => (i53)this.data.length
+
+  fn read(offset: i53, count: i32): Bytes {
+    let length = (i53)this.data.length
+    if offset < 0 || offset > length || count < 0 {
+      throw Error("The range of ${count} bytes from ${offset} is outside the data (${length} bytes).")
+    }
+    let end = Math.min(length, offset + (i53)count)
+    if offset == 0 && end == length {
+      return this.data
+    }
+    return this.data.slice((i32)offset, (i32)end)
+  }
+}
+
+// The window the readers ask for when nothing else is said: 4 MiB.
+let defaultReadWindow: i32 = 4194304

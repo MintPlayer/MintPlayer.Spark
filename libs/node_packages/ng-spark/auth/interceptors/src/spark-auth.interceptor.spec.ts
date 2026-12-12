@@ -70,6 +70,34 @@ describe('sparkAuthInterceptor', () => {
     expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fcurrent%2Fpage');
   });
 
+  // #721 Dec12 (amends R2-L4): a section link survives the sign-in hop. The query string is still dropped, and so is any
+  // fragment that is not a section id.
+  async function returnUrlAfter401(from: string): Promise<string | null> {
+    await harness.navigateByUrl(from);
+    const navigated = nextNavigationEnd();
+    http.get('/some/protected/page').subscribe({ error: () => undefined });
+    httpTesting.expectOne('/some/protected/page').flush(null, { status: 401, statusText: 'Unauthorized' });
+    await navigated;
+    return TestBed.inject(Router).parseUrl(TestBed.inject(Router).url).queryParamMap.get('returnUrl');
+  }
+
+  it('keeps a section-id fragment on the returnUrl and still drops the query string (#721)', async () => {
+    expect(await returnUrlAfter401('/current/page?q=draft#career')).toBe('/current/page#career');
+    expect(await returnUrlAfter401('/current/page#account-repositories')).toBe('/current/page#account-repositories');
+  });
+
+  it('keeps the page language on the returnUrl, and nothing else of the query string (#721 Dec13)', async () => {
+    expect(await returnUrlAfter401('/current/page?q=draft&lang=nl#career')).toBe('/current/page?lang=nl#career');
+    expect(await returnUrlAfter401('/current/page?lang=nl%20x')).toBe('/current/page');
+  });
+
+  it('drops a fragment that is no section id (#721)', async () => {
+    expect(await returnUrlAfter401('/current/page#access_token=secret')).toBe('/current/page');
+    expect(await returnUrlAfter401('/current/page#Draft%20text')).toBe('/current/page');
+    expect(await returnUrlAfter401('/current/page#a-b#c')).toBe('/current/page');
+    expect(await returnUrlAfter401(`/current/page#${'a'.repeat(65)}`)).toBe('/current/page');
+  });
+
   it('does NOT navigate on a 401 from an api endpoint (no redirect loop)', () => {
     http.get('/spark/auth/me').subscribe({ error: () => undefined });
 

@@ -46,7 +46,7 @@ public class GetProgramUnitsEndpointTests(SparkSharedDatabase database)
         var queries = queryLoader ?? Substitute.For<IQueryLoader>();
 
         return new SparkEndpointFactory(
-            Store,
+            Database,
             [TestModels.Person(PersonTypeId), CompanyModel(CompanyTypeId)],
             services =>
             {
@@ -275,7 +275,7 @@ public class GetProgramUnitsEndpointTests(SparkSharedDatabase database)
     public async Task The_menu_is_loaded_at_startup_before_any_request()
     {
         var loader = new StubProgramUnitsLoader(new ProgramUnitsConfiguration());
-        await using var factory = new SparkEndpointFactory(Store, [TestModels.Person(PersonTypeId)], services =>
+        await using var factory = new SparkEndpointFactory(Database, [TestModels.Person(PersonTypeId)], services =>
         {
             services.RemoveAll<IProgramUnitsLoader>();
             services.AddSingleton<IProgramUnitsLoader>(loader);

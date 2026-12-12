@@ -36,7 +36,7 @@ public class BotPageTests(SeoTesterHostFixture host)
     [Fact]
     public async Task The_page_states_the_limits_the_administrator_set()
     {
-        var id = Setting.IdFor(SeoSettings.UnverifiedPagesPerRun.Key);
+        var id = Setting.IdFor(SeoSettings.UnverifiedPagesPerRun.Key).Value;
         await SetAsync(id, "250");
         try
         {
@@ -69,9 +69,9 @@ public class BotPageTests(SeoTesterHostFixture host)
     /// <summary>Stores a setting's value as an administrator's save does, and drops this instance's snapshot.</summary>
     private async Task SetAsync(string id, string? value)
     {
-        using (var session = host.Database.OpenAsyncSession())
+        using (var session = host.Store.OpenSession())
         {
-            var setting = await session.LoadAsync<Setting>(id);
+            var setting = (await session.LoadAsync<Setting>(id))!;
             setting.Value = value;
             await session.SaveChangesAsync();
         }

@@ -1,7 +1,7 @@
+using System.Linq.Expressions;
 using CodeCoverage.Entities;
-using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
-using Raven.Client.Documents.Indexes;
+using MintPlayer.Spark.Abstractions.Views;
 
 namespace CodeCoverage.Indexes;
 
@@ -9,14 +9,12 @@ namespace CodeCoverage.Indexes;
 /// The queryable shape of a commit: what the grid, the badges and the history chart read.
 /// </summary>
 /// <remarks>
-/// ⚠️ <b>Only fields with no document counterpart are stored</b> — see the constructor. Everything
-/// else, <see cref="Date"/> included, is read back from the document. That is not an optimisation: a
-/// stored <see cref="DateTimeOffset"/> is flattened to its UTC instant and its offset is destroyed,
-/// which is why <c>CommitIndexShapeGuardTests</c> fails the build if <c>StoreAllFields</c> ever
-/// reaches this index. Measured: unstored gives back <c>+02:00</c>, <c>-05:00</c> and <c>+05:30</c>
-/// exactly, stored gives back <c>…Z</c>.
+/// ⚠️ <b><see cref="Date"/> is read back from the document</b>, with its offset. A stored
+/// <see cref="DateTimeOffset"/> is flattened to its UTC instant on RavenDB (ravendb#17901): measured, unstored gives
+/// back <c>+02:00</c>, <c>-05:00</c> and <c>+05:30</c> exactly, stored gives back <c>…Z</c>. The view binds it to
+/// <c>Commit.Date</c>, the document's own member of that name, and Spark's RavenDB rendering leaves such a member
+/// unstored (#756 M8i). <c>CommitIndexShapeGuardTests</c> reads a commit's offset back through the view.
 /// </remarks>
-[FromIndex(typeof(Commits_ByRepository))]
 public partial class VCommit
 {
     public string? Id { get; set; }
@@ -33,9 +31,8 @@ public partial class VCommit
     /// gets a webhook timestamp — still sorts chronologically instead of clustering at one end.
     /// </summary>
     /// <remarks>
-    /// The generated <c>DateRaw</c> wrapper is what recovers this for a document written before
-    /// <c>Commit.Date</c> existed: such a document has no <c>Date</c> field, so the projection reads
-    /// null from it and the stored wrapper is the only surviving copy.
+    /// <c>Commit.Date</c> itself, a stored getter. A document written before it existed has no <c>Date</c> field;
+    /// <c>M_202612061300_CommitsCarryTheirDate</c> writes it onto each of them once.
     /// </remarks>
     public DateTimeOffset? Date { get; set; }
 
@@ -75,19 +72,16 @@ public partial class VCommit
 
     public double? CoverageDeltaVsDefaultBranch { get; set; }
 
-    /// <summary>
-    /// Read back from the document; deliberately <b>not</b> in the map.
-    /// </summary>
+    /// <summary>The commit's coverage, carried by the view but never indexed.</summary>
     /// <remarks>
-    /// ⚠️ A complex object in the map must be declared <c>FieldIndexing.No</c> <em>and</em> stored, or
-    /// Corax fails the whole index at map time — <c>state=Error, entries=0</c>, every query 500s,
-    /// after a deploy that looked clean. Leaving it unmapped yields the same projected value from the
-    /// document with none of that.
+    /// ⚠️ A complex object in an index must be <c>FieldIndexing.No</c> and stored, or Corax fails the whole index at
+    /// map time (<c>state=Error, entries=0</c>, every query 500s) after a deploy that looked clean. Spark's RavenDB
+    /// rendering of a view declares every object member that way (#756 M8i); on a relational store it is a column of
+    /// the SQL view.
     /// <para>
-    /// ⚠️ Because it is unmapped, <c>Commit.json</c> declares <c>canSort</c>, <c>canFilter</c> and
-    /// <c>canListDistincts</c> false for it. <c>IsBackedByShape</c> cannot catch this: it checks the
-    /// CLR shape, which is a <em>superset</em> of the map, so it would report the column sortable and
-    /// the grid would draw an arrow that 500s.
+    /// ⚠️ <c>Commit.json</c> declares <c>canSort</c>, <c>canFilter</c> and <c>canListDistincts</c> false for it: an
+    /// object neither sorts nor filters. <c>IsBackedByShape</c> cannot catch this: it checks the CLR shape, so it would
+    /// report the column sortable and the grid would draw an arrow that 500s.
     /// </para>
     /// </remarks>
     public CoverageSummary? Coverage { get; set; }
@@ -106,46 +100,40 @@ public partial class VCommit
 /// Commit lists per repository, newest first, optionally only commits that have coverage.
 /// </summary>
 /// <remarks>
-/// Queried either through <see cref="VCommit"/> (the indexed fields) or with <c>OfType&lt;Commit&gt;()</c>
-/// back to the documents — the latter is what every hand-written C# consumer does, and it returns
-/// documents with their offsets intact.
+/// <para>
+/// A view since #756 (M8i, PRD D7). It keeps the native index's name, so on RavenDB the deployment replaces the old
+/// <c>Commits/ByRepository</c> with it, and the app waits at startup for a view new to the database: ingestion reads it
+/// and writes what it finds (<c>CommitAssembler</c>, <c>BaseResolver</c>).
+/// </para>
+/// <para>
+/// A view yields rows, never documents. A consumer that needs the commits reads the rows' ids and loads them
+/// (<c>session.LoadDocumentsAsync&lt;Commit&gt;(rows.Select(r =&gt; r.Id))</c>), which returns the documents with their
+/// offsets intact. It used to ask RavenDB for the documents with <c>OfType&lt;Commit&gt;()</c>.
+/// </para>
 /// </remarks>
-public partial class Commits_ByRepository : SparkIndexCreationTask<Commit>
+[DefaultIndex]
+public sealed class Commits_ByRepository : SparkView<VCommit>
 {
-    public Commits_ByRepository()
-    {
-        Map = commits => from commit in commits
-                         select new VCommit
-                         {
-                             Id = commit.Id,
-                             Repository = commit.Repository,
-                             Sha = commit.Sha,
-                             Branch = commit.Branch,
-                             Date = commit.AuthoredAt ?? commit.FirstSeenAtUtc,
-                             DateRaw = new SparkIndexValue<DateTimeOffset?> { V = commit.AuthoredAt ?? commit.FirstSeenAtUtc },
-                             PullRequestNumber = commit.PullRequestNumber,
-                             PullRequestBaseRef = commit.PullRequestBaseRef,
-                             PullRequestBaseSha = commit.PullRequestBaseSha,
-                             ParentSha = commit.ParentSha,
-                             ContributedFromFork = commit.ContributedFromFork,
-                             CoverageDeltaVsParent = commit.CoverageDeltaVsParent,
-                             CoverageDeltaVsDefaultBranch = commit.CoverageDeltaVsDefaultBranch,
-                             HasCoverage = commit.Coverage != null,
-                             ParentLookupDone = commit.ParentLookupAttemptedAtUtc != null,
-                             CompleteCoverage = commit.Coverage != null
-                                 && (commit.AssemblyCompleteness == null || commit.AssemblyCompleteness == "Complete"),
-                         };
-
-        // ⚠️ Per-field, NEVER StoreAllFields. A projection resolves per field — stored fields come
-        // from the index, unstored ones from the document — so storing only what the document cannot
-        // answer for is what keeps Date's offset. These three are computed in the map and exist
-        // nowhere else; without storing them they project as null.
-        //
-        // DateRaw is stored by the generated ConfigureSparkFields(), not here, because it is the
-        // generator that declares it FieldIndexing.No and a field that is neither indexed nor stored
-        // fails the index outright.
-        Store(nameof(VCommit.HasCoverage), FieldStorage.Yes);
-        Store(nameof(VCommit.ParentLookupDone), FieldStorage.Yes);
-        Store(nameof(VCommit.CompleteCoverage), FieldStorage.Yes);
-    }
+    public override Expression<Func<ISparkViewSource, IQueryable<VCommit>>> Map => s =>
+        from commit in s.Set<Commit>()
+        select new VCommit
+        {
+            Id = s.IdOf(commit),
+            Repository = commit.Repository,
+            Sha = commit.Sha,
+            Branch = commit.Branch,
+            Date = commit.Date,
+            PullRequestNumber = commit.PullRequestNumber,
+            PullRequestBaseRef = commit.PullRequestBaseRef,
+            PullRequestBaseSha = commit.PullRequestBaseSha,
+            ParentSha = commit.ParentSha,
+            ContributedFromFork = commit.ContributedFromFork,
+            CoverageDeltaVsParent = commit.CoverageDeltaVsParent,
+            CoverageDeltaVsDefaultBranch = commit.CoverageDeltaVsDefaultBranch,
+            Coverage = commit.Coverage,
+            HasCoverage = commit.Coverage != null,
+            ParentLookupDone = commit.ParentLookupAttemptedAtUtc != null,
+            CompleteCoverage = commit.Coverage != null
+                && (commit.AssemblyCompleteness == null || commit.AssemblyCompleteness == "Complete"),
+        };
 }

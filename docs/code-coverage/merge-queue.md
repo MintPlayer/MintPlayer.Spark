@@ -17,7 +17,8 @@ wrong until synchronize runs again on the rebased branch ([`../model-hash.md`](.
 GitHub's own merge queue evicts on any conflict. This one takes the base side of the wholly generated files, has the
 repository's regenerate workflow rewrite them on a queue branch, publishes **one** squashed commit to the pull request,
 waits for every check, and merges. Any other conflict, a failed check, or a push it did not make evicts the pull
-request, with the reason on its check run.
+request, with the reason on its check run. The exception is the App's own backports into a release line, which are
+held in their place instead ([§2.2, release lines](#22-coverageyml--mergequeue)).
 
 ```
 enqueue: label · /queue · panel button (O8) · "Add to merge queue" on the check (O30)
@@ -207,6 +208,29 @@ mergeQueue:
   line tip, not the default branch, so each line needs the workflow file under the same name.
 - **Backport pull requests into a queued line are enqueued automatically.** The exceptions are drafts and backports
   whose regenerated files are stale. Set `backport: { enqueue: false }` to turn this off.
+- **A line takes the App's backports in the order their sources merged, and holds one that fails.** A backport the
+  App opened waits before any waiting backport whose source merged later on the default branch. When its checks fail
+  or time out, it conflicts, or someone pushes to it, it is **held**, not evicted. It stays the line's current entry,
+  so the backports behind it wait. Its check turns red with `Held: <reason>`, and a comment says what it waits for.
+  It resumes by itself:
+  - on a push to its branch, from the rebase;
+  - when its checks pass after a re-run;
+  - when the line moves.
+
+  `/dequeue` (or the check's button) lets the line go on without it. A person's pull request into a line is evicted as
+  before. The App's other pull requests into a line are admitted like a person's: the line's regenerate workflows,
+  and the narrowing pull request into an older line cut from a multi-target commit (#638 D15,
+  `mintplayer/narrow-<line>`). The line policy refuses only on the current line, and an older line is never current.
+- **A held backport asks someone to fix it.** Before it holds on red checks, the queue re-runs the failed ones once,
+  even with `retryFlaky: 0`. Then:
+  - **Who:** the author of the backported pull request is assigned and named in the comment. For a fork's or a bot's
+    pull request, the CODEOWNERS of its files on the line are asked instead (people are assigned, teams mentioned).
+  - **What shows:** the `backport: needs attention` label, and a neutral **Line blocked by #N** check on every pull
+    request waiting behind it. The check never blocks a merge; it turns green when the hold ends.
+  - **Reminders:** after 2 working days the same people are reminded, and 2 working days later the code owners. Then
+    the queue stops reminding.
+  - **The list:** the app's **Held backports** page (`/query/held-backports`, linked from the comment) lists the held
+    backports you authored, and those in repositories you administer or whose account you manage.
 
 A repository with lockfiles and its own workflow per tool might add:
 
@@ -234,12 +258,12 @@ A repository with lockfiles and its own workflow per tool might add:
 | `postRebaseWhen` | `auto-resolved` · `always` · `never` | `auto-resolved` | Dispatch only after a resolved conflict, after every rebase, or never. |
 | `regeneratedPaths` | list of globs | `**/App_Data/modelHashes.json`, `**/App_Data/securityPosture.txt`, `**/package-lock.json`, `**/npm-shrinkwrap.json`, `**/yarn.lock`, `**/pnpm-lock.yaml`, `**/packages.lock.json` | The paths a regenerate patch may touch (T4). **Set, it replaces the default list entirely** (O37), even as `[]`; it is never merged into it. The path of every explicit `autoResolve` rule in `coverage.yml` that regenerates is added; a default or preset rule never adds its glob (below). At most 64 together, no empty pattern. An empty list is an error only when a workflow can run. |
 | `autoResolve[].path` | glob | — | Required. At most 64 entries, presets and defaults included. The first rule that matches a conflicted path decides. |
-| `autoResolve[].strategy` | `take-base` · `keep-both` · `keyed-merge` · `line-set` · `evict` | `take-base` | `take-base`: the base branch's file, then the regenerate run rewrites it. `keep-both`: both sides' insertions at one place, base branch first (O33). `keyed-merge`: a three-way merge per key of an MSBuild file's items and properties or a `package.json`'s dependencies; a package version both sides changed takes the highest (below). `line-set`: the sorted, de-duplicated union of lines (`go.sum`). `evict`: never resolved; masks a later rule or default for its path. Anything else is an error (`json-union` was dropped, O1). |
+| `autoResolve[].strategy` | `take-base` · `keep-both` · `keyed-merge` · `line-set` · `whitespace` · `evict` | `take-base` | `take-base`: the base branch's file, then the regenerate run rewrites it. `whitespace` (#657): a conflict whose sides differ only in whitespace takes the pull request's side, and `formatting.yml` proves and formats it ([formatting.md](formatting.md#the-whitespace-strategy)). `keep-both`: both sides' insertions at one place, base branch first (O33). `keyed-merge`: a three-way merge per key of an MSBuild file's items and properties or a `package.json`'s dependencies; a package version both sides changed takes the highest (below). `line-set`: the sorted, de-duplicated union of lines (`go.sum`). `evict`: never resolved; masks a later rule or default for its path. Anything else is an error (`json-union` was dropped, O1). |
 | `autoResolve[].keys` | list of top-level JSON member names | none | `take-base` only. None: a conflict on any line of the file resolves (O19). Given: only lines that hold one of these members do (O2), and every side must be a JSON object. At most 64 keys of 1–256 characters, no control character. |
 | `autoResolve[].validate` | list of `utf8` · `json` · `json-no-duplicate-keys` · `xml` · `msbuild-no-duplicate-keys` · `no-conflict-markers` · `yaml` · `github-workflow` | none | At most 8. The resolved file must pass each, inputs first (§10.4); a cleanly merged file under the rule and a regenerated one too. `msbuild-no-duplicate-keys` is `xml` plus: no `ItemGroup` holds one item twice (type, `Include`/`Update`/`Remove` value, `Condition`) and no `PropertyGroup` sets one property twice (name, `Condition`), case-insensitive, so two sides that each added a package with another version stay a conflict. `no-conflict-markers` always runs on resolved content. Not on `evict`. |
-| `autoResolve[].regenerate` | bool | see the rule | Whether a resolution under the rule runs a regenerate workflow. `take-base`: always (`false` is an error). `keep-both`, `line-set`: `true` when a workflow exists for the rule (`action` or `postRebaseActionName`) and `postRebaseWhen` is not `never`, else `false`; `true` without one is an error. |
+| `autoResolve[].regenerate` | bool | see the rule | Whether a resolution under the rule runs a regenerate workflow. `take-base`: always (`false` is an error). `whitespace`: always, with `formatting.yml` (`false`, another `action` or `postRebaseWhen: never` is an error). `keep-both`, `line-set`: `true` when a workflow exists for the rule (`action` or `postRebaseActionName`) and `postRebaseWhen` is not `never`, else `false`; `true` without one is an error. |
 | `autoResolve[].action` | file name | `postRebaseActionName` | The rule's own regenerate workflow, same file-name rule as `postRebaseActionName` (O36). Several distinct workflows run one after the other (§2.3). At most 8 distinct workflows. |
-| `autoResolveDefaults` | list of preset names | none | Opt-in `take-base` presets, appended after the explicit rules (table below). An unknown name is an error. |
+| `autoResolveDefaults` | list of preset names | none | Opt-in presets (`take-base`; `formatting` is `whitespace`), appended after the explicit rules (table below). An unknown name is an error. |
 | `keepBothDefaults` | `true` · `false` · map | all on | The `keep-both` defaults, appended after the presets (table below). `false` turns every group off; a map such as `{ json: false }` turns off the groups it names, the others stay on. |
 | `checks.retryFlaky` | int | `1` | 0–3. Re-runs of a failed check run before evicting (D9). The re-run waits until no other check is still running, because GitHub refuses to re-run a job while its workflow run is in progress. The failed jobs of one workflow run re-run together, in one new attempt of that run (#589). With no re-run left, a failure evicts at once. |
 | `checks.timeout` | duration | `60m` | 5–720 minutes, from the moment the queue starts waiting for checks. |
@@ -263,13 +287,14 @@ synchronize may rewrite.
 for that path. The queue check's "Effective configuration" lists every rule with its source: `coverage.yml @ <ref>`,
 `preset <name>` or `default` (O15).
 
-| Preset (`autoResolveDefaults`) | Rules (all `take-base`, regenerated) |
+| Preset (`autoResolveDefaults`) | Rules (`take-base` unless noted, all regenerated) |
 |---|---|
 | `spark` | `**/App_Data/modelHashes.json`, `**/App_Data/securityPosture.txt` |
 | `npm` | `**/package-lock.json`, `**/npm-shrinkwrap.json` |
 | `pnpm` | `**/pnpm-lock.yaml` |
 | `yarn` | `**/yarn.lock` |
 | `nuget` | `**/packages.lock.json` |
+| `formatting` | `whitespace`, by `formatting.yml`: `**/*.cs`, `*.ts`, `*.tsx`, `*.mts`, `*.cts`, `*.js`, `*.jsx`, `*.mjs`, `*.cjs`, `*.css`, `*.scss`, `*.less`, `*.go`, `*.rs`, `*.tf` (#657, [formatting.md](formatting.md)) |
 
 | Default group (`keepBothDefaults`) | Rules (all `keep-both`) | Validator |
 |---|---|---|
@@ -290,7 +315,9 @@ rule, as an exact entry beside the list (`MergeQueueWorkflowGuard.PublishRegener
 `patch-rejected` (`outside-regenerated-paths`). A file the list already covers takes no entry; a resolved path holding
 `*`, `?` or `[` is not added (it would match more than itself), so a patch to it is refused. The list and those files
 together are held to the writer's 64; more evicts `regenerated-paths-cap` before any run is dispatched. Only an
-explicit rule in `coverage.yml` with `regenerate: true` (or a `take-base` one) adds its glob: you wrote it. An entry
+explicit rule in `coverage.yml` with `regenerate: true` (or a `take-base` one) adds its glob: you wrote it. A
+`whitespace` rule never does, explicit or not: like a default, it allows only the concrete files it resolved, because
+`formatting.yml` may rewrite only what it proved (#657 D18). An entry
 prepared by a writer that does not report its resolutions (§10.6) sends its stored list as before.
 
 **keep-both, as built (§10.4).** The regions come from `git merge-file --diff3 --diff-algorithm=myers`, never zdiff3,
@@ -470,6 +497,9 @@ does not (D47). **A writer's request for changes vetoes** under both floors, app
 latest review is "changes requested", the queue refuses (`approval`) at enqueue, and evicts (`approval-withdrawn`)
 right before the merge (D61).
 
+**The App's backports skip the floor** under any value while ruleset 4 protects their `backport/*` branch (§3,
+resilience PRD Q13): only the App and admins can write it, so there is no outside content to approve.
+
 **Bypass role (O22, D64).** "Merge queue bypass role" names the lowest GitHub repository role whose holders bypass the
 queue's own rules when they queue a pull request. It is the enqueuer's role, read from GitHub at enqueue, when a prepare
 decides the dispatch, and right before the merge, like O9's role.
@@ -506,7 +536,7 @@ not named like its check, "GitGuardian Security Checks"). So push a commit or op
   the oldest dropped); the picker never asks GitHub while it is open. Three sources fill it: the `check_run` and
   `status` webhooks, whether or not anything is queued (the App's own check runs are left out, and a `check_suite`
   names no check); the queue's own reads of a pull request's checks; and a backfill of the default branch's head and
-  the 50 most recently updated open pull requests' heads, one GraphQL query per repository, run after every account
+  every open pull request's head, one paged GraphQL read per repository, run after every account
   reconcile (the nightly one and the one an installation change queues) at most once a day, and once for every
   repository by the deploy that introduced it. Disconnected and archived repositories are skipped. A name is written
   again only when it is new or last seen a day ago, so a busy repository is not rewritten on every delivery. An
@@ -525,11 +555,25 @@ not named like its check, "GitGuardian Security Checks"). So push a commit or op
   name. No document stands behind it: `ForgeCheckActions.OnLoadAsync` builds the page from the name in the link, so
   every name opens (any signed-in user), and the page says nothing about which repositories reported it.
 
-**What the queue waits for (O12, D41, D45).** On the commit it is about to merge, it waits for every check run, commit
+**What the queue waits for (O12, D41, D45, #809).** On the commit it is about to merge, it waits for every check run, commit
 status and check suite that is not excluded, and it fails at once on any failure. `neutral` and `skipped` pass; every
-other conclusion fails (`cancelled`, `timed_out`, `action_required` and `stale` too), as does a status `error`. On top
-of that, every required check and every check that had reported on the **pinned head at enqueue** must report. So
-queue a pull request after its CI has started: a workflow that never ran on the queued commit is not in that minimum.
+other conclusion fails (`cancelled`, `timed_out`, `action_required` and `stale` too), as does a status `error`.
+
+**The minimum: what must report even if it has not started yet.**
+- **A branch that requires checks:** the required checks are the minimum, whatever they are called. They are read from
+  the branch's rulesets and classic protection; GitHub's own merge queue plays no part. This is the rule GitHub's own
+  merge queue follows (#809 D1, `docs/merge_queue_required_checks_minimum_PRD.md`).
+- **A branch that requires nothing:** every check that had reported on the **pinned head at enqueue** must report too
+  (D45). So queue such a pull request after its CI has started: a workflow that never ran on the queued commit is not
+  in that minimum.
+- **A check started by something other than a push** reports on the head but never on the queue's commit. That covers
+  a workflow on `labeled` or `edited`, another App's check posted on a review, an outside CI started by hand, and
+  CodeCoverage's own `PR title`, posted when the title or description is edited.
+  - On a branch that requires checks, it plays no part unless it reports.
+  - On a branch that requires nothing, it holds the entry until `checks.timeout`. Requiring the checks that matter (one
+    summary job, §3) avoids that.
+- **On the check run:** it lists the minimum under "Must report on the queue's commit" (#809 D5).
+
 A check suite with no runs is not waited for: GitHub creates one for every App with checks permission, and it can stay
 queued forever. GitHub Actions' suites are the exception (D119): such a suite belongs to a workflow run that has not
 started its jobs yet, so the queue waits for it.
@@ -565,10 +609,59 @@ never hold Administration. With that token CodeCoverage:
    have;
 3. shows each repository's exact plan, or why it can't be applied;
 4. after the confirmation, applies it one repository at a time. Ruleset 1 is applied first, so a classic protection
-   that is moved into the rulesets never leaves the branch open. Ruleset 2 requires the checks the default branch's
-   head reports, never the queue's own.
+   that is moved into the rulesets never leaves the branch open. Rulesets 2 and 3 require the checks picked in the
+   form, never the queue's own. With a **summary job** (below) they require only that job and the App's own checks.
 
 Every repository gets its own success or warning.
+
+**The summary job (#714 Dec3).** A required check is a name, and GitHub knows nothing about the workflow that once
+reported it. Renaming, joining or splitting a required job leaves every queued pull request waiting for a name that
+never comes back, until the 60-minute `checks.timeout` evicts it. So the form's **Summary job** field takes the one
+CI job that waits for every other job and fails when any of them fails, is cancelled or is skipped (Spark's is
+`pull-request`, guarded by `tools/verify-pull-request-summary.test.mjs`). With it, rulesets 2 and 3 require:
+
+- that job;
+- the App's own checks among the picks (`coverage/patch`, `coverage/project`);
+- `Line policy` on ruleset 3, as before.
+
+A job inside the workflow can then change freely. Only renaming the summary job itself still needs the setup again.
+
+- **The App never edits workflows** ([onboarding.md](onboarding.md), "Left to you"), so it cannot add the job for you.
+  Add it on every branch the rulesets cover, the release lines included, then pick it in the form. Left empty, the
+  rulesets require each picked check, as before.
+- **The form recognizes the shape.** It starts with the field filled when ruleset 2 already requires one job beside the
+  App's checks, and ruleset 3 nothing else. When ruleset 2 requires more than one job, the form explains why switching
+  is worth it.
+- **Every required check is pinned** (Dec4) to the App that reports it, GitHub's `integration_id`: the App's own checks to
+  the App, the summary job to the App last seen reporting it (GitHub Actions is 15368). That App is read from the
+  check-run webhooks (`ForgeCheck.AppId`). A name no App has been seen reporting stays unpinned.
+- **The confirmation lists the changes** (Dec10, B1): for each ruleset, the checks it adds, the checks it drops and the
+  pins it changes. When the form is opened by hand, a required name that no pull request reported in the last 14 days
+  is marked "not seen since …". The mark removes nothing.
+
+**When the rulesets drift (#714 Dec5, Dec6, Dec11).** Nobody edits a ruleset by hand. The queue notices drift
+itself, at two moments:
+
+- an entry is stuck on a required name (§3.4);
+- GitHub refuses a merge because a pinned check was reported by another App.
+
+It records each as a notice on the repository. Each manager of the repository gets one bell notification the next time
+they sign in or open CodeCoverage. A manager is a manager of the account, or an admin of the repository on GitHub. The
+notification links to the account page's repository list (`/github/a/{owner}#account-repositories`, #721), and the page
+scrolls to it. Selecting the repository there and running **Set up rulesets** opens the form already corrected:
+
+- a pin mismatch is re-pinned to the App that reports the name now;
+- a dead name in a one-check-per-job list is removed, and the names reported on the stuck pull request are listed
+  unticked;
+- a renamed summary job is removed and its field left empty, with the names reported on the stuck pull request listed
+  to pick from. Nothing is guessed.
+
+Nothing changes until the confirmation. Applying the rulesets resolves the repository's notices. A manager is told
+once per drift; a new drift on the same repository is told again.
+
+A repository whose rulesets still require one check per job also gets one notice, offering the switch. It is raised
+when the queue reads the rules at enable. It was also raised once for every repository with the merge queue on, right
+after #714 deployed.
 
 Requirements and limits:
 
@@ -580,6 +673,36 @@ Requirements and limits:
   `versioning.lines` pattern). Ruleset 2 stays on the default branch only. The lines are read from coverage.yml; when the
   chooser picks Release lines and coverage.yml has none yet, the default pattern is used. Set by hand, add the glob to
   ruleset 1's target next to the default branch.
+- With release lines, **ruleset 3** ("merge-queue: release-line checks") requires the lines' own checks on the same
+  glob: the form's "Required checks on release lines", prefilled from ruleset 3, else from ruleset 2's checks. It has
+  no pull_request rule, so the App's backport pull requests need no review. A person's change reaches a line only
+  through a green pull request. Before it, line pull requests merged with no required check at all (#610 and the
+  lines' red E2E, `docs/release_lines_recovery_plan.md` A-4, R2). Ruleset 3 always requires the App's own **"Line
+  policy"** check as well, bound to the App (`integration_id`), whatever checks are picked (segment E, resilience PRD
+  Q1b): on a **current** line, the newest of its ecosystem, it fails every pull request but the App's own
+  backports, so a fix goes to the default branch first; on a **past** line it passes, since those take version-specific
+  fixes from people. A platform upgrade that cuts a new line changes which line is current without a ruleset edit.
+  Ruleset 3 therefore exists whenever there are lines, even with no other checks picked. The form never lists the line
+  policy among the checks to pick.
+- Ruleset 3 **always** gives the App an `exempt` bypass (owner, 2026-11-12; `docs/lockfile_notice_and_line_cut_PRD.md`
+  D2). Until then only `versioning.lines.current: promote` did, and the onboarding's line cut answered
+  `422 Reference update failed` on a repository that takes backports (SpaServices, `release/dotnet-10.x`): a branch
+  creation must pass the required checks, and a commit never carries "Line policy" for a branch that does not exist
+  yet. The App uses the bypass for exactly two things: creating a line, and pushing a promotion (a merge commit pushed
+  straight onto the line after `/release`, already green on the default branch and tested again by the line's own run
+  before it publishes). Backports still go through pull requests, and the queue waits for their checks itself. A
+  repository set up before this change gets the bypass from its next "Set up rulesets" or "Set up features" run. The
+  queue accepts this one bypass: on a release line, a ruleset with no
+  `pull_request` rule may exempt the App, since the queue waits for its required checks itself before it merges. Any
+  other bypass of a review or check ruleset still refuses the pull request (`bypass`). Before segment E it refused this
+  one too, so a promote repository could not queue a backport onto a past line.
+- With release lines, **ruleset 4** ("merge-queue: backport branches") restricts creating, updating and deleting
+  `refs/heads/backport/*`. Only the App (exempt) and repository admins (always) pass it, so a backport pull request
+  holds the App's pick or an admin's conflict resolution, never a writer's own content. While the branch's rules
+  show all three restrictions with the App exempt (read live from `GET /rules/branches/{branch}` on every enqueue),
+  the App's backports need **no approval under any approval floor** (`docs/coverage_backport_resilience_PRD.md` Q13).
+  Without it, or with one of the restrictions removed, the floor applies to them again, and a writer's approval queues
+  them as before. Other rules and other exempt Apps on an existing ruleset 4 are kept; a person's bypass is removed.
 - Without the OAuth app configured (hosting.md §4, `GitHub:{Env}:RulesetsOAuth:*`), set up the rulesets as below.
 
 **Ruleset 1** (`ruleset-1.json`; `<APP_ID>` is the App's numeric id):
@@ -632,10 +755,47 @@ role. Picking "Repository admin" in the UI's bypass list writes the same entry.
 
 ![Ruleset 2's Require status checks to pass rule on GitHub, with Require branches to be up to date before merging ticked and the repository's CI check required, not the Merge queue check](https://github.com/user-attachments/assets/8d8fbe19-6195-4325-9131-3698d0b1773c)
 
+**Ruleset 3** (`ruleset-3.json`; only with release lines, the line policy plus one entry per check the lines require):
+
+```json
+{
+  "name": "merge-queue: release-line checks",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/heads/release/*-*.x"], "exclude": [] } },
+  "rules": [
+    { "type": "required_status_checks", "parameters": {
+        "strict_required_status_checks_policy": true,
+        "required_status_checks": [
+          { "context": "Line policy", "integration_id": <APP_ID> },
+          { "context": "<CHECK_NAME>" }] } }
+  ],
+  "bypass_actors": []
+}
+```
+
+**Ruleset 4** (`ruleset-4.json`; only with release lines):
+
+```json
+{
+  "name": "merge-queue: backport branches",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/heads/backport/*"], "exclude": [] } },
+  "rules": [{ "type": "creation" }, { "type": "update" }, { "type": "deletion" }],
+  "bypass_actors": [
+    { "actor_id": <APP_ID>, "actor_type": "Integration", "bypass_mode": "exempt" },
+    { "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" }
+  ]
+}
+```
+
 ```bash
 gh api apps/<app-slug> --jq .id                                       # <APP_ID>
 gh api --method POST repos/<owner>/<repo>/rulesets --input ruleset-1.json
 gh api --method POST repos/<owner>/<repo>/rulesets --input ruleset-2.json
+gh api --method POST repos/<owner>/<repo>/rulesets --input ruleset-3.json   # with release lines
+gh api --method POST repos/<owner>/<repo>/rulesets --input ruleset-4.json   # with release lines
 gh api repos/<owner>/<repo>/rules/branches/<branch>                   # what now applies to the branch
 ```
 
@@ -650,11 +810,14 @@ Notes on the two rulesets:
   Pair that with the `RepositoryRules` approval floor (§2.4), which adds no approval of the queue's own. The default
   `ExternalAuthors` floor also works: the maintainer's own pull requests pass it, and outside authors and bots (such
   as Dependabot) need the maintainer's approval. `Always` would refuse every pull request of the maintainer's own.
+  The setup form starts from ruleset 2's count, else classic protection's, else **0** (it was 1 until the Tools
+  onboarding, 2026-11-12, whose ruleset 2 its solo maintainer could never merge through).
 - **Required checks.** Require the job that runs `--spark-verify-model` and `--spark-verify-security`: it is what proves
   the regenerate step did its job (T4, O19). The queue waits for every check anyway (O12); requiring it makes GitHub
   enforce it too, and a required check can never be excluded. **Never require the "Merge queue" check itself**: it is
   still in progress while the queue merges, so GitHub would refuse every merge the queue requests. The queue refuses
-  such a branch at enqueue (`self-required`, D62).
+  such a branch at enqueue (`self-required`, D62). Prefer one summary job over one entry per job (#714, above), and
+  pin each entry with the reporting App's `integration_id` (GitHub Actions is 15368).
 - `strict_required_status_checks_policy: true` costs nothing: the queue only merges a commit built on the base as it is
   at merge time, and goes back to PREPARE when the base moves.
 - GitHub adds defaults on creation, among them `allowed_merge_methods` (keep `squash` in it) and
@@ -731,6 +894,43 @@ branch** on the pull request, then queue it again.
 The admin's merge is GitHub's own: nothing is rebased or regenerated, and the queue's own checks (the approval floor,
 the check gate) do not run.
 
+### 3.4 Troubleshooting: a required check never reports (#714)
+
+**The symptom.** A queued pull request sits in "Waiting for checks" although its CI finished green. The cause is
+usually a required job that was renamed, joined or split: the ruleset still requires the old name, and nothing will
+ever report it.
+
+**What the queue does** while it waits for nothing but names that never reported (`MergeQueueEngine.StuckAsync`):
+
+- **It names them.** The check run's title becomes "Waiting for checks that never reported". Its summary lists each
+  missing name with the ruleset that requires it. A name that is only expected says "reported on the queued head".
+  That happens only on a branch that requires no check (#809), and then the advice is to require one summary job.
+- **It re-reads the rules** at every poll (every 2 minutes), as long as a required name is missing. A ruleset fixed by
+  anyone frees the entry at the next poll. GitHub sends ruleset events only to an App with Administration, which this
+  App never gets, so polling is the only way to see the fix.
+- **It comments once**, after the state has held for a poll interval: each missing name and its ruleset, the advice
+  below, and when the entry will be removed otherwise. It says "haven't reported", never "doesn't exist": the queue
+  never reads workflow files. When the pull request changes workflow files, the comment says a job it renamed may still
+  be required under its old name.
+- **It tells the managers** (§3, "When the rulesets drift"): a missing required name becomes a notice for their bell.
+- **It drops a stale expected name.** A name the queue expects because it reported on the pull request's head before
+  enqueue is dropped, with a note, only when all of these hold:
+  - the base changed its workflows;
+  - the name was a GitHub Actions run;
+  - the state held for a poll interval.
+
+  A required name, a commit status or another App's run is never dropped.
+- **It still evicts at `checks.timeout`** (60 minutes by default) and names the missing checks. It never evicts
+  earlier: a workflow started by `workflow_run`, or an outside status, may legitimately come late.
+
+**What to do.** Follow the bell, or select the repository on the account's page and run **Set up rulesets**. The
+form opens with the dead names removed. Once applied, the queue frees the entry by itself at its next poll; there is no
+need to `/dequeue` and `/queue`. For good, switch the rulesets to a summary job (§3).
+
+**A pinned check reported by another App** (a summary job moved to another CI service) looks green to the queue, which
+ignores pins, and GitHub refuses the merge (`merge-refused`). The queue records that as drift too, and the form
+re-pins the name to the App that reports it now.
+
 ## 4. Using it
 
 ### 4.1 Queueing and dequeueing
@@ -749,6 +949,10 @@ the check gate) do not run.
   its own label removal.
 - A second `/queue`, or the label re-applied, while queued changes nothing. A refused label is removed again and the
   check run says why; a refused comment, panel button or check button gets a comment.
+- **A comment gets reactions (#660).** 👀 when the bot reads it. A `/queue` that takes its place in line gets 🚀, then 🎉
+  when the pull request merges or 👎 when the queue refuses or evicts it; a `/dequeue` gets 🎉 and leaves the `/queue`'s 🚀
+  as it was. A second `/queue`, or a `/dequeue` with nothing queued, gets 👍. The command's record on the repository
+  page links the queue run's log; a label or a check button gets a log as well, without reactions.
 - **The coverage comment links the queue's check (O32, D89).** In a repository whose default branch turns the queue on,
   CodeCoverage's coverage comment on a pull request into a queue branch ends with "**Merge queue:** manage this pull
   request on its check →", a link to the pull request's latest "Merge queue" check
@@ -851,7 +1055,8 @@ not reliably reopen a completed run.
 
 The summary holds the reason's message and the paths behind it (up to 50), the permission-acceptance link (O17), and a
 table of the state, position, who queued it and how, the pinned head, the final commit, the regenerate run and the
-merge commit. Then come the **Warnings** (O18's review settings) and the **Checks not waited for** (O12). Last is the
+merge commit. Then come the **Warnings** (O18's review settings), **Must report on the queue's commit** (the
+minimum, #809 D5) and the **Checks not waited for** (O12). Last is the
 **Effective configuration** (O15): every `mergeQueue:` value plus `approvalFloor`, `checkExclusions` and `bypassRole`,
 each with its source (`coverage.yml @ <default branch>`, `default`, `organization` or `repository`).
 
@@ -906,7 +1111,7 @@ kebab-cased by the writer.
 | `unsupported-conflict-type` | A modify/delete, rename, directory/file, binary, mode or submodule conflict. | Rebase by hand. |
 | `conflict-without-stages` | git reported a conflict without a conflicted file, e.g. a directory rename. | Rebase by hand. |
 | `unsupported-entry`, `too-large`, `not-json` | An allow-listed file's sides are not two or three regular 100644 files, a side is over its strategy's cap (take-base 16 MiB; keep-both, line-set and validated files 4 MiB, §10.6), or (a `keys:` rule) not a JSON object. | Rebase by hand. |
-| `resolver-refused` | The rule's strategy does not resolve this conflict's shape: for `keep-both` and `line-set`, an add/add conflict, a changed base line (adding after a one-line last member included), a marker-like line in a side, a side that is not UTF-8, or a conflict at the end of a file without a final newline (§2.2); for `keyed-merge`, a value both sides changed that is no package version, a removed-and-changed key, an unorderable version, or a line that is not an entry. | Rebase by hand. |
+| `resolver-refused` | The rule's strategy does not resolve this conflict's shape: for `keep-both` and `line-set`, an add/add conflict, a changed base line (adding after a one-line last member included), a marker-like line in a side, a side that is not UTF-8, or a conflict at the end of a file without a final newline (§2.2); for `keyed-merge`, a value both sides changed that is no package version, a removed-and-changed key, an unorderable version, or a line that is not an entry; for `whitespace`, an add/add conflict, a side that is not UTF-8, a marker-like line, or a region whose sides differ in more than whitespace. | Rebase by hand. |
 | `invalid-side` | A side of the conflicted file already fails one of the rule's validators, so the queue does not judge a result (inputs first, §10.4). The message names the validator, the side and the position, never the content. | Fix the file, or rebase by hand. |
 | `invalid-result` | Every side passes the rule's validators, but the resolved file does not (for example both sides added the same JSON member), or it holds a conflict marker. The message names the validator and the position. | Rebase by hand. |
 | `merged-content-invalid` | git merged a file without a conflict, both sides pass its rule's validators, and the merged file does not (for example a duplicate member added at two places). | Rebase by hand. |
@@ -928,6 +1133,7 @@ kebab-cased by the writer.
 | `writer-unavailable` | This server has no git writer (`MergeQueue:GitWriterUrl` unset); only case 1 can merge. | Operator: §7. |
 | `writer-refused` | The git writer refused the queue's own request: the field and the rule it broke are shown (D57). The parser and the enqueue checks hold everything to the same rules, so this points at a defect. | Report it with the message. |
 | `checks-failed` | A counted check failed, after `retryFlaky` re-runs of the failed check runs. A commit status cannot be re-run. | Fix and queue again, or exclude a check that must not gate (§2.4). |
+| `trial-pick` | Before checks: the backport onto a labelled line under `backport.trialPick: refuse` would conflict ([backports.md](backports.md)). The comment names the lines and files. | Remove that line's `backport: <line>` label, or change the pull request so it applies there, and queue again. |
 | `checks-timeout` | A counted check was still pending after `checks.timeout`, even after a last look. | Raise the timeout, or exclude a check that never finishes. |
 | `role-revoked` | The person who queued it lost `write` before the merge (O9). | Someone with `write` queues it again. |
 | `approval-withdrawn` | Right before the merge, the approval floor no longer held: an approval was dismissed or withdrawn, or a writer requested changes (D61). | Get the approval back; queue again. |

@@ -4,8 +4,8 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.CustomActions;
 
@@ -38,7 +38,7 @@ namespace CodeCoverage.CustomActions;
 /// </remarks>
 public partial class RevokeTokenAction : SparkCustomAction
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly IManager manager;
 
@@ -63,11 +63,11 @@ public partial class RevokeTokenAction : SparkCustomAction
         // caller can see; a write must decide for itself, because a caller can post an id it was never
         // shown. The token names its account by document id; the visibility check takes the account's
         // owner KEY (`github:acme`), read from the account itself.
-        var accountIds = tokens.Select(t => t.Account).Where(id => !string.IsNullOrEmpty(id)).Distinct().ToArray();
-        var accounts = await session.LoadAsync<Account>(accountIds!, cancellationToken);
+        var accountIds = tokens.Select(t => t.Account).OfType<Id<Account>>().Where(id => !id.IsEmpty).Select(id => id.Value).Distinct().ToArray();
+        var accounts = await session.LoadAsync<Account>(accountIds, cancellationToken);
         foreach (var token in tokens)
         {
-            var account = token.Account is { Length: > 0 } accountId ? accounts.GetValueOrDefault(accountId) : null;
+            var account = token.Account is { IsEmpty: false } accountId ? accounts.GetValueOrDefault(accountId.Value) : null;
             if (account is null || !await visibility.CanManageOwnerAsync(account.OwnerKey))
             {
                 manager.Client.Notify("You do not manage the account of every selected token. Nothing was revoked.", NotificationKind.Error);

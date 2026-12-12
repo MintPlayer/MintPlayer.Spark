@@ -63,6 +63,42 @@ public class ValueObjectCompletenessAnalyzerTests
     }
 
     /// <summary>
+    /// A root marked <c>[IgnoreProperty]</c> is a collection the app stores that is no persistent object (#756 M8j). The
+    /// model never reaches it, so its lists need no value objects: off RavenDB an unmarked list is a JSON column.
+    /// </summary>
+    [Fact]
+    public async Task A_root_outside_the_model_is_not_walked()
+    {
+        var diagnostics = await RunAsync("""
+            using System.Collections.Generic;
+            using MintPlayer.Spark;
+            using MintPlayer.Spark.Abstractions;
+            using System.Linq;
+
+            namespace TestApp;
+
+            public class AppContext : SparkContext
+            {
+                [IgnoreProperty]
+                public IQueryable<Person> People { get; set; } = null!;
+            }
+
+            public class Person
+            {
+                public string? Id { get; set; }
+                public List<PhoneNumber> Phones { get; set; } = new();
+            }
+
+            public class PhoneNumber
+            {
+                public string Number { get; set; } = string.Empty;
+            }
+            """);
+
+        diagnostics.Should().BeEmpty();
+    }
+
+    /// <summary>
     /// The message carries the fully-qualified name because, for a type in a referenced assembly,
     /// it is all the developer gets — a `dotnet build` diagnostic there has no file and no line.
     /// </summary>
@@ -79,6 +115,37 @@ public class ValueObjectCompletenessAnalyzerTests
             """);
 
         diagnostics[0].GetMessage().Should().Contain("TestApp.PhoneNumber");
+    }
+
+    /// <summary>
+    /// #700: a list of stored files is a file attribute, not an AsDetail; its items are identified by <c>FileId</c>. Fleet's
+    /// <c>List&lt;SparkImage&gt; Photos</c> failed synchronize with SPARK017 before this (2026-11-22).
+    /// </summary>
+    [Fact]
+    public async Task A_list_of_stored_files_is_not_reported()
+    {
+        var diagnostics = await GeneratorHarness.RunAnalyzerAsync(AnalyzerName, ["""
+            using System.Collections.Generic;
+            using System.Linq;
+            using MintPlayer.Spark;
+            using MintPlayer.Spark.Abstractions;
+
+            namespace TestApp;
+
+            public class AppContext : SparkContext
+            {
+                public IQueryable<Car> Cars { get; set; } = null!;
+            }
+
+            public class Car
+            {
+                public string? Id { get; set; }
+                public List<SparkImage> Photos { get; set; } = new();
+                public SparkFile[] Documents { get; set; } = [];
+            }
+            """], Refs.Append(typeof(SparkImage)));
+
+        diagnostics.Should().BeEmpty();
     }
 
     [Fact]

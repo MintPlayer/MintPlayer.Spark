@@ -9,10 +9,11 @@ namespace CodeCoverage.Entities;
 /// Document id is Commits/{repoGitHubId}/{sha}/builds/{runId}-{runAttempt}.
 /// </summary>
 [GenerateIndex]
-public class Build
+[IdKind(SparkIdKind.Natural)]
+public partial class Build
 {
     /// <summary>Document id of this build, <c>Commits/{repoGitHubId}/{sha}/builds/{runId}-{runAttempt}</c>.</summary>
-    public string? Id { get; set; }
+    public Id<Build> Id { get; set; }
 
     /// <summary>The commit this CI run measured coverage for.</summary>
     [Reference(typeof(Commit))]
@@ -145,12 +146,21 @@ public class Build
     /// </remarks>
     public GateSettings? GateSnapshot { get; set; }
 
-    /// <summary><c>{commitId}/builds/{runId}-{runAttempt}</c>.</summary>
-    /// <remarks>Inherits the forge segment from <see cref="Entities.Commit.DocumentId"/>.</remarks>
+    /// <summary>What every build id starts with: its collection, as a relational store requires of a natural id (#777).</summary>
+    public const string Prefix = "Builds/";
+
+    /// <summary><c>Builds/{commitId}/builds/{runId}-{runAttempt}</c>.</summary>
+    /// <remarks>
+    /// Inherits the forge segment from <see cref="Entities.Commit.DocumentId"/>. The ids written before #777 had no
+    /// <see cref="Prefix"/>; <c>M_202612062100_OwnedIdsUnderTheirCollection</c> moved them.
+    /// </remarks>
     public static string DocumentId(
         EForgeProvider provider, long repositoryId, string sha, long runId, int runAttempt,
         int? pullRequestNumber = null)
-        => $"{Entities.Commit.DocumentId(provider, repositoryId, sha, pullRequestNumber)}/builds/{runId}-{runAttempt}";
+        => $"{PrefixFor(Entities.Commit.DocumentId(provider, repositoryId, sha, pullRequestNumber))}{runId}-{runAttempt}";
+
+    /// <summary>The prefix every build id of the commit <paramref name="commitId"/> starts with (read by prefix, no index).</summary>
+    public static string PrefixFor(string commitId) => $"{Prefix}{commitId}/builds/";
 
     /// <summary>
     /// The one classification an API consumer is invited to branch on: is this

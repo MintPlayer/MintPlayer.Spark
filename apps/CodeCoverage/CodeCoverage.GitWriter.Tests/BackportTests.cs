@@ -59,6 +59,9 @@ public class BackportTests : WriterTestBase
             var commit = origin.InBare("cat-file", "commit", head);
             commit.Should().Contain("fix: guard against null (#7)").And.Contain($"(cherry picked from commit {squash})")
                 .And.Contain("author Fixture Author <author@example.invalid>").And.Contain("committer coverage-bot <bot@example.invalid>");
+            // #657 M7 (D18): nothing was normalized, so formatting.yml can prove a resolution from the forge's own commits.
+            var target = response.Targets.Single(t => t.Branch == $"release/{line}");
+            (target.ProofOurs, target.ProofTheirs, target.ProofBase).Should().Be((origin.Ref($"refs/heads/release/{line}"), squash, origin.InBare("rev-parse", squash + "^").Trim()));
         }
     }
 
@@ -180,6 +183,7 @@ public class BackportTests : WriterTestBase
         var target = response.Targets.Single();
         target.Push.Should().Be(BackportService.Created, string.Join(", ", target.Conflicts));
         target.Regenerate.Should().Equal(Lock);
+        target.ProofTheirs.Should().BeNull("#657 M7: the change's lockfile was reset, so its side exists only in the writer");
         var head = origin.Ref("refs/heads/backport/7-1.x")!;
         origin.InBare("cat-file", "blob", head + ":" + Lock).Should().Be("{ \"lockfileVersion\": 3, \"line\": true }\n", "a lockfile is never merged");
         origin.InBare("cat-file", "blob", head + ":fix.txt").Should().Be("fixed\n");
@@ -412,6 +416,29 @@ public class BackportTests : WriterTestBase
 
         response.Targets.Single().Push.Should().Be(BackportService.Empty);
         origin.Ref("refs/heads/backport/7-1.x").Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("enable", "empty")]     // a pure platform move: nothing left after normalization (#638 S7)
+    [InlineData("disable", "created")]  // a mixed one: the fix applies, the line keeps net10.0
+    public async Task D13_dropping_the_line_framework_keeps_it_and_reports_it(string nullable, string push)
+    {
+        // Tools: main multi-targeted net10.0;net11.0, then dropped net10.0.
+        var origin = PlatformLines();
+        origin.Write("Lib/Lib.csproj", Project("net10.0;net11.0"));
+        origin.Commit("feat: multi-target (#7)");
+        origin.Write("Lib/Lib.csproj", Project("net11.0", nullable));
+        var squash = origin.Commit("feat: drop net10 (#8)");
+        origin.Push("main");
+
+        var response = await Writer.BackportAsync(Request(origin, squash, ["feat"], "1.x"));
+
+        var target = response.Targets.Single();
+        target.Push.Should().Be(push);
+        target.PlatformChanges.Should().BeEmpty();
+        target.Kept.Should().Equal([new PlatformKept("Lib/Lib.csproj", "TargetFramework", "net10.0;net11.0", "net11.0", "net10.0")]);
+        if (push == BackportService.Created)
+            origin.InBare("cat-file", "blob", target.Commit + ":Lib/Lib.csproj").Should().Be(Project("net10.0", "disable"));
     }
 
     [Fact]

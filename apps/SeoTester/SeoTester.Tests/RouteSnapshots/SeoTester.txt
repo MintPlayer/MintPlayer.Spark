@@ -56,6 +56,11 @@ GET /spark/boards/{board}
 PUT /spark/boards/{board} | antiforgery=required
 GET /spark/boards/{board}/catalog
 GET /spark/culture
+POST /spark/files/commit | antiforgery=required
+GET /spark/files/content/{ticket} | allow-anonymous
+GET /spark/files/download
+POST /spark/files/prepare | antiforgery=required
+POST /spark/files/upload | antiforgery=required | request-size-limit=10551296
 CONNECT,GET /spark/live
 GET /spark/lookupref
 GET /spark/lookupref/{name}
@@ -67,7 +72,7 @@ POST /spark/mail/unsubscribe | antiforgery=not-required
 GET /spark/notifications/push/key | authorize(policy=;roles=;schemes=)
 POST /spark/notifications/push/subscribe | antiforgery=required | authorize(policy=;roles=;schemes=)
 POST /spark/notifications/push/unsubscribe | antiforgery=required | authorize(policy=;roles=;schemes=)
-POST /spark/notifications/read | antiforgery=required | authorize(policy=;roles=;schemes=)
+POST /spark/notifications/read | antiforgery=required
 POST /spark/organizations/accept | antiforgery=required | authorize(policy=;roles=;schemes=)
 GET /spark/organizations/current | authorize(policy=;roles=;schemes=)
 POST /spark/organizations/current | antiforgery=required | authorize(policy=;roles=;schemes=)

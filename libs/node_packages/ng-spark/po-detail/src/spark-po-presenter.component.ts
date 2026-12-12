@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, PendingTasks, Type, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, PendingTasks, Type, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { CommonModule, NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { BsCardComponent, BsCardHeaderComponent } from '@mintplayer/ng-bootstrap/card';
 import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
+import { BsModalComponent } from '@mintplayer/ng-bootstrap/modal';
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } from '@mintplayer/ng-bootstrap/tab-control';
 import { SparkService } from '@mintplayer/ng-spark/services';
@@ -24,7 +25,7 @@ import {
 } from '@mintplayer/ng-spark/pipes';
 import { SparkAttributeDescriptionComponent } from '@mintplayer/ng-spark/attribute-description';
 import { SparkGridCellComponent } from '@mintplayer/ng-spark/grid';
-import { SPARK_ATTRIBUTE_RENDERERS, SparkResolvedRowRenderer, rendererValue, rowRendererInputs, withDeclaredInputs } from '@mintplayer/ng-spark/renderers';
+import { SPARK_ATTRIBUTE_RENDERERS, SparkResolvedRowRenderer, rendererValue, resolveAttributeRenderer, rowRendererInputs, withDeclaredInputs } from '@mintplayer/ng-spark/renderers';
 import {
   AttributeGroup,
   AttributeTab,
@@ -35,7 +36,9 @@ import {
   QueryResultItem,
   ShowedOn,
   hasShowedOnFlag,
+  isDisplayableImageUrl,
   isPrimitiveArrayAttribute,
+  sparkRevealedTab,
 } from '@mintplayer/ng-spark/models';
 
 /**
@@ -53,11 +56,24 @@ import {
   templateUrl: './spark-po-presenter.component.html',
   styleUrl: './spark-po-presenter.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    // A #fragment link's scroller asks for a section before it scrolls to it (#721): open the tab that holds it.
+    '(spark-reveal)': 'reveal($event)',
+  },
 })
 export class SparkPoPresenterComponent {
   private readonly sparkService = inject(SparkService);
   private readonly pendingTasks = inject(PendingTasks);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly rendererRegistry = inject(SPARK_ATTRIBUTE_RENDERERS);
+  protected readonly isDisplayableImageUrl = isDisplayableImageUrl;
+  private readonly tabControl = viewChild(BsTabControlComponent);
+
+  /**
+   * Whether the tabs and group cards carry their section ids (#721, Dec4): on a page, not inside a `<bs-modal>`. Ids
+   * are document-wide, so a modal's copy of a section would make a `#fragment` link reach either one.
+   */
+  protected readonly sectionIds = !inject(BsModalComponent, { optional: true });
 
   /** The loaded object. */
   readonly item = input.required<PersistentObject>();
@@ -146,6 +162,13 @@ export class SparkPoPresenterComponent {
     return this.visibleAttributes().filter(a => a.group === group.id);
   }
 
+  /** Opens the tab holding the section a `spark-reveal` event came from (#721, Part E step 3). */
+  protected reveal(event: Event): void {
+    const tab = sparkRevealedTab(event, this.host.nativeElement);
+    if (tab && this.resolvedTabs().some(t => t.id === tab))
+      this.tabControl()?.activeTab.set(tab);
+  }
+
   /** A list of plain values (`List<string>`, `int[]`): one chip per item. */
   isPrimitiveList(attr: EntityAttributeDefinition): boolean {
     return isPrimitiveArrayAttribute(attr);
@@ -159,13 +182,11 @@ export class SparkPoPresenterComponent {
 
   /** Whether the attribute's renderer asks for the whole row, without a label (`fullWidth`). */
   isFullWidthRenderer(attr: EntityAttributeDefinition): boolean {
-    if (!attr.renderer) return false;
-    return this.rendererRegistry.find(r => r.name === attr.renderer)?.fullWidth === true;
+    return resolveAttributeRenderer(this.rendererRegistry, attr, 'fullWidth')?.fullWidth === true;
   }
 
   getDetailRendererComponent(attr: EntityAttributeDefinition): Type<any> | null {
-    if (!attr.renderer) return null;
-    return this.rendererRegistry.find(r => r.name === attr.renderer)?.detailComponent ?? null;
+    return resolveAttributeRenderer(this.rendererRegistry, attr, 'detailComponent')?.detailComponent ?? null;
   }
 
   /** Inputs of an AsDetail row or leading-cell renderer: the row and the object that owns it. */
@@ -190,8 +211,7 @@ export class SparkPoPresenterComponent {
 
   /** Column renderer for a cell of an AsDetail sub-table (so embedded rows honor `col.renderer` too). */
   getAsDetailCellRendererComponent(col: EntityAttributeDefinition): Type<any> | null {
-    if (!col.renderer) return null;
-    return this.rendererRegistry.find(r => r.name === col.renderer)?.columnComponent ?? null;
+    return resolveAttributeRenderer(this.rendererRegistry, col, 'columnComponent')?.columnComponent ?? null;
   }
 
   getAsDetailCellRendererInputs(component: Type<any>, row: Record<string, any>, col: EntityAttributeDefinition): Record<string, any> {

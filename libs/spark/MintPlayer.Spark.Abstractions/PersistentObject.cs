@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using MintPlayer.Spark.Abstractions.ClientOperations;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -92,6 +93,31 @@ public sealed class PersistentObject : IDisablable
                 _disabledActions.Add(name);
         }
     }
+
+    private List<PageNotification>? _notifications;
+
+    /// <summary>
+    /// What the hooks said about this object for the page it is shown on (#735): each is drawn as a
+    /// <c>&lt;bs-alert&gt;</c> above the create, detail or edit page. Output only: getter-only, so a posted object
+    /// never sets it. Omitted when there are none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PageNotification>? Notifications => _notifications;
+
+    /// <summary>
+    /// Public, unlike <c>DisableActions</c>: any hook holding the object may say something on its page
+    /// (<c>OnLoadAsync</c>, <c>OnNewAsync</c>, <c>OnRefreshAsync</c>, <c>OnDisableActionsAsync</c>).
+    /// See <see cref="IDisablable.AddNotification(TranslatedString, NotificationKind)"/>.
+    /// </summary>
+    public void AddNotification(TranslatedString message, NotificationKind kind = NotificationKind.Info)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        (_notifications ??= []).Add(new PageNotification(message, kind));
+    }
+
+    /// <inheritdoc cref="AddNotification(TranslatedString, NotificationKind)"/>
+    public void AddNotification(string message, NotificationKind kind = NotificationKind.Info)
+        => AddNotification(TranslatedString.Create(message), kind);
 
     /// <summary>
     /// Read-side facts an add-on attaches to a loaded object (an interceptor's

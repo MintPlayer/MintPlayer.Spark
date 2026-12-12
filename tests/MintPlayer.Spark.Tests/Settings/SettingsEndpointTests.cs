@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -22,6 +23,9 @@ namespace MintPlayer.Spark.Tests.Settings;
 /// </summary>
 public class SettingsEndpointTests : SparkTestDriver
 {
+    /// <summary>The setting rows, so the tests seed and read them on any store (#777).</summary>
+    protected override void ConfigureServices(IServiceCollection services) => services.AddSparkStoredType<Setting>();
+
     private const string SettingTypeId = "36751d1c-f4e0-578d-a589-9b32db4edc40";
     private const string SettingsQueryId = "9ea40039-d316-5012-8065-eac1f52b21ec";
     private static readonly Guid Admins = Guid.Parse("5e771000-0000-4000-8000-000000000001");
@@ -29,7 +33,7 @@ public class SettingsEndpointTests : SparkTestDriver
     private const string AdminsName = "StAdmins";
     private const string EditorsName = "StEditors";
 
-    private static readonly string MaxPagesId = Setting.IdFor(SparkSettingsTests.StSettings.MaxPages.Key);
+    private static readonly string MaxPagesId = Setting.IdFor(SparkSettingsTests.StSettings.MaxPages.Key).Value;
 
     private readonly List<IAsyncDisposable> factories = [];
 
@@ -66,7 +70,7 @@ public class SettingsEndpointTests : SparkTestDriver
     private SparkEndpointFactory<StContext> Factory(bool bindSlot = true)
     {
         var factory = new SparkEndpointFactory<StContext>(
-            Store,
+            Database,
             [],
             configureServices: services => services.AddSingleton<IStartupFilter, StPrincipalStartupFilter>(),
             configureSpark: spark => spark.AddSettings(typeof(SparkSettingsTests.StSettings)),
@@ -121,7 +125,7 @@ public class SettingsEndpointTests : SparkTestDriver
         persistentObject = new
         {
             id,
-            etag = await StoredEtag.OfAsync(Store, id),
+            etag = await StoredEtag.OfAsync<Setting>(Store, id),
             name = "Setting",
             objectTypeId = SettingTypeId,
             attributes = new[] { new { name = "Value", value, isValueChanged = true } },
@@ -130,8 +134,8 @@ public class SettingsEndpointTests : SparkTestDriver
 
     private async Task<Setting> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
-        return await session.LoadAsync<Setting>(id);
+        using var session = OpenSession();
+        return (await session.LoadAsync<Setting>(id))!;
     }
 
     // ---- rights ----------------------------------------------------------------------------------
@@ -185,7 +189,7 @@ public class SettingsEndpointTests : SparkTestDriver
             },
         }), "users/admin", AdminsName);
         var (deleteStatus, _) = await SendAsync(factory, "/spark/po/delete",
-            Wire.Typed(SettingTypeId, id: MaxPagesId, etag: await StoredEtag.OfAsync(Store, MaxPagesId)), "users/admin", AdminsName);
+            Wire.Typed(SettingTypeId, id: MaxPagesId, etag: await StoredEtag.OfAsync<Setting>(Store, MaxPagesId)), "users/admin", AdminsName);
 
         createStatus.Should().Be(HttpStatusCode.NotFound, "refused like a missing type (M-3)");
         deleteStatus.Should().Be(HttpStatusCode.NotFound, "refused like a missing row (M-3)");
@@ -219,9 +223,10 @@ public class SettingsEndpointTests : SparkTestDriver
     {
         var factory = Factory();
         const string oldId = "Settings/Seo:Removed";
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
-            await session.StoreAsync(new Setting { Id = oldId, Key = "Seo:Removed", Type = "Int32" }, oldId);
+            // A legacy mixed-case id, as production stores it (#536 O15: no re-key).
+            await session.StoreAsync(new Setting { Id = MintPlayer.Spark.Abstractions.Id<Setting>.FromTrusted(oldId), Key = "Seo:Removed", Type = "Int32" }, oldId);
             await session.SaveChangesAsync();
         }
 

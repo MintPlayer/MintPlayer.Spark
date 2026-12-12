@@ -2,8 +2,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Onboarding;
 
@@ -20,7 +20,7 @@ public sealed record OnboardingRebuildMessage
 /// </summary>
 public partial class OnboardingRebuildEventsRecipient : IRecipient<ForgeWebhookMessage<BranchCommitPushed>>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
 
     public async Task HandleAsync(ForgeWebhookMessage<BranchCommitPushed> message, CancellationToken cancellationToken = default)
@@ -29,16 +29,16 @@ public partial class OnboardingRebuildEventsRecipient : IRecipient<ForgeWebhookM
         if (await session.LoadAsync<Repository>(evt.RepositoryId, cancellationToken) is not { DefaultBranch: { } defaultBranch } repository
             || evt.Branch != defaultBranch || repository.Connection == RepositoryConnection.Disconnected || repository.Archived)
             return;
-        var state = await session.LoadAsync<VersioningOnboardingState>(VersioningOnboardingState.ForRepository(repository.Id!), cancellationToken);
+        var state = await session.LoadAsync<VersioningOnboardingState>(VersioningOnboardingState.ForRepository(repository.Id.Value), cancellationToken);
         if (state is not { Features.Count: > 0, PullRequestNumber: not null, MergeHandledAt: null }) return;
-        await messageBus.BroadcastOnceAsync(new OnboardingRebuildMessage { RepositoryId = repository.Id! },
+        await messageBus.BroadcastOnceAsync(new OnboardingRebuildMessage { RepositoryId = repository.Id.Value },
             $"onboarding-rebuild:{repository.Id}:{evt.Sha}", cancellationToken);
     }
 }
 
 public partial class OnboardingRebuildRecipient : IRecipient<OnboardingRebuildMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IOnboardingService onboarding;
     [Inject] private readonly ILogger<OnboardingRebuildRecipient> logger;
 

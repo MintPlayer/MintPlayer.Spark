@@ -1,8 +1,9 @@
 <spark-shell title="Spark Demo">
   <!-- Replaces the topbar's trailing default (the bare language selector) to put the auth bar
        next to it. The menu itself is fully server-driven — see programUnits.json. -->
-  <ng-container *sparkShellTopbarEnd>
+  <ng-container *sparkLayoutEnd>
     <spark-language-selector />
+    <spark-notification-bell />
     <spark-auth-bar />
   </ng-container>
   <!-- The identity provider's SPA pages (routed, so not program units, which open queries and

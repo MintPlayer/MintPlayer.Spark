@@ -1,0 +1,73 @@
+<!-- Styles PRD D27, D28: the symbol picker. Always mounted and opened through the page's signal, so its modal animates. -->
+<bs-modal [open]="page().pickerOpen()" (openChange)="$event ? null : page().dismissPicker()">
+  <ng-container *bsModalHeader>{{ 'app.cmdInsertSymbol' | t }}</ng-container>
+  @if (page().pickerOpen()) {
+    <div data-symbol-picker>
+      <!-- bs-modal renders at the end of <body>: the search box needs its own <bs-form> for its styles. -->
+      <bs-form>
+        <bs-input-group class="picker-search">
+          <span class="addon">
+            <spark-icon name="search" />
+          </span>
+          <input
+            #field
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            [placeholder]="'app.symbolPickerSearch' | t"
+            [title]="'app.symbolPickerSearchTitle' | t"
+            [value]="query()"
+            (input)="query.set($any($event.target).value)"
+            (keydown)="keyDown($event)"
+            data-symbol-search
+          />
+        </bs-input-group>
+        <bs-table [hover]="true">
+          <tbody>
+            @if (page().pickerPurpose() === 'points') {
+              <!-- The drawing's own point symbol, $PDMODE: choosing it writes the points back (D28). -->
+              <tr class="picker-row" (click)="page().choose(null)" data-symbol-item="$PDMODE">
+                <td colspan="2">{{ 'app.pointSymbolPdmode' | t }}</td>
+              </tr>
+            }
+            @for (entry of matches(); track entry.key; let i = $index) {
+              @if (i === 0 && recentCount() > 0) {
+                <tr class="picker-heading"><th colspan="2">{{ 'app.symbolPickerRecent' | t }}</th></tr>
+              }
+              @if (i === recentCount() && recentCount() > 0) {
+                <tr class="picker-heading"><th colspan="2">{{ 'app.symbolPickerAll' | t }}</th></tr>
+              }
+              <tr class="picker-row" (click)="page().choose(entry)" [attr.data-symbol-item]="entry.key">
+                <td>{{ nameOf(entry) }}</td>
+                <td class="meta">{{ entry.item.rotatable ? '↻' : '' }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td class="empty" colspan="2" data-symbol-empty>{{ 'app.symbolNone' | t }}</td>
+              </tr>
+            }
+          </tbody>
+        </bs-table>
+      </bs-form>
+    </div>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.symbolPickerCancelTitle' | t" (click)="page().dismissPicker()">{{ 'common.cancel' | t }}</button>
+  </ng-container>
+</bs-modal>
+
+<!-- Styles PRD D25: update from library lists the copies that are older than their source, and replaces them on OK. -->
+<bs-modal [open]="page().updateOpen()" (openChange)="$event ? null : page().updateOpen.set(false)">
+  <ng-container *bsModalHeader>{{ 'app.updateFromLibrary' | t }}</ng-container>
+  @if (page().updateOpen()) {
+    <ul data-update-styles>
+      @for (item of page().stale(); track item.name) {
+        <li [attr.data-update-item]="item.name">{{ item.name }}</li>
+      }
+    </ul>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.updateFromLibraryCancelTitle' | t" (click)="page().updateOpen.set(false)">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [title]="'app.updateFromLibraryOkTitle' | t" (click)="page().confirmUpdate()" data-update-ok>{{ 'app.updateFromLibraryOk' | t }}</button>
+  </ng-container>
+</bs-modal>

@@ -5,8 +5,7 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.CommitGraph;
 
@@ -50,7 +49,11 @@ public sealed record AvatarImage(byte[] Bytes, string ContentType);
 [Register(typeof(ICommitGraphAvatars), ServiceLifetime.Scoped)]
 public partial class CommitGraphAvatars : ICommitGraphAvatars
 {
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly CodeCoverage.Ingestion.IRunDataFiles runData;
+
+    private MintPlayer.Spark.Files.Storage.IFileStore files => runData.Store;
+    private MintPlayer.Spark.Files.Storage.ISparkEntityFiles entityFiles => runData.Entities;
     [Inject] private readonly IConfiguration configuration;
     [Inject] private readonly IOptions<CommitGraphOptions> options;
     [Inject] private readonly IHttpClientFactory httpClients;
@@ -88,7 +91,7 @@ public partial class CommitGraphAvatars : ICommitGraphAvatars
         var hashes = byEmail.Keys.ToDictionary(email => email, email => Hash(secret, forge, email), StringComparer.Ordinal);
         var now = time.GetUtcNow().UtcDateTime;
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var cached = await session.LoadAsync<AuthorAvatar>(hashes.Values.Select(h => DocumentId(forge, h)), cancellationToken);
 
         var misses = new List<AvatarLookup>();
@@ -146,26 +149,40 @@ public partial class CommitGraphAvatars : ICommitGraphAvatars
         if (!match.Success) return null;
         var id = DocumentId(match.Groups["forge"].Value, match.Groups["hash"].Value);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var entry = await session.LoadAsync<AuthorAvatar>(id, cancellationToken);
         if (entry?.Url is null || !IsAllowed(entry.Url)) return null;
 
-        using (var attachment = await session.Advanced.Attachments.GetAsync(entry, AuthorAvatar.ImageAttachment, cancellationToken))
+        // The image is the entry's object in Files' store (#756 M8d). Its type is read from its bytes: the store keeps
+        // none, and FetchAsync admits only the four types ImageType knows.
+        await using (var stored = await files.OpenReadAsync(files.EntityKey(entry.Id.Value, AuthorAvatar.ImageAttachment), cancellationToken))
         {
-            if (attachment is not null)
+            if (stored is not null)
             {
                 using var buffer = new MemoryStream();
-                await attachment.Stream.CopyToAsync(buffer, cancellationToken);
-                return new AvatarImage(buffer.ToArray(), attachment.Details.ContentType);
+                await stored.CopyToAsync(buffer, cancellationToken);
+                var bytes = buffer.ToArray();
+                if (ImageType(bytes) is { } contentType)
+                    return new AvatarImage(bytes, contentType);
             }
         }
 
         var image = await FetchAsync(entry.Url, cancellationToken);
         if (image is null) return null;
 
-        session.Advanced.Attachments.Store(entry, AuthorAvatar.ImageAttachment, new MemoryStream(image.Bytes), image.ContentType);
+        await entityFiles.StoreAsync(session, entry.Id.Value, AuthorAvatar.ImageAttachment, new MemoryStream(image.Bytes), image.ContentType, cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
         return image;
+    }
+
+    /// <summary>The type of a PNG, JPEG, GIF or WebP image by its signature, or null for anything else.</summary>
+    internal static string? ImageType(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) return "image/png";
+        if (bytes.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])) return "image/jpeg";
+        if (bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8)) return "image/gif";
+        if (bytes.Length >= 12 && bytes.StartsWith("RIFF"u8) && bytes[8..12].SequenceEqual("WEBP"u8)) return "image/webp";
+        return null;
     }
 
     /// <summary>Fetches an allow-listed image, refusing anything too big or not a raster image.</summary>
@@ -193,7 +210,10 @@ public partial class CommitGraphAvatars : ICommitGraphAvatars
                 if (buffer.Length + read > max) return null;
                 buffer.Write(chunk, 0, read);
             }
-            return new AvatarImage(buffer.ToArray(), contentType);
+            // The bytes must be the image the header names: the stored copy is typed by its signature when it is read
+            // back (#756 M8d), so an image that is not would be fetched again on every request.
+            var bytes = buffer.ToArray();
+            return ImageType(bytes) == contentType ? new AvatarImage(bytes, contentType) : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
@@ -203,21 +223,19 @@ public partial class CommitGraphAvatars : ICommitGraphAvatars
     }
 
     private async Task StoreAsync(
-        Raven.Client.Documents.Session.IAsyncDocumentSession session, string forge, string hash, string? url, DateTime now,
+        ISparkSession session, string forge, string hash, string? url, DateTime now,
         AuthorAvatar? existing, CancellationToken cancellationToken)
     {
         var entry = existing ?? new AuthorAvatar();
-        if (existing is not null && existing.Url != url
-            && session.Advanced.Attachments.GetNames(existing).Any(a => a.Name == AuthorAvatar.ImageAttachment))
+        if (existing is not null && existing.Url != url)
         {
-            // A changed answer must not keep serving the old picture.
-            session.Advanced.Attachments.Delete(existing, AuthorAvatar.ImageAttachment);
+            // A changed answer must not keep serving the old picture. A missing image is no error.
+            await entityFiles.DeleteAsync(session, existing.Id.Value, AuthorAvatar.ImageAttachment, cancellationToken);
         }
         entry.Url = url;
         entry.ResolvedAtUtc = now;
         if (existing is null) await session.StoreAsync(entry, DocumentId(forge, hash), cancellationToken);
-        session.Advanced.GetMetadataFor(entry)[Constants.Documents.Metadata.Expires] =
-            (now + (url is null ? NegativeLifetime : PositiveLifetime)).ToUniversalTime();
+        session.SetExpiry(entry, new DateTimeOffset((now + (url is null ? NegativeLifetime : PositiveLifetime)).ToUniversalTime(), TimeSpan.Zero));
     }
 
     /// <summary>The image URL for a GitHub no-reply address, parsed locally (D28 steps 1 and 2).</summary>

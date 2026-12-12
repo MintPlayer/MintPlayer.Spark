@@ -5,6 +5,7 @@ using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Sharing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Endpoints.Share;
 
@@ -75,6 +76,7 @@ internal sealed partial class QuerySharedObject : IPostEndpoint<SharedQueryReque
 }
 
 /// <summary>Share reads per client address (<c>Spark:Share:RequestsPerMinute</c>), on top of any application rate limiter.</summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed class SparkShareRateLimiter : IDisposable
 {
     private readonly PartitionedRateLimiter<string> limiter;

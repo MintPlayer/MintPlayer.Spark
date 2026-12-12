@@ -1,9 +1,9 @@
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Endpoints.Oidc;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.IdentityProvider.Endpoints;
 
@@ -21,7 +21,7 @@ internal sealed partial class OidcDeviceAuthorization : IPostEndpoint<OidcDevice
 
     static bool IEndpointBase.IsEnabled(IServiceProvider services) => OidcSurface.Of(services).DeviceCode;
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
     [Inject] private readonly OidcClientAuthenticator clientAuthenticator;
     [Inject] private readonly OidcIssuer oidcIssuer;
 
@@ -42,7 +42,7 @@ internal sealed partial class OidcDeviceAuthorization : IPostEndpoint<OidcDevice
 
     public override async Task<IResult> HandleAsync(OidcDeviceAuthorizationRequest request, CancellationToken ct)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var client = await clientAuthenticator.AuthenticateAsync(context, form, session, ct);
         if (!client.Succeeded)
             return client.ToResult(context);
@@ -64,9 +64,9 @@ internal sealed partial class OidcDeviceAuthorization : IPostEndpoint<OidcDevice
         var expiresAt = DateTime.UtcNow.Add(OidcDeviceCodes.Lifetime);
         var device = new OidcToken
         {
-            Id = OidcDeviceCodes.DeviceDocumentId(deviceCode),
+            Id = Id<OidcToken>.FromTrusted(OidcDeviceCodes.DeviceDocumentId(deviceCode)),
             Type = OidcTokenTypes.DeviceCode,
-            ApplicationId = app.Id!,
+            ApplicationId = app.Id.Value,
             Scopes = scopes,
             Status = "pending",
             CreatedAt = DateTime.UtcNow,
@@ -76,13 +76,13 @@ internal sealed partial class OidcDeviceAuthorization : IPostEndpoint<OidcDevice
         await session.StoreExpiringAsync(device, ct);
         await session.StoreExpiringAsync(new OidcToken
         {
-            Id = OidcDeviceCodes.UserCodeDocumentId(userCode),
+            Id = Id<OidcToken>.FromTrusted(OidcDeviceCodes.UserCodeDocumentId(userCode)),
             Type = OidcTokenTypes.DeviceCode,
-            ApplicationId = app.Id!,
+            ApplicationId = app.Id.Value,
             Status = "pointer",
             CreatedAt = DateTime.UtcNow,
             ExpiresAt = expiresAt,
-            Properties = { ["device"] = device.Id },
+            Properties = { ["device"] = device.Id.Value },
         }, ct);
         await session.SaveChangesAsync(ct);
 

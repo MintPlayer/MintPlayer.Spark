@@ -32,7 +32,7 @@ public class VirtualObjectWriteTests(SparkSharedDatabase database)
     };
 
     private SparkEndpointFactory Factory(VirtualNoteBook book, IPermissionService? permissions = null)
-        => new(Store, [Model(NoteTypeId, "VirtualNote"), Model(PageTypeId, "VirtualStartPage")], services =>
+        => new(Database, [Model(NoteTypeId, "VirtualNote"), Model(PageTypeId, "VirtualStartPage")], services =>
         {
             services.AddSingleton(book);
             if (permissions is not null)

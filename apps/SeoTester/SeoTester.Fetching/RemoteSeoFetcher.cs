@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using SeoTester.Checks;
 using SeoTester.Crawler;
 using SeoTester.Dns;
@@ -40,8 +41,11 @@ public sealed class SeoFetcherClientOptions
 /// body no larger than asked for, a deadline) and every field checked before the app sees it
 /// (<see cref="SeoFetcherProtocol.ToResult"/>): the fetcher talks to untrusted websites, so what it says is untrusted.
 /// </summary>
-public sealed class RemoteSeoFetcher(HttpClient http, IOptions<SeoFetcherClientOptions> options) : ISeoFetcher
+public sealed partial class RemoteSeoFetcher : ISeoFetcher
 {
+    [Inject] private readonly HttpClient http;
+    [Inject] private readonly IOptions<SeoFetcherClientOptions> options;
+
     public async Task<FetchResult> FetchAsync(SeoFetchRequest request, CancellationToken cancellationToken)
     {
         if (SeoFetchLimits.Problem(request) is { } problem)

@@ -6,6 +6,8 @@
 # Polyglot's generated TypeScript (libs/gs1/MintPlayer.Spark.Gs1/pg): `polyglot build --check` compares bytes,
 # so the committed copy must keep LF on every OS.
 libs/node_packages/ng-spark/scanning/src/gs1/** text eol=lf
+# Mercator's DWG/DXF library (libs/mercator/cad/Mercator.Cad/pg), the same way.
+libs/mercator/cad/src/generated/** text eol=lf
 
 ###############################################################################
 # Set default behavior for command prompt diff.
@@ -76,6 +78,8 @@ libs/node_packages/ng-spark/scanning/src/gs1/** text eol=lf
 apps/CodeCoverage/action/dist/index.js text eol=lf linguist-generated=true
 # The dependency-update action too (same reasons).
 apps/CodeCoverage/dependency-action/dist/index.js text eol=lf linguist-generated=true
+# And the versioning action.
+apps/CodeCoverage/versioning-action/dist/index.js text eol=lf linguist-generated=true
 
 ###############################################################################
 # The spark-regenerate action's script runs under bash; a CRLF checkout breaks it.
@@ -83,13 +87,34 @@ apps/CodeCoverage/dependency-action/dist/index.js text eol=lf linguist-generated
 .github/actions/spark-regenerate/*.sh text eol=lf
 .github/actions/lockfile-regenerate/*.sh text eol=lf
 .github/actions/lockfile-regenerate/*.mjs text eol=lf
+.github/actions/format/*.sh text eol=lf
+.github/actions/format/*.mjs text eol=lf
+# Read on the Linux VPS (the deploy installs them as they are): clamd.conf, the renewal script and its units (#700 M11).
+apps/CodeCoverage/ops/* text eol=lf
 
 ###############################################################################
 # Files the tools regenerate: the model synchronize (App_Data) and SPARK_UPDATE_GOLDEN
-# (the layering goldens), SPARK_UPDATE_ROUTE_SNAPSHOT (the route tables). eol=lf keeps a regenerated file from showing up as
-# modified when only its line endings differ from the checkout.
+# (the layering goldens), SPARK_UPDATE_ROUTE_SNAPSHOT (the route tables). A fixed eol keeps a regenerated file from
+# showing up as modified when only its line endings differ from the checkout.
+# The App_Data JSON is CRLF (owner, 2026-12-08, docs/mercator_point_on_shape_PRD.md D26), as the synchronize writes a
+# new file on Windows. It keeps the line endings a file already has, so a run on Linux keeps CRLF too. The repository
+# still stores LF. The security baseline (.txt) stays LF: its writer writes \n itself.
 ###############################################################################
-apps/*/*/App_Data/**/*.json text eol=lf
+apps/*/*/App_Data/**/*.json text eol=crlf
 apps/*/*/App_Data/**/*.txt text eol=lf
+benchmarks/*/App_Data/**/*.json text eol=crlf
 tests/MintPlayer.Spark.Tests/Layering/Golden/*.txt text eol=lf
 **/RouteSnapshots/*.txt text eol=lf
+# `spark webhooks generate` output, rewritten by WebhookReceiverRoundTripTests under SPARK_UPDATE_GOLDEN (#691).
+tests/MintPlayer.Spark.Tests/Apps/Generated/*.g.cs text eol=lf
+libs/node_packages/webhooks-receiver/src/testing/*.ts text eol=lf
+# Mercator's spikes (docs/mercator_PRD.md §5.1): the S4 round-trip coverage table (SPARK_UPDATE_GOLDEN) and the S6
+# grid fixture (apps/Mercator/spikes/s6/reference.py). The S4 samples (spikes/s4/generate.py) are a zip: exact bytes.
+# Since Stage 1 the zip and the written files' golden (SPARK_UPDATE_GOLDEN, PRD §5.6) are in the library's conformance.
+apps/Mercator/Mercator.Tests/Acad/*.golden.txt text eol=lf
+libs/mercator/cad/conformance/*.golden.txt text eol=lf
+libs/mercator/core/src/fixtures/*.json text eol=lf
+libs/mercator/cad/conformance/*.zip binary
+
+# #700 file fixtures: exact bytes, never normalised (a sniffer test reads them as uploaded).
+tests/MintPlayer.Spark.Tests/Files/Fixtures/** binary

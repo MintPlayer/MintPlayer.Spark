@@ -12,9 +12,10 @@ namespace MintPlayer.Spark.E2E.Tests;
 /// <para>
 /// The pieces under test are ng-bootstrap's: <c>bs-theme-preboot.js</c> (copied into Fleet's
 /// output and loaded from <c>index.html</c> before the stylesheets), the <c>bs-theme-mode</c>
-/// cookie, and the <c>&lt;bs-theme-toggle&gt;</c> button that <c>spark-shell</c> renders in its
-/// topbar. The toggle is a single button that cycles auto → light → dark; it sits in the open
-/// shadow root of <c>&lt;mp-theme-toggle&gt;</c>, which Playwright's CSS locators pierce.
+/// cookie, and the <c>&lt;bs-theme-toggle&gt;</c> button that the application frame renders in its
+/// bar (Fleet's is <c>spark-navbar</c> since #728; the shell renders the same toggle). The toggle is a
+/// single button that cycles auto → light → dark; it sits in the open shadow root of
+/// <c>&lt;mp-theme-toggle&gt;</c>, which Playwright's CSS locators pierce.
 /// </para>
 /// <para>
 /// ⚠️ Every page here is one Angular boot against Fleet's shared rate-limit bucket (150 requests
@@ -27,7 +28,7 @@ public class DarkModeTests
 {
     private const string ThemeAttribute = "data-bs-theme";
     private const string ThemeCookie = "bs-theme-mode";
-    private const string Toggle = "spark-shell bs-theme-toggle button";
+    private const string Toggle = "bs-theme-toggle button";
 
     /// <summary>
     /// Records the theme attribute the moment the DOM is parsed, before Angular has bootstrapped,
@@ -70,13 +71,13 @@ public class DarkModeTests
                     el.remove();
                     return value;
                 };
-                const main = document.querySelector('spark-shell main');
+                const main = document.getElementById('spark-main');
                 return [main ? getComputedStyle(main).backgroundColor : 'no <main>', probe('dark'), probe('light')];
             }
             """);
         var (main, dark, light) = (colours[0], colours[1], colours[2]);
         dark.Should().NotBe(light, "the probes must tell the two schemes apart, or the comparison proves nothing");
-        main.Should().Be(dark, "spark-shell's main area sits on the page's body background");
+        main.Should().Be(dark, "the frame's main area sits on the page's body background");
     }
 
     [Fact]

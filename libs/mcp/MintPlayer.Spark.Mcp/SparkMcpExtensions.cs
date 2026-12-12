@@ -42,11 +42,10 @@ public static class SparkMcpExtensions
     /// <c>MapSpark()</c>.
     /// </summary>
     /// <exception cref="InvalidOperationException">Called twice, or the options are unusable.</exception>
-    [global::MintPlayer.Spark.Abstractions.Storage.SparkRequiresStore("Spark.Mcp", Provider = global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb)]
     public static ISparkBuilder AddMcp(this ISparkBuilder builder, Action<SparkMcpOptions>? configure = null)
     {
-        // #551 D13: the planner queries through a RavenDB session.
-        global::MintPlayer.Spark.Abstractions.Storage.SparkStoreRequirementExtensions.RequireStore(builder, "Spark.Mcp", provider: global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb);
+        // #536: the planner runs on any store (ISparkStore); D36 registers the plans' table.
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Plans.McpPlan>(builder.Services);
 
         var services = builder.Services;
         if (services.Any(d => d.ServiceType == typeof(SparkMcpOptions)))
@@ -56,19 +55,12 @@ public static class SparkMcpExtensions
         Validate(options);
 
         services.AddSingleton(options);
-        services.AddSingleton<McpAuthentication>();
-        services.AddSingleton<McpRateLimiter>();
         services.AddHttpContextAccessor();
-        services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, McpPathCollisionCheck>();
-
-        // D13: the agent layers narrow every rights decision of an /mcp request, generic tool or not.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAgentRequestRestriction, McpAgentRestriction>());
-
-        // What the account page and the consent screen may offer a user to grant (Abstractions seam, decision log M3a).
-        services.AddScoped<MintPlayer.Spark.Abstractions.IAgentExposure, McpAgentExposure>();
-
-        // An application tool runs a custom action through the web's own gates (D9; decision log, M5).
-        services.AddScoped<ISparkMcpActions, McpCustomActions>();
+        // [Register] on each class: the authentication, the rate limiter and the path collision check; the agent layers
+        // that narrow every rights decision of an /mcp request, generic tool or not (D13); what the account page and the
+        // consent screen may offer a user to grant (Abstractions seam, decision log M3a); the application tools, which
+        // run a custom action through the web's own gates (D9; decision log, M5); and the planner of the writes (D8).
+        services.AddSparkMcpServices();
 
         services.AddMcpServer(server =>
             {
@@ -90,7 +82,6 @@ public static class SparkMcpExtensions
         // Writes (D8): propose_changes / apply_changes over plans in the McpPlans collection, which carry @expires
         // (10 minutes proposed, PlanRetention once applied). UseSpark() enables document expiration on the database;
         // a plan read checks its own expiry too, since the sweep may run long after it.
-        services.AddScoped<Plans.McpPlanner>();
         builder.Registry.RequireDocumentExpiration("Mcp");
 
         McpToolRegistration.Register(services, options.ToolPrefix, [typeof(SparkGenericTools), typeof(SparkWriteTools), .. options.ToolTypes]);

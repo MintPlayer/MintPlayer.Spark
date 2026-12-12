@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Tests._Infrastructure;
 using System.Collections.Concurrent;
 using System.Net;
@@ -14,10 +15,6 @@ using MintPlayer.Spark.Models;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.SoftDelete;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Operations.Revisions;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.SoftDelete;
 
@@ -41,6 +38,9 @@ public class SoftDeleteTests : SparkTestDriver
 
     private readonly List<IAsyncDisposable> factories = [];
 
+    /// <summary>The models on the driver too: the tests seed and read through its store, with or without a host (#777).</summary>
+    protected override IEnumerable<EntityTypeFile>? Models => [NoteModel(), PersonModel(), SlugModel()];
+
     public override async Task DisposeAsync()
     {
         foreach (var factory in factories)
@@ -51,7 +51,7 @@ public class SoftDeleteTests : SparkTestDriver
     private async Task<Host> StartAsync(SparkTestSecurity? security = null, Action<IServiceCollection>? services = null)
     {
         var factory = new SparkEndpointFactory<SdContext>(
-            Store,
+            Database,
             [NoteModel(), PersonModel(), SlugModel()],
             configureServices: s =>
             {
@@ -73,23 +73,7 @@ public class SoftDeleteTests : SparkTestDriver
         return new Host(factory, factory.CreateClient(), cookie, xsrf);
     }
 
-    // ---- the raw-delete guard (#467, D32) --------------------------------------------------------
-
-    [Fact]
-    public async Task A_raw_session_delete_of_a_soft_deletable_row_is_refused()
-    {
-        await StartAsync();
-        var note = await SeedNoteAsync("raw");
-
-        using (var session = Store.OpenAsyncSession())
-        {
-            session.Delete(note.Id!);
-            var act = () => session.SaveChangesAsync();
-            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*soft-deletable*");
-        }
-
-        (await LoadAsync<SdNote>(note.Id!)).Should().NotBeNull("the raw delete bypassed SoftDelete and was refused");
-    }
+    // ---- the raw-delete guard (#467, D32): its refusal is RavenDB's, in OnRavenDB -------------------
 
     [Fact]
     public async Task A_raw_delete_inside_SparkRawWrites_Allow_goes_through()
@@ -97,10 +81,10 @@ public class SoftDeleteTests : SparkTestDriver
         await StartAsync();
         var note = await SeedNoteAsync("migrated");
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         using (SparkRawWrites.Allow())
         {
-            session.Delete(note.Id!);
+            session.Delete(typeof(SdNote), note.Id!);
             await session.SaveChangesAsync();
         }
 
@@ -154,25 +138,6 @@ public class SoftDeleteTests : SparkTestDriver
 
         loadStatus.Should().Be(HttpStatusCode.NotFound);
         ids.Should().Equal(live.Id!);
-    }
-
-    [Fact]
-    public async Task A_document_stored_before_the_field_existed_counts_as_live()
-    {
-        var host = await StartAsync();
-        using (var session = Store.OpenAsyncSession())
-        {
-            // Stored as a type without IsDeleted, into the notes collection: the field is absent.
-            var legacy = new SdLegacyNote { Id = "SdNotes/legacy", Title = "legacy" };
-            await session.StoreAsync(legacy);
-            session.Advanced.GetMetadataFor(legacy)["@collection"] = Store.Conventions.FindCollectionName(typeof(SdNote));
-            session.Advanced.GetMetadataFor(legacy)["Raven-Clr-Type"] = typeof(SdNote).AssemblyQualifiedName;
-            await session.SaveChangesAsync();
-        }
-
-        var ids = await host.QueryIdsAsync(null);
-
-        ids.Should().Contain("SdNotes/legacy", "'IsDeleted != true' matches an absent field (spike S3)");
     }
 
     [Fact]
@@ -275,50 +240,6 @@ public class SoftDeleteTests : SparkTestDriver
     // ---- purge -----------------------------------------------------------------------------------
 
     [Fact]
-    public async Task Purge_removes_a_deleted_row_and_every_revision_of_it()
-    {
-        var host = await StartAsync();
-        await EnableRevisionsAsync();
-        var note = await SeedNoteAsync("gone");
-        await host.SendAsync("/spark/po/delete", Wire.Typed(NoteTypeId, id: note.Id, etag: await EtagAsync(note.Id!)));
-        await host.DrainAsync();
-        (await RevisionCountAsync(note.Id!)).Should().BeGreaterThan(0);
-        host.Recorder.Events.Clear();
-
-        var (status, _) = await host.SendAsync("/spark/po/purge", Wire.Typed(NoteTypeId, id: note.Id, etag: await EtagAsync(note.Id!)));
-
-        status.Should().Be(HttpStatusCode.NoContent);
-        (await LoadAsync<SdNote>(note.Id!)).Should().BeNull();
-        (await RevisionCountAsync(note.Id!)).Should().Be(0);
-        host.Recorder.OnDeleteCalls.Should().Equal(note.Id!);
-        await host.DrainAsync();
-        host.Recorder.Events.Should().Equal($"Purged:{note.Id}");
-    }
-
-    [Fact]
-    public async Task Purge_refuses_a_live_row_a_foreign_id_and_a_caller_without_the_right_and_keeps_their_revisions()
-    {
-        var host = await StartAsync();
-        await EnableRevisionsAsync();
-        var live = await SeedNoteAsync("live");
-        var person = await SeedPersonAsync("someone");
-        var gone = await SeedNoteAsync("gone", deleted: true);
-        var denied = await StartAsync(SparkTestSecurity.Permissive.Denying("Purge/SdNote"));
-        var liveRevisions = await RevisionCountAsync(live.Id!);
-
-        (await host.SendAsync("/spark/po/purge", Wire.Typed(NoteTypeId, id: live.Id, etag: await EtagAsync(live.Id!)))).Status.Should().Be(HttpStatusCode.NotFound);
-        (await host.SendAsync("/spark/po/purge", Wire.Typed(NoteTypeId, id: person.Id, etag: await EtagAsync(person.Id!)))).Status.Should().Be(HttpStatusCode.NotFound);
-        (await host.SendAsync("/spark/po/purge", Wire.Typed(NoteTypeId, id: "SdNotes/missing", etag: StoredEtag.ForMissingRow))).Status.Should().Be(HttpStatusCode.NotFound);
-        (await denied.SendAsync("/spark/po/purge", Wire.Typed(NoteTypeId, id: gone.Id, etag: await EtagAsync(gone.Id!)))).Status.Should().Be(HttpStatusCode.NotFound);
-
-        (await LoadAsync<SdNote>(live.Id!)).Should().NotBeNull();
-        (await LoadAsync<SdPerson>(person.Id!)).Should().NotBeNull("a foreign-collection id is not found, not purged");
-        (await LoadAsync<SdNote>(gone.Id!)).Should().NotBeNull();
-        (await RevisionCountAsync(live.Id!)).Should().Be(liveRevisions);
-        host.Recorder.OnDeleteCalls.Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Purge_is_refused_when_the_hook_withholds_Delete()
     {
         var host = await StartAsync();
@@ -398,7 +319,7 @@ public class SoftDeleteTests : SparkTestDriver
     {
         var author = await SeedPersonAsync("author");
         var note = await SeedNoteAsync("plain", authorId: author.Id);
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
             (await session.LoadAsync<SdPerson>(author.Id!)).IsDeleted = true;
             await session.SaveChangesAsync();
@@ -413,7 +334,7 @@ public class SoftDeleteTests : SparkTestDriver
     [Fact]
     public async Task Creating_a_row_whose_natural_id_a_deleted_row_holds_says_restore_instead()
     {
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
             await session.StoreAsync(new SdSlug { Name = "alpha", IsDeleted = true }, "SdSlugs/alpha");
             await session.SaveChangesAsync();
@@ -455,7 +376,7 @@ public class SoftDeleteTests : SparkTestDriver
             refused.Should().BeOfType<SparkValidationException>();
 
             // Any later write in the same request commits the request session.
-            await scope.ServiceProvider.GetRequiredService<IAsyncDocumentSession>().SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<ISparkSession>().SaveChangesAsync();
         }
 
         var stored = await LoadAsync<SdNote>(note.Id!);
@@ -503,28 +424,6 @@ public class SoftDeleteTests : SparkTestDriver
         refused.GetProperty("canPurge").GetBoolean().Should().BeFalse();
         refused.GetProperty("canViewDeleted").GetBoolean().Should().BeFalse();
         refused.GetProperty("canDelete").GetBoolean().Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task A_purge_the_revisions_probe_refuses_deletes_nothing()
-    {
-        var host = await StartAsync(services: s => s.Replace(ServiceDescriptor.Singleton<ISoftDeleteRevisions>(new SdRefusingRevisions())));
-        await EnableRevisionsAsync();
-        var note = await SeedNoteAsync("gone");
-        await host.SendAsync("/spark/po/delete", Wire.Typed(NoteTypeId, id: note.Id, etag: await EtagAsync(note.Id!)));
-        var revisions = await RevisionCountAsync(note.Id!);
-
-        Exception? refused = null;
-        using (var scope = host.Factory.CreateScope())
-        {
-            try { await scope.ServiceProvider.GetRequiredService<ISparkSoftDelete>().PurgeAsync(NoteTypeId, note.Id!); }
-            catch (Exception ex) { refused = ex; }
-        }
-
-        refused.Should().BeOfType<InvalidOperationException>();
-        (await LoadAsync<SdNote>(note.Id!)).Should().NotBeNull("the probe runs before the document is deleted");
-        (await RevisionCountAsync(note.Id!)).Should().Be(revisions);
-        host.Recorder.OnDeleteCalls.Should().BeEmpty();
     }
 
     [Fact]
@@ -743,7 +642,7 @@ public class SoftDeleteTests : SparkTestDriver
     public void A_soft_deletable_type_with_an_explicit_IsDeleted_refuses_startup()
     {
         var act = () => new SparkEndpointFactory<SdBrokenContext>(
-            Store,
+            Database,
             [new EntityTypeFile { PersistentObject = new EntityTypeDefinition { Id = Guid.NewGuid(), Name = "SdBroken", ClrType = typeof(SdBroken).FullName!, Attributes = [] } }],
             configureSpark: spark => spark.AddSoftDelete());
 
@@ -755,7 +654,7 @@ public class SoftDeleteTests : SparkTestDriver
     private async Task<SdNote> SeedNoteAsync(string title, bool deleted = false, string? authorId = null)
     {
         var note = new SdNote { Title = title, IsDeleted = deleted, AuthorId = authorId };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         await session.StoreAsync(note);
         await session.SaveChangesAsync();
         return note;
@@ -764,7 +663,7 @@ public class SoftDeleteTests : SparkTestDriver
     private async Task<SdPerson> SeedPersonAsync(string name, bool deleted = false)
     {
         var person = new SdPerson { Name = name, IsDeleted = deleted };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         await session.StoreAsync(person);
         await session.SaveChangesAsync();
         return person;
@@ -801,23 +700,8 @@ public class SoftDeleteTests : SparkTestDriver
 
     private async Task<T?> LoadAsync<T>(string id) where T : class
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
         return await session.LoadAsync<T>(id);
-    }
-
-    private Task EnableRevisionsAsync() => Store.Maintenance.SendAsync(new ConfigureRevisionsOperation(new RevisionsConfiguration
-    {
-        Collections = new Dictionary<string, RevisionsCollectionConfiguration>
-        {
-            [Store.Conventions.FindCollectionName(typeof(SdNote))] = new() { Disabled = false },
-            [Store.Conventions.FindCollectionName(typeof(SdPerson))] = new() { Disabled = false },
-        },
-    }));
-
-    private async Task<long> RevisionCountAsync(string id)
-    {
-        using var session = Store.OpenAsyncSession();
-        return await session.Advanced.Revisions.GetCountForAsync(id);
     }
 
     private static object UpdateBody(string id, string etag, params (string Name, object Value)[] attributes) => Wire.Typed(NoteTypeId, new
@@ -833,7 +717,7 @@ public class SoftDeleteTests : SparkTestDriver
     }, id);
 
     /// <summary>The etag of the stored version, which every update, delete and purge must name (#467, D14).</summary>
-    private Task<string> EtagAsync(string id) => StoredEtag.OfAsync(Store, id);
+    private Task<string> EtagAsync(string id) => StoredEtag.OfAsync(Store, id, typeof(SdNote), typeof(SdPerson));
 
     private static EntityTypeFile NoteModel() => new()
     {
@@ -929,6 +813,191 @@ public class SoftDeleteTests : SparkTestDriver
             return body.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()!).OrderBy(i => i).ToList();
         }
     }
+
+    /// <summary>
+    /// The RavenDB half: purge removes RavenDB's revisions, a document stored before the field existed needs a raw
+    /// document, and the raw-delete guard hooks the RavenDB client's <c>OnBeforeDelete</c>, so it runs there alone
+    /// (<c>AddSoftDelete</c>; #777 S6).
+    /// </summary>
+    public sealed class OnRavenDB : MintPlayer.Spark.Testing.RavenSparkTestDriver
+    {
+        private async Task<T?> LoadAsync<T>(string id) where T : class
+        {
+            using var session = OpenSession();
+            return await session.LoadAsync<T>(id);
+        }
+
+        [Fact]
+        public async Task A_raw_session_delete_of_a_soft_deletable_row_is_refused()
+        {
+            await StartAsync();
+            var note = await SeedNoteAsync("raw");
+
+            using (var session = Store.OpenAsyncSession())
+            {
+                session.Delete(note.Id!);
+                var act = () => session.SaveChangesAsync();
+                await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*soft-deletable*");
+            }
+
+            (await LoadAsync<SdNote>(note.Id!)).Should().NotBeNull("the raw delete bypassed SoftDelete and was refused");
+        }
+
+        [Fact]
+        public async Task A_document_stored_before_the_field_existed_counts_as_live()
+        {
+            var host = await StartAsync();
+            using (var session = Store.OpenAsyncSession())
+            {
+                // Stored as a type without IsDeleted, into the notes collection: the field is absent.
+                var legacy = new SdLegacyNote { Id = "SdNotes/legacy", Title = "legacy" };
+                await session.StoreAsync(legacy);
+                session.Advanced.GetMetadataFor(legacy)["@collection"] = Store.Conventions.FindCollectionName(typeof(SdNote));
+                session.Advanced.GetMetadataFor(legacy)["Raven-Clr-Type"] = typeof(SdNote).AssemblyQualifiedName;
+                await session.SaveChangesAsync();
+            }
+
+            var ids = await host.QueryIdsAsync(null);
+
+            ids.Should().Contain("SdNotes/legacy", "'IsDeleted != true' matches an absent field (spike S3)");
+        }
+
+        [Fact]
+        public async Task Purge_removes_a_deleted_row_and_every_revision_of_it()
+        {
+            var host = await StartAsync();
+            await EnableRevisionsAsync();
+            var note = await SeedNoteAsync("gone");
+            await host.SendAsync("/spark/po/delete", Wire.Typed(NoteTypeId, id: note.Id, etag: await EtagAsync(note.Id!)));
+            await host.DrainAsync();
+            (await RevisionCountAsync(note.Id!)).Should().BeGreaterThan(0);
+            host.Recorder.Events.Clear();
+
+            var (status, _) = await host.SendAsync("/spark/po/purge", Wire.Typed(NoteTypeId, id: note.Id, etag: await EtagAsync(note.Id!)));
+
+            status.Should().Be(HttpStatusCode.NoContent);
+            (await LoadAsync<SdNote>(note.Id!)).Should().BeNull();
+            (await RevisionCountAsync(note.Id!)).Should().Be(0);
+            host.Recorder.OnDeleteCalls.Should().Equal(note.Id!);
+            await host.DrainAsync();
+            host.Recorder.Events.Should().Equal($"Purged:{note.Id}");
+        }
+
+        [Fact]
+        public async Task Purge_refuses_a_live_row_a_foreign_id_and_a_caller_without_the_right_and_keeps_their_revisions()
+        {
+            var host = await StartAsync();
+            await EnableRevisionsAsync();
+            var live = await SeedNoteAsync("live");
+            var person = await SeedPersonAsync("someone");
+            var gone = await SeedNoteAsync("gone", deleted: true);
+            var denied = await StartAsync(SparkTestSecurity.Permissive.Denying("Purge/SdNote"));
+            var liveRevisions = await RevisionCountAsync(live.Id!);
+
+            (await host.SendAsync("/spark/po/purge", Wire.Typed(NoteTypeId, id: live.Id, etag: await EtagAsync(live.Id!)))).Status.Should().Be(HttpStatusCode.NotFound);
+            (await host.SendAsync("/spark/po/purge", Wire.Typed(NoteTypeId, id: person.Id, etag: await EtagAsync(person.Id!)))).Status.Should().Be(HttpStatusCode.NotFound);
+            (await host.SendAsync("/spark/po/purge", Wire.Typed(NoteTypeId, id: "SdNotes/missing", etag: StoredEtag.ForMissingRow))).Status.Should().Be(HttpStatusCode.NotFound);
+            (await denied.SendAsync("/spark/po/purge", Wire.Typed(NoteTypeId, id: gone.Id, etag: await EtagAsync(gone.Id!)))).Status.Should().Be(HttpStatusCode.NotFound);
+
+            (await LoadAsync<SdNote>(live.Id!)).Should().NotBeNull();
+            (await LoadAsync<SdPerson>(person.Id!)).Should().NotBeNull("a foreign-collection id is not found, not purged");
+            (await LoadAsync<SdNote>(gone.Id!)).Should().NotBeNull();
+            (await RevisionCountAsync(live.Id!)).Should().Be(liveRevisions);
+            host.Recorder.OnDeleteCalls.Should().BeEmpty();
+        }
+
+        [Fact]
+        public async Task A_purge_the_revisions_probe_refuses_deletes_nothing()
+        {
+            var host = await StartAsync(services: s => s.Replace(ServiceDescriptor.Singleton<ISoftDeleteRevisions>(new SdRefusingRevisions())));
+            await EnableRevisionsAsync();
+            var note = await SeedNoteAsync("gone");
+            await host.SendAsync("/spark/po/delete", Wire.Typed(NoteTypeId, id: note.Id, etag: await EtagAsync(note.Id!)));
+            var revisions = await RevisionCountAsync(note.Id!);
+
+            Exception? refused = null;
+            using (var scope = host.Factory.CreateScope())
+            {
+                try { await scope.ServiceProvider.GetRequiredService<ISparkSoftDelete>().PurgeAsync(NoteTypeId, note.Id!); }
+                catch (Exception ex) { refused = ex; }
+            }
+
+            refused.Should().BeOfType<InvalidOperationException>();
+            (await LoadAsync<SdNote>(note.Id!)).Should().NotBeNull("the probe runs before the document is deleted");
+            (await RevisionCountAsync(note.Id!)).Should().Be(revisions);
+            host.Recorder.OnDeleteCalls.Should().BeEmpty();
+        }
+
+        private Task EnableRevisionsAsync() => Store.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Revisions.ConfigureRevisionsOperation(new Raven.Client.Documents.Operations.Revisions.RevisionsConfiguration
+        {
+            Collections = new Dictionary<string, Raven.Client.Documents.Operations.Revisions.RevisionsCollectionConfiguration>
+            {
+                [Store.Conventions.FindCollectionName(typeof(SdNote))] = new() { Disabled = false },
+                [Store.Conventions.FindCollectionName(typeof(SdPerson))] = new() { Disabled = false },
+            },
+        }));
+
+        private async Task<long> RevisionCountAsync(string id)
+        {
+            using var session = Store.OpenAsyncSession();
+            return await session.Advanced.Revisions.GetCountForAsync(id);
+        }
+
+        private readonly List<IAsyncDisposable> factories = [];
+
+        public override async Task DisposeAsync()
+        {
+            foreach (var factory in factories)
+                await factory.DisposeAsync();
+            await base.DisposeAsync();
+        }
+
+        private async Task<Host> StartAsync(SparkTestSecurity? security = null, Action<IServiceCollection>? services = null)
+        {
+            var factory = new SparkEndpointFactory<SdContext>(
+                Store.AsSparkTestDatabase(),
+                [NoteModel(), PersonModel(), SlugModel()],
+                configureServices: s =>
+                {
+                    s.AddSingleton<SdRecorder>();
+                    s.AddScoped<SdNoteActions>();
+                    s.AddTestAfterCommitOutbox();
+                    s.AddSparkInterceptor<SdObserver>();
+                    services?.Invoke(s);
+                },
+                configureSpark: spark =>
+                {
+                    spark.AddSoftDelete();
+                    // Registered after SoftDelete, so it refuses AFTER the soft-delete mark was set.
+                    spark.Services.AddSparkInterceptor<SdVetoInterceptor>();
+                },
+                security: security ?? SparkTestSecurity.Permissive);
+            factories.Add(factory);
+            var (cookie, xsrf) = await factory.MintAntiforgeryAsync();
+            return new Host(factory, factory.CreateClient(), cookie, xsrf);
+        }
+
+        private async Task<SdNote> SeedNoteAsync(string title, bool deleted = false, string? authorId = null)
+        {
+            var note = new SdNote { Title = title, IsDeleted = deleted, AuthorId = authorId };
+            using var session = Store.OpenAsyncSession();
+            await session.StoreAsync(note);
+            await session.SaveChangesAsync();
+            return note;
+        }
+
+        private async Task<SdPerson> SeedPersonAsync(string name, bool deleted = false)
+        {
+            var person = new SdPerson { Name = name, IsDeleted = deleted };
+            using var session = Store.OpenAsyncSession();
+            await session.StoreAsync(person);
+            await session.SaveChangesAsync();
+            return person;
+        }
+
+        /// <summary>The etag of the stored version, which every update, delete and purge must name (#467, D14).</summary>
+        private Task<string> EtagAsync(string id) => StoredEtag.OfAsync(Store, id);
+    }
 }
 
 public class SdNote : ISoftDeletable
@@ -987,11 +1056,11 @@ public sealed class SdRecorder
 }
 
 /// <summary>Withholds Edit on a row titled "frozen" and Delete on one titled "keep"; records OnDeleteAsync.</summary>
-public class SdNoteActions(IEntityMapper mapper, SdRecorder recorder, IAsyncDocumentSession session) : DefaultPersistentObjectActions<SdNote>(mapper),
+public class SdNoteActions(IEntityMapper mapper, SdRecorder recorder, ISparkSession session) : DefaultPersistentObjectActions<SdNote>(mapper),
     IAfterDelete<SdNote>
 {
     /// <summary>The sub-query on a person's page: the notes they wrote.</summary>
-    public IRavenQueryable<SdNote> NotesByAuthor(MintPlayer.Spark.Queries.CustomQueryArgs args)
+    public IQueryable<SdNote> NotesByAuthor(MintPlayer.Spark.Queries.CustomQueryArgs args)
     {
         ArgumentNullException.ThrowIfNull(args.Parent);
         return session.Query<SdNote>().Where(n => n.AuthorId == args.Parent!.Id);
@@ -1034,7 +1103,7 @@ internal sealed class SdRefusingRevisions : ISoftDeleteRevisions
 {
     public Task EnsureCanDeleteAsync() => throw new InvalidOperationException("Purge refused: the probe was not allowed.");
 
-    public Task<long> DeleteAsync(string id) => throw new InvalidOperationException("Must not be reached: the probe refused.");
+    public Task<long> DeleteAsync(Type entityType, string id) => throw new InvalidOperationException("Must not be reached: the probe refused.");
 }
 
 /// <summary>A custom action that records the rows it ran on.</summary>

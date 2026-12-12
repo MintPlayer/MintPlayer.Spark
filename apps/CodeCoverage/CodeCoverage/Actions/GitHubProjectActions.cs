@@ -4,10 +4,9 @@ using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Actions;
 
@@ -27,7 +26,7 @@ namespace CodeCoverage.Actions;
 public partial class GitHubProjectActions : DefaultPersistentObjectActions<GitHubProject>, IBeforeSave<GitHubProject>
 {
     [Inject] private readonly ISparkVisibility visibility;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     public override async Task<Expression<Func<GitHubProject, bool>>?> GetRowFilterAsync(string action)
     {
@@ -73,10 +72,12 @@ public partial class GitHubProjectActions : DefaultPersistentObjectActions<GitHu
     /// account cannot widen what the caller may see.
     /// </para>
     /// </remarks>
-    public IRavenQueryable<GitHubProject> Account_Projects(CustomQueryArgs args)
+    public IQueryable<GitHubProject> Account_Projects(CustomQueryArgs args)
     {
         args.EnsureParent("Account");
-        return session.Query<GitHubProject, Indexes.GitHubProjects_Overview>()
+        // The view's entities, not its rows: the grid reads every attribute of the document, and a row carries only the
+        // indexed ones. On RavenDB the index answers, so the query makes no auto-index (D-O18, #756 M8i).
+        return session.Query<GitHubProject, Indexes.GitHubProjects_Overview_View>()
             .Where(p => p.Account == args.Parent!.Id);
     }
 

@@ -1,0 +1,29 @@
+using Mercator.Entities;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions;
+
+namespace Mercator;
+
+/// <summary>
+/// The users' drawings. The content (<see cref="DrawingContent"/> and its chunks) stays outside the model: only the
+/// editor's API touches it (docs/mercator_PRD.md D13, D14).
+/// </summary>
+public partial class MercatorContext : SparkContext
+{
+    public IQueryable<Drawing> Drawings => Session.Query<Drawing>();
+
+    /// <summary>The folders of the users' drawing libraries (docs/mercator_drawing_folders_PRD.md D1).</summary>
+    public IQueryable<Folder> Folders => Session.Query<Folder>();
+
+    /// <summary>"Didn't open right" reports (§5.28): the administrator's query page only.</summary>
+    public IQueryable<ImportReport> ImportReports => Session.Query<ImportReport>();
+
+    // The documents outside the model (#756 M8j): [IgnoreProperty] keeps each out of it, and a store with a schema creates
+    // its table.
+    [IgnoreProperty] public IQueryable<DrawingContent> DrawingContents => Session.Query<DrawingContent>();
+    [IgnoreProperty] public IQueryable<DrawingChunk> DrawingChunks => Session.Query<DrawingChunk>();
+    [IgnoreProperty] public IQueryable<DrawingCell> DrawingCells => Session.Query<DrawingCell>();
+    [IgnoreProperty] public IQueryable<DrawingRaster> DrawingRasters => Session.Query<DrawingRaster>();
+    [IgnoreProperty] public IQueryable<DrawingImport> DrawingImports => Session.Query<DrawingImport>();
+    [IgnoreProperty] public IQueryable<MercatorUserSettings> UserSettings => Session.Query<MercatorUserSettings>();
+}

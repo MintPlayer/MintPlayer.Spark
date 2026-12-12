@@ -1,26 +1,35 @@
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Migrations;
+using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Operations.CompareExchange;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Tests._Infrastructure;
 
 namespace MintPlayer.Spark.Tests.Migrations;
 
 /// <summary>
-/// Integration coverage for <see cref="SparkMigrationRunner"/> against embedded RavenDB:
-/// ordered run, per-version marker documents (idempotent across runs), and fail-fast.
+/// Integration coverage for <see cref="SparkMigrationRunner"/> on every store, through the neutral store and
+/// its lease (#536 S15): ordered run, per-version marker documents (idempotent across runs), and fail-fast. The
+/// pre-seeded locks are bare round-trip timestamps, as the runner wrote them before #536 (a RavenDB compare-exchange <see cref="DateTime"/> reads back as one).
 /// </summary>
 public class SparkMigrationRunnerTests : SparkTestDriver
 {
+    /// <summary>The documents the runner and the migrations write, so a relational store maps their tables (#777).</summary>
+    protected override void ConfigureServices(IServiceCollection services)
+        => services.AddSparkStoredType<SeededDoc>().AddSparkStoredType<SparkMigrationRecord>();
+
+    /// <summary>The store's atomic values, which hold the runner's lock.</summary>
+    private ISparkAtomicValues AtomicValues => Services.GetRequiredService<ISparkAtomicValues>();
+
     // Shared observer so we can see what ran, across DI scopes.
     public sealed class Recorder { public List<long> Applied { get; } = []; }
 
     public sealed class Mig_1 : ISparkMigration
     {
         public static long Version => 202601010001;
-        private readonly Recorder _recorder; private readonly IAsyncDocumentSession _session;
-        public Mig_1(Recorder recorder, IAsyncDocumentSession session) { _recorder = recorder; _session = session; }
+        private readonly Recorder _recorder; private readonly ISparkSession _session;
+        public Mig_1(Recorder recorder, ISparkSession session) { _recorder = recorder; _session = session; }
         public async Task UpAsync(CancellationToken ct)
         {
             _recorder.Applied.Add(Version);
@@ -56,11 +65,16 @@ public class SparkMigrationRunnerTests : SparkTestDriver
 
     private readonly Recorder _recorder = new();
 
+    private void AddNeutralStore(IServiceCollection services)
+    {
+        services.AddStoreOf(Services);
+        services.AddSingleton<ISparkStoreLock>(sp => new SparkStoreLock(sp.GetRequiredService<ISparkAtomicValues>(), TimeProvider.System));
+    }
+
     private ServiceProvider BuildProvider(params Type[] migrationTypes)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IDocumentStore>(Store);
-        services.AddScoped<IAsyncDocumentSession>(_ => Store.OpenAsyncSession());
+        AddNeutralStore(services);
         services.AddSingleton(_recorder);
 
         var registry = new SparkMigrationRegistry();
@@ -86,10 +100,10 @@ public class SparkMigrationRunnerTests : SparkTestDriver
 
         _recorder.Applied.Should().Equal(202601010001, 202601010002, 202601010003);
 
-        using var session = Store.OpenAsyncSession();
-        (await session.Advanced.ExistsAsync(SparkMigrationRunner.MarkerId(202601010001))).Should().BeTrue();
-        (await session.Advanced.ExistsAsync(SparkMigrationRunner.MarkerId(202601010003))).Should().BeTrue();
-        (await session.Advanced.ExistsAsync("seeded/1")).Should().BeTrue("the migration's own writes were persisted");
+        using var session = OpenSession();
+        (await session.ExistsAsync(SparkMigrationRunner.MarkerId(202601010001))).Should().BeTrue();
+        (await session.ExistsAsync(SparkMigrationRunner.MarkerId(202601010003))).Should().BeTrue();
+        (await session.ExistsAsync(typeof(SeededDoc), "seeded/1")).Should().BeTrue("the migration's own writes were persisted");
     }
 
     [Fact]
@@ -115,11 +129,11 @@ public class SparkMigrationRunnerTests : SparkTestDriver
         // Mig_1 ran; Mig_3 must not — fail-fast halts the run at the throwing migration.
         _recorder.Applied.Should().Equal(202601010001L);
 
-        using var session = Store.OpenAsyncSession();
-        (await session.Advanced.ExistsAsync(SparkMigrationRunner.MarkerId(202601010001))).Should().BeTrue();
-        (await session.Advanced.ExistsAsync(SparkMigrationRunner.MarkerId(202601010002)))
+        using var session = OpenSession();
+        (await session.ExistsAsync(SparkMigrationRunner.MarkerId(202601010001))).Should().BeTrue();
+        (await session.ExistsAsync(SparkMigrationRunner.MarkerId(202601010002)))
             .Should().BeFalse("a migration that threw must not be marked applied");
-        (await session.Advanced.ExistsAsync(SparkMigrationRunner.MarkerId(202601010003))).Should().BeFalse();
+        (await session.ExistsAsync(SparkMigrationRunner.MarkerId(202601010003))).Should().BeFalse();
     }
 
     private const string LockKey = "spark/migrations/lock";
@@ -127,8 +141,7 @@ public class SparkMigrationRunnerTests : SparkTestDriver
     private ServiceProvider BuildEmptyProvider()
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IDocumentStore>(Store);
-        services.AddScoped<IAsyncDocumentSession>(_ => Store.OpenAsyncSession());
+        AddNeutralStore(services);
         services.AddSingleton(_recorder);
         services.AddSingleton(new SparkMigrationRegistry());
         return services.BuildServiceProvider();
@@ -143,8 +156,7 @@ public class SparkMigrationRunnerTests : SparkTestDriver
 
         _recorder.Applied.Should().BeEmpty();
         // No lock was ever taken (early return before acquiring it).
-        var current = await Store.Operations.SendAsync(
-            new GetCompareExchangeValueOperation<DateTime>(LockKey));
+        var current = await AtomicValues.GetAsync(LockKey);
         current.Should().BeNull();
     }
 
@@ -158,8 +170,8 @@ public class SparkMigrationRunnerTests : SparkTestDriver
 
         _recorder.Applied.Should().Equal(202601010001, 202601010002);
 
-        using var session = Store.OpenAsyncSession();
-        (await session.Advanced.ExistsAsync(SparkMigrationRunner.MarkerId(202601010001))).Should().BeTrue();
+        using var session = OpenSession();
+        (await session.ExistsAsync(SparkMigrationRunner.MarkerId(202601010001))).Should().BeTrue();
     }
 
     [Fact]
@@ -170,8 +182,7 @@ public class SparkMigrationRunnerTests : SparkTestDriver
         await SparkMigrationRunner.RunAsync(first, CancellationToken.None);
 
         // The lock is gone — a later run can acquire it fresh.
-        var afterFirst = await Store.Operations.SendAsync(
-            new GetCompareExchangeValueOperation<DateTime>(LockKey));
+        var afterFirst = await AtomicValues.GetAsync(LockKey);
         afterFirst.Should().BeNull("the runner releases the compare-exchange lock after a successful run");
 
         // Second run adds a NEW higher-version migration; it must acquire the lock again and apply it.
@@ -180,8 +191,8 @@ public class SparkMigrationRunnerTests : SparkTestDriver
 
         _recorder.Applied.Should().Equal(202601010001, 202601010002, 202601010003);
 
-        using var session = Store.OpenAsyncSession();
-        (await session.Advanced.ExistsAsync(SparkMigrationRunner.MarkerId(202601010003)))
+        using var session = OpenSession();
+        (await session.ExistsAsync(SparkMigrationRunner.MarkerId(202601010003)))
             .Should().BeTrue("the later run re-acquired the released lock and applied the new migration");
     }
 
@@ -205,8 +216,7 @@ public class SparkMigrationRunnerTests : SparkTestDriver
     public async Task Run_refuses_to_proceed_while_another_instance_holds_the_lock()
     {
         // Pre-seed a live (future-dated) lock as if another node holds it.
-        await Store.Operations.SendAsync(new PutCompareExchangeValueOperation<DateTime>(
-            LockKey, DateTime.UtcNow.AddMinutes(20), 0));
+        await AtomicValues.TryPutAsync(LockKey, DateTime.UtcNow.AddMinutes(20).ToString("O", CultureInfo.InvariantCulture), 0);
 
         var sp = BuildProvider(typeof(Mig_1), typeof(Mig_2));
 
@@ -218,8 +228,8 @@ public class SparkMigrationRunnerTests : SparkTestDriver
 
         _recorder.Applied.Should().BeEmpty("the lock holder is the one applying them");
 
-        using var session = Store.OpenAsyncSession();
-        (await session.Advanced.ExistsAsync(SparkMigrationRunner.MarkerId(202601010001)))
+        using var session = OpenSession();
+        (await session.ExistsAsync(SparkMigrationRunner.MarkerId(202601010001)))
             .Should().BeFalse();
     }
 
@@ -230,17 +240,16 @@ public class SparkMigrationRunnerTests : SparkTestDriver
     [Fact]
     public async Task Run_continues_once_the_holder_has_applied_everything()
     {
-        await Store.Operations.SendAsync(new PutCompareExchangeValueOperation<DateTime>(
-            LockKey, DateTime.UtcNow.AddMinutes(20), 0));
+        await AtomicValues.TryPutAsync(LockKey, DateTime.UtcNow.AddMinutes(20).ToString("O", CultureInfo.InvariantCulture), 0);
 
         // Markers for both migrations, as the holder would have written them.
-        using (var seed = Store.OpenAsyncSession())
+        using (var seed = OpenSession())
         {
             foreach (var version in new[] { 202601010001L, 202601010002L })
             {
                 await seed.StoreAsync(
                     new SparkMigrationRecord { Version = version, Name = "x", AppliedOnUtc = DateTimeOffset.UtcNow },
-                    SparkMigrationRunner.MarkerId(version));
+                    SparkMigrationRunner.MarkerId(version).Value);
             }
 
             await seed.SaveChangesAsync();
@@ -257,8 +266,7 @@ public class SparkMigrationRunnerTests : SparkTestDriver
     public async Task Run_takes_over_an_expired_lock()
     {
         // Pre-seed an EXPIRED lock (a crashed prior run). The runner must take it over and proceed.
-        await Store.Operations.SendAsync(new PutCompareExchangeValueOperation<DateTime>(
-            LockKey, DateTime.UtcNow.AddMinutes(-5), 0));
+        await AtomicValues.TryPutAsync(LockKey, DateTime.UtcNow.AddMinutes(-5).ToString("O", CultureInfo.InvariantCulture), 0);
 
         var sp = BuildProvider(typeof(Mig_1), typeof(Mig_2));
 
@@ -266,8 +274,8 @@ public class SparkMigrationRunnerTests : SparkTestDriver
 
         _recorder.Applied.Should().Equal(202601010001, 202601010002);
 
-        using var session = Store.OpenAsyncSession();
-        (await session.Advanced.ExistsAsync(SparkMigrationRunner.MarkerId(202601010001)))
+        using var session = OpenSession();
+        (await session.ExistsAsync(SparkMigrationRunner.MarkerId(202601010001)))
             .Should().BeTrue("an expired lease is taken over so the run proceeds");
     }
 }

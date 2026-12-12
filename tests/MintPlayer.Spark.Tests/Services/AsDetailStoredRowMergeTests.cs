@@ -141,10 +141,10 @@ public class AsDetailStoredRowMergeTests(SparkSharedDatabase database)
         {
             Rules = [new Rule { Id = "a", Name = "old", LastError = "boom" }],
         };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         await new EntityMapper(ModelLoader())
-            .PopulateObjectValuesAsync(Po(RuleRow("a", "renamed")), parent, session.AsSparkSession());
+            .PopulateObjectValuesAsync(Po(RuleRow("a", "renamed")), parent, session);
 
         parent.Rules.Should().HaveCount(1);
         parent.Rules[0].Name.Should().Be("renamed");
@@ -162,10 +162,10 @@ public class AsDetailStoredRowMergeTests(SparkSharedDatabase database)
     {
         var stored = new Rule { Id = "a", Name = "old", LastError = "boom" };
         var parent = new Parent { Rules = [stored] };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         await new EntityMapper(ModelLoader())
-            .PopulateObjectValuesAsync(Po(RuleRow("a", "renamed")), parent, session.AsSparkSession());
+            .PopulateObjectValuesAsync(Po(RuleRow("a", "renamed")), parent, session);
 
         parent.Rules.Should().ContainSingle().Which.Should().BeSameAs(stored);
     }
@@ -174,10 +174,10 @@ public class AsDetailStoredRowMergeTests(SparkSharedDatabase database)
     public async Task A_row_the_client_sends_without_a_key_is_new()
     {
         var parent = new Parent { Rules = [new Rule { Id = "a", Name = "kept", LastError = "boom" }] };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         await new EntityMapper(ModelLoader())
-            .PopulateObjectValuesAsync(Po(RuleRow("a", "kept"), RuleRow(null, "added")), parent, session.AsSparkSession());
+            .PopulateObjectValuesAsync(Po(RuleRow("a", "kept"), RuleRow(null, "added")), parent, session);
 
         parent.Rules.Should().HaveCount(2);
         parent.Rules[1].Name.Should().Be("added");
@@ -192,10 +192,10 @@ public class AsDetailStoredRowMergeTests(SparkSharedDatabase database)
     public async Task A_stored_row_is_claimed_at_most_once()
     {
         var parent = new Parent { Rules = [new Rule { Id = "a", Name = "old" }] };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         await new EntityMapper(ModelLoader())
-            .PopulateObjectValuesAsync(Po(RuleRow("a", "first"), RuleRow("a", "second")), parent, session.AsSparkSession());
+            .PopulateObjectValuesAsync(Po(RuleRow("a", "first"), RuleRow("a", "second")), parent, session);
 
         parent.Rules.Should().HaveCount(2);
         parent.Rules[0].Should().NotBeSameAs(parent.Rules[1]);
@@ -210,10 +210,10 @@ public class AsDetailStoredRowMergeTests(SparkSharedDatabase database)
         {
             Rules = [new Rule { Id = "a", Name = "a" }, new Rule { Id = "b", Name = "b" }],
         };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         await new EntityMapper(ModelLoader())
-            .PopulateObjectValuesAsync(Po(RuleRow("a", "a")), parent, session.AsSparkSession());
+            .PopulateObjectValuesAsync(Po(RuleRow("a", "a")), parent, session);
 
         parent.Rules.Should().ContainSingle().Which.Id.Should().Be("a");
     }
@@ -226,7 +226,7 @@ public class AsDetailStoredRowMergeTests(SparkSharedDatabase database)
     public async Task A_single_nested_object_also_merges_onto_the_stored_instance()
     {
         var parent = new Parent { Config = new Settings { Label = "old", ComputedAtUtc = "2026-01-01" } };
-        using var session = Store.OpenAsyncSession();
+        using var session = OpenSession();
 
         var po = new PersistentObject
         {
@@ -248,7 +248,7 @@ public class AsDetailStoredRowMergeTests(SparkSharedDatabase database)
             ],
         };
 
-        await new EntityMapper(ModelLoader()).PopulateObjectValuesAsync(po, parent, session.AsSparkSession());
+        await new EntityMapper(ModelLoader()).PopulateObjectValuesAsync(po, parent, session);
 
         parent.Config.Label.Should().Be("renamed");
         parent.Config.ComputedAtUtc.Should().Be("2026-01-01");

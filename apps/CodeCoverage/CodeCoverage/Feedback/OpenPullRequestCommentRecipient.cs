@@ -1,10 +1,8 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Feedback;
 
@@ -20,7 +18,7 @@ namespace CodeCoverage.Feedback;
 /// </summary>
 public partial class OpenPullRequestCommentRecipient : IRecipient<OpenPullRequestCommentMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly IConfiguration configuration;
     [Inject] private readonly ILogger<OpenPullRequestCommentRecipient> logger;
@@ -74,8 +72,7 @@ public partial class OpenPullRequestCommentRecipient : IRecipient<OpenPullReques
     {
         if (repository.LatestCoverage is not null) return true;
 
-        return await session.Query<Indexes.VCommit, Indexes.Commits_ByRepository>()
-            .Where(c => c.Repository == repository.Id && c.HasCoverage)
-            .AnyAsync(cancellationToken);
+        return await session.AnyAsync(session.Query<Indexes.VCommit, Indexes.Commits_ByRepository>()
+            .Where(c => c.Repository == repository.Id.Value && c.HasCoverage), cancellationToken);
     }
 }

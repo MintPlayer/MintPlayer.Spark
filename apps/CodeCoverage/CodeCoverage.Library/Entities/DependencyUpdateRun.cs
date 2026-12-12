@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions;
 namespace CodeCoverage.Entities;
 
 /// <summary>
@@ -14,7 +15,8 @@ namespace CodeCoverage.Entities;
 /// </para>
 /// <para>Not a Spark entity: nothing here is edited through the generic UI.</para>
 /// </remarks>
-public class DependencyUpdateRun
+[IdKind(SparkIdKind.Natural)]
+public partial class DependencyUpdateRun
 {
     public const string Prefix = "DependencyUpdateRuns/";
     public const int MaxHistory = 60;
@@ -28,7 +30,7 @@ public class DependencyUpdateRun
     /// <summary>The onboarding pull request's branch (R16).</summary>
     public const string OnboardingBranch = "mintplayer/dependencies-onboarding";
 
-    public string? Id { get; set; }
+    public Id<DependencyUpdateRun> Id { get; set; }
 
     public string Repository { get; set; } = string.Empty;
 
@@ -56,6 +58,12 @@ public class DependencyUpdateRun
     public string? Outcome { get; set; }
 
     public string? OutcomeMessage { get; set; }
+
+    /// <summary>
+    /// The <c>/refresh</c> that started this run, or the <c>/bisect</c> that started its bisection (#660 G3): the run's
+    /// publish or end, or the bisection's culprit, reacts on that comment. Cleared by the next run.
+    /// </summary>
+    public string? CommandInvocation { get; set; }
 
     // ── The run ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -86,6 +94,10 @@ public class DependencyUpdateRun
 
     /// <summary>The file opted out (<c>dependencies.enabled: false</c>) when last read.</summary>
     public bool FileDisabled { get; set; }
+
+    /// <summary>companion-version-maps-PRD §6.5: the default branch's <c>coverage.yml</c> problems when last read (at most
+    /// 20), which the pull request lists; an erroneous section falls back to its defaults.</summary>
+    public List<string> ConfigProblems { get; set; } = [];
 
     /// <summary>
     /// #568 D13, on the default branch's run: the supported release lines (<c>dotnet-10.x</c>, …) when the file was last read,
@@ -194,6 +206,14 @@ public class DependencyUpdateRun
     // ── Red CI (old §7.4, N6) ─────────────────────────────────────────────────────────────────────
 
     public DependencyBisect? Bisect { get; set; }
+
+    /// <summary>
+    /// #683: the commit whose cancelled checks were re-run, once per commit, because a cancelled check is no verdict on the
+    /// updates; and when, so the forge's lag in showing the re-run is not read as a second cancellation.
+    /// </summary>
+    public string? CancelledRerunSha { get; set; }
+
+    public DateTime? CancelledRerunAtUtc { get; set; }
 
     /// <summary>The coverage gate's answer on the last green head (R11), for the body.</summary>
     public string? CoverageNote { get; set; }
@@ -305,12 +325,17 @@ public class DependencyUpdateRun
     }
 }
 
-/// <summary>The bulky half of a run, loaded only where needed (<c>DependencyUpdateRunData/{provider}/{id}</c>).</summary>
-public class DependencyUpdateRunData
+/// <summary>The bulky half of a run, loaded only where needed (<c>DependencyUpdateRunDatas/{provider}/{id}</c>).</summary>
+[IdKind(SparkIdKind.Natural)]
+public partial class DependencyUpdateRunData
 {
-    public const string Prefix = "DependencyUpdateRunData/";
+    /// <summary>
+    /// Its collection, as a relational store requires of a natural id (#777). The ids written before had the singular
+    /// <c>DependencyUpdateRunData/</c>; <c>M_202612062100_OwnedIdsUnderTheirCollection</c> moved them.
+    /// </summary>
+    public const string Prefix = "DependencyUpdateRunDatas/";
 
-    public string? Id { get; set; }
+    public Id<DependencyUpdateRunData> Id { get; set; }
 
     public int Run { get; set; }
 

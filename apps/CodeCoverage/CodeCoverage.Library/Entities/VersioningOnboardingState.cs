@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Onboarding;
 
 namespace CodeCoverage.Entities;
@@ -12,9 +13,10 @@ namespace CodeCoverage.Entities;
 /// versioning run (which may race it). Both read the merge commit from the forge, so neither trusts the other.
 /// Loaded by id only (<see cref="ForRepository"/>); not indexed.
 /// </remarks>
-public class VersioningOnboardingState
+[IdKind(SparkIdKind.Natural)]
+public partial class VersioningOnboardingState
 {
-    public string? Id { get; set; }
+    public Id<VersioningOnboardingState> Id { get; set; }
 
     /// <summary>The default branch's head the onboarding commit was made on; a retry rebuilds the same commit.</summary>
     public string? BaseSha { get; set; }
@@ -47,11 +49,31 @@ public class VersioningOnboardingState
     /// <summary>#571 D2: the old line branches renamed once the pull request merges.</summary>
     public List<OnboardingRename> Renames { get; set; } = [];
 
+    /// <summary>docs/onboarding_line_cuts_PRD.md D5: the release lines created from the merge commit, after the renames.</summary>
+    public List<string> Cuts { get; set; } = [];
+
+    /// <summary>D2: the offered older lines the owner chose; a rebuild plans them again.</summary>
+    public List<string> OlderLines { get; set; } = [];
+
+    /// <summary>#638 D9: the App-made tags the owner chose to move onto their earliest occurrence, by name, at the backfill.</summary>
+    public List<string> MoveTags { get; set; } = [];
+
     /// <summary>#571 D3: the merge commit the on-merge steps ran for; null while they are pending.</summary>
     public string? MergeHandledAt { get; set; }
 
+    /// <summary>docs/onboarding_merge_backfill_PRD.md D1: the merge backfills the history, seeds or not. Set when an onboarding
+    /// pull request opens; false on a state written before, so a deploy starts no backfill nobody asked for.</summary>
+    public bool Backfill { get; set; }
+
+    /// <summary>D1: the merge commit the history backfill ran for; null while it is pending.</summary>
+    public string? BackfilledAt { get; set; }
+
     /// <summary>Seeds remain to be pushed.</summary>
     public bool SeedsPending => SeedCommit is null && Seeds.Count > 0 && PullRequestNumber is not null;
+
+    /// <summary>D1: the history backfill remains to run. The owner's Move answer asks for it too, so a state written before
+    /// <see cref="Backfill"/> existed (Tools #56) is honoured.</summary>
+    public bool BackfillPending => BackfilledAt is null && PullRequestNumber is not null && (Backfill || MoveTags.Count > 0);
 
     /// <summary><c>Repositories/github/1</c> becomes <c>VersioningOnboardingStates/github/1</c>.</summary>
     public static string ForRepository(string repositoryId)

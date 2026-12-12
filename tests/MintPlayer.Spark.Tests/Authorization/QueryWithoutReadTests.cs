@@ -52,9 +52,9 @@ public class QueryWithoutReadTests : SparkTestDriver
         params string[] rights)
     {
         var factory = new SparkEndpointFactory<GuardedContext>(
-            Store, [Model()], security: SparkTestSecurity.Empty.Granting(rights));
+            Database, [Model()], security: SparkTestSecurity.Empty.Granting(rights));
 
-        await SeedAsync(async session =>
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new GuardedDoc { Id = "docs/1", Name = "SKU-1", IsVisible = true });
             await session.StoreAsync(new GuardedDoc { Id = "docs/2", Name = "SKU-2", IsVisible = true });
@@ -149,7 +149,7 @@ public class QueryWithoutReadTests : SparkTestDriver
     public async Task Denying_Read_does_not_deny_Query()
     {
         var factory = new SparkEndpointFactory<GuardedContext>(
-            Store, [Model()],
+            Database, [Model()],
             security: SparkTestSecurity.Empty
                 .Granting("Query/GuardedDoc")
                 .Denying("Read/GuardedDoc"));

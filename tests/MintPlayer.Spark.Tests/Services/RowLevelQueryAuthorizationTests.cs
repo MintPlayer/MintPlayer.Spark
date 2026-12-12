@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Tests._Infrastructure;
 using System.Reflection;
 using MintPlayer.Spark.Abstractions;
@@ -8,9 +10,6 @@ using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Services.Breadcrumb;
 using MintPlayer.Spark.Testing;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -30,6 +29,21 @@ namespace MintPlayer.Spark.Tests.Services;
 /// </summary>
 public class RowLevelQueryAuthorizationTests : SparkTestDriver
 {
+    /// <summary>The rows, so the tests seed and query them on any store (#777).</summary>
+    protected override void ConfigureServices(IServiceCollection services) => services
+        .AddSparkStoredType<Note>()
+        .AddSparkStoredType<Memo>();
+
+    /// <summary>The scopes the executors run in, each one request's worth; disposed with the test.</summary>
+    private readonly List<AsyncServiceScope> scopes = [];
+
+    public override async Task DisposeAsync()
+    {
+        foreach (var scope in scopes)
+            await scope.DisposeAsync();
+        await base.DisposeAsync();
+    }
+
     private static readonly Guid NoteTypeId = Guid.Parse("a5a5a5a5-5555-5555-5555-a5a5a5a5a5a5");
 
     public class Note
@@ -113,16 +127,19 @@ public class RowLevelQueryAuthorizationTests : SparkTestDriver
         var permissive = Substitute.For<IRowSecurity>();
         permissive.IsAllowedAsync(default!, default!, default!).ReturnsForAnyArgs(true);
 
-        var session = Store.OpenAsyncSession();
+        // A scope that lives as long as the executor, as a request's does: the store's session and its query provider (#777).
+        var scope = Services.CreateAsyncScope();
+        scopes.Add(scope);
+        var session = scope.ServiceProvider.GetRequiredService<ISparkSession>();
         var rowSecurity = new RowSecurity(_actionsResolver);
         return new QueryExecutor(
-            session.AsSparkSession(), entityMapper, _modelLoader, _contextResolver, _indexCatalog,
+            session, entityMapper, _modelLoader, _contextResolver, _indexCatalog,
             _permissionService, _actionsResolver, _referenceResolver,
             new BreadcrumbResolver(_modelLoader, new BreadcrumbClosure(_modelLoader), permissive, new SparkOptions()),
             rowSecurity,
             TestRowSecurityGate.For(rowSecurity, entityMapper),
             TestQueryResultProjector.For(session, _modelLoader),
-            queryProvider: TestQueryProvider.For(session.AsSparkSession(), _indexCatalog));
+            queryProvider: scope.ServiceProvider.GetRequiredService<ISparkQueryProvider>());
     }
 
     private Task SeedNotesAsync()

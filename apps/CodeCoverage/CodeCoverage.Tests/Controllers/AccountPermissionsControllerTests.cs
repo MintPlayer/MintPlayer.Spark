@@ -1,11 +1,10 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Controllers;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Tests.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Controllers;
@@ -16,9 +15,8 @@ namespace CodeCoverage.Tests.Controllers;
 /// viewer does not manage. Which permissions count as pending is <see cref="GitHubInstallationPermissionsTests"/>'s
 /// subject.
 /// </summary>
-public class AccountPermissionsControllerTests : CoverageRavenTest
+public class AccountPermissionsControllerTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const string Owner = "acme";
     private const string InstallationPage = "https://github.com/organizations/acme/settings/installations/42";
@@ -35,14 +33,14 @@ public class AccountPermissionsControllerTests : CoverageRavenTest
             => Task.FromResult(gaps);
     }
 
-    private static AccountPermissionsController Controller(
-        IAsyncDocumentSession session, PendingInstallationPermissions? answer, string viewerManages = Owner, ForgeAppGaps? gaps = null)
+    private AccountPermissionsController Controller(
+        ISparkSession session, PendingInstallationPermissions? answer, string viewerManages = Owner, ForgeAppGaps? gaps = null)
     {
         var forge = new ScriptedDiffService();
         forge.Owners.Add(new ForgeOwner(EForgeProvider.GitHub, viewerManages));
 
         var services = new ServiceCollection();
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         services.AddSingleton<IForgeIntegrationResolver>(forge);
         services.AddSingleton<IForgeInstallationPermissions>(new FixedPermissions(answer, gaps));
         services.AddScoped<CodeCoverage.Services.ISparkVisibility, CodeCoverage.Services.SparkVisibility>();
@@ -50,10 +48,10 @@ public class AccountPermissionsControllerTests : CoverageRavenTest
         return services.BuildServiceProvider().GetRequiredService<AccountPermissionsController>();
     }
 
-    private async Task<IDocumentStore> SeededStoreAsync(bool dependencyUpdates = false)
+    private async Task<ISparkStore> SeededStoreAsync(bool dependencyUpdates = false)
     {
-        var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(
                 new Account { GitHubId = 1, Login = Owner, Type = "Organization", InstallationId = 42, DependencyUpdates = dependencyUpdates },
@@ -61,7 +59,7 @@ public class AccountPermissionsControllerTests : CoverageRavenTest
             await seed.SaveChangesAsync();
         }
 
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         return store;
     }
 
@@ -74,8 +72,8 @@ public class AccountPermissionsControllerTests : CoverageRavenTest
     [InlineData(false)] // nothing can be said: no installation, or the forge unreachable
     public async Task Nothing_pending_answers_no_content(bool installationAnswered)
     {
-        using var store = await SeededStoreAsync();
-        using var session = store.OpenAsyncSession();
+        var store = await SeededStoreAsync();
+        using var session = store.OpenSession();
         var answer = installationAnswered ? new PendingInstallationPermissions(InstallationPage, []) : null;
 
         var result = await Controller(session, answer).Get("github", Owner, default);
@@ -86,8 +84,8 @@ public class AccountPermissionsControllerTests : CoverageRavenTest
     [Fact]
     public async Task Pending_permissions_answer_ok_with_the_installations_page()
     {
-        using var store = await SeededStoreAsync();
-        using var session = store.OpenAsyncSession();
+        var store = await SeededStoreAsync();
+        using var session = store.OpenSession();
         var pending = new PendingInstallationPermissions(InstallationPage, [new PendingPermission("actions", "Actions", "write", "read")]);
 
         var result = await Controller(session, pending).Get("github", Owner, default);
@@ -104,8 +102,8 @@ public class AccountPermissionsControllerTests : CoverageRavenTest
     [InlineData(false, true)]
     public async Task What_the_app_itself_lacks_answers_ok_with_nothing_pending(bool permissionMissing, bool eventMissing)
     {
-        using var store = await SeededStoreAsync();
-        using var session = store.OpenAsyncSession();
+        var store = await SeededStoreAsync();
+        using var session = store.OpenSession();
         var answer = new PendingInstallationPermissions(InstallationPage, [])
         {
             MissingFromApp = permissionMissing ? [new PendingPermission("actions", "Actions", "write", null)] : [],
@@ -121,8 +119,8 @@ public class AccountPermissionsControllerTests : CoverageRavenTest
     [Fact]
     public async Task Nothing_pending_and_nothing_missing_from_the_app_answers_no_content()
     {
-        using var store = await SeededStoreAsync();
-        using var session = store.OpenAsyncSession();
+        var store = await SeededStoreAsync();
+        using var session = store.OpenSession();
         var answer = new PendingInstallationPermissions(InstallationPage, [], [], [], "https://github.com/settings/apps/coverage/permissions");
 
         var result = await Controller(session, answer).Get("github", Owner, default);
@@ -136,8 +134,8 @@ public class AccountPermissionsControllerTests : CoverageRavenTest
     [InlineData(false)]
     public async Task Dependency_update_gaps_are_added_only_for_an_account_that_turned_them_on(bool enabled)
     {
-        using var store = await SeededStoreAsync(dependencyUpdates: enabled);
-        using var session = store.OpenAsyncSession();
+        var store = await SeededStoreAsync(dependencyUpdates: enabled);
+        using var session = store.OpenSession();
         var answer = new PendingInstallationPermissions(InstallationPage, []);
         var gaps = new ForgeAppGaps("https://github.com/organizations/acme/settings/apps/coverage/permissions",
             [new PendingPermission("vulnerability_alerts", "Dependabot alerts", "read", null)], ["dependabot_alert"]);
@@ -159,8 +157,8 @@ public class AccountPermissionsControllerTests : CoverageRavenTest
     [Fact]
     public async Task An_account_the_viewer_does_not_manage_is_not_found()
     {
-        using var store = await SeededStoreAsync();
-        using var session = store.OpenAsyncSession();
+        var store = await SeededStoreAsync();
+        using var session = store.OpenSession();
         var pending = new PendingInstallationPermissions(InstallationPage, [new PendingPermission("actions", "Actions", "write", "read")]);
 
         var result = await Controller(session, pending, viewerManages: "someone-else").Get("github", Owner, default);

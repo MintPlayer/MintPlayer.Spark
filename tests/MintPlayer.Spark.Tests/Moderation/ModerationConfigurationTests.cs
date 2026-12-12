@@ -3,7 +3,6 @@ using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Moderation;
 using MintPlayer.Spark.Moderation.Indexes;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents.Operations.Indexes;
 
 namespace MintPlayer.Spark.Tests.Moderation;
 
@@ -189,21 +188,9 @@ public class ModerationConfigurationTests : SparkTestDriver
     [Fact]
     public async Task An_invalid_layered_configuration_refuses_startup()
     {
-        var act = async () => await MoHost.StartAsync(Store, o => o.Reputation["NotAnEvent"] = 1);
+        var act = async () => await MoHost.StartAsync(Database, o => o.Reputation["NotAnEvent"] = 1);
 
         (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("'NotAnEvent' is unknown");
-    }
-
-    [Fact]
-    public async Task The_moderation_indexes_are_deployed_by_AddModeration()
-    {
-        await using var host = await MoHost.StartAsync(Store);
-
-        var names = await Store.Maintenance.SendAsync(new GetIndexNamesOperation(0, 256));
-        foreach (var expected in ModerationIndexNames.All)
-            names.Should().Contain(expected, "deploy failures only log to the console, so this is the check that notices");
-        foreach (var name in ModerationIndexNames.All)
-            (await Store.Maintenance.SendAsync(new GetIndexErrorsOperation([name]))).Single().Errors.Should().BeEmpty();
     }
 
     [Fact]
@@ -248,5 +235,21 @@ public class ModerationConfigurationTests : SparkTestDriver
             .And.NotContain("\"resource\": \"Audit/Moderation\"");
         report.Should().Contain("Shipped by the library").And.Contain("Suspend/Moderation to moderation:moderators");
         report.Should().Contain("\"resource\": \"Lock/MoPost\"").And.Contain("\"resource\": \"Vote/MoPost\"");
+    }
+
+    /// <summary>The RavenDB half: that the generated indexes compile is RavenDB's own (#777 S6).</summary>
+    public sealed class OnRavenDB : MintPlayer.Spark.Testing.RavenSparkTestDriver
+    {
+        [Fact]
+        public async Task The_moderation_indexes_are_deployed_by_AddModeration()
+        {
+            await using var host = await MoHost.StartAsync(Store.AsSparkTestDatabase());
+
+            var names = await Store.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Indexes.GetIndexNamesOperation(0, 256));
+            foreach (var expected in ModerationIndexNames.All)
+                names.Should().Contain(expected, "deploy failures only log to the console, so this is the check that notices");
+            foreach (var name in ModerationIndexNames.All)
+                (await Store.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Indexes.GetIndexErrorsOperation([name]))).Single().Errors.Should().BeEmpty();
+        }
     }
 }

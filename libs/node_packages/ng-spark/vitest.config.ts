@@ -37,7 +37,10 @@ export default defineConfig({
       // `tsc --noEmit`, and it was easy to mistake for the thing making this work.
       include: ['**/src/**/*.ts'],
       // test-utils.ts (src/ and auth/src/) is spec scaffolding, not shipped source.
-      exclude: ['**/*.spec.ts', '**/test-setup.ts', '**/test-utils.ts', '**/public-api.ts', '**/*.d.ts', '**/index.ts', '**/dist/**', '**/node_modules/**'],
+      // scanning/src/gs1 is the GS1 core's TypeScript twin, generated from MintPlayer.Spark.Gs1's .pg sources and
+      // gitignored: its paths resolve to no tracked file, so the coverage upload refuses them
+      // (tools/verify-coverage-paths.mjs). Its coverage is the .pg source's, measured on the C# side.
+      exclude: ['**/*.spec.ts', '**/test-setup.ts', '**/test-utils.ts', '**/public-api.ts', '**/*.d.ts', '**/index.ts', '**/dist/**', '**/node_modules/**', '**/scanning/src/gs1/**'],
     },
   },
 });

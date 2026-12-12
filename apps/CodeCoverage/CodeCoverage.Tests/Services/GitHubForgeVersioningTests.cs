@@ -1,9 +1,11 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions;
 using System.Net;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using NSubstitute;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -17,13 +19,13 @@ public class GitHubForgeVersioningTests
 
     private static readonly Repository Target = new()
     {
-        Id = Repository.DocumentId(EForgeProvider.GitHub, 910040), GitHubId = 910040, Name = "widget", FullName = "acme/widget",
+        Id = Id<Repository>.FromTrusted(Repository.DocumentId(EForgeProvider.GitHub, 910040)), GitHubId = 910040, Name = "widget", FullName = "acme/widget",
         OwnerLogin = "acme", Account = AccountId,
     };
 
     private static GitHubForgeVersioning Forge(StubGitHub github)
     {
-        var session = Substitute.For<IAsyncDocumentSession>();
+        var session = Substitute.For<ISparkSession>();
         session.LoadAsync<Account>(AccountId, Arg.Any<CancellationToken>()).Returns(new Account { GitHubId = 77, Login = "acme", InstallationId = 4242 });
         return new GitHubForgeVersioning(github, new SingleClientHttpFactory(github.Rest), session);
     }
@@ -73,7 +75,27 @@ public class GitHubForgeVersioningTests
         var pull = (await Forge(github).GetPullRequestTextAsync(Target, 7))!;
 
         pull.Should().BeEquivalentTo(new ForgePullRequestText(7, "Bump x", null, "dependabot/x", "1111111111111111111111111111111111111111", "master",
-            IsOpen: false, Merged: true, AuthorIsBot: true, MergeCommitSha: Sha, Labels: ["deps", "backport release/dotnet-10.x"]));
+            IsOpen: false, Merged: true, AuthorIsBot: true, MergeCommitSha: Sha, Labels: ["deps", "backport release/dotnet-10.x"])
+        {
+            AuthorLogin = "dependabot[bot]",
+            HeadIsFork = true, // GitHub left out the head's repository: a deleted fork reads the same way.
+        });
+    }
+
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(6, true)]
+    public void A_pull_request_says_who_opened_it_and_whether_its_head_is_a_fork(long headRepositoryId, bool fork)
+    {
+        using var json = System.Text.Json.JsonDocument.Parse($$$"""
+            {"number":8,"title":"Fix","body":"text","state":"closed","merged":true,"merge_commit_sha":"{{{Sha}}}",
+             "user":{"login":"octocat","type":"User"},
+             "head":{"ref":"fix","sha":"{{{Sha}}}","repo":{"id":{{{headRepositoryId}}} } },"base":{"ref":"master","repo":{"id":5} } }
+            """);
+
+        var pull = GitHubForgeVersioning.ReadPullRequest(json.RootElement);
+
+        (pull.AuthorLogin, pull.HeadIsFork).Should().Be(("octocat", fork));
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Identity;
 
 namespace MintPlayer.Spark.Authorization.Agents;
@@ -38,12 +39,13 @@ internal interface IAgentRoleClaimsProvider
 /// would sit beside it, and <c>scope</c> is setup 2's write cap (D22).
 /// </para>
 /// </remarks>
-internal sealed class AgentRoleClaimsProvider<TUser>(
-    UserManager<TUser> users,
-    IUserClaimsPrincipalFactory<TUser> factory,
-    IOptions<IdentityOptions> identityOptions) : IAgentRoleClaimsProvider
+internal sealed partial class AgentRoleClaimsProvider<TUser> : IAgentRoleClaimsProvider
     where TUser : SparkUser
 {
+    [Inject] private readonly UserManager<TUser> users;
+    [Inject] private readonly IUserClaimsPrincipalFactory<TUser> factory;
+    [Inject] private readonly IOptions<IdentityOptions> identityOptions;
+
     public async Task<AgentRoleClaims> GetAsync(SparkUser user, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

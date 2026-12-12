@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
@@ -62,7 +63,7 @@ public class RegistrationInventoryTests : CoverageRavenTest
         // ObjectDisposedException from inside the logging pipeline - a failure with no relation to
         // what is being asserted. The outer factory is never built (nothing touches its Services),
         // so it owns nothing that needs releasing.
-        var factory = new CoverageWebAppFactory(store);
+        var factory = new CoverageWebAppFactory(store.AsSparkTestDatabase());
 
         IServiceCollection? captured = null;
         using var probe = factory.WithWebHostBuilder(builder =>
@@ -128,7 +129,9 @@ public class RegistrationInventoryTests : CoverageRavenTest
         // The browse API's and the MCP tools' shared repository gate, and the tools' reads (plan M6). Without them every
         // /api/browse request and every codecoverage_* call fails at activation.
         typeof(IRepositoryScope),
-        typeof(global::CodeCoverage.Mcp.ICoverageInsights));
+        typeof(global::CodeCoverage.Mcp.ICoverageInsights),
+        // Both finalize paths take it (#691 D34), webhooks on or off: without it neither the cron nor the recipient activates.
+        typeof(global::CodeCoverage.Webhooks.CoverageWebhookQueue));
 
     /// <summary>
     /// Message handlers. A wire type whose handler is missing is <b>dropped silently</b> — the
@@ -150,7 +153,8 @@ public class RegistrationInventoryTests : CoverageRavenTest
         typeof(IRecipient<global::CodeCoverage.Feedback.PublishFeedbackMessage>),
         typeof(IRecipient<global::CodeCoverage.Feedback.PublishPullRequestCommentMessage>),
         typeof(IRecipient<global::CodeCoverage.Feedback.OpenPullRequestCommentMessage>),
-        typeof(IRecipient<global::CodeCoverage.Dependencies.ScanRepositoryManifestsMessage>));
+        typeof(IRecipient<global::CodeCoverage.Dependencies.ScanRepositoryManifestsMessage>),
+        typeof(IRecipient<global::CodeCoverage.Webhooks.CoverageBuildCompletedWebhookMessage>));
 
     /// <summary>
     /// The commit graph (#504). A missing deletion recipient is the dangerous one: a disconnect
@@ -198,6 +202,16 @@ public class RegistrationInventoryTests : CoverageRavenTest
         typeof(IRecipient<ForgeWebhookMessage<CiRunCompleted>>));
 
     /// <summary>
+    /// FormatRepository and LintRepository (#657 M4). Without the step recipient a run is dispatched and never opens its
+    /// pull request; without the run forward it waits for the poll alone.
+    /// </summary>
+    [Fact]
+    public void Format_runs_are_registered() => AssertRegistered(
+        typeof(global::CodeCoverage.Formatting.IFormatRunEngine),
+        typeof(IRecipient<global::CodeCoverage.Formatting.FormatRunStepMessage>),
+        typeof(IRecipient<ForgeWebhookMessage<CiRunCompleted>>));
+
+    /// <summary>
     /// The checks a repository has seen, the options of the merge queue's exclusion lists (merge-queue PRD §11). Without
     /// the recorder or its recipients the pickers stay empty with no error; without the scheduler the nightly backfill
     /// silently stops, since the reconciles take it as optional.
@@ -208,6 +222,17 @@ public class RegistrationInventoryTests : CoverageRavenTest
         typeof(global::CodeCoverage.MergeQueue.IKnownChecksScheduler),
         typeof(IRecipient<ForgeWebhookMessage<CheckReported>>),
         typeof(IRecipient<global::CodeCoverage.MergeQueue.RefreshKnownChecksMessage>));
+
+    /// <summary>
+    /// What the managers hear about their merge-queue rulesets (#714 Dec5, Dec11). Without the notices the queue cannot
+    /// record a drift; without the bell nobody is told; without the recipient the post-deploy offer is consumed with nothing
+    /// done. None of them fails loudly.
+    /// </summary>
+    [Fact]
+    public void The_ruleset_notices_are_registered() => AssertRegistered(
+        typeof(global::CodeCoverage.MergeQueue.IRulesetNotices),
+        typeof(global::CodeCoverage.MergeQueue.IRulesetNoticeBell),
+        typeof(IRecipient<global::CodeCoverage.MergeQueue.OfferSummaryJobMessage>));
 
     /// <summary>
     /// The PR size labeller (#527, M6). Without its lane's recipient every apply would be consumed with nothing done; without
@@ -229,6 +254,7 @@ public class RegistrationInventoryTests : CoverageRavenTest
     public void Pr_title_correction_is_registered() => AssertRegistered(
         typeof(IForgeVersioning),
         typeof(IRecipient<ForgeWebhookMessage<PullRequestDescribed>>),
+        typeof(IRecipient<ForgeWebhookMessage<PullRequestTypeChosen>>),
         typeof(IRecipient<global::CodeCoverage.PackageVersioning.CorrectPrTitleMessage>));
 
     /// <summary>

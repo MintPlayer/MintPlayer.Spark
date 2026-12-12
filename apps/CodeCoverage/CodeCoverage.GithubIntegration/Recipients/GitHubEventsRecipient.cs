@@ -5,13 +5,11 @@ using System.Text.Json;
 using CodeCoverage.Entities;
 using CodeCoverage.LookupReferences;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Webhooks.GitHub.Messages;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
 using Octokit.Webhooks.Events;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Recipients;
 
@@ -28,7 +26,7 @@ namespace CodeCoverage.Recipients;
 /// </summary>
 public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IGitHubIndexQueries indexes;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<GitHubEventsRecipient> logger;
@@ -61,6 +59,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
                 await OnAccountRenamed(message, cancellationToken);
                 break;
             case "push":
+                await OnTagPushAsync(message, cancellationToken);
                 await OnPush(Deserialize<PushEvent>(message), cancellationToken);
                 break;
             case "pull_request":
@@ -187,7 +186,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
                     removedId,
                     Connected: false,
                     Reason: DisconnectedReasons.RemovedFromInstallation,
-                    ReportedByAccountId: account.Id), ct);
+                    ReportedByAccountId: account.Id.Value), ct);
             }
         }
 
@@ -249,7 +248,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
         if (evt.Action is "renamed" or "transferred")
         {
             await RaiseAsync(new RepositoryRenamed(
-                repository.Id!,
+                repository.Id.Value,
                 NewName: ghRepo.Name,
                 NewFullName: ghRepo.FullName,
                 NewOwnerLogin: ghRepo.FullName.Split('/')[0],
@@ -323,11 +322,27 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
         await messageBus.BroadcastAsync(new ForgeWebhookMessage<OwnerRenamed>(
             EForgeProvider.GitHub,
             new OwnerRenamed(
-                AccountId: account.Id ?? Account.DocumentId(EForgeProvider.GitHub, accountId),
+                AccountId: account.Id.IsEmpty ? Account.DocumentId(EForgeProvider.GitHub, accountId) : account.Id.Value,
                 NewLogin: login,
                 NewAvatarUrl: ghAccount.TryGetProperty("avatar_url", out var avatarElement)
                     ? avatarElement.GetString()
                     : null)), ct);
+    }
+
+    /// <summary>
+    /// Segment P (P5): a person's new tag, for the version-tag check. Only creations: a deletion or a moved tag needs no
+    /// check, and the App's own deletions would otherwise come back here. Bots are left out, because the App places the
+    /// recorded tags itself and the versioning action writes the engine's.
+    /// </summary>
+    private async Task OnTagPushAsync(GitHubWebhookMessage message, CancellationToken ct)
+    {
+        using var payload = JsonDocument.Parse(message.EventJson);
+        var root = payload.RootElement;
+        if (Text(root, "ref") is not { } reference || !reference.StartsWith("refs/tags/", StringComparison.Ordinal)) return;
+        if (!Flag(root, "created") || Flag(root, "deleted")) return;
+        if (Text(root, "after") is not { Length: 40 } after || HumanSender(root) is not { } pusher) return;
+        if (await LoadKnownRepositoryIdAsync(root, ct) is not { } repositoryId) return;
+        await RaiseAsync(new TagPushed(repositoryId, reference["refs/tags/".Length..], after, pusher), ct);
     }
 
     private async Task OnPush(PushEvent evt, CancellationToken ct)
@@ -358,7 +373,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
         await messageBus.BroadcastAsync(new ForgeWebhookMessage<BranchCommitPushed>(
             EForgeProvider.GitHub,
             new BranchCommitPushed(
-                RepositoryId: repository.Id!,
+                RepositoryId: repository.Id.Value,
                 Branch: branch,
                 Sha: evt.After,
                 Message: evt.HeadCommit.Message,
@@ -389,8 +404,8 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
         if (!ManifestScanTriggers.PushTouchesManifests(commits.Count, changedPaths)) return;
 
         await messageBus.BroadcastOnceAsync(
-            new ScanRepositoryManifestsMessage { RepositoryId = repository.Id! },
-            ManifestScanTriggers.PushKey(repository.Id!, evt.After),
+            new ScanRepositoryManifestsMessage { RepositoryId = repository.Id.Value },
+            ManifestScanTriggers.PushKey(repository.Id.Value, evt.After),
             ct);
     }
 
@@ -439,7 +454,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
             await messageBus.BroadcastAsync(new ForgeWebhookMessage<PullRequestMerged>(
                 EForgeProvider.GitHub,
                 new PullRequestMerged(
-                    RepositoryId: mergedRepository.Id!,
+                    RepositoryId: mergedRepository.Id.Value,
                     Number: (int)evt.Number,
                     HeadRef: evt.PullRequest.Head.Ref,
                     // Unknown counts as "from a fork". Declining to delete is recoverable;
@@ -457,7 +472,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
         if (evt.Action == "edited" && TextEditedByHuman(message) && evt.PullRequest.State?.StringValue == "open"
             && await session.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, evt.Repository.Id), ct) is { } edited)
             await messageBus.BroadcastAsync(new ForgeWebhookMessage<PullRequestDescribed>(
-                EForgeProvider.GitHub, new PullRequestDescribed(edited.Id!, (int)evt.Number)), ct);
+                EForgeProvider.GitHub, new PullRequestDescribed(edited.Id.Value, (int)evt.Number)), ct);
 
         if (evt.Action is not ("opened" or "synchronize" or "reopened" or "ready_for_review")
             && !(evt.Action == "edited" && BaseChanged(message))) return;
@@ -472,7 +487,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
         await messageBus.BroadcastAsync(new ForgeWebhookMessage<PullRequestUpdated>(
             EForgeProvider.GitHub,
             new PullRequestUpdated(
-                RepositoryId: repository.Id!,
+                RepositoryId: repository.Id.Value,
                 Number: (int)evt.Number,
                 HeadSha: pr.Head.Sha,
                 HeadRef: pr.Head.Ref,
@@ -487,7 +502,11 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
 
         if (evt.Action is "opened" or "reopened")
             await messageBus.BroadcastAsync(new ForgeWebhookMessage<PullRequestDescribed>(
-                EForgeProvider.GitHub, new PullRequestDescribed(repository.Id!, (int)evt.Number)), ct);
+                EForgeProvider.GitHub, new PullRequestDescribed(repository.Id.Value, (int)evt.Number)), ct);
+
+        if (evt.Action == "reopened")
+            await messageBus.BroadcastAsync(new ForgeWebhookMessage<PullRequestReopened>(
+                EForgeProvider.GitHub, new PullRequestReopened(repository.Id.Value, (int)evt.Number, pr.Head.Ref)), ct);
     }
 
     // ── The merge queue (PRD M5) ─────────────────────────────────────────────────────────────────────
@@ -565,9 +584,19 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
         using var payload = JsonDocument.Parse(message.EventJson);
         var root = payload.RootElement;
         if (Text(root, "action") != "created") return;
-        if (Child(root, "issue") is not { } issue || Child(issue, "pull_request") is null) return;
+        if (Child(root, "issue") is not { } issue) return;
         if (Number(issue, "number") is not { } number) return;
         if (Child(root, "comment") is not { } comment || Text(comment, "body") is not { } body) return;
+
+        // Segment P: /release works on an issue as well as on a pull request; the recipient checks the role (P3).
+        if (ReleaseCommand.Parse(body) is { } release)
+        {
+            if (IsOurApp(comment) || HumanSender(root) is not { } releaser || IsBotAuthor(comment)) return;
+            if (await LoadKnownRepositoryIdAsync(root, ct) is not { } releaseRepositoryId) return;
+            await RaiseAsync(new ReleaseRequested(releaseRepositoryId, (int)number, release, releaser, Number(comment, "id")), ct);
+            return;
+        }
+        if (Child(issue, "pull_request") is null) return;
 
         var command = body.TrimStart().Split((char[])['\r', '\n', ' ', '\t'], 2)[0].ToLowerInvariant() switch
         {
@@ -581,22 +610,27 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
         var backport = command is null && dependencyCommand is null ? BackportCommand.Parse(body) : null;
         if (command is null && dependencyCommand is null && backport is null) return;
         if (IsOurApp(comment) || HumanSender(root) is not { } actor) return;
-        if (Child(comment, "user") is { } author && (Text(author, "type") == "Bot" || Text(author, "login")?.EndsWith("[bot]", StringComparison.Ordinal) == true)) return;
+        if (IsBotAuthor(comment)) return;
         if (await LoadKnownRepositoryIdAsync(root, ct) is not { } repositoryId) return;
 
         if (backport is not null)
         {
-            await RaiseAsync(new BackportRequested(repositoryId, (int)number, backport.Lines, actor, EBackportSource.Comment, backport.Draft), ct);
+            await RaiseAsync(new BackportRequested(repositoryId, (int)number, backport.Lines, actor, EBackportSource.Comment, backport.Draft,
+                Number(comment, "id")), ct);
             return;
         }
         if (dependencyCommand is { } dependency)
         {
             if (Number(comment, "id") is not { } commentId) return;
-            await RaiseAsync(new DependencyCommandIssued(repositoryId, (int)number, commentId, dependency.Command, dependency.Argument, actor), ct);
+            await RaiseAsync(new DependencyCommandIssued(repositoryId, (int)number, commentId, dependency.Command, dependency.Argument, actor, dependency.Malformed), ct);
             return;
         }
-        await RaiseAsync(new MergeQueueCommandIssued(repositoryId, (int)number, command!.Value, actor, EMergeQueueCommandSource.Comment), ct);
+        await RaiseAsync(new MergeQueueCommandIssued(repositoryId, (int)number, command!.Value, actor, EMergeQueueCommandSource.Comment,
+            CommentId: Number(comment, "id")), ct);
     }
+
+    private static bool IsBotAuthor(JsonElement comment)
+        => Child(comment, "user") is { } author && (Text(author, "type") == "Bot" || Text(author, "login")?.EndsWith("[bot]", StringComparison.Ordinal) == true);
 
     /// <summary>A published release of a known repository (§7.6, gap E's event leg); drafts and pre-releases included as
     /// GitHub publishes them, since a registry publish may follow either.</summary>
@@ -604,12 +638,18 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
     {
         using var payload = JsonDocument.Parse(message.EventJson);
         var root = payload.RootElement;
-        if (Text(root, "action") != "published") return;
+        var action = Text(root, "action");
+        if (action is not ("published" or "edited")) return;
         if (Child(root, "release") is not { } release || Text(release, "tag_name") is not { Length: > 0 } tag) return;
+        // #693 M11: the notes, for the changelog page; an edit of a draft is not a published Release's correction.
+        var notes = new ForgeReleaseNotes(Text(release, "name") ?? "", Text(release, "body") ?? "",
+            release.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True, Text(release, "target_commitish"));
+        if (action == "edited" && release.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) return;
         var published = DateTimeOffset.TryParse(Text(release, "published_at"), System.Globalization.CultureInfo.InvariantCulture,
             System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : DateTimeOffset.UtcNow;
         if (await LoadKnownRepositoryIdAsync(root, ct) is not { } repositoryId) return;
-        await RaiseAsync(new ReleasePublished(repositoryId, tag, published), ct);
+        if (action == "edited") await RaiseAsync(new ReleaseEdited(repositoryId, tag, notes), ct);
+        else await RaiseAsync(new ReleasePublished(repositoryId, tag, published, notes), ct);
     }
 
     /// <summary>
@@ -716,7 +756,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
             || Number(run, "id") is not { } runId || Number(run, "run_attempt") is not { } attempt
             || Child(root, "repository") is not { } repo || Number(repo, "id") is not { } gitHubId)
             return;
-        if (!await session.Advanced.ExistsAsync(VersioningRun.DocumentId(EForgeProvider.GitHub, gitHubId, runId, (int)attempt), ct)) return;
+        if (!await session.ExistsAsync(typeof(VersioningRun), VersioningRun.DocumentId(EForgeProvider.GitHub, gitHubId, runId, (int)attempt), ct)) return;
         await RaiseAsync(new VersioningRunCompleted(repositoryId, runId, (int)attempt, Text(run, "conclusion"), Text(run, "html_url")), ct);
     }
 
@@ -729,7 +769,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
     {
         if (await session.LoadAsync<DependencyUpdateRun>(DependencyUpdateRun.ForRepository(repositoryId), ct) is { State: not EDependencyRunState.Idle })
             return true;
-        var lines = await session.Advanced.LoadStartingWithAsync<DependencyUpdateRun>(DependencyUpdateRun.LinesPrefix(repositoryId), pageSize: 64, token: ct);
+        var lines = await session.LoadStartingWithAsync<DependencyUpdateRun>(DependencyUpdateRun.LinesPrefix(repositoryId), pageSize: 64, cancellationToken: ct);
         return lines.Any(r => r.State != EDependencyRunState.Idle);
     }
 
@@ -741,6 +781,9 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
                 => new ForgeCheck
                 {
                     Name = name, Kind = EForgeCheckKind.CheckRun, AppSlug = Child(check, "app") is { } app ? Text(app, "slug") : null,
+                    // The App's id is what a ruleset pins the check to (#714 Dec4).
+                    AppId = Child(check, "app") is { } pinned && pinned.TryGetProperty("id", out var id)
+                        && id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out var appId) ? appId : null,
                     // GitHub lists the pull requests whose head the run is on; a fork's are not listed, and a status
                     // names none, so those count only once the queue or the backfill sees them on a pull request (#554).
                     OnPullRequest = check.TryGetProperty("pull_requests", out var pulls)
@@ -755,7 +798,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
         // A point load the session already holds: LoadKnownRepositoryIdAsync read the same document.
         var repository = await session.LoadAsync<Repository>(repositoryId, ct);
         foreach (var due in ForgeCheck.Due(repository?.KnownChecks, [reported], DateTimeOffset.UtcNow.UtcDateTime))
-            await RaiseAsync(new CheckReported(repositoryId, due.Name, due.Kind, due.AppSlug, due.OnPullRequest), ct);
+            await RaiseAsync(new CheckReported(repositoryId, due.Name, due.Kind, due.AppSlug, due.OnPullRequest, due.AppId), ct);
     }
 
     /// <summary>
@@ -772,6 +815,11 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
     /// </remarks>
     private async Task OnQueueCheckButtonAsync(GitHubWebhookMessage message, JsonElement root, CancellationToken ct)
     {
+        if (Child(root, "check_run") is { } title && IsOurApp(title) && Text(title, "name") == PrTitleCheck.Name)
+        {
+            await OnTitleCheckButtonAsync(root, title, ct);
+            return;
+        }
         if (Child(root, "check_run") is not { } check || !IsOurApp(check) || Text(check, "name") != CheckGate.QueueCheckName) return;
         if (Child(root, "requested_action") is not { } requested || ButtonCommand(Text(requested, "identifier")) is not { } command) return;
         if (HumanSender(root) is not { } actor) return;
@@ -781,6 +829,17 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
         await RaiseAsync(new MergeQueueCommandIssued(repositoryId, number, command, actor, EMergeQueueCommandSource.Check), ct);
         logger.LogInformation("Merge queue: {Command} of #{Number} in {Repository} by @{Actor} (check button)",
             command == EMergeQueueCommand.Enqueue ? "enqueue" : "dequeue", number, message.RepositoryFullName, actor);
+    }
+
+    /// <summary>#693 D12: a click on a button of the "PR title" check, the clicker's choice of the pull request's type.</summary>
+    private async Task OnTitleCheckButtonAsync(JsonElement root, JsonElement check, CancellationToken ct)
+    {
+        if (Child(root, "requested_action") is not { } requested || Text(requested, "identifier") is not { } identifier || !PrTitleCheck.IsButton(identifier)) return;
+        if (HumanSender(root) is not { } actor) return;
+        if (CheckRunPullRequest(check) is not { } number) return;
+        if (await LoadKnownRepositoryIdAsync(root, ct) is not { } repositoryId) return;
+
+        await RaiseAsync(new PullRequestTypeChosen(repositoryId, number, identifier, actor), ct);
     }
 
     /// <summary>The command a button of the queue's check stands for; null for any other identifier.</summary>
@@ -830,7 +889,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
     {
         if (Child(root, "repository") is not { } repo || Number(repo, "id") is not { } gitHubId) return null;
         var repository = await session.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, gitHubId), ct);
-        return repository?.Id;
+        return repository?.Id.Value;
     }
 
     /// <summary>The sender's login, or null when the sender is a bot (D46) or absent.</summary>
@@ -924,7 +983,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
 
     private static void ApplyRepositoryFields(Repository repository, string name, string fullName, bool isPrivate, Account account)
     {
-        repository.Account = account.Id;
+        repository.Account = account.Id.Value;
         repository.Name = name;
         repository.FullName = fullName;
         repository.OwnerLogin = fullName.Split('/')[0];
@@ -958,9 +1017,9 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
     {
         foreach (var repository in await LoadRepositoriesOfAsync(account, ct))
         {
-            if (repository.Id is null) continue;
+            if (repository.Id.IsEmpty) continue;
             await RaiseAsync(new RepositoryConnectionChanged(
-                repository.Id, Connected: false, Reason: reason, ReportedByAccountId: account.Id), ct);
+                repository.Id.Value, Connected: false, Reason: reason, ReportedByAccountId: account.Id.Value), ct);
         }
     }
 
@@ -971,11 +1030,11 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
     /// </summary>
     private async Task<IReadOnlyList<Repository>> LoadRepositoriesOfAsync(Account account, CancellationToken ct)
     {
-        if (account.Id is null) return [];
+        if (account.Id.IsEmpty) return [];
 
         // One query, not a load per repository — this runs inside a session whose request budget
         // is 30, and a real organization has more repositories than that.
-        return await indexes.RepositoriesOfAccountAsync(session, account.Id, MaxRepositoriesPerAccount, ct);
+        return await indexes.RepositoriesOfAccountAsync(session, account.Id.Value, MaxRepositoriesPerAccount, ct);
     }
 
 }

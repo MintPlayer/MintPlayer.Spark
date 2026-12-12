@@ -41,10 +41,10 @@ public class UnbindableCoreBodiesTests : SparkTestDriver
         [
             new SparkQuery { Id = AllPeopleQueryId, Name = "AllPeople", Source = "Database.People" },
         ];
-        _factory = new SparkEndpointFactory(Store, [model], configureServices: ConfigureServices);
+        _factory = new SparkEndpointFactory(Database, [model], configureServices: ConfigureHostServices);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
 
-        await SeedAsync(async session =>
+        await _factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1");
             await session.StoreAsync(new Person { FirstName = "Bob", LastName = "Jones" }, "people/2");
@@ -53,7 +53,7 @@ public class UnbindableCoreBodiesTests : SparkTestDriver
     }
 
     /// <summary>The host's extra services; none here, MVC in <see cref="UnbindableCoreBodiesWithMvcTests"/>.</summary>
-    protected virtual void ConfigureServices(IServiceCollection services) { }
+    protected virtual void ConfigureHostServices(IServiceCollection services) { }
 
     public override async Task DisposeAsync()
     {
@@ -240,5 +240,5 @@ public class UnbindableCoreBodiesTests : SparkTestDriver
 /// </summary>
 public class UnbindableCoreBodiesWithMvcTests : UnbindableCoreBodiesTests
 {
-    protected override void ConfigureServices(IServiceCollection services) => services.AddControllers();
+    protected override void ConfigureHostServices(IServiceCollection services) => services.AddControllers();
 }

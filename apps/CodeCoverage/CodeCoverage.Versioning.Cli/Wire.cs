@@ -26,6 +26,10 @@ internal sealed record LocalRunResponse(
 	/// <summary>The tags a plan-only run decided (#552 D1); <c>push-tags</c> writes them.</summary>
 	public TagPlan? Plan { get; init; }
 
+	/// <summary>On a release line, the major of each package anchored on its platform (#638 D2); the action exports
+	/// them to the pack as <c>MintPlayerVersioningMajors</c>. Null off a line.</summary>
+	public IReadOnlyDictionary<string, int>? LineMajors { get; init; }
+
 	public const string Versioned = "versioned";
 	public const string PlanRefused = "plan-refused";
 	public const string RefusedOutcome = "refused";
@@ -40,9 +44,12 @@ internal sealed record LocalRunResponse(
 			result.Plan.Refused.Count > 0 ? PlanRefused : Versioned, null, null,
 			[.. result.Plan.Releases.Select(r => new LocalRelease(r.Id, ManifestPackage.Wire(r.Project.Kind), r.Version.ToString(), r.Tag.Name, r.Reasons,
 				r.ApiHash, r.TaggedByHand, outcomes.TryGetValue(r.Tag.Name, out var written) ? TagWire(written.Outcome) : null,
-				result.Notes?.GetValueOrDefault(r.Tag.Name) is { } notes ? new LocalReleaseNotes(notes.Name, notes.Body, notes.Prerelease) : null))],
+				result.Notes?.GetValueOrDefault(r.Tag.Name) is { } notes ? new LocalReleaseNotes(notes.Name, notes.Body, notes.Prerelease, notes.DependencyOnly) : null))],
 			[.. result.Plan.Refused.Select(n => new LocalPackageNote(n.Id, n.Reason))],
-			result.Plan.Skipped.Count, result.Warnings, null, result.BranchCuts);
+			result.Plan.Skipped.Count, result.Warnings, null, result.BranchCuts)
+		{
+			LineMajors = result.Plan.LineMajors.Count > 0 ? result.Plan.LineMajors : null,
+		};
 	}
 
 	/// <summary>
@@ -77,6 +84,7 @@ internal sealed record LocalRunResponse(
 		TagOutcome.Conflict => "conflict",
 		TagOutcome.Unreachable => "unreachable",
 		TagOutcome.Planned => "planned",
+		TagOutcome.Rejected => "rejected",
 		_ => throw new ArgumentOutOfRangeException(nameof(outcome)),
 	};
 }
@@ -85,7 +93,8 @@ internal sealed record LocalRunResponse(
 internal sealed record LocalRelease(string Id, string Kind, string Version, string Tag, IReadOnlyList<string> Reasons, string? ApiHash, bool TaggedByHand, string? TagOutcome,
 	LocalReleaseNotes? Release);
 
-internal sealed record LocalReleaseNotes(string Name, string Body, bool Prerelease);
+/// <param name="DependencyOnly">#693 D7: no Release of its own; the run's Release lists it.</param>
+internal sealed record LocalReleaseNotes(string Name, string Body, bool Prerelease, bool DependencyOnly = false);
 
 internal sealed record LocalPackageNote(string Id, string Reason);
 

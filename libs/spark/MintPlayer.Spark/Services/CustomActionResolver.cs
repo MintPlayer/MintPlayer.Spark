@@ -1,4 +1,5 @@
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using System.Reflection;
 
@@ -72,7 +73,9 @@ internal partial class CustomActionResolver : ICustomActionResolver
     {
         var result = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        // Only an assembly built on Spark can implement ICustomAction. Reading every loaded assembly's types loaded the
+        // whole runtime's at startup (#701 Spike D).
+        foreach (var assembly in SparkAssemblies.DependingOnSpark())
         {
             try
             {

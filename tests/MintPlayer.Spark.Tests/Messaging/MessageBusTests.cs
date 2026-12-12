@@ -1,23 +1,35 @@
+using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Messaging.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.Messaging;
 
-public class MessageBusTests : SparkTestDriver
+public class MessageBusTests : MessagingTestDriver
 {
     private record OrderPlaced(string OrderId, decimal Amount);
+
+    /// <summary>The caller's own data change, saved with the message: a stored type, so every store keeps it (#777).</summary>
+    public sealed class MbDataChange
+    {
+        public string? Id { get; set; }
+        public string Name { get; set; } = "";
+    }
+
+    protected override void ConfigureServices(IServiceCollection services) => services.AddSparkStoredType<MbDataChange>();
 
     [MessageQueue("custom-orders-queue")]
     private record OrderShipped(string OrderId);
 
+    /// <summary>A broadcast opens sessions of its own: the scope's session is never touched.</summary>
     private IMessageBus NewBus(SparkMessagingOptions? options = null)
-        => new MessageBus(Store, Options.Create(options ?? new SparkMessagingOptions()));
+        => new MessageBus(Store, NSubstitute.Substitute.For<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(),
+            Options.Create(options ?? new SparkMessagingOptions()));
 
     [Fact]
     public async Task BroadcastAsync_persists_a_SparkMessage_with_inferred_queue_name_and_payload()
@@ -25,10 +37,10 @@ public class MessageBusTests : SparkTestDriver
         var bus = NewBus();
 
         await bus.BroadcastAsync(new OrderPlaced("orders/1", 99.95m));
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
-        using var session = Store.OpenAsyncSession();
-        var messages = await session.Query<SparkMessage>().ToListAsync();
+        using var session = OpenSession();
+        var messages = await session.ToListAsync(session.Query<SparkMessage>());
         messages.Should().ContainSingle();
         var message = messages[0];
         message.QueueName.Should().Be(typeof(OrderPlaced).FullName);
@@ -46,10 +58,10 @@ public class MessageBusTests : SparkTestDriver
         var bus = NewBus();
 
         await bus.BroadcastAsync(new OrderShipped("orders/1"));
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
-        using var session = Store.OpenAsyncSession();
-        var message = await session.Query<SparkMessage>().SingleAsync();
+        using var session = OpenSession();
+        var message = (await session.ToListAsync(session.Query<SparkMessage>())).Single();
         message.QueueName.Should().Be("custom-orders-queue");
     }
 
@@ -68,14 +80,15 @@ public class MessageBusTests : SparkTestDriver
 
         await bus.BroadcastOnceAsync(new OrderShipped("orders/1"), "delivery-abc");
         await bus.BroadcastOnceAsync(new OrderShipped("orders/1"), "delivery-abc");
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
-        using var session = Store.OpenAsyncSession();
-        var messages = await session.Query<SparkMessage>().ToListAsync();
+        using var session = OpenSession();
+        var messages = await session.ToListAsync(session.Query<SparkMessage>());
 
         messages.Should().ContainSingle("the second call carries a key already enqueued");
-        messages[0].Id.Should().Be(MessageBus.DeduplicationId(typeof(OrderShipped), "delivery-abc"));
-        messages[0].Id.Should().StartWith("SparkMessages/delivery-abc.", "the key stays readable in the id");
+        // Ids compare ignoring case: a relational store keeps them lower case (#536 D7).
+        messages[0].Id!.ToLowerInvariant().Should().Be(MessageBus.DeduplicationId(typeof(OrderShipped), "delivery-abc").ToLowerInvariant());
+        messages[0].Id!.ToLowerInvariant().Should().StartWith("sparkmessages/delivery-abc.", "the key stays readable in the id");
     }
 
     /// <summary>
@@ -93,10 +106,10 @@ public class MessageBusTests : SparkTestDriver
 
         await bus.BroadcastOnceAsync(new OrderShipped("orders/1"), first);
         await bus.BroadcastOnceAsync(new OrderShipped("orders/2"), second);
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
-        using var session = Store.OpenAsyncSession();
-        (await session.Query<SparkMessage>().CountAsync()).Should().Be(2);
+        using var session = OpenSession();
+        (await session.CountAsync(session.Query<SparkMessage>())).Should().Be(2);
     }
 
     [Fact]
@@ -106,10 +119,10 @@ public class MessageBusTests : SparkTestDriver
 
         await bus.BroadcastOnceAsync(new OrderShipped("orders/1"), "delivery-abc");
         await bus.BroadcastOnceAsync(new OrderPlaced("orders/1", 1m), "delivery-abc");
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
-        using var session = Store.OpenAsyncSession();
-        (await session.Query<SparkMessage>().CountAsync()).Should().Be(2, "two message types may use one delivery id");
+        using var session = OpenSession();
+        (await session.CountAsync(session.Query<SparkMessage>())).Should().Be(2, "two message types may use one delivery id");
     }
 
     [Fact]
@@ -137,12 +150,12 @@ public class MessageBusTests : SparkTestDriver
             ScrubPayloadOnTerminal = true,
         });
         await bus.BroadcastAsync(new OrderShipped("orders/2"), new BroadcastOptions { MaxAttempts = 2 });
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
-        using var session = Store.OpenAsyncSession();
-        var messages = await session.Query<SparkMessage>().ToListAsync();
+        using var session = OpenSession();
+        var messages = await session.ToListAsync(session.Query<SparkMessage>());
         var first = messages.Single(m => m.PayloadJson.Contains("orders/1"));
-        first.Id.Should().Be(MessageBus.DeduplicationId(typeof(OrderShipped), "k"), "delay and deduplication combine");
+        first.Id!.ToLowerInvariant().Should().Be(MessageBus.DeduplicationId(typeof(OrderShipped), "k").ToLowerInvariant(), "delay and deduplication combine");
         first.NextAttemptAtUtc!.Value.Should().BeCloseTo(DateTime.UtcNow.AddMinutes(5), TimeSpan.FromSeconds(30));
         first.WakeUp.Should().BeFalse();
         first.ExpiresAtUtc!.Value.Should().BeCloseTo(expires, TimeSpan.FromMilliseconds(1));
@@ -162,9 +175,9 @@ public class MessageBusTests : SparkTestDriver
 
         await undeclared.Should().ThrowAsync<InvalidOperationException>();
         await invalid.Should().ThrowAsync<ArgumentException>();
-        await Store.WaitForIndexingAsync();
-        using var session = Store.OpenAsyncSession();
-        (await session.Query<SparkMessage>().SingleAsync()).QueueName.Should().Be("mail-bulk");
+        await WaitForConsistencyAsync();
+        using var session = OpenSession();
+        ((await session.ToListAsync(session.Query<SparkMessage>())).Single()).QueueName.Should().Be("mail-bulk");
     }
 
     [Fact]
@@ -175,11 +188,11 @@ public class MessageBusTests : SparkTestDriver
         // The key comes from a request header in the motivating case, so it cannot be trusted to
         // be a legal RavenDB id.
         await bus.BroadcastOnceAsync(new OrderShipped("orders/1"), "a/b c|d");
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
-        using var session = Store.OpenAsyncSession();
-        var message = await session.Query<SparkMessage>().SingleAsync();
-        message.Id.Should().StartWith("SparkMessages/a_b_c_d.");
+        using var session = OpenSession();
+        var message = (await session.ToListAsync(session.Query<SparkMessage>())).Single();
+        message.Id!.ToLowerInvariant().Should().StartWith("sparkmessages/a_b_c_d.");
     }
 
     [Fact]
@@ -188,10 +201,10 @@ public class MessageBusTests : SparkTestDriver
         var bus = NewBus();
 
         await bus.DelayBroadcastAsync(new OrderPlaced("orders/1", 10m), TimeSpan.FromMinutes(5));
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
-        using var session = Store.OpenAsyncSession();
-        var message = await session.Query<SparkMessage>().SingleAsync();
+        using var session = OpenSession();
+        var message = (await session.ToListAsync(session.Query<SparkMessage>())).Single();
         message.NextAttemptAtUtc.Should().HaveValue();
         message.NextAttemptAtUtc!.Value.Should().BeCloseTo(DateTime.UtcNow.AddMinutes(5), TimeSpan.FromSeconds(30));
     }
@@ -204,10 +217,10 @@ public class MessageBusTests : SparkTestDriver
         var bus = NewBus();
 
         await bus.DelayBroadcastAsync(new OrderPlaced("orders/1", 10m), TimeSpan.FromMinutes(5));
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
-        using var session = Store.OpenAsyncSession();
-        var message = await session.Query<SparkMessage>().SingleAsync();
+        using var session = OpenSession();
+        var message = (await session.ToListAsync(session.Query<SparkMessage>())).Single();
         message.Status.Should().Be(EMessageStatus.Pending);
         message.WakeUp.Should().BeFalse();
     }
@@ -218,56 +231,58 @@ public class MessageBusTests : SparkTestDriver
         var bus = NewBus(new SparkMessagingOptions { MaxAttempts = 12 });
 
         await bus.BroadcastAsync(new OrderPlaced("orders/1", 10m));
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
-        using var session = Store.OpenAsyncSession();
-        var message = await session.Query<SparkMessage>().SingleAsync();
+        using var session = OpenSession();
+        var message = (await session.ToListAsync(session.Query<SparkMessage>())).Single();
         message.MaxAttempts.Should().Be(12);
     }
 
-    // ---- EnqueueAsync: publishing inside the caller's transaction (#467, S13; #482, D17) ---------------
+    // ---- EnqueueAsync: publishing inside the scope's transaction (#467, S13; #482, D17; #536 D50) ---------------
 
-    private IMessageOutbox NewOutbox() => (IMessageOutbox)NewBus();
+    /// <summary>The outbox of a scope whose session is <paramref name="scopeSession"/>.</summary>
+    private IMessageOutbox NewOutbox(ISparkSession scopeSession)
+        => new MessageBus(Store, scopeSession, Options.Create(new SparkMessagingOptions()));
 
     [Fact]
     public async Task EnqueueAsync_commits_with_the_callers_save_and_not_before()
     {
-        using (var session = Store.OpenAsyncSession())
+        using (var session = OpenSession())
         {
-            await NewOutbox().EnqueueAsync(session, new OrderPlaced("orders/2", 1m));
-            await session.StoreAsync(new { Name = "the data change" }, "Data/1");
+            await NewOutbox(session).EnqueueAsync(new OrderPlaced("orders/2", 1m));
+            await session.StoreAsync(new MbDataChange { Name = "the data change" }, "MbDataChanges/1");
 
-            using (var other = Store.OpenAsyncSession())
-                (await other.Query<SparkMessage>().Customize(c => c.WaitForNonStaleResults()).CountAsync()).Should().Be(0, "only stored, not saved");
+            using (var other = OpenSession())
+                (await other.CountAsync(other.Query<SparkMessage>(SparkSeeding.DefaultTimeout))).Should().Be(0, "only stored, not saved");
 
             await session.SaveChangesAsync();
         }
 
-        using var verify = Store.OpenAsyncSession();
-        var message = await verify.Query<SparkMessage>().Customize(c => c.WaitForNonStaleResults()).SingleAsync();
+        using var verify = OpenSession();
+        var message = (await verify.ToListAsync(verify.Query<SparkMessage>(SparkSeeding.DefaultTimeout))).Single();
         message.MessageType.Should().Be(typeof(OrderPlaced).AssemblyQualifiedName);
         message.Status.Should().Be(EMessageStatus.Pending);
-        verify.Advanced.GetDocumentId(message).Should().StartWith("SparkMessages/");
+        verify.GetId(message)!.ToLowerInvariant().Should().StartWith("sparkmessages/");
     }
 
     [Fact]
     public async Task EnqueueAsync_in_a_session_that_is_never_saved_publishes_nothing()
     {
-        using (var session = Store.OpenAsyncSession())
-            await NewOutbox().EnqueueAsync(session, new OrderPlaced("orders/3", 1m));
+        using (var session = OpenSession())
+            await NewOutbox(session).EnqueueAsync(new OrderPlaced("orders/3", 1m));
 
-        using var verify = Store.OpenAsyncSession();
-        (await verify.Query<SparkMessage>().Customize(c => c.WaitForNonStaleResults()).CountAsync()).Should().Be(0);
+        using var verify = OpenSession();
+        (await verify.CountAsync(verify.Query<SparkMessage>(SparkSeeding.DefaultTimeout))).Should().Be(0);
     }
 
     [Fact]
     public async Task EnqueueAsync_refuses_a_deduplication_key()
     {
-        using var session = Store.OpenAsyncSession();
-        var act = () => NewOutbox().EnqueueAsync(session, new OrderPlaced("orders/4", 1m), new BroadcastOptions { DeduplicationKey = "k" });
+        using var session = OpenSession();
+        var act = () => NewOutbox(session).EnqueueAsync(new OrderPlaced("orders/4", 1m), new BroadcastOptions { DeduplicationKey = "k" });
 
         await act.Should().ThrowAsync<ArgumentException>();
-        session.Advanced.OptimisticConcurrencyMode.Should().Be(OptimisticConcurrencyMode.None, "the caller's session is left as it was");
+        session.OptimisticConcurrency.Should().BeFalse("the caller's session is left as it was");
     }
 
     // ---- durable after-commit interceptors: the recipient (#482, D17) ----------------------------------------

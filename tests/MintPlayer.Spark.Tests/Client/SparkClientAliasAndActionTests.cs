@@ -25,7 +25,7 @@ public class SparkClientAliasAndActionTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory(Store, [TestModels.Person(PersonTypeId)]);
+        _factory = new SparkEndpointFactory(Database, [TestModels.Person(PersonTypeId)]);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
     }
 
@@ -39,7 +39,7 @@ public class SparkClientAliasAndActionTests : SparkTestDriver
     [Fact]
     public async Task Alias_overload_returns_same_result_as_guid_overload()
     {
-        await SeedAsync(session => session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1"));
+        await _factory.SeedAsync(session => session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1"));
 
         var byGuid = await _client.GetPersistentObjectAsync(PersonTypeId, "people/1");
         var byAlias = await _client.GetPersistentObjectAsync("person", "people/1");

@@ -1,7 +1,8 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authentication;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Moderation.Documents;
-using Raven.Client.Documents;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Moderation.Services;
 
@@ -10,10 +11,11 @@ namespace MintPlayer.Spark.Moderation.Services;
 /// and moderator restore / purge / revert / delete of moderatable content (§3.12, fraud measure 8).
 /// </summary>
 /// <remarks>Append-only documents; actors are user ids (D8), resolved to names at read time by the application.</remarks>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class ModerationAudit
 {
-    [Inject] private readonly IDocumentStore documentStore;
-    [Inject] private readonly ISparkCurrentUser currentUser;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly TimeProvider timeProvider;
 
     public async Task WriteAsync(
@@ -27,7 +29,7 @@ internal sealed partial class ModerationAudit
         CancellationToken cancellationToken = default,
         string? actorId = null)
     {
-        using var session = documentStore.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new ModerationAuditEntry
         {
             ActorId = actorId ?? (currentUser.IsAuthenticated ? currentUser.Id : null),

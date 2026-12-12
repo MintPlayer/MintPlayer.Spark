@@ -1,0 +1,122 @@
+import { DRAFTING_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
+import type { PresetNode } from '@mintplayer/preset-diff';
+
+/*
+ * The tool sets (docs/mercator_tool_customization_PRD.md D4, D8, D23): which windows there are, their groups and their
+ * buttons, as data. What a user changes is kept as a diff over one of them, so an id below that shipped is never renamed
+ * or given to something else; `tool-presets.spec.ts` compares them with a checked-in list.
+ */
+
+/** What a window, a group or a button is. A window and a group have a title or a name, a button has a command. */
+export interface ToolData {
+  /** The translation key of a window or a group that ships with a set. */
+  readonly title?: string;
+  /** What the user calls it, over the title. */
+  readonly name?: string;
+  /** A window's icon in the top bar. One of the user's own takes its first button's (D21). */
+  readonly icon?: string;
+  /** The viewer command a button runs. */
+  readonly command?: string;
+}
+
+/** A window (its id is its pane's name), a group in it (`draw/circles`) or a button (`cmd:line`). */
+export type ToolNode = PresetNode<ToolData>;
+/** The windows, in the Windows menu's order. */
+export type ToolTree = readonly ToolNode[];
+
+/** The sets a user can choose. "All tools" is what who never chose has. */
+export type ToolSetId = 'all' | 'autocad' | 'pythagoras';
+
+/** A button of a set: the command's id, prefixed, since `measure` is a window and a command. */
+export const buttonId = (command: string): string => `cmd:${command}`;
+
+const buttons = (commands: readonly string[]): ToolNode[] => commands.map((command) => ({ id: buttonId(command), data: { command } }));
+
+/** A window of one group, which is called what the window is. */
+const single = (pane: string, title: string, icon: string, commands: readonly string[]): ToolNode => ({
+  id: pane,
+  data: { title, icon },
+  children: [{ id: `${pane}/main`, data: { title }, children: buttons(commands) }],
+});
+
+const grouped = (pane: string, title: string, icon: string, groups: readonly (readonly [key: string, title: string, commands: readonly string[]])[]): ToolNode => ({
+  id: pane,
+  data: { title, icon },
+  children: groups.map(([key, groupTitle, commands]) => ({ id: `${pane}/${key}`, data: { title: groupTitle }, children: buttons(commands) })),
+});
+
+const organise = (view: boolean): string[] => ORGANISE_COMMANDS.filter((c) => (c.group === 'view') === view).map((c) => c.id);
+
+/** The Select window, which holds the pointer's tools and the selecting modes (the re-group, D12). */
+export const SELECT_PANE = 'select';
+
+/**
+ * Every tool, by the owner's map of 2026-12-08 (docs/mercator_point_on_shape_PRD.md S6, D12): one task to a window, and
+ * every command in exactly one place. The rest are the keyboard's and the bars' (Undo and Redo, Import into, the size
+ * toggle in the Windows menu, ...).
+ */
+const ALL: ToolTree = [
+  single(SELECT_PANE, 'app.windowSelect', 'tool-select', ['select', 'lasso', 'selectAdd', 'selectRemove', 'toggleGroups', 'quickSelect']),
+  // The Navigate window, titled View: Pan (the map moves it here from the lasso PRD D1's Select window, the newer
+  // approval winning), the zooms, Plan view and the commands that hide objects.
+  single('navigate', 'app.windowView', 'tool-zoomExtents', ['pan', 'zoomIn', 'zoomOut', 'zoomWindow', 'zoomExtents', 'planView', ...organise(true)]),
+  single('measure', 'app.measure', 'tool-measureDistance', ['measureDistance', 'measureArea', 'measureAngle', 'measurePoint']),
+  grouped('draw', 'app.draw', 'tool-line', [
+    ['lines', 'app.toolGroupLines', ['line', 'polyline', 'xline', 'ray']],
+    [
+      'circles',
+      'app.toolGroupCircles',
+      ['circle', 'circle2p', 'circle3p', 'circleTtr', 'circleTtt', 'arc', 'arcSce', 'arcSer', 'arcContinue', 'ellipse', 'ellipseCenter', 'ellipseArc', 'spline'],
+    ],
+    ['constructions', 'app.toolGroupConstructions', ['parallel', 'perpendicular', 'drawParallel', 'bisector']],
+    ['shapes', 'app.toolGroupShapes', ['rectangle', 'polygon', 'plane']],
+    ['points', 'app.toolGroupPoints', ['point', 'insertSymbol', 'hotspot', 'snapPoint']],
+  ]),
+  single('annotate', 'app.windowAnnotate', 'tool-text', DRAFTING_COMMANDS.filter((c) => c.group === 'annotate').map((c) => c.id)),
+  grouped('modify', 'app.modify', 'tool-move', [
+    ['transform', 'app.toolGroupTransform', ['move', 'copy', 'rotate', 'scale', 'mirror', 'align', 'stretch', 'array', 'arrayrect', 'arraypolar', 'arraypath']],
+    [
+      'edges',
+      'app.toolGroupEdges',
+      [
+        'offset', 'trim', 'extend', 'extendSelected', 'trimSelected', 'connectTrim', 'lengthen', 'lengthenLine', 'removeSlice', 'split', 'break',
+        'join', 'fillet', 'chamfer', 'divide', 'measure',
+      ],
+    ],
+    ['cleanup', 'app.toolGroupCleanup', ['erase', 'explode', 'overkill', 'reverse']],
+  ]),
+  single('organise', 'app.windowOrganise', 'tool-group', [...organise(false), ...NODE_COMMANDS.map((c) => c.id)]),
+  single('properties', 'app.windowProperties', 'tool-properties', ['layers', 'properties', 'matchProperties', 'updateFromLibrary']),
+  single('ucs', 'app.windowCoordinateSystems', 'tool-ucs', [...UCS_COMMANDS.map((c) => c.id), 'ucsPanel']),
+];
+
+/** The line tools of one program that the other's set leaves out (D23; docs/mercator_line_tools_PRD.md D1, F5). */
+export const AUTOCAD_LINE_TOOLS: readonly string[] = ['trim', 'extend', 'lengthen', 'break'];
+export const PYTHAGORAS_LINE_TOOLS: readonly string[] = ['extendSelected', 'trimSelected', 'connectTrim', 'lengthenLine', 'removeSlice', 'split'];
+
+/** The tree without these commands' buttons: the ids and the order of what stays are the same. */
+const without = (tree: ToolTree, commands: readonly string[]): ToolTree =>
+  tree.map((node) =>
+    node.children === undefined
+      ? node
+      : { ...node, children: without(node.children.filter((child) => child.data.command === undefined || !commands.includes(child.data.command)), commands) },
+  );
+
+export interface ToolSet {
+  readonly id: ToolSetId;
+  /** The translation key of its name. */
+  readonly title: string;
+  readonly tree: ToolTree;
+}
+
+/** The sets, in the order the Customize window lists them. The first is what a user who never chose has. */
+export const TOOL_SETS: readonly [ToolSet, ...ToolSet[]] = [
+  { id: 'all', title: 'app.toolSetAll', tree: ALL },
+  { id: 'autocad', title: 'app.shortcutsPresetAutocad', tree: without(ALL, PYTHAGORAS_LINE_TOOLS) },
+  { id: 'pythagoras', title: 'app.shortcutsPresetPythagoras', tree: without(ALL, AUTOCAD_LINE_TOOLS) },
+];
+
+export const DEFAULT_TOOL_SET: ToolSetId = TOOL_SETS[0].id;
+
+/** A set by its id, whatever was stored: an unknown one is the default. */
+export const toolSetOf = (id: unknown): ToolSet => TOOL_SETS.find((set) => set.id === id) ?? TOOL_SETS[0];

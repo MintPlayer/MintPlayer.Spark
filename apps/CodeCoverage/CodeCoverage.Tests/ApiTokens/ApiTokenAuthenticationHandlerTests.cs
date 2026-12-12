@@ -1,3 +1,6 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -7,7 +10,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.ApiTokens;
@@ -21,14 +23,18 @@ namespace CodeCoverage.Tests.ApiTokens;
 /// difference between a revoked token failing and succeeding is the whole point of revocation.
 /// </para>
 /// </summary>
-public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
+public class ApiTokenAuthenticationHandlerTests : CoverageTest
 {
+    /// <summary>A repository id as every store gives it back: lower case (#536 D7).</summary>
+    private static string Repo(long id) => Repository.DocumentId(EForgeProvider.GitHub, id).ToLowerInvariant();
+
     private static async Task<ApiTokenAuthenticationHandler> CreateAsync(
-        IAsyncDocumentSession session, string? authorizationHeader)
+        ISparkSession session, string? authorizationHeader)
     {
         var options = new Mock<AuthenticationSchemeOptions>();
+        // The generated constructor takes the handler's own dependencies first, then the base's.
         var handler = new ApiTokenAuthenticationHandler(
-            options, NullLoggerFactory.Instance, UrlEncoder.Default, session);
+            session, options, NullLoggerFactory.Instance, UrlEncoder.Default);
 
         var context = new DefaultHttpContext();
         if (authorizationHeader is not null)
@@ -50,7 +56,7 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
     }
 
     private static async Task<string> StoreTokenAsync(
-        IAsyncDocumentSession session,
+        ISparkSession session,
         Action<ApiToken>? customise = null)
     {
         var value = ApiTokenService.GenerateTokenValue();
@@ -58,11 +64,18 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
         {
             Scope = "Account",
             // The account's DOCUMENT id is what the handler emits as the account claim.
-            Account = Account.DocumentId(EForgeProvider.GitHub, 42),
+            Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, 42)),
             CreatedAtUtc = DateTime.UtcNow,
             Description = "ci",
         };
         customise?.Invoke(token);
+
+        // The account and repositories the token refers to exist, as a relational store's foreign keys require.
+        if (token.Account is { IsEmpty: false } account && await session.LoadAsync<Account>(account.Value) is null)
+            await session.StoreAsync(new Account { GitHubId = 42, Login = "acme" }, account.Value);
+        foreach (var repositoryId in token.RepositoryIds)
+            if (await session.LoadAsync<Repository>(repositoryId) is null)
+                await session.StoreAsync(new Repository { Name = repositoryId, FullName = $"acme/{repositoryId}" }, repositoryId);
 
         token.Hash = ApiTokenService.Hash(value);
         await session.StoreAsync(token, ApiToken.NewDocumentId());
@@ -83,8 +96,8 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
     [InlineData("Bearer not-a-token")] // right shape, not a token
     public async Task A_request_that_does_not_present_a_token_is_passed_over(string? header)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         var handler = await CreateAsync(session, header);
         var result = await handler.AuthenticateAsync();
@@ -96,8 +109,8 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
     [Fact]
     public async Task An_unknown_token_fails_rather_than_being_passed_over()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         // Well-formed but never issued: this IS a credential, and a wrong one, so it must Fail.
         var handler = await CreateAsync(session, $"Bearer {ApiTokenService.GenerateTokenValue()}");
@@ -109,11 +122,11 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
     [Fact]
     public async Task A_revoked_token_fails()
     {
-        using var store = GetDocumentStore();
-        using var seed = store.OpenAsyncSession();
+        var store = Store;
+        using var seed = store.OpenSession();
         var value = await StoreTokenAsync(seed, t => t.RevokedAtUtc = DateTime.UtcNow);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var handler = await CreateAsync(session, $"Bearer {value}");
         var result = await handler.AuthenticateAsync();
 
@@ -129,11 +142,11 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
     [InlineData("Token")]
     public async Task A_live_token_authenticates_and_carries_its_scope_and_owner(string scheme)
     {
-        using var store = GetDocumentStore();
-        using var seed = store.OpenAsyncSession();
-        var value = await StoreTokenAsync(seed, t => t.RepositoryIds = [Repository.DocumentId(EForgeProvider.GitHub, 777)]);
+        var store = Store;
+        using var seed = store.OpenSession();
+        var value = await StoreTokenAsync(seed, t => t.RepositoryIds = [Repo(777)]);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var handler = await CreateAsync(session, $"{scheme} {value}");
         var result = await handler.AuthenticateAsync();
 
@@ -141,13 +154,14 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
 
         var principal = result.Principal!;
         (principal.FindFirst(ApiTokenAuthenticationHandler.ScopeClaim)?.Value).Should().Be("Account");
-        // The account document id — forge and numeric id in one value — and exactly one of it.
-        (principal.FindFirst(ApiTokenAuthenticationHandler.AccountClaim)?.Value).Should().Be("Accounts/github/42");
+        // The account document id — forge and numeric id in one value — and exactly one of it. A loaded reference is
+        // lower case (#536 D7, typed since #756 M8j); the upload compares it ignoring case.
+        (principal.FindFirst(ApiTokenAuthenticationHandler.AccountClaim)?.Value).Should().Be("accounts/github/42");
         principal.FindAll(ApiTokenAuthenticationHandler.AccountClaim).Should().ContainSingle();
         // The retired id/provider pair is gone: nothing may reassemble an account from halves.
         principal.FindFirst("covt:accountid").Should().BeNull();
         principal.FindFirst("covt:provider").Should().BeNull();
-        (principal.FindFirst(ApiTokenAuthenticationHandler.RepositoryClaim)?.Value).Should().Be(Repository.DocumentId(EForgeProvider.GitHub, 777));
+        (principal.FindFirst(ApiTokenAuthenticationHandler.RepositoryClaim)?.Value).Should().Be(Repo(777));
 
         // The hash, never the token value: anything downstream that logs the principal must not be
         // able to leak a working credential.
@@ -168,15 +182,15 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
     [Fact]
     public async Task A_token_scoped_to_several_repositories_carries_a_claim_for_each()
     {
-        using var store = GetDocumentStore();
-        using var seed = store.OpenAsyncSession();
+        var store = Store;
+        using var seed = store.OpenSession();
         var value = await StoreTokenAsync(seed, t =>
         {
             t.Scope = "Repository";
-            t.RepositoryIds = [Repository.DocumentId(EForgeProvider.GitHub, 777), Repository.DocumentId(EForgeProvider.GitHub, 888)];
+            t.RepositoryIds = [Repo(777), Repo(888)];
         });
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var handler = await CreateAsync(session, $"Bearer {value}");
         var result = await handler.AuthenticateAsync();
 
@@ -187,7 +201,7 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
             .OrderBy(v => v, StringComparer.Ordinal)
             .ToArray();
 
-        claims.Should().Equal([Repository.DocumentId(EForgeProvider.GitHub, 777), Repository.DocumentId(EForgeProvider.GitHub, 888)]);
+        claims.Should().Equal([Repo(777), Repo(888)]);
     }
 
     /// <summary>
@@ -198,8 +212,8 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
     [Fact]
     public async Task Optional_owner_claims_are_omitted_rather_than_emitted_empty()
     {
-        using var store = GetDocumentStore();
-        using var seed = store.OpenAsyncSession();
+        var store = Store;
+        using var seed = store.OpenSession();
         var value = await StoreTokenAsync(seed, t =>
         {
             // A token the migration could not resolve to an account.
@@ -207,7 +221,7 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
             t.RepositoryIds = [];
         });
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var handler = await CreateAsync(session, $"Bearer {value}");
         var result = await handler.AuthenticateAsync();
 

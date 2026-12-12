@@ -1,5 +1,8 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Identity;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Authorization.Agents;
 
@@ -8,8 +11,12 @@ namespace MintPlayer.Spark.Authorization.Agents;
 /// lockout) and the store-backed groups (PRD §4.6) share the read. Scoped, so nothing outlives the request:
 /// a role removal or a stamp change applies to the next call.
 /// </summary>
-internal sealed class AgentRequestUser(IDocumentStore store)
+[Register(ServiceLifetime.Scoped, "SparkAgentAccessServices", Mode = ERegistrationMode.TryAdd)]
+internal sealed partial class AgentRequestUser
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkModuleRegistry registry;
+
     private (string Id, Task<SparkUser?> User)? loaded;
 
     public Task<SparkUser?> GetAsync(string userId, CancellationToken cancellationToken = default)
@@ -24,8 +31,9 @@ internal sealed class AgentRequestUser(IDocumentStore store)
 
     private async Task<SparkUser?> LoadAsync(string userId, CancellationToken cancellationToken)
     {
-        using var session = store.OpenAsyncSession();
-        return await session.LoadAsync<SparkUser>(userId, cancellationToken);
+        // As the application's user type: a store with a schema keeps each type in its own table (#536).
+        using var session = store.OpenSession();
+        return (SparkUser?)await session.LoadAsync(registry.IdentityUserType ?? typeof(SparkUser), userId, cancellationToken);
     }
 
     /// <summary>Whether Identity would refuse the user's sign-in as locked out.</summary>

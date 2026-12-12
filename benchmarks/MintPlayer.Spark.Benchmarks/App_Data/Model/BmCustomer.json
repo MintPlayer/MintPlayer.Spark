@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schemas.spark.mintplayer.com/v15/model.schema.json",
+  "persistentObject": {
+    "id": "f7d10444-a4cf-4c45-aeff-dee2222399d6",
+    "name": "BmCustomer",
+    "clrType": "MintPlayer.Spark.Benchmarks.Fixture.BmCustomer",
+    "breadcrumb": "{Name}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "e8d430be-94f2-4cb7-8e53-5ec0c22d893a",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": [
+    {
+      "id": "eddfa8db-72f3-4bac-a4e7-b4cf6028b60e",
+      "name": "GetCustomers",
+      "source": "Database.Customers",
+      "sortColumns": [
+        {
+          "property": "Name",
+          "direction": "asc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "BmCustomer"
+    }
+  ]
+}

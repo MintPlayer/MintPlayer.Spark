@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using CodeCoverage.CommitGraph;
 using CodeCoverage.Entities;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.MergeQueue;
 
@@ -118,9 +119,25 @@ public interface IGitWriterSidecar
     Task<PackageVersioning.GitWriterBackportResult> VersioningBackportAsync(PackageVersioning.GitWriterBackportRequest request, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("This git writer has no backport job.");
 
+    /// <summary>Segment G: the backport a merge would start, tried before the merge; nothing is pushed.</summary>
+    Task<PackageVersioning.GitWriterBackportTrialResult> VersioningBackportTrialAsync(PackageVersioning.GitWriterBackportTrialRequest request, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException("This git writer has no backport trial job.");
+
     /// <summary>#570 M6: folds a line's regenerate patch into a backport commit.</summary>
     Task<PackageVersioning.GitWriterBackportRegeneratedResult> VersioningBackportRegeneratedAsync(PackageVersioning.GitWriterBackportRegeneratedRequest request, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("This git writer has no backport regenerate job.");
+
+    /// <summary>Segment P: moves release lines to a green default-branch commit, one promotion commit each.</summary>
+    Task<PackageVersioning.GitWriterPromoteResult> VersioningPromoteAsync(PackageVersioning.GitWriterPromoteRequest request, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException("This git writer has no promote job.");
+
+    /// <summary>#638 D5-D8: tags the versions the history declares at their earliest occurrences.</summary>
+    Task<PackageVersioning.GitWriterBackfillResult> VersioningBackfillAsync(PackageVersioning.GitWriterBackfillRequest request, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException("This git writer has no backfill job.");
+
+    /// <summary>Segment P (P5): a person's new version tag, checked against the current lines and deleted.</summary>
+    Task<PackageVersioning.GitWriterHandTagResult> VersioningHandTagAsync(PackageVersioning.GitWriterHandTagRequest request, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException("This git writer has no hand-tag job.");
 
     /// <summary>#153 M11: the release plan for a pushed commit, without a build and without writing anything.</summary>
     Task<PackageVersioning.GitWriterVersioningPlanResult> VersioningPlanAsync(PackageVersioning.GitWriterVersioningPlanRequest request, CancellationToken cancellationToken = default)
@@ -144,8 +161,11 @@ public interface IGitWriterSidecar
 }
 
 /// <summary>A typed <see cref="HttpClient"/> over the writer's contract.</summary>
-public sealed class GitWriterSidecarClient(HttpClient http, IOptions<MergeQueueOptions> options) : IGitWriterSidecar
+public sealed partial class GitWriterSidecarClient : IGitWriterSidecar
 {
+    [Inject] private readonly HttpClient http;
+    [Inject] private readonly IOptions<MergeQueueOptions> options;
+
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
 
     public bool IsConfigured => http.BaseAddress is not null;
@@ -192,8 +212,20 @@ public sealed class GitWriterSidecarClient(HttpClient http, IOptions<MergeQueueO
     public Task<PackageVersioning.GitWriterBackportResult> VersioningBackportAsync(PackageVersioning.GitWriterBackportRequest request, CancellationToken cancellationToken = default)
         => SendAsync<PackageVersioning.GitWriterBackportResult>(HttpMethod.Post, "jobs/versioning/backport", request, cancellationToken);
 
+    public Task<PackageVersioning.GitWriterBackportTrialResult> VersioningBackportTrialAsync(PackageVersioning.GitWriterBackportTrialRequest request, CancellationToken cancellationToken = default)
+        => SendAsync<PackageVersioning.GitWriterBackportTrialResult>(HttpMethod.Post, "jobs/versioning/backport/trial", request, cancellationToken);
+
     public Task<PackageVersioning.GitWriterBackportRegeneratedResult> VersioningBackportRegeneratedAsync(PackageVersioning.GitWriterBackportRegeneratedRequest request, CancellationToken cancellationToken = default)
         => SendAsync<PackageVersioning.GitWriterBackportRegeneratedResult>(HttpMethod.Post, "jobs/versioning/backport/regenerated", request, cancellationToken);
+
+    public Task<PackageVersioning.GitWriterPromoteResult> VersioningPromoteAsync(PackageVersioning.GitWriterPromoteRequest request, CancellationToken cancellationToken = default)
+        => SendAsync<PackageVersioning.GitWriterPromoteResult>(HttpMethod.Post, "jobs/versioning/promote", request, cancellationToken);
+
+    public Task<PackageVersioning.GitWriterBackfillResult> VersioningBackfillAsync(PackageVersioning.GitWriterBackfillRequest request, CancellationToken cancellationToken = default)
+        => SendAsync<PackageVersioning.GitWriterBackfillResult>(HttpMethod.Post, "jobs/versioning/backfill", request, cancellationToken);
+
+    public Task<PackageVersioning.GitWriterHandTagResult> VersioningHandTagAsync(PackageVersioning.GitWriterHandTagRequest request, CancellationToken cancellationToken = default)
+        => SendAsync<PackageVersioning.GitWriterHandTagResult>(HttpMethod.Post, "jobs/versioning/hand-tag", request, cancellationToken);
 
     public Task<PackageVersioning.GitWriterVersioningPlanResult> VersioningPlanAsync(PackageVersioning.GitWriterVersioningPlanRequest request, CancellationToken cancellationToken = default)
         => SendAsync<PackageVersioning.GitWriterVersioningPlanResult>(HttpMethod.Post, "jobs/versioning/plan", request, cancellationToken);
@@ -401,8 +433,15 @@ public sealed record GitWriterDependencyRequest(string Provider, string RepoId, 
     /// <summary>#613 item 2: the lookup's non-computed platform locations, which a platform group's SDK move may edit.</summary>
     public IReadOnlyList<GitWriterPlatformLocation>? PlatformLocations { get; init; }
 
+    /// <summary>companion-pins-PRD F3: coverage.yml's follow rules (the writer's <c>FollowRuleWire</c>: dependency, path, match,
+    /// version), which alone admit a follow record's edit.</summary>
+    public IReadOnlyList<CodeCoverage.Git.Dependencies.DependencyFollowRule>? Follow { get; init; }
+
     /// <summary>Work ref: the plan file's content for the plan commit (R14).</summary>
     public string? PlanJson { get; init; }
+
+    /// <summary>Work ref, #658: the plan commit also moves the root global.json to the plan's SDK (the pinned action reads it).</summary>
+    public bool PresetSdk { get; init; }
 
     public string? ExpectedWorkSha { get; init; }
 
@@ -411,6 +450,21 @@ public sealed record GitWriterDependencyRequest(string Provider, string RepoId, 
     public string? LastBotSha { get; init; }
 
     public IReadOnlyList<GitWriterFile>? Files { get; init; }
+
+    /// <summary>#638 D15: with <see cref="Line"/>, the line's narrowing commit (project files and global.json) on
+    /// <c>mintplayer/narrow-{line}</c> instead of its workflows.</summary>
+    public bool Narrow { get; init; }
+
+    /// <summary>multi-target-dependency-split-PRD P7 (M7): the central package management conversion commit (MSBuild files,
+    /// adding or deleting only <c>Directory.Packages.props</c>) on <c>mintplayer/central-package-management</c>.</summary>
+    public bool Central { get; init; }
+
+    /// <summary>#657 M5: <c>format</c> or <c>lint</c>: <see cref="Patch"/> applied on the default branch's
+    /// <see cref="ExpectedSha"/> under the writer's format guard (D15), on <c>mintplayer/{mode}</c>. No <see cref="Files"/>.</summary>
+    public string? Format { get; init; }
+
+    /// <summary>With <see cref="Format"/>: the repository's <c>exclude</c> globs (D11).</summary>
+    public IReadOnlyList<string>? Exclude { get; init; }
 }
 
 public sealed record GitWriterMigratePatch(string Group, string Patch);

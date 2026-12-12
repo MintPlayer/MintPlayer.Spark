@@ -17,7 +17,7 @@ namespace MintPlayer.Spark.Tests.Search;
 /// (<c>SearchIndexGeneratorTests.The_search_tests_index</c>), compiled at run time and deployed to the server, which
 /// is what shows that the generated index compiles on RavenDB.
 /// </summary>
-public class RavenSearchProviderTests : SparkTestDriver
+public class RavenSearchProviderTests : RavenSparkTestDriver
 {
     private SparkEndpointFactory<SrchContext> _factory = null!;
     private HttpClient _client = null!;
@@ -25,11 +25,13 @@ public class RavenSearchProviderTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        await SeedFromJsonAsync("Search/Data/srch-songs.json");
+        // Mixed-case ids, as RavenDB documents written before the lowercase rule keep them: no migration lowers a
+        // document id (typed_ids_PRD.md O15), so the read path still meets them. The neutral suite seeds lower case.
+        await SeedFromJsonAsync("Search/Data/srch-songs-legacy.json");
         await GeneratedIndex().ExecuteAsync(Store);
         WaitForIndexing(Store);
 
-        _factory = new SparkEndpointFactory<SrchContext>(Store, [SparkSearchTests.SongModel(fuzzy: true)],
+        _factory = new SparkEndpointFactory<SrchContext>(Store.AsSparkTestDatabase(), [SparkSearchTests.SongModel(fuzzy: true)],
             configureSpark: spark => spark.AddSearch(),
             security: SparkTestSecurity.Permissive);
         _client = _factory.CreateClient();

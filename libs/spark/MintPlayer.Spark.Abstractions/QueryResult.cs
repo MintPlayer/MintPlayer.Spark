@@ -43,6 +43,13 @@ public sealed class QueryResult
     /// </para>
     /// </summary>
     public IReadOnlyList<string>? DisabledActions { get; init; }
+
+    /// <summary>
+    /// What the entity's <c>OnDisableActionsAsync</c> hook said about this query for its page (#735), beside what it
+    /// withheld: each is drawn as a <c>&lt;bs-alert&gt;</c> above the grid. Omitted when there are none.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PageNotification>? Notifications { get; init; }
 }
 
 /// <summary>
@@ -168,15 +175,29 @@ public sealed class QueryResultItemValue
     /// </remarks>
     public object? Value { get; init; }
 
+    // The four fields below are left out of the response when they are null (docs/stj_source_generation_PRD.md D11): most
+    // cells have none of them, and writing them as null was a fifth of a page's bytes. Clients read an absent field as null.
+
     /// <summary>For a reference cell: the target document's id, so a link needs no second lookup.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ObjectId { get; init; }
 
     /// <summary>For a reference cell: the target's display string. For an array reference, see
     /// <see cref="Breadcrumbs"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Breadcrumb { get; init; }
 
     /// <summary>Resolved display labels per referenced id, for a multi-reference cell.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string?>? Breadcrumbs { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, string>? TypeHints { get; init; }
+
+    /// <summary>
+    /// For a cell holding stored files (#700 D15): the type and id of the row's document, so the response serializer can
+    /// sign each file's <c>url</c> as it does for a persistent object. Never written to the wire.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal (Guid ObjectTypeId, string EntityId)? FileOwner { get; init; }
 }

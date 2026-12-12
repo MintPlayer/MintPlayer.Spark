@@ -38,6 +38,11 @@
     <Project Path="apps/HR/HR.Tests/HR.Tests.csproj" />
     <Project Path="apps/HR/HR/HR.csproj" />
   </Folder>
+  <Folder Name="/apps/Mercator/">
+    <Project Path="apps/Mercator/Mercator.Library/Mercator.Library.csproj" />
+    <Project Path="apps/Mercator/Mercator.Tests/Mercator.Tests.csproj" />
+    <Project Path="apps/Mercator/Mercator/Mercator.csproj" />
+  </Folder>
   <Folder Name="/apps/MintPlayer/">
     <Project Path="apps/MintPlayer/MintPlayer.Library/MintPlayer.Library.csproj" />
     <Project Path="apps/MintPlayer/MintPlayer.Migration.Tests/MintPlayer.Migration.Tests.csproj" />
@@ -50,6 +55,10 @@
     <Project Path="apps/QnA/QnA.Tests/QnA.Tests.csproj" />
     <Project Path="apps/QnA/QnA/QnA.csproj" />
   </Folder>
+  <Folder Name="/apps/Readings/">
+    <Project Path="apps/Readings/Readings.Library/Readings.Library.csproj" />
+    <Project Path="apps/Readings/Readings/Readings.csproj" />
+  </Folder>
   <Folder Name="/apps/SeoTester/">
     <Project Path="apps/SeoTester/SeoTester.Fetcher/SeoTester.Fetcher.csproj" />
     <Project Path="apps/SeoTester/SeoTester.Fetching/SeoTester.Fetching.csproj" />
@@ -60,6 +69,13 @@
   <Folder Name="/apps/SparkId/">
     <Project Path="apps/SparkId/SparkId.Tests/SparkId.Tests.csproj" />
     <Project Path="apps/SparkId/SparkId/SparkId.csproj" />
+  </Folder>
+  <Folder Name="/apps/SqlDemo/">
+    <Project Path="apps/SqlDemo/SqlDemo.Library/SqlDemo.Library.csproj" />
+    <Project Path="apps/SqlDemo/SqlDemo/SqlDemo.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/MintPlayer.Spark.Benchmarks/MintPlayer.Spark.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/libs/" />
   <Folder Name="/libs/all_features/">
@@ -84,6 +100,15 @@
   </Folder>
   <Folder Name="/libs/sitemap/">
     <Project Path="libs/sitemap/MintPlayer.Spark.SitemapXml/MintPlayer.Spark.SitemapXml.csproj" />
+  </Folder>
+  <Folder Name="/libs/templates/">
+    <Project Path="libs/templates/MintPlayer.Spark.Templates.Build/MintPlayer.Spark.Templates.Build.csproj" />
+    <Project Path="libs/templates/MintPlayer.Spark.Templates/MintPlayer.Spark.Templates.csproj" />
+  </Folder>
+  <Folder Name="/libs/cli/">
+    <Project Path="libs/cli/create-spark-app/create-spark-app.csproj" />
+    <Project Path="libs/cli/MintPlayer.Spark.Cli.Commands/MintPlayer.Spark.Cli.Commands.csproj" />
+    <Project Path="libs/cli/MintPlayer.Spark.Cli/MintPlayer.Spark.Cli.csproj" />
   </Folder>
   <Folder Name="/libs/search/">
     <Project Path="libs/search/MintPlayer.Spark.Search/MintPlayer.Spark.Search.csproj" />
@@ -125,6 +150,9 @@
   <Folder Name="/libs/mcp/">
     <Project Path="libs/mcp/MintPlayer.Spark.Mcp/MintPlayer.Spark.Mcp.csproj" />
   </Folder>
+  <Folder Name="/libs/mercator/">
+    <Project Path="libs/mercator/cad/Mercator.Cad/Mercator.Cad.csproj" />
+  </Folder>
   <Folder Name="/libs/messaging/">
     <Project Path="libs/messaging/MintPlayer.Spark.Messaging.Abstractions/MintPlayer.Spark.Messaging.Abstractions.csproj" />
     <Project Path="libs/messaging/MintPlayer.Spark.Messaging/MintPlayer.Spark.Messaging.csproj" />
@@ -141,8 +169,23 @@
       <Platform Project="AnyCPU" />
     </Project>
   </Folder>
+  <Folder Name="/libs/editor_hosting/">
+    <Project Path="libs/editor_hosting/MintPlayer.Spark.EditorHosting/MintPlayer.Spark.EditorHosting.csproj" />
+  </Folder>
+  <Folder Name="/libs/files/">
+    <Project Path="libs/files/MintPlayer.Spark.Files/MintPlayer.Spark.Files.csproj" />
+    <Project Path="libs/files/MintPlayer.Spark.Files.AzureBlob/MintPlayer.Spark.Files.AzureBlob.csproj" />
+    <Project Path="libs/files/MintPlayer.Spark.Files.ClamAV/MintPlayer.Spark.Files.ClamAV.csproj" />
+    <Project Path="libs/files/MintPlayer.Spark.Files.Images.NetVips/MintPlayer.Spark.Files.Images.NetVips.csproj" />
+    <Project Path="libs/files/MintPlayer.Spark.Files.Images.SkiaSharp/MintPlayer.Spark.Files.Images.SkiaSharp.csproj" />
+    <Project Path="libs/files/MintPlayer.Spark.Files.FileSystem/MintPlayer.Spark.Files.FileSystem.csproj" />
+    <Project Path="libs/files/MintPlayer.Spark.Files.S3/MintPlayer.Spark.Files.S3.csproj" />
+  </Folder>
   <Folder Name="/libs/notifications/">
     <Project Path="libs/notifications/MintPlayer.Spark.Notifications/MintPlayer.Spark.Notifications.csproj" />
+  </Folder>
+  <Folder Name="/libs/logging/">
+    <Project Path="libs/logging/MintPlayer.Spark.Logging/MintPlayer.Spark.Logging.csproj" />
   </Folder>
   <Folder Name="/libs/organizations/">
     <Project Path="libs/organizations/MintPlayer.Spark.Organizations/MintPlayer.Spark.Organizations.csproj" />
@@ -172,8 +215,12 @@
     <Project Path="libs/spark/MintPlayer.Spark.Abstractions/MintPlayer.Spark.Abstractions.csproj" />
     <Project Path="libs/spark/MintPlayer.Spark/MintPlayer.Spark.csproj" />
     <Project Path="libs/spark/MintPlayer.Spark.InMemory/MintPlayer.Spark.InMemory.csproj" />
+    <Project Path="libs/spark/MintPlayer.Spark.PostgreSql/MintPlayer.Spark.PostgreSql.csproj" />
     <Project Path="libs/spark/MintPlayer.Spark.RavenDB/MintPlayer.Spark.RavenDB.csproj" />
+    <Project Path="libs/spark/MintPlayer.Spark.Relational/MintPlayer.Spark.Relational.csproj" />
+    <Project Path="libs/spark/MintPlayer.Spark.Relational.Design/MintPlayer.Spark.Relational.Design.csproj" />
     <Project Path="libs/spark/MintPlayer.Spark.SafeHttp/MintPlayer.Spark.SafeHttp.csproj" />
+    <Project Path="libs/spark/MintPlayer.Spark.SqlServer/MintPlayer.Spark.SqlServer.csproj" />
   </Folder>
   <Folder Name="/libs/subscription_worker/">
     <Project Path="libs/subscription_worker/MintPlayer.Spark.SubscriptionWorker.Abstractions/MintPlayer.Spark.SubscriptionWorker.Abstractions.csproj" />
@@ -181,10 +228,18 @@
   </Folder>
   <Folder Name="/libs/testing/">
     <Project Path="libs/testing/MintPlayer.Spark.Testing/MintPlayer.Spark.Testing.csproj" />
+    <Project Path="libs/testing/MintPlayer.Spark.Testing.RavenDB/MintPlayer.Spark.Testing.RavenDB.csproj" />
+    <Project Path="libs/testing/MintPlayer.Spark.Testing.SqlServer/MintPlayer.Spark.Testing.SqlServer.csproj" />
+    <Project Path="libs/testing/MintPlayer.Spark.Testing.PostgreSql/MintPlayer.Spark.Testing.PostgreSql.csproj" />
   </Folder>
   <Folder Name="/libs/webhooks/">
+    <Project Path="libs/webhooks/MintPlayer.Spark.Apps/MintPlayer.Spark.Apps.csproj" />
     <Project Path="libs/webhooks/MintPlayer.Spark.Webhooks.GitHub.DevTunnel/MintPlayer.Spark.Webhooks.GitHub.DevTunnel.csproj" />
     <Project Path="libs/webhooks/MintPlayer.Spark.Webhooks.GitHub/MintPlayer.Spark.Webhooks.GitHub.csproj" />
+    <Project Path="libs/webhooks/MintPlayer.Spark.Webhooks.Receiver/MintPlayer.Spark.Webhooks.Receiver.csproj" />
+    <Project Path="libs/webhooks/MintPlayer.Webhooks.Receiver/MintPlayer.Webhooks.Receiver.csproj" />
+    <Project Path="libs/webhooks/MintPlayer.Webhooks.Receiver.AspNetCore/MintPlayer.Webhooks.Receiver.AspNetCore.csproj" />
+    <Project Path="libs/webhooks/MintPlayer.Webhooks.Ed25519/MintPlayer.Webhooks.Ed25519.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/SchemaGenerator/MintPlayer.Spark.SchemaGenerator.csproj" />
@@ -193,7 +248,11 @@
     <Project Path="tests/MintPlayer.Spark.Client.Tests/MintPlayer.Spark.Client.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.E2E.Tests/MintPlayer.Spark.E2E.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Gs1.Tests/MintPlayer.Spark.Gs1.Tests.csproj" />
+    <Project Path="tests/MintPlayer.Spark.Relational.Tests/MintPlayer.Spark.Relational.Tests.csproj" />
+    <Project Path="tests/MintPlayer.Spark.Templates.Tests/MintPlayer.Spark.Templates.Tests.csproj" />
+    <Project Path="tests/MintPlayer.Spark.Cli.Tests/MintPlayer.Spark.Cli.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.SourceGenerators.Tests/MintPlayer.Spark.SourceGenerators.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Tests/MintPlayer.Spark.Tests.csproj" />
+    <Project Path="tests/MintPlayer.Webhooks.Tests/MintPlayer.Webhooks.Tests.csproj" />
   </Folder>
 </Solution>

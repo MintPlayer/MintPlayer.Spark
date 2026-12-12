@@ -53,18 +53,16 @@ public class ContributionsSurfaceTests : SparkTestDriver
 
     private async Task<Host> StartAsync(bool names = true, SparkTestSecurity? security = null, Action<IServiceCollection>? services = null)
     {
-        await SeedAsync(session => session.StoreAsync(new CoSong { Title = "Gangnam Style" }, SongId));
-
         var identity = new CoIdentity { Id = Alice };
         var audit = new CoAuditLog();
         var factory = new SparkEndpointFactory(
-            Store,
+            Database,
             [SongModel(), LyricsModel(), ContributionModel(), CurrentModel()],
             configureServices: s =>
             {
                 s.AddSingleton(identity);
                 s.AddSingleton(audit);
-                s.AddScoped<ISparkCurrentUser, CoCurrentUser>();
+                s.AddScoped<ISparkCurrentPrincipal, CoCurrentUser>();
                 s.AddScoped<ISatelliteAuditSink, CoAuditSink>();
                 if (names)
                     s.AddScoped<ISparkUserNameResolver, CoNames>();
@@ -77,6 +75,7 @@ public class ContributionsSurfaceTests : SparkTestDriver
             },
             security: security);
         factories.Add(factory);
+        await factory.SeedAsync(session => session.StoreAsync(new CoSong { Title = "Gangnam Style" }, SongId));
         var client = new SparkClient(factory.CreateClient(), ownsClient: true);
         clients.Add(client);
         return new Host(factory, client, identity, audit);
@@ -130,9 +129,9 @@ public class ContributionsSurfaceTests : SparkTestDriver
 
     private static Task<List<SparkNotifyOperation>> RemoveAsync(Host host, string key) => SaveRowsAsync(host, rows => [.. rows.Where(r => r.Id != key)]);
 
-    private async Task<T?> ReadAsync<T>(string id) where T : class
+    private static async Task<T?> ReadAsync<T>(Host host, string id) where T : class
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = host.Factory.OpenSession();
         return await session.LoadAsync<T>(id);
     }
 
@@ -176,7 +175,7 @@ public class ContributionsSurfaceTests : SparkTestDriver
         Convert.ToInt32(en["ContributionCount"].Value?.ToString()).Should().Be(2);
         (rows.Single(r => r.Id == "ko/Kore")["ContributorName"].Value?.ToString()).Should().Be("Bob");
 
-        var current = await ReadAsync<CoSongLyricsCurrent>(CurrentId("en", "Latn"));
+        var current = await ReadAsync<CoSongLyricsCurrent>(host, CurrentId("en", "Latn"));
         JsonSerializer.Serialize(current).Should().NotContain("Bob", "names are resolved at read time, never stored");
     }
 
@@ -233,8 +232,8 @@ public class ContributionsSurfaceTests : SparkTestDriver
             return rows;
         });
         moved.Should().ContainSingle().Which.Message.Should().StartWith("en/Latn shows Alice's version");
-        (await ReadAsync<CoSongLyricsCurrent>(CurrentId("en", "Latn")))!.ContributorId.Should().Be(Alice);
-        (await ReadAsync<CoSongLyricsCurrent>(CurrentId("fr", "Latn")))!.ContributorId.Should().Be(Bob);
+        (await ReadAsync<CoSongLyricsCurrent>(host, CurrentId("en", "Latn")))!.ContributorId.Should().Be(Alice);
+        (await ReadAsync<CoSongLyricsCurrent>(host, CurrentId("fr", "Latn")))!.ContributorId.Should().Be(Bob);
     }
 
     [Fact]
@@ -285,29 +284,29 @@ public class ContributionsSurfaceTests : SparkTestDriver
         host.Identity.Id = Moderator;
         await host.Client.DeleteAsLoadedAsync(CurrentTypeId, CurrentId("en", "Latn"));
 
-        (await ReadAsync<CoSongLyricsCurrent>(CurrentId("en", "Latn"))).Should().BeNull("the version is removed");
+        (await ReadAsync<CoSongLyricsCurrent>(host, CurrentId("en", "Latn"))).Should().BeNull("the version is removed");
         foreach (var user in new[] { Alice, Bob, Carol })
         {
-            var hidden = await ReadAsync<CoSongLyricsContribution>(ContributionId("en", "Latn", user));
+            var hidden = await ReadAsync<CoSongLyricsContribution>(host, ContributionId("en", "Latn", user));
             hidden!.IsDeleted.Should().BeTrue();
             hidden.DeleteReason.Should().Be("version-removed");
             hidden.DeletedBy.Should().Be(Moderator);
             hidden.ContributorId.Should().Be(user, "nothing is re-attributed");
         }
-        (await ReadAsync<CoSongLyricsCurrent>(CurrentId("ko", "Kore"))).Should().NotBeNull("another slot is untouched");
+        (await ReadAsync<CoSongLyricsCurrent>(host, CurrentId("ko", "Kore"))).Should().NotBeNull("another slot is untouched");
         Lyrics(await LoadSongAsync(host)).Objects!.Select(r => r.Id).Should().Equal("ko/Kore");
 
         var entry = host.Audit.Entries.Should().ContainSingle().Which;
         entry.Action.Should().Be("RemoveContributionVersion");
         entry.DocumentId.Should().Be(CurrentId("en", "Latn"));
-        entry.TargetId.Should().Be(SongId);
+        entry.TargetId.Should().Be(SongId.ToLowerInvariant(), "it is derived from the current's id, lower case since #536 (D7)");
         entry.AffectedDocumentIds.Should().Equal(ContributionId("en", "Latn", Alice), ContributionId("en", "Latn", Bob), ContributionId("en", "Latn", Carol));
 
         // Restoring one brings the slot back with that version.
         var restored = await host.Client.SendAsync(HttpMethod.Post, "/spark/po/restore",
             JsonContent.Create(Wire.Typed(ContributionTypeId, id: ContributionId("en", "Latn", Bob))), requiresAntiforgery: true);
         restored.StatusCode.Should().Be(HttpStatusCode.OK, await restored.Content.ReadAsStringAsync());
-        (await ReadAsync<CoSongLyricsCurrent>(CurrentId("en", "Latn")))!.ContributorId.Should().Be(Bob);
+        (await ReadAsync<CoSongLyricsCurrent>(host, CurrentId("en", "Latn")))!.ContributorId.Should().Be(Bob);
     }
 
     [Fact]
@@ -320,7 +319,7 @@ public class ContributionsSurfaceTests : SparkTestDriver
         var ex = (await new Func<Task>(() => host.Client.DeleteAsLoadedAsync(CurrentTypeId, CurrentId("en", "Latn"))).Should().ThrowExactlyAsync<SparkClientException>()).Which;
 
         ex.StatusCode.Should().Be(HttpStatusCode.NotFound, "a refusal is indistinguishable from a missing row");
-        (await ReadAsync<CoSongLyricsContribution>(ContributionId("en", "Latn", Alice)))!.IsDeleted.Should().BeFalse();
+        (await ReadAsync<CoSongLyricsContribution>(host, ContributionId("en", "Latn", Alice)))!.IsDeleted.Should().BeFalse();
         host.Audit.Entries.Should().BeEmpty();
     }
 
@@ -331,25 +330,25 @@ public class ContributionsSurfaceTests : SparkTestDriver
     {
         var host = await StartAsync();
         await ThreeVersionsAsync(host);
-        var alicesBefore = await ReadAsync<CoSongLyricsContribution>(ContributionId("en", "Latn", Alice));
+        var alicesBefore = await ReadAsync<CoSongLyricsContribution>(host, ContributionId("en", "Latn", Alice));
 
         host.Identity.Id = Moderator;
         var (status, body) = await RevertAsync(host, ContributionId("en", "Latn", Alice));
 
         status.Should().Be(HttpStatusCode.OK, body);
-        var current = await ReadAsync<CoSongLyricsCurrent>(CurrentId("en", "Latn"));
+        var current = await ReadAsync<CoSongLyricsCurrent>(host, CurrentId("en", "Latn"));
         current!.ContributorId.Should().Be(Alice);
         current.Text.Should().Be("alice's text");
         current.ContributionCount.Should().Be(1);
         current.UpdatedAt.Should().Be(alicesBefore!.UpdatedAt, "the reverted-to version keeps its own date");
 
-        var alices = await ReadAsync<CoSongLyricsContribution>(ContributionId("en", "Latn", Alice));
+        var alices = await ReadAsync<CoSongLyricsContribution>(host, ContributionId("en", "Latn", Alice));
         alices!.Text.Should().Be("alice's text");
         alices.ContributorId.Should().Be(Alice);
         alices.UpdatedAt.Should().Be(alicesBefore.UpdatedAt, "the text is never rewritten");
         foreach (var user in new[] { Bob, Carol })
         {
-            var hidden = await ReadAsync<CoSongLyricsContribution>(ContributionId("en", "Latn", user));
+            var hidden = await ReadAsync<CoSongLyricsContribution>(host, ContributionId("en", "Latn", user));
             hidden!.IsDeleted.Should().BeTrue();
             hidden.DeleteReason.Should().Be("reverted");
             hidden.ContributorId.Should().Be(user);
@@ -374,9 +373,9 @@ public class ContributionsSurfaceTests : SparkTestDriver
         host.Identity.Id = Moderator;
         (await RevertAsync(host, ContributionId("en", "Latn", Bob))).Status.Should().Be(HttpStatusCode.OK);
 
-        (await ReadAsync<CoSongLyricsContribution>(ContributionId("en", "Latn", Alice)))!.IsDeleted.Should().BeFalse("it is older");
-        (await ReadAsync<CoSongLyricsContribution>(ContributionId("en", "Latn", Carol)))!.IsDeleted.Should().BeTrue();
-        var current = await ReadAsync<CoSongLyricsCurrent>(CurrentId("en", "Latn"));
+        (await ReadAsync<CoSongLyricsContribution>(host, ContributionId("en", "Latn", Alice)))!.IsDeleted.Should().BeFalse("it is older");
+        (await ReadAsync<CoSongLyricsContribution>(host, ContributionId("en", "Latn", Carol)))!.IsDeleted.Should().BeTrue();
+        var current = await ReadAsync<CoSongLyricsCurrent>(host, CurrentId("en", "Latn"));
         current!.ContributorId.Should().Be(Bob);
         current.ContributionCount.Should().Be(2);
     }
@@ -421,8 +420,8 @@ public class ContributionsSurfaceTests : SparkTestDriver
         var (status, _) = await RevertAsync(host, ContributionId("en", "Latn", Alice));
 
         status.Should().Be(HttpStatusCode.NotFound, "Spark's standard refusal: 404, indistinguishable from a missing row");
-        (await ReadAsync<CoSongLyricsCurrent>(CurrentId("en", "Latn")))!.ContributorId.Should().Be(Carol);
-        (await ReadAsync<CoSongLyricsContribution>(ContributionId("en", "Latn", Carol)))!.IsDeleted.Should().BeFalse();
+        (await ReadAsync<CoSongLyricsCurrent>(host, CurrentId("en", "Latn")))!.ContributorId.Should().Be(Carol);
+        (await ReadAsync<CoSongLyricsContribution>(host, ContributionId("en", "Latn", Carol)))!.IsDeleted.Should().BeFalse();
         host.Audit.Entries.Should().BeEmpty();
     }
 
@@ -438,7 +437,7 @@ public class ContributionsSurfaceTests : SparkTestDriver
 
         status.Should().Be(HttpStatusCode.BadRequest);
         body.Should().Contain("Restore it");
-        (await ReadAsync<CoSongLyricsContribution>(ContributionId("en", "Latn", Carol)))!.IsDeleted.Should().BeFalse();
+        (await ReadAsync<CoSongLyricsContribution>(host, ContributionId("en", "Latn", Carol)))!.IsDeleted.Should().BeFalse();
     }
 
     [Fact]
@@ -451,8 +450,8 @@ public class ContributionsSurfaceTests : SparkTestDriver
         var (status, body) = await RevertAsync(host, ContributionId("en", "Latn", Alice));
 
         status.Should().Be(HttpStatusCode.BadRequest, body);
-        (await ReadAsync<CoSongLyricsContribution>(ContributionId("en", "Latn", Bob)))!.IsDeleted.Should().BeFalse("one transaction: Bob's hide rolled back with Carol's refusal");
-        (await ReadAsync<CoSongLyricsCurrent>(CurrentId("en", "Latn")))!.ContributorId.Should().Be(Carol);
+        (await ReadAsync<CoSongLyricsContribution>(host, ContributionId("en", "Latn", Bob)))!.IsDeleted.Should().BeFalse("one transaction: Bob's hide rolled back with Carol's refusal");
+        (await ReadAsync<CoSongLyricsCurrent>(host, CurrentId("en", "Latn")))!.ContributorId.Should().Be(Carol);
         host.Audit.Entries.Should().BeEmpty();
     }
 

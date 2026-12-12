@@ -1,0 +1,118 @@
+import { EnvironmentProviders, inject, provideAppInitializer } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
+import { SparkIconRegistry } from '@mintplayer/ng-spark/services';
+import arrowClockwise from 'bootstrap-icons/icons/arrow-clockwise.svg';
+import arrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.svg';
+import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
+import bookmark from 'bootstrap-icons/icons/bookmark.svg';
+import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
+import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
+import collection from 'bootstrap-icons/icons/collection.svg';
+import cursor from 'bootstrap-icons/icons/cursor.svg';
+import dashSquare from 'bootstrap-icons/icons/dash-square.svg';
+import download from 'bootstrap-icons/icons/download.svg';
+import eyeSlash from 'bootstrap-icons/icons/eye-slash.svg';
+import fileEarmark from 'bootstrap-icons/icons/file-earmark.svg';
+import flag from 'bootstrap-icons/icons/flag.svg';
+import folder from 'bootstrap-icons/icons/folder.svg';
+import map from 'bootstrap-icons/icons/map.svg';
+import pencil from 'bootstrap-icons/icons/pencil.svg';
+import plusSquare from 'bootstrap-icons/icons/plus-square.svg';
+import layers from 'bootstrap-icons/icons/layers.svg';
+import lightbulb from 'bootstrap-icons/icons/lightbulb.svg';
+import lightbulbOff from 'bootstrap-icons/icons/lightbulb-off.svg';
+import lock from 'bootstrap-icons/icons/lock.svg';
+import magnet from 'bootstrap-icons/icons/magnet.svg';
+import rulers from 'bootstrap-icons/icons/rulers.svg';
+import sliders from 'bootstrap-icons/icons/sliders.svg';
+import snow from 'bootstrap-icons/icons/snow.svg';
+import sun from 'bootstrap-icons/icons/sun.svg';
+import trash from 'bootstrap-icons/icons/trash.svg';
+import unlock from 'bootstrap-icons/icons/unlock.svg';
+import upload from 'bootstrap-icons/icons/upload.svg';
+import check2Square from 'bootstrap-icons/icons/check2-square.svg';
+import checkLg from 'bootstrap-icons/icons/check-lg.svg';
+import xLg from 'bootstrap-icons/icons/x-lg.svg';
+import square from 'bootstrap-icons/icons/square.svg';
+import windowStack from 'bootstrap-icons/icons/window-stack.svg';
+import infoCircle from 'bootstrap-icons/icons/info-circle.svg';
+import keyboard from 'bootstrap-icons/icons/keyboard.svg';
+import terminal from 'bootstrap-icons/icons/terminal.svg';
+import { TOOL_ICONS } from './editor/tool-icons';
+
+/**
+ * The app's icons for `<spark-icon>`, beyond the ones ng-spark builds in. Icons come from this component, never from
+ * `bi` classes in markup. These are build-time files from bootstrap-icons (the `.svg` loader is text), so trusting them
+ * is safe.
+ */
+const APP_ICONS: Record<string, string> = {
+  // The layers panel (PRD §5.21): on and off, frozen and thawed, locked and unlocked.
+  'layers': layers,
+  'lightbulb': lightbulb,
+  'lightbulb-off': lightbulbOff,
+  'lock': lock,
+  'snow': snow,
+  'sun': sun,
+  'unlock': unlock,
+  // Navigation (§5.22): the zoom window and the named views.
+  'bookmark': bookmark,
+  'bounding-box': boundingBox,
+  // Measuring (§5.24): the Measure menu, and the object snaps' toggle.
+  'magnet': magnet,
+  'rulers': rulers,
+  // The drawing's own unit in the coordinate strip on a phone (line tools PRD D23).
+  'file-earmark': fileEarmark,
+  // Drafting (§5.34): the Draw menu, Undo and Redo.
+  'pencil': pencil,
+  'arrow-counterclockwise': arrowCounterclockwise,
+  'arrow-clockwise': arrowClockwise,
+  // The modify tools (§5.37): the Modify menu. Pan's icon is Lucide's hand, in the tool icons (lasso PRD D21).
+  'arrows-move': arrowsMove,
+  // The select tool (§5.53), and its touch toggles that add to the selection and take out of it.
+  'cursor': cursor,
+  'plus-square': plusSquare,
+  'dash-square': dashSquare,
+  // The command strip on demand (§5.54): the toolbar's button that shows it, and its (i) for how it works.
+  'keyboard': keyboard,
+  'terminal': terminal,
+  'info-circle': infoCircle,
+  // The properties panel (§5.38).
+  'sliders': sliders,
+  // Snapshots (§5.44): the toolbar's entry and the dialog's delete.
+  'clock-history': clockHistory,
+  'trash': trash,
+  // Groups and hidden objects (§5.41): the group selection toggle, and showing what was hidden again.
+  'collection': collection,
+  'eye-slash': eyeSlash,
+  // The library (§5.26): Upload on My drawings.
+  'upload': upload,
+  // The menu (programUnits.json): its group, My drawings, and the administrator's file reports (§5.28).
+  'map': map,
+  'folder': folder,
+  'download': download,
+  'flag': flag,
+  // The tool windows (§5.50): the Windows menu, and whether a window is open.
+  'window-stack': windowStack,
+  'check2-square': check2Square,
+  'square': square,
+  // The finger's lasso polygon: close, and cancel (lasso PRD D19).
+  'check-lg': checkLg,
+  'x-lg': xLg,
+};
+
+/**
+ * Registers the app's icons, and every tool's as `tool-<id>` (§5.50). The tools' own icons are constants of
+ * `tool-icons.ts`, as safe to trust as the files.
+ */
+export function provideAppIcons(): EnvironmentProviders {
+  return provideAppInitializer(() => {
+    const registry = inject(SparkIconRegistry);
+    const sanitizer = inject(DomSanitizer);
+    for (const [name, svg] of Object.entries(APP_ICONS)) {
+      registry.register(name, sanitizer.bypassSecurityTrustHtml(svg));
+    }
+    for (const [id, svg] of Object.entries(TOOL_ICONS)) {
+      registry.register(`tool-${id}`, sanitizer.bypassSecurityTrustHtml(svg));
+    }
+  });
+}

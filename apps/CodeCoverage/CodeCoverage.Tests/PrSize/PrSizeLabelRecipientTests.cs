@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.LookupReferences;
@@ -5,7 +7,6 @@ using CodeCoverage.PrSize;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Assertions;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.PrSize;
@@ -14,24 +15,24 @@ namespace CodeCoverage.Tests.PrSize;
 /// The labeller end to end on a real database (docs/coverage_pr_size_labels_PRD.md D1, D6, D7, D9): the forward from the
 /// webhook lane, and the apply on its own lane, against an in-memory forge.
 /// </summary>
-public class PrSizeLabelRecipientTests : CoverageRavenTest
+public class PrSizeLabelRecipientTests : CoverageTest
 {
-    private const string RepositoryId = "Repositories/527";
-    private const string AccountId = "Accounts/github/1";
+    private const string RepositoryId = "repositories/527";
+    private const string AccountId = "accounts/github/1";
     private const string Sha = "0123456789abcdef0123456789abcdef01234567";
 
-    private static async Task SeedAsync(IDocumentStore store, bool accountOn, EPrSizeLabelPolicy policy = EPrSizeLabelPolicy.Inherit, EForgeProvider provider = EForgeProvider.GitHub)
+    private static async Task SeedAsync(ISparkStore store, bool accountOn, EPrSizeLabelPolicy policy = EPrSizeLabelPolicy.Inherit, EForgeProvider provider = EForgeProvider.GitHub)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var account = new Account { PrSizeLabels = accountOn }.ApplyPrSizeDefaults();
         await session.StoreAsync(account, AccountId);
         await session.StoreAsync(new Repository { Account = AccountId, FullName = "acme/widgets", Provider = provider, PrSizeLabels = policy }, RepositoryId);
         await session.SaveChangesAsync();
     }
 
-    private static async Task<List<object?>> ForwardAsync(IDocumentStore store, int? additions = 40, int? deletions = 2)
+    private static async Task<List<object?>> ForwardAsync(ISparkStore store, int? additions = 40, int? deletions = 2)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var bus = new RecordingMessageBus();
         var recipient = new PrSizeLabelEventsRecipient(session, bus);
         await recipient.HandleAsync(new ForgeWebhookMessage<PullRequestUpdated>(EForgeProvider.GitHub,
@@ -39,9 +40,9 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
         return bus.Broadcast;
     }
 
-    private static async Task ApplyAsync(IDocumentStore store, FakeForgeLabels forge, int? additions = 40, int? deletions = 2, int? changedFiles = 3)
+    private static async Task ApplyAsync(ISparkStore store, FakeForgeLabels forge, int? additions = 40, int? deletions = 2, int? changedFiles = 3)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var recipient = new PrSizeLabelRecipient(session, [forge], PrSizeLabelPacing.None, NullLogger<PrSizeLabelRecipient>.Instance);
         await recipient.HandleAsync(new ApplyPrSizeLabelMessage
         {
@@ -54,9 +55,9 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
         });
     }
 
-    private static async Task<Repository> LoadRepositoryAsync(IDocumentStore store)
+    private static async Task<Repository> LoadRepositoryAsync(ISparkStore store)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<Repository>(RepositoryId))!;
     }
 
@@ -69,7 +70,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     [InlineData(false, EPrSizeLabelPolicy.Disabled, false)]
     public async Task The_webhook_is_forwarded_only_when_the_resolved_setting_is_on(bool accountOn, EPrSizeLabelPolicy policy, bool forwarded)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn, policy);
 
         var broadcast = await ForwardAsync(store);
@@ -83,7 +84,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Off_makes_no_forge_calls()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: false);
         var forge = new FakeForgeLabels();
 
@@ -96,7 +97,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     [Fact]
     public async Task The_first_pull_request_creates_the_labels_applies_one_and_completes_the_check()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = new FakeForgeLabels();
         forge.Files.AddRange([new ForgePullRequestFile("src/a.cs", 30, 2), new ForgePullRequestFile("package-lock.json", 10, 0)]);
@@ -115,7 +116,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_total_inside_the_smallest_row_is_labelled_without_listing_files()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = new FakeForgeLabels();
 
@@ -128,7 +129,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Above_the_forge_file_cap_the_totals_decide()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = new FakeForgeLabels();
 
@@ -141,7 +142,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     [Fact]
     public async Task An_already_correct_label_is_not_written_again()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = new FakeForgeLabels();
         forge.Files.Add(new ForgePullRequestFile("src/a.cs", 40, 2));
@@ -157,7 +158,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_new_size_swaps_the_label_and_leaves_the_users_own_labels()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = new FakeForgeLabels();
         forge.Files.Add(new ForgePullRequestFile("src/a.cs", 12, 0));
@@ -176,7 +177,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_forge_without_labels_is_a_no_op()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true, provider: EForgeProvider.Bitbucket);
         var forge = new FakeForgeLabels();
 
@@ -189,7 +190,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     [Fact]
     public async Task An_archived_target_label_is_not_applied_and_the_check_says_so()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = new FakeForgeLabels();
         forge.Files.Add(new ForgePullRequestFile("src/a.cs", 40, 2));
@@ -206,7 +207,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_missing_permission_completes_the_check_neutral_with_the_reason()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = new FakeForgeLabels();
         forge.FailOn["files"] = new ForgeAccessDeniedException("Forbidden.", "pull_requests=read");
@@ -222,7 +223,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     [Fact]
     public async Task An_unexpected_failure_still_completes_the_check_and_is_retried()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = new FakeForgeLabels();
         forge.FailOn["files"] = new InvalidOperationException("boom");
@@ -248,13 +249,13 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Remove_deletes_the_labels_and_clears_the_state()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, accountOn: true);
         var forge = new FakeForgeLabels();
         forge.Files.Add(new ForgePullRequestFile("src/a.cs", 40, 2));
         await ApplyAsync(store, forge);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await new PrSizeLabelRecipient(session, [forge], PrSizeLabelPacing.None, NullLogger<PrSizeLabelRecipient>.Instance)
                 .HandleAsync(new RemovePrSizeLabelsMessage { RepositoryId = RepositoryId });
 

@@ -31,7 +31,7 @@ internal sealed class FakeForgeMergeQueue : IForgeMergeQueue
     public bool RerunResult { get; set; } = true;
 
     /// <summary>When set and it answers, its access is handed out instead of a minted one (e.g. a refusal).</summary>
-    public Func<ForgePullRequest?, ForgePushAccess?>? WriterAccess { get; set; }
+    public Func<ForgePullRequest?, bool, ForgePushAccess?>? WriterAccess { get; set; }
 
     /// <summary>Every writer credential minted (T9): the pull request it pushes (null: the queue branch only), whether it
     /// carries the workflow permission, and its token, in order.</summary>
@@ -59,8 +59,17 @@ internal sealed class FakeForgeMergeQueue : IForgeMergeQueue
         return Task.FromResult(Roles.TryGetValue(login, out var role) ? role : EForgeRepositoryRole.None);
     }
 
+    /// <summary>Rules of one branch, ahead of <see cref="Rules"/> (a <c>backport/*</c> head's own ruleset).</summary>
+    public Dictionary<string, ForgeBranchRules> BranchRules { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>How often the rules were read (#714 C2 reads them again only for a required name).</summary>
+    public int RuleReads { get; private set; }
+
     public Task<ForgeBranchRules> GetBranchRulesAsync(Repository repository, string branch, CancellationToken cancellationToken = default)
-        => Task.FromResult(Rules);
+    {
+        RuleReads++;
+        return Task.FromResult(BranchRules.TryGetValue(branch, out var rules) ? rules : Rules);
+    }
 
     public Task<string?> GetBranchHeadAsync(Repository repository, string branch, CancellationToken cancellationToken = default)
         => Task.FromResult(BranchHeads.TryGetValue(branch, out var sha) ? sha : null);
@@ -95,8 +104,18 @@ internal sealed class FakeForgeMergeQueue : IForgeMergeQueue
         return Task.FromResult(RerunResult ? checkRuns.Count : 0);
     }
 
-    public Task<IReadOnlyList<string>> GetCheckNamesOnCommitAsync(Repository repository, string sha, CancellationToken cancellationToken = default)
-        => Task.FromResult(CheckNames.TryGetValue(sha, out var names) ? names : (IReadOnlyList<string>)[]);
+    /// <summary>What <see cref="GetChecksOnCommitAsync"/> answers for a commit, ahead of <see cref="CheckNames"/> (#714: a status, another App).</summary>
+    public Dictionary<string, IReadOnlyList<ForgeReportedCheck>> ChecksOnCommit { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The checks on a commit: <see cref="ChecksOnCommit"/>' when it has the commit, else each of <see cref="CheckNames"/>' names
+    /// as a GitHub Actions run, which is what the harness's <see cref="MergeQueueHarness.Green"/> reports.
+    /// </summary>
+    public Task<IReadOnlyList<ForgeReportedCheck>> GetChecksOnCommitAsync(Repository repository, string sha, CancellationToken cancellationToken = default)
+        => Task.FromResult(ChecksOnCommit.TryGetValue(sha, out var checks) ? checks
+            : CheckNames.TryGetValue(sha, out var names)
+                ? [.. names.Select(name => new ForgeReportedCheck(name, EForgeCheckKind.CheckRun, CheckGate.WorkflowRunsAppSlug, OnPullRequest: true, AppId: 15368))]
+                : (IReadOnlyList<ForgeReportedCheck>)[]);
 
     /// <summary>What <see cref="GetReportedCheckNamesAsync"/> answers (§11 D109): the backfill's view of the repository.</summary>
     public List<ForgeReportedCheck> ReportedChecks { get; } = [];
@@ -299,7 +318,7 @@ internal sealed class FakeForgeMergeQueue : IForgeMergeQueue
 
     public Task<ForgePushAccess> GetWriterAccessAsync(Repository repository, ForgePullRequest? pullRequest, bool pushesWorkflowChanges, CancellationToken cancellationToken = default)
     {
-        if (WriterAccess?.Invoke(pullRequest) is { } scripted)
+        if (WriterAccess?.Invoke(pullRequest, pushesWorkflowChanges) is { } scripted)
             return Task.FromResult(scripted);
         var token = $"job-token-{WriterAccesses.Count + 1}";
         WriterAccesses.Add((pullRequest?.Number, pushesWorkflowChanges, token));
@@ -354,6 +373,19 @@ internal sealed class FakeGitWriter : IGitWriterSidecar
         return Tags?.Invoke(request) ?? Task.FromResult(new CodeCoverage.PackageVersioning.GitWriterTagsResult(
             CodeCoverage.PackageVersioning.GitWriterTagsResult.Tagged, null,
             [.. request.Tags.Select(t => new CodeCoverage.PackageVersioning.GitWriterTagResult(t.Name, CodeCoverage.PackageVersioning.GitWriterTagResult.Created, null))], null, 1));
+    }
+
+    /// <summary>The history backfill (#638 D5-D8); unset, nothing is left to tag.</summary>
+    public Func<CodeCoverage.PackageVersioning.GitWriterBackfillRequest, Task<CodeCoverage.PackageVersioning.GitWriterBackfillResult>>? Backfill { get; set; }
+    public ConcurrentQueue<CodeCoverage.PackageVersioning.GitWriterBackfillRequest> BackfillRequests { get; } = new();
+
+    public Task<CodeCoverage.PackageVersioning.GitWriterBackfillResult> VersioningBackfillAsync(
+        CodeCoverage.PackageVersioning.GitWriterBackfillRequest request, CancellationToken cancellationToken = default)
+    {
+        BackfillRequests.Enqueue(request);
+        return Backfill?.Invoke(request) ?? Task.FromResult(new CodeCoverage.PackageVersioning.GitWriterBackfillResult(
+            request.PlanOnly ? CodeCoverage.PackageVersioning.GitWriterBackfillResult.Planned : CodeCoverage.PackageVersioning.GitWriterBackfillResult.Tagged,
+            null, [], [request.DefaultBranch], [], null, 1));
     }
 
     public Task<GitWriterPrepareResult> PrepareAsync(GitWriterPrepareRequest request, CancellationToken cancellationToken = default)
@@ -465,7 +497,7 @@ internal sealed class FakeOutbox : IMessageOutbox
 {
     public ConcurrentQueue<(object Message, BroadcastOptions? Options)> Messages { get; } = new();
 
-    public Task EnqueueAsync<TMessage>(IAsyncDocumentSession session, TMessage message, BroadcastOptions? options = null, CancellationToken cancellationToken = default)
+    public Task EnqueueAsync<TMessage>(TMessage message, BroadcastOptions? options = null, CancellationToken cancellationToken = default)
     {
         Messages.Enqueue((message!, options));
         return Task.CompletedTask;

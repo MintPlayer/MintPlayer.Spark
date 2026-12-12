@@ -1,11 +1,7 @@
-using MintPlayer.Spark.Abstractions;
+using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Organizations.Models;
-using Raven.Client;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Operations;
-using Raven.Client.Documents.Queries;
-using Raven.Client.Documents.Session;
 using SeoTester.Entities;
 
 namespace SeoTester.Audits;
@@ -15,14 +11,19 @@ namespace SeoTester.Audits;
 /// sites and runs. The abuse log stays (D28, administrators', expiring after a year), and so do the per-host cool-downs
 /// (they belong to the target, not to an organization).
 /// </summary>
-internal sealed class SeoOrganizationData(IDocumentStore store) : IOrganizationDataHandler
+[Register(typeof(IOrganizationDataHandler), ServiceLifetime.Scoped)]
+internal sealed partial class SeoOrganizationData : IOrganizationDataHandler
 {
+    [Inject] private readonly ISparkStore store;
+
     public string Name => "seotester";
 
     public async Task<object?> ExportAsync(Organization organization, CancellationToken cancellationToken)
     {
-        using var session = store.OpenAsyncSession();
-        var organizationId = organization.Id;
+        using var session = store.OpenSession();
+        // A string: the rows' OrganizationId is one. Every store compares it ignoring case, so rows of an organization
+        // created before #536 ("Organizations/…") still match its lower-case loaded id.
+        var organizationId = organization.Id.Value;
         var sites = await StreamAsync(session, session.Query<Site>().Where(s => s.OrganizationId == organizationId), cancellationToken);
         var runs = await StreamAsync(session, session.Query<AuditRun>().Where(r => r.OrganizationId == organizationId), cancellationToken);
         return new
@@ -32,28 +33,21 @@ internal sealed class SeoOrganizationData(IDocumentStore store) : IOrganizationD
         };
     }
 
-    /// <summary>Idempotent: deletes whatever is left, by query, collection by collection (pages first).</summary>
+    /// <summary>Idempotent: deletes whatever is left, set-based, collection by collection (pages first).</summary>
     public async Task DeleteAsync(Organization organization, CancellationToken cancellationToken)
     {
-        // Values as parameters; the collection names are constants of this application (CLAUDE.md, RQL rule).
-        foreach (var collection in new[] { "PageResults", "AuditRuns", "Sites" })
-        {
-            var query = new IndexQuery
-            {
-                Query = $"from {RqlIdentifier.Collection(collection)} where OrganizationId = $organizationId",
-                QueryParameters = new Parameters { ["organizationId"] = organization.Id },
-            };
-            var operation = await store.Operations.SendAsync(new DeleteByQueryOperation(query), token: cancellationToken);
-            await operation.WaitForCompletionAsync(TimeSpan.FromMinutes(5));
-        }
+        var organizationId = organization.Id.Value;
+        using var session = store.OpenSession();
+        await session.DeleteWhereAsync<PageResult>(p => p.OrganizationId == organizationId, cancellationToken);
+        await session.DeleteWhereAsync<AuditRun>(r => r.OrganizationId == organizationId, cancellationToken);
+        await session.DeleteWhereAsync<Site>(s => s.OrganizationId == organizationId, cancellationToken);
     }
 
-    private static async Task<List<T>> StreamAsync<T>(IAsyncDocumentSession session, IQueryable<T> query, CancellationToken cancellationToken)
+    private static async Task<List<T>> StreamAsync<T>(ISparkSession session, IQueryable<T> query, CancellationToken cancellationToken)
     {
         var list = new List<T>();
-        await using var stream = await session.Advanced.StreamAsync(query, cancellationToken);
-        while (await stream.MoveNextAsync())
-            list.Add(stream.Current.Document);
+        await foreach (var result in session.StreamAsync(query, cancellationToken))
+            list.Add(result.Document);
         return list;
     }
 }

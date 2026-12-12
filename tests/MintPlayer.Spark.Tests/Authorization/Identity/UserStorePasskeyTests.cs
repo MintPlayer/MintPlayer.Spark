@@ -1,7 +1,8 @@
+using MintPlayer.Spark.Authorization.Extensions;
+using MintPlayer.Spark.Abstractions.Builder;
 using Microsoft.AspNetCore.Identity;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents.Operations.CompareExchange;
 using System.Security.Cryptography;
 
 namespace MintPlayer.Spark.Tests.Authorization.Identity;
@@ -13,6 +14,9 @@ namespace MintPlayer.Spark.Tests.Authorization.Identity;
 /// </summary>
 public class UserStorePasskeyTests : SparkTestDriver
 {
+    /// <summary>The identity documents, so a relational store maps their tables.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddAuthentication<SparkUser>();
+
     private static byte[] CredentialId(byte seed) => [seed, 2, 3, 4, 5, 6, 7, 8];
 
     private static UserPasskeyInfo PasskeyInfo(byte[] credentialId, uint signCount = 1, string? name = "Laptop")
@@ -26,9 +30,8 @@ public class UserStorePasskeyTests : SparkTestDriver
 
     private async Task<string?> ReservationValueAsync(byte[] credentialId)
     {
-        var result = await Store.Operations.SendAsync(
-            new GetCompareExchangeValueOperation<string>(ReservationKey(credentialId)));
-        return result?.Value;
+        using var session = OpenSession();
+        return await session.GetReservationAsync(ReservationKey(credentialId));
     }
 
     private async Task<SparkUser> CreateUserAsync(UserStore<SparkUser> store, string email)

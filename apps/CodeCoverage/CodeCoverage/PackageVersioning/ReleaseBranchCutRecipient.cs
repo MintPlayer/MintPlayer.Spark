@@ -6,8 +6,8 @@ using CodeCoverage.Versioning.Git;
 using CodeCoverage.Versioning.Releases;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -27,7 +27,7 @@ public sealed record CutReleaseBranchesMessage
 /// <remarks>The auto-cut policy is read here, not when the run was recorded, so switching it off stops a parked run.</remarks>
 public partial class ReleaseBranchCutRecipient : IRecipient<CutReleaseBranchesMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly ILogger<ReleaseBranchCutRecipient> logger;
 

@@ -10,17 +10,14 @@
 		<Version>0.0.0-PLACEHOLDER</Version>
 		<Authors>MintPlayer</Authors>
 		<Company>MintPlayer</Company>
-		<Description>Abstractions for MintPlayer.Spark.Replication: ReplicatedAttribute, ModuleInformation, and ETL script models.</Description>
-		<PackageTags>replication;etl;ravendb;abstractions</PackageTags>
+		<Description>Abstractions for MintPlayer.Spark.Replication: the [Replicated] and [ReplicatedFrom] attributes an entity library marks its copies with.</Description>
+		<PackageTags>replication;abstractions</PackageTags>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageProjectUrl>https://github.com/MintPlayer/MintPlayer.Spark</PackageProjectUrl>
 		<RepositoryUrl>https://github.com/MintPlayer/MintPlayer.Spark.git</RepositoryUrl>
 		<RepositoryType>git</RepositoryType>
 	</PropertyGroup>
 
-	<ItemGroup>
-		<!-- Attributes only ([IgnoreProperty] in SyncAction): not the Web-SDK Abstractions, so entity libraries stay free of ASP.NET Core (#388). -->
-		<ProjectReference Include="..\..\attributes\MintPlayer.Spark.Attributes\MintPlayer.Spark.Attributes.csproj" />
-	</ItemGroup>
+	<!-- No references: an entity library that marks its copies stays free of ASP.NET Core (#388). -->
 
 </Project>

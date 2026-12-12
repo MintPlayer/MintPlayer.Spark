@@ -4,10 +4,10 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Actions;
-using Raven.Client.Documents.Session;
 using SeoTester.Audits;
 using SeoTester.Entities;
 using SeoTester.LookupReferences;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace SeoTester.CustomActions;
 
@@ -18,7 +18,7 @@ namespace SeoTester.CustomActions;
 /// </summary>
 public partial class CancelAuditAction : SparkCustomAction
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;
     [Inject] private readonly IManager manager;
     [Inject] private readonly AuditLog auditLog;
@@ -32,11 +32,11 @@ public partial class CancelAuditAction : SparkCustomAction
             throw new SparkValidationException(manager.GetTranslatedMessage("seo.auditAlreadyFinished", run.Origin));
 
         var userId = httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
-        session.Advanced.Evict(run);
-        session.Advanced.Patch<AuditRun, bool>(run.Id!, r => r.CancelRequested, true);
-        session.Advanced.Patch<AuditRun, string>(run.Id!, r => r.CancelledBy!, userId!);
+        session.Evict(run);
+        session.PatchSet<AuditRun, bool>(run.Id.Value, r => r.CancelRequested, true);
+        session.PatchSet<AuditRun, string?>(run.Id.Value, r => r.CancelledBy, userId);
         if (run.SiteId is not null && await session.LoadAsync<Site>(run.SiteId, cancellationToken) is { } site)
-            await session.StoreAsync(await auditLog.EntryAsync(AuditLogKinds.AuditCancelled, userId, site, run.Id, null, cancellationToken), cancellationToken);
+            await session.StoreAsync(await auditLog.EntryAsync(AuditLogKinds.AuditCancelled, userId, site, run.Id.Value, null, cancellationToken), cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
         args.SetResult(new { runId = run.Id, cancelRequested = true });
         manager.Client.Notify(manager.GetTranslatedMessage("seo.auditCancelling", run.Origin), NotificationKind.Info);

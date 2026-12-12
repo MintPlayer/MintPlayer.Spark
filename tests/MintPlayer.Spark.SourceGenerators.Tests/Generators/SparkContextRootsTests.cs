@@ -427,6 +427,37 @@ public class SparkContextRootsTests
     }
 
     /// <summary>
+    /// A root marked <c>[IgnoreProperty]</c> is a collection the app stores that is no persistent object (#756 M8j), so it
+    /// is no root of the model, and a plain one gets no marker either.
+    /// </summary>
+    [Fact]
+    public void An_ignored_root_is_not_marked()
+    {
+        var result = Run("""
+            using System.Linq;
+            using MintPlayer.Spark;
+            using MintPlayer.Spark.Abstractions;
+            using TestApp.Entities;
+
+            namespace TestApp;
+
+            public class Outbox { public string? Id { get; set; } }
+
+            public partial class AppContext : SparkContext
+            {
+                public IQueryable<Bike> Bikes => Session.Query<Bike>();
+                [IgnoreProperty]
+                public IQueryable<Outbox> Outboxes => Session.Query<Outbox>();
+            }
+            """, entity: Bike);
+
+        var generated = RootsFile(result);
+        generated.Should().Contain("nameof(global::TestApp.AppContext.Bikes))]");
+        generated.Should().NotContain("Outboxes");
+        Errors(result).Should().BeEmpty();
+    }
+
+    /// <summary>
     /// A root inherited from a base context in the same compilation is marked on the derived context; the
     /// synchronizer reads the markers walking base types, and <c>nameof(Derived.BaseRoot)</c> binds.
     /// </summary>

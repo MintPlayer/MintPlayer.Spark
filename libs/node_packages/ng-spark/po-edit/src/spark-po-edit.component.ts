@@ -11,6 +11,7 @@ import { BsSpinnerComponent } from '@mintplayer/ng-bootstrap/spinner';
 import { SPARK_CONFIG } from '@mintplayer/ng-spark';
 import { SparkService, SparkLanguageService, SparkLiveService, SparkSeoService, canonicalJson } from '@mintplayer/ng-spark/services';
 import { SparkPoFormComponent } from '@mintplayer/ng-spark/po-form';
+import { SparkPageNotificationsComponent } from '@mintplayer/ng-spark/page-notifications';
 import { TranslateKeyPipe, ResolveTranslationPipe } from '@mintplayer/ng-spark/pipes';
 import {
   EntityType,
@@ -47,7 +48,7 @@ interface PendingConflict {
 
 @Component({
   selector: 'spark-po-edit',
-  imports: [CommonModule, BsAlertComponent, BsGridComponent, BsSpinnerComponent, SparkPoFormComponent, SparkPoConflictDialogComponent, ResolveTranslationPipe, TranslateKeyPipe],
+  imports: [CommonModule, BsAlertComponent, BsGridComponent, BsSpinnerComponent, SparkPageNotificationsComponent, SparkPoFormComponent,SparkPoConflictDialogComponent, ResolveTranslationPipe, TranslateKeyPipe],
   templateUrl: './spark-po-edit.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -308,6 +309,10 @@ export class SparkPoEditComponent {
         // only a bare local wall clock. Assigning the wire value directly does not fail loudly -- the
         // control just renders blank, and saving the untouched form writes that blank back.
         data[attr.name] = toDateInputValue(attr.dataType, itemAttr?.value);
+      } else if (attr.storesFile) {
+        // An empty file attribute stays null: the server reads null as "no file", but '' as a file value it
+        // cannot keep or claim, so an untouched form would refuse to save (#700).
+        data[attr.name] = itemAttr?.value ?? null;
       } else if (attr.isArray) {
         // A list of plain values keeps a null list null: '' is no list at all, and posting it back
         // untouched would ask the server to read '' as a List<T>.

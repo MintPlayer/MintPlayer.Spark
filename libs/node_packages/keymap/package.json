@@ -1,0 +1,24 @@
+{
+  "name": "@mintplayer/keymap",
+  "version": "0.0.0-PLACEHOLDER",
+  "description": "Keyboard shortcuts as a preset plus a user's own changes: keys, typed aliases and double clicks, matched per platform and keyboard layout, with clash and reserved-key checks, and labels.",
+  "keywords": ["keyboard", "shortcuts", "keymap", "hotkeys", "preset", "mintplayer"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/node_packages/keymap"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json && node build-manifest.mjs",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  }
+}

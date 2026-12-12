@@ -1,9 +1,9 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
+using CodeCoverage.Indexes;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Services;
 
@@ -61,7 +61,7 @@ public interface IRepositoryScope
     /// this they would read as its history, under a branch name the fork chose; they stay reachable through their pull
     /// request, the only context in which they mean anything.
     /// </summary>
-    IRavenQueryable<Indexes.VCommit> Commits(Repository repository);
+    IQueryable<Indexes.VCommit> Commits(Repository repository);
 
     /// <summary>Distinct branches of the repository's own commits that have coverage, the default branch first.</summary>
     Task<IReadOnlyList<string>> ListBranchesAsync(Repository repository, CancellationToken cancellationToken = default);
@@ -79,7 +79,7 @@ public partial class RepositoryScope : IRepositoryScope
     /// <summary>How many repositories one listing considers: the bound an account page has always had.</summary>
     public const int MaxListed = 1024;
 
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IRepositoryResolver repositories;
     [Inject] private readonly IForgeIntegrationResolver forges;
 
@@ -114,10 +114,10 @@ public partial class RepositoryScope : IRepositoryScope
             return null;
 
         var ownerKey = new ForgeOwner(forge, login).ToString();
-        var listed = await session.Query<Repository, Indexes.Repositories_Overview>()
+        var rows = await session.ToListAsync(session.Query<VRepository, Repositories_Overview_View>()
             .Where(r => r.OwnerKey == ownerKey)
-            .Take(MaxListed)
-            .ToListAsync(cancellationToken);
+            .Take(MaxListed), cancellationToken);
+        var listed = await session.LoadDocumentsAsync<Repository>(rows.Select(r => r.Id), cancellationToken);
 
         return new AccountRepositories(
             ownerKey,
@@ -130,11 +130,12 @@ public partial class RepositoryScope : IRepositoryScope
         var allowed = await GetAllowedOwnerKeysAsync(cancellationToken);
 
         // The listing rule in the query (it is RavenDB-translatable for exactly this), and again in memory: the two
-        // forms are kept equal by RepositoryVisibility's parity test, and the second pass costs nothing.
-        var listed = await session.Query<Repository, Indexes.Repositories_Overview>()
-            .Where(RepositoryVisibility.ListingFilter(allowed))
-            .Take(MaxListed)
-            .ToListAsync(cancellationToken);
+        // forms are kept equal by RepositoryVisibility's parity test, and the second pass costs nothing. The view's rows
+        // carry the rule's members, so the same predicate filters them (#756 M8i).
+        var rows = await session.ToListAsync(session.Query<VRepository, Repositories_Overview_View>()
+            .Where(RepositoryVisibility.ListingFilter(allowed).ForRows<VRepository>())
+            .Take(MaxListed), cancellationToken);
+        var listed = await session.LoadDocumentsAsync<Repository>(rows.Select(r => r.Id), cancellationToken);
 
         return [.. listed
             .Where(r => RepositoryVisibility.IsListed(r, allowed))
@@ -143,20 +144,19 @@ public partial class RepositoryScope : IRepositoryScope
             .ThenBy(r => r.FullName, StringComparer.OrdinalIgnoreCase)];
     }
 
-    public IRavenQueryable<Indexes.VCommit> Commits(Repository repository)
+    public IQueryable<Indexes.VCommit> Commits(Repository repository)
         => session.Query<Indexes.VCommit, Indexes.Commits_ByRepository>()
-            .Where(c => c.Repository == repository.Id && c.ContributedFromFork != true);
+            .Where(c => c.Repository == repository.Id.Value && c.ContributedFromFork != true);
 
     public async Task<IReadOnlyList<string>> ListBranchesAsync(Repository repository, CancellationToken cancellationToken = default)
     {
         // A fork's head branch must not appear in this repository's branch list: it is a branch name from somebody
         // else's repository, and picking it would render an empty badge.
-        var branches = await Commits(repository)
+        var branches = await session.ToListAsync(Commits(repository)
             .Where(c => c.HasCoverage)
             .Select(c => c.Branch)
             .Distinct()
-            .Take(200)
-            .ToListAsync(cancellationToken);
+            .Take(200), cancellationToken);
 
         return [.. branches
             .Where(b => !string.IsNullOrEmpty(b))

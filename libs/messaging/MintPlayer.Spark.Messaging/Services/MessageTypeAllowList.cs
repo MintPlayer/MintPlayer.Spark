@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Messaging.Abstractions;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace MintPlayer.Spark.Messaging.Services;
 
@@ -23,6 +24,7 @@ internal interface IMessageTypeAllowList
     bool IsAllowedHandlerType(string? assemblyQualifiedName);
 }
 
+[Register(typeof(IMessageTypeAllowList), ServiceLifetime.Singleton)]
 internal sealed class MessageTypeAllowList : IMessageTypeAllowList
 {
     private readonly HashSet<string> _allowedMessageTypes = new(StringComparer.Ordinal);
@@ -46,9 +48,9 @@ internal sealed class MessageTypeAllowList : IMessageTypeAllowList
 
             // Allowed handler types: the registered implementation. We accept any
             // class that's been wired to satisfy IRecipient<T> in this app.
-            var implType = descriptor.ImplementationType
-                ?? descriptor.ImplementationInstance?.GetType()
-                ?? descriptor.KeyedImplementationType;
+            // The same rule the processor lists pairs by (#800 F17: reading KeyedImplementationType of a factory
+            // registration threw here, and failed every message).
+            var implType = MessageRecipientRegistry.HandlerTypeOf(descriptor);
             if (implType?.AssemblyQualifiedName is { } hAqn)
                 _allowedHandlerTypes.Add(hAqn);
         }

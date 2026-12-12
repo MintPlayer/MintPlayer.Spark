@@ -1,3 +1,6 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Files;
 using CodeCoverage.Forge;
 using System.Text;
 using Xunit;
@@ -5,8 +8,6 @@ using CodeCoverage.Entities;
 using CodeCoverage.Ingestion;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Tests.Ingestion;
 
@@ -15,25 +16,24 @@ namespace CodeCoverage.Tests.Ingestion;
 /// must never do is drop a filelist — <c>BuildComparer</c> and
 /// <c>CommitAssembler</c> still read those when the build is a base.
 /// </summary>
-public class ReapReportAttachmentsCronJobTests : CoverageRavenTest
+public class ReapReportAttachmentsCronJobTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoId = 204431316;
     private const string Sha = "67262d58656fa932d363bcb3287e60c7542665ea";
 
-    private static ReapReportAttachmentsCronJob Create(IAsyncDocumentSession session, int? retentionDays = null)
+    private ReapReportAttachmentsCronJob Create(ISparkSession session, int? retentionDays = null)
     {
         var settings = new Dictionary<string, string?>();
         if (retentionDays is not null)
             settings["Coverage:Retention:ReportAttachmentDays"] = retentionDays.Value.ToString();
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        return new ReapReportAttachmentsCronJob(session, configuration, NullLogger<ReapReportAttachmentsCronJob>.Instance);
+        return new ReapReportAttachmentsCronJob(session, RunData, configuration, NullLogger<ReapReportAttachmentsCronJob>.Instance);
     }
 
-    private static async Task<string> SeedBuildAsync(
-        IDocumentStore store,
+    private async Task<string> SeedBuildAsync(
+        ISparkStore store,
         DateTime? finalizedAtUtc,
         string sessionId = "s1",
         string[]? reportNames = null,
@@ -42,7 +42,7 @@ public class ReapReportAttachmentsCronJobTests : CoverageRavenTest
     {
         reportNames ??= [UploadAttachments.ReportName(sessionId, 0, "lcov.info")];
 
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         var build = new Build
         {
             Commit = Commit.DocumentId(EForgeProvider.GitHub, RepoId, Sha),
@@ -56,30 +56,35 @@ public class ReapReportAttachmentsCronJobTests : CoverageRavenTest
         await seed.StoreAsync(build, id);
 
         foreach (var name in reportNames)
-            seed.Advanced.Attachments.Store(build, name, new MemoryStream(Encoding.UTF8.GetBytes("TN:\nSF:a.ts\nDA:1,1\nend_of_record")));
+            await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, name, new MemoryStream(Encoding.UTF8.GetBytes("TN:\nSF:a.ts\nDA:1,1\nend_of_record")), null, CancellationToken.None);
 
         if (withFileList)
-            seed.Advanced.Attachments.Store(build, UploadAttachments.FileListName(sessionId), new MemoryStream(Encoding.UTF8.GetBytes("a.ts")));
+            await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, UploadAttachments.FileListName(sessionId), new MemoryStream(Encoding.UTF8.GetBytes("a.ts")), null, CancellationToken.None);
 
         await seed.SaveChangesAsync();
         return id;
     }
 
-    private static async Task<List<string>> AttachmentNamesAsync(IDocumentStore store, string buildId)
+    /// <summary>The build's run-data objects, as the reaper lists them (#777: RavenDB's attachments or Files' store).</summary>
+    private async Task<List<string>> AttachmentNamesAsync(ISparkStore store, string buildId)
     {
-        using var session = store.OpenAsyncSession();
-        var build = await session.LoadAsync<Build>(buildId);
-        return [.. session.Advanced.Attachments.GetNames(build).Select(a => a.Name)];
+        using var session = store.OpenSession();
+        var build = (await session.LoadAsync<Build>(buildId))!;
+        var prefix = RunData.Store.EntityPrefix(build.Id.Value);
+        var names = new List<string>();
+        await foreach (var stored in RunData.Store.ListAsync(prefix, CancellationToken.None))
+            names.Add(stored.Key[prefix.Length..]);
+        return names;
     }
 
     [Fact]
     public async Task Reports_older_than_the_window_are_dropped_and_the_filelist_survives()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var id = await SeedBuildAsync(store, finalizedAtUtc: DateTime.UtcNow.AddDays(-30));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, retentionDays: 7).RunAsync(default);
 
         var names = await AttachmentNamesAsync(store, id);
@@ -90,14 +95,14 @@ public class ReapReportAttachmentsCronJobTests : CoverageRavenTest
     [Fact]
     public async Task The_build_and_its_coverage_survive_the_sweep()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var id = await SeedBuildAsync(store, finalizedAtUtc: DateTime.UtcNow.AddDays(-30));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, retentionDays: 7).RunAsync(default);
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         var build = await check.LoadAsync<Build>(id);
         build.Should().NotBeNull();
         build.Sessions.Should().ContainSingle();
@@ -107,27 +112,27 @@ public class ReapReportAttachmentsCronJobTests : CoverageRavenTest
     [Fact]
     public async Task A_build_inside_the_window_is_left_alone()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var id = await SeedBuildAsync(store, finalizedAtUtc: DateTime.UtcNow.AddDays(-2));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, retentionDays: 7).RunAsync(default);
 
         (await AttachmentNamesAsync(store, id)).Should().HaveCount(2);
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         (await check.LoadAsync<Build>(id)).ReportsReapedAtUtc.Should().NotHaveValue();
     }
 
     [Fact]
     public async Task An_open_build_is_never_reaped_however_old()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var id = await SeedBuildAsync(store, finalizedAtUtc: null);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, retentionDays: 0).RunAsync(default);
 
         (await AttachmentNamesAsync(store, id)).Should().HaveCount(2,
@@ -137,11 +142,11 @@ public class ReapReportAttachmentsCronJobTests : CoverageRavenTest
     [Fact]
     public async Task A_negative_window_disables_the_sweep()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var id = await SeedBuildAsync(store, finalizedAtUtc: DateTime.UtcNow.AddDays(-365));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, retentionDays: -1).RunAsync(default);
 
         (await AttachmentNamesAsync(store, id)).Should().HaveCount(2);
@@ -153,14 +158,14 @@ public class ReapReportAttachmentsCronJobTests : CoverageRavenTest
         // ReportName sanitises to sessions/{id}/0-filelist, which does not end in
         // "/filelist" — getting this test backwards would silently keep every
         // report from a repo that names its coverage file that way.
-        using var store = GetDocumentStore();
+        var store = Store;
         var id = await SeedBuildAsync(
             store,
             finalizedAtUtc: DateTime.UtcNow.AddDays(-30),
             reportNames: [UploadAttachments.ReportName("s1", 0, "filelist")]);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, retentionDays: 7).RunAsync(default);
 
         var names = await AttachmentNamesAsync(store, id);
@@ -170,18 +175,18 @@ public class ReapReportAttachmentsCronJobTests : CoverageRavenTest
     [Fact]
     public async Task An_already_reaped_build_is_not_revisited()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var reapedAt = DateTime.UtcNow.AddDays(-1);
         var id = await SeedBuildAsync(
             store,
             finalizedAtUtc: DateTime.UtcNow.AddDays(-30),
             alreadyReapedAtUtc: reapedAt);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, retentionDays: 7).RunAsync(default);
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         var build = await check.LoadAsync<Build>(id);
         build.ReportsReapedAtUtc.Should().BeCloseTo(reapedAt, TimeSpan.FromSeconds(1),
             "the marker must not be restamped, or the sweep would churn every run");
@@ -193,12 +198,13 @@ public class ReapReportAttachmentsCronJobTests : CoverageRavenTest
         // Every build in production today has no ReportsReapedAtUtc at all. An
         // absent field must satisfy the "not yet reaped" filter, or the sweep
         // would silently do nothing on the entire existing backlog.
-        using var store = GetDocumentStore();
+        var store = Store;
         var id = await SeedBuildAsync(store, finalizedAtUtc: DateTime.UtcNow.AddDays(-30));
 
-        using (var strip = store.OpenAsyncSession())
+        // On RavenDB a build without the field; a relational row has the column, null as the seed wrote it (#777).
+        if (store.ProviderName == SparkStoreProviders.RavenDb)
         {
-            var operation = await store.Operations.SendAsync(
+            var operation = await store.AsRavenStore().Operations.SendAsync(
                 new Raven.Client.Documents.Operations.PatchByQueryOperation(
                     new Raven.Client.Documents.Queries.IndexQuery
                     {
@@ -206,9 +212,9 @@ public class ReapReportAttachmentsCronJobTests : CoverageRavenTest
                     }));
             await operation.WaitForCompletionAsync(TimeSpan.FromMinutes(1));
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Create(session, retentionDays: 7).RunAsync(default);
 
         var names = await AttachmentNamesAsync(store, id);

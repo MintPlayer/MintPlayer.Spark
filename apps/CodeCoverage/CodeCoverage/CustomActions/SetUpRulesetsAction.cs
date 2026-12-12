@@ -6,8 +6,8 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.CustomActions;
 
@@ -43,12 +43,12 @@ public partial class SetUpRulesetsAction : SparkCustomAction
 {
     [Inject] private readonly IDependencyOnboardingService permissions;
     [Inject] private readonly IMergeQueueRulesetSetup rulesets;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IManager manager;
 
     public override async Task ExecuteAsync(CustomActionArgs args, CancellationToken cancellationToken = default)
     {
-        var ids = args.SelectedItems.Select(i => i.Id).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        var ids = args.SelectedItems.Select(i => i.Id).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (ids.Count == 0)
             return;
 
@@ -62,7 +62,7 @@ public partial class SetUpRulesetsAction : SparkCustomAction
         var targets = new List<RulesetTarget>();
         foreach (var repository in repositories)
         {
-            if (managed.GetValueOrDefault(repository.Id!) is null)
+            if (managed.GetValueOrDefault(repository.Id.Value) is null)
                 failed.Add(RulesetRepositoryResult.Failure(repository, manager.GetTranslatedMessage("rulesets.reason.notManaged")));
             else if (rulesets.TargetFor(repository, out var reason) is { } target)
                 targets.Add(target);

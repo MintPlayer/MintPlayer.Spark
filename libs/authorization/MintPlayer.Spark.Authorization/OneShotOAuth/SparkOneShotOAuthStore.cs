@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Authorization.OneShotOAuth;
 
@@ -24,6 +25,7 @@ namespace MintPlayer.Spark.Authorization.OneShotOAuth;
 /// farm would need the callback and pass 2 on the same node.
 /// </para>
 /// </remarks>
+[Register(ServiceLifetime.Singleton, "SparkOneShotOAuthServices", Mode = ERegistrationMode.TryAdd)]
 internal sealed partial class SparkOneShotOAuthStore : IDisposable
 {
     /// <summary>How long an attempt, and the token it may hold, lives.</summary>

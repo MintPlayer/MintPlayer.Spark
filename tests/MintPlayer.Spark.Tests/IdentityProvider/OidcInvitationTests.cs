@@ -4,7 +4,6 @@ using System.Text.Json;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Spark.Tests.IdentityProvider;
 
@@ -24,42 +23,36 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
 
     private OidcInvitations Invitations => Factory.GetService<OidcInvitations>();
 
-    /// <summary>A user whose address the invitation lookup can already find (it rides an auto-index).</summary>
+    /// <summary>
+    /// A user the invitation lookup finds. It finds an address through the user's e-mail reservation (#536 D47), which
+    /// creating the user claims in the same save, so the account is findable the moment it exists: nothing to wait for.
+    /// </summary>
     private async Task<SparkUser> SeedFindableUserAsync(string email, bool developer)
     {
         var user = await SeedUserAsync(email);
         if (developer)
             await SetDeveloperAsync(user.Id!, OidcDeveloperStatuses.Approved);
-
-        // The same auto-index the invitation's raw query uses (from SparkUsers where NormalizedEmail = $email),
-        // waited on so the account is findable: an index query is eventually consistent.
-        var normalized = email.Trim().ToUpperInvariant();
-        using var session = Store.OpenAsyncSession();
-        _ = await session.Query<SparkUser>()
-            .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(30)))
-            .Where(u => u.NormalizedEmail == normalized)
-            .FirstOrDefaultAsync();
         return user;
     }
 
     private async Task SetDeveloperAsync(string userId, string status)
     {
-        using var session = Store.OpenAsyncSession();
-        OidcDevelopers.Set(session, userId, new OidcDeveloper
+        using var session = Store.OpenSession();
+        await OidcDevelopers.SetAsync(session, userId, new OidcDeveloper
         {
             Status = status,
             TermsVersion = 1,
             RequestedAt = DateTime.UtcNow,
             DecidedAt = DateTime.UtcNow,
-        });
+        }, CancellationToken.None);
         await session.SaveChangesAsync();
     }
 
     /// <summary>Invites <paramref name="email"/> the way the action does: in a session, saved, then the token (or null) back.</summary>
     private async Task<string?> InviteAsync(OidcApplication app, string email, string role = OidcMemberRoles.Developer)
     {
-        using var session = Store.OpenAsyncSession();
-        var tracked = await session.LoadAsync<OidcApplication>(app.Id);
+        using var session = Store.OpenSession();
+        var tracked = await session.LoadAsync<OidcApplication>(app.Id.Value);
         var token = await Invitations.InviteAsync(tracked, email, role, Inviter, CancellationToken.None);
         await session.SaveChangesAsync();
         return token;
@@ -67,7 +60,7 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
 
     private async Task<OidcInvitations.Acceptance> AcceptAsync(string applicationId, string token, string userId)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         var outcome = await Invitations.AcceptAsync(session, applicationId, token, userId, CancellationToken.None);
         if (outcome.Accepted)
             await session.SaveChangesAsync();
@@ -76,7 +69,7 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
 
     private async Task<OidcApplication> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         return await session.LoadAsync<OidcApplication>(id);
     }
 
@@ -102,7 +95,7 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
         knownToken.Should().NotBeNull("an approved developer at that address is mailed a link");
         unknownToken.Should().BeNull("nobody is mailed when the address has no account");
 
-        var stored = await LoadAsync(app.Id!);
+        var stored = await LoadAsync(app.Id.Value);
         foreach (var entry in new[] { EntryFor(stored, known), EntryFor(stored, unknown) })
         {
             entry.Status.Should().Be(OidcMemberStatuses.Invited);
@@ -136,17 +129,17 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
         var user = await SeedFindableUserAsync(email, developer: true);
         var token = (await InviteAsync(app, email))!;
 
-        var first = await AcceptAsync(app.Id!, token, user.Id!);
+        var first = await AcceptAsync(app.Id.Value, token, user.Id!);
         first.Accepted.Should().BeTrue();
         first.ApplicationName.Should().Be(app.DisplayName);
 
-        var stored = await LoadAsync(app.Id!);
+        var stored = await LoadAsync(app.Id.Value);
         var member = stored.ActiveMember(user.Id);
         member.Should().NotBeNull();
         member!.Role.Should().Be(OidcMemberRoles.Developer);
         member.InvitationHash.Should().BeNull("the hash is cleared on acceptance, so the link is spent");
 
-        var second = await AcceptAsync(app.Id!, token, user.Id!);
+        var second = await AcceptAsync(app.Id.Value, token, user.Id!);
         second.Accepted.Should().BeFalse("a spent link must not work again");
     }
 
@@ -158,17 +151,17 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
         var user = await SeedFindableUserAsync(email, developer: true);
         var token = (await InviteAsync(app, email))!;
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Store.OpenSession())
         {
-            var tracked = await session.LoadAsync<OidcApplication>(app.Id);
+            var tracked = await session.LoadAsync<OidcApplication>(app.Id.Value);
             EntryFor(tracked, email).InvitationExpiresAt = DateTime.UtcNow.AddMinutes(-1);
             await session.SaveChangesAsync();
         }
 
-        var outcome = await AcceptAsync(app.Id!, token, user.Id!);
+        var outcome = await AcceptAsync(app.Id.Value, token, user.Id!);
 
         outcome.Accepted.Should().BeFalse();
-        (await LoadAsync(app.Id!)).ActiveMember(user.Id).Should().BeNull();
+        (await LoadAsync(app.Id.Value)).ActiveMember(user.Id).Should().BeNull();
     }
 
     /// <summary>A token opens only the application it was issued for, and trying another does not spend it.</summary>
@@ -181,11 +174,11 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
         var user = await SeedFindableUserAsync(email, developer: true);
         var token = (await InviteAsync(app, email))!;
 
-        var wrong = await AcceptAsync(other.Id!, token, user.Id!);
+        var wrong = await AcceptAsync(other.Id.Value, token, user.Id!);
         wrong.Accepted.Should().BeFalse();
-        (await LoadAsync(other.Id!)).ActiveMember(user.Id).Should().BeNull();
+        (await LoadAsync(other.Id.Value)).ActiveMember(user.Id).Should().BeNull();
 
-        (await AcceptAsync(app.Id!, token, user.Id!)).Accepted.Should().BeTrue(
+        (await AcceptAsync(app.Id.Value, token, user.Id!)).Accepted.Should().BeTrue(
             "the refusal on the wrong application must not have consumed the invitation");
     }
 
@@ -199,10 +192,10 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
         var intruder = await SeedFindableUserAsync(UserEmail("intruder"), developer: true);
         var token = (await InviteAsync(app, email))!;
 
-        var outcome = await AcceptAsync(app.Id!, token, intruder.Id!);
+        var outcome = await AcceptAsync(app.Id.Value, token, intruder.Id!);
 
         outcome.Accepted.Should().BeFalse();
-        (await LoadAsync(app.Id!)).ActiveMember(intruder.Id).Should().BeNull();
+        (await LoadAsync(app.Id.Value)).ActiveMember(intruder.Id).Should().BeNull();
     }
 
     /// <summary>
@@ -221,9 +214,9 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
 
         var refusals = new[]
         {
-            await AcceptAsync(app.Id!, OidcRequestReference.GenerateValue(), user.Id!),
-            await AcceptAsync(other.Id!, token, user.Id!),
-            await AcceptAsync(app.Id!, token, intruder.Id!),
+            await AcceptAsync(app.Id.Value, OidcRequestReference.GenerateValue(), user.Id!),
+            await AcceptAsync(other.Id.Value, token, user.Id!),
+            await AcceptAsync(app.Id.Value, token, intruder.Id!),
             await AcceptAsync("OidcApplications/does-not-exist-" + Scope, token, user.Id!),
         };
 
@@ -245,8 +238,8 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
         var firstToken = (await InviteAsync(app, email))!;
         var secondToken = (await InviteAsync(app, email))!;
 
-        (await AcceptAsync(app.Id!, firstToken, user.Id!)).Accepted.Should().BeFalse("the first link was replaced");
-        (await AcceptAsync(app.Id!, secondToken, user.Id!)).Accepted.Should().BeTrue();
+        (await AcceptAsync(app.Id.Value, firstToken, user.Id!)).Accepted.Should().BeFalse("the first link was replaced");
+        (await AcceptAsync(app.Id.Value, secondToken, user.Id!)).Accepted.Should().BeTrue();
     }
 
     /// <summary>A Developer seat is checked again at acceptance: losing developer status in between blocks joining.</summary>
@@ -259,10 +252,10 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
         var token = (await InviteAsync(app, email))!;
         await SetDeveloperAsync(user.Id!, OidcDeveloperStatuses.Revoked);
 
-        var outcome = await AcceptAsync(app.Id!, token, user.Id!);
+        var outcome = await AcceptAsync(app.Id.Value, token, user.Id!);
 
         outcome.Accepted.Should().BeFalse();
-        (await LoadAsync(app.Id!)).ActiveMember(user.Id).Should().BeNull();
+        (await LoadAsync(app.Id.Value)).ActiveMember(user.Id).Should().BeNull();
     }
 
     // ---------- the HTTP endpoint ----------
@@ -284,7 +277,7 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
         var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         body.GetProperty("accepted").GetBoolean().Should().BeTrue();
 
-        (await LoadAsync(app.Id!)).ActiveMember(user.Id).Should().NotBeNull();
+        (await LoadAsync(app.Id.Value)).ActiveMember(user.Id).Should().NotBeNull();
     }
 
     /// <summary>Anonymous callers are turned away before anything is looked up, and the invitation stays pending.</summary>
@@ -301,8 +294,8 @@ public class OidcInvitationTests(OidcSharedHost host) : OidcTestHost(host), ICla
             new { applicationId = app.Id, token });
 
         response.IsSuccessStatusCode.Should().BeFalse();
-        (await LoadAsync(app.Id!)).ActiveMember(user.Id).Should().BeNull();
-        EntryFor(await LoadAsync(app.Id!), email).Status.Should().Be(OidcMemberStatuses.Invited);
+        (await LoadAsync(app.Id.Value)).ActiveMember(user.Id).Should().BeNull();
+        EntryFor(await LoadAsync(app.Id.Value), email).Status.Should().Be(OidcMemberStatuses.Invited);
     }
 
     /// <summary>An application id outside the applications collection is refused with the generic answer.</summary>

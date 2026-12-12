@@ -92,6 +92,24 @@ public class ReleasePlannerTests
         plan.Of("@acme/app")!.Version.ToString().Should().Be("1.0.1");
     }
 
+    [Fact]
+    public async Task A_package_releases_when_one_of_its_extra_inputs_changes()
+    {
+        // A package built from sources outside its folder, such as a Polyglot twin generated at build time: without the
+        // setting, a change to those sources alone releases nothing.
+        var tree = NpmWorkspace("dependencies", "^1.2.0").Add("gen/util.pg", "");
+        var tags = new[] { Tag("@acme/util", "1.2.0"), Tag("@acme/app", "1.0.0") };
+        var settings = new VersioningSettings { PackageInputs = new Dictionary<string, IReadOnlyList<string>> { ["@acme/util"] = ["gen"] } };
+
+        (await Plan(tree, tags, new FakeDiff("gen/util.pg"))).Releases.Should().BeEmpty();
+        var plan = await Plan(tree, tags, new FakeDiff("gen/util.pg"), settings);
+
+        plan.Releases.Select(r => r.Tag.Name).Should().BeEquivalentTo(["@acme/util/v1.2.1"]);
+        plan.Of("@acme/util")!.Reasons.Should().Contain(r => r.Contains("gen/util.pg"));
+        // The notes list the commits of the extra inputs too.
+        plan.Of("@acme/util")!.Inputs.Should().Contain("gen");
+    }
+
     private static InMemoryTree DotnetChain() => new InMemoryTree()
         .Add("src/Core/Core.csproj", Library())
         .Add("src/Core/Guard.cs", "")

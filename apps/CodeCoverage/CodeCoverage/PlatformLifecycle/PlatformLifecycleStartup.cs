@@ -1,7 +1,7 @@
 using CodeCoverage.Dependencies.Policy;
 using CodeCoverage.Entities;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.PlatformLifecycle;
 
@@ -34,10 +34,10 @@ public sealed partial class PlatformLifecycleStartup : BackgroundService
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            var store = scope.ServiceProvider.GetRequiredService<IDocumentStore>();
-            using (var session = store.OpenAsyncSession())
+            var store = scope.ServiceProvider.GetRequiredService<ISparkStore>();
+            using (var session = store.OpenSession())
             {
-                var stored = await session.Advanced.LoadStartingWithAsync<PlatformRelease>(PlatformRelease.Prefix, pageSize: 1024, token: stoppingToken);
+                var stored = await session.LoadStartingWithAsync<PlatformRelease>(PlatformRelease.Prefix, pageSize: 1024, cancellationToken: stoppingToken);
                 if (!NeedsCollection(stored))
                     return;
             }

@@ -1,11 +1,32 @@
 {
   "name": "MintPlayer.Spark.E2E.Tests",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "implicitDependencies": ["Fleet", "QnA", "HR", "SparkId", "MintPlayer", "SqlDemo", "Readings", "Mercator"],
   "targets": {
     "test": {
       "inputs": [
         "default",
         "^production",
+        {
+          "input": "production",
+          "projects": [
+            "@spark-demo/fleet-demo",
+            "@spark-demo/qna-demo",
+            "@spark-demo/hr-demo",
+            "@spark-demo/sparkid-demo",
+            "@spark-apps/mint-player",
+            "@spark-demo/sql-demo",
+            "@spark-demo/readings",
+            "@spark-apps/mercator",
+            "@mintplayer/mercator-cad",
+            "@mintplayer/mercator-core",
+            "@mintplayer/mercator-formats",
+            "@mintplayer/mercator-render",
+            "@mintplayer/mercator-snap",
+            "@mintplayer/preset-diff",
+            "@mintplayer/keymap"
+          ]
+        },
         { "env": "SPARK_E2E_HOST_COVERAGE" },
         "{workspaceRoot}/tools/test-shard.mjs",
         "{workspaceRoot}/tools/test-shard-weights.json",

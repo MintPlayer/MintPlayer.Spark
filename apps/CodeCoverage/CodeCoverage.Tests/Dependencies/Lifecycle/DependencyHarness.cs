@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using System.Security.Cryptography;
 using System.Text;
 using CodeCoverage.CommitGraph;
@@ -15,7 +17,6 @@ using CodeCoverage.Tests.Services;
 using CodeCoverage.WorkflowHooks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Raven.Client.Documents;
 
 namespace CodeCoverage.Tests.Dependencies.Lifecycle;
 
@@ -32,7 +33,6 @@ internal sealed class FakeForgeDependencyUpdates : IForgeDependencyUpdates
     public Dictionary<int, ForgeBotPullRequest> PullRequests { get; } = [];
     public List<(string Head, string Base, string Title, string Body, bool Draft)> Created { get; } = [];
     public List<(int Number, string Title, string Body)> Updated { get; } = [];
-    public List<(long CommentId, EForgeReaction Reaction)> Reactions { get; } = [];
     public List<(string Sha, ForgeQueueCheck Check, long? ExistingId)> Checks { get; } = [];
 
     /// <summary><c>owner/repo@tag</c> → commit.</summary>
@@ -115,12 +115,6 @@ internal sealed class FakeForgeDependencyUpdates : IForgeDependencyUpdates
         throw fault;
     }
 
-    public Task AddCommentReactionAsync(Repository repository, long commentId, EForgeReaction reaction, CancellationToken cancellationToken = default)
-    {
-        Reactions.Add((commentId, reaction));
-        return Task.CompletedTask;
-    }
-
     public Task<long> PublishCheckAsync(Repository repository, string sha, ForgeQueueCheck check, long? existingId, CancellationToken cancellationToken = default)
     {
         Checks.Add((sha, check, existingId));
@@ -185,9 +179,9 @@ internal sealed class DependencyHarness
     public List<DependencyUpdateStepMessage> Delayed { get; } = [];
     public List<object> Raised { get; } = [];
 
-    public IDocumentStore Store { get; }
+    public ISparkStore Store { get; }
 
-    public DependencyHarness(IDocumentStore store)
+    public DependencyHarness(ISparkStore store)
     {
         Store = store;
         SetYml(Yml);
@@ -212,7 +206,7 @@ internal sealed class DependencyHarness
 
     public async Task SeedAsync(bool enabled = true, int bisectBudget = 0)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         await session.StoreAsync(new Account
         {
             GitHubId = AccountGitHubId, Login = "acme", InstallationId = 4242, DependencyUpdates = enabled,
@@ -232,14 +226,20 @@ internal sealed class DependencyHarness
         await session.SaveChangesAsync();
     }
 
-    private DependencyUpdateEngine Engine(Raven.Client.Documents.Session.IAsyncDocumentSession session)
+    /// <summary>#660: the reactions the command lifecycle puts on the command comments.</summary>
+    public Commands.FakeCommentReactions Reactions { get; } = new();
+
+    /// <summary>#691 D41: the webhook events the engine published.</summary>
+    public RecordingWebhooks Webhooks { get; } = new();
+
+    private DependencyUpdateEngine Engine(ISparkSession session)
         => new(session, Forge, [Queue], [Updates], Permissions, Writer, Outbox, Time,
             Options.Create(new MergeQueueOptions { GitWriterUrl = "http://writer" }), new DependencyStateStore(session),
-            new WorkflowHook(NullLogger<WorkflowHook>.Instance), NullLogger<DependencyUpdateEngine>.Instance);
+            new WorkflowHook(NullLogger<WorkflowHook>.Instance), Commands.CommandTestKit.Lifecycle(Store, Reactions, Time), NullLogger<DependencyUpdateEngine>.Instance, Webhooks.Publisher);
 
     public async Task SignalAsync(DependencyUpdateSignalMessage signal)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         await Engine(session).HandleSignalAsync(signal);
     }
 
@@ -252,16 +252,16 @@ internal sealed class DependencyHarness
     /// <summary>#568 D13: the release line the harness drives (its triggers, commands and reads); null for the default branch's run.</summary>
     public string? Line { get; set; }
 
-    public Task CommandAsync(EDependencyCommand command, string? argument, string actor = "maintainer", long commentId = 900)
+    public Task CommandAsync(EDependencyCommand command, string? argument, string actor = "maintainer", long commentId = 900, bool malformed = false)
         => SignalAsync(new DependencyUpdateSignalMessage
         {
             RepositoryId = RepositoryId, Line = Line, Kind = EDependencySignal.Command, Number = Updates.LastPull.Number, CommentId = commentId,
-            Command = command, Argument = argument, Actor = actor,
+            Command = command, Argument = argument, Actor = actor, Malformed = malformed,
         });
 
     public async Task StepAsync(DependencyUpdateStepMessage step)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         await Engine(session).HandleStepAsync(step);
     }
 
@@ -298,31 +298,31 @@ internal sealed class DependencyHarness
 
     public async Task<DependencyUpdateRun> RunAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         return (await session.LoadAsync<DependencyUpdateRun>(DependencyUpdateRun.ForRepository(RepositoryId, Line)))!;
     }
 
     public async Task<DependencyUpdateRunData> DataAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         return (await session.LoadAsync<DependencyUpdateRunData>(DependencyUpdateRunData.ForRepository(RepositoryId, Line)))!;
     }
 
     public async Task<DependencyUpdateState> StateAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         return (await session.LoadAsync<DependencyUpdateState>(DependencyUpdateState.ForRepository(RepositoryId)))!;
     }
 
     public async Task<DependencyFleetState?> FleetAsync()
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         return await session.LoadAsync<DependencyFleetState>(DependencyFleetState.ForAccount(AccountId));
     }
 
     public async Task StoreAsync(object document, string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         await session.StoreAsync(document, id);
         await session.SaveChangesAsync();
     }

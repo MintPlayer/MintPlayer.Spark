@@ -1,34 +1,44 @@
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Notifications.Actions;
 using MintPlayer.Spark.Notifications.Models;
 using MintPlayer.Spark.WebPush;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Notifications.Services;
 
-/// <summary>What a signed-in user does with their own notifications and devices (the <c>/spark/notifications</c> endpoints).</summary>
-internal sealed class NotificationInbox(IDocumentStore store, IOptions<SparkNotificationsOptions> options, TimeProvider timeProvider)
+/// <summary>What a caller does with their own notifications (user or visitor) and devices (users only): the <c>/spark/notifications</c> endpoints.</summary>
+[Register(ServiceLifetime.Scoped, Mode = ERegistrationMode.TryAdd)]
+internal sealed partial class NotificationInbox
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IOptions<SparkNotificationsOptions> options;
+    [Inject] private readonly TimeProvider timeProvider;
+
     internal const int MarkAllLimit = 1024;
 
-    /// <summary>Marks <paramref name="ids"/> (or every unread one) of <paramref name="userId"/> read. Ids of other users are ignored.</summary>
-    public async Task<int> MarkReadAsync(string userId, IReadOnlyCollection<string>? ids, CancellationToken cancellationToken)
+    /// <summary>Marks <paramref name="ids"/> (or every unread one) of <paramref name="owner"/> read. Anyone else's ids are ignored.</summary>
+    public async Task<int> MarkReadAsync(NotificationOwner owner, IReadOnlyCollection<string>? ids, CancellationToken cancellationToken)
     {
-        using var session = store.OpenAsyncSession();
+        if (!owner.IsKnown)
+            return 0;
+
+        using var session = store.OpenSession();
         List<Notification> targets;
         if (ids is { Count: > 0 })
         {
             var loaded = await session.LoadAsync<Notification>(ids.Distinct().Take(MarkAllLimit), cancellationToken);
-            targets = loaded.Values.Where(n => n is not null && n.UserId == userId).ToList()!;
+            targets = loaded.Values.Where(n => n is not null && owner.Owns(n)).ToList()!;
         }
         else
         {
             // The values are parameters (never spliced). The index may lag a just-stored notification by a few
             // milliseconds; a click on "mark all" a moment after a push is answered by the next one.
-            targets = await session.Query<Notification>()
-                .Where(n => n.UserId == userId && n.IsRead != true)
-                .Take(MarkAllLimit)
-                .ToListAsync(cancellationToken);
+            targets = await session.ToListAsync(session.Query<Notification>()
+                .Where(owner.Filter())
+                .Where(n => n.IsRead != true)
+                .Take(MarkAllLimit), cancellationToken);
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -53,16 +63,16 @@ internal sealed class NotificationInbox(IDocumentStore store, IOptions<SparkNoti
         if (!options.Value.WebPush.IsAllowedService(endpoint))
             throw new ArgumentException("This push service is not allowed (Spark:Notifications:WebPush:AllowedPushServices).");
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var id = PushSubscription.IdFor(userId, subscription.Endpoint);
-        var stored = await session.LoadAsync<PushSubscription>(id, cancellationToken);
+        var stored = await session.LoadAsync<PushSubscription>(id.Value, cancellationToken);
         if (stored is null)
         {
             stored = new PushSubscription { Id = id, UserId = userId, Endpoint = subscription.Endpoint, CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime };
-            await session.StoreAsync(stored, id, cancellationToken);
+            await session.StoreAsync(stored, id.Value, cancellationToken);
 
             // One device too many drops the oldest, so a user who reinstalls a browser a hundred times keeps a bounded list.
-            var existing = await session.Advanced.LoadStartingWithAsync<PushSubscription>(PushSubscription.PrefixFor(userId), pageSize: 1024, token: cancellationToken);
+            var existing = await session.LoadStartingWithAsync<PushSubscription>(PushSubscription.PrefixFor(userId), 0, 1024, cancellationToken: cancellationToken);
             var others = existing.Where(e => e.Id != id).OrderBy(e => e.CreatedAtUtc).ToList();
             var max = Math.Max(1, options.Value.WebPush.MaxDevicesPerUser);
             foreach (var old in others.Take(Math.Max(0, others.Count + 1 - max)))
@@ -79,9 +89,9 @@ internal sealed class NotificationInbox(IDocumentStore store, IOptions<SparkNoti
     /// <summary>Forgets the device with <paramref name="endpoint"/>, if it is <paramref name="userId"/>'s.</summary>
     public async Task<bool> UnsubscribeAsync(string userId, string endpoint, CancellationToken cancellationToken)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var id = PushSubscription.IdFor(userId, endpoint);
-        if (await session.LoadAsync<PushSubscription>(id, cancellationToken) is not { } stored)
+        if (await session.LoadAsync<PushSubscription>(id.Value, cancellationToken) is not { } stored)
             return false;
         session.Delete(stored);
         await session.SaveChangesAsync(cancellationToken);

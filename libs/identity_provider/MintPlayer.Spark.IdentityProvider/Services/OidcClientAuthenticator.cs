@@ -6,10 +6,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Services;
 
@@ -70,16 +70,22 @@ public static class OidcClientAuthMethods
 /// is no oracle.</item>
 /// </list>
 /// </remarks>
-internal sealed class OidcClientAuthenticator(
-    IDocumentStore store, OidcClientKeys clientKeys, OidcIssuer issuer, IMemoryCache cache, SparkIdentityProviderOptions options)
+[Register(ServiceLifetime.Singleton)]
+internal sealed partial class OidcClientAuthenticator
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly OidcClientKeys clientKeys;
+    [Inject] private readonly OidcIssuer issuer;
+    [Inject] private readonly IMemoryCache cache;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+
     public const string JwtBearerAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
     /// <summary>A hash nobody's secret verifies against, for the dummy check on an unknown client.</summary>
     private static readonly string DummyHash = ClientSecretHasher.Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
 
     public async Task<OidcClientAuthentication> AuthenticateAsync(
-        HttpContext http, IFormCollection form, IAsyncDocumentSession session, CancellationToken ct)
+        HttpContext http, IFormCollection form, ISparkSession session, CancellationToken ct)
     {
         // --- What did the client present? -----------------------------------------------------
         var (basicId, basicSecret) = ReadBasic(http.Request);
@@ -223,7 +229,7 @@ internal sealed class OidcClientAuthenticator(
             ClientSecretHasher.Verify(secret, DummyHash); // O15: a client with no secrets costs the same
 
         if (matched is { SecretId: { } secretId } && (matched.LastUsedAt is null || matched.LastUsedAt < now.AddHours(-1)))
-            await StampLastUsedAsync(app.Id!, secretId, now, ct);
+            await StampLastUsedAsync(app.Id.Value, secretId, now, ct);
 
         return matched is not null;
     }
@@ -231,7 +237,7 @@ internal sealed class OidcClientAuthenticator(
     /// <summary>D5: when a secret was last used, at most once an hour, in a session of its own so a failing grant does not lose it.</summary>
     private async Task StampLastUsedAsync(string applicationId, string secretId, DateTime now, CancellationToken ct)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var app = await session.LoadAsync<OidcApplication>(applicationId, ct);
         if (app?.Secrets.FirstOrDefault(s => s.SecretId == secretId) is { } secret)
         {

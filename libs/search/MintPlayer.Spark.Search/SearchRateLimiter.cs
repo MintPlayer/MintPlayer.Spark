@@ -1,4 +1,6 @@
 using System.Threading.RateLimiting;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Search;
 
@@ -7,6 +9,7 @@ namespace MintPlayer.Spark.Search;
 /// fire per keystroke. Self-contained, like <c>McpRateLimiter</c>: a second <c>UseRateLimiter()</c> would halve the
 /// application's own budget. In memory, per process.
 /// </summary>
+[Register(ServiceLifetime.Singleton)]
 internal sealed class SearchRateLimiter : IDisposable
 {
     private readonly PartitionedRateLimiter<string> limiter;

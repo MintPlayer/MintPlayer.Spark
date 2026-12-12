@@ -1,10 +1,11 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
-using Raven.Client.Documents;
-using Raven.Client.Exceptions;
+using MintPlayer.Spark.Abstractions.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Settings.Quotas;
 
@@ -31,8 +32,15 @@ public interface ISparkQuotas
             : "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
 }
 
-internal sealed class SparkQuotas(IDocumentStore store, ISparkSettings settings, SparkQuotaCatalog catalog, TimeProvider timeProvider, ILogger<SparkQuotas> logger) : ISparkQuotas
+[Register(typeof(ISparkQuotas), ServiceLifetime.Singleton, "SparkQuotasServices", Mode = ERegistrationMode.TryAdd)]
+internal sealed partial class SparkQuotas : ISparkQuotas
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly SparkQuotaCatalog catalog;
+    [Inject] private readonly TimeProvider timeProvider;
+    [Inject] private readonly ILogger<SparkQuotas> logger;
+
     private const int Attempts = 8;
 
     public async Task<SparkQuotaDecision> TryConsumeAsync(SparkQuota quota, string key, CancellationToken cancellationToken = default)
@@ -45,12 +53,12 @@ internal sealed class SparkQuotas(IDocumentStore store, ISparkSettings settings,
         var id = SparkQuotaUsage.IdFor(quota.Name, key);
         for (var attempt = 1; ; attempt++)
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             // Two concurrent uses must not both see the last free slot: the write fails if the document changed
             // since it was read (or appeared, for a new one), and the use is decided again.
-            session.Advanced.OptimisticConcurrencyMode = Raven.Client.Documents.Session.OptimisticConcurrencyMode.Writes;
+            session.OptimisticConcurrency = true;
             var now = timeProvider.GetUtcNow().UtcDateTime;
-            var usage = await session.LoadAsync<SparkQuotaUsage>(id, cancellationToken);
+            var usage = await session.LoadAsync<SparkQuotaUsage>(id.Value, cancellationToken);
             var isNew = usage is null;
             usage ??= new SparkQuotaUsage { Id = id };
             usage.Uses = usage.Uses.Where(u => u > now - window).OrderBy(u => u).ToList();
@@ -64,13 +72,13 @@ internal sealed class SparkQuotas(IDocumentStore store, ISparkSettings settings,
             usage.Uses.Add(now);
             usage.ExpiresAtUtc = now + window;
             if (isNew)
-                await session.StoreAsync(usage, string.Empty, id, cancellationToken);
+                await session.StoreAsync(usage, string.Empty, id.Value, cancellationToken);
             try
             {
                 await session.SaveChangesAsync(cancellationToken);
                 return new SparkQuotaDecision(true, limit, limit - usage.Uses.Count, null);
             }
-            catch (ConcurrencyException) when (attempt < Attempts)
+            catch (SparkStoreConcurrencyException) when (attempt < Attempts)
             {
                 logger.LogDebug("Quota {Quota} for {Key}: concurrent use, deciding again (attempt {Attempt}).", quota.Name, key, attempt);
             }
@@ -91,8 +99,8 @@ internal sealed class SparkQuotas(IDocumentStore store, ISparkSettings settings,
     {
         catalog.Require(quota);
         var (_, window) = await LimitsAsync(quota, cancellationToken);
-        using var session = store.OpenAsyncSession();
-        var usage = await session.LoadAsync<SparkQuotaUsage>(SparkQuotaUsage.IdFor(quota.Name, key), cancellationToken);
+        using var session = store.OpenSession();
+        var usage = await session.LoadAsync<SparkQuotaUsage>(SparkQuotaUsage.IdFor(quota.Name, key).Value, cancellationToken);
         var now = timeProvider.GetUtcNow().UtcDateTime;
         return usage?.Uses.Count(u => u > now - window) ?? 0;
     }
@@ -156,8 +164,12 @@ internal sealed class SparkQuotaCatalog
 }
 
 /// <summary>Applies <see cref="SparkQuotaAttribute"/> to custom actions, after every authorization gate.</summary>
-internal sealed class SparkQuotaGate(ISparkQuotas quotas, SparkQuotaCatalog catalog) : ISparkCustomActionGate
+[Register(typeof(MintPlayer.Spark.Abstractions.Actions.ISparkCustomActionGate), ServiceLifetime.Scoped, "SparkQuotasServices", Mode = ERegistrationMode.TryAddEnumerable)]
+internal sealed partial class SparkQuotaGate : ISparkCustomActionGate
 {
+    [Inject] private readonly ISparkQuotas quotas;
+    [Inject] private readonly SparkQuotaCatalog catalog;
+
     public async ValueTask BeforeExecuteAsync(SparkCustomActionGateContext context, CancellationToken cancellationToken)
     {
         foreach (var attribute in context.ActionType.GetCustomAttributes(typeof(SparkQuotaAttribute), inherit: true).Cast<SparkQuotaAttribute>())

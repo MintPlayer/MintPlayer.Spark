@@ -2,9 +2,7 @@ using System.Security.Claims;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Interceptors;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Catalogue;
 using SeoTester.Entities;
 using SeoTester.LookupReferences;
@@ -29,7 +27,7 @@ public sealed partial class SiteSaveInterceptor : IBeforeSave<Site>
     /// <summary>After the organizations package's default (registered later, D21), which the duplicate check reads.</summary>
     public InterceptorStage Stage => InterceptorStage.Finalize;
 
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly TimeProvider time;
 
     public async ValueTask OnBeforeSaveAsync(Site site, SaveContext context)
@@ -63,9 +61,8 @@ public sealed partial class SiteSaveInterceptor : IBeforeSave<Site>
         site.CreatedAtUtc = time.GetUtcNow().UtcDateTime;
 
         var organizationId = site.OrganizationId;
-        var exists = await session.Query<Site>()
-            .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(5)))
-            .AnyAsync(s => s.OrganizationId == organizationId && s.Origin == origin);
+        var exists = await session.AnyAsync(session.Query<Site>(TimeSpan.FromSeconds(5))
+            .Where(s => s.OrganizationId == organizationId && s.Origin == origin));
         if (exists)
             throw new SparkValidationException($"{origin} is already one of this organization's sites.");
     }
@@ -100,7 +97,7 @@ public sealed partial class CheckDefinitionSaveInterceptor : IBeforeSave<CheckDe
     /// <summary>After the organizations package's default (registered later, D21), which the duplicate check reads.</summary>
     public InterceptorStage Stage => InterceptorStage.Finalize;
 
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     public async ValueTask OnBeforeSaveAsync(CheckDefinition definition, SaveContext context)
     {
@@ -117,9 +114,9 @@ public sealed partial class CheckDefinitionSaveInterceptor : IBeforeSave<CheckDe
         definition.CheckId = definition.CheckId?.Trim() ?? string.Empty;
         if (!ShippedCatalogue.IsCheckId(definition.CheckId))
             throw new SparkValidationException("A check id is '<category>.<name>' in lower case, e.g. 'seo.title-present'.");
-        definition.Id = CheckDefinition.IdFor(definition.CheckId);
+        definition.Id = Id<CheckDefinition>.FromTrusted(CheckDefinition.IdFor(definition.CheckId));
         definition.SeededHash = null;
-        if (await session.Advanced.ExistsAsync(definition.Id))
+        if (await session.ExistsAsync(definition.Id))
             throw new SparkValidationException($"The check '{definition.CheckId}' already exists.");
     }
 }

@@ -1,0 +1,573 @@
+// The DWG file containers' writers: ACadSharp's DwgFileHeaderWriterBase, DwgFileHeaderWriterAC15 and
+// DwgFileHeaderWriterAC18 (IO/DWG/DwgStreamWriters @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md), the inverse of
+// filereader.pg. The section writers hand over each section's bytes; these lay them out in the file.
+//
+// R2007 (AC1021) is not written: its container (DwgFileHeaderWriterAC21, with its own LZ77 variant, Reed-Solomon
+// coding and CRC64 check data) is the one ACadSharp's files fail in (PRD §5.1, S4: "DWG 2007 (AC1021) can't be
+// written"), and Mercator does not offer it (D9).
+//
+// Where ACadSharp differs, after AutoCAD's twins (sample_AC1018 to AC1032; PRD §5.6, "Batch W2"):
+// - The R2004+ sections carry AutoCAD's section ids (Header 1 to AcDsPrototype_1b 13), and the section map lists the
+//   empty section 0 first, then the sections by id from the highest. ACadSharp numbers every section 0 and lists no
+//   empty section.
+// - The pages are written in the order the caller gives, which is AutoCAD's (DwgWriter); ACadSharp's follows its own
+//   section order.
+// - An uncompressed section is one page, its size rounded up to the caller's granularity (0x80, the preview's 0x400),
+//   as AutoCAD's are. ACadSharp cuts the summary info and the app info into pages of 0x100 and 0x80, and sizes the
+//   preview's page by `length % 0x400` where it means `/`.
+// - The metadata's section page amount is every page the page map lists, the two system pages included, as in all
+//   334 R2004+ DWGs of the real-survey corpus (AutoCAD's twins: 56 pages, ids to 58 with 55 and 56 unused); LibreDWG
+//   checks it. ACadSharp counts the data pages and the section map, without the page map.
+// - The page map's own size in the page map is the bytes it takes, and the last section's end address follows it.
+//   ACadSharp records its entries' padded size, which can be shorter than the page.
+import { Bytes, BinaryWriter } from "std.binary"
+import { List } from "std.collections"
+import { Encoding } from "std.encoding"
+import { cp1252 } from "std.encoding.cp1252"
+import { ACadVersion, versionName } from "../../types"
+import { Crc8, Crc32, DwgCheckSumCalculator, magicSequence } from "./crc"
+import { Lz77Ac18Compressor } from "./lz77ac18"
+import {
+  fileHeaderEndSentinel, sectionAcDbObjects, sectionAcDsPrototype, sectionAppInfo, sectionAuxHeader, sectionClasses,
+  sectionHandles, sectionHeader, sectionObjFreeSpace, sectionPreview, sectionRevHistory, sectionSummaryInfo,
+  sectionTemplate
+} from "./sections"
+
+// AcFssFcAJMB, the R2004+ metadata's file id, with its terminating zero.
+let fileIdWriterAC18: string = "AcFssFcAJMB"
+
+// The page types of R2004 and later.
+let dataPageType: i32 = 0x4163043B
+let sectionMapPageType: i32 = 0x4163003B
+let pageMapPageType: i32 = 0x41630E3B
+
+// A section's bytes as a section writer made them, and how an R2004+ file stores it: compressed in pages of 0x7400,
+// or stored in one page of `pageSize`.
+class DwgSectionData {
+  let name: string
+  let data: Bytes
+  let isCompressed: bool
+  let pageSize: i32
+
+  constructor(name: string, data: Bytes, isCompressed: bool, pageSize: i32) {
+    this.name = name
+    this.data = data
+    this.isCompressed = isCompressed
+    this.pageSize = pageSize
+  }
+
+  // A compressed section, in pages of 0x7400.
+  static fn compressed(name: string, data: Bytes): DwgSectionData => DwgSectionData(name, data, true, 0x7400)
+
+  // A stored section in one page, its size rounded up to `granularity` (AutoCAD's: 0x80, the preview's 0x400).
+  static fn stored(name: string, data: Bytes, granularity: i32): DwgSectionData {
+    var size = ((data.length + granularity - 1) / granularity) * granularity
+    if size == 0 {
+      size = granularity
+    }
+    return DwgSectionData(name, data, false, size)
+  }
+}
+
+// AutoCAD's section ids, as its R2004+ files number them; -1 for a section it does not write.
+fn sectionIdAC18(name: string): i32 {
+  if name == sectionHeader {
+    return 1
+  }
+  if name == sectionAuxHeader {
+    return 2
+  }
+  if name == sectionClasses {
+    return 3
+  }
+  if name == sectionHandles {
+    return 4
+  }
+  if name == sectionTemplate {
+    return 5
+  }
+  if name == sectionObjFreeSpace {
+    return 6
+  }
+  if name == sectionAcDbObjects {
+    return 7
+  }
+  if name == sectionRevHistory {
+    return 8
+  }
+  if name == sectionSummaryInfo {
+    return 9
+  }
+  if name == sectionPreview {
+    return 10
+  }
+  if name == sectionAppInfo {
+    return 11
+  }
+  if name == "AcDb:AppInfoHistory" {
+    return 12
+  }
+  if name == sectionAcDsPrototype {
+    return 13
+  }
+  return -1
+}
+
+// R2000's file header: 0x19 bytes, six locator records of 9 bytes, the CRC and the end sentinel.
+let fileHeaderSizeAC15: i32 = 0x61
+
+// The R2000 sections in the order the file holds them (AutoCAD's and ACadSharp's).
+let sectionOrderAC15: string[] = [
+  "AcDb:AuxHeader", "AcDb:Preview", "AcDb:Header", "AcDb:Classes", "AcDb:AcDbObjects", "AcDb:Handles",
+  "AcDb:ObjFreeSpace", "AcDb:Template"
+]
+
+// HandleSectionOffset of R2000: where the objects start in the file, which the handle map's offsets count from.
+fn objectsOffsetAC15(sections: List<DwgSectionData>): i32 {
+  var offset = fileHeaderSizeAC15
+  for name in sectionOrderAC15 {
+    if name == sectionAcDbObjects {
+      return offset
+    }
+    let found = findSection(sections, name)
+    if found != null {
+      offset += found.data.length
+    }
+  }
+  return offset
+}
+
+fn findSection(sections: List<DwgSectionData>, name: string): DwgSectionData? {
+  for section in sections {
+    if section.name == name {
+      return section
+    }
+  }
+  return null
+}
+
+// DwgFileHeaderWriterAC15: R2000. The file header with its six locator records, then the sections back to back. A
+// section the caller leaves out has a record at 0 of size 0, as AutoCAD's R2000 twin has its ObjFreeSpace.
+fn writeFileAC15(version: ACadVersion, codePageIndex: i32, sections: List<DwgSectionData>): Bytes {
+  let seekers = List<i32>()
+  let sizes = List<i32>()
+  var offset = fileHeaderSizeAC15
+  for name in sectionOrderAC15 {
+    let found = findSection(sections, name)
+    let size = if found != null { found.data.length } else { 0 }
+    seekers.add(if size > 0 { offset } else { 0 })
+    sizes.add(size)
+    offset += size
+  }
+
+  let out = BinaryWriter(offset)
+  // 0x00: the version string; 0x06: five zeros, ACADMAINTVER (15) and a 1.
+  out.writeBytes(Encoding.ascii().encode(versionNameOf(version)))
+  for i in 0..5 {
+    out.writeU8(0u8)
+  }
+  out.writeU8(15u8)
+  out.writeU8(1u8)
+  // 0x0D: the seeker of the preview's start sentinel.
+  out.writeI32(seekers[1])
+  // 0x11: ACadSharp's two bytes.
+  out.writeU8(0x1Bu8)
+  out.writeU8(0x19u8)
+  // 0x13: the code page; 0x15: the number of records.
+  out.writeU16((u16)codePageIndex)
+  out.writeI32(6)
+  // The records by number: Header 0, Classes 1, Handles 2, ObjFreeSpace 3, Template 4, AuxHeader 5.
+  let order: i32[] = [2, 3, 5, 6, 7, 0]
+  for i in 0..6 {
+    out.writeU8((u8)i)
+    out.writeI32(seekers[order[i]])
+    out.writeI32(sizes[order[i]])
+  }
+  // The CRC8 of everything before it, seed 0xC0C1, then the end sentinel.
+  let head = out.toBytes()
+  out.writeU16(Crc8.getCrcValue(0xC0C1u16, head, 0, head.length))
+  for b in fileHeaderEndSentinel {
+    out.writeU8(b)
+  }
+
+  for name in sectionOrderAC15 {
+    let found = findSection(sections, name)
+    if found != null {
+      out.writeBytes(found.data)
+    }
+  }
+  return out.toBytes()
+}
+
+// The version string of a version the writer writes (D9: R2000, R2004, R2010, R2013 and R2018).
+fn versionNameOf(version: ACadVersion): string {
+  if version == ACadVersion.AC1015 || version == ACadVersion.AC1018 || version == ACadVersion.AC1024
+      || version == ACadVersion.AC1027 || version == ACadVersion.AC1032 {
+    return versionName(version)
+  }
+  throw Error("Dwg version not supported for writing: ${(i32)version}")
+}
+
+// DwgLocalSectionMap as the writer fills it: a data page, or the section map or page map.
+class WrittenPage {
+  var pageNumber: i32 = 0
+  var seeker: i32 = 0
+  var size: i32 = 0
+  var offset: i53 = 0
+  var compressedSize: i32 = 0
+
+  constructor() {
+  }
+}
+
+// DwgSectionDescriptor as the writer fills it.
+class WrittenSection {
+  let name: string
+  let sectionId: i32
+  let size: i53
+  let maxPageSize: i32
+  let compressedCode: i32
+  let pages: List<WrittenPage>
+
+  constructor(name: string, sectionId: i32, size: i53, maxPageSize: i32, compressedCode: i32) {
+    this.name = name
+    this.sectionId = sectionId
+    this.size = size
+    this.maxPageSize = maxPageSize
+    this.compressedCode = compressedCode
+    this.pages = List<WrittenPage>()
+  }
+}
+
+// DwgFileHeaderWriterAC18: R2004 and later, R2007 aside. 0x100 bytes of file header, the data pages in the caller's
+// order, the section map and the page map, then the metadata again at the end.
+class DwgFileWriterAC18 {
+  private let out: BinaryWriter
+  private let pages: List<WrittenPage>
+  private let written: List<WrittenSection>
+  private let compressor: Lz77Ac18Compressor
+
+  constructor() {
+    this.out = BinaryWriter(0x10000)
+    this.pages = List<WrittenPage>()
+    this.written = List<WrittenSection>()
+    this.compressor = Lz77Ac18Compressor()
+  }
+
+  static fn write(version: ACadVersion, maintenanceVersion: i32, codePageIndex: i32,
+      sections: List<DwgSectionData>): Bytes {
+    let writer = DwgFileWriterAC18()
+    return writer.writeFile(version, maintenanceVersion, codePageIndex, sections)
+  }
+
+  fn writeFile(version: ACadVersion, maintenanceVersion: i32, codePageIndex: i32, sections: List<DwgSectionData>): Bytes {
+    let versionName = versionNameOf(version)
+    for i in 0..0x100 {
+      this.out.writeU8(0u8)
+    }
+    for section in sections {
+      this.addSection(section)
+    }
+    let dataPages = this.pages.count
+    let sectionMapId = dataPages + 1
+    let pageMapId = dataPages + 2
+    this.writeSectionMap()
+    let pageMap = this.writePageMap()
+
+    let secondHeaderAddr = this.out.position
+    // The page map lists every page: the data pages and the two system pages.
+    let metadata = this.metadata(pageMap, pageMapId, sectionMapId, dataPages + 2, secondHeaderAddr)
+    this.out.writeBytes(metadata)
+    let end = this.out.position
+
+    // The file header at 0.
+    this.out.position = 0
+    this.out.writeBytes(Encoding.ascii().encode(versionName))
+    for i in 0..5 {
+      this.out.writeU8(0u8)
+    }
+    // 0x0B: the maintenance version; 0x0C: 3; 0x0D: the preview's address (its page's data).
+    this.out.writeU8((u8)(maintenanceVersion & 0xFF))
+    this.out.writeU8(3u8)
+    this.out.writeI32(this.sectionDataAddress(sectionPreview))
+    // 0x11: the writing program's DWG version (33) and maintenance version; 0x13: the code page; 0x15: 3 zeros.
+    this.out.writeU8(33u8)
+    this.out.writeU8((u8)(maintenanceVersion & 0xFF))
+    this.out.writeU16((u16)codePageIndex)
+    this.out.writeU8(0u8)
+    this.out.writeU8(0u8)
+    this.out.writeU8(0u8)
+    // 0x18: security type 0; 0x1C: unknown 0; 0x20: the summary info's address; 0x24: no VBA project; 0x28: 0x80;
+    // 0x2C: the app info's address; 0x30 to 0x80: zeros.
+    this.out.writeI32(0)
+    this.out.writeI32(0)
+    this.out.writeI32(this.sectionDataAddress(sectionSummaryInfo))
+    this.out.writeI32(0)
+    this.out.writeI32(0x80)
+    this.out.writeI32(this.sectionDataAddress(sectionAppInfo))
+    for i in 0..80 {
+      this.out.writeU8(0u8)
+    }
+    // 0x80: the metadata, then the magic sequence's last 20 bytes.
+    this.out.writeBytes(metadata)
+    this.out.writeBytes(magicSequence.slice(236, 256))
+    this.out.position = end
+    return this.out.toBytes()
+  }
+
+  // Where a section's first page's data starts (its seeker plus the 0x20-byte page header); 0 without one.
+  private fn sectionDataAddress(name: string): i32 {
+    for section in this.written {
+      if section.name == name && section.pages.count > 0 {
+        return section.pages[0].seeker + 0x20
+      }
+    }
+    return 0
+  }
+
+  // AddSection: the section's whole pages, then the rest unless it is only zeros, which the reader fills in.
+  private fn addSection(section: DwgSectionData) {
+    let id = sectionIdAC18(section.name)
+    if id < 0 {
+      throw Error("The DWG writer has no section id for '${section.name}'.")
+    }
+    let descriptor = WrittenSection(section.name, id, (i53)section.data.length, section.pageSize,
+      if section.isCompressed { 2 } else { 1 })
+    this.written.add(descriptor)
+    let data = section.data
+    let fullPages = data.length / section.pageSize
+    var offset = 0
+    for i in 0..fullPages {
+      this.writeDataPage(descriptor, data, offset, section.pageSize, section.isCompressed)
+      offset += section.pageSize
+    }
+    let rest = data.length - offset
+    if rest > 0 && !onlyZeros(data, offset, rest) {
+      this.writeDataPage(descriptor, data, offset, rest, section.isCompressed)
+    }
+  }
+
+  // craeteLocalSection: a page of `pageSize` (the rest padded with zeros), compressed or not, behind its masked
+  // header; a compressed page is padded to 32 bytes with the magic sequence.
+  private fn writeDataPage(descriptor: WrittenSection, data: Bytes, offset: i32, count: i32, isCompressed: bool) {
+    let page = Bytes(descriptor.maxPageSize)
+    data.copyTo(page, 0, offset, count)
+    let payload = if isCompressed { this.compress(page) } else { page }
+    let padding = DwgCheckSumCalculator.compressionCalculator(payload.length)
+    if !isCompressed && padding != 0 {
+      throw Error("A stored DWG page must be a multiple of 32 bytes: ${payload.length}.")
+    }
+
+    let written = WrittenPage()
+    written.pageNumber = this.pages.count + 1
+    written.seeker = this.out.position
+    written.offset = (i53)offset
+    written.compressedSize = payload.length
+    let oda = DwgCheckSumCalculator.calculate(0u32, payload, 0, payload.length)
+    let pageSize = payload.length + 32 + padding
+    let header = dataPageHeader(descriptor.sectionId, payload.length, pageSize, (i53)offset, 0u32, oda)
+    let checksum = DwgCheckSumCalculator.calculate(oda, header, 0, header.length)
+    let masked = dataPageHeader(descriptor.sectionId, payload.length, pageSize, (i53)offset, checksum, oda)
+    maskPageHeader(masked, written.seeker)
+    this.out.writeBytes(masked)
+    this.out.writeBytes(payload)
+    this.out.writeBytes(magicSequence.slice(0, padding))
+    written.size = this.out.position - written.seeker
+    descriptor.pages.add(written)
+    this.pages.add(written)
+  }
+
+  private fn compress(data: Bytes): Bytes {
+    let dest = BinaryWriter(data.length / 2 + 64)
+    this.compressor.compressInto(data, 0, data.length, dest)
+    return dest.toBytes()
+  }
+
+  // writeDescriptors: the section map, the empty section first and then the sections by id from the highest.
+  private fn writeSectionMap() {
+    let map = BinaryWriter()
+    map.writeI32(this.written.count + 1)
+    map.writeI32(2)
+    map.writeI32(0x7400)
+    map.writeI32(0)
+    map.writeI32(this.written.count + 1)
+    writeDescriptor(map, WrittenSection("", 0, 0, 0x7400, 2))
+    var id = 13
+    while id >= 1 {
+      for section in this.written {
+        if section.sectionId == id {
+          writeDescriptor(map, section)
+        }
+      }
+      id -= 1
+    }
+    let page = this.writeSystemPage(sectionMapPageType, map.toBytes())
+    // Padded to 32 bytes with the magic sequence.
+    let padding = DwgCheckSumCalculator.compressionCalculator(this.out.position - page.seeker)
+    this.out.writeBytes(magicSequence.slice(0, padding))
+    page.size = this.out.position - page.seeker
+  }
+
+  // writeRecords: the page map, every page's number and size, its own included. Its own size changes what it
+  // compresses to, so it reserves a size in steps of 32 bytes until its compressed entries fit, and pads up to it with
+  // the magic sequence (AutoCAD reserves 2208 bytes in both twins).
+  private fn writePageMap(): WrittenPage {
+    let written = WrittenPage()
+    written.pageNumber = this.pages.count + 1
+    written.seeker = this.out.position
+    var ownSize = 0
+    var compressed = this.compress(this.pageMapEntries(written.pageNumber, ownSize))
+    ownSize = ((20 + compressed.length + 0x1F) / 0x20) * 0x20
+    var entries = this.pageMapEntries(written.pageNumber, ownSize)
+    compressed = this.compress(entries)
+    while 20 + compressed.length > ownSize {
+      ownSize += 0x20
+      entries = this.pageMapEntries(written.pageNumber, ownSize)
+      compressed = this.compress(entries)
+    }
+    written.size = ownSize
+    this.writeSystemPageCompressed(pageMapPageType, entries.length, compressed)
+    this.out.writeBytes(magicSequence.slice(0, ownSize - 20 - compressed.length))
+    this.pages.add(written)
+    return written
+  }
+
+  private fn pageMapEntries(pageNumber: i32, ownSize: i32): Bytes {
+    let entries = BinaryWriter()
+    for page in this.pages {
+      entries.writeI32(page.pageNumber)
+      entries.writeI32(page.size)
+    }
+    entries.writeI32(pageNumber)
+    entries.writeI32(ownSize)
+    return entries.toBytes()
+  }
+
+  // setSeeker and compressChecksum: a system page, its 20-byte header (not masked) and its compressed data.
+  private fn writeSystemPage(type: i32, data: Bytes): WrittenPage {
+    let written = WrittenPage()
+    written.pageNumber = this.pages.count + 1
+    written.seeker = this.out.position
+    this.writeSystemPageCompressed(type, data.length, this.compress(data))
+    this.pages.add(written)
+    return written
+  }
+
+  private fn writeSystemPageCompressed(type: i32, decompressedSize: i32, compressed: Bytes) {
+    let header = systemPageHeader(type, decompressedSize, compressed.length, 0u32)
+    var checksum = DwgCheckSumCalculator.calculate(0u32, header, 0, header.length)
+    checksum = DwgCheckSumCalculator.calculate(checksum, compressed, 0, compressed.length)
+    this.out.writeBytes(systemPageHeader(type, decompressedSize, compressed.length, checksum))
+    this.out.writeBytes(compressed)
+  }
+
+  // writeFileHeader: the 0x6C bytes of metadata, their CRC32 (seed 0, over all of them with the CRC as 0), then XORed
+  // with the magic sequence.
+  private fn metadata(pageMap: WrittenPage, pageMapId: i32, sectionMapId: i32, listedPages: i32,
+      secondHeaderAddr: i32): Bytes {
+    let meta = BinaryWriter(0x6C)
+    meta.writeBytes(cp1252().encode(fileIdWriterAC18))
+    meta.writeU8(0u8)
+    meta.writeI32(0)
+    meta.writeI32(0x6C)
+    meta.writeI32(0x04)
+    // Root tree node gap, lowermost left and right tree node gaps, an unknown 1.
+    meta.writeI32(0)
+    meta.writeI32(0)
+    meta.writeI32(0)
+    meta.writeI32(1)
+    // The last page's id and end address (relative to 0x100), the second header's address.
+    meta.writeI32(pageMap.pageNumber)
+    meta.writeU64((u64)(pageMap.seeker + pageMap.size - 0x100))
+    meta.writeU64((u64)secondHeaderAddr)
+    // The gap amount and the section page amount.
+    meta.writeU32(0u32)
+    meta.writeU32((u32)listedPages)
+    meta.writeI32(0x20)
+    meta.writeI32(0x80)
+    meta.writeI32(0x40)
+    // The page map's id and address (relative to 0x100), the section map's id, the page array size, the gap array.
+    meta.writeU32((u32)pageMapId)
+    meta.writeU64((u64)(pageMap.seeker - 0x100))
+    meta.writeU32((u32)sectionMapId)
+    meta.writeU32((u32)pageMapId)
+    meta.writeU32(0u32)
+    meta.writeU32(0u32)
+    let bytes = meta.toBytes()
+    let crc = Crc32.finish(Crc32.update(Crc32.start(0u32), bytes, 0, bytes.length))
+    let withCrc = BinaryWriter(0x6C)
+    withCrc.writeBytes(bytes.slice(0, 0x68))
+    withCrc.writeU32(crc)
+    let result = withCrc.toBytes()
+    Crc32.decryptInPlace(result)
+    return result
+  }
+}
+
+fn writeDescriptor(map: BinaryWriter, section: WrittenSection) {
+  map.writeU64((u64)section.size)
+  map.writeI32(section.pages.count)
+  map.writeI32(section.maxPageSize)
+  map.writeI32(1)
+  map.writeI32(section.compressedCode)
+  map.writeI32(section.sectionId)
+  map.writeI32(0)
+  let name = Bytes(64)
+  let encoded = cp1252().encode(section.name)
+  let length = if encoded.length < 64 { encoded.length } else { 64 }
+  encoded.copyTo(name, 0, 0, length)
+  map.writeBytes(name)
+  for page in section.pages {
+    map.writeI32(page.pageNumber)
+    map.writeI32(page.compressedSize)
+    map.writeU64((u64)page.offset)
+  }
+}
+
+// A data page's header: its type, the section id, the data's size, the page's size, where it starts in the section,
+// the checksum and the data's own checksum (the "unknown" ODA writes, which AutoCAD fills).
+fn dataPageHeader(sectionId: i32, compressedSize: i32, pageSize: i32, offset: i53, checksum: u32, oda: u32): Bytes {
+  let header = BinaryWriter(32)
+  header.writeI32(dataPageType)
+  header.writeI32(sectionId)
+  header.writeI32(compressedSize)
+  header.writeI32(pageSize)
+  header.writeU64((u64)offset)
+  header.writeU32(checksum)
+  header.writeU32(oda)
+  return header.toBytes()
+}
+
+// applyMask: a data page's header XORed with 0x4164536B ^ its position, a long at a time.
+fn maskPageHeader(header: Bytes, seeker: i32) {
+  let mask = 0x4164536B ^ seeker
+  var i = 0
+  while i < header.length {
+    header[i] = header[i] ^ (u8)(mask & 0xFF)
+    header[i + 1] = header[i + 1] ^ (u8)((mask >> 8) & 0xFF)
+    header[i + 2] = header[i + 2] ^ (u8)((mask >> 16) & 0xFF)
+    header[i + 3] = header[i + 3] ^ (u8)((mask >> 24) & 0xFF)
+    i += 4
+  }
+}
+
+// writePageHeaderData: a system page's header, its type, the data's sizes, compression 2 and the checksum.
+fn systemPageHeader(type: i32, decompressedSize: i32, compressedSize: i32, checksum: u32): Bytes {
+  let header = BinaryWriter(20)
+  header.writeI32(type)
+  header.writeI32(decompressedSize)
+  header.writeI32(compressedSize)
+  header.writeI32(2)
+  header.writeU32(checksum)
+  return header.toBytes()
+}
+
+// checkEmptyBytes.
+fn onlyZeros(data: Bytes, offset: i32, count: i32): bool {
+  for i in offset..offset + count {
+    if data[i] != 0u8 {
+      return false
+    }
+  }
+  return true
+}

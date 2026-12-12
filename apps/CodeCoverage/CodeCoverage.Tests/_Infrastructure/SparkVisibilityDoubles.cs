@@ -17,7 +17,7 @@ internal static class SparkVisibilityDoubles
         visibility.GetManagedOwnersAsync().Returns(_ => visibility.GetAllowedOwnersAsync());
         visibility.CanManageRepositoryAsync(Arg.Any<Repository>())
             .Returns(call => visibility.CanManageOwnerAsync(call.Arg<Repository>().OwnerKey));
-        visibility.GetAdministeredRepositoryIdsAsync().Returns(Task.FromResult(Array.Empty<string>()));
+        visibility.GetAdministeredRepositoryIdsAsync().Returns(Task.FromResult<IReadOnlyCollection<string>>([]));
         return visibility;
     }
 }

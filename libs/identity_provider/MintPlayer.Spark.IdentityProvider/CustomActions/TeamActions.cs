@@ -6,7 +6,6 @@ using MintPlayer.Spark.Abstractions.Retry;
 using MintPlayer.Spark.IdentityProvider.Actions;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.IdentityProvider.CustomActions;
 
@@ -17,7 +16,7 @@ namespace MintPlayer.Spark.IdentityProvider.CustomActions;
 internal sealed partial class InviteMemberAction : ICustomAction
 {
     [Inject] private readonly IManager manager;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly OidcPortalAccess access;
     [Inject] private readonly OidcInvitations invitations;
     [Inject] private readonly OidcAudit audit;
@@ -58,7 +57,7 @@ internal sealed partial class InviteMemberAction : ICustomAction
         }
 
         var token = await invitations.InviteAsync(app, email, role, access.UserId!, cancellationToken);
-        await audit.RecordAsync(session, OidcAuditKinds.MemberInvited, access.UserId, app.Id, ipAddress: access.IpAddress,
+        await audit.RecordAsync(session, OidcAuditKinds.MemberInvited, access.UserId, app.Id.Value, ipAddress: access.IpAddress,
             details: new Dictionary<string, string> { ["role"] = role }, ct: cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
 
@@ -75,7 +74,7 @@ internal sealed partial class InviteMemberAction : ICustomAction
 internal sealed partial class ResendInvitationAction : ICustomAction
 {
     [Inject] private readonly IManager manager;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly OidcPortalAccess access;
     [Inject] private readonly OidcInvitations invitations;
     [Inject] private readonly OidcAudit audit;
@@ -97,7 +96,7 @@ internal sealed partial class ResendInvitationAction : ICustomAction
                 continue;
             if (await invitations.InviteAsync(app, email, pending.Role, access.UserId!, cancellationToken) is { } token)
                 sends.Add((email, pending.Role, token));
-            await audit.RecordAsync(session, OidcAuditKinds.MemberInvited, access.UserId, app.Id, ipAddress: access.IpAddress,
+            await audit.RecordAsync(session, OidcAuditKinds.MemberInvited, access.UserId, app.Id.Value, ipAddress: access.IpAddress,
                 details: new Dictionary<string, string> { ["role"] = pending.Role, ["resent"] = "true" }, ct: cancellationToken);
         }
 
@@ -117,7 +116,7 @@ internal sealed partial class ResendInvitationAction : ICustomAction
 internal sealed partial class RemoveMemberAction : ICustomAction
 {
     [Inject] private readonly IManager manager;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly OidcPortalAccess access;
     [Inject] private readonly OidcAudit audit;
 
@@ -143,7 +142,7 @@ internal sealed partial class RemoveMemberAction : ICustomAction
         {
             member.Status = OidcMemberStatuses.Revoked;
             member.InvitationHash = null;
-            await audit.RecordAsync(session, OidcAuditKinds.MemberRemoved, access.UserId, app.Id, member.UserId, access.IpAddress,
+            await audit.RecordAsync(session, OidcAuditKinds.MemberRemoved, access.UserId, app.Id.Value, member.UserId, access.IpAddress,
                 new Dictionary<string, string> { ["role"] = member.Role }, cancellationToken);
         }
 
@@ -160,7 +159,7 @@ internal sealed partial class RemoveMemberAction : ICustomAction
 internal sealed partial class SwitchToLiveAction : ICustomAction
 {
     [Inject] private readonly IManager manager;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly OidcPortalAccess access;
     [Inject] private readonly OidcAudit audit;
     [Inject] private readonly Configuration.SparkIdentityProviderOptions options;
@@ -178,7 +177,7 @@ internal sealed partial class SwitchToLiveAction : ICustomAction
         if (options.Apps.RequireReviewToGoLive && !await access.IsAdministratorAsync())
         {
             app.GoLiveReview = new OidcReviewDecision { Status = OidcScopeStatuses.Pending, RequestedAt = DateTime.UtcNow, RequestedBy = access.UserId };
-            await audit.RecordAsync(session, OidcAuditKinds.GoLiveRequested, access.UserId, app.Id, ipAddress: access.IpAddress, ct: cancellationToken);
+            await audit.RecordAsync(session, OidcAuditKinds.GoLiveRequested, access.UserId, app.Id.Value, ipAddress: access.IpAddress, ct: cancellationToken);
             await session.SaveChangesAsync(cancellationToken);
             manager.Client.Notify(manager.GetTranslatedMessage("identityProvider.goLiveRequested"), NotificationKind.Info);
         }
@@ -186,7 +185,7 @@ internal sealed partial class SwitchToLiveAction : ICustomAction
         {
             app.Mode = OidcApplicationModes.Live;
             app.GoLiveReview = null;
-            await audit.RecordAsync(session, OidcAuditKinds.ApplicationModeSwitched, access.UserId, app.Id, ipAddress: access.IpAddress,
+            await audit.RecordAsync(session, OidcAuditKinds.ApplicationModeSwitched, access.UserId, app.Id.Value, ipAddress: access.IpAddress,
                 details: new Dictionary<string, string> { ["mode"] = app.Mode }, ct: cancellationToken);
             await session.SaveChangesAsync(cancellationToken);
             manager.Client.Notify(manager.GetTranslatedMessage("identityProvider.nowLive"), NotificationKind.Success);
@@ -199,7 +198,7 @@ internal sealed partial class SwitchToLiveAction : ICustomAction
 internal sealed partial class SwitchToDevelopmentAction : ICustomAction
 {
     [Inject] private readonly IManager manager;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly OidcPortalAccess access;
     [Inject] private readonly OidcAudit audit;
 
@@ -214,7 +213,7 @@ internal sealed partial class SwitchToDevelopmentAction : ICustomAction
         if (app.Mode == OidcApplicationModes.Development) return;
 
         app.Mode = OidcApplicationModes.Development;
-        await audit.RecordAsync(session, OidcAuditKinds.ApplicationModeSwitched, access.UserId, app.Id, ipAddress: access.IpAddress,
+        await audit.RecordAsync(session, OidcAuditKinds.ApplicationModeSwitched, access.UserId, app.Id.Value, ipAddress: access.IpAddress,
             details: new Dictionary<string, string> { ["mode"] = app.Mode }, ct: cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
         manager.Client.RefreshAttribute(args.Parent, nameof(OidcApplication.Mode));
@@ -224,6 +223,6 @@ internal sealed partial class SwitchToDevelopmentAction : ICustomAction
 /// <summary>Loads the application a team row action was invoked under (the sub-query's container).</summary>
 internal static class OidcTeam
 {
-    public static async Task<OidcApplication?> LoadAsync(CustomActionArgs args, IAsyncDocumentSession session, CancellationToken ct)
+    public static async Task<OidcApplication?> LoadAsync(CustomActionArgs args, ISparkSession session, CancellationToken ct)
         => args.QueryParent?.Id is { Length: > 0 } id ? await session.LoadAsync<OidcApplication>(id, ct) : null;
 }

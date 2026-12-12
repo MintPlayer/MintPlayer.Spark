@@ -8,6 +8,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MimeKit;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Messaging.Abstractions;
 
 namespace MintPlayer.Spark.MailManager.Transports;
@@ -51,8 +52,11 @@ public interface ISparkMailTransport
 }
 
 /// <summary>SMTP through MailKit, one connection per send (<c>Spark:Mail:Smtp</c>).</summary>
-internal sealed class SmtpMailTransport(IOptions<SparkMailOptions> options, ILogger<SmtpMailTransport> logger) : ISparkMailTransport
+internal sealed partial class SmtpMailTransport : ISparkMailTransport
 {
+    [Inject] private readonly IOptions<SparkMailOptions> options;
+    [Inject] private readonly ILogger<SmtpMailTransport> logger;
+
     /// <summary>A loopback relay is a local catcher, not the internet.</summary>
     public bool DeliversToRealRecipients => !IsLoopback(options.Value.Smtp.Host);
 
@@ -123,8 +127,11 @@ internal sealed class SmtpMailTransport(IOptions<SparkMailOptions> options, ILog
 /// so Mailpit shows the exact MIME a relay would get. Adds Mailpit's <c>X-Tags</c>: the template, the
 /// lane (<c>transactional</c>/<c>bulk</c>) and <see cref="SparkMailMailpitOptions.Tags"/>.
 /// </summary>
-internal sealed class MailpitMailTransport(IOptions<SparkMailOptions> options, ILogger<MailpitMailTransport> logger) : ISparkMailTransport
+internal sealed partial class MailpitMailTransport : ISparkMailTransport
 {
+    [Inject] private readonly IOptions<SparkMailOptions> options;
+    [Inject] private readonly ILogger<MailpitMailTransport> logger;
+
     public bool DeliversToRealRecipients => false;
 
     public Task SendAsync(MimeMessage message, MailboxAddress envelopeFrom, MailboxAddress recipient, CancellationToken cancellationToken)
@@ -162,8 +169,11 @@ internal sealed class MailpitMailTransport(IOptions<SparkMailOptions> options, I
 }
 
 /// <summary>Writes each mail as <c>{deliveryId}.eml</c> into <c>Spark:Mail:PickupFolder</c> — development and demo apps.</summary>
-internal sealed class PickupFolderMailTransport(IOptions<SparkMailOptions> options, IHostEnvironment environment) : ISparkMailTransport
+internal sealed partial class PickupFolderMailTransport : ISparkMailTransport
 {
+    [Inject] private readonly IOptions<SparkMailOptions> options;
+    [Inject] private readonly IHostEnvironment environment;
+
     internal string Folder => Path.Combine(environment.ContentRootPath, options.Value.PickupFolder!);
 
     public bool DeliversToRealRecipients => false;

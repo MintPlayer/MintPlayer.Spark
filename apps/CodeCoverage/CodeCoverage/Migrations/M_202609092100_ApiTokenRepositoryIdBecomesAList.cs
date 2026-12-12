@@ -44,10 +44,18 @@ public partial class M_202609092100_ApiTokenRepositoryIdBecomesAList : ISparkMig
     public static string? Description =>
         "Move ApiToken.RepositoryGitHubId into the GithubRepositories document-id list";
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IDocumentStore? raven;
+
+    /// <summary>RavenDB's store: the documents this migration converts were only ever written to RavenDB (#756 PRD D3 (b)).</summary>
+    private IDocumentStore store => raven ?? throw new InvalidOperationException("A RavenDB migration ran without RavenDB.");
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
+        // RavenDB only (#756 PRD D3 (b)): IDocumentStore is registered by UseRavenDb alone, and a database on another
+        // store never held these documents.
+        if (raven is null)
+            return;
+
         var operation = await store.Operations.SendAsync(
             new PatchByQueryOperation(new IndexQuery
             {

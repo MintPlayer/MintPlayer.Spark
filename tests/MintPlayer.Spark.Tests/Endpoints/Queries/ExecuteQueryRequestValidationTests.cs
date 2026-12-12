@@ -22,20 +22,20 @@ public class ExecuteQueryRequestValidationTests(ExecuteQueryRequestValidationTes
     /// One host and one seed for the class (M8 item 5). Every case seeded the same two people and
     /// then only read, so the seed moved to class setup and the cases share it.
     /// </summary>
-    public sealed class Host : SharedSparkHost<TestSparkContext>
+    public sealed class Host : SparkSharedHost<TestSparkContext>
     {
         protected override SparkEndpointFactory<TestSparkContext> CreateFactory()
-            => new SparkEndpointFactory(Store, [Model()]);
+            => new SparkEndpointFactory(Database, [Model()]);
 
         public override async Task InitializeAsync()
         {
             await base.InitializeAsync();
 
-            using var session = Store.OpenAsyncSession();
-            session.Advanced.WaitForIndexesAfterSaveChanges(RavenIndexingExtensions.DefaultTimeout, throwOnTimeout: true);
-            await session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1");
-            await session.StoreAsync(new Person { FirstName = "Bob", LastName = "Jones" }, "people/2");
-            await session.SaveChangesAsync();
+            await Factory.SeedAsync(async session =>
+            {
+                await session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1");
+                await session.StoreAsync(new Person { FirstName = "Bob", LastName = "Jones" }, "people/2");
+            });
         }
     }
 
@@ -167,7 +167,7 @@ public class ExecuteQueryRequestValidationTests(ExecuteQueryRequestValidationTes
     public async Task Sort_validation_is_not_reachable_without_the_query_right()
     {
         // Otherwise 400-vs-404 would tell an unauthorized caller which attribute names exist.
-        await using var denied = new SparkEndpointFactory(Store, [Model()], security: SparkTestSecurity.Empty);
+        await using var denied = new SparkEndpointFactory(Database, [Model()], security: SparkTestSecurity.Empty);
         using var client = new SparkClient(denied.CreateClient(), ownsClient: true);
 
         var ex = (await new Func<Task>(() => client.ExecuteQueryAsync(

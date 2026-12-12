@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Authorization.Extensions;
+using MintPlayer.Spark.Abstractions.Builder;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using MintPlayer.Spark.Authorization.Identity;
@@ -14,6 +16,9 @@ namespace MintPlayer.Spark.Tests.Authorization.Identity;
 /// </summary>
 public class RoleStoreTests : SparkTestDriver
 {
+    /// <summary>The users' and roles' documents, so a relational store has their tables.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddAuthentication<SparkUser>();
+
     private RoleStore CreateStore() => new(Store);
 
     [Fact]
@@ -213,10 +218,12 @@ public class RoleStoreTests : SparkTestDriver
         await creating.CreateAsync(new SparkRole { Name = "B" }, CancellationToken.None);
         creating.Dispose();
 
-        await Store.WaitForIndexingAsync();
+        await WaitForConsistencyAsync();
 
         using var reading = CreateStore();
-        var roles = await reading.Roles.ToListAsync();
+        // Listed through a session of the same store: Identity's queryable is the store's own (#777).
+        using var listing = OpenSession();
+        var roles = await listing.ToListAsync(reading.Roles);
         var names = roles.Select(r => r.Name).ToList();
 
         names.Should().BeEquivalentTo(["A", "B"]);

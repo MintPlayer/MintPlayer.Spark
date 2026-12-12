@@ -1,3 +1,5 @@
+using MintPlayer.SourceGenerators.Attributes;
+
 namespace SeoTester.Legal;
 
 /// <summary>
@@ -44,11 +46,12 @@ public sealed class SeoLegalOptions
 }
 
 /// <summary>Logs, in production, which <see cref="SeoLegalOptions"/> values the legal pages still show as "to be completed". A warning, never a failure.</summary>
-internal sealed class LegalConfigurationCheck(
-    Microsoft.Extensions.Options.IOptions<SeoLegalOptions> options,
-    IHostEnvironment environment,
-    ILogger<LegalConfigurationCheck> logger) : IHostedService
+internal sealed partial class LegalConfigurationCheck : IHostedService
 {
+    [Inject] private readonly Microsoft.Extensions.Options.IOptions<SeoLegalOptions> options;
+    [Inject] private readonly IHostEnvironment environment;
+    [Inject] private readonly ILogger<LegalConfigurationCheck> logger;
+
     public Task StartAsync(CancellationToken cancellationToken)
     {
         if (environment.IsProduction() && options.Value.Missing() is { Count: > 0 } missing)

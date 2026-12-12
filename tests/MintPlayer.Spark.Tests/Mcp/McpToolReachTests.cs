@@ -20,25 +20,23 @@ namespace MintPlayer.Spark.Tests.Mcp;
 /// types. Neither widens a write, another action, another tool, or the generic tools; <c>security.json</c> and row security
 /// still decide. <c>GuardedDoc</c> is exposed <c>Read</c>; <c>FilteredDoc</c> is <c>None</c> (McpTestHost).
 /// </summary>
-public class McpToolReachTests(SparkSharedDatabase database)
-    : SparkSharedTestDriver(database), IClassFixture<SparkSharedDatabase>
+public class McpToolReachTests(McpSharedDatabase database)
+    : SparkSharedTestDriver(database), IClassFixture<McpSharedDatabase>
 {
     private const string FilteredId = "FilteredDocs/reach-alice";
     private const string GuardedId = "GuardedDocs/reach-visible";
 
     private readonly ReachCounter counter = new();
 
-    private async Task SeedAsync()
+    private Task SeedAsync() => SeedAsync(async session =>
     {
-        using var session = Store.OpenAsyncSession();
         await session.StoreAsync(new FilteredDoc { Name = "beta", Owner = "alice" }, FilteredId);
         await session.StoreAsync(new GuardedDoc { Name = "alpha", IsVisible = true }, GuardedId);
-        await session.SaveChangesAsync();
-    }
+    });
 
     private SparkEndpointFactory<GuardedContext> Host(Action<SparkMcpOptions>? configure = null)
         => McpTestHost.Create<GuardedContext>(
-            Store,
+            Database,
             McpTestHost.Models(),
             SparkTestSecurity.Permissive,
             mcp =>
@@ -79,8 +77,8 @@ public class McpToolReachTests(SparkSharedDatabase database)
         var save = await CallAsync(factory.CreateClient(), "acme_filtered_save", new { id = FilteredId }, Bearer("alice"));
 
         save.ToolText.Should().Be("loaded, save refused", "McpReadsThrough lends the read layers only");
-        using var session = Store.OpenAsyncSession();
-        (await session.LoadAsync<FilteredDoc>(FilteredId)).Name.Should().Be("beta");
+        using var session = OpenSession();
+        (await session.LoadAsync<FilteredDoc>(FilteredId))!.Name.Should().Be("beta");
     }
 
     [Fact]
@@ -118,7 +116,7 @@ public class McpToolReachTests(SparkSharedDatabase database)
     [Fact]
     public void A_read_only_tool_that_runs_an_action_refuses_startup()
     {
-        var act = () => McpTestHost.Create<GuardedContext>(Store, McpTestHost.Models(), SparkTestSecurity.Permissive, mcp => mcp.AddTools<MisdeclaredTools>()).CreateClient();
+        var act = () => McpTestHost.Create<GuardedContext>(Database, McpTestHost.Models(), SparkTestSecurity.Permissive, mcp => mcp.AddTools<MisdeclaredTools>()).CreateClient();
 
         act.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("[McpRunsAction]");
     }

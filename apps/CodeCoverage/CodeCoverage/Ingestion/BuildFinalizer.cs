@@ -1,7 +1,7 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Ingestion;
 
@@ -12,7 +12,12 @@ namespace CodeCoverage.Ingestion;
 /// </summary>
 public static class BuildFinalizer
 {
-    public static async Task Finalize(IAsyncDocumentSession session, IForgeIntegrationResolver forges, Build build, string reason, CancellationToken cancellationToken)
+    /// <param name="webhooks">
+    /// CodeCoverage's webhooks (D34): <c>coverage.build.completed</c> is queued in the scope's session (#536 D50), which
+    /// <paramref name="session"/> is, so it goes out only if the caller's SaveChanges commits the finalize. Nothing is queued
+    /// while webhooks are off.
+    /// </param>
+    public static async Task Finalize(ISparkSession session, IForgeIntegrationResolver forges, Build build, string reason, CancellationToken cancellationToken, Webhooks.CoverageWebhookQueue? webhooks = null)
     {
         if (build.Status == "Finalized")
             return;
@@ -29,10 +34,10 @@ public static class BuildFinalizer
         // upload behind #415. Empty and zero must not be different things.
         build.Coverage ??= new CoverageSummary();
 
-        if (build.Id is not null)
+        if (!build.Id.IsEmpty)
         {
-            await MaterializeTreeSummary(session, build.Id, cancellationToken);
-            build.FlagCoverage = await MaterializeFlagSummaries(session, build.Id, cancellationToken);
+            await MaterializeTreeSummary(session, build.Id.Value, cancellationToken);
+            build.FlagCoverage = await MaterializeFlagSummaries(session, build.Id.Value, cancellationToken);
         }
 
         if (build.Commit is not null)
@@ -49,72 +54,66 @@ public static class BuildFinalizer
                 // finalized build of the commit and carries the rest forward.
                 // LatestBuildId still points at the newest finalized build for
                 // readers that predate the assembly.
-                commit.LatestBuildId = build.Id;
+                commit.LatestBuildId = build.Id.Value;
+
+                if (webhooks is not null)
+                    await webhooks.EnqueueCompletedAsync(build, cancellationToken);
             }
         }
     }
 
-    private static async Task MaterializeTreeSummary(IAsyncDocumentSession session, string buildId, CancellationToken cancellationToken)
+    private static async Task MaterializeTreeSummary(ISparkSession session, string buildId, CancellationToken cancellationToken)
     {
         var summary = new BuildTreeSummary { BuildId = buildId };
-        await using (var stream = await session.Advanced.StreamAsync<FileCoverage>(
-            startsWith: $"{buildId}/files/", token: cancellationToken))
+        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(FileCoverage.FilesPrefix(buildId), cancellationToken))
         {
-            while (await stream.MoveNextAsync())
+            var file = streamed.Document;
+            summary.Files.Add(new TreeFileSummary
             {
-                var file = stream.Current.Document;
-                summary.Files.Add(new TreeFileSummary
-                {
-                    Path = file.Path,
-                    Matched = file.Matched,
-                    LinesCovered = file.Lines.Count(l => l.Status != LineStatus.NotCovered),
-                    LinesCoverable = file.Lines.Count,
-                });
-            }
+                Path = file.Path,
+                Matched = file.Matched,
+                LinesCovered = file.Lines.Count(l => l.Status != LineStatus.NotCovered),
+                LinesCoverable = file.Lines.Count,
+            });
         }
 
         await session.StoreAsync(summary, BuildTreeSummary.DocumentId(buildId), cancellationToken);
     }
 
     /// <summary>
-    /// Streams every per-flag file document ({buildId}/flags/{flag}/files/…)
-    /// into per-flag tree summaries and totals. One stream covers all flags —
-    /// the flag is read back out of the id. Ids without "/files/" under the
-    /// prefix are the per-flag trees a previous finalize wrote; skipped, then
-    /// overwritten. Null (not empty) when no session carried a flag, so old
+    /// Streams every per-flag file document (<see cref="FileCoverage.FlagDocumentId"/>:
+    /// FileCoverages/{build}/flags/{flag}/files/…) into per-flag tree summaries and totals. One stream
+    /// covers all flags — the flag is read back out of the id. An id without "/files/" after the flag is
+    /// skipped. Null (not empty) when no session carried a flag, so old
     /// unflagged builds and flagless repos look the same.
     /// </summary>
     private static async Task<Dictionary<string, CoverageSummary>?> MaterializeFlagSummaries(
-        IAsyncDocumentSession session, string buildId, CancellationToken cancellationToken)
+        ISparkSession session, string buildId, CancellationToken cancellationToken)
     {
-        var prefix = $"{buildId}/flags/";
+        var prefix = FileCoverage.FlagsPrefix(buildId);
         var trees = new Dictionary<string, BuildTreeSummary>(StringComparer.Ordinal);
 
-        await using (var stream = await session.Advanced.StreamAsync<FileCoverage>(
-            startsWith: prefix, token: cancellationToken))
+        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(prefix, cancellationToken))
         {
-            while (await stream.MoveNextAsync())
+            if (streamed.Id is not { } id)
+                continue;
+            var rest = id.AsSpan(prefix.Length);
+            var slash = rest.IndexOf('/');
+            if (slash < 0 || !rest[slash..].StartsWith("/files/"))
+                continue;
+            var flag = rest[..slash].ToString();
+
+            if (!trees.TryGetValue(flag, out var tree))
+                trees[flag] = tree = new BuildTreeSummary { BuildId = buildId };
+
+            var file = streamed.Document;
+            tree.Files.Add(new TreeFileSummary
             {
-                if (stream.Current.Id is not { } id)
-                    continue;
-                var rest = id.AsSpan(prefix.Length);
-                var slash = rest.IndexOf('/');
-                if (slash < 0 || !rest[slash..].StartsWith("/files/"))
-                    continue;
-                var flag = rest[..slash].ToString();
-
-                if (!trees.TryGetValue(flag, out var tree))
-                    trees[flag] = tree = new BuildTreeSummary { BuildId = buildId };
-
-                var file = stream.Current.Document;
-                tree.Files.Add(new TreeFileSummary
-                {
-                    Path = file.Path,
-                    Matched = file.Matched,
-                    LinesCovered = file.Lines.Count(l => l.Status != LineStatus.NotCovered),
-                    LinesCoverable = file.Lines.Count,
-                });
-            }
+                Path = file.Path,
+                Matched = file.Matched,
+                LinesCovered = file.Lines.Count(l => l.Status != LineStatus.NotCovered),
+                LinesCoverable = file.Lines.Count,
+            });
         }
 
         if (trees.Count == 0)

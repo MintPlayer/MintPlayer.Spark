@@ -40,7 +40,7 @@ public class DatabaseAccessCanBlockTests : SparkTestDriver
     {
         await base.InitializeAsync();
         _factory = new SparkEndpointFactory<GuardedContext>(
-            Store,
+            Database,
             [GuardedDocModel.For(DocTypeId), PlainDocModel.For(PlainTypeId)],
             configureServices: services =>
             {
@@ -57,7 +57,7 @@ public class DatabaseAccessCanBlockTests : SparkTestDriver
     }
 
     private Task SeedAsync(params object[] docs)
-        => base.SeedAsync(async session =>
+        => _factory.SeedAsync(async session =>
         {
             foreach (var d in docs) await session.StoreAsync(d);
         });

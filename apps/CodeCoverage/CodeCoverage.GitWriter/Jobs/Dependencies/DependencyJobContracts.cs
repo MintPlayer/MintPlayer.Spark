@@ -52,6 +52,18 @@ public class DependencyPatchJobWire : DependencyCommitJobWire
 
     /// <summary>#613 item 2: the lookup's non-computed platform locations, which a platform group's SDK move may edit.</summary>
     public List<PlatformLocationWire>? PlatformLocations { get; set; }
+
+    /// <summary>companion-pins-PRD F3: coverage.yml's <c>follow</c> rules, re-parsed from the default branch by the bot.</summary>
+    public List<FollowRuleWire>? Follow { get; set; }
+}
+
+/// <summary>One coverage.yml <c>follow</c> rule (<see cref="CodeCoverage.Git.Dependencies.DependencyFollowRule"/>).</summary>
+public sealed class FollowRuleWire
+{
+    public string? Dependency { get; set; }
+    public string? Path { get; set; }
+    public string? Match { get; set; }
+    public string? Version { get; set; }
 }
 
 /// <summary>One platform location the lookup reported (platform-record.schema.json).</summary>
@@ -71,6 +83,10 @@ public sealed class PlatformLocationWire
 public sealed class DependencyWorkRefWire : DependencyPatchJobWire
 {
     public string? PlanJson { get; set; }
+
+    /// <summary>#658: the plan commit also moves the root <c>global.json</c> to the plan's SDK (<see cref="GlobalJsonPreset"/>).
+    /// The bot sets it only for a repository whose pinned action declares <c>sdk-preset</c>.</summary>
+    public bool PresetSdk { get; set; }
 
     /// <summary>The lease: the commit the work ref must still be at; null replaces whatever is there (a bot-owned ref a
     /// crashed run may have left).</summary>
@@ -130,6 +146,24 @@ public sealed class DependencyFilesWire : DependencyCommitJobWire
 public sealed class VersioningOnboardingWire : DependencyCommitJobWire
 {
     public List<DependencyFileWire>? Files { get; set; }
+
+    /// <summary>#638 D15: a line's narrowing commit (project files and global.json) instead of its workflows.</summary>
+    public bool Narrow { get; set; }
+
+    /// <summary>multi-target-dependency-split-PRD P7 (M7): the central package management conversion commit on the default
+    /// branch instead of the onboarding's.</summary>
+    public bool Central { get; set; }
+
+    /// <summary>#657 M5: <c>format</c> or <c>lint</c>, a FormatRepository or LintRepository run's commit: <see cref="Patch"/>
+    /// applied on <c>expected_sha</c> under <see cref="FormatPatchValidator"/>, pushed to <see cref="DependencyBranches.FormatOf"/>.
+    /// No <see cref="Files"/> then.</summary>
+    public string? Format { get; set; }
+
+    /// <summary>With <see cref="Format"/>: the run's <c>merge-queue-patch</c>, base64.</summary>
+    public string? Patch { get; set; }
+
+    /// <summary>With <see cref="Format"/>: the repository's <c>exclude</c> globs (D11), which the patch may not touch.</summary>
+    public List<string>? Exclude { get; set; }
 }
 
 /// <summary><c>DELETE /jobs/dependencies/work-ref</c>: removes the work ref after a run (R14), only while it is at

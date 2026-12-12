@@ -41,6 +41,30 @@ public class TagVersionTests
                 .Should().Be(Math.Sign(PackageVersion.Parse(left).CompareTo(PackageVersion.Parse(right))), $"{left} vs {right}");
     }
 
+    // #693 D11: the pack reads back exactly the notes the engine wrote into the tag.
+    [Fact]
+    public void Reads_the_notes_the_engine_froze_in_the_tag()
+    {
+        var tag = new VersionTag("Acme.Core", PackageVersion.Parse("1.2.0"));
+        var notes = "### Fixes\n- notes: in a line (#3)\n- Ünïcode (#4)";
+
+        TagVersion.NotesForPackage(new TagAnnotation(null, "1.0.0", Notes: notes).Format(tag), tag.Name, null).Should().Be(notes);
+        TagVersion.NotesForPackage(new TagAnnotation(null, "1.0.0").Format(tag), tag.Name, null).Should().Be("");
+        TagVersion.NotesForPackage("hand-made tag", tag.Name, null).Should().Be("");
+    }
+
+    [Fact]
+    public void Cuts_long_notes_at_a_line_and_links_the_Release()
+    {
+        var line = "- " + new string('x', 98) + "\n";
+        var message = "Acme.Core 1.2.0\n\nnotes:\n" + string.Concat(Enumerable.Repeat(line, 400));
+
+        var cut = TagVersion.NotesForPackage(message, "Acme.Core/v1.2.0", "https://github.com/acme/widgets.git");
+
+        cut.Length.Should().BeLessThanOrEqualTo(TagVersion.MaxPackageNotes);
+        cut.Should().EndWith("x\n\n… The full notes: https://github.com/acme/widgets/releases/tag/Acme.Core/v1.2.0");
+    }
+
     [Fact]
     public void Takes_the_highest_tag_of_its_own_package_only()
     {
@@ -49,6 +73,38 @@ public class TagVersionTests
         TagVersion.Highest(tags, "Lib/v").Should().Be("1.11.0-rc.1");
         TagVersion.Highest(["Lib.Core/v9.0.0", "v1.0.0"], "Lib/v").Should().BeNull();
     }
+
+    [Fact]
+    public void On_a_line_takes_the_highest_tag_of_the_packages_major_only()
+    {
+        // #638 P1: Tools' 10.x line reached master's 11.0.1-rc.1 and packed it over the 10.0.0 the engine had just tagged.
+        var tags = new[] { "Lib/v10.0.0", "Lib/v10.0.1", "Lib/v11.0.1-rc.1", "Lib/v9.4.0" };
+
+        TagVersion.Highest(tags, "Lib/v", 10).Should().Be("10.0.1");
+        TagVersion.Highest(tags, "Lib/v", 8).Should().BeNull();
+        TagVersion.Highest(tags, "Lib/v", null).Should().Be("11.0.1-rc.1");
+    }
+
+    [Theory]
+    [InlineData("Lib=10;Other=21", "Lib", 10)]
+    [InlineData(" Other=21 ; Lib = 10 ", "Lib", 10)]
+    [InlineData("Lib.Core=10", "Lib", null)]
+    [InlineData("Lib=x", "Lib", null)]
+    [InlineData("", "Lib", null)]
+    [InlineData(null, "Lib", null)]
+    public void Reads_a_packages_major_from_the_actions_map(string? map, string id, int? major)
+        => TagVersion.MajorOf(map, id).Should().Be(major);
+
+    [Theory]
+    [InlineData(null, "release/dotnet-10.x", 10)]
+    [InlineData("release/dotnet-10.x", "123/merge", 10)]
+    [InlineData("", "gh-readonly-queue/release/dotnet-10.x/pr-12-0123abcd", 10)]
+    [InlineData(null, "release/angular-22.x", null)]
+    [InlineData(null, "master", null)]
+    [InlineData(null, "release/dotnet-010.x", null)]
+    [InlineData(null, null, null)]
+    public void Without_the_action_a_dotnet_lines_major_comes_from_the_branch(string? baseRef, string? refName, int? major)
+        => TagVersion.BranchMajor(baseRef, refName).Should().Be(major);
 
     [Fact]
     public void Refuses_a_prefix_that_is_not_a_package_id()
@@ -117,6 +173,27 @@ public class TagVersionTests
 
             task.Execute().Should().BeTrue();
             task.Version.Should().Be("1.5.0-preview.2");
+
+            // #638 D2/D10: the action's map names Lib's major on the line; a tag of another major is never taken, and
+            // a line with no tag of its major warns MPV006 (an error where the repository opts in).
+            task.Majors = "Lib=1";
+            task.Execute().Should().BeTrue();
+            task.Version.Should().Be("1.5.0-preview.2");
+            task.Majors = "Lib=3";
+            task.Execute().Should().BeTrue();
+            task.Version.Should().Be(TagVersion.Untagged);
+            engine.Warnings.Should().HaveCount(3).And.EndWith("MPV006");
+
+            // Without the action, a dotnet line's branch gives the major, preferred while any tag of it is reachable.
+            task.Majors = null;
+            Run(repo, "tag", "-a", "-m", "newer", "Lib/v3.0.0");
+            task.GitHubRefName = "release/dotnet-1.x";
+            task.Execute().Should().BeTrue();
+            task.Version.Should().Be("1.5.0-preview.2");
+            task.GitHubRefName = "release/dotnet-2.x";
+            task.Execute().Should().BeTrue();
+            task.Version.Should().Be("3.0.0");
+            engine.Warnings.Should().HaveCount(3);
         }
         finally
         {

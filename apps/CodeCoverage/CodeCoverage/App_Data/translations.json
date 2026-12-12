@@ -1,6 +1,27 @@
 {
   "$schema": "../../../../schemas/translations.schema.json",
+  "account": {
+    "clearAvatarConfirmation": {
+      "en": "Remove this account's custom avatar? The picture is erased for good, and the forge's avatar is shown again.",
+      "fr": "Supprimer l'avatar personnalisé de ce compte ? L'image est effacée définitivement et l'avatar de la forge est de nouveau affiché.",
+      "nl": "De eigen avatar van dit account verwijderen? De afbeelding wordt definitief gewist en de avatar van de forge wordt weer getoond."
+    }
+  },
   "actions": {
+    "ClearAvatar": {
+      "label": {
+        "en": "Remove custom avatar",
+        "fr": "Supprimer l'avatar personnalisé",
+        "nl": "Eigen avatar verwijderen"
+      }
+    },
+    "ConvertCentralPackages": {
+      "label": {
+        "en": "Convert central package management",
+        "fr": "Convertir la gestion centralisée des paquets",
+        "nl": "Centraal pakketbeheer omzetten"
+      }
+    },
     "DeleteData": {
       "label": {
         "en": "Delete data",
@@ -13,6 +34,20 @@
         "en": "Enable dependency updates",
         "fr": "Activer les mises à jour des dépendances",
         "nl": "Dependency-updates inschakelen"
+      }
+    },
+    "FormatRepository": {
+      "label": {
+        "en": "Format repository",
+        "fr": "Formater le dépôt",
+        "nl": "Repository formatteren"
+      }
+    },
+    "LintRepository": {
+      "label": {
+        "en": "Lint repository",
+        "fr": "Linter le dépôt",
+        "nl": "Repository linten"
       }
     },
     "Resync": {
@@ -128,6 +163,48 @@
       "en": "Welcome to Coverage",
       "fr": "Bienvenue sur Coverage",
       "nl": "Welkom bij Coverage"
+    }
+  },
+  "centralPackages": {
+    "chooseMessage": {
+      "en": "Each selected .NET repository gets a pull request that moves its package versions into Directory.Packages.props, or back into each PackageReference. Nothing changes until it is merged.",
+      "fr": "Chaque dépôt .NET sélectionné reçoit une pull request qui déplace les versions de ses paquets dans Directory.Packages.props, ou les remet dans chaque PackageReference. Rien ne change avant la fusion.",
+      "nl": "Elke geselecteerde .NET-repository krijgt een pull request die de pakketversies naar Directory.Packages.props verplaatst, of terug naar elke PackageReference. Er verandert niets tot die gemerged is."
+    },
+    "chooseTitle": {
+      "en": "Convert central package management",
+      "fr": "Convertir la gestion centralisée des paquets",
+      "nl": "Centraal pakketbeheer omzetten"
+    },
+    "from": {
+      "en": "Stop using it",
+      "fr": "Ne plus l'utiliser",
+      "nl": "Niet meer gebruiken"
+    },
+    "notOpened": {
+      "en": "{0} was not converted: {1}",
+      "fr": "{0} n'a pas été converti : {1}",
+      "nl": "{0} is niet omgezet: {1}"
+    },
+    "opened": {
+      "en": "Central package management pull request for {0}: {1}",
+      "fr": "Pull request de gestion centralisée des paquets pour {0} : {1}",
+      "nl": "Pull request voor centraal pakketbeheer voor {0}: {1}"
+    },
+    "reason.notFound": {
+      "en": "The repository was not found.",
+      "fr": "Le dépôt est introuvable.",
+      "nl": "De repository is niet gevonden."
+    },
+    "reason.notManaged": {
+      "en": "You cannot manage this repository's settings.",
+      "fr": "Vous ne pouvez pas gérer les paramètres de ce dépôt.",
+      "nl": "Je kunt de instellingen van deze repository niet beheren."
+    },
+    "to": {
+      "en": "Use it",
+      "fr": "L'utiliser",
+      "nl": "Gebruiken"
     }
   },
   "dependencyOnboarding": {
@@ -413,6 +490,68 @@
       "nl": "Alleen organisatie-eigenaars en repository-admins kunnen dependency-updates inschakelen."
     }
   },
+  "formatting": {
+    "chooseMessage": {
+      "en": "Each selected repository's formatting.yml workflow runs on its default branch, and its changes become a pull request. You are notified when it opens. The merge queue still waits for the reviews and checks the repository requires.",
+      "fr": "Le workflow formatting.yml de chaque dépôt sélectionné s'exécute sur sa branche par défaut, et ses modifications deviennent une pull request. Vous êtes averti à son ouverture. La file de fusion attend toujours les revues et les vérifications exigées par le dépôt.",
+      "nl": "De formatting.yml-workflow van elke geselecteerde repository draait op de standaardbranch, en de wijzigingen worden een pull request. Je krijgt een melding wanneer die opent. De merge queue wacht nog steeds op de reviews en checks die de repository vereist."
+    },
+    "chooseTitle": {
+      "en": "Open the pull requests",
+      "fr": "Ouvrir les pull requests",
+      "nl": "De pull requests openen"
+    },
+    "notStarted": {
+      "en": "{0} was not started: {1}",
+      "fr": "{0} n'a pas été lancé : {1}",
+      "nl": "{0} is niet gestart: {1}"
+    },
+    "open": {
+      "en": "Open the pull request",
+      "fr": "Ouvrir la pull request",
+      "nl": "De pull request openen"
+    },
+    "openAndQueue": {
+      "en": "Open it and add it to the merge queue",
+      "fr": "L'ouvrir et l'ajouter à la file de fusion",
+      "nl": "Openen en aan de merge queue toevoegen"
+    },
+    "reason.notFound": {
+      "en": "The repository was not found.",
+      "fr": "Le dépôt est introuvable.",
+      "nl": "De repository is niet gevonden."
+    },
+    "reason.notManaged": {
+      "en": "You cannot manage this repository's settings.",
+      "fr": "Vous ne pouvez pas gérer les paramètres de ce dépôt.",
+      "nl": "Je kunt de instellingen van deze repository niet beheren."
+    },
+    "reason.notSetUp": {
+      "en": "Set up Formatting first: its default branch has no .github/workflows/formatting.yml.",
+      "fr": "Configurez d'abord Formatting : sa branche par défaut n'a pas de .github/workflows/formatting.yml.",
+      "nl": "Stel eerst Formatting in: de standaardbranch heeft geen .github/workflows/formatting.yml."
+    },
+    "reason.running": {
+      "en": "A run is already going; its outcome arrives as a notification.",
+      "fr": "Une exécution est déjà en cours ; son résultat arrivera en notification.",
+      "nl": "Er loopt al een run; het resultaat komt als melding."
+    },
+    "reason.unreadable": {
+      "en": "The default branch could not be read from the forge.",
+      "fr": "La branche par défaut n'a pas pu être lue depuis la forge.",
+      "nl": "De standaardbranch kon niet van de forge gelezen worden."
+    },
+    "started": {
+      "en": "Started.",
+      "fr": "Lancé.",
+      "nl": "Gestart."
+    },
+    "startedOn": {
+      "en": "Running formatting.yml on {0}; you are notified when its pull request opens.",
+      "fr": "formatting.yml s'exécute sur {0} ; vous serez averti à l'ouverture de sa pull request.",
+      "nl": "formatting.yml draait op {0}; je krijgt een melding wanneer de pull request opent."
+    }
+  },
   "mcpUi": {
     "addressTitle": {
       "en": "Server address",
@@ -529,11 +668,6 @@
       "fr": "Interrogez votre agent de code IA (Claude Code, Codex, Gemini, Copilot…) sur votre couverture : quels fichiers ont le plus de lignes non couvertes, quelles lignes d'une pull request aucun test n'exécute, quels commits ont fait baisser la couverture. Il écrit ensuite les tests dans votre copie locale. L'agent se connecte en votre nom et ne voit que les dépôts que vous pouvez voir ; il ne peut rien modifier dans CodeCoverage. Les dépôts publics fonctionnent sans connexion.",
       "nl": "Vraag je AI-codeeragent (Claude Code, Codex, Gemini, Copilot…) naar je coverage: welke bestanden de meeste niet-gedekte regels hebben, welke regels van een pull request geen enkele test uitvoert, welke commits de coverage verlaagden. Daarna schrijft hij de tests in je checkout. De agent meldt zich aan als jou en ziet alleen de repositories die jij kunt zien; hij kan niets wijzigen in CodeCoverage. Publieke repositories werken zonder aanmelden."
     },
-    "navLink": {
-      "en": "AI agents",
-      "fr": "Agents IA",
-      "nl": "AI-agents"
-    },
     "other": {
       "oauth": {
         "en": "Any MCP client that supports Streamable HTTP and OAuth sign-in works with this address:",
@@ -635,9 +769,33 @@
             "nl": "Avatar"
           }
         },
+        "Changelog": {
+          "description": {
+            "en": "Whether the app keeps a changelog of this account's repositories and corrects their pull-request titles for it. Off by default: it edits somebody else's pull requests.",
+            "fr": "Si l'app tient un changelog des dépôts de ce compte et corrige pour cela les titres de leurs pull requests. Désactivé par défaut : cela modifie les pull requests d'autres personnes.",
+            "nl": "Of de app een changelog bijhoudt van de repositories van dit account en daarvoor hun pull-requesttitels corrigeert. Standaard uit: het past pull requests van anderen aan."
+          },
+          "label": {
+            "en": "Changelog",
+            "fr": "Changelog",
+            "nl": "Changelog"
+          }
+        },
         "Connection": {
           "description": {
             "en": "Whether we can still act on this account's repositories."
+          }
+        },
+        "CustomAvatar": {
+          "description": {
+            "en": "A profile picture the account's owner uploaded, shown instead of the forge's avatar.",
+            "fr": "Une photo de profil téléversée par le propriétaire du compte, affichée à la place de l'avatar de la forge.",
+            "nl": "Een profielfoto die de eigenaar van het account uploadde, getoond in plaats van de avatar van de forge."
+          },
+          "label": {
+            "en": "Custom avatar",
+            "fr": "Avatar personnalisé",
+            "nl": "Eigen avatar"
           }
         },
         "DeleteBranchOnPrClose": {
@@ -869,6 +1027,18 @@
             "nl": "Groottelabels"
           }
         },
+        "PrTemplate": {
+          "description": {
+            "en": "Whether onboarding adds a \"Type of change\" section to the pull-request template.",
+            "fr": "Si l'onboarding ajoute une section « Type of change » au modèle de pull request.",
+            "nl": "Of de onboarding een sectie \"Type of change\" toevoegt aan het pull-requestsjabloon."
+          },
+          "label": {
+            "en": "PR template",
+            "fr": "Modèle de PR",
+            "nl": "PR-sjabloon"
+          }
+        },
         "PrTitleCorrection": {
           "description": {
             "en": "Rewrite pull-request titles to \"<type>: <title> (#issue)\", in every repository of this account that does not decide for itself.",
@@ -896,6 +1066,11 @@
             "en": "Release per version tag",
             "fr": "Release par tag de version",
             "nl": "Release per versietag"
+          }
+        },
+        "ReleaseRole": {
+          "description": {
+            "en": "The lowest GitHub repository role whose holders may promote the release lines with /release, in every repository of this account that does not set its own."
           }
         },
         "Type": {
@@ -1029,6 +1204,50 @@
         "Scope": {
           "description": {
             "en": "\"Account\" (all repos of a user/org) or \"Repository\" (one repo)."
+          }
+        }
+      }
+    },
+    "BackportAttempt": {
+      "attributes": {
+        "Branch": {
+          "description": {
+            "en": "The release line."
+          }
+        },
+        "Detail": {
+          "description": {
+            "en": "Why it failed or conflicts."
+          }
+        },
+        "LogId": {
+          "description": {
+            "en": "The log of the request that made this attempt: the /backport command's, or the label's or merge's own."
+          }
+        },
+        "Outcome": {
+          "description": {
+            "en": "What became of it: opened, draft, regenerating, conflicts, failed, …"
+          }
+        },
+        "PullRequest": {
+          "description": {
+            "en": "The backport pull request, when one was opened."
+          }
+        },
+        "Source": {
+          "description": {
+            "en": "The backported pull request."
+          }
+        },
+        "SourceAuthor": {
+          "description": {
+            "en": "Who opened the backported pull request."
+          }
+        },
+        "SourceSha": {
+          "description": {
+            "en": "Its merge commit on the default branch."
           }
         }
       }
@@ -1495,6 +1714,89 @@
             "en": "Uploaded",
             "fr": "Envoyé",
             "nl": "Geüpload"
+          }
+        }
+      }
+    },
+    "ChangelogRelease": {
+      "attributes": {
+        "Notes": {
+          "description": {
+            "en": "The release notes, as markdown."
+          }
+        },
+        "Package": {
+          "description": {
+            "en": "The package id."
+          }
+        },
+        "Prerelease": {
+          "description": {
+            "en": "A prerelease version."
+          }
+        },
+        "ReleasedAtUtc": {
+          "description": {
+            "en": "When the Release was published."
+          }
+        },
+        "Repository": {
+          "description": {
+            "en": "The repository the package was released from."
+          }
+        },
+        "Tag": {
+          "description": {
+            "en": "The version tag; the Release carries the same name."
+          }
+        },
+        "Target": {
+          "description": {
+            "en": "The branch or commit the Release names."
+          }
+        },
+        "Version": {
+          "description": {
+            "en": "The version released."
+          }
+        }
+      }
+    },
+    "CommandInvocation": {
+      "attributes": {
+        "Actor": {
+          "description": {
+            "en": "The commenter's forge login (the signed webhook's sender)."
+          }
+        },
+        "Command": {
+          "description": {
+            "en": "The command as the bot understood it, such as /approve Angular."
+          }
+        },
+        "LogId": {
+          "description": {
+            "en": "The command's log: its own (a /backport's attempts point at it too), or the merge-queue run's for /queue."
+          }
+        },
+        "Message": {
+          "description": {
+            "en": "The sentence the user can act on: what happened, or why nothing did."
+          }
+        },
+        "Number": {
+          "description": {
+            "en": "The pull request or issue the comment is on."
+          }
+        },
+        "Outcome": {
+          "description": {
+            "en": "Where the command stands: received, started, done, nothing changed, refused or failed."
+          }
+        },
+        "Repository": {
+          "description": {
+            "en": "The repository the command was written in."
           }
         }
       }
@@ -2980,6 +3282,18 @@
             "nl": "Badgetoken"
           }
         },
+        "Changelog": {
+          "description": {
+            "en": "Whether the app keeps a changelog for this repository, or the account's setting.",
+            "fr": "Si l'app tient un changelog pour ce dépôt, ou le réglage du compte.",
+            "nl": "Of de app een changelog bijhoudt voor deze repository, of de instelling van het account."
+          },
+          "label": {
+            "en": "Changelog",
+            "fr": "Changelog",
+            "nl": "Changelog"
+          }
+        },
         "Connection": {
           "description": {
             "en": "Whether the GitHub App can still see this repository.",
@@ -3350,6 +3664,18 @@
             "nl": "Groottelabels van kracht"
           }
         },
+        "PrTemplate": {
+          "description": {
+            "en": "Whether onboarding adds a \"Type of change\" section to this repository's pull-request template, or the account's setting.",
+            "fr": "Si l'onboarding ajoute une section « Type of change » au modèle de pull request de ce dépôt, ou le réglage du compte.",
+            "nl": "Of de onboarding een sectie \"Type of change\" toevoegt aan het pull-requestsjabloon van deze repository, of de instelling van het account."
+          },
+          "label": {
+            "en": "PR template",
+            "fr": "Modèle de PR",
+            "nl": "PR-sjabloon"
+          }
+        },
         "PrTitleCorrection": {
           "description": {
             "en": "Rewrite this repository's pull-request titles to \"<type>: <title> (#issue)\", or follow the account.",
@@ -3389,6 +3715,11 @@
             "en": "Release per version tag",
             "fr": "Release par tag de version",
             "nl": "Release per versietag"
+          }
+        },
+        "ReleaseRole": {
+          "description": {
+            "en": "The lowest GitHub repository role whose holders may promote the release lines with /release in this repository, or the account's setting."
           }
         }
       }
@@ -3548,6 +3879,25 @@
             "nl": "Dependency-updates"
           }
         },
+        "DotnetRepository": {
+          "label": {
+            "en": ".NET repository",
+            "fr": "Dépôt .NET",
+            "nl": ".NET-repository"
+          }
+        },
+        "Formatting": {
+          "description": {
+            "en": "Add the formatting workflow: format or lint the repository on demand, and let the merge queue resolve conflicts that differ only in formatting.",
+            "fr": "Ajouter le workflow de formatage : formater ou linter le dépôt à la demande, et laisser la file de fusion résoudre les conflits qui ne diffèrent que par la mise en forme.",
+            "nl": "De formatting-workflow toevoegen: de repository op aanvraag formatteren of linten, en de merge queue conflicten laten oplossen die alleen in opmaak verschillen."
+          },
+          "label": {
+            "en": "Formatting",
+            "fr": "Formatage",
+            "nl": "Opmaak"
+          }
+        },
         "MergeQueue": {
           "description": {
             "en": "Merge approved pull requests one after the other, each tested on the latest default branch.",
@@ -3570,6 +3920,18 @@
             "en": "Release lines",
             "fr": "Lignes de release",
             "nl": "Releaselijnen"
+          }
+        },
+        "SdkFromGlobalJson": {
+          "description": {
+            "en": "Let the workflows' setup-dotnet steps install the SDK global.json names instead of a pinned dotnet-version, here and on the .NET release lines; needs dependency updates or release lines.",
+            "fr": "Faire installer par les étapes setup-dotnet des workflows le SDK indiqué dans global.json au lieu d'un dotnet-version figé, ici et sur les lignes de release .NET ; nécessite les mises à jour des dépendances ou les lignes de release.",
+            "nl": "De setup-dotnet-stappen van de workflows de SDK uit global.json laten installeren in plaats van een vaste dotnet-version, hier en op de .NET-releaselijnen; vereist afhankelijkheidsupdates of releaselijnen."
+          },
+          "label": {
+            "en": "SDK from global.json",
+            "fr": "SDK depuis global.json",
+            "nl": "SDK uit global.json"
           }
         },
         "SizeLabels": {
@@ -3612,6 +3974,18 @@
             "nl": "Admins mogen mergen via een pull request"
           }
         },
+        "LineRequiredChecks": {
+          "description": {
+            "en": "Checks a pull request into a release line must pass. A line runs the workflows of its own tree, so an older line may lack a check the default branch has; pick only checks its pull requests report.",
+            "fr": "Checks qu'une pull request vers une ligne de release doit réussir. Une ligne exécute les workflows de son propre arbre : une ligne plus ancienne peut ne pas avoir un check de la branche par défaut ; choisissez uniquement les checks que ses pull requests signalent.",
+            "nl": "Checks waar een pull request naar een release-lijn voor moet slagen. Een lijn draait de workflows van haar eigen boom, dus een oudere lijn mist misschien een check van de standaardbranch; kies alleen checks die haar pull requests rapporteren."
+          },
+          "label": {
+            "en": "Required checks on release lines",
+            "fr": "Checks requis sur les lignes de release",
+            "nl": "Vereiste checks op release-lijnen"
+          }
+        },
         "RequiredApprovals": {
           "description": {
             "en": "Approving reviews a pull request needs before it can be queued. 0 suits a single maintainer.",
@@ -3635,6 +4009,42 @@
             "fr": "Checks requis",
             "nl": "Vereiste checks"
           }
+        },
+        "SummaryJob": {
+          "description": {
+            "en": "The one CI job that waits for every other job and fails when any of them fails (Spark's is pull-request). With it, the rulesets require this job and the App's own checks only, so renaming, joining or splitting another job never touches them. The App never edits workflows: add the job yourself, on every branch the rulesets cover. Leave it empty to require each picked check.",
+            "fr": "Le seul job CI qui attend tous les autres et échoue dès que l'un d'eux échoue (celui de Spark est pull-request). Avec lui, les rulesets n'exigent que ce job et les checks de l'App elle-même : renommer, fusionner ou scinder un autre job ne les touche jamais. L'App ne modifie jamais les workflows : ajoutez le job vous-même, sur chaque branche couverte par les rulesets. Laissez vide pour exiger chaque check choisi.",
+            "nl": "De ene CI-job die op alle andere jobs wacht en faalt zodra er één faalt (die van Spark heet pull-request). Daarmee vereisen de rulesets alleen deze job en de eigen checks van de App, zodat het hernoemen, samenvoegen of splitsen van een andere job ze nooit raakt. De App bewerkt nooit workflows: voeg de job zelf toe, op elke branch die de rulesets dekken. Laat leeg om elke gekozen check te vereisen."
+          },
+          "label": {
+            "en": "Summary job",
+            "fr": "Job récapitulatif",
+            "nl": "Samenvattende job"
+          }
+        }
+      }
+    },
+    "UpcomingChangelog": {
+      "attributes": {
+        "Branch": {
+          "description": {
+            "en": "The release line, or the default branch."
+          }
+        },
+        "Commit": {
+          "description": {
+            "en": "The commit the notes were composed at."
+          }
+        },
+        "Repository": {
+          "description": {
+            "en": "The repository the line belongs to."
+          }
+        },
+        "UpdatedAtUtc": {
+          "description": {
+            "en": "When the notes were composed."
+          }
         }
       }
     },
@@ -3648,6 +4058,11 @@
         "Repository": {
           "description": {
             "en": "The Repository document id."
+          }
+        },
+        "RunReleaseTag": {
+          "description": {
+            "en": "The tag of the run's own GitHub Release, which lists every package the run released."
           }
         },
         "WorkflowRef": {
@@ -3674,6 +4089,33 @@
       "fr": "La pull request de configuration",
       "nl": "De onboarding-pull request"
     },
+    "moveTags": {
+      "item": {
+        "en": "{0} is at {1}, the history declares it first at {2} on {3}",
+        "fr": "{0} est sur {1}, l'historique le déclare d'abord sur {2} dans {3}",
+        "nl": "{0} staat op {1}, de geschiedenis declareert het eerst op {2} in {3}"
+      },
+      "leave": {
+        "en": "Leave them",
+        "fr": "Les laisser",
+        "nl": "Laten staan"
+      },
+      "message": {
+        "en": "The bot made these version tags at a later commit than the one that first declared their version: {0}. A release line packs only the tags its history reaches, so the bot moves each onto its earliest occurrence (a forced push, only while the tag is still the one it read). Tags a person pushed are never touched.",
+        "fr": "Le bot a créé ces tags de version sur un commit postérieur à celui qui a déclaré leur version en premier : {0}. Une ligne de release ne package que les tags que son historique atteint ; le bot déplace donc chacun sur sa première occurrence (un push forcé, seulement tant que le tag est celui qu'il a lu). Les tags poussés par une personne ne sont jamais touchés.",
+        "nl": "De bot maakte deze versietags op een latere commit dan de commit die hun versie eerst declareerde: {0}. Een release-lijn packt alleen de tags die haar geschiedenis bereikt, dus de bot verplaatst elke tag naar zijn eerste voorkomen (een geforceerde push, alleen zolang de tag nog dezelfde is als die hij las). Tags die een persoon pushte, worden nooit aangeraakt."
+      },
+      "move": {
+        "en": "Move them",
+        "fr": "Les déplacer",
+        "nl": "Verplaatsen"
+      },
+      "title": {
+        "en": "Move {0} version tag(s)?",
+        "fr": "Déplacer {0} tag(s) de version ?",
+        "nl": "{0} versietag(s) verplaatsen?"
+      }
+    },
     "notManaged": {
       "en": "You don't manage this repository.",
       "fr": "Vous ne gérez pas ce dépôt.",
@@ -3683,6 +4125,28 @@
       "en": "Pick at least one feature.",
       "fr": "Choisissez au moins une fonctionnalité.",
       "nl": "Kies minstens één functie."
+    },
+    "olderLine": {
+      "create": {
+        "en": "Create it",
+        "fr": "La créer",
+        "nl": "Aanmaken"
+      },
+      "message": {
+        "en": "Packages that still target {1}: {2}. If you still support {1}, the bot creates the release line {0}, so fixes can be backported and released there. The line is cut from a commit that also targets a higher major, so the bot then opens a pull request into it that narrows it to {1}. Skip it if the target is only kept for compatibility.",
+        "fr": "Packages qui ciblent encore {1} : {2}. Si vous supportez encore {1}, le bot crée la ligne de release {0}, afin d'y rétroporter et publier des correctifs. La ligne part d'un commit qui cible aussi une version majeure plus récente : le bot ouvre ensuite une pull request qui la restreint à {1}. Ignorez-la si la cible n'est gardée que pour la compatibilité.",
+        "nl": "Packages die nog op {1} gericht zijn: {2}. Als je {1} nog ondersteunt, maakt de bot de release-lijn {0} aan, zodat fixes daar gebackport en gereleased kunnen worden. De lijn vertrekt van een commit die ook een hogere major target, dus de bot opent daarna een pull request die ze tot {1} beperkt. Sla ze over als het target alleen voor compatibiliteit blijft."
+      },
+      "skip": {
+        "en": "Skip",
+        "fr": "Ignorer",
+        "nl": "Overslaan"
+      },
+      "title": {
+        "en": "Create {0}?",
+        "fr": "Créer {0} ?",
+        "nl": "{0} aanmaken?"
+      }
     },
     "open": {
       "en": "Open the pull request",
@@ -3695,6 +4159,26 @@
       "nl": "Plannen"
     },
     "summary": {
+      "cutCurrent": {
+        "en": "{0} (the current line)",
+        "fr": "{0} (la ligne actuelle)",
+        "nl": "{0} (de huidige lijn)"
+      },
+      "cutOlder": {
+        "en": "{0} (still targets {1})",
+        "fr": "{0} (cible encore {1})",
+        "nl": "{0} (richt zich nog op {1})"
+      },
+      "cutsNow": {
+        "en": "Release lines created now:",
+        "fr": "Lignes de release créées maintenant :",
+        "nl": "Release-lijnen nu aangemaakt:"
+      },
+      "cutsOnMerge": {
+        "en": "Release lines created when it merges:",
+        "fr": "Lignes de release créées à la fusion :",
+        "nl": "Release-lijnen aangemaakt bij het mergen:"
+      },
       "features": {
         "en": "Features:",
         "fr": "Fonctionnalités :",
@@ -3775,6 +4259,11 @@
       "fr": "Rétroportages",
       "nl": "Backports"
     },
+    "commitGraphSetup": {
+      "en": "Commit graph",
+      "fr": "Graphe des commits",
+      "nl": "Commitgrafiek"
+    },
     "connectAgent": {
       "en": "Connect an AI agent",
       "fr": "Connecter un agent IA",
@@ -3812,6 +4301,11 @@
         "nl": "Handleidingen"
       }
     },
+    "heldBackports": {
+      "en": "Held backports",
+      "fr": "Rétroportages en attente",
+      "nl": "Wachtende backports"
+    },
     "home": {
       "en": "Home",
       "fr": "Accueil",
@@ -3846,6 +4340,16 @@
       "en": "PR size labels",
       "fr": "Étiquettes de taille de PR",
       "nl": "PR-groottelabels"
+    },
+    "projectBoardsSetup": {
+      "en": "Project boards",
+      "fr": "Tableaux de projet",
+      "nl": "Projectborden"
+    },
+    "versioningSetup": {
+      "en": "Package versioning",
+      "fr": "Versionnage des paquets",
+      "nl": "Pakketversiebeheer"
     }
   },
   "queries": {
@@ -3952,6 +4456,49 @@
       "fr": "Appliquer",
       "nl": "Toepassen"
     },
+    "bell": {
+      "howTo": {
+        "en": "Open the account's repositories, select {0} and run \"Set up rulesets\". Nothing changes until you confirm.",
+        "fr": "Ouvrez les dépôts du compte, sélectionnez {0} et lancez « Configurer les rulesets ». Rien ne change avant votre confirmation.",
+        "nl": "Open de repositories van het account, selecteer {0} en voer \"Rulesets instellen\" uit. Er verandert niets tot je bevestigt."
+      },
+      "missingCheck": {
+        "body": {
+          "en": "Pull request #{1} waited for {0}, which the rulesets require and which never reported, although every other check finished. The setup takes it out of the rulesets.",
+          "fr": "La pull request #{1} a attendu {0}, que les rulesets exigent et qui n'a jamais été signalé, alors que tous les autres checks étaient terminés. La configuration le retire des rulesets.",
+          "nl": "Pull request #{1} wachtte op {0}, dat de rulesets vereisen en dat nooit rapporteerde, terwijl alle andere checks klaar waren. De setup haalt het uit de rulesets."
+        },
+        "title": {
+          "en": "{0}: a required check never reports",
+          "fr": "{0} : un check requis n'est jamais signalé",
+          "nl": "{0}: een vereiste check rapporteert nooit"
+        }
+      },
+      "pinMismatch": {
+        "body": {
+          "en": "GitHub refused to merge pull request #{1}: the rulesets expect {0} from an App other than the one that reports it now. The setup pins it to the App that reports it.",
+          "fr": "GitHub a refusé de fusionner la pull request #{1} : les rulesets attendent {0} d'une autre App que celle qui le signale désormais. La configuration le lie à l'App qui le signale.",
+          "nl": "GitHub weigerde pull request #{1} te mergen: de rulesets verwachten {0} van een andere App dan degene die het nu rapporteert. De setup zet het vast op de App die het rapporteert."
+        },
+        "title": {
+          "en": "{0}: a required check is pinned to the wrong App",
+          "fr": "{0} : un check requis est lié à la mauvaise App",
+          "nl": "{0}: een vereiste check staat vast op de verkeerde App"
+        }
+      },
+      "summaryJob": {
+        "body": {
+          "en": "The rulesets require one check per CI job ({0}), so renaming, joining or splitting a job leaves pull requests waiting. Require one summary job instead, which needs every other job.",
+          "fr": "Les rulesets exigent un check par job CI ({0}) : renommer, fusionner ou scinder un job laisse les pull requests en attente. Exigez plutôt un seul job récapitulatif, qui dépend de tous les autres.",
+          "nl": "De rulesets vereisen één check per CI-job ({0}), dus het hernoemen, samenvoegen of splitsen van een job laat pull requests wachten. Vereis in de plaats één samenvattende job, die alle andere jobs nodig heeft."
+        },
+        "title": {
+          "en": "{0}: your rulesets can switch to one summary job",
+          "fr": "{0} : vos rulesets peuvent passer à un seul job récapitulatif",
+          "nl": "{0}: je rulesets kunnen overschakelen op één samenvattende job"
+        }
+      }
+    },
     "chooseMessage": {
       "en": "These apply to this repository only; each selected repository gets its own prompt.",
       "fr": "Ces réglages ne s'appliquent qu'à ce dépôt ; chaque dépôt sélectionné a sa propre invite.",
@@ -4004,6 +4551,23 @@
       "fr": "Rien à appliquer.",
       "nl": "Niets om toe te passen."
     },
+    "prefill": {
+      "removed": {
+        "en": "These required checks never reported on pull request #{1}, so they are taken out: {0}. Once applied, the queue picks up the fixed rulesets by itself.",
+        "fr": "Ces checks requis n'ont jamais été signalés sur la pull request #{1} ; ils sont donc retirés : {0}. Une fois appliqués, la file reprend d'elle-même les rulesets corrigés.",
+        "nl": "Deze vereiste checks hebben nooit gerapporteerd op pull request #{1} en worden dus weggehaald: {0}. Na het toepassen pikt de wachtrij de herstelde rulesets zelf op."
+      },
+      "repinned": {
+        "en": "Pinned to the App that reports them now: {0}.",
+        "fr": "Liés à l'App qui les signale désormais : {0}.",
+        "nl": "Vastgezet op de App die ze nu rapporteert: {0}."
+      },
+      "summaryJobLost": {
+        "en": "The summary job {0} never reported on pull request #{1}. Pick the job that now waits for every other job. Reported there: {2}.",
+        "fr": "Le job récapitulatif {0} n'a jamais été signalé sur la pull request #{1}. Choisissez le job qui attend désormais tous les autres. Signalés là : {2}.",
+        "nl": "De samenvattende job {0} heeft nooit gerapporteerd op pull request #{1}. Kies de job die nu op alle andere wacht. Daar gerapporteerd: {2}."
+      }
+    },
     "reason": {
       "noDefaultBranch": {
         "en": "its default branch is not known yet",
@@ -4030,6 +4594,28 @@
       "en": "Fix it in the repository's rules settings: {0}",
       "fr": "Corrigez-le dans les réglages des règles du dépôt : {0}",
       "nl": "Los het op in de regelinstellingen van de repository: {0}"
+    },
+    "stale": {
+      "heading": {
+        "en": "Required checks no pull request reported in the last 14 days (nothing is removed):",
+        "fr": "Checks requis qu'aucune pull request n'a signalés ces 14 derniers jours (rien n'est retiré) :",
+        "nl": "Vereiste checks die geen pull request de laatste 14 dagen rapporteerde (er wordt niets weggehaald):"
+      },
+      "neverSeen": {
+        "en": "{0}: never seen",
+        "fr": "{0} : jamais vu",
+        "nl": "{0}: nooit gezien"
+      },
+      "notSeenSince": {
+        "en": "{0}: not seen since {1}",
+        "fr": "{0} : pas vu depuis le {1}",
+        "nl": "{0}: niet gezien sinds {1}"
+      }
+    },
+    "summaryJobOffer": {
+      "en": "These rulesets require one check per CI job, so renaming, joining or splitting a job leaves pull requests waiting for a check that never reports. Switch to a summary job: one job that needs every other job and fails when any of them fails or is skipped. The App never edits your workflows, so add that job first, then pick it here.",
+      "fr": "Ces rulesets exigent un check par job CI : renommer, fusionner ou scinder un job laisse les pull requests attendre un check qui ne sera jamais signalé. Passez à un job récapitulatif : un job qui dépend de tous les autres et échoue dès que l'un d'eux échoue ou est ignoré. L'App ne modifie jamais vos workflows : ajoutez d'abord ce job, puis choisissez-le ici.",
+      "nl": "Deze rulesets vereisen één check per CI-job, dus het hernoemen, samenvoegen of splitsen van een job laat pull requests wachten op een check die nooit rapporteert. Schakel over naar een samenvattende job: één job die alle andere jobs nodig heeft en faalt zodra er één faalt of overgeslagen wordt. De App bewerkt nooit je workflows, dus voeg die job eerst toe en kies hem dan hier."
     }
   },
   "security": {

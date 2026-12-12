@@ -1,8 +1,10 @@
+using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions;
 using Microsoft.AspNetCore.Http;
 using MintPlayer.Spark.IdentityProvider.Configuration;
 using MintPlayer.Spark.IdentityProvider.Models;
 using MintPlayer.Spark.IdentityProvider.Services;
-using Raven.Client.Documents;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.IdentityProvider.Mcp;
 
@@ -17,12 +19,14 @@ namespace MintPlayer.Spark.IdentityProvider.Mcp;
 /// gets no registration access token (nothing to manage), and is deleted after
 /// <see cref="SparkIdentityProviderMcpOptions.UnusedClientLifetime"/> without use.
 /// </remarks>
-internal sealed class OidcAgentDynamicRegistration(
-    IDocumentStore store,
-    SparkIdentityProviderOptions options,
-    OidcAgentRegistrationLimiter limiter,
-    OidcAudit audit)
+[Register(ServiceLifetime.Singleton, "OidcAgentServices")]
+internal sealed partial class OidcAgentDynamicRegistration
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkIdentityProviderOptions options;
+    [Inject] private readonly OidcAgentRegistrationLimiter limiter;
+    [Inject] private readonly OidcAudit audit;
+
     private const int MaxRedirectUris = 10;
 
     public async Task<IResult> RegisterAsync(OidcClientMetadata metadata, string? address, CancellationToken ct)
@@ -51,7 +55,7 @@ internal sealed class OidcAgentDynamicRegistration(
         var now = DateTime.UtcNow;
         var app = new OidcApplication
         {
-            Id = OidcAgentClients.ApplicationId(clientId),
+            Id = Id<OidcApplication>.FromTrusted(OidcAgentClients.ApplicationId(clientId)),
             ClientId = clientId,
             CreatedAt = now,
             LastUsedAt = now,
@@ -62,10 +66,10 @@ internal sealed class OidcAgentDynamicRegistration(
         app.DisplayName = OidcAgentClients.NameOf(metadata.ClientName, "Unnamed agent");
         app.RedirectUris = [.. redirects.Distinct(StringComparer.Ordinal)];
 
-        using var session = store.OpenAsyncSession();
-        await OidcClientIdReservation.ReserveAsync(session, app);
+        using var session = store.OpenSession();
+        await OidcClientIdReservation.ReserveAsync(session, app, ct);
         await session.StoreAsync(app, ct);
-        await audit.RecordAsync(session, OidcAuditKinds.DynamicRegistration, actorId: null, app.Id, ipAddress: address,
+        await audit.RecordAsync(session, OidcAuditKinds.DynamicRegistration, actorId: null, app.Id.Value, ipAddress: address,
             details: new Dictionary<string, string> { ["agent"] = "true", ["clientName"] = app.DisplayName }, ct: ct);
         await session.SaveChangesAsync(ct);
 

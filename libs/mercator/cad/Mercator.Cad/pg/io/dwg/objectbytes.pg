@@ -1,0 +1,193 @@
+// The objects of a DWG by their pages (docs/mercator_PRD.md D33, S14): an object's bytes are copied out of the pages
+// that hold them. A page is read, and decompressed, when an object in it is first read, and kept in a cache of
+// `capacity` pages that lets the least recently used go first; a capacity of 0 keeps every page, as the whole read
+// does. The objects section is never in memory whole, so an import's heap doesn't grow with the drawing, and a section
+// may pass 2 GiB.
+//
+// Not in ACadSharp, which decompresses the section into one stream.
+import { Bytes } from "std.binary"
+import { List, Map } from "std.collections"
+
+// A page of the objects: where it starts among the objects, its length, and what it is. Kind 0 is a gap of zeros; 1
+// the file's bytes at `at` (R13-R2000, and an uncompressed R2004+ page's data); 2 an R2004+ page at `at`, `compressed`
+// bytes after its header; 3 an R2007 page, whose page number is `at`.
+record ObjectPage(start: i53, size: i32, kind: i32, at: i53, compressed: i53)
+
+// What reads a page, decompressed: the file reader.
+interface ObjectPageReader {
+  fn objectPageBytes(page: ObjectPage): Bytes;
+}
+
+class DwgObjectBytes {
+  private let file: ObjectPageReader?
+  private let pages: List<ObjectPage>
+  private let capacity: i32
+  private let cached: Map<i32, Bytes> = Map<i32, Bytes>()
+  private let used: Map<i32, i53> = Map<i32, i53>()
+  private var held: i32 = 0
+  private var clock: i53 = 0
+  // The page found last, which the next object is most likely in.
+  private var last: i32 = -1
+  // span's buffer for what crosses pages, and where span's bytes start in what it returned.
+  private var scratch: Bytes = Bytes(0)
+  var spanStart: i32 = 0
+  // The page served last.
+  private var servedIndex: i32 = -1
+  private var served: Bytes? = null
+
+  constructor(file: ObjectPageReader?, pages: List<ObjectPage>, capacity: i32) {
+    this.file = file
+    this.pages = pages
+    this.capacity = capacity
+  }
+
+  // Objects already in one buffer, at offsets into it (the writers' tests read what they wrote so).
+  static fn over(data: Bytes): DwgObjectBytes {
+    let pages = List<ObjectPage>()
+    pages.add(ObjectPage(0, data.length, 1, 0, 0))
+    let objects = DwgObjectBytes(null, pages, 0)
+    objects.cached.set(0, data)
+    objects.used.set(0, 0)
+    objects.held = 1
+    return objects
+  }
+
+  // `count` bytes from `offset` in the objects; zeros past the last page, as a stream reads them.
+  fn read(offset: i53, count: i32): Bytes {
+    let bytes = Bytes(count)
+    this.readInto(offset, count, bytes)
+    return bytes
+  }
+
+  // A buffer that holds `count` bytes from `offset` at spanStart, read in place: the page itself when they lie in one
+  // page, as nearly every object does, and else a copy, which the next span may overwrite.
+  fn span(offset: i53, count: i32): Bytes {
+    let index = this.pageAt(offset)
+    if index >= 0 {
+      let page = this.pages[index]
+      let from = (i32)(offset - page.start)
+      if from + count <= page.size {
+        this.spanStart = from
+        return this.page(index)
+      }
+    }
+    if this.scratch.length < count {
+      var size = this.scratch.length * 2
+      if size < count {
+        size = count
+      }
+      this.scratch = Bytes(size)
+    }
+    this.readInto(offset, count, this.scratch)
+    this.spanStart = 0
+    return this.scratch
+  }
+
+  private fn readInto(offset: i53, count: i32, into: Bytes) {
+    var at = offset
+    var done = 0
+    while done < count {
+      let index = this.pageAt(at)
+      if index < 0 {
+        break
+      }
+      let page = this.pages[index]
+      let data = this.page(index)
+      let from = (i32)(at - page.start)
+      var length = page.size - from
+      if length > count - done {
+        length = count - done
+      }
+      data.copyTo(into, done, from, length)
+      done += length
+      at = at + (i53)length
+    }
+    for i in done..count {
+      into[i] = 0u8
+    }
+  }
+
+  // The page that holds `offset`; -1 for none.
+  private fn pageAt(offset: i53): i32 {
+    if this.last >= 0 && this.holds(this.last, offset) {
+      return this.last
+    }
+    var low = 0
+    var high = this.pages.count - 1
+    var found = -1
+    while low <= high {
+      let middle = (low + high) / 2
+      if this.pages[middle].start <= offset {
+        found = middle
+        low = middle + 1
+      } else {
+        high = middle - 1
+      }
+    }
+    if found < 0 || !this.holds(found, offset) {
+      return -1
+    }
+    this.last = found
+    return found
+  }
+
+  private fn holds(index: i32, offset: i53): bool {
+    let page = this.pages[index]
+    return offset >= page.start && offset < page.start + (i53)page.size
+  }
+
+  private fn page(index: i32): Bytes {
+    // The page served last again, as for most objects: it is still the one used last, so its stamp stands.
+    let served = this.served
+    if index == this.servedIndex && served != null {
+      return served
+    }
+    let bytes = this.load(index)
+    this.servedIndex = index
+    this.served = bytes
+    return bytes
+  }
+
+  private fn load(index: i32): Bytes {
+    this.clock = this.clock + 1
+    let known = this.cached.get(index)
+    if known != null {
+      this.used.set(index, this.clock)
+      return known
+    }
+    let file = this.file
+    if file == null {
+      throw Error("The objects' page ${index} is not in memory, and there is no file to read it from.")
+    }
+    let bytes = file.objectPageBytes(this.pages[index])
+    if this.capacity > 0 && this.held >= this.capacity {
+      this.evict()
+    }
+    this.cached.set(index, bytes)
+    this.used.set(index, this.clock)
+    this.held += 1
+    return bytes
+  }
+
+  // The page used longest ago goes.
+  private fn evict() {
+    var oldest = -1
+    var oldestUse: i53 = 0
+    for index in this.used.keys() {
+      let stamp = this.used.get(index) ?? 0
+      if oldest < 0 || stamp < oldestUse {
+        oldest = index
+        oldestUse = stamp
+      }
+    }
+    if oldest >= 0 {
+      this.cached.remove(oldest)
+      this.used.remove(oldest)
+      this.held -= 1
+      if oldest == this.servedIndex {
+        this.servedIndex = -1
+        this.served = null
+      }
+    }
+  }
+}

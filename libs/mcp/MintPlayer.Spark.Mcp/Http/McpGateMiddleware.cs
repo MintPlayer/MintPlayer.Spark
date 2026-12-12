@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Builder;
@@ -35,18 +36,19 @@ internal sealed class SparkMcpEndpointMarker;
 /// <b>The scheme feature (spike S1 finding 1).</b> The composite records the scheme that authenticated the
 /// request in <see cref="ISparkAuthenticatedSchemeFeature"/>; after the principal is swapped it still names
 /// the cookie. It is reset here to the bearer scheme, or removed for an anonymous call, so nothing downstream
-/// (the antiforgery gate, <c>ISparkCurrentUser</c>) decides from a credential this endpoint ignored.
+/// (the antiforgery gate, <c>ISparkCurrentPrincipal</c>) decides from a credential this endpoint ignored.
 /// </para>
 /// </remarks>
-internal sealed class McpGateMiddleware(
-    RequestDelegate next,
-    SparkMcpOptions options,
-    McpAuthentication authentication,
-    McpRateLimiter limiter,
-    IConfiguration configuration,
-    IHostEnvironment environment,
-    ILogger<McpGateMiddleware> logger)
+internal sealed partial class McpGateMiddleware
 {
+    [Inject] private readonly RequestDelegate next;
+    [Inject] private readonly SparkMcpOptions options;
+    [Inject] private readonly McpAuthentication authentication;
+    [Inject] private readonly McpRateLimiter limiter;
+    [Inject] private readonly IConfiguration configuration;
+    [Inject] private readonly IHostEnvironment environment;
+    [Inject] private readonly ILogger<McpGateMiddleware> logger;
+
     public async Task InvokeAsync(HttpContext context)
     {
         if (context.GetEndpoint()?.Metadata.GetMetadata<SparkMcpEndpointMarker>() is null)

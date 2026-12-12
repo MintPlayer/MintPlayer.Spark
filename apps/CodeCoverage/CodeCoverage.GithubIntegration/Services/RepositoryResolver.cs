@@ -1,12 +1,10 @@
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using Microsoft.Extensions.Caching.Memory;
-using Raven.Client.Documents.Session;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 
 namespace CodeCoverage.Services;
 
@@ -14,7 +12,7 @@ namespace CodeCoverage.Services;
 [Register(typeof(IRepositoryResolver), ServiceLifetime.Scoped)]
 public partial class RepositoryResolver : IRepositoryResolver
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IGitHubIndexQueries indexes;
     [Inject] private readonly IGitHubInstallationService installations;
     [Inject] private readonly IMemoryCache cache;

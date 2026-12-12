@@ -1,7 +1,7 @@
+using MintPlayer.Spark;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 using SeoTester.Checks;
 using SeoTester.Crawler;
 using SeoTester.Entities;
@@ -9,6 +9,7 @@ using SeoTester.LookupReferences;
 using SeoTester.Messaging;
 using SeoTester.Rendering;
 using SeoTester.Scoring;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace SeoTester.PageSpeed;
 
@@ -22,7 +23,7 @@ namespace SeoTester.PageSpeed;
 /// </summary>
 public partial class PsiRecipient : IRecipient<PsiMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageOutbox outbox;
     [Inject] private readonly IMessageContext context;
     [Inject] private readonly RunPipeline pipeline;
@@ -45,9 +46,9 @@ public partial class PsiRecipient : IRecipient<PsiMessage>
     {
         var pages = new Dictionary<string, List<PageFinding>>(StringComparer.Ordinal);
         var site = new List<StoredFinding>();
-        var frontier = await session.LoadAsync<CrawlFrontier>(CrawlFrontier.IdFor(run.Id!), cancellationToken);
+        var frontier = await session.LoadAsync<CrawlFrontier>(CrawlFrontier.IdFor(run.Id.Value), cancellationToken);
         if (frontier is not null)
-            session.Advanced.Evict(frontier);
+            session.Evict(frontier);
         var sample = await RenderSample.PickAsync(session, run, frontier, run.PsiSample, cancellationToken);
         if (!client.Configured)
             NotMeasured(site, "PageSpeed Insights is not configured");
@@ -64,7 +65,7 @@ public partial class PsiRecipient : IRecipient<PsiMessage>
                     {
                         // Nothing of this attempt is stored: measured pages are cached, so the next attempt does not ask again.
                         logger.LogWarning("PageSpeed Insights quota exhausted for {RunId}; asking again later (attempt {Attempt})", run.Id, attempt + 1);
-                        await outbox.EnqueueAsync(session, new PsiMessage(run.Id!, attempt + 1),
+                        await outbox.EnqueueAsync(new PsiMessage(run.Id.Value, attempt + 1),
                             new BroadcastOptions { Delay = client.Options.QuotaRetryDelay * (attempt + 1) }, cancellationToken);
                         await session.SaveChangesAsync(cancellationToken);
                         return;
@@ -79,7 +80,7 @@ public partial class PsiRecipient : IRecipient<PsiMessage>
         }
 
         RunPipeline.AddFindings(session, run, pages, site);
-        await pipeline.FinishStageAsync(session, outbox, run.Id!, PipelineStages.Psi, cancellationToken);
+        await pipeline.FinishStageAsync(run.Id.Value, PipelineStages.Psi, cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
     }
 

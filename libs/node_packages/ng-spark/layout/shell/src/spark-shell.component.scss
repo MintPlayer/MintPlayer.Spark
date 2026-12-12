@@ -1,0 +1,143 @@
+@use '../../../styles/main';
+
+// The shell's chrome palette (#462 G7): one bg/colour pair per region, per colour scheme, built only
+// from Bootstrap tokens so it follows any app-level `--bs-*` customisation. Declared unscoped on the
+// theme scopes (Bootstrap's own pattern: `:root` covers a page that has not set data-bs-theme yet),
+// so the tokens resolve against the scheme in force and an app overrides them either globally
+//   [data-bs-theme=dark] { --spark-shell-sidebar-bg: #1a1a2e; }
+// or per instance, on the <spark-shell> element (an own declaration beats the inherited one):
+//   spark-shell { --spark-shell-topbar-bg: var(--bs-primary); --spark-shell-topbar-color: #fff; }
+//
+// Hierarchy: the chrome (topbar + sidebar) is one tinted surface, separated from the content by a
+// border; the main area is the page's own body background, so cards, tables and forms inside it
+// look exactly as they do on a plain Bootstrap page.
+::ng-deep {
+  :root,
+  [data-bs-theme=light] {
+    --spark-shell-topbar-bg: var(--bs-tertiary-bg);
+    --spark-shell-topbar-color: var(--bs-body-color);
+    --spark-shell-sidebar-bg: var(--bs-tertiary-bg);
+    --spark-shell-sidebar-color: var(--bs-body-color);
+    --spark-shell-main-bg: var(--bs-body-bg);
+    --spark-shell-main-color: var(--bs-body-color);
+  }
+
+  [data-bs-theme=dark] {
+    --spark-shell-topbar-bg: var(--bs-tertiary-bg);
+    --spark-shell-topbar-color: var(--bs-body-color);
+    --spark-shell-sidebar-bg: var(--bs-tertiary-bg);
+    --spark-shell-sidebar-color: var(--bs-body-color);
+    --spark-shell-main-bg: var(--bs-body-bg);
+    --spark-shell-main-color: var(--bs-body-color);
+  }
+}
+
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  --spark-shell-border-color: var(--bs-border-color);
+}
+
+bs-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.spark-topbar {
+  // Fills the shell's flex topbar itself rather than through `.w-100`: ui-core 1.3's width patch
+  // dropped the w-25..w-100 utilities (ng-bootstrap #450), and the topbar collapsed to its content.
+  flex: 1 1 auto;
+  background-color: var(--spark-shell-topbar-bg, var(--bs-tertiary-bg));
+  color: var(--spark-shell-topbar-color, var(--bs-body-color));
+  border-bottom: var(--bs-border-width) solid var(--spark-shell-border-color);
+  // The trailing group may shrink (a select truncates) rather than push the page sideways on a phone.
+  > .ms-auto {
+    min-width: 0;
+    @media (max-width: 575.98px) { gap: .25rem !important; margin-right: .5rem !important; }
+  }
+}
+
+// We project our own <bs-navbar-toggler> into the topbar, so hide the web component's built-in
+// hamburger to avoid showing two togglers. (::part is only reachable unscoped; this is the same
+// rule every app previously carried itself.)
+::ng-deep spark-shell mp-shell::part(hamburger) {
+  display: none;
+}
+
+// The navbar-toggler's bars use --bs-secondary-color; tie them to the topbar's text colour so they
+// stay visible whatever background an app gives the topbar.
+bs-navbar-toggler {
+  --bs-secondary-color: var(--spark-shell-topbar-color, var(--bs-body-color));
+}
+
+.spark-skip-link {
+  @include main.skip-link;
+}
+
+main {
+  @include main.main;
+
+  // The shell's `main` is the scrollport: the window never scrolls, the topbar and sidebar stay put. The
+  // fragment scroller and the action bar find it scrolling (see spark-viewport-scroller.ts, _actionbar.scss).
+  height: 100%;
+  overflow: auto;
+
+  // A page whose route sets SPARK_SHELL_FILL fills the main area (a drawing, a map): no page padding, which zeroes the
+  // content insets with it, and no scrolling. The page takes the column's space itself (flex: 1 1 auto; min-height: 0).
+  &.spark-main-fill {
+    --spark-main-padding: 0px;
+    overflow: hidden;
+  }
+}
+
+// ng-bootstrap 22's <mp-shell> projects the sidebar into a shadow-DOM `.sidebar` slot, which
+// scoped styles can't reach from outside. Color the slotted <nav> directly and let it fill the
+// full-height sidebar column.
+nav.spark-sidebar {
+  min-height: 100%;
+  // A column, so the footer slot can take the space left under the menu and sit at the bottom.
+  display: flex;
+  flex-direction: column;
+  background: var(--spark-shell-sidebar-bg, var(--bs-tertiary-bg));
+  color: var(--spark-shell-sidebar-color, var(--bs-body-color));
+  // The page border captured on :host — the rule below makes --bs-border-color transparent in here.
+  border-inline-end: var(--bs-border-width) solid var(--spark-shell-border-color);
+}
+
+.spark-sidebar-top {
+  padding: 0.5rem 0.25rem;
+}
+
+.spark-sidebar-footer {
+  margin-top: auto;
+  padding: 0.5rem 0.25rem 0;
+}
+
+// Slot content (SidebarTop/Footer, and a *sparkShellTab body) is instantiated from the HOST's
+// template, so it carries the host's style scope — neither this component's scoped rules nor
+// spark-program-units' reach it, even where the markup ends up inside the menu's accordion.
+// These ::ng-deep rules make host-supplied links match the menu's styling (twin of the rules in
+// spark-program-units.component.scss, which cover the generated units).
+:host ::ng-deep nav.spark-sidebar {
+  // Accordion seams: custom properties inherit across the shadow boundary, ::part reaches the
+  // one exposed box.
+  --bs-primary-bg-subtle: rgba(var(--bs-emphasis-color-rgb), 0.1);
+  --bs-border-color: transparent;
+
+  mp-accordion::part(content) {
+    padding: 0;
+  }
+
+  .nav-link {
+    color: inherit;
+
+    &:hover {
+      background-color: rgba(var(--bs-emphasis-color-rgb), 0.1);
+    }
+
+    &.active {
+      background-color: rgba(var(--bs-emphasis-color-rgb), 0.2);
+    }
+  }
+}

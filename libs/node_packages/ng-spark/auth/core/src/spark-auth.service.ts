@@ -52,9 +52,15 @@ export class SparkAuthService {
   private readonly zone = inject(NgZone);
 
   private readonly currentUser = signal<AuthUser | null>(null);
+  private readonly known = signal(false);
 
   readonly user = this.currentUser.asReadonly();
   readonly isAuthenticated = computed(() => this.currentUser()?.isAuthenticated === true);
+  /**
+   * False until the sign-in state is known: `/me` has answered (or failed), or a sign-out or an account deletion cleared
+   * the user. Before that a null {@link user} means "not asked yet", not "signed out".
+   */
+  readonly settled = this.known.asReadonly();
 
   /** Resolved lazily: only {@link takeExternalLoginResult} needs the router. */
   private readonly injector = inject(Injector);
@@ -136,6 +142,7 @@ export class SparkAuthService {
     await firstValueFrom(this.http.post<void>(`${this.config.apiBasePath}/logout`, {}));
     await this.csrfRefresh();
     this.currentUser.set(null);
+    this.known.set(true);
   }
 
   /**
@@ -168,6 +175,8 @@ export class SparkAuthService {
     } catch {
       this.currentUser.set(null);
       return null;
+    } finally {
+      this.known.set(true);
     }
   }
 
@@ -588,6 +597,7 @@ export class SparkAuthService {
         body: password ? { password } : {},
       }));
       this.currentUser.set(null);
+      this.known.set(true);
       // The antiforgery token was bound to the deleted identity.
       await this.csrfRefresh().catch(() => undefined);
     });

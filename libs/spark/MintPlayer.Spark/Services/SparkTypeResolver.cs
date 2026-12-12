@@ -15,7 +15,7 @@ namespace MintPlayer.Spark.Services;
 /// </remarks>
 internal interface ISparkTypeResolver
 {
-    /// <returns>The type; <c>null</c> when no loaded assembly declares it, or when
+    /// <returns>The type; <c>null</c> when no loaded assembly declares it (nor one the search loads), or when
     /// <paramref name="clrType"/> itself is null — a JSON-only virtual type, which by definition
     /// resolves to nothing.</returns>
     Type? Resolve(string? clrType);
@@ -39,33 +39,41 @@ internal partial class SparkTypeResolver : ISparkTypeResolver
         if (clrType is null) return null; // JSON-only virtual type: resolves to nothing
 
         // Cached (nulls too) because the miss path walks every loaded assembly, and a miss is
-        // the common case for the first lookup of each type in an app with many assemblies.
-        return ReflectionCache.GetOrAdd<Type?>(
-            $"resolveType|{clrType}",
-            () =>
+        // the common case for the first lookup of each type in an app with many assemblies. Keyed by a tuple, with a
+        // static factory, so a hit allocates no key string and no closure: the mapper resolves per row (#701 M1).
+        return ReflectionCache.GetOrAdd<(string Op, string ClrType), Type?>(
+            ("SparkTypeResolver.Resolve", clrType),
+            static key =>
             {
+                var clrType = key.ClrType;
                 var type = Type.GetType(clrType);
                 if (type != null) return type;
 
-                var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-
-                foreach (var assembly in assemblies)
+                // Reading an assembly's types loads the assemblies their base types live in, so the scan can load the
+                // assembly that declares the type. Look again in every assembly it loaded: a miss is cached for good,
+                // and the model would then depend on load order (#536 M9b: SqlDemo's Author resolved to nothing at
+                // startup because the scan loaded SqlDemo.Library only after listing the assemblies).
+                var scanned = new HashSet<Assembly>();
+                while (AppDomain.CurrentDomain.GetAssemblies().Where(scanned.Add).ToList() is { Count: > 0 } assemblies)
                 {
-                    type = assembly.GetType(clrType);
-                    if (type != null) return type;
-                }
-
-                foreach (var assembly in assemblies)
-                {
-                    try
+                    foreach (var assembly in assemblies)
                     {
-                        type = assembly.GetTypes().FirstOrDefault(t =>
-                            (t.FullName == clrType || t.Name == clrType) && !t.IsAbstract && !t.IsInterface);
+                        type = assembly.GetType(clrType);
                         if (type != null) return type;
                     }
-                    catch (ReflectionTypeLoadException)
+
+                    foreach (var assembly in assemblies)
                     {
-                        continue; // skip assemblies that can't be loaded
+                        try
+                        {
+                            type = assembly.GetTypes().FirstOrDefault(t =>
+                                (t.FullName == clrType || t.Name == clrType) && !t.IsAbstract && !t.IsInterface);
+                            if (type != null) return type;
+                        }
+                        catch (ReflectionTypeLoadException)
+                        {
+                            continue; // skip assemblies that can't be loaded
+                        }
                     }
                 }
 

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace MintPlayer.Spark.Mcp.Authentication;
 
@@ -35,6 +36,7 @@ internal sealed record McpAuthenticationSetup(IAgentCredentialScheme Source)
 /// for the embedded server, plan M3b; the external server's wiring, M3c). The registrations are the only
 /// evidence: no package is recognised by its assembly name.
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
 internal sealed class McpAuthentication
 {
     /// <summary>What an application adds for each setup, named in the startup failure for an explicit flag without it.</summary>

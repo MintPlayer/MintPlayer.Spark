@@ -103,7 +103,7 @@ public class AttributeVerbMatrixTests : SparkTestDriver
     private async Task<SparkClient> StartAsync(params string[] rules)
     {
         factory = new SparkEndpointFactory<VmContext>(
-            Store,
+            Database,
             [ItemModel(), SongModel(), LyricModel()],
             configureServices: services =>
             {
@@ -117,7 +117,7 @@ public class AttributeVerbMatrixTests : SparkTestDriver
             security: SparkTestSecurity.FromJson(Security(rules)));
         client = new SparkClient(factory.CreateClient(), ownsClient: true);
 
-        await SeedAsync(async session =>
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new VmItem { Name = "a", Code = "k0" }, "vmitems/1");
             await session.StoreAsync(new VmSong
@@ -276,7 +276,7 @@ public class AttributeVerbMatrixTests : SparkTestDriver
 
     private async Task<T?> LoadOrNullAsync<T>(string id) where T : class
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = factory!.OpenSession();
         return await session.LoadAsync<T>(id);
     }
 

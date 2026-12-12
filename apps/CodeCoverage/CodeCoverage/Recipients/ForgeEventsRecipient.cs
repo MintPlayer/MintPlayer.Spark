@@ -3,10 +3,9 @@ using CodeCoverage.Forge;
 using CodeCoverage.LookupReferences;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using CodeCoverage.Indexes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Recipients;
 
@@ -39,7 +38,7 @@ public partial class ForgeEventsRecipient :
     IRecipient<ForgeWebhookMessage<RepositoryRenamed>>,
     IRecipient<ForgeWebhookMessage<RepositoryConnectionChanged>>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<ForgeEventsRecipient> logger;
     [Inject] private readonly IForgeIntegrationResolver forges;
@@ -278,7 +277,8 @@ public partial class ForgeEventsRecipient :
 
         if (evt.ReportedByAccountId is { Length: > 0 } reporter
             && repository.Account is not null
-            && repository.Account != reporter)
+            // A stored reference keeps its legacy casing; a loaded id is lower case (#536 D7).
+            && !string.Equals(repository.Account, reporter, StringComparison.OrdinalIgnoreCase))
         {
             logger.LogInformation(
                 "Ignoring a stale loss of {FullName} reported by {Reporter}: it now belongs to {Owner}",
@@ -300,12 +300,12 @@ public partial class ForgeEventsRecipient :
 
     private async Task<IReadOnlyList<Repository>> LoadRepositoriesOfAsync(Account account, CancellationToken cancellationToken)
     {
-        if (account.Id is null) return [];
+        if (account.Id.IsEmpty) return [];
 
-        return await session.Query<Repository, Indexes.Repositories_Overview>()
-            .Where(r => r.Account == account.Id)
-            .Take(MaxRepositoriesPerAccount)
-            .ToListAsync(cancellationToken);
+        var rows = await session.ToListAsync(session.Query<VRepository, Repositories_Overview_View>()
+            .Where(r => r.Account == account.Id.Value)
+            .Take(MaxRepositoriesPerAccount), cancellationToken);
+        return await session.LoadDocumentsAsync<Repository>(rows.Select(r => r.Id), cancellationToken);
     }
 
     /// <summary>
@@ -335,7 +335,7 @@ public partial class ForgeEventsRecipient :
             commit = new Commit
             {
                 Sha = sha,
-                Repository = repository.Id,
+                Repository = repository.Id.Value,
                 FirstSeenAtUtc = DateTimeOffset.UtcNow,
             };
             await session.StoreAsync(commit, id, cancellationToken);

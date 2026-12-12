@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -23,6 +25,9 @@ namespace MintPlayer.Spark.Tests.Authorization.Extensions;
 /// </summary>
 public class PasskeyEndpointTests : SparkTestDriver
 {
+    /// <summary>The users' and roles' documents, so a relational store has their tables.</summary>
+    protected override void ConfigureSpark(ISparkBuilder spark) => spark.AddAuthentication<SparkUser>();
+
     private async Task<IHost> StartAsync(
         SparkPasskeys passkeys,
         SparkLocalCredentials localCredentials = SparkLocalCredentials.Disabled)
@@ -32,14 +37,13 @@ public class PasskeyEndpointTests : SparkTestDriver
                 .UseTestServer()
                 .ConfigureServices(services =>
                 {
-                    services.AddSingleton<IDocumentStore>(Store);
-                    services.AddSparkAuthentication<SparkUser>();
-                    services.AddTestMailSink(); // #460 D6: registration needs a mail sender
-                    services.Configure<SparkAuthenticationOptions>(o =>
+                    // The options go to AddAuthentication: it registers the one instance behind IOptions<>.
+                    services.AddSparkOn(Database, spark => spark.AddAuthentication<SparkUser>(o =>
                     {
                         o.Passkeys = passkeys;
                         o.LocalCredentials = localCredentials;
-                    });
+                    }));
+                    services.AddTestMailSink(); // #460 D6: registration needs a mail sender
                     services.AddAuthentication().AddCookie("GitHub", "GitHub", _ => { });
                     services.AddAuthorization();
                     services.AddRouting();
@@ -51,7 +55,7 @@ public class PasskeyEndpointTests : SparkTestDriver
                     app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapSparkIdentityApi<SparkUser>());
                 }))
-            .StartAsync();
+            .StartReadiedAsync();
     }
 
     private static HashSet<string> MappedRoutes(IHost host) =>

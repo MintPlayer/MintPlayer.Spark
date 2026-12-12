@@ -1,0 +1,384 @@
+using System.Globalization;
+using Mercator.Services;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using MintPlayer.AspNetCore.Endpoints;
+using MintPlayer.Spark.Extensions;
+using MintPlayer.SourceGenerators.Attributes;
+
+namespace Mercator.Endpoints;
+
+// The editor's API under /api/mercator (docs/mercator_PRD.md D14), as generator endpoint classes
+// (docs/endpoints_generator_completion_PRD.md R3). Each endpoint is a thin shell over DrawingService, which owns the
+// rules. Every state-changing call needs the antiforgery header; saves are rate-limited per user (D29) on top of
+// Spark's per-IP limiter for the prefix (MercatorRateLimits).
+
+internal sealed class MercatorDrawingsGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/drawings";
+}
+
+/// <summary>The metadata the endpoints share.</summary>
+internal static class MercatorEndpoint
+{
+    private static readonly RequireAntiforgeryTokenAttribute Csrf = new(true);
+
+    /// <summary>A state-changing call: the antiforgery header.</summary>
+    public static RouteHandlerBuilder Mutation(RouteHandlerBuilder builder) => builder.WithMetadata(Csrf);
+
+    /// <summary>A save: antiforgery plus the per-user save rate limit (D29).</summary>
+    public static RouteHandlerBuilder Save(RouteHandlerBuilder builder) => Mutation(builder).RequireRateLimiting(MercatorRateLimits.SavePolicy);
+
+    /// <summary>A viewer's read of a drawing's index or parts: the content budget (§5.19), not the shared one.</summary>
+    public static RouteHandlerBuilder ContentRead(RouteHandlerBuilder builder) =>
+        builder.WithMetadata(new SparkRateLimitBudgetAttribute(MercatorRateLimits.ContentBudget));
+
+    /// <summary>A content save: up to 10,000 operations, each a whole entity.</summary>
+    public static RouteHandlerBuilder ContentSave(RouteHandlerBuilder builder) => Save(builder).WithMetadata(new RequestSizeLimitAttribute(32L * 1024 * 1024));
+
+    /// <summary>
+    /// A raster drawn again after a save (§5.36): antiforgery and the content budget, not the save limit, since one save
+    /// redraws a raster and its ancestors in every layout it reaches; a raster's bytes at most.
+    /// </summary>
+    public static RouteHandlerBuilder RasterWrite(RouteHandlerBuilder builder) =>
+        ContentRead(Mutation(builder)).WithMetadata(new RequestSizeLimitAttribute(DrawingUploadHandler.MaxRasterBytes + 1));
+}
+
+/// <summary><c>POST /api/mercator/drawings</c>: a new, empty drawing for the caller.</summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class CreateDrawingEndpoint : IPostEndpoint<CreateDrawingRequest>
+{
+    public static string Path => "";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly DrawingService drawings;
+
+    public override Task<IResult> HandleAsync(CreateDrawingRequest request, CancellationToken cancellationToken)
+        => drawings.CreateAsync(request, cancellationToken);
+}
+
+/// <summary>
+/// <c>GET /api/mercator/drawings[?kind=Drawing|StyleDrawing]</c>: the caller's drawings, filtered by kind when it is given
+/// (styles PRD D23), and the shared starter beside them (D46).
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class ListDrawingsEndpoint : IGetEndpoint
+{
+    public static string Path => "";
+    [QueryParam("kind")] public string? Kind { get; set; }
+    [Inject] private readonly DrawingService drawings;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => drawings.ListAsync(Kind, httpContext.RequestAborted);
+}
+
+/// <summary><c>GET /api/mercator/drawings/{key}</c>: a drawing with its whole content (S3).</summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class GetDrawingEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingService drawings;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => drawings.GetAsync(Key, httpContext.RequestAborted);
+}
+
+/// <summary><c>PUT /api/mercator/drawings/{key}/meta</c>: name, coordinate system, vertical datum and linework mode.</summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class UpdateDrawingEndpoint : IPutEndpoint<UpdateDrawingRequest>
+{
+    public static string Path => "/{key}/meta";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingService drawings;
+
+    public override Task<IResult> HandleAsync(UpdateDrawingRequest request, CancellationToken cancellationToken)
+        => drawings.UpdateAsync(Key, request, cancellationToken);
+}
+
+/// <summary><c>DELETE /api/mercator/drawings/{key}</c>: the drawing and its content, owner only.</summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class DeleteDrawingEndpoint : IDeleteEndpoint
+{
+    public static string Path => "/{key}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingService drawings;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => drawings.DeleteAsync(Key, httpContext.RequestAborted);
+}
+
+/// <summary><c>PATCH /api/mercator/drawings/{key}/content</c>: operations, at a version (D12, D13).</summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class ApplyOpsEndpoint : IPatchEndpoint<ApplyOpsRequest>
+{
+    public static string Path => "/{key}/content";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentSave(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingService drawings;
+
+    public override Task<IResult> HandleAsync(ApplyOpsRequest request, CancellationToken cancellationToken)
+        => drawings.ApplyAsync(Key, request, cancellationToken);
+}
+
+/// <summary><c>POST /api/mercator/drawings/{key}/lease</c>: takes or renews the editing lease for a tab (D4, §5.36).</summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class TakeLeaseEndpoint : IPostEndpoint<LeaseRequest>
+{
+    public static string Path => "/{key}/lease";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Mutation(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingService drawings;
+
+    public override Task<IResult> HandleAsync(LeaseRequest request, CancellationToken cancellationToken)
+        => drawings.TakeLeaseAsync(Key, request, cancellationToken);
+}
+
+/// <summary><c>POST /api/mercator/drawings/{key}/lease/release</c>: lets a tab's editing lease go (D4, §5.36).</summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class ReleaseLeaseEndpoint : IPostEndpoint<LeaseRequest>
+{
+    public static string Path => "/{key}/lease/release";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Mutation(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingService drawings;
+
+    public override Task<IResult> HandleAsync(LeaseRequest request, CancellationToken cancellationToken)
+        => drawings.ReleaseLeaseAsync(Key, request, cancellationToken);
+}
+
+/// <summary><c>POST /api/mercator/drawings/{key}/lease/request</c>: asks the holder to hand the editing lease over (D4, §5.36).</summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class RequestLeaseEndpoint : IPostEndpoint<LeaseRequest>
+{
+    public static string Path => "/{key}/lease/request";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Mutation(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingService drawings;
+
+    public override Task<IResult> HandleAsync(LeaseRequest request, CancellationToken cancellationToken)
+        => drawings.RequestLeaseAsync(Key, request, cancellationToken);
+}
+
+/// <summary>
+/// <c>GET /api/mercator/drawings/{key}/cells/{generation}/{cell}</c>: a cell's records, gzip'd as stored (D33, §5.14). An
+/// import is no endpoint here: it is an upload session of kind <c>mercator.drawing</c> (D34, <see cref="DrawingUploadHandler"/>).
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class GetCellEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/cells/{generation}/{cell}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string Generation { get; set; } = "";
+    [RouteParam] public string Cell { get; set; } = "";
+    [Inject] private readonly DrawingService drawings;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => drawings.GetCellAsync(Key, Generation, Cell, httpContext.RequestAborted);
+}
+
+/// <summary>
+/// <c>GET /api/mercator/drawings/{key}/rasters/{generation}/{raster}/{image}</c>: one of a raster's images, <c>colour</c>
+/// or <c>layer</c>, as stored (D33, §5.16).
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class GetRasterEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/rasters/{generation}/{raster}/{image}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string Generation { get; set; } = "";
+    [RouteParam] public string Raster { get; set; } = "";
+    [RouteParam] public string Image { get; set; } = "";
+    [Inject] private readonly DrawingService drawings;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => drawings.GetRasterAsync(Key, Generation, Raster, Image, httpContext.RequestAborted);
+}
+
+/// <summary>
+/// <c>PUT /api/mercator/drawings/{key}/rasters/{generation}/{raster}?version=&amp;count=&amp;colourBytes=</c>: a raster the
+/// editor drew again after a save (D33, §5.36). The body is its two images, colour first; its content type is theirs.
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class PutRasterEndpoint : IEndpoint
+{
+    public static string Path => "/{key}/rasters/{generation}/{raster}";
+    public static IEnumerable<string> Methods => ["PUT"];
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.RasterWrite(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string Generation { get; set; } = "";
+    [RouteParam] public string Raster { get; set; } = "";
+    [Inject] private readonly DrawingService drawings;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext)
+    {
+        var request = httpContext.Request;
+        var put = new RasterPut(
+            Number(request.Query["version"]),
+            Number(request.Query["count"]),
+            Number(request.Query["colourBytes"]),
+            request.ContentType?.Split(';')[0].Trim());
+        return drawings.PutRasterAsync(Key, Generation, Raster, put, request.Body, httpContext.RequestAborted);
+    }
+
+    internal static long? Number(string? value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
+}
+
+/// <summary>
+/// <c>DELETE /api/mercator/drawings/{key}/rasters/{generation}/{raster}?version=</c>: a raster whose node fell to T or
+/// under after a save (D33, §5.36).
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class DeleteRasterEndpoint : IDeleteEndpoint
+{
+    public static string Path => "/{key}/rasters/{generation}/{raster}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.RasterWrite(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string Generation { get; set; } = "";
+    [RouteParam] public string Raster { get; set; } = "";
+    [QueryParam("version")] public string? Version { get; set; }
+    [Inject] private readonly DrawingService drawings;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext)
+        => drawings.DeleteRasterAsync(Key, Generation, Raster, PutRasterEndpoint.Number(Version), httpContext.RequestAborted);
+}
+
+/// <summary>
+/// <c>GET /api/mercator/drawings/{key}/live</c>: a WebSocket that receives every saved batch of operations on the
+/// drawing, and the editing lease's requests (D4, S3, §5.36). Spark's middleware refuses a cross-origin upgrade; the owner
+/// check is the same as for a load.
+/// </summary>
+/// <remarks>
+/// CONNECT as well as GET: on HTTP/2 a browser opens a WebSocket the RFC 8441 way (<c>:method = CONNECT</c>), and routing
+/// would refuse it with a 405 before the handler runs. Spark's own live socket (<c>LiveSocket</c>) explains why that is
+/// no widening: a CONNECT that is no WebSocket upgrade falls out at the 400 below.
+/// </remarks>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class LiveDrawingEndpoint : IEndpoint
+{
+    public static string Path => "/{key}/live";
+    public static IEnumerable<string> Methods => ["GET", "CONNECT"];
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingService drawings;
+    [Inject] private readonly DrawingChannels channels;
+
+    public async Task<IResult> HandleAsync(HttpContext httpContext)
+    {
+        if (!httpContext.WebSockets.IsWebSocketRequest) return TypedResults.BadRequest();
+        var (drawing, error) = await drawings.LoadOwnedAsync(Key, httpContext.RequestAborted);
+        if (drawing is null) return error!;
+        using var socket = await httpContext.WebSockets.AcceptWebSocketAsync();
+        await channels.RunAsync(Key, socket, httpContext.RequestAborted);
+        return TypedResults.Empty;
+    }
+}
+
+/// <summary>The caller's drawing library: its folders and where each drawing is filed (docs/mercator_drawing_folders_PRD.md).</summary>
+internal sealed class MercatorLibraryGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/library";
+}
+
+/// <summary>
+/// <c>POST /api/mercator/library/move</c>: a paste of cut folders and drawings, or a drag, into one of the caller's folders
+/// or the top level (S5, D5). Spark's own saves never move a folder; this is the one way.
+/// </summary>
+[MemberOf<MercatorLibraryGroup>]
+internal sealed partial class MoveLibraryItemsEndpoint : IPostEndpoint<MoveRequest>
+{
+    public static string Path => "/move";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly FolderService folders;
+
+    public override Task<IResult> HandleAsync(MoveRequest request, CancellationToken cancellationToken)
+        => folders.MoveAsync(request, cancellationToken);
+}
+
+/// <summary>The starter style drawing (docs/mercator_styles_symbols_PRD.md D46, S10): read by everyone, copied by users.</summary>
+internal sealed class MercatorStarterGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/starter";
+}
+
+/// <summary><c>GET /api/mercator/starter</c>: the starter's key, name and source, for anyone, anonymous visitors included.</summary>
+[MemberOf<MercatorStarterGroup>]
+internal sealed partial class GetStarterEndpoint : IGetEndpoint
+{
+    public static string Path => "";
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => Task.FromResult<IResult>(TypedResults.Ok(DrawingService.StarterInfo()));
+}
+
+/// <summary>
+/// <c>GET /api/mercator/starter/source</c>: the starter's DXF, for anyone. Its ETag is its version, so a client keeps it.
+/// The browser converts it in memory to show the starter, and into the user's own style drawing to copy it (S10).
+/// </summary>
+[MemberOf<MercatorStarterGroup>]
+internal sealed partial class GetStarterSourceEndpoint : IGetEndpoint
+{
+    public static string Path => "/source";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => Task.FromResult(DrawingService.StarterSource());
+}
+
+/// <summary>
+/// <c>POST /api/mercator/starter/copy</c>: "Copy to my style drawings". Makes the caller's own, empty style drawing under
+/// the quotas (409 <c>quota.drawings</c>, 413 <c>quota.storage</c>); the browser then imports the source into it.
+/// </summary>
+[MemberOf<MercatorStarterGroup>]
+internal sealed partial class CopyStarterEndpoint : IEndpoint
+{
+    public static string Path => "/copy";
+    public static IEnumerable<string> Methods => ["POST"];
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly DrawingService drawings;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => drawings.CopyStarterAsync(httpContext.RequestAborted);
+}
+
+/// <summary>The caller's settings (docs/mercator_PRD.md D11, §5.42).</summary>
+internal sealed class MercatorSettingsGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/settings";
+}
+
+/// <summary><c>GET /api/mercator/settings</c>: the caller's settings; the LINK mode a drawing without one takes is linked when never set.</summary>
+[MemberOf<MercatorSettingsGroup>]
+internal sealed partial class GetUserSettingsEndpoint : IGetEndpoint
+{
+    public static string Path => "";
+    [Inject] private readonly MercatorUserSettingsService settings;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => settings.GetAsync(httpContext.RequestAborted);
+}
+
+/// <summary><c>PUT /api/mercator/settings</c>: changes the caller's settings; a member left out stays as it is.</summary>
+[MemberOf<MercatorSettingsGroup>]
+internal sealed partial class SetUserSettingsEndpoint : IPutEndpoint<UserSettingsRequest>
+{
+    public static string Path => "";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Mutation(builder);
+    [Inject] private readonly MercatorUserSettingsService settings;
+
+    public override Task<IResult> HandleAsync(UserSettingsRequest request, CancellationToken cancellationToken)
+        => settings.SetAsync(request, cancellationToken);
+}
+
+/// <summary>The administrator's reads of "didn't open right" reports (docs/mercator_PRD.md §5.28).</summary>
+internal sealed class MercatorReportsGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/reports";
+}
+
+/// <summary><c>GET /api/mercator/reports/{key}/file</c>: a report's file, for the administrator only (anyone else: 404).</summary>
+[MemberOf<MercatorReportsGroup>]
+internal sealed partial class DownloadReportEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/file";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly ImportReportService reports;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => reports.DownloadAsync(Key, httpContext);
+}

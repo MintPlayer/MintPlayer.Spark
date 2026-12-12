@@ -1,7 +1,8 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.PackageVersioning;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.PackageVersioning;
@@ -11,10 +12,10 @@ namespace CodeCoverage.Tests.PackageVersioning;
 /// whose change raised a first-party package above the line's major names that release, and per pull request whether the
 /// upstream already backported it to a line of the same major. A private upstream is never named.
 /// </summary>
-public class UpstreamReleasesTests : CoverageRavenTest
+public class UpstreamReleasesTests : CoverageTest
 {
-    private const string Upstream = "Repositories/1";
-    private const string Downstream = "Repositories/2";
+    private const string Upstream = "repositories/1";
+    private const string Downstream = "repositories/2";
 
     private static readonly GitWriterDependencyRaise Raise = new("package.json", "npm", "@mintplayer/ng-bootstrap", "^22.34.0", "^22.36.0", "^21.4.0");
 
@@ -52,20 +53,20 @@ public class UpstreamReleasesTests : CoverageRavenTest
     [Fact]
     public async Task The_first_repository_to_release_a_package_keeps_it_and_each_version_is_recorded_once()
     {
-        using var store = GetDocumentStore();
-        using (var session = store.OpenAsyncSession())
+        var store = Store;
+        using (var session = store.OpenSession())
         {
             await UpstreamReleases.RecordAsync(session, Upstream, [Release("21.5.0", "- fix: a (#40)"), Release("21.6.0", "- x (#41)", "conflict")], default);
             await session.SaveChangesAsync();
         }
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             await UpstreamReleases.RecordAsync(session, Upstream, [Release("21.5.0", "- fix: other (#99)")], default);
             await UpstreamReleases.RecordAsync(session, Downstream, [Release("22.0.0", "- takeover (#1)")], default);
             await session.SaveChangesAsync();
         }
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         var record = await check.LoadAsync<PackageReleaseRecord>(PackageReleaseRecord.DocumentId("npm", "@MintPlayer/ng-bootstrap"));
         record.Repository.Should().Be(Upstream);
         record.Releases.Should().HaveCount(1, "a tag that conflicted is not in place, and another repository cannot take the package over");
@@ -73,9 +74,9 @@ public class UpstreamReleasesTests : CoverageRavenTest
         record.Releases[0].PullRequests.Should().Equal(40);
     }
 
-    private async Task<string> DiagnoseAsync(IDocumentStore store, bool upstreamPrivate, bool recorded = true, string repository = Upstream)
+    private async Task<string> DiagnoseAsync(ISparkStore store, bool upstreamPrivate, bool recorded = true, string repository = Upstream)
     {
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository { FullName = "mintplayer/ng-bootstrap", Provider = EForgeProvider.GitHub, IsPrivate = upstreamPrivate }, Upstream);
             await seed.StoreAsync(new Repository { FullName = "mintplayer/spark", Provider = EForgeProvider.GitHub }, Downstream);
@@ -83,7 +84,7 @@ public class UpstreamReleasesTests : CoverageRavenTest
                 await UpstreamReleases.RecordAsync(seed, repository, [Release("22.36.0", "- feat: a (#50)\n- fix: b (#51)")], default);
             await seed.SaveChangesAsync();
         }
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var self = await session.LoadAsync<Repository>(Downstream);
         return await UpstreamReleases.DiagnoseAsync(session, forge, self, "master", "release/angular-21.x", [Raise], default);
     }
@@ -94,7 +95,7 @@ public class UpstreamReleasesTests : CoverageRavenTest
     [Fact]
     public async Task A_public_upstream_release_lists_its_pull_requests_and_which_are_backported_to_the_lines_major()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         forge.OtherPullRequests[50] = new(50, "feat: `a` @someone", null, "a", "s", "main", false, true, false, null, ["backported: angular-21.x"]);
         forge.OtherPullRequests[51] = new(51, "fix: b", null, "b", "s", "main", false, true, false, null, ["backported: angular-20.x"]);
 
@@ -110,7 +111,7 @@ public class UpstreamReleasesTests : CoverageRavenTest
     [InlineData(false, false)]
     public async Task A_private_or_unknown_upstream_leaves_the_dependency_alone_named(bool upstreamPrivate, bool recorded)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
 
         var text = await DiagnoseAsync(store, upstreamPrivate, recorded);
 
@@ -120,7 +121,7 @@ public class UpstreamReleasesTests : CoverageRavenTest
     [Fact]
     public async Task A_package_this_repository_releases_names_its_own_pull_requests_by_number()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
 
         var text = await DiagnoseAsync(store, upstreamPrivate: true, repository: Downstream);
 
@@ -128,18 +129,44 @@ public class UpstreamReleasesTests : CoverageRavenTest
             + "- #50: not backported to a 21.x line yet\n- #51: not backported to a 21.x line yet");
     }
 
+    // Dotnet.Tools run 43711348322: 40 packages released at once, one load each, and the app's session hit RavenDB's
+    // 30-request cap after the tags were pushed: the run answered 500.
+    [Fact]
+    public async Task A_run_that_releases_many_packages_records_them_in_one_request()
+    {
+        var store = Store;
+        var releases = Enumerable.Range(0, 40).Select(i => new VersioningRunRelease
+        {
+            Id = $"Acme.Package{i}", Kind = "nuget", Version = "11.0.0", Tag = $"Acme.Package{i}/v11.0.0", TagOutcome = i % 2 == 0 ? "created" : "already-present",
+        }).Append(Release("22.36.0", "- x (#5)")).Append(Release("22.36.0", "- x (#5)")).ToList();
+        using (var session = store.OpenSession())
+        {
+            await UpstreamReleases.RecordAsync(session, Upstream, releases, default);
+            // RavenDB counts a session's requests; the other stores have no counter (#777).
+            if (Store.ProviderName == SparkStoreProviders.RavenDb)
+                session.AsRavenSession().Advanced.NumberOfRequests.Should().Be(1);
+            await session.SaveChangesAsync();
+        }
+
+        using var check = store.OpenSession();
+        var record = await check.LoadAsync<PackageReleaseRecord>(PackageReleaseRecord.DocumentId("nuget", "Acme.Package39"));
+        record.Releases.Should().ContainSingle().Which.Version.Should().Be("11.0.0");
+        var npm = await check.LoadAsync<PackageReleaseRecord>(PackageReleaseRecord.DocumentId("npm", "@mintplayer/ng-bootstrap"));
+        npm.Releases.Should().ContainSingle("a release listed twice is recorded once");
+    }
+
     [Fact]
     public async Task A_record_keeps_only_the_newest_releases()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var releases = Enumerable.Range(0, PackageReleaseRecord.MaxReleases + 2).Select(i => Release($"22.{i}.0", "- x")).ToList();
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             await UpstreamReleases.RecordAsync(session, Upstream, releases, default);
             await session.SaveChangesAsync();
         }
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         var record = await check.LoadAsync<PackageReleaseRecord>(PackageReleaseRecord.DocumentId("npm", "@mintplayer/ng-bootstrap"));
         record.Releases.Should().HaveCount(PackageReleaseRecord.MaxReleases);
         record.Releases[0].Version.Should().Be("22.2.0");
@@ -151,8 +178,8 @@ public class UpstreamReleasesTests : CoverageRavenTest
     [InlineData(12)]
     public async Task A_release_names_its_pull_requests_up_to_the_cap(int count)
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository { FullName = "mintplayer/ng-bootstrap", Provider = EForgeProvider.GitHub }, Upstream);
             await seed.StoreAsync(new Repository { FullName = "mintplayer/spark", Provider = EForgeProvider.GitHub }, Downstream);
@@ -160,7 +187,7 @@ public class UpstreamReleasesTests : CoverageRavenTest
             await UpstreamReleases.RecordAsync(seed, Upstream, [Release("22.36.0", notes)], default);
             await seed.SaveChangesAsync();
         }
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         var text = await UpstreamReleases.DiagnoseAsync(session, forge, (await session.LoadAsync<Repository>(Downstream))!, "master", "release/angular-21.x", [Raise], default);
 
@@ -176,8 +203,8 @@ public class UpstreamReleasesTests : CoverageRavenTest
     [Fact]
     public async Task Nothing_raised_says_nothing()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         (await UpstreamReleases.DiagnoseAsync(session, forge, new Repository(), "master", "release/8.x", [], default)).Should().BeEmpty();
     }

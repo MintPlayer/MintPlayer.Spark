@@ -1,16 +1,15 @@
+using System.Linq.Expressions;
+using MintPlayer.Spark.Abstractions.Views;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Queries;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Indexes;
-using Raven.Client.Documents.Linq;
 
 namespace MintPlayer.Spark.Tests.Services;
 
 /// <summary>
 /// Issue #293 — a context property that composes a predicate onto its query keeps that predicate when
-/// the query runs against an index.
+/// the query runs against an index (a view, which every store serves; #777).
 /// </summary>
 /// <remarks>
 /// Before the fix, <c>QueryExecutor</c> read the property's queryable and then discarded it in favour
@@ -35,14 +34,18 @@ public class ScopedContextPropertyTests : SparkTestDriver
         public string Name { get; set; } = string.Empty;
     }
 
-    public class Accounts_Overview : AbstractIndexCreationTask<Account>
+    /// <summary>A row of <see cref="Accounts_Overview"/>.</summary>
+    public class AccountRow
     {
-        public Accounts_Overview()
-        {
-            Map = accounts => from a in accounts
-                              select new { a.OwnerId, a.Name };
-            StoreAllFields(FieldStorage.Yes);
-        }
+        public string? Id { get; set; }
+        public string OwnerId { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+    }
+
+    public sealed class Accounts_Overview : SparkView<AccountRow>
+    {
+        public override Expression<Func<ISparkViewSource, IQueryable<AccountRow>>> Map => s =>
+            s.Set<Account>().Select(a => new AccountRow { Id = a.Id, OwnerId = a.OwnerId, Name = a.Name });
     }
 
     /// <summary>The motivating shape: a grid scoped to the signed-in user.</summary>
@@ -70,18 +73,15 @@ public class ScopedContextPropertyTests : SparkTestDriver
 
     private async Task<SparkEndpointFactory<ScopedTestContext>> CreateFactoryAsync(string? indexName)
     {
-        await new Accounts_Overview().ExecuteAsync(Store);
-
-        var factory = new SparkEndpointFactory<ScopedTestContext>(Store, [AccountModel(indexName)],
+        var factory = new SparkEndpointFactory<ScopedTestContext>(Database, [AccountModel(indexName)],
             configureIndexCatalog: catalog => catalog.RegisterIndex(typeof(Accounts_Overview)));
 
-        await SeedAsync(async session =>
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new Account { OwnerId = Me, Name = "mine-a" });
             await session.StoreAsync(new Account { OwnerId = Me, Name = "mine-b" });
             await session.StoreAsync(new Account { OwnerId = "users/2", Name = "theirs" });
         });
-        await Store.WaitForIndexingAsync();
 
         return factory;
     }

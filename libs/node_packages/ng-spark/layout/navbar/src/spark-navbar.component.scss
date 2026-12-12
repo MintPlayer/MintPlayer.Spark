@@ -1,0 +1,83 @@
+@use '../../../styles/main';
+
+// The navbar frame (#728 Dec8): the bar is fixed to the top and the WINDOW scrolls. `[bsNavbarContent]` pads the page by
+// the bar's live height; the component publishes that height as `--spark-chrome-top` on the root element, which every
+// rule below inherits. Before the first measurement (the server, JavaScript off) the fallback is ng-bootstrap's own
+// estimate, `--bs-navbar-content-offset`, which defaults to Bootstrap's 3.5rem bar.
+
+:host {
+  display: block;
+}
+
+// Bootstrap leaves a navbar's side padding to a `.container-fluid` inside it (`--bs-navbar-padding-x: 0`), and
+// `bs-navbar` has none: without this the brand and the trailing items touch the screen's edges. The container's own
+// half gutter. Unlayered, so it outranks ng-bootstrap's `@layer mp.components`.
+bs-navbar {
+  --bs-navbar-padding-x: .75rem;
+}
+
+.spark-skip-link {
+  @include main.skip-link;
+}
+
+.spark-navbar-content {
+  // At least the screen's height, so a short page still paints the page background down to the bottom. The padding
+  // [bsNavbarContent] sets is inside this height (Bootstrap's border-box).
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  @include main.main;
+  flex: 1 1 auto;
+
+  // The window scrolls and has no padding to cancel: the sticky action bar rests flush under the fixed bar, not at the
+  // shell's negative inset (see _actionbar.scss).
+  --spark-actionbar-top: var(--spark-chrome-top, var(--bs-navbar-content-offset, 3.5rem));
+}
+
+// A virtual-scrolling query list needs a definite height: the datatable's own viewport is its only scrollbar. In the
+// shell, `<main>` is the scrollport and gives it one; here `<main>` takes the screen below the bar while such a list is
+// on the page, so the window never scrolls a second, outer copy of the list. (`::ng-deep`: the list is in a routed
+// page, not in this template.)
+:host ::ng-deep main#spark-main:has(spark-query-list.virtual-scrolling) {
+  flex: 0 0 auto;
+  height: calc(100dvh - var(--spark-chrome-top, var(--bs-navbar-content-offset, 3.5rem)));
+  min-height: 0;
+}
+
+.spark-navbar-title {
+  color: inherit;
+  text-decoration: none;
+}
+
+.spark-navbar-actions,
+.spark-navbar-end {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+// Above the breakpoint the bar WRAPS onto more rows rather than scrolling the page sideways (#728 Dec10): ng-bootstrap
+// keeps an expanded bar on one row (`.navbar-expand-<bp>`, `flex-wrap: nowrap`), so a menu wider than the screen would
+// otherwise push the page past its right edge. These rules are unlayered, so they outrank ng-bootstrap's, which sit in
+// `@layer mp.components`. The fixed bar grows a row at a time, and [bsNavbarContent] and `--spark-chrome-top` follow it.
+// Below the breakpoint the open collapse is capped at the screen's height by ng-bootstrap itself (`.navbar.fixed-top`,
+// `max-height: 100dvh`), so every item stays reachable there.
+$breakpoints: (xs: 0, sm: 576px, md: 768px, lg: 992px, xl: 1200px, xxl: 1400px);
+
+@each $name, $min in $breakpoints {
+  @media (min-width: $min) {
+    :host ::ng-deep .navbar[data-breakpoint=#{$name}] {
+      .navbar-collapse {
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+
+      .navbar-nav {
+        flex-wrap: wrap;
+      }
+    }
+  }
+}

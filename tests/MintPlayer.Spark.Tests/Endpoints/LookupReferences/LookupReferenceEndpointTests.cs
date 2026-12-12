@@ -28,7 +28,7 @@ public class LookupReferenceEndpointTests : SparkTestDriver
     private SparkEndpointFactory CreateFactory(ILookupReferenceService stub)
     {
         return new SparkEndpointFactory(
-            Store,
+            Database,
             [TestModels.Person(PersonTypeId)],
             services =>
             {
@@ -116,7 +116,7 @@ public class LookupReferenceEndpointTests : SparkTestDriver
     };
 
     private SparkEndpointFactory CreateFactory(ILookupReferenceService stub, SparkTestSecurity security) => new(
-        Store,
+        Database,
         [ProbeBindingCarBrand()],
         services =>
         {

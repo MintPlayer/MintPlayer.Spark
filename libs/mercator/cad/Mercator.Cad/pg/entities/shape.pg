@@ -1,0 +1,45 @@
+// ACadSharp's Shape (Entities/Shape.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the shape file is null until a reader or the caller sets it, and setting a text style that
+// is not a shape file does not throw. The shape's name is kept (shapeName): a DXF names the shape and not its file,
+// where ACadSharp's reader looks the name up as a text style's and loses it.
+import { ObjectType } from "../types"
+import { XYZ, axisZ, xyzZero } from "../math/points"
+import { TextStyle } from "../tables/textstyle"
+import { Entity } from "./entity"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+// The DXF name.
+let shapeDxfName: string = "SHAPE"
+
+// A shape of a shape file.
+[DxfSubClass("AcDbShape")]
+class Shape : Entity {
+  [DxfCodeValue([10, 20, 30])]
+  var insertionPoint: XYZ = xyzZero
+  [DxfCodeValue([210, 220, 230])]
+  var normal: XYZ = axisZ
+  // In radians (DXF 51).
+  [DxfCodeValue([51], DxfReferenceType.IsAngle)]
+  var obliqueAngle: f64 = 0.0
+  [DxfCodeValue([41])]
+  var relativeXScale: f64 = 1.0
+  // In radians (DXF 50).
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
+  var rotation: f64 = 0.0
+  // The shape's number in its file; a DWG stores the number, a DXF the shape's name (shapeName).
+  var shapeIndex: u16 = 0u16
+  // The shape's name in its file, as a DXF holds it; empty from a DWG, which holds the number. Which file holds the
+  // name, and its number there, only the shape files tell.
+  [DxfCodeValue([2])]
+  var shapeName: string = ""
+  // The text style of the shape file, which a DWG names and a DXF does not.
+  var shapeStyle: TextStyle? = null
+  [DxfCodeValue([40])]
+  var size: f64 = 1.0
+  [DxfCodeValue([39])]
+  var thickness: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.SHAPE
+  override fn objectName(): string => shapeDxfName
+}

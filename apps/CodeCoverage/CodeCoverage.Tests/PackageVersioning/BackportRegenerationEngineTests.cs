@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.CommitGraph;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -10,8 +12,6 @@ using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.PackageVersioning;
@@ -20,9 +20,9 @@ namespace CodeCoverage.Tests.PackageVersioning;
 /// #570 M6 (PRD D9): a backport waits for its line's regenerate workflow, the patch is folded into the backport commit,
 /// and the pull request opens; whatever stops the regeneration opens it with a note instead.
 /// </summary>
-public class BackportRegenerationEngineTests : CoverageRavenTest
+public class BackportRegenerationEngineTests : CoverageTest
 {
-    private const string RepositoryId = "Repositories/github/153";
+    private const string RepositoryId = "repositories/github/153";
     private const string Head = "backport/7-8.x";
     private static readonly string Backport = new('d', 40);
     private static readonly string Folded = new('f', 40);
@@ -33,6 +33,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     private readonly IWorkflowHook hook = Substitute.For<IWorkflowHook>();
     private readonly Outbox outbox = new();
     private readonly List<WorkflowHookRequest> dispatches = [];
+    private readonly RecordingWebhooks webhooks = new();
 
     public BackportRegenerationEngineTests()
     {
@@ -66,8 +67,8 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
             .Returns(new GitWriterBackportRegeneratedResult(GitWriterBackportRegeneratedResult.Regenerated, null, Folded, ["app/package-lock.json"], null, 1));
     }
 
-    private BackportRegenerationEngine Engine(IAsyncDocumentSession session)
-        => new(session, [forge], [queue], writer, outbox, hook, TimeProvider.System, Options.Create(new MergeQueueOptions()), NullLogger<BackportRegenerationEngine>.Instance);
+    private BackportRegenerationEngine Engine(ISparkSession session)
+        => new(session, [forge], [queue], writer, outbox, hook, TimeProvider.System, Options.Create(new MergeQueueOptions()), NullLogger<BackportRegenerationEngine>.Instance, webhooks.Publisher);
 
     private static BackportRegeneration Item(params string[] workflows) => new()
     {
@@ -75,28 +76,28 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
         Workflows = [.. workflows], RegeneratedPaths = ["**/package-lock.json"], Paths = ["app/package-lock.json"],
     };
 
-    private async Task BeginAsync(IDocumentStore store, BackportRegeneration item)
+    private async Task BeginAsync(ISparkStore store, BackportRegeneration item)
     {
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository { FullName = "acme/widgets", Provider = EForgeProvider.GitHub, GitHubId = 153, DefaultBranch = "main" }, RepositoryId);
             await seed.SaveChangesAsync();
         }
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var repository = await session.LoadAsync<Repository>(RepositoryId);
         await Engine(session).BeginAsync(repository, item);
     }
 
     /// <summary>Handles the step last queued, or <paramref name="step"/>.</summary>
-    private async Task StepAsync(IDocumentStore store, BackportRegenerationStepMessage? step = null)
+    private async Task StepAsync(ISparkStore store, BackportRegenerationStepMessage? step = null)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Engine(session).HandleStepAsync(step ?? outbox.Steps.Last());
     }
 
-    private async Task<BackportRegeneration?> PendingAsync(IDocumentStore store)
+    private async Task<BackportRegeneration?> PendingAsync(ISparkStore store)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<BackportRegenerations>(BackportRegenerations.ForRepository(RepositoryId)))?.Pending.SingleOrDefault();
     }
 
@@ -106,7 +107,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     [Fact]
     public async Task The_patch_is_folded_and_the_pull_request_opens_regenerated()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await BeginAsync(store, Item("regenerate.yml"));
 
         await StepAsync(store); // dispatch
@@ -127,12 +128,20 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
         opened.Body.Should().Be("Backport of #7 to `release/8.x`.\n\nRegenerated on this line by `regenerate.yml`, folded into the backport commit:\n- `app/package-lock.json`\n");
         forge.Comments.Single().Should().Be((7, "Backport to `release/8.x`: #1000, regenerated by `regenerate.yml`."));
         (await PendingAsync(store)).Should().BeNull();
+        (await AttemptAsync(store)).Should().BeEquivalentTo(new { Source = 7, Branch = "release/8.x", Outcome = BackportAttempt.Opened, PullRequest = (int?)1000 });
+    }
+
+    /// <summary>Segment B: the one backport record, which the saga moves from "regenerating" to its pull request.</summary>
+    private static async Task<BackportAttempt> AttemptAsync(ISparkStore store)
+    {
+        using var session = store.OpenSession();
+        return (await session.LoadStartingWithAsync<BackportAttempt>(BackportAttempt.Prefix)).Single();
     }
 
     [Fact]
     public async Task Two_workflows_run_one_after_the_other_on_the_commit_the_first_left()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await BeginAsync(store, Item("lock.yml", "regenerate.yml"));
 
         await StepAsync(store);
@@ -149,7 +158,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     public async Task A_workflow_that_is_not_the_line_tips_opens_the_pull_request_unregenerated()
     {
         // Owner, 2026-11-05: provenance is the line tip's copy.
-        using var store = GetDocumentStore();
+        var store = Store;
         hook.VerifyProvenanceAsync(Arg.Any<IWorkflowHookSaga>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns(new WorkflowHookProvenanceFailure(EWorkflowHookProvenance.Differs, ".github/workflows/regenerate.yml"));
         await BeginAsync(store, Item("regenerate.yml"));
@@ -162,12 +171,13 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
             + "These files kept the line's version and need regenerating on this branch:\n- `app/package-lock.json`\n");
         forge.Comments.Single().Body.Should().StartWith("Backport to `release/8.x`: #1000, **not regenerated**: the backport changes");
         (await PendingAsync(store)).Should().BeNull();
+        (await AttemptAsync(store)).Outcome.Should().Be(BackportAttempt.NotRegenerated);
     }
 
     [Fact]
     public async Task A_refused_patch_opens_the_pull_request_with_the_writers_reason()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         writer.VersioningBackportRegeneratedAsync(Arg.Any<GitWriterBackportRegeneratedRequest>(), Arg.Any<CancellationToken>())
             .Returns(new GitWriterBackportRegeneratedResult("patch-rejected", "outside-regenerated-paths", null, ["src/Guard.cs"], null, 1));
         await BeginAsync(store, Item("regenerate.yml"));
@@ -182,7 +192,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     [Fact]
     public async Task A_timeout_abandons_the_run_and_a_stale_step_is_dropped()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await BeginAsync(store, Item("regenerate.yml"));
         await StepAsync(store);
         var item = (await PendingAsync(store))!;
@@ -217,11 +227,64 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
         plan.Globs.Should().Equal("**/package-lock.json", "App/packages.lock.json");
     }
 
+    private static readonly MergeQueueSection WhitespaceSection = new()
+    {
+        AutoResolve = [new MergeQueueAutoResolveRule { Path = "**/*.cs", Strategy = EMergeQueueResolveStrategy.Whitespace, Regenerate = true, Action = "formatting.yml" }],
+    };
+
+    private static GitWriterBackportTargetResult WhitespaceTarget(bool proven) => new("release/8.x", Head, Backport, GitWriterBackportTargetResult.Created, [],
+        Resolutions: [new("src/A.cs", "whitespace", true, 0)], Regenerate: ["src/A.cs"])
+    {
+        ProofOurs = proven ? new string('1', 40) : null, ProofTheirs = proven ? new string('2', 40) : null, ProofBase = proven ? new string('3', 40) : null,
+    };
+
+    /// <summary>#657 M7 (D17, D18): a whitespace resolution on a line runs formatting.yml, which may write only that file.</summary>
+    [Fact]
+    public void M7_a_whitespace_resolution_plans_formatting_yml_for_its_file_alone()
+    {
+        var plan = BackportRegenerationEngine.Plan(WhitespaceSection, WhitespaceTarget(proven: true));
+
+        plan.Refusal.Should().BeNull();
+        plan.Workflows.Should().Equal("formatting.yml");
+        plan.Globs.Should().Equal("src/A.cs");
+    }
+
+    /// <summary>#657 M7: normalized sides exist only in the writer, so the runner cannot fetch them and nothing is proven.</summary>
+    [Fact]
+    public void M7_without_the_proof_s_commits_the_backport_opens_not_regenerated()
+        => BackportRegenerationEngine.Plan(WhitespaceSection, WhitespaceTarget(proven: false)).Refusal.Should().Contain("cannot prove");
+
+    [Fact]
+    public async Task M7_formatting_yml_gets_the_three_commits_of_the_cherry_pick()
+    {
+        var store = Store;
+        var item = Item("formatting.yml");
+        (item.OursSha, item.TheirsSha, item.MergeBaseSha) = (new string('1', 40), new string('2', 40), new string('3', 40));
+        await BeginAsync(store, item);
+
+        await StepAsync(store);
+
+        var request = dispatches.Single();
+        (request.Workflow, request.Inputs["mode"], request.Inputs["ours_sha"], request.Inputs["theirs_sha"], request.Inputs["merge_base"])
+            .Should().Be(("formatting.yml", "pipeline", new string('1', 40), new string('2', 40), new string('3', 40)));
+    }
+
+    [Fact]
+    public async Task M7_another_workflow_gets_no_proof_inputs()
+    {
+        var store = Store;
+        await BeginAsync(store, Item("regenerate.yml"));
+
+        await StepAsync(store);
+
+        dispatches.Single().Inputs.Keys.Should().BeEquivalentTo(["expected_sha", "pr_number", "queue_run_id"]);
+    }
+
     [Fact]
     public async Task A_regenerated_backport_into_a_queue_line_is_handed_to_the_merge_queue()
     {
         // #570 M7, D12: backport pull requests go through the merge queue, automatically.
-        using var store = GetDocumentStore();
+        var store = Store;
         var item = Item("regenerate.yml");
         item.Enqueue = true;
         await BeginAsync(store, item);
@@ -232,7 +295,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
 
         var signal = outbox.Signals.Single();
         (signal.RepositoryId, signal.Kind, signal.Number, signal.Command, signal.Source, signal.Actor)
-            .Should().Be((RepositoryId, EMergeQueueSignal.Command, 1000, EMergeQueueCommand.Enqueue, EMergeQueueCommandSource.Backports, BackportRegenerationEngine.QueueActor));
+            .Should().Be((RepositoryId.ToLowerInvariant(), EMergeQueueSignal.Command, 1000, EMergeQueueCommand.Enqueue, EMergeQueueCommandSource.Backports, BackportRegenerationEngine.QueueActor));
         forge.Comments.Single().Body.Should().Be("Backport to `release/8.x`: #1000, regenerated by `regenerate.yml`, handed to the merge queue.");
     }
 
@@ -240,7 +303,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     public async Task A_backport_that_was_not_regenerated_is_never_enqueued()
     {
         // Its files are stale: a person regenerates them and queues it.
-        using var store = GetDocumentStore();
+        var store = Store;
         hook.VerifyProvenanceAsync(Arg.Any<IWorkflowHookSaga>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns(new WorkflowHookProvenanceFailure(EWorkflowHookProvenance.Missing, ".github/workflows/regenerate.yml"));
         var item = Item("regenerate.yml");
@@ -276,7 +339,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     [MemberData(nameof(Stops))]
     public async Task Whatever_stops_the_regeneration_opens_the_pull_request_with_why(string stop, string why)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         ForgeWorkflowRun Run(string sha, string? conclusion, string? url) => new(41, "completed", conclusion, sha, Head, url);
         WorkflowHookDispatch Dispatch(EWorkflowHookDispatch outcome) => new(outcome, "regenerate.yml", null, null, EForgeDispatchOutcome.Refused, "no workflow_dispatch trigger");
         void Observe(EWorkflowHookRunVerdict verdict, ForgeWorkflowRun? run)
@@ -331,7 +394,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     [Fact]
     public async Task A_run_still_going_waits_and_a_poll_reads_it_too()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await BeginAsync(store, Item("regenerate.yml"));
         await StepAsync(store);
         var item = (await PendingAsync(store))!;
@@ -353,7 +416,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     [Fact]
     public async Task A_run_with_nothing_to_regenerate_opens_the_pull_request_saying_so()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         hook.DownloadArtifactAsync(Arg.Any<IWorkflowHookSaga>(), Arg.Any<long>(), "merge-queue-patch", Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(new ForgeArtifactDownload(EForgeArtifactOutcome.Ok, "patch.diff", [], null));
         await BeginAsync(store, Item("regenerate.yml"));
@@ -370,7 +433,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     [Fact]
     public async Task A_transient_failure_is_retried_until_it_gives_up()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         hook.DispatchAsync(Arg.Any<IWorkflowHookSaga>(), Arg.Any<WorkflowHookRequest>(), Arg.Any<Func<WorkflowHookDispatch, Task>>(), Arg.Any<CancellationToken>())
             .Returns<WorkflowHookDispatch>(_ => throw new HttpRequestException("connection reset"));
         await BeginAsync(store, Item("regenerate.yml"));
@@ -394,7 +457,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     [Fact]
     public async Task A_rate_limit_is_left_to_the_message_bus_and_saves_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         hook.DispatchAsync(Arg.Any<IWorkflowHookSaga>(), Arg.Any<WorkflowHookRequest>(), Arg.Any<Func<WorkflowHookDispatch, Task>>(), Arg.Any<CancellationToken>())
             .Returns<WorkflowHookDispatch>(_ => throw new ForgeRateLimitedException(TimeSpan.FromMinutes(1), null, EForgeRateLimitKind.Secondary, "slow down"));
         await BeginAsync(store, Item("regenerate.yml"));
@@ -409,7 +472,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     [Fact]
     public async Task A_cancel_step_cancels_the_run_even_when_the_backport_is_gone()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         IWorkflowHookSaga? saga = null;
         await hook.CancelAbandonedRunAsync(Arg.Do<IWorkflowHookSaga>(s => saga = s), Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
         await BeginAsync(store, Item("regenerate.yml"));
@@ -428,12 +491,12 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     [Fact]
     public async Task A_step_for_an_unknown_repository_or_forge_does_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await BeginAsync(store, Item("regenerate.yml"));
         queue.Provider.Returns(EForgeProvider.GitLab);
 
         await StepAsync(store);
-        await StepAsync(store, new BackportRegenerationStepMessage { RepositoryId = "Repositories/github/404", Head = Head, Generation = 0, Step = EBackportRegenerationStep.Dispatch });
+        await StepAsync(store, new BackportRegenerationStepMessage { RepositoryId = "repositories/github/404", Head = Head, Generation = 0, Step = EBackportRegenerationStep.Dispatch });
 
         dispatches.Should().BeEmpty();
         await hook.DidNotReceiveWithAnyArgs().VerifyProvenanceAsync(default!, default!, default!, default!, default);
@@ -442,7 +505,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     [Fact]
     public async Task The_saga_schedules_the_hooks_steps_for_this_backport()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         IWorkflowHookSaga? saga = null;
         hook.VerifyProvenanceAsync(Arg.Do<IWorkflowHookSaga>(s => saga = s), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns((WorkflowHookProvenanceFailure?)null);
@@ -489,14 +552,14 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     [Fact]
     public async Task A_finished_run_is_forwarded_to_the_backport_waiting_for_it()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await BeginAsync(store, Item("regenerate.yml"));
         await StepAsync(store);
         var bus = new RecordingMessageBus();
 
         foreach (var (repository, run) in new[] { (RepositoryId, 41L), (RepositoryId, 99L), ("github/153", 41L) })
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             await new BackportRegenerationEventsRecipient(session, bus)
                 .HandleAsync(new ForgeWebhookMessage<CiRunCompleted>(EForgeProvider.GitHub, new CiRunCompleted(repository, run, Backport, "success")));
         }
@@ -518,7 +581,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
         public List<BackportRegenerationStepMessage> Steps { get; } = [];
         public List<MergeQueueSignalMessage> Signals { get; } = [];
 
-        public Task EnqueueAsync<TMessage>(IAsyncDocumentSession session, TMessage message, BroadcastOptions? options = null, CancellationToken cancellationToken = default)
+        public Task EnqueueAsync<TMessage>(TMessage message, BroadcastOptions? options = null, CancellationToken cancellationToken = default)
         {
             if (message is BackportRegenerationStepMessage step) Steps.Add(step);
             if (message is MergeQueueSignalMessage signal) Signals.Add(signal);

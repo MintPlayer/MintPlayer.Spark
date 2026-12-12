@@ -1,0 +1,15 @@
+// CSMath's XY and XYZ (CSUtilities @07a173b, MIT; see libs/mercator/cad/NOTICE.md), as far as the library uses
+// them. CSMath has mutable structs; Polyglot has no mutable value types, so these are records: a changed point is
+// a `with` copy.
+
+record XY(x: f64, y: f64)
+
+record XYZ(x: f64, y: f64, z: f64)
+
+// XYZ.AxisZ, shared: a record cannot change, so one instance serves every reader.
+let axisZ: XYZ = XYZ(0.0, 0.0, 1.0)
+// XYZ.AxisX, XYZ.Zero and XY.Zero, shared likewise.
+let axisX: XYZ = XYZ(1.0, 0.0, 0.0)
+let axisY: XYZ = XYZ(0.0, 1.0, 0.0)
+let xyzZero: XYZ = XYZ(0.0, 0.0, 0.0)
+let xyZero: XY = XY(0.0, 0.0)

@@ -46,9 +46,8 @@ public static class SparkOneShotOAuthExtensions
         spark.Services.AddHttpClient();
         spark.Services.AddDataProtection();
         spark.Services.TryAddSingleton(TimeProvider.System);
-        spark.Services.TryAddSingleton<SparkOneShotOAuthStore>();
-        spark.Services.TryAddScoped<ISparkOneShotOAuth, SparkOneShotOAuth>();
-        spark.Services.TryAddScoped<SparkOneShotOAuthCallback>();
+        // The store, ISparkOneShotOAuth and the callback: [Register] on each class (SparkOneShotOAuthServices), TryAdd.
+        spark.Services.AddSparkOneShotOAuthServices();
         return spark;
     }
 }

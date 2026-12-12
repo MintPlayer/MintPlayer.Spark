@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Settings;
 using MintPlayer.Spark.Settings.Models;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
 using SeoTester.Entities;
 
 namespace SeoTester.Tests._Infrastructure;
@@ -42,7 +41,7 @@ internal static class SeoApi
             persistentObject = new
             {
                 id,
-                etag = await EtagAsync(host, id),
+                etag = await EtagAsync(host, typeName, id),
                 name = typeName,
                 objectTypeId = typeId,
                 attributes = values.Select(v => new { name = v.Name, value = v.Value, isValueChanged = true }).ToArray(),
@@ -61,11 +60,16 @@ internal static class SeoApi
         return await SeoRequests.PostAsync(client, url, payload, user, roles);
     }
 
-    public static async Task<string> EtagAsync(SeoTesterHostFixture host, string id)
+    /// <summary>The etag a client holding the stored version sends: the store's version of the document.</summary>
+    public static Task<string> EtagAsync(SeoTesterHostFixture host, string typeName, string id)
+        => EtagAsync(host, typeof(Site).Assembly.GetType($"{typeof(Site).Namespace}.{typeName}", throwOnError: true)!, id);
+
+    /// <inheritdoc cref="EtagAsync(SeoTesterHostFixture, string, string)"/>
+    public static async Task<string> EtagAsync(SeoTesterHostFixture host, Type type, string id)
     {
-        using var session = host.Database.OpenAsyncSession();
-        var document = await session.LoadAsync<object>(id) ?? throw new InvalidOperationException($"'{id}' is not stored.");
-        return session.Advanced.GetChangeVectorFor(document);
+        using var session = host.Store.OpenSession();
+        var document = await session.LoadAsync(type, id) ?? throw new InvalidOperationException($"'{id}' is not stored.");
+        return session.GetVersion(document) ?? throw new InvalidOperationException($"'{id}' has no version.");
     }
 
     /// <summary>A site stored directly (no pipeline), with a fresh token and a unique host under example.com.</summary>
@@ -83,24 +87,24 @@ internal static class SeoApi
             VerifiedAtUtc = verified ? DateTime.UtcNow : null,
             VerificationCheckedAtUtc = verified ? DateTime.UtcNow : null,
         };
-        using var session = host.Database.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         await session.StoreAsync(site);
         await session.SaveChangesAsync();
         return site;
     }
 
-    public static async Task<T?> LoadDocumentAsync<T>(SeoTesterHostFixture host, string id)
+    public static async Task<T?> LoadDocumentAsync<T>(SeoTesterHostFixture host, string id) where T : class
     {
-        using var session = host.Database.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         return await session.LoadAsync<T>(id);
     }
 
     /// <summary>Stores an administrator's value for a setting and drops the settings cache, as the Settings screen does.</summary>
     public static async Task SetSettingAsync(SeoTesterHostFixture host, string key, string? value)
     {
-        using (var session = host.Database.OpenAsyncSession())
+        using (var session = host.Store.OpenSession())
         {
-            var setting = await session.LoadAsync<Setting>(Setting.IdFor(key)) ?? new Setting { Id = Setting.IdFor(key), Key = key };
+            var setting = await session.LoadAsync<Setting>(Setting.IdFor(key).Value) ?? new Setting { Id = Setting.IdFor(key), Key = key };
             setting.Value = value;
             await session.StoreAsync(setting);
             await session.SaveChangesAsync();

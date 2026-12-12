@@ -1,8 +1,8 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 using QueueDocument = CodeCoverage.Entities.MergeQueue;
 
 namespace CodeCoverage.MergeQueue;
@@ -47,7 +47,7 @@ public partial class MergeQueueEventsRecipient :
     IRecipient<ForgeWebhookMessage<CommitChecksChanged>>,
     IRecipient<ForgeWebhookMessage<PullRequestReviewed>>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
 
     public Task HandleAsync(ForgeWebhookMessage<MergeQueueCommandIssued> message, CancellationToken cancellationToken = default)
@@ -62,6 +62,7 @@ public partial class MergeQueueEventsRecipient :
             Actor = evt.ActorLogin,
             Source = evt.Source,
             Label = evt.Label,
+            CommentId = evt.CommentId,
         }, cancellationToken);
     }
 

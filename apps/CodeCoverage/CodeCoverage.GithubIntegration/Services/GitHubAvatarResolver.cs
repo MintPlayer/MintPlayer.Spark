@@ -6,8 +6,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Services;
 
@@ -31,7 +31,7 @@ namespace CodeCoverage.Services;
 [Register(typeof(IForgeAvatarResolver), ServiceLifetime.Scoped)]
 public partial class GitHubAvatarResolver : IForgeAvatarResolver
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IGitHubInstallationService installations;
     [Inject] private readonly ILogger<GitHubAvatarResolver> logger;
 

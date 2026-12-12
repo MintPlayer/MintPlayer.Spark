@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	  Tests on MintPlayer.Spark.Testing: a test class on SparkTestDriver gets its own database per test, on the store the
+	  project references, and SparkEndpointFactory boots a Spark host in process. The provider package below picks the
+	  store, and its server:
+	  - RavenDB: an embedded server, which needs a RavenDB licence. Set RAVENDB_LICENSE to the licence JSON or to the
+	    path of its file, or put raven-license.log next to the solution (it is in .gitignore).
+	  - SQL Server: SPARK_TEST_SQLSERVER (a connection string without a database), else LocalDB on Windows, else a
+	    Testcontainers container.
+	  - PostgreSQL: SPARK_TEST_POSTGRESQL, else an embedded PostgreSQL that starts once and is reused.
+	  - In memory: no server.
+	-->
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<IsPackable>false</IsPackable>
+		<!-- The host brings MintPlayer.AspNetCore.NodeServices, whose build would run npm in a ClientApp\ this project does not have. -->
+		<EnableSpaBuilder>false</EnableSpaBuilder>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Using Include="Xunit" />
+		<Using Include="SparkApp.Library.Entities" />
+	</ItemGroup>
+
+	<!-- Versions are in ../Directory.Packages.props (central package management). -->
+	<ItemGroup>
+<!--#if (IsRaven) -->
+		<PackageReference Include="MintPlayer.Spark.Testing.RavenDB" />
+<!--#elif (IsSqlServer) -->
+		<PackageReference Include="MintPlayer.Spark.Testing.SqlServer" />
+<!--#elif (IsPostgreSql) -->
+		<PackageReference Include="MintPlayer.Spark.Testing.PostgreSql" />
+<!--#else -->
+		<PackageReference Include="MintPlayer.Spark.Testing" />
+<!--#endif -->
+		<PackageReference Include="Microsoft.NET.Test.Sdk" />
+		<PackageReference Include="xunit" />
+		<PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all"
+		                  IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\SparkApp\SparkApp.csproj" />
+	</ItemGroup>
+
+</Project>

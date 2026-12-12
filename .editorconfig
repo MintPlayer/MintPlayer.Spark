@@ -1,9 +1,30 @@
-# Files the tools regenerate keep LF, matching .gitattributes (eol=lf).
-[apps/*/*/App_Data/**.{json,txt}]
+# Files the tools regenerate keep the line endings .gitattributes gives them: the App_Data JSON CRLF, the rest LF.
+[apps/*/*/App_Data/**.json]
+end_of_line = crlf
+
+[apps/*/*/App_Data/**.txt]
+end_of_line = lf
+
+[benchmarks/*/App_Data/**.json]
+end_of_line = crlf
+
+[benchmarks/*/App_Data/**.txt]
 end_of_line = lf
 
 [tests/MintPlayer.Spark.Tests/Layering/Golden/*.txt]
 end_of_line = lf
 
 [**/RouteSnapshots/*.txt]
+end_of_line = lf
+
+# `spark webhooks generate` output, rewritten by WebhookReceiverRoundTripTests under SPARK_UPDATE_GOLDEN.
+[{tests/MintPlayer.Spark.Tests/Apps/Generated/*.g.cs,libs/node_packages/webhooks-receiver/src/testing/*.ts}]
+end_of_line = lf
+
+# Mercator's spike outputs: the S4 round-trip coverage table, the written files' golden and the S6 grid fixture.
+[{apps/Mercator/Mercator.Tests/Acad/*.golden.txt,libs/mercator/cad/conformance/*.golden.txt,libs/mercator/core/src/fixtures/*.json}]
+end_of_line = lf
+
+# Mercator's DWG/DXF library: the TypeScript Polyglot writes from Mercator.Cad/pg (`build --check` compares bytes).
+[libs/mercator/cad/src/generated/**]
 end_of_line = lf

@@ -303,17 +303,17 @@ internal partial class QueryExecutor : IQueryExecutor
         // The grid's own search, exactly as /execute applies it (#460 M15): pushed down where it can
         // be, narrowed in memory where it cannot. Without it a searched grid's filter panel listed the
         // values of rows the grid was not showing.
-        var searchTerm = BuildSearchTerm(querySearch);
+        var searchWords = BuildSearchWords(querySearch);
 
         // Bounded, not paged: a distinct list still describes the whole result set rather than the page
         // the grid is on, but it stops at MaxDistinctScanRows and reports the truncation instead of
         // materializing an entire production collection because someone opened a filter panel.
         var source = isCustom
-            ? await ExecuteCustomQueryAsync(query, name, parent, searchTerm, 0, MaxDistinctScanRows, querySearch, null, columnFilters, cancellationToken)
-            : await ExecuteDatabaseQueryAsync(query, name, parent, searchTerm, null, columnFilters,
+            ? await ExecuteCustomQueryAsync(query, name, parent, searchWords, 0, MaxDistinctScanRows, querySearch, null, columnFilters, cancellationToken)
+            : await ExecuteDatabaseQueryAsync(query, name, parent, searchWords, null, columnFilters,
                 skip: 0, take: MaxDistinctScanRows, cancellationToken);
 
-        var rows = searchTerm != null && !source.SearchPushedDown
+        var rows = searchWords != null && !source.SearchPushedDown
             ? NarrowBySearch(source.Rows, querySearch!, source.Definition)
             : source.Rows;
 
@@ -337,7 +337,7 @@ internal partial class QueryExecutor : IQueryExecutor
         var (isCustom, name) = ResolveSource(query);
 
         // Null/whitespace collapses to null here, so every path below tests one thing.
-        var searchTerm = BuildSearchTerm(search);
+        var searchWords = BuildSearchWords(search);
 
         // The presentation hook, called once for BOTH sources at the single funnel every query and
         // every bulk-action re-materialization passes through.
@@ -353,13 +353,16 @@ internal partial class QueryExecutor : IQueryExecutor
         // The query-execute half of D13 (#460): the same actions class, asked about a Query target
         // before any row exists — so the answer cannot depend on what this page happened to return,
         // and the submit path, which re-asks it, gets the same answer.
-        var disabledActions = await DisabledActionsEvaluator.EvaluateQueryCoreAsync(
+        // What the hook said beside it travels on the result too (#735).
+        var queryTarget = await DisabledActionsEvaluator.EvaluateQueryTargetAsync(
             queryActions, query, parent, queryContext.ParentType);
+        var disabledActions = queryTarget is { Names.Count: > 0 } ? queryTarget.Names : null;
+        var notifications = queryTarget?.Notifications;
         EnsureQueryNotDisabled(query, disabledActions);
 
         var source = isCustom
-            ? await ExecuteCustomQueryAsync(query, name, parent, searchTerm, skip, take, search, restrictToIds, columnFilters, cancellationToken)
-            : await ExecuteDatabaseQueryAsync(query, name, parent, searchTerm, restrictToIds, columnFilters, skip, take, cancellationToken);
+            ? await ExecuteCustomQueryAsync(query, name, parent, searchWords, skip, take, search, restrictToIds, columnFilters, cancellationToken)
+            : await ExecuteDatabaseQueryAsync(query, name, parent, searchWords, restrictToIds, columnFilters, skip, take, cancellationToken);
 
         var (allResults, definition, searchPushedDown, authorTotalItems, _, _, _) = source;
 
@@ -409,6 +412,7 @@ internal partial class QueryExecutor : IQueryExecutor
                 Skip = skip,
                 Take = take,
                 DisabledActions = disabledActions,
+                Notifications = notifications,
             };
         }
 
@@ -420,7 +424,7 @@ internal partial class QueryExecutor : IQueryExecutor
         // break the gate's invariant — it only ever removes rows that already passed — which is why
         // SecuredRows.Narrow is an instance method: you must already hold a secured set to get
         // another one.
-        if (searchTerm != null && !searchPushedDown)
+        if (searchWords != null && !searchPushedDown)
             allResults = NarrowBySearch(allResults, search!, definition);
 
         // Counted after filtering and before paging, either way — which is what keeps
@@ -453,6 +457,7 @@ internal partial class QueryExecutor : IQueryExecutor
             Skip = skip,
             Take = take,
             DisabledActions = disabledActions,
+            Notifications = notifications,
         };
     }
 
@@ -641,6 +646,18 @@ internal sealed record DatabasePage(int TotalItems);
         // ── The queryable branch pushes the filter into the provider, and stays string-only.
         // Not a limitation: RavenDB cannot translate ToString() into RQL, and a document id is a
         // string by definition, so nothing reachable here needs more.
+        // An Id<T> (#536 D23) is filtered with Contains over typed ids on every provider: RavenDB's execution-time
+        // rewrite turns it into id() IN (...), LINQ to objects compares the ids as they are.
+        if (declaredId is { CanRead: true } && SparkIdValues.IsId(declaredId.PropertyType) && source is IQueryable)
+        {
+            var parameter = Expression.Parameter(elementType, "x");
+            var idAccess = Expression.Property(parameter, declaredId);
+            var typedIds = SparkIdValues.ToCollection(typeof(List<>).MakeGenericType(declaredId.PropertyType), ids);
+            var contains = typedIds.GetType().GetMethod(nameof(List<object>.Contains))!;
+            var lambda = Expression.Lambda(Expression.Call(SparkExpressions.Captured(typedIds, typedIds.GetType()), contains, idAccess), parameter);
+            return QueryableWhere(elementType).Invoke(null, [source, lambda])!;
+        }
+
         if (declaredId is { CanRead: true } && declaredId.PropertyType == typeof(string)
             && source is IQueryable)
         {
@@ -660,10 +677,13 @@ internal sealed record DatabasePage(int TotalItems);
             // Contains is an INSTANCE method, so the list is the receiver and not the first
             // argument — the other way round throws "Static method requires null instance".
             var idList = ids.ToList();
+            // In memory, a row's id is compared ignoring case, as a store compares document ids: a loaded id is lower
+            // case, a submitted one may keep its legacy casing (#536 D7).
+            var idSet = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
 
             Expression predicate = queryProvider.IsStoreQuery((IQueryable)source)
                 ? queryProvider.In(idAccess, idList)
-                : Expression.Call(Expression.Constant(idList), ContainsMethod, idAccess);
+                : Expression.Call(SparkExpressions.Captured(idSet, idSet.GetType()), ContainsMethod, idAccess);
 
             var lambda = Expression.Lambda(predicate, parameter);
 
@@ -752,9 +772,9 @@ internal sealed record DatabasePage(int TotalItems);
     private static string HookHost(EntityTypeDefinition definition, object? actions)
         => actions?.GetType().Name ?? $"{definition.Name}Actions";
 
-    /// <summary>The <c>List&lt;string&gt;.Contains</c> the default restriction composes.</summary>
-    private static readonly MethodInfo ContainsMethod = typeof(List<string>)
-        .GetMethod(nameof(List<string>.Contains), [typeof(string)])!;
+    /// <summary>The <c>HashSet&lt;string&gt;.Contains</c> the default in-memory restriction composes (the set ignores case).</summary>
+    private static readonly MethodInfo ContainsMethod = typeof(HashSet<string>)
+        .GetMethod(nameof(HashSet<string>.Contains), [typeof(string)])!;
 
     /// <summary>
     /// An actions class's optional <c>RestrictToIds</c>, duck-typed and cached (nulls too).
@@ -976,7 +996,7 @@ internal sealed record DatabasePage(int TotalItems);
         => (indexType != null && resultType != entityType) ? resultType : entityType;
 
     private async Task<QuerySourceResult> ExecuteDatabaseQueryAsync(
-        SparkQuery query, string propertyName, PersistentObject? parent, string? searchTerm,
+        SparkQuery query, string propertyName, PersistentObject? parent, IReadOnlyList<string>? searchWords,
         IReadOnlyCollection<string>? restrictToIds, IReadOnlyList<QueryColumnFilter>? columnFilters,
         int skip, int take, CancellationToken cancellationToken)
     {
@@ -1071,9 +1091,9 @@ internal sealed record DatabasePage(int TotalItems);
         // security predicate ahead of the search group yields `(predicate) and (search or search)`.
         // Reversing them, or passing SearchOptions explicitly, ORs the predicate in instead.
         var searchPushedDown = false;
-        if (searchTerm != null && isStoreQuery)
+        if (searchWords != null && isStoreQuery)
         {
-            (queryable, searchPushedDown) = ApplySearch(queryable, sortType, searchTerm, ResolveIndexedSearchFields(queryable), surface);
+            (queryable, searchPushedDown) = ApplySearch(queryable, sortType, searchWords, ResolveIndexedSearchFields(queryable), surface);
         }
 
         if (restrictToIds is { Count: > 0 })
@@ -1120,7 +1140,7 @@ internal sealed record DatabasePage(int TotalItems);
         // build over. Correctness here does not depend on that gate having run.
         var mayPageInDatabase = rowFilter.CanPageInDatabase
             && restrictToIds is not { Count: > 0 }
-            && (searchTerm is null || searchPushedDown)
+            && (searchWords is null || searchPushedDown)
             && indexType is null
             && isStoreQuery;
 
@@ -1204,7 +1224,7 @@ internal sealed record DatabasePage(int TotalItems);
     #region Custom Queries
 
     private async Task<QuerySourceResult> ExecuteCustomQueryAsync(
-        SparkQuery query, string methodName, PersistentObject? parent, string? searchTerm,
+        SparkQuery query, string methodName, PersistentObject? parent, IReadOnlyList<string>? searchWords,
         int skip, int take, string? search, IReadOnlyCollection<string>? restrictToIds,
         IReadOnlyList<QueryColumnFilter>? columnFilters,
         CancellationToken cancellationToken)
@@ -1440,9 +1460,9 @@ internal sealed record DatabasePage(int TotalItems);
         // Only a RavenDB-backed queryable can push the search into the database; an in-memory
         // IQueryable has no Search, and the caller's own filtering may already have materialized.
         var searchPushedDown = false;
-        if (searchTerm != null && isStoreQuery)
+        if (searchWords != null && isStoreQuery)
         {
-            (result, searchPushedDown) = ApplySearch(result, methodInfo.ResultElementType, searchTerm, indexedFields, surface);
+            (result, searchPushedDown) = ApplySearch(result, methodInfo.ResultElementType, searchWords, indexedFields, surface);
         }
 
         // Apply sorting if the result is IQueryable
@@ -1834,8 +1854,12 @@ internal sealed record DatabasePage(int TotalItems);
         if (composed.Expression is ConstantExpression)
             return indexQueryable;
 
+        // A store whose index is a view (relational, in-memory) yields the view's rows, not the entity: the property's
+        // operators move onto the row type by member name. Returning the bare index query here dropped the predicate and
+        // returned every row on those stores (#777); a member the rows lack now fails the query instead.
         if (composed.ElementType != indexed.ElementType)
-            return indexQueryable;
+            return indexed.Provider.CreateQuery(
+                new RowTypeRebinder(composed.ElementType, indexed.ElementType, indexed.Expression).Visit(composed.Expression));
 
         return indexed.Provider.CreateQuery(new QueryRootSwapper(indexed.Expression).Visit(composed.Expression));
     }
@@ -1845,6 +1869,61 @@ internal sealed record DatabasePage(int TotalItems);
     {
         protected override Expression VisitConstant(ConstantExpression node)
             => typeof(IQueryable).IsAssignableFrom(node.Type) ? replacement : node;
+    }
+
+    /// <summary>
+    /// Moves a context property's operators from its entity onto an index's row type: the root becomes the index query, each
+    /// lambda's entity parameter a row parameter, each member read on it the row's member of the same name, and each generic
+    /// operator is made over the row type. A member the rows do not carry throws: the query would otherwise return rows the
+    /// property excludes.
+    /// </summary>
+    private sealed class RowTypeRebinder(Type entityType, Type rowType, Expression root) : ExpressionVisitor
+    {
+        private readonly Dictionary<ParameterExpression, ParameterExpression> rows = [];
+        private readonly Type entityRows = typeof(IQueryable<>).MakeGenericType(entityType);
+
+        /// <summary>
+        /// The property's root becomes the index query. A store names its root its own way: InMemory a constant, EF Core an
+        /// extension node (<c>EntityQueryRootExpression</c>), so any node over the entity's rows but an operator call is it.
+        /// </summary>
+        [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+            => node is not null and not MethodCallExpression && entityRows.IsAssignableFrom(node.Type)
+                ? root
+                : base.Visit(node);
+
+        protected override Expression VisitLambda<T>(Expression<T> node)
+        {
+            var parameters = node.Parameters
+                .Select(p => p.Type == entityType ? rows[p] = Expression.Parameter(rowType, p.Name) : p)
+                .ToList();
+            return Expression.Lambda(Visit(node.Body), parameters);
+        }
+
+        protected override Expression VisitParameter(ParameterExpression node)
+            => rows.TryGetValue(node, out var row) ? row : node;
+
+        protected override Expression VisitMember(MemberExpression node)
+        {
+            if (node.Expression is not ParameterExpression parameter || !rows.TryGetValue(parameter, out var row))
+                return base.VisitMember(node);
+            MemberInfo member = (MemberInfo?)rowType.GetProperty(node.Member.Name) ?? rowType.GetField(node.Member.Name)
+                ?? throw new InvalidOperationException(
+                    $"The context property filters on {entityType.Name}.{node.Member.Name}, which the rows of its index " +
+                    $"({rowType.Name}) do not carry. Add the member to the view, so the query keeps the property's filter.");
+            return Expression.MakeMemberAccess(row, member);
+        }
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            var instance = Visit(node.Object);
+            var arguments = node.Arguments.Select(Visit).ToList();
+            var method = node.Method;
+            if (method.IsGenericMethod)
+                method = method.GetGenericMethodDefinition()
+                    .MakeGenericMethod([.. method.GetGenericArguments().Select(t => t == entityType ? rowType : t)]);
+            return Expression.Call(instance, method, arguments!);
+        }
     }
 
     /// <summary>
@@ -1938,29 +2017,6 @@ internal sealed record DatabasePage(int TotalItems);
     }
 
     /// <summary>
-    /// The RavenDB search term for a raw user input, or <c>null</c> when there is nothing to search for.
-    /// <para>
-    /// Each whitespace-separated word is wrapped as <c>*word*</c> and the whole thing is matched with
-    /// <see cref="Raven.Client.Documents.Queries.SearchOperator.And"/>, so every word must appear somewhere in the field. That is what
-    /// preserves the substring semantics this replaced: before the pushdown, search was an in-memory
-    /// <c>Contains</c> over already-materialized rows, and a term-based query alone would silently stop
-    /// matching <c>olkswag</c> against <c>Volkswagen</c>.
-    /// </para>
-    /// <para>
-    /// <c>*</c> and <c>?</c> are stripped from the caller's words rather than honoured. A bare <c>*</c>
-    /// matches every document, and measured on RavenDB 7.2.5 a <c>?</c> never matches while a mid-word
-    /// <c>*</c> matches nothing either — so passing them through could only surprise. The term is not
-    /// lower-cased: RavenDB lower-cases it for us.
-    /// </para>
-    /// <para>
-    /// Wrapping each word separately, rather than the whole input, is what lets a substring span a space:
-    /// <c>*olf* *gt*</c> matches <c>Volkswagen Golf GTI</c> because the words are matched independently. The
-    /// side effect is that this is slightly <em>wider</em> than <c>Contains</c> — the words need not be adjacent
-    /// or in order, so <c>gti golf</c> matches where <c>Contains</c> would not. A widening, so no caller loses a
-    /// result.
-    /// </para>
-    /// </summary>
-    /// <summary>
     /// The in-memory search, for a source that could not push it down: a row stays when its name,
     /// breadcrumb or any attribute's display text contains the term. Shared by <c>/execute</c> and
     /// the distinct pass, so a filter panel lists exactly the rows the searched grid shows.
@@ -1993,18 +2049,21 @@ internal sealed record DatabasePage(int TotalItems);
             })));
     }
 
-    internal static string? BuildSearchTerm(string? search)
+    /// <summary>
+    /// The words of a search, or null for no search. Wildcard characters are stripped: a bare <c>*</c> would match
+    /// every row, and a provider adds its own syntax (#536 S2b). Measured on RavenDB 7.2.5, a <c>?</c> never matches
+    /// and a mid-word <c>*</c> matches nothing, so passing them through could only surprise.
+    /// </summary>
+    internal static IReadOnlyList<string>? BuildSearchWords(string? search)
     {
         if (string.IsNullOrWhiteSpace(search)) return null;
 
-        var words = search
+        string[] words = [.. search
             .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Select(static word => word.Replace("*", string.Empty).Replace("?", string.Empty))
-            .Where(static word => word.Length > 0)
-            .Select(static word => $"*{word}*");
+            .Where(static word => word.Length > 0)];
 
-        var term = string.Join(' ', words);
-        return term.Length == 0 ? null : term;
+        return words.Length == 0 ? null : words;
     }
 
     /// <summary>
@@ -2124,7 +2183,7 @@ internal sealed record DatabasePage(int TotalItems);
     /// </para>
     /// </summary>
     private (object Queryable, bool Applied) ApplySearch(
-        object queryable, Type elementType, string term, IReadOnlySet<string>? indexedFields,
+        object queryable, Type elementType, IReadOnlyList<string> words, IReadOnlySet<string>? indexedFields,
         EntityTypeDefinition surface)
     {
         var properties = ResolveSearchableProperties(elementType)
@@ -2152,7 +2211,7 @@ internal sealed record DatabasePage(int TotalItems);
         }
 
         // A provider without full-text search answers null, and the in-memory fallback takes over.
-        return queryProvider.Search((IQueryable)queryable, properties, term) is { } searched
+        return queryProvider.Search((IQueryable)queryable, properties, words) is { } searched
             ? (searched, true)
             : (queryable, false);
     }
@@ -2325,7 +2384,7 @@ internal sealed record DatabasePage(int TotalItems);
     /// <c>excludes</c> chain. Conflating the two is what made an unconvertible value on a nullable
     /// column return the rows with <em>no</em> value — the exact complement of the request.
     /// </remarks>
-    private static Expression? AnyEquals(MemberExpression member, object?[] values, Type propertyType)
+    internal static Expression? AnyEquals(MemberExpression member, object?[] values, Type propertyType)
     {
         // A collection column holds SEVERAL values per row, so "one of these values" has to mean the
         // collection CONTAINS one of them — never that the collection EQUALS one of them. RavenDB
@@ -2353,7 +2412,8 @@ internal sealed record DatabasePage(int TotalItems);
             if (!TryConvertFilterValue(raw, propertyType, out var value))
                 continue;
 
-            var equals = Expression.Equal(member, Expression.Constant(value, propertyType));
+            // A captured field, not a constant: EF makes it a parameter (#536 S2b), where a constant is a literal.
+            var equals = Expression.Equal(member, SparkExpressions.Captured(value, propertyType));
             any = any is null ? equals : Expression.OrElse(any, equals);
         }
 
@@ -2377,7 +2437,7 @@ internal sealed record DatabasePage(int TotalItems);
             if (!TryConvertFilterValue(raw, elementType, out var value))
                 continue;
 
-            var equals = Expression.Equal(element, Expression.Constant(value, elementType));
+            var equals = Expression.Equal(element, SparkExpressions.Captured(value, elementType));
 
             any = any is null ? equals : Expression.OrElse(any, equals);
         }
@@ -2494,10 +2554,12 @@ internal sealed record DatabasePage(int TotalItems);
     /// <summary>The <c>Skip</c>/<c>Take</c> shape: one source, one int.</summary>
     private static object InvokeQueryableInt(string name, object queryable, Type elementType, int value)
     {
-        var method = ReflectionCache.GetOrAdd<(string Op, Type Entity), MethodInfo>(
-            ($"QueryExecutor.Queryable{name}", elementType),
-            k => typeof(Queryable).GetMethods()
-                .First(m => m.Name == name
+        // The method name is part of the key rather than interpolated into it, and the factory is static: a hit then
+        // allocates neither a key string nor a closure (#701 M1).
+        var method = ReflectionCache.GetOrAdd<(string Op, string Method, Type Entity), MethodInfo>(
+            ("QueryExecutor.QueryableInt", name, elementType),
+            static k => typeof(Queryable).GetMethods()
+                .First(m => m.Name == k.Method
                     && m.GetParameters().Length == 2
                     && m.GetParameters()[1].ParameterType == typeof(int))
                 .MakeGenericMethod(k.Entity));

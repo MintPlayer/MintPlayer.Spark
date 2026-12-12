@@ -67,7 +67,7 @@ public class QueryExecuteAnonymousDenialTests(SparkSharedDatabase database)
     }
 
     private SparkEndpointFactory<GuardedContext> HostThatCanSignIn(SparkTestSecurity security) => new(
-        Store,
+        Database,
         [Model()],
         configureSpark: spark => spark.AddCredentialScheme<AuthenticationSchemeOptions, StubUserHandler>(StubScheme),
         security: security);
@@ -124,7 +124,7 @@ public class QueryExecuteAnonymousDenialTests(SparkSharedDatabase database)
     [Fact]
     public async Task Host_with_no_way_to_sign_in_still_answers_404()
     {
-        await using var factory = new SparkEndpointFactory<GuardedContext>(Store, [Model()], security: SparkTestSecurity.Empty);
+        await using var factory = new SparkEndpointFactory<GuardedContext>(Database, [Model()], security: SparkTestSecurity.Empty);
         using var client = factory.CreateClient();
 
         using var response = await ExecuteAsync(client, AllDocsQueryId);

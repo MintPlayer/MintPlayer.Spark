@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Dependencies;
 using CodeCoverage.Dependencies.Policy;
 using CodeCoverage.Entities;
@@ -13,10 +15,10 @@ namespace CodeCoverage.Tests.Dependencies.Policy;
 /// hold from the REAL S13 apply result, the four-slot retry, Q11's human hold, comment holds and Q15's fleet-red versions.
 /// Every slot loads the state in a fresh session, evaluates, and stores the next state, as the saga (N5) will.
 /// </summary>
-public class GroupHoldTests : CoverageRavenTest
+public class GroupHoldTests : CoverageTest
 {
-    private const string RepositoryId = "Repositories/github/1";
-    private const string AccountId = "Accounts/github/7";
+    private const string RepositoryId = "repositories/github/1";
+    private const string AccountId = "accounts/github/7";
 
     private static readonly DependencyPolicyConfig AnyLevel = Config("dependencies:\n  autoMerge: { default: major }\n");
 
@@ -27,10 +29,10 @@ public class GroupHoldTests : CoverageRavenTest
         Record("chalk", "4.1.0", Candidate(EUpdateType.Patch, "4.1.2")),
         Record("react", "17.0.2", react));
 
-    private async Task<DependencyPolicyOutcome> SlotAsync(Raven.Client.Documents.IDocumentStore store, LookupDocument lookup, MutableTime clock,
+    private async Task<DependencyPolicyOutcome> SlotAsync(ISparkStore store, LookupDocument lookup, MutableTime clock,
         bool scheduled = true)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var states = new DependencyStateStore(session);
         var state = await states.LoadAsync(RepositoryId);
         var fleet = await states.LoadFleetAsync(AccountId);
@@ -47,9 +49,9 @@ public class GroupHoldTests : CoverageRavenTest
         return outcome;
     }
 
-    private static async Task MutateAsync(Raven.Client.Documents.IDocumentStore store, Action<DependencyUpdateState> change)
+    private static async Task MutateAsync(ISparkStore store, Action<DependencyUpdateState> change)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var states = new DependencyStateStore(session);
         var state = await states.LoadAsync(RepositoryId);
         change(state);
@@ -59,7 +61,7 @@ public class GroupHoldTests : CoverageRavenTest
     [Fact]
     public async Task A_group_the_resolver_refused_is_held_until_its_blocker_shows_a_new_version_and_the_others_still_ship()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var clock = new MutableTime(Now);
         var plan = DependencyContractReader.ReadPlan(ContractFixture("valid", "plan.npm-three-groups.json")).Document!;
         var result = DependencyContractReader.ReadApplyResult(ContractFixture("valid", "result.npm-three-groups.json")).Document!;
@@ -82,7 +84,7 @@ public class GroupHoldTests : CoverageRavenTest
     [Fact]
     public async Task An_unattributed_failure_retries_on_any_change_and_always_after_four_slots()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var clock = new MutableTime(Now);
         var lookup = Npm();
         var plan = new DependencyPlan { PlanId = "p", ExpectedSha = Sha, Groups = [new PlanGroup { Group = "chalk", Items = [new PlanItem { DepName = "chalk", Datasource = "npm", Manager = "npm", PackageFile = "package.json", CurrentValue = "4.1.0", NewValue = "4.1.2", NewVersion = "4.1.2", UpdateType = "patch" }] }] };
@@ -106,7 +108,7 @@ public class GroupHoldTests : CoverageRavenTest
     [Fact]
     public async Task An_unattributed_hold_lifts_as_soon_as_anything_in_the_lookup_changes()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var clock = new MutableTime(Now);
         var lookup = Npm();
         var result = new ApplyResult { PlanId = "p", ExpectedSha = Sha, Groups = [new ApplyGroupResult { Group = "chalk", Status = EApplyGroupStatus.Unresolvable }] };
@@ -120,7 +122,7 @@ public class GroupHoldTests : CoverageRavenTest
     [Fact]
     public async Task A_humans_value_holds_the_dependency_until_a_version_newer_than_the_proposal_appears()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var clock = new MutableTime(Now);
         await MutateAsync(store, state => DependencyHolds.AddHumanHold(state, "chalk", "4.1.1", "4.1.2", "alice", "0123456789abcdef", Npm(), clock.GetUtcNow()));
 
@@ -137,7 +139,7 @@ public class GroupHoldTests : CoverageRavenTest
     [Fact]
     public async Task A_comment_hold_stands_until_unhold()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var clock = new MutableTime(Now);
         await MutateAsync(store, state => DependencyHolds.AddCommandHold(state, "chalk", isGroup: true, "alice", clock.GetUtcNow()));
 
@@ -147,22 +149,22 @@ public class GroupHoldTests : CoverageRavenTest
             (await SlotAsync(store, Npm(Candidate(EUpdateType.Major, $"18.{slot}.0")), clock)).Groups.Should().NotContain(g => g.Group == "chalk");
         }
 
-        await MutateAsync(store, state => DependencyHolds.RemoveCommandHold(state, "chalk").Should().BeTrue());
+        await MutateAsync(store, state => DependencyHolds.RemoveHold(state, "chalk").Should().NotBeEmpty());
         (await SlotAsync(store, Npm(), clock)).Groups.Should().Contain(g => g.Group == "chalk");
     }
 
     [Fact]
     public async Task A_version_recorded_red_in_another_repository_is_held_here()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var clock = new MutableTime(Now);
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await new DependencyStateStore(session).RecordFleetRedAsync(AccountId, new DependencyFleetRed
             {
                 Ecosystem = "npm",
                 DepName = "chalk",
                 Version = "4.1.2",
-                Repository = "Repositories/github/2",
+                Repository = "repositories/github/2",
                 AtUtc = clock.GetUtcNow().UtcDateTime,
             });
 
@@ -175,14 +177,14 @@ public class GroupHoldTests : CoverageRavenTest
     [Fact]
     public async Task The_state_documents_live_beside_their_repository_and_account()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SlotAsync(store, Npm(), new MutableTime(Now));
 
-        using var session = store.OpenAsyncSession();
-        var state = await session.LoadAsync<DependencyUpdateState>("DependencyUpdateStates/github/1");
+        using var session = store.OpenSession();
+        var state = await session.LoadAsync<DependencyUpdateState>("dependencyupdatestates/github/1");
         state.Should().NotBeNull();
         state!.Repository.Should().Be(RepositoryId);
         state.FirstSeen.Should().HaveCount(3);
-        (await session.LoadAsync<DependencyFleetState>("DependencyFleetStates/github/7")).Should().NotBeNull();
+        (await session.LoadAsync<DependencyFleetState>("dependencyfleetstates/github/7")).Should().NotBeNull();
     }
 }

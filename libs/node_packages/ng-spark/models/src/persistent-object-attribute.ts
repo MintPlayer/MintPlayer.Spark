@@ -1,4 +1,5 @@
 import { PersistentObject } from './persistent-object';
+import type { RefreshedOption } from './refresh-overlay';
 import { ShowedOn } from './showed-on';
 import { TranslatedString } from './translated-string';
 import { ValidationRule } from './validation-rule';
@@ -36,6 +37,17 @@ export interface PersistentObjectAttribute {
    */
   showedOn?: ShowedOn | string;
   isValueChanged?: boolean;
+  /**
+   * The object is a bulk edit (`PersistentObject.isBulkEdit`) and the objects it stands for differ in this attribute,
+   * so `value` is null. Vidyano's name and meaning (#753, D15): the editor shows "Varies", and only an attribute the
+   * user changes is written.
+   */
+  differsInBulkEditMode?: boolean;
+  /**
+   * The values this attribute may take for this object, set by an action on load, new or refresh: a lookup's or a
+   * Reference's candidates replaced. Mirrors the server's `PersistentObjectAttribute.Options`; absent when untouched.
+   */
+  options?: RefreshedOption[] | null;
   rules: ValidationRule[];
   group?: string;
   /** Renderer component name for custom display in detail/list views */

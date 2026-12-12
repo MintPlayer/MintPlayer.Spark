@@ -33,8 +33,9 @@ internal partial class ProgramUnitsLoader : IProgramUnitsLoader, IDisposable
     internal const string TypePersistentObject = "persistentObject";
     internal const string TypeUrl = "url";
 
+    // Read first: the lambda captures `this`, so building it is a new delegate on every read (#701 M1).
     private AppLayerSnapshot<ProgramUnitsConfiguration> Layer
-        => LazyInitializer.EnsureInitialized(ref layer, () => new(
+        => Volatile.Read(ref layer) ?? LazyInitializer.EnsureInitialized(ref layer, () => new(
             SparkProgramUnitsFiles.AppLayerName,
             Path.GetDirectoryName(SparkProgramUnitsFiles.PathFor(hostEnvironment.ContentRootPath)),
             ["programUnits.json"],

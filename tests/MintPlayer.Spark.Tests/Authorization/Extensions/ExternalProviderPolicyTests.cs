@@ -30,7 +30,7 @@ public class ExternalProviderPolicyTests(ITestOutputHelper output) : SparkTestDr
     #region Callback behaviour
 
     private async Task<AccountTestHost> StartAsync(SparkExternalProviderPolicy? policy, bool requireConfirmed = false)
-        => await AccountTestHost.StartAsync(Store, SparkLocalCredentials.Disabled,
+        => await AccountTestHost.StartAsync(Database, SparkLocalCredentials.Disabled,
             configure: o =>
             {
                 if (policy is not null)
@@ -105,9 +105,9 @@ public class ExternalProviderPolicyTests(ITestOutputHelper output) : SparkTestDr
         await using var host = await StartAsync(policy: null);
 
         await SignUpAsync(host, "first@example.com", "Jane Doe", verified: true);
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
         await SignUpAsync(host, "second@example.com", "Jane  DOE!", verified: true);
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
         await SignUpAsync(host, "local-part@example.com", name: null, verified: true);
 
         (await host.FindByEmailAsync("first@example.com"))!.UserName.Should().Be("jane-doe");
@@ -135,7 +135,7 @@ public class ExternalProviderPolicyTests(ITestOutputHelper output) : SparkTestDr
             UserName = SparkUserNameSource.ProviderHandle,
         });
         await host.CreateUserAsync("octocat", "local-octocat@example.com");
-        await WaitForIndexesAsync();
+        await host.WaitForConsistencyAsync();
 
         await SignUpAsync(host, "fresh@example.com", "monalisa", verified: true);
         await SignUpAsync(host, "clash@example.com", "octocat", verified: true);

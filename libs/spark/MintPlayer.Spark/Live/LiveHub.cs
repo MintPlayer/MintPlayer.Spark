@@ -3,6 +3,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Abstractions.Live;
 using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Live;
 
@@ -23,6 +25,8 @@ internal readonly record struct LiveChange(string? DocumentId, string? Collectio
 /// rights (<see cref="LiveConnection"/>), so a change to a row a viewer cannot see produces no frame for
 /// them: there is nothing to diff.
 /// </remarks>
+[Register(ServiceLifetime.Singleton)]
+[Register(typeof(ISparkLiveNotifier), ServiceLifetime.Singleton, Forward = true)]
 internal sealed class LiveHub : ISparkLiveNotifier, IDisposable
 {
     /// <summary>How long a seen (id, change vector) pair suppresses its echo from the other source.</summary>
@@ -187,7 +191,7 @@ internal sealed class LiveHub : ISparkLiveNotifier, IDisposable
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "A RavenDB Changes watch for live updates was not confirmed; the subscription relies on this process's writes and revalidation until it is");
+            logger.LogWarning(ex, "A store change watch for live updates was not confirmed; the subscription relies on this process's writes and revalidation until it is");
         }
     }
 

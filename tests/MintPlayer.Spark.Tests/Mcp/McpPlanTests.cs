@@ -11,6 +11,7 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Actions;
@@ -20,9 +21,6 @@ using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
 using MintPlayer.Spark.Tests.Mcp._Infrastructure;
-using Raven.Client;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 using static MintPlayer.Spark.Tests.Mcp._Infrastructure.McpWire;
 
 namespace MintPlayer.Spark.Tests.Mcp;
@@ -79,6 +77,24 @@ public class McpPlanTests(SparkSharedDatabase database)
     private readonly McpWtRace race = new();
     private readonly McpWtActionLog actionLog = new();
     private readonly McpLogRecorder logs = new();
+    private SparkEndpointFactory<McpWtContext>? current;
+
+    /// <summary>A session on the running host's store.</summary>
+    private ISparkSession HostSession() => current!.OpenSession();
+
+    /// <summary>
+    /// When the plan expires: its <see cref="IExpiring.ExpiresAtUtc"/>, which every store hides an expired row by. A
+    /// store with expiration (RavenDB, the relational stores) also carries it as its own expiry, and must agree; the
+    /// in-memory store has none, so the field alone governs there (#777).
+    /// </summary>
+    private DateTime StoredExpiry(ISparkSession session, McpPlan plan)
+    {
+        var expires = plan.ExpiresAtUtc!.Value;
+        var services = current!.GetService<IServiceProvider>();
+        if (services.GetService<ISparkStoreExpiration>() is not null)
+            session.GetExpiry(plan)!.Value.UtcDateTime.Should().BeCloseTo(expires, TimeSpan.FromSeconds(1), "the store's expiry is the plan's own");
+        return expires;
+    }
 
     private string CarId(string suffix) => $"mcpwtcars/{Scope}-{suffix}";
 
@@ -119,20 +135,27 @@ public class McpPlanTests(SparkSharedDatabase database)
 
     private async Task<SparkEndpointFactory<McpWtContext>> StartAsync(EAgentPermission carPermissions = EAgentPermission.Read | EAgentPermission.Write)
     {
-        await SeedAsync(async session =>
+        var factory = Host(carPermissions);
+        current = factory;
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new McpWtDriver { Name = "Dora" }, $"mcpwtdrivers/{Scope}-1");
             await session.StoreAsync(new McpWtCar { Name = "Alpha", Note = "first", Driver = $"mcpwtdrivers/{Scope}-1" }, CarId("1"));
             await session.StoreAsync(new McpWtCar { Name = "Bravo", Note = "second" }, CarId("2"));
             await session.StoreAsync(new McpWtCar { Name = "Charlie" }, CarId("3"));
         });
+        return factory;
+    }
 
+    /// <summary>The MCP host. Seeds and reads go through it: its store is the one that knows the model's types (#777).</summary>
+    private SparkEndpointFactory<McpWtContext> Host(EAgentPermission carPermissions)
+    {
         // security.json allows everything except reading drivers, and whatever a test revokes on the way.
         var access = SparkTestAccessControl.Matching(resource =>
             !resource.EndsWith("/McpWtDriver", StringComparison.OrdinalIgnoreCase) && !denied.Contains(resource));
 
         return new SparkEndpointFactory<McpWtContext>(
-            Store,
+            Database,
             Models(carPermissions),
             configureServices: services =>
             {
@@ -183,13 +206,13 @@ public class McpPlanTests(SparkSharedDatabase database)
 
     private async Task<McpWtCar?> LoadCarAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = HostSession();
         return await session.LoadAsync<McpWtCar>(id);
     }
 
     private async Task<McpPlan> LoadPlanAsync(string planId)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = HostSession();
         return (await session.LoadAsync<McpPlan>(planId))!;
     }
 
@@ -228,10 +251,10 @@ public class McpPlanTests(SparkSharedDatabase database)
         var createdId = ids[1]!.GetValue<string>();
         (await LoadCarAsync(createdId))!.Name.Should().Be("Delta");
 
-        using var session = Store.OpenAsyncSession();
+        using var session = HostSession();
         var plan = await session.LoadAsync<McpPlan>(planId);
         plan!.Status.Should().Be(McpPlanStatus.Applied);
-        var expires = DateTime.Parse(session.Advanced.GetMetadataFor(plan)[Constants.Documents.Metadata.Expires].ToString()!).ToUniversalTime();
+        var expires = StoredExpiry(session, plan!);
         expires.Should().BeAfter(DateTime.UtcNow.AddDays(300), "an applied plan is kept PlanRetention (a year) as the audit record");
     }
 
@@ -294,8 +317,8 @@ public class McpPlanTests(SparkSharedDatabase database)
         first.IsToolError.Should().BeFalse(first.ToolText);
         replay.IsToolError.Should().BeTrue();
         replay.ToolText.Should().Contain("already used");
-        using var session = Store.OpenAsyncSession();
-        (await session.Query<McpWtCar>().Customize(c => c.WaitForNonStaleResults()).CountAsync(c => c.Name == "Once")).Should().Be(1);
+        using var session = HostSession();
+        (await session.CountAsync(session.Query<McpWtCar>(SparkSeeding.DefaultTimeout).Where(c => c.Name == "Once"))).Should().Be(1);
     }
 
     [Fact]
@@ -307,7 +330,7 @@ public class McpPlanTests(SparkSharedDatabase database)
         var (planId, changes, _) = await ProposeAsync(client, alice, Update(CarId("1"), new { Name = "Late" }));
 
         // The expiration sweep may run long after; the plan's own expiry decides.
-        using (var session = Store.OpenAsyncSession())
+        using (var session = HostSession())
         {
             var plan = await session.LoadAsync<McpPlan>(planId);
             plan!.ExpiresAt = DateTime.UtcNow.AddSeconds(-1);
@@ -328,10 +351,13 @@ public class McpPlanTests(SparkSharedDatabase database)
         var client = factory.CreateClient();
         var (planId, _, _) = await ProposeAsync(client, As("alice"), Update(CarId("1"), new { Name = "Soon" }));
 
-        using var session = Store.OpenAsyncSession();
+        using var session = HostSession();
         var plan = await session.LoadAsync<McpPlan>(planId);
-        var expires = DateTime.Parse(session.Advanced.GetMetadataFor(plan)[Constants.Documents.Metadata.Expires].ToString()!).ToUniversalTime();
-        expires.Should().BeCloseTo(plan!.CreatedAt + McpPlanner.ProposalLifetime, TimeSpan.FromSeconds(5));
+        var expires = StoredExpiry(session, plan!);
+        plan!.ExpiresAt.Should().BeCloseTo(plan.CreatedAt + McpPlanner.ProposalLifetime, TimeSpan.FromSeconds(5));
+        // #536: the store's housekeeping trails it (McpPlan.HousekeepingGrace), so a store that hides expired rows
+        // still finds a just-expired plan and the agent is told it expired.
+        expires.Should().BeCloseTo(plan.ExpiresAt + McpPlan.HousekeepingGrace, TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -350,8 +376,8 @@ public class McpPlanTests(SparkSharedDatabase database)
         reply.IsToolError.Should().BeTrue();
         reply.ToolText.Should().Contain("Operation 2");
         (await LoadCarAsync(CarId("1")))!.Name.Should().Be("Alpha");
-        using var session = Store.OpenAsyncSession();
-        (await session.Query<McpWtCar>().Customize(c => c.WaitForNonStaleResults()).CountAsync(c => c.Name == "Echo"))
+        using var session = HostSession();
+        (await session.CountAsync(session.Query<McpWtCar>(SparkSeeding.DefaultTimeout).Where(c => c.Name == "Echo")))
             .Should().Be(0, "the plan's other operation is not saved either");
         (await session.LoadAsync<McpPlan>(planId))!.Status.Should().Be(McpPlanStatus.Failed);
     }
@@ -380,7 +406,7 @@ public class McpPlanTests(SparkSharedDatabase database)
             Update(CarId("2"), new { Note = "planned" }),
             Update(CarId("1"), new { Name = "Planned" }));
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = HostSession())
         {
             (await session.LoadAsync<McpWtCar>(CarId("1")))!.Note = "someone else";
             await session.SaveChangesAsync();
@@ -405,8 +431,8 @@ public class McpPlanTests(SparkSharedDatabase database)
             Update(CarId("2"), new { Name = "Second" }));
 
         // While the second operation saves — after the first passed every check and sits in the batch — someone else
-        // writes the first object. Only RavenDB's change-vector check at the commit can see it.
-        race.Arm(trigger: CarId("2"), target: CarId("1"), Store);
+        // writes the first object. Only the store's version check at the commit can see it.
+        race.Arm(trigger: CarId("2"), target: CarId("1"), current!.GetService<ISparkStore>());
         var reply = await ApplyAsync(client, alice, planId, changes);
 
         race.Fired.Should().BeTrue("the race must actually have happened for this test to say anything");
@@ -641,9 +667,9 @@ public class McpPlanTests(SparkSharedDatabase database)
         noQuery.ToolText.Should().Contain("must name the query its rows were selected in");
 
         var (planId, changes, _) = await ProposeAsync(client, alice, Selection(CarsQuery, CarId("1"), CarId("2")));
-        using (var session = Store.OpenAsyncSession())
+        using (var session = HostSession())
         {
-            session.Delete(CarId("2"));
+            session.Delete(typeof(McpWtCar), CarId("2"));
             await session.SaveChangesAsync();
         }
 
@@ -713,12 +739,12 @@ public class McpPlanTests(SparkSharedDatabase database)
 public sealed class McpWtRace
 {
     private string? trigger;
-    private IDocumentStore? store;
+    private ISparkStore? store;
 
     public string? Target { get; private set; }
     public bool Fired { get; private set; }
 
-    public void Arm(string trigger, string target, IDocumentStore store)
+    public void Arm(string trigger, string target, ISparkStore store)
     {
         this.trigger = trigger;
         Target = target;
@@ -730,7 +756,7 @@ public sealed class McpWtRace
         if (trigger is null || !string.Equals(savingId, trigger, StringComparison.OrdinalIgnoreCase))
             return;
         trigger = null;
-        using var session = store!.OpenAsyncSession();
+        using var session = store!.OpenSession();
         (await session.LoadAsync<McpWtCar>(Target))!.Note = "raced";
         await session.SaveChangesAsync();
         Fired = true;

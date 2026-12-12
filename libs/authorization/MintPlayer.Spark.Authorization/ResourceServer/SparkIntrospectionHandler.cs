@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace MintPlayer.Spark.Authorization.ResourceServer;
 
@@ -36,14 +37,13 @@ internal sealed class SparkIntrospectionOptions : AuthenticationSchemeOptions
 /// so <c>RequireScope</c>, group membership and proof of possession read them exactly as from a JWT.</item>
 /// </list>
 /// </remarks>
-internal sealed class SparkIntrospectionHandler(
-    IOptionsMonitor<SparkIntrospectionOptions> options,
-    ILoggerFactory logger,
-    UrlEncoder encoder,
-    IHttpClientFactory httpClients,
-    IMemoryCache cache)
-    : AuthenticationHandler<SparkIntrospectionOptions>(options, logger, encoder)
+internal sealed partial class SparkIntrospectionHandler : AuthenticationHandler<SparkIntrospectionOptions>
 {
+    // The generator forwards AuthenticationHandler's current constructor (options, logger, encoder), never the
+    // obsolete one taking ISystemClock (MintPlayer.SourceGenerators 14, Dotnet.Tools#222).
+    [Inject] private readonly IHttpClientFactory httpClients;
+    [Inject] private readonly IMemoryCache cache;
+
     private static readonly Dictionary<string, ConfigurationManager<OpenIdConnectConfiguration>> Discovery = [];
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()

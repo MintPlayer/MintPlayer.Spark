@@ -6,6 +6,7 @@ using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Search;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Services.Breadcrumb;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Search;
 
@@ -28,6 +29,7 @@ internal sealed record SearchableType(EntityTypeDefinition Definition, SparkQuer
 /// <c>RowSecurityGate</c> (filter, breadcrumb, redaction) all apply as they do to the list page itself. A candidate the
 /// caller may not read is dropped without a trace, and the label is rendered from the redacted row, never from an index.
 /// </summary>
+[Register(ServiceLifetime.Scoped)]
 internal sealed partial class SearchReadPath
 {
     [Inject] private readonly IModelLoader models;

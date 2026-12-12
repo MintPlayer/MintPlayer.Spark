@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Security.Claims;
 using System.Text;
 using CodeCoverage.ApiTokens;
@@ -13,8 +14,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Controllers;
@@ -34,9 +33,8 @@ namespace CodeCoverage.Tests.Controllers;
 /// <c>/finish</c> is what the action calls at the end of every run and was at 0%.
 /// </para>
 /// </remarks>
-public class UploadsControllerGapTests : CoverageRavenTest
+public class UploadsControllerGapTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoId = 6060;
     private const long OwnerId = 606;
@@ -46,25 +44,25 @@ public class UploadsControllerGapTests : CoverageRavenTest
 
     private sealed record Harness(UploadsController Controller, RecordingMessageBus Bus, List<UploadIngestRequest> Ingested);
 
-    private static Harness Create(IAsyncDocumentSession session, ClaimsPrincipal user)
+    private Harness Create(ISparkSession session, ClaimsPrincipal user)
     {
         var bus = new RecordingMessageBus();
         var ingested = new List<UploadIngestRequest>();
         var services = new ServiceCollection();
         services.AddLogging(l => l.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         services.AddSingleton<IMessageBus>(bus);
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         var scriptedForge = new CodeCoverage.Tests.Services.ScriptedDiffService();
         services.AddSingleton<IForgeIntegration>(scriptedForge);
         services.AddSingleton<IForgeIntegrationResolver>(scriptedForge);
         services.AddScoped<IBaseResolver, BaseResolver>();
-        services.AddScoped<IRepositoryResolver>(sp => new TestRepositoryResolver(sp.GetService<IAsyncDocumentSession>()));
+        services.AddScoped<IRepositoryResolver>(sp => new TestRepositoryResolver(sp.GetService<ISparkSession>()));
         var ingestor = Substitute.For<IUploadIngestor>();
         ingestor.IngestAsync(Arg.Any<UploadIngestRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
         {
             ingested.Add(call.Arg<UploadIngestRequest>());
-            return Task.FromResult(new UploadIngestResult("Builds/x", "s-x"));
+            return Task.FromResult(new UploadIngestResult("builds/x", "s-x"));
         });
         services.AddSingleton(ingestor);
         services.AddScoped<UploadsController>();
@@ -105,10 +103,10 @@ public class UploadsControllerGapTests : CoverageRavenTest
         Files = new FormFileCollection(),
     }.WithFiles(files);
 
-    private static async Task SeedRepositoryAsync(IDocumentStore store, string fullName = "acme/widget",
+    private static async Task SeedRepositoryAsync(ISparkStore store, string fullName = "acme/widget",
         RepositoryConnection connection = RepositoryConnection.Connected)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         var repository = new Repository
         {
             GitHubId = RepoId, Name = fullName.Split('/')[1], FullName = fullName, OwnerLogin = fullName.Split('/')[0],
@@ -130,8 +128,8 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [InlineData("acme/widget", 1, "abc12", "commitSha is required")]
     public async Task An_upload_missing_a_required_part_is_a_bad_request(string repository, int files, string sha, string expected)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         var result = await Create(session, OidcToken("acme/widget")).Controller.Upload(Form(repository, files, sha), default);
 
@@ -142,9 +140,9 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [Fact]
     public async Task A_zero_report_partial_upload_with_a_file_list_is_accepted()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var h = Create(session, OidcToken("acme/widget"));
         var form = Form(files: 0);
         form.Partial = true;
@@ -162,9 +160,9 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [Fact]
     public async Task The_signed_run_claims_override_the_posted_run()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var h = Create(session, OidcToken("acme/widget", runId: "987654", runAttempt: "3"));
 
         await h.Controller.Upload(Form(), default);
@@ -179,9 +177,9 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [Fact]
     public async Task An_oidc_token_cannot_upload_for_a_repository_other_than_its_own()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var h = Create(session, OidcToken("someone/else"));
 
         ((await h.Controller.Upload(Form(), default)).Result).Should().BeOfType<NotFoundObjectResult>();
@@ -191,20 +189,20 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [Fact]
     public async Task A_public_repository_the_app_has_never_seen_is_provisioned_with_its_account()
     {
-        using var store = GetDocumentStore();
-        using (var session = store.OpenAsyncSession())
+        var store = Store;
+        using (var session = store.OpenSession())
         {
             var h = Create(session, OidcToken("newcomer/lib"));
             ((await h.Controller.Upload(Form("newcomer/lib"), default)).Result).Should().BeOfType<AcceptedResult>();
             await session.SaveChangesAsync(); // the real ingestor's save; the substitute has none
         }
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         var repository = await check.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, RepoId));
         repository.FullName.Should().Be("newcomer/lib");
         repository.OwnerLogin.Should().Be("newcomer");
         repository.IsPrivate.Should().BeFalse();
-        repository.Account.Should().Be(Account.DocumentId(EForgeProvider.GitHub, OwnerId));
+        repository.Account.Should().Be(Account.DocumentId(EForgeProvider.GitHub, OwnerId).ToLowerInvariant(), "the loaded account's id (#536 D7)");
         (await check.LoadAsync<Account>(Account.DocumentId(EForgeProvider.GitHub, OwnerId))).Login.Should().Be("newcomer");
     }
 
@@ -212,20 +210,20 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [Fact]
     public async Task Provisioning_reuses_an_account_that_already_exists()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Account { GitHubId = OwnerId, Login = "newcomer", AvatarUrl = "https://example.invalid/a.png" },
                 Account.DocumentId(EForgeProvider.GitHub, OwnerId));
             await seed.SaveChangesAsync();
         }
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             await Create(session, OidcToken("newcomer/lib")).Controller.Upload(Form("newcomer/lib"), default);
             await session.SaveChangesAsync();
         }
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         (await check.LoadAsync<Account>(Account.DocumentId(EForgeProvider.GitHub, OwnerId))).AvatarUrl
             .Should().Be("https://example.invalid/a.png");
     }
@@ -234,16 +232,16 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [Fact]
     public async Task Provisioning_without_an_owner_id_creates_no_account()
     {
-        using var store = GetDocumentStore();
-        using (var session = store.OpenAsyncSession())
+        var store = Store;
+        using (var session = store.OpenSession())
         {
             await Create(session, OidcToken("newcomer/lib", ownerId: null)).Controller.Upload(Form("newcomer/lib"), default);
             await session.SaveChangesAsync();
         }
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         (await check.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, RepoId))).Account.Should().BeNull();
-        (await check.Query<Account>().CountAsync()).Should().Be(0);
+        (await check.CountAsync(check.Query<Account>())).Should().Be(0);
     }
 
     /// <summary>The one gate on auto-provisioning. A private (or internal) repository's token provisions nothing.</summary>
@@ -253,8 +251,8 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [InlineData("Public")] // compared exactly, by design
     public async Task A_non_public_repository_is_never_auto_provisioned(string visibility)
     {
-        using var store = GetDocumentStore();
-        using (var session = store.OpenAsyncSession())
+        var store = Store;
+        using (var session = store.OpenSession())
         {
             var h = Create(session, OidcToken("secret/lib", visibility: visibility));
             ((await h.Controller.Upload(Form("secret/lib"), default)).Result).Should().BeOfType<NotFoundObjectResult>();
@@ -262,16 +260,16 @@ public class UploadsControllerGapTests : CoverageRavenTest
             h.Ingested.Should().BeEmpty();
         }
 
-        using var check = store.OpenAsyncSession();
-        (await check.Query<Repository>().CountAsync()).Should().Be(0);
-        (await check.Query<Account>().CountAsync()).Should().Be(0);
+        using var check = store.OpenSession();
+        (await check.CountAsync(check.Query<Repository>())).Should().Be(0);
+        (await check.CountAsync(check.Query<Account>())).Should().Be(0);
     }
 
     [Fact]
     public async Task An_oidc_token_without_a_numeric_repository_id_is_refused()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(Oidc.RepositoryClaim, "acme/widget"), new Claim(Oidc.RepositoryIdClaim, "not-a-number")], Oidc.SchemeName));
 
@@ -285,15 +283,15 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [Fact]
     public async Task An_oidc_upload_reconnects_and_renames_a_known_repository()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store, "acme/old-name", RepositoryConnection.Disconnected);
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             ((await Create(session, OidcToken("acme/new-name")).Controller.Upload(Form("acme/new-name"), default)).Result).Should().BeOfType<AcceptedResult>();
             await session.SaveChangesAsync();
         }
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         var repository = await check.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, RepoId));
         repository.Connection.Should().Be(RepositoryConnection.Connected);
         repository.FullName.Should().Be("acme/new-name");
@@ -305,9 +303,9 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [Fact]
     public async Task A_status_poll_neither_reconnects_nor_provisions()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store, "acme/widget", RepositoryConnection.Disconnected);
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var known = await Create(session, OidcToken("acme/widget")).Controller.Status("acme/widget", Sha, runId: 1, runAttempt: 1, default);
             var unknown = await Create(session, OidcToken("newcomer/lib", repositoryId: 7777)).Controller.Status("newcomer/lib", Sha, runId: 1, runAttempt: 1, default);
@@ -316,7 +314,7 @@ public class UploadsControllerGapTests : CoverageRavenTest
             await session.SaveChangesAsync();
         }
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         (await check.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, RepoId))).Connection
             .Should().Be(RepositoryConnection.Disconnected);
         (await check.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, 7777))).Should().BeNull();
@@ -328,8 +326,8 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [InlineData("acme/widget", "")]
     public async Task A_status_poll_missing_a_required_part_is_a_bad_request(string repository, string sha)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         var result = await Create(session, OidcToken("acme/widget")).Controller.Status(repository, sha, runId: 1, runAttempt: 1, default);
 
@@ -343,10 +341,10 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_scoped_token_uploads_only_to_the_repositories_it_names()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
 
         ((await Create(session, RepositoryToken(1, RepoId)).Controller.Upload(Form(), default)).Result).Should().BeOfType<AcceptedResult>();
         ((await Create(session, RepositoryToken(1)).Controller.Upload(Form(), default)).Result).Should().BeOfType<NotFoundObjectResult>();
@@ -355,10 +353,10 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [Fact]
     public async Task A_token_of_an_unknown_scope_authorizes_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(ApiTokenAuthenticationHandler.ScopeClaim, "Everything")], ApiTokenAuthenticationHandler.SchemeName));
 
@@ -373,15 +371,15 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [Fact]
     public async Task Finish_queues_the_runs_build_for_finalization()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
         var buildId = Build.DocumentId(EForgeProvider.GitHub, RepoId, Sha, 11, 2);
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Build { Commit = Commit.DocumentId(EForgeProvider.GitHub, RepoId, Sha), CiRunId = 11, CiRunAttempt = 2 }, buildId);
             await seed.SaveChangesAsync();
         }
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var h = Create(session, OidcToken("acme/widget"));
 
         var result = await h.Controller.Finish(new UploadsController.FinishRequest("acme/widget", Sha, 11, 2), default);
@@ -393,9 +391,9 @@ public class UploadsControllerGapTests : CoverageRavenTest
     [Fact]
     public async Task Finish_for_an_unknown_run_or_repository_is_not_found_and_queues_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepositoryAsync(store);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var h = Create(session, OidcToken("acme/widget"));
 
         (await h.Controller.Finish(new UploadsController.FinishRequest("acme/widget", Sha, 99, 1), default)).Should().BeOfType<NotFoundResult>();

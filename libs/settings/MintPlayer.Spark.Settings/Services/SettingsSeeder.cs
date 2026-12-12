@@ -1,8 +1,9 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Settings.Models;
-using Raven.Client.Documents;
-using Raven.Client.Exceptions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Settings.Services;
 
@@ -23,12 +24,14 @@ namespace MintPlayer.Spark.Settings.Services;
 /// overwriting the value. A document whose key is no longer declared is left alone; reads ignore it.
 /// </para>
 /// </remarks>
-internal sealed class SettingsSeeder(
-    IDocumentStore store,
-    SparkSettingsCatalog catalog,
-    ISparkSettings settings,
-    ILogger<SettingsSeeder> logger) : IHostedLifecycleService
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
+internal sealed partial class SettingsSeeder : IHostedLifecycleService
 {
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly SparkSettingsCatalog catalog;
+    [Inject] private readonly ISparkSettings settings;
+    [Inject] private readonly ILogger<SettingsSeeder> logger;
+
     private const int Attempts = 5;
 
     public async Task StartedAsync(CancellationToken cancellationToken)
@@ -48,7 +51,7 @@ internal sealed class SettingsSeeder(
                 }
                 return;
             }
-            catch (ConcurrencyException) when (attempt < Attempts)
+            catch (SparkStoreConcurrencyException) when (attempt < Attempts)
             {
                 // Someone saved a setting (or another instance seeded) in between; read again.
             }
@@ -58,17 +61,17 @@ internal sealed class SettingsSeeder(
     /// <summary>One pass; the number of documents created or refreshed.</summary>
     internal async Task<int> SeedAsync(CancellationToken cancellationToken)
     {
-        using var session = store.OpenAsyncSession();
-        session.Advanced.OptimisticConcurrencyMode = Raven.Client.Documents.Session.OptimisticConcurrencyMode.Writes;
+        using var session = store.OpenSession();
+        session.OptimisticConcurrency = true;
 
         var declared = catalog.All.ToList();
-        var existing = await session.LoadAsync<Setting>(declared.Select(s => Setting.IdFor(s.Key)), cancellationToken);
+        var existing = await session.LoadAsync<Setting>(declared.Select(s => Setting.IdFor(s.Key).Value), cancellationToken);
         var written = 0;
         foreach (var declaration in declared)
         {
             var id = Setting.IdFor(declaration.Key);
             var type = SparkSettingValues.TypeName(declaration.ValueType);
-            if (existing.TryGetValue(id, out var setting) && setting is not null)
+            if (existing.TryGetValue(id.Value, out var setting) && setting is not null)
             {
                 if (setting.Key == declaration.Key && setting.Type == type && setting.Default == declaration.DefaultText && setting.Description == declaration.Description)
                     continue;
@@ -87,7 +90,7 @@ internal sealed class SettingsSeeder(
                     Type = type,
                     Default = declaration.DefaultText,
                     Description = declaration.Description,
-                }, string.Empty, id, cancellationToken);
+                }, string.Empty, id.Value, cancellationToken);
             }
             written++;
         }

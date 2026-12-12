@@ -1,0 +1,2356 @@
+// ACadSharp's entity reading (IO/DXF/DxfStreamReader/DxfSectionReaderBase.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): readEntity, readEntityCodes, readCommonEntityCodes and the reader of each entity type,
+// which the BLOCKS and ENTITIES sections share. An entity is read from its 0 group up to the next one, into its
+// template.
+//
+// Where ACadSharp differs:
+// - A DIMENSION, POLYLINE or VERTEX is read into the class its groups end up naming, which a look ahead over them finds
+//   first (scanDimensionClass, scanPolylineClass, scanVertexClass) by ACadSharp's own rules: each subclass marker, a
+//   dimension's rotation (DXF 50), and before R13 its flags (DXF 70). ACadSharp reads into a placeholder, replaces it
+//   with each class those groups name, copies the fields read so far, and adds each class's map to the entity's map as
+//   it goes. A map is typed by its class here (dxfmap.pg), so the class comes first. The result is the same, except
+//   where a second marker names another class: the last one counts, with nothing of the first lost.
+// - Before R13 a dimension's groups up to the one that names its class go to AcDbDimension, as to ACadSharp's
+//   placeholder, and the groups after it to the class's own subclass.
+// - A dimension's measurement (DXF 42) is read, as the model keeps the file's (dimension.pg); ACadSharp computes it,
+//   and its reader passes 42 over.
+// - A DIMENSION, POLYLINE or VERTEX whose class is not found is passed over with a warning, its groups unread; ACadSharp
+//   reads them into the placeholder first, then drops the dimension or polyline. Its vertex placeholder is kept, and
+//   the polyline's build throws on it.
+// - A MINSERT's marker (AcDbMInsertBlock) reads as the insert's, which ACadSharp adds to the map under that name.
+// - The types the model does not have (OLE2FRAME, ACAD_PROXY_ENTITY and the surfaces) read as any unknown entity, as
+//   the DWG reader reads them (io/dwg/objectreader.pg).
+// - A table cell value's object (DXF 330) is found: the table's template builds the value's template, which
+//   ACadSharp's reader makes and drops (documentbuilder.pg, CadValueTemplate).
+// - A table's overrides (93–96) are kept before R2010 with the values the samples hold: the margins (40, 41) and the
+//   rows' text heights (140, in the DXF's order data, title, header: tableDxfHeightBit), in the content's style
+//   override, as the DWG reader keeps them. ACadSharp reads the 40 into a margin it leaves unused and reports the 41.
+//   From R2010 they are passed over, as the DWG has none (tableentity.pg).
+// - Unknown entities are kept with their groups (D9's opaque round-tripping, opaque.pg), where ACadSharp's passes the
+//   groups over and drops the entity (KeepUnknownEntities).
+// - What the model does not keep is passed over: an entity's proxy graphics, material and book color, a 3D solid's
+//   history, a viewport's ID and visual style.
+// - A modeler geometry's GUID (DXF 2) is kept as text in "D" format, as the model holds it.
+// The DXF's meaning where ACadSharp's reads it otherwise (owner, 2026-12-01: fix them); the DWG twins show each
+// (dxfentities.test.ts):
+// - An attribute's 280 after its tag is the lock flag (readAttributeCodes).
+// - An attribute's 72 in its own subclass (R2018) is passed over: a flag the model does not keep, where ACadSharp's
+//   takes it for the horizontal alignment, which AcDbText's 72 gives.
+// - A gradient color's RGB (421) is its color; ACadSharp's passes it over and keeps the nearest index (63).
+// - A mesh's face list (93) or edge list (94) of 0 has no values after it, and its creases (95) are as many as their
+//   own count says. ACadSharp's reads the group after a count of 0 as a value, and takes as many creases as edges.
+// - A polyface mesh's vertex count (71) is passed over as its face count (72) is: its vertices and faces give both.
+//   ACadSharp's reports it as unhandled.
+// - A multileader's arrowhead (342), block (344) and block attributes (330, 177, 44, 302), its context's block (341),
+//   block color (93), column sizes (144) and block matrix (47), its leaders' breaks (12, 13), and its lines' breaks
+//   (90, 11, 12), line type (340) and arrowhead (341) are read, as the DWG reader reads them (readMLeaderCodes).
+//   ACadSharp's reports each as unhandled, and takes a block attribute's 330 for the multileader's owner.
+// - A hatch's elevation point is no seed point, its style (75) is read, and the pixel size (47) after its pattern is
+//   not passed over (readHatchCodes, readPattern).
+// - An insert's SEQEND is the insert's (CadInsertTemplate). From R13 the ATTRIBs and SEQEND after an INSERT whose 66
+//   is 1 are the insert's by their place, whatever owner they name (readFollowingAttributes); ACadSharp's go by 330.
+// - A multileader's colors (90–94) are full color values (dxfsectionreader.pg, colorValue).
+// - A text read through the map has its caret escapes undone, a tolerance's line breaks among them (rawText).
+// - An MTEXT's background transparency (441) is the percentage the DWG holds.
+// - A shape's name (2) is kept as its name (Shape.shapeName), not looked up as a text style's.
+// - An MTEXT's angle (50) becomes its direction through the library's own cosine and sine of the degrees
+//   (math/trig.pg), so both builds give the same bits and 90° gives (0, 1); ACadSharp's takes the platform's of the
+//   radians, which differ between .NET and V8 by one ULP at 45°.
+import { List, Set } from "std.collections"
+import { Math } from "std.math"
+import "std.strings"
+import { ACadVersion } from "../../types"
+import { XY, XYZ, xyZero, xyzZero } from "../../math/points"
+import { directionOfDegrees } from "../../math/trig"
+import { Color, Transparency } from "../../color"
+import { NotificationType } from "../notification"
+import { Entity } from "../../entities/entity"
+import { Arc, Circle, Line, Point } from "../../entities/line"
+import { Ellipse, Ray, Spline, XLine } from "../../entities/curves"
+import {
+  Dimension, DimensionAligned, DimensionAngular2Line, DimensionAngular3Pt, DimensionArc, DimensionDiameter,
+  DimensionLinear, DimensionOrdinate, DimensionRadius, DimensionType
+} from "../../entities/dimension"
+import {
+  BoundaryPathFlags, GradientColor, Hatch, HatchArcEdge, HatchEdge, HatchEdgeType, HatchEllipseEdge, HatchLineEdge,
+  HatchPattern, HatchPatternLine, HatchPolylineEdge, HatchSplineEdge
+} from "../../entities/hatch"
+import { CadWipeoutBase, RasterImage, Wipeout } from "../../entities/image"
+import { Insert, Seqend } from "../../entities/insert"
+import { Leader, Tolerance } from "../../entities/leader"
+import { LwPolyline, LwPolylineVertex } from "../../entities/lwpolyline"
+import { Mesh, MeshEdge } from "../../entities/mesh"
+import { MLine } from "../../entities/mline"
+import { Body, ModelerGeometry, Region, Solid3D } from "../../entities/modelergeometry"
+import {
+  MultiLeader, MultiLeaderBlockAttribute, MultiLeaderBreakInfo, MultiLeaderLeaderLine, MultiLeaderLeaderRoot,
+  MultiLeaderObjectContextData, StartEndPointPair
+} from "../../entities/multileader"
+import {
+  PolyfaceMesh, PolygonMesh, PolygonMeshVertex, Polyline, Polyline2D, Polyline3D, Vertex, Vertex2D, Vertex3D,
+  VertexFaceMesh, VertexFaceRecord
+} from "../../entities/polyline"
+import { Shape } from "../../entities/shape"
+import { Face3D, Solid, Trace } from "../../entities/solid"
+import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text"
+import { ColumnType, TextVerticalAlignmentType } from "../../entities/entityenums"
+import { PdfUnderlay } from "../../entities/underlay"
+import { UnknownEntity } from "../../entities/unknownentity"
+import { OpaqueDxfData } from "../../objects/opaque"
+import { Viewport, ViewportStatusFlags } from "../../entities/viewport"
+import {
+  CellType, TableCell, TableCellContent, TableColumn, TableEntity, TableRow, tableDxfHeightBit, tableDxfName,
+  tableRowStyles
+} from "../../entities/tableentity"
+import { CellAlignmentType, CellOverrideFlags, TableStyle } from "../../objects/tablestyle"
+import { LineWeightType } from "../../lineweight"
+import { CadValueString, CadValueType, cadValueText } from "../../cadvalue"
+import { DxfCodeValue, DxfSubClass } from "../../attributes"
+import {
+  CadAttributeTemplate, CadBlockEntityTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDimensionTemplate,
+  CadEntityTemplate, CadHatchTemplate,
+  CadInsertTemplate, CadLeaderTemplate, CadMLeaderLineTemplate, CadMLeaderTemplate, CadMLineTemplate,
+  CadModelerGeometryTemplate, CadPolyLineTemplate, CadShapeTemplate, CadTableEntityTemplate, CadTextEntityTemplate,
+  CadToleranceTemplate, CadUnderlayTemplate, CadViewportTemplate, CadWipeoutBaseTemplate, EntityPass, streamedEntity
+} from "../documentbuilder"
+import { DxfClassMap, DxfMap, DxfValue, dxfClassMap } from "./dxfmap"
+import {
+  arcDxfMap, attributeDefinitionDxfMap, attributeEntityDxfMap, bodyDxfMap, circleDxfMap, dimensionAlignedDxfMap,
+  dimensionAngular2LineDxfMap, dimensionAngular3PtDxfMap, dimensionArcDxfMap, dimensionDiameterDxfMap,
+  dimensionLinearDxfMap, dimensionOrdinateDxfMap, dimensionRadiusDxfMap, ellipseDxfMap, face3DDxfMap, hatchDxfMap,
+  insertDxfMap, leaderDxfMap, lineDxfMap, lwPolylineDxfMap, meshDxfMap, mLineDxfMap, mTextDxfMap, multiLeaderDxfMap,
+  pdfUnderlayDxfMap, pointDxfMap, polyfaceMeshDxfMap, polygonMeshDxfMap, polygonMeshVertexDxfMap, polyline2DDxfMap,
+  polyline3DDxfMap, rasterImageDxfMap, rayDxfMap, regionDxfMap, seqendDxfMap, shapeDxfMap, solid3DDxfMap,
+  solidDxfMap, splineDxfMap, tableEntityDxfMap, textEntityDxfMap, toleranceDxfMap, unknownEntityDxfMap, vertex2DDxfMap,
+  vertex3DDxfMap,
+  vertexFaceMeshDxfMap, vertexFaceRecordDxfMap, viewportDxfMap, wipeoutDxfMap, xLineDxfMap
+} from "./dxfmaps"
+import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
+import { LinkKind, viewLinkKind } from "../links"
+import { DxfStreamReader, dxfDegreesToRadians } from "./dxfstreamreader"
+import { DxfSectionReaderBase } from "./dxfsectionreader"
+import {
+  ExtendedDataCoordinate, ExtendedDataInteger16, ExtendedDataLayer, ExtendedDataReal, ExtendedDataRecord,
+  ExtendedDataString
+} from "../../cadobject"
+
+// The subclass markers the readers go by (DxfSubclassMarker).
+let entityMarker: string = "AcDbEntity"
+let textMarker: string = "AcDbText"
+let dimensionMarker: string = "AcDbDimension"
+let alignedDimensionMarker: string = "AcDbAlignedDimension"
+let linearDimensionMarker: string = "AcDbRotatedDimension"
+let arcDimensionMarker: string = "AcDbArcDimension"
+let modelerGeometryMarker: string = "AcDbModelerGeometry"
+let multiLeaderMarker: string = "AcDbMLeader"
+
+// A point with the coordinate a group gives: its X for a 1x code, its Y for a 2x, its Z for a 3x.
+fn withCoordinate(point: XYZ, code: i32, value: f64): XYZ {
+  let axis = (code / 10) % 10
+  if axis == 1 {
+    return XYZ(value, point.y, point.z)
+  }
+  if axis == 2 {
+    return XYZ(point.x, value, point.z)
+  }
+  return XYZ(point.x, point.y, value)
+}
+
+// MathHelper.Epsilon.
+let dxfEpsilon: f64 = 0.000000000001
+
+// The maps of a multileader's context and its parts, which are classes without a DXF map of their own
+// (DxfClassMap.Create).
+let multiLeaderContextClassMap: DxfClassMap<MultiLeaderObjectContextData> =
+  dxfClassMap(Meta.memberGroups<MultiLeaderObjectContextData, DxfCodeValue, DxfValue, DxfSubClass>())
+let multiLeaderRootClassMap: DxfClassMap<MultiLeaderLeaderRoot> =
+  dxfClassMap(Meta.memberGroups<MultiLeaderLeaderRoot, DxfCodeValue, DxfValue, DxfSubClass>(), "LeaderRoot")
+let multiLeaderLineClassMap: DxfClassMap<MultiLeaderLeaderLine> =
+  dxfClassMap(Meta.memberGroups<MultiLeaderLeaderLine, DxfCodeValue, DxfValue, DxfSubClass>(), "LeaderLine")
+// The dimension markers that name a class (readDimension's switch, less AcDbDimension).
+fn isDimensionClassMarker(marker: string): bool => marker == alignedDimensionMarker
+  || marker == "AcDbDiametricDimension" || marker == "AcDb2LineAngularDimension"
+  || marker == "AcDb3PointAngularDimension" || marker == arcDimensionMarker || marker == "AcDbRadialDimension"
+  || marker == "AcDbOrdinateDimension" || marker == linearDimensionMarker
+
+// Before R13, the class of a dimension's flags (DXF 70): its type, the low bits (0 to 6); 32, 64 and 128 are flags (a
+// block of its own, an ordinate's X type, its text moved). Empty for another type. ACadSharp's readDimension switches on
+// the whole value, so a dimension with any of those flags, other than an ordinate's 64, has no class and is dropped
+// (sample_AC1009: a diameter with its text moved, 131).
+fn dimensionClassFromFlags(flags: i32): string {
+  let type = flags & 0x0F
+  if type == (i32)DimensionType.Linear {
+    return linearDimensionMarker
+  }
+  if type == (i32)DimensionType.Aligned {
+    return alignedDimensionMarker
+  }
+  if type == (i32)DimensionType.Angular {
+    return "AcDb2LineAngularDimension"
+  }
+  if type == (i32)DimensionType.Diameter {
+    return "AcDbDiametricDimension"
+  }
+  if type == (i32)DimensionType.Radius {
+    return "AcDbRadialDimension"
+  }
+  if type == (i32)DimensionType.Angular3Point {
+    return "AcDb3PointAngularDimension"
+  }
+  if type == (i32)DimensionType.Ordinate {
+    return "AcDbOrdinateDimension"
+  }
+  return ""
+}
+
+// The polyline markers that name a class (readPolyline's switch).
+fn isPolylineClassMarker(marker: string): bool => marker == "AcDb2dPolyline" || marker == "AcDb3dPolyline"
+  || marker == "AcDbPolyFaceMesh" || marker == "AcDbPolygonMesh"
+
+// The vertex markers that name a class (readVertex's switch, less AcDbVertex).
+fn isVertexClassMarker(marker: string): bool => marker == "AcDb2dVertex" || marker == "AcDb3dPolylineVertex"
+  || marker == "AcDbPolyFaceMeshVertex" || marker == "AcDbFaceRecord" || marker == "AcDbPolygonMeshVertex"
+
+// new Guid(text): a GUID in its "D" text, lower case. The text may have braces or parentheses around it, and hyphens
+// in their places; anything else throws, as the constructor does.
+fn guidText(value: string): string {
+  var text = value.trimAscii()
+  if text.len() == 38 {
+    let first = text.substring(0, 1)
+    let last = text.substring(37, 38)
+    if (first == "{" && last == "}") || (first == "(" && last == ")") {
+      text = text.substring(1, 37)
+    }
+  }
+  if text.len() == 36 {
+    if text.substring(8, 9) != "-" || text.substring(13, 14) != "-" || text.substring(18, 19) != "-"
+      || text.substring(23, 24) != "-" {
+      throw Error("Guid should contain 32 digits with 4 dashes (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx).")
+    }
+    text = text.substring(0, 8) + text.substring(9, 13) + text.substring(14, 18) + text.substring(19, 23)
+      + text.substring(24, 36)
+  }
+  if text.len() != 32 {
+    throw Error("Guid should contain 32 digits with 4 dashes (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx).")
+  }
+  let digits = text.toLowerAscii()
+  for i in 0..32 {
+    let c = digits.codePointAt(i)
+    if !((c >= 0x30 && c <= 0x39) || (c >= 0x61 && c <= 0x66)) {
+      throw Error("Guid should contain 32 digits with 4 dashes (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx).")
+    }
+  }
+  return digits.substring(0, 8) + "-" + digits.substring(8, 12) + "-" + digits.substring(12, 16) + "-"
+    + digits.substring(16, 20) + "-" + digits.substring(20, 32)
+}
+
+abstract class DxfEntityReaderBase : DxfSectionReaderBase {
+  // Before R13: whether the dimension being read has its class yet (see readDimensionCodes).
+  private var dimensionClassFound: bool = false
+
+  constructor(reader: DxfStreamReader, builder: DxfDocumentBuilder) {
+    super(reader, builder)
+  }
+
+  // readEntity: the entity at the reader's 0 group, up to the next 0 group; null for one that is dropped. The head pass
+  // of an import (D33) finds its class and handle and passes the rest over, with what it would report: the entities
+  // pass reads it.
+  fn readEntity(): CadEntityTemplate? {
+    if this.builder.pass != EntityPass.Head {
+      return this.readEntityOfName()
+    }
+    this.builder.muted = true
+    try {
+      return this.readEntityOfName()
+    } finally {
+      this.builder.muted = false
+    }
+  }
+
+  private fn readEntityOfName(): CadEntityTemplate? {
+    this.currentSubclass = ""
+    let name = this.reader.valueAsString()
+    if name == "ATTRIB" {
+      let attribute = AttributeEntity()
+      let template = CadAttributeTemplate(attribute)
+      return this.readEntityCodes(template, attribute, attributeEntityDxfMap,
+        () => this.readAttributeCodes(template, attribute, attributeEntityDxfMap))
+    }
+    if name == "ATTDEF" {
+      let definition = AttributeDefinition()
+      let template = CadAttributeTemplate(definition)
+      return this.readEntityCodes(template, definition, attributeDefinitionDxfMap,
+        () => this.readAttributeCodes(template, definition, attributeDefinitionDxfMap))
+    }
+    if name == "ARC" {
+      let arc = Arc()
+      let template = CadEntityTemplate(arc)
+      return this.readEntityCodes(template, arc, arcDxfMap, () => this.readArcCodes(arc))
+    }
+    if name == "BODY" {
+      let body = Body()
+      let template = CadModelerGeometryTemplate(body)
+      return this.readEntityCodes(template, body, bodyDxfMap,
+        () => this.readModelerGeometryCodes(template, body, bodyDxfMap, ""))
+    }
+    if name == "CIRCLE" {
+      let circle = Circle()
+      let template = CadEntityTemplate(circle)
+      return this.readEntityCodes(template, circle, circleDxfMap, () => this.readCircleCodes(circle, circleDxfMap))
+    }
+    if name == "DIMENSION" || name == "ARC_DIMENSION" {
+      return this.readDimension()
+    }
+    if name == "3DFACE" {
+      let face = Face3D()
+      return this.readEntityCodes(CadEntityTemplate(face), face, face3DDxfMap, () => this.tryAssign(face, face3DDxfMap))
+    }
+    if name == "ELLIPSE" {
+      let ellipse = Ellipse()
+      let template = CadEntityTemplate(ellipse)
+      return this.readEntityCodes(template, ellipse, ellipseDxfMap, () => this.readEllipseCodes(ellipse))
+    }
+    if name == "LEADER" {
+      let leader = Leader()
+      let template = CadLeaderTemplate(leader)
+      return this.readEntityCodes(template, leader, leaderDxfMap, () => this.readLeaderCodes(template, leader))
+    }
+    if name == "LINE" {
+      let line = Line()
+      return this.readEntityCodes(CadEntityTemplate(line), line, lineDxfMap, () => this.tryAssign(line, lineDxfMap))
+    }
+    if name == "LWPOLYLINE" {
+      let polyline = LwPolyline()
+      let template = CadEntityTemplate(polyline)
+      return this.readEntityCodes(template, polyline, lwPolylineDxfMap, () => this.readLwPolylineCodes(polyline))
+    }
+    if name == "MESH" {
+      let mesh = Mesh()
+      let template = CadEntityTemplate(mesh)
+      return this.readEntityCodes(template, mesh, meshDxfMap, () => this.readMeshCodes(mesh))
+    }
+    if name == "HATCH" {
+      let hatch = Hatch()
+      let template = CadHatchTemplate(hatch)
+      return this.readEntityCodes(template, hatch, hatchDxfMap, () => this.readHatchCodes(template, hatch))
+    }
+    if name == "INSERT" {
+      let insert = Insert()
+      let template = CadInsertTemplate(insert)
+      this.readEntityCodes(template, insert, insertDxfMap, () => this.readInsertCodes(template, insert, insertDxfMap))
+      let version = this.builder.version
+      if version == ACadVersion.Unknown || version == ACadVersion.AC1009 {
+        this.readLegacyAttributes(template)
+      } else if template.hasAtts {
+        this.readFollowingAttributes(template)
+      }
+      return template
+    }
+    if name == "MTEXT" {
+      let mText = MText()
+      let template = CadTextEntityTemplate(mText)
+      return this.readEntityCodes(template, mText, mTextDxfMap,
+        () => this.readTextCodes(template, mText, mTextDxfMap, ""))
+    }
+    if name == "MLINE" {
+      let mLine = MLine()
+      let template = CadMLineTemplate(mLine)
+      return this.readEntityCodes(template, mLine, mLineDxfMap, () => this.readMLineCodes(template, mLine))
+    }
+    if name == "MULTILEADER" {
+      let mLeader = MultiLeader()
+      let template = CadMLeaderTemplate(mLeader)
+      return this.readEntityCodes(template, mLeader, multiLeaderDxfMap, () => this.readMLeaderCodes(template, mLeader))
+    }
+    if name == "PDFUNDERLAY" {
+      let underlay = PdfUnderlay()
+      let template = CadUnderlayTemplate(underlay)
+      return this.readEntityCodes(template, underlay, pdfUnderlayDxfMap, () => this.readUnderlayCodes(template, underlay))
+    }
+    if name == "POINT" {
+      let point = Point()
+      return this.readEntityCodes(CadEntityTemplate(point), point, pointDxfMap, () => this.tryAssign(point, pointDxfMap))
+    }
+    if name == "POLYLINE" {
+      return this.readPolyline()
+    }
+    if name == "RAY" {
+      let ray = Ray()
+      return this.readEntityCodes(CadEntityTemplate(ray), ray, rayDxfMap, () => this.tryAssign(ray, rayDxfMap))
+    }
+    if name == "SEQEND" {
+      let seqend = Seqend()
+      return this.readEntityCodes(CadEntityTemplate(seqend), seqend, seqendDxfMap,
+        () => this.tryAssign(seqend, seqendDxfMap))
+    }
+    if name == "TRACE" || name == "SOLID" {
+      var solid: Solid = Solid()
+      if name == "TRACE" {
+        solid = Trace()
+      }
+      return this.readEntityCodes(CadEntityTemplate(solid), solid, solidDxfMap, () => this.tryAssign(solid, solidDxfMap))
+    }
+    if name == "TEXT" {
+      let text = TextEntity()
+      let template = CadTextEntityTemplate(text)
+      return this.readEntityCodes(template, text, textEntityDxfMap,
+        () => this.readTextCodes(template, text, textEntityDxfMap, ""))
+    }
+    if name == "TOLERANCE" {
+      let tolerance = Tolerance()
+      let template = CadToleranceTemplate(tolerance)
+      return this.readEntityCodes(template, tolerance, toleranceDxfMap,
+        () => this.readToleranceCodes(template, tolerance))
+    }
+    if name == "VERTEX" {
+      return this.readVertex(null)
+    }
+    if name == "VIEWPORT" {
+      let viewport = Viewport()
+      let template = CadViewportTemplate(viewport)
+      this.readEntityCodes(template, viewport, viewportDxfMap, () => this.readViewportCodes(template, viewport))
+      if (i32)this.builder.version < (i32)ACadVersion.AC1012 {
+        this.readLegacyViewportData(template, viewport)
+      }
+      return template
+    }
+    if name == "SHAPE" {
+      let shape = Shape()
+      let template = CadShapeTemplate(shape)
+      return this.readEntityCodes(template, shape, shapeDxfMap, () => this.readShapeCodes(template, shape))
+    }
+    if name == "SPLINE" {
+      let spline = Spline()
+      let template = CadEntityTemplate(spline)
+      return this.readEntityCodes(template, spline, splineDxfMap, () => this.readSplineCodes(spline))
+    }
+    if name == "3DSOLID" {
+      let solid = Solid3D()
+      let template = CadModelerGeometryTemplate(solid)
+      return this.readEntityCodes(template, solid, solid3DDxfMap, () => this.readSolid3DCodes(template, solid))
+    }
+    if name == "REGION" {
+      let region = Region()
+      let template = CadModelerGeometryTemplate(region)
+      return this.readEntityCodes(template, region, regionDxfMap,
+        () => this.readModelerGeometryCodes(template, region, regionDxfMap, ""))
+    }
+    if name == "IMAGE" {
+      let image = RasterImage()
+      let template = CadWipeoutBaseTemplate(image)
+      return this.readEntityCodes(template, image, rasterImageDxfMap,
+        () => this.readWipeoutBaseCodes(template, image, rasterImageDxfMap))
+    }
+    if name == "WIPEOUT" {
+      let wipeout = Wipeout()
+      let template = CadWipeoutBaseTemplate(wipeout)
+      return this.readEntityCodes(template, wipeout, wipeoutDxfMap,
+        () => this.readWipeoutBaseCodes(template, wipeout, wipeoutDxfMap))
+    }
+    if name == "XLINE" {
+      let xLine = XLine()
+      return this.readEntityCodes(CadEntityTemplate(xLine), xLine, xLineDxfMap, () => this.tryAssign(xLine, xLineDxfMap))
+    }
+    if name == tableDxfName {
+      let table = TableEntity()
+      let template = CadTableEntityTemplate(table)
+      // An import applies a table's round trip as it builds it (D33).
+      if this.builder.pass == EntityPass.All {
+        this.builder.tableEntities.add(table)
+      }
+      return this.readEntityCodes(template, table, tableEntityDxfMap, () => this.readTableCodes(template, table))
+    }
+    return this.readUnknownEntity(name)
+  }
+
+  // readTableEntity: the cells, in the rows and columns the groups before them made, with their contents and style
+  // overrides; the rest as an insert's.
+  private fn readTableCodes(template: CadTableEntityTemplate, table: TableEntity): bool {
+    let code = this.reader.code
+    if code == 1 {
+      let cell = template.currentCell()
+      this.appendCellText(cell.content() ?? addStringContent(cell))
+      return true
+    }
+    if code == 2 {
+      if this.currentSubclass.toLowerAscii() == "acdbtable" {
+        let content = template.currentCell().content()
+        if content == null {
+          throw Error("Object reference not set to an instance of an object.")
+        }
+        this.appendCellText(content)
+      } else {
+        template.blockName = this.reader.valueAsString()
+      }
+      return true
+    }
+    // A cell's override flags: before R2007 a 177 of their low 16 bits, unsigned (ACadSharp extends its sign, so
+    // 0xEEE0 reads as -4384); from R2007 a 91 of all of them, which ACadSharp passes over as the rows' count.
+    if code == 177 {
+      template.currentCell().styleOverride.overrideFlags = (CellOverrideFlags)((i32)this.reader.valueAsShort() & 0xFFFF)
+      return true
+    }
+    if code == 91 && template.currentCellTemplate != null {
+      template.currentCell().styleOverride.overrideFlags = (CellOverrideFlags)this.reader.valueAsInt()
+      return true
+    }
+    // A cell's border visibility (289, 285, 286, 288), which ACadSharp does not read: 1 for an invisible border, as
+    // in a TABLESTYLE.
+    if (code == 289 || code == 285 || code == 286 || code == 288) && template.currentCellTemplate != null {
+      let style = template.currentCell().styleOverride
+      let invisible = this.reader.valueAsBool()
+      if code == 289 {
+        style.topBorder.isInvisible = invisible
+      } else if code == 285 {
+        style.rightBorder.isInvisible = invisible
+      } else if code == 286 {
+        style.bottomBorder.isInvisible = invisible
+      } else {
+        style.leftBorder.isInvisible = invisible
+      }
+      return true
+    }
+    if code == 279 || code == 275 || code == 276 || code == 278 {
+      let style = template.currentCell().styleOverride
+      let weight = (LineWeightType)(i32)this.reader.valueAsShort()
+      if code == 279 {
+        style.topBorder.lineWeight = weight
+      } else if code == 275 {
+        style.rightBorder.lineWeight = weight
+      } else if code == 276 {
+        style.bottomBorder.lineWeight = weight
+      } else {
+        style.leftBorder.lineWeight = weight
+      }
+      return true
+    }
+    if code == 69 || code == 65 || code == 66 || code == 68 {
+      let style = template.currentCell().styleOverride
+      let color = Color.fromIndex(this.reader.valueAsShort())
+      if code == 69 {
+        style.topBorder.color = color
+      } else if code == 65 {
+        style.rightBorder.color = color
+      } else if code == 66 {
+        style.bottomBorder.color = color
+      } else {
+        style.leftBorder.color = color
+      }
+      return true
+    }
+    // The table's overrides of its style after its flags (93): the cell margins (40, 41) and the rows' text heights
+    // (140, one per bit 20 to 22, in the DXF's order of the rows: tableDxfHeightBit), as the samples' 0x700018 has
+    // them; ACadSharp reads the 40 into a margin it leaves unused and reports the 41. Kept before R2010 only (below).
+    if (code == 40 || code == 41) && template.currentCellTemplate == null {
+      let styleOverride = table.content.styleOverride
+      if styleOverride != null {
+        if code == 40 {
+          styleOverride.horizontalCellMargin = this.reader.valueAsDouble()
+        } else {
+          styleOverride.verticalCellMargin = this.reader.valueAsDouble()
+        }
+      }
+      return true
+    }
+    if code == 140 && template.currentCellTemplate == null {
+      let styleOverride = table.content.styleOverride
+      var index = template.overrideHeightIndex
+      while index < 3 && ((i32)table.overrideFlag & (1 << tableDxfHeightBit(index))) == 0 {
+        index = index + 1
+      }
+      template.overrideHeightIndex = index + 1
+      if styleOverride != null && index < 3 {
+        tableRowStyles(styleOverride)[tableDxfHeightBit(index) - 20].textHeight = this.reader.valueAsDouble()
+      }
+      return true
+    }
+    if code == 63 {
+      template.currentCell().styleOverride.backgroundColor = Color.fromIndex(this.reader.valueAsShort())
+      return true
+    }
+    if code == 64 {
+      template.currentCell().styleOverride.contentColor = Color.fromIndex(this.reader.valueAsShort())
+      return true
+    }
+    // A cell's text height override, which ACadSharp reads into a format text height it leaves unused; the DWG keeps
+    // it as the style override's.
+    if code == 140 {
+      template.currentCell().styleOverride.textHeight = this.reader.valueAsDouble()
+      return true
+    }
+    if code == 283 {
+      template.currentCell().styleOverride.isFillColorOn = this.reader.valueAsBool()
+      return true
+    }
+    if code == 342 {
+      template.styleHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if code == 343 {
+      template.blockOwnerHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if code == 141 {
+      let row = TableRow()
+      row.height = this.reader.valueAsDouble()
+      table.rows().add(row)
+      return true
+    }
+    if code == 142 {
+      let column = TableColumn()
+      column.width = this.reader.valueAsDouble()
+      table.columns().add(column)
+      return true
+    }
+    // A block cell's scale, which ACadSharp reads as the format's text height.
+    if code == 144 {
+      template.currentCell().blockScale = this.reader.valueAsDouble()
+      return true
+    }
+    if code == 145 {
+      template.currentCell().rotation = this.reader.valueAsAngle()
+      return true
+    }
+    // A cell's alignment override, which ACadSharp passes over; and a block cell's count of attribute definitions.
+    if code == 170 {
+      if template.currentCellTemplate != null {
+        template.currentCell().styleOverride.cellAlignment = (CellAlignmentType)(i32)this.reader.valueAsShort()
+      }
+      return true
+    }
+    if code == 179 {
+      return true
+    }
+    if code == 171 {
+      template.createCell((CellType)this.reader.valueAsInt())
+      return true
+    }
+    if code == 172 {
+      template.currentCell().edgeFlags = this.reader.valueAsShort()
+      return true
+    }
+    if code == 173 {
+      template.currentCell().mergedValue = this.reader.valueAsBool()
+      return true
+    }
+    if code == 174 {
+      template.currentCell().autoFit = this.reader.valueAsBool()
+      return true
+    }
+    if code == 175 {
+      template.currentCell().borderWidth = this.reader.valueAsInt()
+      return true
+    }
+    if code == 176 {
+      template.currentCell().borderHeight = this.reader.valueAsInt()
+      return true
+    }
+    if code == 178 {
+      template.currentCell().virtualEdgeFlag = this.reader.valueAsShort()
+      return true
+    }
+    if code == 301 {
+      let content = TableCellContent()
+      template.currentCell().contents.add(content)
+      template.valueTemplates.add(this.readCadValue(content.cadValue))
+      return true
+    }
+    if code == 340 {
+      let cellTemplate = template.currentCellTemplate
+      if cellTemplate == null {
+        throw Error("Object reference not set to an instance of an object.")
+      }
+      cellTemplate.blockRecordHandle = this.reader.valueAsHandle()
+      return true
+    }
+    // The table's overrides of its style (93) and its borders (94, 95, 96): their flags, then their values (above).
+    // Before R2010 they are a style of overrides, as the DWG keeps them. From R2010 the content is the round-trip
+    // TABLECONTENT, which holds them its own way, and the DWG has none of the older ones, so they are passed over,
+    // flags and values: the model keeps a flag only with its value. The values of the other flags (the suppressions,
+    // the flow direction, the rows' colors, fills, alignments and text styles, the borders') have no sample, so they
+    // are not read yet.
+    if (code == 93 || code == 94 || code == 95 || code == 96) && template.currentCellTemplate == null
+      && this.currentSubclass == tableEntityDxfMap.marker() {
+      if (i32)this.builder.version < (i32)ACadVersion.AC1024 {
+        this.tryAssign(table, tableEntityDxfMap)
+        if code == 93 && (i32)table.overrideFlag != 0 {
+          table.content.styleOverride = TableStyle()
+        }
+      }
+      return true
+    }
+    // The counts of the rows and columns, ACadSharp's count members (attributes.pg); in a cell, a 92 is its extended
+    // flags (R2007+), which the model does not keep.
+    if (code == 91 || code == 92) && this.currentSubclass == tableEntityDxfMap.marker() {
+      return true
+    }
+    if this.tryAssign(table, tableEntityDxfMap) {
+      return true
+    }
+    return this.readInsertCodes(template, table, tableEntityDxfMap)
+  }
+
+  // A cell's text (DXF 1, and 2 in AcDbTable) appended to its content's, as a string.
+  private fn appendCellText(content: TableCellContent) {
+    let value = content.cadValue
+    let text = this.reader.valueAsString()
+    if value.value == null {
+      value.setTypedValue(CadValueString(text), CadValueType.String)
+    } else {
+      value.setTypedValue(CadValueString((cadValueText(value.value) ?? "") + text), CadValueType.String)
+    }
+  }
+
+  // readEntity's default: an entity of a type the reader does not have, kept as an unknown entity with its groups for a
+  // writer of this version (D9's opaque round-tripping, opaque.pg): from its first subclass marker (AcDbEntity) on,
+  // proxy graphics included, which other programs draw it by. Its layer is read into it as well. ACadSharp's reader
+  // passes the groups over, and its builder drops the entity; a type without a class (OLE2FRAME, ACAD_PROXY_ENTITY) is
+  // kept here too, under its own name.
+  private fn readUnknownEntity(name: string): CadEntityTemplate? {
+    let dxfClass = this.builder.document.classes.getByName(name)
+    if dxfClass != null {
+      this.builder.notify(NotificationType.NotImplemented, "Entity not supported read as an UnknownEntity: ${name}")
+    } else {
+      this.builder.notify(NotificationType.NotImplemented, "Entity not supported: ${name}")
+    }
+    let entity = UnknownEntity(if dxfClass != null { dxfClass.dxfName } else { name })
+    let opaque = OpaqueDxfData(this.builder.version)
+    entity.dxf = opaque
+    let template = CadEntityTemplate(entity)
+    return this.readEntityCodes(template, entity, unknownEntityDxfMap, () => this.readOpaqueEntityGroup(template, opaque))
+  }
+
+  // An unknown entity's group (readOpaqueGroup), its layer (8) read into the template too.
+  private fn readOpaqueEntityGroup(template: CadEntityTemplate, opaque: OpaqueDxfData): bool {
+    if this.reader.code == 8 && template.layerName == "" {
+      template.layerName = this.reader.valueAsString()
+    }
+    return this.readOpaqueGroup(opaque)
+  }
+
+  // The entity's handle into its owner's template, when the owner is one that keeps its entities by handle
+  // (ICadOwnerTemplate): a block record, a DXF's BLOCK, an insert or a polyline. False when it is none of them, or is
+  // not read.
+  fn addToOwner(template: CadEntityTemplate): bool {
+    let owner = this.builder.template(template.ownerHandle)
+    let handle = template.entity.handle
+    if owner is CadBlockRecordTemplate blockRecord {
+      blockRecord.addOwnedHandle(handle)
+      return true
+    }
+    if owner is CadBlockEntityTemplate block {
+      block.addOwnedHandle(handle)
+      return true
+    }
+    if owner is CadInsertTemplate insert {
+      insert.addOwnedHandle(handle)
+      return true
+    }
+    if owner is CadPolyLineTemplate polyline {
+      polyline.addOwnedHandle(handle)
+      return true
+    }
+    return false
+  }
+
+  // readEntityCodes: the entity's groups up to the next 0. The entity's reader takes each first, then the groups
+  // every entity has. A reader that sets lockPointer has read on to the group to take next.
+  fn readEntityCodes<T: Entity>(template: CadEntityTemplate, entity: T, map: DxfMap<T>,
+    readCode: () => bool): CadEntityTemplate {
+    if this.builder.pass == EntityPass.Head && streamedEntity(entity) {
+      // The head pass (D33) takes the handle only, and passes the other values over undecoded.
+      this.reader.skipNext()
+      while this.reader.code != 0 {
+        if this.reader.code == 5 {
+          entity.handle = this.reader.valueAsHandle()
+        }
+        this.reader.skipNext()
+      }
+      return template
+    }
+    this.reader.readNext()
+    while this.reader.code != 0 {
+      if !readCode() {
+        if this.readCommonEntityCodes(template, entity, map) {
+          continue
+        }
+      }
+      if this.lockPointer {
+        this.lockPointer = false
+        continue
+      }
+      if this.reader.code != 0 {
+        this.reader.readNext()
+      }
+    }
+    return template
+  }
+
+  // readCommonEntityCodes: the groups every entity has, then every object's. True for extended data.
+  fn readCommonEntityCodes<T: Entity>(template: CadEntityTemplate, entity: T, map: DxfMap<T>): bool {
+    let code = this.reader.code
+    if code == 6 {
+      template.lineTypeName = this.reader.valueAsString()
+    } else if code == 8 {
+      template.layerName = this.reader.valueAsString()
+    } else if code == 67 {
+      // Model or paper space, which the owner tells.
+    } else if code == 92 || code == 160 {
+      // The proxy graphics, which the model does not keep.
+      this.readByteEntries(310)
+    } else if code == 347 {
+      template.link(this.reader.valueAsHandle(), LinkKind.Material)
+    } else if code == 310 || code == 430 {
+      // Proxy graphics and the book color, which the model does not keep.
+    } else if !this.tryAssignCurrentValue(entity, this.classMapOf(map, entityMarker)) {
+      return this.readCommonCodes(template, map)
+    }
+    return false
+  }
+
+  // A group that ends an entity, or else the reader's own (checkEntityEnd).
+  private fn checkEntityEnd(readCode: () => bool): bool {
+    if this.reader.code == 0 {
+      return true
+    }
+    return readCode()
+  }
+
+  private fn readArcCodes(arc: Arc): bool {
+    if !this.tryAssign(arc, arcDxfMap) {
+      return this.readCircleCodes(arc, arcDxfMap)
+    }
+    return true
+  }
+
+  private fn readAttributeCodes<T: AttributeBase>(template: CadAttributeTemplate, attribute: T, map: DxfMap<T>): bool {
+    let code = this.reader.code
+    if code == 44 || code == 46 {
+      return true
+    }
+    // ACadSharp's AttributeBase.VerticalAlignment, which the subclass holds in 74 (attributes.pg). Before R13 every
+    // group is the subclass's, as tryAssign has it.
+    let legacy = (i32)this.builder.version < (i32)ACadVersion.AC1012
+    if code == 74 && (legacy || this.currentSubclass == map.marker()) {
+      attribute.verticalAlignment = (TextVerticalAlignmentType)(i32)this.reader.valueAsShort()
+      return true
+    }
+    // The subclass's 280 before its tag (2) is the version (from R2010), and after it the lock flag (from R2007), as
+    // the DWG twins hold them; ACadSharp's sets both as the version, and the lock flag is never read.
+    if this.currentSubclass == map.marker() {
+      if code == 2 {
+        template.tagRead = true
+      } else if code == 280 && template.tagRead {
+        attribute.isLocked = this.reader.valueAsBool()
+        return true
+      } else if code == 72 {
+        // A multiline attribute's "really locked" flag (R2018), which the model does not keep; ACadSharp's takes it
+        // for the text's horizontal alignment.
+        return true
+      }
+    }
+    if code == 101 {
+      let mText = MText()
+      attribute.mText = mText
+      let mTextTemplate = CadTextEntityTemplate(mText)
+      template.mTextTemplate = mTextTemplate
+      this.readEntityCodes(mTextTemplate, mText, mTextDxfMap, () => this.readTextCodes(mTextTemplate, mText, mTextDxfMap, ""))
+      return true
+    }
+    if !this.tryAssign(attribute, map) {
+      return this.readTextCodes(template, attribute, map, textMarker)
+    }
+    return true
+  }
+
+  // readCircle: a radius of 0 or less is MathHelper.Epsilon.
+  private fn readCircleCodes<T: Circle>(circle: T, map: DxfMap<T>): bool {
+    if this.reader.code == 40 {
+      let radius = this.reader.valueAsDouble()
+      circle.radius = if radius <= 0.0 { dxfEpsilon } else { radius }
+      return true
+    }
+    return this.tryAssign(circle, map)
+  }
+
+  // readColumnData: an MTEXT's columns, from its 101 group to the next 0.
+  private fn readColumnData(mText: MText) {
+    this.reader.readNext()
+    let columns = mText.columnData
+    while this.reader.code != 0 {
+      let code = this.reader.code
+      if code == 71 {
+        columns.columnType = (ColumnType)(i32)this.reader.valueAsShort()
+      } else if code == 44 {
+        columns.width = this.reader.valueAsDouble()
+      } else if code == 45 {
+        columns.gutter = this.reader.valueAsDouble()
+      } else if code == 46 {
+        columns.heights.add(this.reader.valueAsDouble())
+      } else if code == 73 {
+        columns.autoHeight = this.reader.valueAsBool()
+      } else if code == 74 {
+        columns.flowReversed = this.reader.valueAsBool()
+      } else if code == 70 || code == 72 || code == 10 || code == 20 || code == 30 || code == 11 || code == 21
+        || code == 31 || (code >= 40 && code <= 43) {
+        // The element count, the axis, the insertion point and the rectangle's and extents' sizes.
+      } else {
+        this.builder.notify(NotificationType.None, "[MText.ColumnData] unkown dxf code ${code}.")
+      }
+      this.reader.readNext()
+    }
+  }
+
+  // readDimension: the dimension in the class its groups name, or null, with a warning, when they name none.
+  private fn readDimension(): CadEntityTemplate? {
+    let marker = this.scanDimensionClass()
+    if marker == alignedDimensionMarker {
+      return this.readDimensionAs(DimensionAligned(), dimensionAlignedDxfMap)
+    }
+    if marker == linearDimensionMarker {
+      return this.readDimensionAs(DimensionLinear(), dimensionLinearDxfMap)
+    }
+    if marker == "AcDbDiametricDimension" {
+      return this.readDimensionAs(DimensionDiameter(), dimensionDiameterDxfMap)
+    }
+    if marker == "AcDb2LineAngularDimension" {
+      return this.readDimensionAs(DimensionAngular2Line(), dimensionAngular2LineDxfMap)
+    }
+    if marker == "AcDb3PointAngularDimension" {
+      return this.readDimensionAs(DimensionAngular3Pt(), dimensionAngular3PtDxfMap)
+    }
+    if marker == arcDimensionMarker {
+      return this.readDimensionAs(DimensionArc(), dimensionArcDxfMap)
+    }
+    if marker == "AcDbRadialDimension" {
+      return this.readDimensionAs(DimensionRadius(), dimensionRadiusDxfMap)
+    }
+    if marker == "AcDbOrdinateDimension" {
+      return this.readDimensionAs(DimensionOrdinate(), dimensionOrdinateDxfMap)
+    }
+    this.skipEntity()
+    this.builder.notify(NotificationType.Warning, "[DIMENSION] No subtype found, object discarded.")
+    return null
+  }
+
+  // The marker of the class ACadSharp's readDimension leaves its placeholder as, from the groups up to the next 0:
+  // each class marker, a rotation (50), and before R13 the flags (70) of a dimension that has no class yet. An arc
+  // dimension's 70 in its own subclass is its partial flag. Empty for none. The reader is left where it was.
+  private fn scanDimensionClass(): string {
+    let start = this.reader.mark()
+    let legacy = (i32)this.builder.version < (i32)ACadVersion.AC1012
+    var marker = ""
+    var subclass = ""
+    this.reader.readNext()
+    while this.reader.code != 0 {
+      let code = this.reader.code
+      if code == 100 {
+        subclass = this.reader.valueAsString()
+        if isDimensionClassMarker(subclass) {
+          marker = subclass
+        }
+      } else if code == 50 {
+        marker = linearDimensionMarker
+      } else if code == 70 && !(marker == arcDimensionMarker && subclass == arcDimensionMarker) {
+        if marker.isEmpty() && legacy {
+          marker = dimensionClassFromFlags((i32)this.reader.valueAsShort())
+          if !marker.isEmpty() {
+            subclass = marker
+          }
+        }
+      }
+      this.reader.readNext()
+    }
+    this.reader.reset(start)
+    return marker
+  }
+
+  private fn readDimensionAs<T: Dimension>(dimension: T, map: DxfMap<T>): CadEntityTemplate {
+    let template = CadDimensionTemplate(dimension)
+    this.dimensionClassFound = false
+    if (i32)this.builder.version < (i32)ACadVersion.AC1012 {
+      this.legacyMarker = dimensionMarker
+    }
+    this.readEntityCodes(template, dimension, map, () => this.readDimensionCodes(template, dimension, map))
+    this.legacyMarker = ""
+    return template
+  }
+
+  // readDimension's switch. The groups that name the class find it already made (scanDimensionClass); before R13 the
+  // one that does ends the groups that go to AcDbDimension.
+  private fn readDimensionCodes<T: Dimension>(template: CadDimensionTemplate, dimension: T, map: DxfMap<T>): bool {
+    let code = this.reader.code
+    if code == 2 {
+      template.blockName = this.reader.valueAsString()
+      return true
+    }
+    if code == 3 {
+      template.styleName = this.reader.valueAsString()
+      return true
+    }
+    let linear = template.dimension as DimensionLinear
+    if code == 50 {
+      if linear != null {
+        linear.rotation = this.reader.valueAsAngle()
+      }
+      this.foundDimensionClass()
+      return true
+    }
+    if code == 70 {
+      let arc = template.dimension as DimensionArc
+      if arc != null && this.currentSubclass == arcDimensionMarker {
+        arc.isPartial = this.reader.valueAsBool()
+        return true
+      }
+      let flags = (i32)this.reader.valueAsShort()
+      dimension.flags = (DimensionType)flags
+      if !this.dimensionClassFound && (i32)this.builder.version < (i32)ACadVersion.AC1012
+        && !dimensionClassFromFlags(flags).isEmpty() {
+        this.foundDimensionClass()
+        // The groups that follow belong to the class; a linear dimension keeps its points in AcDbAlignedDimension.
+        this.currentSubclass = if linear != null { alignedDimensionMarker } else { map.marker() }
+      }
+      return true
+    }
+    if code == 73 || code == 90 || code == 361 {
+      // Undocumented codes. The measurement (42) is read: the model keeps the file's (dimension.pg).
+      return true
+    }
+    if code == 100 {
+      let marker = this.reader.valueAsString()
+      this.currentSubclass = marker
+      if marker == dimensionMarker {
+        return true
+      }
+      if isDimensionClassMarker(marker) {
+        this.foundDimensionClass()
+        return true
+      }
+      return false
+    }
+    return this.tryAssign(dimension, map)
+  }
+
+  private fn foundDimensionClass() {
+    this.dimensionClassFound = true
+    this.legacyMarker = ""
+  }
+
+  // readEllipse: the radius ratio within (0, 1].
+  private fn readEllipseCodes(ellipse: Ellipse): bool {
+    if this.reader.code == 40 {
+      let ratio = this.reader.valueAsDouble()
+      if ratio <= 0.0 {
+        ellipse.radiusRatio = dxfEpsilon
+      } else if ratio > 1.0 {
+        ellipse.radiusRatio = 1.0
+      } else {
+        ellipse.radiusRatio = ratio
+      }
+      return true
+    }
+    return this.tryAssign(ellipse, ellipseDxfMap)
+  }
+
+  // readHatch.
+  private fn readHatchCodes(template: CadHatchTemplate, hatch: Hatch): bool {
+    let code = this.reader.code
+    if code == 2 {
+      hatch.pattern.name = this.reader.valueAsString()
+      return true
+    }
+    // The elevation point (10, 20, 30, its X and Y 0) comes first, and each seed point (10, 20) after their count
+    // (98); ACadSharp's starts a seed point at every 10, the elevation point's too.
+    if code == 98 {
+      template.seedPointsRead = true
+      return true
+    }
+    if code == 10 || code == 20 {
+      if template.seedPointsRead {
+        if code == 10 {
+          hatch.seedPoints.add(XY(this.reader.valueAsDouble(), 0.0))
+        } else if hatch.seedPoints.count > 0 {
+          let last = hatch.seedPoints.count - 1
+          hatch.seedPoints[last] = XY(hatch.seedPoints[last].x, this.reader.valueAsDouble())
+        }
+      }
+      return true
+    }
+    if code == 30 {
+      hatch.elevation = this.reader.valueAsDouble()
+      return true
+    }
+    if code == 53 {
+      hatch.patternAngle = this.reader.valueAsAngle()
+      return true
+    }
+    if code == 90 || code == 453 {
+      // Undocumented, and the count of gradient colors: passed over. The style (75) is the hatch's, which ACadSharp's
+      // passes over.
+      return true
+    }
+    if code == 78 {
+      this.readPattern(hatch.pattern, this.reader.valueAsInt())
+      this.lockPointer = true
+      return true
+    }
+    if code == 91 {
+      this.readLoops(template, this.reader.valueAsInt())
+      this.lockPointer = true
+      return true
+    }
+    let gradient = hatch.gradientColor
+    if code == 450 {
+      gradient.enabled = this.reader.valueAsBool()
+      return true
+    }
+    if code == 451 {
+      gradient.reserved = this.reader.valueAsInt()
+      return true
+    }
+    if code == 452 {
+      gradient.isSingleColorGradient = this.reader.valueAsBool()
+      return true
+    }
+    if code == 460 {
+      gradient.angle = this.reader.valueAsDouble()
+      return true
+    }
+    if code == 461 {
+      gradient.shift = this.reader.valueAsDouble()
+      return true
+    }
+    if code == 462 {
+      gradient.colorTint = this.reader.valueAsDouble()
+      return true
+    }
+    if code == 463 {
+      let color = GradientColor()
+      color.value = this.reader.valueAsDouble()
+      gradient.colors.add(color)
+      return true
+    }
+    if code == 63 {
+      let count = gradient.colors.count
+      if count > 0 {
+        gradient.colors[count - 1].color = Color.fromIndex((i16)this.reader.valueAsUShort())
+      }
+      return true
+    }
+    if code == 421 {
+      // A gradient color's true color, after its nearest index (63), as the DWG holds the color. ACadSharp's does not
+      // set it.
+      let count = gradient.colors.count
+      if count > 0 {
+        let value = this.reader.valueAsInt()
+        gradient.colors[count - 1].color =
+          Color.fromRgb((u8)((value >> 16) & 0xFF), (u8)((value >> 8) & 0xFF), (u8)(value & 0xFF))
+      }
+      return true
+    }
+    if code == 470 {
+      gradient.name = this.reader.valueAsString()
+      return true
+    }
+    return this.tryAssign(hatch, hatchDxfMap)
+  }
+
+  // readLoops: `count` boundary paths, each from its 92.
+  private fn readLoops(template: CadHatchTemplate, count: i32) {
+    if this.reader.code == 91 {
+      this.reader.readNext()
+    }
+    for i in 0..count {
+      if this.reader.code != 92 {
+        this.builder.notify(NotificationType.None, "Boundary path should start with code 92 but was ${this.reader.code}")
+        break
+      }
+      let path = this.readLoop()
+      if path != null {
+        template.pathTemplates.add(path)
+      }
+    }
+  }
+
+  // readLoop: one boundary path, its edges, then its entities' handles.
+  private fn readLoop(): CadBoundaryPathTemplate? {
+    let template = CadBoundaryPathTemplate()
+    let flags = this.reader.valueAsInt()
+    template.path.flags = (BoundaryPathFlags)flags
+    if (flags & (i32)BoundaryPathFlags.Polyline) != 0 {
+      let polyline = this.readPolylineBoundary()
+      if polyline != null {
+        template.path.edges.add(polyline)
+      }
+    } else {
+      this.reader.readNext()
+      if this.reader.code != 93 {
+        this.builder.notify(NotificationType.None,
+          "Edge Boundary path should start with code 93 but was ${this.reader.code}")
+        return null
+      }
+      let edges = this.reader.valueAsInt()
+      this.reader.readNext()
+      for i in 0..edges {
+        let edge = this.readEdge()
+        if edge != null {
+          template.path.edges.add(edge)
+        }
+      }
+    }
+    while true {
+      let code = this.reader.code
+      if code == 97 {
+        // The count of the source objects.
+      } else if code == 330 {
+        template.addHandle(this.reader.valueAsHandle())
+      } else {
+        break
+      }
+      this.reader.readNext()
+    }
+    return template
+  }
+
+  // readPolylineBoundary: a polyline path's vertices, a vertex's bulge in its Z.
+  private fn readPolylineBoundary(): HatchPolylineEdge? {
+    let boundary = HatchPolylineEdge()
+    this.reader.readNext()
+    if this.reader.code != 72 {
+      this.builder.notify(NotificationType.None,
+        "Polyline Boundary path should start with code 72 but was ${this.reader.code}")
+      return null
+    }
+    var hasBulge = false
+    while true {
+      let code = this.reader.code
+      if code == 72 {
+        hasBulge = this.reader.valueAsBool()
+      } else if code == 73 {
+        boundary.isClosed = this.reader.valueAsBool()
+      } else if code == 93 {
+        let count = this.reader.valueAsInt()
+        this.reader.readNext()
+        for i in 0..count {
+          var bulge = 0.0
+          let x = this.reader.valueAsDouble()
+          this.reader.readNext()
+          let y = this.reader.valueAsDouble()
+          this.reader.readNext()
+          if hasBulge {
+            bulge = this.reader.valueAsDouble()
+            this.reader.readNext()
+          }
+          boundary.vertices.add(XYZ(x, y, bulge))
+        }
+        continue
+      } else {
+        break
+      }
+      this.reader.readNext()
+    }
+    return boundary
+  }
+
+  // readEdge: one edge of a path, its type (72) first; null for a type that is none.
+  private fn readEdge(): HatchEdge? {
+    if this.reader.code != 72 {
+      this.builder.notify(NotificationType.None,
+        "Edge Boundary path should define the type with code 72 but was ${this.reader.code}")
+      return null
+    }
+    let type = this.reader.valueAsInt()
+    this.reader.readNext()
+    if type == (i32)HatchEdgeType.Line {
+      let line = HatchLineEdge()
+      while true {
+        let code = this.reader.code
+        if code == 10 {
+          line.start = XY(this.reader.valueAsDouble(), line.start.y)
+        } else if code == 20 {
+          line.start = XY(line.start.x, this.reader.valueAsDouble())
+        } else if code == 11 {
+          line.end = XY(this.reader.valueAsDouble(), line.end.y)
+        } else if code == 21 {
+          line.end = XY(line.end.x, this.reader.valueAsDouble())
+        } else {
+          return line
+        }
+        this.reader.readNext()
+      }
+    }
+    if type == (i32)HatchEdgeType.CircularArc {
+      let arc = HatchArcEdge()
+      while true {
+        let code = this.reader.code
+        if code == 10 {
+          arc.center = XY(this.reader.valueAsDouble(), arc.center.y)
+        } else if code == 20 {
+          arc.center = XY(arc.center.x, this.reader.valueAsDouble())
+        } else if code == 40 {
+          arc.radius = this.reader.valueAsDouble()
+        } else if code == 50 {
+          arc.startAngle = this.reader.valueAsAngle()
+        } else if code == 51 {
+          arc.endAngle = this.reader.valueAsAngle()
+        } else if code == 73 {
+          arc.counterClockWise = this.reader.valueAsBool()
+        } else {
+          return arc
+        }
+        this.reader.readNext()
+      }
+    }
+    if type == (i32)HatchEdgeType.EllipticArc {
+      let ellipse = HatchEllipseEdge()
+      while true {
+        let code = this.reader.code
+        if code == 10 {
+          ellipse.center = XY(this.reader.valueAsDouble(), ellipse.center.y)
+        } else if code == 20 {
+          ellipse.center = XY(ellipse.center.x, this.reader.valueAsDouble())
+        } else if code == 11 {
+          ellipse.majorAxisEndPoint = XY(this.reader.valueAsDouble(), ellipse.majorAxisEndPoint.y)
+        } else if code == 21 {
+          ellipse.majorAxisEndPoint = XY(ellipse.majorAxisEndPoint.x, this.reader.valueAsDouble())
+        } else if code == 40 {
+          ellipse.radiusRatio = this.reader.valueAsDouble()
+        } else if code == 50 {
+          ellipse.startAngle = this.reader.valueAsAngle()
+        } else if code == 51 {
+          ellipse.endAngle = this.reader.valueAsAngle()
+        } else if code == 73 {
+          ellipse.counterClockWise = this.reader.valueAsBool()
+        } else {
+          return ellipse
+        }
+        this.reader.readNext()
+      }
+    }
+    if type == (i32)HatchEdgeType.Spline {
+      let spline = HatchSplineEdge()
+      var controlX = 0.0
+      var fitX = 0.0
+      while true {
+        let code = this.reader.code
+        if code == 10 {
+          controlX = this.reader.valueAsDouble()
+        } else if code == 20 {
+          // A control point's weight is 1 until its 42.
+          spline.controlPoints.add(XYZ(controlX, this.reader.valueAsDouble(), 1.0))
+        } else if code == 11 {
+          fitX = this.reader.valueAsDouble()
+        } else if code == 21 {
+          spline.fitPoints.add(XY(fitX, this.reader.valueAsDouble()))
+        } else if code == 42 {
+          let last = spline.controlPoints.count - 1
+          let point = spline.controlPoints[last]
+          spline.controlPoints[last] = XYZ(point.x, point.y, this.reader.valueAsDouble())
+        } else if code == 12 {
+          spline.startTangent = XY(this.reader.valueAsDouble(), spline.startTangent.y)
+        } else if code == 22 {
+          spline.startTangent = XY(spline.startTangent.x, this.reader.valueAsDouble())
+        } else if code == 13 {
+          spline.endTangent = XY(this.reader.valueAsDouble(), spline.endTangent.y)
+        } else if code == 23 {
+          spline.endTangent = XY(spline.endTangent.x, this.reader.valueAsDouble())
+        } else if code == 94 {
+          spline.degree = this.reader.valueAsInt()
+        } else if code == 73 {
+          spline.isRational = this.reader.valueAsBool()
+        } else if code == 74 {
+          spline.isPeriodic = this.reader.valueAsBool()
+        } else if code == 95 || code == 96 || code == 97 {
+          // The counts of the knots, control points and fit points.
+        } else if code == 40 {
+          spline.knots.add(this.reader.valueAsDouble())
+        } else {
+          return spline
+        }
+        this.reader.readNext()
+      }
+    }
+    return null
+  }
+
+  // readPattern: `count` pattern lines, each up to a code it has had already or one that is none of its own.
+  private fn readPattern(pattern: HatchPattern, count: i32) {
+    this.reader.readNext()
+    for i in 0..count {
+      let line = HatchPatternLine()
+      var basePoint = xyZero
+      var offset = xyZero
+      let codes = Set<i32>()
+      var end = false
+      while !end {
+        let code = this.reader.code
+        if !codes.add(code) {
+          break
+        }
+        if code == 53 {
+          line.angle = this.reader.valueAsAngle()
+        } else if code == 43 {
+          basePoint = XY(this.reader.valueAsDouble(), basePoint.y)
+        } else if code == 44 {
+          basePoint = XY(basePoint.x, this.reader.valueAsDouble())
+          line.basePoint = basePoint
+        } else if code == 45 {
+          offset = XY(this.reader.valueAsDouble(), offset.y)
+          line.offset = offset
+        } else if code == 46 {
+          offset = XY(offset.x, this.reader.valueAsDouble())
+          line.offset = offset
+        } else if code == 79 {
+          let dashes = this.reader.valueAsInt()
+          for j in 0..dashes {
+            this.reader.readNext()
+            line.dashLengths.add(this.reader.valueAsDouble())
+          }
+        } else if code == 49 {
+          line.dashLengths.add(this.reader.valueAsDouble())
+        } else {
+          // Left to the hatch, as the pixel size (47) after the last line is; ACadSharp's reads past it.
+          end = true
+        }
+        if !end {
+          this.reader.readNext()
+        }
+      }
+      pattern.lines.add(line)
+    }
+  }
+
+  // readInsert: the block by name; a MINSERT's marker reads as the insert's own.
+  private fn readInsertCodes<T: Insert>(template: CadInsertTemplate, insert: T, map: DxfMap<T>): bool {
+    let code = this.reader.code
+    if code == 2 {
+      template.blockName = this.reader.valueAsString()
+      return true
+    }
+    if code == 100 && this.reader.valueAsString() == "AcDbMInsertBlock" {
+      this.currentSubclass = "AcDbBlockReference"
+      return true
+    }
+    if code == 66 {
+      template.hasAtts = this.reader.valueAsShort() != 0i16
+      return true
+    }
+    return this.tryAssign(insert, map)
+  }
+
+  // readLeader: the style by name, the vertices, and the annotation's handle.
+  private fn readLeaderCodes(template: CadLeaderTemplate, leader: Leader): bool {
+    let code = this.reader.code
+    let vertices = leader.vertices
+    if code == 3 {
+      template.dimStyleName = this.reader.valueAsString()
+      return true
+    }
+    if code == 10 {
+      vertices.add(XYZ(this.reader.valueAsDouble(), 0.0, 0.0))
+      return true
+    }
+    if code == 20 || code == 30 {
+      let last = vertices.count - 1
+      let point = vertices[last]
+      vertices[last] = if code == 20 {
+        XYZ(point.x, this.reader.valueAsDouble(), point.z)
+      } else {
+        XYZ(point.x, point.y, this.reader.valueAsDouble())
+      }
+      return true
+    }
+    if code == 340 {
+      template.annotationHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if code == 75 || code == 76 {
+      // The hook line flag, which is computed, and the vertex count.
+      return true
+    }
+    return this.tryAssign(leader, leaderDxfMap)
+  }
+
+  // readLwPolyline: each 10 starts a vertex, which the groups after it fill in.
+  private fn readLwPolylineCodes(polyline: LwPolyline): bool {
+    let code = this.reader.code
+    let count = polyline.vertices.count
+    let last = if count > 0 { polyline.vertices[count - 1] } else { null }
+    if code == 10 {
+      polyline.vertices.add(LwPolylineVertex(XY(this.reader.valueAsDouble(), 0.0)))
+      return true
+    }
+    if code == 20 || code == 40 || code == 41 || code == 42 || code == 50 || code == 91 {
+      if last != null {
+        if code == 20 {
+          last.location = XY(last.location.x, this.reader.valueAsDouble())
+        } else if code == 40 {
+          last.startWidth = this.reader.valueAsDouble()
+        } else if code == 41 {
+          last.endWidth = this.reader.valueAsDouble()
+        } else if code == 42 {
+          last.bulge = this.reader.valueAsDouble()
+        } else if code == 50 {
+          last.curveTangent = this.reader.valueAsDouble()
+        } else {
+          last.id = this.reader.valueAsInt()
+        }
+      }
+      return true
+    }
+    if code == 66 || code == 90 {
+      // The obsolete entities-follow flag and the vertex count.
+      return true
+    }
+    return this.tryAssign(polyline, lwPolylineDxfMap)
+  }
+
+  // readMesh: the vertices, faces, edges and creases, each list after its count.
+  private fn readMeshCodes(mesh: Mesh): bool {
+    let code = this.reader.code
+    if code == 90 {
+      // The count of overridden sub-entities, which ACadSharp does not read further.
+      return true
+    }
+    if code == 92 && this.currentSubclass.toLowerAscii() == "acdbsubdmesh" {
+      let count = this.reader.valueAsInt()
+      for i in 0..count {
+        this.reader.readNext()
+        let x = this.reader.valueAsDouble()
+        this.reader.readNext()
+        let y = this.reader.valueAsDouble()
+        this.reader.readNext()
+        let z = this.reader.valueAsDouble()
+        mesh.vertices.add(XYZ(x, y, z))
+      }
+      return true
+    }
+    // A list's groups follow its count; none for a count of 0, where ACadSharp's passes over the group after it.
+    if code == 93 {
+      let size = this.reader.valueAsInt()
+      if size == 0 {
+        return true
+      }
+      this.reader.readNext()
+      var indexes = 0
+      var i = 0
+      while i < size {
+        indexes = this.reader.valueAsInt()
+        this.reader.readNext()
+        let face = List<i32>()
+        for j in 0..indexes {
+          face.add(this.reader.valueAsInt())
+          if i + j + 2 < size {
+            this.reader.readNext()
+          }
+        }
+        mesh.faces.add(face)
+        i += indexes + 1
+      }
+      return true
+    }
+    if code == 94 {
+      let count = this.reader.valueAsInt()
+      if count == 0 {
+        return true
+      }
+      this.reader.readNext()
+      for i in 0..count {
+        let start = this.reader.valueAsInt()
+        this.reader.readNext()
+        let end = this.reader.valueAsInt()
+        if i < count - 1 {
+          this.reader.readNext()
+        }
+        mesh.edges.add(MeshEdge(start, end))
+      }
+      return true
+    }
+    // The creases (140) are as many as 95 says, each its edge's; ACadSharp's reads as many as there are edges.
+    if code == 95 {
+      let count = this.reader.valueAsInt()
+      if count == 0 {
+        return true
+      }
+      this.reader.readNext()
+      for i in 0..count {
+        let crease = this.reader.valueAsDouble()
+        if i < mesh.edges.count {
+          mesh.edges[i].crease = crease
+        }
+        if i < count - 1 {
+          this.reader.readNext()
+        }
+      }
+      return true
+    }
+    return this.tryAssign(mesh, meshDxfMap)
+  }
+
+  // readMLeader: the context, the style, line type, text style, arrowhead and block by handle, and the block's
+  // attributes, each from its definition (330) on; the version and the arrowheads (94, 345), which the model does not
+  // keep, are passed over, as the DWG reader passes the arrowheads. ACadSharp's reads none of the arrowhead, block and
+  // attributes, and takes an attribute's 330 for the owner.
+  private fn readMLeaderCodes(template: CadMLeaderTemplate, mLeader: MultiLeader): bool {
+    let code = this.reader.code
+    if code == 270 || code == 94 || code == 345 {
+      return true
+    }
+    if code == 300 {
+      this.readMultiLeaderObjectContextData(template, mLeader.contextData)
+      return true
+    }
+    if code == 340 {
+      template.leaderStyleHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if code == 341 {
+      template.leaderLineTypeHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if code == 342 {
+      template.arrowheadHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if code == 343 {
+      template.mTextStyleHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if code == 344 {
+      template.blockContentHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if this.currentSubclass == multiLeaderMarker {
+      if code == 330 {
+        template.blockAttributeHandles.add(this.reader.valueAsHandle())
+        mLeader.blockAttributes.add(MultiLeaderBlockAttribute())
+        return true
+      }
+      let attributes = mLeader.blockAttributes
+      if attributes.count > 0 && (code == 177 || code == 44 || code == 302) {
+        let attribute = attributes[attributes.count - 1]
+        if code == 177 {
+          attribute.index = this.reader.valueAsShort()
+        } else if code == 44 {
+          attribute.width = this.reader.valueAsDouble()
+        } else {
+          attribute.text = this.reader.valueAsString()
+        }
+        return true
+      }
+    }
+    return this.tryAssign(mLeader, multiLeaderDxfMap)
+  }
+
+  // readMultiLeaderObjectContextData: from the CONTEXT_DATA{ group to its 301 }, each LEADER{ a root; the text style
+  // and block by handle, each column size (144) and the block's matrix (47, sixteen), which ACadSharp's passes over.
+  private fn readMultiLeaderObjectContextData(template: CadMLeaderTemplate, context: MultiLeaderObjectContextData) {
+    this.reader.readNext()
+    while this.reader.code != 0 {
+      let code = this.reader.code
+      if code == 301 && this.reader.valueAsString() == "}" {
+        break
+      }
+      if code == 302 && this.reader.valueAsString() == "LEADER{" {
+        context.leaderRoots.add(this.readMultiLeaderLeader(template))
+      } else if code == 340 {
+        template.contextTextStyleHandle = this.reader.valueAsHandle()
+      } else if code == 341 {
+        template.contextBlockRecordHandle = this.reader.valueAsHandle()
+      } else if code == 144 {
+        context.columnSizes.add(this.reader.valueAsDouble())
+      } else if code == 47 {
+        context.transformationMatrix.add(this.reader.valueAsDouble())
+      } else if !this.tryAssignCurrentValue(context, multiLeaderContextClassMap) {
+        this.builder.notify(NotificationType.None,
+          "[AcDbMLeaderObjectContextData] Unhandled dxf code ${code} with value ${this.reader.valueAsString()}")
+      }
+      this.reader.readNext()
+    }
+  }
+
+  // readMultiLeaderLeader: a root, up to its 303 }, each LEADER_LINE{ a line, each break a start (12) and an end (13),
+  // which ACadSharp's passes over.
+  private fn readMultiLeaderLeader(template: CadMLeaderTemplate): MultiLeaderLeaderRoot {
+    let root = MultiLeaderLeaderRoot()
+    let breaks = root.breakStartEndPointsPairs
+    var breakStart = xyzZero
+    this.reader.readNext()
+    while this.reader.code != 0 {
+      let code = this.reader.code
+      if code == 303 && this.reader.valueAsString() == "}" {
+        break
+      }
+      if code == 304 && this.reader.valueAsString() == "LEADER_LINE{" {
+        let line = MultiLeaderLeaderLine()
+        let lineTemplate = CadMLeaderLineTemplate(line)
+        template.leaderLineTemplates.add(lineTemplate)
+        this.readMultiLeaderLine(line, lineTemplate)
+        root.lines.add(line)
+      } else if code == 12 || code == 22 || code == 32 {
+        breakStart = withCoordinate(if code == 12 { xyzZero } else { breakStart }, code, this.reader.valueAsDouble())
+      } else if code == 13 {
+        breaks.add(StartEndPointPair(breakStart, withCoordinate(xyzZero, code, this.reader.valueAsDouble())))
+      } else if (code == 23 || code == 33) && breaks.count > 0 {
+        let last = breaks[breaks.count - 1]
+        breaks[breaks.count - 1] =
+          StartEndPointPair(last.startPoint, withCoordinate(last.endPoint, code, this.reader.valueAsDouble()))
+      } else if !this.tryAssignCurrentValue(root, multiLeaderRootClassMap) {
+        this.builder.notify(NotificationType.None,
+          "[LeaderRoot] Unhandled dxf code ${code} with value ${this.reader.valueAsString()}")
+      }
+      this.reader.readNext()
+    }
+    return root
+  }
+
+  // readMultiLeaderLine: a line's points and properties, up to its 305 }: each break's segment (90), then its starts
+  // (11) and ends (12); its line type (340) and arrowhead (341) by handle. ACadSharp's passes over the breaks and the
+  // two handles.
+  private fn readMultiLeaderLine(line: MultiLeaderLeaderLine, lineTemplate: CadMLeaderLineTemplate) {
+    this.reader.readNext()
+    let points = line.points
+    let breaks = line.breakInfoEntries
+    var breakStart = xyzZero
+    while this.reader.code != 0 {
+      let code = this.reader.code
+      if code == 305 && this.reader.valueAsString() == "}" {
+        break
+      }
+      if code == 10 {
+        points.add(XYZ(this.reader.valueAsDouble(), 0.0, 0.0))
+      } else if code == 20 || code == 30 {
+        let last = points.count - 1
+        let point = points[last]
+        points[last] = if code == 20 {
+          XYZ(point.x, this.reader.valueAsDouble(), point.z)
+        } else {
+          XYZ(point.x, point.y, this.reader.valueAsDouble())
+        }
+      } else if code == 90 {
+        let info = MultiLeaderBreakInfo()
+        info.segmentIndex = this.reader.valueAsInt()
+        breaks.add(info)
+      } else if code == 11 || code == 21 || code == 31 {
+        breakStart = withCoordinate(if code == 11 { xyzZero } else { breakStart }, code, this.reader.valueAsDouble())
+      } else if (code == 12 || code == 22 || code == 32) && breaks.count > 0 {
+        let pairs = breaks[breaks.count - 1].startEndPoints
+        if code == 12 {
+          pairs.add(StartEndPointPair(breakStart, withCoordinate(xyzZero, code, this.reader.valueAsDouble())))
+        } else if pairs.count > 0 {
+          let last = pairs[pairs.count - 1]
+          pairs[pairs.count - 1] =
+            StartEndPointPair(last.startPoint, withCoordinate(last.endPoint, code, this.reader.valueAsDouble()))
+        }
+      } else if code == 340 {
+        lineTemplate.lineTypeHandle = this.reader.valueAsHandle()
+      } else if code == 341 {
+        lineTemplate.arrowSymbolHandle = this.reader.valueAsHandle()
+      } else if !this.tryAssignCurrentValue(line, multiLeaderLineClassMap) {
+        this.builder.notify(NotificationType.None,
+          "[LeaderLine] Unhandled dxf code ${code} with value ${this.reader.valueAsString()}")
+      }
+      this.reader.readNext()
+    }
+  }
+
+  // readMLine: the style by handle, the counts, then the vertices and their segments.
+  private fn readMLineCodes(template: CadMLineTemplate, mLine: MLine): bool {
+    let code = this.reader.code
+    if code == 2 {
+      template.mLineStyleName = this.reader.valueAsString()
+      return true
+    }
+    if code == 72 {
+      template.nVertex = this.reader.valueAsInt()
+      return true
+    }
+    if code == 73 {
+      template.nElements = this.reader.valueAsInt()
+      return true
+    }
+    if code == 340 {
+      template.mLineStyleHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if !template.tryReadVertex(code, () => this.reader.valueAsDouble()) {
+      return this.tryAssign(mLine, mLineDxfMap)
+    }
+    return true
+  }
+
+  // readModelerGeometry: the SAT text and the GUID; the rest through the subclass given, else the entity's own.
+  private fn readModelerGeometryCodes<T: ModelerGeometry>(template: CadModelerGeometryTemplate, geometry: T,
+    map: DxfMap<T>, subclass: string): bool {
+    let code = this.reader.code
+    if code == 1 {
+      template.acisText = template.acisText + this.reader.valueAsString() + "\n"
+      return true
+    }
+    if code == 3 {
+      template.acisText = template.acisText + this.reader.valueAsString()
+      return true
+    }
+    if code == 2 {
+      geometry.guid = guidText(this.reader.valueAsString())
+      return true
+    }
+    if code == 290 {
+      return true
+    }
+    let name = if subclass.isEmpty() { map.marker() } else { subclass }
+    return this.tryAssignCurrentValue(geometry, this.classMapOf(map, name))
+  }
+
+  // readSolid3d: its history (350), an object read as an unknown one (links.pg).
+  private fn readSolid3DCodes(template: CadModelerGeometryTemplate, solid: Solid3D): bool {
+    if this.reader.code == 350 {
+      template.link(this.reader.valueAsHandle(), LinkKind.History)
+      return true
+    }
+    return this.readModelerGeometryCodes(template, solid, solid3DDxfMap, modelerGeometryMarker)
+  }
+
+  // readPolyline: before R13, the legacy reader; otherwise the polyline in the class its marker names, then its
+  // vertices and SEQEND.
+  private fn readPolyline(): CadEntityTemplate? {
+    let version = this.builder.version
+    if version == ACadVersion.Unknown || version == ACadVersion.AC1009 {
+      return this.readLegacyPolyline()
+    }
+    let marker = this.scanEntityClass(name => isPolylineClassMarker(name))
+    if marker == "AcDb2dPolyline" {
+      return this.readPolylineAs(Polyline2D(), polyline2DDxfMap)
+    }
+    if marker == "AcDb3dPolyline" {
+      return this.readPolylineAs(Polyline3D(), polyline3DDxfMap)
+    }
+    if marker == "AcDbPolyFaceMesh" {
+      return this.readPolylineAs(PolyfaceMesh(), polyfaceMeshDxfMap)
+    }
+    if marker == "AcDbPolygonMesh" {
+      return this.readPolylineAs(PolygonMesh(), polygonMeshDxfMap)
+    }
+    this.skipEntity()
+    this.builder.notify(NotificationType.Warning, "[POLYLINE] Subclass not found, entity discarded")
+    return null
+  }
+
+  private fn readPolylineAs<T: Polyline>(polyline: T, map: DxfMap<T>): CadEntityTemplate {
+    let template = CadPolyLineTemplate(polyline)
+    this.readEntityCodes(template, polyline, map, () => this.readPolylineCodes(polyline, map))
+    while this.reader.code == 0 && this.reader.valueAsString() == "VERTEX" {
+      let vertexTemplate = this.readVertex(polyline)
+      if vertexTemplate != null {
+        if vertexTemplate.ownerHandle == null {
+          vertexTemplate.ownerHandle = polyline.handle
+        }
+        template.addOwnedHandle(vertexTemplate.entity.handle)
+        this.builder.addTemplate(vertexTemplate)
+      }
+    }
+    while this.reader.code == 0 && this.reader.valueAsString() == "SEQEND" {
+      let seqend = Seqend()
+      let seqendTemplate = CadEntityTemplate(seqend)
+      this.readEntityCodes(seqendTemplate, seqend, seqendDxfMap, () => this.tryAssign(seqend, seqendDxfMap))
+      if seqendTemplate.ownerHandle == null {
+        seqendTemplate.ownerHandle = polyline.handle
+      }
+      template.addOwnedHandle(seqend.handle)
+      this.builder.addTemplate(seqendTemplate)
+    }
+    return template
+  }
+
+  // readPolyline's switch: the dummy point's X and Y and the obsolete entities-follow flag are passed over.
+  private fn readPolylineCodes<T: Polyline>(polyline: T, map: DxfMap<T>): bool {
+    let code = this.reader.code
+    if code == 10 || code == 20 || code == 66 {
+      return true
+    }
+    if code == 100 {
+      this.currentSubclass = this.reader.valueAsString()
+      return isPolylineClassMarker(this.currentSubclass)
+    }
+    // A polyface mesh's vertex count (71) and face count (72, ACadSharp's count member, attributes.pg), which its
+    // vertices and faces give. ACadSharp's reports the 71 as unhandled.
+    if (code == 71 || code == 72) && this.currentSubclass == "AcDbPolyFaceMesh" && map.marker() == "AcDbPolyFaceMesh" {
+      return true
+    }
+    return this.tryAssign(polyline, map)
+  }
+
+  // readLegacyPolyline: before R13 the polyline in the class its flags (70) name, as the DXF reference has them: 64 a
+  // polyface mesh, 16 a polygon mesh, 8 a 3D polyline, else a 2D one. Its vertices and SEQEND follow it, and are its
+  // own at once; each keeps its template, whose build finds its layer.
+  // ACadSharp's reads every one as a 2D polyline of 2D vertices, and keeps no template of a vertex without a handle or
+  // of the SEQEND, which then have no layer.
+  private fn readLegacyPolyline(): CadEntityTemplate {
+    let flags = this.scanLegacyFlags()
+    if (flags & 64) != 0 {
+      return this.readLegacyPolylineAs(PolyfaceMesh(), polyfaceMeshDxfMap)
+    }
+    if (flags & 16) != 0 {
+      return this.readLegacyPolylineAs(PolygonMesh(), polygonMeshDxfMap)
+    }
+    if (flags & 8) != 0 {
+      return this.readLegacyPolylineAs(Polyline3D(), polyline3DDxfMap)
+    }
+    return this.readLegacyPolylineAs(Polyline2D(), polyline2DDxfMap)
+  }
+
+  private fn readLegacyPolylineAs<T: Polyline>(polyline: T, map: DxfMap<T>): CadEntityTemplate {
+    let template = CadPolyLineTemplate(polyline)
+    this.readEntityCodes(template, polyline, map, () => this.readPolylineCodes(polyline, map))
+    while this.reader.code == 0 && this.reader.valueAsString() == "VERTEX" {
+      let vertexTemplate = this.readLegacyVertex(polyline)
+      if !template.placeVertex(vertexTemplate.entity) {
+        this.builder.notify(NotificationType.Warning,
+          "Unidentified type for ${polyline.objectName()} ${vertexTemplate.entity.objectName()}")
+      }
+      this.builder.addTemplate(vertexTemplate)
+    }
+    while this.reader.code == 0 && this.reader.valueAsString() == "SEQEND" {
+      let seqend = Seqend()
+      let seqendTemplate = CadEntityTemplate(seqend)
+      this.readEntityCodes(seqendTemplate, seqend, seqendDxfMap, () => this.tryAssign(seqend, seqendDxfMap))
+      seqend.owner = polyline
+      polyline.seqend = seqend
+      this.builder.addTemplate(seqendTemplate)
+    }
+    return template
+  }
+
+  // Before R13, the vertex in the class its flags (70) name: 128 a polyface mesh's, its position with 64 and its face
+  // without; 64 a polygon mesh's; 32 a 3D polyline's; else a 2D polyline's.
+  private fn readLegacyVertex(polyline: Polyline): CadEntityTemplate {
+    let flags = this.scanLegacyFlags()
+    if (flags & 128) != 0 {
+      if (flags & 64) != 0 {
+        return this.readVertexAs(VertexFaceMesh(), vertexFaceMeshDxfMap, polyline)
+      }
+      return this.readVertexAs(VertexFaceRecord(), vertexFaceRecordDxfMap, polyline)
+    }
+    if (flags & 64) != 0 {
+      return this.readVertexAs(PolygonMeshVertex(), polygonMeshVertexDxfMap, polyline)
+    }
+    if (flags & 32) != 0 {
+      return this.readVertexAs(Vertex3D(), vertex3DDxfMap, polyline)
+    }
+    return this.readVertexAs(Vertex2D(), vertex2DDxfMap, polyline)
+  }
+
+  // Before R13, an insert's ATTRIBs and SEQEND, which follow it and name no owner (330): they are the insert's, as a
+  // DWG and a later DXF hold them, and each keeps its template. ACadSharp's leaves them to the section, which puts them
+  // in model space or the block.
+  private fn readLegacyAttributes(template: CadInsertTemplate) {
+    let insert = template.insert
+    while this.reader.code == 0 && this.reader.valueAsString() == "ATTRIB" {
+      let attribute = AttributeEntity()
+      let attributeTemplate = CadAttributeTemplate(attribute)
+      this.readEntityCodes(attributeTemplate, attribute, attributeEntityDxfMap,
+        () => this.readAttributeCodes(attributeTemplate, attribute, attributeEntityDxfMap))
+      attribute.owner = insert
+      insert.attributes.add(attribute)
+      this.builder.addTemplate(attributeTemplate)
+    }
+    while this.reader.code == 0 && this.reader.valueAsString() == "SEQEND" {
+      let seqend = Seqend()
+      let seqendTemplate = CadEntityTemplate(seqend)
+      this.readEntityCodes(seqendTemplate, seqend, seqendDxfMap, () => this.tryAssign(seqend, seqendDxfMap))
+      seqend.owner = insert
+      insert.seqend = seqend
+      this.builder.addTemplate(seqendTemplate)
+    }
+  }
+
+  // From R13, the ATTRIBs after an INSERT whose 66 is 1, and their SEQEND: the insert's by their place, as the DXF
+  // reference defines 66 ("a series of attribute entities is expected to follow the insert, terminated by a seqend
+  // entity"), whatever owner (330) they name. ezdxf's S4 sample names the model space; ACadSharp's reader goes by the
+  // 330 alone, and puts them in the model space.
+  private fn readFollowingAttributes(template: CadInsertTemplate) {
+    let insert = template.insert
+    while this.reader.code == 0 && this.reader.valueAsString() == "ATTRIB" {
+      let attribute = AttributeEntity()
+      let attributeTemplate = CadAttributeTemplate(attribute)
+      this.readEntityCodes(attributeTemplate, attribute, attributeEntityDxfMap,
+        () => this.readAttributeCodes(attributeTemplate, attribute, attributeEntityDxfMap))
+      attributeTemplate.ownerHandle = insert.handle
+      template.addOwnedHandle(attribute.handle)
+      this.builder.addTemplate(attributeTemplate)
+    }
+    while this.reader.code == 0 && this.reader.valueAsString() == "SEQEND" {
+      let seqend = Seqend()
+      let seqendTemplate = CadEntityTemplate(seqend)
+      this.readEntityCodes(seqendTemplate, seqend, seqendDxfMap, () => this.tryAssign(seqend, seqendDxfMap))
+      seqendTemplate.ownerHandle = insert.handle
+      template.seqendHandle = seqend.handle
+      this.builder.addTemplate(seqendTemplate)
+    }
+  }
+
+  // Before R13, the entity's flags (70) among its groups up to the next 0; 0 for none. The reader is left where it was.
+  private fn scanLegacyFlags(): i32 {
+    let start = this.reader.mark()
+    var flags = 0
+    this.reader.readNext()
+    while this.reader.code != 0 {
+      if this.reader.code == 70 {
+        flags = (i32)this.reader.valueAsShort()
+      }
+      this.reader.readNext()
+    }
+    this.reader.reset(start)
+    return flags
+  }
+
+  // readShape: the shape's name (2) is its name in its shape file (Shape.shapeName), which ACadSharp's looks up as the
+  // shape file's text style; the DXF does not name the file.
+  private fn readShapeCodes(template: CadShapeTemplate, shape: Shape): bool {
+    return this.tryAssign(shape, shapeDxfMap)
+  }
+
+  // readSpline: each 10 and 11 starts a control or fit point, which the groups after it fill in.
+  private fn readSplineCodes(spline: Spline): bool {
+    let code = this.reader.code
+    if code == 10 {
+      spline.controlPoints.add(XYZ(this.reader.valueAsDouble(), 0.0, 0.0))
+      return true
+    }
+    if code == 20 || code == 30 {
+      let last = spline.controlPoints.count - 1
+      spline.controlPoints[last] = withAxis(spline.controlPoints[last], code, this.reader.valueAsDouble())
+      return true
+    }
+    if code == 11 {
+      spline.fitPoints.add(XYZ(this.reader.valueAsDouble(), 0.0, 0.0))
+      return true
+    }
+    if code == 21 || code == 31 {
+      let last = spline.fitPoints.count - 1
+      spline.fitPoints[last] = withAxis(spline.fitPoints[last], code, this.reader.valueAsDouble())
+      return true
+    }
+    if code == 40 {
+      spline.knots.add(this.reader.valueAsDouble())
+      return true
+    }
+    if code == 41 {
+      spline.weights.add(this.reader.valueAsDouble())
+      return true
+    }
+    if code == 72 || code == 73 || code == 74 {
+      // The counts of the knots, control points and fit points.
+      return true
+    }
+    return this.tryAssign(spline, splineDxfMap)
+  }
+
+  // readTextEntity: an MTEXT's value in parts and its direction as an angle, the style by name, the columns; the rest
+  // through the subclass given, else the entity's own, whichever marker was read last.
+  private fn readTextCodes<T: Entity>(template: CadTextEntityTemplate, entity: T, map: DxfMap<T>, subclass: string): bool {
+    let code = this.reader.code
+    let mText = template.entity as MText
+    if mText != null {
+      if code == 1 || code == 3 {
+        mText.value = mText.value + this.reader.valueAsString()
+        return true
+      }
+      if code == 50 {
+        // The library's own cosine and sine of the degrees, so that both builds give the same bits (math/trig.pg).
+        let direction = directionOfDegrees(this.reader.valueAsDouble())
+        mText.alignmentPoint = XYZ(direction.x, direction.y, 0.0)
+        return true
+      }
+      if code == 101 {
+        this.readColumnData(mText)
+        this.lockPointer = true
+        return true
+      }
+      if code == 441 {
+        // The background's transparency, the percentage the DWG holds (0 to 90; another value keeps ByLayer), as the
+        // DWG twins hold the same number. ACadSharp's reads it as an alpha value, which makes 0 ByBlock.
+        let value = this.reader.valueAsInt()
+        if value >= 0 && value <= 90 {
+          mText.backgroundTransparency = Transparency((i16)value)
+        }
+        return true
+      }
+    }
+    if code == 7 {
+      template.styleName = this.reader.valueAsString()
+      return true
+    }
+    let name = if subclass.isEmpty() { map.marker() } else { subclass }
+    return this.tryAssignCurrentValue(entity, this.classMapOf(map, name))
+  }
+
+  // readTolerance: the style by name.
+  private fn readToleranceCodes(template: CadToleranceTemplate, tolerance: Tolerance): bool {
+    if this.reader.code == 3 {
+      template.dimensionStyleName = this.reader.valueAsString()
+      return true
+    }
+    return this.tryAssign(tolerance, toleranceDxfMap)
+  }
+
+  // readUnderlayEntity: the definition by handle.
+  private fn readUnderlayCodes(template: CadUnderlayTemplate, underlay: PdfUnderlay): bool {
+    if this.reader.code == 340 {
+      template.definitionHandle = this.reader.valueAsHandle()
+      return true
+    }
+    return this.tryAssign(underlay, pdfUnderlayDxfMap)
+  }
+
+  // A VERTEX in the class its marker names; null, with a warning, for none (ACadSharp keeps its placeholder).
+  // The vertex after a POLYLINE (`polyline`), or a VERTEX on its own (null).
+  private fn readVertex(polyline: Polyline?): CadEntityTemplate? {
+    let marker = this.scanEntityClass(name => isVertexClassMarker(name))
+    if marker == "AcDb2dVertex" {
+      return this.readVertexAs(Vertex2D(), vertex2DDxfMap, polyline)
+    }
+    if marker == "AcDb3dPolylineVertex" {
+      return this.readVertexAs(Vertex3D(), vertex3DDxfMap, polyline)
+    }
+    if marker == "AcDbPolyFaceMeshVertex" {
+      return this.readVertexAs(VertexFaceMesh(), vertexFaceMeshDxfMap, polyline)
+    }
+    if marker == "AcDbFaceRecord" {
+      return this.readVertexAs(VertexFaceRecord(), vertexFaceRecordDxfMap, polyline)
+    }
+    if marker == "AcDbPolygonMeshVertex" {
+      return this.readVertexAs(PolygonMeshVertex(), polygonMeshVertexDxfMap, polyline)
+    }
+    this.skipEntity()
+    this.builder.notify(NotificationType.Warning, "[VERTEX] Subclass not found, entity discarded")
+    return null
+  }
+
+  // A 2D polyline's vertex starts with the polyline's default widths (40, 41), which its own 40 and 41 replace: AutoCAD
+  // writes a vertex's width only where it is not the default, as sample_AC1009's polyline 35B shows against the DWG.
+  // ACadSharp's leaves a width the vertex does not give at 0.
+  private fn readVertexAs<T: Vertex>(vertex: T, map: DxfMap<T>, polyline: Polyline?): CadEntityTemplate {
+    if polyline is Polyline2D owner {
+      vertex.startWidth = owner.startWidth
+      vertex.endWidth = owner.endWidth
+    }
+    let template = CadEntityTemplate(vertex)
+    return this.readEntityCodes(template, vertex, map, () => this.readVertexCodes(vertex, map))
+  }
+
+  // readVertex's switch.
+  private fn readVertexCodes<T: Vertex>(vertex: T, map: DxfMap<T>): bool {
+    if this.reader.code == 100 {
+      this.currentSubclass = this.reader.valueAsString()
+      return this.currentSubclass == "AcDbVertex" || isVertexClassMarker(this.currentSubclass)
+    }
+    return this.tryAssign(vertex, map)
+  }
+
+  // readViewport: the frozen layers and the clipping boundary (340) by handle, and the links to the background (332),
+  // shade plot (333), visual style (348) and sun (361) objects (links.pg); the ID is passed over. ACadSharp's passes
+  // the boundary over ("Unhandled dxf code 340"), which our DXF writer writes, as AutoCAD's does: 27 of the owner's
+  // real-survey DWGs lost a viewport's boundary through our DXF.
+  private fn readViewportCodes(template: CadViewportTemplate, viewport: Viewport): bool {
+    let code = this.reader.code
+    if code == 67 || code == 68 || code == 69 {
+      return true
+    }
+    let kind = viewLinkKind(code)
+    if kind != null {
+      template.link(this.reader.valueAsHandle(), kind)
+      return true
+    }
+    if code == 331 {
+      template.frozenLayerHandles.add(this.reader.valueAsHandle())
+      return true
+    }
+    if code == 340 {
+      template.boundaryHandle = this.reader.valueAsHandle()
+      return true
+    }
+    return this.tryAssign(viewport, viewportDxfMap)
+  }
+
+  // Before R13 a VIEWPORT keeps its view in its ACAD extended data, after "MVIEW", in the DXF reference's order: the
+  // version, the target and direction (1010), the twist, height, center X and Y, lens, front and back clip (1040), the
+  // view mode, circle zoom, fast zoom, UCS icon, snap, grid, snap style and isometric pair (1070), the snap angle,
+  // base X and Y, spacing X and Y, the grid spacing X and Y (1040), hidden in plot (1070), and the frozen layers
+  // (1003). Angles are degrees. ACadSharp's does not read it, and the viewport keeps its defaults.
+  private fn readLegacyViewportData(template: CadViewportTemplate, viewport: Viewport) {
+    let edata = template.extendedDataByName
+    if edata == null {
+      return
+    }
+    for item in edata {
+      if item.appName != "ACAD" || item.records.count == 0 || xdataString(item.records[0]) != "MVIEW" {
+        continue
+      }
+      let reals = List<f64>()
+      let shorts = List<i32>()
+      let points = List<XYZ>()
+      for entry in item.records {
+        let real = xdataReal(entry)
+        if real != null {
+          reals.add(real)
+        }
+        let integer = xdataShort(entry)
+        if integer != null {
+          shorts.add((i32)integer)
+        }
+        let point = xdataPoint(entry)
+        if point != null {
+          points.add(point)
+        }
+        let layer = xdataLayer(entry)
+        if layer != null {
+          template.frozenLayerHandles.add(layer)
+        }
+      }
+      if reals.count < 14 || shorts.count < 10 || points.count < 2 {
+        this.builder.notify(NotificationType.Warning,
+          "[VIEWPORT] Extended data MVIEW of viewport ${viewport.handle} is not in the R12 layout")
+        return
+      }
+      viewport.viewTarget = points[0]
+      viewport.viewDirection = points[1]
+      viewport.twistAngle = reals[0] * dxfDegreesToRadians
+      viewport.viewHeight = reals[1]
+      viewport.viewCenter = XY(reals[2], reals[3])
+      viewport.lensLength = reals[4]
+      viewport.frontClipPlane = reals[5]
+      viewport.backClipPlane = reals[6]
+      viewport.snapAngle = reals[7] * dxfDegreesToRadians
+      viewport.snapBase = XY(reals[8], reals[9])
+      viewport.snapSpacing = XY(reals[10], reals[11])
+      viewport.gridSpacing = XY(reals[12], reals[13])
+      viewport.circleZoomPercent = (i16)shorts[2]
+      // The view mode is the status's low five bits (perspective, the clips, UCS follow, front clip not at eye).
+      var status = shorts[1] & 31
+      if (shorts[4] & 1) != 0 {
+        status = status | (i32)ViewportStatusFlags.UcsIconVisibility
+      }
+      if (shorts[4] & 2) != 0 {
+        status = status | (i32)ViewportStatusFlags.UcsIconAtOrigin
+      }
+      if shorts[3] != 0 {
+        status = status | (i32)ViewportStatusFlags.FastZoom
+      }
+      if shorts[5] != 0 {
+        status = status | (i32)ViewportStatusFlags.SnapMode
+      }
+      if shorts[6] != 0 {
+        status = status | (i32)ViewportStatusFlags.GridMode
+      }
+      if shorts[7] != 0 {
+        status = status | (i32)ViewportStatusFlags.IsometricSnapStyle
+      }
+      if shorts[8] == 1 {
+        status = status | (i32)ViewportStatusFlags.IsoPairTop
+      } else if shorts[8] == 2 {
+        status = status | (i32)ViewportStatusFlags.IsoPairRight
+      }
+      if shorts[9] != 0 {
+        status = status | (i32)ViewportStatusFlags.HidePlotMode
+      }
+      viewport.status = (ViewportStatusFlags)status
+      return
+    }
+  }
+
+  // readWipeoutBase: the clip boundary's vertices after their count; the definition and its reactor by handle.
+  private fn readWipeoutBaseCodes<T: CadWipeoutBase>(template: CadWipeoutBaseTemplate, image: T, map: DxfMap<T>): bool {
+    let code = this.reader.code
+    if code == 71 {
+      return true
+    }
+    if code == 91 {
+      let count = this.reader.valueAsInt()
+      for i in 0..count {
+        this.reader.readNext()
+        let x = this.reader.valueAsDouble()
+        this.reader.readNext()
+        let y = this.reader.valueAsDouble()
+        image.clipBoundaryVertices.add(XY(x, y))
+      }
+      this.reader.readNext()
+      return this.checkEntityEnd(() => this.readWipeoutBaseCodes(template, image, map))
+    }
+    if code == 340 {
+      template.imgDefHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if code == 360 {
+      template.imgReactorHandle = this.reader.valueAsHandle()
+      return true
+    }
+    return this.tryAssign(image, map)
+  }
+
+  // The last marker of the kind `isClassMarker` tells, in the groups up to the next 0; empty for none. The reader is
+  // left where it was.
+  private fn scanEntityClass(isClassMarker: (string) => bool): string {
+    let start = this.reader.mark()
+    var marker = ""
+    this.reader.readNext()
+    while this.reader.code != 0 {
+      if this.reader.code == 100 && isClassMarker(this.reader.valueAsString()) {
+        marker = this.reader.valueAsString()
+      }
+      this.reader.readNext()
+    }
+    this.reader.reset(start)
+    return marker
+  }
+
+  // The entity's groups, unread, up to the next 0.
+  private fn skipEntity() {
+    this.reader.readNext()
+    while this.reader.code != 0 {
+      this.reader.readNext()
+    }
+  }
+}
+
+// An extended data record's value, when it is of the kind; null for another kind.
+fn xdataString(entry: ExtendedDataRecord): string? => match entry {
+  ExtendedDataString(value) => value,
+  _ => null
+}
+
+fn xdataReal(entry: ExtendedDataRecord): f64? => match entry {
+  ExtendedDataReal(value) => value,
+  _ => null
+}
+
+fn xdataShort(entry: ExtendedDataRecord): i16? => match entry {
+  ExtendedDataInteger16(value) => value,
+  _ => null
+}
+
+fn xdataPoint(entry: ExtendedDataRecord): XYZ? => match entry {
+  ExtendedDataCoordinate(value) => value,
+  _ => null
+}
+
+fn xdataLayer(entry: ExtendedDataRecord): i53? => match entry {
+  ExtendedDataLayer(handle) => handle,
+  _ => null
+}
+
+// A new string content of the cell, for a cell that has none, or more than one.
+fn addStringContent(cell: TableCell): TableCellContent {
+  let content = TableCellContent()
+  content.cadValue.valueType = CadValueType.String
+  cell.contents.add(content)
+  return content
+}
+
+// A point with the coordinate of a Y (2x) or Z (3x) code set.
+fn withAxis(point: XYZ, code: i32, value: f64): XYZ {
+  if (code / 10) % 10 == 2 {
+    return XYZ(point.x, value, point.z)
+  }
+  return XYZ(point.x, point.y, value)
+}

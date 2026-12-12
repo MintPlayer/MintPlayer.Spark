@@ -33,6 +33,7 @@ const PATTERNS = [
   'tests/*/coverage/**/coverage.cobertura.xml',
   'apps/*/*/coverage/**/coverage.cobertura.xml',
   'libs/node_packages/*/coverage/cobertura-coverage.xml',
+  'libs/mercator/*/coverage/cobertura-coverage.xml',
   'apps/*/*/ClientApp/coverage/cobertura-coverage.xml',
   'apps/*/action/coverage/cobertura-coverage.xml',
   'coverage/*/*/cobertura-coverage.xml',

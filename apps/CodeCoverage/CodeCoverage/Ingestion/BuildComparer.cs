@@ -1,7 +1,8 @@
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Files.Storage;
 
 namespace CodeCoverage.Ingestion;
 
@@ -18,17 +19,17 @@ public static class BuildComparer
     public sealed record Result(ResolvedBase Base, PartialComparison.Result? Partial, string[] IncompleteReasons);
 
     public static async Task<Result> CompareAsync(
-        IAsyncDocumentSession session, IBaseResolver baseResolver,
+        ISparkSession session, IFileStore files, IBaseResolver baseResolver,
         Repository repository, Build build, Commit? commit, CancellationToken cancellationToken)
     {
         var resolved = commit is null
             ? new ResolvedBase(build.DeclaredBaseSha, null, ResolvedBase.None, null, null)
             : await baseResolver.ResolveAsync(repository, commit, build.DeclaredBaseSha, cancellationToken);
 
-        if (resolved.BaseBuildId is null || build.Id is null)
+        if (resolved.BaseBuildId is null || build.Id.IsEmpty)
             return new Result(resolved, null, []);
 
-        var headTree = await session.LoadAsync<BuildTreeSummary>(BuildTreeSummary.DocumentId(build.Id), cancellationToken);
+        var headTree = await session.LoadAsync<BuildTreeSummary>(BuildTreeSummary.DocumentId(build.Id.Value), cancellationToken);
         if (headTree is null)
             return new Result(resolved, null, []);
 
@@ -45,7 +46,7 @@ public static class BuildComparer
             return new Result(resolved with { ResolvedSha = null, Mode = ResolvedBase.None, BaseBuildId = null, Coverage = null }, null, []);
         }
 
-        var fileList = await ReadHeadFileList(session, build, cancellationToken);
+        var fileList = await ReadHeadFileList(files, build, cancellationToken);
         var comparison = PartialComparison.Compute(headTree, baseTree, fileList);
 
         var reasons = new List<string>();
@@ -66,18 +67,14 @@ public static class BuildComparer
     /// projection. Every job uploads the same `git ls-files` of the same
     /// commit, so the first session that attached one wins.
     /// </summary>
-    private static async Task<string[]?> ReadHeadFileList(IAsyncDocumentSession session, Build build, CancellationToken cancellationToken)
+    private static async Task<string[]?> ReadHeadFileList(IFileStore files, Build build, CancellationToken cancellationToken)
     {
         foreach (var buildSession in build.Sessions)
         {
-            var attachment = await session.Advanced.Attachments.GetAsync(
-                build, UploadAttachments.FileListName(buildSession.SessionId), cancellationToken);
-            if (attachment is null)
+            var text = await BuildAttachments.ReadTextAsync(files, build, UploadAttachments.FileListName(buildSession.SessionId), cancellationToken);
+            if (text is null)
                 continue;
 
-            await using var stream = attachment.Stream;
-            using var reader = new StreamReader(stream);
-            var text = await reader.ReadToEndAsync(cancellationToken);
             return text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         }
         return null;

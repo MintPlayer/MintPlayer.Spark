@@ -1,6 +1,6 @@
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
-using Raven.Client.Documents.Session;
 
 namespace HR.Actions;
 
@@ -23,7 +23,7 @@ namespace HR.Actions;
 /// </summary>
 public partial class CarreerJobActions : DefaultPersistentObjectActions<Entities.CarreerJob>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     private const string FreelanceRegime = "Freelance";
 

@@ -1,0 +1,434 @@
+// ACadSharp's DwgPrototype1bWriter, with DataStorage's segments (IO/DWG/DwgStreamWriters/DwgPrototype1bWriter.cs and
+// DataStorage/*.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): the AcDb:AcDsPrototype_1b section from R2013
+// (AC1027), the DWG's data storage, the inverse of prototype1breader.pg. It holds the ACIS data of the 3D solids,
+// regions and bodies, one record each, keyed by the entity's handle.
+//
+// The file header, then the segments, each a 48-byte header and its data padded to 0x80: the segment index (0), the
+// data (2) and its blobs (6 on), the data index (1), the search (3), the schema data (5) and the schema index (4).
+//
+// Where ACadSharp differs, after AutoCAD's twins (sample_AC1027 and AC1032; PRD §5.6, "Batch W2b"):
+// - The schemas are AutoCAD's, as the twins' data storage numbers them: the thumbnails' 0, the attribute schemas 1 to 4
+//   (treated as object data, legacy, indexed property, handle attribute), the ACIS data's 5. Each data schema has the
+//   treated-as-object-data and legacy attributes, and its AcDbDs::ID the indexed property and handle attributes; the
+//   attribute schemas' properties are AutoCAD's type 3, the handle attribute's type 7 with flags 8 and one value 0.
+//   ACadSharp writes the schemas of a data storage the document keeps; the model keeps none (datastorage.pg), so the
+//   section is made from the entities, as the DXF's ACDSDATA is (dxfacdsdatawriter.pg).
+// - The file header's size and first unknown are AutoCAD's 0x10080 and 8; ACadSharp writes 0x80 and 2.
+// - AutoCAD's own sections are an incremental store (previous saves, free space, a segment index of 658 entries); this
+//   writes the compact store ACadSharp does, which the reader and AutoCAD read alike.
+import { Bytes, BinaryWriter } from "std.binary"
+import { List } from "std.collections"
+import { Encoding } from "std.encoding"
+import { ModelerGeometry } from "../../entities/modelergeometry"
+
+let dsFileSignature: i32 = 0x6472616A
+let dsFileHeaderSize: i32 = 0x80
+let dsRevision: i32 = 1
+let dsSegmentAlignment: i32 = 0x80
+let dsSegmentHeaderSize: i32 = 48
+let dsDataHeaderSize: i32 = 20
+let dsMaxInlineDataSize: i53 = 0x40000
+let dsBlobSignature: i64 = 0xbb106bb1i64
+let dsSchemaIndexTag: i64 = 0x0af10ci64
+
+let dsSegmentIndexSegment: i32 = 0
+let dsDataIndexSegment: i32 = 1
+let dsDataSegment: i32 = 2
+let dsSearchSegment: i32 = 3
+let dsSchemaIndexSegment: i32 = 4
+let dsSchemaDataSegment: i32 = 5
+let dsFirstBlobSegment: i32 = 6
+
+// The ACIS data's schema, as AutoCAD's DWG numbers it.
+let dsAsmDataSchema: i32 = 5
+
+let dsSchemaNames: string[] = [
+  "AcDb_Thumbnail_Schema", "AcDbDs::TreatedAsObjectDataSchema", "AcDbDs::LegacySchema",
+  "AcDbDs::IndexedPropertySchema", "AcDbDs::HandleAttributeSchema", "AcDb3DSolid_ASM_Data"
+]
+
+// The property names, in the order the schemas first use them.
+let dsPropertyNames: string[] = [
+  "AcDbDs::ID", "Thumbnail_Data", "AcDbDs::TreatedAsObjectData", "AcDbDs::Legacy", "AcDs:Indexable",
+  "AcDbDs::HandleAttribute", "ASM_Data"
+]
+
+// A segment's header, as written before its data and again once its size is known.
+class DsWrittenSegment {
+  let name: string
+  let index: i32
+  var isBlob: bool = false
+  var start: i32 = 0
+  var size: i32 = 0
+  var systemDataAlignmentOffset: i32 = 0
+  var objectDataAlignmentOffset: i32 = 0
+
+  constructor(name: string, index: i32) {
+    this.name = name
+    this.index = index
+  }
+}
+
+// A record of the data: its handle and bytes, inline or in a blob segment.
+class DsWrittenRecord {
+  let handle: i53
+  let data: Bytes
+  var blobSegment: i32 = -1
+  var localOffset: i32 = 0
+
+  constructor(handle: i53, data: Bytes) {
+    this.handle = handle
+    this.data = data
+  }
+}
+
+class DwgPrototype1bWriter {
+  private let out: BinaryWriter = BinaryWriter(4096)
+  private let records: List<DsWrittenRecord> = List<DsWrittenRecord>()
+  // The segment index: each segment's offset and size, by segment index.
+  private let segmentOffsets: List<i32> = List<i32>()
+  private let segmentSizes: List<i32> = List<i32>()
+  // The schema index's pointers to the schemas in the schema data.
+  private let schemaOffsets: List<i32> = List<i32>()
+
+  constructor(geometries: List<ModelerGeometry>) {
+    // buildRecords: by handle (one schema), blobs past 0x40000 bytes.
+    let sorted = List<ModelerGeometry>()
+    for geometry in geometries {
+      let data = geometry.acisData
+      if data != null && data.length > 0 {
+        sorted.add(geometry)
+      }
+    }
+    for geometry in sortedByHandle(sorted) {
+      this.records.add(DsWrittenRecord(geometry.handle, geometry.acisData!))
+    }
+    var blob = dsFirstBlobSegment
+    for item in this.records {
+      if (i53)item.data.length > dsMaxInlineDataSize {
+        item.blobSegment = blob
+        blob += 1
+      }
+    }
+    for i in 0..blob {
+      this.segmentOffsets.add(0)
+      this.segmentSizes.add(0)
+    }
+  }
+
+  // Write: the section's bytes.
+  fn write(): Bytes {
+    let out = this.out
+    this.padding(0u8, dsFileHeaderSize)
+    this.writeSegmentIndex()
+    this.writeDataField()
+    this.writeDataIndex()
+    this.writeSearch()
+    this.writeSchemaData()
+    this.writeSchemaIndex()
+    let fileSize = out.position
+    // The segment index again, now that every segment has its place.
+    out.position = dsFileHeaderSize
+    this.writeSegmentIndex()
+    out.position = 0
+    out.writeI32(dsFileSignature)
+    // The header's size and an unknown, as AutoCAD writes them (0x80, 1), the unknown 8, the version 2, an unknown 0.
+    out.writeI32(0x10080)
+    out.writeI32(8)
+    out.writeI32(2)
+    out.writeI32(0)
+    out.writeI32(dsRevision)
+    out.writeI32(dsFileHeaderSize)
+    out.writeI32(0)
+    out.writeI32(this.segmentOffsets.count)
+    out.writeI32(dsSchemaIndexSegment)
+    out.writeI32(dsDataIndexSegment)
+    out.writeI32(dsSearchSegment)
+    out.writeI32(0)
+    out.writeI32(fileSize)
+    out.position = fileSize
+    return out.toBytes()
+  }
+
+  private fn writeSegmentIndex() {
+    let segment = this.beginSegment("segidx", dsSegmentIndexSegment)
+    for i in 0..this.segmentOffsets.count {
+      this.out.writeI64((i64)this.segmentOffsets[i])
+      this.out.writeI32(this.segmentSizes[i])
+    }
+    this.endSegment(segment)
+  }
+
+  // The data: each record's header (its size, 1, the handle, its value's offset), then at 16 bytes the values: the
+  // size and bytes, or a blob reference.
+  private fn writeDataField() {
+    let out = this.out
+    let segment = this.beginSegment("_data_", dsDataSegment)
+    var localOffset = 0
+    for item in this.records {
+      item.localOffset = localOffset
+      localOffset += if item.blobSegment < 0 { 4 + item.data.length } else { 4 + 40 }
+      out.writeI32(dsDataHeaderSize)
+      out.writeI32(1)
+      out.writeI64((i64)item.handle)
+      out.writeI32(item.localOffset)
+    }
+    this.align(segment.start, 16, 0x62u8)
+    segment.objectDataAlignmentOffset = (out.position - segment.start) / 16
+    for item in this.records {
+      if item.blobSegment < 0 {
+        out.writeI32(item.data.length)
+        out.writeBytes(item.data)
+        continue
+      }
+      // The reference: its signature, the total size, one page, its record size (32 and 8 a page), the page size, the
+      // last page's, two unknowns, then the page's segment and size.
+      out.writeI32((i32)dsBlobSignature)
+      out.writeI64((i64)item.data.length)
+      out.writeI32(1)
+      out.writeI32(40)
+      out.writeI32(item.data.length)
+      out.writeI32(item.data.length)
+      out.writeI32(0)
+      out.writeI32(0)
+      out.writeI32(item.blobSegment)
+      out.writeI32(item.data.length)
+    }
+    this.endSegment(segment)
+    for item in this.records {
+      if item.blobSegment >= 0 {
+        this.writeBlob(item)
+      }
+    }
+  }
+
+  // A blob segment: the total size, the page's start, its index and the page count, its size, then the bytes.
+  private fn writeBlob(item: DsWrittenRecord) {
+    let out = this.out
+    let segment = this.beginSegment("blob01", item.blobSegment)
+    segment.isBlob = true
+    out.writeI64((i64)item.data.length)
+    out.writeI64(0i64)
+    out.writeI32(0)
+    out.writeI32(1)
+    out.writeI64((i64)item.data.length)
+    out.writeBytes(item.data)
+    this.endSegment(segment)
+  }
+
+  // The data index: the count, 0, then each record's segment, header offset and schema.
+  private fn writeDataIndex() {
+    let out = this.out
+    let segment = this.beginSegment("datidx", dsDataIndexSegment)
+    out.writeI32(this.records.count)
+    out.writeI32(0)
+    for i in 0..this.records.count {
+      out.writeI32(dsDataSegment)
+      out.writeI32(i * dsDataHeaderSize)
+      out.writeI32(dsAsmDataSchema)
+    }
+    this.endSegment(segment)
+  }
+
+  // The search: per schema with records, the records by handle, and AcDbDs::ID's index of each handle.
+  private fn writeSearch() {
+    let out = this.out
+    let segment = this.beginSegment("search", dsSearchSegment)
+    if this.records.count == 0 {
+      out.writeI32(0)
+      this.endSegment(segment)
+      return
+    }
+    out.writeI32(1)
+    out.writeI32(dsAsmDataSchema)
+    out.writeI64((i64)this.records.count)
+    for i in 0..this.records.count {
+      out.writeI64((i64)i)
+    }
+    out.writeI32(1)
+    out.writeI32(0)
+    out.writeI32(this.records.count)
+    for i in 0..this.records.count {
+      out.writeI64((i64)this.records[i].handle)
+      out.writeI64(1i64)
+      out.writeI64((i64)i)
+    }
+    this.endSegment(segment)
+  }
+
+  // The schema data: the attribute instances (8 bytes each: their size and value), the six schemas, then at 16 bytes
+  // the property names.
+  private fn writeSchemaData() {
+    let out = this.out
+    let segment = this.beginSegment("schdat", dsSchemaDataSegment)
+    let dataStart = segment.start + dsSegmentHeaderSize
+    // The instances, as buildSchemas adds them: each data schema's treated-as-object-data and legacy (1, 1), then its
+    // ID's indexed property and handle attribute (1, 0).
+    for i in 0..2 {
+      out.writeI32(8)
+      out.writeI32(1)
+      out.writeI32(8)
+      out.writeI32(1)
+      out.writeI32(8)
+      out.writeI32(1)
+      out.writeI32(8)
+      out.writeI32(0)
+    }
+    // 0: the thumbnails, with the instances 0 to 3; 1 to 4: one property each; 5: the ACIS data, with 4 to 7.
+    this.schemaOffsets.add(out.position - dataStart)
+    this.writeDataSchema(0, 1)
+    for property in 2..5 {
+      this.schemaOffsets.add(out.position - dataStart)
+      out.writeU16(0u16)
+      out.writeU16(1u16)
+      out.writeI32(0)
+      out.writeI32(property)
+      out.writeI32(3)
+      out.writeU16(0u16)
+    }
+    this.schemaOffsets.add(out.position - dataStart)
+    out.writeU16(0u16)
+    out.writeU16(1u16)
+    // The handle attribute: flags 8 (Unknown1), type 7 (a byte), the unknown 1, one value 0.
+    out.writeI32(8)
+    out.writeI32(5)
+    out.writeI32(7)
+    out.writeI32(1)
+    out.writeU16(1u16)
+    out.writeU8(0u8)
+    this.schemaOffsets.add(out.position - dataStart)
+    this.writeDataSchema(4, 6)
+    this.align(segment.start, 16, 0x73u8)
+    segment.systemDataAlignmentOffset = (out.position - segment.start) / 16
+    out.writeI32(dsPropertyNames.count)
+    for name in dsPropertyNames {
+      this.nullTerminated(name)
+    }
+    this.endSegment(segment)
+  }
+
+  // A data schema: the two attribute instances from `firstInstance`, then AcDbDs::ID (type 10, the next two
+  // instances as its values) and the data property (type 15).
+  private fn writeDataSchema(firstInstance: i32, dataName: i32) {
+    let out = this.out
+    out.writeU16(2u16)
+    out.writeI64((i64)firstInstance)
+    out.writeI64((i64)(firstInstance + 1))
+    out.writeU16(2u16)
+    out.writeI32(0)
+    out.writeI32(0)
+    out.writeI32(10)
+    out.writeU16(2u16)
+    out.writeI64((i64)(firstInstance + 2))
+    out.writeI64((i64)(firstInstance + 3))
+    out.writeI32(0)
+    out.writeI32(dataName)
+    out.writeI32(15)
+    out.writeU16(0u16)
+  }
+
+  // The schema index: the schemas (index, segment, offset), the tag, the attribute instances (segment, offset,
+  // schema), then at 16 bytes the schema names.
+  private fn writeSchemaIndex() {
+    let out = this.out
+    let segment = this.beginSegment("schidx", dsSchemaIndexSegment)
+    out.writeI32(dsSchemaNames.count)
+    out.writeI32(0)
+    for i in 0..dsSchemaNames.count {
+      out.writeI32(i)
+      out.writeI32(dsSchemaDataSegment)
+      out.writeI32(this.schemaOffsets[i])
+    }
+    out.writeI64(dsSchemaIndexTag)
+    out.writeI32(8)
+    out.writeI32(0)
+    // Each data schema's instances: treated as object data (1), legacy (2), indexed property (3), handle attribute (4).
+    for i in 0..8 {
+      out.writeI32(dsSchemaDataSegment)
+      out.writeI32(i * 8)
+      out.writeI32(i % 4 + 1)
+    }
+    this.align(segment.start, 16, 0x70u8)
+    segment.systemDataAlignmentOffset = (out.position - segment.start) / 16
+    out.writeI32(dsSchemaNames.count)
+    for name in dsSchemaNames {
+      this.nullTerminated(name)
+    }
+    this.endSegment(segment)
+  }
+
+  private fn beginSegment(name: string, index: i32): DsWrittenSegment {
+    let segment = DsWrittenSegment(name, index)
+    segment.start = this.out.position
+    this.writeSegmentHeader(segment)
+    return segment
+  }
+
+  // The segment padded to 0x80 with 0x70, its header written again with its size (a blob's gives only its header's,
+  // as AutoCAD's do), and its place in the segment index.
+  private fn endSegment(segment: DsWrittenSegment) {
+    let out = this.out
+    let length = out.position - segment.start
+    let padded = paddingSize(length, dsSegmentAlignment)
+    this.padding(0x70u8, padded)
+    segment.size = length + padded
+    let end = out.position
+    out.position = segment.start
+    this.writeSegmentHeader(segment)
+    out.position = end
+    this.segmentOffsets[segment.index] = segment.start
+    this.segmentSizes[segment.index] = segment.size
+  }
+
+  // The signature 0xD5AC, the name, the index, the blob flag, the size, 0, the revision, 0, the two alignment offsets
+  // and eight 0x55.
+  private fn writeSegmentHeader(segment: DsWrittenSegment) {
+    let out = this.out
+    out.writeU16(0xD5ACu16)
+    out.writeBytes(Encoding.ascii().encode(segment.name))
+    out.writeI32(segment.index)
+    out.writeI32(if segment.isBlob { 1 } else { 0 })
+    out.writeI32(if segment.isBlob { dsSegmentHeaderSize } else { segment.size })
+    out.writeI32(0)
+    out.writeI32(dsRevision)
+    out.writeI32(0)
+    out.writeI32(segment.systemDataAlignmentOffset)
+    out.writeI32(segment.objectDataAlignmentOffset)
+    for i in 0..8 {
+      out.writeU8(0x55u8)
+    }
+  }
+
+  private fn align(segmentStart: i32, alignment: i32, value: u8) {
+    this.padding(value, paddingSize(this.out.position - segmentStart, alignment))
+  }
+
+  private fn padding(value: u8, count: i32) {
+    for i in 0..count {
+      this.out.writeU8(value)
+    }
+  }
+
+  private fn nullTerminated(value: string) {
+    this.out.writeBytes(Encoding.ascii().encode(value))
+    this.out.writeU8(0u8)
+  }
+}
+
+// getPaddingSize: what rounds `length` up to a multiple of `alignment` (0 for 0).
+fn paddingSize(length: i32, alignment: i32): i32 => alignment - 1 - ((length - 1) % alignment + alignment) % alignment
+
+// The geometries by handle: an insertion sort, as a drawing has few of them.
+fn sortedByHandle(geometries: List<ModelerGeometry>): List<ModelerGeometry> {
+  let result = List<ModelerGeometry>()
+  for geometry in geometries {
+    result.add(geometry)
+    var at = result.count - 1
+    while at > 0 && result[at - 1].handle > geometry.handle {
+      result[at] = result[at - 1]
+      at -= 1
+    }
+    result[at] = geometry
+  }
+  return result
+}

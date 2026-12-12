@@ -7,7 +7,7 @@ using TestModels = MintPlayer.Spark.Tests.Endpoints.PersistentObject.TestModels;
 namespace MintPlayer.Spark.Tests.Endpoints.Queries;
 
 /// <summary>One host for the class: every case only reads query definitions (M8 item 5).</summary>
-public sealed class GetQueryEndpointHost : SharedSparkHost<TestSparkContext>
+public sealed class GetQueryEndpointHost : SparkSharedHost<TestSparkContext>
 {
     internal static readonly Guid PersonTypeId = Guid.Parse("aaaa1111-1111-1111-1111-aaaaaaaaaaaa");
     internal static readonly Guid AllPeopleQueryId = Guid.Parse("bbbb1111-1111-1111-1111-bbbbbbbbbbbb");
@@ -25,7 +25,7 @@ public sealed class GetQueryEndpointHost : SharedSparkHost<TestSparkContext>
             },
         ];
 
-        return new SparkEndpointFactory(Store, [personType]);
+        return new SparkEndpointFactory(Database, [personType]);
     }
 }
 

@@ -1,9 +1,9 @@
 using CodeCoverage.Entities;
 using CodeCoverage.LookupReferences;
 using MintPlayer.Spark.Abstractions;
+using CodeCoverage.Indexes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.PrSize;
 
@@ -36,11 +36,11 @@ public static class PrSizeLabelSwitch
     /// An account's save: asks on switching off when inheriting repositories have labels, and otherwise notes a changed
     /// scale. Null when the forge needs nothing.
     /// </summary>
-    public static async Task<string?> DecideAsync(IManager manager, IAsyncDocumentSession session, Account? before, Account after)
+    public static async Task<string?> DecideAsync(IManager manager, ISparkSession session, Account? before, Account after)
     {
         if (before is { PrSizeLabels: true } && !after.PrSizeLabels && after.Id is { } accountId)
         {
-            var labelled = (await RepositoriesWithLabelsAsync(session, accountId, default))
+            var labelled = (await RepositoriesWithLabelsAsync(session, accountId.Value, default))
                 .Count(r => r.PrSizeLabels == EPrSizeLabelPolicy.Inherit);
             if (labelled > 0 && Ask(manager,
                     $"Also remove the size labels from the {labelled} {(labelled == 1 ? "repository" : "repositories")} that inherit this setting? {Consequence}"))
@@ -59,16 +59,16 @@ public static class PrSizeLabelSwitch
     }
 
     /// <summary>After an account's commit: one message per repository with labels, paced by the lane (D4.2).</summary>
-    public static async Task<int> FanOutAsync(IAsyncDocumentSession session, IMessageBus bus, string accountId, string decision, CancellationToken ct)
+    public static async Task<int> FanOutAsync(ISparkSession session, IMessageBus bus, string accountId, string decision, CancellationToken ct)
     {
         var repositories = await RepositoriesWithLabelsAsync(session, accountId, ct);
         var count = 0;
         foreach (var repository in repositories)
         {
             if (decision == Remove && repository.PrSizeLabels == EPrSizeLabelPolicy.Inherit)
-                await bus.BroadcastAsync(new RemovePrSizeLabelsMessage { RepositoryId = repository.Id! }, ct);
+                await bus.BroadcastAsync(new RemovePrSizeLabelsMessage { RepositoryId = repository.Id.Value }, ct);
             else if (decision == Reconcile)
-                await bus.BroadcastAsync(new ReconcilePrSizeLabelsMessage { RepositoryId = repository.Id! }, ct);
+                await bus.BroadcastAsync(new ReconcilePrSizeLabelsMessage { RepositoryId = repository.Id.Value }, ct);
             else
                 continue;
             count++;
@@ -97,12 +97,12 @@ public static class PrSizeLabelSwitch
         };
     }
 
-    private static async Task<List<Repository>> RepositoriesWithLabelsAsync(IAsyncDocumentSession session, string accountId, CancellationToken ct)
+    private static async Task<List<Repository>> RepositoriesWithLabelsAsync(ISparkSession session, string accountId, CancellationToken ct)
     {
-        var repositories = await session.Query<Repository, Indexes.Repositories_Overview>()
+        var rows = await session.ToListAsync(session.Query<VRepository, Repositories_Overview_View>()
             .Where(r => r.Account == accountId)
-            .Take(1024)
-            .ToListAsync(ct);
-        return repositories.Where(r => r.Id is not null && r.PrSizeLabelState.Count > 0).ToList();
+            .Take(1024), ct);
+        var repositories = await session.LoadDocumentsAsync<Repository>(rows.Select(r => r.Id), ct);
+        return repositories.Where(r => !r.Id.IsEmpty && r.PrSizeLabelState.Count > 0).ToList();
     }
 }

@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using System.Reflection;
 using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -9,8 +11,6 @@ using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Messaging.Services;
 using MintPlayer.Spark.Testing;
 using Newtonsoft.Json;
-using Raven.Client.Documents;
-using Raven.Client.Exceptions.Database;
 
 namespace MintPlayer.Spark.Tests.Messaging;
 
@@ -19,7 +19,7 @@ namespace MintPlayer.Spark.Tests.Messaging;
 /// claim, a failing pump step, and a drain that times out. The intervals are options, so no clock
 /// seam is needed — they are simply set small.
 /// </summary>
-public class MessageQueueRouterTests : SparkTestDriver
+public class MessageQueueRouterTests : MessagingTestDriver
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 
@@ -76,29 +76,29 @@ public class MessageQueueRouterTests : SparkTestDriver
         await base.DisposeAsync();
     }
 
-    /// <summary>A store on the same server whose database does not exist: every call through it fails.</summary>
-    private IDocumentStore BrokenStore()
-    {
-        var store = new DocumentStore { Urls = Store.Urls, Database = $"missing-{Guid.NewGuid():N}" }.Initialize();
-        _cleanup.Add(new AsyncDisposer(store.Dispose));
-        return store;
-    }
+    /// <summary>
+    /// A store every call through which fails, as one whose database does not exist does. A proxy rather than a missing
+    /// RavenDB database, so the router's handling of a failing store runs on every store (#777).
+    /// </summary>
+    private static ISparkStore BrokenStore() => DispatchProxy.Create<ISparkStore, UnreachableStore>();
 
-    private sealed class AsyncDisposer(Action dispose) : IAsyncDisposable
+    /// <summary>What <see cref="BrokenStore"/> throws, on every member.</summary>
+    public sealed class StoreUnreachableException() : Exception("The store is unreachable.");
+
+    /// <summary>The proxy behind <see cref="BrokenStore"/>; not sealed, as <see cref="DispatchProxy"/> requires.</summary>
+    public class UnreachableStore : DispatchProxy
     {
-        public ValueTask DisposeAsync()
-        {
-            dispose();
-            return ValueTask.CompletedTask;
-        }
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => throw new StoreUnreachableException();
     }
 
     private MessageQueueRouter NewRouter(
-        IDocumentStore? processorStore = null, IDocumentStore? routerStore = null, SparkMessagingOptions? messagingOptions = null)
+        ISparkStore? processorStore = null, ISparkStore? routerStore = null, SparkMessagingOptions? messagingOptions = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IMessageTypeAllowList>(new AllowAll());
         services.AddSingleton<IRecipient<Job>>(_recipient);
+        services.AddSingleton<IServiceCollectionAccessor>(new ServiceCollectionAccessor(services));
+        services.AddSingleton<MessageRecipientRegistry>();
         var provider = services.BuildServiceProvider();
         _cleanup.Add(provider);
 
@@ -132,7 +132,7 @@ public class MessageQueueRouterTests : SparkTestDriver
         => AsyncWait.ForAsync(
             async () =>
             {
-                using var session = Store.OpenAsyncSession();
+                using var session = OpenSession();
                 return await session.LoadAsync<SparkMessage>(id);
             },
             m => m.Status == status,
@@ -182,7 +182,7 @@ public class MessageQueueRouterTests : SparkTestDriver
         _log.Has(LogLevel.Error, "Pump for queue").Should().BeFalse(
             "the message was processed successfully; a renewal hiccup is not a pump failure. Log:\n{0}",
             string.Join("\n", _log.Entries.Select(e => $"{e.Level}: {e.Message} {e.Exception?.GetType().Name}")));
-        _log.Entries.Any(e => e.Level == LogLevel.Warning && e.Exception is DatabaseDoesNotExistException).Should().BeTrue(
+        _log.Entries.Any(e => e.Level == LogLevel.Warning && e.Exception is StoreUnreachableException).Should().BeTrue(
             "the failed renewal is still reported, as the warning it is");
     }
 
@@ -193,12 +193,22 @@ public class MessageQueueRouterTests : SparkTestDriver
         var id = await SeedClaimedJobAsync();
         _recipient.OnHandle = async _ =>
         {
-            // Another host's sweeper reclaimed the message while this handler was running.
-            using (var session = Store.OpenAsyncSession())
+            // Another host's sweeper reclaimed the message while this handler was running. The renewal writes the
+            // message every 20 ms, and a relational store checks a loaded row's version on save, so the reclaim retries
+            // a lost race as a sweeper would (#777; RavenDB's last write wins).
+            for (var attempt = 0; ; attempt++)
             {
-                var message = await session.LoadAsync<SparkMessage>(id);
-                message.OwnerId = "other-node/0002";
-                await session.SaveChangesAsync();
+                try
+                {
+                    using var session = OpenSession();
+                    var message = await session.LoadAsync<SparkMessage>(id);
+                    message.OwnerId = "other-node/0002";
+                    await session.SaveChangesAsync();
+                    break;
+                }
+                catch (SparkStoreConcurrencyException) when (attempt < 50)
+                {
+                }
             }
 
             await AsyncWait.UntilAsync(() => _log.Has(LogLevel.Warning, "Lost the claim"), "the renewal to notice", Timeout);

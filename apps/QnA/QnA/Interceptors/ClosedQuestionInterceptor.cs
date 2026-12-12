@@ -2,7 +2,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using QnA.Entities;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace QnA.Interceptors;
 
@@ -19,7 +19,7 @@ namespace QnA.Interceptors;
 /// </remarks>
 public sealed partial class ClosedQuestionInterceptor : IBeforeSave
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly Services.QnAAccess access;
 
     public bool AppliesTo(Type entityType) => entityType == typeof(Answer);

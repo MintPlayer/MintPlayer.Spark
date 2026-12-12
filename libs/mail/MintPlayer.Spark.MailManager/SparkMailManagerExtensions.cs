@@ -37,11 +37,11 @@ public static class SparkMailManagerExtensions
     /// 32-character secret, <c>Development:RedirectTo</c> in Production, and — in Development — a
     /// transport that delivers to real recipients without <c>Development:RedirectTo</c>. The Authorization package's account mail goes through this automatically.
     /// </remarks>
-    [global::MintPlayer.Spark.Abstractions.Storage.SparkRequiresStore("Spark.MailManager", Provider = global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb)]
     public static ISparkBuilder AddMailManager(this ISparkBuilder builder, Action<SparkMailOptions>? configure = null)
     {
-        // #551 D13: deliveries are kept in RavenDB, through its own client.
-        global::MintPlayer.Spark.Abstractions.Storage.SparkStoreRequirementExtensions.RequireStore(builder, "Spark.MailManager", provider: global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb);
+        // #536: deliveries and suppressions live in any store (ISparkStore); D36 registers their tables.
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Deliveries.SparkMailDelivery>(builder.Services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Deliveries.SparkMailSuppression>(builder.Services);
 
         var section = builder.Configuration?.GetSection(ConfigurationSection);
         builder.Services.AddOptions<SparkMailOptions>().Configure(options =>
@@ -67,16 +67,11 @@ public static class SparkMailManagerExtensions
             messaging.Queues.TryAdd(SparkMailQueues.Bulk, new SparkQueueOptions { MaxPerInterval = 20, Interval = TimeSpan.FromMinutes(1), MaxAttempts = 10, Backoff = backoff, Priority = SparkQueuePriority.Low });
         });
 
-        services.TryAddSingleton<ISparkMailTemplateResolver, SparkMailTemplateResolver>();
-        services.TryAddSingleton<SparkMailRenderer>();
-        services.TryAddSingleton<SparkMailPayloadProtector>();
-        services.TryAddSingleton<SparkMailUnsubscribeTokens>();
-        services.TryAddSingleton<ISparkMailSuppressions, SparkMailSuppressions>();
-        services.TryAddSingleton<SparkMailDeliveryStore>();
-        services.TryAddSingleton<ISparkMailBounceParser, DsnBounceParser>();
-        services.TryAddScoped<SparkMailBounceProcessor>();
-        services.TryAddScoped<SparkMailer>();
-        services.TryAddScoped<ISparkMailer>(sp => sp.GetRequiredService<SparkMailer>());
+        // [Register] on each class, all TryAdd: the template resolver, renderer, payload protector, unsubscribe tokens,
+        // suppressions, delivery store, bounce parser and processor, and the mailer (one instance as ISparkMailer). And
+        // the handlers: plain IRecipient<T> registrations (TryAddEnumerable, ImplementationType set), which is what
+        // Messaging discovers queues and the type allow-list from.
+        services.AddSparkMailManagerServices();
 
         // The fallback when no transport is registered: the one the configuration names. Use*Transport()
         // and AddMailTransport<T>() replace it (in either order: TryAdd).
@@ -88,13 +83,8 @@ public static class SparkMailManagerExtensions
                 : ActivatorUtilities.CreateInstance<PickupFolderMailTransport>(sp);
         });
 
-        // Handlers: plain IRecipient<T> registrations (ImplementationType set), which is what Messaging
-        // discovers queues and the type allow-list from.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecipient<SparkMailMessage>, SparkMailHandler>());
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecipient<SparkMailCampaignMessage>, SparkMailCampaignHandler>());
-
         builder.Registry.AddMiddleware(app => SparkMailStartup.Validate(app.ApplicationServices));
-        // SparkMailDeliveries/{id} records carry @expires (DeliveryRetentionDays). Declared here rather than
+        // SparkMailDeliveries/{id} records expire (IExpiring, DeliveryRetentionDays). Declared here rather than
         // left to Messaging, which happened to enable expiration too: nothing said this library relied on it.
         builder.Registry.RequireDocumentExpiration("MailManager");
         // The per-library method the Endpoints generator emits for this assembly (AssemblyInfo.cs):
@@ -126,9 +116,9 @@ public static class SparkMailManagerExtensions
     {
         if (configure is not null)
             builder.Services.PostConfigure<SparkMailOptions>(o => configure(o.Mailpit));
-        // Spark:Mail:Mailpit:AutoStart (Development only); a no-op hosted service otherwise.
-        builder.Services.TryAddSingleton<IMailpitLauncher, MailpitLauncher>();
-        builder.Services.AddHostedService<MailpitAutoStart>();
+        // Spark:Mail:Mailpit:AutoStart (Development only); a no-op hosted service otherwise. The launcher and the hosted
+        // service ([Register], SparkMailpitServices).
+        builder.Services.AddSparkMailpitServices();
         return builder.RegisterMailTransport<MailpitMailTransport>(nameof(UseMailpitTransport));
     }
 

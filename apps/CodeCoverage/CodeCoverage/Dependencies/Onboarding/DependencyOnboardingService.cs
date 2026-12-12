@@ -4,7 +4,7 @@ using CodeCoverage.Forge;
 using CodeCoverage.LookupReferences;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Dependencies.Onboarding;
 
@@ -99,7 +99,7 @@ public partial class DependencyOnboardingService : IDependencyOnboardingService
     [Inject] private readonly IEnumerable<IForgeRepositoryAdministration> administrations;
     [Inject] private readonly IEnumerable<IForgeSetupRedirect> redirects;
     [Inject] private readonly ISparkVisibility visibility;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     /// <summary>The viewer manages the repository's account (<see cref="ISparkVisibility.CanManageOwnerAsync"/>, R39).</summary>
     public const string Owner = "owner";
@@ -146,7 +146,7 @@ public partial class DependencyOnboardingService : IDependencyOnboardingService
                 var account = accounts.GetValueOrDefault(Account.DocumentId(provider, listed.AccountForgeId));
                 var run = runs.GetValueOrDefault(DependencyUpdateRun.ForRepository(id));
                 rows.Add(new DependencyOnboardingEntry(
-                    repository?.Id, provider.ToCanonicalString(), listed.FullName, listed.AccountLogin, listed.IsPrivate, reason,
+                    repository?.Id.Value, provider.ToCanonicalString(), listed.FullName, listed.AccountLogin, listed.IsPrivate, reason,
                     (repository?.DependencyUpdates ?? EDependencyUpdatesPolicy.Inherit).ToString(),
                     repository is not null && Repository.ResolveDependencyUpdates(repository, account),
                     account?.DependencyUpdates ?? false,
@@ -168,13 +168,13 @@ public partial class DependencyOnboardingService : IDependencyOnboardingService
     {
         var answer = new Dictionary<string, string?>(StringComparer.Ordinal);
         var unresolved = new List<Repository>();
-        foreach (var repository in repositories.Where(r => r.Id is not null))
+        foreach (var repository in repositories.Where(r => !r.Id.IsEmpty))
         {
             if (await visibility.CanManageOwnerAsync(repository.OwnerKey))
-                answer[repository.Id!] = Owner;
+                answer[repository.Id.Value] = Owner;
             else
             {
-                answer[repository.Id!] = null;
+                answer[repository.Id.Value] = null;
                 unresolved.Add(repository);
             }
         }

@@ -5,6 +5,7 @@ using CodeCoverage.MergeQueue;
 using CodeCoverage.Versioning.Releases;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
 
 namespace CodeCoverage.PackageVersioning;
@@ -66,13 +67,14 @@ public partial class BackportLinkEventsRecipient :
 /// </remarks>
 public partial class BackportLinkRecipient : IRecipient<BackportMergedMessage>, IRecipient<BackportBranchPushedMessage>
 {
-    [Inject] private readonly Raven.Client.Documents.Session.IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver integrations;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
     [Inject] private readonly IEnumerable<IForgeLabels> labellers;
     [Inject] private readonly TimeProvider time;
     [Inject] private readonly ILogger<BackportLinkRecipient> logger;
+    [Inject] private readonly Webhooks.CoverageWebhookPublisher webhooks;
 
     public async Task HandleAsync(BackportMergedMessage message, CancellationToken cancellationToken = default)
     {
@@ -93,6 +95,11 @@ public partial class BackportLinkRecipient : IRecipient<BackportMergedMessage>, 
             var source = marked ?? BackportProvenance.FromText(pull.Body, pull.HeadRef) ?? await TrailerSourceAsync(repository, forge, pull, defaultBranch, cancellationToken);
             if (source is not { } number || number == pull.Number) return;
             if (await forge.GetPullRequestTextAsync(repository, number, cancellationToken) is not { Merged: true } original || original.BaseRef != defaultBranch) return;
+
+            // #691 D41: keyed by the backport pull request, so a redelivered merge sends nothing twice.
+            await webhooks.PublishAsync(new BackportMerged(repository.FullName, repository.Provider.ToString().ToLowerInvariant(), pull.Number, number, pull.BaseRef,
+                time.GetUtcNow()), repository, $"{repository.Id}/{pull.Number}/merged", cancellationToken);
+            await session.SaveChangesAsync(cancellationToken);
 
             var label = BackportProvenance.BackportedLabel(pull.BaseRef, config.EffectiveLines);
             if (labellers.FirstOrDefault(l => l.Provider == repository.Provider) is { } labels && !original.Labels.Contains(label))
@@ -135,7 +142,9 @@ public partial class BackportLinkRecipient : IRecipient<BackportMergedMessage>, 
                 $"Backport of #{source.Number} to `{line}`, pushed by hand.\n\n{BackportProvenance.Marker(repository.FullName, source.Number)}",
                 cancellationToken: cancellationToken);
             // A writer pushed it, so it counts as the App's own backport for the approval floor and a writer's approval.
-            await BackportRegenerationEngine.RecordAsync(session, repository.Id!, opened, source.Number, line, time.GetUtcNow().UtcDateTime, cancellationToken);
+            await BackportRegenerationEngine.RecordAsync(session, repository.Id.Value, opened, source.Number, source.MergeCommitSha, line, time.GetUtcNow().UtcDateTime, cancellationToken);
+            await BackportAttempts.RecordAsync(session, webhooks, repository, source.Number, source.MergeCommitSha, line, BackportAttempt.Opened, opened,
+                $"pushed by hand by {message.PusherLogin}", time.GetUtcNow().UtcDateTime, cancellationToken);
             await session.SaveChangesAsync(cancellationToken);
             logger.LogInformation("Backport link: opened #{Opened} for {Branch} of {Repository}", opened, message.Branch, repository.FullName);
         }

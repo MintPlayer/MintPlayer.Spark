@@ -31,7 +31,7 @@ namespace Fleet.Tests;
 /// three languages and a manager, 200 managers, 50 companies; one car with a service history of 120 entries (a decade of
 /// monthly services: the long tail of <c>get</c>, which returns detail rows inline).
 /// </remarks>
-public class McpOutputBudgetTests(ITestOutputHelper output) : SparkTestDriver
+public class McpOutputBudgetTests(ITestOutputHelper output) : RavenSparkTestDriver
 {
     /// <summary>10k tokens at 4 characters a token: Claude Code warns above 10k tokens of tool output (D10).</summary>
     private const int Budget = 40_000;
@@ -123,7 +123,7 @@ public class McpOutputBudgetTests(ITestOutputHelper output) : SparkTestDriver
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(1),
             TokenHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token))),
             SecurityStamp = stamp,
-        }, AgentGrantIds.PersonalAccessToken(userId, tokenId));
+        }, AgentGrantIds.PersonalAccessToken(userId, tokenId).Value);
         await session.SaveChangesAsync();
         return (userId, token);
     }
@@ -148,7 +148,7 @@ public class McpOutputBudgetTests(ITestOutputHelper output) : SparkTestDriver
                 RegisteredAt = new DateTimeOffset(2020, 1 + i % 12, 1, 9, 0, 0, TimeSpan.FromHours(1)),
                 PromoVideoUrl = $"https://video.example/{Text(60)}",
                 PoliceReportNumber = $"PR-{Text(20)}",
-                Manager = $"People/budget-{i % 200:D3}",
+                Manager = Id<Fleet.Replicated.Person>.FromTrusted($"People/budget-{i % 200:D3}"),
                 Description = TranslatedString.Create(Text(300), Text(300), Text(300)),
                 CreatedBy = userId,
                 CreatedAt = DateTimeOffset.UtcNow,
@@ -200,8 +200,8 @@ public class McpOutputBudgetTests(ITestOutputHelper output) : SparkTestDriver
                 ["Spark:DataProtection:KeysPath"] = Path.Combine(Path.GetTempPath(), $"fleet-budget-tests-dataprotection-{Environment.ProcessId}"),
                 ["Spark:HttpsRedirection"] = "false",
                 ["Spark:Replication:ModuleUrl"] = "http://localhost",
-                ["Spark:Replication:SparkModulesUrls:0"] = store.Urls[0],
-                ["Spark:Replication:SparkModulesDatabase"] = store.Database + "-modules",
+                ["Spark:Replication:Registry:Urls:0"] = store.Urls[0],
+                ["Spark:Replication:Registry:Database"] = store.Database + "-modules",
                 ["Spark:Mcp:CanonicalUrl"] = "https://fleet.example/mcp",
             };
             foreach (var (key, value) in settings)

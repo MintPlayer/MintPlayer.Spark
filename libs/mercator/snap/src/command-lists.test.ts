@@ -1,0 +1,17 @@
+import { CommandRegistry } from '@mintplayer/mercator-core';
+import { describe, expect, it } from 'vitest';
+import { DRAFTING_COMMANDS } from './drafting-commands';
+import { MODIFY_COMMANDS } from './modify-commands';
+import { NODE_COMMANDS } from './node-commands';
+import { ORGANISE_COMMANDS } from './organise-commands';
+import { SELECTION_COMMANDS } from './selection-commands';
+
+// The lists the viewer registers together (D30). Milestones add to them apart, so an alias that is another command's
+// name only shows when they meet: the registry throws and no viewer opens.
+const lists = [DRAFTING_COMMANDS, MODIFY_COMMANDS, SELECTION_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS];
+
+describe("the viewer's command lists together", () => {
+  it('give every name to one command', () => {
+    expect(() => new CommandRegistry(lists.flat())).not.toThrow();
+  });
+});

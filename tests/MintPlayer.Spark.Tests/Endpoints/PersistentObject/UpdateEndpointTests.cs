@@ -1,8 +1,8 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using MintPlayer.Spark.Client;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
-using Raven.Client.Documents;
 using PO = MintPlayer.Spark.Abstractions.PersistentObject;
 
 namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
@@ -17,7 +17,7 @@ public class UpdateEndpointTests : SparkTestDriver
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _factory = new SparkEndpointFactory(Store, [TestModels.Person(PersonTypeId)]);
+        _factory = new SparkEndpointFactory(Database, [TestModels.Person(PersonTypeId)]);
         _client = new SparkClient(_factory.CreateClient(), ownsClient: true);
     }
 
@@ -71,21 +71,16 @@ public class UpdateEndpointTests : SparkTestDriver
     [Fact]
     public async Task Update_modifies_existing_document()
     {
-        using (var session = Store.OpenAsyncSession())
-        {
-            await session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1");
-            await session.SaveChangesAsync();
-        }
+        await _factory.SeedAsync(session => session.StoreAsync(new Person { FirstName = "Alice", LastName = "Smith" }, "people/1"));
 
         var edit = NewPerson("people/1", "Alicia", "Smith-Jones");
-        edit.Etag = await StoredEtag.OfAsync(Store, "people/1");
+        edit.Etag = await StoredEtag.OfAsync<Person>(_factory.GetService<ISparkStore>(), "people/1");
         var saved = await _client.UpdatePersistentObjectAsync(edit);
         saved.Should().NotBeNull();
 
-        await Store.WaitForIndexingAsync();
-        using var verify = Store.OpenAsyncSession();
+        using var verify = _factory.OpenSession();
         var stored = await verify.LoadAsync<Person>("people/1");
-        stored.FirstName.Should().Be("Alicia");
+        stored!.FirstName.Should().Be("Alicia");
         stored.LastName.Should().Be("Smith-Jones");
     }
 }

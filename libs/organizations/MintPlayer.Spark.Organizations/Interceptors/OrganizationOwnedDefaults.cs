@@ -1,3 +1,4 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Organizations.Services;
 
@@ -15,8 +16,10 @@ namespace MintPlayer.Spark.Organizations.Interceptors;
 /// <c>OrganizationId</c> on create and is registered before <c>AddOrganizations()</c> states
 /// <see cref="InterceptorStage.Finalize"/> to see the default.
 /// </remarks>
-internal sealed class OrganizationOwnedDefaults(CurrentOrganization current) : IBeforeSave<IOrganizationOwned>
+internal sealed partial class OrganizationOwnedDefaults : IBeforeSave<IOrganizationOwned>
 {
+    [Inject] private readonly CurrentOrganization current;
+
     public async ValueTask OnBeforeSaveAsync(IOrganizationOwned entity, SaveContext context)
     {
         if (context.Before is not null || context.IsSystemContext || !string.IsNullOrEmpty(entity.OrganizationId))

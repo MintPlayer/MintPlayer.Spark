@@ -1,0 +1,233 @@
+import arrowRepeat from 'bootstrap-icons/icons/arrow-repeat.svg';
+import arrowsAngleExpand from 'bootstrap-icons/icons/arrows-angle-expand.svg';
+import arrowsFullscreen from 'bootstrap-icons/icons/arrows-fullscreen.svg';
+import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
+import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
+import bullseye from 'bootstrap-icons/icons/bullseye.svg';
+import collection from 'bootstrap-icons/icons/collection.svg';
+import copy from 'bootstrap-icons/icons/copy.svg';
+import crosshair from 'bootstrap-icons/icons/crosshair.svg';
+import cursor from 'bootstrap-icons/icons/cursor.svg';
+import dashSquare from 'bootstrap-icons/icons/dash-square.svg';
+import eraser from 'bootstrap-icons/icons/eraser.svg';
+import eye from 'bootstrap-icons/icons/eye.svg';
+import eyeSlash from 'bootstrap-icons/icons/eye-slash.svg';
+import funnel from 'bootstrap-icons/icons/funnel.svg';
+import layerForward from 'bootstrap-icons/icons/layer-forward.svg';
+import layers from 'bootstrap-icons/icons/layers.svg';
+import paintBucket from 'bootstrap-icons/icons/paint-bucket.svg';
+import plusSquare from 'bootstrap-icons/icons/plus-square.svg';
+import rulers from 'bootstrap-icons/icons/rulers.svg';
+import sliders from 'bootstrap-icons/icons/sliders.svg';
+import zoomIn from 'bootstrap-icons/icons/zoom-in.svg';
+import zoomOut from 'bootstrap-icons/icons/zoom-out.svg';
+import lucideHand from 'lucide-static/icons/hand.svg';
+import lucideLasso from 'lucide-static/icons/lasso.svg';
+
+/*
+ * The tool windows' icons (§5.50), one per command, by its id. The drawing tools' are our own, in the manner of a
+ * surveyor's CAD (Pythagoras's palette): what the tool makes is drawn in the text's colour, what it starts from (picked
+ * points, the lines it works on, construction) in an accent blue that reads on a light and a dark window alike. The
+ * generic ones (zoom, layers, erase, …) are Bootstrap's.
+ */
+
+const ACCENT = '#3d8bfd';
+
+/**
+ * A 16-pixel icon of lines in the text's colour. `<spark-icon>` fills its SVG with the text's colour (Bootstrap's icons
+ * are shapes), and CSS beats the root's `fill` attribute; the group's own `fill` is what the lines inherit.
+ */
+const icon = (body: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><g fill="none">${body}</g></svg>`;
+
+/** A picked point. */
+const dot = (x: number, y: number): string => `<circle cx="${x}" cy="${y}" r="1.3" fill="${ACCENT}" stroke="none"/>`;
+
+/** What a tool starts from: a line, an edge, a reference. */
+const ref = (d: string): string => `<path d="${d}" stroke="${ACCENT}"/>`;
+
+/** Construction, or what a tool leaves out: dashed. */
+const dashed = (d: string, colour = ACCENT): string => `<path d="${d}" stroke="${colour}" stroke-dasharray="1.6 1.6"/>`;
+
+const path = (d: string): string => `<path d="${d}"/>`;
+
+/** The drawing tools (DRAFTING_COMMANDS). */
+const DRAW_ICONS: Readonly<Record<string, string>> = {
+  line: icon(path('M3 13L13 3') + dot(3, 13) + dot(13, 3)),
+  polyline: icon(path('M2 12L6 5L10 11L14 4') + dot(2, 12) + dot(6, 5) + dot(10, 11) + dot(14, 4)),
+  rectangle: icon('<rect x="2.5" y="4" width="11" height="8"/>' + dot(2.5, 12) + dot(13.5, 4)),
+  polygon: icon(path('M14 8L11 13.2H5L2 8L5 2.8H11Z') + dot(8, 8)),
+  circle: icon('<circle cx="8" cy="8" r="5.5"/>' + ref('M8 8H13.5') + dot(8, 8)),
+  circle2p: icon('<circle cx="8" cy="8" r="5.5"/>' + dashed('M2.5 8H13.5') + dot(2.5, 8) + dot(13.5, 8)),
+  circle3p: icon('<circle cx="8" cy="8" r="5.5"/>' + dot(8, 2.5) + dot(12.76, 10.75) + dot(3.24, 10.75)),
+  circleTtr: icon(ref('M1.5 13.5H14.5M2.5 1.5V14.5') + '<circle cx="7" cy="9" r="4.5"/>' + dashed('M7 9L10.2 5.8')),
+  circleTtt: icon(ref('M2 14H14L8 3Z') + '<circle cx="8" cy="10.44" r="3.56"/>'),
+  arc: icon(path('M3 11A5 5 0 0 1 13 11') + dot(3, 11) + dot(8, 6) + dot(13, 11)),
+  arcSce: icon(dashed('M5 11H12M5 11V4') + path('M12 11A7 7 0 0 0 5 4') + dot(5, 11) + dot(12, 11) + dot(5, 4)),
+  arcSer: icon(path('M3 12A5.5 5.5 0 0 1 13 12') + dashed('M8 14.3V8.8') + dot(3, 12) + dot(13, 12)),
+  arcContinue: icon(ref('M2 13H7') + path('M7 13A4 4 0 0 0 7 5') + dot(7, 13)),
+  ellipse: icon('<ellipse cx="8" cy="8" rx="6" ry="3.5"/>' + dashed('M2 8H14M8 4.5V11.5')),
+  ellipseCenter: icon('<ellipse cx="8" cy="8" rx="6" ry="3.5"/>' + dashed('M8 8H14M8 8V4.5') + dot(8, 8)),
+  ellipseArc: icon(dashed('M8 11.5A6 3.5 0 0 1 2 8') + path('M2 8A6 3.5 0 1 1 8 11.5') + dot(2, 8) + dot(8, 11.5)),
+  spline: icon(path('M2 12C5 1 10 15 14 4') + dot(2, 12) + dot(7.6, 8) + dot(14, 4)),
+  xline: icon(path('M1 12L15 4') + dot(8, 8)),
+  ray: icon(path('M3 12L14 4.67M14 4.67L10.9 5.2M14 4.67L12.6 7.5') + dot(3, 12)),
+  parallel: icon(ref('M2 11L10 3') + dashed('M6 7L9.5 10.5') + path('M6 14L14 6')),
+  perpendicular: icon(ref('M2 13H14M8 10.5H10.5V13') + path('M8 13V3')),
+  bisector: icon(ref('M3 13H14M3 13L11 4') + path('M3 13L13 8.5')),
+  // Styles PRD D7, D33: a plane is a boundary filled with hatching; Draw parallel (D41) holds a line along a picked one.
+  plane: icon(`<path d="M2.5 12L4 3.5L13 5L13.5 12Z" fill="${ACCENT}" fill-opacity="0.2"/>` + path('M2.5 12L4 3.5L13 5L13.5 12Z') + ref('M5 11L9 6M8 11.5L11.5 7')),
+  drawParallel: icon(ref('M2 12L10 4') + dashed('M6 8L9 11') + path('M6 14L14 6') + dot(6, 14)),
+  point: icon(ref('M8 2.5V13.5M2.5 8H13.5') + '<circle cx="8" cy="8" r="2"/>'),
+  // Styles PRD D23: a style drawing's hotspot (a ring with its cross-hairs) and snap point (a diamond).
+  hotspot: icon('<circle cx="8" cy="8" r="3.2"/>' + ref('M8 1.5V4.8M8 11.2V14.5M1.5 8H4.8M11.2 8H14.5') + dot(8, 8)),
+  snapPoint: icon(path('M8 2.5L13.5 8L8 13.5L2.5 8Z') + dot(8, 8)),
+};
+
+/** The modify tools (MODIFY_COMMANDS, and Match properties). */
+const MODIFY_ICONS: Readonly<Record<string, string>> = {
+  erase: eraser,
+  move: arrowsMove,
+  copy,
+  rotate: icon(dashed('M6 7H12V13H6Z') + path('M6 13L10.24 8.76L6 4.51L1.76 8.76Z') + dot(6, 13)),
+  scale: icon(dashed('M2 9H7V14H2Z') + path('M2 3H13V14H2ZM7 9L11 5M11 5H8.5M11 5V7.5') + dot(2, 14)),
+  mirror: icon(dashed('M8 1.5V14.5') + ref('M6 4L2 12H6Z') + path('M10 4L14 12H10Z')),
+  offset: icon(ref('M2.5 13.5A11 11 0 0 1 13.5 2.5') + path('M6 13.5A7.5 7.5 0 0 1 13.5 6')),
+  trim: icon(ref('M9 2V14') + path('M2 8H9') + dashed('M9 8H14', 'currentColor')),
+  extend: icon(ref('M13 2V14') + path('M2 8H8') + dashed('M8 8H13', 'currentColor')),
+  fillet: icon(dashed('M3 8V13H8') + path('M3 2V8A5 5 0 0 0 8 13H14')),
+  break: icon(path('M2 8H6M10 8H14') + dot(6, 8) + dot(10, 8)),
+  join: icon(path('M2 11L7 7M9 7L14 11') + `<circle cx="8" cy="7" r="1.8" stroke="${ACCENT}"/>`),
+  explode: icon(path('M4 2.5H12M4 13.5H12M2.5 4V12M13.5 4V12')),
+  array: icon('<rect x="2" y="2" width="5" height="5"/>' + ref('M9 2H14V7H9ZM2 9H7V14H2ZM9 9H14V14H9Z')),
+  arrayrect: icon(
+    '<rect x="1.5" y="1.5" width="3" height="3"/>' +
+      ref('M6.5 1.5H9.5V4.5H6.5ZM11.5 1.5H14.5V4.5H11.5ZM1.5 6.5H4.5V9.5H1.5ZM6.5 6.5H9.5V9.5H6.5ZM11.5 6.5H14.5V9.5H11.5Z') +
+      ref('M1.5 11.5H4.5V14.5H1.5ZM6.5 11.5H9.5V14.5H6.5ZM11.5 11.5H14.5V14.5H11.5Z'),
+  ),
+  arraypolar: icon(
+    '<circle cx="8" cy="2.5" r="1.4"/>' +
+      `<g stroke="${ACCENT}"><circle cx="12.76" cy="5.25" r="1.4"/><circle cx="12.76" cy="10.75" r="1.4"/>` +
+      '<circle cx="8" cy="13.5" r="1.4"/><circle cx="3.24" cy="10.75" r="1.4"/><circle cx="3.24" cy="5.25" r="1.4"/></g>' +
+      dot(8, 8),
+  ),
+  arraypath: icon(
+    dashed('M2 13C5 4 11 4 14 13') +
+      '<rect x="1.4" y="11" width="2.4" height="2.4"/><rect x="4.6" y="5.8" width="2.4" height="2.4"/>' +
+      '<rect x="9" y="5.8" width="2.4" height="2.4"/><rect x="12.2" y="11" width="2.4" height="2.4"/>',
+  ),
+  chamfer: icon(dashed('M3 9V13H7') + path('M3 2V9L7 13H14')),
+  stretch: icon(dashed('M9 3.5V12.5') + path('M2 5H14V11H2Z') + dot(14, 5) + dot(14, 11)),
+  lengthen: icon(path('M2 8H10') + dashed('M10 8H14', 'currentColor') + ref('M14 6V10')),
+  // Pythagoras' commands (styles PRD D15, D44): lengthen a line by its end, extend or trim the selection to a boundary, and
+  // connect two objects at their meeting.
+  lengthenLine: icon(path('M2 11H8') + dashed('M8 11H14', 'currentColor') + dot(8, 11) + ref('M5 4H12M12 4L10 2.5M12 4L10 5.5')),
+  extendSelected: icon(ref('M13 2V14') + path('M2 5H8M2 8H8M2 11H8') + dashed('M8 5H13M8 8H13M8 11H13', 'currentColor')),
+  trimSelected: icon(ref('M9 2V14') + path('M2 5H9M2 8H9M2 11H9') + dashed('M9 5H14M9 8H14M9 11H14', 'currentColor')),
+  connectTrim: icon(ref('M2 13H10M13 2V10') + path('M2 13H13V10') + dashed('M10 13H13M13 10V2', 'currentColor') + dot(13, 13)),
+  // #804: Knip object, the stretch between two boundaries cut out; Verdeel object, one line in two at a crossing.
+  removeSlice: icon(ref('M5 3V13M11 3V13') + path('M2 8H5M11 8H14') + dashed('M5 8H11', 'currentColor')),
+  split: icon(ref('M8 2.5V13.5') + path('M2 8H6.8M9.2 8H14') + dot(6.8, 8) + dot(9.2, 8)),
+  reverse: icon(ref('M3 5.5H13M13 5.5L10.5 3.5M13 5.5L10.5 7.5') + path('M13 10.5H3M3 10.5L5.5 8.5M3 10.5L5.5 12.5')),
+  align: icon(ref('M2 13.5H14') + path('M3 6H7V13.5H3ZM9 9H13.5V13.5H9Z')),
+  divide: icon(path('M2 8H14') + dot(2, 8) + dot(6, 8) + dot(10, 8) + dot(14, 8)),
+  measure: icon(path('M2 10H14') + ref('M2 10V6M6 10V8M10 10V6M14 10V8')),
+  overkill: icon(dashed('M2 7H14') + path('M2 10H14M10 2L13 5M13 2L10 5')),
+  matchProperties: paintBucket,
+};
+
+/** The organising tools (ORGANISE_COMMANDS of the modify group, Quick select and the nodes' NODE_COMMANDS). */
+const ORGANISE_ICONS: Readonly<Record<string, string>> = {
+  draworder: layerForward,
+  texttofront: icon(`<rect x="6" y="6" width="8" height="8" stroke="${ACCENT}" fill="${ACCENT}" fill-opacity="0.25"/>` + path('M2 3H9M5.5 3V11')),
+  group: icon(dashed('M1.5 1.5H14.5V14.5H1.5Z') + '<circle cx="5.5" cy="5.5" r="2.5"/><rect x="8" y="8" width="5" height="5"/>'),
+  ungroup: icon(
+    ref('M1.5 5V1.5H5M11 1.5H14.5V5M14.5 11V14.5H11M5 14.5H1.5V11') + '<circle cx="5" cy="5" r="2"/><rect x="9" y="9" width="4" height="4"/>',
+  ),
+  groupedit: icon(dashed('M1.5 1.5H14.5V9M9 14.5H1.5Z') + '<circle cx="5.5" cy="5.5" r="2.5"/>' + path('M8.5 14.5L9 12.5L13 8.5L14.5 10L10.5 14Z')),
+  quickSelect: funnel,
+  linkVertices: icon(path('M2 13L8 8L14 12M8 8V2') + `<circle cx="8" cy="8" r="1.8" fill="${ACCENT}" stroke="none"/>`),
+  detach: icon(path('M2 13L6.5 9.2M9.5 8.2L14 12') + `<circle cx="8" cy="8.7" r="1.8" stroke="${ACCENT}"/>`),
+  detachAll: icon(path('M2 13L6 9.6M10 9.4L14 12M8 6.5V2') + `<circle cx="8" cy="8.7" r="1.8" stroke="${ACCENT}"/>`),
+  checkNodes: icon(path('M2 12L6 8L10 11') + `<circle cx="6" cy="8" r="1.8" fill="${ACCENT}" stroke="none"/>` + ref('M9.5 4.5L11.5 6.5L14.5 2.5')),
+};
+
+/**
+ * A Lucide icon at the house's weight (docs/mercator_lasso_select_PRD.md S2, D8): 16 px instead of 24, and a stroke of 1.8
+ * on its 24 px grid, which renders 1.2 px wide, as ours do. Its `class` goes, so nothing styles it from outside. Its shapes
+ * go in a `<g fill="none">`, as `icon`'s do: `<spark-icon>` styles the svg `fill: currentColor`, and that rule beats the
+ * svg's own `fill="none"`, which drew the lasso as a speech bubble and the hand as a fist.
+ */
+const lucide = (svg: string): string =>
+  svg
+    .replace('width="24"', 'width="16"')
+    .replace('height="24"', 'height="16"')
+    .replace('stroke-width="2"', 'stroke-width="1.8"')
+    .replace(/\sclass="[^"]*"/, '')
+    .replace(/(<svg[^>]*>)([\s\S]*)(<\/svg>)/, '$1<g fill="none">$2</g>$3');
+
+/** The pointer's tools and the selecting modes (D1, D2, D21): Pan is the hand, Select keeps Bootstrap's cursor. */
+const POINTER_ICONS: Readonly<Record<string, string>> = {
+  select: cursor,
+  lasso: lucide(lucideLasso),
+  pan: lucide(lucideHand),
+  toggleGroups: collection,
+  selectAdd: plusSquare,
+  selectRemove: dashSquare,
+};
+
+/** Navigating and showing (the page's own view commands, and Hide and Isolate). */
+const NAVIGATE_ICONS: Readonly<Record<string, string>> = {
+  zoomIn,
+  zoomOut,
+  zoomWindow: boundingBox,
+  zoomExtents: arrowsFullscreen,
+  layers,
+  properties: sliders,
+  hideobjects: eyeSlash,
+  isolateobjects: bullseye,
+  unisolateobjects: eye,
+};
+
+/** The measuring tools (§5.24). */
+const MEASURE_ICONS: Readonly<Record<string, string>> = {
+  measureDistance: rulers,
+  measureArea: icon(`<path d="M2 12L5 3L12 4L14 12Z" fill="${ACCENT}" fill-opacity="0.25"/>`),
+  measureAngle: icon(path('M2 13H14M2 13L11 4') + ref('M7 13A5 5 0 0 0 5.54 9.46')),
+  measurePoint: crosshair,
+};
+
+/** The text tools (styles PRD D39), the coordinate systems (D37) and import into the open drawing (D45). */
+const TEXT_UCS_ICONS: Readonly<Record<string, string>> = {
+  text: icon(path('M3 3.5H13M8 3.5V13M6 13H10')),
+  mtext: icon(path('M2.5 3.5H13.5M2.5 7H13.5M2.5 10.5H9') + ref('M12 10.5V13.5M10.5 12H13.5')),
+  // The axes of a system: X to the right, Y up, the origin marked.
+  ucs: icon(path('M3 13H13M3 13V3') + dot(3, 13)),
+  ucsObject: icon(path('M3 13H13M3 13V3') + ref('M5 5L12 9') + dot(3, 13)),
+  ucsTemporary: icon(dashed('M3 13H13M3 13V3', ACCENT) + dot(3, 13)),
+  ucsWorld: icon(path('M3 13H13M3 13V3') + '<circle cx="3" cy="13" r="2.2"/>'),
+  ucsPrevious: icon(path('M3 13H13M3 13V3') + ref('M8 6L5.5 8.5L8 11')),
+  ucsPanel: icon(path('M3 13H13M3 13V3') + ref('M6 3H13M6 6H13M6 9H10')),
+  // Plan view: the axes turned level.
+  planView: icon(path('M2.5 8H13.5M11 5.5L13.5 8L11 10.5') + ref('M4 12.5L7 9.5')),
+  importInto: icon(path('M8 2.5V9.5M5 6.8L8 9.8L11 6.8') + ref('M2.5 11V13.5H13.5V11')),
+};
+
+/** Styles PRD D25, D27, D30: Insert symbol (a diamond on its hotspot), the size toggle, and update from library. */
+const STYLE_ICONS: Readonly<Record<string, string>> = {
+  insertSymbol: icon(path('M8 2.5L13.5 8L8 13.5L2.5 8Z') + dot(8, 8)),
+  cycleSize: arrowsAngleExpand,
+  updateFromLibrary: arrowRepeat,
+};
+
+/** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */
+export const TOOL_ICONS: Readonly<Record<string, string>> = {
+  ...DRAW_ICONS,
+  ...MODIFY_ICONS,
+  ...ORGANISE_ICONS,
+  ...POINTER_ICONS,
+  ...NAVIGATE_ICONS,
+  ...MEASURE_ICONS,
+  ...TEXT_UCS_ICONS,
+  ...STYLE_ICONS,
+};

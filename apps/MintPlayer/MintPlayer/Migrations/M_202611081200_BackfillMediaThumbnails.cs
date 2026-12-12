@@ -1,9 +1,9 @@
 using MintPlayer.Entities;
 using MintPlayer.Media;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Migrations;
-using Raven.Client.Documents;
 
 namespace MintPlayer.Migrations;
 
@@ -13,7 +13,7 @@ namespace MintPlayer.Migrations;
 /// </summary>
 /// <remarks>
 /// It only enqueues: the platforms are asked by <see cref="MediaUrlsAddedRecipient"/>, because a throwing
-/// migration aborts startup. Streams by id prefix, so it needs no index.
+/// migration aborts startup. Streams the songs' collection, which needs no index on RavenDB.
 /// </remarks>
 public partial class M_202611081200_BackfillMediaThumbnails : ISparkMigration
 {
@@ -23,24 +23,17 @@ public partial class M_202611081200_BackfillMediaThumbnails : ISparkMigration
     /// <summary>URLs per message: one message's failure retries at most this many platform requests.</summary>
     internal const int BatchSize = 100;
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<M_202611081200_BackfillMediaThumbnails> logger;
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
         var urls = new HashSet<string>(StringComparer.Ordinal);
-        using (var session = store.OpenAsyncSession())
-        {
-            await using var stream = await session.Advanced.StreamAsync<Song>(startsWith: "Songs/", token: cancellationToken);
-            while (await stream.MoveNextAsync())
-            {
-                if (!string.Equals(stream.Current.Metadata.GetString("@collection"), "Songs", StringComparison.Ordinal)) continue;
-                foreach (var medium in stream.Current.Document.Media)
-                    if (MediaUrl.TryParse(medium.Value) is not null)
-                        urls.Add(medium.Value);
-            }
-        }
+        await foreach (var song in session.StreamAsync(session.Query<Song>(), cancellationToken))
+            foreach (var medium in song.Document.Media)
+                if (MediaUrl.TryParse(medium.Value) is not null)
+                    urls.Add(medium.Value);
 
         foreach (var batch in urls.Chunk(BatchSize))
             await messageBus.BroadcastAsync(new MediaUrlsAdded(batch), cancellationToken);

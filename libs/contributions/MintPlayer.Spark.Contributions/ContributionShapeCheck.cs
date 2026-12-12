@@ -1,20 +1,29 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Services;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace MintPlayer.Spark.Contributions;
 
 /// <summary>The shape a declaration's current documents were last built in (one per declaration).</summary>
-internal sealed class ContributionShapeMarker
+[IdKind(SparkIdKind.Natural)]
+internal sealed partial class ContributionShapeMarker
 {
-    public string? Id { get; set; }
+    public Id<ContributionShapeMarker> Id { get; set; }
     public string Shape { get; set; } = "";
     public DateTime CheckedAt { get; set; }
 
-    /// <summary><c>SparkContributions/Shapes/{QueryName}</c>.</summary>
-    public static string IdFor(ContributionDescriptor descriptor) => "SparkContributions/Shapes/" + descriptor.ContributionsQueryName;
+    /// <summary>
+    /// <c>contributionshapemarkers/{queryname}</c>: lower case (#536 D7) and under its own collection (D23 rule 12), so a
+    /// relational table accepts it. A marker written under the old <c>sparkcontributions/shapes/</c> id is not found, so
+    /// the first startup after the upgrade rebuilds each declaration's current documents once.
+    /// </summary>
+    public static Id<ContributionShapeMarker> IdFor(ContributionDescriptor descriptor)
+        => Id<ContributionShapeMarker>.FromTrusted(
+            SparkCollectionNames.Of(typeof(ContributionShapeMarker)).ToLowerInvariant() + "/" + descriptor.ContributionsQueryName.ToLowerInvariant());
 }
 
 /// <summary>
@@ -30,26 +39,64 @@ internal sealed class ContributionShapeMarker
 /// <see cref="SparkContributions.MaxAttempts"/> attempts; the host's start-up cancellation stops it, and
 /// the marker is written only after the whole rebuild, so an interrupted one runs again.
 /// </remarks>
-internal sealed class ContributionShapeCheck(IServiceProvider services, ILogger<ContributionShapeCheck> logger) : IHostedService
+[Register(typeof(IHostedService), ServiceLifetime.Singleton, Mode = ERegistrationMode.TryAddEnumerable)]
+internal sealed partial class ContributionShapeCheck : IHostedService
 {
+    [Inject] private readonly IServiceProvider services;
+    [Inject] private readonly ILogger<ContributionShapeCheck> logger;
+
     internal const int BatchSize = 64;
 
-    public Task StartAsync(CancellationToken cancellationToken) => RunAsync(cancellationToken);
+    private readonly CancellationTokenSource stopping = new();
+    private Task? deferred;
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>
+    /// Runs before the app serves (RavenDB, in-memory: the store is ready at once). A store with a schema is ready only
+    /// once <c>UseSpark</c> applied it, after the hosted services started (#536 D41), so there the check runs in the
+    /// background as soon as it is.
+    /// </summary>
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        var readiness = services.GetRequiredService<ISparkStoreReadiness>().WaitAsync(stopping.Token);
+        if (readiness.IsCompletedSuccessfully)
+            return RunAsync(cancellationToken);
+        deferred = Task.Run(async () =>
+        {
+            try
+            {
+                await readiness;
+                await RunAsync(stopping.Token);
+            }
+            catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "The contributions shape check failed; the current documents were not rebuilt.");
+            }
+        });
+        return Task.CompletedTask;
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await stopping.CancelAsync();
+        if (deferred is not null)
+            await deferred.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
 
     internal async Task<int> RunAsync(CancellationToken cancellationToken)
     {
         InitializeModelAssemblies();
-        var store = services.GetRequiredService<IDocumentStore>();
+        var store = services.GetRequiredService<ISparkStore>();
         var catalog = services.GetRequiredService<ContributionCatalog>();
         var rebuilt = 0;
 
         foreach (var handler in catalog.All)
         {
             var descriptor = handler.Descriptor;
-            var markerId = ContributionShapeMarker.IdFor(descriptor);
-            using (var read = store.OpenAsyncSession())
+            var markerId = ContributionShapeMarker.IdFor(descriptor).Value;
+            using (var read = store.OpenSession())
             {
                 var marker = await read.LoadAsync<ContributionShapeMarker>(markerId, cancellationToken);
                 if (marker is not null && marker.Shape == descriptor.ShapeHash)
@@ -57,7 +104,7 @@ internal sealed class ContributionShapeCheck(IServiceProvider services, ILogger<
             }
 
             IReadOnlyCollection<string> targets;
-            using (var scan = store.OpenAsyncSession())
+            using (var scan = store.OpenSession())
                 targets = await handler.TargetIdsAsync(scan, cancellationToken);
 
             if (targets.Count > 0)
@@ -67,7 +114,7 @@ internal sealed class ContributionShapeCheck(IServiceProvider services, ILogger<
             foreach (var batch in targets.Chunk(BatchSize))
                 await SparkContributions.RebuildAsync(store, handler, batch, logger, cancellationToken);
 
-            using (var write = store.OpenAsyncSession())
+            using (var write = store.OpenSession())
             {
                 await write.StoreAsync(new ContributionShapeMarker { Shape = descriptor.ShapeHash, CheckedAt = DateTime.UtcNow }, markerId, cancellationToken);
                 await write.SaveChangesAsync(cancellationToken);

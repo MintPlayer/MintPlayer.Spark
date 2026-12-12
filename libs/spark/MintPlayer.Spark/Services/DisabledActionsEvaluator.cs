@@ -1,6 +1,7 @@
 using System.Reflection;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Reflection;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Exceptions;
@@ -47,12 +48,27 @@ internal interface IDisabledActionsEvaluator
     object? ResolveActions(Type? clrType, string entityName);
 }
 
-/// <summary>The framework's own <see cref="IDisablable"/>: a set of names and nothing else.</summary>
+/// <summary>
+/// The framework's own <see cref="IDisablable"/>: a set of names, and the notifications said beside them. A query's
+/// notifications go onto its result (#735); at submit only the names are read.
+/// </summary>
 internal sealed class DisabledActionSet : IDisablable
 {
     private readonly List<string> names = [];
+    private List<PageNotification>? notifications;
 
     public IReadOnlyList<string> Names => names;
+
+    public IReadOnlyList<PageNotification>? Notifications => notifications;
+
+    public void AddNotification(TranslatedString message, NotificationKind kind = NotificationKind.Info)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        (notifications ??= []).Add(new PageNotification(message, kind));
+    }
+
+    public void AddNotification(string message, NotificationKind kind = NotificationKind.Info)
+        => AddNotification(TranslatedString.Create(message), kind);
 
     public void DisableActions(params string[] actionNames)
     {
@@ -120,6 +136,17 @@ internal partial class DisabledActionsEvaluator : IDisabledActionsEvaluator
     internal static async Task<IReadOnlyList<string>?> EvaluateQueryCoreAsync(
         object? actions, SparkQuery query, PersistentObject? parent, string? parentType)
     {
+        var target = await EvaluateQueryTargetAsync(actions, query, parent, parentType);
+        return target is null || target.Names.Count == 0 ? null : target.Names;
+    }
+
+    /// <summary>
+    /// The query target as the hook left it: what it withheld and what it said (#735), for the result to carry both.
+    /// Null without an actions class.
+    /// </summary>
+    internal static async Task<DisabledActionSet?> EvaluateQueryTargetAsync(
+        object? actions, SparkQuery query, PersistentObject? parent, string? parentType)
+    {
         if (actions is null)
             return null;
 
@@ -136,7 +163,7 @@ internal partial class DisabledActionsEvaluator : IDisabledActionsEvaluator
             }),
         ]);
 
-        return target.Names.Count == 0 ? null : target.Names;
+        return target;
     }
 
     public Task<IReadOnlySet<string>> EvaluateAsync(object? actions, IReadOnlyList<DisableActionsItem> items)

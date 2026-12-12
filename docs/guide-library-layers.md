@@ -37,8 +37,8 @@ and your file is `app`. The header names the layers in order:
 actions, composed from: spark (MintPlayer.Spark) → app (App_Data/actions.json)
 ```
 
-It runs before the host is built, opens no database, and needs no new line in `Program.cs`:
-`SynchronizeSparkModelsIfRequested` handles it next to the model verbs. At startup `UseSpark` logs
+It opens no database and needs no new line in `Program.cs`: `app.RunSparkCommandIfRequestedAsync(args)` runs it
+like the model verbs. At startup `UseSpark` logs
 each library layer once, for example `Spark layers: authorization (MintPlayer.Spark.Authorization)
 ships model, translations.`
 
@@ -192,6 +192,33 @@ debounced 100 ms) and an atomic swap. A file that no longer composes keeps the p
 logs why, except `security.json`, which fails closed: every authorization decision throws until the
 file composes again. Labels follow a translations reload. The model's structure and `moderation.json`
 are read once at startup.
+
+---
+
+## Overriding a library's actions class
+
+A library can ship an actions class for its own type, such as `MintPlayer.Spark.Logging`'s `LogActions`. Spark finds
+an actions class by its name, `{Type}Actions`, so a second class with that name in your application would make the
+lookup ambiguous. To take it over, **derive from the library's class** under the same name:
+
+```csharp
+public partial class LogActions : MintPlayer.Spark.Logging.LogActions
+{
+    public override async Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, Log entity) => …;
+}
+```
+
+The application's source generator sees the derivation and records it as
+`[assembly: SparkActionsOverride(typeof(Log), typeof(App.LogActions))]`, and the resolver then picks your class. It
+picks the most derived one only when every other class with that name is one of its bases, so two unrelated classes
+with one name still throw at startup. Calling `base` keeps the library's protections; not calling it drops them.
+
+| | |
+|---|---|
+| SPARK061 | (error) another referenced project already overrides the same library class with a class that is not one of your class's bases |
+| SPARK062 | (warning) a class with a referenced library's actions class name that does not derive from it, which drops the library's protections and makes resolution ambiguous |
+
+A host that does not run the generator records nothing and keeps the ambiguity error.
 
 ---
 

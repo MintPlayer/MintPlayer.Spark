@@ -1,0 +1,66 @@
+// ACadSharp's Solid and Face3D (Entities/Solid.cs, Entities/Face3D.cs, Entities/InvisibleEdgeFlags.cs @4ef6c6a, MIT;
+// see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: a TRACE is a Trace, a Solid of its own type and name, where ACadSharp reads it as a SOLID
+// and writes it back as one. Both formats give the two the same data (DWG types 0x1F and 0x20, DXF's AcDbTrace), so
+// only the name was lost; ezdxf's audit of our written S4 samples found it (Mercator PRD §5.8).
+import { ObjectType } from "../types"
+import { XYZ, axisZ, xyzZero } from "../math/points"
+import { Entity } from "./entity"
+import { DxfCodeValue, DxfSubClass } from "../attributes"
+
+// The DXF name of a 3D face.
+let face3DDxfName: string = "3DFACE"
+
+// DXF 70 of a 3D face: the edges not drawn.
+enum InvisibleEdgeFlags {
+  None = 0,
+  First = 1,
+  Second = 2,
+  Third = 4,
+  Fourth = 8
+}
+
+// A filled triangle or quadrilateral.
+[DxfSubClass("AcDbTrace")]
+open class Solid : Entity {
+  [DxfCodeValue([10, 20, 30])]
+  var firstCorner: XYZ = xyzZero
+  [DxfCodeValue([11, 21, 31])]
+  var secondCorner: XYZ = xyzZero
+  [DxfCodeValue([12, 22, 32])]
+  var thirdCorner: XYZ = xyzZero
+  // DXF 13; the third corner again for a triangle.
+  [DxfCodeValue([13, 23, 33])]
+  var fourthCorner: XYZ = xyzZero
+  [DxfCodeValue([210, 220, 230])]
+  var normal: XYZ = axisZ
+  [DxfCodeValue([39])]
+  var thickness: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.SOLID
+  override fn objectName(): string => "SOLID"
+}
+
+// A TRACE: a SOLID by another name, which older drawings have (TRACE command).
+class Trace : Solid {
+  override fn objectType(): ObjectType => ObjectType.TRACE
+  override fn objectName(): string => "TRACE"
+}
+
+[DxfSubClass("AcDbFace")]
+class Face3D : Entity {
+  [DxfCodeValue([10, 20, 30])]
+  var firstCorner: XYZ = xyzZero
+  [DxfCodeValue([11, 21, 31])]
+  var secondCorner: XYZ = xyzZero
+  [DxfCodeValue([12, 22, 32])]
+  var thirdCorner: XYZ = xyzZero
+  [DxfCodeValue([13, 23, 33])]
+  var fourthCorner: XYZ = xyzZero
+  [DxfCodeValue([70])]
+  var flags: InvisibleEdgeFlags = InvisibleEdgeFlags.None
+
+  override fn objectType(): ObjectType => ObjectType.FACE3D
+  override fn objectName(): string => face3DDxfName
+}

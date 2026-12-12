@@ -19,7 +19,7 @@ namespace Fleet.Entities;
 public partial class Car : IAuditCreated
 {
     /// <summary>Unique identifier of this vehicle record, assigned automatically when it is created.</summary>
-    public string? Id { get; set; }
+    public Id<Car> Id { get; set; }
 
     /// <summary>
     /// <see cref="SearchAttribute"/> makes this full-text searchable AND gives it a <c>LicensePlateSort</c>
@@ -89,7 +89,7 @@ public partial class Car : IAuditCreated
     /// </para>
     [Reference(typeof(Fleet.Replicated.Person))]
     [IgnoreForIndex]
-    public string? Manager { get; set; }
+    public Id<Fleet.Replicated.Person>? Manager { get; set; }
 
     /// <summary>
     /// Free-text description maintained in multiple languages. Exercises the inverse-path
@@ -128,4 +128,12 @@ public partial class Car : IAuditCreated
     /// </remarks>
     [IgnoreForIndex]
     public List<Entities.ServiceEntry> ServiceEntries { get; set; } = [];
+
+    /// <summary>Photos of the vehicle — the sample for a list of images (#700): resized variants, reorder, drag and drop.</summary>
+    [IgnoreForIndex]
+    public List<SparkImage> Photos { get; set; } = [];
+
+    /// <summary>The registration certificate, as a PDF — the sample for a single binary file (#700).</summary>
+    [IgnoreForIndex]
+    public SparkFile? RegistrationDocument { get; set; }
 }

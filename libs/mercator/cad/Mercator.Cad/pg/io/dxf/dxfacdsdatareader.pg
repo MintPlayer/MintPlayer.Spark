@@ -1,0 +1,172 @@
+// ACadSharp's DxfAcdsDataSectionReader (IO/DXF/DxfStreamReader/DxfAcdsDataSectionReader.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): the ACDSDATA section, the data storage from R2013 (../../datastorage.pg). Its records
+// give the 3D solids, regions and bodies their ACIS data (the builder's buildDataStorage).
+//
+// Where ACadSharp differs:
+// - A schema's property ends at the next property's name (2). ACadSharp's reads on to the next 0 or 101, so a schema's
+//   second property is taken into its first: AcDbDs::ID gets Thumbnail_Data's or ASM_Data's type (280) and flags (91),
+//   and the second is lost.
+// - A column's binary chunks (310) are joined once, at the column's end.
+import { Bytes } from "std.binary"
+import { List } from "std.collections"
+import "std.strings"
+import {
+  AcdsRecord, AcdsRecordColumn, AcdsSchema, AcdsSchemaProperty, AcdsSchemaRecord, CadFileDataStorage
+} from "../../datastorage"
+import { NotificationType } from "../notification"
+import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
+import { DxfStreamReader, joinChunks } from "./dxfstreamreader"
+import { DxfSectionReaderBase } from "./dxfsectionreader"
+
+class DxfAcdsDataSectionReader : DxfSectionReaderBase {
+  constructor(reader: DxfStreamReader, builder: DxfDocumentBuilder) {
+    super(reader, builder)
+  }
+
+  // Read: each schema and record until ENDSEC; the other groups (70, 71: the section's versions) are passed over. A
+  // failure drops the whole data storage, with an error.
+  override fn read() {
+    let storage = CadFileDataStorage()
+    this.builder.dataStorage = storage
+    try {
+      this.reader.readNext()
+      while this.reader.valueAsString() != "ENDSEC" {
+        if this.reader.code != 0 {
+          this.reader.readNext()
+          continue
+        }
+        let name = this.reader.valueAsString().toUpper()
+        if name == "ACDSSCHEMA" {
+          storage.schemes.add(this.readAcdsSchema())
+          continue
+        }
+        if name == "ACDSRECORD" {
+          storage.records.add(this.readAcdsRecord())
+          continue
+        }
+        this.reader.readNext()
+      }
+    } catch (e: Error) {
+      this.builder.dataStorage = null
+      this.builder.notify(NotificationType.Error, "An error occurred while reading the ACDSDATA: ${e.message}")
+    }
+  }
+
+  // A record: its index (90), then a column at each name (2), up to the next 0 or 101.
+  private fn readAcdsRecord(): AcdsRecord {
+    let item = AcdsRecord()
+    this.reader.readNext()
+    while this.reader.code != 0 && this.reader.code != 101 {
+      let code = this.reader.code
+      if code == 2 {
+        let column = this.readAcdsRecordColumn()
+        if !item.columns.has(column.name) {
+          item.columns.set(column.name, column)
+        } else {
+          this.builder.notify(NotificationType.Warning, "Duplicate column name '${column.name}' found in ACDS record.")
+        }
+        continue
+      }
+      if code == 90 {
+        item.index = (i53)(u32)this.reader.valueAsInt()
+      }
+      this.reader.readNext()
+    }
+    return item
+  }
+
+  // A column, from its name (2) to the next name, 0 or 101: its data type (280), its object's handle (320), its bytes
+  // (310); the length (94) is passed over.
+  private fn readAcdsRecordColumn(): AcdsRecordColumn {
+    let column = AcdsRecordColumn()
+    column.name = this.reader.valueAsString()
+    let chunks = List<Bytes>()
+    this.reader.readNext()
+    while this.reader.code != 0 && this.reader.code != 2 && this.reader.code != 101 {
+      let code = this.reader.code
+      if code == 94 {
+        // The data's length.
+      } else if code == 280 {
+        column.dataType = this.reader.valueAsShort()
+      } else if code == 310 {
+        let chunk = this.reader.valueAsBinaryChunk()
+        if chunk != null {
+          chunks.add(chunk)
+        }
+      } else if code == 320 {
+        column.handle = this.reader.valueAsHandle()
+      } else {
+        this.builder.notify(NotificationType.Warning, "Unexpected code ${code} in ACDS record column.")
+      }
+      this.reader.readNext()
+    }
+    if chunks.count > 0 {
+      column.data = joinChunks(chunks)
+    }
+    return column
+  }
+
+  // A schema, up to the next 0: its index (90), its name (1), a property at each 2, an embedded record at each 101
+  // ACDSRECORD.
+  private fn readAcdsSchema(): AcdsSchema {
+    let schema = AcdsSchema()
+    this.reader.readNext()
+    while this.reader.code != 0 {
+      let code = this.reader.code
+      if code == 1 {
+        schema.name = this.reader.valueAsString()
+      } else if code == 2 {
+        schema.properties.add(this.readProperty())
+        continue
+      } else if code == 90 {
+        schema.index = (i53)(u32)this.reader.valueAsInt()
+      } else if code == 101 && this.reader.valueAsString() == "ACDSRECORD" {
+        schema.embeddedRecords.add(this.readEmbeddedRecord())
+        continue
+      }
+      this.reader.readNext()
+    }
+    return schema
+  }
+
+  // An embedded record, from its 101 to the next 0 or 101.
+  private fn readEmbeddedRecord(): AcdsSchemaRecord {
+    let item = AcdsSchemaRecord()
+    this.reader.readNext()
+    while this.reader.code != 0 && this.reader.code != 101 {
+      let code = this.reader.code
+      if code == 2 {
+        item.name = this.reader.valueAsString()
+      } else if code == 90 {
+        item.index = this.reader.valueAsInt()
+      } else if code == 91 {
+        item.flags = this.reader.valueAsInt()
+      } else if code == 95 {
+        item.id = (i32)this.reader.valueAsShort()
+      } else if code == 280 {
+        item.type = (i53)(u32)this.reader.valueAsInt()
+      } else if code == 291 {
+        item.value291 = this.reader.valueAsShort()
+      }
+      this.reader.readNext()
+    }
+    return item
+  }
+
+  // A property, from its name (2) to the next name, 0 or 101: its flags (91) and type (280).
+  private fn readProperty(): AcdsSchemaProperty {
+    let property = AcdsSchemaProperty()
+    property.name = this.reader.valueAsString()
+    this.reader.readNext()
+    while this.reader.code != 0 && this.reader.code != 2 && this.reader.code != 101 {
+      let code = this.reader.code
+      if code == 91 {
+        property.propertyFlags = (i32)this.reader.valueAsShort()
+      } else if code == 280 {
+        property.type = (i32)(u8)this.reader.valueAsShort()
+      }
+      this.reader.readNext()
+    }
+    return property
+  }
+}

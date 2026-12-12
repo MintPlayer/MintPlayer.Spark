@@ -5,6 +5,8 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<OutputType>Library</OutputType>
+		<!-- The Web SDK defaults IsPackable to false; without this the library is never versioned or packed (#689). -->
+		<IsPackable>true</IsPackable>
 
 		<!-- NuGet Package Metadata -->
 		<PackageId>MintPlayer.Spark.OpenSearchDescription</PackageId>
@@ -25,7 +27,12 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="MintPlayer.AspNetCore.OpenSearch" Version="11.0.1-rc.1" />
+		<PackageReference Include="MintPlayer.AspNetCore.OpenSearch" Version="11.0.1" />
+		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.1.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="14.1.0" />
 	</ItemGroup>
 
 	<ItemGroup>

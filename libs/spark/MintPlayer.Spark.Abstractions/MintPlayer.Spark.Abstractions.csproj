@@ -29,11 +29,27 @@
 		-->
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
 		<NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+		<!--
+		  MintPlayer.SourceGenerators (#776) brings its analyzers along. INTF001 flags public members outside an
+		  implemented interface: noise on the models here, as in Organizations. MP001 (an unused using) reports only
+		  where the documentation file is generated, so this is the one project it would speak in; it stays as quiet
+		  as before the generator came.
+		-->
+		<NoWarn>$(NoWarn);INTF001;MP001</NoWarn>
 	</PropertyGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\attributes\MintPlayer.Spark.Attributes\MintPlayer.Spark.Attributes.csproj" />
 		<ProjectReference Include="..\..\model\MintPlayer.Spark.Model\MintPlayer.Spark.Model.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- [Inject] on readonly fields: the generator writes the constructor (#776). -->
+		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.1.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="MintPlayer.SourceGenerators.Attributes" Version="14.1.0" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -46,6 +62,10 @@
 		<!-- The index catalog's implementation sets IndexCatalogEntry's computed members (#551 D20). -->
 		<InternalsVisibleTo Include="MintPlayer.Spark.RavenDB" />
 		<InternalsVisibleTo Include="MintPlayer.Spark.Authorization" />
+		<!-- The relational store maps the declared views (SparkViewEntries, #536 D32). -->
+		<InternalsVisibleTo Include="MintPlayer.Spark.Relational" />
+		<!-- The in-memory store answers a view's entity query by the same rule (SparkViewEntries.QueriesEntities, #756 M8i). -->
+		<InternalsVisibleTo Include="MintPlayer.Spark.InMemory" />
 		<InternalsVisibleTo Include="MintPlayer.Spark.Tests" />
 		<InternalsVisibleTo Include="MintPlayer.Spark.E2E.Tests" />
 	</ItemGroup>

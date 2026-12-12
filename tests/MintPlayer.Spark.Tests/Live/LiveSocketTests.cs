@@ -34,24 +34,29 @@ public class LiveSocketTests : OrganizationsTestHost
     {
         var ann = await SeedUserAsync("ann");
         var org = await SeedOrganizationAsync("Acme", ann);
-        var note = await SeedNoteAsync("v1", org.Id);
+        var note = await SeedNoteAsync("v1", org.Id.Value);
         return (ann, org, note);
     }
 
-    private async Task WriteAsync(string id, Action<OgNote> change, IDocumentStore? store = null)
+    private async Task WriteAsync(string id, Action<OgNote> change)
     {
-        using var session = (store ?? Store).OpenAsyncSession();
-        var note = await session.LoadAsync<OgNote>(id);
-        change(note);
+        using var session = Factory.OpenSession();
+        change((await session.LoadAsync<OgNote>(id))!);
         await session.SaveChangesAsync();
     }
 
-    /// <summary>A second client of the same database: its writes raise no event in the host's store (another process).</summary>
-    private IDocumentStore OtherProcess()
+    /// <summary>
+    /// A write through a second client of the same database: it raises no event in the host's store (another process).
+    /// RavenDB's: its Changes API is what reports such a write (#777).
+    /// </summary>
+    private async Task WriteFromAnotherProcessAsync(string id, Action<OgNote> change)
     {
-        var other = new DocumentStore { Urls = Store.Urls, Database = Store.Database, Certificate = Store.Certificate };
+        var store = Store.AsRavenStore();
+        using var other = new DocumentStore { Urls = store.Urls, Database = store.Database, Certificate = store.Certificate };
         other.Initialize();
-        return other;
+        using var session = other.OpenAsyncSession();
+        change(await session.LoadAsync<OgNote>(id));
+        await session.SaveChangesAsync();
     }
 
     private static string Title(JsonElement po)
@@ -61,20 +66,20 @@ public class LiveSocketTests : OrganizationsTestHost
 
     // ---- the change sources (D33) ---------------------------------------------------------------------
 
-    [Theory]
+    [SkippableTheory]
     [InlineData(SparkLiveSource.Both, true)]
     [InlineData(SparkLiveSource.Changes, true)]
     [InlineData(SparkLiveSource.Actions, false)]
     public async Task A_write_from_another_process_reaches_the_viewer_only_through_the_Changes_API(SparkLiveSource source, bool seen)
     {
+        Skip.IfNot(OnRavenDb, "Another process's write reaches the host through RavenDB's Changes API.");
         LiveOptions = o => o.Source = source;
         var (ann, _, note) = await SeedAsync();
         await using var client = await ConnectAsync(ann.Id);
         await client.SubscribePoAsync("n", NoteTypeId.ToString(), note.Id!);
         Title((await client.NextAsync("po", "n")).GetProperty("po")).Should().Be("v1");
 
-        using var other = OtherProcess();
-        await WriteAsync(note.Id!, n => n.Title = "v2", other);
+        await WriteFromAnotherProcessAsync(note.Id!, n => n.Title = "v2");
 
         var frame = await client.TryNextAsync(TimeSpan.FromSeconds(seen ? 10 : 3));
         if (!seen)
@@ -103,9 +108,10 @@ public class LiveSocketTests : OrganizationsTestHost
         patch.GetProperty("patch").GetProperty("attributes")[0].GetProperty("value").GetString().Should().Be("v2");
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Under_Both_one_write_costs_one_evaluation_not_one_per_source()
     {
+        Skip.IfNot(OnRavenDb, "Only RavenDB's Changes API echoes an in-process write, which the hub drops.");
         // The store event and the Changes notification of a write carry the same id and change vector; the
         // second is dropped (LiveHub de-duplication), so the viewer is evaluated once, not twice.
         var (ann, _, note) = await SeedAsync();
@@ -156,14 +162,14 @@ public class LiveSocketTests : OrganizationsTestHost
         var (ann, org, note) = await SeedAsync();
         var carl = await SeedUserAsync("carl");
         var carlsOrg = await SeedOrganizationAsync("Initech", carl);
-        var hidden = await SeedNoteAsync("hidden", carlsOrg.Id);
+        var hidden = await SeedNoteAsync("hidden", carlsOrg.Id.Value);
         await using var client = await ConnectAsync(ann.Id);
         await client.SubscribeQueryAsync("q", NotesQuery());
         (await client.NextAsync("result", "q")).GetProperty("result").GetProperty("totalItems").GetInt32().Should().Be(1);
 
         // Same collection, other organization: re-evaluated, diffed, and nothing visible changed.
         await WriteAsync(hidden.Id!, n => n.Title = "hidden 2");
-        await SeedNoteAsync("hidden new", carlsOrg.Id);
+        await SeedNoteAsync("hidden new", carlsOrg.Id.Value);
         (await client.TryNextAsync(TimeSpan.FromSeconds(2))).Should().BeNull("a hidden row's change, or its existence, must not be observable");
 
         // The socket was watching all along: a visible write arrives.
@@ -179,12 +185,12 @@ public class LiveSocketTests : OrganizationsTestHost
         LiveOptions = o => o.Revalidate = TimeSpan.FromSeconds(2);
         var (ann, org, note) = await SeedAsync();
         var bob = await SeedUserAsync("bob");
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
             await session.StoreAsync(new OrganizationMembership
             {
                 Id = OrganizationMembership.IdFor(bob.Id!, org.Id!),
-                OrganizationId = org.Id,
+                OrganizationId = org.Id.Value,
                 UserId = bob.Id,
                 UserName = bob.UserName,
                 Role = OrganizationRole.Viewer,
@@ -200,9 +206,9 @@ public class LiveSocketTests : OrganizationsTestHost
         // nothing but Revalidate is left to notice the membership going.
         (await client.TryNextAsync(TimeSpan.FromSeconds(1.5))).Should().BeNull();
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
-            session.Delete(OrganizationMembership.IdFor(bob.Id!, org.Id!));
+            session.Delete(typeof(OrganizationMembership), OrganizationMembership.IdFor(bob.Id!, org.Id).Value);
             await session.SaveChangesAsync();
         }
 
@@ -225,9 +231,9 @@ public class LiveSocketTests : OrganizationsTestHost
         await client.NextAsync("po", "deleted");
 
         await WriteAsync(note.Id!, n => n.ExpiresAtUtc = DateTime.UtcNow.AddMinutes(-1));
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
-            session.Delete(deleted.Id!);
+            session.Delete(typeof(OgNote), deleted.Id!);
             await session.SaveChangesAsync();
         }
 
@@ -244,11 +250,11 @@ public class LiveSocketTests : OrganizationsTestHost
     {
         var (ann, _, _) = await SeedAsync();
         var carl = await SeedUserAsync("carl");
-        var carlsNote = await SeedNoteAsync("carl's", (await SeedOrganizationAsync("Initech", carl)).Id);
+        var carlsNote = await SeedNoteAsync("carl's", (await SeedOrganizationAsync("Initech", carl)).Id.Value);
         await using var client = await ConnectAsync(ann.Id);
 
         // Objects of a live type: a missing id and a row of another organization are both gone.
-        await client.SubscribePoAsync("missing", NoteTypeId.ToString(), "OgNotes/does-not-exist");
+        await client.SubscribePoAsync("missing", NoteTypeId.ToString(), "ognotes/does-not-exist");
         await client.SubscribePoAsync("foreign", NoteTypeId.ToString(), carlsNote.Id!);
         // Queries: an unknown id and an existing query that is not live are both unavailable, and so is an
         // object of a type that is not live.
@@ -279,21 +285,21 @@ public class LiveSocketTests : OrganizationsTestHost
     public async Task A_new_row_is_added_and_a_deleted_row_removed_from_the_viewers_page()
     {
         var (ann, org, note) = await SeedAsync();
-        await SeedNoteAsync("b", org.Id);
-        await SeedNoteAsync("c", org.Id);
+        await SeedNoteAsync("b", org.Id.Value);
+        await SeedNoteAsync("c", org.Id.Value);
         await using var client = await ConnectAsync(ann.Id);
         await client.SubscribeQueryAsync("q", NotesQuery());
         (await client.NextAsync("result", "q")).GetProperty("result").GetProperty("totalItems").GetInt32().Should().Be(3);
 
-        var added = await SeedNoteAsync("d", org.Id);
+        var added = await SeedNoteAsync("d", org.Id.Value);
         var patch = (await client.NextAsync("patch", "q")).GetProperty("patch");
         patch.GetProperty("upsert").EnumerateArray().Select(i => i.GetProperty("id").GetString()).Should().Equal(added.Id);
         patch.GetProperty("order").EnumerateArray().Select(i => i.GetString()).Should().Contain(added.Id);
         patch.GetProperty("set").GetProperty("totalItems").GetInt32().Should().Be(4);
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Factory.OpenSession())
         {
-            session.Delete(note.Id!);
+            session.Delete(typeof(OgNote), note.Id!);
             await session.SaveChangesAsync();
         }
         var removal = (await client.NextAsync("patch", "q")).GetProperty("patch");
@@ -305,8 +311,8 @@ public class LiveSocketTests : OrganizationsTestHost
     public async Task An_update_changes_the_page_the_subscription_follows()
     {
         var (ann, org, _) = await SeedAsync();
-        await SeedNoteAsync("b", org.Id);
-        await SeedNoteAsync("c", org.Id);
+        await SeedNoteAsync("b", org.Id.Value);
+        await SeedNoteAsync("c", org.Id.Value);
         await using var client = await ConnectAsync(ann.Id);
         await client.SubscribeQueryAsync("q", new { queryId = NotesQueryId.ToString(), take = 2, sortColumns = new[] { new { property = "Title", direction = "asc" } } });
         var first = (await client.NextAsync("result", "q")).GetProperty("result");

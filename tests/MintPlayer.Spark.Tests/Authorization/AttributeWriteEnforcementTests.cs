@@ -159,7 +159,7 @@ public class AttributeWriteEnforcementTests : SparkTestDriver
         protection.Names.AddRange(protectedNames);
 
         var factory = new SparkEndpointFactory<WrContext>(
-            Store,
+            Database,
             [ItemModel(), TagModel(), LineModel(), SpecModel(), NestedModel()],
             configureServices: services =>
             {
@@ -178,7 +178,7 @@ public class AttributeWriteEnforcementTests : SparkTestDriver
         var client = new SparkClient(factory.CreateClient(), ownsClient: true);
         clients.Add(client);
 
-        await SeedAsync(async session =>
+        await factory.SeedAsync(async session =>
         {
             await session.StoreAsync(new WrTag { Name = "one" }, "tags/1");
             await session.StoreAsync(new WrTag { Name = "two" }, "tags/2");
@@ -395,7 +395,7 @@ public class AttributeWriteEnforcementTests : SparkTestDriver
 
     private async Task<WrItem> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = factories.OfType<SparkEndpointFactory<WrContext>>().Last().OpenSession();
         return (await session.LoadAsync<WrItem>(id))!;
     }
 

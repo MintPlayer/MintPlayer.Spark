@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
@@ -6,8 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
 using Octokit;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 using Account = CodeCoverage.Entities.Account;
 using Repository = CodeCoverage.Entities.Repository;
@@ -23,11 +22,10 @@ namespace CodeCoverage.Tests.Services;
 /// one — so the new repository simply shadows the alias, and nothing has to detect the conflict.
 /// </para>
 /// </summary>
-public class RepositoryResolverTests : CoverageRavenTest
+public class RepositoryResolverTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
-    private static (RepositoryResolver Resolver, StubGitHub GitHub) CreateResolver(IAsyncDocumentSession session)
+    private (RepositoryResolver Resolver, StubGitHub GitHub) CreateResolver(ISparkSession session)
     {
         // Never consulted in these tests: resolution must not reach GitHub when we already know,
         // so reaching it at all throws, and AppClients records that it was tried.
@@ -35,7 +33,7 @@ public class RepositoryResolverTests : CoverageRavenTest
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
         services.AddMemoryCache();
-        services.AddSingleton(session);
+        AddAppSession(services, session);
         services.AddSingleton<IGitHubInstallationService>(github);
         services.AddSingleton<CodeCoverage.Services.IGitHubIndexQueries, CodeCoverage.Services.GitHubIndexQueries>();
         services.AddScoped<RepositoryResolver>();
@@ -55,10 +53,10 @@ public class RepositoryResolverTests : CoverageRavenTest
         PreviousFullNames = [.. previous],
     };
 
-    private async Task<IDocumentStore> SeedAsync(params Repository[] repositories)
+    private async Task<ISparkStore> SeedAsync(params Repository[] repositories)
     {
-        var store = GetDocumentStore();
-        using (var session = store.OpenAsyncSession())
+        var store = Store;
+        using (var session = store.OpenSession())
         {
             foreach (var repository in repositories)
             {
@@ -70,13 +68,13 @@ public class RepositoryResolverTests : CoverageRavenTest
             }
             await session.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         return store;
     }
 
-    private async Task<IDocumentStore> SeedAccountsAsync(IDocumentStore store, params (EForgeProvider Provider, long Id, string Login)[] accounts)
+    private async Task<ISparkStore> SeedAccountsAsync(ISparkStore store, params (EForgeProvider Provider, long Id, string Login)[] accounts)
     {
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             foreach (var (provider, id, login) in accounts)
             {
@@ -86,15 +84,15 @@ public class RepositoryResolverTests : CoverageRavenTest
             }
             await session.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         return store;
     }
 
     [Fact]
     public async Task The_live_name_resolves_without_a_redirect()
     {
-        using var store = await SeedAsync(Repo(1, "acme/widgets"));
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Repo(1, "acme/widgets"));
+        using var session = store.OpenSession();
 
         var (resolver, github) = CreateResolver(session);
         var resolution = await resolver.ResolveAsync(EForgeProvider.GitHub, "acme", "widgets", _ => true);
@@ -108,8 +106,8 @@ public class RepositoryResolverTests : CoverageRavenTest
     [Fact]
     public async Task A_remembered_name_resolves_and_asks_for_a_redirect()
     {
-        using var store = await SeedAsync(Repo(1, "acme/gadgets", "acme/widgets"));
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Repo(1, "acme/gadgets", "acme/widgets"));
+        using var session = store.OpenSession();
 
         var (resolver, _) = CreateResolver(session);
         var resolution = await resolver.ResolveAsync(EForgeProvider.GitHub, "acme", "widgets", _ => true);
@@ -127,10 +125,10 @@ public class RepositoryResolverTests : CoverageRavenTest
     [Fact]
     public async Task A_new_repository_at_an_old_name_shadows_the_alias()
     {
-        using var store = await SeedAsync(
+        var store = await SeedAsync(
             Repo(1, "acme/gadgets", "acme/widgets"),
             Repo(2, "acme/widgets"));
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         var (resolver, _) = CreateResolver(session);
         var resolution = await resolver.ResolveAsync(EForgeProvider.GitHub, "acme", "widgets", _ => true);
@@ -148,10 +146,10 @@ public class RepositoryResolverTests : CoverageRavenTest
     [Fact]
     public async Task An_ambiguous_alias_is_not_guessed()
     {
-        using var store = await SeedAsync(
+        var store = await SeedAsync(
             Repo(1, "acme/one", "acme/widgets"),
             Repo(2, "acme/two", "acme/widgets"));
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         var (resolver, _) = CreateResolver(session);
         var resolution = await resolver.ResolveAsync(EForgeProvider.GitHub, "acme", "widgets", _ => true);
@@ -162,8 +160,8 @@ public class RepositoryResolverTests : CoverageRavenTest
     [Fact]
     public async Task An_unknown_name_when_GitHub_is_unavailable_is_a_miss_not_an_error()
     {
-        using var store = await SeedAsync(Repo(1, "acme/widgets"));
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Repo(1, "acme/widgets"));
+        using var session = store.OpenSession();
 
         var (resolver, _) = CreateResolver(session);
         var resolution = await resolver.ResolveAsync(EForgeProvider.GitHub, "nobody", "nothing", _ => true);
@@ -190,8 +188,8 @@ public class RepositoryResolverTests : CoverageRavenTest
     [Fact]
     public async Task An_unheard_of_owner_never_reaches_GitHub()
     {
-        using var store = await SeedAsync(Repo(1, "acme/widgets"));
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Repo(1, "acme/widgets"));
+        using var session = store.OpenSession();
 
         var (resolver, github) = CreateResolver(session);
         var resolution = await resolver.ResolveAsync(EForgeProvider.GitHub, "some-stranger", "anything", _ => true);
@@ -208,16 +206,16 @@ public class RepositoryResolverTests : CoverageRavenTest
     [Fact]
     public async Task A_known_owner_with_an_unknown_repository_name_does_reach_GitHub()
     {
-        var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Account { GitHubId = 5, Login = "acme" }, Account.DocumentId(EForgeProvider.GitHub, 5));
             await seed.StoreAsync(Repo(1, "acme/widgets"), Repository.DocumentId(EForgeProvider.GitHub, 1));
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
-        using var _ = store;
-        using var session = store.OpenAsyncSession();
+        await WaitForConsistencyAsync();
+        var _ = store;
+        using var session = store.OpenSession();
 
         var (resolver, github) = CreateResolver(session);
         var resolution = await resolver.ResolveAsync(EForgeProvider.GitHub, "acme", "some-old-name", _ => true);
@@ -243,10 +241,10 @@ public class RepositoryResolverTests : CoverageRavenTest
     [InlineData(EForgeProvider.GitLab, 2)]
     public async Task The_same_full_name_on_two_forges_resolves_per_forge(EForgeProvider provider, long expected)
     {
-        using var store = await SeedAsync(
+        var store = await SeedAsync(
             Repo(EForgeProvider.GitHub, 1, "acme/widgets"),
             Repo(EForgeProvider.GitLab, 2, "acme/widgets"));
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         var (resolver, github) = CreateResolver(session);
         var resolution = await resolver.ResolveAsync(provider, "acme", "widgets", _ => true);
@@ -264,8 +262,8 @@ public class RepositoryResolverTests : CoverageRavenTest
     [Fact]
     public async Task A_forge_without_the_repository_does_not_borrow_anothers()
     {
-        using var store = await SeedAsync(Repo(EForgeProvider.GitHub, 1, "acme/widgets"));
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Repo(EForgeProvider.GitHub, 1, "acme/widgets"));
+        using var session = store.OpenSession();
 
         var (resolver, _) = CreateResolver(session);
         var resolution = await resolver.ResolveAsync(EForgeProvider.Bitbucket, "acme", "widgets", _ => true);
@@ -279,8 +277,8 @@ public class RepositoryResolverTests : CoverageRavenTest
     [Fact]
     public async Task A_remembered_name_does_not_cross_forges()
     {
-        using var store = await SeedAsync(Repo(EForgeProvider.GitHub, 1, "acme/widgets", "acme/gadgets"));
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Repo(EForgeProvider.GitHub, 1, "acme/widgets", "acme/gadgets"));
+        using var session = store.OpenSession();
 
         var (resolver, _) = CreateResolver(session);
 
@@ -301,9 +299,9 @@ public class RepositoryResolverTests : CoverageRavenTest
     [Fact]
     public async Task A_non_github_url_never_reaches_the_github_lookup()
     {
-        using var store = await SeedAsync(Repo(EForgeProvider.GitHub, 1, "acme/widgets"));
+        var store = await SeedAsync(Repo(EForgeProvider.GitHub, 1, "acme/widgets"));
         await SeedAccountsAsync(store, (EForgeProvider.GitHub, 7, "acme"));
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         var (resolver, github) = CreateResolver(session);
         var resolution = await resolver.ResolveAsync(EForgeProvider.GitLab, "acme", "unknown", _ => true);

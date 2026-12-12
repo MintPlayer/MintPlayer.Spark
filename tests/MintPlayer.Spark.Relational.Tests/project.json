@@ -1,0 +1,34 @@
+{
+  "name": "MintPlayer.Spark.Relational.Tests",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/tests/MintPlayer.Spark.Tests/Storage/SparkStoreConformanceTests.cs",
+      "{workspaceRoot}/tests/MintPlayer.Spark.Tests/Storage/SparkAtomicValuesConformanceTests.cs",
+      "{workspaceRoot}/tests/MintPlayer.Spark.Tests/Storage/SparkSubscriptionsConformanceTests.cs",
+      "{workspaceRoot}/tests/MintPlayer.Spark.Tests/Storage/SparkRevisionsConformanceTests.cs"
+    ]
+  },
+  "targets": {
+    "test": {
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/tools/test-servers.mjs",
+        { "runtime": "node tools/test-servers.mjs" }
+      ],
+      "options": {
+        "cwd": "tests/MintPlayer.Spark.Relational.Tests",
+        "command": "dotnet test --no-build --no-restore --settings ../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage --blame-hang --blame-hang-timeout 5m --blame-hang-dump-type none",
+        "args": []
+      },
+      "configurations": {
+        "local": {
+          "command": "dotnet test --no-build --no-restore"
+        }
+      }
+    }
+  }
+}

@@ -28,14 +28,15 @@
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="MintPlayer.Assertions" Version="11.0.0-rc.6" />
-		<PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0-rc.1.26425.128" />
-		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
+		<PackageReference Include="MintPlayer.Assertions" Version="11.0.0" />
+		<PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
 		<PackageReference Include="NSubstitute" Version="6.2.0" />
 		<!-- Embedded RavenDB for tests that must exercise the real client
 		     session (request budget, attachments, streaming). -->
-		<PackageReference Include="RavenDB.TestDriver" Version="7.2.6" />
+		<PackageReference Include="RavenDB.TestDriver" Version="7.2.7" />
 		<PackageReference Include="xunit" Version="2.9.3" />
+		<PackageReference Include="Xunit.SkippableFact" Version="1.5.23" />
 		<PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -43,17 +44,43 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<!-- The embedded server, database deletion, JSON seeding, SparkTestDriver and the route-table
+		<!-- The embedded server, database deletion, JSON seeding, RavenSparkTestDriver and the route-table
 		     snapshot (endpoints_generator_completion_plan.md M0), shared with the library's test hosts. -->
-		<ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing\MintPlayer.Spark.Testing.csproj" />
+		<ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\MintPlayer.Spark.Testing.RavenDB.csproj" />
+		<!-- #756 M8j: the SparkDatabase=Any classes boot the app on PostgreSQL too (PRD D1 rule 4). -->
+		<ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\MintPlayer.Spark.Testing.PostgreSql.csproj" />
 		<ProjectReference Include="..\CodeCoverage\CodeCoverage.csproj" />
+		<!-- #693 M11 (D16): the changelog copy is tested on the in-memory store as well as on RavenDB. -->
+		<ProjectReference Include="..\..\..\libs\spark\MintPlayer.Spark.InMemory\MintPlayer.Spark.InMemory.csproj" />
 		<ProjectReference Include="..\..\..\libs\source_generators\MintPlayer.Spark.SourceGenerators\MintPlayer.Spark.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Boots the app's real Program on the test's database (#756 M8j, CoverageAppTest). -->
+		<Compile Include="..\..\..\tests\Shared\SparkAppRouteHost.cs" Link="_Shared\SparkAppRouteHost.cs" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(Configuration)' == 'Debug'">
+		<!-- End-to-end tests of the app with its real git writer (docs/onboarding_backfill_partial_push_PRD.md M2): the
+		     writer's own local smart-HTTP git server and repository fixtures, linked, not copied. The app references the
+		     writer only in Debug (CodeCoverage.csproj), so these do too. -->
+		<Compile Include="..\CodeCoverage.GitWriter.Tests\_Infrastructure\GitHttpServer.cs" Link="_GitWriterFixtures\GitHttpServer.cs" />
+		<Compile Include="..\CodeCoverage.GitWriter.Tests\_Infrastructure\Fixture.cs" Link="_GitWriterFixtures\Fixture.cs" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<!-- Half the cores, like MintPlayer.Spark.Tests: measured 143 s against 172 s at xUnit's
 		     default (all cores) on a 4-core/8-thread laptop, because the embedded server needs CPU too. -->
 		<Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<!--
+	  #777 D6: the repository's switching provider. This suite runs its SparkDatabase=Any classes on every store, one CI
+	  leg each, so its database line (SparkTestDatabase.cs) names this provider, which picks the store
+	  SPARK_TEST_DATABASE names.
+	-->
+	<ItemGroup>
+		<Compile Include="..\..\..\tests\Shared\SparkCiTestDatabaseProvider.cs" Link="_Shared\SparkCiTestDatabaseProvider.cs" />
 	</ItemGroup>
 
 </Project>

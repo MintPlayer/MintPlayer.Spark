@@ -1,0 +1,293 @@
+// ACadSharp's CadObject, NonGraphicalObject, CadDictionary, CadDictionaryWithDefault, TableEntry, AppId and extended
+// data (CadObject.cs, Objects/NonGraphicalObject.cs, Objects/CadDictionary.cs, Objects/CadDictionaryWithDefault.cs,
+// Tables/TableEntry.cs, Tables/AppId.cs, XData/*.cs
+// @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md). They share one module because CadObject names the others: an
+// object's extension dictionary, and the application its extended data belongs to.
+//
+// Where ACadSharp differs:
+// - No events and no back-reference to the document: an object knows its owner, and the document knows its objects.
+// - The reactors and the extended data are null while an object has none, so that a drawing of a million entities
+//   does not hold two million empty collections.
+// - A dictionary and a table find a name ignoring case through toUpper, which may differ from .NET's
+//   OrdinalIgnoreCase for a few letters outside ASCII (ß).
+// - An object's reactor is added once (addReactor): ACadSharp's adds a group to its entities' reactors when the file
+//   names it there already, and writes it twice.
+import "std.strings"
+import { List, Map } from "std.collections"
+import { Bytes } from "std.binary"
+import { ObjectType } from "./types"
+import { XYZ } from "./math/points"
+import { OpaqueDwgData, OpaqueDxfData } from "./objects/opaque"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "./attributes"
+
+// StandardFlags: the flags of a table entry (DXF 70).
+enum StandardFlags {
+  None = 0,
+  XrefDependent = 16,
+  XrefResolved = 32,
+  Referenced = 64
+}
+
+// DictionaryCloningFlags: what happens to an entry of the same name when a dictionary is cloned (DXF 281).
+enum DictionaryCloningFlags {
+  NotApplicable = 0,
+  KeepExisting = 1,
+  UseClone = 2,
+  XrefName = 3,
+  Name = 4,
+  UnmangleName = 5
+}
+
+// An item of extended data, by its DXF group code. ACadSharp has a class per code; here they are the cases of one
+// union. A string read under 1001 is an ExtendedDataString, as in ACadSharp.
+union ExtendedDataRecord {
+  ExtendedDataString(value: string)
+  ExtendedDataControlString(isClosing: bool)
+  ExtendedDataLayer(handle: i53)
+  ExtendedDataBinaryChunk(value: Bytes)
+  ExtendedDataHandle(handle: i53)
+  ExtendedDataCoordinate(value: XYZ)
+  ExtendedDataWorldCoordinate(value: XYZ)
+  ExtendedDataDisplacement(value: XYZ)
+  ExtendedDataDirection(value: XYZ)
+  ExtendedDataReal(value: f64)
+  ExtendedDataDistance(value: f64)
+  ExtendedDataScale(value: f64)
+  ExtendedDataInteger16(value: i16)
+  ExtendedDataInteger32(value: i32)
+}
+
+// Where several cases carry the same type of value, the DXF group code picks the case.
+
+// 1003, a layer; 1005, a handle.
+fn makeExtendedDataHandle(code: i32, handle: i53): ExtendedDataRecord {
+  if code == 1003 {
+    return ExtendedDataLayer(handle)
+  }
+  return ExtendedDataHandle(handle)
+}
+
+// 1010, a coordinate; 1011, a world coordinate; 1012, a displacement; 1013, a direction.
+fn makeExtendedDataPoint(code: i32, value: XYZ): ExtendedDataRecord {
+  if code == 1011 {
+    return ExtendedDataWorldCoordinate(value)
+  }
+  if code == 1012 {
+    return ExtendedDataDisplacement(value)
+  }
+  if code == 1013 {
+    return ExtendedDataDirection(value)
+  }
+  return ExtendedDataCoordinate(value)
+}
+
+// 1040, a real; 1041, a distance; 1042, a scale.
+fn makeExtendedDataReal(code: i32, value: f64): ExtendedDataRecord {
+  if code == 1041 {
+    return ExtendedDataDistance(value)
+  }
+  if code == 1042 {
+    return ExtendedDataScale(value)
+  }
+  return ExtendedDataReal(value)
+}
+
+// The extended data one application attached to an object.
+class ExtendedData {
+  let appId: AppId
+  let records: List<ExtendedDataRecord>
+
+  constructor(appId: AppId, records: List<ExtendedDataRecord>) {
+    this.appId = appId
+    this.records = records
+  }
+}
+
+// Every object of a drawing: entities, table entries, tables, dictionaries and the other objects.
+abstract class CadObject {
+  // The object's id in the drawing: unique, and never 0 once the object is in a document.
+  [DxfCodeValue([5])]
+  var handle: i53 = 0
+  // The table of an entry, the block record of an entity, the dictionary of an object; null for a table and for the
+  // root dictionary.
+  [DxfCodeValue([330], DxfReferenceType.Handle)]
+  var owner: CadObject? = null
+  // The extension dictionary, null when the object has none.
+  var xDictionary: CadDictionary? = null
+  // The persistent reactors: the objects to notify when this one changes. Null while there are none.
+  var reactors: List<CadObject>? = null
+  // The extended data, by application. Null while there is none.
+  var extendedData: List<ExtendedData>? = null
+
+  abstract fn objectType(): ObjectType
+
+  // The DXF name of the object (ObjectName).
+  abstract fn objectName(): string
+
+  // A reactor already in the list is not added again: a group's entities name it in the file and the group's build
+  // adds it, and ACadSharp's list then holds it twice, which its writer writes twice.
+  fn addReactor(reactor: CadObject) {
+    let known = this.reactors
+    if known != null {
+      for existing in known {
+        if existing == reactor {
+          return
+        }
+      }
+      known.add(reactor)
+      return
+    }
+    let created = List<CadObject>()
+    created.add(reactor)
+    this.reactors = created
+  }
+
+  fn addExtendedData(data: ExtendedData) {
+    let known = this.extendedData
+    if known != null {
+      known.add(data)
+      return
+    }
+    let created = List<ExtendedData>()
+    created.add(data)
+    this.extendedData = created
+  }
+}
+
+// An object that is not an entity, and may have a name.
+[DxfSubClass("", true)]
+abstract class NonGraphicalObject : CadObject {
+  var name: string = ""
+}
+
+// An object of a type the library does not read: only its common data, and the name of its type.
+class UnknownNonGraphicalObject : NonGraphicalObject {
+  // The DXF name of the object's custom class, or of its type when it has no class.
+  let dxfClassName: string
+  // What its file held, which a writer of the same format and version writes back (opaque.pg); ACadSharp keeps
+  // neither, nor the object itself.
+  var dwg: OpaqueDwgData? = null
+  var dxf: OpaqueDxfData? = null
+  // The objects its data names past its common data, which a writer writes with it.
+  let references: List<CadObject> = List<CadObject>()
+
+  constructor(dxfClassName: string) {
+    super()
+    this.dxfClassName = dxfClassName
+  }
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => this.dxfClassName
+}
+
+// An entry of a dictionary: its key, as given, and its object.
+class CadDictionaryEntry {
+  let key: string
+  let value: NonGraphicalObject
+
+  constructor(key: string, value: NonGraphicalObject) {
+    this.key = key
+    this.value = value
+  }
+}
+
+// CadDictionary: named entries, each an object the dictionary owns.
+//
+// Where ACadSharp differs: an entry keeps the key it was added under, which the file names it by (DXF 3). ACadSharp's
+// readers add each entry under its object's own name, so a key that differs from it is lost and the writers write the
+// name: AutoCAD's scales under A0, A1, … come back keyed 1:1, 1:2, …, and its multiline style STANDARD under Standard as
+// STANDARD (every sample twin).
+[DxfSubClass("AcDbDictionary")]
+open class CadDictionary : NonGraphicalObject {
+  var cloningFlags: DictionaryCloningFlags = DictionaryCloningFlags.NotApplicable
+  // When set, the dictionary owns its entries hard (DXF 280).
+  [DxfCodeValue([280])]
+  var hardOwnerFlag: bool = false
+  // The entries by their keys' upper case: a key is looked up ignoring case.
+  private let byName: Map<string, CadDictionaryEntry> = Map<string, CadDictionaryEntry>()
+
+  override fn objectType(): ObjectType => ObjectType.DICTIONARY
+  override fn objectName(): string => "DICTIONARY"
+
+  let count: i32 => this.byName.count
+
+  // Adds the entry under `key`, owned by this dictionary; false, and nothing added, when the key is taken. An entry
+  // without a name takes the key as its name.
+  fn add(key: string, value: NonGraphicalObject): bool {
+    let upper = key.toUpper()
+    if this.byName.has(upper) {
+      return false
+    }
+    if value.name.isEmpty() {
+      value.name = key
+    }
+    value.owner = this
+    this.byName.set(upper, CadDictionaryEntry(key, value))
+    return true
+  }
+
+  fn get(key: string): NonGraphicalObject? {
+    let found = this.byName.get(key.toUpper())
+    if found == null {
+      return null
+    }
+    return found.value
+  }
+
+  fn containsKey(key: string): bool => this.byName.has(key.toUpper())
+
+  // The entries, in the order added.
+  fn entries(): List<NonGraphicalObject> {
+    let values = List<NonGraphicalObject>()
+    for entry in this.byName.values() {
+      values.add(entry.value)
+    }
+    return values
+  }
+
+  // The keys, as given, in the order added.
+  fn entryNames(): List<string> {
+    let names = List<string>()
+    for entry in this.byName.values() {
+      names.add(entry.key)
+    }
+    return names
+  }
+}
+
+// CadDictionaryWithDefault: a dictionary with an entry to use for a name it does not have (ACAD_PLOTSTYLENAME).
+[DxfSubClass("AcDbDictionaryWithDefault")]
+class CadDictionaryWithDefault : CadDictionary {
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
+  var defaultEntry: CadObject? = null
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "ACDBDICTIONARYWDFLT"
+}
+
+// An entry of a table: a layer, a line type, a text style, a block record, …
+[DxfSubClass("AcDbSymbolTableRecord", true)]
+abstract class TableEntry : CadObject {
+  [DxfCodeValue([2])]
+  var name: string
+  [DxfCodeValue([70])]
+  var flags: StandardFlags = StandardFlags.None
+
+  constructor(name: string) {
+    this.name = name
+  }
+}
+
+// AppId: the name of an application that attaches extended data.
+[DxfSubClass("AcDbRegAppTableRecord")]
+class AppId : TableEntry {
+  constructor(name: string = "") {
+    super(name)
+  }
+
+  override fn objectType(): ObjectType => ObjectType.APPID
+  override fn objectName(): string => "APPID"
+}
+
+// The application ACAD, whose extended data AutoCAD writes itself.
+let appIdDefaultName: string = "ACAD"

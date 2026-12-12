@@ -53,17 +53,15 @@ public class ContributionsHiddenVisibilityTests : SparkTestDriver
 
     private async Task<Host> StartAsync(SparkTestSecurity? security = null)
     {
-        await SeedAsync(session => session.StoreAsync(new CoSong { Title = "Gangnam Style" }, SongId));
-
         var identity = new CoIdentity { Id = Alice };
         var factory = new SparkEndpointFactory(
-            Store,
+            Database,
             [SongModel(), LyricsModel(), ContributionModel(), CurrentModel()],
             configureServices: s =>
             {
                 s.AddSingleton(identity);
                 s.AddSingleton(new CoAuditLog());
-                s.AddScoped<ISparkCurrentUser, CoCurrentUser>();
+                s.AddScoped<ISparkCurrentPrincipal, CoCurrentUser>();
                 s.AddScoped<ISatelliteAuditSink, CoAuditSink>();
                 s.AddScoped<ISparkUserNameResolver, CoNames>();
             },
@@ -74,6 +72,7 @@ public class ContributionsHiddenVisibilityTests : SparkTestDriver
             },
             security: security);
         factories.Add(factory);
+        await factory.SeedAsync(session => session.StoreAsync(new CoSong { Title = "Gangnam Style" }, SongId));
         var client = new SparkClient(factory.CreateClient(), ownsClient: true);
         clients.Add(client);
         return new Host(client, identity);

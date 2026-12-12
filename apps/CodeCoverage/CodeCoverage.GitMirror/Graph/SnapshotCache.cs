@@ -1,6 +1,7 @@
 using CodeCoverage.Git;
 using CodeCoverage.GitMirror.Mirror;
 using Microsoft.Extensions.Options;
+using MintPlayer.SourceGenerators.Attributes;
 
 namespace CodeCoverage.GitMirror.Graph;
 
@@ -9,8 +10,13 @@ namespace CodeCoverage.GitMirror.Graph;
 /// a snapshot (D27). Least recently used snapshots are dropped first; the one a request is using is never dropped under
 /// it. Concurrent requests for the same key share one creation.
 /// </summary>
-public sealed class SnapshotCache(GitRunner git, IOptions<GitMirrorOptions> options, ILogger<SnapshotCache> logger) : IAsyncDisposable
+[Register(ServiceLifetime.Singleton)]
+public sealed partial class SnapshotCache : IAsyncDisposable
 {
+    [Inject] private readonly GitRunner git;
+    [Inject] private readonly IOptions<GitMirrorOptions> options;
+    [Inject] private readonly ILogger<SnapshotCache> logger;
+
     private readonly Dictionary<string, Task<CommitGraphSnapshot>> entries = [];
 
     public long BudgetBytes => options.Value.SnapshotCacheBytes;
@@ -158,8 +164,10 @@ public sealed class SnapshotCache(GitRunner git, IOptions<GitMirrorOptions> opti
 }
 
 /// <summary>Closes idle <c>git log</c> readers periodically, so open processes do not pile up.</summary>
-public sealed class IdleReaderSweeper(SnapshotCache cache) : BackgroundService
+public sealed partial class IdleReaderSweeper : BackgroundService
 {
+    [Inject] private readonly SnapshotCache cache;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));

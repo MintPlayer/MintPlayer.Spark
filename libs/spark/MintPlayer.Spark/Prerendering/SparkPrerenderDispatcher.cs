@@ -4,6 +4,8 @@ using Microsoft.Net.Http.Headers;
 using MintPlayer.Spark.Abstractions.Prerendering;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.SourceGenerators.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MintPlayer.Spark.Prerendering;
 
@@ -17,6 +19,7 @@ namespace MintPlayer.Spark.Prerendering;
 /// included, byte for byte (SP4). Only an endpoint marked <see cref="SparkPrerenderableAttribute"/> runs.
 /// </para>
 /// </summary>
+[Register(ServiceLifetime.Singleton, "SparkPrerenderingServices", EGeneratedAccessibility.Internal, Mode = ERegistrationMode.TryAdd)]
 internal sealed class SparkPrerenderDispatcher
 {
     /// <summary>

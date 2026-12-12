@@ -142,6 +142,109 @@
 	</Target>
 
 	<!--
+	  The open-source licences of the NuGet packages an application ships (docs/mercator_PRD.md §5.54).
+
+	  On build and publish of an executable, this lists every package whose assets are copied next to the application
+	  (managed, native and runtime-specific ones) into spark-licenses/packages.tsv, one tab-separated line per package:
+	  id, version, licence expression, licence file, licence URL, project URL, copyright. A licence file that the
+	  nuspec names (<license type="file">) is copied to spark-licenses/files/. The application reads both through
+	  SparkLicenseList (MintPlayer.Spark.Legal). Plain MSBuild: an inline task, no Node.
+
+	  Opt-out: <SparkPackageLicences>false</SparkPackageLicences>. A library, a test project and a build without a
+	  restored package root are skipped.
+	-->
+	<PropertyGroup>
+		<_SparkLicencesApply Condition="'$(OutputType)' == 'Exe' And '$(IsTestProject)' != 'true' And '$(SparkPackageLicences)' != 'false' And '$(NuGetPackageRoot)' != ''">true</_SparkLicencesApply>
+	</PropertyGroup>
+
+	<UsingTask TaskName="SparkWritePackageLicences"
+	           TaskFactory="RoslynCodeTaskFactory"
+	           AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+		<ParameterGroup>
+			<Packages ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+			<PackageRoot ParameterType="System.String" Required="true" />
+			<OutputDirectory ParameterType="System.String" Required="true" />
+		</ParameterGroup>
+		<Task>
+			<Using Namespace="System.IO" />
+			<Using Namespace="System.Linq" />
+			<Using Namespace="System.Text" />
+			<Using Namespace="System.Xml.Linq" />
+			<Code Type="Fragment" Language="cs"><![CDATA[
+				Func<string, string> clean = s => string.Join(" ", (s ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+				var found = new SortedDictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+				var filesDirectory = Path.Combine(OutputDirectory, "files");
+				foreach (var item in Packages)
+				{
+					var id = item.GetMetadata("NuGetPackageId");
+					var version = item.GetMetadata("NuGetPackageVersion");
+					if (id.Length == 0 || version.Length == 0 || found.ContainsKey(id + " " + version))
+						continue;
+
+					var folder = Path.Combine(PackageRoot, id.ToLowerInvariant(), version.ToLowerInvariant());
+					var nuspec = Path.Combine(folder, id.ToLowerInvariant() + ".nuspec");
+					string expression = "", file = "", licenseUrl = "", projectUrl = "", copyright = "";
+					if (File.Exists(nuspec))
+					{
+						var metadata = XDocument.Load(nuspec).Descendants().First(e => e.Name.LocalName == "metadata");
+						Func<string, XElement> child = name => metadata.Elements().FirstOrDefault(e => e.Name.LocalName == name);
+						var license = child("license");
+						if (license != null && (string)license.Attribute("type") == "file")
+						{
+							var source = Path.Combine(folder, license.Value.Trim().Replace('/', Path.DirectorySeparatorChar));
+							if (File.Exists(source))
+							{
+								Directory.CreateDirectory(filesDirectory);
+								file = id + "." + version + ".txt";
+								File.Copy(source, Path.Combine(filesDirectory, file), true);
+							}
+						}
+						else if (license != null)
+						{
+							expression = clean(license.Value);
+						}
+						licenseUrl = clean(child("licenseUrl")?.Value);
+						projectUrl = clean(child("projectUrl")?.Value);
+						copyright = clean(child("copyright")?.Value);
+					}
+					found[id + " " + version] = new[] { id, version, expression, file, licenseUrl, projectUrl, copyright };
+				}
+
+				var text = new StringBuilder();
+				foreach (var line in found.Values)
+					text.Append(string.Join("\t", line)).Append('\n');
+				Directory.CreateDirectory(OutputDirectory);
+				var list = Path.Combine(OutputDirectory, "packages.tsv");
+				if (!File.Exists(list) || File.ReadAllText(list) != text.ToString())
+					File.WriteAllText(list, text.ToString(), new UTF8Encoding(false));
+			]]></Code>
+		</Task>
+	</UsingTask>
+
+	<Target Name="SparkWritePackageLicences"
+	        DependsOnTargets="ResolvePackageAssets"
+	        AfterTargets="CopyFilesToOutputDirectory"
+	        Condition="'$(_SparkLicencesApply)' == 'true'">
+		<SparkWritePackageLicences Packages="@(RuntimeCopyLocalItems);@(NativeCopyLocalItems);@(RuntimeTargetsCopyLocalItems)"
+		                           PackageRoot="$(NuGetPackageRoot)"
+		                           OutputDirectory="$(OutDir)spark-licenses" />
+	</Target>
+
+	<Target Name="_SparkPublishPackageLicences"
+	        DependsOnTargets="SparkWritePackageLicences"
+	        BeforeTargets="ComputeResolvedFilesToPublishList"
+	        Condition="'$(_SparkLicencesApply)' == 'true'">
+		<!-- Two steps: in a target, an unqualified %(Filename) on ResolvedFileToPublish batches over the items it already
+		     holds, which gave every licence file one RelativePath (NETSDK1152 in the images' publish, #751). -->
+		<ItemGroup>
+			<_SparkLicenceOutput Include="$(OutDir)spark-licenses/**" />
+			<ResolvedFileToPublish Include="@(_SparkLicenceOutput)"
+			                       RelativePath="spark-licenses/%(_SparkLicenceOutput.RecursiveDir)%(_SparkLicenceOutput.Filename)%(_SparkLicenceOutput.Extension)"
+			                       CopyToPublishDirectory="PreserveNewest" />
+		</ItemGroup>
+	</Target>
+
+	<!--
 	  Spark's configuration files, handed to the compiler so generators and analyzers can read them.
 	  Imported AFTER the consuming project's body on purpose - see the note in spark.props - so a
 	  consumer's SparkAppDataDir override is already in effect here.
