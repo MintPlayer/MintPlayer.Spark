@@ -12,6 +12,8 @@
   },
   "workspaces": [
     "libs/node_packages/ng-spark",
+    "libs/node_packages/preset-diff",
+    "libs/node_packages/keymap",
     "apps/DemoApp/DemoApp/ClientApp",
     "apps/Fleet/Fleet/ClientApp",
     "apps/HR/HR/ClientApp",
@@ -46,7 +48,7 @@
     "@mintplayer/dailymotion-player": "^20.1.0",
     "@mintplayer/file-player": "^20.1.0",
     "@mintplayer/ng-animations": "22.1.2",
-    "@mintplayer/ng-bootstrap": "^22.38.0",
+    "@mintplayer/ng-bootstrap": "^22.39.0",
     "@mintplayer/ng-click-outside": "^22.2.1",
     "@mintplayer/ng-focus-on-load": "^22.1.2",
     "@mintplayer/ng-video-player": "^22.3.0",

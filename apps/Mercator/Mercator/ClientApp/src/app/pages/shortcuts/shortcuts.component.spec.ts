@@ -2,19 +2,19 @@ import { HttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { SPARK_AUTH_STATE } from '@mintplayer/ng-spark';
+import { SparkAuthService } from '@mintplayer/ng-spark/auth/core';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
-import { of } from 'rxjs';
+import { of, throwError, type Observable } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ShortcutsComponent from './shortcuts.component';
 
 /** The page on the keymap engine (PRD §4.7): rows, the recorder, the clash prompt and the diff that is saved. */
 describe('ShortcutsComponent', () => {
-  let stored: { shortcutPreset: string; shortcutChanges: unknown[] };
+  let stored: Record<string, unknown>;
   const http = {
-    get: vi.fn(() => of(stored)),
-    put: vi.fn((_url: string, body: { shortcutPreset: string; shortcutChanges: unknown[] }) => {
-      stored = body;
+    get: vi.fn((): Observable<unknown> => of(stored)),
+    put: vi.fn((_url: string, body: Record<string, unknown>) => {
+      stored = { ...stored, ...body };
       return of(stored);
     }),
   };
@@ -24,7 +24,7 @@ describe('ShortcutsComponent', () => {
       providers: [
         provideRouter([]),
         { provide: HttpClient, useValue: http },
-        { provide: SPARK_AUTH_STATE, useValue: signal({ isAuthenticated: true }) },
+        { provide: SparkAuthService, useValue: { user: signal({ isAuthenticated: true, userName: 'ann' }), settled: signal(true) } },
         { provide: SparkLanguageService, useValue: { language: signal('en'), t: (key: string) => key } },
       ],
     });
@@ -39,6 +39,8 @@ describe('ShortcutsComponent', () => {
     (element as HTMLElement).click();
     fixture.detectChanges();
     await fixture.whenStable();
+    // What follows a save is a few promises later, which nothing reports as pending.
+    await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
   };
   const press = async (fixture: { detectChanges(): void; whenStable(): Promise<void> }, init: KeyboardEventInit & { key: string; code: string }): Promise<void> => {
@@ -130,5 +132,46 @@ describe('ShortcutsComponent', () => {
     search.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(root.querySelector('[data-shortcuts-empty]')).not.toBeNull();
+  });
+
+  it('changes nothing while the stored shortcuts are not there, and a second try brings them (tool windows PRD D15)', async () => {
+    http.get.mockReturnValueOnce(throwError(() => new Error('500')));
+    const fixture = await mount();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-shortcuts-load-failed]')).not.toBeNull();
+    expect(root.querySelector('[data-shortcut-row]')).toBeNull();
+    for (const button of ['reset-autocad', 'reset-pythagoras', 'save']) expect((root.querySelector(`[data-shortcuts-${button}]`) as HTMLButtonElement).disabled).toBe(true);
+
+    await click(fixture, root.querySelector('[data-shortcuts-retry]'));
+    expect(root.querySelector('[data-shortcuts-load-failed]')).toBeNull();
+    expect(root.querySelector('[data-shortcuts-preset]')!.getAttribute('data-preset')).toBe('autocad');
+    expect(row(root, 'move')).not.toBeNull();
+  });
+
+  const choose = async (fixture: Awaited<ReturnType<typeof mount>>, preset: string): Promise<void> => {
+    const root = fixture.nativeElement as HTMLElement;
+    await click(fixture, root.querySelector(`[data-shortcuts-reset-${preset}]`));
+    await click(fixture, root.querySelector('[data-shortcuts-reset-confirm]'));
+  };
+
+  it('offers the tool set of the preset just chosen, and takes it on Yes (tool windows PRD D24)', async () => {
+    const fixture = await mount();
+    const root = fixture.nativeElement as HTMLElement;
+    await choose(fixture, 'pythagoras');
+    expect(http.put).toHaveBeenLastCalledWith('/api/mercator/settings', { shortcutPreset: 'pythagoras', shortcutChanges: [] });
+    expect(root.querySelector('[data-shortcuts-tool-offer]')).not.toBeNull();
+    await click(fixture, root.querySelector('[data-shortcuts-tool-offer-yes]'));
+    expect(http.put).toHaveBeenLastCalledWith('/api/mercator/settings', { toolPreset: 'pythagoras', toolChanges: [] });
+    expect(root.querySelector('[data-shortcuts-tool-offer]')).toBeNull();
+  });
+
+  it('offers nothing to a user with windows of their own, and leaves them as they are (tool windows PRD SC3a)', async () => {
+    const toolChanges = [{ op: 'remove', id: 'cmd:break', parent: null, after: null, before: null, data: null }];
+    stored = { ...stored, toolPreset: 'all', toolChanges };
+    const fixture = await mount();
+    const root = fixture.nativeElement as HTMLElement;
+    await choose(fixture, 'pythagoras');
+    expect(root.querySelector('[data-shortcuts-tool-offer]')).toBeNull();
+    expect(stored['toolChanges']).toBe(toolChanges);
   });
 });

@@ -64,7 +64,7 @@ public class MercatorDraftingStylesTests : MercatorBrowserTest
     /// </summary>
     private static async Task OpenLayersAsync(IPage page)
     {
-        await page.Locator("[data-tool-window='properties'] [data-tool='layers']").ClickAsync();
+        await Tool(page, "properties", "layers").ClickAsync();
         await Pw.Expect(page.Locator("[data-layers-panel]")).ToBeVisibleAsync();
     }
 

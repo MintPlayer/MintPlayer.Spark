@@ -1,0 +1,132 @@
+<p class="hint">{{ 'app.toolsCustomizeHint' | t }}</p>
+
+@switch (tools.saveState()) {
+  @case ('failed') {
+    <bs-alert color="danger" data-tools-save-failed>
+      {{ 'app.toolsSaveFailed' | t }}
+      <span class="actions">
+        <button type="button" [color]="colors.secondary" [title]="'app.toolsSaveRetryTitle' | t" (click)="tools.flush()" data-tools-save-retry>{{ 'app.toolsRetry' | t }}</button>
+      </span>
+    </bs-alert>
+  }
+}
+
+<bs-form>
+  <fieldset class="sets" role="radiogroup" aria-labelledby="customize-tool-set" [title]="'app.toolSetTitle' | t">
+    <legend id="customize-tool-set">{{ 'app.toolSet' | t }}</legend>
+    @for (set of sets; track set.id) {
+      <bs-radio
+        name="customize-tool-set"
+        [value]="set.id"
+        [checked]="(asking()?.set ?? tools.set()) === set.id"
+        (checkedChange)="$event && choose(set.id)"
+        [attr.data-tool-set]="set.id"
+      >
+        {{ set.title | t }}
+      </bs-radio>
+    }
+  </fieldset>
+
+  @if (asking()) {
+    <bs-alert color="warning" data-tool-set-question>
+      {{ 'app.toolSetConfirm' | t }}
+      <span class="actions">
+        <button type="button" [color]="colors.primary" [title]="'app.toolSetConfirmTitle' | t" (click)="confirm()" data-tool-set-confirm>{{ 'app.shortcutsConfirm' | t }}</button>
+        <button type="button" [color]="colors.secondary" (click)="asking.set(null)" data-tool-set-cancel>{{ 'common.cancel' | t }}</button>
+      </span>
+    </bs-alert>
+  }
+  @if (offered(); as preset) {
+    <bs-alert color="info" data-tool-set-offer>
+      {{ offerText(preset) }}
+      <span class="actions">
+        <button type="button" [color]="colors.primary" (click)="answerOffer(true)" data-tool-set-offer-yes>{{ 'app.optionYes' | t }}</button>
+        <button type="button" [color]="colors.secondary" (click)="answerOffer(false)" data-tool-set-offer-no>{{ 'app.optionNo' | t }}</button>
+      </span>
+    </bs-alert>
+  }
+
+  <h2 class="title">{{ 'app.toolsWindows' | t }}</h2>
+  <ul class="windows">
+    @for (row of windows(); track row.pane) {
+      @let visible = open().has(row.pane);
+      <li [attr.data-customize-window]="row.pane">
+        <div class="window">
+          <button
+            type="button"
+            class="icon"
+            [title]="row.name + ': ' + ('app.editorWindowToggleTitle' | t)"
+            [attr.aria-label]="row.name"
+            [attr.aria-pressed]="visible"
+            (click)="toggled.emit(row.pane)"
+            data-customize-show
+          >
+            <spark-icon [name]="visible ? 'check2-square' : 'square'" />
+          </button>
+          <spark-icon [name]="row.icon" />
+          @if (renaming() === row.pane) {
+            <input
+              #nameField
+              type="text"
+              autocomplete="off"
+              [attr.maxlength]="maxName"
+              [value]="row.name"
+              [attr.aria-label]="'app.toolsWindowName' | t"
+              (keydown.enter)="rename(row.pane, $any($event.target).value)"
+              (keydown.escape)="renaming.set(null)"
+              (blur)="rename(row.pane, $any($event.target).value)"
+              data-customize-name
+            />
+          } @else {
+            <button type="button" class="name" [title]="'app.toolsShowTitle' | t" (click)="shown.emit(row.pane)" data-customize-front>{{ row.name }}</button>
+            <button
+              type="button"
+              class="icon"
+              [title]="'app.toolsRenameTitle' | t"
+              [attr.aria-label]="('app.fmRename' | t) + ': ' + row.name"
+              (click)="renaming.set(row.pane)"
+              data-customize-rename
+            >
+              <spark-icon name="pencil" />
+            </button>
+            <button
+              type="button"
+              class="icon"
+              [title]="'app.toolsRemoveTitle' | t"
+              [attr.aria-label]="('app.shortcutsRemove' | t) + ': ' + row.name"
+              (click)="askRemove(row.window)"
+              data-customize-remove
+            >
+              <spark-icon name="trash" />
+            </button>
+          }
+        </div>
+        @if (removing() === row.pane) {
+          <bs-alert color="warning" data-customize-remove-question>
+            {{ removeText(row.name) }}
+            <span class="actions">
+              <button type="button" [color]="colors.danger" (click)="remove(row.pane)" data-customize-remove-confirm>{{ 'app.shortcutsRemove' | t }}</button>
+              <button type="button" [color]="colors.secondary" (click)="removing.set(null)" data-customize-remove-cancel>{{ 'common.cancel' | t }}</button>
+            </span>
+          </bs-alert>
+        }
+      </li>
+    }
+  </ul>
+</bs-form>
+
+@if (full()) {
+  <p class="hint" data-customize-full>{{ fullText() }}</p>
+}
+<div class="buttons">
+  <button type="button" [color]="colors.secondary" [title]="'app.toolsNewWindowTitle' | t" [disabled]="full()" (click)="newWindow()" data-customize-new>
+    <spark-icon name="plus-square" />
+    {{ 'app.toolsNewWindow' | t }}
+  </button>
+  <button type="button" [color]="colors.secondary" [title]="'app.toolsResetAllTitle' | t" [disabled]="!tools.changed()" (click)="askResetAll()" data-customize-reset-all>
+    <spark-icon name="arrow-counterclockwise" />
+    {{ 'app.toolsResetAll' | t }}
+  </button>
+  <button type="button" [color]="colors.primary" [title]="'app.toolsDoneTitle' | t" (click)="done.emit()" data-customize-done>{{ 'app.textDone' | t }}</button>
+  <span class="saved" role="status" data-customize-saved>{{ tools.saveState() === 'saved' ? ('app.toolsSaved' | t) : '' }}</span>
+</div>

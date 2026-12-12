@@ -6,7 +6,7 @@ import {
   WebhookVerificationError,
   WebhookVerificationFailure,
   WebhookVerifierOptions,
-} from './verify';
+} from './verify.js';
 
 /** The `ping` event a producer sends when an endpoint is created or changed. */
 export const pingEventType = 'ping';

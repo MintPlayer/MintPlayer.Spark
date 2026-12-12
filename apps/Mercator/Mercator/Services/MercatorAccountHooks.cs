@@ -111,7 +111,8 @@ public sealed partial class MercatorFoldersPersonalData : ISparkPersonalDataCont
 
 /// <summary>
 /// The account's settings in "Download my data" (docs/mercator_shortcuts_PRD.md D24): the LINK default, the keyboard
-/// preset and the changes over it, or the defaults when the user never saved any.
+/// preset and the tool set (docs/mercator_tool_customization_PRD.md D13) with the changes over them, or the defaults when
+/// the user never saved any.
 /// </summary>
 [Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
 public sealed partial class MercatorSettingsPersonalData : ISparkPersonalDataContributor

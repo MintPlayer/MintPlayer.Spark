@@ -62,6 +62,9 @@ COPY . .
 #   checks its pinned SHA-256 (docs/mercator_PRD.md §5.25).
 # - @mintplayer/mercator-cad: the DWG/DXF library's TypeScript twin. tools/polyglot-generate.mjs restores the Polyglot
 #   CLI that Mercator.Cad.csproj pins, and transpiles pg/**/*.pg.
+# NX_DAEMON=false: Nx leaves its daemon off in Docker, but doesn't recognise an image build (it looks for /.dockerenv). The
+# daemon stops itself when the generated files change what is ignored, and took a build down with it (2026-12-12, #824).
+ENV NX_DAEMON=false
 WORKDIR /src
 RUN npm ci
 RUN npx nx run @spark-apps/mercator:build --configuration=production --skip-nx-cache

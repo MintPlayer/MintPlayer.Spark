@@ -1,19 +1,24 @@
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
+  diffOf,
+  draftOf,
   formatBinding,
-  GESTURE_COMMANDS,
-  gestureTargetOf,
   label,
+  ownersOf,
   parseBinding,
   refusal,
-  resolve,
+  rowChanged,
   strokeOf,
+  unknownChanges,
+  withBinding,
+  withoutBinding,
+  withRowReset,
   type BindingKind,
   type Change,
-  type CommandGroup,
-  type Preset,
-} from '@mintplayer/mercator-core';
+  type Draft,
+} from '@mintplayer/keymap';
+import { GESTURE_COMMANDS, gestureTargetOf, KEYMAP_RULES, resolveKeymap, type CommandGroup, type KeyboardPresetId } from '@mintplayer/mercator-core';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsBadgeComponent } from '@mintplayer/ng-bootstrap/badge';
@@ -24,7 +29,7 @@ import { sanitizeReturnUrl } from '@mintplayer/ng-spark/auth/models';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
-import { diffOf, draftOf, ownersOf, rowChanged, unknownChanges, withBinding, withoutBinding, withRowReset, type Draft } from '../../keymap/keymap-draft';
+import { ToolSetService } from '../../editor/tool-set.service';
 import { KeymapService } from '../../keymap/keymap.service';
 import { VIEWER_COMMANDS } from '../../viewer/viewer-commands';
 
@@ -104,6 +109,7 @@ const changesKey = (changes: readonly Change[]): string =>
 })
 export default class ShortcutsComponent {
   private readonly service = inject(KeymapService);
+  private readonly tools = inject(ToolSetService);
   private readonly lang = inject(SparkLanguageService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -114,12 +120,16 @@ export default class ShortcutsComponent {
   /** Where "Back to the drawing" goes: a local path, as Spark's sign-in pages require, or the home page. */
   protected readonly back = computed(() => this.router.parseUrl(sanitizeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'), '/')));
 
-  protected readonly preset = signal<Preset['id']>(this.service.settings().preset);
+  /** Whether the stored shortcuts are there. Until they are, nothing is saved over them (tool windows PRD D15). */
+  protected readonly loading = this.service.status;
+  protected readonly preset = signal<KeyboardPresetId>(this.service.settings().preset);
   protected readonly draft = signal<Draft>({});
   protected readonly search = signal('');
   /** The preset a Reset waits for the answer on. */
-  protected readonly resetting = signal<Preset['id'] | null>(null);
+  protected readonly resetting = signal<KeyboardPresetId | null>(null);
   protected readonly status = signal<'idle' | 'saving' | 'saved' | 'failed'>('idle');
+  /** The tool set of the preset just chosen, while it is offered (tool windows PRD D24). */
+  protected readonly offered = signal<KeyboardPresetId | null>(null);
   /** The row and kind being added to, and what was proposed for it. */
   protected readonly adding = signal<{ readonly command: string; readonly kind: BindingKind } | null>(null);
   protected readonly proposal = signal<Proposal | null>(null);
@@ -128,7 +138,7 @@ export default class ShortcutsComponent {
   /** The preset's own bindings: what a row is compared with. */
   private readonly base = computed(() =>
     draftOf(
-      resolve({ commands: VIEWER_COMMANDS.map(({ id, aliases }) => ({ id, aliases })), preset: this.preset(), platform: this.platform }),
+      resolveKeymap({ commands: VIEWER_COMMANDS.map(({ id, aliases }) => ({ id, aliases })), preset: this.preset(), platform: this.platform }),
       IDS,
     ),
   );
@@ -138,6 +148,8 @@ export default class ShortcutsComponent {
   protected readonly dirty = computed(() => changesKey(this.pending()) !== changesKey(this.service.settings().changes));
 
   protected readonly groups = computed<GroupView[]>(() => {
+    // The default's rows would pass for the user's own.
+    if (this.loading() === 'failed') return [];
     const language = this.lang.language();
     const query = folded(this.search());
     const draft = this.draft();
@@ -171,18 +183,24 @@ export default class ShortcutsComponent {
   constructor() {
     // The stored settings (loaded, saved here or in another tab) become the working copy.
     effect(() => {
-      const settings = this.service.settings();
+      this.service.settings();
       this.service.keymap();
-      untracked(() => {
-        this.preset.set(settings.preset);
-        this.draft.set(draftOf(this.service.keymap(), IDS));
-      });
+      untracked(() => this.takeStored());
     });
     // A recorder, the alias field or the pad takes the focus when it opens.
     effect(() => this.capture()?.nativeElement.focus());
   }
 
-  protected presetName = (id: Preset['id']): string => (id === 'autocad' ? 'app.shortcutsPresetAutocad' : 'app.shortcutsPresetPythagoras');
+  private takeStored(): void {
+    this.preset.set(this.service.settings().preset);
+    this.draft.set(draftOf(this.service.keymap(), IDS));
+  }
+
+  protected retry(): void {
+    void this.service.reload();
+  }
+
+  protected presetName = (id: KeyboardPresetId): string => (id === 'autocad' ? 'app.shortcutsPresetAutocad' : 'app.shortcutsPresetPythagoras');
 
   protected nameOf(id: string): string {
     const key = NAMES.get(id);
@@ -199,8 +217,9 @@ export default class ShortcutsComponent {
 
   // ---- Presets ----------------------------------------------------------------------------------------------------
 
-  protected askReset(preset: Preset['id']): void {
+  protected askReset(preset: KeyboardPresetId): void {
     this.cancelAdding();
+    this.offered.set(null);
     this.resetting.set(preset);
   }
 
@@ -208,7 +227,22 @@ export default class ShortcutsComponent {
     const preset = this.resetting();
     if (preset === null) return;
     this.resetting.set(null);
-    await this.store(preset, []);
+    const before = this.service.settings().preset;
+    if (!(await this.store(preset, []))) return;
+    // What was only in the working copy goes too.
+    this.takeStored();
+    if (preset !== before && this.tools.canOffer(preset)) this.offered.set(preset);
+  }
+
+  /** The answer to the offer of the tool set with the preset's name (tool windows PRD D24). */
+  protected answerOffer(take: boolean): void {
+    const set = this.offered();
+    this.offered.set(null);
+    if (take && set !== null) void this.tools.choose(set);
+  }
+
+  protected offerText(preset: KeyboardPresetId): string {
+    return this.lang.t('app.toolSetOfferTools').replace('{0}', this.lang.t(this.presetName(preset)));
   }
 
   protected resetRow(command: string): void {
@@ -222,13 +256,15 @@ export default class ShortcutsComponent {
     await this.store(this.preset(), this.pending());
   }
 
-  private async store(preset: Preset['id'], changes: readonly Change[]): Promise<void> {
+  private async store(preset: KeyboardPresetId, changes: readonly Change[]): Promise<boolean> {
     this.status.set('saving');
     try {
       await this.service.save(preset, changes);
       this.status.set('saved');
+      return true;
     } catch {
       this.status.set('failed');
+      return false;
     }
   }
 
@@ -295,7 +331,7 @@ export default class ShortcutsComponent {
       this.proposal.set({ value, label: shown, problem: 'app.shortcutsRefusedInvalid', owners: [] });
       return;
     }
-    const owners = ownersOf(this.draft(), IDS, adding.command, adding.kind, parsed.value);
+    const owners = ownersOf(this.draft(), IDS, adding.command, adding.kind, parsed.value, KEYMAP_RULES);
     if (owners.length === 0) {
       this.take(adding.command, adding.kind, parsed.value);
       return;

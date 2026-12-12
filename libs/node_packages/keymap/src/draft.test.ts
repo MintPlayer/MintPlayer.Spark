@@ -1,15 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { resolve, type Change } from '@mintplayer/mercator-core';
-import { VIEWER_COMMANDS } from '../viewer/viewer-commands';
-import { bindingsOf, diffOf, draftOf, ownersOf, rowChanged, unknownChanges, valuesOf, withBinding, withoutBinding, withRowReset } from './keymap-draft';
+import { bindingsOf, diffOf, draftOf, isChange, ownersOf, rowChanged, unknownChanges, valuesOf, withBinding, withoutBinding, withRowReset, type Change } from './index';
+import { IDS as ids, keymapOf, RULES } from './testing/drawing-app';
 
-const commands = VIEWER_COMMANDS.map(({ id, aliases }) => ({ id, aliases }));
-const ids = commands.map((c) => c.id);
-const keymapOf = (preset: 'autocad' | 'pythagoras', changes: readonly Change[] = [], platform: 'windows' | 'mac' = 'windows') =>
-  resolve({ commands, preset, changes, platform });
-
-describe('the settings page draft (D13)', () => {
-  const base = draftOf(keymapOf('autocad'), ids);
+describe("a settings page's draft", () => {
+  const base = draftOf(keymapOf(), ids);
 
   it('has no changes when nothing was edited', () => {
     expect(diffOf(base, base)).toEqual([]);
@@ -31,7 +25,7 @@ describe('the settings page draft (D13)', () => {
     draft = withoutBinding(draft, 'erase', 'key', 'Delete');
     draft = withBinding(draft, 'erase', 'alias', 'KILL');
     const changes = diffOf(draft, base);
-    const back = draftOf(keymapOf('autocad', changes), ids);
+    const back = draftOf(keymapOf({ changes }), ids);
     for (const id of ids) {
       for (const kind of ['key', 'alias', 'gesture'] as const) {
         expect([...valuesOf(back, id, kind)].sort()).toEqual([...valuesOf(draft, id, kind)].sort());
@@ -46,21 +40,24 @@ describe('the settings page draft (D13)', () => {
     expect(diffOf(withRowReset(draft, base, 'move'), base)).toEqual([]);
   });
 
-  it('names the commands that already hold a key, a gesture or an alias (D18)', () => {
-    expect(ownersOf(base, ids, 'move', 'key', 'Mod+K')).toEqual(['palette']);
+  it('names the commands that already hold a key, a gesture or an alias', () => {
+    expect(ownersOf(base, ids, 'move', 'key', 'Mod+K')).toEqual(['properties']);
     expect(ownersOf(base, ids, 'move', 'key', 'Mod+Shift+M')).toEqual([]);
-    expect(ownersOf(base, ids, 'move', 'alias', 'CO')).not.toEqual([]);
+    expect(ownersOf(base, ids, 'move', 'alias', 'CO')).toEqual(['copy']);
     expect(ownersOf(base, ids, 'move', 'alias', 'MOVE')).toEqual([]);
     expect(ownersOf(base, ids, 'copy', 'alias', 'MOVE')).toEqual(['move']);
+    // The app's rules decide whether two double clicks meet.
+    expect(ownersOf(base, ids, 'copyStyle', 'gesture', 'DoubleClick', RULES)).toEqual([]);
+    expect(ownersOf(base, ids, 'copyStyle', 'gesture', 'DoubleClick')).toEqual(['zoomExtents']);
   });
 
   it('moves a key with Replace: it leaves the owner and joins the row', () => {
-    let draft = withoutBinding(base, 'palette', 'key', 'Mod+K');
+    let draft = withoutBinding(base, 'properties', 'key', 'Mod+K');
     draft = withBinding(draft, 'move', 'key', 'Mod+K');
     expect(ownersOf(draft, ids, 'move', 'key', 'Mod+K')).toEqual([]);
     expect(diffOf(draft, base)).toEqual([
       { command: 'move', kind: 'key', op: 'add', value: 'Mod+K' },
-      { command: 'palette', kind: 'key', op: 'remove', value: 'Mod+K' },
+      { command: 'properties', kind: 'key', op: 'remove', value: 'Mod+K' },
     ]);
     expect(bindingsOf(draft).filter((b) => b.value === 'Mod+K')).toHaveLength(1);
   });
@@ -71,5 +68,10 @@ describe('the settings page draft (D13)', () => {
       { command: 'move', kind: 'key', op: 'add', value: 'Mod+Shift+M' },
     ];
     expect(unknownChanges(stored, ids)).toEqual([stored[0]]);
+  });
+
+  it('knows a stored change from anything else', () => {
+    const change: Change = { command: 'move', kind: 'key', op: 'add', value: 'Mod+Shift+M' };
+    expect([change, null, 'x', { ...change, command: 1 }, { ...change, kind: 'wheel' }, { ...change, op: 'swap' }, {}].map(isChange)).toEqual([true, false, false, false, false, false, false]);
   });
 });

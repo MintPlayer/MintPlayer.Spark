@@ -1,7 +1,10 @@
-import type { Binding, Preset } from './keymap';
+import { resolve, type Binding, type Change, type Keymap, type KeymapRules, type Platform, type Preset, type When } from '@mintplayer/keymap';
 
 // The keymap's data (PRD docs/mercator_shortcuts_PRD.md §4.4, §4.5, D15, D16): the base layer, the two presets and the
-// per-command "when" table. The engine (keymap.ts) holds the rules; this file holds only what a table says.
+// per-command "when" table. The engine is `@mintplayer/keymap`; this file holds only what a table says.
+
+/** The keyboard presets a user can choose. */
+export type KeyboardPresetId = 'autocad' | 'pythagoras';
 
 const key = (command: string, value: string): Binding => ({ command, kind: 'key', value });
 const alias = (command: string, value: string): Binding => ({ command, kind: 'alias', value });
@@ -39,7 +42,7 @@ export const BASE_BINDINGS: readonly Binding[] = [
 ];
 
 /** AutoCAD's keys over the base (its 2025 shortcut table), and its command names as aliases. */
-export const AUTOCAD_PRESET: Preset = {
+export const AUTOCAD_PRESET: Preset<KeyboardPresetId> = {
   id: 'autocad',
   bindings: [
     key('toggleGroups', 'Mod+H'),
@@ -62,7 +65,7 @@ export const AUTOCAD_PRESET: Preset = {
 };
 
 /** Pythagoras 2025's keys over the base (its menu accelerators and help); it has no typed aliases. */
-export const PYTHAGORAS_PRESET: Preset = {
+export const PYTHAGORAS_PRESET: Preset<KeyboardPresetId> = {
   id: 'pythagoras',
   bindings: [
     key('palette', 'Mod+Shift+K'),
@@ -83,13 +86,10 @@ export const PYTHAGORAS_PRESET: Preset = {
   ],
 };
 
-export const PRESETS: readonly Preset[] = [AUTOCAD_PRESET, PYTHAGORAS_PRESET];
+export const PRESETS: readonly Preset<KeyboardPresetId>[] = [AUTOCAD_PRESET, PYTHAGORAS_PRESET];
 
 /** The preset of a visitor and of a new account (D8). */
-export const DEFAULT_PRESET: Preset['id'] = 'pythagoras';
-
-/** Where a command's key acts (D15): in a text field too, while a command prompts, or only while idle. */
-export type When = 'field' | 'prompt' | 'idle';
+export const DEFAULT_PRESET: KeyboardPresetId = 'pythagoras';
 
 const WHEN: Readonly<Record<string, When>> = {
   // Acts from a text field as well (as today).
@@ -138,3 +138,18 @@ export const GESTURE_COMMANDS: ReadonlySet<string> = new Set([
 const NOTHING_GESTURES: ReadonlySet<string> = new Set(['zoomExtents']);
 
 export const gestureTargetOf = (command: string): GestureTarget => (NOTHING_GESTURES.has(command) ? 'nothing' : 'shape');
+
+/** What the engine asks of Mercator's commands. */
+export const KEYMAP_RULES: KeymapRules = { whenOf, gestureTargetOf };
+
+/** A user's effective bindings: the base layer, their preset (an unknown one is the default, D8) and their own changes. */
+export function resolveKeymap(input: {
+  /** The registry's commands: ids and their base aliases. */
+  readonly commands: readonly { readonly id: string; readonly aliases: readonly string[] }[];
+  readonly preset: KeyboardPresetId;
+  readonly changes?: readonly Change[];
+  readonly platform: Platform;
+}): Keymap {
+  const preset = PRESETS.find(({ id }) => id === input.preset) ?? PRESETS.find(({ id }) => id === DEFAULT_PRESET)!;
+  return resolve({ ...input, base: BASE_BINDINGS, preset, rules: KEYMAP_RULES });
+}

@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import type { ToolState } from './tool-modes';
+import { toolCommands, toolShown } from './tool-commands';
+
+const t = (key: string): string => key;
+const state = (over: Partial<ToolState> = {}): ToolState => ({ ready: true, editing: true, active: null, pointer: 'select', groups: true, touchSelect: null, ...over });
+const of = (id: string, tool: ToolState | null = state()) => toolCommands(tool ?? undefined, t).find((command) => command.id === id)!;
+
+describe('toolCommands', () => {
+  it('names a tool with what can be typed for it, and its category as the keyboard page does', () => {
+    expect(of('line')).toMatchObject({ label: 'app.cmdLine (L)', title: 'app.cmdLineTitle (L)', icon: 'tool-line', category: 'app.shortcutsGroupDraw' });
+  });
+
+  it('presses the running tool, and gives a mode its state either way (lasso PRD D12)', () => {
+    expect(of('line').pressed).toBeNull();
+    expect(of('line', state({ active: 'line', pointer: null })).pressed).toBe(true);
+    expect(of('select').pressed).toBe(true);
+    expect(of('lasso').pressed).toBe(false);
+    expect(of('toggleGroups', state({ groups: false })).pressed).toBe(false);
+  });
+
+  it('waits for the drawing, and for the lease when the tool edits (§5.36)', () => {
+    for (const id of ['line', 'zoomIn', 'measureDistance']) {
+      expect(of(id, null).disabled).toBe(true);
+      expect(of(id, state({ ready: false })).disabled).toBe(true);
+      expect(of(id).disabled).toBe(false);
+    }
+    const looking = state({ editing: false, pointer: 'pan' });
+    expect(of('line', looking).disabled).toBe(true);
+    expect(of('select', looking).disabled).toBe(true);
+    expect(of('zoomIn', looking).disabled).toBe(false);
+    expect(of('pan', looking).disabled).toBe(false);
+  });
+
+  it('offers every command once, and only those with an icon (tool windows PRD D10)', () => {
+    const ids = toolCommands(state(), t).map((command) => command.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual(expect.arrayContaining(['trim', 'connectTrim', 'cycleSize']));
+    expect(ids).not.toContain('undo');
+  });
+});
+
+describe('toolShown (tool windows PRD D12)', () => {
+  it('leaves out the style drawing’s tools, the finger’s, and what this version does not know', () => {
+    expect(toolShown('line', false, false)).toBe(true);
+    expect([toolShown('hotspot', false, false), toolShown('hotspot', true, false)]).toEqual([false, true]);
+    expect([toolShown('selectAdd', false, false), toolShown('selectAdd', false, true)]).toEqual([false, true]);
+    expect(toolShown('somethingNewer', true, true)).toBe(false);
+  });
+});

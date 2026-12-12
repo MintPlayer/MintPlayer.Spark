@@ -7,11 +7,11 @@
       {{ 'app.shortcutsPreset' | t }}
       <bs-badge color="primary" data-shortcuts-preset [attr.data-preset]="preset()">{{ presetName(preset()) | t }}</bs-badge>
     </span>
-    <button type="button" [color]="colors.secondary" [title]="'app.shortcutsResetAutocadTitle' | t" (click)="askReset('autocad')" data-shortcuts-reset-autocad>
+    <button type="button" [color]="colors.secondary" [title]="'app.shortcutsResetAutocadTitle' | t" [disabled]="loading() !== 'loaded'" (click)="askReset('autocad')" data-shortcuts-reset-autocad>
       <spark-icon name="arrow-counterclockwise" />
       {{ 'app.shortcutsResetAutocad' | t }}
     </button>
-    <button type="button" [color]="colors.secondary" [title]="'app.shortcutsResetPythagorasTitle' | t" (click)="askReset('pythagoras')" data-shortcuts-reset-pythagoras>
+    <button type="button" [color]="colors.secondary" [title]="'app.shortcutsResetPythagorasTitle' | t" [disabled]="loading() !== 'loaded'" (click)="askReset('pythagoras')" data-shortcuts-reset-pythagoras>
       <spark-icon name="arrow-counterclockwise" />
       {{ 'app.shortcutsResetPythagoras' | t }}
     </button>
@@ -24,6 +24,26 @@
       <span class="actions">
         <button type="button" [color]="colors.primary" [title]="'app.shortcutsConfirmTitle' | t" (click)="confirmReset()" data-shortcuts-reset-confirm>{{ 'app.shortcutsConfirm' | t }}</button>
         <button type="button" [color]="colors.secondary" [title]="'app.shortcutsResetCancelTitle' | t" (click)="resetting.set(null)" data-shortcuts-reset-cancel>{{ 'common.cancel' | t }}</button>
+      </span>
+    </bs-alert>
+  }
+
+  @if (loading() === 'failed') {
+    <bs-alert color="danger" data-shortcuts-load-failed>
+      {{ 'app.shortcutsLoadFailed' | t }}
+      <span class="actions">
+        <button type="button" [color]="colors.secondary" [title]="'app.toolsRetryTitle' | t" (click)="retry()" data-shortcuts-retry>{{ 'app.toolsRetry' | t }}</button>
+      </span>
+    </bs-alert>
+  }
+
+  <!-- Tool windows PRD D24: the tool set with the preset's name, when it costs the user nothing. -->
+  @if (offered(); as set) {
+    <bs-alert color="info" data-shortcuts-tool-offer>
+      {{ offerText(set) }}
+      <span class="actions">
+        <button type="button" [color]="colors.primary" (click)="answerOffer(true)" data-shortcuts-tool-offer-yes>{{ 'app.optionYes' | t }}</button>
+        <button type="button" [color]="colors.secondary" (click)="answerOffer(false)" data-shortcuts-tool-offer-no>{{ 'app.optionNo' | t }}</button>
       </span>
     </bs-alert>
   }
@@ -202,14 +222,14 @@
         }
       } @empty {
         <tr>
-          <td class="empty" colspan="5" data-shortcuts-empty>{{ 'app.shortcutsNoMatch' | t }}</td>
+          <td class="empty" colspan="5" data-shortcuts-empty>{{ (loading() === 'failed' ? 'app.shortcutsLoadFailed' : 'app.shortcutsNoMatch') | t }}</td>
         </tr>
       }
     </tbody>
   </bs-table>
 
   <div class="save-bar">
-    <button type="button" [color]="colors.primary" [title]="'app.shortcutsSaveTitle' | t" [disabled]="!dirty() || status() === 'saving'" (click)="save()" data-shortcuts-save>
+    <button type="button" [color]="colors.primary" [title]="'app.shortcutsSaveTitle' | t" [disabled]="loading() !== 'loaded' || !dirty() || status() === 'saving'" (click)="save()" data-shortcuts-save>
       {{ 'app.shortcutsSave' | t }}
     </button>
   </div>

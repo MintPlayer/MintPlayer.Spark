@@ -160,7 +160,7 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         };
     }
 
-    protected async Task<IPage> NewPageAsync(Device device)
+    protected async Task<IPage> NewPageAsync(Device device, ServiceWorkerPolicy serviceWorkers = ServiceWorkerPolicy.Allow)
     {
         var context = await Fixture.Browser.NewContextAsync(new BrowserNewContextOptions
         {
@@ -174,6 +174,7 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
             DeviceScaleFactor = device.Scale,
             HasTouch = device.Touch,
             IsMobile = device.Touch,
+            ServiceWorkers = serviceWorkers,
         });
         _contexts.Add(context);
         var page = await context.NewPageAsync();
@@ -279,6 +280,13 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         var chooser = await page.RunAndWaitForFileChooserAsync(() => upload.ClickAsync());
         await chooser.SetFilesAsync(files);
     }
+
+    /// <summary>
+    /// A tool's button in a tool window (<c>docs/mercator_tool_customization_PRD.md</c> D22). Its icon carries the tool's id.
+    /// A window of one row also holds a hidden copy of every button to measure them by, and those have no action.
+    /// </summary>
+    protected static ILocator Tool(IPage page, string window, string tool) =>
+        page.Locator($"[data-tool-window='{window}'] [data-bb-action='command']:has([data-tool='{tool}'])");
 
     /// <summary>Runs a list action: from the action bar, or from its "More" menu on a narrow screen.</summary>
     protected static async Task RunActionAsync(IPage page, string action)

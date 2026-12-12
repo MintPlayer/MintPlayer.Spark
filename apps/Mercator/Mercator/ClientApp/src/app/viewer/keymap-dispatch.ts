@@ -1,4 +1,5 @@
-import { gestureTargetOf, strokeOf, type KeyEventLike, type Keymap, type MatchContext, type Platform, type Stroke } from '@mintplayer/mercator-core';
+import { strokeOf, strokeOfDoubleClick, type KeyEventLike, type Keymap, type MatchContext } from '@mintplayer/keymap';
+import { gestureTargetOf } from '@mintplayer/mercator-core';
 
 // The viewer's keyboard and double-click dispatch as pure functions (docs/mercator_shortcuts_PRD.md §4.2, D4, D9, D14,
 // D15, D28): what the page knows goes in, the command id comes out. The page only runs it.
@@ -30,16 +31,6 @@ export function panToggled(current: 'select' | 'lasso' | 'pan', commandRunning: 
   return current === 'pan' ? back : 'pan';
 }
 
-/** What a double click is, as a stroke: the platform's primary modifier is Mod (⌘ on a Mac, D6). */
-export function gestureStroke(event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }, platform: Platform): Stroke {
-  return {
-    mod: platform === 'mac' ? event.metaKey : event.ctrlKey,
-    shift: event.shiftKey,
-    alt: event.altKey,
-    key: 'doubleclick',
-  };
-}
-
 /**
  * The command a double click runs (D28), or null. `onShape` says whether a shape lies under the pointer. A gesture bound
  * to nothing does nothing, except a plain double click on nothing, which falls back to zoom extents (§4.4).
@@ -51,7 +42,7 @@ export function commandOfGesture(
   commandRunning: boolean,
 ): string | null {
   if (commandRunning) return null;
-  const stroke = gestureStroke(event, keymap.platform);
+  const stroke = strokeOfDoubleClick(event, keymap.platform);
   const target = onShape ? 'shape' : 'nothing';
   const command = keymap.match(stroke, { typing: false, prompting: false, modal: false, target });
   if (command !== null && gestureTargetOf(command) === target) return command;

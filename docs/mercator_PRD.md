@@ -5977,6 +5977,10 @@ topbar and the menu were gone. The owner wants them in place.
 > **Re-grouped** by `docs/mercator_point_on_shape_PRD.md` D12 and D23 (the map in its S6): nine windows, one job each
 > (Select, View, Measure, Draw, Annotate, Modify, Organise, Properties, Coordinate systems). The windows below are the
 > first arrangement; §5.51–§5.54 carry the same note where they name a window or the top bar.
+>
+> **Amended** by `docs/mercator_tool_customization_PRD.md` (#822), for §5.50–§5.54: the windows are three tool sets in
+> data, and a user changes them in place. `bs-button-bar` draws them instead of `app-tool-palette` (D22 there), and a kept
+> arrangement is reconciled with the user's windows instead of being dropped (D14 there).
 
 The owner: "I want the UI to be more intuitive and match the pythagoras UI more. … I would love to see the drawing tools
 shown in a draggable "window" and modify tools in another … We may even use the bs-dock component", and "You don't need to

@@ -10,9 +10,15 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 /** Lines the command line shows above its prompt. */
 const SHOWN_LINES = 3;
 
-/** Whether a key event's target takes typing itself: a field, or editable text. */
+/**
+ * Whether a key event's target keeps every key to itself: a tool window being customized, or a menu of one
+ * (docs/mercator_tool_customization_PRD.md D16). Delete there is meant for a button, and would erase the selected shapes.
+ */
+export const keepsKeys = (target: EventTarget | null): boolean => target instanceof Element && target.closest('[data-own-keys], .button-bar-panel') !== null;
+
+/** Whether a key event's target takes typing itself: a field, editable text, or what keeps every key. */
 export const typesItself = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || keepsKeys(target));
 
 /** A suggestion (§5.54): what choosing it submits, its name, and what to type for it (an alias). */
 export interface CommandSuggestion {

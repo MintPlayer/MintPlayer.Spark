@@ -99,7 +99,7 @@
     "test": {
       "executor": "@nx/angular:unit-test",
       "dependsOn": ["^generate", "test-production-build"],
-      "inputs": ["default", "^production", "{workspaceRoot}/apps/Mercator/Mercator/App_Data/Model/*.json"],
+      "inputs": ["default", "^production", "{workspaceRoot}/apps/Mercator/Mercator/App_Data/Model/*.json", "{workspaceRoot}/apps/Mercator/Mercator/App_Data/translations.json"],
       "options": {
         "tsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.spec.json",
         "runner": "vitest",

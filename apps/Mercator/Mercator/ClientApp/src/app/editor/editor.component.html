@@ -1,6 +1,6 @@
 <!-- The drawing, its toolbar and its status bar in the dock's trays (§5.52), and its tool windows over it or docked beside
      it (§5.50). -->
-<bs-dock-manager [(layout)]="layout" [panes]="paneOptions()" [labels]="labels()">
+<bs-dock-manager [(layout)]="layout" [panes]="paneOptions()" [labels]="labels()" (panesClosed)="panesClosed($event.panes)">
   <ng-container *bsDockManagerPane="let pane; let orientation = orientation; let floating = floating">
     @if (pane === drawingPane) {
       <!-- One viewer per drawing: another key opens a viewer of its own. Its bars are the toolbars' panes. -->
@@ -27,27 +27,27 @@
           <span class="bar-separator" role="separator"></span>
           <!-- A toggle per tool window (owner, §5.53): pressed while it is open; a click closes it, or brings it back where it
                stood. A closed window is one click away. -->
-          @for (tools of visiblePanes(); track tools.pane) {
+          @for (window of windows(); track window.pane) {
             <button
               type="button"
               class="tool"
-              [title]="(tools.title | t) + ': ' + ('app.editorWindowToggleTitle' | t)"
-              [attr.aria-label]="tools.title | t"
-              [attr.aria-pressed]="open().has(tools.pane)"
-              (click)="windowChosen(tools.pane)"
-              [attr.data-tool-window-button]="tools.pane"
+              [title]="window.title + ': ' + ('app.editorWindowToggleTitle' | t)"
+              [attr.aria-label]="window.title"
+              [attr.aria-pressed]="open().has(window.pane)"
+              (click)="windowChosen(window.pane)"
+              [attr.data-tool-window-button]="window.pane"
             >
-              <spark-icon [name]="tools.icon" />
+              <spark-icon [name]="window.icon" />
             </button>
           }
           <!-- The Windows menu: a window closed opens again, or the arrangement goes back to its default. -->
           <button type="button" class="tool menu" [title]="'app.editorWindowsMenuTitle' | t" [attr.aria-label]="'app.windows' | t" data-tool-windows>
             <spark-icon name="window-stack" />
             <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="windowChosen($event.value)">
-              @for (tools of visiblePanes(); track tools.pane) {
-                <bs-dropdown-item [value]="tools.pane" [attr.data-tool-window-toggle]="tools.pane">
-                  <spark-icon [name]="open().has(tools.pane) ? 'check2-square' : 'square'" />
-                  {{ tools.title | t }}
+              @for (window of windows(); track window.pane) {
+                <bs-dropdown-item [value]="window.pane" [attr.data-tool-window-toggle]="window.pane">
+                  <spark-icon [name]="open().has(window.pane) ? 'check2-square' : 'square'" />
+                  {{ window.title }}
                 </bs-dropdown-item>
               }
               <!-- The palettes' size (styles PRD D30), moved here from Navigate by the re-group (D12). -->
@@ -55,6 +55,18 @@
                 <spark-icon name="tool-cycleSize" />
                 {{ 'app.cmdCycleSize' | t }}
               </bs-dropdown-item>
+              <!-- A user's own tool windows (docs/mercator_tool_customization_PRD.md D18, SC20, SC21). -->
+              @if (tools.canCustomize()) {
+                <bs-dropdown-item [value]="customize" [title]="'app.toolsCustomizeTitle' | t" data-tool-windows-customize>
+                  <spark-icon name="sliders" />
+                  {{ 'app.toolsCustomize' | t }}
+                </bs-dropdown-item>
+              } @else if (tools.status() === 'failed') {
+                <bs-dropdown-item [value]="retry" [title]="'app.toolsLoadFailed' | t" data-tool-windows-retry>
+                  <spark-icon name="arrow-counterclockwise" />
+                  {{ 'app.toolsRetryTitle' | t }}
+                </bs-dropdown-item>
+              }
               <bs-dropdown-item [value]="reset" data-tool-windows-reset>{{ 'app.windowsReset' | t }}</bs-dropdown-item>
             </bs-dropdown-menu>
           </button>
@@ -101,12 +113,30 @@
           <app-layer-list class="layers-window" [layers]="v.layers()" (changed)="v.setLayer($event.index, $event.change)" [attr.data-tool-window]="pane" />
         }
       }
-    } @else {
-      <app-tool-palette
-        [groups]="groupsOf(pane)"
-        [state]="viewer()?.toolState()"
+    } @else if (pane === customizePane) {
+      <!-- The dock keeps what a closed pane held; a question left open here would still be there the next time. -->
+      @if (customizing()) {
+        <app-customize-panel
+          [open]="open()"
+          [row]="orientation === 'horizontal' && !floating"
+          (toggled)="windowChosen($event)"
+          (shown)="showWindow($event)"
+          (done)="endCustomizing()"
+          [attr.data-tool-window]="pane"
+        />
+      }
+    } @else if (bars().get(pane); as groups) {
+      <app-tool-bar
+        [name]="paneOptions()[pane].title ?? ''"
+        [groups]="groups"
+        [commands]="commands()"
+        [messages]="isOwn(pane) ? ownMessages() : messages()"
+        [customizing]="customizing()"
+        [changed]="tools.isWindowChanged(pane)"
         [row]="orientation === 'horizontal' && !floating"
         (chosen)="viewer()?.runTool($event)"
+        (customized)="customized(pane, $event)"
+        (done)="endCustomizing()"
         [attr.data-tool-window]="pane"
       />
     }

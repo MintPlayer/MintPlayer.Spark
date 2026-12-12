@@ -36,9 +36,12 @@ on:
       - 'libs/spark/MintPlayer.Spark.RavenDB/**'
       - 'libs/spark/MintPlayer.Spark.SafeHttp/**'
       - 'libs/subscription_worker/MintPlayer.Spark.SubscriptionWorker.Abstractions/**'
-      # Angular and TypeScript libraries baked into the image via `nx run @spark-apps/mercator:build`: ng-spark, and
-      # Mercator's own (the DWG/DXF library's Polyglot sources in libs/mercator/cad/Mercator.Cad among them).
+      # Angular and TypeScript libraries baked into the image via `nx run @spark-apps/mercator:build`: ng-spark, the
+      # preset and keymap packages, and Mercator's own (the DWG/DXF library's Polyglot sources in
+      # libs/mercator/cad/Mercator.Cad among them).
       - 'libs/node_packages/ng-spark/**'
+      - 'libs/node_packages/preset-diff/**'
+      - 'libs/node_packages/keymap/**'
       - 'libs/mercator/**'
       # The two generators the build runs (^generate): the coordinate grids, and the Polyglot twin.
       - 'tools/mercator-grids.mjs'
