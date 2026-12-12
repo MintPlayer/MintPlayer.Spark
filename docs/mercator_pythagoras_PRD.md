@@ -1,11 +1,11 @@
 # PRD and plan: what Pythagoras itself says about our files, and the `.pyt` and `.lib` parts not read yet (#802)
 
-**Status (2026-12-12):** the spikes and the build are done (§5). One question is open for the owner (Q1, §3), and §3 lists
-what stays out. Branch `feat/802-pythagoras`, one pull request.
+**Status (2026-12-12):** the spikes and the build are done (§5), and the owner answered Q1 (§3). §3 also lists what stays out.
+Branch `feat/802-pythagoras`, one pull request.
 
-**After the deploy,** import again:
-- **every `.pyt` drawing:** an import until now lost its points' numbers, codes and heights (F20);
-- **a symbol library:** its symbols had no filled areas and no texts (F17).
+**Drawings and libraries imported before this are not repaired:** what the import lost (a `.pyt`'s point numbers, codes and
+heights, F20; a library's filled areas and texts, F17) comes back only with a new import. The owner (2026-12-12): "The data
+in the database isn't important", so there is no migration.
 
 This file is both the PRD and the plan. It picks up the Pythagoras part of #802, and it amends:
 - `docs/mercator_styles_symbols_PRD.md` S8 and D6 (a survey point's attributes), D31, D37, D42, D43, D48, D49, S11, S12;
@@ -80,8 +80,8 @@ parser. So the values below are read from bytes, not from a screen.
 
 A drawing with known coordinates. The results were read back from the saved `.pyt`.
 
-- **F10 — Mercator's tools match Pythagoras but for one thing,** the neighbour in Extend (Q1). The decisions named are
-  `docs/mercator_line_tools_PRD.md`'s.
+- **F10 — Mercator's tools match Pythagoras.** The neighbour in Extend was the one difference, and Q1 closed it. The decisions
+  named are `docs/mercator_line_tools_PRD.md`'s.
 
   | Asked | Seen in Pythagoras | Mercator |
   |---|---|---|
@@ -89,8 +89,8 @@ A drawing with known coordinates. The results were read back from the saved `.py
   | Verbind on two parallels | nothing changes and no message; the tool asks for a first line again | not compared |
   | Verleng's panel | one box: **D**, the change from the old end. Tab turns it into **L**, the total, and back. Both are in the panel's unit (m), and a negative D shortens. X, Y and Z show the new end and are locked | same values, in two boxes (D19) |
   | Verleng's order | the place is clicked first; D then has the focus with its value selected, and Enter commits | same (D4) |
-  | Verleng on a shared point | **the neighbour stays.** The line gets a new point, and the old one stays because another line uses it | **differs:** in linked mode the neighbour follows (D18) |
-  | Ctrl at Verleng's last click | an old end that nothing else uses stays too, as a loose point | the node stays (D18) |
+  | Verleng on a shared point | **the neighbour stays.** The line gets a new point, and the old one stays because another line uses it | same since Q1 (D18); before, the neighbour followed in linked mode |
+  | Ctrl at Verleng's last click | an old end that nothing else uses stays too, as a loose point | the keys do nothing: the node always stays (D18) |
   | Knip on a line | the part between the two boundaries goes | same (D5) |
   | Knip on a circle | the **clicked** part goes, whichever boundary comes first | same (D5) |
   | Verdeel at a crossing | two lines that share one new point; the crossing line stays whole | same (D8) |
@@ -209,11 +209,13 @@ From the owner's library (read-only, outside the repository) and the 123 drawing
 - **A print-size symbol in several colours** is drawn in one on screen, and without its texts: an instance has one colour
   (styles PRD D31). The library studied has one such symbol. An export has them all.
 
-### Question for the owner
+### Question for the owner, answered
 
-- **Q1 — Extend on a shared point, without a key:** the owner chose "the neighbouring lines follow" (line tools D18), from the
-  help's "Ctrl keeps the original point". Pythagoras itself leaves the neighbour where it is (F10). Keep D18, or do as
-  Pythagoras does? D18 stands until the owner answers.
+- **Q1 — Extend on a shared point:** the owner had chosen "the neighbouring lines follow" (line tools D18), from the help's
+  "Ctrl keeps the original point". Pythagoras itself leaves the neighbour where it is (F10). **Answered 2026-12-12: "Do as
+  pythagoras does."** Line tools D18 is revised and built: the neighbour stays, and Ctrl and Alt do nothing in Extend.
+  - The order the owner described with it is the one built (D4, D20): click the line, click its end, then move the cursor or
+    type the change.
 
 ## 4. How to check a file in Pythagoras
 
@@ -244,6 +246,7 @@ From the owner's library (read-only, outside the repository) and the 123 drawing
 - **2026-12-12:** the line-tools plan (#804) is built but for S1. #802 holds the rest of the Pythagoras work. With the key
   connected, S8's second half ran first, then S1 (F10) and S2 (F11–F16). S2 corrected two earlier readings: the INSERT at
   z = 0 is an export option (F5), and kind 5 is a coordinate system, not a dimension (F12).
+- **2026-12-12, Q1 answered** ("Do as pythagoras does") and built: Extend leaves the neighbour (line tools D18, revised).
 - **2026-12-12, the build (M1–M5).** The largest finds were not on the list: the attributes lost in every import (F20), and
   the library's 320 filled areas that were counted and never drawn (F17).
   - **The library was checked by eye too,** on this machine only: sheets of its symbols, line styles and patterns drawn from

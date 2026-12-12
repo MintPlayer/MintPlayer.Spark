@@ -9,7 +9,7 @@
   correctly whatever the settings (D25).
 - The spikes are done. S1 (watching Pythagoras) waited for the HASP key and ran on 2026-12-12. The four tools behave
   as built, but for D18: Pythagoras leaves the neighbour of an extended line where it is
-  (`docs/mercator_pythagoras_PRD.md` F10, and Q1 there for the owner).
+  (`docs/mercator_pythagoras_PRD.md` F10). Mercator does so too since 2026-12-12 (D18, as revised).
 
 This file is both the PRD and the plan. It amends:
 - `docs/mercator_styles_symbols_PRD.md` D15 and D44 (Pythagoras' extend, trim and connect commands);
@@ -253,7 +253,7 @@ the tool, then "Klik op de grenslijn". The help does not say:
 | K15 | Two curves to their corner | FILLET radius 0, `connectTrim` double-click | Connect | A double-click on B. FILLET stays for a radius |
 | K16 | Polylines with bulges | TRIM, EXTEND, BREAK, LENGTHEN | All four | D9 |
 | K17 | Circles | TRIM, BREAK | Remove slice, Split | Closed-shape rules (D5, D8); Connect and Extend refuse them, as Pythagoras does |
-| K18 | A copy while lengthening | `lengthenLine` Ctrl/Alt | — | Dropped: Ctrl/Alt becomes Pythagoras' "keep the original point" (D18). COPY, then Extend |
+| K18 | A copy while lengthening | `lengthenLine` Ctrl/Alt | — | Dropped (D18). COPY, then Extend |
 | K19 | Project a point onto a shape | — (new) | Connect | A point picked first (D2) |
 
 **Gaps:** none if the owner takes the recommended answers.
@@ -293,14 +293,16 @@ Hence D15: both families stay.
   - there is no selection mode and no double-click on A or on the object.
 
   A one-click mode can come back as its own issue if a Pythagoras-only user (after #822) misses TRIM's speed.
-- **D18 — Ctrl or Alt in Extend means Pythagoras' "keep the original point"** (grill Q3, A). This corrects D44's
-  reading (F9), under D16.
-  - **Without a key, in linked mode,** the end's node moves, and every line that shares it follows. A survey point
-    there moves too. This matches Mercator's own grips (§5.42 of the main PRD: a linked vertex's grip moves the node).
-  - **With Ctrl or Alt,** the end leaves its node, and the node stays where it was. This is what an Extend does today
-    without a key (§5.42: a rebuilt vertex is free).
-  - **In free mode** the keys change nothing.
-  - **The copy goes** (K18).
+- **D18 — Extend leaves the lines that share its end where they are, as Pythagoras does** (revised by the owner,
+  2026-12-12: "Do as pythagoras does").
+  - **The extended end leaves its node.** The node stays where it was, with the other lines and a survey point on it. TRIM,
+    EXTEND and Connect do the same (§5.42 of the main PRD: a rebuilt vertex is free). To move a shared point with all its
+    lines, drag its grip.
+  - **Ctrl and Alt do nothing in Extend.** In Pythagoras they keep an old end that no other line uses, as a loose point.
+    In Mercator the node always stays, and a node without a survey point is no object, so there is nothing to keep.
+  - **The copy goes** (K18). This corrects D44's reading (F9), under D16.
+  - **Before** (grill Q3, A, from the help's text alone): in linked mode the node moved and the neighbours followed, and
+    Ctrl or Alt kept it. Pythagoras itself turned out to leave the neighbour (`docs/mercator_pythagoras_PRD.md` F10).
 - **D19 — Extend's panel: Δ and L, two text boxes that follow each other** (grill Q4, A). The owner: "show both as text
   inputs, the user can switch between both, the other textbox updates accordingly".
   - **Δ** is the signed change. Positive makes the line longer, and negative shortens it.
@@ -389,9 +391,9 @@ Hence D15: both families stay.
 - **D28 — Connect carries a point's node, not a line end's.**
   - Connect with a POINT first moves the point, and the lines on its node follow (SC8).
   - A line's end that Connect moves leaves its node, as TRIM and EXTEND have always done (§5.42).
-  - Why: SC8 names the point only, and D18's carrying is Extend's alone. Dragging a neighbour along when a line is cut back
-    to a wall would surprise more than it helps. #822's customisation can revisit it.
-  - Where: `view.worker.ts`, `kernelCommand` (`linkedSlotsOf` with `pointsOnly` for `connect`).
+  - Why: SC8 names the point only. Dragging a neighbour along when a line is cut back to a wall would surprise more than it
+    helps. Since D18's revision, Extend does the same.
+  - Where: `view.worker.ts`, `kernelCommand` (`pointPlace`).
 - **D29 — Split's shared node follows linked mode, and Alt at the last place flips it,** as Alt flips a drawn point's link
   (§5.42).
   - The command sends `link` on the op (`CommandIo.linkMode`), and the worker links the free ends at each junction.
@@ -399,8 +401,7 @@ Hence D15: both families stay.
 - **D30 — Connect's Both is an option as well as a double-click** (S3's result).
   - Its alias is `B`. On touch it is a suggestion to tap (`data-command-suggestion="B"`).
   - Chosen, the next object comes to the meeting point too.
-- **D31 — A typed change never keeps the node.** Ctrl and Alt are read at the point that answers Extend's prompt, and a
-  typed answer has none, so a typed Δ or L moves a linked end's node. To keep the original point, click with Ctrl held.
+- **~~D31 — A typed change never keeps the node~~:** void since D18's revision (2026-12-12). The node stays, typed or clicked.
 - **D32 — The angle units offered are the readout's: gon, degrees and DMS.** Radians, which `parseAngle` reads as a
   suffix, are not in the dropdown, because nothing shows angles in radians. The settings validate `deg`, `gon` and `dms`.
 - **D33 — Kept as they were (D22's edge):**
@@ -516,7 +517,7 @@ Hence D15: both families stay.
 |---|---|---|---|
 | Q1 | Merge the tools, or keep both families and let users customise? (re-asked after the owner's question) | **A:** keep both; customisation is its own issue. **B:** merge as first proposed. **C:** customisation first | **Answered: A** (D15) |
 | Q2 | "By x m or mm": what unit is a typed number in? | **A:** the drawing's units, as every typed value today. **B:** a unit suffix (`0.5m`, `500mm`) in every length box. **C:** a suffix in Extend's boxes only | **Answered otherwise:** a unit dropdown (D21) |
-| Q3 | Ctrl or Alt in Extend | **A:** Pythagoras' meaning. Without Ctrl, in linked mode, the node moves and the lines that share it follow; with Ctrl or Alt, the end leaves its node, which stays. **B:** today's: a copy of the line. **C:** today's default, with Ctrl or Alt moving the node | **Answered: A** (D18) |
+| Q3 | Ctrl or Alt in Extend | **A:** Pythagoras' meaning. Without Ctrl, in linked mode, the node moves and the lines that share it follow; with Ctrl or Alt, the end leaves its node, which stays. **B:** today's: a copy of the line. **C:** today's default, with Ctrl or Alt moving the node | **Answered: A,** then revised on 2026-12-12: the neighbours never follow (D18) |
 | Q4 | TRIM's one-click Quick mode in Remove slice | Superseded by grill Q2: do the four still need D3's and D6's extra gestures? **A:** drop them. **B:** keep both. **C:** keep D6 only | **Answered: A** (D17) |
 | Q5 | Connect with a line against a circle: which crossing? | **A:** the one nearest the cursor, as #804 says (D2). **B:** Pythagoras' rule: nearest the line's end, Shift for the other. **C:** both, Shift for the other | **Answered: A** (D26) |
 
@@ -540,9 +541,8 @@ Hence D15: both families stay.
 - **SC15:** Extend, the cursor moved, a click, `12` typed in L, then Enter. The line is 12 long.
 - **SC16:** Extend, an arc, Δ `1.5`. The arc is 1.5 longer along its curve.
 - **SC17:** Extend, a polyline's end. Only its end segment changes.
-- **SC18:** Extend in linked mode, two lines sharing the moved end's node (D18).
-  - Without a key, both lines follow the node.
-  - With Ctrl held, the end leaves the node, and the other line stays.
+- **SC18:** Extend in linked mode, two lines sharing the moved end's node (D18). The end leaves the node, and the other line
+  stays where it is.
 - **SC19:** Remove slice, two crossing lines as the places. The stretch between them goes, and the two pieces keep
   their layer and style.
 - **SC20:** Remove slice, two spots held on the object with distances typed (3 and 4). The stretch between goes.
@@ -573,7 +573,7 @@ Hence D15: both families stay.
 
 - **S1 — Watch Pythagoras do the four** (needs the owner's go and a free PC; it joins point-on-shape's S1). Blocked on
   2026-12-11 by the missing HASP key, so the build followed the help and the owner's answers. **Done 2026-12-12**
-  (`docs/mercator_pythagoras_PRD.md` F10). What was built matches, but for D18: the neighbour stays. Knip on a polygon was
+  (`docs/mercator_pythagoras_PRD.md` F10). What was built matched, but for D18, since revised: the neighbour stays. Knip on a polygon was
   not tried.
   Checked:
   - Verleng's control-panel fields: a change or a total, and units;

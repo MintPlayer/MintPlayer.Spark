@@ -4053,9 +4053,9 @@
       "nl": "Klik op de lijn of boog die verlengd of verkort moet worden, of <stoppen>"
     },
     "promptLengthenLineTo": {
-      "en": "New end, or how much longer (Ctrl or Alt leaves the original point where it is)",
-      "fr": "Nouvelle extrémité, ou de combien l'allonger (Ctrl ou Alt laisse le point d'origine en place)",
-      "nl": "Nieuw eindpunt, of hoeveel langer (Ctrl of Alt laat het oorspronkelijke punt staan)"
+      "en": "New end, or how much longer",
+      "fr": "Nouvelle extrémité, ou de combien l'allonger",
+      "nl": "Nieuw eindpunt, of hoeveel langer"
     },
     "promptLengthenObject": {
       "en": "Object [DElta/Percent/Total/DYnamic] or <exit>",

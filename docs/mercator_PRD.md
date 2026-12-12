@@ -4885,9 +4885,9 @@ that open, and M4c comes in the same PR.
 
 ### 5.37 Selection and the modify tools (Stage 2, M5, design of 2026-12-03)
 
-> **Since #804** (`docs/mercator_line_tools_PRD.md` D18, D8): a kernel tool may carry a linked vertex's node. Extend
-> without Ctrl or Alt moves the end's node and the lines on it follow, as a linked grip's do, and Connect moves a point's.
-> Split in linked mode gives the two new ends one node.
+> **Since #804** (`docs/mercator_line_tools_PRD.md` D18, D8): a kernel tool may carry a node. Connect
+> moves a point with its node, and the lines on it follow, as a linked grip's do. A line's end that Extend or Connect moves
+> leaves its node, and the lines that share it stay. Split in linked mode gives the two new ends one node.
 
 > **Since the styles PRD** (`docs/mercator_styles_symbols_PRD.md` D35, S4): a command that changes a plane's boundary
 > regenerates its associative hatch in the same command; one that breaks the boundary open detaches it.

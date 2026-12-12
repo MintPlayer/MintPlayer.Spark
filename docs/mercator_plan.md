@@ -1499,13 +1499,15 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - Mercator's `--spark-verify-model` fails on master (the style entities' refresh triggers). CI's verify step leaves
       Mercator out.
 - **2026-12-12, #802: the Pythagoras leftovers.** Its PRD and plan in one: `docs/mercator_pythagoras_PRD.md` (findings F1–F22,
-  decisions D1–D10, Q1 open for the owner).
+  decisions D1–D10).
   - **Our files opened in Pythagoras 2025** (S8's second half), and its four line tools watched (#804's S1).
   - **Fixed:** a DWG from an imported `.pyt` was refused; the import lost its points' numbers, codes and heights; a plane's
     fill colour; a library's filled areas were never drawn; a line style sized on paper was far too short.
+  - **Extend leaves the lines that share its end,** as Pythagoras does (the owner's answer to Q1; line tools D18, revised).
   - **Read now:** the symbol library whole (texts, arcs, line styles of several lines, patterns), and a `.pyt`'s circles,
     coordinate systems, text boxes and complex line styles.
-  - **The owner, after the deploy:** import the `.pyt` drawings and the symbol library again.
+  - **No migration:** what earlier imports lost comes back only with a new import, and the stored data is not important (the
+    owner).
 - **NEXT:**
   - #804 (the owner, 2026-12-08): fewer, more capable tools, as Pythagoras' Verleng and Verbind/verkort, in place of
     several of today's extend, trim and lengthen tools. Investigated 2026-12-11 in `docs/mercator_line_tools_PRD.md`:

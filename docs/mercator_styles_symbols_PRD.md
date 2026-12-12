@@ -581,8 +581,8 @@ The questions as asked, with Claude's recommendation each time:
   - **The panel's controls:** the dropdown replaces the on, freeze and lock toggles. Per-viewport freezing in layouts
     is unchanged.
 - **D44 — Pythagoras' commands** (English ids; nl uses Pythagoras' labels). **Corrected by #804**
-  (`docs/mercator_line_tools_PRD.md` F9, D2, D18–D20): Ctrl or Alt in `lengthenLine` keeps the original *point* (the
-  end leaves its node), not a copy; a typed number is the change, not the total; `lengthenLine` takes the line, then the
+  (`docs/mercator_line_tools_PRD.md` F9, D2, D18–D20): `lengthenLine` always leaves the original *point* and the lines
+  on it where they are, and Ctrl or Alt makes no copy; a typed number is the change, not the total; `lengthenLine` takes the line, then the
   end; and `connectTrim` keeps the part clicked, takes a point first (Projecteer), and offers Both beside the
   double-click.
   - **`lengthenLine`** ("Verleng lijn"): click a line near an end, and the end follows the cursor along the line, or
