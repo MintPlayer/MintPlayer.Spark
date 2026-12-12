@@ -6117,7 +6117,7 @@ Draw/Modify/Navigate panes".
   column.
 
 **A dock pane per sketch** (owner: "can we perhaps create a dock-panel for each sketch in the dwg/dxf file?") is
-planned, not built here.
+planned, not built here. Its design is §5.56.
 - A sketch is a layout: model space and the paper layouts (`00`, `01`, … in the owner's drawings), now the status
   bar's tabs.
 - The owner chose a live view per pane, side by side, each pannable and editable. All of them share one drawing session
@@ -6792,6 +6792,104 @@ A three-agent investigation (2026-12-04) read the rebased branch. Its findings b
   - After Escape the Style dialog's content leaves at once, but bs-modal's full-screen `.modal` stays while it fades
     out. A double click at page coordinates landed on it, and no style was copied. The tests press the canvas through
     its locator, which waits until nothing covers the point.
+
+### 5.56 A dock pane per sketch (design of 2026-12-12)
+
+The owner (2026-12-03, §5.51): "can we perhaps create a dock-panel for each sketch in the dwg/dxf file?", and chose a
+live view per pane, side by side, each pannable and editable, over one drawing session. A **sketch** is a layout: model
+space, or a paper layout. The UI keeps its word, "layout".
+
+Today (§5.23) the viewer shows one layout at a time. The layouts' pills switch it, and the page holds model space's
+tiles and those of the one open paper layout.
+
+#### S18: one WebGL context for several panes? (2026-12-12)
+
+A WebGL context draws on one canvas. Three ways to show several views were weighed. The copying was measured with
+`apps/Mercator/spikes/s18/index.html`: 100,000 lines a frame on an Intel Iris Xe, in milliseconds for a whole frame, the
+GPU's work included.
+
+| Every pane 1920 × 1080 | Chromium, 1 pane | 2 | 4 | Firefox (headless), 1 pane | 2 | 4 |
+|---|---|---|---|---|---|---|
+| The context's own canvas shows | 0.71 | – | – | 0.80 | – | – |
+| `drawImage` into a 2D canvas | 4.09 | 8.82 | 17.85 | 19.43 | 30.54 | 63.99 |
+| `transferToImageBitmap` into a `bitmaprenderer` canvas | 2.67 | 8.87 | 9.97 | 15.88 | 32.32 | 66.63 |
+
+At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in Chromium (13.1 and 66.9 ms in Firefox).
+
+- **A copy costs by its pixels,** about 3.4 ms for a full-HD area in Chromium and 19 ms in headless Firefox, which
+  composites in software. Firefox with a window was not measured.
+- **Chromium keeps 16 contexts and drops the oldest after that** (40 made, 16 kept); Firefox kept all 40.
+- Not measured here: a phone.
+
+#### Decisions (mine, 2026-12-12, within the owner's choice above)
+
+- **D80 — A pane per sketch, one session.** The page keeps one worker, one lease, one undo history and one save queue.
+  - Model space's pane is the dock's `drawing` pane, as before. A paper layout's is `sketch:<its block record's handle>`.
+  - A sketch has one pane at most: the dock shows a pane once.
+- **D81 — The pills stay the list of sketches** (the owner's, §5.54), and a menu beside them opens one beside another.
+  - A pill shows its sketch in the active pane's place, as today. If the sketch already has a pane, that pane becomes
+    active instead.
+  - The menu "Side by side", after the pills, marks the open sketches. Choosing a closed one opens it beside the active
+    one; choosing an open one closes it. Ctrl+click (⌘ on a Mac) on a pill does the same.
+  - The new pane takes half of the active one: to its right when the active pane is wider than tall, or else below it.
+  - *Rejected:* the dock's tabs instead of the pills. Every sketch would then have a tab from the start. That undoes
+    the owner's pills, and takes a tab strip's height from every drawing with a paper layout.
+- **D82 — One open sketch looks as it does today:** no tab, no frame, never moved or closed. With two or more, each pane
+  has its tab with the sketch's name and a ×, and moves by it: beside another pane, or into its tabs. The active one has
+  an accent frame.
+  - A sketch's pane docks and never floats: it would cover another sketch, which is what side by side avoids.
+- **D83 — One sketch is active,** the one the commands, the selection, the Properties panel, the coordinates and the
+  named views belong to.
+  - A press of the main button or a finger, a pill, or the pane's tab makes a sketch active. The selection is then let
+    go, as a change of tab already does (§5.23).
+  - The wheel and the middle button zoom and pan the pane under the pointer, and change nothing else.
+- **D84 — A command stays with its sketch.** Its points are that sketch's coordinates, so one from another sketch would
+  be wrong.
+  - A command or measuring tool that was given something stays, and a press in another pane only pans it. The command
+    line says which sketch it runs in, and that Escape ends it. Switching by a pill or a tab still ends it, as today.
+  - One that was given nothing yet goes along: pressing Line and then clicking in another pane draws there.
+- **D85 — One renderer. Its canvas stands in the active pane; the others show a copy (S18).**
+  - The active pane costs what it cost before: 0.7 ms, not 4.1 ms (Chromium) or 19.4 ms (Firefox).
+  - Every sketch shares the cells, rasters, layer states and edit layers on the GPU. A command in model space shows in
+    each viewport at once, with no second copy of anything.
+  - The renderer draws a pane into the bottom-left part of its canvas (`Renderer.setSize`), which is as large as the
+    largest visible pane. In one task it draws the changed copies first and the active pane last, and the browser shows
+    only the last.
+  - *Rejected:* copying every pane, which makes the common case, one pane, 6 times slower in Chromium and 24 times in
+    Firefox.
+  - *Rejected:* a context per pane. Each would hold its own copy of model space and of the whole drawing state (layers,
+    linetypes, styles, edit layers), and Chromium drops the oldest of more than 16.
+  - *Rejected:* one canvas behind the whole dock, seen through its panes. A tool window's and a tab's background lie
+    between, and the canvas would have to follow every drag of a divider.
+- **D86 — Only a pane that changed is drawn,** but all visible ones are planned together.
+  - Panning the active pane draws nothing else. An edit, a layer's state or an arriving cell draws every visible pane.
+  - Model space's `TiledView` plans the model pane and every open viewport in one `frames` call, so no pane lets go of
+    what another shows (§5.23 did so for one layout's viewports).
+  - The worker's list is what all visible panes lack, the active one's first.
+- **D87 — The viewer moves out of the drawing's pane.** It stays the session, with its dialogs, and gives the panes a
+  template, as it gives the bars theirs (§5.51): `sketch`, for one sketch by its handle.
+  - What one pane has is a `SketchView`: the layout's tiles, the camera, its canvases, and its grid and axes.
+  - The command line, the lease's bars and the measuring readout move into the active pane and keep their state.
+  - The lab's viewer, which has no dock, shows the active sketch's template itself.
+- **D88 — A drawing's sketches come back as they were left,** in the browser (`localStorage`, `mercator.sketches`): how
+  they were split, and which was active. The last 50 drawings are kept.
+  - The tool windows' arrangement stays one for all drawings (§5.50). It is kept with the drawing's pane alone, because
+    another drawing has other sketches.
+  - A sketch that is gone from the drawing is left out.
+- **D89 — The aids belong to the active sketch,** except those that describe the view. The snaps, the nodes, the grips,
+  dynamic input and the coordinates show in the active pane. GRID and the axes show in every pane.
+- **D90 — A paper layout not on screen holds no tiles,** as today: its pane is closed or behind another tab. Its camera
+  stays.
+
+#### Milestones
+
+| # | Milestone |
+|---|---|
+| M1 | `Renderer.setSize`: a view in part of the canvas |
+| M2 | `SketchView`, and the viewer's frame, gestures and overlays per sketch (D83–D87, D89, D90) |
+| M3 | The dock: `sketch-panes.ts` (open, replace, beside, close, fold, unfold) and the editor (D80–D82, D88) |
+| M4 | The pills, the "Side by side" menu and the strings (D81) |
+| M5 | Tests: the dock functions, the kept sketches, `SketchView`; E2E with two sketches side by side |
 
 ## 6. Scope by stage
 

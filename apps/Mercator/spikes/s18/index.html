@@ -1,0 +1,147 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>S18: one WebGL2 context, several panes</title>
+<body style="margin: 0; background: #222; color: #ddd; font: 14px monospace">
+<div id="panes" style="display: flex; flex-wrap: wrap"></div>
+<pre id="out">ready</pre>
+<script>
+  // One WebGL2 context draws each pane's view, and the result is copied into the pane's own canvas. Compared:
+  // - 'direct': the context's own canvas is what shows (today's viewer), one pane only;
+  // - 'draw2d': drawImage(glCanvas) into a 2D canvas per pane;
+  // - 'bitmap': an OffscreenCanvas, transferToImageBitmap() into a bitmaprenderer canvas per pane.
+  const VS = `#version 300 es
+    layout(location=0) in vec2 p; uniform vec2 o; void main(){ gl_Position = vec4(p + o, 0, 1); }`;
+  const FS = `#version 300 es
+    precision mediump float; out vec4 c; void main(){ c = vec4(0.4, 0.7, 1.0, 1.0); }`;
+
+  function scene(canvas, lines) {
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: true, powerPreference: 'high-performance' });
+    const program = gl.createProgram();
+    for (const [type, text] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, text);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    gl.useProgram(program);
+    const data = new Float32Array(lines * 4);
+    let seed = 1;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    for (let i = 0; i < lines; i++) {
+      const x = rnd(), y = rnd();
+      data.set([x, y, x + rnd() * 0.05, y + rnd() * 0.05], i * 4);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const at = gl.getUniformLocation(program, 'o');
+    return {
+      gl,
+      draw(width, height, frame) {
+        gl.viewport(0, 0, width, height);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, 0, width, height);
+        gl.clearColor(0.12, 0.12, 0.12, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.uniform2f(at, Math.sin(frame / 20) * 0.1, 0);
+        gl.drawArrays(gl.LINES, 0, lines * 2);
+      },
+    };
+  }
+
+  const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * q))];
+  const round = (n) => Math.round(n * 100) / 100;
+
+  async function run({ mode, panes, width, height, lines = 100000, frames = 180 }) {
+    const host = document.getElementById('panes');
+    host.replaceChildren();
+    const source = mode === 'bitmap' ? new OffscreenCanvas(width, height) : document.createElement('canvas');
+    source.width = width;
+    source.height = height;
+    if (mode === 'direct') host.append(source);
+    const { gl, draw } = scene(source, lines);
+    const targets = mode === 'direct' ? [] : Array.from({ length: panes }, () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.style.width = `${Math.max(120, width / 4)}px`;
+      host.append(canvas);
+      return canvas.getContext(mode === 'bitmap' ? 'bitmaprenderer' : '2d', { alpha: false });
+    });
+    const cpu = [];
+    const gaps = [];
+    let last = 0;
+    for (let frame = 0; frame < frames; frame++) {
+      const now = await new Promise(requestAnimationFrame);
+      if (frame > 20) gaps.push(now - last);
+      last = now;
+      const started = performance.now();
+      if (mode === 'direct') draw(width, height, frame);
+      for (const target of targets) {
+        draw(width, height, frame);
+        if (mode === 'bitmap') target.transferFromImageBitmap(source.transferToImageBitmap());
+        else target.drawImage(source, 0, 0, width, height, 0, 0, width, height);
+      }
+      if (frame > 20) cpu.push(performance.now() - started);
+    }
+    // Unpaced: the same work back to back, ended by a read that waits for the GPU. A frame's whole cost, not its share of vsync.
+    const burst = 120;
+    const pixel = new Uint8Array(4);
+    const wait = () => {
+      if (mode === 'draw2d') targets[targets.length - 1].getImageData(0, 0, 1, 1);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    };
+    wait();
+    const at = performance.now();
+    for (let frame = 0; frame < burst; frame++) {
+      if (mode === 'direct') draw(width, height, frame);
+      for (const target of targets) {
+        draw(width, height, frame);
+        if (mode === 'bitmap') target.transferFromImageBitmap(source.transferToImageBitmap());
+        else target.drawImage(source, 0, 0, width, height, 0, 0, width, height);
+      }
+    }
+    wait();
+    const whole = (performance.now() - at) / burst;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const result = {
+      mode, panes: mode === 'direct' ? 1 : panes, size: `${width}x${height}`, lines,
+      cpuP50: round(quantile(cpu, 0.5)), cpuP95: round(quantile(cpu, 0.95)),
+      gapP50: round(quantile(gaps, 0.5)), gapP95: round(quantile(gaps, 0.95)),
+      wholeMs: round(whole),
+      gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?',
+    };
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return result;
+  }
+
+  // How many contexts the browser keeps before it drops the oldest: the limit of a context per pane.
+  function contexts(limit = 40) {
+    const made = [];
+    let lost = 0;
+    for (let i = 0; i < limit; i++) {
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl2');
+      if (!gl) return { made: i, refused: true };
+      made.push(gl);
+    }
+    lost = made.filter((gl) => gl.isContextLost()).length;
+    const kept = limit - lost;
+    for (const gl of made) gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return { made: limit, kept };
+  }
+
+  async function all() {
+    const results = [];
+    for (const [width, height] of [[1920, 1080], [3840, 2160]]) {
+      results.push(await run({ mode: 'direct', panes: 1, width, height }));
+      for (const mode of ['draw2d', 'bitmap']) {
+        for (const panes of [1, 2, 4]) results.push(await run({ mode, panes, width, height }));
+      }
+    }
+    return results;
+  }
+</script>
+</body>
