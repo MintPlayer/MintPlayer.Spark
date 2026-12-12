@@ -1,10 +1,14 @@
-# PRD and plan: what Pythagoras itself says about our files, and the `.pyt` parts not read yet (#802)
+# PRD and plan: what Pythagoras itself says about our files, and the `.pyt` and `.lib` parts not read yet (#802)
 
-**Status (2026-12-12):** S8's second half, S1 and S2 are done (§2): everything that needs the HASP key. The build is next
-(§5). One question is open for the owner (Q1, §3). Branch `feat/802-pythagoras`, one pull request.
+**Status (2026-12-12):** the spikes and the build are done (§5). One question is open for the owner (Q1, §3), and §3 lists
+what stays out. Branch `feat/802-pythagoras`, one pull request.
+
+**After the deploy,** import again:
+- **every `.pyt` drawing:** an import until now lost its points' numbers, codes and heights (F20);
+- **a symbol library:** its symbols had no filled areas and no texts (F17).
 
 This file is both the PRD and the plan. It picks up the Pythagoras part of #802, and it amends:
-- `docs/mercator_styles_symbols_PRD.md` S8 and D6 (a survey point's attributes), D37, D42, D43, D49, S11, S12;
+- `docs/mercator_styles_symbols_PRD.md` S8 and D6 (a survey point's attributes), D31, D37, D42, D43, D48, D49, S11, S12;
 - `docs/mercator_line_tools_PRD.md` S1 (watching Pythagoras' four line tools);
 - `docs/mercator_PRD.md` §9 item 8: Pythagoras 2025 reads DWG and DXF through the ODA library, so it is an ODA audit.
 
@@ -33,6 +37,9 @@ parser. So the values below are read from bytes, not from a screen.
     | SEQEND alone (the script did not reach them: still 10 at 0) | refused |
 
   - The DXF of the same drawing is read: ODA numbers those records itself.
+  - **Fixed and checked (2026-12-12), on the same path:** Pythagoras reads the DWG and the DXF of a drawing with points, and
+    of one with circles, text boxes and a coordinate system. It also reads the DWG of a drawing stored before the fix, its
+    handles 0, so that one needs no new import for this. The old output, run beside them under a fresh name, is still refused.
   - Our DWGs of the new-drawing template, and of AutoCAD's AC1032 sample read and written back, are read.
 - **F2 — A trap of the check, not a defect:** after a refusal Pythagoras keeps `<name>.err` open, and every later file with
   the same stem is refused too. Our DXF looked refused for that reason alone. Each file needs a name of its own.
@@ -63,9 +70,9 @@ parser. So the values below are read from bytes, not from a screen.
 - **F7 — User systems (D37) do not travel through DWG or DXF,** in either direction. No name of ours is in the saved file,
   and Pythagoras' own export of a drawing with a user system has no UCS. Pythagoras does have them: they are the `.pyt`'s
   kind 5 (F12).
-- **F8 — A plane's fill colour may be read from the wrong field.** Our solid blue hatch was drawn blue, and the `.pyt`
-  Pythagoras saved has blue in g7 and white in g16 (v19 = 255, g20's v1 = 2, d9 and d10 written). Our reader takes g16 as
-  the fill and g7 as the outline. To check against the surveys' hatches (182 solid, true colour) before changing it.
+- **F8 — A plane's fill colour was read from the wrong field.** Our solid blue hatch was drawn blue, and the `.pyt`
+  Pythagoras saved has blue in g7 and white in g16 (v19 = 255, g20's v1 = 2, d9 and d10 written). Our reader took g16 as
+  the fill and g7 as the outline. **Checked:** g7 is the fill of 182 of the 182 hatches of a survey's own DWG export.
 - **F9 — `$INSUNITS` arrives:** the import dialog offers metres for our file, and inch for AutoCAD's sample. A file without a
   unit shows `???`, and OK is refused until the user picks one.
 
@@ -105,8 +112,8 @@ From synthetic drawings with known values, saved as `.pyt` and exported as DWG b
   - Until now an import told the user it left out "dimensions".
 - **F13 — Kind 12 is a text box** (82 in 20). An imported MTEXT became one when its style changes inside it, or when it came
   from a table or a leader; one with a single style became an ordinary text.
-  - g2 is its place, d3 and d4 its width and height on paper, v5 and v6 its anchor (the values are still to be matched with
-    the nine attachment points), v12 the opacity.
+  - g2 is its place, d3 and d4 its width and height on paper, v5 and v6 its anchor (0 left, 1 centre, 2 right; 0 bottom, 1
+    middle, 2 top), v12 the opacity.
   - g13 is the text: g4 the fonts by number (the first two are Courier and Arial), g7 the paragraphs, then lines, then words.
     Each word has runs of one style: the font's number, flags (1 italic, 2 bold, 4 underlined) and the text s3.
   - The export writes an MTEXT with a width, and the anchor as its attachment point.
@@ -122,17 +129,85 @@ From synthetic drawings with known values, saved as `.pyt` and exported as DWG b
   wrote the radius as a DIMENSION, the length and the angle as INSERTs of `*D` blocks, and none that we found for Delta X.
   The surveys' older exports have MTEXT.
 
+### The symbol library and the line styles, read whole (2026-12-12)
+
+From the owner's library (read-only, outside the repository) and the 123 drawings. Counts and structure only.
+
+- **F17 — A `PYTHAGOR.LIB` is read whole.** The 1,178,196 bytes are used up to the last one, and each of the 713 items (653
+  symbols, 39 line styles, 21 patterns) ends exactly where the next one starts. Before, 21 were not read. The layout is in
+  `lib-format.ts`' header comment. What S11 had wrong:
+  - **An element starts with its pen** (8 bytes), it does not end with one. What looked like a circle's second double was
+    the next element's pen.
+  - **Points are (x, y).** Only a path's vertices are stored the other way round. Of the fills' points, 109 lie on a point of
+    their symbol's lines read so, and 8 read as (y, x).
+  - **A fill is one outline,** of corners, arcs and whole circles. S11 read it as N outlines of one point, and an outline of
+    one point is dropped. So **all 320 filled areas were counted as imported, and not one was drawn.**
+  - **Tag 3 is an arc** round the current point, counter-clockwise. It came in as a loose, mirrored line. Of 392, 390 have
+    both ends at the same distance from that point.
+  - **A line style holds one to three lines** drawn side by side, each with its own period. A line that just runs on has the
+    largest double there is as its period.
+  - **A pattern is an AutoCAD `.pat` pattern:** families with an angle, an origin, a shift and dashes. The origin is in the
+    family's own turned frame. Turned back, AR-CONC's are the published ones. The old import made a wrong tile from the first
+    family alone.
+  - **Not understood:** two doubles of 0.005 in two lines of one style, and a vertex's u16, 1 on the horizontal parts of a
+    line style (by the look of it, the parts that stretch).
+- **F18 — A library text has a place.** The u16 after the element count is the number of texts.
+  - 170 of the places lie inside their symbol's bounds only as (x, y), and none only as (y, x).
+  - A letter's height is the line's height ÷ 2.14. A text held at its bottom stands 0.445 of its height above its place.
+  - **Checked** against the surveys' own DWG exports: centred texts exactly on their point, the bottom-left ones raised by
+    that much.
+- **F19 — A drawing stores its symbols and line styles as the library does,** element by element, in the tagged tree: v5 is
+  the tag, g4 and v2 the pen, and so on (`shapesOf` in `pyt-format.ts`).
+  - **Checked:** all 35 symbols and all 19 line styles that the library and the drawings share, by group and name, come out
+    the same from the two readers.
+  - A width that is left out is 0, not 10 (102 of 102 lines).
+  - A fill's entry count that is left out is 1. Such a fill, one circle, was lost.
+  - **A line style sized on paper has its lengths in metres on paper.** The import wrote them as metres in the model: a 9 mm
+    period on a 1:200 sheet became 0.009 m, where Pythagoras' DWG export gives 1.8 m. Now all 11 line types of the three
+    surveys have the period of their DWG export.
+  - 26 of the 38 line styles in the drawings draw something beside the line; 1,019 objects use one.
+- **F20 — An imported `.pyt` lost its points' attributes** (a production defect). The import stores each entity as soon as the
+  reader hands it over, and the reader put the ATTRIBs on a point only after that. Measured on a synthetic drawing of 10
+  points: 0 ATTRIBs stored, 18 after the fix. The whole-document read, which the tests used, kept them.
+- **F21 — A text's line breaks were raw carriage returns** (216 texts). An MTEXT's are `\P`.
+- **F22 — Two defects of the display, found on the way:**
+  - A hidden ATTRIB (a symbol's comment, D42) was drawn.
+  - A print-size symbol drew each arc as its whole circle, and left out its solid hatches.
+
 ## 3. Decisions (Claude's, from the evidence; the owner may override)
 
-- **D1 — No written file has an object with handle 0.** The writers number what has none, from the handle seed, so
-  drawings already stored are healed at their next export. The `.pyt` reader numbers its BLOCK, ENDBLK and SEQEND too.
-- **D2 — A point's code is the ATTRIB `Comment`,** as Pythagoras' own export names it (F4, F5). It is then the same
-  attribute as D42's comment. Open: what D42 shows for a point that has both.
-- **D3 — A point's Z is the INSERT's Z, and its `Z` attribute is invisible** (F4). This departs from "as the DWG export
-  writes it" (D49) only in what the export's own 2D option flattens (F5).
+- **D1 — No written file has an object with handle 0.** The writers number what has none, from the handle seed
+  (`updateHandles`; an export in parts takes a range set aside for it), SEQENDs included. So drawings already stored are
+  healed at their next export. The `.pyt` reader numbers its BLOCKs and ENDBLKs too.
+- **D2 — A point's code is the ATTRIB `Comment`,** as Pythagoras' own export names it (F4, F5). It is one comment with
+  D42's: the tag is looked up whatever its case, so "Comment…", the tooltip and quick select show an imported point's code,
+  and an edit changes that ATTRIB. No point has both.
+- **D3 — A point's Z is the INSERT's Z** (F4). Its `Z` ATTRIB stays, and stays visible, as the DWG export writes it (D49):
+  surveyors read the heights in the drawing. Pythagoras' import then shows it once more, as a loose text beside the point.
+  The INSERT's Z departs from the export only in what the export's own 2D option flattens (F5).
 - **D4 — A UCS without an orthographic origin is written without 71** (F3).
 - **D5 — A user coordinate system becomes a named UCS** (F12), as Mercator stores its own user systems (styles PRD D37).
 - **D6 — A circle becomes a CIRCLE, and a text box an MTEXT** with its width, anchor and inline styles (F11, F13).
+- **D7 — A line style keeps what it draws beside its line.** Its LTYPE holds the dashes, and one period of the rest is a
+  block `<name>$LT` the LTYPE names, as Mercator's own complex line styles are (styles PRD D32). So it is drawn, and exploded
+  at an export, by what is there already. A style sized on paper is as long as the current sheet draws it, as the texts are.
+  It does not follow the drawing's scale afterwards.
+- **D8 — One model for both files:** `shapes.ts` makes the shapes of the library's elements and of a drawing's (F19), so a
+  symbol looks the same whichever file it comes from.
+- **D9 — A library pattern goes through the `.pat` import.** A pattern that no tile repeats is refused, as a `.pat` file's is
+  (5 of 21 in the library studied; the import counts them, it does not name them).
+- **D10 — A symbol's filled areas and texts are its own shapes** in a style drawing (a solid HATCH and an MTEXT). A line style
+  or a pattern leaves a text out.
+
+### What stays out
+
+- **Raster images** (F14): Mercator has no storage for a picture's bytes, and the embedded format is not fully known. The
+  import still counts them in its notes, as it does meshes (F15).
+- **The link from a label to its object, and the sheet layout** (frame, legend, scale box): not started, #802 keeps them.
+- **The symbol part of a DWG's complex line style:** that shape is in an `.shx` file beside the DWG, which is not uploaded with
+  it. From a `.pyt` it is read now (D7).
+- **A print-size symbol in several colours** is drawn in one on screen, and without its texts: an instance has one colour
+  (styles PRD D31). The library studied has one such symbol. An export has them all.
 
 ### Question for the owner
 
@@ -157,15 +232,26 @@ From synthetic drawings with known values, saved as `.pyt` and exported as DWG b
 | M0 | S8's second half | Done 2026-12-12 (F1–F9) |
 | S1 | Watch the four line tools (`docs/mercator_line_tools_PRD.md` §6) | Done 2026-12-12 (F10, Q1) |
 | S2 | What kinds 5, 7, 10 and 12 are, with known values on both sides | Done 2026-12-12 (F11–F16) |
-| M1 | F1 (D1): the writers and the `.pyt` reader | — |
-| M2 | F4 (D2, D3), F3 (D4) | — |
-| M3 | F8, after its check | — |
-| M4 | Circles, user coordinate systems, text boxes (D5, D6); images, after a look at what Mercator shows of an IMAGE | — |
-| M5 | #802's `.lib` leftovers, and the symbol part of a complex line style | — |
-| M6 | Docs, the one test run, the pull request | — |
+| M1 | F1 (D1): the writers and the `.pyt` reader | Done 2026-12-12; read by Pythagoras |
+| M2 | F4 (D2, D3), F3 (D4), F20, F21 | Done 2026-12-12 |
+| M3 | F8, after its check | Done 2026-12-12 (182 of 182) |
+| M4 | Circles, user coordinate systems, text boxes (D5, D6); images | Done 2026-12-12; images stay out (§3) |
+| M5 | #802's `.lib` leftovers (F17, F18), and the symbol part of a complex line style (F19, D7) | Done 2026-12-12; read by Pythagoras |
+| M6 | Docs, the one test run, the pull request | Done 2026-12-12 |
 
 ## 6. Log
 
 - **2026-12-12:** the line-tools plan (#804) is built but for S1. #802 holds the rest of the Pythagoras work. With the key
   connected, S8's second half ran first, then S1 (F10) and S2 (F11–F16). S2 corrected two earlier readings: the INSERT at
   z = 0 is an export option (F5), and kind 5 is a coordinate system, not a dimension (F12).
+- **2026-12-12, the build (M1–M5).** The largest finds were not on the list: the attributes lost in every import (F20), and
+  the library's 320 filled areas that were counted and never drawn (F17).
+  - **The library was checked by eye too,** on this machine only: sheets of its symbols, line styles and patterns drawn from
+    the imported items. North arrows, dimension arrows, street furniture and letters in circles look as they should.
+  - **The import of that library now:** 708 of 713 items; the 5 refused are patterns without a tile (D9).
+  - **The `.pyt`'s line styles were first going to be left out.** Their elements turned out to be the library's, so both files
+    now share one model (D8), and the paper-size defect (F19) came out of the comparison.
+  - **Last check in Pythagoras:** the DWG and the DXF of a synthetic `.pyt` with two complex line styles and a symbol of every
+    element kind are read; the known bad file beside them is refused.
+  - **Tests run on this machine:** `mercator-cad`, `mercator-render` and `mercator-snap`, the app's specs, and the C# round
+    trip, which rewrote `s4-written.golden.txt`: two lines, the DXF files whose UCS no longer has group 71.
