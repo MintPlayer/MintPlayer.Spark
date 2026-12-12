@@ -1,7 +1,7 @@
 # PRD and plan: tool windows a user arranges, over presets (#822)
 
-**Status (2026-12-12):** proposed. The owner's decisions so far are D1–D4 and D23–D26 (§4). D5–D22 are Claude's proposals, taken
-from the evidence in §2 and open to the owner's override. Q5 (§4) waits for the owner. Nothing is built.
+**Status (2026-12-12):** grilled; Q1–Q5 are answered. D1–D4 and D23–D27 (§4) are the owner's decisions. D5–D22 are
+Claude's, taken from the evidence in §2 and open to the owner's override. Nothing is built.
 
 This file is both the PRD and the plan. It amends, with a pointer there when the work lands:
 
@@ -23,7 +23,8 @@ The owner, while grilling #804 (2026-12-11):
 - **The changes are kept as a diff over the preset**, so a later improvement to the preset still reaches the user.
 - **Reset** brings the preset back, for one window or for all.
 - **It works on a desktop, a tablet and a phone**, with a mouse, a finger or only the keyboard.
-- **Whatever is generic is a library of its own** (D2), so another project can use it without extracting code first.
+- **Whatever is generic is a library of its own** (D2), so another project can use it without extracting code first. That
+  includes the keyboard shortcut engine, which is generic and sits in Mercator's library today (D27).
 
 **"Tab" in this document:** the dock already shows windows dropped on each other as tabs. So "create a tab" is: create a
 window, and drop it on another one. No second kind of tab is added inside a window.
@@ -186,13 +187,26 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
     missing goes into one ng-bootstrap issue, together with the Delete key of D16, and #822 doesn't wait for it.
 - **D26 — `@mintplayer/preset-diff` is published to npm from this pull request on** (Q4, A, 2026-12-12), versioned on its
   own from `1.0.0`.
-  - It gets what `@mintplayer/webhooks-receiver` has: a build to `dist`, an entry in `coverage.yml`, and its own push
-    step in `dotnet-build-master.yml`.
+  - It gets what `@mintplayer/webhooks-receiver` has: a build to `dist`; its build, artifact path and push step in
+    `dotnet-build-master.yml`; and its place in the suites of `test.yml`.
   - **The owner's part:** the first publish is by hand, because npm offers a trusted publisher only for a package that
     exists. Then the trusted publisher, approved with a passkey. It expires when no release uses it within two days, so
     both are done right before a release.
   - **The route is untested.** On 2026-12-12 `@mintplayer/webhooks-receiver` was not on npm (`npm view`: E404) and had no
     version tag, so no release has pushed it yet. Until their first publish, the npm step may fail for both packages.
+- **D27 — The keyboard shortcut engine becomes `@mintplayer/keymap`, in this pull request, and is published too** (Q5, B,
+  2026-12-12: "B - also publish"). D26's terms hold for it as well, so the owner does three first publishes by hand:
+  `preset-diff`, `keymap` and `webhooks-receiver`.
+  - **What moves** to `libs/node_packages/keymap`: `libs/mercator/core/src/keymap.ts` (the grammar, the platforms, the keys
+    a browser keeps, resolving, clashes and labels) and the app's `keymap/keymap-draft.ts` (editing a preset, and the
+    diff).
+  - **What stays Mercator's:** `keymap-presets.ts` (the base keys, the two presets, when a command acts, what a double
+    click acts on), the settings service, the dispatch and the settings page.
+  - **What the engine must stop doing:** it imports Mercator's data in four places (`PRESETS`, `BASE_BINDINGS`, `whenOf`
+    and `gestureTargetOf`, `keymap.ts:1`). Those become its input (§5.4).
+  - **Nothing changes for a user.** The stored changes keep their form, and the engine's tests keep their assertions: the
+    generic ones move along, and the ones about Mercator's presets stay with the presets.
+  - The trap the owner accepts: a bigger pull request, which touches every shortcut in production.
 
 ### Claude's proposals (the owner may override)
 
@@ -290,7 +304,7 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
 | Q2 | Is the tool set paired with the keyboard preset? | **A (recommended):** two separate choices. Choosing one offers the other ("Use AutoCAD's keys too?") only when they differ. **B:** one choice sets both. A user who likes Pythagoras' keys and AutoCAD's windows then can't have them. | **Answered: A**, with the offer narrowed (D24) |
 | Q3 | May a command stand in more than one place? | **A (recommended):** yes, so "My tools" can hold favourites while Draw stays complete. **B:** no; adding a command moves it. Simpler to explain, but a window of favourites then empties the others. | **Answered: A** (D25) |
 | Q4 | Is `@mintplayer/preset-diff` published to npm from this pull request on? | **A (recommended):** yes, versioned on its own from `1.0.0`, like `@mintplayer/webhooks-receiver`. D2 asks that another project can use it at once. The first publish is by hand, by you, and then its trusted publisher. **B:** private in this workspace until a second project wants it. | **Answered: A** (D26) |
-| Q5 | The keymap engine (`libs/mercator/core/src/keymap.ts`, 515 lines) is generic too. Does it move out now? | **A (recommended):** no; its own issue, so this pull request stays about the windows. Its diff has no order, so it gains nothing from D5. **B:** in this pull request, as `@mintplayer/keymap`. | Open |
+| Q5 | The keymap engine (`libs/mercator/core/src/keymap.ts`, 515 lines) is generic too. Does it move out now? | **A (recommended):** no; its own issue, so this pull request stays about the windows. Its diff has no order, so it gains nothing from D5. **B:** in this pull request, as `@mintplayer/keymap`. | **Answered: B**, and published (D27) |
 
 ## 5. Design
 
@@ -364,6 +378,34 @@ function diffTree<D>(preset: readonly PresetNode<D>[], tree: readonly PresetNode
 3. **In the Customize window:** the tool set, "New window", the list of windows, "Reset all" and Done.
 4. **Done**, in any window, ends it everywhere.
 
+### 5.4 The keymap library
+
+```ts
+interface Preset<Id extends string = string> { readonly id: Id; readonly bindings: readonly Binding[] }
+
+/** What an app knows of its commands. Without it, every command acts during a prompt but not while typing. */
+interface KeymapRules {
+  readonly whenOf?: (command: string) => 'field' | 'prompt' | 'idle';
+  readonly gestureTargetOf?: (command: string) => string;
+}
+
+function resolve(input: {
+  readonly commands: readonly { readonly id: string; readonly aliases: readonly string[] }[];
+  readonly base?: readonly Binding[];
+  readonly preset: Preset;
+  readonly changes?: readonly Change[];
+  readonly platform: Platform;
+  readonly rules?: KeymapRules;
+}): Keymap;
+
+function clashes(bindings: readonly Binding[], ids?: Iterable<string>, rules?: KeymapRules): Clash[];
+```
+
+- `parseBinding`, `formatBinding`, `strokeOf`, `refusal` and `label` keep their signatures. They know nothing of Mercator.
+- A preset is passed as an object, not by its id. Finding it, and the fallback for an unknown id, becomes Mercator's.
+- `@mintplayer/mercator-core` no longer exports the engine. The app imports it from `@mintplayer/keymap`.
+- It has no dependency on `@mintplayer/preset-diff`: shortcuts have no order (F7).
+
 ## 6. Spikes
 
 - **S1 — The bar looks and measures like today's palette.**
@@ -388,6 +430,7 @@ service too. This branch is then rebased onto master.
 |---|---|---|---|
 | M0 | ng-bootstrap `^22.39.0` in the root `package.json`; the grill (Q1–Q5) | — | The apps' type-check |
 | M1 | `@mintplayer/preset-diff` (§5.1), with its README, its Nx targets and its place in CI and `coverage.yml` | Q4 | R1–R7 |
+| M1b | `@mintplayer/keymap` (§5.4, D27): the move, Mercator's presets passed in, its place in CI and in the app images' builds | M0 | The engine's tests moved, with their assertions unchanged; Mercator's preset tests |
 | M2 | The presets as data with ids and names; the checked-in id list (D8) | Q1, Q3, M1 | Every id stable; every command known; every name in three languages |
 | M3 | `ToolPreset` and `ToolChanges`: entity, validation, "Download my data" (D13) | Q2 | Server: merge, refusals, export, deletion; a keyboard change leaves the tool set alone (D24) |
 | M4 | The service with its three states; the keyboard page's fix (D15, D19) | M2, M3 | Loading, failed load, retry, another tab |
@@ -402,6 +445,7 @@ service too. This branch is then rebased onto master.
 - **Sharing a tool set** with a colleague or an organisation, and more than one set of one's own.
 - **The saved arrangement per user** instead of per browser (D14).
 - **A generic preferences store in Spark.** Mercator is the only app that needs one today.
+- **The keyboard settings page as a component of a library.** The engine moves (D27); its page stays Mercator's.
 - **Own icons** for commands or windows, and macros as buttons (stage 9 of the plan).
 
 ## 9. Log
@@ -410,4 +454,5 @@ service too. This branch is then rebased onto master.
   decided D2 and D3.
 - **2026-12-12:** ng-bootstrap 22.39.0 was published with the widgets. F1–F8 were read in the code and in the published
   packages. This file was written. The owner answered Q1 (D23) and
-  Q2 (D24), Q3 (D25) and Q4 (D26). **NEXT:** Q5.
+  Q2 (D24), Q3 (D25) and Q4 (D26), and
+  Q5 (D27), which adds the keymap library. **NEXT:** #823 merges; then the spikes and M0.
