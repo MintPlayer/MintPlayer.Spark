@@ -7,7 +7,8 @@
   decided while building (D28–D33). Every question is answered.
 - The grill widened the work: a length unit and the angle unit, both kept per user (D21–D24), and files stored
   correctly whatever the settings (D25).
-- S1 (watching Pythagoras) is blocked: the owner gave the go, but the HASP key is not at hand. S2 and S3 are done.
+- The spikes are done. S1 (watching Pythagoras) waited for the HASP key and ran on 2026-12-12: the four tools behave as
+  built (`docs/mercator_pythagoras_PRD.md` F10).
 
 This file is both the PRD and the plan. It amends:
 - `docs/mercator_styles_symbols_PRD.md` D15 and D44 (Pythagoras' extend, trim and connect commands);
@@ -569,9 +570,10 @@ Hence D15: both families stay.
 
 ## 6. Spikes
 
-- **S1 — Watch Pythagoras do the four** (needs the owner's go and a free PC; it joins point-on-shape's S1). **Blocked
-  (2026-12-11):** the owner gave the go, but the Sentinel HASP key Pythagoras needs is not at hand, so it cannot run.
-  The build follows the help and the owner's answers; S1 stays open for when the key is back. Check:
+- **S1 — Watch Pythagoras do the four** (needs the owner's go and a free PC; it joins point-on-shape's S1). Blocked on
+  2026-12-11 by the missing HASP key, so the build followed the help and the owner's answers. **Done 2026-12-12:** every
+  answer matches what was built, but for a polygon in Knip, which was not tried (`docs/mercator_pythagoras_PRD.md` F10).
+  Checked:
   - Verleng's control-panel fields: a change or a total, and units;
   - what Ctrl or Alt does to a shared point;
   - Knip object on a polygon and a circle: which part goes;
