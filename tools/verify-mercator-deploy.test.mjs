@@ -116,6 +116,8 @@ test('production mails through the relay, never through the pickup folder', () =
 test('the image builds the SPA through Nx, which runs the generators first; nothing generated is copied in', () => {
   const dockerfile = read(APP_DOCKERFILE);
   assert.match(dockerfile, /^RUN npx nx run @spark-apps\/mercator:build --configuration=production --skip-nx-cache$/m);
+  // Nx's daemon can stop itself halfway an image build, and the build fails with it (#825).
+  assert.match(dockerfile, /^ENV NX_DAEMON=false$/m);
   const build = json(CLIENT_PROJECT).targets.build;
   assert.ok(build.dependsOn.includes('^generate'), 'the client build runs its dependencies\' generate (the grids, the Polyglot twin)');
   // No server rendering, so no Node.js in the runtime stage (the build stage installs it for Nx).
