@@ -1,7 +1,7 @@
 # PRD and plan: tool windows a user arranges, over presets (#822)
 
-**Status (2026-12-12):** proposed. The owner's decisions so far are D1–D4, D23 and D24 (§4). D5–D22 are Claude's proposals, taken
-from the evidence in §2 and open to the owner's override. Q3–Q5 (§4) wait for the owner. Nothing is built.
+**Status (2026-12-12):** proposed. The owner's decisions so far are D1–D4 and D23–D25 (§4). D5–D22 are Claude's proposals, taken
+from the evidence in §2 and open to the owner's override. Q4 and Q5 (§4) wait for the owner. Nothing is built.
 
 This file is both the PRD and the plan. It amends, with a pointer there when the work lands:
 
@@ -129,7 +129,7 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
 - **SC4:** A user removes `break` from Modify. It stays away after a reload and on another computer. `BR`, Ctrl+K and the
   menus still start it.
 - **SC5:** A user moves `trim` to the front of its group, then into Draw.
-- **SC6:** A user adds `line` to a group of their own, and it stays in Draw too (Q3).
+- **SC6:** A user adds `line` to a group of their own, and it stays in Draw too (D25).
 - **SC7:** A user creates a window "My tools" with one group and five buttons, and drops it on Draw. The two are tabs.
 - **SC8:** A user renames a preset's group and a preset's window, and removes the Annotate window.
 - **SC9:** Reset in one window brings back that window's groups. Reset all brings back the preset.
@@ -177,6 +177,13 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
     over it (D20). So after choosing AutoCAD or Pythagoras on one side, Mercator offers the other side's preset only when
     the two differ **and** the other side has no changes of its own.
   - "All tools" has no keyboard preset beside it, so choosing it offers nothing.
+- **D25 — A command may stand in more than one place** (Q3, A, 2026-12-12). "My tools" holds favourites while Draw stays
+  complete.
+  - Each place is a button with an id of its own (D8), so moving or removing one leaves the others alone.
+  - The trap the owner accepts: hiding a command means removing it everywhere it stands.
+  - The presets themselves keep one place per command, as the re-group map has it. A unit test checks that.
+  - "Add a command" should show where a command already stands. Whether the bar can do that is part of S2. What is
+    missing goes into one ng-bootstrap issue, together with the Delete key of D16, and #822 doesn't wait for it.
 
 ### Claude's proposals (the owner may override)
 
@@ -272,7 +279,7 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
 |---|---|---|---|
 | Q1 | Which tool sets, and what does a user see who never chose? | **A (recommended):** three sets. "All tools" is today's map and stays the default; AutoCAD and Pythagoras each leave out the other's line tools. **B:** two sets, following the keyboard's preset. That one is Pythagoras by default, so TRIM, EXTEND, BREAK and LENGTHEN would vanish for everyone who never chose. **C:** two sets with every tool, in a different order. | **Answered: A** (D23) |
 | Q2 | Is the tool set paired with the keyboard preset? | **A (recommended):** two separate choices. Choosing one offers the other ("Use AutoCAD's keys too?") only when they differ. **B:** one choice sets both. A user who likes Pythagoras' keys and AutoCAD's windows then can't have them. | **Answered: A**, with the offer narrowed (D24) |
-| Q3 | May a command stand in more than one place? | **A (recommended):** yes, so "My tools" can hold favourites while Draw stays complete. **B:** no; adding a command moves it. Simpler to explain, but a window of favourites then empties the others. | Open |
+| Q3 | May a command stand in more than one place? | **A (recommended):** yes, so "My tools" can hold favourites while Draw stays complete. **B:** no; adding a command moves it. Simpler to explain, but a window of favourites then empties the others. | **Answered: A** (D25) |
 | Q4 | Is `@mintplayer/preset-diff` published to npm from this pull request on? | **A (recommended):** yes, versioned on its own from `1.0.0`, like `@mintplayer/webhooks-receiver`. D2 asks that another project can use it at once. The first publish is by hand, by you, and then its trusted publisher. **B:** private in this workspace until a second project wants it. | Open |
 | Q5 | The keymap engine (`libs/mercator/core/src/keymap.ts`, 515 lines) is generic too. Does it move out now? | **A (recommended):** no; its own issue, so this pull request stays about the windows. Its diff has no order, so it gains nothing from D5. **B:** in this pull request, as `@mintplayer/keymap`. | Open |
 
@@ -394,4 +401,4 @@ service too. This branch is then rebased onto master.
   decided D2 and D3.
 - **2026-12-12:** ng-bootstrap 22.39.0 was published with the widgets. F1–F8 were read in the code and in the published
   packages. This file was written. The owner answered Q1 (D23) and
-  Q2 (D24). **NEXT:** Q3–Q5, one at a time.
+  Q2 (D24) and Q3 (D25). **NEXT:** Q4 and Q5, one at a time.
