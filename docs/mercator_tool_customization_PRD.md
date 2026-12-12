@@ -1,7 +1,7 @@
 # PRD and plan: tool windows a user arranges, over presets (#822)
 
-**Status (2026-12-12):** proposed. The owner's decisions so far are D1–D4 (§4). D5–D22 are Claude's proposals, taken from
-the evidence in §2 and open to the owner's override. Q1–Q5 (§4) wait for the owner. Nothing is built.
+**Status (2026-12-12):** proposed. The owner's decisions so far are D1–D4 and D23 (§4). D5–D22 are Claude's proposals, taken
+from the evidence in §2 and open to the owner's override. Q2–Q5 (§4) wait for the owner. Nothing is built.
 
 This file is both the PRD and the plan. It amends, with a pointer there when the work lands:
 
@@ -163,6 +163,10 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
   projects also want to use a feature, we don't want to have to extract code first."
 - **D3 — The widgets are ng-bootstrap's** (2026-12-11): #483 there, published in 22.39.0 (F6).
 - **D4 — The model is shortcuts D13's** (#822): a preset is data in code, and a user's customization is a diff over it.
+- **D23 — Three tool sets** (Q1, A, 2026-12-12):
+  - "All tools" is today's map, and what a user sees who never chose. So no button disappears when this ships.
+  - AutoCAD and Pythagoras each leave out the other's line tools.
+  - The trap the owner accepts: a user may never notice the two smaller sets.
 
 ### Claude's proposals (the owner may override)
 
@@ -256,7 +260,7 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
 
 | # | Question | Options and my recommendation | Answer |
 |---|---|---|---|
-| Q1 | Which tool sets, and what does a user see who never chose? | **A (recommended):** three sets. "All tools" is today's map and stays the default; AutoCAD and Pythagoras each leave out the other's line tools. **B:** two sets, following the keyboard's preset. That one is Pythagoras by default, so TRIM, EXTEND, BREAK and LENGTHEN would vanish for everyone who never chose. **C:** two sets with every tool, in a different order. | Open |
+| Q1 | Which tool sets, and what does a user see who never chose? | **A (recommended):** three sets. "All tools" is today's map and stays the default; AutoCAD and Pythagoras each leave out the other's line tools. **B:** two sets, following the keyboard's preset. That one is Pythagoras by default, so TRIM, EXTEND, BREAK and LENGTHEN would vanish for everyone who never chose. **C:** two sets with every tool, in a different order. | **Answered: A** (D23) |
 | Q2 | Is the tool set paired with the keyboard preset? | **A (recommended):** two separate choices. Choosing one offers the other ("Use AutoCAD's keys too?") only when they differ. **B:** one choice sets both. A user who likes Pythagoras' keys and AutoCAD's windows then can't have them. | Open |
 | Q3 | May a command stand in more than one place? | **A (recommended):** yes, so "My tools" can hold favourites while Draw stays complete. **B:** no; adding a command moves it. Simpler to explain, but a window of favourites then empties the others. | Open |
 | Q4 | Is `@mintplayer/preset-diff` published to npm from this pull request on? | **A (recommended):** yes, versioned on its own from `1.0.0`, like `@mintplayer/webhooks-receiver`. D2 asks that another project can use it at once. The first publish is by hand, by you, and then its trusted publisher. **B:** private in this workspace until a second project wants it. | Open |
@@ -379,4 +383,5 @@ service too. This branch is then rebased onto master.
 - **2026-12-11:** Issue #822 from the grill of #804. Three investigators read Mercator, ng-bootstrap and Spark. The owner
   decided D2 and D3.
 - **2026-12-12:** ng-bootstrap 22.39.0 was published with the widgets. F1–F8 were read in the code and in the published
-  packages. This file was written. **NEXT:** the owner answers Q1–Q5, one at a time.
+  packages. This file was written. The owner answered Q1 (D23). **NEXT:** Q2–Q5,
+  one at a time.
