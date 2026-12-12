@@ -206,6 +206,17 @@ describe('changes nobody checked', () => {
     expect(walk(tree)).toHaveLength(walk(PRESET).length);
   });
 
+  it('reads null as absent, as a server may send it, and the other way round', () => {
+    const stored = [
+      { op: 'remove', id: 'ray', parent: null, after: null, before: null, data: null },
+      { op: 'place', id: 'trim', parent: 'edges', before: 'offset', data: null },
+      { op: 'place', id: 'u', after: 'draw', data: { label: 'u' } },
+    ] as unknown as Change[];
+    const { tree, unused } = resolveTree(PRESET, stored);
+    expect(unused).toEqual([]);
+    expect(text(tree)).toBe('draw(lines(line polyline) circles(circle arc)) u modify(edges(trim offset extend break) erasers(erase)) annotate(texts(text))');
+  });
+
   it('R6: the first of two changes to one node counts', () => {
     const changes: Change[] = [
       { op: 'remove', id: 'line' },

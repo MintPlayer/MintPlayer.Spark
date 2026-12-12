@@ -72,7 +72,7 @@ function sort<D extends object>(index: ReadonlyMap<string, Indexed<D>>, changes:
         break;
       case 'place':
         // With data it is the user's own, so the preset must not have it; without, the preset must.
-        if (known !== (change.data === undefined) || removes.has(id) || places.has(id)) unused.add(change);
+        if (known !== (change.data == null) || removes.has(id) || places.has(id)) unused.add(change);
         else places.set(id, change);
         break;
       case 'set':
@@ -90,7 +90,7 @@ function sort<D extends object>(index: ReadonlyMap<string, Indexed<D>>, changes:
 function isChange<D extends object>(change: TreeChange<D>): boolean {
   const { id, op, data } = (change ?? {}) as { id?: unknown; op?: unknown; data?: unknown };
   const object = typeof data === 'object' && data !== null && !Array.isArray(data);
-  return typeof id === 'string' && (op === 'remove' || object || (op === 'place' && data === undefined));
+  return typeof id === 'string' && (op === 'remove' || object || (op === 'place' && data == null));
 }
 
 interface Model<D extends object> {
@@ -106,7 +106,7 @@ function build<D extends object>(preset: readonly PresetNode<D>[], index: Readon
   const stays = (nodes: readonly PresetNode<D>[]): string[] => nodes.filter((n) => !placed.has(n.id) && !plan.removes.has(n.id)).map((n) => n.id);
   const all = new Map<string, Slot<D>>();
   for (const [id, { node }] of index) all.set(id, { data: node.data, children: stays(node.children ?? []) });
-  for (const change of plan.places) if (change.data !== undefined) all.set(change.id, { data: change.data, children: [] });
+  for (const change of plan.places) if (change.data != null) all.set(change.id, { data: change.data, children: [] });
 
   const roots = stays(preset);
   // What hangs from the top level. A place in anything else (a removed node, or a node's own inside) can't be taken.
@@ -122,7 +122,7 @@ function build<D extends object>(preset: readonly PresetNode<D>[], index: Readon
   attach(roots);
 
   for (const change of plan.places) {
-    const siblings = change.parent === null ? roots : slots.get(change.parent)?.children;
+    const siblings = change.parent == null ? roots : slots.get(change.parent)?.children;
     if (siblings === undefined) return { slots, roots, failed: change };
     siblings.splice(placeIn(siblings, change), 0, change.id);
     attach([change.id]);
@@ -131,15 +131,15 @@ function build<D extends object>(preset: readonly PresetNode<D>[], index: Readon
 }
 
 function placeIn(siblings: readonly string[], { after, before }: { readonly after: string | null; readonly before: string | null }): number {
-  if (after !== null) {
+  if (after != null) {
     const at = siblings.indexOf(after);
     if (at >= 0) return at + 1;
   }
-  if (before !== null) {
+  if (before != null) {
     const at = siblings.indexOf(before);
     if (at >= 0) return at;
   }
-  return after === null && before !== null ? 0 : siblings.length;
+  return after == null && before != null ? 0 : siblings.length;
 }
 
 /** The slots as a tree, children before their parents. A node nothing touched stays the preset's object. */

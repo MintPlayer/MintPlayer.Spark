@@ -47,6 +47,7 @@ Plain JSON, one entry per node the user touched:
 - The diff is computed from the result, not recorded. A change the user took back leaves no trace, and the diff doesn't
   grow with use.
 - One node that moved is one entry. The siblings it passed are not written, so they keep following the preset.
+- `null` and a missing field mean the same, so your server may send either.
 
 ## When the preset changes
 

@@ -39,5 +39,5 @@ export interface SetChange<D extends object> {
   readonly data: Partial<D>;
 }
 
-/** One entry of a user's diff over a preset. It is plain JSON. */
+/** One entry of a user's diff over a preset. It is plain JSON, and a field that is null means what an absent one does. */
 export type TreeChange<D extends object> = RemoveChange | PlaceChange<D> | SetChange<D>;
