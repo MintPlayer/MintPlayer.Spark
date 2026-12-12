@@ -639,7 +639,7 @@ The questions as asked, with Claude's recommendation each time:
       Pythagoras.
     - How: each group is the new-drawing template with the group's items added (`addStyleItems`, snap), written as DXF
       and imported as the starter's copy is (D46). Nothing new on the server.
-    - The owner's library has 19 groups: three of 195 to 244 items, the rest 1 to 17. It uses 19 of the 100 drawings
+    - The owner's library has 19 groups (21 since #802 reads it whole): three of 195 to 244 items, the rest 1 to 17. It uses 19 of the 100 drawings
       an account may hold (D29 of the main PRD).
     - A refusal (the quota) stops the upload; the groups made before it stay, and the message says why.
     - The trap: a user near the quota gets part of the library. The Styles panel's Import, into one open style

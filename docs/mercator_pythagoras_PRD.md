@@ -134,7 +134,8 @@ From synthetic drawings with known values, saved as `.pyt` and exported as DWG b
 From the owner's library (read-only, outside the repository) and the 123 drawings. Counts and structure only.
 
 - **F17 — A `PYTHAGOR.LIB` is read whole.** The 1,178,196 bytes are used up to the last one, and each of the 713 items (653
-  symbols, 39 line styles, 21 patterns) ends exactly where the next one starts. Before, 21 were not read. The layout is in
+  symbols, 39 line styles, 21 patterns) ends exactly where the next one starts. Before, 21 were not read. Two of those were alone in their group, so the library
+  now makes 21 style drawings, not 19. The layout is in
   `lib-format.ts`' header comment. What S11 had wrong:
   - **An element starts with its pen** (8 bytes), it does not end with one. What looked like a circle's second double was
     the next element's pen.
