@@ -13,7 +13,8 @@ import { UnitsType } from '../generated/units';
 import { pythagorasLineWeight, type PythagorasLib, type PythagorasSymbol } from './lib-format';
 import { PYT_BUILTIN_SYMBOLS, readPythagorasDrawing, streamPyt } from './pyt';
 import { PartEncoder } from '../records';
-import { arc, circle, definitionsStream, drawingBytes, g, header, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, settingsStream, symbolDefinition, system, text, textBox } from './pyt-synthetic';
+import { readKeyValues, STYLE_APP } from '../mercator-xdata';
+import { arc, circle, complexLineStyle, definitionsStream, drawingBytes, g, header, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, settingsStream, symbolDefinition, system, text, textBox } from './pyt-synthetic';
 
 const sample = (): Uint8Array =>
   drawingBytes([
@@ -137,7 +138,39 @@ describe('readPythagorasDrawing', () => {
     expect(lines[0].layer!.name).toBe('Gamma');
     expect(lines[0].lineType!.name).toBe('Dashes');
     expect(lines[0].color.value).not.toBe(256);
-    expect(document.lineTypes.get('Dashes')!.segments.map((s) => s.length)).toEqual([1, -1, -1]);
+    expect(document.lineTypes.get('Dashes')!.segments.map((s) => s.length)).toEqual([1, -2]);
+  });
+
+  it('keeps what a line style draws beside its line in a block, once a period, and sizes one on paper by the sheet (#802, D7)', () => {
+    const solid = { period: Number.MAX_VALUE, steps: [{ x: Number.MAX_VALUE, y: 0 }] };
+    const ticks = { period: 0.01, height: 0.002, steps: [{ move: true, x: 0.004, y: 0 }, { x: 0.004, y: -0.002 }, { circle: 0.001 }, { disc: [0.008, 0] as const, radius: 0.0005 }] };
+    const bytes = drawingBytes([
+      settingsStream(['Alpha'], 0),
+      definitionsStream([
+        complexLineStyle(61, 'Slope', [solid, ticks], false),
+        complexLineStyle(62, 'Plain', [solid]),
+        complexLineStyle(63, 'Cross', [{ period: 2, steps: [{ x: 0.5, y: 0 }, { move: true, x: 1, y: 1 }, { x: 1, y: -1 }, { move: true, x: 1.5, y: 0 }, { x: 2, y: 0 }] }]),
+      ]),
+      objectStream(1, [61, 62, 63].map((lineStyle, i) => line(i + 1, [0, i], [10, i], { layer: 0, lineStyle }))),
+    ]);
+    const { document, notes } = modelOf(bytes);
+    const typeOf = (name: string): { lengths: number[]; shape: unknown } => {
+      const type = document.lineTypes.get(name)!;
+      return { lengths: type.segments.map((s) => +s.length.toFixed(9)), shape: readKeyValues(type, STYLE_APP).get('shape') };
+    };
+    // 10 mm on a sheet at 1:200 is 2 m.
+    expect(typeOf('Slope')).toEqual({ lengths: [2], shape: 'Slope$LT' });
+    expect(typeOf('Plain')).toEqual({ lengths: [], shape: undefined });
+    expect(typeOf('Cross')).toEqual({ lengths: [0.5, -1, 0.5], shape: 'Cross$LT' });
+
+    const block = document.blockRecord('Slope$LT')!;
+    const [tick, ring, dot] = block.entities as [Line, Circle, Hatch];
+    expect([tick.startPoint.x, tick.endPoint.y, ring.radius].map((n) => +n.toFixed(9))).toEqual([0.8, -0.4, 0.2]);
+    expect([tick.color.isByBlock, tick.lineWeight, ring.lineWeight]).toEqual([true, LineWeightType.W9, LineWeightType.W15]);
+    expect((dot.paths[0].edges[0] as HatchPolylineEdge).vertices.map((p) => [+p.x.toFixed(9), p.z])).toEqual([[1.5, 1], [1.7, 1]]);
+    expect([block, block.blockEntity, block.blockEnd].every((o) => o.handle > 0)).toBe(true);
+    expect(document.appIds.get(STYLE_APP)!.handle).toBeGreaterThan(0);
+    expect(notes.some((n) => n.includes('line style'))).toBe(false);
   });
 
   it('reads a polyline, an arc, a text and a plane, and skips the sheet text', () => {

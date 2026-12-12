@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parsePythagorasLib, pythagorasLineWeight, type PythagorasLib, type PythagorasLineStyle, type PythagorasPattern, type PythagorasShape, type PythagorasSymbol } from './lib-format';
+import { parsePythagorasLib, pythagorasLineWeight, type PythagorasLib, type PythagorasLineStyle, type PythagorasPattern, type PythagorasSymbol } from './lib-format';
 import { arc, circle, draw, ENDLESS, fill, item, library, lineStyleBody, move, patternBody, symbolBody, type Element, type FamilySpec, type LineSpec, type TextSpec } from './lib-synthetic';
+import type { PythagorasShape } from './shapes';
 
 // The PYTHAGOR.LIB parser, on libraries written byte by byte with invented names (lib-synthetic.ts). How the items become
 // a style drawing's seeds is tested in snap (pythagoras-lib.test.ts).

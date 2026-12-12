@@ -234,25 +234,32 @@ export const definitionsStream = (items: readonly Bytes[]): { type: number; id: 
 
 /**
  * A symbol's steps: a move, a line to (x, y) (in its own red, with `red`), an arc round the current position from `from` to
- * `to`, a circle round it, or a fill of corners (written closed, as Pythagoras writes them).
+ * `to`, a circle round it, or a fill: of corners (written closed, as Pythagoras writes them), an arc round a centre from a
+ * start to an end among them, or of one circle.
  */
 export type SyntheticStep =
   | { move?: boolean; y: number; x: number; red?: boolean }
   | { arc: { from: readonly [number, number]; to: readonly [number, number] } }
   | { circle: number }
-  | { fill: readonly (readonly [number, number])[]; red?: boolean };
+  | { fill: readonly (readonly [number, number] | { arc: readonly (readonly [number, number])[] })[]; red?: boolean }
+  | { disc: readonly [number, number]; radius: number };
 
 const RED = (): Bytes => g(4, v(1, 255));
 
-const stepBytes = (st: SyntheticStep): Bytes[] => {
-  if ('arc' in st) return [g(5, v(2, 10), v(5, 3), g(10, d(1, st.arc.from[0]), d(2, st.arc.from[1])), g(11, d(1, st.arc.to[0]), d(2, st.arc.to[1])))];
-  if ('circle' in st) return [g(5, v(2, 15), v(5, 2), d(9, st.circle))];
+/** A step's elements: in a symbol in group 5, in a line style's line in group 9. */
+const stepBytes = (st: SyntheticStep, group = 5): Bytes[] => {
+  const pair = (f: number, [x, y]: readonly [number, number]): Bytes => g(f, d(1, x), d(2, y));
+  if ('arc' in st) return [g(group, v(2, 10), v(5, 3), pair(10, st.arc.from), pair(11, st.arc.to))];
+  if ('circle' in st) return [g(group, v(2, 15), v(5, 2), d(9, st.circle))];
+  // One entry: its count is left out.
+  if ('disc' in st) return [g(group, v(5, 4), v(13, 11)), g(group, v(1, 1), v(14, 2), pair(21, st.disc), d(22, st.radius))];
   if ('fill' in st) {
     const closed = [...st.fill, st.fill[0]];
-    return [g(5, ...(st.red ? [RED()] : []), v(5, 4), v(12, closed.length), v(13, 11)), ...closed.map(([x, y]) => g(5, v(1, 1), g(15, d(1, x), d(2, y))))];
+    const entry = (e: (typeof closed)[number]): Bytes => ('arc' in e ? g(group, v(1, 1), v(14, 1), ...e.arc.map((p, i) => pair(17 + i, p))) : g(group, v(1, 1), pair(15, e)));
+    return [g(group, ...(st.red ? [RED()] : []), v(5, 4), v(12, closed.length), v(13, 11)), ...closed.map(entry)];
   }
-  if (st.move) return [g(5, v(5, 0), d(6, st.y), d(7, st.x))];
-  return [g(5, v(2, 10), ...(st.red ? [RED()] : []), d(6, st.y), d(7, st.x))];
+  if (st.move) return [g(group, v(5, 0), d(6, st.y), d(7, st.x))];
+  return [g(group, v(2, 10), ...(st.red ? [RED()] : []), d(6, st.y), d(7, st.x))];
 };
 
 /** A stored symbol; it takes the point's colour (its head's v11 written as 0) unless `ownColors`. */
@@ -263,11 +270,16 @@ export const symbolDefinition = (id: number, name: string, steps: readonly Synth
     s(2, 'DXF'),
     s(3, name),
     g(4, v(1, 255), ...(options.ownColors ? [] : [v(11, 0)]), g(4, d(1, -1), d(2, -1)), d(8, 1), v(9, steps.length)),
-    ...steps.flatMap(stepBytes),
+    ...steps.flatMap((st) => stepBytes(st)),
   );
 
+/** A line style of one line of dashes and gaps, scale dependent. */
 export const lineStyleDefinition = (id: number, name: string, period: number, steps: readonly { to: number; draw: boolean }[]): Bytes =>
-  g(2, v(1, id), s(2, 'DXF'), s(3, name), v(10, 0), g(12, g(8, v(1, 2), d(8, period)), ...steps.map((st) => g(9, d(7, st.to), ...(st.draw ? [v(8, 255)] : [])))));
+  g(2, v(1, id), s(2, 'DXF'), s(3, name), v(10, 0), g(12, g(8, v(1, 2), v(6, 255), v(7, 255), d(8, period)), ...steps.map((st) => (st.draw ? g(9, d(7, st.to), v(8, 255)) : g(9, v(5, 0), d(7, st.to))))));
+
+/** A line style of several lines side by side, each with its period; on paper unless `scaled`. */
+export const complexLineStyle = (id: number, name: string, lines: readonly { period: number; height?: number; steps: readonly SyntheticStep[] }[], scaled = true): Bytes =>
+  g(2, v(1, id), s(2, 'DXF'), s(3, name), ...lines.map((line) => g(12, g(8, ...(scaled ? [v(6, 255), v(7, 255)] : []), d(8, line.period), d(9, line.height ?? 0)), ...line.steps.flatMap((st) => stepBytes(st, 9)))));
 
 /** A whole drawing: the container with its streams. */
 export function drawingBytes(streams: readonly { type: number; id: number; payload: Bytes }[]): Uint8Array {

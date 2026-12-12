@@ -58,17 +58,17 @@ describe('parsePythagorasDrawing', () => {
     const drawing = parsePythagorasDrawing(sample());
     expect(drawing.symbols).toHaveLength(1);
     expect(drawing.symbols[0]).toMatchObject({ id: 900, name: 'Mast', group: 'DXF', ownColors: false });
-    expect(drawing.symbols[0].steps).toEqual([
-      { kind: 'move', x: 0, y: 0 },
-      { kind: 'draw', x: 0, y: 1, width: 10, color: null },
-      { kind: 'draw', x: 1, y: 1, width: 10, color: null },
-    ]);
-    expect(drawing.lineStyles[0]).toMatchObject({ id: 61, name: 'Dashes' });
-    expect(drawing.lineStyles[0].pieces[0].dashes).toEqual([
-      { draw: true, length: 1 },
-      { draw: false, length: 1 },
-      { draw: false, length: 1 },
-    ]);
+    expect(drawing.symbols[0].shapes).toEqual([{ kind: 'path', points: [[0, 0], [0, 1], [1, 1]], pen: { width: 10, color: null } }]);
+    expect(drawing.lineStyles[0]).toEqual({
+      id: 61,
+      group: 'DXF',
+      name: 'Dashes',
+      period: 3,
+      height: 0,
+      sizeFlag: true,
+      // A width that is left out is 0, as in the library (#802, F19).
+      shapes: [{ kind: 'path', points: [[0, 0], [1, 0]], pen: { width: 0, color: null } }],
+    });
   });
 
   it('reads the circles, arcs and fills of a symbol, their colours, and its colour flag', () => {
@@ -83,6 +83,9 @@ describe('parsePythagorasDrawing', () => {
             { circle: 0.25 },
             { arc: { from: [1, 0], to: [0, 1] } },
             { fill: [[0, 0], [1, 0], [1, 1]], red: true },
+            { fill: [[0, 0], [2, 0], { arc: [[0, 0], [2, 0], [0, 2]] }] },
+            { disc: [3, 1], radius: 0.5 },
+            { move: true, x: 0, y: 0 },
             { x: 2, y: 2, red: true },
           ],
           { ownColors: true },
@@ -92,12 +95,15 @@ describe('parsePythagorasDrawing', () => {
     ]);
     const [symbol] = parsePythagorasDrawing(bytes).symbols;
     expect(symbol.ownColors).toBe(true);
-    expect(symbol.steps).toEqual([
-      { kind: 'move', x: 0, y: 0 },
-      { kind: 'circle', radius: 0.25, width: 15, color: null },
-      { kind: 'arc', x: 0, y: 1, fromX: 1, fromY: 0, width: 10, color: null },
-      { kind: 'fill', points: [[0, 0], [1, 0], [1, 1]], color: 0xff0000 },
-      { kind: 'draw', x: 2, y: 2, width: 10, color: 0xff0000 },
+    const none = { width: 0, color: null };
+    expect(symbol.shapes).toEqual([
+      { kind: 'circle', center: [0, 0], radius: 0.25, pen: { width: 15, color: null } },
+      { kind: 'arc', center: [0, 0], radius: 1, start: 0, end: Math.PI / 2, pen: { width: 10, color: null } },
+      { kind: 'fill', outline: [[0, 0, 0], [1, 0, 0], [1, 1, 0]], pen: { width: 0, color: 0xff0000 } },
+      // An arc among the corners is a bulge; one entry alone, its count left out, is a whole circle (#802, F19).
+      { kind: 'fill', outline: [[0, 0, 0], [2, 0, expect.closeTo(Math.tan(Math.PI / 8), 9)], [0, 2, 0]], pen: none },
+      { kind: 'fill', outline: [[2.5, 1, 1], [3.5, 1, 1]], pen: none },
+      { kind: 'path', points: [[0, 0], [2, 2]], pen: { width: 10, color: 0xff0000 } },
     ]);
   });
 

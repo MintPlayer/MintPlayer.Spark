@@ -1,4 +1,5 @@
 import { BlockRecord, blockModelSpaceName, blockPaperSpaceName } from '../generated/blocks/blockrecord';
+import { AppId } from '../generated/cadobject';
 import { Color, colorByBlock } from '../generated/color';
 import { CadDocument } from '../generated/document';
 import type { Entity } from '../generated/entities/entity';
@@ -15,8 +16,10 @@ import { Layer } from '../generated/tables/layer';
 import { UnitsType } from '../generated/units';
 import { LineType, LineTypeSegment } from '../generated/tables/linetype';
 import { UCS } from '../generated/tables/views';
-import { pythagorasLineWeight, type PythagorasLib, type PythagorasShape } from './lib-format';
+import { STYLE_APP, writeKeyValues } from '../mercator-xdata';
+import { pythagorasLineWeight, type PythagorasLib } from './lib-format';
 import { mtextOf } from './pyt-text';
+import type { PythagorasCorner, PythagorasPoint, PythagorasShape } from './shapes';
 import {
   parsePythagorasDrawing,
   type PytArc,
@@ -39,11 +42,11 @@ import {
 // "export_autocad_drawing"): a layer per Pythagoras layer, one block per symbol the drawing uses, a point as an INSERT of
 // its symbol's block with ATTRIBs (the point number, the height Z, the code), lines, polylines, arcs and circles as LINE,
 // LWPOLYLINE, ARC and CIRCLE, texts, text boxes and automatic labels as MTEXT (styles PRD D51), planes as solid HATCHes with
-// the outline the export draws (D52), and a line style as an LTYPE of its dashes. A user coordinate system, which the export
-// leaves out, is a named UCS, as Mercator keeps its own (docs/mercator_pythagoras_PRD.md D5).
+// the outline the export draws (D52), and a line style as an LTYPE of its dashes, with a block of what it draws beside the
+// line (D32, docs/mercator_pythagoras_PRD.md D7). A user coordinate system, which the export leaves out, is a named UCS, as
+// Mercator keeps its own (D5 there).
 //
-// What is not carried over, and said so in `notes`: the symbol part of a complex line style, a plane whose boundary is not
-// resolved, raster images, the objects of the sheet layout, and the layers' own colours (the file's objects carry their
+// What is not carried over, and said so in `notes`: a plane whose boundary is not resolved, raster images, the objects of the sheet layout, and the layers' own colours (the file's objects carry their
 // own).
 
 export interface PytReadOptions {
@@ -142,6 +145,54 @@ function lineWeightOf(pen: PytPen): number {
 }
 
 const colorOf = (color: PytColor): Color | null => (color === null ? null : Color.fromRgb((color >> 16) & 255, (color >> 8) & 255, color & 255));
+
+/**
+ * The dashes and gaps of a line style's segment, from 0 to its period, and the shapes that are not on the line. None at all
+ * for a line without a gap.
+ */
+function onLine(shapes: readonly PythagorasShape[], period: number): { elements: number[]; off: PythagorasShape[] } {
+  const near = 1e-9 * Math.max(1, period);
+  const dashes: [number, number][] = [];
+  const off: PythagorasShape[] = [];
+  for (const shape of shapes) {
+    if (shape.kind === 'path' && shape.points.every((p) => Math.abs(p[1]) <= near)) {
+      const xs = shape.points.map((p) => Math.min(Math.max(p[0], 0), period));
+      dashes.push([Math.min(...xs), Math.max(...xs)]);
+    } else off.push(shape);
+  }
+  dashes.sort((a, b) => a[0] - b[0]);
+  const elements: number[] = [];
+  let at = 0;
+  let end = 0;
+  // A dash that touches or overlaps the one before makes it longer.
+  for (const [from, to] of [...dashes.filter(([a, b]) => b - a > near), [period, period] as const]) {
+    if (from - end > near) {
+      if (end > at) elements.push(end - at);
+      elements.push(end - from);
+      at = from;
+    }
+    end = Math.max(end, to);
+  }
+  if (elements.length > 0 && end - at > near) elements.push(end - at);
+  // A complex style's period is the sum of its elements, so it has one even without a gap.
+  return { elements: elements.length === 0 && off.length > 0 ? [period] : elements, off };
+}
+
+/** A shape at `scale` times its size. */
+function scaled(shape: PythagorasShape, scale: number): PythagorasShape {
+  const at = ([x, y]: PythagorasPoint): PythagorasPoint => [x * scale, y * scale];
+  switch (shape.kind) {
+    case 'path':
+      return { ...shape, points: shape.points.map(at) };
+    case 'fill':
+      return { ...shape, outline: shape.outline.map(([x, y, bulge]) => [x * scale, y * scale, bulge] as const) };
+    case 'arc':
+    case 'circle':
+      return { ...shape, center: at(shape.center), radius: shape.radius * scale };
+    case 'text':
+      return { ...shape, at: at(shape.at), height: shape.height * scale };
+  }
+}
 
 const ARC_SAMPLES = 8;
 /** The kinds the decoder counts but does not read, by what they are (docs/mercator_pythagoras_PRD.md F14, F15): one, many. */
@@ -292,15 +343,21 @@ class Builder {
     const type = new LineType(name);
     type.handle = this.next();
     type.description = style.group;
-    const piece = style.pieces[0];
-    if (piece !== undefined && Number.isFinite(piece.period)) {
-      for (const d of piece.dashes) {
-        const s = new LineTypeSegment();
-        s.length = d.draw ? d.length : -d.length;
-        type.segments.push(s);
-      }
+    // Lengths on paper are as long as the current sheet draws them, as a text is high (D7).
+    const { elements, off } = onLine(style.shapes, style.period);
+    const scale = style.sizeFlag ? 1 : this.paper();
+    for (const length of elements) {
+      const s = new LineTypeSegment();
+      s.length = length * scale;
+      type.segments.push(s);
     }
-    if (style.pieces.some((p) => p.complex) || style.pieces.length > 1) this.notes.push(`line style "${style.name}" has a symbol part or several lines: only the dashes of its first line are kept`);
+    if (off.length > 0) {
+      // What is off the line is drawn once a period, from a block (styles PRD D32).
+      const record = this.record(`${name}$LT`);
+      this.shapes(off.map((shape) => scaled(shape, scale)), record, colorByBlock, LineWeightType.ByBlock);
+      this.existing(this.document.appIds.get(STYLE_APP), () => new AppId(STYLE_APP), (made) => this.document.appIds.add(made));
+      writeKeyValues(type, STYLE_APP, { shape: record.name });
+    }
     this.document.lineTypes.add(type);
     this.lineTypeByStyle.set(id, type);
     return type;
@@ -335,19 +392,27 @@ class Builder {
     else if (id >= 0 && id < PYT_BUILTIN_SYMBOLS.length) name = PYT_BUILTIN_SYMBOLS[id];
     else if (library !== undefined) name = library.name;
     else name = `Symbol ${id}`;
+    const record = this.record(name);
+    this.blockBySymbol.set(id, record);
+    // A shape without a colour of its own is black (colour 7) in a symbol with its own colours, and the point's in any other (styles PRD S12).
+    if (stored !== undefined) this.shapes(stored.shapes, record, stored.ownColors ? Color.fromIndex(7) : colorByBlock);
+    else if (id >= 0 && id < PYT_BUILTIN_SYMBOLS.length) this.builtin(PYT_BUILTIN_SYMBOLS[id], record);
+    else if (library !== undefined && library.kind === 'symbol') this.shapes(library.shapes, record, colorByBlock);
+    else this.notes.push(`symbol ${id} is a library symbol that was not given: its block has no geometry`);
+    this.attDefs(record);
+    return record;
+  }
+
+  /** A new block of this name, or of one like it when it is taken. */
+  private record(wanted: string): BlockRecord {
     const names = new Set(this.document.blockRecords.entries().map((b) => b.name.toLowerCase()));
+    let name = wanted;
     while (names.has(name.toLowerCase())) name += '_';
     const record = new BlockRecord(name);
     record.handle = this.next();
     record.blockEntity.handle = this.next();
     record.blockEnd.handle = this.next();
     this.document.blockRecords.add(record);
-    this.blockBySymbol.set(id, record);
-    if (stored !== undefined) this.symbolSteps(stored, record);
-    else if (id >= 0 && id < PYT_BUILTIN_SYMBOLS.length) this.builtin(PYT_BUILTIN_SYMBOLS[id], record);
-    else if (library !== undefined && library.kind === 'symbol') this.librarySymbol(library.shapes, record);
-    else this.notes.push(`symbol ${id} is a library symbol that was not given: its block has no geometry`);
-    this.attDefs(record);
     return record;
   }
 
@@ -423,66 +488,18 @@ class Builder {
   }
 
   /**
-   * A symbol stored in the drawing, as the DWG export draws it: its lines, arcs and circles at their pen's weight, its fills
-   * solid. A step's own colour wins; without one, a symbol with its own colours draws it black (colour 7), any other
-   * ByBlock, in the point's colour (styles PRD S12).
+   * The shapes of a symbol or a line style in its block, as the DWG export draws a symbol: each line at its pen's weight
+   * (styles PRD D56; `plain` for a pen without a width) and in its pen's colour, or else in `color`; a filled area solid.
    */
-  private symbolSteps(symbol: PytSymbol, owner: BlockRecord): void {
-    let x = 0;
-    let y = 0;
-    const styled = (entity: Entity, color: PytColor, width: number | null): void => {
-      entity.color = colorOf(color) ?? (symbol.ownColors ? Color.fromIndex(7) : colorByBlock);
-      if (width !== null) entity.lineWeight = weightOf(width);
-    };
-    for (const step of symbol.steps) {
-      switch (step.kind) {
-        case 'move':
-          break;
-        case 'draw':
-          styled(this.line(owner, x, y, step.x, step.y), step.color, step.width);
-          break;
-        case 'arc': {
-          // The radius is its start's distance, as the export takes it (its end may lie a millimetre off the circle).
-          const radius = step.fromX === null || step.fromY === null ? 0 : Math.hypot(step.fromX - x, step.fromY - y);
-          if (step.fromX === null || step.fromY === null || radius === 0) styled(this.line(owner, x, y, step.x, step.y), step.color, step.width);
-          else {
-            const arc = new Arc();
-            arc.center = new XYZ(x, y, 0);
-            arc.radius = radius;
-            arc.startAngle = normalAngle(Math.atan2(step.fromY - y, step.fromX - x));
-            arc.endAngle = normalAngle(Math.atan2(step.y - y, step.x - x));
-            styled(arc, step.color, step.width);
-            this.addBlockEntity(arc, owner);
-          }
-          break;
-        }
-        case 'circle': {
-          if (step.radius <= 0) break;
-          const circle = new Circle();
-          circle.center = new XYZ(x, y, 0);
-          circle.radius = step.radius;
-          styled(circle, step.color, step.width);
-          this.addBlockEntity(circle, owner);
-          break;
-        }
-        case 'fill':
-          styled(this.solid(owner, step.points), step.color, null);
-          break;
-      }
-      if (step.kind === 'move' || step.kind === 'draw' || step.kind === 'arc') {
-        x = step.x;
-        y = step.y;
-      }
-    }
-  }
-
-  /** A symbol of the library, each line at its pen's weight (styles PRD D56) and in its pen's colour, or else the point's. */
-  private librarySymbol(shapes: readonly PythagorasShape[], owner: BlockRecord): void {
+  private shapes(shapes: readonly PythagorasShape[], owner: BlockRecord, color: Color, plain: LineWeightType = weightOf(0)): void {
     for (const shape of shapes) {
-      const entities: Entity[] = [];
-      const color = colorOf(shape.kind === 'text' ? shape.color : shape.pen.color) ?? colorByBlock;
+      const own = colorOf(shape.kind === 'text' ? shape.color : shape.pen.color) ?? color;
+      const styled = (entity: Entity): void => {
+        entity.color = own;
+        if (shape.kind !== 'text') entity.lineWeight = shape.pen.width === 0 ? plain : weightOf(shape.pen.width);
+      };
       if (shape.kind === 'path') {
-        for (let i = 0; i + 1 < shape.points.length; i++) entities.push(this.line(owner, ...shape.points[i], ...shape.points[i + 1]));
+        for (let i = 0; i + 1 < shape.points.length; i++) styled(this.line(owner, ...shape.points[i], ...shape.points[i + 1]));
       } else if (shape.kind === 'circle' || shape.kind === 'arc') {
         const curve = shape.kind === 'arc' ? new Arc() : new Circle();
         curve.center = new XYZ(shape.center[0], shape.center[1], 0);
@@ -491,8 +508,8 @@ class Builder {
           (curve as Arc).startAngle = normalAngle(shape.start);
           (curve as Arc).endAngle = normalAngle(shape.end);
         }
+        styled(curve);
         this.addBlockEntity(curve, owner);
-        entities.push(curve);
       } else if (shape.kind === 'text') {
         const text = new MText();
         text.value = mtextOf(shape.text);
@@ -500,22 +517,24 @@ class Builder {
         text.insertPoint = new XYZ(shape.at[0], shape.at[1], 0);
         text.alignmentPoint = new XYZ(Math.cos(shape.angle), Math.sin(shape.angle), 0);
         text.attachmentPoint = attachmentOf(shape.across, shape.down);
+        text.color = own;
         this.addBlockEntity(text, owner);
-        text.color = color;
-      } else if (shape.outline.length >= 2) {
+      } else {
         // A filled area has no line of its own, so no weight either.
-        const hatch = this.solid(owner, []);
-        const edge = new HatchPolylineEdge();
-        edge.isClosed = true;
-        edge.vertices = shape.outline.map(([x, y, bulge]) => new XYZ(x, y, bulge));
-        hatch.paths[0].edges.push(edge);
-        hatch.color = color;
-      }
-      for (const entity of entities) {
-        entity.color = color;
-        if (shape.kind !== 'text') entity.lineWeight = weightOf(shape.pen.width);
+        this.area(owner, shape.outline).color = own;
       }
     }
+  }
+
+  /** A solid area with this outline: line edges as the DWG export writes them, or a polyline when a side is an arc. */
+  private area(owner: BlockRecord, outline: readonly PythagorasCorner[]): Hatch {
+    if (outline.every((corner) => corner[2] === 0)) return this.solid(owner, outline.map(([x, y]) => [x, y] as const));
+    const hatch = this.solid(owner, []);
+    const edge = new HatchPolylineEdge();
+    edge.isClosed = true;
+    edge.vertices = outline.map(([x, y, bulge]) => new XYZ(x, y, bulge));
+    hatch.paths[0].edges.push(edge);
+    return hatch;
   }
 
   private layerOf(index: number): Layer {

@@ -38,6 +38,7 @@
 
 import { LineWeightType } from '../generated/lineweight';
 import { decodePytText } from './pyt-text';
+import { ENDLESS, segmentOf, ShapeBuilder, type PythagorasFillEntry, type PythagorasPen, type PythagorasPoint, type PythagorasSegment, type PythagorasShape, type PythagorasStyleLine, type PythagorasText } from './shapes';
 
 /** AutoCAD's line weights, in hundredths of a millimetre: a DWG or DXF entity holds one of these. */
 const LINE_WEIGHTS = [0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];
@@ -59,44 +60,6 @@ export interface PythagorasError {
   readonly item: string;
   readonly message: string;
 }
-
-/** A pen: the width byte (hundredths of a millimetre on paper, `pythagorasLineWeight`) and the colour as 0xRRGGBB, or null for "the item's". */
-export interface PythagorasPen {
-  readonly width: number;
-  readonly color: number | null;
-}
-
-/** A coordinate pair, (x, y). */
-export type PythagorasPoint = readonly [number, number];
-
-/** A corner of a filled area: its place, and the bulge of the side that leaves it (a polyline's: 0 for a straight one). */
-export type PythagorasCorner = readonly [number, number, number];
-
-/** A text of a symbol. */
-export interface PythagorasText {
-  readonly kind: 'text';
-  readonly text: string;
-  /** Where the point of it that `across` and `down` name sits, as the DWG export places its MTEXT. */
-  readonly at: PythagorasPoint;
-  /** The height of its letters, in the symbol's unit. */
-  readonly height: number;
-  /** Its angle, in radians. */
-  readonly angle: number;
-  /** 0 left, 1 centre, 2 right. */
-  readonly across: number;
-  /** 0 bottom, 1 middle, 2 top. */
-  readonly down: number;
-  readonly color: number | null;
-}
-
-export type PythagorasShape =
-  | { readonly kind: 'path'; readonly points: readonly PythagorasPoint[]; readonly pen: PythagorasPen }
-  /** Counter-clockwise from `start` to `end`, in radians. */
-  | { readonly kind: 'arc'; readonly center: PythagorasPoint; readonly radius: number; readonly start: number; readonly end: number; readonly pen: PythagorasPen }
-  | { readonly kind: 'circle'; readonly center: PythagorasPoint; readonly radius: number; readonly pen: PythagorasPen }
-  /** One closed outline: the last corner's side runs to the first. */
-  | { readonly kind: 'fill'; readonly outline: readonly PythagorasCorner[]; readonly pen: PythagorasPen }
-  | PythagorasText;
 
 interface ItemBase {
   readonly id: number;
@@ -120,21 +83,9 @@ export interface PythagorasSymbol extends ItemBase {
   readonly bounds: { readonly minX: number; readonly minY: number; readonly maxX: number; readonly maxY: number };
 }
 
-export interface PythagorasLineStyle extends ItemBase {
+/** In the library studied the u16 after a line's size flag is 1 exactly when the flag is, meaning unknown. */
+export interface PythagorasLineStyle extends ItemBase, PythagorasSegment {
   readonly kind: 'lineStyle';
-  /** The shapes of one segment, of all the lines drawn side by side. */
-  readonly shapes: readonly PythagorasShape[];
-  /**
-   * The length of one segment: the second hotspot is at (period, 0). A style of which no line repeats has none of its own:
-   * it gets one that shows it well.
-   */
-  readonly period: number;
-  readonly height: number;
-  /**
-   * Scale dependent (real size, in metres). Without it the style is sized on paper, its lengths in metres on paper (styles
-   * PRD D57). In the library studied the u16 after it is 1 exactly when this one is, meaning unknown.
-   */
-  readonly sizeFlag: boolean;
 }
 
 /** A family of parallel lines, as one line of an AutoCAD `.pat` file gives it, but for the angle: radians here. */
@@ -230,100 +181,58 @@ const PEN = 8;
 const LETTERS = 1 / 2.14;
 const BASELINE = 0.445;
 
-/** Beyond this a double is the largest there is: "without end". */
-const ENDLESS = 1e300;
-
-const samePen = (a: PythagorasPen, b: PythagorasPen): boolean => a.width === b.width && a.color === b.color;
-/** Whether two places are one, to a millionth of their distance from the origin, which an endless coordinate has no use for. */
-function samePoint(a: readonly number[], b: readonly number[]): boolean {
-  const reach = Math.hypot(b[0], b[1]);
-  return Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6 * (reach < ENDLESS ? Math.max(1, reach) : 1);
-}
-
-/** The bulge of a counter-clockwise arc round a centre: the tangent of a quarter of its turn. */
-function bulgeOf(center: PythagorasPoint, from: PythagorasPoint, to: PythagorasPoint): number {
-  const turn = Math.atan2(to[1] - center[1], to[0] - center[0]) - Math.atan2(from[1] - center[1], from[0] - center[0]);
-  return Math.tan((turn > 0 ? turn : turn + 2 * Math.PI) / 4);
-}
-
-/** A filled area's outline from its `count` entries at `p`, and where they end. */
-function readOutline(r: Reader, p: number, count: number): { outline: PythagorasCorner[]; end: number } {
-  const corners: [number, number, number][] = [];
-  const add = (at: PythagorasPoint): void => {
-    if (corners.length === 0 || !samePoint(corners[corners.length - 1], at)) corners.push([at[0], at[1], 0]);
-  };
+/** A filled area's `count` entries at `p`, and where they end. */
+function readEntries(r: Reader, p: number, count: number): { entries: PythagorasFillEntry[]; end: number } {
+  const entries: PythagorasFillEntry[] = [];
   let at = p;
   for (let i = 0; i < count; i++) {
     const kind = r.u16(at + 2);
     if (kind === 0) {
-      add(r.pair(at + 4));
+      entries.push({ corner: r.pair(at + 4) });
       at += 22;
     } else if (kind === 1) {
-      const [center, start, end] = [r.pair(at + 4), r.pair(at + 20), r.pair(at + 36)];
-      const last = corners[corners.length - 1];
-      // Walked against its turn, an arc is entered at its end.
-      const back = last !== undefined && !samePoint(last, start) && samePoint(last, end);
-      add(back ? end : start);
-      corners[corners.length - 1][2] = back ? -bulgeOf(center, start, end) : bulgeOf(center, start, end);
-      corners.push(back ? [start[0], start[1], 0] : [end[0], end[1], 0]);
+      entries.push({ center: r.pair(at + 4), start: r.pair(at + 20), end: r.pair(at + 36) });
       at += 54;
     } else if (kind === 2) {
-      const [[x, y], radius] = [r.pair(at + 4), r.f64(at + 20)];
-      corners.push([x - radius, y, 1], [x + radius, y, 1]);
+      entries.push({ center: r.pair(at + 4), radius: r.f64(at + 20) });
       at += 28;
     } else {
       throw new RangeError(`unknown kind ${kind} in a filled area at ${at}`);
     }
   }
-  // Closed by its last corner being the first again.
-  if (corners.length > 1 && samePoint(corners[0], corners[corners.length - 1])) corners.pop();
-  return { outline: corners, end: at };
+  return { entries, end: at };
 }
 
 /** Reads `units` drawing units from `start`, the first one's pen: the shapes they make, and where they end. */
-function readElements(r: Reader, start: number, units: number): { shapes: PythagorasShape[]; end: number } {
-  const shapes: PythagorasShape[] = [];
+function readElements(r: Reader, start: number, units: number): { shapes: readonly PythagorasShape[]; end: number } {
+  const builder = new ShapeBuilder();
   let end = start;
-  let here: PythagorasPoint = [0, 0];
-  let path: { points: PythagorasPoint[]; pen: PythagorasPen } | null = null;
   for (let used = 0; used < units; used++) {
     const pen: PythagorasPen = { width: r.u8(end + 3), color: r.color(end + 4) };
     const tag = r.u8(end + PEN);
     const at = end + PEN + 1;
     if (tag === 0 || tag === 1) {
       const to: PythagorasPoint = [r.f64(at + 8), r.f64(at)];
-      if (tag === 0) path = null;
-      else if (path !== null && samePen(path.pen, pen)) path.points.push(to);
-      else {
-        path = { points: [here, to], pen };
-        shapes.push({ kind: 'path', ...path });
-      }
-      here = to;
+      if (tag === 0) builder.move(to);
+      else builder.draw(to, pen);
       end = at + 18;
-      continue;
-    }
-    path = null;
-    if (tag === 2) {
-      shapes.push({ kind: 'circle', center: here, radius: r.f64(at), pen });
+    } else if (tag === 2) {
+      builder.circle(r.f64(at), pen);
       end = at + 8;
     } else if (tag === 3) {
-      const [from, to] = [r.pair(at), r.pair(at + 16)];
-      const angle = (p: PythagorasPoint): number => Math.atan2(p[1] - here[1], p[0] - here[0]);
-      const radius = Math.hypot(from[0] - here[0], from[1] - here[1]);
-      if (samePoint(from, to)) shapes.push({ kind: 'circle', center: here, radius, pen });
-      else shapes.push({ kind: 'arc', center: here, radius, start: angle(from), end: angle(to), pen });
+      builder.arc(r.pair(at), r.pair(at + 16), pen);
       end = at + 32;
     } else if (tag === 4) {
       const count = r.u16(at);
-      const made = readOutline(r, at + 4, count);
-      shapes.push({ kind: 'fill', outline: made.outline, pen });
-      end = made.end;
+      const read = readEntries(r, at + 4, count);
+      builder.fill(read.entries, pen);
+      end = read.end;
       used += count;
     } else {
       throw new RangeError(`unknown element tag ${tag} at ${end + PEN}`);
     }
   }
-  return { shapes, end };
+  return { shapes: builder.shapes, end };
 }
 
 /** Reads a symbol's `count` texts from `start`. */
@@ -346,43 +255,18 @@ function readTexts(r: Reader, start: number, count: number): { texts: Pythagoras
   return { texts, end: at };
 }
 
-/** A shape with its endless lengths brought back to `far`, and moved along x by `dx`. */
-function placed(shape: PythagorasShape, far: number, dx: number): PythagorasShape {
-  const x = (value: number): number => (value > ENDLESS ? far : value < -ENDLESS ? -far : value) + dx;
-  switch (shape.kind) {
-    case 'path':
-      return { ...shape, points: shape.points.map((p) => [x(p[0]), p[1]] as const) };
-    case 'fill':
-      return { ...shape, outline: shape.outline.map((p) => [x(p[0]), p[1], p[2]] as const) };
-    case 'arc':
-    case 'circle':
-      return { ...shape, center: [x(shape.center[0]), shape.center[1]] };
-    case 'text':
-      return { ...shape, at: [x(shape.at[0]), shape.at[1]] };
-  }
-}
-
 /** Reads a line style's body: its lines, drawn side by side, as the shapes of one segment. */
-function readLineStyle(r: Reader, body: number): Pick<PythagorasLineStyle, 'shapes' | 'period' | 'height' | 'sizeFlag'> & { end: number } {
-  const lines: { period: number; shapes: PythagorasShape[] }[] = [];
-  let height = 0;
+function readLineStyle(r: Reader, body: number): { segment: PythagorasSegment; end: number } {
+  const lines: PythagorasStyleLine[] = [];
   let sizeFlag = false;
   let at = body + 24;
   for (let left = r.u16(body + 18); left > 0; left--) {
     sizeFlag ||= r.u16(at + 22) !== 0;
-    height = Math.max(height, r.f64(at + 34));
     const read = readElements(r, at + 42, r.u16(at));
-    lines.push({ period: r.f64(at + 26), shapes: read.shapes });
+    lines.push({ period: r.f64(at + 26), height: r.f64(at + 34), shapes: read.shapes });
     at = read.end;
   }
-  const repeating = lines.filter((line) => line.period < ENDLESS).map((line) => line.period);
-  // Ten times as long as it is high, and a metre, or a centimetre on paper, at least.
-  const period = repeating.length > 0 ? Math.max(...repeating) : Math.max(10 * height, sizeFlag ? 1 : 0.01);
-  const shapes = lines.flatMap((line) => {
-    const times = line.period > 0 && line.period < ENDLESS ? Math.max(1, Math.round(period / line.period)) : 1;
-    return Array.from({ length: times }, (_, i) => line.shapes.map((shape) => placed(shape, period, times === 1 ? 0 : i * line.period))).flat();
-  });
-  return { shapes, period, height, sizeFlag, end: at };
+  return { segment: segmentOf(lines, sizeFlag), end: at };
 }
 
 /** Reads a pattern's families. */
@@ -482,8 +366,8 @@ export function parsePythagorasLib(bytes: Uint8Array): PythagorasLib {
           };
           end = written.end;
         } else if (kind === 'lineStyle') {
-          const { end: after, ...style } = readLineStyle(r, body);
-          item = { ...base, kind, ...style };
+          const { end: after, segment } = readLineStyle(r, body);
+          item = { ...base, kind, ...segment };
           end = after;
         } else {
           const { end: after, families } = readPattern(r, body);

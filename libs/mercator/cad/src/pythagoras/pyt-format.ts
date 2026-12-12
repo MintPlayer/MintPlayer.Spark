@@ -85,6 +85,7 @@
 // perpendicular offset (the symbol part of a complex style). Group 3 is a pattern (not read).
 
 import { decodePytText } from './pyt-text';
+import { segmentOf, ShapeBuilder, type PythagorasFillEntry, type PythagorasPen, type PythagorasPoint, type PythagorasSegment, type PythagorasShape } from './shapes';
 
 /** A problem met while reading: what and where (a file offset, or -1). */
 export interface PytProblem {
@@ -273,48 +274,24 @@ export interface PytTextBox extends PytObjectBase {
 
 export type PytObject = PytPoint | PytLine | PytPolyline | PytArc | PytText | PytLabel | PytPlane | PytCircle | PytSystem | PytTextBox;
 
-/**
- * One step of a symbol. Coordinates are as the file stores them, turned to (x, y). An arc is drawn round the current position
- * (the step before it moved there), counter-clockwise from its start (sub-group 10, `fromX`/`fromY`) to its end (sub-group
- * 11, `x`/`y`): so Pythagoras' DWG export draws it (styles PRD S12).
- */
-export type PytSymbolStep =
-  | { readonly kind: 'move'; readonly x: number; readonly y: number }
-  | { readonly kind: 'draw'; readonly x: number; readonly y: number; readonly width: number; readonly color: PytColor }
-  | { readonly kind: 'arc'; readonly x: number; readonly y: number; readonly fromX: number | null; readonly fromY: number | null; readonly width: number; readonly color: PytColor }
-  /** A circle round the current position (`v5=2`, its radius d9). */
-  | { readonly kind: 'circle'; readonly radius: number; readonly width: number; readonly color: PytColor }
-  /** A solid polygon (`v5=4`, its corner count v12), its corners the `v1=1` elements after it (g15: x, y), not closed again. */
-  | { readonly kind: 'fill'; readonly points: readonly (readonly [number, number])[]; readonly color: PytColor };
-
 export interface PytSymbol {
   readonly id: number;
   readonly group: string;
   readonly name: string;
   readonly radius: number;
   /**
-   * Whether the symbol keeps its own colours, a step without one being black (the DWG export's colour 7), or takes the
+   * Whether the symbol keeps its own colours, a shape without one being black (the DWG export's colour 7), or takes the
    * point's (ByBlock). The head's g4.v11 is written as 0 in the symbols the export draws ByBlock and left out in the one
    * it draws in colour 7; a field is left out at its default, so the default is not 0 (styles PRD S12).
    */
   readonly ownColors: boolean;
-  readonly steps: readonly PytSymbolStep[];
+  readonly shapes: readonly PythagorasShape[];
 }
 
-export interface PytLineStylePiece {
-  readonly period: number;
-  readonly offset: number;
-  /** Pen-down (true) and pen-up (false) lengths along the period; an infinite period is a solid line. */
-  readonly dashes: readonly { readonly draw: boolean; readonly length: number }[];
-  /** True when the piece has steps that are not a dash (a perpendicular offset: a symbol part). */
-  readonly complex: boolean;
-}
-
-export interface PytLineStyle {
+export interface PytLineStyle extends PythagorasSegment {
   readonly id: number;
   readonly group: string;
   readonly name: string;
-  readonly pieces: readonly PytLineStylePiece[];
 }
 
 export interface PytSheet {
@@ -827,54 +804,44 @@ function sheetsOf(bytes: Uint8Array, entry: PytStreamEntry): { sheets: PytSheet[
   return { sheets, current: current < sheets.length ? current : 0 };
 }
 
+const pairOf = (group: Group | undefined): PythagorasPoint => (group === undefined ? [0, 0] : [num(group, 'd', 1) ?? 0, num(group, 'd', 2) ?? 0]);
+
 /**
- * A stored symbol (stream 2/1, group 1): its head (id v1, group s2, name s3, g4: the box, d8 its radius, v11 the colour
- * flag) and its elements (g5), each one of: a move (v5=0, to d7/d6), a line (v5 left out, to d7/d6, width v2), a circle
- * (v5=2), an arc (v5=3), a fill (v5=4) followed by its corners (v1=1). A line, circle or fill's own colour is its g4.
+ * The elements of a symbol or of one of a line style's lines, which are the library's (docs/mercator_pythagoras_PRD.md F19):
+ * v5 is the tag, and a line's is left out; v2 the pen's width, 0 when left out; g4 its own colour; d7 and d6 the place.
+ * - 0 a move, 2 a circle (d9 its radius), 3 an arc (from g10 to g11);
+ * - 4 a fill of v12 entries (1 when left out), the elements with v1=1 after it: a corner (g15); with v14=1 an arc (its centre
+ *   g17, its start g18 and its end g19); with v14=2 a circle (its centre g21, its radius d22).
  */
-function symbolOf(group: Group): PytSymbol {
-  const steps: PytSymbolStep[] = [];
-  const elements = subs(group, 5);
+function shapesOf(elements: readonly Group[]): readonly PythagorasShape[] {
+  const builder = new ShapeBuilder();
   for (let i = 0; i < elements.length; i++) {
     const element = elements[i];
-    const y = num(element, 'd', 6) ?? 0;
-    const x = num(element, 'd', 7) ?? 0;
-    const kind = num(element, 'v', 5);
-    const width = num(element, 'v', 2) ?? 10;
-    const color = colorOf(sub(element, 4));
-    if (kind === 3) {
-      const end = sub(element, 11);
-      const start = sub(element, 10);
-      steps.push({
-        kind: 'arc',
-        x: end === undefined ? x : (num(end, 'd', 1) ?? 0),
-        y: end === undefined ? y : (num(end, 'd', 2) ?? 0),
-        fromX: start === undefined ? null : (num(start, 'd', 1) ?? 0),
-        fromY: start === undefined ? null : (num(start, 'd', 2) ?? 0),
-        width,
-        color,
-      });
-    } else if (kind === 2) {
-      steps.push({ kind: 'circle', radius: num(element, 'd', 9) ?? 0, width, color });
-    } else if (kind === 4) {
-      const count = num(element, 'v', 12) ?? 0;
-      const points: [number, number][] = [];
-      // Its corners follow it; a corner is v1=1 with its point in g15 (or, for a curved one, the last group it has).
-      while (points.length < count && i + 1 < elements.length && num(elements[i + 1], 'v', 1) === 1) {
-        i++;
-        const corner = sub(elements[i], 15) ?? sub(elements[i], 19) ?? sub(elements[i], 21);
-        if (corner !== undefined) points.push([num(corner, 'd', 1) ?? 0, num(corner, 'd', 2) ?? 0]);
+    const to: PythagorasPoint = [num(element, 'd', 7) ?? 0, num(element, 'd', 6) ?? 0];
+    const pen: PythagorasPen = { width: num(element, 'v', 2) ?? 0, color: colorOf(sub(element, 4)) };
+    const tag = num(element, 'v', 5);
+    if (tag === undefined) builder.draw(to, pen);
+    else if (tag === 0) builder.move(to);
+    else if (tag === 2) builder.circle(num(element, 'd', 9) ?? 0, pen);
+    else if (tag === 3) builder.arc(pairOf(sub(element, 10)), pairOf(sub(element, 11)), pen);
+    else if (tag === 4) {
+      const entries: PythagorasFillEntry[] = [];
+      const count = num(element, 'v', 12) ?? 1;
+      while (entries.length < count && i + 1 < elements.length && num(elements[i + 1], 'v', 1) === 1) {
+        const entry = elements[++i];
+        const kind = num(entry, 'v', 14) ?? 0;
+        if (kind === 1) entries.push({ center: pairOf(sub(entry, 17)), start: pairOf(sub(entry, 18)), end: pairOf(sub(entry, 19)) });
+        else if (kind === 2) entries.push({ center: pairOf(sub(entry, 21)), radius: num(entry, 'd', 22) ?? 0 });
+        else entries.push({ corner: pairOf(sub(entry, 15)) });
       }
-      const [first] = points;
-      const last = points[points.length - 1];
-      if (points.length > 1 && first[0] === last[0] && first[1] === last[1]) points.pop();
-      if (points.length >= 3) steps.push({ kind: 'fill', points, color });
-    } else if (kind === 0) {
-      steps.push({ kind: 'move', x, y });
-    } else if (num(element, 'v', 1) !== 1) {
-      steps.push({ kind: 'draw', x, y, width, color });
+      builder.fill(entries, pen);
     }
   }
+  return builder.shapes;
+}
+
+/** A stored symbol (stream 2/1, group 1): its head (id v1, group s2, name s3, g4: the box, d8 its radius, v11 the colour flag) and its elements (g5). */
+function symbolOf(group: Group): PytSymbol {
   const box = sub(group, 4);
   return {
     id: num(group, 'v', 1) ?? 0,
@@ -882,39 +849,21 @@ function symbolOf(group: Group): PytSymbol {
     name: str(group, 3) ?? '',
     radius: box === undefined ? 0 : (num(box, 'd', 8) ?? 0),
     ownColors: box === undefined || num(box, 'v', 11) === undefined,
-    steps,
+    shapes: shapesOf(subs(group, 5)),
   };
 }
 
+/**
+ * A stored line style (stream 2/1, group 2): a g12 for each of the lines it draws side by side, with a head (g8: v6 written
+ * when it is scale dependent, d8 its period, d9 its height) and its elements (g9).
+ */
 function lineStyleOf(group: Group): PytLineStyle {
-  const pieces: PytLineStylePiece[] = [];
-  for (const piece of subs(group, 12)) {
-    const head = sub(piece, 8);
-    const period = head === undefined ? Infinity : (num(head, 'd', 8) ?? Infinity);
-    const dashes: { draw: boolean; length: number }[] = [];
-    let position = 0;
-    let complex = false;
-    let open = true;
-    for (const step of subs(piece, 9)) {
-      if (num(step, 'v', 5) === 2) {
-        complex = true;
-        open = false;
-        continue;
-      }
-      const to = num(step, 'd', 7);
-      if (to === undefined || !open) continue;
-      if (to < position) {
-        complex = true;
-        open = false;
-        continue;
-      }
-      if (to > position) dashes.push({ draw: num(step, 'v', 8) !== undefined, length: to - position });
-      position = to;
-    }
-    if (Number.isFinite(period) && position < period && open) dashes.push({ draw: false, length: period - position });
-    pieces.push({ period, offset: head === undefined ? 0 : (num(head, 'd', 9) ?? 0), dashes, complex });
-  }
-  return { id: num(group, 'v', 1) ?? 0, group: str(group, 2) ?? '', name: str(group, 3) ?? '', pieces };
+  const lines = subs(group, 12).map((line) => {
+    const head = sub(line, 8);
+    const of = (f: number): number | undefined => (head === undefined ? undefined : num(head, 'd', f));
+    return { period: of(8) ?? Infinity, height: of(9) ?? 0, shapes: shapesOf(subs(line, 9)), scaled: head !== undefined && num(head, 'v', 6) !== undefined };
+  });
+  return { id: num(group, 'v', 1) ?? 0, group: str(group, 2) ?? '', name: str(group, 3) ?? '', ...segmentOf(lines, lines.some((line) => line.scaled)) };
 }
 
 /**
