@@ -7,8 +7,11 @@ import type { Vec2 } from '@mintplayer/mercator-core';
  * A box of the panel (D2, D10): the distances along the shape from its neighbour nearer the click (`near`) and from the
  * other (`far`); the perpendicular distance to PERP's or PAR's reference (`perpendicular`, D); the new line's length
  * from the request's last point (`length`, L). D and L share one place on the panel, and never apply together.
+ * Extend's panel (docs/mercator_line_tools_PRD.md D19) has two boxes of its own: the signed change of the held end (`delta`, Δ, positive
+ * runs longer) and the new total length (`total`, L). They follow each other: typing one moves the end and the other shows it.
+ * `near` and `far` of the panel itself are then the original end and the fixed end.
  */
-export type PanelField = 'near' | 'far' | 'perpendicular' | 'length';
+export type PanelField = 'near' | 'far' | 'perpendicular' | 'length' | 'delta' | 'total';
 
 /** A box's state. */
 export interface PanelFieldState {

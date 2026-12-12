@@ -11,6 +11,7 @@ import {
   segmentLength,
   segmentsOf,
   TAU,
+  type Segment,
   type Polyline,
   type TangentCurve,
   type Vec2,
@@ -79,10 +80,10 @@ export function crossings(curve: OpenCurve, boundary: TangentCurve): Vec2[] {
 // A point's place along the curve, `s`: from 0 at its start to `lengthOf` at its end, in length for a line and in turned
 // angle for an arc. A point on the carrier past the end has s above the length, one before the start has s below 0; on
 // an arc's gap the point belongs to the nearer end.
-const lengthOf = (curve: OpenCurve): number => (curve.kind === 'line' ? distance(curve.a, curve.b) : Math.abs(curve.sweep));
-const toleranceOf = (curve: OpenCurve): number => (curve.kind === 'line' ? GEOMETRY_TOLERANCE : GEOMETRY_TOLERANCE / curve.radius);
+export const lengthOf = (curve: OpenCurve): number => (curve.kind === 'line' ? distance(curve.a, curve.b) : Math.abs(curve.sweep));
+export const toleranceOf = (curve: OpenCurve): number => (curve.kind === 'line' ? GEOMETRY_TOLERANCE : GEOMETRY_TOLERANCE / curve.radius);
 
-function placeOf(curve: OpenCurve, p: Vec2): number {
+export function placeOf(curve: OpenCurve, p: Vec2): number {
   if (curve.kind === 'line') {
     const length = distance(curve.a, curve.b);
     return ((p[0] - curve.a[0]) * (curve.b[0] - curve.a[0]) + (p[1] - curve.a[1]) * (curve.b[1] - curve.a[1])) / length;
@@ -94,7 +95,7 @@ function placeOf(curve: OpenCurve, p: Vec2): number {
 }
 
 /** The curve with its `end` carried to place `s`; null when nothing would be left of it, or a whole turn. */
-function withEnd(curve: OpenCurve, end: 'start' | 'end', s: number): OpenCurve | null {
+export function withEnd(curve: OpenCurve, end: 'start' | 'end', s: number): OpenCurve | null {
   const length = lengthOf(curve);
   const left = end === 'end' ? s : length - s;
   if (!(left > toleranceOf(curve))) return null;
@@ -139,6 +140,32 @@ export function moveEnd(curve: OpenCurve, pick: Vec2, to: Vec2): OpenCurve | nul
   const [first, last] = endPoints(curve);
   const end = distance(pick, first) < distance(pick, last) ? 'start' : 'end';
   return withEnd(curve, end, placeOf(curve, to));
+}
+
+/** The line or arc a single segment is. */
+export function openCurveOfSegment(segment: Segment): OpenCurve {
+  const arc = arcOf(segment);
+  return arc === null ? { kind: 'line', a: segment.a, b: segment.b } : { kind: 'arc', center: arc.center, radius: arc.radius, start: arc.startAngle, sweep: arc.sweep };
+}
+
+/** The segments of a curve: one, or two for an arc over half a turn. */
+export function curveSegments(curve: OpenCurve): Segment[] {
+  return segmentsOf(curvePolyline(curve).vertices, false);
+}
+
+/**
+ * Connect's change to one curve (docs/mercator_line_tools_PRD.md D2, F8): the curve meets `to`, a point on its carrier. Past
+ * an end the nearer end runs on to it (an arc by as little as possible); inside the curve it is cut back, and the part that
+ * holds `pick` stays. Null when `to` is already an end, or the change would leave nothing.
+ */
+export function connectCurve(curve: OpenCurve, pick: Vec2, to: Vec2): OpenCurve | null {
+  const length = lengthOf(curve);
+  const tolerance = toleranceOf(curve);
+  const s = placeOf(curve, to);
+  if (s > length + tolerance) return withEnd(curve, 'end', s);
+  if (s < -tolerance) return withEnd(curve, 'start', s);
+  if (s <= tolerance || s >= length - tolerance) return null;
+  return placeOf(curve, pick) < s ? withEnd(curve, 'end', s) : withEnd(curve, 'start', s);
 }
 
 /** A curve's first and last points. */

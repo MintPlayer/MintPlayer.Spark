@@ -4,6 +4,7 @@ import type { Opened } from '../view.worker';
 import type { ViewResponse } from '../view.protocol';
 import { hexOf, type StylesState } from './styles-host';
 import { SCALE_RECORD_TYPES } from './scale-change';
+import { insUnitsOfHeader } from './drawing-unit-change';
 import { blockInfoOf, blockSignature, instanceOf } from './symbol-instances';
 import type { SymbolBlockInfo, SymbolInstanceData } from './styles-protocol';
 
@@ -20,7 +21,7 @@ export function initStyles(head: CadRecords, document: CadDocument, rootHandle: 
   if (table !== undefined) tables.set(blockTable, table);
   const appIds = new Map<string, string>();
   for (const [handle, record] of head.records) if (record.$t === 'AppId' && typeof record['name'] === 'string') appIds.set(handle, record['name']);
-  return { scale: drawingScaleOf(scaleRecords, rootHandle), scaleRecords, tables, appIds, blockTable, instances: new Map(), blocksSent: new Map() };
+  return { insUnits: document.header.insUnits, scale: drawingScaleOf(scaleRecords, rootHandle), scaleRecords, tables, appIds, blockTable, instances: new Map(), blocksSent: new Map() };
 }
 
 type Post = (message: ViewResponse) => void;
@@ -37,6 +38,11 @@ export function noteStyles(view: Opened, operations: readonly Operation[], post:
   for (const operation of operations) {
     if (operation.op === 'header') {
       view.contentHead = { ...view.contentHead, document: headerWith(view.contentHead.document, operation) };
+      const insUnits = insUnitsOfHeader(view.contentHead.document['header'] as RecordObject | undefined);
+      if (insUnits !== state.insUnits) {
+        state.insUnits = insUnits;
+        post({ type: 'drawingUnit', insUnits });
+      }
     } else if (operation.op === 'put') {
       const record = operation.record;
       if (SCALE_RECORD_TYPES.includes(record.$t)) state.scaleRecords.set(operation.handle, record);

@@ -1,5 +1,6 @@
 import { formatAngle, type AngleUnit } from './angles';
 import { normalizeAngle, type Point, type Vec2 } from './geometry';
+import { formatDrawingArea, formatDrawingLength, LENGTH_DECIMALS, METRIC_SCALE, type LengthScale } from './lengths';
 
 /**
  * Measuring (PRD §5.24): the arithmetic of the viewer's Distance, Area, Angle and Point tools, in drawing units (metres,
@@ -115,11 +116,12 @@ export interface ReadoutRow {
 export type ReadoutAngleUnit = Exclude<AngleUnit, 'rad'> | 'dms';
 
 /**
- * A result as the readout shows it (D10): metres to 3 decimals, m² to 2, angles in `angleUnit` (gon and degrees to 4
+ * A result as the readout shows it (D10): lengths in the length unit (a millimetre or finer), areas in its square, angles in `angleUnit` (gon and degrees to 4
  * decimals, DMS seconds to 1), each value with its unit.
  */
-export function measureReadout(result: MeasureResult, angleUnit: ReadoutAngleUnit = 'gon'): ReadoutRow[] {
-  const metres = (value: number) => `${formatFixed(value, 3)} m`;
+export function measureReadout(result: MeasureResult, angleUnit: ReadoutAngleUnit = 'gon', scale: LengthScale = METRIC_SCALE): ReadoutRow[] {
+  // Lengths and areas follow the user's length unit (line tools PRD D22): the result is in drawing units.
+  const metres = (value: number) => formatDrawingLength(value, scale, { suffix: true });
   const angle = (radians: number) => formatAngle(radians, angleUnit, angleUnit === 'dms' ? 1 : 4);
   switch (result.kind) {
     case 'distance':
@@ -132,7 +134,7 @@ export function measureReadout(result: MeasureResult, angleUnit: ReadoutAngleUni
       ];
     case 'area':
       return [
-        { label: 'area', value: `${formatFixed(result.area, 2)} m²` },
+        { label: 'area', value: formatDrawingArea(result.area, scale, { suffix: true, decimals: Math.max(0, LENGTH_DECIMALS[scale.unit] - 1) }) },
         { label: 'perimeter', value: metres(result.perimeter) },
       ];
     case 'angle':

@@ -22,6 +22,7 @@ import { scaleChoices } from './size-mode';
       </bs-dropdown-menu>
     </button>
   `,
+  styleUrl: './drawing-scale.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DrawingScaleComponent {

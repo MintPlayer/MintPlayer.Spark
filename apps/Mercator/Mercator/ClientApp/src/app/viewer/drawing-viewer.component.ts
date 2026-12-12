@@ -48,7 +48,13 @@ import {
   coordinateRows,
   crsKnown,
   crsName,
+  drawingUnitOf,
   formatAngle,
+  formatDrawingLength,
+  insUnitsOf,
+  LENGTH_UNITS,
+  lengthScaleOf,
+  parseDrawingLength,
   label,
   measureReadout,
   parseBearing,
@@ -56,6 +62,7 @@ import {
   secondCoordinates,
   secondCrsChoices,
   type CoordinateRow,
+  type LengthUnit,
   type MeasureKind,
   type ReadoutAngleUnit,
   type ReadoutRow,
@@ -77,6 +84,7 @@ import {
   isOrganiseChange,
   layerFilter,
   type PlaneDraft,
+  type PanelField,
   type PointPanel,
   MeasureTool,
   previewOutlines,
@@ -858,7 +866,19 @@ export class DrawingViewerComponent {
     const lang = here.queryParams['lang'];
     void this.router.navigate(['/query/my-drawings'], { queryParams: lang === undefined ? {} : { lang }, fragment: here.fragment ?? undefined });
   }
-  readonly angleUnit = signal<ReadoutAngleUnit>('gon');
+  /** The unit angles are typed and shown in: the user's, kept in their settings (line tools PRD D24). */
+  readonly angleUnit = this.displayPreferences.angleUnit;
+  /** The unit lengths and coordinates are typed and shown in (D21, D22): the user's. */
+  readonly lengthUnit = this.displayPreferences.lengthUnit;
+  protected readonly lengthUnits = LENGTH_UNITS;
+  /** The drawing's own unit, from its header (D23). */
+  protected readonly drawingUnit = computed(() => drawingUnitOf(this.stylesPage.insUnits()));
+  protected readonly drawingUnitLabel = computed(() => {
+    const unit = this.drawingUnit();
+    return unit.unit ?? '?';
+  });
+  /** What converts a typed or shown length to or from drawing units. */
+  readonly lengthScale = computed(() => lengthScaleOf(this.lengthUnit(), this.stylesPage.insUnits()));
   protected readonly angleUnitLabel = computed(() => ANGLE_UNITS.find((unit) => unit.unit === this.angleUnit())?.label ?? '');
   /** The live result, each value with its unit. */
   readonly readout = signal<readonly (ReadoutRow & { name: string; translate: boolean })[]>([]);
@@ -1104,6 +1124,15 @@ export class DrawingViewerComponent {
         if (this.renderer === undefined) return;
         this.renderer.setLineWeights(display);
         this.schedule();
+      });
+    });
+    // The length or angle unit changed (line tools PRD D24), here or in another tab: every shown number is made again.
+    effect(() => {
+      this.lengthScale();
+      this.angleUnit();
+      untracked(() => {
+        this.updateMeasure();
+        this.updateCoordinates();
       });
     });
     effect(() => {
@@ -2410,6 +2439,7 @@ export class DrawingViewerComponent {
     // The last drawn end outlives the command: ARC and LINE continue from it (§5.35).
     const lastDrawn = this.lastDrawn;
     const stylesPage = this.stylesPage;
+    // Every typed length is in the user's unit, a suffix winning (D22); the model stays in drawing units.
     const session: CommandSession = new CommandSession(id, run, {
       draw: (name, drafts, links) => this.draw(name, drafts, links),
       modify: (name, entities, change) => this.modify(name, entities, change),
@@ -2441,6 +2471,7 @@ export class DrawingViewerComponent {
     session.linkMode = this.linkMode();
     // A command drops a finger's open polygon (lasso PRD D17).
     this.selection.cancelLasso();
+    session.lengthEntry = (text) => parseDrawingLength(text, this.lengthScale());
     this.tool = session;
     this.drafting.set(id);
     this.refreshLinkMarks();
@@ -2794,18 +2825,31 @@ export class DrawingViewerComponent {
       this.importMessage.set(this.lang.t(keyOf('message', 'importCrsRefused')));
       return;
     }
-    if (message.error !== null && message.error > 0.01) this.log(this.clipText('importPlacedApprox', message.error.toFixed(3)));
+    if (message.error !== null && message.error > 0.01) this.log(this.clipText('importPlacedApprox', formatDrawingLength(message.error, this.lengthScale(), { suffix: true })));
     this.importOpen.set(false);
     this.importRunning.set(false);
     this.importPending = null;
   }
 
-  /** Shows angles in gon, degrees or DMS (D10). */
+  /** Shows angles in gon, degrees or DMS (D10), kept for the user (D24). */
   setAngleUnit(unit: unknown): void {
     const known = ANGLE_UNITS.find((u) => u.unit === unit);
     if (known === undefined) return;
-    this.angleUnit.set(known.unit);
-    this.updateMeasure();
+    void this.displayPreferences.setAngleUnit(known.unit).catch(() => this.log(this.lang.t('app.displaySaveFailed')));
+  }
+
+  /** Shows and takes every length and coordinate in this unit (D21, D22), kept for the user (D24). */
+  setLengthUnit(unit: unknown): void {
+    const known = LENGTH_UNITS.find((u) => u === unit);
+    if (known === undefined) return;
+    void this.displayPreferences.setLengthUnit(known).catch(() => this.log(this.lang.t('app.displaySaveFailed')));
+  }
+
+  /** Sets the drawing's own unit (D23): an edit of the header alone, with the lease and an undo. */
+  setDrawingUnit(unit: unknown): void {
+    const known: LengthUnit | undefined = LENGTH_UNITS.find((u) => u === unit);
+    if (known === undefined) return;
+    this.stylesPage.setDrawingUnit(insUnitsOf(known));
   }
 
   /** Shows the cursor in a second CRS (§5.25), by its EPSG code, or in none (`''`). */
@@ -2863,7 +2907,7 @@ export class DrawingViewerComponent {
     const crs = this.crs();
     const second = this.secondCrs();
     if (second !== null && approximate(crs, second) && this.grid() === 'none') void this.loadGrid();
-    this.coordinates.set({ own: coordinateRows(crs, readoutPoint(this.ucs.active(), point)), second: second === null ? null : secondCoordinates(crs, second, point) });
+    this.coordinates.set({ own: coordinateRows(crs, readoutPoint(this.ucs.active(), point), this.lengthScale()), second: second === null ? null : secondCoordinates(crs, second, point, this.lengthScale()) });
   }
 
   /** Loads NGI's grid once (D20): until it has, BD72's coordinates are approximate, and if it fails, they stay so. */
@@ -3193,7 +3237,7 @@ export class DrawingViewerComponent {
       marker,
     });
     const result = tool.result();
-    this.readout.set(result === null ? [] : measureReadout(result, this.angleUnit()).map((row) => ({ ...row, ...READOUT_NAMES[row.label] })));
+    this.readout.set(result === null ? [] : measureReadout(result, this.angleUnit(), this.lengthScale()).map((row) => ({ ...row, ...READOUT_NAMES[row.label] })));
     // The coordinate readout shows the snapped point.
     this.updateCoordinates();
   }
@@ -3227,7 +3271,7 @@ export class DrawingViewerComponent {
       const label = this.lang.t(`app.guide${guide.kind[0].toUpperCase()}${guide.kind.slice(1)}`);
       const text =
         guide.distance !== undefined && guide.angle !== undefined
-          ? `${label}: ${guide.distance.toFixed(3)} < ${formatAngle(bearingFromAngle(guide.angle - this.ucs.active().angle), unit, 2)}`
+          ? `${label}: ${formatDrawingLength(guide.distance, this.lengthScale())} < ${formatAngle(bearingFromAngle(guide.angle - this.ucs.active().angle), unit, 2)}`
           : cursor!.snap !== null
             ? `${this.lang.t(SNAP_LABELS[cursor!.snap.kind])}: ${label}`
             : label;
@@ -3250,7 +3294,10 @@ export class DrawingViewerComponent {
     const legs: MeasureOverlay['legs'] = [];
     if (panel !== null) {
       // D19: two dimension-like legs, labelled with their box's letter and value.
-      const label = (field: 'near' | 'far', letter: string) => `${letter} ${(panel.fields.find((f) => f.field === field)?.value ?? 0).toFixed(3)}`;
+      const label = (field: PanelField, letter: string) => `${letter} ${formatDrawingLength(panel.fields.find((f) => f.field === field)?.value ?? 0, this.lengthScale())}`;
+      // Extend's panel (line tools PRD D19) labels its legs with its own boxes: the change from the original end, the length
+      // from the fixed one.
+      const extend = panel.fields.some((f) => f.field === 'delta');
       panel.legs.forEach((leg, i) => {
         if (leg.length < 2) return;
         const points = leg.map((point) => css(point));
@@ -3259,7 +3306,7 @@ export class DrawingViewerComponent {
         legs.push({
           id: i === 0 ? 'a' : 'b',
           points: points.map((p) => p.join(',')).join(' '),
-          label: { x: (middle[0] + next[0]) / 2 + 6, y: (middle[1] + next[1]) / 2 - 6, text: i === 0 ? label('near', 'A') : label('far', 'B') },
+          label: { x: (middle[0] + next[0]) / 2 + 6, y: (middle[1] + next[1]) / 2 - 6, text: extend ? (i === 0 ? label('delta', 'Δ') : label('total', 'L')) : i === 0 ? label('near', 'A') : label('far', 'B') },
         });
       });
     }
@@ -3283,7 +3330,7 @@ export class DrawingViewerComponent {
     return {
       polar,
       relative: polar,
-      distance: from === undefined ? '' : Math.hypot(dx, dy).toFixed(3),
+      distance: from === undefined ? '' : formatDrawingLength(Math.hypot(dx, dy), this.lengthScale()),
       // Styles PRD D37: in the active system, as a typed `@d<a` is read (parsePointEntry).
       angle: from === undefined ? '' : formatAngle(bearingFromAngle(Math.atan2(dy, dx) - this.ucs.active().angle), unit, 2),
     };
@@ -4003,6 +4050,7 @@ export class DrawingViewerComponent {
       }
       // Styles PRD D29, D31: the drawing's scale, the print-size symbols' instances, the copies older than their source.
       case 'scale':
+      case 'drawingUnit':
       case 'symbols':
       case 'staleStyles':
         this.stylesPage.receive(message);

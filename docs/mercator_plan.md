@@ -1499,7 +1499,9 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       Mercator out.
 - **NEXT:**
   - #804 (the owner, 2026-12-08): fewer, more capable tools, as Pythagoras' Verleng and Verbind/verkort, in place of
-    several of today's extend, trim and lengthen tools.
+    several of today's extend, trim and lengthen tools. Investigated 2026-12-11 in `docs/mercator_line_tools_PRD.md`:
+    Connect, Extend, Remove slice and Split beside AutoCAD's tools (D15); tool-window customisation is #822. Grilled
+    2026-12-11 (D15–D27): a length unit and the angle unit per user, files unaffected by settings. Next: the build.
   - #760's S3: the owner checks the lasso's ✓ and ✕ on their own phone; the emulated check passed.
   - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
     the phone tray's check above. ~~Then #752 (custom styles),~~ (#801, above) and creating a plane's border (#753 D10,

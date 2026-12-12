@@ -125,6 +125,9 @@ const MODIFY_ICONS: Readonly<Record<string, string>> = {
   extendSelected: icon(ref('M13 2V14') + path('M2 5H8M2 8H8M2 11H8') + dashed('M8 5H13M8 8H13M8 11H13', 'currentColor')),
   trimSelected: icon(ref('M9 2V14') + path('M2 5H9M2 8H9M2 11H9') + dashed('M9 5H14M9 8H14M9 11H14', 'currentColor')),
   connectTrim: icon(ref('M2 13H10M13 2V10') + path('M2 13H13V10') + dashed('M10 13H13M13 10V2', 'currentColor') + dot(13, 13)),
+  // #804: Knip object, the stretch between two boundaries cut out; Verdeel object, one line in two at a crossing.
+  removeSlice: icon(ref('M5 3V13M11 3V13') + path('M2 8H5M11 8H14') + dashed('M5 8H11', 'currentColor')),
+  split: icon(ref('M8 2.5V13.5') + path('M2 8H6.8M9.2 8H14') + dot(6.8, 8) + dot(9.2, 8)),
   reverse: icon(ref('M3 5.5H13M13 5.5L10.5 3.5M13 5.5L10.5 7.5') + path('M13 10.5H3M3 10.5L5.5 8.5M3 10.5L5.5 12.5')),
   align: icon(ref('M2 13.5H14') + path('M3 6H7V13.5H3ZM9 9H13.5V13.5H9Z')),
   divide: icon(path('M2 8H14') + dot(2, 8) + dot(6, 8) + dot(10, 8) + dot(14, 8)),

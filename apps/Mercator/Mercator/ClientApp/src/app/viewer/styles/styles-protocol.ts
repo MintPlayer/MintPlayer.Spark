@@ -8,6 +8,8 @@ import type { LibraryUse } from './style-uses';
 export type StylesRequest =
   /** The drawing's scale, 1:`scale` (D29): one command that also rewrites the print-size items (D29, D31). */
   | { type: 'drawingScale'; name: string; scale: number }
+  /** The drawing's own unit (line tools PRD D23): one command that sets the header's `$INSUNITS` and nothing else. */
+  | { type: 'drawingUnit'; name: string; insUnits: number }
   /** Update from library (D25): the copies of these style drawings' items are replaced by the drawing's current ones. */
   | { type: 'updateStyles'; name: string; library: LibraryUse[] }
   /** Which copies in the drawing are older than their source, given the library's drawings (D25). */
@@ -40,6 +42,8 @@ export interface SymbolInstanceData {
 export type StylesResponse =
   /** The drawing's scale after open, a command, an undo or a redo. */
   | { type: 'scale'; scale: number }
+  /** The drawing's `$INSUNITS` after open, a command, an undo or a redo. */
+  | { type: 'drawingUnit'; insUnits: number }
   /** Print-size symbols: blocks that are new or changed, instances put (new or moved) and removed, by INSERT handle. */
   | { type: 'symbols'; blocks: SymbolBlockInfo[]; put: SymbolInstanceData[]; removed: string[] }
   | { type: 'staleStyles'; seq: number; stale: StaleItem[] };

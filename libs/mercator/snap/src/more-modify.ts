@@ -41,8 +41,11 @@ import {
   type TangentCurve,
   type Vec2,
 } from '@mintplayer/mercator-core';
-import { crossings, curvePolyline, moveEnd, openCurveOf, reachCurve } from './reach';
+import { curvePolyline, openCurveOf, reachCurve } from './reach';
+import { connect, removeSlice, split, type Place } from './line-tools';
 import { elevationOf, entityPolyline, like, none, polylineEntities, saying, singleSegment, thicknessOf, type KernelOp, type KernelOutcome } from './kernel-edits';
+
+export type { Place } from './line-tools';
 
 // The rest of the modify set (docs/mercator_PRD.md §5.40, M5e): ARRAY, CHAMFER, STRETCH, LENGTHEN, REVERSE, DIVIDE,
 // MEASURE and OVERKILL on real entities. Like M5c's tools they are pure: the worker gives them detached copies and takes
@@ -63,12 +66,28 @@ export type MoreOp =
   | { readonly op: 'chamferPolyline'; readonly d1: number; readonly d2: number }
   /** What the polygon `window` holds of each entity moves by `by`. */
   | { readonly op: 'stretch'; readonly window: readonly Vec2[]; readonly by: Vec2 }
-  /** The end of the first entity nearest `pick`; `angle` makes `value` an arc's angle (delta, total); `to` is Dynamic's new end. */
-  | { readonly op: 'lengthen'; readonly mode: 'delta' | 'percent' | 'total' | 'dynamic'; readonly value: number; readonly angle: boolean; readonly pick: Vec2; readonly to: Vec2 | null; readonly copy?: boolean }
+  /**
+   * The end of the first entity nearest `pick`; `angle` makes `value` an arc's angle (delta, total); `to` is Dynamic's new end.
+   * `keepNode` is Extend's Ctrl or Alt (docs/mercator_line_tools_PRD.md D18, Pythagoras' "keep the original point"): the kernel changes
+   * the geometry alike either way, and the worker moves the end's linked node along with it unless this is set.
+   */
+  | { readonly op: 'lengthen'; readonly mode: 'delta' | 'percent' | 'total' | 'dynamic'; readonly value: number; readonly angle: boolean; readonly pick: Vec2; readonly to: Vec2 | null; readonly keepNode?: boolean }
   /** Every entity (lines and arcs) extended, or trimmed, to the boundary's line or circle, extended (styles PRD D44). */
   | { readonly op: 'reach'; readonly mode: 'extend' | 'trim'; readonly boundary: TangentCurve }
-  /** The first entity's end nearest its pick carried to where it meets the boundary, extended, nearest the second pick; with `both`, the second entity's end nearest its pick too. */
+  /**
+   * Connect (Verbind/Verkort/Projecteer, PRD D2): the first entity (a curve, or a POINT, which is projected onto the boundary)
+   * comes to where it meets the second, nearest the second pick, and the part clicked stays when it is cut back. `entities[1]`,
+   * the second object, is always given: its true crossings come first, `boundary` (the carrier of the segment clicked) after.
+   * With `both` it comes to the meeting too, keeping the part double-clicked.
+   */
   | { readonly op: 'connect'; readonly picks: readonly [Vec2, Vec2]; readonly boundary: TangentCurve; readonly both: boolean }
+  /** Remove slice (Knip object, D5): the stretch of the first entity between two places goes; a closed one loses the stretch that holds `pick`. */
+  | { readonly op: 'removeSlice'; readonly pick: Vec2; readonly places: readonly [Place, Place] }
+  /**
+   * Split (Verdeel object, D8): the first entity in two at one place, or a closed one in two open pieces at two. `outcome.junctions`
+   * names where they meet; with `link` (linked mode) the page gives the two ends at each a shared node.
+   */
+  | { readonly op: 'split'; readonly pick: Vec2; readonly places: readonly Place[]; readonly link?: boolean }
   | { readonly op: 'reverse' }
   /** The first entity into `parts` equal parts, a point at each division. */
   | { readonly op: 'divide'; readonly parts: number }
@@ -96,6 +115,10 @@ export function runMore(entities: readonly Entity[], op: MoreOp): KernelOutcome 
       return reach(entities, op.mode, op.boundary);
     case 'connect':
       return connect(entities, op.picks, op.boundary, op.both);
+    case 'removeSlice':
+      return removeSlice(entities[0], op.pick, op.places);
+    case 'split':
+      return split(entities[0], op.pick, op.places);
     case 'reverse':
       return reverse(entities);
     case 'divide':
@@ -449,8 +472,7 @@ function lengthen(entity: Entity, op: Extract<MoreOp, { op: 'lengthen' }>): Kern
   }
   const lengthened = polylineOf([...segments.slice(0, -1), ...replacement], false);
   const pieces = polylineEntities(entity, [atStart ? reversePolyline(lengthened) : lengthened]);
-  // A copy (Ctrl or Alt in Pythagoras' "Verleng lijn") leaves the original as it was.
-  return op.copy === true ? { ...outcome, added: pieces } : { ...outcome, replaced: [{ original: entity, pieces }] };
+  return { ...outcome, replaced: [{ original: entity, pieces }] };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -472,25 +494,6 @@ function reach(entities: readonly Entity[], mode: 'extend' | 'trim', boundary: T
     if (reached !== null) outcome.replaced.push({ original: entity, pieces: polylineEntities(entity, [curvePolyline(reached)]) });
   }
   if (outcome.replaced.length === 0 && outcome.refused.length === 0) outcome.said.push('reachNothing');
-  return outcome;
-}
-
-function connect(entities: readonly Entity[], picks: readonly [Vec2, Vec2], boundary: TangentCurve, both: boolean): KernelOutcome {
-  const outcome = none();
-  const first = openCurveOfEntity(entities[0], outcome);
-  if (first === null) return outcome;
-  // Where the two meet: the crossing of their carriers nearest the click on the second object.
-  const meeting = crossings(first, boundary).sort((p, q) => distance(p, picks[1]) - distance(q, picks[1]))[0];
-  const moved = meeting === undefined ? null : moveEnd(first, picks[0], meeting);
-  if (moved === null) return saying('connectNothing');
-  outcome.replaced.push({ original: entities[0], pieces: polylineEntities(entities[0], [curvePolyline(moved)]) });
-  if (both && entities[1] !== undefined) {
-    // An object that is no line or arc stays as it is: only the first comes to the meeting point.
-    const polyline = entityPolyline(entities[1]);
-    const second = polyline === null ? null : openCurveOf(polyline);
-    const brought = second === null ? null : moveEnd(second, picks[1], meeting);
-    if (brought !== null) outcome.replaced.push({ original: entities[1], pieces: polylineEntities(entities[1], [curvePolyline(brought)]) });
-  }
   return outcome;
 }
 

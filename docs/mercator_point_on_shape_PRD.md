@@ -355,7 +355,9 @@ distance. Pythagoras alone asks after the click.
     shape.
   - **A drag released on a shape places at once.**
   - **Enter, during a grip edit:** with a point held it places the point; with none held it still goes to the next mode.
-- **D15 — Split at the point, in POINT only** (Q12, B), as in Pythagoras' point tool:
+- **D15 — Split at the point, in POINT only** (Q12, B), as in Pythagoras' point tool. **Since #804**
+  (`docs/mercator_line_tools_PRD.md` D8): in POINT and Split. Ctrl+Enter stays POINT's, and the tooltip names the Split
+  tool for a split without a point:
   - Ctrl+Enter in the panel places the point and splits the shape there.
   - Both pieces keep the colour, layer and style.
   - On touch, a Split button in the panel does the same.

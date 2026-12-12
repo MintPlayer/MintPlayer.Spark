@@ -58,6 +58,22 @@ const instancesOf = (call: unknown[]): { count: number; flags: number[] } => {
   return { count: packed.count, flags: Array.from({ length: packed.count }, (_, i) => bytes[i * 28 + 24]) };
 };
 
+describe('the drawing\'s own unit (line tools PRD D23)', () => {
+  it('takes the worker\'s $INSUNITS, and asks for a different one only with the lease', () => {
+    const { page, sent, noEdit } = setup();
+    expect(page.insUnits()).toBe(0);
+    page.receive({ type: 'drawingUnit', insUnits: 6 });
+    expect(page.insUnits()).toBe(6);
+    page.setDrawingUnit(6);
+    expect(sent).toEqual([]);
+    page.setDrawingUnit(4);
+    expect(sent).toEqual([{ type: 'drawingUnit', name: 'app.drawingUnit', insUnits: 4 }]);
+    noEdit();
+    page.setDrawingUnit(1);
+    expect(sent).toHaveLength(1);
+  });
+});
+
 describe('the drawing\'s scale and the size toggle (D29, D30)', () => {
   it('gives the renderer the scale and the mode', () => {
     const { page, renderer } = setup();

@@ -79,6 +79,11 @@ export interface KernelOutcome {
   readonly said: string[];
   /** The type names of entities the tool has no rules for, left as they were. */
   readonly refused: string[];
+  /**
+   * Where the ends of new pieces meet (Split, docs/mercator_line_tools_PRD.md D8): one point per cut. In linked mode the page
+   * gives the two ends there a shared node, as Pythagoras' invisible point is; in free mode they are plain coordinates.
+   */
+  readonly junctions?: readonly Vec2[];
 }
 
 const TOLERANCE = GEOMETRY_TOLERANCE;

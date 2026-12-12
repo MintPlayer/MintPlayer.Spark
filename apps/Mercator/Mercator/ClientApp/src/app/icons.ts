@@ -12,6 +12,7 @@ import cursor from 'bootstrap-icons/icons/cursor.svg';
 import dashSquare from 'bootstrap-icons/icons/dash-square.svg';
 import download from 'bootstrap-icons/icons/download.svg';
 import eyeSlash from 'bootstrap-icons/icons/eye-slash.svg';
+import fileEarmark from 'bootstrap-icons/icons/file-earmark.svg';
 import flag from 'bootstrap-icons/icons/flag.svg';
 import folder from 'bootstrap-icons/icons/folder.svg';
 import map from 'bootstrap-icons/icons/map.svg';
@@ -59,6 +60,8 @@ const APP_ICONS: Record<string, string> = {
   // Measuring (§5.24): the Measure menu, and the object snaps' toggle.
   'magnet': magnet,
   'rulers': rulers,
+  // The drawing's own unit in the coordinate strip on a phone (line tools PRD D23).
+  'file-earmark': fileEarmark,
   // Drafting (§5.34): the Draw menu, Undo and Redo.
   'pencil': pencil,
   'arrow-counterclockwise': arrowCounterclockwise,

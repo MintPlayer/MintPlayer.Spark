@@ -1,5 +1,5 @@
 import { Color } from '@mintplayer/mercator-cad';
-import { fromRadians, toRadians } from '@mintplayer/mercator-core';
+import { areaFromUnit, areaToUnit, fromRadians, lengthFromUnit, lengthToUnit, METRIC_SCALE, toRadians, type LengthScale } from '@mintplayer/mercator-core';
 import { STYLE_MODE_GROUPS, styleModeGroupOf, type PropertyChange, type PropertyRow, type PropertyValue } from '@mintplayer/mercator-snap';
 import {
   attributeValue,
@@ -50,6 +50,8 @@ export interface ShapeContext extends LayerHost {
   readonly closedLayers?: ReadonlySet<string>;
   /** The readout's angle unit: angles are shown and typed in it, and sent in radians. */
   readonly angleUnit: 'deg' | 'gon';
+  /** The length unit and the drawing's unit: lengths are shown and typed in the length unit, and sent in drawing units (D22). */
+  readonly lengthScale?: LengthScale;
   /**
    * #811 D3: whether the shapes hold planes. Their Border group then shows: from `borderRows`, or read-only and empty
    * when they have no boundary entities (#753 D10).
@@ -120,12 +122,27 @@ function planeStored(key: string, raw: PropertyValue | null): PropertyValue | nu
 
 const PLANE_ROWS: ReadonlySet<string> = new Set(['fill', 'pattern', 'backgroundColor']);
 
-/** A row's value as its attribute holds it: an angle in the readout's unit. */
-function shownValue(row: PropertyRow, unit: 'deg' | 'gon'): unknown {
+/**
+ * The number rows that are lengths, in drawing units (line tools PRD D22): shown and typed in the length unit. The other
+ * number rows (the scales and the ratio) are plain numbers.
+ */
+const LENGTH_ROWS: ReadonlySet<string> = new Set([
+  'startX', 'startY', 'endX', 'endY', 'length', 'centerX', 'centerY', 'radius', 'diameter', 'circumference', 'arcLength',
+  'majorRadius', 'minorRadius', 'globalWidth', 'elevation', 'height', 'positionX', 'positionY', 'thickness',
+]);
+
+/** The number rows that are areas, in drawing units squared. */
+const AREA_ROWS: ReadonlySet<string> = new Set(['area']);
+
+/** A row's value as its attribute holds it: an angle in the readout's unit, a length in the length unit. */
+function shownValue(row: PropertyRow, unit: 'deg' | 'gon', scale: LengthScale): unknown {
   if (row.value === null) return null;
   if (PLANE_ROWS.has(row.key)) return planeShown(row.key, row.value);
   if (row.kind === 'angle') return shownNumber(fromRadians(row.value as number, unit));
-  if (row.kind === 'number') return shownNumber(row.value as number);
+  if (row.kind === 'number') {
+    const value = row.value as number;
+    return shownNumber(LENGTH_ROWS.has(row.key) ? lengthToUnit(value, scale) : AREA_ROWS.has(row.key) ? areaToUnit(value, scale) : value);
+  }
   return row.value;
 }
 
@@ -136,7 +153,7 @@ const sharedValue = (row: PropertyRow | undefined): PropertyValue | null => (row
  * Puts the rows on the object: each row's attribute shown with its value, read-only and "Varies" as the row is, and a
  * ByLayer/ByBlock row as its mode and the field the mode shows (D72). An attribute without a row is hidden (#753 D16).
  */
-export function loadRows(object: PersistentObject, rowsOf: RowsOf, unit: 'deg' | 'gon', prefixes: readonly string[] = ['']): void {
+export function loadRows(object: PersistentObject, rowsOf: RowsOf, unit: 'deg' | 'gon', prefixes: readonly string[] = [''], scale: LengthScale = METRIC_SCALE): void {
   for (const attribute of object.attributes) {
     const { prefix, bare } = splitName(attribute.name, prefixes);
     if (styleModeGroupOf(bare) !== undefined) continue;
@@ -148,7 +165,7 @@ export function loadRows(object: PersistentObject, rowsOf: RowsOf, unit: 'deg' |
     attribute.showedOn = 'PersistentObject';
     attribute.isReadOnly = row.readOnly;
     attribute.differsInBulkEditMode = row.varies;
-    attribute.value = shownValue(row, unit);
+    attribute.value = shownValue(row, unit, scale);
   }
   for (const prefix of prefixes) {
     const rows = rowsOf(prefix);
@@ -196,7 +213,7 @@ export function referenceOptions(object: PersistentObject, layers: readonly stri
 }
 
 /** A plain attribute's value as its row's change; null when the value is no value for it. */
-function changeOf(raw: PropertyValue | null, row: PropertyRow | undefined, unit: 'deg' | 'gon'): PropertyChange | null {
+function changeOf(raw: PropertyValue | null, row: PropertyRow | undefined, unit: 'deg' | 'gon', scale: LengthScale): PropertyChange | null {
   // An empty background is "none"; an empty fill or pattern is no value.
   if (row?.key === 'backgroundColor') return { key: row.key, value: planeStored(row.key, raw) as PropertyValue };
   if (row === undefined || raw === null || raw === '') return null;
@@ -208,7 +225,8 @@ function changeOf(raw: PropertyValue | null, row: PropertyRow | undefined, unit:
     case 'number': {
       const n = Number(raw);
       if (!Number.isFinite(n)) return null;
-      return { key: row.key, value: row.kind === 'angle' ? toRadians(n, unit) : n };
+      const value = row.kind === 'angle' ? toRadians(n, unit) : LENGTH_ROWS.has(row.key) ? lengthFromUnit(n, scale) : AREA_ROWS.has(row.key) ? areaFromUnit(n, scale) : n;
+      return { key: row.key, value };
     }
     default:
       return { key: row.key, value: String(raw) };
@@ -231,6 +249,7 @@ export function rowChanges(
   rowsOf: RowsOf,
   unit: 'deg' | 'gon',
   prefixes: readonly string[] = [''],
+  scale: LengthScale = METRIC_SCALE,
 ): Map<string, PropertyChange[]> | SparkClientRefusal {
   const changes = new Map<string, PropertyChange[]>();
   const add = (prefix: string, change: PropertyChange) => changes.set(prefix, [...(changes.get(prefix) ?? []), change]);
@@ -247,7 +266,7 @@ export function rowChanges(
       continue;
     }
     const row = rowsOf(prefix).find((r) => r.key === rowKeyOf(bare));
-    const change = changeOf(attributeValue<PropertyValue>(object, name), row, unit);
+    const change = changeOf(attributeValue<PropertyValue>(object, name), row, unit, scale);
     if (change === null) return refusal(name, NO_VALUE);
     add(prefix, change);
   }
@@ -289,7 +308,7 @@ export function shapeObject(entityType: EntityType, context: ShapeContext): Pers
   }
   const rowsOf = shapeRowsOf(context);
   const object = scaffoldPersistentObject(entityType, {}, 'selection');
-  loadRows(object, rowsOf, context.angleUnit, PREFIXES);
+  loadRows(object, rowsOf, context.angleUnit, PREFIXES, context.lengthScale);
   if (context.planes === true && (context.borderRows ?? []).length === 0) showNoBorder(object);
   referenceOptions(object, context.layers, context.linetypes, context.closedLayers);
   patternOptions(object, context.patterns);
@@ -327,7 +346,7 @@ export const shapeActions: SparkClientActions<ShapeContext, StyleCopyContext> = 
     return shaped;
   },
   onSave: ({ object, changed, context }) => {
-    const changes = rowChanges(object, changed, shapeRowsOf(context), context.angleUnit, PREFIXES);
+    const changes = rowChanges(object, changed, shapeRowsOf(context), context.angleUnit, PREFIXES, context.lengthScale);
     if (isRefusal(changes)) return changes;
     // The Fill is the shapes' own (#811 D3); the Border goes to their planes' boundary entities.
     for (const change of [...(changes.get('') ?? []), ...(changes.get('Fill') ?? [])]) context.edit(change);

@@ -92,7 +92,7 @@ export const TOOL_PANES: readonly ToolPane[] = [
   toolPane('annotate', 'app.windowAnnotate', 'tool-text', [drafting('annotate')]),
   toolPane('modify', 'app.modify', 'tool-move', [
     ['move', 'copy', 'rotate', 'scale', 'mirror', 'align', 'stretch', 'array', 'arrayrect', 'arraypolar', 'arraypath'],
-    ['offset', 'trim', 'extend', 'extendSelected', 'trimSelected', 'connectTrim', 'lengthen', 'lengthenLine', 'break', 'join', 'fillet', 'chamfer', 'divide', 'measure'],
+    ['offset', 'trim', 'extend', 'extendSelected', 'trimSelected', 'connectTrim', 'lengthen', 'lengthenLine', 'removeSlice', 'split', 'break', 'join', 'fillet', 'chamfer', 'divide', 'measure'],
     ['erase', 'explode', 'overkill', 'reverse'],
   ]),
   toolPane('organise', 'app.windowOrganise', 'tool-group', [[...organise(false), ...NODE_COMMANDS.map((c) => c.id)]]),

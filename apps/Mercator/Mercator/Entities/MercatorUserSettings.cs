@@ -33,6 +33,15 @@ public class MercatorUserSettings
     /// </summary>
     public string? LineWeightDisplay { get; set; }
 
+    /// <summary>
+    /// The unit every length and coordinate is typed and shown in (docs/mercator_line_tools_PRD.md D21–D24): <c>mm</c>,
+    /// <c>cm</c>, <c>m</c>, <c>km</c>, <c>in</c>, <c>ft</c>, <c>yd</c> or <c>mi</c>. Absent means <c>m</c>. Never reaches a drawing (D25).
+    /// </summary>
+    public string? LengthUnit { get; set; }
+
+    /// <summary>The unit angles are typed and shown in (D24): <c>deg</c>, <c>gon</c> or <c>dms</c>. Absent means <c>gon</c>.</summary>
+    public string? AngleUnit { get; set; }
+
     /// <summary>The document's id for a user.</summary>
     public static string IdOf(string userId) => $"MercatorUserSettings/{userId}";
 }

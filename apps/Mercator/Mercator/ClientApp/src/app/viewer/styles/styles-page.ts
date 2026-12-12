@@ -48,6 +48,8 @@ export class StylesPage {
   readonly library: StyleLibraryService;
   /** The drawing's scale, 1:n (D29). */
   readonly scale = signal(500);
+  /** The drawing's own `$INSUNITS` (line tools PRD D23): 0 is Unitless, read as metres. */
+  readonly insUnits = signal(0);
   /** The Navigate size toggle (D30): the browser remembers it. */
   readonly sizeMode = signal<DisplayOverride>(loadSizeMode());
   /** Whether the symbol picker shows, and what for. */
@@ -123,6 +125,10 @@ export class StylesPage {
       case 'scale':
         this.scale.set(message.scale);
         this.applySizing();
+        return;
+      // Line tools PRD D23: the drawing's own unit, after open, a change, an undo or a redo.
+      case 'drawingUnit':
+        this.insUnits.set(message.insUnits);
         return;
       case 'symbols':
         this.symbols(message);
@@ -217,6 +223,12 @@ export class StylesPage {
   }
 
   // The drawing's scale (D29).
+
+  /** Sets the drawing's own unit (line tools PRD D23): an edit of the header, with the lease, undoable. */
+  setDrawingUnit(insUnits: number): void {
+    if (!Number.isInteger(insUnits) || insUnits === this.insUnits() || !this.host.mayEdit()) return;
+    this.host.send({ type: 'drawingUnit', name: this.host.translate('app.drawingUnit'), insUnits });
+  }
 
   setScale(scale: number): void {
     if (!Number.isFinite(scale) || scale <= 0 || scale === this.scale() || !this.host.mayEdit()) return;

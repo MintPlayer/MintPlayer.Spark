@@ -30,11 +30,11 @@ describe('lineWeightsOf', () => {
 
 describe('DisplayPreferencesService', () => {
   const auth = signal<unknown>({ isAuthenticated: false });
-  let stored: { lineWeightDisplay: string } = { lineWeightDisplay: 'off' };
+  let stored: Record<string, string> = { lineWeightDisplay: 'off' };
   const http = {
     get: vi.fn(() => of(stored)),
-    put: vi.fn((_url: string, body: { lineWeightDisplay: string }) => {
-      stored = body;
+    put: vi.fn((_url: string, body: Record<string, string>) => {
+      stored = { ...stored, ...body };
       return of(stored);
     }),
   };
@@ -89,5 +89,21 @@ describe('DisplayPreferencesService', () => {
     expect(http.put).toHaveBeenCalledWith('/api/mercator/settings', { lineWeightDisplay: 'fixed' });
     expect(service.lineWeights()).toBe('fixed');
     expect(FakeChannel.all.find((c) => c.name === 'mercator-display')?.posted).toEqual(['saved']);
+  });
+
+  it('keeps the length and angle units, metres and gon until chosen, and saves each alone', async () => {
+    auth.set({ isAuthenticated: true });
+    const service = create();
+    await settled();
+    expect(service.lengthUnit()).toBe('m');
+    expect(service.angleUnit()).toBe('gon');
+    stored = { lineWeightDisplay: 'off', lengthUnit: 'ft', angleUnit: 'deg' };
+    await service.reload();
+    expect(service.lengthUnit()).toBe('ft');
+    expect(service.angleUnit()).toBe('deg');
+    await service.setLengthUnit('mm');
+    expect(http.put).toHaveBeenCalledWith('/api/mercator/settings', { lengthUnit: 'mm' });
+    await service.setAngleUnit('dms');
+    expect(http.put).toHaveBeenLastCalledWith('/api/mercator/settings', { angleUnit: 'dms' });
   });
 });

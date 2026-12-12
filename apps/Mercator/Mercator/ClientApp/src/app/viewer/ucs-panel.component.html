@@ -41,7 +41,7 @@
             } @else {
               <button type="button" class="name" (click)="activated.emit(system.handle)" [title]="'app.ucsPanelActivateTitle' | t" [attr.data-ucs-activate]="system.name">
                 {{ system.name }}
-                <span class="note">{{ degrees(system) }}°</span>
+                <span class="note">{{ angleOf(system) }}</span>
               </button>
               <button type="button" class="icon" [disabled]="!editable()" [attr.aria-label]="'app.ucsRename' | t" [title]="'app.ucsPanelRenameTitle' | t" (click)="start(system.handle)" [attr.data-ucs-rename]="system.name">
                 <spark-icon name="pencil" />

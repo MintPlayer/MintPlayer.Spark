@@ -109,6 +109,8 @@ export interface PointEntryContext {
    * `last` and `cursor` stay in the world. World without it.
    */
   ucs?: Ucs;
+  /** Reads a typed length into drawing units, in the user's length unit (line tools PRD D22); a plain number when absent. */
+  length?: (text: string) => number | null;
 }
 
 const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
@@ -141,9 +143,14 @@ export function parsePointEntry(text: string, context: PointEntryContext): Vec2 
     return [base[0] + delta[0], base[1] + delta[1]];
   };
 
+  const lengthOf = (text: string, comma: boolean): number | null => {
+    if (context.length === undefined) return numberOf(text, comma);
+    return context.length(comma ? text.replace(",", ".") : text);
+  };
+
   const polar = t.indexOf('<');
   if (polar >= 0) {
-    const distance = numberOf(t.slice(0, polar), false);
+    const distance = lengthOf(t.slice(0, polar), false);
     const angle = context.angle(t.slice(polar + 1));
     if (distance === null || angle === null || t.slice(0, polar).includes(',')) return null;
     return place([distance * Math.cos(angle), distance * Math.sin(angle)]);
@@ -152,13 +159,13 @@ export function parsePointEntry(text: string, context: PointEntryContext): Vec2 
   const comma = t.includes(';');
   const parts = t.split(comma ? ';' : ',');
   if (parts.length === 2) {
-    const x = numberOf(parts[0], comma);
-    const y = numberOf(parts[1], comma);
+    const x = lengthOf(parts[0], comma);
+    const y = lengthOf(parts[1], comma);
     return x === null || y === null ? null : place([x, y]);
   }
 
   // Direct distance entry: a lone distance, from the last point.
-  const distance = parts.length === 1 && !relative ? numberOf(t, false) : null;
+  const distance = parts.length === 1 && !relative ? lengthOf(t, false) : null;
   const last = context.last;
   if (distance === null || last === null) return null;
   const cursor = context.cursor;

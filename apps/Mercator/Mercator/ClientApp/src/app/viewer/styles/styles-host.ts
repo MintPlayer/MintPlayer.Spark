@@ -15,6 +15,8 @@ export const HEAD_PLACE = { cell: null, entity: false, primitives: 0, box: null 
 export interface StylesState {
   /** The drawing's scale, 1:n (D29), as the records have it now. */
   scale: number;
+  /** The header's `$INSUNITS` as it stands (line tools PRD D23): 0 is Unitless, read as metres. */
+  insUnits: number;
   /** The head records the scale lives in (dictionaries, the CANNOSCALE variable, the SCALE list), by handle. */
   scaleRecords: Map<string, RecordObject>;
   /** The head's tables by handle that style commands add to and change: the block table and the APPID table. */

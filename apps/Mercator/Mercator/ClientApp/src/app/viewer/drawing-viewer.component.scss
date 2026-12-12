@@ -1,4 +1,5 @@
 @use '../tool-button' as *;
+@use 'strip-button' as *;
 
 :host {
   position: relative;
@@ -431,12 +432,14 @@ canvas.loupe {
 }
 
 /*
- * As wide empty as with a metric value (`X 152 345.678 m`): the status bar keeps its rows as the cursor comes and goes
- * (§5.51). Only ETRS89's degrees are wider.
+ * As wide empty as with a metric value (`X 152 345.678 m`), and as high: the status bar keeps its rows as the cursor
+ * comes and goes (§5.51). Only ETRS89's degrees are wider. A row of empty cells alone would else be no row, and the
+ * canvas would shrink under the finger that shows the coordinates (line tools PRD D34).
  */
 .coordinate {
   flex: 0 0 auto;
   min-width: 16ch;
+  min-height: 1lh;
   white-space: nowrap;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -445,6 +448,44 @@ canvas.loupe {
 .axis {
   margin-right: 0.375rem;
   opacity: 0.75;
+}
+
+.drawing-unit-icon {
+  display: none;
+}
+
+/*
+ * A phone: three rows, as before the units came. The CRS, the scale and the units; the coordinates; the second CRS with
+ * its own. One more row would take its height from the canvas.
+ */
+@include narrow-strip {
+  .coordinate-strip {
+    column-gap: 0.375rem;
+
+    button {
+      @include strip-button;
+    }
+  }
+
+  // `X 152008.123 m` and `X 152008123 mm` still fit, two of them beside the second CRS's button in a phone's own font.
+  .coordinate {
+    min-width: 15ch;
+    font-size: 0.75rem;
+  }
+
+  .drawing-unit-icon {
+    display: inline-block;
+    margin-right: 0.25rem;
+  }
+
+  .drawing-unit-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .approximate {

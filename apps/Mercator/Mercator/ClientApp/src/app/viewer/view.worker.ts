@@ -137,6 +137,7 @@ import {
   HiddenObjects,
   keepLinks,
   linkedVertices,
+  isPointEntity,
   linkNew,
   linksOf,
   matchesQuery,
@@ -144,10 +145,13 @@ import {
   nodeAt,
   orderPlaces,
   packSnaps,
+  pointNode,
   runKernel,
+  setLinks,
   syncLinks,
   vertexSlots,
   type KernelOp,
+  type NodeId,
   type KernelOutcome,
   type Modification,
   type NodeOp,
@@ -179,6 +183,7 @@ import { scaleChange } from './styles/scale-change';
 import { styledChange } from './styles/styled-change';
 import type { StylesHost, StylesState } from './styles/styles-host';
 import { initStyles, noteStyles, scanInstances } from './styles/styles-notes';
+import { drawingUnitChange } from './styles/drawing-unit-change';
 import { symbolModify } from './styles/symbol-ops';
 import { staleStyles, updateStyles } from './styles/update-styles';
 // Styles PRD D37, D39, D45: the coordinate systems, TEXT and MTEXT, and import into the open drawing have files of their own.
@@ -514,6 +519,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   );
   // Styles PRD D29: the drawing's scale, for the status bar and the renderer's print sizes.
   post({ type: 'scale', scale: current.styles.scale });
+  post({ type: 'drawingUnit', insUnits: current.styles.insUnits });
   openUcs(head, ucsTable, { post });
 }
 
@@ -723,7 +729,9 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   if (change.kind === 'erase') {
     if (found.length > 0) command = eraseCommand(request.name, found.map((f) => f.records));
   } else if (change.kind === 'kernel' && plan === null) {
-    command = kernelCommand(view, request.name, found, change.op, refused, said);
+    command = await kernelCommand(view, request.name, request.owner, found, change.op, refused, said);
+    // Split's shared node (D8) may be the drawing's first link, which registers its application id (§5.42).
+    if (command !== null && change.op.op === 'split' && change.op.link === true) command = withAppId(view, command);
   } else if (change.kind === 'node') {
     command = nodeCommand(view, request.name, found, change.op, said);
     // The first link of a drawing registers its application id (§5.42).
@@ -882,14 +890,15 @@ function recorded(view: Opened, command: Command): Command {
  * seed, placed as new entities are). One command: the operations in order, the inverses in reverse. Null when it changed
  * nothing; what it could not do goes to `refused` and `said`.
  */
-function kernelCommand(
+async function kernelCommand(
   view: Opened,
   name: string,
+  owner: string,
   found: readonly { entity: Entity; records: [string, RecordObject][] }[],
   op: KernelOp,
   refused: string[],
   said: string[],
-): Command | null {
+): Promise<Command | null> {
   const copies = found.map(({ records }) => ({ records, entity: view.builder.detached(records)[0] as Entity }));
   if (copies.length === 0) return null;
   // A block's entities as copies under new handles, for the insert EXPLODE takes apart.
@@ -898,9 +907,18 @@ function kernelCommand(
       const records = new PartEncoder().entity(source, 0);
       return view.builder.detached(records, new Map(records.map(([key]) => [key, view.seed.take()])))[0] as Entity;
     });
+  // Line tools PRD D18, SC8: Extend without Ctrl or Alt (`keepNode: false`; LENGTHEN sends none) and Connect's point carry
+  // their node along: each linked vertex's node and point before the kernel, which may change the copy in place.
+  const carries = (op.op === 'lengthen' && op.keepNode === false) || op.op === 'connect';
+  const before = new Map(carries ? copies.map((c) => [c.entity, linkedSlotsOf(c.entity, op.op === 'connect')] as const) : []);
   const outcome: KernelOutcome = runKernel(copies.map((c) => c.entity), op, contents);
   refused.push(...outcome.refused);
   said.push(...outcome.said);
+  const moves: { node: NodeId; from: Vec2; to: Vec2 }[] = [];
+  for (const { original, pieces } of outcome.replaced) {
+    const slots = before.get(original);
+    if (slots !== undefined && pieces.length === 1) moves.push(...carryNodes(slots, pieces[0]));
+  }
   // A rebuilt entity keeps the links of the vertices that stayed at their point (§5.42); the rest are free.
   for (const { original, pieces } of outcome.replaced) {
     for (const piece of pieces) {
@@ -908,8 +926,19 @@ function kernelCommand(
       detachMoved(piece, GEOMETRY_TOLERANCE);
     }
   }
+  // D8, SC28: Split in linked mode gives the two ends at each cut one new node, as Pythagoras' invisible point is.
+  if (op.op === 'split' && op.link === true) {
+    for (const junction of outcome.junctions ?? []) shareNode(outcome.replaced.flatMap((r) => r.pieces), junction, newJunction(view)());
+  }
 
   const commands: Command[] = [];
+  // The lines that share a carried node follow it, in the same command (§5.42, as a linked grip's do).
+  if (moves.length > 0) {
+    const neighbours = new Map<string, { records: [string, RecordObject][]; entity: Entity }>();
+    const moved = outcome.replaced.filter((r) => r.pieces.length === 1).map((r) => ({ records: copies.find((c) => c.entity === r.original)!.records, entity: r.pieces[0] }));
+    await moveSharedNodes(view, owner, moved, moves, neighbours);
+    if (neighbours.size > 0) commands.push(replaceCommand(name, [...neighbours.values()]));
+  }
   const added: Entity[] = [...outcome.added];
   for (const { original, pieces } of outcome.replaced) {
     const { records } = copies.find((c) => c.entity === original)!;
@@ -938,6 +967,73 @@ function kernelCommand(
     operations: commands.flatMap((c) => c.operations),
     inverses: commands.slice().reverse().flatMap((c) => c.inverses),
   };
+}
+
+/** An entity's linked vertices before a kernel tool changes it: how many it has, and each linked one's index, point and node. */
+interface LinkedSlots {
+  readonly count: number;
+  readonly slots: readonly { readonly index: number; readonly at: Vec2; readonly node: NodeId }[];
+}
+
+/**
+ * The linked vertices a kernel tool may carry (line tools PRD D18, SC8): a POINT's own node, which the lines on it name, and
+ * a line's or polyline's links unless `pointsOnly` (Connect moves a line's end free, as TRIM and EXTEND do).
+ */
+function linkedSlotsOf(entity: Entity, pointsOnly: boolean): LinkedSlots {
+  const all = vertexSlots(entity);
+  const copy = (at: Vec2): Vec2 => [at[0], at[1]];
+  if (isPointEntity(entity)) {
+    return { count: all.length, slots: entity.handle === 0 ? [] : all.map((slot) => ({ index: slot.index, at: copy(slot.at), node: pointNode(entity) })) };
+  }
+  if (pointsOnly) return { count: all.length, slots: [] };
+  const links = linksOf(entity);
+  return {
+    count: all.length,
+    slots: all.flatMap((slot) => {
+      const link = links.get(slot.index);
+      return link === undefined ? [] : [{ index: slot.index, at: copy(slot.at), node: link.node }];
+    }),
+  };
+}
+
+/**
+ * Where the kernel moved a linked vertex, its node goes along (D18): the piece's vertex keeps naming the node, at its new point,
+ * and the move is returned for the lines that share it. An end is found by being an end, should the piece have lost vertices;
+ * an inner vertex only while the count is the same.
+ */
+function carryNodes(before: LinkedSlots, piece: Entity): { node: NodeId; from: Vec2; to: Vec2 }[] {
+  const now = vertexSlots(piece);
+  const links = isPointEntity(piece) ? null : linksOf(piece);
+  const moves: { node: NodeId; from: Vec2; to: Vec2 }[] = [];
+  for (const slot of before.slots) {
+    const index = slot.index === 0 ? 0 : slot.index === before.count - 1 ? now.length - 1 : now.length === before.count ? slot.index : -1;
+    const to = index < 0 ? undefined : now[index]?.at;
+    if (to === undefined || distance(slot.at, to) <= GEOMETRY_TOLERANCE) continue;
+    moves.push({ node: slot.node, from: slot.at, to: [to[0], to[1]] });
+    links?.set(index, { node: slot.node, at: [to[0], to[1]] });
+  }
+  if (links !== null && moves.length > 0) setLinks(piece, links);
+  return moves;
+}
+
+/** Gives the free vertices of the pieces at `at` one node (D8): Split's two new ends, in linked mode. */
+function shareNode(pieces: readonly Entity[], at: Vec2, node: NodeId): boolean {
+  let shared = false;
+  for (const piece of pieces) {
+    if (isPointEntity(piece)) continue;
+    const links = linksOf(piece);
+    let any = false;
+    for (const slot of vertexSlots(piece)) {
+      if (links.has(slot.index) || distance(slot.at, at) > GEOMETRY_TOLERANCE) continue;
+      links.set(slot.index, { node, at: [slot.at[0], slot.at[1]] });
+      any = true;
+    }
+    if (any) {
+      setLinks(piece, links);
+      shared = true;
+    }
+  }
+  return shared;
 }
 
 /**
@@ -2467,11 +2563,11 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
-  if (data.type === 'drawingScale' || data.type === 'updateStyles' || data.type === 'staleStyles') {
+  if (data.type === 'drawingScale' || data.type === 'drawingUnit' || data.type === 'updateStyles' || data.type === 'staleStyles') {
     if (current === null) return;
     const view = current;
     view.edits = view.edits
-      .then(() => (data.type === 'drawingScale' ? scaleChange(stylesHost(view), data) : data.type === 'updateStyles' ? updateStyles(stylesHost(view), data) : staleStyles(stylesHost(view), data)))
+      .then(() => (data.type === 'drawingScale' ? scaleChange(stylesHost(view), data) : data.type === 'drawingUnit' ? drawingUnitChange(stylesHost(view), data) : data.type === 'updateStyles' ? updateStyles(stylesHost(view), data) : staleStyles(stylesHost(view), data)))
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
   }

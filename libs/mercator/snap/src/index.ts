@@ -27,6 +27,7 @@ export * from './properties';
 export * from './reach';
 export * from './selection';
 export * from './selection-commands';
+export * from './shape-chain';
 export * from './snap-index';
 export * from './stations';
 export * from './style-modes';
