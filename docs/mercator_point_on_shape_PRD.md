@@ -416,6 +416,11 @@ distance. Pythagoras alone asks after the click.
   - **A tap on the marker is the click:**
     - a well-known point places;
     - a plain spot holds the point and focuses the first box. The keyboard opens, and its Enter places the point.
+    - **The box keeps the focus** (fixed in #822's pull request, 2026-12-12). A browser sends a tap's mouse down after its
+      touch, and the drawing took the focus with it. Measured with Chromium's touch emulation, the box is focused 11–80 ms
+      after that mouse down, so it won. With the order forced the other way the box lost the focus, 4 times out of 4, and
+      a phone would close its keyboard. A tap that gives a field the focus now keeps it there (`tapGaveFocus`); that covers
+      the text editor too.
   - **A tap elsewhere** moves the preview there.
   - **As today:** a drag pans, and a long press aims with the loupe.
   - **Near the screen's edges** the panel flips to the other side of the point, and keeps clear of the ↵ (S5).

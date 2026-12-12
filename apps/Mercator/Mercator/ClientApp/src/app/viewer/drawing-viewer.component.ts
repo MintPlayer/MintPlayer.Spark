@@ -704,6 +704,8 @@ export class DrawingViewerComponent {
   private shapeMenuActionsSeq = 0;
   /** The last press's pointer: a finger's long press opens no browser menu (§5.54). */
   private lastPointerType = '';
+  /** What had the focus when that pointer went down. */
+  private focusAtPress: Element | null = null;
   /** When Shift+F10 or the menu key last opened the menu: the browser's `contextmenu` after it is not a second one. */
   private menuKeyAt = -Infinity;
   /** While the viewer itself dispatches the menu's `contextmenu`, for a finger's hold. */
@@ -3017,6 +3019,17 @@ export class DrawingViewerComponent {
     this.tapPreview = null;
   }
 
+  /**
+   * Whether the finger's tap gave a field the focus: a held point's box (point-on-shape PRD D20), or the text editor. The
+   * browser sends a tap's mouse down after its touch, and the canvas takes the focus with it. A page that drew in between
+   * has focused the field by then, and a phone would close its keyboard again.
+   */
+  private tapGaveFocus(): boolean {
+    const focused = document.activeElement;
+    if (this.lastPointerType !== 'touch' || !typesItself(focused)) return false;
+    return focused !== this.focusAtPress || (this.tool instanceof CommandSession && this.tool.panel()?.held === true);
+  }
+
   private measureKey(e: KeyboardEvent): void {
     // The palette's Escape closes the palette, and nothing else; so does a tool window's menu's.
     if (this.paletteOpen() || keepsKeys(e.target)) return;
@@ -3811,6 +3824,7 @@ export class DrawingViewerComponent {
         const canvas = this.canvas().nativeElement;
         canvas.addEventListener('mousedown', (e) => {
           if (e.detail === 1) this.selectionBefore = this.selection.entities();
+          if (this.tapGaveFocus()) e.preventDefault();
         });
         canvas.addEventListener('dblclick', (e) => {
           if (!this.probeText(e)) this.gestureClick(e);
@@ -3819,7 +3833,14 @@ export class DrawingViewerComponent {
         // the host, in the capture phase, so the menu's own listener on the canvas only sees what it should open for.
         this.host.addEventListener('contextmenu', (e) => this.shapeMenuGate(e), { capture: true });
         this.host.addEventListener('keydown', (e) => this.shapeMenuKey(e), { capture: true });
-        this.host.addEventListener('pointerdown', (e) => (this.lastPointerType = e.pointerType), { capture: true });
+        this.host.addEventListener(
+          'pointerdown',
+          (e) => {
+            this.lastPointerType = e.pointerType;
+            this.focusAtPress = document.activeElement;
+          },
+          { capture: true },
+        );
         // The coordinate readout follows the cursor (§5.25).
         canvas.addEventListener('pointermove', (e) => {
           const rect = canvas.getBoundingClientRect();

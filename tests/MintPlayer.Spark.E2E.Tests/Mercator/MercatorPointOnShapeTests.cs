@@ -278,4 +278,41 @@ public class MercatorPointOnShapeTests : MercatorBrowserTest
         await Pw.Expect(marker).ToHaveCountAsync(1);
         await Pw.Expect(marker).ToHaveCountAsync(0, new() { Timeout = 6_000 });
     }
+
+    /// <summary>
+    /// A tap's mouse down comes after its touch, and the canvas took the focus with it. Usually the box is focused later
+    /// still, but on a slow run it was focused first and lost it: a phone closes its keyboard then. Here the page draws at
+    /// once after the touch, so the mouse down is always the later one.
+    /// </summary>
+    [Fact]
+    public async Task On_a_phone_the_box_keeps_the_focus_when_the_taps_mouse_down_comes_after_it()
+    {
+        var (page, screen) = await OpenAsync("tap-focus", device: "phone");
+        await RunAsync(page, "PO");
+        var spot = screen(152004, 168012);
+        await page.Touchscreen.TapAsync((float)spot.X, (float)spot.Y);
+        await Pw.Expect(page.Locator("[data-viewer-tap-preview]")).ToHaveCountAsync(1);
+        await page.EvaluateAsync("""
+            () => {
+              const frame = window.requestAnimationFrame.bind(window);
+              const later = window.setTimeout.bind(window);
+              let atOnce = false;
+              window.requestAnimationFrame = (run) => atOnce ? (queueMicrotask(() => run(performance.now())), 0) : frame(run);
+              window.setTimeout = (run, ms, ...args) => atOnce && !ms ? (queueMicrotask(() => run(...args)), 0) : later(run, ms, ...args);
+              document.addEventListener('pointerup', () => (atOnce = true), { capture: true, once: true });
+              document.addEventListener('mousedown', () => {
+                atOnce = false;
+                window.focusedBefore = document.activeElement?.getAttribute('data-viewer-panel-field') ?? 'no box';
+              }, { capture: true, once: true });
+            }
+            """);
+
+        await page.Touchscreen.TapAsync((float)spot.X, (float)spot.Y);
+        await Pw.Expect(Panel(page, "held")).ToBeVisibleAsync();
+        await page.WaitForFunctionAsync("() => window.focusedBefore !== undefined");
+        (await page.EvaluateAsync<string>("() => window.focusedBefore")).Should().Be("near", "the box had the focus before the mouse down");
+        await Pw.Expect(Box(page, "near")).ToBeFocusedAsync();
+        await page.Keyboard.TypeAsync("5");
+        await Pw.Expect(Box(page, "far")).ToHaveValueAsync("6.180");
+    }
 }
