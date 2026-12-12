@@ -582,7 +582,8 @@
       </button>
       <!-- D23: the drawing's own unit ($INSUNITS), "(assumed)" when the file names none; setting it is an edit. -->
       <button type="button" [color]="colors.secondary" [title]="'app.viewerDrawingUnitTitle' | t" [disabled]="!toolState().editing" data-viewer-drawing-unit>
-        {{ 'app.drawingUnit' | t }}: {{ drawingUnitLabel() }}
+        <!-- On a phone an icon stands for the words, which stay the button's name for a screen reader. -->
+        <spark-icon class="drawing-unit-icon" name="file-earmark" /><span class="drawing-unit-name">{{ 'app.drawingUnit' | t }}: </span>{{ drawingUnitLabel() }}
         @if (drawingUnit().assumed) {
           <span class="unverified">({{ 'app.drawingUnitAssumed' | t }})</span>
         }

@@ -1,0 +1,8 @@
+@use '../strip-button' as *;
+
+// In the status bar's strip on a phone, as small as the strip's other buttons; in the properties panel as it is.
+@include narrow-strip {
+  :host-context(.coordinate-strip) button {
+    @include strip-button;
+  }
+}

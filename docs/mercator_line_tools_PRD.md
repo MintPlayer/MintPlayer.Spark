@@ -406,6 +406,28 @@ Hence D15: both families stay.
   - The properties panel's rows show their number in the user's unit, without the unit after it. The strip says which
     unit it is.
 
+- **D34 — On a phone, the coordinate strip is compact, so the units cost the canvas nothing** (2026-12-12).
+  - **The defect:** the strip wraps, and at 390 px "Drawing unit: m" took a row of its own. The canvas lost 42 px, and the
+    command strip, which lies over the canvas's bottom, moved up by as much. A tap meant for the canvas hit the strip.
+  - **Found by** `On_a_phone_the_lassos_check_and_cross_stay_clear_of_Enter_…` (`MercatorDraftingTests`): its third
+    tap, at y = 386, was inside the strip. The test was right, and is unchanged.
+  - **Measured** at 390 × 844 on `line.dxf`:
+
+    | | Canvas height | Command strip's top |
+    |---|---|---|
+    | Without the three unit buttons, as before | 303.5 | 420 |
+    | With them, wrapped | 261.5 | 378 |
+    | Compact (this decision) | 323.5 | 440 |
+    | Compact, with the cursor's coordinates showing | 304 | 420.5 |
+
+  - **Below 576 px:**
+    - the strip's buttons are 28 px high (`viewer/_strip-button.scss`), over the 24 px a finger needs;
+    - an icon stands for the words "Drawing unit:", which stay the button's name for a screen reader;
+    - a coordinate's cell is 15 characters wide instead of 16, so the second CRS keeps its two cells beside or right below
+      it.
+  - "(assumed)" still fits on the first row, in English.
+  - **Rejected:** hiding the units on a phone. D24's units govern every number there too.
+
 ### Claude's proposals (from the evidence; the owner may override)
 
 - **D1 — Four commands, two of them today's ids:**

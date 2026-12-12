@@ -1,0 +1,13 @@
+// The coordinate strip on a phone (line tools PRD D21): its buttons shrink, so the units share a row with the scale and
+// the canvas above keeps its height. 28 px high: over the 24 px a finger needs (WCAG 2.5.8).
+@mixin strip-button {
+  --bs-btn-padding-y: 0.25rem;
+  --bs-btn-padding-x: 0.5rem;
+  --bs-btn-font-size: 0.75rem;
+}
+
+@mixin narrow-strip {
+  @media (max-width: 575.98px) {
+    @content;
+  }
+}
