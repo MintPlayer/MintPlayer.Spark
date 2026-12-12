@@ -1,22 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AUTOCAD_PRESET,
-  PYTHAGORAS_PRESET,
   clashes,
+  detectPlatform,
   formatBinding,
   label,
   parseBinding,
   refusal,
   resolve,
   strokeOf,
+  strokeOfDoubleClick,
   type Binding,
   type Change,
   type KeyEventLike,
   type Platform,
 } from './index';
-
-// The keymap engine (PRD docs/mercator_shortcuts_PRD.md): the grammar of §4.1a, D14's key identity, the layers, D15's
-// contexts, D18's clashes, D19's reserved keys and the labels.
+import { keymapOf, RULES } from './testing/drawing-app';
 
 const event = (key: string, code: string, modifiers: Partial<KeyEventLike> = {}): KeyEventLike => ({
   key,
@@ -28,19 +26,9 @@ const event = (key: string, code: string, modifiers: Partial<KeyEventLike> = {})
   ...modifiers,
 });
 
-const COMMANDS = [
-  'palette', 'toggleProperties', 'properties', 'selectAll', 'undo', 'redo', 'toggleGroups', 'erase', 'clipboardCopy',
-  'clipboardCut', 'clipboardPaste', 'clipboardCopyBase', 'copyStyle', 'pasteStyle', 'pan', 'move', 'rotate', 'duplicate',
-  'layers', 'quickSelect', 'repeat', 'commandLine', 'saveNow', 'openLibrary', 'toggleOsnap', 'toggleLink', 'toggleGrid',
-  'toggleOrtho', 'toggleSnap', 'togglePolar', 'toggleOtrack', 'toggleDyn', 'zoomIn', 'zoomOut', 'zoomExtents',
-  'pasteOriginal', 'takeCurrentProperties', 'applyCurrentProperties',
-].map((id) => ({ id, aliases: [] as string[] }));
-const withAliases = COMMANDS.map((c) =>
-  c.id === 'move' ? { ...c, aliases: ['M'] } : c.id === 'zoomExtents' ? { ...c, aliases: ['ZE'] } : c,
-);
 const idle = { typing: false, prompting: false, modal: false };
 
-describe('the stored form (§4.1a)', () => {
+describe('the stored form', () => {
   it.each([
     ['key', 'Mod+Shift+M'],
     ['key', 'Mod++'],
@@ -84,7 +72,7 @@ describe('the stored form (§4.1a)', () => {
   });
 });
 
-describe('strokeOf (D14)', () => {
+describe('strokeOf', () => {
   const stroke = (e: KeyEventLike, platform: Platform = 'windows') => {
     const s = strokeOf(e, platform);
     return s === null ? null : formatBinding(s);
@@ -101,7 +89,7 @@ describe('strokeOf (D14)', () => {
     expect(stroke(event('+', 'Equal', { ctrlKey: true, shiftKey: true }))).toBe('Mod++');
   });
 
-  it('Belgian AZERTY: Ctrl on the & key is Digit1 (B2), the letter is the one printed, > is on the ISO key', () => {
+  it('Belgian AZERTY: Ctrl on the & key is Digit1, the letter is the one printed, > is on the ISO key', () => {
     expect(stroke(event('&', 'Digit1', { ctrlKey: true }))).toBe('Mod+Digit1');
     expect(stroke(event('z', 'KeyW', { ctrlKey: true }))).toBe('Mod+Z');
     expect(stroke(event('>', 'IntlBackslash', { shiftKey: true }))).toBe('>');
@@ -141,56 +129,48 @@ describe('strokeOf (D14)', () => {
     expect(stroke(event('z', 'KeyZ', { ctrlKey: true }), 'linux')).toBe('Mod+Z');
   });
 
-  it('never makes a stroke of Escape, Enter, Space, Tab or a modifier alone (D20)', () => {
+  it('never makes a stroke of Escape, Enter, Space, Tab or a modifier alone', () => {
     for (const [key, code] of [['Escape', 'Escape'], ['Enter', 'Enter'], [' ', 'Space'], ['Tab', 'Tab'], ['Control', 'ControlLeft'], ['Shift', 'ShiftLeft']]) {
       expect(strokeOf(event(key, code, { ctrlKey: true }), 'windows')).toBeNull();
     }
   });
 });
 
-describe('the presets', () => {
-  it.each(['autocad', 'pythagoras'] as const)('%s resolves with no clash', (preset) => {
-    for (const platform of ['windows', 'mac', 'linux'] as const) {
-      const keymap = resolve({ commands: withAliases, preset, platform });
-      expect(clashes(keymap.bindings, COMMANDS.map((c) => c.id))).toEqual([]);
-    }
-  });
-
-  it('the Pythagoras preset wins a clash with the base: Mod+K is the properties panel (#811 D6), the palette moves', () => {
-    const keymap = resolve({ commands: withAliases, preset: 'pythagoras', platform: 'windows' });
-    expect(keymap.of('properties').keys).toEqual(['Mod+K']);
-    expect(keymap.of('palette').keys).toEqual(['Mod+Shift+K']);
-    expect(keymap.of('redo').keys).toEqual(expect.arrayContaining(['Mod+Y', 'Mod+Shift+Z', 'Mod+E']));
-    expect(keymap.of('pan').keys).toEqual(['Mod+H']);
-    expect(keymap.of('move').aliases).toEqual(['M']);
-  });
-
-  it('the AutoCAD preset keeps the base keys and adds its own and its aliases', () => {
-    const keymap = resolve({ commands: withAliases, preset: AUTOCAD_PRESET, platform: 'windows' });
-    expect(keymap.of('palette').keys).toEqual(['Mod+K']);
-    expect(keymap.of('toggleGroups').keys).toEqual(expect.arrayContaining(['Mod+Shift+A', 'Mod+H']));
-    expect(keymap.of('toggleOrtho').keys).toEqual(expect.arrayContaining(['F8', 'Mod+L']));
-    expect(keymap.of('pan').aliases).toEqual(['P']);
-    expect(keymap.of('clipboardPaste').aliases).toEqual(['PASTECLIP']);
-    expect(keymap.of('pan').keys).toEqual([]);
-  });
-
-  it('both presets carry the gestures of §4.4', () => {
-    for (const preset of [AUTOCAD_PRESET, PYTHAGORAS_PRESET]) {
-      const keymap = resolve({ commands: withAliases, preset, platform: 'windows' });
-      expect(keymap.of('takeCurrentProperties').gestures).toEqual(['Mod+Shift+DoubleClick']);
-      expect(keymap.of('applyCurrentProperties').gestures).toEqual(['Shift+DoubleClick']);
-      expect(keymap.of('zoomExtents').gestures).toEqual(['DoubleClick']);
-    }
-  });
-
-  it('takes a preset by its id, and an unknown one falls to Pythagoras (D8)', () => {
-    expect(resolve({ commands: [], preset: 'autocad', platform: 'windows' }).of('repeat').keys).toEqual(['Mod+J', 'Mod+M']);
-    expect(resolve({ commands: [], preset: 'nope' as 'autocad', platform: 'windows' }).of('pan').keys).toEqual(['Mod+H']);
+describe('strokeOfDoubleClick', () => {
+  it('takes the platform primary modifier as Mod', () => {
+    const event = { ctrlKey: true, metaKey: false, shiftKey: true, altKey: false };
+    expect(strokeOfDoubleClick(event, 'windows')).toEqual({ mod: true, shift: true, alt: false, key: 'doubleclick' });
+    expect(strokeOfDoubleClick(event, 'mac')).toEqual({ mod: false, shift: true, alt: false, key: 'doubleclick' });
+    expect(strokeOfDoubleClick({ ...event, ctrlKey: false, metaKey: true }, 'mac').mod).toBe(true);
   });
 });
 
-describe("a user's diff (D13)", () => {
+describe('detectPlatform', () => {
+  it('reads userAgentData first, then navigator.platform', () => {
+    expect(detectPlatform({ userAgentData: { platform: 'macOS' }, platform: 'Win32' })).toBe('mac');
+    expect(detectPlatform({ platform: 'Win32' })).toBe('windows');
+    expect(detectPlatform({ platform: 'MacIntel' })).toBe('mac');
+    expect(detectPlatform({ platform: 'Linux x86_64' })).toBe('linux');
+    expect(detectPlatform({})).toBe('linux');
+  });
+});
+
+describe('the layers', () => {
+  it('a preset wins a clash with the base, which keeps its other bindings', () => {
+    const keymap = keymapOf();
+    expect(keymap.of('properties').keys).toEqual(['Mod+K']);
+    expect(keymap.of('palette').keys).toEqual(['Mod+Shift+K']);
+    expect(keymap.of('move')).toEqual({ keys: ['Mod+M'], aliases: ['M'], gestures: [] });
+    expect(clashes(keymap.bindings, [], RULES)).toEqual([]);
+  });
+
+  it('needs no more than commands and a preset', () => {
+    const keymap = resolve({ commands: [{ id: 'save', aliases: ['s'] }], preset: { id: 'p', bindings: [{ command: 'save', kind: 'key', value: 'Mod+S' }] }, platform: 'linux' });
+    expect(keymap.of('save')).toEqual({ keys: ['Mod+S'], aliases: ['S'], gestures: [] });
+  });
+});
+
+describe("a user's diff", () => {
   const changes: Change[] = [
     { op: 'add', command: 'move', kind: 'key', value: 'Mod+Shift+M' },
     { op: 'remove', command: 'move', kind: 'key', value: 'Mod+M' },
@@ -199,7 +179,7 @@ describe("a user's diff (D13)", () => {
     { op: 'add', command: 'pasteStyle', kind: 'gesture', value: 'Mod+DoubleClick' },
     { op: 'add', command: 'move', kind: 'key', value: 'A' }, // refused: ignored
   ];
-  const keymap = resolve({ commands: withAliases, preset: 'pythagoras', changes, platform: 'windows' });
+  const keymap = keymapOf({ changes });
 
   it('adds and removes keys, aliases and gestures', () => {
     expect(keymap.of('move')).toEqual({ keys: ['Mod+Shift+M'], aliases: ['MV'], gestures: [] });
@@ -207,30 +187,28 @@ describe("a user's diff (D13)", () => {
   });
 
   it('a removal of something absent does nothing', () => {
-    const same = resolve({
-      commands: withAliases,
-      preset: 'pythagoras',
-      changes: [{ op: 'remove', command: 'move', kind: 'key', value: 'Mod+Q' }],
-      platform: 'windows',
-    });
+    const same = keymapOf({ changes: [{ op: 'remove', command: 'move', kind: 'key', value: 'Mod+Q' }] });
     expect(same.of('move').keys).toEqual(['Mod+M']);
   });
 });
 
-describe('clashes (D18)', () => {
+describe('clashes', () => {
   it('finds one key on two commands, and a gesture on one target', () => {
-    const found = clashes([
+    const bindings: Binding[] = [
       { command: 'move', kind: 'key', value: 'Mod+M' },
       { command: 'repeat', kind: 'key', value: 'Mod+M' },
       { command: 'copyStyle', kind: 'gesture', value: 'Shift+DoubleClick' },
       { command: 'applyCurrentProperties', kind: 'gesture', value: 'Shift+DoubleClick' },
       { command: 'zoomExtents', kind: 'gesture', value: 'DoubleClick' },
       { command: 'select', kind: 'gesture', value: 'DoubleClick' },
-    ]);
-    expect(found).toEqual([
+    ];
+    const both = [
       { kind: 'key', value: 'Mod+M', commands: ['move', 'repeat'] },
       { kind: 'gesture', value: 'Shift+DoubleClick', commands: ['copyStyle', 'applyCurrentProperties'] },
-    ]);
+    ];
+    expect(clashes(bindings, [], RULES)).toEqual(both);
+    // An app without targets has one double click.
+    expect(clashes(bindings)).toEqual([...both, { kind: 'gesture', value: 'DoubleClick', commands: ['zoomExtents', 'select'] }]);
   });
 
   it('finds an alias that equals another command id or alias, and not one that repeats its own id', () => {
@@ -248,19 +226,14 @@ describe('clashes (D18)', () => {
   });
 
   it('shows a user clash in the resolved bindings', () => {
-    const keymap = resolve({
-      commands: withAliases,
-      preset: 'pythagoras',
-      changes: [{ op: 'add', command: 'rotate', kind: 'key', value: 'Mod+M' }],
-      platform: 'windows',
-    });
+    const keymap = keymapOf({ changes: [{ op: 'add', command: 'rotate', kind: 'key', value: 'Mod+M' }] });
     expect(clashes(keymap.bindings)).toEqual([{ kind: 'key', value: 'Mod+M', commands: ['move', 'rotate'] }]);
     // The later layer is the one that runs.
     expect(keymap.match({ mod: true, shift: false, alt: false, key: 'm' }, idle)).toBe('rotate');
   });
 });
 
-describe('reserved keys (D19)', () => {
+describe('reserved keys', () => {
   it.each([
     ['windows', 'Mod+N'],
     ['windows', 'Mod+Shift+T'],
@@ -297,20 +270,11 @@ describe('reserved keys (D19)', () => {
     expect(refusal({ kind: 'gesture', value: 'Alt+DoubleClick' }, 'linux')).toBeNull();
   });
 
-  it('no preset key is reserved on any platform', () => {
-    for (const platform of ['windows', 'mac', 'linux'] as const) {
-      for (const preset of ['autocad', 'pythagoras'] as const) {
-        for (const binding of resolve({ commands: [], preset, platform }).bindings) {
-          expect(refusal(binding, platform), `${platform} ${preset} ${binding.value}`).toBeNull();
-        }
-      }
-    }
-  });
 });
 
-describe('the Mac mapping (D7)', () => {
+describe('the Mac mapping', () => {
   it('Mod+H and Mod+M become ⌘⇧H and ⌘⇧M, and a Mac stroke finds them', () => {
-    const keymap = resolve({ commands: withAliases, preset: 'pythagoras', platform: 'mac' });
+    const keymap = keymapOf({ platform: 'mac' });
     expect(keymap.of('pan').keys).toEqual(['Mod+Shift+H']);
     expect(keymap.of('move').keys).toEqual(['Mod+Shift+M']);
     expect(keymap.of('rotate').keys).toEqual(['Mod+R']);
@@ -319,17 +283,17 @@ describe('the Mac mapping (D7)', () => {
   });
 
   it('is not applied on Windows', () => {
-    expect(resolve({ commands: [], preset: 'pythagoras', platform: 'windows' }).of('pan').keys).toEqual(['Mod+H']);
+    expect(keymapOf().of('pan').keys).toEqual(['Mod+H']);
   });
 
   it('a removal made on a Mac, of the ⌘⇧H it showed, removes the preset key it stands for', () => {
     const changes = [{ op: 'remove', kind: 'key', command: 'pan', value: 'Mod+Shift+H' }] as const;
-    expect(resolve({ commands: [], preset: 'pythagoras', changes, platform: 'mac' }).of('pan').keys).toEqual([]);
+    expect(keymapOf({ changes, platform: 'mac' }).of('pan').keys).toEqual([]);
   });
 });
 
-describe('match (D9, D15)', () => {
-  const keymap = resolve({ commands: withAliases, preset: 'pythagoras', platform: 'windows' });
+describe('match', () => {
+  const keymap = keymapOf();
   const press = (e: KeyEventLike, context = idle) => {
     const s = strokeOf(e, 'windows');
     return s === null ? null : keymap.match(s, context);
@@ -340,7 +304,7 @@ describe('match (D9, D15)', () => {
     expect(press(event('1', 'Digit1', { ctrlKey: true }))).toBe('toggleProperties');
   });
 
-  it('in a text field only the palette, the properties toggle and the function keys act', () => {
+  it('in a text field only the commands that say so and the function keys act', () => {
     const typing = { ...idle, typing: true };
     expect(press(event('K', 'KeyK', { ctrlKey: true, shiftKey: true }), typing)).toBe('palette');
     expect(press(event('&', 'Digit1', { ctrlKey: true }), typing)).toBe('toggleProperties');
@@ -371,6 +335,15 @@ describe('match (D9, D15)', () => {
     expect(press(event('z', 'KeyZ', { ctrlKey: true }), prompting)).toBe('undo');
     expect(press(event('F8', 'F8'), prompting)).toBe('toggleOrtho');
     expect(press(event('m', 'KeyM', { ctrlKey: true }), prompting)).toBe('move');
+  });
+
+  it('without rules, a command acts during a prompt but not in a field, and a gesture acts anywhere', () => {
+    const plain = keymapOf({ rules: undefined });
+    const palette = { mod: true, shift: true, alt: false, key: 'k' };
+    expect(plain.match(palette, { ...idle, prompting: true })).toBe('palette');
+    expect(plain.match(palette, { ...idle, typing: true })).toBeNull();
+    const double = { mod: false, shift: false, alt: false, key: 'doubleclick' };
+    expect(plain.match(double, { ...idle, target: 'shape' })).toBe('zoomExtents');
   });
 
   it('a gesture acts only while idle, and on its own target', () => {

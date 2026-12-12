@@ -1,12 +1,9 @@
-import { BASE_BINDINGS, PRESETS, gestureTargetOf, whenOf } from './keymap-presets';
-
-// The keymap engine (PRD docs/mercator_shortcuts_PRD.md D2, D13-D22, D28, §4.1, §4.1a). Pure TypeScript with no DOM:
-// the worker imports this library, so an event is a structural type, never `KeyboardEvent`.
+// The keymap engine. No DOM: an event is a structural type, never `KeyboardEvent`, so a worker or a server can use it.
 
 export type Platform = 'windows' | 'mac' | 'linux';
 export type BindingKind = 'key' | 'alias' | 'gesture';
 
-/** A key chord or a double click, normalised (D14). `key` is 'z', 'digit1', '>', 'f3', 'delete' or 'doubleclick'. */
+/** A key chord or a double click, normalised. `key` is 'z', 'digit1', '>', 'f3', 'delete' or 'doubleclick'. */
 export interface Stroke {
   readonly mod: boolean;
   readonly shift: boolean;
@@ -14,21 +11,21 @@ export interface Stroke {
   readonly key: string;
 }
 
-/** One binding in the stored form (§4.1a): `Mod+Shift+M`, `PL`, `Mod+Shift+DoubleClick`. */
+/** One binding in the stored form: `Mod+Shift+M`, `PL`, `Mod+Shift+DoubleClick`. */
 export interface Binding {
   readonly command: string;
   readonly kind: BindingKind;
   readonly value: string;
 }
 
-/** One entry of a user's diff over a preset (D13). */
+/** One entry of a user's diff over a preset. */
 export interface Change extends Binding {
   readonly op: 'add' | 'remove';
 }
 
 /** A preset is a layer over the base: its bindings are added, and win a clash with an earlier layer's. */
-export interface Preset {
-  readonly id: 'autocad' | 'pythagoras';
+export interface Preset<Id extends string = string> {
+  readonly id: Id;
   readonly bindings: readonly Binding[];
 }
 
@@ -43,12 +40,30 @@ export interface KeyEventLike {
   getModifierState?(name: string): boolean;
 }
 
-/** Where the user is, for D15. `target` filters a gesture: on a shape, or on nothing (D28). */
+/** Where the user is when a stroke comes in. */
 export interface MatchContext {
+  /** The focus is in a field that takes the typing itself. */
   readonly typing: boolean;
+  /** A command waits for input. */
   readonly prompting: boolean;
+  /** A dialog is open: nothing acts. */
   readonly modal: boolean;
-  readonly target?: 'shape' | 'nothing';
+  /** What a gesture was made on, by the app's own names. Without it, a gesture acts whatever its target is. */
+  readonly target?: string;
+}
+
+/** Where a command's key acts: in a text field too, while a command prompts, or only while idle. */
+export type When = 'field' | 'prompt' | 'idle';
+
+/** What an app knows of its commands. */
+export interface KeymapRules {
+  /** Where a command's key acts. Without it, every command acts during a prompt, but not in a text field. */
+  readonly whenOf?: (command: string) => When;
+  /**
+   * What a command's gesture is made on, by the app's own names. One gesture may serve a command per target. Without it,
+   * a gesture acts anywhere, so it can serve one command.
+   */
+  readonly gestureTargetOf?: (command: string) => string;
 }
 
 /** A command's effective bindings, in the stored form (already mapped for the platform). */
@@ -126,7 +141,7 @@ export function formatBinding(stroke: Stroke): string {
   return `${stroke.mod ? 'Mod+' : ''}${stroke.shift ? 'Shift+' : ''}${stroke.alt ? 'Alt+' : ''}${keyToken(stroke.key)}`;
 }
 
-/** Reads a stored value (§4.1a). Returns the normalised value and stroke, or the reason it is refused. */
+/** Reads a stored value. Returns the normalised value and stroke, or the reason it is refused. */
 export function parseBinding(kind: BindingKind, value: string): ParsedBinding {
   if (kind === 'alias') {
     return ALIAS.test(value)
@@ -188,8 +203,8 @@ const CODE_PUNCTUATION: Readonly<Record<string, string>> = {
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'OS', 'CapsLock', 'NumLock', 'Dead']);
 
 /**
- * The stroke of a keydown (D14), or null when the event is no shortcut: a modifier alone, AltGr (typing), Escape, Enter,
- * Space and Tab (D20), the other platform's primary modifier, or a key the grammar has no name for.
+ * The stroke of a keydown, or null when the event is no shortcut: a modifier alone, AltGr (typing), Escape, Enter,
+ * Space and Tab, the other platform's primary modifier, or a key the grammar has no name for.
  */
 export function strokeOf(event: KeyEventLike, platform: Platform): Stroke | null {
   const { key, code } = event;
@@ -204,7 +219,7 @@ export function strokeOf(event: KeyEventLike, platform: Platform): Stroke | null
   ) {
     return null;
   }
-  // Ctrl is the Mac's own (D6) and the Windows key is the system's: neither is a chord here.
+  // Ctrl is the Mac's own and the Windows key is the system's: neither is a chord here.
   if (platform === 'mac' ? event.ctrlKey : event.metaKey) return null;
   const mod = platform === 'mac' ? event.metaKey : event.ctrlKey;
   const shift = event.shiftKey;
@@ -214,7 +229,7 @@ export function strokeOf(event: KeyEventLike, platform: Platform): Stroke | null
   const digit = /^Digit(\d)$/.exec(code) ?? (/^\d$/.test(key) ? /^Numpad(\d)$/.exec(code) : null);
   if (digit) return make(`digit${digit[1]}`);
   if (alt) {
-    // Option rewrites `key` on a Mac, so an Alt chord is matched by the physical key (S3).
+    // Option rewrites `key` on a Mac, so an Alt chord is matched by the physical key.
     const letter = /^Key([A-Z])$/.exec(code);
     if (letter) return make(letter[1].toLowerCase());
     const punctuation = CODE_PUNCTUATION[code];
@@ -233,8 +248,26 @@ export function strokeOf(event: KeyEventLike, platform: Platform): Stroke | null
   return NAMED[lower] !== undefined ? make(lower) : null;
 }
 
+/** What a double click is, as a stroke: with the platform's primary modifier as Mod (⌘ on a Mac). */
+export function strokeOfDoubleClick(event: Pick<KeyEventLike, 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'>, platform: Platform): Stroke {
+  return {
+    mod: platform === 'mac' ? event.metaKey : event.ctrlKey,
+    shift: event.shiftKey,
+    alt: event.altKey,
+    key: 'doubleclick',
+  };
+}
+
+/** The platform of a browser's `navigator`. What it doesn't recognise counts as Linux, which has the fewest reserved keys. */
+export function detectPlatform(navigator: { readonly userAgentData?: { readonly platform?: string }; readonly platform?: string }): Platform {
+  const name = navigator.userAgentData?.platform ?? navigator.platform ?? '';
+  if (/mac|iphone|ipad|ipod/i.test(name)) return 'mac';
+  if (/win/i.test(name)) return 'windows';
+  return 'linux';
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
-// The reserved keys (D19, §5 S1): what a page never gets, per platform. Written in the stored form.
+// The reserved keys: what a page never gets, per platform. Written in the stored form.
 
 const BROWSER_RESERVED = [
   'Mod+N',
@@ -272,10 +305,10 @@ const RESERVED: Readonly<Record<Platform, ReadonlySet<string>>> = {
   ]),
 };
 
-/** D7: macOS keeps ⌘ with these letters for itself, so the Mac key is ⌘⇧ with them. */
+/** macOS keeps ⌘ with these letters for itself, so the Mac key is ⌘⇧ with them. */
 const MAC_SHIFTED_LETTERS = new Set(['h', 'm', 'q', 'w', 'n', 't']);
 
-/** The binding as it is on a platform: on a Mac, D7's ⌘+letter becomes ⌘⇧+letter. */
+/** The binding as it is on a platform: on a Mac, ⌘ with such a letter becomes ⌘⇧ with it. */
 function forPlatform(parsed: ParsedBinding & { ok: true }, platform: Platform): string {
   const stroke = parsed.stroke;
   if (
@@ -292,14 +325,14 @@ function forPlatform(parsed: ParsedBinding & { ok: true }, platform: Platform): 
   return parsed.value;
 }
 
-/** An entry's value as it is on a platform (D7). */
+/** An entry's value as it is on a platform. */
 function platformValue(entry: Pick<Entry, 'kind' | 'value'>, platform: Platform): string {
   const parsed = parseBinding(entry.kind, entry.value);
   return parsed.ok ? forPlatform(parsed, platform) : entry.value;
 }
 
 /**
- * Why a binding cannot be recorded on a platform, or null (D19). The grammar's refusals come first. A Mac's ⌘H is judged
+ * Why a binding cannot be recorded on a platform, or null. The grammar's refusals come first. A Mac's ⌘H is judged
  * as ⌘⇧H, which is what it will be.
  */
 export function refusal(binding: BindingValue, platform: Platform): string | null {
@@ -315,11 +348,15 @@ export function refusal(binding: BindingValue, platform: Platform): string | nul
 // Resolving.
 
 export interface ResolveInput {
-  /** The registry's commands: ids and their base aliases. */
+  /** The app's commands: ids and their own aliases. */
   readonly commands: readonly { readonly id: string; readonly aliases: readonly string[] }[];
-  readonly preset: Preset | Preset['id'];
+  /** The bindings every preset shares. */
+  readonly base?: readonly Binding[];
+  readonly preset: Preset;
+  /** The user's diff over the preset. What the grammar refuses is ignored. */
   readonly changes?: readonly Change[];
   readonly platform: Platform;
+  readonly rules?: KeymapRules;
 }
 
 interface Entry {
@@ -332,11 +369,9 @@ interface Entry {
 const tripleOf = (entry: Pick<Entry, 'command' | 'kind' | 'value'>): string =>
   `${entry.kind}|${entry.command}|${entry.value}`;
 
-/** The effective bindings: the base (the registry's aliases and the base keys), the preset, the user's diff, then the platform. */
+/** The effective bindings: the base (the commands' own aliases and the base keys), the preset, the user's diff, then the platform. */
 export function resolve(input: ResolveInput): Keymap {
-  const { platform } = input;
-  const preset =
-    typeof input.preset === 'string' ? (PRESETS.find((p) => p.id === input.preset) ?? PRESETS[PRESETS.length - 1]) : input.preset;
+  const { platform, rules = {} } = input;
   let entries: Entry[] = [];
 
   const entryOf = (binding: Binding): Entry | null => {
@@ -348,15 +383,15 @@ export function resolve(input: ResolveInput): Keymap {
     if (entry === null) return;
     const triple = tripleOf(entry);
     entries = entries.filter((other) => tripleOf(other) !== triple);
-    if (winsClashes) entries = entries.filter((other) => !sameSlot(other, entry));
+    if (winsClashes) entries = entries.filter((other) => !sameSlot(other, entry, rules));
     entries.push(entry);
   };
 
   for (const command of input.commands) {
     for (const name of command.aliases) add({ command: command.id, kind: 'alias', value: name.toUpperCase() }, false);
   }
-  for (const binding of BASE_BINDINGS) add(binding, false);
-  for (const binding of preset.bindings) add(binding, true);
+  for (const binding of input.base ?? []) add(binding, false);
+  for (const binding of input.preset.bindings) add(binding, true);
   for (const change of input.changes ?? []) {
     if (change.op === 'add') {
       add(change, false);
@@ -398,7 +433,7 @@ export function resolve(input: ResolveInput): Keymap {
     match: (stroke, context) => {
       if (context.modal) return null;
       for (const entry of byStroke.get(formatBinding(stroke)) ?? []) {
-        if (acts(entry, stroke, context)) return entry.command;
+        if (acts(entry, stroke, context, rules)) return entry.command;
       }
       return null;
     },
@@ -406,21 +441,21 @@ export function resolve(input: ResolveInput): Keymap {
 }
 
 /** Whether two entries fight for one slot: the same alias, the same key, or the same gesture on the same target. */
-function sameSlot(a: Entry, b: Entry): boolean {
+function sameSlot(a: Entry, b: Entry, { gestureTargetOf }: KeymapRules): boolean {
   if (a.command === b.command || a.kind !== b.kind || a.value !== b.value) return false;
-  return a.kind !== 'gesture' || gestureTargetOf(a.command) === gestureTargetOf(b.command);
+  return a.kind !== 'gesture' || gestureTargetOf === undefined || gestureTargetOf(a.command) === gestureTargetOf(b.command);
 }
 
-/** D15 and D9 for one entry. */
-function acts(entry: Entry, stroke: Stroke, context: MatchContext): boolean {
+/** Whether an entry acts where the user is. */
+function acts(entry: Entry, stroke: Stroke, context: MatchContext, { whenOf, gestureTargetOf }: KeymapRules): boolean {
   if (entry.kind === 'gesture') {
     if (context.typing || context.prompting) return false;
-    return context.target === undefined || gestureTargetOf(entry.command) === context.target;
+    return context.target === undefined || gestureTargetOf === undefined || gestureTargetOf(entry.command) === context.target;
   }
   if (!stroke.mod && !stroke.alt && isBarePunctuationKey(stroke.key) && (context.typing || context.prompting)) return false;
-  // A field has no use for a function key, so F3 or F8 still act while the command line has the focus (D15).
+  // A field has no use for a function key, so F3 or F8 still act while one has the focus.
   const typing = context.typing && !FUNCTION_KEY.test(stroke.key.toUpperCase());
-  switch (whenOf(entry.command)) {
+  switch (whenOf?.(entry.command) ?? 'prompt') {
     case 'field':
       return true;
     case 'prompt':
@@ -431,13 +466,13 @@ function acts(entry: Entry, stroke: Stroke, context: MatchContext): boolean {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Clashes (D18).
+// Clashes.
 
 export interface Clash {
   readonly kind: BindingKind;
   /** The shared key, alias or gesture. */
   readonly value: string;
-  /** The commands that claim it, one more than one. */
+  /** The commands that claim it, always more than one. */
   readonly commands: readonly string[];
 }
 
@@ -446,7 +481,7 @@ export interface Clash {
  * command's id or alias. Every key's contexts overlap (a field's contains a prompt's, which contains the idle's), so any
  * shared key clashes. `ids` adds the commands that carry no binding.
  */
-export function clashes(bindings: readonly Binding[], ids: Iterable<string> = []): Clash[] {
+export function clashes(bindings: readonly Binding[], ids: Iterable<string> = [], rules: KeymapRules = {}): Clash[] {
   const slots = new Map<string, { kind: BindingKind; value: string; commands: Set<string> }>();
   const claim = (slot: string, kind: BindingKind, value: string, command: string): void => {
     const found = slots.get(slot) ?? { kind, value, commands: new Set<string>() };
@@ -460,7 +495,7 @@ export function clashes(bindings: readonly Binding[], ids: Iterable<string> = []
     if (!parsed.ok) continue;
     if (parsed.kind === 'alias') claim(`alias|${parsed.value}`, 'alias', parsed.value, binding.command);
     else if (parsed.kind === 'key') claim(`key|${parsed.value}`, 'key', parsed.value, binding.command);
-    else claim(`gesture|${gestureTargetOf(binding.command)}|${parsed.value}`, 'gesture', parsed.value, binding.command);
+    else claim(`gesture|${rules.gestureTargetOf?.(binding.command) ?? ''}|${parsed.value}`, 'gesture', parsed.value, binding.command);
   }
   for (const id of commandIds) {
     const slot = slots.get(`alias|${id.toUpperCase()}`);

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { resolve, type Change, type Platform } from '@mintplayer/mercator-core';
+import type { Change, Platform } from '@mintplayer/keymap';
+import { resolveKeymap } from '@mintplayer/mercator-core';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled, type DispatchState } from './keymap-dispatch';
 import { VIEWER_COMMANDS } from './viewer-commands';
 
 const keymapOf = (preset: 'autocad' | 'pythagoras', changes: Change[] = [], platform: Platform = 'windows') =>
-  resolve({ commands: VIEWER_COMMANDS.map(({ id, aliases }) => ({ id, aliases })), preset, changes, platform });
+  resolveKeymap({ commands: VIEWER_COMMANDS.map(({ id, aliases }) => ({ id, aliases })), preset, changes, platform });
 
 const idle: DispatchState = { typing: false, prompting: false, modal: false };
 const key = (init: Partial<KeyboardEventInit> & { key: string; code?: string }) =>

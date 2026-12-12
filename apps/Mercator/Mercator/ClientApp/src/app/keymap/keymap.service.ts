@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { SPARK_AUTH_STATE, sparkSignedIn } from '@mintplayer/ng-spark';
-import { DEFAULT_PRESET, resolve, type Change, type Keymap, type Platform, type Preset } from '@mintplayer/mercator-core';
+import { detectPlatform, isChange, type Change, type Keymap, type Platform } from '@mintplayer/keymap';
+import { DEFAULT_PRESET, resolveKeymap, type KeyboardPresetId } from '@mintplayer/mercator-core';
 import { firstValueFrom } from 'rxjs';
 import { VIEWER_COMMANDS } from '../viewer/viewer-commands';
 
@@ -12,19 +13,11 @@ const SETTINGS_URL = '/api/mercator/settings';
 
 /** A user's keyboard settings: a preset, and the diff over it (D13). */
 export interface KeymapSettings {
-  readonly preset: Preset['id'];
+  readonly preset: KeyboardPresetId;
   readonly changes: readonly Change[];
 }
 
 const DEFAULT_SETTINGS: KeymapSettings = { preset: DEFAULT_PRESET, changes: [] };
-
-/** The platform the keys are shown and mapped for (D6, D7). */
-export function detectPlatform(nav: { readonly userAgentData?: { readonly platform?: string }; readonly platform?: string }): Platform {
-  const name = nav.userAgentData?.platform ?? nav.platform ?? '';
-  if (/mac|iphone|ipad|ipod/i.test(name)) return 'mac';
-  if (/win/i.test(name)) return 'windows';
-  return 'linux';
-}
 
 /** What the server answers, whatever shape a newer or older server gives it: anything off is the default. */
 export function settingsOf(raw: unknown): KeymapSettings {
@@ -32,18 +25,6 @@ export function settingsOf(raw: unknown): KeymapSettings {
   const preset = body.shortcutPreset === 'autocad' || body.shortcutPreset === 'pythagoras' ? body.shortcutPreset : DEFAULT_PRESET;
   const changes = Array.isArray(body.shortcutChanges) ? body.shortcutChanges.filter(isChange) : [];
   return { preset, changes };
-}
-
-function isChange(value: unknown): value is Change {
-  const c = value as Partial<Change> | null;
-  return (
-    c !== null &&
-    typeof c === 'object' &&
-    typeof c.command === 'string' &&
-    typeof c.value === 'string' &&
-    (c.kind === 'key' || c.kind === 'alias' || c.kind === 'gesture') &&
-    (c.op === 'add' || c.op === 'remove')
-  );
 }
 
 /**
@@ -59,13 +40,13 @@ export class KeymapService {
   private readonly signedIn = computed(() => sparkSignedIn(this.authState?.()));
   private loads = 0;
 
-  /** Detected once: 'mac' | 'windows' | 'linux'. */
+  /** The platform the keys are shown and mapped for (D6, D7), detected once. */
   readonly platform: Platform = detectPlatform(typeof navigator === 'undefined' ? {} : (navigator as never));
   readonly settings = signal<KeymapSettings>(DEFAULT_SETTINGS);
   /** The effective bindings of every command of the catalogue, for the platform. */
   readonly keymap = computed<Keymap>(() => {
     const { preset, changes } = this.settings();
-    return resolve({
+    return resolveKeymap({
       commands: VIEWER_COMMANDS.map(({ id, aliases }) => ({ id, aliases })),
       preset,
       changes,
@@ -96,7 +77,7 @@ export class KeymapService {
   }
 
   /** Stores the preset with the diff over it, then tells every other tab. Rejects when the server refuses. */
-  async save(preset: Preset['id'], changes: readonly Change[]): Promise<void> {
+  async save(preset: KeyboardPresetId, changes: readonly Change[]): Promise<void> {
     const saved = settingsOf(await firstValueFrom(this.http.put(SETTINGS_URL, { shortcutPreset: preset, shortcutChanges: changes })));
     this.loads++;
     this.settings.set(saved);

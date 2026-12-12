@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { SPARK_AUTH_STATE } from '@mintplayer/ng-spark';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { detectPlatform, KeymapService, settingsOf } from './keymap.service';
+import { KeymapService, settingsOf } from './keymap.service';
 
 class FakeChannel {
   static readonly all: FakeChannel[] = [];
@@ -17,16 +17,6 @@ class FakeChannel {
     this.posted.push(message);
   }
 }
-
-describe('detectPlatform', () => {
-  it('reads userAgentData first, then navigator.platform', () => {
-    expect(detectPlatform({ userAgentData: { platform: 'macOS' }, platform: 'Win32' })).toBe('mac');
-    expect(detectPlatform({ platform: 'Win32' })).toBe('windows');
-    expect(detectPlatform({ platform: 'MacIntel' })).toBe('mac');
-    expect(detectPlatform({ platform: 'Linux x86_64' })).toBe('linux');
-    expect(detectPlatform({})).toBe('linux');
-  });
-});
 
 describe('settingsOf', () => {
   it('takes a well-formed body and falls back to the default preset for anything else', () => {

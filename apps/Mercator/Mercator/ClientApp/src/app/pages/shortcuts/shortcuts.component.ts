@@ -1,19 +1,24 @@
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
+  diffOf,
+  draftOf,
   formatBinding,
-  GESTURE_COMMANDS,
-  gestureTargetOf,
   label,
+  ownersOf,
   parseBinding,
   refusal,
-  resolve,
+  rowChanged,
   strokeOf,
+  unknownChanges,
+  withBinding,
+  withoutBinding,
+  withRowReset,
   type BindingKind,
   type Change,
-  type CommandGroup,
-  type Preset,
-} from '@mintplayer/mercator-core';
+  type Draft,
+} from '@mintplayer/keymap';
+import { GESTURE_COMMANDS, gestureTargetOf, KEYMAP_RULES, resolveKeymap, type CommandGroup, type KeyboardPresetId } from '@mintplayer/mercator-core';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsBadgeComponent } from '@mintplayer/ng-bootstrap/badge';
@@ -24,7 +29,6 @@ import { sanitizeReturnUrl } from '@mintplayer/ng-spark/auth/models';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
-import { diffOf, draftOf, ownersOf, rowChanged, unknownChanges, withBinding, withoutBinding, withRowReset, type Draft } from '../../keymap/keymap-draft';
 import { KeymapService } from '../../keymap/keymap.service';
 import { VIEWER_COMMANDS } from '../../viewer/viewer-commands';
 
@@ -114,11 +118,11 @@ export default class ShortcutsComponent {
   /** Where "Back to the drawing" goes: a local path, as Spark's sign-in pages require, or the home page. */
   protected readonly back = computed(() => this.router.parseUrl(sanitizeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'), '/')));
 
-  protected readonly preset = signal<Preset['id']>(this.service.settings().preset);
+  protected readonly preset = signal<KeyboardPresetId>(this.service.settings().preset);
   protected readonly draft = signal<Draft>({});
   protected readonly search = signal('');
   /** The preset a Reset waits for the answer on. */
-  protected readonly resetting = signal<Preset['id'] | null>(null);
+  protected readonly resetting = signal<KeyboardPresetId | null>(null);
   protected readonly status = signal<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   /** The row and kind being added to, and what was proposed for it. */
   protected readonly adding = signal<{ readonly command: string; readonly kind: BindingKind } | null>(null);
@@ -128,7 +132,7 @@ export default class ShortcutsComponent {
   /** The preset's own bindings: what a row is compared with. */
   private readonly base = computed(() =>
     draftOf(
-      resolve({ commands: VIEWER_COMMANDS.map(({ id, aliases }) => ({ id, aliases })), preset: this.preset(), platform: this.platform }),
+      resolveKeymap({ commands: VIEWER_COMMANDS.map(({ id, aliases }) => ({ id, aliases })), preset: this.preset(), platform: this.platform }),
       IDS,
     ),
   );
@@ -182,7 +186,7 @@ export default class ShortcutsComponent {
     effect(() => this.capture()?.nativeElement.focus());
   }
 
-  protected presetName = (id: Preset['id']): string => (id === 'autocad' ? 'app.shortcutsPresetAutocad' : 'app.shortcutsPresetPythagoras');
+  protected presetName = (id: KeyboardPresetId): string => (id === 'autocad' ? 'app.shortcutsPresetAutocad' : 'app.shortcutsPresetPythagoras');
 
   protected nameOf(id: string): string {
     const key = NAMES.get(id);
@@ -199,7 +203,7 @@ export default class ShortcutsComponent {
 
   // ---- Presets ----------------------------------------------------------------------------------------------------
 
-  protected askReset(preset: Preset['id']): void {
+  protected askReset(preset: KeyboardPresetId): void {
     this.cancelAdding();
     this.resetting.set(preset);
   }
@@ -222,7 +226,7 @@ export default class ShortcutsComponent {
     await this.store(this.preset(), this.pending());
   }
 
-  private async store(preset: Preset['id'], changes: readonly Change[]): Promise<void> {
+  private async store(preset: KeyboardPresetId, changes: readonly Change[]): Promise<void> {
     this.status.set('saving');
     try {
       await this.service.save(preset, changes);
@@ -295,7 +299,7 @@ export default class ShortcutsComponent {
       this.proposal.set({ value, label: shown, problem: 'app.shortcutsRefusedInvalid', owners: [] });
       return;
     }
-    const owners = ownersOf(this.draft(), IDS, adding.command, adding.kind, parsed.value);
+    const owners = ownersOf(this.draft(), IDS, adding.command, adding.kind, parsed.value, KEYMAP_RULES);
     if (owners.length === 0) {
       this.take(adding.command, adding.kind, parsed.value);
       return;
