@@ -1,7 +1,7 @@
 # PRD and plan: tool windows a user arranges, over presets (#822)
 
-**Status (2026-12-12):** proposed. The owner's decisions so far are D1–D4 and D23 (§4). D5–D22 are Claude's proposals, taken
-from the evidence in §2 and open to the owner's override. Q2–Q5 (§4) wait for the owner. Nothing is built.
+**Status (2026-12-12):** proposed. The owner's decisions so far are D1–D4, D23 and D24 (§4). D5–D22 are Claude's proposals, taken
+from the evidence in §2 and open to the owner's override. Q3–Q5 (§4) wait for the owner. Nothing is built.
 
 This file is both the PRD and the plan. It amends, with a pointer there when the work lands:
 
@@ -124,6 +124,8 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
 - **SC2:** A user chooses the AutoCAD tool set. The windows follow at once.
 - **SC3:** With changes of their own, choosing another set asks first, and says that the changes and the user's own
   windows go.
+- **SC3a:** A user with windows of their own changes the keyboard preset. Their windows and buttons stay as they are, and
+  nothing is offered (D24).
 - **SC4:** A user removes `break` from Modify. It stays away after a reload and on another computer. `BR`, Ctrl+K and the
   menus still start it.
 - **SC5:** A user moves `trim` to the front of its group, then into Draw.
@@ -167,6 +169,14 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
   - "All tools" is today's map, and what a user sees who never chose. So no button disappears when this ships.
   - AutoCAD and Pythagoras each leave out the other's line tools.
   - The trap the owner accepts: a user may never notice the two smaller sets.
+- **D24 — The tool set and the keyboard preset are two separate choices** (Q2, A, 2026-12-12). The owner: "indeed changing
+  the keyboard-shortcuts shouldn't reset the entire customized layout".
+  - **Neither choice changes or resets the other.** The keyboard page never touches the tool set or its changes, and the
+    tool set never touches the keys.
+  - **An offer, only when nothing can be lost** (Claude's, from the owner's reason). Choosing a preset resets the changes
+    over it (D20). So after choosing AutoCAD or Pythagoras on one side, Mercator offers the other side's preset only when
+    the two differ **and** the other side has no changes of its own.
+  - "All tools" has no keyboard preset beside it, so choosing it offers nothing.
 
 ### Claude's proposals (the owner may override)
 
@@ -261,7 +271,7 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
 | # | Question | Options and my recommendation | Answer |
 |---|---|---|---|
 | Q1 | Which tool sets, and what does a user see who never chose? | **A (recommended):** three sets. "All tools" is today's map and stays the default; AutoCAD and Pythagoras each leave out the other's line tools. **B:** two sets, following the keyboard's preset. That one is Pythagoras by default, so TRIM, EXTEND, BREAK and LENGTHEN would vanish for everyone who never chose. **C:** two sets with every tool, in a different order. | **Answered: A** (D23) |
-| Q2 | Is the tool set paired with the keyboard preset? | **A (recommended):** two separate choices. Choosing one offers the other ("Use AutoCAD's keys too?") only when they differ. **B:** one choice sets both. A user who likes Pythagoras' keys and AutoCAD's windows then can't have them. | Open |
+| Q2 | Is the tool set paired with the keyboard preset? | **A (recommended):** two separate choices. Choosing one offers the other ("Use AutoCAD's keys too?") only when they differ. **B:** one choice sets both. A user who likes Pythagoras' keys and AutoCAD's windows then can't have them. | **Answered: A**, with the offer narrowed (D24) |
 | Q3 | May a command stand in more than one place? | **A (recommended):** yes, so "My tools" can hold favourites while Draw stays complete. **B:** no; adding a command moves it. Simpler to explain, but a window of favourites then empties the others. | Open |
 | Q4 | Is `@mintplayer/preset-diff` published to npm from this pull request on? | **A (recommended):** yes, versioned on its own from `1.0.0`, like `@mintplayer/webhooks-receiver`. D2 asks that another project can use it at once. The first publish is by hand, by you, and then its trusted publisher. **B:** private in this workspace until a second project wants it. | Open |
 | Q5 | The keymap engine (`libs/mercator/core/src/keymap.ts`, 515 lines) is generic too. Does it move out now? | **A (recommended):** no; its own issue, so this pull request stays about the windows. Its diff has no order, so it gains nothing from D5. **B:** in this pull request, as `@mintplayer/keymap`. | Open |
@@ -363,7 +373,7 @@ service too. This branch is then rebased onto master.
 | M0 | ng-bootstrap `^22.39.0` in the root `package.json`; the grill (Q1–Q5) | — | The apps' type-check |
 | M1 | `@mintplayer/preset-diff` (§5.1), with its README, its Nx targets and its place in CI and `coverage.yml` | Q4 | R1–R7 |
 | M2 | The presets as data with ids and names; the checked-in id list (D8) | Q1, Q3, M1 | Every id stable; every command known; every name in three languages |
-| M3 | `ToolPreset` and `ToolChanges`: entity, validation, "Download my data" (D13) | Q2 | Server: merge, refusals, export, deletion |
+| M3 | `ToolPreset` and `ToolChanges`: entity, validation, "Download my data" (D13) | Q2 | Server: merge, refusals, export, deletion; a keyboard change leaves the tool set alone (D24) |
 | M4 | The service with its three states; the keyboard page's fix (D15, D19) | M2, M3 | Loading, failed load, retry, another tab |
 | M5 | `bs-button-bar` in the windows; the reconcile (D14, D22) | S1, S4, M4 | Unit: places, filters. E2E: today's window test on the new bar |
 | M6 | Customize: the mode, the Customize window, the keys (D16–D21) | S2, S3, M5 | E2E: SC4–SC10, SC16, SC17, SC19, SC21; a phone run of SC15 |
@@ -383,5 +393,5 @@ service too. This branch is then rebased onto master.
 - **2026-12-11:** Issue #822 from the grill of #804. Three investigators read Mercator, ng-bootstrap and Spark. The owner
   decided D2 and D3.
 - **2026-12-12:** ng-bootstrap 22.39.0 was published with the widgets. F1–F8 were read in the code and in the published
-  packages. This file was written. The owner answered Q1 (D23). **NEXT:** Q2–Q5,
-  one at a time.
+  packages. This file was written. The owner answered Q1 (D23) and
+  Q2 (D24). **NEXT:** Q3–Q5, one at a time.
