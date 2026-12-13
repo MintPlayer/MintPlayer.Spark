@@ -52,7 +52,7 @@ public class SparkModelVerifyChecksTests
     };
 
     private static void Plant(ScratchContentRoot scratch, string typeName, JsonObject[] attributes,
-        JsonObject[]? queries = null, string[]? subQueries = null)
+        JsonObject[]? queries = null, string[]? subQueries = null, string? runsOn = null, string? clrType = null)
     {
         var file = new JsonObject
         {
@@ -65,6 +65,8 @@ public class SparkModelVerifyChecksTests
             },
             ["queries"] = new JsonArray([.. queries ?? []]),
         };
+        if (runsOn is not null) file["persistentObject"]!["runsOn"] = runsOn;
+        if (clrType is not null) file["persistentObject"]!["clrType"] = clrType;
         File.WriteAllText(Path.Combine(scratch.ModelPath, typeName + ".json"), file.ToJsonString());
     }
 
@@ -115,6 +117,44 @@ public class SparkModelVerifyChecksTests
             Plant(scratch, nameof(VerifyRefreshedProbe), [Attribute("Title", triggersRefresh: "Auto")]));
 
         exitCode.Should().Be(0, reported);
+    }
+
+    [Fact]
+    public void A_refresh_trigger_on_a_virtual_type_that_runs_on_the_client_verifies()
+    {
+        // Its refresh is the client action's onRefresh, in TypeScript (#813).
+        using var scratch = new ScratchContentRoot();
+
+        var (exitCode, reported) = VerifyWith(scratch, () =>
+            Plant(scratch, "VerifyClientObjectProbe", [Attribute("Mode", triggersRefresh: "Auto")], runsOn: "client"));
+
+        exitCode.Should().Be(0, reported);
+    }
+
+    [Fact]
+    public void A_virtual_type_that_says_it_runs_on_the_server_still_needs_OnRefreshAsync()
+    {
+        using var scratch = new ScratchContentRoot();
+
+        var (exitCode, reported) = VerifyWith(scratch, () =>
+            Plant(scratch, "VerifyServerObjectProbe", [Attribute("Mode", triggersRefresh: "Auto")], runsOn: "server"));
+
+        exitCode.Should().Be(3);
+        reported.Should().Contain("VerifyServerObjectProbe: Mode (no OnRefreshAsync override on VerifyServerObjectProbeActions)");
+        reported.Should().Contain("\"runsOn\": \"client\"");
+    }
+
+    [Fact]
+    public void A_stored_type_that_says_it_runs_on_the_client_exits_3()
+    {
+        using var scratch = new ScratchContentRoot();
+
+        var (exitCode, reported) = VerifyWith(scratch, () =>
+            Plant(scratch, nameof(VerifyRefreshedProbe), [Attribute("Title")], runsOn: "client", clrType: typeof(VerifyRefreshedProbe).FullName));
+
+        exitCode.Should().Be(3);
+        reported.Should().Contain("declares \"runsOn\": \"client\" on a stored type");
+        reported.Should().Contain(nameof(VerifyRefreshedProbe));
     }
 
     [Fact]

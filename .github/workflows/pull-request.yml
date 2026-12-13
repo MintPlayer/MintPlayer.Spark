@@ -93,11 +93,20 @@ jobs:
     - name: Run the tools' Node tests
       run: npm run test:tools
 
-    # The two verifications below run `dotnet run --no-build` against all five apps, which needs all
-    # five binaries on disk -- and `nx affected` above only schedules the ones it considers affected.
+    # Every app with a committed model, found by its modelHashes.json. The list was kept by hand in three places, and
+    # Mercator was in none of them (#814, #821): its model check failed on master without a red run.
+    - name: Find the Spark apps
+      run: |
+        apps="$(ls apps/*/*/App_Data/modelHashes.json | cut -d/ -f1-3 | tr '\n' ' ')"
+        if [ -z "$apps" ]; then echo "::error::No app with an App_Data/modelHashes.json was found."; exit 1; fi
+        echo "SPARK_APPS=$apps" >> "$GITHUB_ENV"
+        echo "$apps"
+
+    # The two verifications below run `dotnet run --no-build` against every Spark app, which needs all
+    # their binaries on disk -- and `nx affected` above only schedules the ones it considers affected.
     # A pull request that leaves an app unaffected therefore died on dotnet's opaque "An error
     # occurred trying to start process ... No such file or directory". Latent until now, because
-    # almost every change touches libs/spark/** and makes all five affected at once.
+    # almost every change touches libs/spark/** and makes all of them affected at once.
     #
     # Naming the projects explicitly is what fixes it: nx only replays a cached output for a task it
     # actually schedules, so asking for the task is what produces the binary. For an unaffected app
@@ -105,12 +114,12 @@ jobs:
     # the artifacts are restored rather than recompiled -- and for an affected one it is a no-op the
     # step above already did.
     #
-    # Verifying all five, rather than skipping the unaffected ones, is deliberate. Skipping would be
+    # Verifying all of them, rather than skipping the unaffected ones, is deliberate. Skipping would be
     # sound only if `affected` were exactly right, and dependency tracking here is not purely
     # automatic: code-coverage-deploy.yml maintains its ProjectReference closure as a hand-written path list. A
     # check that silently does nothing when that bookkeeping slips is worse than a slow one.
     - name: Restore the Spark app binaries the verifications need
-      run: npx nx run-many --target=build --projects=DemoApp,HR,Fleet,QnA,SparkId,CodeCoverage,SeoTester,MintPlayer,SqlDemo,Readings
+      run: npx nx run-many --target=build --projects="$(basename -a $SPARK_APPS | paste -sd, -)"
 
     # Catches a change that touched the entity classes without regenerating the model. Without this
     # the mismatch is only noticed at deployment, where it stops the application from starting.
@@ -121,7 +130,7 @@ jobs:
     # compiled against. Exit 3 means drift; the run fails before the slow test suite.
     - name: Verify Spark models are in sync
       run: |
-        for project in apps/DemoApp/DemoApp apps/HR/HR apps/Fleet/Fleet apps/QnA/QnA apps/SparkId/SparkId apps/CodeCoverage/CodeCoverage apps/SeoTester/SeoTester apps/MintPlayer/MintPlayer apps/SqlDemo/SqlDemo apps/Readings/Readings; do
+        for project in $SPARK_APPS; do
           name="$(basename "$project")"
           # Globbed rather than hardcoding net11.0, so a target-framework bump cannot turn this
           # guard into a false alarm. Better than dotnet's start-process error, which names a path
@@ -146,7 +155,7 @@ jobs:
     # --spark-synchronize-security and commit the baseline. Exit 2: security.json does not compose.
     - name: Verify the anonymous surface has not widened
       run: |
-        for project in apps/DemoApp/DemoApp apps/HR/HR apps/Fleet/Fleet apps/QnA/QnA apps/SparkId/SparkId apps/CodeCoverage/CodeCoverage apps/SeoTester/SeoTester apps/MintPlayer/MintPlayer apps/SqlDemo/SqlDemo apps/Readings/Readings; do
+        for project in $SPARK_APPS; do
           name="$(basename "$project")"
           # Globbed rather than hardcoding net11.0, so a target-framework bump cannot turn this
           # guard into a false alarm. Better than dotnet's start-process error, which names a path

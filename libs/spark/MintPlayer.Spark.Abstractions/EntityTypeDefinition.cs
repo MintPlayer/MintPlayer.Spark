@@ -29,6 +29,13 @@ public sealed class EntityTypeDefinition
     /// </summary>
     public string? ClrType { get; set; }
     /// <summary>
+    /// Where the type's lifecycle runs: <c>server</c> (the default, by its <c>{Name}Actions</c> class) or <c>client</c> (in
+    /// the browser, by the client actions the app registers). Only a JSON-only virtual type can run on the client. It
+    /// tells <c>--spark-verify-model</c> that the type's refresh triggers are the client actions' <c>onRefresh</c>, which
+    /// it cannot read (#813).
+    /// </summary>
+    public ETypeRunsOn? RunsOn { get; set; }
+    /// <summary>
     /// Optional URL-friendly alias for this entity type.
     /// Used as an alternative to the GUID in URLs (e.g., /po/car instead of /po/{guid}).
     /// If not set, auto-generated from Name by lowercasing.
