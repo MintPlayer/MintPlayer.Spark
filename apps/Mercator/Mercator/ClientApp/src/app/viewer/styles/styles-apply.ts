@@ -41,8 +41,8 @@ export interface Applied {
   readonly patterns: readonly PatternPlan[];
 }
 
-// Handles the shapes of a block spec carry until the command gives them their own: far above any a drawing has.
-const TEMP_HANDLE = 0xf0000000;
+/** Handles the shapes of a block spec carry until the command gives them their own: far above any a drawing has. */
+export const TEMP_HANDLE = 0xf0000000;
 
 export const sourceOf = (object: CadObject): StyleSource | null => {
   const values = readKeyValues(object, STYLE_APP);
@@ -91,21 +91,40 @@ export function shapeSpec(plan: BlockPlan, k: number, layer: string, byBlockLine
   return { name: plan.name, base: [0, 0], shapes, layer, byBlock: { lineType: byBlockLineType } };
 }
 
+/** The command that registers MERCATOR_STYLE in the APPID table, with the handle it took; null when the drawing has it. */
+export const styleAppIdCommand = (host: StylesHost, name: string): { command: Command; handle: string } | null => appIdAdd(host, name, STYLE_APP);
+
 /**
- * The command that registers MERCATOR_STYLE in the APPID table, with the handle it took; null when the drawing has it.
+ * The command that registers an application id in the APPID table, with the handle it took; null when the drawing has it.
  * Both file formats drop the xdata of an application id the table lacks, so a command that writes some registers it too.
  */
-export function styleAppIdCommand(host: StylesHost, name: string): { command: Command; handle: string } | null {
+export function appIdAdd(host: StylesHost, name: string, app: string): { command: Command; handle: string } | null {
   const view = host.view;
-  if ([...view.styles.appIds.values()].includes(STYLE_APP)) return null;
+  if ([...view.styles.appIds.values()].includes(app)) return null;
   const table = view.linkRecords.get(view.appIdsHandle);
   if (table === undefined) return null;
   const handle = view.seed.take();
-  const command = appIdCommand(name, [view.appIdsHandle, table], handle, STYLE_APP);
+  const command = appIdCommand(name, [view.appIdsHandle, table], handle, app);
   if (command === null) return null;
   view.saves.loaded(view.appIdsHandle, HEAD_PLACE);
   view.saves.placed(hexOf(handle), HEAD_PLACE);
   return { command, handle: hexOf(handle) };
+}
+
+/** Where the records of a new block (`blockCreateCommand`) are saved. */
+export function placeBlock(view: StylesHost['view'], made: Command): void {
+  view.saves.loaded(view.styles.blockTable, HEAD_PLACE);
+  // The block record, its BLOCK and ENDBLK are the head's; the shapes' records are saved in a cell of the block's own.
+  const [, record, begin, end, ...shapes] = made.operations;
+  for (const operation of [record, begin, end]) if (operation !== undefined) view.saves.placed(operation.handle as string, HEAD_PLACE);
+  const cell = view.saves.cellFor(record.handle as string, null);
+  let own = '';
+  for (const operation of shapes) {
+    const handle = operation.handle as string;
+    const entity = operation.op === 'put' && typeof operation.record['$k'] === 'number';
+    if (entity) own = handle;
+    view.saves.placed(handle, { cell, entity, primitives: entity ? 1 : 0, box: null, with: entity ? undefined : own });
+  }
 }
 
 /**
@@ -150,20 +169,11 @@ export function applyStyleUses(host: StylesHost, name: string, uses: StyleUses, 
   };
 
   const addBlock = (spec: BlockSpec, source: Readonly<Record<string, string | number | boolean>>): void => {
-    const taken: number[] = [];
-    const made = blockCreateCommand(name, blocks!, spec, () => (taken.push(take()), taken[taken.length - 1]), source, appIds);
+    const made = blockCreateCommand(name, blocks!, spec, take, source, appIds);
     if ('refused' in made) return;
     const table = made.operations[0];
     if (table.op === 'put') blocks = [view.styles.blockTable, table.record];
-    view.saves.loaded(view.styles.blockTable, HEAD_PLACE);
-    // The block record, its BLOCK and ENDBLK are the head's; the shapes' records are saved in a cell of the block's own.
-    const [, record, begin, end, ...shapes] = made.operations;
-    for (const operation of [record, begin, end]) if (operation !== undefined) view.saves.placed(operation.handle as string, HEAD_PLACE);
-    const cell = view.saves.cellFor(record.handle as string, null);
-    for (const operation of shapes) {
-      const entity = operation.op === 'put' && typeof operation.record['$k'] === 'number';
-      view.saves.placed(operation.handle as string, { cell, entity, primitives: entity ? 1 : 0, box: null });
-    }
+    placeBlock(view, made);
     upper.add(spec.name.toUpperCase());
     command = joined(command, made);
   };

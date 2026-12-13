@@ -162,7 +162,7 @@ describe('a drawing with objects that have no handle (#802, F1)', () => {
   it('gives each a handle of its own in a DWG, with the SEQENDs the points lack', async () => {
     const { document } = readDwg(await written('dwg'));
     const inserts = document.modelSpace()!.entities.filter((e): e is Insert => e instanceof Insert);
-    expect(inserts.map((i) => i.attributes.map((a) => a.tagName))).toEqual([['Pointnumber', 'Comment', 'Z', 'COMMENT'], ['Z']]);
+    expect(inserts.map((i) => i.attributes.map((a) => a.tagName))).toEqual([['Pointnumber', 'Comment', 'Z', 'COMMENT'], ['Pointnumber', 'Z']]);
     const handles = [
       ...document.blockRecords.entries().flatMap((b) => [b.handle, b.blockEntity.handle, b.blockEnd.handle, ...b.entities.map((e) => e.handle)]),
       ...inserts.flatMap((i) => [...i.attributes.map((a) => a.handle), i.seqend!.handle]),

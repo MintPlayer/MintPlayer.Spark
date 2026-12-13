@@ -1,0 +1,75 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdFitPoints' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-fit>
+      @if (pairs().length === 0) {
+        <bs-alert color="info" data-fit-no-pairs>{{ (candidates() === null ? 'app.fitReading' : 'app.fitNoPairs') | t }}</bs-alert>
+      } @else {
+        <app-fit-pairs-table [rows]="rows()" [scale]="scale()" [(unused)]="unused" />
+      }
+      @if (ambiguous() !== '') {
+        <bs-alert color="warning" data-fit-ambiguous>{{ 'app.fitAmbiguous' | t }} {{ ambiguous() }}</bs-alert>
+      }
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="fit-way">{{ 'app.fitWay' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="fit-way" [title]="'app.fitWayTitle' | t" [ngModel]="way()" (ngModelChange)="way.set($event)" data-fit-way>
+              @for (w of ways; track w.way) {
+                <option [ngValue]="w.way">{{ w.name | t }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+        @if (way() === 'helmertGiven') {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="fit-scale">{{ 'app.fitScale' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input
+                id="fit-scale"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                [title]="'app.fitScaleTitle' | t"
+                [attr.aria-invalid]="scaleWrong()"
+                [value]="givenScale()"
+                (input)="givenScale.set($any($event.target).value)"
+                data-fit-scale
+              />
+            </div>
+          </div>
+        }
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="fit-tolerance">{{ 'app.fitTolerance' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <input
+              id="fit-tolerance"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              [title]="'app.fitToleranceTitle' | t"
+              [attr.aria-invalid]="toleranceWrong()"
+              [value]="tolerance()"
+              (input)="tolerance.set($any($event.target).value)"
+              (keydown.enter)="$event.preventDefault(); apply()"
+              data-fit-tolerance
+            />
+          </div>
+        </div>
+      </bs-grid>
+      @if (mirrored()) {
+        <bs-alert color="danger" data-fit-mirrored>{{ 'app.fitMirrored' | t }}</bs-alert>
+      } @else if (summary() !== '') {
+        <p class="summary" data-fit-summary>{{ summary() }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.fitCancelTitle' | t" (click)="dismissed.emit()" data-fit-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.secondary" [title]="'app.fitPickTitle' | t" (click)="pick()" data-fit-pick>{{ 'app.fitPick' | t }}</button>
+    <button type="button" [color]="colors.secondary" [disabled]="!canFit()" [title]="'app.fitReportTextTitle' | t" (click)="save('text')" data-fit-report-text>{{ 'app.fitReportText' | t }}</button>
+    <button type="button" [color]="colors.secondary" [disabled]="!canFit()" [title]="'app.fitReportHtmlTitle' | t" (click)="save('html')" data-fit-report-html>{{ 'app.fitReportHtml' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!canFit()" [title]="'app.fitApplyTitle' | t" (click)="apply()" data-fit-apply>{{ 'app.fitApply' | t }}</button>
+  </ng-container>
+</bs-modal>

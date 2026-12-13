@@ -57,6 +57,25 @@ describe('SparkPoPresenterComponent', () => {
     expect(text).not.toContain('hqdefault');
   });
 
+  it("labels the lookups of a list's rows, and gives a list that spans the row all of its width", async () => {
+    const { fixture } = mount();
+    const trackType = {
+      id: 't-track', name: 'Track', clrType: 'Test.Track',
+      attributes: [{ id: 't-genre', name: 'Genre', dataType: 'string', lookupReferenceType: 'Genres', order: 1, showedOn: ShowedOn.Query }],
+    } as unknown as EntityType;
+    const tracks = { id: 'a-tracks', name: 'Tracks', dataType: 'AsDetail', isArray: true, asDetailType: 'Test.Track', columnSpan: 3, order: 1, showedOn: ShowedOn.PersistentObject };
+    fixture.componentRef.setInput('entityType', { ...songType, id: 't-album', attributes: [tracks], detailTypes: [trackType] });
+    fixture.componentRef.setInput('item', {
+      id: 'albums/1', objectTypeId: 't-album',
+      attributes: [{ ...tracks, value: null, objects: [{ id: 'r1', objectTypeId: 't-track', attributes: [{ id: 't-genre', name: 'Genre', value: 'pop' }] }] }],
+    });
+    await fixture.whenStable();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('tbody td')!.textContent!.trim()).toBe('Pop');
+    expect([element.querySelector('dt')!, element.querySelector('dd')!].map(part => part.classList.contains('col-sm-12'))).toEqual([true, true]);
+  });
+
   it('asks for the labels once per object, not again when the same object is replaced (a live push)', async () => {
     const { fixture, getLookupReference } = mount();
     await fixture.whenStable();

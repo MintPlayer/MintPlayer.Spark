@@ -72,7 +72,7 @@
       <!-- data-spark-attribute (#753, G6): a host's tests and styles find a field by its attribute's name. -->
       <div bsRow [class.mb-3]="!compact()" [class.mb-2]="compact()" [attr.data-spark-attribute]="attr.name"
         [class.spark-attribute-varies]="attr.differsInBulkEditMode">
-        <label [md]="4" bsColFormLabel [for]="attr.name">
+        <label [md]="takesWholeRow(attr) ? 12 : 4" bsColFormLabel [for]="attr.name">
           {{ attr.label | resolveTranslation:attr.name }}
           <!-- Not while the bulk edit still varies (Vidyano hides it in bulk edit): left alone, each object keeps its own value. -->
           @if (attr.isRequired && !attr.isReadOnly && !attr.differsInBulkEditMode) {
@@ -82,7 +82,7 @@
         </label>
         <!-- A read-only attribute drawn (showReadOnly, #753 G4): the fieldset disables every control inside, the
              pickers' and renderers' own included. -->
-        <fieldset [md]="8" class="spark-attribute-control" [disabled]="attr.isReadOnly">
+        <fieldset [md]="takesWholeRow(attr) ? 12 : 8" class="spark-attribute-control" [disabled]="attr.isReadOnly">
           <!-- A lookup wins over the raw data type. `[LookupReference]` does not change dataType —
                only `[Reference]` does — so a lookup-backed bool still reports 'boolean' here. Tested
                first, this branch swallowed it into a two-state checkbox and the select below was
@@ -173,7 +173,7 @@
                      read-only column: still fully readable, just not editable. Hiding it would
                      hide the data, and the save path would silently restore any edit anyway. -->
                 @if (col.isReadOnly || !(attr | canEditDetailRow:asDetailPermissions())) {
-                  <span class="text-muted">{{ row | asDetailCellValue:attr:col:asDetailReferenceOptions():loadedRowReferences()[attr.name] }}</span>
+                  <span class="text-muted">{{ row | asDetailCellValue:attr:col:asDetailReferenceOptions():loadedRowReferences()[attr.name]:lookupReferenceOptions() }}</span>
                 } @else if (getAsDetailCellEditRenderer(col); as editRenderer) {
                   <ng-container *ngComponentOutlet="editRenderer; inputs: getAsDetailCellEditRendererInputs(editRenderer, row, col, attr)"></ng-container>
                 } @else if (col.dataType === 'AsDetail') {
@@ -353,7 +353,7 @@
                 @if (getAsDetailCellRendererComponent(col); as cellRenderer) {
                   <ng-container *ngComponentOutlet="cellRenderer; inputs: getAsDetailCellRendererInputs(cellRenderer, row, col)"></ng-container>
                 } @else {
-                  {{ row | asDetailCellValue:attr:col:asDetailReferenceOptions():loadedRowReferences()[attr.name] }}
+                  {{ row | asDetailCellValue:attr:col:asDetailReferenceOptions():loadedRowReferences()[attr.name]:lookupReferenceOptions() }}
                 }
                 @if (rowRenderer) {
                   <div class="spark-row-renderer">

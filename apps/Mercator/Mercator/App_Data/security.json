@@ -12,7 +12,10 @@
     "actions are gated by these rights, for anonymous visitors and signed-in users alike. No stored data is behind them.",
     "A folder of a drawing library is its creator's too (docs/mercator_drawing_folders_PRD.md D2): FolderActions.GetRowFilterAsync",
     "narrows the Folder rights to the caller's own folders (an administrator sees all), and its before-save hook keeps names",
-    "unique among sibling folders, holds the folder quota (D4) and files folders and drawings only into the owner's folders."
+    "unique among sibling folders, holds the folder quota (D4) and files folders and drawings only into the owner's folders.",
+    "A code library is its creator's as well (docs/mercator_surveying_PRD.md D13): CodeLibraryActions.GetRowFilterAsync",
+    "narrows its rights to the caller's own, and to reading the starters (D32), which nobody edits or deletes. CodeFeature and",
+    "CodeWord are its rows: they have no page or data of their own, and their rights only show the buttons of its two lists."
   ],
   "wellKnown": {
     "anonymous": "00000000-0000-0000-0000-000000000000",
@@ -24,6 +27,60 @@
     "3e010000-0000-4000-8000-000000000001": "Administrator"
   },
   "rights": [
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000060",
+      "resource": "QueryReadEditNewDelete/CodeFeature",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000061",
+      "resource": "QueryReadEditNewDelete/CodeFeature",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000064",
+      "resource": "Delete/CodeLibrary",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000065",
+      "resource": "QueryReadEdit/CodeLibrary",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000066",
+      "resource": "CopyCodeLibrary/CodeLibrary",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000067",
+      "resource": "ImportCodeLibrary/CodeLibrary",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000068",
+      "resource": "QueryReadEditNewDelete/CodeLibrary",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000062",
+      "resource": "QueryReadEditNewDelete/CodeWord",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000063",
+      "resource": "QueryReadEditNewDelete/CodeWord",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
     {
       "key": "3e01ffff-0000-4000-8000-000000000010",
       "resource": "Delete/Drawing",

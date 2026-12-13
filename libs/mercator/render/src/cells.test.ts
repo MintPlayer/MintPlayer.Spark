@@ -199,6 +199,51 @@ describe('a new entity\'s cell (§5.36)', () => {
   });
 });
 
+describe('several new entities at once (surveying PRD S2)', () => {
+  const points = (count: number, x: number, y: number): [number, number, number, number, number][] =>
+    Array.from({ length: count }, (_, i) => [x + (i % 200), y + Math.floor(i / 200), x + (i % 200) + 0.5, y + Math.floor(i / 200) + 0.5, 100]);
+  const counted = (nodes: readonly CellNode[]): Map<string, number> => {
+    const counts = new Map<string, number>();
+    for (const node of nodes) counts.set(cellKey(node), (counts.get(cellKey(node)) ?? 0) + 1);
+    return counts;
+  };
+
+  it('are divided in an empty layout as the import divides them', () => {
+    const boxes = [...points(20_000, X, Y), [X, Y, X + 200, Y + 100, 100] as [number, number, number, number, number]];
+    const all = entries(boxes);
+    const placed = new CellPlacement([]).placeAll(all);
+    for (const [key, items] of cells(all)) for (const i of items) expect(cellKey(placed[i]), `${i}`).toBe(key);
+  });
+
+  it('go under a leaf they do not fit in, and what it holds stays', () => {
+    const placement = new CellPlacement([]);
+    expect(counted(placement.placeAll(entries(points(4000, X, Y))))).toEqual(new Map([[cellKey(ROOT), 4000]]));
+    // Room for 96 more, then no room: the next ones go to cells of their own, at the scale of what the leaf holds.
+    expect(counted(placement.placeAll(entries(points(96, X, Y + 20)))).get(cellKey(ROOT))).toBe(96);
+    const boxes = points(10_000, X, Y);
+    const next = placement.placeAll(entries(boxes));
+    const counts = counted(next);
+    expect(counts.has(cellKey(ROOT))).toBe(false);
+    expect(Math.max(...counts.values())).toBeLessThanOrEqual(CELL_ENTITIES);
+    for (const node of next) expect(node.level).toBeLessThan(12);
+    expect(next.every((node, i) => inLooseBounds(boxes[i], node))).toBe(true);
+  });
+
+  it('one by one join the cell made for the first, not a cell each', () => {
+    const placement = new CellPlacement([]);
+    placement.placeAll(entries(points(CELL_ENTITIES, X, Y)));
+    const made = new Set(points(300, X, Y).map((box) => cellKey(placement.placeAll(entries([box]))[0])));
+    expect(made.has(cellKey(ROOT))).toBe(false);
+    expect(made.size).toBeLessThanOrEqual(4);
+  });
+
+  it('counts what the server says a cell holds', () => {
+    const placement = new CellPlacement([]);
+    placement.add(ROOT, CELL_ENTITIES, [X, Y, X + 200, Y + 20]);
+    expect(placement.placeAll(entries(points(1, X, Y)))[0].level).toBeLessThan(12);
+  });
+});
+
 describe('small blocks', () => {
   it('are packed in definition order, a pack up to its bound', () => {
     const third = Math.floor(PACK_BYTES / 3);

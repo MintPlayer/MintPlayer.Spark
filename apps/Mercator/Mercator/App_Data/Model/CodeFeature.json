@@ -1,0 +1,124 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "3b063335-c07f-43ba-9264-de574ebe2216",
+    "name": "CodeFeature",
+    "clrType": "Mercator.Entities.CodeFeature",
+    "breadcrumb": "{Name}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "0a9310ff-4bcc-4234-984e-7cc63daae0f6",
+        "name": "Code",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "29953a95-f474-4c6b-ac0c-5511d504fd63",
+        "name": "Color",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 5,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": [],
+        "renderer": "mercator-color"
+      },
+      {
+        "id": "57b38e46-05d3-45cb-a312-ac30be135d6a",
+        "name": "Kind",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "lookupReferenceType": "MercatorFeatureKind",
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "6ad62c7b-13e7-4b13-9f6e-595bf93d9531",
+        "name": "Layer",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "17761840-f103-48b6-b8d4-0f5f3944f63f",
+        "name": "LineStyle",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 7,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": [],
+        "renderer": "mercator-style-item",
+        "rendererOptions": {
+          "kind": "lineStyle"
+        }
+      },
+      {
+        "id": "e5305a0b-6fb5-46bc-9ba8-34b655aeda3c",
+        "name": "LineWeight",
+        "dataType": "decimal",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 6,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "b806728d-4702-4db9-974a-890d1f00133a",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "874ed388-59a8-4411-80f9-06544a3a30d4",
+        "name": "Symbol",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 8,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": [],
+        "renderer": "mercator-style-item",
+        "rendererOptions": {
+          "kind": "symbol"
+        }
+      },
+      {
+        "id": "3f57c169-d1d9-4e9c-815f-7e765bcf85c8",
+        "name": "SymbolSize",
+        "dataType": "decimal",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 9,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

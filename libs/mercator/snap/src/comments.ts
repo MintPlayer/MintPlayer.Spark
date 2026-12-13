@@ -1,11 +1,24 @@
-import { AttributeEntity, AttributeFlags, COMMENT_APP, Insert, readText, writeText, type Entity } from '@mintplayer/mercator-cad';
+import {
+  AttributeEntity,
+  AttributeFlags,
+  COMMENT_APP,
+  Insert,
+  isSurveyPoint,
+  readText,
+  setSurveyPoint,
+  surveyPointOf,
+  writeText,
+  type Entity,
+  type PointLabelStyle,
+} from '@mintplayer/mercator-cad';
 
 // A shape's comment (styles PRD D13, D42): Pythagoras' "Commentaar". It is stored as MERCATOR_COMMENT extended data,
 // which a DWG and a DXF both carry and other programs keep. On a symbol's INSERT it is also an invisible ATTRIB, which
 // Pythagoras' import puts in the point's comment and AutoCAD shows.
 //
-// A survey point that came from Pythagoras has its comment, which surveyors call its code, in the ATTRIB `Comment` alone
-// (docs/mercator_pythagoras_PRD.md D2). It is the same comment, so the two tags are one.
+// A survey point has its comment, which surveyors call its code, in the ATTRIB `Comment` alone, where it is also the label
+// beside the point (docs/mercator_pythagoras_PRD.md D2, docs/mercator_surveying_PRD.md D1). It is the same comment, so the two
+// tags are one, and no extended data repeat it: another program that changes the label changes the code.
 
 /** The tag of the ATTRIB that carries a symbol's comment. */
 export const COMMENT_TAG = 'COMMENT';
@@ -14,12 +27,21 @@ const commentAttribute = (insert: Insert): AttributeEntity | undefined => insert
 
 /** The shape's comment; empty when it has none. */
 export function commentOf(entity: Entity): string {
+  if (isSurveyPoint(entity)) return surveyPointOf(entity).code || readText(entity, COMMENT_APP);
   const text = readText(entity, COMMENT_APP);
   return text === '' && entity instanceof Insert ? (commentAttribute(entity)?.value ?? '') : text;
 }
 
-/** Sets the shape's comment, in place; an empty one takes it away. Give it a copy, not a document's own entity. */
-export function setComment(entity: Entity, text: string): void {
+/**
+ * Sets the shape's comment, in place; an empty one takes it away. Give it a copy, not a document's own entity. `labels` says
+ * how a survey point's new label looks.
+ */
+export function setComment(entity: Entity, text: string, labels?: PointLabelStyle): void {
+  if (isSurveyPoint(entity)) {
+    writeText(entity, COMMENT_APP, '');
+    setSurveyPoint(entity, { code: text }, labels);
+    return;
+  }
   writeText(entity, COMMENT_APP, text);
   if (entity instanceof Insert) setCommentAttribute(entity, text);
 }

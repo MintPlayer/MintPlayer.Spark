@@ -14,6 +14,7 @@ import { pythagorasLineWeight, type PythagorasLib, type PythagorasSymbol } from 
 import { PYT_BUILTIN_SYMBOLS, readPythagorasDrawing, streamPyt } from './pyt';
 import { PartEncoder } from '../records';
 import { readKeyValues, STYLE_APP } from '../mercator-xdata';
+import { labelLayersOf } from '../survey-points';
 import { arc, circle, complexLineStyle, definitionsStream, drawingBytes, g, header, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, settingsStream, symbolDefinition, system, text, textBox } from './pyt-synthetic';
 
 const sample = (): Uint8Array =>
@@ -126,9 +127,26 @@ describe('readPythagorasDrawing', () => {
     expect(first.rotation).toBeCloseTo(0.5, 9);
     expect(second.block!.name).toBe('Mast');
     expect(second.rotation).toBeCloseTo(1.5, 9);
-    expect(second.attributes.map((a) => [a.tagName, a.value])).toEqual([['Z', '0.000']]);
+    // Without a number and a height: an empty number, and no height at all rather than height 0 (surveying PRD D1, D2).
+    expect(second.attributes.map((a) => [a.tagName, a.value])).toEqual([['Pointnumber', '']]);
     expect(second.layer!.name).toBe('Beta');
     expect(first.attributes[0].owner).toBe(first);
+    expect(first.attributes[0].layer).toBe(first.layer);
+  });
+
+  it('puts the labels on layers of their own when it is told their names, each marked with what it holds', () => {
+    const names = { number: 'Beta', height: 'Heights', code: 'Codes' };
+    const { document } = readPythagorasDrawing(sample(), { labelLayers: names });
+    const first = document.blockRecord('*Model_Space')!.entities.find((e): e is Insert => e instanceof Insert)!;
+    // The drawing has a layer Beta already.
+    expect(first.attributes.map((a) => [a.tagName, a.layer?.name])).toEqual([
+      ['Pointnumber', 'Beta_'],
+      ['Comment', 'Codes'],
+      ['Z', 'Heights'],
+    ]);
+    const layers = labelLayersOf(document);
+    expect([layers.number?.name, layers.height?.name, layers.code?.name]).toEqual(['Beta_', 'Heights', 'Codes']);
+    expect(document.appIds.get('MERCATOR_LAYER')).not.toBeNull();
   });
 
   it('reads lines with their layer, line type and pen', () => {
@@ -478,7 +496,7 @@ describe('streamPyt', () => {
       },
     });
     expect(stored[0]).toEqual(['Pointnumber', 'Comment', 'Z']);
-    expect(stored.slice(1)).toEqual([['Z'], ['Z'], ['Z']]);
+    expect(stored.slice(1)).toEqual([['Pointnumber'], ['Pointnumber', 'Z'], ['Pointnumber', 'Z']]);
   });
 
   it('matches readPythagorasDrawing entity for entity', () => {

@@ -1,4 +1,4 @@
-import type { Draft, Similarity } from '@mintplayer/mercator-cad';
+import type { Draft, RenumberRule, Similarity } from '@mintplayer/mercator-cad';
 import { angleOf, distance, ellipseOutline, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, projectOnLine, splineOutline, sub, WORLD_UCS, type Segment, type TangentCurve, type Ucs, type Vec2 } from '@mintplayer/mercator-core';
 import type { GripMove } from './grips';
 import type { KernelOp } from './kernel-edits';
@@ -78,7 +78,22 @@ export interface PointRequest {
    * signed change, and answers at once.
    */
   readonly extend?: ExtendRequest;
+  /**
+   * The prompt takes an area too (dividing a parcel, surveying PRD D23): the function gives the area the cursor stands for, which
+   * the page shows beside it, and a number typed is an area (`CommandSession.areaEntry`), answered as `{ area }`. Use `io.area`.
+   */
+  readonly area?: (cursor: Vec2) => number | null;
 }
+
+/** A point prompt that takes an area as well (`CommandIo.area`). */
+export type AreaRequest = Omit<PointRequest, 'area'> & { readonly area: (cursor: Vec2) => number | null };
+
+/** What an area prompt answers: a point picked, an area typed in drawing units squared, an option, or null for Enter. */
+export type AreaAnswer = Vec2 | { readonly area: number } | { readonly option: string } | null;
+
+/** Whether an answer is an area typed (see {@link AreaAnswer}). */
+export const isArea = (answer: unknown): answer is { readonly area: number } =>
+  typeof answer === 'object' && answer !== null && !Array.isArray(answer) && typeof (answer as { area?: unknown }).area === 'number';
 
 /** What a point request needs to follow Extend's end: where it is, and how far along its carrier a point is. */
 export interface ExtendRequest {
@@ -178,7 +193,21 @@ export type CommandOp =
       /** MTEXT codes (`mtext-codes.ts`). */
       readonly value: string;
     }
-  | UcsOp;
+  | UcsOp
+  | InverseOp;
+
+/** The bearing and distance between two points (surveying PRD D20): the page writes them in its units. Nothing is drawn. */
+export interface InverseOp {
+  readonly kind: 'inverse';
+  /** The two places, for the distance on the ground (D28). */
+  readonly from: Vec2;
+  readonly to: Vec2;
+  readonly distance: number;
+  readonly dx: number;
+  readonly dy: number;
+  /** Radians clockwise from grid north. */
+  readonly bearing: number;
+}
 
 /**
  * What the UCS commands ask of the page (D37), which keeps the table and the active system: it applies the op, and
@@ -253,6 +282,8 @@ export interface DialogRequest {
   readonly prompt: string;
   /** Which form: the page names it. */
   readonly dialog: string;
+  /** What the form is about: the command and its form agree on it (the pairs a fit has so far, surveying PRD D21). */
+  readonly data?: unknown;
 }
 
 /** How a quick select's result joins the selection (§5.38). */
@@ -273,7 +304,8 @@ export interface QuickSelectRequest {
  */
 export type Modification =
   | { readonly kind: 'erase' }
-  | { readonly kind: 'transform'; readonly matrix: Similarity; readonly copy: boolean }
+  // `affine`: the matrix is no similarity (a fit onto points, surveying PRD D21); arcs stay arcs, fitted at their centres.
+  | { readonly kind: 'transform'; readonly matrix: Similarity; readonly copy: boolean; readonly affine?: true }
   | { readonly kind: 'kernel'; readonly op: KernelOp }
   | { readonly kind: 'grip'; readonly grips: readonly GripMove[]; readonly copy: boolean }
   | { readonly kind: 'properties'; readonly changes: readonly PropertyChange[] }
@@ -284,7 +316,25 @@ export type Modification =
   | { readonly kind: 'node'; readonly op: NodeOp }
   // Symbols (styles PRD D23, D27, D28): the worker writes the INSERT, or the marked POINT, or the replacements.
   | { readonly kind: 'symbol'; readonly op: SymbolOp }
+  // Survey points (surveying PRD D7): their labels where they cover each other the least.
+  | { readonly kind: 'labels' }
+  // Survey points (surveying PRD D5): other numbers, in an order; `along` a shape, which is then the entity.
+  | { readonly kind: 'renumber'; readonly rule: RenumberRule; readonly order: RenumberOrder }
+  // Dividing a parcel (surveying PRD D23): the one closed polyline becomes these rings, the first keeping its handle.
+  | { readonly kind: 'divide'; readonly rings: readonly (readonly DividedCorner[])[] }
   | OrganiseChange;
+
+/** A corner of a ring that a division leaves: `from` is the corner of the parcel at the same place, null for one the line made. */
+export interface DividedCorner {
+  readonly x: number;
+  readonly y: number;
+  /** The bulge of the side that starts here. */
+  readonly bulge: number;
+  readonly from: Vec2 | null;
+}
+
+/** The order points are numbered in: by the numbers they have, as they were drawn, or along a shape's corners (surveying PRD D5). */
+export type RenumberOrder = 'number' | 'drawn' | { readonly along: Vec2; readonly clockwise: boolean };
 
 /** What a prompt asks for: the request the page shows and answers, whichever `CommandIo` method made it. */
 export type RequestKind = 'point' | 'distance' | 'angle' | 'count' | 'choice' | 'object' | 'select' | 'dialog' | 'text';
@@ -308,13 +358,16 @@ export interface CommandRequest {
   readonly raw?: boolean;
   readonly turn?: boolean;
   readonly extend?: ExtendRequest;
+  /** A point prompt that also takes an area: see {@link PointRequest.area}. */
+  readonly area?: (cursor: Vec2) => number | null;
   readonly points?: boolean;
   /** A point prompt Ctrl answers: see {@link PointRequest.cycle}. */
   readonly cycle?: boolean;
   /** A select prompt: see {@link SelectRequest}. */
   readonly single?: boolean;
-  /** A dialog prompt: the form's name. */
+  /** A dialog prompt: the form's name, and what it is about. */
   readonly dialog?: string;
+  readonly data?: unknown;
   /** A text prompt: see {@link TextRequest.inPlace}. */
   readonly inPlace?: InPlaceEdit;
 }
@@ -342,6 +395,8 @@ export interface DraftEnd {
 /** What a command can do. Each request rejects with {@link CommandCancelled} on Escape. */
 export interface CommandIo {
   point(request: PointRequest): Promise<PointAnswer>;
+  /** A point as `point` takes it, or an area typed (dividing a parcel, surveying PRD D23); the page shows `request.area`'s value at the cursor. */
+  area(request: AreaRequest): Promise<AreaAnswer>;
   /** A length from `from`: a pick's distance, or a number typed (a decimal comma too), or a point typed. */
   distance(request: ValueRequest): Promise<ValueAnswer>;
   /**
@@ -395,6 +450,8 @@ export interface CommandIo {
   last(): DraftEnd | null;
   /** The symbol the app's picker chose, for Insert symbol (styles PRD D27); null when none is. */
   symbol(): SymbolChoice | null;
+  /** Whether a point drawn here is a survey point, with a number (surveying PRD D1); in a style drawing or on a sheet it is not. */
+  surveyPoints?(): boolean;
   /** A message on the command line, by its key ("No circle fits."). */
   say(message: string): void;
   /** Hands the page an op it applies as one undoable step where it changes the drawing (D39, D37); it says so when it cannot. */
@@ -472,6 +529,8 @@ export interface CommandHost {
   last: DraftEnd | null;
   /** The symbol chosen in the app's picker (styles PRD D27); none without one. */
   symbol?: SymbolChoice | null;
+  /** Whether points drawn now are survey points (`CommandIo.surveyPoints`); not without it. */
+  surveyPoints?(): boolean;
   readonly selection: SelectionSet;
   say?(message: string): void;
   /** The ops of `CommandIo.apply`: none without it. */
@@ -563,8 +622,17 @@ export class CommandSession {
   /** Reads a typed length into drawing units, in the user's length unit (units D22); the page sets it. A plain number by default. */
   lengthEntry: (text: string) => number | null = typedNumber;
 
+  /** Reads a typed area into drawing units squared, in the user's unit squared (surveying PRD D23); the page sets it. A plain number by default. */
+  areaEntry: (text: string) => number | null = typedNumber;
+
   private typedLength(text: string): number | null {
     return this.lengthEntry(text);
+  }
+
+  /** The area the cursor stands for at an area prompt (`PointRequest.area`), for the page to show; null elsewhere and off the drawing. */
+  liveArea(): number | null {
+    const cursor = this.cursor?.point;
+    return cursor === undefined ? null : (this.request?.area?.(cursor) ?? null);
   }
   /** Draw parallel's direction (D41): every point is held to the line through the previous one along it. */
   private lockDirection: Vec2 | null = null;
@@ -622,6 +690,7 @@ export class CommandSession {
       });
     const io: CommandIo = {
       point: (request) => ask({ ...request, kind: 'point' }),
+      area: (request) => ask({ ...request, kind: 'point' }),
       distance: (request) => ask({ ...request, kind: 'distance' }),
       length: (request) => ask({ ...request, kind: 'distance' }),
       angle: (request) => ask({ ...request, kind: 'angle' }),
@@ -660,6 +729,7 @@ export class CommandSession {
       undo: () => host.undo(),
       last: () => host.last,
       symbol: () => host.symbol ?? null,
+      surveyPoints: () => host.surveyPoints?.() === true,
       say: (message) => host.say?.(message),
       apply: (op) => host.apply?.(op),
       ucs: () => this.ucs,
@@ -867,6 +937,16 @@ export class CommandSession {
         return true;
       }
     }
+    // At an area prompt a lone number is an area, in the user's unit squared; a point with a decimal comma is typed `x;y`. One that
+    // is no area (zero, negative) is no point either, so the prompt stays.
+    if (request.kind === 'point' && request.area !== undefined && !t.includes(';') && !t.startsWith('@')) {
+      const area = this.areaEntry(t);
+      if (area !== null && area > 0) {
+        this.respond({ area });
+        return true;
+      }
+      if (/^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(t)) return false;
+    }
     switch (request.kind) {
       case 'choice':
       case 'object':
@@ -921,6 +1001,26 @@ export class CommandSession {
     const point = parsePointEntry(t, { last: request.from ?? null, cursor: this.cursor?.point ?? null, angle, ucs: this.ucs, length: this.lengthEntry });
     if (point === null) return false;
     this.respondPoint(request, point);
+    return true;
+  }
+
+  /**
+   * Whether the prompt takes a point that is named by its number (`#123`, surveying PRD D6): where a point can be typed, and
+   * where objects are chosen.
+   */
+  get takesPoint(): boolean {
+    const request = this.request;
+    return request !== null && (request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle' || (request.kind === 'select' && request.single !== true));
+  }
+
+  /** A survey point named by its number: where it is answers the prompt, and "Select objects" takes the point itself. */
+  givePoint(at: Vec2, entity: SelectedEntity): boolean {
+    const request = this.request;
+    if (request === null || !this.takesPoint) return false;
+    if (request.kind === 'select') {
+      this.host.selection.apply([entity], 'add');
+      this.host.changed();
+    } else this.respondPoint(request, at);
     return true;
   }
 

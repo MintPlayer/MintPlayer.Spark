@@ -114,7 +114,7 @@ public sealed partial class DrawingService
 
     /// <summary>A coordinate reference system as an EPSG code (D6).</summary>
     [GeneratedRegex(@"^EPSG:[0-9]{4,6}$")]
-    private static partial Regex EpsgCode();
+    internal static partial Regex EpsgCode();
 
     /// <summary>Depth 1 gives up to 16 chunks, 3 up to 4,096.</summary>
     internal const int MaxChunkDepth = 3;
@@ -330,6 +330,7 @@ public sealed partial class DrawingService
     {
         var (drawing, error) = await LoadOwnedAsync(key, ct);
         if (drawing is null) return error!;
+        var system = drawing.Crs;
         if (request.Crs is { } crs)
         {
             if (!EpsgCode().IsMatch(crs)) return Problem(400, "drawing.crs", "The coordinate system is an EPSG code, such as EPSG:31370.");
@@ -344,6 +345,8 @@ public sealed partial class DrawingService
         if (request.Linework is { } linework) drawing.Linework = linework;
         Touch(drawing);
         await session.SaveChangesAsync(ct);
+        // Every tab reads the drawing with its system once, when it opens: it opens the drawing again (surveying PRD D25).
+        if (drawing.Crs != system) channels.PublishRestored(key, await CurrentVersionAsync(key, ct));
         return TypedResults.Ok(new { drawing.Name, drawing.Crs, drawing.VerticalDatum, linework = drawing.Linework.ToString() });
     }
 
@@ -1080,6 +1083,16 @@ public sealed partial class DrawingService
         var query = fresh ? session.Query<StorageByOwner, Storage_ByOwner>(IndexWait) : session.Query<StorageByOwner, Storage_ByOwner>();
         var row = await session.FirstOrDefaultAsync(query.Where(r => r.OwnerId == ownerId), ct);
         return row?.Bytes ?? 0;
+    }
+
+    /// <summary>
+    /// The drawing as it is stored now, after a session of its own wrote it: a relational store refuses a write on the row as
+    /// this session read it before. Null when it is gone.
+    /// </summary>
+    internal async Task<Drawing?> ReloadAsync(Drawing drawing, CancellationToken ct)
+    {
+        session.Evict(drawing);
+        return await session.LoadAsync<Drawing>(drawing.Id!, ct);
     }
 
     internal void Touch(Drawing drawing)

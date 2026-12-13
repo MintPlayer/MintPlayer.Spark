@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CadDocument, Layer, PartialDocument, applyOperations, layerAddCommand, toRecords, type Command, type RecordObject } from './index';
+import { CadDocument, Layer, PartialDocument, applyOperations, layerAddCommand, layerNameFrom, toRecords, type Command, type RecordObject } from './index';
 
 // A layer added to the head (D13): the command, its refusals, and the document that sees the layer table it replaces.
 
@@ -26,6 +26,12 @@ describe('the command that adds a layer (D13)', () => {
     const layer = command.operations.find((operation) => operation.op === 'put' && operation.handle === '80');
     expect(layer).toMatchObject({ record: { $t: 'Layer', name: 'Survey', owner: { $h: '3' }, isOn: true, flags: 64 } });
     expect(JSON.stringify(command.operations)).toContain('"SURVEY"');
+  });
+
+  it('takes a name from elsewhere as far as a layer can have it', () => {
+    const records = toRecords(drawing()).records;
+    expect(layerNameFrom(' TOPO/wall: 1 ')).toBe('TOPO_wall_ 1');
+    expect(added(records, layerNameFrom(`${'x'.repeat(300)}*`))).not.toHaveProperty('refused');
   });
 
   it('is refused for an empty name, an invalid one and a duplicate', () => {

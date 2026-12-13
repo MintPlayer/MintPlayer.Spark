@@ -67,14 +67,11 @@ and must be checked before anything depends on them.
 - **Lambert 72 → Lambert 2008**
   ([technical recommendations](https://www.vlaanderen.be/digitaal-vlaanderen/van-lambert-1972-naar-lambert-2008/technische-aanbevelingen)).
   - The NTv2 grid `bd72lb72_etrs89lb08.gsb` (about 1 cm, CC-BY 4.0, in PROJ's datum grids) goes from BD72 to ETRS89.
-  - The hBG18 geoid (EPSG:9909, PROJ grid `be_ign_hBG18.tif`) goes from ETRS89 to Ostend heights (TAW/DNG).
-- **Still unverified:**
-  - the FOD Financiën / AAPD precadastration submission format (only Lambert 72 as the cadastral reference was
-    confirmed);
-  - the Federale Raad van Landmeters-Experten norms for a measurement plan;
-  - the Brussels UrbIS requirements.
-
-  Spike S9 finds them.
+  - The hBG18 geoid (PROJ grid `be_ign_hBG18.tif`) goes from ETRS89 to Ostend heights (TAW/DNG, EPSG:5710). Its
+    operation EPSG:9909 is deprecated in the registry since; the grid is unaffected.
+- **The cadastral plan, the Federale Raad's norms and UrbIS** were researched by S9 (2026-12-13):
+  [mercator_surveying_PRD.md](mercator_surveying_PRD.md) F5. A cadastral plan needs a coordinate file, in Lambert 72 or
+  2008. No norm for a measurement plan's content was found, nor a delivery specification for UrbIS.
 
 ### 2.3 File formats and libraries
 
@@ -210,7 +207,7 @@ and must be checked before anything depends on them.
 | D19 | **Parametric constraints use `@mintplayer/constraint-solver`** (§2.5). Each group is solved in local coordinates around its centroid, so numerics stay well conditioned at Lambert magnitudes. | Mine. S11 confirms the scale. Depends on #699. |
 | D20 | **Coordinate transformations happen in the browser.**<ul><li>proj4js (MIT) and geotiff.js (MIT) apply the pack's grids: NGI's `be_ign_bd72lb72_etrs89lb08.tif` (767 KB) and `be_ign_hBG18.tif` (204 KB).<ul><li>The build downloads the grids from `cdn.proj.org` and checks a pinned SHA-256 for each (Q27).</li><li>The app serves them itself and loads them on first use.</li><li>Both grids are CC BY 4.0, so an About page credits NGI ("(c)2014-2016 Grid created by Nicolas SIMON") and hBG18 (Slobbe et al. 2018, doi:10.5880/isg.2018.003).</li></ul></li><li>Re-projecting a drawing is an editor command that produces operations (D12), so the server needs no PROJ.</li><li>A CRS outside the packs uses proj4js's definition without a grid. The UI marks it as unverified (D6).</li></ul>*Superseded by S6:* PROJ through SharpProj on the server (its native binaries are Windows-only, and the image is Linux). Proj4js's seven-parameter path alone is 11–30 cm from NGI's grid. | Mine, from §2.3. S6 measured it (§5.1). |
 | D21 | **Plotting.**<ul><li>Layouts with viewports, sheet sizes A4–A0 and custom sizes, and plot style tables (pen widths and colours, as CTB/STB).</li><li>Title blocks with fields, a north arrow, a scale bar and a legend.</li><li>A vector PDF is generated **in the browser** from the same display list as the screen.</li></ul> | Mine. Stage 3 picks the PDF writer (pdf-lib, MIT [U], or our own). |
-| D22 | **Field data.** We write our own parsers for coordinate lists (CSV/TXT with a column mapper), Leica GSI-8/16, Trimble JobXML, Sokkia SDR33 and LandXML. Topcon formats follow if S9 finds that they matter. Leica DBX is closed; users export it as LandXML or CSV from Leica Infinity or Captivate. | Mine. The ranking (CSV, GSI, JobXML, LandXML, others) is unverified [U]. |
+| D22 | **Field data.** We write our own parsers for coordinate lists (CSV/TXT with a column mapper), Leica GSI-8/16, Trimble JobXML, Sokkia SDR33 and LandXML. Topcon formats follow if S9 finds that they matter. Leica DBX is closed; users export it as LandXML or CSV from Leica Infinity or Captivate. | Mine. The ranking (CSV, GSI, JobXML, LandXML, others) was unverified. **Revised by S9 (2026-12-13):** coordinate lists and JobXML first, the others when there is a real file to test with ([mercator_surveying_PRD.md](mercator_surveying_PRD.md) D29). |
 | D23 | **GIS formats on the server.** NetTopologySuite (BSD-3 [U]) and its Shapefile and GeoPackage readers and writers handle those formats; GeoJSON and GML are parsed in the browser. Attributes become entity data fields (§3). | Mine |
 | D24 | **The GRB as-built export comes with its validator.**<ul><li>A GRB-basis 3.0.0 template sets the layers and blocks.</li><li>The validator applies the published rules before the upload (§2.2): `AC1015`, 4 decimals, the layer list, closed `GRZ3`/`KNW`, no bulges on `WEGSEGMENT2`, block points except `ZPT`, snapping and no crossings, and `GRB_achtergrond`.</li><li>Errors show on the drawing and as a list, so the surveyor fixes them before Digitaal Vlaanderen's control does.</li></ul> | Mine, from §2.2 |
 | D25 | **Each stage PR is built in milestones.** Every milestone ends type-checked and demoable. The tests run once, at the end of the stage (global rule 6). Mercator gets an E2E host from Stage 1, unlike Iconic. | Mine, global rules |
@@ -241,7 +238,7 @@ code stays as benchmarks in the library that owns it.
 | **S6** | Stage 0 | **Coordinate transformations** (D20) | SharpProj in the Linux Docker image with `bd72lb72_etrs89lb08.gsb` and `be_ign_hBG18.tif`; proj4js with the NTv2 grid in the browser. | Both match NGI's published test points within 1 cm horizontally and 1 cm vertically, and the image size is recorded. **No-go:** the server does every transformation. |
 | **S7** | Stage 0 | **Text, linetypes and hatches on the GPU** (D16) | Outline or MSDF text from TTF, stroke text from SHX/Hershey, linetypes with embedded symbols and text along polylines with arcs (continuous pattern), hatches with 10k boundary vertices and islands. | Output side by side with DWG TrueView on the S4 drawings, and 100k text entities at ≥ 30 fps on desktop |
 | S8 | Stage 2 | **Geometry robustness** (D17) | Offset, trim, extend, fillet and intersection on bulge polylines; our arc-aware code against Clipper2 at 0.1 mm; robust predicates. | A corpus of degenerate cases passes: collinear overlaps, tangent arcs, zero-length segments, self-intersecting offsets, nearly parallel lines.<br>**Done 2026-12-03 (§5.32): our kernel does all five, Clipper2 keeps area booleans.** |
-| S9 | Before Stage 3 | **Belgian deliverables and field formats** (research, no code) | The AAPD precadastration submission format; the FRLE norms for a measurement plan; Brussels UrbIS; the latest Waltopo prescriptions; the GRB-basis 3.0.0 specification and template; which instrument formats Belgian surveyors use; the usual angle unit. | Each answered from a primary source and written into §2.2, and D22, D24 and §9 updated. |
+| S9 | Before Stage 3 | **Belgian deliverables and field formats** (research, no code) | The AAPD precadastration submission format; the FRLE norms for a measurement plan; Brussels UrbIS; the latest Waltopo prescriptions; the GRB-basis 3.0.0 specification and template; which instrument formats Belgian surveyors use; the usual angle unit. | **Done 2026-12-13:** [mercator_surveying_PRD.md](mercator_surveying_PRD.md) §2, with what no primary source confirmed marked there. D24 stands: the GRB still asks for Lambert 72. |
 | S10 | Before Stage 7 | **Point clouds** | Server tiling (COPC; PDAL is BSD [U], or our own) against LAZ decoding in the browser (laz-perf [U licence]); E57 import; streaming 100M points; VPS disk usage. | 100M points browsable at ≥ 30 fps on desktop, and a storage cost per point recorded |
 | S11 | Stage 3 | **Constraints at CAD scale** (D19) | Does `@mintplayer/constraint-solver` hold 2,000 constraints in one group, in metres, at Lambert magnitudes? | Drag frames within 16 ms at p95 on desktop, and no drift at the mm level |
 | S12 | Before Stage 6 | **Terrain model** | A constrained Delaunay triangulation with breaklines and boundaries (cdt2d [U licence] or our own); contours from 1M points. | A TIN of 1M points with 10k breaklines built in under 10 s in a worker, and contours match a reference |
@@ -4252,7 +4249,7 @@ the work went on without reading them. Each is fixed at its cause:
       nothing to load it. The test was written for exactly this (§5.20).
     - **Fix:** the loader is its own entry point, `@mintplayer/mercator-core/bd72-grid` (`bd72-grid.ts`), outside the
       index. `transforms.ts` keeps the grid state and gets `applyBd72Grid(tiff)`. Only the viewer component imports
-      the loader.
+      the loader. (Since 2026-12-13 it takes plain values, so a worker can apply the grid too: mercator_surveying_PRD.md, M9.)
     - Reproduced locally, with the same chunk name and size as on CI; the control passed once its route was
       corrected.
 - **`EndpointConventionsTests` (Spark.Tests 4/4):** `UploadSessionHttp` (D34, `b220fc603`) read the open and
@@ -4778,6 +4775,9 @@ that open, and M4c comes in the same PR.
   - **The cell of a record loaded from a cell is that cell.** Only M5's modify tools change a loaded record, so the
     map from a loaded record to its cell comes with them. Until then, every record a save sends is one the session
     made, and its cell is noted when it is made.
+  - **Since the surveying PRD's S2 (F11, 2026-12-13):** several new entities at once are divided over cells as an import
+    divides them, and a full leaf cell passes new entities on to the cells under it. The rasters are drawn again once, after the
+    last of an edit's saves, and those of one batch share the loading of their cells.
   - **A new entity's cell is placed as the import's tree would:**
     - Walk down from the root along `childOf` until the box straddles the children (that node keeps it), or the walk
       reaches a stored leaf cell (it joins that cell), or the next node has no stored cell under it (a new leaf cell
@@ -7115,6 +7115,9 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
 
 ### Stage 3: surveying and coordinates (PR 4)
 
+**Its PRD and plan are [mercator_surveying_PRD.md](mercator_surveying_PRD.md)** (2026-12-13), which details this list and
+revises it where real surveys say otherwise.
+
 Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished plans leave Mercator as DWG/DXF.
 
 - Spikes S9 and S11.
@@ -7126,7 +7129,8 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 - **COGO:**
   - polar point (bearing and distance), and intersections: bearing-bearing, distance-distance, bearing-distance;
   - perpendicular foot, chainage and offset (orthogonal survey along a base line), and inverse;
-  - free station (resection) and traverse with adjustment (Bowditch, least squares);
+  - ~~free station (resection) and traverse with adjustment (Bowditch, least squares);~~ left out on 2026-12-13 (owner): the
+    instruments compute them already (`docs/mercator_surveying_PRD.md` D33);
   - **Helmert and affine transformations** from identical points, with residuals, to fit old plans;
   - **parcel division by area** (parallel to a side, through a point, perpendicular), and area reports.
 - **CRS:** per drawing, with re-projection on import and export (D6, D20). Lambert 72 ↔ 2008 with NGI's grid.

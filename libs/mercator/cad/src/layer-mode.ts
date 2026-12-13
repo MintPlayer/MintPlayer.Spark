@@ -44,7 +44,11 @@ export function layerModeCommand(name: string, handle: string, record: RecordObj
   if (layerModeOf(record, appIds) === mode) return null;
   const rest = (typeof record['flags'] === 'number' ? record['flags'] : 0) & ~(FROZEN | LOCKED);
   const flags = rest | (mode === 'hidden' ? FROZEN : 0) | (mode === 'snap' || mode === 'frozen' ? LOCKED : 0);
-  const changed = withRecordKeyValues(record, LAYER_APP, mode === 'frozen' ? { [NO_SNAP]: true } : {}, appIds);
+  // Only `noSnap`: the layer may hold a survey point's labels too, which its data say (`POINT_LABEL_KEY`).
+  const values = new Map(recordKeyValues(record, LAYER_APP, appIds));
+  if (mode === 'frozen') values.set(NO_SNAP, true);
+  else values.delete(NO_SNAP);
+  const changed = withRecordKeyValues(record, LAYER_APP, values, appIds);
   if (flags === 0) delete changed['flags'];
   else changed['flags'] = flags;
   delete changed['isOn'];

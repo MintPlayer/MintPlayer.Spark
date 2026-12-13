@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { bd72Grid, crossesBd72 } from '@mintplayer/mercator-core';
 import {
   SparkProgress,
   SparkUploadSessionsService,
@@ -8,9 +9,13 @@ import {
   type SparkUploadSession,
 } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { loadLambertGrid } from '../viewer/crs/lambert-grid';
+import { pointLabelNames } from '../viewer/points/point-label-names';
+import type { ConvertJob } from './convert-records';
 import {
   IMPORT_RASTERS,
   importFormatOfHead,
+  type ConversionReport,
   type ImportFormat,
   type ImportManifest,
   type ImportManifestCell,
@@ -65,6 +70,27 @@ export function importPhases(format: ImportFormat, fileBytes: number, t: (key: s
     { key: 'upload', label: t('app.importUpload'), unit: 'bytes' },
     { key: 'commit', label: t('app.importCommit'), unit: 'none' },
   ];
+}
+
+/** A conversion's phases (surveying PRD D26): the drawing is read from the server, converted, and goes back as an import does. */
+export function convertPhases(t: (key: string) => string): SparkProgressPhaseDefinition[] {
+  return [
+    { key: 'store', label: t('app.convertRead'), unit: 'items' },
+    { key: 'entities', label: t('app.convertEntities'), unit: 'items' },
+    { key: 'cells', label: t('app.importCells'), unit: 'items' },
+    { key: 'rasters', label: t('app.importRasters'), unit: 'items' },
+    { key: 'upload', label: t('app.importUpload'), unit: 'bytes' },
+    { key: 'commit', label: t('app.importCommit'), unit: 'none' },
+  ];
+}
+
+/** A conversion of a drawing to another coordinate system (surveying PRD D26). */
+export interface ConvertOptions extends ImportOptions {
+  job: ConvertJob;
+  /** Writes the saved drawing into the OPFS directory, and answers the version it stands at. */
+  store: (directory: string, progress: (done: number, total: number) => void) => Promise<number>;
+  /** Called once everything is converted, before anything goes to the server: a rejection stops there. */
+  review: (report: ConversionReport) => Promise<void>;
 }
 
 /** The format of a file, by its first bytes (`importFormatOfHead`). */
@@ -127,7 +153,7 @@ export class DrawingImportService {
    * it); otherwise the worker removes it. With `rasters`, the worker draws the layouts' rasters after the cells (S16).
    */
   async stream(
-    file: Blob,
+    source: Blob | ConvertJob,
     directory: string,
     keep: boolean,
     onProgress?: (progress: StreamImportProgress) => void,
@@ -146,9 +172,10 @@ export class DrawingImportService {
           if ('progress' in event.data) onProgress?.(event.data);
           else resolve(event.data);
         };
-        // The worker dies on running out of memory; say so rather than wait forever.
-        worker.onerror = (event) => resolve({ ok: false, error: event.message || 'The import ran out of memory.' });
-        worker.postMessage({ file, directory, keep, rasters } satisfies StreamImportRequest);
+        // A worker that dies says nothing: its memory ran out, or a deploy took its file away while this page was open.
+        worker.onerror = (event) => resolve({ ok: false, error: event.message || this.lang.t('app.importStopped') });
+        const read = source instanceof Blob ? { file: source } : { file: null, convert: source, grid: (crossesBd72(source.from, source.to) && bd72Grid()) || undefined };
+        worker.postMessage({ ...read, directory, keep, rasters, pointLabels: pointLabelNames((key) => this.lang.t(key)) } satisfies StreamImportRequest);
       });
       if (!response.ok) throw new Error(response.error);
       return response;
@@ -166,20 +193,40 @@ export class DrawingImportService {
     return await withImportDirectory((directory) => this.run(key, version, file, directory, progress, signal));
   }
 
+  /**
+   * Converts a drawing to another coordinate system (surveying PRD D26): the saved drawing is read, converted as an import is
+   * read, and takes the old content's place in one step, its system with it. Nothing is replaced before `review` resolves.
+   */
+  async convert(key: string, { job, store, review, signal, progress: show }: ConvertOptions): Promise<ImportOutcome> {
+    if (crossesBd72(job.from, job.to) && !(await loadLambertGrid())) throw new Error(this.lang.t('app.convertNoGrid'));
+    const progress = new SparkProgress(convertPhases((name) => this.lang.t(name)));
+    show?.(progress);
+    return await withImportDirectory(async (directory) => {
+      progress.start('store');
+      const version = await store(directory, (done, total) => progress.report('store', done, total)).catch((error: unknown) => {
+        progress.fail();
+        throw error;
+      });
+      progress.finish('store');
+      return await this.run(key, version, job, directory, progress, signal, review);
+    });
+  }
+
   private async run(
     key: string,
     version: number,
-    file: Blob,
+    source: Blob | ConvertJob,
     directory: string,
     progress: SparkProgress,
     signal: AbortSignal | undefined,
+    review?: (report: ConversionReport) => Promise<void>,
   ): Promise<ImportOutcome> {
     let session: SparkUploadSession<{ generation: string }> | null = null;
     try {
       let started = performance.now();
       let phase: string | null = null;
       const streamed = await this.stream(
-        file,
+        source,
         directory,
         true,
         (report) => {
@@ -195,6 +242,7 @@ export class DrawingImportService {
       progress.finish('cells');
       progress.finish('rasters');
       const workerMs = Math.round(performance.now() - started);
+      if (streamed.conversion !== null) await review?.(streamed.conversion);
 
       const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(directory);
       const { parts, head } = await importParts(folder);
@@ -212,7 +260,8 @@ export class DrawingImportService {
 
       started = performance.now();
       progress.start('commit');
-      const committed = await this.sessions.commit<{ version: number; generation: string }>(session, { head }, { signal });
+      const crs = source instanceof Blob ? undefined : source.to;
+      const committed = await this.sessions.commit<{ version: number; generation: string }>(session, { head, crs }, { signal });
       progress.finish('commit');
       session = null;
       return {

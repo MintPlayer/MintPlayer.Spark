@@ -8,6 +8,7 @@ import {
   HatchLineEdge,
   HatchPolylineEdge,
   Insert,
+  isSurveyPoint,
   Line,
   LwPolyline,
   LwPolylineVertex,
@@ -187,6 +188,11 @@ class Importer {
   }
 
   private insertOf(insert: Insert, depth: number): Entity[] {
+    // A survey point is a point already, and stays one with its number (surveying PRD D1).
+    if (isSurveyPoint(insert)) {
+      insert.attributes.forEach((label) => this.scaleText(label));
+      return [insert];
+    }
     if (this.options.blocks === 'points') {
       const point = new Point();
       point.location = new XYZ(insert.insertPoint.x, insert.insertPoint.y, 0);

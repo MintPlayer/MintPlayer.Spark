@@ -28,6 +28,13 @@ const taggedOf = (value: RecordValue | undefined): { tag: string; value: RecordV
   return isObject(body) && typeof body['tag'] === 'string' ? { tag: body['tag'], value: body['value'] } : undefined;
 };
 
+/** What the record's group of `app` holds, each value with its tag; empty when it has none. */
+export function recordGroup(record: RecordObject, app: string, appIds: ReadonlyMap<string, string> = new Map()): { readonly [member: string]: RecordValue }[] {
+  const group = groupsOf(record).find((candidate) => appNameOf(candidate, appIds) === app);
+  const records = isObject(group) && Array.isArray(group['records']) ? group['records'] : [];
+  return records.map((value) => (isObject(value) && isObject(value['$o']) ? value['$o'] : {}));
+}
+
 /** The handles of the APPID table's records with their names, for `recordKeyValues` and the commands that read xdata. */
 export function appIdNamesOf(records: Iterable<readonly [string, RecordObject]>): Map<string, string> {
   const names = new Map<string, string>();

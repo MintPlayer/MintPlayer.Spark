@@ -1,0 +1,86 @@
+/* The problems scroll by themselves, as the list of points does: the redraw below them stays in view. */
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.surveys {
+  flex: 1 1 0;
+  min-height: 6rem;
+  overflow-y: auto;
+}
+
+.survey {
+  padding-block-end: 0.75rem;
+
+  h3 {
+    font-size: 1rem;
+  }
+}
+
+.none {
+  margin: 0;
+  color: var(--bs-secondary-color);
+}
+
+.redraw {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 0.5rem;
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid var(--bs-border-color);
+
+  bs-alert {
+    margin: 0;
+  }
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.plan {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 10rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-inline-start: 0.5rem;
+    border-inline-start: 4px solid transparent;
+    overflow-wrap: anywhere;
+  }
+
+  /* The colours of the viewer's planned lines. */
+  .add,
+  .change {
+    border-color: #43a047;
+  }
+
+  .remove {
+    border-color: #e53935;
+  }
+
+  .by-hand {
+    border-color: #ffb300;
+  }
+
+  button {
+    padding: 0 0.5rem;
+    font-size: inherit;
+  }
+}

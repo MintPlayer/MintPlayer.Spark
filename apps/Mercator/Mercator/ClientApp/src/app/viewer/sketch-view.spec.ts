@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { viewIndexOf, type TiledView } from '@mintplayer/mercator-render';
 import { SketchView, stageSize, stageStyle, type SketchElements } from './sketch-view';
 
 /** A pane's content of a size on screen, its canvas counting what is copied into it and cleared from it. */
@@ -38,6 +39,17 @@ describe('SketchView (PRD §5.56)', () => {
     expect(sketch.getView()).toEqual({ x: 1, y: 2, pixel: 3 });
     sketch.setView({ x: 4, y: 5, pixel: 6 });
     expect(sketch.fitting).toBe(false);
+  });
+
+  it('knows the box of what this session drew beside what the drawing opened with', () => {
+    const sketch = new SketchView(true, () => () => undefined);
+    expect(sketch.extent()).toBeNull();
+    sketch.edits = [5, 5, 30, 8];
+    expect(sketch.extent()).toEqual([5, 5, 30, 8]);
+    sketch.tiled = { index: { ...viewIndexOf([], []), extent: [0, 0, 10, 10] } } as unknown as TiledView;
+    expect(sketch.extent()).toEqual([0, 0, 30, 10]);
+    sketch.edits = null;
+    expect(sketch.extent()).toEqual([0, 0, 10, 10]);
   });
 
   it('measures its canvas in device pixels, and is not on screen without a size there', () => {

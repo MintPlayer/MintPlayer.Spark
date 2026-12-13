@@ -1,27 +1,33 @@
 {
   "version": 2,
-  "modelHash": "285d7668f36f624903a2e637254587bc6b3d47e9804cf5aeb319bbc25a907ab0",
-  "contextRoots": "dd59adb4668ebbaa2352182949ed01cc80679cc316e1b7a391118e416c7be136",
-  "modelFiles": "15e65b4d3f5e2a039438c294f16cff9e545fc4bf96b69de2050fbef3f30a4e06",
+  "modelHash": "f3f9ca02274451deeddac4fa05eb2f73eb639ca5fd80c4745a8fe2ba5829ad3c",
+  "contextRoots": "4ce6dbf7463287bb067642c5e397b7a88a0414594c879340fee8264aaecc0a0f",
+  "modelFiles": "4b2e66059a2f3ea33dc49fba59f96e09b45c9c8e6ff6dd5a9f42c72e3a409312",
   "files": {
+    "CodeFeature.json": "4a58093a62a259aa8127c459cc3fb3a60ba0d177c0324d6ec2e4aa64eed42d0b",
+    "CodeLibrary.json": "c7f883d79fa3eaf1a1a9d5015b1356e8e10367c18639481593f617a6c4350e23",
+    "CodeWord.json": "ab8b2dc73dc77f5d0e679024694e17fe8f8ce237d2436109bba9ddd525883649",
     "Drawing.json": "8903a7f7f611d360738ef7bb4e7047c1762727fd39002fb10a6c15eb7edd5232",
     "Folder.json": "24a73afb2151864dfa93cb22ec5490036b64e924450f51b691c249b6c6d94fc2",
     "ImportReport.json": "ae882eb6d9799089d6a510b63174f9baa4c6be798e97af01ebf3eb6f7385808e",
     "MercatorLayer.json": "61ae116cfffaa8c4043deb0042d33441aca7147cf81f7c22c634d41dc7b5406f",
     "MercatorLinetype.json": "69b1b5bfabac1b25c524539c940fce933cd3be2cca5e1964603693b39f79ef3b",
-    "MercatorShape.json": "2cf3230a511c39955ece95d1a23ff4a51a5b660d8fc4ad1b7f8955fa53c08a80",
+    "MercatorShape.json": "3135a9c4531a6cb743ed41f0e80c029b0dfc661d39f841605ceba9ed5a5e13ec",
     "PasskeyRename.json": "efd6a49e2c20d8420f48f546557fe7605a0553d3f4ce50ec8ae62876ce86714e",
     "PasskeyRow.json": "902d6e7e53ac01ab224b90bdd486b9ba3f4ee27273fe667c907312aac3541b33",
     "Passkeys.json": "738742f13217adeeb4724f72f968923099f7d7210cee1133dfd6707eb55856ce",
     "SparkUser.json": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
   },
   "entities": {
+    "CodeFeature": "489c04193c11f32a897e5e6c0cf1d64b07408425c073afbf2ab1ac0fe63bc4ff",
+    "CodeLibrary": "c2a9c3ebff070e426ac12b9db1f124829b236619201906a10981c3033b9116ce",
+    "CodeWord": "23967f03e9ff2cce63fec4d3cc0d630b4c7b1d99669f5be308f73ac6ea8531b5",
     "Drawing": "f5e4d0bc212cd15b6416794a7472dbcea52feb0051a935a7bee1dd6696a2f395",
     "Folder": "2bf33d16a32c321eb6e272addf2c680eac5cd18ab3bc4f4aaeaec68779f58b6c",
     "ImportReport": "73b7ffb53f609ee0c31ec685cb34dca95ed0f6f9a5e5903ccfcf5e8660d020e7"
   },
   "configFiles": {
-    "actions.json": "d3428ef2f2d3f4085c42dc92285bca12f72a31ad5998a6dd83214300db44cbc9"
+    "actions.json": "f02dc8c358db3e4a70efca2df1e6be3d55b2b694f99a25b0d82b1506b243d5c9"
   },
   "libraries": {
     "authorization": "MintPlayer.Spark.Authorization",
@@ -41,7 +47,7 @@
       "authorization": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
     },
     "actions.json": {
-      "app": "14fb84244fd898484bc8d37ecb34be7b77d82b8cc88079caf4e693a047cb8fbe",
+      "app": "0dc13f852cc4d8b6750d6915510c2271997872fd31c689198820a1837b4dc6d8",
       "authorization": "fb0d34fa66e732b157e4e222fb9c357e4219cf6d85177473103874e8c1090427",
       "spark": "5974b38c8164cafbfb22c012c52fb46dd27264181d772b9f004de1829d1838e6"
     }

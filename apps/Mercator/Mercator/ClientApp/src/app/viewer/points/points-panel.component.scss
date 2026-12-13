@@ -1,0 +1,96 @@
+/*
+ * The points window's list takes what its window leaves: it scrolls inside, so the search box and the counts stay in view.
+ * A window narrower than the columns scrolls the list sideways.
+ */
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  font-size: 0.875rem;
+}
+
+.points {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+
+  // bs-form's own <form>, which holds the rows below.
+  > ::ng-deep form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    min-height: 0;
+    padding: 0.5rem;
+  }
+}
+
+.none {
+  margin: 0;
+  padding: 0.5rem;
+  color: var(--bs-secondary-color);
+}
+
+.tools,
+.foot {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.foot {
+  min-height: 2rem;
+
+  bs-checkbox {
+    margin-inline-start: auto;
+  }
+}
+
+.search {
+  flex: 1 1 8rem;
+  width: auto;
+  min-width: 0;
+}
+
+.list {
+  flex: 1 1 0;
+  min-height: 6rem;
+}
+
+// A row is 32 px, as the list counts: a survey is long, and the table's own padding gives half the points.
+.list ::ng-deep :is(tbody td, tbody th) {
+  height: 2rem;
+  padding-block: 0.25rem;
+}
+
+// The whole cell takes the double click, an empty one too.
+.cell {
+  display: block;
+  min-height: 1.25rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.twice,
+.not-fixed {
+  color: var(--bs-danger-text-emphasis);
+  font-weight: 600;
+}
+
+// The field stands where the text stood: the row keeps its height.
+.field {
+  width: calc(100% + 0.5rem);
+  min-height: 0;
+  margin: -0.125rem -0.25rem;
+  padding: 0 0.1875rem;
+  font-size: inherit;
+  line-height: 1.25rem;
+}

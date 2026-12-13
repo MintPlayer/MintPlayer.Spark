@@ -1,0 +1,27 @@
+<bs-modal [open]="open()" (openChange)="open.set($event)">
+  <ng-container *bsModalHeader>{{ 'app.cmdSetCrs' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the controls need their own <bs-form> for their styles. -->
+    <bs-form data-set-crs>
+      <p>{{ 'app.crsSetLead' | t }}</p>
+      <div class="systems" role="radiogroup" [attr.aria-label]="'app.cmdSetCrs' | t">
+        @for (system of systems; track system.code) {
+          <bs-radio name="drawing-crs" [title]="'app.crsSystemTitle' | t" [value]="system.code" [checked]="chosen() === system.code" [disabled]="busy()" (checkedChange)="chosen.set(system.code)" [attr.data-crs-choice]="system.code">
+            {{ system.name }}
+          </bs-radio>
+        }
+      </div>
+      @if (doubt(); as text) {
+        <bs-alert color="warning" data-crs-doubt>{{ text }}</bs-alert>
+      }
+      <p class="note">{{ 'app.crsSetNote' | t }}</p>
+      @if (error(); as message) {
+        <bs-alert color="danger" data-crs-error>{{ message }}</bs-alert>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.crsCancelTitle' | t" (click)="open.set(false)">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="busy()" [title]="'app.crsSetApplyTitle' | t" (click)="apply()" data-crs-apply>{{ 'app.crsSetApply' | t }}</button>
+  </ng-container>
+</bs-modal>

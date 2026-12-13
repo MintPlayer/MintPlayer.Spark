@@ -477,7 +477,7 @@ public sealed class DrawingServiceTests : MercatorTest
         private readonly List<ClientOperation> operations = [];
         public IReadOnlyList<ClientOperation> Operations => operations;
         public void Navigate(PersistentObject po) => throw new NotSupportedException();
-        public void Navigate(Guid objectTypeId, string id) => throw new NotSupportedException();
+        public void Navigate(Guid objectTypeId, string id) => operations.Add(new NavigateOperation { ObjectTypeId = objectTypeId, Id = id });
         public void Navigate(string routeName) => operations.Add(new NavigateOperation { RouteName = routeName });
         public void Notify(string message, NotificationKind kind = NotificationKind.Info, TimeSpan? duration = null)
             => operations.Add(new NotifyOperation { Message = message, Kind = kind });
@@ -680,6 +680,30 @@ public sealed class DrawingServiceTests : MercatorTest
 
         // A refused put stores nothing, so it says nothing.
         Status(await PutRasterAsync(sp, key, raster, 3, Webp(3), Webp(4))).Should().Be(409);
+        tab.HasMessage.Should().BeFalse();
+
+        tab.Close();
+        await run;
+    }
+
+    [Fact]
+    public async Task Another_coordinate_system_has_every_tab_open_the_drawing_again()
+    {
+        var sp = Container(new User("users/1"));
+        var key = await CreateAsync(sp);
+        Status(await ApplyAsync(sp, key, 1, UpsertIn("pack:0", "B1"))).Should().Be(200);
+        var tab = new LiveSocket();
+        var run = sp.GetRequiredService<DrawingChannels>().RunAsync(key, tab, default);
+
+        Status(await Call(sp, s => s.UpdateAsync(key, new UpdateDrawingRequest(null, "EPSG:3812", null, null), default))).Should().Be(200);
+        using (var message = JsonDocument.Parse(await tab.NextAsync()))
+        {
+            message.RootElement.GetProperty("type").GetString().Should().Be("restored");
+            message.RootElement.GetProperty("version").GetInt64().Should().Be(2, "the shapes did not change");
+        }
+
+        // The same system again, or another name, changes nothing that a tab shows of the drawing itself.
+        Status(await Call(sp, s => s.UpdateAsync(key, new UpdateDrawingRequest("Renamed", "EPSG:3812", null, null), default))).Should().Be(200);
         tab.HasMessage.Should().BeFalse();
 
         tab.Close();
@@ -927,6 +951,23 @@ public sealed class DrawingServiceTests : MercatorTest
         JsonSerializer.SerializeToElement(again.Body, JsonSerializerOptions.Web).GetProperty("version").GetInt64().Should().Be(3);
         Status(await ApplyAsync(sp, key, 3, UpsertIn("pack:0", "B2"))).Should().Be(200);
         (await CellRecordsAsync(sp, key, import.State!, "pack:0")).Keys.Should().BeEquivalentTo(["B1", "B2"]);
+    }
+
+    [Fact]
+    public async Task A_converted_drawing_is_committed_with_its_new_system()
+    {
+        var sp = Container(new User("users/1"));
+        var key = await CreateAsync(sp);
+
+        var import = await ImportAsync(sp, "users/1", key, 1);
+        var refused = await Upload(sp, h => h.CommitAsync(import, Json("""{"head":{"schema":1},"crs":"Lambert"}"""), default));
+        refused.Status.Should().Be(400);
+
+        var committed = await Upload(sp, h => h.CommitAsync(import, Json("""{"head":{"schema":1},"crs":"EPSG:3812"}"""), default));
+        committed.Succeeded.Should().BeTrue();
+        using var session = Store.OpenSession();
+        (await session.LoadAsync<Drawing>(DrawingService.DrawingId(key)))!.Crs.Should().Be("EPSG:3812");
+        (await session.LoadAsync<DrawingContent>(DrawingService.ContentId(key)))!.Version.Should().Be(2);
     }
 
     [Fact]

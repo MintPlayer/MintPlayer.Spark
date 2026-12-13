@@ -1,0 +1,161 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="lg" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdParcels' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-parcels>
+      @if (host().reading()) {
+        <p data-parcels-reading>{{ 'app.parcelsReading' | t }}</p>
+      }
+      @if (host().failed()) {
+        <bs-alert color="danger" data-parcels-failed>{{ 'app.parcelsFailed' | t }}</bs-alert>
+      }
+      @if (leftOut(); as text) {
+        <bs-alert color="warning" data-parcels-left-out>{{ text }}</bs-alert>
+      }
+
+      @if (host().rows(); as rows) {
+        @if (rows.length > 0) {
+          <div class="parcels" data-parcels-list>
+            <bs-table>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'app.parcelsName' | t }}</th>
+                  <th scope="col" class="number">{{ 'app.parcelsArea' | t }} ({{ host().areaUnit() }})</th>
+                  <th scope="col" class="number">{{ 'app.parcelsPerimeter' | t }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of rows; track row.handle; let i = $index) {
+                  <tr>
+                    <td>
+                      <input
+                        type="text"
+                        autocomplete="off"
+                        spellcheck="false"
+                        [attr.aria-label]="'app.parcelsName' | t"
+                        [title]="'app.parcelsNameTitle' | t"
+                        [value]="row.name"
+                        (input)="host().rename(i, value($event))"
+                        [attr.data-parcels-name]="i"
+                      />
+                      @if (problem(host().problems().parcels.get(i)); as text) {
+                        <small class="problem" [attr.data-parcels-problem]="i">{{ text }}</small>
+                      }
+                    </td>
+                    <td class="number" [attr.data-parcels-area]="i">{{ host().area(row.area) }}</td>
+                    <td class="number">{{ host().length(row.perimeter) }}</td>
+                  </tr>
+                }
+                @if (rows.length > 1) {
+                  <tr class="total" data-parcels-total>
+                    <th scope="row">{{ 'app.parcelsReportTotal' | t }}</th>
+                    <td class="number">{{ host().area(host().totalArea()) }}</td>
+                    <td></td>
+                  </tr>
+                }
+              </tbody>
+            </bs-table>
+          </div>
+
+          @for (row of rows; track row.handle; let i = $index) {
+            <details class="corners" [attr.data-parcels-corners]="i">
+              <summary [title]="'app.parcelsCornersTitle' | t">{{ row.name }} · {{ cornerCount(row) }}</summary>
+              <bs-table>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'app.parcelsReportCorner' | t }}</th>
+                    <th scope="col" class="number">{{ 'app.parcelsReportX' | t }}</th>
+                    <th scope="col" class="number">{{ 'app.parcelsReportY' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (corner of row.corners; track $index) {
+                    <tr>
+                      <td>{{ corner.name }}</td>
+                      <td class="number">{{ host().length(corner.x) }}</td>
+                      <td class="number">{{ host().length(corner.y) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </bs-table>
+            </details>
+          }
+
+          <h3 class="section">{{ 'app.parcelsReportSection' | t }}</h3>
+          <bs-grid stopFullWidthAt="never">
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="4" for="parcels-format">{{ 'app.parcelsFormat' | t }}</label>
+              <div [xxs]="7" [sm]="5">
+                <bs-select id="parcels-format" [title]="'app.parcelsFormatTitle' | t" [ngModel]="format()" (ngModelChange)="format.set($event)" data-parcels-format>
+                  <option ngValue="text">{{ 'app.parcelsFormatText' | t }}</option>
+                  <option ngValue="html">{{ 'app.parcelsFormatHtml' | t }}</option>
+                </bs-select>
+              </div>
+              <div [xxs]="5" [sm]="3">
+                <button type="button" [color]="colors.primary" [title]="'app.parcelsSaveReportTitle' | t" (click)="saveReport()" data-parcels-save-report>{{ 'app.parcelsSave' | t }}</button>
+              </div>
+            </div>
+          </bs-grid>
+
+          <h3 class="section">{{ 'app.parcelsFileSection' | t }}</h3>
+          <bs-grid stopFullWidthAt="never">
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="4" for="parcels-author">{{ 'app.parcelsAuthor' | t }}</label>
+              <div [xxs]="12" [sm]="8">
+                <input id="parcels-author" type="text" autocomplete="name" [title]="'app.parcelsAuthorTitle' | t" [value]="host().author()" (input)="host().author.set(value($event))" data-parcels-author />
+                @if (problem(host().problems().fields.get('author')); as text) {
+                  <small class="problem" data-parcels-problem="author">{{ text }}</small>
+                }
+              </div>
+            </div>
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="4" for="parcels-surveyor">{{ 'app.parcelsSurveyor' | t }}</label>
+              <div [xxs]="12" [sm]="8">
+                <input id="parcels-surveyor" type="text" autocomplete="off" spellcheck="false" [title]="'app.parcelsSurveyorTitle' | t" [value]="host().surveyorId()" (input)="host().surveyorId.set(value($event))" data-parcels-surveyor />
+                @if (problem(host().problems().fields.get('surveyorId')); as text) {
+                  <small class="problem" data-parcels-problem="surveyorId">{{ text }}</small>
+                }
+              </div>
+            </div>
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="4" for="parcels-date">{{ 'app.parcelsDate' | t }}</label>
+              <div [xxs]="8" [sm]="5">
+                <input id="parcels-date" type="date" [title]="'app.parcelsDateTitle' | t" [value]="host().planDate()" (input)="host().planDate.set(value($event))" data-parcels-date />
+              </div>
+              <div [xxs]="4" [sm]="3">
+                <button type="button" [color]="colors.secondary" [title]="'app.parcelsTodayTitle' | t" (click)="host().setToday()" data-parcels-today>{{ 'app.parcelsToday' | t }}</button>
+              </div>
+              @if (problem(host().problems().fields.get('planDate')); as text) {
+                <small class="problem wide" data-parcels-problem="planDate">{{ text }}</small>
+              }
+            </div>
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="4" for="parcels-lot">{{ 'app.parcelsLot' | t }}</label>
+              <div [xxs]="12" [sm]="8">
+                <input id="parcels-lot" type="text" autocomplete="off" [title]="'app.parcelsLotTitle' | t" [value]="host().lotNumber()" (input)="host().lotNumber.set(value($event))" data-parcels-lot />
+              </div>
+            </div>
+            <div bsRow class="field">
+              <div [xxs]="12" [sm]="4" class="label">{{ 'app.parcelsSystem' | t }}</div>
+              <div [xxs]="12" [sm]="8" data-parcels-system>
+                {{ host().systemName() || ('app.parcelsNoSystem' | t) }}
+                @if (host().system() === undefined) {
+                  <small class="problem" data-parcels-problem="coordinateSystem">{{ 'app.parcelsSystemMissing' | t }}</small>
+                }
+              </div>
+            </div>
+            <div bsRow class="field">
+              <div [xxs]="12" [sm]="4"></div>
+              <div [xxs]="12" [sm]="8">
+                <button type="button" [color]="colors.primary" [title]="'app.parcelsSaveFileTitle' | t" (click)="saveCadastral()" data-parcels-save-file>{{ 'app.parcelsSaveFile' | t }}</button>
+              </div>
+            </div>
+          </bs-grid>
+        }
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.parcelsCloseTitle' | t" (click)="dismissed.emit()" data-parcels-close>{{ 'app.parcelsClose' | t }}</button>
+  </ng-container>
+</bs-modal>

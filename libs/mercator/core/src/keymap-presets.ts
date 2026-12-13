@@ -107,6 +107,7 @@ const WHEN: Readonly<Record<string, When>> = {
   clipboardCopyBase: 'idle',
   pasteOriginal: 'idle',
   pasteAtPoint: 'idle',
+  pasteSpecial: 'idle',
   duplicate: 'idle',
   copyStyle: 'idle',
   pasteStyle: 'idle',

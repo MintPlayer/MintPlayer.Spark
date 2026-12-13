@@ -1,0 +1,8 @@
+<bs-form>
+  <bs-select [ngModel]="chosen()" (ngModelChange)="choose($event)" data-style-item-select>
+    <option [ngValue]="''">{{ 'app.codeStyleNone' | t }}</option>
+    @for (choice of choices(); track choice.key) {
+      <option [ngValue]="choice.key">{{ choice.label }}</option>
+    }
+  </bs-select>
+</bs-form>

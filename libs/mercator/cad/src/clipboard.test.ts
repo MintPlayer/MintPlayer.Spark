@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksInCreationOrder, buildClipboardPayload, headTargetsOf, missingHeads, remapHeadReferences, skipUnsupported, withoutPlacement, type ClipboardShape, type HeadTargets } from './clipboard';
+import { blocksInCreationOrder, buildClipboardPayload, headTargetsOf, missingHeads, shapeRemapper, skipUnsupported, withoutPlacement, type ClipboardShape, type HeadTargets } from './clipboard';
 import type { Command, Operation } from './edits';
 import type { RecordObject } from './records';
 import { layerCopyCommand, lineTypeAddCommand, textStyleAddCommand } from './table-add';
@@ -70,8 +70,7 @@ describe('the clipboard payload', () => {
     expect(p.heads.appIds.map((row) => [row.handle, row.name])).toEqual([['60', 'Survey_App']]);
     expect(missingHeads(p.heads, { layers: ['0'], lineTypes: [], textStyles: [], dimStyles: [], blocks: [], appIds: ['ACAD'] }).appIds.map((row) => row.name)).toEqual(['Survey_App']);
     expect(missingHeads(p.heads, { layers: ['0'], lineTypes: [], textStyles: [], dimStyles: [], blocks: [], appIds: ['SURVEY_APP'] }).appIds).toEqual([]);
-    const { value, unmapped } = remapHeadReferences(tagged[0][1], p.heads, targets({ layers: [['0', '11']], appIds: [['SURVEY_APP', '9A']] }));
-    expect(unmapped).toEqual([]);
+    const value = remapped(tagged[0][1], targets({ layers: [['0', '11']], appIds: [['SURVEY_APP', '9A']] }), p.heads);
     expect((value['extendedData'] as RecordObject[])[0]['appId']).toEqual({ $h: '9A' });
   });
 
@@ -98,51 +97,63 @@ const targets = (over: Partial<Record<keyof HeadTargets, [string, string][]>> = 
   appIds: headTargetsOf(over.appIds ?? []),
 });
 
+/** One record as the target takes it, on its own. */
+const remapped = (record: RecordObject, to: HeadTargets, from = payload().heads): RecordObject => shapeRemapper(from, to, (handle) => `~${handle}`)([['B6', record]])[0][1];
+
 describe('remapping head references by name (D31)', () => {
-  it('maps a layer the target has under another case, and keeps $t and every other reference', () => {
-    const p = payload();
+  it('maps a layer the target has under another case, and keeps $t', () => {
     const record: RecordObject = { ...line[0][1], layer: { $h: '10', $t: 'Layer' } };
-    const { value, unmapped } = remapHeadReferences(record, p.heads, targets({ layers: [['SURVEY', '7F']], lineTypes: [['DASHED', '70']] }));
-    expect(unmapped).toEqual([]);
+    const value = remapped(record, targets({ layers: [['SURVEY', '7F']], lineTypes: [['DASHED', '70']] }));
     expect(value['layer']).toEqual({ $h: '7F', $t: 'Layer' });
     expect(value['lineType']).toEqual({ $h: '70' });
-    expect(value['owner']).toEqual({ $h: '41' });
     expect(line[0][1]['layer']).toEqual({ $h: '10' });
   });
 
-  it('removes a reference to a missing layer and reports it once', () => {
-    const p = payload();
-    const records: RecordObject[] = [line[0][1], { ...line[0][1], start: { x: 2, y: 2 } }];
-    const { value, unmapped } = remapHeadReferences(records, p.heads, targets({ lineTypes: [['Dashed', '70']] }));
-    expect(unmapped).toEqual([{ kind: 'layers', name: 'Survey' }]);
-    expect(value[0]).not.toHaveProperty('layer');
-    expect(value[1]).not.toHaveProperty('layer');
-    expect(value[0]['lineType']).toEqual({ $h: '70' });
+  it('removes a reference to a missing layer', () => {
+    const value = remapped(line[0][1], targets({ lineTypes: [['Dashed', '70']] }));
+    expect(value).not.toHaveProperty('layer');
+    expect(value['lineType']).toEqual({ $h: '70' });
   });
 
   it('maps a linetype inside a layer record and a text style inside a linetype segment', () => {
     const p = payload();
     const t = targets({ lineTypes: [['dashed', '71']], textStyles: [['STANDARD', '72']] });
-    const layer = remapHeadReferences(p.heads.layers.find((row) => row.name === 'Survey')!.record, p.heads, t).value;
+    const layer = remapped(p.heads.layers.find((row) => row.name === 'Survey')!.record, t);
     expect(layer['lineType']).toEqual({ $h: '71' });
-    expect(layer['owner']).toEqual({ $h: '3' });
-    const lineType = remapHeadReferences(p.heads.lineTypes[0].record, p.heads, t).value as unknown as { segments: { style: unknown }[] };
+    const lineType = remapped(p.heads.lineTypes[0].record, t) as unknown as { segments: { style: unknown }[] };
     expect(lineType.segments[0].style).toEqual({ $h: '72' });
   });
 
-  it("drops, with the shape's own handles given, every reference out of the shape that is no head row (S7)", () => {
-    const p = payload();
+  it('turns an array item that cannot be mapped into null, and leaves out one that is no head row', () => {
+    expect(remapped({ $t: 'X', styles: [{ $h: '30' }, { $h: 'ZZ' }] }, targets())['styles']).toEqual([null]);
+  });
+});
+
+describe('taking a shape to another drawing (S7, surveying PRD S2)', () => {
+  it('drops every reference out of the shape that is no head row, the owner too', () => {
     const record: RecordObject = { $t: 'Leader', layer: { $h: '10' }, owner: { $h: '41' }, annotation: { $h: 'C1', $t: 'MText' }, reactors: [{ $h: 'C2' }, { $h: 'B7' }], dictionary: { $h: 'B7' } };
-    const { value, unmapped } = remapHeadReferences(record, p.heads, targets({ layers: [['Survey', '7F']] }), new Set(['B6', 'B7']));
-    expect(unmapped).toEqual([]);
-    expect(value).toEqual({ $t: 'Leader', layer: { $h: '7F' }, owner: { $h: '41' }, reactors: [{ $h: 'B7' }], dictionary: { $h: 'B7' } });
-    // Without them a foreign reference stays, as a same-drawing paste wants.
-    expect(remapHeadReferences(record, p.heads, targets({ layers: [['Survey', '7F']] })).value['annotation']).toEqual({ $h: 'C1', $t: 'MText' });
+    const shape: ClipboardShape = [['B6', record], ['B7', { $t: 'CadDictionary', owner: { $h: 'B6' } }]];
+    const remap = shapeRemapper(payload().heads, targets({ layers: [['Survey', '7F']] }), (handle) => `~${handle}`);
+    expect(remap(shape)).toEqual([
+      ['~B6', { $t: 'Leader', layer: { $h: '7F' }, reactors: [{ $h: '~B7' }], dictionary: { $h: '~B7' } }],
+      ['~B7', { $t: 'CadDictionary', owner: { $h: '~B6' } }],
+    ]);
+    expect(record['owner']).toEqual({ $h: '41' });
   });
 
-  it('turns an array item that cannot be mapped into null', () => {
-    const { value } = remapHeadReferences({ $t: 'X', styles: [{ $h: '30' }, { $h: 'ZZ' }] }, payload().heads, targets());
-    expect(value['styles']).toEqual([null, { $h: 'ZZ' }]);
+  it("keeps the two drawings' handles apart: the target's block has the handle of one of the shape's own records", () => {
+    // An imported point failed on this: its block reference, led to the target's block 34, found the insert's own SEQEND 34.
+    const point: ClipboardShape = [
+      ['32', { $t: 'Insert', layer: { $h: '11' }, block: { $h: '40' }, attributes: [{ $h: '33' }], seqend: { $h: '34' } }],
+      ['33', { $t: 'AttributeEntity', layer: { $h: '11' }, owner: { $h: '32' } }],
+      ['34', { $t: 'Seqend', layer: { $h: '11' }, owner: { $h: '32' } }],
+    ];
+    const handles = new Map([['32', '9A'], ['33', '9B'], ['34', '9C']]);
+    const p = buildClipboardPayload('c5', { drawingKey: 'd1', crs: '' }, null, [point], heads);
+    const [[key, insert], [, attribute], [seqend]] = shapeRemapper(p.heads, targets({ layers: [['0', '33']], blocks: [['TREE', '34']] }), (handle) => handles.get(handle)!)(point);
+    expect([key, seqend]).toEqual(['9A', '9C']);
+    expect(insert).toEqual({ $t: 'Insert', layer: { $h: '33' }, block: { $h: '34' }, attributes: [{ $h: '9B' }], seqend: { $h: '9C' } });
+    expect(attribute).toEqual({ $t: 'AttributeEntity', layer: { $h: '33' }, owner: { $h: '9A' } });
   });
 });
 

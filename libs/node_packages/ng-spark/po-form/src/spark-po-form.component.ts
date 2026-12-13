@@ -69,6 +69,7 @@ import {
   overlayFromResponse,
   resolveTranslation,
   sparkRevealedTab,
+  takesWholeRow,
 } from '@mintplayer/ng-spark/models';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { SparkAttributeDescriptionComponent } from '@mintplayer/ng-spark/attribute-description';
@@ -455,6 +456,9 @@ export class SparkPoFormComponent {
   // spark-lookup-picker components (per-instance modal state); the form just feeds them
   // options and writes the emitted value back into formData / the row.
   ELookupDisplayType = ELookupDisplayType;
+
+  /** Whether an attribute takes the whole row, under its label (`columnSpan` 3 or more). */
+  protected readonly takesWholeRow = takesWholeRow;
   EReferenceDisplayType = EReferenceDisplayType;
 
   /**
@@ -486,7 +490,7 @@ export class SparkPoFormComponent {
       .sort((a, b) => a.order - b.order) || [];
   });
 
-  private static readonly DEFAULT_TAB: AttributeTab = { id: '__default__', name: 'Algemeen', label: { nl: 'Algemeen', en: 'General' }, order: 0 };
+  private static readonly DEFAULT_TAB: AttributeTab = { id: '__default__', name: 'Algemeen', label: { nl: 'Algemeen', en: 'General', fr: 'Général' }, order: 0 };
 
   ungroupedAttributes = computed(() => {
     const attrs = this.editableAttributes();
@@ -825,6 +829,8 @@ export class SparkPoFormComponent {
   getAsDetailCellRendererInputs(component: Type<any>, row: Record<string, any>, col: EntityAttributeDefinition): Record<string, any> {
     return withDeclaredInputs(component, {
       value: row[col.name],
+      // The contract's name (SparkAttributeColumnRenderer), as a query grid and the detail page pass it.
+      column: col,
       attribute: col,
       options: col.rendererOptions,
       item: row,

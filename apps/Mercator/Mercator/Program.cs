@@ -74,6 +74,8 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 builder.Services.AddMercator();
 // The starter style drawing (styles PRD D46): its document is seeded once the host has started.
 builder.Services.AddHostedService<MercatorStarterSeeder>();
+// And the starter code libraries (docs/mercator_surveying_PRD.md D32).
+builder.Services.AddHostedService<CodeLibrarySeeder>();
 // D35, §5.44: named snapshots with restore, from the shared editor-hosting library; the drawing is Mercator's side of it
 // (MercatorSnapshots.cs). The endpoints sit under the drawings' route; taking and restoring a snapshot copies a drawing's
 // content, so every call is limited as a save is (D29).

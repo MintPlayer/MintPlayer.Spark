@@ -1,0 +1,6 @@
+<bs-checkbox [checked]="color() !== null" (checkedChange)="own($event)" [title]="'app.codeColorOwnTitle' | t" data-color-own>{{ 'app.codeColorOwn' | t }}</bs-checkbox>
+@if (color() !== null) {
+  @defer (on immediate) {
+    <app-true-color-renderer [value]="color()" [valueChange]="choose" />
+  }
+}
