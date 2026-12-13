@@ -1530,7 +1530,7 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   2. #831, the older Pythagoras drawings, in a pull request of its own;
   3. Stage 4, below.
 - **NEXT:**
-  - **Placed symbols that follow their library:** its Q1 and Q2 await the owner; M1 (the command itself is broken) first.
+  - **Placed symbols that follow their library:** designed and grilled (its §4); M1 (the command itself is broken) first.
   - ~~**The sketch panes' build** (PRD §5.56, M1–M5).~~ Built.
   - ~~**Stage 3** (PR 4).~~ Built on 2026-12-13, all ten milestones, and merged (#832):
     [mercator_surveying_PRD.md](mercator_surveying_PRD.md). Left for later: GSI, SDR33 and LandXML until there is a real

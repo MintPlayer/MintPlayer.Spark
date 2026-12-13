@@ -1,9 +1,9 @@
 # PRD and plan: Placed symbols that follow their library
 
-**Status (2026-12-13):** investigated and designed; nothing is built yet.
+**Status (2026-12-13):** investigated, designed and grilled (§4); nothing is built yet.
 - §2 holds the findings of four investigators. The ones a decision rests on were checked by hand, and three of them in the
   running app or by a test (§5).
-- §3 holds the proposals (D1–D15). §4 holds the questions for the owner (Q1, Q2).
+- §3 holds the decisions (D1–D20). §4 holds the owner's answers (Q1–Q7), and no question is open.
 - §6 is the plan.
 
 This file is both the PRD and the plan. It amends `docs/mercator_styles_symbols_PRD.md` D25 ("An item is copied on use, with its
@@ -24,8 +24,9 @@ would have to delete each one and place it again. Asked whether to fix that:
 > Yes, fix the older-symbols problem. Launch a team to investigate, then create a new PRD/Plan file, which may include several spikes
 
 So:
-- **"Update from library" renews every placed symbol and line style,** also when its library was deleted and uploaded again.
-- **The user sees what will change before it changes,** and one Undo takes it back.
+- **"Update from library" renews every placed symbol, line style and pattern,** also when its library was deleted and uploaded again.
+- **Mercator says when a drawing holds outdated ones,** and never changes them by itself.
+- **The user sees what will change before it changes,** the old and the new shape side by side, and one Undo takes it back.
 - **Uploading a library that is already there can replace it,** so nobody has to delete it first.
 
 **When is it done?** Upload a library, place its symbols, delete the library, and upload a corrected one. "Update from library" then
@@ -102,7 +103,7 @@ it would be worse: a copy could be moved to another library because its own was 
 | What | How | When the library is deleted and uploaded again |
 |---|---|---|
 | Placed symbols, line styles | id + handle | Never found again (F2) |
-| Planes with a pattern | The lines are in the plane, with the pattern's name | Keep the old lines (§7) |
+| Planes with a pattern | The lines are in the plane, with the pattern's name | Keep the old lines (D19 changes that) |
 | Code lists | `group$name` | Work again by themselves. New points get a second copy, `group$name_2`, beside the old one |
 | Recent symbols | `group$name` | Work again by themselves |
 
@@ -147,7 +148,7 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
   once give. The pulls share a lock since 2026-11-07 and the clean-up since 2026-12-03, and that error hasn't come back since. The
   database check is the step that still doesn't take another deploy into account.
 
-## 3. Decisions (proposed)
+## 3. Decisions
 
 **The command**
 
@@ -169,11 +170,13 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
 - **D4 — "Gone" needs a complete list** (F4). When a library can't be read, the last list stays, the copy counts as "can't be checked
   now", and the dialog says so.
 - **D5 — The dialog shows what will happen.** One row per copy, with a tick:
-  - its name, and whether it is a symbol or a line style;
+  - its name, and whether it is a symbol, a line style or a pattern;
+  - the old and the new shape (D18);
   - why it is there: "newer version", or "library replaced, found in …" with the library's name and folder;
   - a choice of library when there are several.
 
-  What can't be updated stands below, with its reason. After OK the command line says how many were updated.
+  **Every row with one match is ticked** (Q5), also when the match is in another library. A row with several matches is ticked once
+  the user has chosen. What has no match stands below (D20). After OK the command line says how many were updated.
 - **D6 — What was placed stays as it was placed:** position, rotation, size, colour and attributes. The new hotspot comes where the old
   one was. When an item went from "real size" to "print size" or back, the placed scale is converted with it, so a symbol doesn't
   become 500 times too large.
@@ -182,10 +185,13 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
 **The libraries**
 
 - **D8 — Uploading a library that is already there asks:** Replace, Keep both, or Cancel (Q1).
+  - **The question names the libraries it is about to replace,** since a library is recognised by its name. It comes once per file, not
+    per group.
   - **Replace** keeps the style drawing and its identity. Items are matched by name and kind and keep their handles (S2), and new items
-    are added. Items that aren't in the file stay, and the result names them. A snapshot is made first, as Convert coordinates does.
+    are added. A snapshot is made first, as Convert coordinates does; without room for one, Replace stops and says so.
+  - **Items that aren't in the file stay,** unless the user ticks "Also remove the … symbols that aren't in this file" (Q2). The tick is
+    off, and the names are listed. The result says how many were renewed, added, kept and removed.
   - **Keep both** gives the new ones a free name, "Symbols (2)", as the code libraries already do.
-  - The question comes once per file, not per group.
 - **D9 — A chosen item is known by its library and its own identity,** not by its text (F3). The picker names the library's folder when
   two names are equal. Where only a text is kept (code lists, recent symbols), the user's own libraries come before the starter, and the
   newest first.
@@ -194,6 +200,30 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
 - **D11 — The name of a library is cleaned where it becomes part of a block's name** (F5). The style drawing itself keeps its name.
 - **D12 — Deleting a library says what it means:** "Drawings keep the symbols they have. They can be updated again once a library with the
   same names is there." The upload names the items it refused.
+
+**What the grill added**
+
+- **D16 — Outdated means changed.** Today every copy of a library is out of date as soon as one thing in that library changes, because
+  only the library's version is compared. With D17 that would be noise. A copy now stores a fingerprint of the item it was made from
+  (its shapes, hotspots, size and settings), and only a different fingerprint counts. How older copies are compared is S7's question.
+- **D17 — A message at the top of the drawing** (Q3): "5 symbols in this drawing have a newer version in your library", with "Show" and
+  "Not now".
+  - It comes when the drawing opens and when the library is read again, from what is read then anyway. It never looks through the
+    drawing's cells.
+  - Only for someone who can edit the drawing, and only with a complete list (D4).
+  - "Not now" holds for this drawing until the library changes again. The browser keeps it, so another computer shows it once more.
+  - It counts symbols, line styles and patterns. Nothing is updated without the dialog (styles PRD D25 stands).
+- **D18 — Pictures** (Q4): the old and the new shape in the dialog, and each symbol's shape in the window where one is picked.
+  - A picture marks the insertion point, so a shift shows (D6, D20).
+  - It is drawn only while its row is in view, since a library can hold hundreds of symbols.
+- **D19 — Patterns take part in full** (Q6).
+  - A drawing gets one record per library pattern it uses, with the source and the fingerprint, as a symbol has its block. A plane
+    names it. D17 reads those records only.
+  - Updating rewrites the lines of every plane with that pattern. Each keeps its own scale and angle.
+  - A plane drawn before this has the pattern's name only. It is found by that name when the dialog opens, and not counted by D17.
+- **D20 — A copy without a match gets its replacement by hand** (Q7). Its row offers "Choose …", which opens the symbol window. Every
+  placed one then becomes the chosen symbol, under D6's rules, and belongs to its library (D7). Rows with a match don't offer it: this is
+  an update, not a general exchange like BLOCKREPLACE. It also serves a symbol renamed in the new file.
 
 **The two repairs that travel along**
 
@@ -206,12 +236,19 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
 - **D15 — A deploy waits for the database instead of giving up:** until it is healthy, for 180 s at most, as CodeCoverage's own deploy
   does. All three deploys get it.
 
-## 4. Questions for the owner
+## 4. The owner's answers
 
-| # | Question | Recommended |
-|---|---|---|
-| Q1 | When you upload a library that is already there, should Mercator ask "Replace, Keep both or Cancel" (D8)? Without it, deleting and uploading again keeps working, and D3 finds the symbols back | **Yes.** It is what you were doing by hand. The risk: someone replaces a library they had changed themselves. Hence the snapshot, and items that aren't in the file stay |
-| Q2 | In the update dialog, are symbols found in *another* library ticked from the start? | **Yes, when there is exactly one match.** You asked for the update, the row says where the symbol comes from, and one Undo restores it. The risk: an equal name with a different shape, in a drawing you got from someone else |
+Grilled on 2026-12-13, one question at a time.
+
+| # | Question | Answer | Not chosen | The weak spot that comes with it |
+|---|---|---|---|---|
+| Q1 | Uploading a library that is already there | **Ask: Replace, Keep both or Cancel** (D8) | Always replace; always keep both | A library is recognised by its name, so one the user made with that name is offered too |
+| Q2 | Symbols in the library that aren't in the new file | **A tick box to remove them, off by default** (D8) | Always keep; always remove | A renamed symbol looks like one new and one missing. Ticking then cuts the placed ones off; D20 helps |
+| Q3 | Saying that a drawing holds outdated symbols | **A message at the top, with "Show" and "Not now"** (D17) | Say nothing; one line on the command line | It shows in plans that were already delivered too |
+| Q4 | Seeing what will change | **Pictures in the dialog, and in the symbol window** (D18) | Names only; pictures in the dialog alone | A bigger pull request |
+| Q5 | What is ticked when the dialog opens | **Every row with exactly one match** (D5) | Only the same library; nothing | OK without looking can put the user's symbol in another office's drawing |
+| Q6 | Planes with a pattern from the library | **In full, in the message too** (D19) | Not now; only in the dialog | Older planes are known by the pattern's name only |
+| Q7 | A symbol without a match | **Choose the replacement by hand, in its row** (D20) | Only list it; exchange any symbol | Another insertion point or size shifts all placed ones alike |
 
 ## 5. Spikes
 
@@ -223,6 +260,8 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
 | S4 | What must be drawn again when a definition changes? A drawing with many copies, in view and zoomed out, and a second tab | Open, first in M1. It decides whether the cells are drawn again by the symbols they hold, or all of the drawn ones |
 | S5 | Replacing a library's content at its current version, while it is open in another tab | Open, first in M4. The server accepts it by the code; the other tab's behaviour isn't tried |
 | S6 | Real size to print size and back: is the placed scale right afterwards (D6)? | Open, in M1 |
+| S7 | Can a copy made before D16 be compared with its library's item, by the shapes in its block? Where that fails, is it listed or left out? | Open, first in M2 |
+| S8 | Where does a pattern's record stand (D19), so that it opens with the drawing, survives DWG and DXF, and AutoCAD leaves it alone? | Open, first in M6 |
 
 ## 6. Plan
 
@@ -232,19 +271,20 @@ CI runs the rest.
 | # | Milestone | Needs | Tests | State |
 |---|---|---|---|---|
 | M1 | The command works: D1, D2, D6 | S4, S6 | New `update-styles.spec.ts`: owner, several copies, unsaved copy, undo, `$LT` made, replaced and removed, size changed. Render: the cells that are drawn again | Open |
-| M2 | The right item: D3, D4, D7, D9, D10, D11 | – | `styles-library.test.ts`: library there, renamed, shifted, gone, one, several and no match, `_2`, no source, equal versions. New `style-library.service.spec.ts`: a failed list keeps the last one, equal names | Open |
-| M3 | The dialog: D5 | M2 | `styles-page.spec.ts`: ticks, the choice, the reasons, the message | Open |
-| M4 | Uploading over a library: D8, D12 | S5, Q1 | `style-document.test.ts`: handles kept by name, added, left over. `drawing-upload.service.spec.ts`: the three answers, the snapshot, no room for one | Open |
-| M5 | The tool windows: D13, D14 | – | `tool-windows.spec.ts`: a default for 1520 px opened at 1280 px. E2E: a direct link in a fresh browser, and no two windows overlap | Open |
-| M6 | The deploys: D15 | – | The three scripts read side by side; proven by the next merge that deploys all apps | Open |
-| M7 | E2E of §1's "When is it done?", the texts in three languages, the documents | M1–M6 | `MercatorSymbolsTests.cs`: upload, place, delete, upload again, update, reload, a second tab, undo | Open |
+| M2 | The right item: D3, D4, D7, D9, D10, D11, D16 | S7 | `styles-library.test.ts`: library there, renamed, shifted, gone, one, several and no match, `_2`, no source, equal versions, only the changed item. New `style-library.service.spec.ts`: a failed list keeps the last one, equal names | Open |
+| M3 | Pictures: D18 | – | A shape of each kind becomes a picture; the insertion point; nothing drawn out of view | Open |
+| M4 | The dialog and the message: D5, D17, D20 | M2, M3 | `styles-page.spec.ts`: ticks, the choice, the reasons, choosing by hand, the count, "Not now" until the library changes, no message for a reader or an incomplete list | Open |
+| M5 | Uploading over a library: D8, D12 | S5 | `style-document.test.ts`: handles kept by name, added, left over, removed. `drawing-upload.service.spec.ts`: the three answers, the tick, the snapshot, no room for one | Open |
+| M6 | Patterns: D19 | S8, M2, M4 | A plane drawn now and one from before, its scale and angle kept, undo, the record through DWG and DXF | Open |
+| M7 | The tool windows: D13, D14 | – | `tool-windows.spec.ts`: a default for 1520 px opened at 1280 px. E2E: a direct link in a fresh browser, and no two windows overlap | Open |
+| M8 | The deploys: D15 | – | The three scripts read side by side; proven by the next merge that deploys all apps | Open |
+| M9 | E2E of §1's "When is it done?", the texts in three languages, the documents | M1–M8 | `MercatorSymbolsTests.cs`: upload, place, delete, upload again, the message, update, reload, a second tab, undo; and once with Replace | Open |
 
-Order: M1 first, since nothing else helps without it. M5 and M6 stand alone.
+Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 stand alone.
 
 ## 7. Out of scope
 
-- **Planes keep the pattern lines they have.** A plane doesn't store where its pattern came from, so nothing knows that it is out of date.
-  It becomes its own issue.
+- **Exchanging any symbol for another** (Q7): only one without a match gets a replacement by hand.
 - **Recording on the server which drawings use a library** (F6).
 - **Updating several drawings at once.** The command works on the open drawing.
 - **Joining `North` and `North_2`** after an update. Both are right then; they stay two blocks.
@@ -255,6 +295,9 @@ Order: M1 first, since nothing else helps without it. M5 and M6 stand alone.
 
 - **An equal name with another shape.** A drawing from someone else names a library the user never had, which looks the same as a deleted
   one. Mitigation: D5 says where the new shape comes from, and one Undo restores the old one.
+- **A message nobody asked for.** If D16 counts something as changed that looks the same, every drawing asks for attention. Hence S7
+  before the message is built.
+- **A bigger pull request** (Q4, Q6). The milestones stand apart enough to be built and checked one by one.
 - **Too much drawn again.** A large drawing with thousands of copies could wait for it. S4 measures that first.
 - **A changed hotspot moves the drawing around a point.** That is right for a corrected symbol, and surprising for a redrawn one. The
   position stored with the symbol doesn't change.
@@ -265,3 +308,4 @@ Order: M1 first, since nothing else helps without it. M5 and M6 stand alone.
 - 2026-12-13: the owner found that placed north arrows keep their old shape, and asked for a team, this document and spikes.
 - 2026-12-13: four investigators (the drawing's side, the library's side, other programs, the tool windows); the deploys looked at
   beside them. S1, S2 and S3 done. S1 turned the work around: the command itself is broken, so M1 comes before the search by name.
+- 2026-12-13: grilled, seven questions (§4). New from it: D16–D20. Patterns moved from "out of scope" into the work (Q6).
