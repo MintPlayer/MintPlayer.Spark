@@ -93,6 +93,28 @@ public class SparkTestDriverConformanceTests : SparkTestDriver<SparkTestDriverCo
         (await CountsAsync(session)).Should().Equal([("Austen", 1)]);
     }
 
+    /// <summary>
+    /// Classes run in parallel, so their cases ask for a copy of one template at the same moment, and on a relational
+    /// store they share one EF model (D16). Each still writes to, and reads from, a database of its own.
+    /// </summary>
+    [Fact]
+    public async Task Cases_of_one_model_side_by_side_each_have_a_database_of_their_own()
+    {
+        var probes = Enumerable.Range(0, 8).Select(_ => new Probe(Provider)).ToList();
+        try
+        {
+            await Task.WhenAll(probes.Select((probe, i) => Task.Run(() => probe.SeedOneAsync($"Book {i}"))));
+
+            for (var i = 0; i < probes.Count; i++)
+                (await probes[i].TitleAsync()).Should().Be($"Book {i}");
+        }
+        finally
+        {
+            foreach (var probe in probes)
+                await probe.DisposeAsync();
+        }
+    }
+
     [Fact]
     public async Task A_case_that_never_reads_the_store_creates_no_database()
     {
@@ -162,7 +184,13 @@ public class SparkTestDriverConformanceTests : SparkTestDriver<SparkTestDriverCo
 
         protected override void ConfigureServices(IServiceCollection services) => services.AddSparkStoredType<CfBook>();
 
-        public Task SeedOneAsync() => SeedAsync(session => session.StoreAsync(new CfBook { Id = "CfBooks/emma", Title = "Emma", Author = "Austen" }));
+        public Task SeedOneAsync(string title = "Emma") => SeedAsync(session => session.StoreAsync(new CfBook { Id = "CfBooks/emma", Title = title, Author = "Austen" }));
+
+        public async Task<string?> TitleAsync()
+        {
+            using var session = OpenSession();
+            return (await session.LoadAsync<CfBook>("CfBooks/emma"))?.Title;
+        }
     }
 
     private sealed class SharedProbe(ISparkTestDatabaseProvider provider) : SparkSharedDatabase<CfContext>
