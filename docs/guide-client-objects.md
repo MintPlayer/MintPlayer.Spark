@@ -22,12 +22,16 @@ properties sidebar is the first user.
 Write the model file by hand, like a JSON-only virtual type on the server, and give it no C# class. Run
 `--spark-synchronize-model` afterwards: it stamps `modelHashes.json` and keeps the translations' keys in step.
 
+Declare `"runsOn": "client"` on it. `--spark-verify-model` refuses a `triggersRefresh` that nothing implements, and it
+can't read the browser's `onRefresh`, so this line tells it where the refresh is. A type with a `clrType` can't declare it.
+
 ```json
 {
   "$schema": "../../../../../schemas/model.schema.json",
   "persistentObject": {
     "id": "016c3268-50ca-41bf-ba29-829770f2780d",
     "name": "MercatorLayer",
+    "runsOn": "client",
     "breadcrumb": "{Name}",
     "attributes": [
       { "id": "7f5c2e57-1f37-4b41-9aca-63647582c3a7", "name": "Name", "dataType": "string", "isRequired": true, "order": 1, "showedOn": "PersistentObject" }
