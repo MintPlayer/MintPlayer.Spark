@@ -293,9 +293,9 @@
       "nl": "Groep hernoemd naar {0}."
     },
     "barInstructions": {
-      "en": "Press Enter for this item's options. Alt with an arrow key moves it, Alt+Home or Alt+End to either end of its group, Alt+Page Up and Alt+Page Down to the previous or next group.",
-      "fr": "Appuyez sur Entrée pour les options de cet élément. Alt avec une flèche le déplace, Alt+Début ou Alt+Fin vers l'un des bouts de son groupe, Alt+Page précédente et Alt+Page suivante vers le groupe précédent ou suivant.",
-      "nl": "Druk op Enter voor de opties van dit item. Alt met een pijltoets verplaatst het, Alt+Home of Alt+End naar het begin of het einde van zijn groep, Alt+Page Up en Alt+Page Down naar de vorige of de volgende groep."
+      "en": "Press Enter for this item's options. Alt with an arrow key moves it, Alt+Home or Alt+End to either end of its group, Alt+Page Up and Alt+Page Down to the previous or next group. Delete removes it.",
+      "fr": "Appuyez sur Entrée pour les options de cet élément. Alt avec une flèche le déplace, Alt+Début ou Alt+Fin vers l'un des bouts de son groupe, Alt+Page précédente et Alt+Page suivante vers le groupe précédent ou suivant. Suppr le retire.",
+      "nl": "Druk op Enter voor de opties van dit item. Alt met een pijltoets verplaatst het, Alt+Home of Alt+End naar het begin of het einde van zijn groep, Alt+Page Up en Alt+Page Down naar de vorige of de volgende groep. Delete verwijdert het."
     },
     "barMore": {
       "en": "More",
@@ -3112,6 +3112,11 @@
       "fr": "Les deux points sont identiques.",
       "nl": "De twee punten zijn dezelfde."
     },
+    "messageSketchCommand": {
+      "en": "This command runs in the layout \"{0}\": it takes its points there. Press Escape to end it.",
+      "fr": "Cette commande est en cours dans la mise en page « {0} » : elle y prend ses points. Appuyez sur Échap pour la terminer.",
+      "nl": "Deze opdracht loopt in de indeling \"{0}\": ze neemt haar punten daar. Druk op Escape om ze te beëindigen."
+    },
     "messageSplitNeedsTwo": {
       "en": "A closed object splits at two places.",
       "fr": "Un objet fermé se scinde à deux endroits.",
@@ -5297,6 +5302,11 @@
       "fr": "déjà utilisé par {0}",
       "nl": "wordt al gebruikt door {0}"
     },
+    "sideBySide": {
+      "en": "Side by side",
+      "fr": "Côte à côte",
+      "nl": "Naast elkaar"
+    },
     "sizeModeFixed": {
       "en": "Size: fixed on screen",
       "fr": "Taille : fixe à l'écran",
@@ -6404,6 +6414,11 @@
       "fr": "Choisir l'unité d'affichage des angles",
       "nl": "De eenheid kiezen waarin de hoeken getoond worden"
     },
+    "viewerLayoutBesideTitle": {
+      "en": "Show this layout of the drawing (Ctrl/⌘+click: beside the active one)",
+      "fr": "Afficher cette mise en page du dessin (Ctrl/⌘+clic : à côté de l’active)",
+      "nl": "Deze indeling van de tekening tonen (Ctrl/⌘+klik: naast de actieve)"
+    },
     "viewerLengthUnitTitle": {
       "en": "Choose the unit the lengths and coordinates are typed and shown in",
       "fr": "Choisir l'unité des longueurs et des coordonnées saisies et affichées",
@@ -6518,6 +6533,11 @@
       "en": "Show the keyboard shortcuts",
       "fr": "Afficher les raccourcis clavier",
       "nl": "De sneltoetsen tonen"
+    },
+    "viewerSideBySideTitle": {
+      "en": "Show a layout beside the active one, or close its pane",
+      "fr": "Afficher une mise en page à côté de l’active, ou fermer son volet",
+      "nl": "Een indeling naast de actieve tonen, of haar deelvenster sluiten"
     },
     "viewerSnapOnceNoneTitle": {
       "en": "Do not snap to anything for the next point",

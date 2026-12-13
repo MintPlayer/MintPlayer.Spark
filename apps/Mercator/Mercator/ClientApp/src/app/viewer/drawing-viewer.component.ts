@@ -7,8 +7,6 @@ import {
   ATLAS_SIZE,
   GpuTimer,
   Renderer,
-  TiledView,
-  VIEW_BUDGETS,
   attachViewGestures,
   attachZoomWindow,
   fitView,
@@ -22,7 +20,6 @@ import {
   cssAt,
   cssMapper,
   loupeBox,
-  viewIndexOf,
   viewportPass,
   viewWorldBox,
   worldAt,
@@ -33,6 +30,9 @@ import {
   type PickedPoint,
   type PressKind,
   type Tile,
+  type TiledPass,
+  type TiledView,
+  type TiledViewFrame,
   type ZoomWindowRectangle,
   type GlyphPixels,
   type View,
@@ -115,10 +115,10 @@ import {
 } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
+import { BsButtonGroupComponent } from '@mintplayer/ng-bootstrap/button-group';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/card';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
-import { BsNavComponent, BsNavItemComponent, BsNavLinkDirective } from '@mintplayer/ng-bootstrap/nav';
 import { BsContextMenuDirective } from '@mintplayer/ng-bootstrap/context-menu';
 import { SparkSessionNotifications } from '@mintplayer/ng-spark/client-operations';
 import { SparkFileTaskCancelled, SparkFileTaskDialogService, SparkUploadSessionsService } from '@mintplayer/ng-spark/files';
@@ -156,7 +156,7 @@ import { ImportDialogComponent, type ImportChoice } from './import-dialog.compon
 import { TextEditorComponent, type EditorCanvas, type TextEditorTarget } from './text-editor.component';
 import { UcsController } from './ucs-controller';
 import { UcsPanelComponent } from './ucs-panel.component';
-import { axesOverlay, arrowRotations, gridPath as ucsGridPath, isTurned, readoutPoint, windowPolygon, type AxesOverlay } from './ucs-view';
+import { axesOverlay, arrowRotations, gridPath as ucsGridPath, isTurned, readoutPoint, windowPolygon } from './ucs-view';
 import type { ImportIntoRequest, ImportIntoResponse } from '../import/import-into.protocol';
 import type { TextOp } from './worker/text-ops';
 import type { UcsRefusal } from './worker/ucs-protocol';
@@ -178,6 +178,7 @@ import { DrawingScaleComponent } from './styles/drawing-scale.component';
 import { StyleLibraryService } from './styles/style-library.service';
 import { StylesDialogsComponent } from './styles/styles-dialogs.component';
 import { StylesPage } from './styles/styles-page';
+import { SketchPaneDirective, SketchView, stageSize, stageStyle, type ShownSketch, type SketchElements } from './sketch-view';
 import type { EditHistoryState, GripPoint, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** A layout's edit layer's tile set (§5.33), by its block record's handle. */
@@ -420,17 +421,17 @@ const EMPTY_OVERLAY: MeasureOverlay = {
 /** Failed batches in a row a view retries before it gives up: 0.5 to 16 s apart. */
 const MAX_RETRIES = 6;
 
-/** A layout's view: its tiles, by its offset in the worker's list of cells (§5.23). */
-interface LayoutView {
-  layout: OpenedLayout;
-  tiled: TiledView;
+/** A sketch's frame as it was planned (§5.56, D86). */
+interface SketchFrame {
+  sketch: ShownSketch;
+  /** Its own layout's tiles. */
+  own: TiledViewFrame;
+  /** Model space through each of a paper layout's viewports on screen (§5.23). */
+  passes: { viewport: ViewportView; pass: TiledPass; frame: TiledViewFrame }[];
 }
 
-/** The open paper layout: its view, and its viewports once the worker has read them. */
-interface PaperView extends LayoutView {
-  viewports: ViewportView[] | null;
-  asked: boolean;
-}
+/** The commands that hold something of the sketch they began in before they are answered: the hot grip, the selection to copy. */
+const BOUND_COMMANDS: ReadonlySet<string> = new Set(['grip', 'clipboardCopyBase']);
 
 const noStats = (): FrameStats => ({ tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 });
 
@@ -443,11 +444,15 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
  * or from the vectors of the cells that reach them, and the page holds what it shows within its budgets. Wheel, drag and
  * pinch move the view; a double click, or the button, shows the whole layout. A paper layout shows model space through
  * its viewports (§5.23).
+ *
+ * Several of its layouts can stand side by side (§5.56), each a `SketchView` in a pane: the viewer is the session they
+ * share. One of them is active: the commands, the selection, the overlays and the renderer's canvas are in its pane.
  */
 @Component({
   selector: 'app-drawing-viewer',
   imports: [
     BsAlertComponent,
+    BsButtonGroupComponent,
     BsButtonTypeDirective,
     BsCardBodyComponent,
     BsCardComponent,
@@ -455,9 +460,6 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     BsDropdownItemComponent,
     BsDropdownMenuComponent,
     BsContextMenuDirective,
-    BsNavComponent,
-    BsNavItemComponent,
-    BsNavLinkDirective,
     CommandHelpComponent,
     CommandLineComponent,
     CommandPaletteComponent,
@@ -474,6 +476,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PropertiesPanelComponent,
     QuickSelectComponent,
     CommentDialogComponent,
+    SketchPaneDirective,
     SnapshotsDialogComponent,
     SparkIconComponent,
     StyleLayerDialogComponent,
@@ -504,15 +507,21 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
 export class DrawingViewerComponent {
   readonly key = input.required<string>();
   /**
-   * Whether the page shows the viewer's bars (`topBar`, `statusBar`) itself: the editor docks them in panes of their
-   * own (§5.51). The lab's viewers keep them over the canvas.
+   * Whether the page shows the viewer's bars (`topBar`, `statusBar`) and its sketches (`sketchPane`) itself: the editor
+   * docks them in panes of their own (§5.51, §5.56). The lab's viewers show one sketch, with the bars over it.
    */
   readonly barsOutside = input(false);
+  /** A sketch's pane (§5.56): its context is the sketch, one of `sketches`. */
+  readonly sketchPane = viewChild<TemplateRef<unknown>>('sketchPane');
+  /** The sketches that have a pane of their own, by their layouts' owners: the page's, which docks them. */
+  readonly openSketches = input<ReadonlySet<string>>(new Set());
+  /** A layout's button was pressed, or its item in "Side by side" (D81): the page that docks the sketches shows it. */
+  readonly layoutAsked = output<{ owner: string; beside: boolean }>();
   /** The bar over the drawing: its name, its saves and the drawing's buttons and menus. */
   readonly topBar = viewChild<TemplateRef<unknown>>('topBar');
   /** The bar's input group: the command line's toggle, the palette and the shortcuts (the re-group, D12). */
   readonly inputBar = viewChild<TemplateRef<unknown>>('inputBar');
-  /** The layouts, as pills (§5.54): a toolbar of the editor's dock. */
+  /** The layouts' buttons (§5.54): a toolbar of the editor's dock. */
   readonly layoutsBar = viewChild<TemplateRef<unknown>>('layoutsBar');
   /** The drafting aids (§5.54): a toolbar of the editor's dock. */
   readonly aidsBar = viewChild<TemplateRef<unknown>>('aidsBar');
@@ -566,8 +575,15 @@ export class DrawingViewerComponent {
   private reopening = false;
   /** The layouts' tabs, model space first (§5.23). */
   readonly layouts = signal<readonly OpenedLayout[]>([]);
-  /** The open tab, by its index in `layouts`. */
+  /** Model space's sketch, there before the drawing opens: its pane shows the drawing opening. */
+  private readonly model = new SketchView(true, (sketch, elements) => this.paneShown(sketch, elements));
+  /** The layouts as their panes show them (§5.56), in the order of `layouts`. */
+  readonly sketches = signal<readonly SketchView[]>([this.model]);
+  /** The active sketch, by its index in `layouts` and `sketches`. */
   readonly activeLayout = signal(0);
+  readonly activeSketch = computed<SketchView>(() => this.sketches()[this.activeLayout()] ?? this.model);
+  /** The active sketch's layout, by its owner; null until the drawing has opened. */
+  readonly activeOwner = computed<string | null>(() => this.layouts()[this.activeLayout()]?.owner ?? null);
   /** The open layout's named views (§5.22, §5.23), for the Views menu. */
   readonly namedViews = computed<readonly NamedView[]>(() => this.layouts()[this.activeLayout()]?.views ?? []);
   protected readonly windowArmed = signal(false);
@@ -609,8 +625,6 @@ export class DrawingViewerComponent {
   private linkMarkKey = '';
   /** Whether object snaps run (F3, OSNAP). */
   readonly snapping = signal(this.aids().osnap);
-  /** The grid's lines as one SVG path in CSS pixels (§5.39), drawn under the overlay while GRID is on. */
-  protected readonly gridPath = signal('');
   /** Dynamic input at the cursor (DYN): where it is and what the cursor says. */
   protected readonly dyn = signal<{
     x: number;
@@ -911,7 +925,6 @@ export class DrawingViewerComponent {
   protected readonly ucsOpen = signal(false);
   protected readonly renameUcs = (handle: string, name: string): Promise<UcsRefusal | null> => this.ucs.rename(handle, name);
   protected readonly axisRotations = signal({ x: 0, y: 0 });
-  protected readonly axesLines = signal<AxesOverlay | null>(null);
   protected readonly textTarget = signal<TextEditorTarget | null>(null);
   protected readonly editorView = signal<View | null>(null);
   protected readonly editorCanvas = signal<EditorCanvas | null>(null);
@@ -949,8 +962,6 @@ export class DrawingViewerComponent {
     },
     inject(StyleLibraryService),
   );
-  /** The viewer's element: the shape menu's right clicks are decided on it first (§5.54). */
-  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
   private readonly imports = inject(DrawingImportService);
   private readonly starters = inject(StarterService);
@@ -1089,25 +1100,20 @@ export class DrawingViewerComponent {
   /** Whether the last frame drew everything its view needs. */
   complete = false;
 
-  private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  /**
+   * What there is one of, whichever sketch is active (D85, D87): the renderer's canvas, the overlays, the command strip
+   * and the notes. It stands in the active sketch's pane, and moves with it.
+   */
+  private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
+  private readonly stage = viewChild.required<ElementRef<HTMLCanvasElement>>('stage');
   /** A large selection's outlines (styles PRD S7), over the drawing and under the overlay. */
   private readonly selectionLayer = viewChild.required<ElementRef<HTMLCanvasElement>>('selectionLayer');
   private worker?: Worker;
   private renderer?: Renderer;
-  /** Model space's view: kept while a paper layout is open, as its viewports show it. */
-  private model?: LayoutView;
-  /** The open paper layout's view; released when another tab opens. */
-  private paper?: PaperView;
-  /** Each tab's view when it was left, by its index in `layouts`. */
-  private readonly tabViews = new Map<number, View>();
+  /** Whether the viewer is gone: the panes go after it. */
+  private gone = false;
   private atlas?: GlyphPixels & { version: number };
   private frameHandle = 0;
-  /**
-   * Whether the drawing still shows its opening fit (§5.51): the canvas settles after the drawing opens (the editor's
-   * status bar fills in below it), and the fit follows its size until the user chooses a view or touches the drawing.
-   */
-  private openingFit = false;
-  private detachGestures?: () => void;
   private cancelWindow?: () => void;
   private wanted = '';
   private started = 0;
@@ -1168,8 +1174,10 @@ export class DrawingViewerComponent {
       const request = this.ucs.planRequest();
       if (request === null) return;
       untracked(() => {
-        this.renderer?.setViewRotation(request.angle);
-        this.schedule();
+        const sketch = this.sketch;
+        const { rotation: _, ...view } = sketch.getView();
+        sketch.place(request.angle === 0 ? view : { ...view, rotation: request.angle });
+        this.schedule(sketch);
       });
     });
     // The shape menu's client custom actions (§5.55, D75), for this caller: asked again after a sign-in or sign-out.
@@ -1191,14 +1199,6 @@ export class DrawingViewerComponent {
       untracked(() => this.schedule());
     });
     afterNextRender(() => {
-      const canvas = this.canvas().nativeElement;
-      this.resize();
-      const observer = new ResizeObserver(() => {
-        this.resize();
-        if (this.openingFit) this.zoomExtents();
-        this.schedule();
-      });
-      observer.observe(canvas);
       this.started = performance.now();
       const worker = new Worker(new URL('./view.worker', import.meta.url), { type: 'module' });
       this.worker = worker;
@@ -1241,29 +1241,37 @@ export class DrawingViewerComponent {
         document.removeEventListener('keydown', editKeys, true);
         this.cancelWindow?.();
         this.endMeasure();
-        this.detachGestures?.();
-        observer.disconnect();
+        this.gone = true;
+        for (const sketch of this.sketches()) sketch.detachGestures?.();
         cancelAnimationFrame(this.frameHandle);
         cancelAnimationFrame(this.coordinateHandle);
         worker.terminate();
         this.renderer?.dispose();
+        this.layer().nativeElement.remove();
       });
     });
   }
 
+  /** The active sketch (§5.56): the commands, the selection, the overlays and the readouts are its. */
+  private get sketch(): SketchView {
+    return this.activeSketch();
+  }
+
+  /** The active sketch's canvas; one of no size for the moment its pane is still to come. */
+  private get canvas(): HTMLCanvasElement {
+    return this.sketch.elements?.canvas ?? this.noCanvas;
+  }
+  private readonly noCanvas = document.createElement('canvas');
+
+  /** The active sketch's view; null until the drawing has opened. */
   getView(): View | null {
-    return this.renderer?.getView() ?? null;
+    return this.renderer === undefined ? null : this.sketch.getView();
   }
 
-  /** A view the user chose (a gesture, a zoom, a named view): the opening fit stops following the canvas's size. */
+  /** A view the user chose (a gesture, a zoom, a named view): the opening fit stops following the pane's size. */
   setView(view: View): void {
-    this.openingFit = false;
-    this.applyView(view);
-  }
-
-  private applyView(view: View): void {
-    this.renderer?.setView(view);
-    this.schedule();
+    this.sketch.setView(view);
+    this.schedule(this.sketch);
   }
 
   /** Zooms about the canvas's centre (§5.50): a factor above 1 shows more of the drawing, below 1 less. */
@@ -1272,41 +1280,182 @@ export class DrawingViewerComponent {
     if (view) this.setView({ ...view, pixel: Math.min(MAX_PIXEL, Math.max(MIN_PIXEL, view.pixel * factor)) });
   }
 
-  /** Shows the whole of the open layout. */
+  /** Shows the whole of the active sketch's layout. */
   zoomExtents(): void {
-    const extent = (this.paper ?? this.model)?.tiled.index.extent;
-    if (extent) this.fit(extent);
+    this.fitSketch(this.sketch);
+  }
+
+  /** Shows the whole of a sketch's layout; one whose pane has no size yet does so once it has. */
+  private fitSketch(sketch: SketchView): void {
+    if (!sketch.isShown()) {
+      sketch.fitting = true;
+      return;
+    }
+    const extent = sketch.tiled.index.extent;
+    const { width, height } = sketch.elements.canvas;
+    if (extent) sketch.place(fitView(extent, width, height, sketch.getView().rotation ?? 0));
+    this.schedule(sketch);
+  }
+
+  /** A layout's button (§5.54) or its item in "Side by side" (§5.56, D81): the page that docks the sketches shows it. */
+  protected askLayout(owner: unknown, beside: boolean): void {
+    if (typeof owner !== 'string') return;
+    if (this.barsOutside()) this.layoutAsked.emit({ owner, beside });
+    else this.openLayout(owner);
   }
 
   /**
-   * Opens a layout's tab (§5.23), by its owner (the tab control's `tabId`). The tab left keeps its view; a paper layout
-   * left lets go of what it held, and one opened for the first time shows its extents.
+   * Makes a layout's sketch the active one (§5.23, §5.56), by its owner. The one left keeps its view, and one shown for
+   * the first time shows its extents.
    */
   openLayout(owner: unknown): void {
-    const renderer = this.renderer;
     const index = this.layouts().findIndex((layout) => layout.owner === owner);
-    if (!renderer || index < 0 || index === this.activeLayout()) return;
-    this.cancelWindow?.();
-    // A tool measures the layout it was armed in: model space, or a paper space (§5.24). A selection is the layout's too.
+    if (!this.renderer || index < 0 || index === this.activeLayout()) return;
+    // A tool measures the layout it was armed in: model space, or a paper space (§5.24).
     this.endMeasure();
+    this.activate(index);
+  }
+
+  /** The active sketch changes: the selection, the cursor and a window half drawn were the other one's. */
+  private activate(index: number): void {
+    // The text written in place is the other sketch's: leaving its field commits it there.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && this.layer().nativeElement.contains(focused)) focused.blur();
+    this.cancelWindow?.();
     this.selection.cancelLasso();
     this.selection.clear();
-    this.tabViews.set(this.activeLayout(), renderer.getView());
-    this.paper?.tiled.release();
-    this.paper = undefined;
-    const layout = this.layouts()[index];
-    if (!layout.model) {
-      const tiled = new TiledView(viewIndexOf(layout.cells, layout.rasters), renderer, VIEW_BUDGETS, `${layout.owner}/`);
-      this.paper = { layout, tiled, viewports: null, asked: false };
-    }
+    this.acquisition.clear();
+    this.clearTapPreview();
+    this.hoverCss = null;
+    this.coordinateCss = null;
+    this.aimCss = null;
+    this.loupe.set(null);
+    this.snapMenu.set(null);
+    this.commentTip.set(null);
+    clearTimeout(this.commentTipTimer);
+    const left = this.sketch;
     this.activeLayout.set(index);
-    // The worker's list is the new layout's, and nothing of it is drawn yet: `whenComplete` waits for it.
-    this.wanted = '';
+    // Nothing of it is drawn yet: `whenComplete` waits for it.
     this.complete = false;
-    const view = this.tabViews.get(index);
-    if (view) this.setView(view);
-    else this.zoomExtents();
+    if (!left.visible) left.release();
+    this.sized(this.sketch);
+    this.updateCoordinates();
+    this.scheduleMeasure();
+    // The one left needs a copy now, and the one entered no longer.
     this.schedule();
+  }
+
+  /**
+   * A press in a sketch's pane (§5.56, D83, D84): it becomes the active one, and a tool that was given nothing yet goes
+   * along. A tool that holds points of its own sketch stays there, and the press only pans. The middle button always does.
+   */
+  private pressed(sketch: SketchView, button: number): void {
+    const index = this.sketches().indexOf(sketch);
+    if (index === this.activeLayout() || button === 1) return;
+    if (this.tool?.given === true || BOUND_COMMANDS.has(this.drafting() ?? '')) {
+      this.log(this.lang.t(keyOf('message', 'sketchCommand')).replace('{0}', this.sketchName(this.sketch)));
+      return;
+    }
+    this.activate(index);
+  }
+
+  /** A sketch's name, as its button has it. */
+  private sketchName(sketch: SketchView): string {
+    return sketch.model ? this.lang.t('app.modelSpace') : (sketch.layout?.name ?? '');
+  }
+
+  /** What its pane's drawing is called: "Drawing", and a paper layout's with its name. */
+  protected sketchLabel(sketch: SketchView): string {
+    return sketch.model ? this.lang.t('app.drawing') : `${this.lang.t('app.drawing')}: ${this.sketchName(sketch)}`;
+  }
+
+  /** A sketch's pane took a size, or has none any more: it was closed, or went behind another tab. */
+  private sized(sketch: SketchView): void {
+    if (this.gone) return;
+    if (sketch.measure(devicePixelRatio)) {
+      if (this.renderer) sketch.open(this.renderer);
+      if (sketch.fitting) this.fitSketch(sketch);
+    } else if (sketch !== this.sketch) sketch.release();
+    this.schedule(sketch);
+  }
+
+  /** A sketch's pane is on the page (D87): its gestures and its pointer, until what this answers is called. */
+  private paneShown(sketch: SketchView, elements: SketchElements): () => void {
+    const { host, canvas } = elements;
+    const active = () => sketch === this.sketch;
+    const stop = new AbortController();
+    const { signal } = stop;
+    const observer = new ResizeObserver(() => this.sized(sketch));
+    observer.observe(canvas);
+    // In the capture phase, before the gestures ask what the press does.
+    host.addEventListener(
+      'pointerdown',
+      (e) => {
+        this.lastPointerType = e.pointerType;
+        this.focusAtPress = document.activeElement;
+        if (e.target !== canvas || this.state() !== 'ready') return;
+        sketch.fitting = false;
+        this.pressed(sketch, e.button);
+      },
+      { capture: true, signal },
+    );
+    // A right click: the one-off snap menu with Shift during a prompt (§5.39), the shape's menu on a shape (§5.54). On
+    // the pane, in the capture phase, so the menu's own listener on the canvas only sees what it should open for.
+    host.addEventListener('contextmenu', (e) => this.shapeMenuGate(sketch, e), { capture: true, signal });
+    host.addEventListener('keydown', (e) => this.shapeMenuKey(sketch, e), { capture: true, signal });
+    // While a tool measures, a double click is two picks. Otherwise the keymap's gestures decide (§4.4, D28); the
+    // selection before the first click is kept to put back.
+    canvas.addEventListener(
+      'mousedown',
+      (e) => {
+        if (!active()) return;
+        if (e.detail === 1) this.selectionBefore = this.selection.entities();
+        if (this.tapGaveFocus()) e.preventDefault();
+      },
+      { signal },
+    );
+    canvas.addEventListener(
+      'dblclick',
+      (e) => {
+        if (active() && !this.probeText(e)) this.gestureClick(e);
+      },
+      { signal },
+    );
+    // The coordinate readout follows the cursor (§5.25), over the active sketch (§5.56, D89).
+    canvas.addEventListener(
+      'pointermove',
+      (e) => {
+        if (!active()) return;
+        const rect = canvas.getBoundingClientRect();
+        this.coordinateCss = [e.clientX - rect.left, e.clientY - rect.top];
+        this.scheduleCoordinates();
+        this.scheduleCommentTip(e);
+      },
+      { signal },
+    );
+    canvas.addEventListener(
+      'pointerleave',
+      () => {
+        if (!active()) return;
+        this.commentTip.set(null);
+        this.coordinateCss = null;
+        this.scheduleCoordinates();
+      },
+      { signal },
+    );
+    if (this.renderer) this.attachGestures(sketch, elements);
+    this.sized(sketch);
+    return () => {
+      stop.abort();
+      observer.disconnect();
+      if (this.gone) return;
+      if (active()) this.cancelWindow?.();
+      // A pane made again meanwhile has its own.
+      if (sketch.elements !== null) return;
+      sketch.detachGestures?.();
+      sketch.detachGestures = undefined;
+      this.sized(sketch);
+    };
   }
 
   /**
@@ -1314,7 +1463,7 @@ export class DrawingViewerComponent {
    * layout's edit layer, over its cells and rasters, until the page is closed (saving is M4).
    */
   draw(name: string, drafts: readonly Draft[], links: readonly Vec2[] = []): void {
-    const layout = (this.paper ?? this.model)?.layout;
+    const layout = this.sketch.layout;
     if (!layout || drafts.length === 0) return;
     // A command still running when the lease went draws nothing (§5.36).
     if (!this.editSession.editing) {
@@ -1336,7 +1485,7 @@ export class DrawingViewerComponent {
    * current fill style, at the drawing's scale (D29).
    */
   private plane(name: string, draft: PlaneDraft): void {
-    const layout = (this.paper ?? this.model)?.layout;
+    const layout = this.sketch.layout;
     if (!layout) return;
     if (!this.editSession.editing) {
       this.log(this.lang.t('app.editElsewhere'));
@@ -1372,7 +1521,7 @@ export class DrawingViewerComponent {
       this.organise(name, entities, change);
       return;
     }
-    const layout = (this.paper ?? this.model)?.layout;
+    const layout = this.sketch.layout;
     // DETACHALL with nothing selected names no entity: the worker looks through every cell (D11).
     const wholeDrawing = change.kind === 'node' && change.op.op === 'detachAll' && change.op.drawing === true;
     // Styles PRD D27: Insert symbol and Hotspot name no entity either: they add one.
@@ -1394,7 +1543,7 @@ export class DrawingViewerComponent {
    * go, 0 with none. `id` is the copy's, from the browser's own event when it started one (its marker names it).
    */
   clipboardCopy(cut: boolean, id: string = crypto.randomUUID(), base?: Vec2): number {
-    const layout = (this.paper ?? this.model)?.layout;
+    const layout = this.sketch.layout;
     const entities = this.selection.entities();
     if (!layout || entities.length === 0) return 0;
     if (cut && !this.editSession.editing) {
@@ -1409,8 +1558,8 @@ export class DrawingViewerComponent {
 
   /** Whether the open layout has cells the view does not draw as vectors. */
   private partlyDrawn(): boolean {
-    const view = this.paper ?? this.model;
-    return view !== undefined && view !== null && view.layout.cells.some((_, local) => !view.tiled.hasCell(local));
+    const { layout, tiled } = this.sketch;
+    return layout !== null && layout.cells.some((_, local) => tiled?.hasCell(local) !== true);
   }
 
   /**
@@ -1418,7 +1567,7 @@ export class DrawingViewerComponent {
    * moved a step only when this drawing is the one the shapes came from, one step more each time.
    */
   clipboardPaste(mode: ClipboardPasteMode | 'offset' = 'offset'): void {
-    const layout = (this.paper ?? this.model)?.layout;
+    const layout = this.sketch.layout;
     if (!layout) return;
     if (!this.editSession.editing) {
       this.log(this.lang.t('app.editElsewhere'));
@@ -1429,20 +1578,20 @@ export class DrawingViewerComponent {
       this.log(this.lang.t(keyOf('message', 'clipEmpty')));
       return;
     }
-    const offset = mode === 'offset' ? this.clipboard.nextOffset(this.key(), (this.renderer?.getView().pixel ?? 0) * devicePixelRatio) : ([0, 0] as [number, number]);
+    const offset = mode === 'offset' ? this.clipboard.nextOffset(this.key(), this.sketch.getView().pixel * devicePixelRatio) : ([0, 0] as [number, number]);
     this.send({ type: 'pasteShapes', seq: ++this.clipSeq, owner: layout.owner, name: 'paste', mode, offset });
   }
 
   /** DUPLICATE: the selection copied and pasted in one command, a step aside, the clipboard left alone (D10). */
   duplicateSelection(): void {
-    const layout = (this.paper ?? this.model)?.layout;
+    const layout = this.sketch.layout;
     const entities = this.selection.entities();
     if (!layout || entities.length === 0) return;
     if (!this.editSession.editing) {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
-    const step = pasteOffset((this.renderer?.getView().pixel ?? 0) * devicePixelRatio);
+    const step = pasteOffset(this.sketch.getView().pixel * devicePixelRatio);
     this.send({ type: 'duplicateShapes', seq: ++this.clipSeq, owner: layout.owner, name: 'duplicate', entities, offset: [step, step] });
   }
 
@@ -1462,7 +1611,7 @@ export class DrawingViewerComponent {
    * are a view state, which needs no lease. The cells the page holds go along: the ones drawn again, and where TEXTTOFRONT looks.
    */
   private organise(name: string, entities: readonly SelectedEntity[], change: OrganiseChange): void {
-    const layout = (this.paper ?? this.model)?.layout;
+    const layout = this.sketch.layout;
     if (!layout) return;
     const viewState = change.kind === 'hide' || change.kind === 'isolate' || change.kind === 'unisolate';
     if (!viewState && !this.editSession.editing) {
@@ -1475,9 +1624,9 @@ export class DrawingViewerComponent {
   /** The cells the views hold as vectors, by their number in the worker's list. */
   private heldCells(): number[] {
     const cells: number[] = [];
-    for (const view of [this.model, this.paper]) {
-      if (view === undefined || view === null) continue;
-      for (let local = 0; local < view.layout.cells.length; local++) if (view.tiled.hasCell(local)) cells.push(view.layout.firstCell + local);
+    for (const { layout, tiled } of this.sketches()) {
+      if (layout === null || tiled === null) continue;
+      for (let local = 0; local < layout.cells.length; local++) if (tiled.hasCell(local)) cells.push(layout.firstCell + local);
     }
     return cells;
   }
@@ -1523,8 +1672,7 @@ export class DrawingViewerComponent {
     // A Lasso-armed press is Select's, a grip or a node grabbed first; the drag it makes is a lasso, which
     // `windowDrag` routes by the armed tool, so `PressKind` has no kind of its own (lasso PRD D3, D7).
     if (tool !== undefined || !this.selectingArmed()) return 'pan';
-    const renderer = this.renderer;
-    const onGrip = renderer !== undefined && this.gripAt(point.css, renderer.getView(), this.canvas().nativeElement) !== null;
+    const onGrip = this.gripAt(point.css, this.sketch.getView(), this.canvas) !== null;
     return onGrip || this.nodeAt(point.css) !== null ? 'grab' : 'window';
   }
 
@@ -1544,10 +1692,10 @@ export class DrawingViewerComponent {
     if (to !== null) {
       const tool = this.tool;
       const context = this.measureContext();
-      const view = this.renderer?.getView();
+      const view = this.sketch.getView();
       // A turned view makes the window a turned rectangle in the drawing: a polygon (S5), crossing when it runs right to left.
-      const turned = view !== undefined && isTurned(view);
-      const polygon = turned ? windowPolygon(view, this.canvasMetrics(this.canvas().nativeElement), from.css, to.css) : null;
+      const turned = isTurned(view);
+      const polygon = turned ? windowPolygon(view, this.canvasMetrics(this.canvas), from.css, to.css) : null;
       const crossing = to.css[0] < from.css[0];
       if (tool instanceof CommandSession) {
         const mode = selectionModeOf(to, this.touchSelect(), 'add');
@@ -1664,7 +1812,7 @@ export class DrawingViewerComponent {
 
   /** The radius of a finger polygon's close target (lasso PRD D19): 24 CSS px, in drawing units. */
   private lassoCloseRadius(): number {
-    return LASSO_CLOSE * devicePixelRatio * (this.renderer?.getView().pixel ?? 0);
+    return LASSO_CLOSE * devicePixelRatio * this.sketch.getView().pixel;
   }
 
   /**
@@ -1711,10 +1859,9 @@ export class DrawingViewerComponent {
 
   /** The node under a point in CSS pixels (§5.53), among those the overlay drew; null when none is, or in free mode. */
   private nodeAt(css: readonly [number, number]): Vec2 | null {
-    const renderer = this.renderer;
-    if (!renderer || !this.linkMode()) return null;
-    const view = renderer.getView();
-    const canvas = this.canvas().nativeElement;
+    if (!this.linkMode()) return null;
+    const view = this.sketch.getView();
+    const canvas = this.canvas;
     let best: { node: Vec2; d: number } | null = null;
     for (const node of this.nodeDots) {
       const at = cssAt(view, canvas, node);
@@ -1793,10 +1940,10 @@ export class DrawingViewerComponent {
    * again when a command ends, an edit lands, the cells drawn as vectors change, or linked mode or the lease does.
    */
   private refreshLinkMarks(): void {
-    const layout = (this.paper ?? this.model)?.layout;
-    const wanted = this.worker !== undefined && layout !== undefined && this.linkMarksWanted();
+    const layout = this.sketch.layout;
+    const wanted = this.worker !== undefined && layout !== null && this.linkMarksWanted();
     this.linkMarkKey = wanted ? this.measuredCells.join(',') : '';
-    if (!wanted || layout === undefined) {
+    if (!wanted || layout === null) {
       this.linkMarkSeq++;
       if (this.linkMarks.length > 0) {
         this.linkMarks = [];
@@ -1834,11 +1981,10 @@ export class DrawingViewerComponent {
    * layer, not on a hidden layer. Null over nothing, or before the snaps are in.
    */
   private shapeAt(clientX: number, clientY: number): SelectedEntity | null {
-    const renderer = this.renderer;
-    if (!renderer || !this.snapsReady()) return null;
-    const canvas = this.canvas().nativeElement;
+    if (!this.renderer || !this.snapsReady()) return null;
+    const canvas = this.canvas;
     const rect = canvas.getBoundingClientRect();
-    const world = worldAt(renderer.getView(), canvas, [clientX - rect.left, clientY - rect.top]);
+    const world = worldAt(this.sketch.getView(), canvas, [clientX - rect.left, clientY - rect.top]);
     const context = this.measureContext();
     return context.snaps.pickEntity(world, context.radius, context.drawn, context.hidden, context.edits);
   }
@@ -1848,16 +1994,21 @@ export class DrawingViewerComponent {
    * menu (§5.39); during a command, in a tab that only looks, or over nothing, no menu opens and neither does the
    * browser's. On a shape the menu opens, and a shape not yet selected becomes the selection, as in a CAD program.
    */
-  private shapeMenuGate(e: MouseEvent): void {
-    if (e.target !== this.canvas().nativeElement || this.menuDispatching) return;
+  private shapeMenuGate(sketch: SketchView, e: MouseEvent): void {
+    if (e.target !== sketch.elements?.canvas || this.menuDispatching) return;
     const tool = this.tool;
     const stop = () => {
       e.preventDefault();
       e.stopPropagation();
     };
+    // A press activates its sketch, unless a command that holds points stays in another (§5.56, D84).
+    if (sketch !== this.sketch) {
+      stop();
+      return;
+    }
     if (e.shiftKey && tool instanceof CommandSession && tool.request !== null) {
       stop();
-      const rect = this.canvas().nativeElement.getBoundingClientRect();
+      const rect = this.canvas.getBoundingClientRect();
       this.snapMenu.set({ x: e.clientX - rect.left, y: e.clientY - rect.top });
       return;
     }
@@ -1893,11 +2044,12 @@ export class DrawingViewerComponent {
    * Shift+F10 or the menu key on the focused drawing (§5.54): the menu opens for the selection, at the drawing's bottom
    * centre, and Copy style copies its first shape. With nothing selected, or a command running, nothing opens.
    */
-  private shapeMenuKey(e: KeyboardEvent): void {
-    if (e.target !== this.canvas().nativeElement) return;
+  private shapeMenuKey(sketch: SketchView, e: KeyboardEvent): void {
+    if (e.target !== sketch.elements?.canvas) return;
     if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
     const first = this.selection.entities()[0];
-    if (!this.shapeMenuWanted() || first === undefined) {
+    // The selection is the active sketch's (§5.56).
+    if (sketch !== this.sketch || !this.shapeMenuWanted() || first === undefined) {
       e.preventDefault();
       e.stopPropagation();
       return;
@@ -1912,7 +2064,7 @@ export class DrawingViewerComponent {
    */
   private shapeMenuHeld(css: readonly [number, number]): boolean {
     if (!this.shapeMenuWanted() || !this.selectingArmed()) return false;
-    const canvas = this.canvas().nativeElement;
+    const canvas = this.canvas;
     const rect = canvas.getBoundingClientRect();
     const clientX = rect.left + css[0];
     const clientY = rect.top + css[1];
@@ -2021,7 +2173,7 @@ export class DrawingViewerComponent {
    * query, and the result replaces the selection, joins it or leaves it. Resolves with how many it found.
    */
   private quickSelect(request: QuickSelectRequest): Promise<number> {
-    const layout = (this.paper ?? this.model)?.layout;
+    const layout = this.sketch.layout;
     if (!layout) return Promise.resolve(0);
     const hidden = this.layers().filter((layer) => layer.mode !== 'edit').map((layer) => layer.name);
     return new Promise((resolve) => {
@@ -2059,9 +2211,8 @@ export class DrawingViewerComponent {
    * and the hot-grip modes start (STRETCH, then Enter for MOVE, ROTATE, SCALE and MIRROR). False when no grip is there.
    */
   private gripClick(shift: boolean): boolean {
-    const renderer = this.renderer;
-    if (!renderer || this.grips.length === 0) return false;
-    const hit = this.gripAt(this.hoverCss, renderer.getView(), this.canvas().nativeElement);
+    if (this.grips.length === 0) return false;
+    const hit = this.gripAt(this.hoverCss, this.sketch.getView(), this.canvas);
     if (hit === null) return false;
     const same = (a: GripPoint, b: GripPoint) => a.handle === b.handle && a.kind === b.kind && a.index === b.index;
     if (shift) {
@@ -2110,23 +2261,24 @@ export class DrawingViewerComponent {
       this.cancelWindow?.();
       return;
     }
-    const canvas = this.canvas().nativeElement;
-    if (!this.renderer || this.cancelWindow) return;
-    this.detachGestures?.();
-    this.detachGestures = undefined;
+    const sketch = this.sketch;
+    const elements = sketch.elements;
+    if (!this.renderer || this.cancelWindow || elements === null) return;
+    sketch.detachGestures?.();
+    sketch.detachGestures = undefined;
     this.windowArmed.set(true);
     const escape = (e: KeyboardEvent): void => {
       if (e.key === 'Escape' && !keepsKeys(e.target)) this.cancelWindow?.();
     };
     document.addEventListener('keydown', escape);
-    this.cancelWindow = attachZoomWindow(canvas, this.renderer, {
+    this.cancelWindow = attachZoomWindow(elements.canvas, sketch, {
       rectangle: (rectangle) => this.windowRectangle.set(rectangle),
       done: () => {
         document.removeEventListener('keydown', escape);
         this.cancelWindow = undefined;
         this.windowArmed.set(false);
-        this.attachGestures();
-        this.schedule();
+        if (sketch.elements === elements) this.attachGestures(sketch, elements);
+        this.schedule(sketch);
       },
     });
   }
@@ -2137,9 +2289,8 @@ export class DrawingViewerComponent {
    * they draw as vectors; Escape ends the tool, Enter closes an area, F3 turns the snaps off and on.
    */
   measure(kind: unknown): void {
-    const renderer = this.renderer;
     const known = MEASURE_KINDS.find((k) => k === kind);
-    if (!renderer || known === undefined) return;
+    if (!this.renderer || known === undefined) return;
     this.cancelWindow?.();
     // A drafting command ends first.
     if (this.tool instanceof CommandSession) this.endMeasure();
@@ -2448,7 +2599,7 @@ export class DrawingViewerComponent {
       outlines: (entities) => this.outlines(entities),
       edgesNear: (entity) => this.edgesNear(entity),
       // Styles PRD D33: PLANE searches the curves near a click, and the page makes its hatch.
-      sourcesNear: (point, reach) => planeSourcesNear(this.snaps, point, reach, this.measuredCells, this.snapHiddenLayers(), (this.paper ?? this.model)?.layout.owner),
+      sourcesNear: (point, reach) => planeSourcesNear(this.snaps, point, reach, this.measuredCells, this.snapHiddenLayers(), this.sketch.layout?.owner),
       plane: (name, draft) => this.plane(name, draft),
       quickSelect: (request) => this.quickSelect(request),
       selectAll: () => this.selectAll(),
@@ -2576,7 +2727,7 @@ export class DrawingViewerComponent {
     saveAids(next);
     this.snapping.set(next.osnap);
     if (this.tool) this.tool.snapping = next.osnap;
-    this.updateGrid();
+    for (const sketch of this.sketches()) this.updateGrid(sketch);
     this.updateMeasure();
   }
 
@@ -2622,20 +2773,12 @@ export class DrawingViewerComponent {
 
   /**
    * The grid as one path (§5.39): lines at the grid's spacing, thinned by powers of ten until they are twelve pixels
-   * apart. In the canvas's CSS pixels, redrawn with the view.
+   * apart. In its pane's CSS pixels, redrawn with the view. A sketch off the screen draws its own when it comes back.
    */
-  private updateGrid(): void {
-    const renderer = this.renderer;
+  private updateGrid(sketch: SketchView): void {
     const aids = this.aids();
-    if (!renderer || !aids.grid || this.state() !== 'ready') {
-      if (this.gridPath() !== '') this.gridPath.set('');
-      return;
-    }
-    const canvas = this.canvas().nativeElement;
-    const view = renderer.getView();
-    const path = ucsGridPath(view, this.canvasMetrics(canvas), aids.gridSpacing, this.ucs.active());
-    if (path !== this.gridPath()) this.gridPath.set(path);
-
+    if (!sketch.isShown() || !aids.grid || this.state() !== 'ready') sketch.grid.set('');
+    else sketch.grid.set(ucsGridPath(sketch.getView(), this.canvasMetrics(sketch.elements.canvas), aids.gridSpacing, this.ucs.active()));
   }
 
   /** The canvas as the coordinate systems' maths sees it. */
@@ -2646,21 +2789,22 @@ export class DrawingViewerComponent {
   /** D38: pressing the indicator shows or hides the axes at once; a still view draws no frame that would. */
   protected toggleAxes(): void {
     this.ucs.toggleAxes();
-    this.updateUcsOverlays();
+    for (const sketch of this.sketches()) this.updateUcsOverlays(sketch);
   }
 
-  /** The indicator's arrows, the axes drawn on the drawing and the text editor's view follow the frame (D38, D39). */
-  private updateUcsOverlays(): void {
-    const renderer = this.renderer;
-    if (!renderer || this.state() !== 'ready') return;
-    const canvas = this.canvasMetrics(this.canvas().nativeElement);
-    const view = renderer.getView();
+  /**
+   * The axes drawn on a sketch follow its frame (D38), and the active one's indicator and text editor too (D39).
+   */
+  private updateUcsOverlays(sketch: SketchView): void {
+    if (!sketch.isShown() || this.state() !== 'ready') return;
+    const canvas = this.canvasMetrics(sketch.elements.canvas);
+    const view = sketch.getView();
     const ucs = this.ucs.active();
+    sketch.axes.set(this.ucs.axesShown() ? axesOverlay(view, canvas, ucs) : null);
+    if (sketch !== this.sketch) return;
     const rotations = arrowRotations(view, canvas, ucs);
     const known = this.axisRotations();
     if (known.x !== rotations.x || known.y !== rotations.y) this.axisRotations.set(rotations);
-    if (this.ucs.axesShown()) this.axesLines.set(axesOverlay(view, canvas, ucs));
-    else if (this.axesLines() !== null) this.axesLines.set(null);
     if (this.textTarget() !== null) {
       this.editorView.set(view);
       this.editorCanvas.set(canvas);
@@ -2675,7 +2819,7 @@ export class DrawingViewerComponent {
 
   /** TEXT's and MTEXT's entities, in the drawing's current text style, as one command (D39). */
   private drawTexts(name: string, texts: TextOp[]): void {
-    const layout = (this.paper ?? this.model)?.layout;
+    const layout = this.sketch.layout;
     if (!layout || texts.length === 0) return;
     if (!this.editSession.editing) {
       this.log(this.lang.t('app.editElsewhere'));
@@ -2698,7 +2842,7 @@ export class DrawingViewerComponent {
     };
     // The target first: the overlays give the editor its view only while it has one, and a still view draws no frame.
     this.textTarget.set(target);
-    this.updateUcsOverlays();
+    this.updateUcsOverlays(this.sketch);
   }
 
   /** The height a text has before anyone sizes it: 2.5 mm printed at the drawing's scale (D29). */
@@ -2766,12 +2910,12 @@ export class DrawingViewerComponent {
       if (value !== null && value !== target.value) this.modify('properties', [shape], { kind: 'properties', changes: [{ key: 'contents', value }] });
     };
     this.textTarget.set(target);
-    this.updateUcsOverlays();
+    this.updateUcsOverlays(this.sketch);
   }
 
   /** Reads a file with the import worker, then asks the viewer's worker to place it (D45). */
   protected startImport(choice: ImportChoice): void {
-    const layout = this.model?.layout;
+    const layout = this.model.layout;
     if (!layout || this.importRunning()) return;
     if (!this.editSession.editing) {
       this.importMessage.set(this.lang.t('app.editElsewhere'));
@@ -2873,7 +3017,7 @@ export class DrawingViewerComponent {
     }
     if (this.commentTip() !== null) this.commentTip.set(null);
     const [clientX, clientY] = [e.clientX, e.clientY];
-    const rect = this.canvas().nativeElement.getBoundingClientRect();
+    const rect = this.canvas.getBoundingClientRect();
     this.commentTipTimer = setTimeout(() => {
       const shape = this.shapeAt(clientX, clientY);
       if (shape === null) return;
@@ -2896,12 +3040,11 @@ export class DrawingViewerComponent {
    * shows what a click would pick. Paper space has no CRS. Crossing BD72 loads NGI's grid on first use.
    */
   private updateCoordinates(): void {
-    const renderer = this.renderer;
-    if (!renderer || this.coordinateCss === null) {
+    if (!this.renderer || this.coordinateCss === null) {
       this.coordinates.set(null);
       return;
     }
-    const point = this.tool?.cursor?.point ?? worldAt(renderer.getView(), this.canvas().nativeElement, this.coordinateCss);
+    const point = this.tool?.cursor?.point ?? worldAt(this.sketch.getView(), this.canvas, this.coordinateCss);
     if (this.inPaper()) {
       this.coordinates.set({ own: coordinateRows(null, point), second: null });
       return;
@@ -2986,10 +3129,9 @@ export class DrawingViewerComponent {
    * - a tap with no snap places at once, as before.
    */
   private tapTarget(tool: CommandSession, world: Vec2): Vec2 | null {
-    const renderer = this.renderer;
-    if (!renderer || tool.request?.kind !== 'point') return world;
-    const view = renderer.getView();
-    const canvas = this.canvas().nativeElement;
+    if (tool.request?.kind !== 'point') return world;
+    const view = this.sketch.getView();
+    const canvas = this.canvas;
     const preview = this.tapPreview;
     if (preview !== null && performance.now() < preview.until && this.hoverCss !== null) {
       const marker = cssAt(view, canvas, preview.world);
@@ -3158,14 +3300,14 @@ export class DrawingViewerComponent {
   }
 
   private measureContext(): MeasureContext {
-    const pixel = this.renderer?.getView().pixel ?? 0;
+    const pixel = this.sketch.getView().pixel;
     return {
       radius: SNAP_APERTURE * devicePixelRatio * pixel,
       snaps: this.snaps,
       drawn: this.measuredCells,
       hidden: this.hiddenLayers(),
       snapHidden: this.snapHiddenLayers(),
-      edits: (this.paper ?? this.model)?.layout.owner,
+      edits: this.sketch.layout?.owner,
       input: {
         settings: inputSettings(this.aids(), this.angleUnit()),
         acquired: this.acquisition.points,
@@ -3183,7 +3325,7 @@ export class DrawingViewerComponent {
     this.measuredCells = drawn.map((cell) => layout.firstCell + cell);
     this.snaps.retain((cell) => {
       const target = this.viewOfCell(cell);
-      return target !== null && target.view.tiled.hasCell(target.local);
+      return target !== null && target.tiled.hasCell(target.local);
     });
     const wanted = this.snaps.ask(this.measuredCells);
     if (wanted.length > 0) this.send({ type: 'snaps', cells: wanted });
@@ -3204,10 +3346,9 @@ export class DrawingViewerComponent {
   /** The cursor snapped in the current view, the overlay and the readout; without a tool, the selection (§5.37). */
   private updateMeasure(): void {
     const tool = this.tool;
-    const renderer = this.renderer;
-    if (!renderer) return;
-    const canvas = this.canvas().nativeElement;
-    const view = renderer.getView();
+    if (!this.renderer) return;
+    const canvas = this.canvas;
+    const view = this.sketch.getView();
     const selected = this.selectionOverlay(view, canvas);
     if (!tool) {
       this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.linkDots.length + selected.grips.length === 0 && selected.window === null && selected.lasso === null ? null : { ...EMPTY_OVERLAY, ...selected });
@@ -3357,7 +3498,7 @@ export class DrawingViewerComponent {
    * that stays above the ↵ strip and under nothing but the viewer's own is taken. The panel's size is its own once shown.
    */
   private panelPlace(anchor: readonly [number, number], canvas: HTMLCanvasElement): { x: number; flipX: boolean; flipY: boolean } {
-    const box = this.host.querySelector<HTMLElement>('[data-viewer-panel]');
+    const box = this.layer().nativeElement.querySelector<HTMLElement>('[data-viewer-panel]');
     // Its first showing is placed by the estimate: once drawn, it is placed again by its own size.
     if (box === null) afterNextRender(() => this.scheduleMeasure(), { injector: this.injector });
     const width = box?.offsetWidth || PANEL_WIDTH;
@@ -3376,7 +3517,7 @@ export class DrawingViewerComponent {
         top + height <= bottom &&
         points.every(([x, y]) => {
           const over = document.elementFromPoint(rect.left + x, rect.top + y);
-          return over === null || this.host.contains(over);
+          return over === null || this.sketch.elements?.host.contains(over) === true;
         });
       return { x: anchor[0] + left - beside, flipX, flipY, clear };
     };
@@ -3569,29 +3710,30 @@ export class DrawingViewerComponent {
     layer.dataset['squares'] = String(squares);
   }
 
+  /** Shows a box of the active sketch's layout, and stays there. */
   private fit(box: readonly number[]): void {
-    const canvas = this.canvas().nativeElement;
-    if (this.renderer) this.applyView(fitView(box, canvas.width, canvas.height, this.renderer.getView().rotation ?? 0));
+    const { width, height } = this.canvas;
+    if (this.renderer) this.setView(fitView(box, width, height, this.sketch.getView().rotation ?? 0));
   }
 
-  private attachGestures(): void {
-    if (!this.renderer) return;
-    const canvas = this.canvas().nativeElement;
-    this.detachGestures = attachViewGestures(canvas, this.renderer, () => this.schedule(), {
+  /** The gestures of a sketch's pane. One that is not active only pans and zooms: a press that activates it comes first. */
+  private attachGestures(sketch: SketchView, { canvas }: SketchElements): void {
+    const active = () => sketch === this.sketch;
+    sketch.detachGestures = attachViewGestures(canvas, sketch, () => this.schedule(sketch), {
       minPixel: MIN_PIXEL,
       maxPixel: MAX_PIXEL,
       // A measuring tool's points and its cursor (§5.24); without a tool, the selection's, in a tab that edits (§5.37).
       pick: (point) => {
-        if (!this.tool && !this.editSession.editing) return;
+        if (!active() || (!this.tool && !this.editSession.editing)) return;
         this.hoverCss = point.css;
         this.pick(point.world, point);
       },
       // What a press does past its slop, and the window or the grab it makes (§5.53); the middle button always pans.
-      press: (point) => this.pressKind(point),
+      press: (point) => (active() ? this.pressKind(point) : 'pan'),
       window: (from, to, done) => this.windowDrag(from, to, done),
       grab: (from, to, done) => this.grabDrag(from, to, done),
       hover: (point) => {
-        if (!this.tool && !this.editSession.editing) return;
+        if (!active() || (!this.tool && !this.editSession.editing)) return;
         // A finger leaves the canvas as it lifts after its tap: the tap's preview keeps the hover at its marker, and the
         // panel its values, until the preview goes (point-on-shape PRD D13, D20).
         if (point === null && this.tapPreview !== null) return;
@@ -3599,9 +3741,10 @@ export class DrawingViewerComponent {
         this.scheduleMeasure();
       },
       // A held finger on a shape with Select armed opens the shape's menu (§5.54); elsewhere it aims.
-      held: (point) => this.shapeMenuHeld(point.css),
+      held: (point) => active() && this.shapeMenuHeld(point.css),
       // A held finger (§5.29): the loupe follows it, and so do the coordinates; the frame draws the loupe.
       aim: (point) => {
+        if (!active()) return;
         this.aimCss = point?.css ?? null;
         this.loupe.set(point === null ? null : loupeBox(point.css, [canvas.clientWidth, canvas.clientHeight]));
         if (point !== null) {
@@ -3613,20 +3756,20 @@ export class DrawingViewerComponent {
             this.scheduleMeasure();
           }
         }
-        this.schedule();
+        this.schedule(sketch);
       },
     });
   }
 
   /**
    * Draws the loupe (§5.29): twice what is under the aiming finger, with a crosshair, and the snap's marker when a
-   * measuring tool has one. It copies the canvas in the frame that drew it, since WebGL keeps no drawing buffer.
+   * measuring tool has one. It copies the renderer's canvas in the frame that drew it, since WebGL keeps no drawing
+   * buffer: the pane's part of it, from its bottom left (§5.56, D85).
    */
   private drawLoupe(): void {
     const at = this.aimCss;
     const loupe = this.loupeCanvas()?.nativeElement;
-    const renderer = this.renderer;
-    if (at === null || !loupe || !renderer) return;
+    if (at === null || !loupe) return;
     const ratio = window.devicePixelRatio || 1;
     const size = Math.round(LOUPE_SIZE * ratio);
     if (loupe.width !== size || loupe.height !== size) {
@@ -3635,13 +3778,20 @@ export class DrawingViewerComponent {
     }
     const context = loupe.getContext('2d');
     if (!context) return;
-    const source = this.canvas().nativeElement;
+    const source = this.stage().nativeElement;
+    const canvas = this.canvas;
     const half = (LOUPE_SIZE / LOUPE_ZOOM / 2) * ratio;
     context.fillStyle = '#1e1e1e';
     context.fillRect(0, 0, size, size);
     context.imageSmoothingEnabled = false;
-    // A source square past the canvas's edge is clipped, and the loupe keeps its place: the rest stays background.
-    context.drawImage(source, at[0] * ratio - half, at[1] * ratio - half, 2 * half, 2 * half, 0, 0, size, size);
+    // What lies past the pane's edge is left out, and the loupe keeps its place: the rest stays background.
+    const [left, top] = [at[0] * ratio - half, at[1] * ratio - half];
+    const [x0, y0] = [Math.max(0, left), Math.max(0, top)];
+    const [width, height] = [Math.min(canvas.width, left + 2 * half) - x0, Math.min(canvas.height, top + 2 * half) - y0];
+    const zoom = size / (2 * half);
+    if (width > 0 && height > 0) {
+      context.drawImage(source, x0, y0 + source.height - canvas.height, width, height, (x0 - left) * zoom, (y0 - top) * zoom, width * zoom, height * zoom);
+    }
     const centre = size / 2;
     context.lineWidth = ratio;
     context.strokeStyle = 'rgb(220 53 69 / 0.9)';
@@ -3657,7 +3807,7 @@ export class DrawingViewerComponent {
     const cursor = this.tool?.cursor;
     const kind = cursor?.snap?.kind ?? null;
     if (cursor && kind !== null) {
-      const css = cssAt(renderer.getView(), source, cursor.point);
+      const css = cssAt(this.sketch.getView(), canvas, cursor.point);
       context.save();
       context.translate(centre + (css[0] - at[0]) * LOUPE_ZOOM * ratio, centre + (css[1] - at[1]) * LOUPE_ZOOM * ratio);
       context.scale(ratio, ratio);
@@ -3745,14 +3895,14 @@ export class DrawingViewerComponent {
     };
   }
 
-  /** The open layout's index, once the worker has opened the drawing. */
+  /** The active sketch's index, once the worker has opened the drawing. */
   index(): ViewIndex | null {
-    return (this.paper ?? this.model)?.tiled.index ?? null;
+    return this.sketch.tiled?.index ?? null;
   }
 
-  /** The open paper layout's viewports that show model space, once the worker has read them (§5.23). */
+  /** The active paper layout's viewports that show model space, once the worker has read them (§5.23). */
   viewports(): readonly ViewportView[] | null {
-    return this.paper?.viewports ?? null;
+    return this.sketch.viewports;
   }
 
   /** What the renderer holds on the GPU, in bytes. */
@@ -3762,29 +3912,33 @@ export class DrawingViewerComponent {
 
   /** What the page holds: the cells' vertex data and the rasters, in bytes. */
   held(): { vertexBytes: number; rasterBytes: number } {
-    const views = [this.model, this.paper].filter((view) => view !== undefined);
+    const views = this.sketches().flatMap(({ tiled }) => (tiled === null ? [] : [tiled]));
     return {
-      vertexBytes: views.reduce((sum, view) => sum + view.tiled.vertexBytes, 0),
-      rasterBytes: views.reduce((sum, view) => sum + view.tiled.rasterBytes, 0),
+      vertexBytes: views.reduce((sum, tiled) => sum + tiled.vertexBytes, 0),
+      rasterBytes: views.reduce((sum, tiled) => sum + tiled.rasterBytes, 0),
     };
   }
 
-  /** The layout's view a cell of the worker's list belongs to, while it is open, and the cell's number in it. */
-  private viewOfCell(cell: number): { view: LayoutView; local: number } | null {
-    for (const view of [this.model, this.paper]) {
-      if (view === undefined) continue;
-      const local = cell - view.layout.firstCell;
-      if (local >= 0 && local < view.layout.cells.length) return { view, local };
+  /** The tiles a cell of the worker's list belongs to, while its sketch holds any, and the cell's number in them. */
+  private viewOfCell(cell: number): { tiled: TiledView; local: number } | null {
+    for (const { layout, tiled } of this.sketches()) {
+      if (layout === null || tiled === null) continue;
+      const local = cell - layout.firstCell;
+      if (local >= 0 && local < layout.cells.length) return { tiled, local };
     }
     return null;
   }
 
-  /** The layout's view a raster (`owner/cellKey`) belongs to, while it is open, and the raster's `cellKey`. */
-  private viewOfRaster(key: string): { view: LayoutView; local: string } | null {
+  /** The tiles a raster (`owner/cellKey`) belongs to, while its sketch holds any, and the raster's `cellKey`. */
+  private viewOfRaster(key: string): { tiled: TiledView; local: string } | null {
     const slash = key.indexOf('/');
-    const owner = key.slice(0, slash);
-    const view = [this.model, this.paper].find((v) => v?.layout.owner === owner);
-    return view === undefined ? null : { view, local: key.slice(slash + 1) };
+    const tiled = this.sketchOf(key.slice(0, slash))?.tiled ?? null;
+    return tiled === null ? null : { tiled, local: key.slice(slash + 1) };
+  }
+
+  /** A layout's sketch, by its owner. */
+  sketchOf(owner: string): SketchView | undefined {
+    return this.sketches()[this.layouts().findIndex((layout) => layout.owner === owner)];
   }
 
   private receive(message: ViewResponse): void {
@@ -3800,7 +3954,7 @@ export class DrawingViewerComponent {
         this.crs.set(message.crs);
         this.secondCrs.set(secondCrsChoices(message.crs)[0] ?? null);
         this.atlas = { pixels: new Uint8Array(ATLAS_SIZE * ATLAS_SIZE), version: 0, capPx: message.capPx };
-        const renderer = new Renderer(this.canvas().nativeElement, this.atlas, { pointSize: this.pointSize });
+        const renderer = new Renderer(this.stage().nativeElement, this.atlas, { pointSize: this.pointSize });
         renderer.setLineWeights(this.displayPreferences.lineWeights());
         renderer.setLinetypes({ data: message.linetypes });
         renderer.setPointSymbol(message.pointSymbol);
@@ -3811,53 +3965,23 @@ export class DrawingViewerComponent {
         // Styles PRD D23: a style drawing has its Styles panel and its Hotspot and Snap point commands.
         this.styles.opened(message.kind);
         void this.loadLinkedByDefault();
-        this.layouts.set(message.layouts);
-        // The worker always gives model space's tab, first.
-        const model = message.layouts[0];
-        this.activeLayout.set(0);
         this.renderer = renderer;
-        this.stylesPage.attach();
-        this.model = { layout: model, tiled: new TiledView(viewIndexOf(model.cells, model.rasters), renderer, VIEW_BUDGETS, `${model.owner}/`) };
-        this.attachGestures();
-        // While a tool measures, a double click is two picks. Otherwise the keymap's gestures decide (§4.4, D28); the
-        // selection before the first click is kept to put back.
-        const canvas = this.canvas().nativeElement;
-        canvas.addEventListener('mousedown', (e) => {
-          if (e.detail === 1) this.selectionBefore = this.selection.entities();
-          if (this.tapGaveFocus()) e.preventDefault();
-        });
-        canvas.addEventListener('dblclick', (e) => {
-          if (!this.probeText(e)) this.gestureClick(e);
-        });
-        // A right click: the one-off snap menu with Shift during a prompt (§5.39), the shape's menu on a shape (§5.54). On
-        // the host, in the capture phase, so the menu's own listener on the canvas only sees what it should open for.
-        this.host.addEventListener('contextmenu', (e) => this.shapeMenuGate(e), { capture: true });
-        this.host.addEventListener('keydown', (e) => this.shapeMenuKey(e), { capture: true });
-        this.host.addEventListener(
-          'pointerdown',
-          (e) => {
-            this.lastPointerType = e.pointerType;
-            this.focusAtPress = document.activeElement;
-          },
-          { capture: true },
+        this.layouts.set(message.layouts);
+        this.sketches.set(
+          message.layouts.map((layout) => {
+            // The worker always gives model space's layout, first.
+            const sketch = layout.model ? this.model : new SketchView(false, (shown, elements) => this.paneShown(shown, elements));
+            sketch.layout = layout;
+            return sketch;
+          }),
         );
-        // The coordinate readout follows the cursor (§5.25).
-        canvas.addEventListener('pointermove', (e) => {
-          const rect = canvas.getBoundingClientRect();
-          this.coordinateCss = [e.clientX - rect.left, e.clientY - rect.top];
-          this.scheduleCoordinates();
-          this.scheduleCommentTip(e);
-        });
-        canvas.addEventListener('pointerleave', () => {
-          this.commentTip.set(null);
-          this.coordinateCss = null;
-          this.scheduleCoordinates();
-        });
+        this.activeLayout.set(0);
+        this.model.open(renderer);
+        this.stylesPage.attach();
+        if (this.model.elements !== null) this.attachGestures(this.model, this.model.elements);
         this.progress.set(null);
         this.state.set('ready');
-        this.zoomExtents();
-        this.openingFit = true;
-        canvas.addEventListener('pointerdown', () => (this.openingFit = false));
+        this.sized(this.model);
         // The lease and the live channel (D4, §5.36), once the worker holds the drawing to apply another tab's saves to.
         if (this.editable()) {
           this.editSession.start(this.key(), {
@@ -3895,9 +4019,9 @@ export class DrawingViewerComponent {
         // A raster of a layout closed meanwhile is not kept.
         const target = this.viewOfRaster(message.key);
         if (target !== null) {
-          const key = target.view.tiled.rasterKey(target.local);
+          const key = target.tiled.rasterKey(target.local);
           this.renderer!.setRaster(key, message.image, message.layer);
-          target.view.tiled.rasterLoaded(target.local, this.renderer!.rasterBytesOf(key));
+          target.tiled.rasterLoaded(target.local, this.renderer!.rasterBytesOf(key));
         }
         message.image.close();
         message.layer.close();
@@ -3910,12 +4034,14 @@ export class DrawingViewerComponent {
         this.schedule();
         return;
       }
-      case 'viewports':
-        if (this.paper?.layout.owner === message.owner) {
-          this.paper.viewports = message.viewports;
-          this.schedule();
-        }
+      case 'viewports': {
+        const sketch = this.sketchOf(message.owner);
+        // One let go of meanwhile asks again when it comes back.
+        if (sketch === undefined || !sketch.asked) return;
+        sketch.viewports = message.viewports;
+        this.schedule(sketch);
         return;
+      }
       case 'snaps':
         this.metrics.snaps.ms.push(message.ms);
         // The snaps of a tool ended meanwhile are not kept, unless the tab selects from them (§5.37).
@@ -4111,13 +4237,13 @@ export class DrawingViewerComponent {
         if (message.error !== null) this.metrics.failures.push(message.error);
         const layout = this.layouts().find((l) => l.owner === message.owner);
         if (layout === undefined) return;
-        const view = [this.model, this.paper].find((v) => v?.layout.owner === message.owner);
+        const tiled = this.sketchOf(message.owner)?.tiled;
         for (const key of message.stored) {
-          view?.tiled.rasterChanged(key, true);
+          tiled?.rasterChanged(key, true);
           if (!layout.rasters.includes(key)) layout.rasters.push(key);
         }
         for (const key of message.removed) {
-          view?.tiled.rasterChanged(key, false);
+          tiled?.rasterChanged(key, false);
           const at = layout.rasters.indexOf(key);
           if (at >= 0) layout.rasters.splice(at, 1);
         }
@@ -4161,8 +4287,8 @@ export class DrawingViewerComponent {
         // Ask for the whole list again after a pause, longer at each failure in a row, at most 16 s.
         this.wanted = '';
         setTimeout(() => {
-          // The open layout's viewports are asked for again too, if they had not come.
-          if (this.paper !== undefined && this.paper.viewports === null) this.paper.asked = false;
+          // The viewports on screen are asked for again too, if they had not come.
+          for (const sketch of this.sketches()) if (sketch.viewports === null) sketch.asked = false;
           // So are the snaps that had not come.
           this.snaps.failed();
           this.schedule();
@@ -4176,14 +4302,10 @@ export class DrawingViewerComponent {
     this.worker?.postMessage(request);
   }
 
-  private resize(): void {
-    const canvas = this.canvas().nativeElement;
-    canvas.width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
-    canvas.height = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
-  }
-
-  private schedule(): void {
-    if (this.frameHandle !== 0) return;
+  /** Draws a sketch in the next frame (D86), or every one on screen: after an edit, a layer's state, an arriving cell. */
+  private schedule(only?: SketchView): void {
+    for (const sketch of only === undefined ? this.sketches() : [only]) sketch.dirty = true;
+    if (this.frameHandle !== 0 || this.gone) return;
     this.frameHandle = requestAnimationFrame(() => {
       this.frameHandle = 0;
       this.drawFrame();
@@ -4193,64 +4315,68 @@ export class DrawingViewerComponent {
   private drawFrame(): FrameStats | null {
     const renderer = this.renderer;
     const model = this.model;
-    if (!renderer || !model) return null;
+    if (!renderer || model.tiled === null || model.layout === null) return null;
     // This frame's share of the cells that arrived: the GPU process copies it before the next frame (§5.19).
     if (this.uploads.length > 0) {
       const at = performance.now();
       for (const { cell, tiles } of this.uploads.take()) {
         this.queuedCells.delete(cell);
-        // A cell of a layout closed meanwhile is not kept.
+        // A cell of a sketch closed meanwhile is not kept.
         const target = this.viewOfCell(cell);
         if (target === null) continue;
-        const key = target.view.tiled.setKey(target.local);
+        const key = target.tiled.setKey(target.local);
         renderer.setTileSet(key, tiles);
-        target.view.tiled.cellLoaded(target.local, renderer.tileSetBytes(key));
+        target.tiled.cellLoaded(target.local, renderer.tileSetBytes(key));
       }
       const uploadMs = performance.now() - at;
       this.busyMs += uploadMs;
       this.metrics.uploadMs.push(Math.round(uploadMs * 10) / 10);
     }
-    const { width, height } = this.canvas().nativeElement;
-    const view = renderer.getView();
-    // What the frame lacks, in the worker's names: the cells by their number in its list, the rasters by owner.
-    const lacking = { cells: [] as number[], rasters: [] as string[] };
-    const lack = (of: LayoutView, frame: { missingCells: number[]; missingRasters: string[] }) => {
-      for (const cell of frame.missingCells) lacking.cells.push(of.layout.firstCell + cell);
-      for (const key of frame.missingRasters) lacking.rasters.push(`${of.layout.owner}/${key}`);
-    };
-    let stats: FrameStats;
+    const active = this.sketch;
+    // The active sketch first: the worker's list starts with what it lacks (§5.56, D86).
+    const shown = [active, ...this.sketches().filter((sketch) => sketch !== active)].filter((sketch): sketch is ShownSketch => sketch.isShown());
+    const frames = this.planFrames(model.tiled, shown);
+    const first = frames[0]?.sketch === active ? frames[0] : undefined;
     this.gpuTimer?.begin();
-    const paper = this.paper;
-    // The cells the open layout draws as vectors: where a measuring tool snaps (§5.24).
-    let drawn: number[];
-    if (paper === undefined) {
-      const frameOf = model.tiled.frame(planView(model.tiled.index, { ...view, width, height }, this.margin));
-      stats = renderer.renderTiles({ ...frameOf.frame, overlay: [editLayerKey(model.layout.owner)] });
-      lack(model, frameOf);
-      drawn = frameOf.drawnCells;
-    } else {
-      ({ stats, drawn } = this.drawPaper(renderer, model, paper, view, width, height, lack));
-    }
+    const stats = this.drawSketches(renderer, frames, first);
     this.gpuTimer?.end();
-    // A tab that edits holds the snaps without a tool too: they are what it selects from (§5.37).
-    if (this.tool || this.editSession.editing) this.measureFrame((paper ?? model).layout, drawn);
-    // A still cursor is over another point once the view moved.
-    else if (this.coordinateCss !== null) this.updateCoordinates();
-    // The grid follows the view (§5.39).
-    if (this.aids().grid || this.gridPath() !== '') this.updateGrid();
-    this.updateUcsOverlays();
+    if (first !== undefined) {
+      // The cells it draws as vectors are where a measuring tool snaps (§5.24). A tab that edits holds the snaps without a
+      // tool too: they are what it selects from (§5.37).
+      if (this.tool || this.editSession.editing) this.measureFrame(first.sketch.layout, first.own.drawnCells);
+      // A still cursor is over another point once the view moved.
+      else if (this.coordinateCss !== null) this.updateCoordinates();
+    }
+    // The grid and the axes follow their view (§5.39, D89).
+    for (const sketch of shown) {
+      if (!sketch.dirty) continue;
+      this.updateGrid(sketch);
+      this.updateUcsOverlays(sketch);
+      sketch.dirty = false;
+    }
     // In the frame that drew the canvas, after the tool's snap (§5.29).
     if (this.aimCss !== null) this.drawLoupe();
+    // What the frames lack, in the worker's names: the cells by their number in its list, the rasters by owner.
+    const lacking = { cells: new Set<number>(), rasters: new Set<string>() };
+    const lack = ({ firstCell, owner }: OpenedLayout, frame: TiledViewFrame) => {
+      for (const cell of frame.missingCells) lacking.cells.add(firstCell + cell);
+      for (const key of frame.missingRasters) lacking.rasters.add(`${owner}/${key}`);
+    };
+    for (const { sketch, own, passes } of frames) {
+      // Paper space's own first: it is few cells, and it shows where the viewports are.
+      lack(sketch.layout, own);
+      for (const { frame } of passes) lack(model.layout, frame);
+    }
     // A cell waiting to be uploaded has arrived: it is not asked for again.
-    const missingCells = lacking.cells.filter((cell) => !this.queuedCells.has(cell));
-    const missingRasters = lacking.rasters;
+    const missingCells = [...lacking.cells].filter((cell) => !this.queuedCells.has(cell));
+    const missingRasters = [...lacking.rasters];
     // The worker's list is replaced only when it changes: a pan within the same tiles asks for nothing new.
     const wanted = `${missingCells.join(',')}|${missingRasters.join(',')}`;
     if (wanted !== this.wanted) {
       this.wanted = wanted;
       this.send({ type: 'want', cells: missingCells, rasters: missingRasters });
     }
-    this.complete = lacking.cells.length === 0 && missingRasters.length === 0 && (paper === undefined || paper.viewports !== null);
+    this.complete = first !== undefined && lacking.cells.size === 0 && missingRasters.length === 0 && shown.every((sketch) => sketch.model || sketch.viewports !== null);
     // What is still queued goes up in the frames that follow.
     if (this.uploads.length > 0) this.schedule();
     if (this.complete) {
@@ -4261,48 +4387,98 @@ export class DrawingViewerComponent {
   }
 
   /**
-   * A paper layout's frame (§5.23): model space through each viewport, in its rectangle and with its own frozen layers,
-   * planned together so none lets go of what another draws; then paper space over them, as AutoCAD draws it.
+   * The frames of every sketch on screen (§5.56, D86), those that did not change too: they are planned together, model
+   * space's pane with each paper layout's viewports, so none lets go of what another shows.
    */
-  private drawPaper(
-    renderer: Renderer,
-    model: LayoutView,
-    paper: PaperView,
-    view: View,
-    width: number,
-    height: number,
-    lack: (of: LayoutView, frame: { missingCells: number[]; missingRasters: string[] }) => void,
-  ): { stats: FrameStats; drawn: number[] } {
-    if (paper.viewports === null && !paper.asked) {
-      paper.asked = true;
-      this.send({ type: 'viewports', owner: paper.layout.owner });
-    }
-    const stats = noStats();
-    renderer.clearFrame();
-    // Paper space's own lacks first: it is few cells, and it shows where the viewports are. It is drawn last.
-    const own = paper.tiled.frame(planView(paper.tiled.index, { ...view, width, height }, this.margin));
-    lack(paper, own);
-    const passes = (paper.viewports ?? []).flatMap((viewport) => {
-      const pass = viewportPass(viewport, view, width, height);
-      return pass === null ? [] : [{ viewport, ...pass }];
+  private planFrames(model: TiledView, shown: readonly ShownSketch[]): SketchFrame[] {
+    const planned = shown.map((sketch) => {
+      const { width, height } = sketch.elements.canvas;
+      const view = { ...sketch.getView(), width, height };
+      if (sketch.model) return { sketch, view, passes: [], plans: [view] };
+      if (sketch.viewports === null && !sketch.asked) {
+        sketch.asked = true;
+        this.send({ type: 'viewports', owner: sketch.layout.owner });
+      }
+      const passes = (sketch.viewports ?? []).flatMap((viewport) => {
+        const pass = viewportPass(viewport, view, width, height);
+        return pass === null ? [] : [{ viewport, ...pass }];
+      });
+      return { sketch, view, passes, plans: passes.map(({ plan }) => plan) };
     });
-    const frames = model.tiled.frames(passes.map(({ plan }) => planView(model.tiled.index, plan, this.margin)));
+    const frames = model.frames(planned.flatMap(({ plans }) => plans).map((plan) => planView(model.index, plan, this.margin)));
+    let at = 0;
+    return planned.map(({ sketch, view, passes, plans }) => {
+      const own = frames.slice(at, (at += plans.length));
+      if (sketch.model) return { sketch, own: own[0], passes: [] };
+      return {
+        sketch,
+        own: sketch.tiled.frame(planView(sketch.tiled.index, view, this.margin)),
+        passes: passes.map(({ viewport, pass }, i) => ({ viewport, pass, frame: own[i] })),
+      };
+    });
+  }
+
+  /**
+   * Draws the sketches that changed (§5.56, D85): the others' copies first, and the active one last, in whose pane the
+   * renderer's canvas stands. The browser shows what was drawn last, so a frame with a copy draws the active one again.
+   */
+  private drawSketches(renderer: Renderer, frames: readonly SketchFrame[], active: SketchFrame | undefined): FrameStats {
+    const stats = noStats();
+    const stage = this.stage().nativeElement;
+    const size = stageSize(frames.map(({ sketch }) => sketch.elements.canvas));
+    const resized = stage.width !== size.width || stage.height !== size.height;
+    if (stage.width !== size.width) stage.width = size.width;
+    if (stage.height !== size.height) stage.height = size.height;
+    const draw = (frame: SketchFrame) => {
+      const { width, height } = frame.sketch.elements.canvas;
+      renderer.setSize([width, height]);
+      renderer.setView(frame.sketch.getView());
+      addStats(stats, frame.sketch.model ? this.drawModel(renderer, frame) : this.drawPaper(renderer, frame, width, height));
+    };
+    const changed = frames.filter(({ sketch }) => sketch.dirty);
+    for (const frame of changed) {
+      if (frame === active) continue;
+      draw(frame);
+      frame.sketch.copy(stage);
+    }
+    if (active !== undefined && (resized || changed.length > 0)) {
+      const { host, canvas } = active.sketch.elements;
+      const layer = this.layer().nativeElement;
+      if (layer.parentElement !== host) host.append(layer);
+      Object.assign(stage.style, stageStyle(stage, canvas));
+      draw(active);
+      active.sketch.uncover();
+    }
+    return stats;
+  }
+
+  /** Model space's frame, with its edit layer over it (§5.33). */
+  private drawModel(renderer: Renderer, { sketch, own }: SketchFrame): FrameStats {
+    return renderer.renderTiles({ ...own.frame, overlay: [editLayerKey(sketch.layout.owner)] });
+  }
+
+  /**
+   * A paper layout's frame (§5.23): model space through each viewport, in its rectangle and with its own frozen layers;
+   * then paper space over them, as AutoCAD draws it.
+   */
+  private drawPaper(renderer: Renderer, { sketch, own, passes }: SketchFrame, width: number, height: number): FrameStats {
+    const stats = noStats();
+    const overlay = this.model.layout === null ? [] : [editLayerKey(this.model.layout.owner)];
+    renderer.clearFrame();
     // A viewport that freezes layers (VPFREEZE) draws under its own layer state, one upload; the next goes back.
     let layersChanged = false;
-    passes.forEach(({ viewport, pass }, i) => {
+    passes.forEach(({ viewport, pass, frame }) => {
       const frozen = viewport.frozenLayers;
       if (frozen.length > 0 || layersChanged) {
         renderer.setLayers(frozen.length === 0 ? this.layers() : this.layers().map((layer) => (frozen.includes(layer.name) ? { ...layer, mode: 'hidden' as const } : layer)));
         layersChanged = frozen.length > 0;
       }
       // Model space's edit layer shows through each viewport too (§5.33).
-      addStats(stats, renderer.renderTiles({ ...frames[i].frame, overlay: [editLayerKey(model.layout.owner)] }, pass));
-      lack(model, frames[i]);
+      addStats(stats, renderer.renderTiles({ ...frame.frame, overlay }, pass));
     });
     if (layersChanged) renderer.setLayers(this.layers());
-    const ownFrame = { ...own.frame, overlay: [editLayerKey(paper.layout.owner)] };
-    addStats(stats, renderer.renderTiles(ownFrame, { view, scissor: [0, 0, width, height] }));
-    // A paper tab measures paper space (§5.24).
-    return { stats, drawn: own.drawnCells };
+    const ownFrame = { ...own.frame, overlay: [editLayerKey(sketch.layout.owner)] };
+    addStats(stats, renderer.renderTiles(ownFrame, { view: sketch.getView(), scissor: [0, 0, width, height] }));
+    return stats;
   }
 }

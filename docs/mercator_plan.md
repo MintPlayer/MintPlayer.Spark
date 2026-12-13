@@ -1508,23 +1508,39 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     coordinate systems, text boxes and complex line styles.
   - **No migration:** what earlier imports lost comes back only with a new import, and the stored data is not important (the
     owner).
+- **2026-12-12, a dock pane per sketch: the design (PRD §5.56, D80–D90), on `feat/mercator-sketch-panes`.** The owner
+  confirmed the order: this first, then Stage 3.
+  - **S18 decided the drawing:** copying every pane makes one pane 6 times slower in Chromium and 24 times in Firefox, so
+    the one WebGL canvas stands in the active pane and only the others get copies, when they change.
+  - **Built the same day** (M1–M5), with what differs from the design written into its decisions.
+  - **Found while showing it to the owner:** a closed sketch's room went to the docked tool windows (D81), and the command
+    line's message was cut off in a narrow pane (D92). The owner asked for a button group instead of nav pills (D91).
+  - **Found by the owner:** the panes could not be dragged (D82), and the docked tool windows had become one row with "More"
+    (D93). Both came from making the panes the dock's tools, for the × in a tool's caption. They are documents with the
+    dock's own tabs now.
+  - **The × on a layout's tab (2026-12-13):** asked for in ng-bootstrap#487, and here with `@mintplayer/ng-bootstrap` 22.40.0.
+    Delete on a tab closes it too, but erases the selected shapes first (D82). In the tool windows, Delete and Backspace
+    now remove a button while customizing (`docs/mercator_tool_customization_PRD.md` D16).
+    - Left for later: the catalog's `note`, saying where a command already stands, and dropping `inside` from
+      `tool-windows.ts`.
+  - **Found beside it:** a narrower pane's copy was stretched (D85), and a moved sketch resized the docked windows (D81).
 - **NEXT:**
-  - #804 (the owner, 2026-12-08): fewer, more capable tools, as Pythagoras' Verleng and Verbind/verkort, in place of
-    several of today's extend, trim and lengthen tools. Investigated 2026-12-11 in `docs/mercator_line_tools_PRD.md`:
-    Connect, Extend, Remove slice and Split beside AutoCAD's tools (D15); tool-window customisation is #822. Grilled
-    2026-12-11 (D15–D27): a length unit and the angle unit per user, files unaffected by settings. Next: the build.
+  - ~~**The sketch panes' build** (PRD §5.56, M1–M5).~~ Built.
+  - **Stage 3** (PR 4), from S9. S11 needs #699 on master; only the parametric constraints (D19) wait for it.
+  - CI's model and security checks leave Mercator out (#814, #821 says the same). Its model check fails today (#813), so
+    that fix comes first or in the same pull request.
+  - ~~#804 (the owner, 2026-12-08): the line tools.~~ Built and merged (#823). #822, the tool windows' customisation, is
+    merged too (#824), and #802's Pythagoras items (#827).
+  - #815, fill styles for every closed shape, is parked in draft #816 until the owner answers its Q1–Q3.
   - #760's S3: the owner checks the lasso's ✓ and ✕ on their own phone; the emulated check passed.
   - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
     the phone tray's check above. ~~Then #752 (custom styles),~~ (#801, above) and creating a plane's border (#753 D10,
     its own issue), which S7 says three planes in four lack.
-  - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
-    Its design goes into the PRD first, then a pull request of its own, after #744.
   - Stage 2 is complete but for S5 (the owner's touch prototype).
   - Stages 0–2 are merged (#730, #732, #738), and **mercator.mintplayer.com is live** (PRD §5.31: every step done, the
     image public, the startup log at the other apps' baseline).
   - Open:
-    - S5, the owner's touch prototype;
-    - Stage 3 (PR 4): it starts with S9 (research) and S11 (needs #699 on master).
+    - S5, the owner's touch prototype.
   - The offset at 10⁵ vertices meets "well under a second": 0.58–0.70 s under vitest, 0.43 s cold in plain Node
     (§5.47, D36).
   - M8's, M10's and M12's listed gaps are closed (§5.48); M9b listed none. EditorHosting is on Spark's
@@ -2044,7 +2060,7 @@ modify tools, then the rest.
 ## Stage 3: surveying and coordinates (PR 4; before annotation, grill Q10)
 
 - [ ] **S9** research: Belgian deliverables, field formats, angle unit.
-- [ ] **S11** constraint solver at CAD scale (needs #699 on master).
+- [ ] **S11** constraint solver at CAD scale (needs #699 on master; only the parametric constraints below wait for it).
 - [ ] Survey points, the points grid, renumbering, duplicate checks.
 - [ ] Point styles and labels (number, code, Z), label placement.
       - [x] Point styles: a point's symbol from a style drawing, placed as an INSERT (#801, styles PRD D6, D28). The
