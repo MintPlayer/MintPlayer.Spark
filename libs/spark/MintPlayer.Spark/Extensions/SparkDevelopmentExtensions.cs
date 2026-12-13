@@ -289,6 +289,11 @@ public static class SparkDevelopmentExtensions
     /// synchronize, already runs in CI, and already exits non-zero.
     /// </para>
     /// <para>
+    /// A virtual type that declares <c>"runsOn": "client"</c> is refreshed by its client actions, in TypeScript this check
+    /// cannot read, so the declaration is taken at its word (#813). On a stored type it is refused: that type's lifecycle
+    /// stays on the server.
+    /// </para>
+    /// <para>
     /// Reads the files directly and resolves the actions type by the same convention
     /// <c>ActionsResolver</c> uses, because there is no service provider in the builder phase.
     /// </para>
@@ -296,6 +301,7 @@ public static class SparkDevelopmentExtensions
     private static void VerifyRefreshTriggersAreImplemented(string contentRootPath)
     {
         var offenders = new List<string>();
+        var storedOnClient = new List<string>();
         var blurOnDiscrete = new List<string>();
 
         foreach (var file in SparkModelFiles.Compose(contentRootPath))
@@ -320,6 +326,13 @@ public static class SparkDevelopmentExtensions
             blurOnDiscrete.AddRange(definition.Attributes
                 .Where(a => a.TriggersRefresh == ERefreshTrigger.Blur && IsDiscreteEditor(a))
                 .Select(a => $"{definition.Name}.{a.Name}"));
+
+            if (definition.RunsOn == ETypeRunsOn.Client)
+            {
+                if (!string.IsNullOrEmpty(definition.ClrType))
+                    storedOnClient.Add(definition.Name);
+                continue;
+            }
 
             var triggers = definition.Attributes
                 .Where(a => a.TriggersRefresh is not null and not ERefreshTrigger.None)
@@ -348,6 +361,18 @@ public static class SparkDevelopmentExtensions
             Console.Error.WriteLine();
         }
 
+        if (storedOnClient.Count > 0)
+        {
+            Console.Error.WriteLine("Spark model declares \"runsOn\": \"client\" on a stored type:");
+            foreach (var type in storedOnClient)
+                Console.Error.WriteLine("  " + type);
+            Console.Error.WriteLine();
+            Console.Error.WriteLine("Client actions exist only for a type without a \"clrType\". Remove \"runsOn\": the server loads, refreshes and saves this type.");
+            Console.Error.WriteLine();
+
+            Environment.ExitCode = ExitDrift;
+        }
+
         if (offenders.Count == 0)
             return;
 
@@ -355,7 +380,8 @@ public static class SparkDevelopmentExtensions
         foreach (var offender in offenders)
             Console.Error.WriteLine("  " + offender);
         Console.Error.WriteLine();
-        Console.Error.WriteLine("Override OnRefreshAsync on the entity's actions class, or set \"triggersRefresh\" to \"None\" (or remove it) in the model.");
+        Console.Error.WriteLine("Override OnRefreshAsync on the entity's actions class, or set \"triggersRefresh\" to \"None\" (or remove it) in the model. "
+            + "A type without a \"clrType\" that client actions refresh in the browser declares \"runsOn\": \"client\".");
 
         Environment.ExitCode = ExitDrift;
     }

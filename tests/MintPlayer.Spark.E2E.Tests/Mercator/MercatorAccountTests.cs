@@ -126,8 +126,10 @@ public class MercatorAccountTests : MercatorBrowserTest
             .Should().Equal("/privacy", "/terms", "/about", "/licenses");
 
         await links.First.ClickAsync();
-        await LoadedAsync(page, new Regex("/privacy$"));
-        await Pw.Expect(page.Locator("h1")).ToHaveTextAsync("Privacy policy");
+        // Polled, not WaitForURLAsync: twice on CI (runs 47048741810 and 49092295107) Playwright waited a minute for this
+        // page's load event. The second time the page was asked, and it was complete, with its heading there.
+        await Pw.Expect(page).ToHaveURLAsync(new Regex("/privacy$"), new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("h1")).ToHaveTextAsync("Privacy policy", new() { Timeout = Timeout });
         // The server's page, not the app's: it runs no script.
         (await page.Locator("script").CountAsync()).Should().Be(0);
 
@@ -195,35 +197,6 @@ public class MercatorAccountTests : MercatorBrowserTest
             if (key is not null) return key;
             if (DateTime.UtcNow > deadline) throw new TimeoutException($"The upload made no drawing named {name}.");
             await Task.Delay(100);
-        }
-    }
-
-    /// <summary>
-    /// Waits for the page at <paramref name="url"/> to load. On CI (run 47048741810) the footer's link reached
-    /// <c>/privacy</c> and its load event never came within a minute, while locally it took a moment, with the service
-    /// worker controlling the page or not. So a timeout here says what the page was doing.
-    /// </summary>
-    private async Task LoadedAsync(IPage page, Regex url)
-    {
-        try
-        {
-            await page.WaitForURLAsync(url, new() { Timeout = Timeout });
-        }
-        catch (TimeoutException timeout)
-        {
-            var state = page.EvaluateAsync<string>("""
-                () => JSON.stringify({
-                  url: location.href,
-                  readyState: document.readyState,
-                  h1: document.querySelector('h1')?.textContent ?? null,
-                  controlled: !!navigator.serviceWorker?.controller,
-                  unfinished: performance.getEntriesByType('resource').filter((e) => e.responseEnd === 0).map((e) => e.name),
-                })
-                """);
-            var seen = await Task.WhenAny(state, Task.Delay(5_000)) == state ? await state : "(the page did not answer)";
-            throw new TimeoutException(
-                $"{url} did not load. Playwright's URL: {page.Url}. The page: {seen}.\nThe host's log:\n{Fixture.Host.RecentLog(40)}",
-                timeout);
         }
     }
 }

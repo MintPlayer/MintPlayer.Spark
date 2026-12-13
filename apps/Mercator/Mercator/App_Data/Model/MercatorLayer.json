@@ -3,6 +3,7 @@
   "persistentObject": {
     "id": "016c3268-50ca-41bf-ba29-829770f2780d",
     "name": "MercatorLayer",
+    "runsOn": "client",
     "breadcrumb": "{Name}",
     "tabs": [],
     "groups": [],
