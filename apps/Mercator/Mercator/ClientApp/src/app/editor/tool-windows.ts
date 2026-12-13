@@ -291,6 +291,51 @@ function inside(layout: DockLayoutSnapshot, { width }: ToolDock): DockLayoutSnap
   };
 }
 
+/**
+ * Library update PRD D14 (#833): the default windows' places that were made for a dock wider than the one there is, because
+ * they were placed while the side menu still slid open. Two shapes are stored:
+ * - the untouched defaults for a wider dock: the rightmost column tells how wide, and every bound is the default's there;
+ * - the same after a later visit, where `inside` put every column at one left: the columns lie on each other, at the default
+ *   tops.
+ * Both are put to the defaults for this dock. Anything else is left as it is: a window the user moved, resized, closed or added
+ * (so the windows are not the defaults' any more), and a dock that is narrow. The z order and the active panes don't count.
+ */
+export function repairedLayout(layout: DockLayoutSnapshot, dock: ToolDock): DockLayoutSnapshot {
+  // What the browser kept is not checked yet here, so a hand edit gives nothing to repair.
+  const floating = (layout as { floating?: unknown } | null)?.floating;
+  if (!Array.isArray(floating) || floating.length === 0 || dock.width < WIDE_DOCK) return layout;
+  if (!floating.every((window: DockFloatingStackLayout | null) => typeof window?.bounds?.left === 'number' && typeof window.bounds.top === 'number' && window.root?.kind === 'stack')) return layout;
+  const now = defaultWindows(dock);
+  if (now.length !== floating.length) return layout;
+  // Every window stands alone as the defaults group it, and has no measure of its own.
+  const same = (window: DockFloatingStackLayout, other: DockFloatingStackLayout | undefined): other is DockFloatingStackLayout =>
+    other !== undefined &&
+    panesIn(window.root).join() === panesIn(other.root).join() &&
+    window.bounds.width === undefined &&
+    window.bounds.height === undefined;
+  const at = (windows: readonly DockFloatingStackLayout[], id: string | undefined) => windows.find((window) => window.id === id);
+  if (!floating.every((window) => same(window, at(now, window.id)))) return layout;
+  const stays = (windows: readonly DockFloatingStackLayout[]) =>
+    floating.every((window) => {
+      const other = at(windows, window.id);
+      return other !== undefined && other.bounds.left === window.bounds.left && other.bounds.top === window.bounds.top;
+    });
+  // The first shape: the rightmost column stood MARGIN from the right edge.
+  const wide = Math.max(...floating.map((window) => window.bounds.left)) + MARGIN + WINDOW_WIDTH;
+  const wider = wide > dock.width && stays(defaultWindows({ ...dock, width: wide }));
+  // The second: more than one column in the defaults, and all on one left, at the defaults' tops.
+  const lefts = new Set(floating.map((window) => window.bounds.left));
+  // The cap is a dock's width less a window's, so it is not left of the defaults' first column: a user who stacked the columns
+  // further left than that did it themselves.
+  const capped =
+    new Set(now.map((window) => window.bounds.left)).size > 1 &&
+    lefts.size === 1 &&
+    [...lefts][0] >= Math.max(...now.map((window) => window.bounds.left)) &&
+    floating.every((window) => at(now, window.id)?.bounds.top === window.bounds.top);
+  if (!wider && !capped) return layout;
+  return { ...layout, floating: floating.map((window) => ({ ...window, bounds: at(now, window.id)!.bounds })) };
+}
+
 /** A kept arrangement with the windows the user has now. */
 export interface ArrangedLayout {
   readonly layout: DockLayoutSnapshot;
@@ -301,10 +346,12 @@ export interface ArrangedLayout {
 /**
  * An arrangement kept from an earlier visit, or the one on the screen, with the windows the user has now
  * (docs/mercator_tool_customization_PRD.md D14): one that is gone leaves it, and one it doesn't know takes its place in it.
- * What is no arrangement at all (nothing kept yet, a hand edit) gives the default.
+ * What is no arrangement at all (nothing kept yet, a hand edit) gives the default. `repair` puts defaults that were made for a
+ * wider dock right (`repairedLayout`): for what was kept from an earlier visit, not for the arrangement on the screen.
  */
-export function arrangedLayout(kept: unknown, dock: ToolDock): ArrangedLayout {
-  const { layout, dropped, added } = reconcileDockLayout(kept, {
+export function arrangedLayout(kept: unknown, dock: ToolDock, repair = true): ArrangedLayout {
+  // Before the dock moves the windows inside its own size, which would hide the places that were made for a wider one.
+  const { layout, dropped, added } = reconcileDockLayout(repair ? repairedLayout(kept as DockLayoutSnapshot, dock) : kept, {
     panes: Object.keys(dock.options),
     place: (pane) => BAR_PLACES[pane] ?? 'closed',
     paneOptions: dock.options,
@@ -313,7 +360,7 @@ export function arrangedLayout(kept: unknown, dock: ToolDock): ArrangedLayout {
   const lost = dropped.filter(isOwn);
   if (added.includes(DRAWING_PANE) && !dockOpenPanes(layout).some((pane) => pane !== DRAWING_PANE && isSketchPane(pane))) return { layout: defaultToolLayout(dock), lost };
   // The Styles window is opened by its drawing, the points window by its command, and a sketch by its layout's button (§5.56).
-  return { layout: withWindows(inside(layout, dock), added.filter((pane) => pane !== STYLES_PANE && pane !== POINTS_PANE && !isSketchPane(pane) && !(pane in BAR_PLACES)), dock), lost };
+  return { layout: withWindows(inside(repair ? repairedLayout(layout, dock) : layout, dock), added.filter((pane) => pane !== STYLES_PANE && pane !== POINTS_PANE && !isSketchPane(pane) && !(pane in BAR_PLACES)), dock), lost };
 }
 
 /**

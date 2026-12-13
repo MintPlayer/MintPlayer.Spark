@@ -13,6 +13,7 @@ import {
   keptLayout,
   LAYOUTS_PANE,
   POINTS_PANE,
+  repairedLayout,
   STATUS_PANE,
   STYLES_PANE,
   TOOLBAR_PANE,
@@ -256,6 +257,65 @@ describe('arrangedLayout (tool windows PRD D14)', () => {
     for (const kept of [null, 'x', 7, {}, { root: null, floating: 'x' }, { root: { kind: 'stack', panes: ['x'] }, floating: [] }]) {
       expect(arrangedLayout(kept, dockOf()).layout).toEqual(defaultToolLayout(dockOf()));
     }
+  });
+});
+
+describe('repairedLayout: defaults made while the side menu slid open (library update PRD D14, #833)', () => {
+  const lefts = (layout: DockLayoutSnapshot) => layout.floating.map((window) => window.bounds.left);
+  const roundTrip = (layout: DockLayoutSnapshot): DockLayoutSnapshot => JSON.parse(JSON.stringify(layout));
+
+  it('puts the defaults for 1520 px right at 1280 px: two distinct columns, as made for 1280', () => {
+    const kept = roundTrip(defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 })));
+    expect(new Set(lefts(kept)).size).toBeGreaterThan(1);
+    const { layout } = arrangedLayout(kept, dockOf(ALL, { width: 1280, height: 560 }));
+    expect(new Set(lefts(layout)).size).toBeGreaterThan(1);
+    expect(layout.floating.map((window) => window.bounds)).toEqual(defaultToolLayout(dockOf(ALL, { width: 1280, height: 560 })).floating.map((window) => window.bounds));
+  });
+
+  it('puts the capped variant right: the columns lie on each other at the default tops', () => {
+    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
+    const capped = roundTrip({ ...wide, floating: wide.floating.map((window) => ({ ...window, bounds: { ...window.bounds, left: 1280 - 200 } })) });
+    expect(new Set(lefts(capped)).size).toBe(1);
+    const { layout } = arrangedLayout(capped, dockOf(ALL, { width: 1280, height: 560 }));
+    expect(new Set(lefts(layout)).size).toBeGreaterThan(1);
+  });
+
+  it('ignores the z order and the active panes', () => {
+    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
+    const kept = roundTrip({ ...wide, floating: wide.floating.map((window, i) => ({ ...window, zIndex: 9 - i, activePane: window.activePane })).reverse() });
+    const { layout } = arrangedLayout(kept, dockOf(ALL, { width: 1280, height: 560 }));
+    expect(new Set(lefts(layout)).size).toBeGreaterThan(1);
+  });
+
+  it('touches nothing when one window was moved', () => {
+    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
+    const kept = roundTrip({ ...wide, floating: wide.floating.map((window, i) => (i === 0 ? { ...window, bounds: { ...window.bounds, top: window.bounds.top + 5 } } : window)) });
+    expect(repairedLayout(kept, dockOf(ALL, { width: 1280, height: 560 }))).toBe(kept);
+  });
+
+  it('touches nothing when a window was resized, closed or added', () => {
+    const dock = dockOf(ALL, { width: 1280, height: 560 });
+    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
+    const resized = { ...wide, floating: wide.floating.map((window, i) => (i === 0 ? { ...window, bounds: { ...window.bounds, width: 300 } } : window)) };
+    expect(repairedLayout(resized, dock)).toBe(resized);
+    const shut = closeDockPane(wide, 'ucs', dockOf(ALL, { width: 1520, height: 560 }).options);
+    expect(repairedLayout(shut, dock)).toBe(shut);
+    const { tree } = own();
+    const added = defaultToolLayout(dockOf(tree, { width: 1520, height: 560 }));
+    expect(repairedLayout(added, dockOf(tree, { width: 1280, height: 560 }))).toBe(added);
+  });
+
+  it('touches nothing when the defaults are for this dock, or a narrower one, or a narrow dock', () => {
+    const here = defaultToolLayout(dockOf(ALL, { width: 1280, height: 560 }));
+    expect(repairedLayout(here, dockOf(ALL, { width: 1280, height: 560 }))).toBe(here);
+    expect(repairedLayout(here, dockOf(ALL, { width: 1600, height: 560 }))).toBe(here);
+    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
+    expect(repairedLayout(wide, dockOf(ALL, { width: 800, height: 560 }))).toBe(wide);
+  });
+
+  it('does not repair the arrangement on the screen', () => {
+    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
+    expect(arrangedLayout(wide, dockOf(ALL, { width: 1280, height: 560 }), false).layout.floating.map((window) => window.bounds.left).every((left) => left <= 1280 - 200)).toBe(true);
   });
 });
 
