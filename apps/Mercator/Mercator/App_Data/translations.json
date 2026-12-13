@@ -293,9 +293,9 @@
       "nl": "Groep hernoemd naar {0}."
     },
     "barInstructions": {
-      "en": "Press Enter for this item's options. Alt with an arrow key moves it, Alt+Home or Alt+End to either end of its group, Alt+Page Up and Alt+Page Down to the previous or next group.",
-      "fr": "Appuyez sur Entrée pour les options de cet élément. Alt avec une flèche le déplace, Alt+Début ou Alt+Fin vers l'un des bouts de son groupe, Alt+Page précédente et Alt+Page suivante vers le groupe précédent ou suivant.",
-      "nl": "Druk op Enter voor de opties van dit item. Alt met een pijltoets verplaatst het, Alt+Home of Alt+End naar het begin of het einde van zijn groep, Alt+Page Up en Alt+Page Down naar de vorige of de volgende groep."
+      "en": "Press Enter for this item's options. Alt with an arrow key moves it, Alt+Home or Alt+End to either end of its group, Alt+Page Up and Alt+Page Down to the previous or next group. Delete removes it.",
+      "fr": "Appuyez sur Entrée pour les options de cet élément. Alt avec une flèche le déplace, Alt+Début ou Alt+Fin vers l'un des bouts de son groupe, Alt+Page précédente et Alt+Page suivante vers le groupe précédent ou suivant. Suppr le retire.",
+      "nl": "Druk op Enter voor de opties van dit item. Alt met een pijltoets verplaatst het, Alt+Home of Alt+End naar het begin of het einde van zijn groep, Alt+Page Up en Alt+Page Down naar de vorige of de volgende groep. Delete verwijdert het."
     },
     "barMore": {
       "en": "More",

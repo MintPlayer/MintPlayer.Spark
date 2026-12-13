@@ -6853,9 +6853,16 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
   has an accent frame. *Revised on 2026-12-12, after the owner tried it.*
   - The dock draws the tabs, and the editor adds nothing to them (the owner: "rendering its own panel-header rather than
     using the one from ng-bootstrap").
-  - A document's tab has no × (`@mintplayer/ui-core` 1.14.0 draws one only in a tool's caption and on a floating window).
-    So a sketch is closed by the "Side by side" menu or Ctrl+click on its button. The × is asked for in
-    [mintplayer-ng-bootstrap#487](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/487).
+  - A sketch closes by the × on its tab, by the "Side by side" menu, or by Ctrl+click on its button. Delete on its tab and a
+    middle click on it close it too.
+    - A document's tab had no × before `@mintplayer/ng-bootstrap` 22.40.0
+      ([mintplayer-ng-bootstrap#487](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/487), asked for from here).
+    - The dock closes the pane itself then. The editor does what it does after a move: the docked windows keep their size
+      (`withWindowsKept`, D81), and another open sketch takes over from an active one (D83).
+    - **Delete erases the selected shapes first.** The viewer handles the key before the dock and calls `preventDefault`, and
+      the dock then closes nothing. The dock's first version did both with one press; that was found in the review of
+      [mintplayer-ng-bootstrap#489](https://github.com/MintPlayer/mintplayer-ng-bootstrap/pull/489) and fixed there. With
+      nothing selected, Delete closes the tab that has the focus, a tool window's too.
   - A sketch's pane docks and never floats: it would cover another sketch, which is what side by side avoids.
     - Over its own stack such a pane gets no arrows from the dock. A sketch that was dropped among another's tabs leaves
       them by the arrows at the dock's outer edges, by the keyboard (M on its tab, then an arrow key), or by the menu.
@@ -6863,7 +6870,7 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
     - The panes could not be moved: dragging a caption tears the pane off into a window, which these may not.
     - The docked tool windows lost their shape (D93).
     - The × had to be moved beside the name with a style on the dock's own classes, because the tool windows float over the
-      caption's far end. And the editor had to listen for a press on the caption, which the dock doesn't report
+      caption's far end. And the editor had to listen for a press on the caption, which the dock didn't report before 22.40.0
       ([#486](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/486)).
   - *Rejected:* documents without the dock's tabs, and a header of our own with a × and a drag handle. It did not look like
     the dock's, and a pane among another's tabs had both a tab and the header.
@@ -6979,6 +6986,12 @@ At 3840 × 2160, a pane shown directly takes 13.8 ms and a copied one 27.1 ms in
 - The docked windows, the moves and the room have a browser test
   (`A_window_docked_beside_the_layouts_stays_as_it_is_while_one_opens_moves_and_closes`). The viewport has a unit test
   (`renderer.test.ts`).
+- **2026-12-13, with `@mintplayer/ng-bootstrap` 22.40.0,** in Chromium
+  (`A_layouts_tab_closes_it_and_Delete_on_it_erases_the_selection_first`, and one more step in the test above):
+  - The × closes the active layout and the other takes over, without a tab. Beside docked windows its room goes to the
+    other layout.
+  - Delete on the focused tab with all shapes selected erases them and leaves both layouts open. A second Delete, with
+    nothing selected, closes the tab's layout.
 - **Not checked:** two sketches on a phone or a tablet, and in Firefox. S18 measured the copies in both browsers, on a
   page of its own.
 

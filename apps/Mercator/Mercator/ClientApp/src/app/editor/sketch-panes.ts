@@ -26,11 +26,11 @@ export function sketchesOf(layouts: readonly { readonly owner: string; readonly 
 
 /**
  * The sketches' panes (D82): documents of the dock, as the drawing's pane always was. The only one open has no tab and
- * never moves. With two or more, the dock gives each its tab, which moves it beside another pane or among its tabs. None
- * floats: it would cover another sketch.
+ * never moves or closes. With two or more, the dock gives each its tab with a ×, which moves it beside another pane or among
+ * its tabs. None floats: it would cover another sketch.
  *
- * They are never tools, though only a tool's caption has a ×: the dock lays a tool window out by where it stands from the
- * nearest document. Without one, every docked window would be a single row with "More" (D93).
+ * They are never tools: the dock lays a tool window out by where it stands from the nearest document. Without one, every
+ * docked window would be a single row with "More" (D93).
  */
 export function sketchPaneOptions(sketches: readonly Sketch[], open: ReadonlySet<string>): DockPanesOptions {
   const alone = sketches.filter(({ pane }) => open.has(pane)).length < 2;

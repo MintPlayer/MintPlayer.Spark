@@ -1517,7 +1517,12 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     line's message was cut off in a narrow pane (D92). The owner asked for a button group instead of nav pills (D91).
   - **Found by the owner:** the panes could not be dragged (D82), and the docked tool windows had become one row with "More"
     (D93). Both came from making the panes the dock's tools, for the × in a tool's caption. They are documents with the
-    dock's own tabs now. The × on a document's tab is asked for in ng-bootstrap#487; until then the menu closes a layout.
+    dock's own tabs now.
+  - **The × on a layout's tab (2026-12-13):** asked for in ng-bootstrap#487, and here with `@mintplayer/ng-bootstrap` 22.40.0.
+    Delete on a tab closes it too, but erases the selected shapes first (D82). In the tool windows, Delete and Backspace
+    now remove a button while customizing (`docs/mercator_tool_customization_PRD.md` D16).
+    - Left for later: the catalog's `note`, saying where a command already stands, and dropping `inside` from
+      `tool-windows.ts`.
   - **Found beside it:** a narrower pane's copy was stretched (D85), and a moved sketch resized the docked windows (D81).
 - **NEXT:**
   - ~~**The sketch panes' build** (PRD §5.56, M1–M5).~~ Built.

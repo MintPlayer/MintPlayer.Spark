@@ -124,6 +124,11 @@ describe('a sketch the user moves in the dock (D81)', () => {
     expect(sizesOf(withWindowsKept(withWindowsKept(before, tabs), left))).toEqual([0.2, 0.6, 0.2]);
   });
 
+  it('gives the room of one closed by its tab’s × to the other (D82)', () => {
+    const closed = layoutOf(split('horizontal', [6, 4], stack(DRAWING_PANE), tools), [PAPER]);
+    expect(sizesOf(withWindowsKept(before, closed))).toEqual([0.8, 0.2]);
+  });
+
   it('leaves a divider, a tab and a window the user moved as the dock has them', () => {
     const dragged = layoutOf(split('horizontal', [3, 3, 4], stack(DRAWING_PANE), stack(PAPER), tools));
     expect(withWindowsKept(before, dragged)).toBe(dragged);

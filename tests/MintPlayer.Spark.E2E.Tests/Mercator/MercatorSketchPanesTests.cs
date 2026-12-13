@@ -81,6 +81,9 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
     /// <summary>The dock's tab of a sketch's pane, while two or more are open (D82).</summary>
     private static ILocator Tab(IPage page, string pane) => page.Locator($".dock-tab[data-pane='{pane}']");
 
+    /// <summary>The × on that tab.</summary>
+    private static ILocator Close(IPage page, string pane) => page.Locator($".dock-tab__close[data-pane='{pane}']");
+
     /// <summary>Drags a sketch's tab onto a side of another's pane, or into its tabs: the arrows the dock shows over it.</summary>
     private static async Task DragTabAsync(IPage page, string pane, ILocator over, string zone)
     {
@@ -295,6 +298,57 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         await Pw.Expect(Shown(page)).ToHaveCountAsync(2);
         await LayoutButton(page, Paper).ClickAsync(new() { Modifiers = [KeyboardModifier.Control] });
         await ExpectRoomBackAsync("closed by Ctrl+click");
+
+        // The dock closes this one itself, and the editor gives the sizes back after it.
+        await BesideAsync(page, Paper);
+        await Pw.Expect(Shown(page)).ToHaveCountAsync(2);
+        await Close(page, $"sketch:{Paper}").ClickAsync();
+        await ExpectRoomBackAsync("closed by its tab's ×");
+    }
+
+    /// <summary>
+    /// D82: a tab's × closes its layout, the active one too. Delete on a tab closes it as well, but not while shapes are
+    /// selected: the dock did both with one press at first (mintplayer-ng-bootstrap#489).
+    /// </summary>
+    [Fact]
+    public async Task A_layouts_tab_closes_it_and_Delete_on_it_erases_the_selection_first()
+    {
+        var page = await OpenDrawingAsync("sketch-close");
+        await Pw.Expect(Close(page, "drawing")).ToHaveCountAsync(0);
+
+        // The active one closes, and the other takes over.
+        await BesideAsync(page, Paper);
+        await Tab(page, $"sketch:{Paper}").ClickAsync();
+        await ExpectActiveAsync(page, Paper);
+        await Close(page, $"sketch:{Paper}").ClickAsync();
+        await Pw.Expect(Shown(page)).ToHaveCountAsync(1);
+        await ExpectActiveAsync(page, "model");
+        // The one left can't close: its tab is gone, with its ×.
+        await Pw.Expect(Tab(page, "drawing")).ToHaveCountAsync(0);
+
+        // Delete on the focused tab erases what is selected, and the layout stays.
+        await BesideAsync(page, Paper);
+        await Pw.Expect(Shown(page)).ToHaveCountAsync(2);
+        await Tab(page, "drawing").ClickAsync();
+        await Pw.Expect(Tab(page, "drawing")).ToBeFocusedAsync();
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var selected = page.Locator("[data-viewer-selected]");
+        await page.Keyboard.PressAsync("Control+a");
+        await Pw.Expect(selected).Not.ToHaveCountAsync(0);
+        await page.Keyboard.PressAsync("Delete");
+        await Pw.Expect(selected).ToHaveCountAsync(0);
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync();
+        await Pw.Expect(Shown(page)).ToHaveCountAsync(2);
+        await Pw.Expect(Tab(page, "drawing")).ToBeFocusedAsync();
+
+        // With nothing selected the key is the tab's.
+        await page.Keyboard.PressAsync("Delete");
+        await Pw.Expect(Shown(page)).ToHaveCountAsync(1);
+        await ExpectActiveAsync(page, Paper);
+
+        // Model space opens again by its button.
+        await LayoutButton(page, Model).ClickAsync();
+        await ExpectActiveAsync(page, "model");
     }
 
     [Fact]
