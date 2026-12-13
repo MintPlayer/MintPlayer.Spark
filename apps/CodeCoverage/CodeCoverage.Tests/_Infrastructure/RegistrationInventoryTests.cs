@@ -202,6 +202,18 @@ public class RegistrationInventoryTests : CoverageRavenTest
         typeof(IRecipient<ForgeWebhookMessage<CiRunCompleted>>));
 
     /// <summary>
+    /// Releases (segment P) and automatic ones (docs/automatic_releases_PRD.md). Without the check's recipient or the two
+    /// that wake it, a green commit is never released, and nothing says so.
+    /// </summary>
+    [Fact]
+    public void Releases_are_registered() => AssertRegistered(
+        typeof(global::CodeCoverage.PackageVersioning.ILinePromotions),
+        typeof(IRecipient<global::CodeCoverage.PackageVersioning.ReleaseMessage>),
+        typeof(IRecipient<global::CodeCoverage.PackageVersioning.AutomaticReleaseMessage>),
+        typeof(IRecipient<ForgeWebhookMessage<BranchCommitPushed>>),
+        typeof(IRecipient<ForgeWebhookMessage<ReleaseWorkflowRunCompleted>>));
+
+    /// <summary>
     /// FormatRepository and LintRepository (#657 M4). Without the step recipient a run is dispatched and never opens its
     /// pull request; without the run forward it waits for the poll alone.
     /// </summary>

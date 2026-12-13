@@ -1,5 +1,5 @@
 import {
-  Arc, AttributeDefinition, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, Dimension, Ellipse, Entity, Face3D, Hatch,
+  Arc, AttributeDefinition, AttributeFlags, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, Dimension, Ellipse, Entity, Face3D, Hatch,
   HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags, Leader, Line,
   LineType, LineWeightType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MText, MultiLeader, Point, PolyfaceMesh, Polyline, Polyline2D,
   Polyline3D, PolylineFlags, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment, TextVerticalAlignmentType,
@@ -425,7 +425,8 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
 
   if (entity instanceof Insert) {
     // A table is an INSERT of its own anonymous block, so it draws here too.
-    for (const attribute of entity.attributes) draw(attribute, sink, context, parent);
+    // A hidden attribute is data, not drawing: a symbol's comment (styles PRD D42) is one.
+    for (const attribute of entity.attributes) if ((attribute.flags & AttributeFlags.Hidden) === 0) draw(attribute, sink, context, parent);
     if (entity.block !== null && !(context.options.instanceSymbols === true && parent.depth === 0 && isPrintSymbol(entity.block))) {
       insert(entity, entity.block, sink, context, parent, layer, style, linetypeOf);
     }
@@ -781,15 +782,20 @@ function glyphs(sink: DrawSink, m: Matrix, x: number, y: number, rotation: numbe
 /** Multiline text's content without its formatting: paragraphs as lines, stacked fractions as a/b, codes left out. */
 export function mtextLines(value: string): string[] {
   const text = value
+    // The escaped characters first, set aside: what follows an escaped backslash is text, not a code.
+    .replace(/\\\\/g, '\u0000')
+    .replace(/\\\{/g, '\u0001')
+    .replace(/\\\}/g, '\u0002')
     .replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/\\S([^;]*?)[\^/#]([^;]*?);/g, '$1/$2')
     .replace(/\\[ACcFfHhQTtWp][^;]*;/g, '')
     .replace(/\\[LlOoKkNX]/g, '')
     .replace(/\\~/g, ' ')
-    .replace(/\\\\/g, '\u0000')
     .replace(/\\[Pp]/g, '\n')
     .replace(/[{}]/g, '')
-    .replace(/\u0000/g, '\\');
+    .replace(/\u0000/g, '\\')
+    .replace(/\u0001/g, '{')
+    .replace(/\u0002/g, '}');
   return plainText(text).split('\n');
 }
 
@@ -831,8 +837,11 @@ function mtext(sink: DrawSink, context: DrawContext, m: Matrix, insertPoint: XYZ
   });
 }
 
-function hatch(entity: Hatch, sink: DrawSink, m: Matrix, style: DrawStyle, context: DrawContext): void {
-  const om = multiply(m, ocs(entity.normal, entity.elevation));
+/**
+ * A hatch's outlines as flat x, y pairs, its arcs as chords: the largest loop, its boundary, first and the holes after it
+ * (D16, S7). `om` is the hatch's own plane in the drawing.
+ */
+export function hatchLoops(entity: Hatch, om: Matrix = ocs(entity.normal, entity.elevation)): number[][] {
   const loops: number[][] = [];
   for (const path of entity.paths) {
     const loop: number[] = [];
@@ -881,14 +890,18 @@ function hatch(entity: Hatch, sink: DrawSink, m: Matrix, style: DrawStyle, conte
     }
     if (loop.length >= 6) loops.push(loop);
   }
-  if (loops.length === 0) return;
-  // The largest loop is the boundary, the others holes (D16, S7).
   const area = (loop: number[]): number => {
     let a = 0;
     for (let i = 0; i < loop.length; i += 2) a += loop[i] * loop[(i + 3) % loop.length] - loop[(i + 2) % loop.length] * loop[i + 1];
     return Math.abs(a / 2);
   };
-  loops.sort((a, b) => area(b) - area(a));
+  return loops.sort((a, b) => area(b) - area(a));
+}
+
+function hatch(entity: Hatch, sink: DrawSink, m: Matrix, style: DrawStyle, context: DrawContext): void {
+  const om = multiply(m, ocs(entity.normal, entity.elevation));
+  const loops = hatchLoops(entity, om);
+  if (loops.length === 0) return;
   const item = readKeyValues(entity, STYLE_APP);
   const opacity = opacityOf(entity.transparency);
   if (entity.isSolid) {

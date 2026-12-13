@@ -27,7 +27,7 @@ public static class SupportedLines
     public const string Retire = "retire";
 
     /// <summary>The reason a current line with <c>versioning.lines.current: promote</c> is not backported to (segment P, P0).</summary>
-    public const string PromotedReason = "promoted with `/release`, so it takes no backports";
+    public const string PromotedReason = "promoted from the default branch, so it takes no backports";
 
     /// <param name="promotesCurrent"><c>versioning.lines.current: promote</c> (segment P, P0): every current line is then
     /// unsupported here, whatever <c>backport.lines</c> says. Its changes arrive by promotion, so a backport, a default

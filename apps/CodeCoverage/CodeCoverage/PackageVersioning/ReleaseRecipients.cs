@@ -52,7 +52,7 @@ public partial class ReleaseEventsRecipient : IRecipient<ForgeWebhookMessage<Rel
 /// <c>success</c>, or the one the comment names when its run did.</item>
 /// <item>Which lines (P4): the current lines whose ecosystem changed, every current line with <c>all</c>, or the named
 /// ones. A past line is never promoted: it takes backports.</item>
-/// <item>Everything else is the git writer's (<c>PromoteService</c>): the line-only check (P1), the commit, the push.</item>
+/// <item>Everything else is the promotion's (<see cref="ILinePromotions"/>), which an automatic release shares.</item>
 /// </list>
 /// The configuration is read from the default branch's <c>coverage.yml</c>, never from the request.
 /// </remarks>
@@ -62,9 +62,8 @@ public partial class ReleaseRecipient : IRecipient<ReleaseMessage>
     [Inject] private readonly IForgeIntegrationResolver integrations;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
-    [Inject] private readonly IGitWriterSidecar writer;
+    [Inject] private readonly ILinePromotions promotions;
     [Inject] private readonly IHttpClientFactory httpClients;
-    [Inject] private readonly TimeProvider time;
     [Inject] private readonly ICommandLifecycle commands;
     [Inject] private readonly ILogger<ReleaseRecipient> logger;
 
@@ -153,7 +152,7 @@ public partial class ReleaseRecipient : IRecipient<ReleaseMessage>
         if (Select(message.Request, pattern, current) is not { } selected)
             return Refusal(message.Request, pattern, current);
 
-        // P5: the comment's versions (each refused when a registry has it), then the recorded ones still waiting.
+        // P5: the comment's versions, each refused when a registry has it.
         var versions = new List<VersionTag>();
         foreach (var asked in message.Request.Versions)
         {
@@ -167,15 +166,6 @@ public partial class ReleaseRecipient : IRecipient<ReleaseMessage>
             }
             versions.Add(tag);
         }
-        var pending = (await session.LoadStartingWithAsync<ReleaseVersion>(ReleaseVersion.Prefix(repository.Id.Value), pageSize: 256, cancellationToken: cancellationToken))
-            .Where(r => r.PlacedCommit is null).ToList();
-        var recorded = new Dictionary<string, ReleaseVersion>(StringComparer.Ordinal);
-        foreach (var record in pending.OrderBy(r => r.RecordedUtc))
-            if (!versions.Any(v => v.PackageId == record.PackageId) && VersionTag.TryParse(record.Tag, out var tag))
-            {
-                versions.Add(tag);
-                recorded[tag.Name] = record;
-            }
 
         var runs = await git.ListWorkflowRunsAsync(repository, workflow, defaultBranch, cancellationToken);
         if (Green(runs, message.Request.Sha) is not { } green)
@@ -183,54 +173,11 @@ public partial class ReleaseRecipient : IRecipient<ReleaseMessage>
                 ? $"Nothing was released: `{sha}` has no successful `{workflow}` run among the latest on {defaultBranch}. Name a green commit, or leave the sha out for the newest one."
                 : $"Nothing was released: none of the latest `{workflow}` runs on {defaultBranch} succeeded.";
 
-        var push = await git.GetWriterAccessAsync(repository, null, pushesWorkflowChanges: true, cancellationToken);
-        if (push.Access is not { } access)
-        {
-            logger.LogWarning("Release: no writer access for {Repository}: {Reason}", repository.FullName, push.RefusalReason);
-            return new CommandAnswer("The release could not run (the App has no push access to the repository right now); comment `/release` again to retry.",
-                ECommandOutcome.Failed);
-        }
-        GitWriterPromoteResult result;
-        try
-        {
-            var onlyIfChanged = message.Request is { Lines.Count: 0, All: false };
-            result = await writer.VersioningPromoteAsync(new GitWriterPromoteRequest(
-                repository.Provider.ToCanonicalString(), repository.GitHubId.ToString(CultureInfo.InvariantCulture), access.CloneUrl,
-                new CommitGraph.SidecarCredential(access.Username, access.Password), defaultBranch, green.HeadSha, VersioningController.Tagger,
-                [.. selected.Select(l => new GitWriterPromoteLine(pattern.Format(l), l.Ecosystem, l.Major, onlyIfChanged))], config.ToSettings(),
-                [.. versions.Select(v => new GitWriterPromoteVersion(v.PackageId, v.Version.ToString(), recorded.ContainsKey(v.Name)))]), cancellationToken);
-        }
-        catch (Exception ex) when (ex is GitWriterRefusedException or HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Release: the git writer failed for {Repository}", repository.FullName);
-            return new CommandAnswer("The release could not run (the git writer was unavailable); comment `/release` again to retry.", ECommandOutcome.Failed);
-        }
-        finally
-        {
-            await git.RevokeWriterAccessAsync(repository, access, CancellationToken.None);
-        }
-
-        // What the line's versioning step asks about: each tag pushed, recorded as placed on its promotion commit.
-        var now = time.GetUtcNow().UtcDateTime;
-        var promoted = (result.Lines ?? []).Where(l => l.Outcome == GitWriterPromoteLineResult.Promoted).ToList();
-        // One request for every tag's record: a line promotes every package at once, far past the session's request cap.
-        // The loads below then come from the session, which also remembers the ids it did not find.
-        await session.LoadAsync<ReleaseVersion>(promoted.SelectMany(l => l.Tags ?? []).Distinct(StringComparer.Ordinal)
-            .Select(name => ReleaseVersion.DocumentId(repository.Id.Value, name)), cancellationToken);
-        foreach (var line in promoted)
-            foreach (var name in line.Tags ?? [])
-            {
-                if (!VersionTag.TryParse(name, out var tag)) continue;
-                await HandTagRecipient.RecordAsync(session, repository.Id.Value, tag, message.ActorLogin, ReleaseVersion.FromComment, now, cancellationToken);
-                if (await session.LoadAsync<ReleaseVersion>(ReleaseVersion.DocumentId(repository.Id.Value, name), cancellationToken) is { } record)
-                    (record.PlacedCommit, record.PlacedUtc) = (line.Commit, now);
-            }
-        // A recorded version the writer could not place no longer fits (no package, or its line released past it):
-        // it is reported once in the comment and forgotten, so it never holds a later release.
-        foreach (var stale in result.Unplaced ?? [])
-            if (recorded.GetValueOrDefault(stale.PackageId + VersionTag.Separator + stale.Version) is { } record)
-                session.Delete(record);
-        await session.SaveChangesAsync(cancellationToken);
+        var onlyIfChanged = message.Request is { Lines.Count: 0, All: false };
+        var promotion = await promotions.PromoteAsync(
+            new LinePromotionRequest(repository, git, defaultBranch, config, green, selected, onlyIfChanged, versions, message.ActorLogin), cancellationToken);
+        if (promotion.Result is not { } result)
+            return new CommandAnswer($"The release could not run ({promotion.Failure}); comment `/release` again to retry.", ECommandOutcome.Failed);
         return new CommandAnswer(Report(repository, defaultBranch, workflow, green, runs, result), OutcomeOf(result));
     }
 
@@ -259,10 +206,11 @@ public partial class ReleaseRecipient : IRecipient<ReleaseMessage>
 
     /// <summary>
     /// The newest successful run (P2), or the successful run of the commit the request names (a prefix of its sha).
-    /// The forge lists runs newest first.
+    /// The forge lists runs newest first. A pull request's or a fork's run is listed by its branch's name only, so it
+    /// says nothing about the default branch (automatic releases, D6).
     /// </summary>
     internal static ForgeWorkflowRun? Green(IReadOnlyList<ForgeWorkflowRun> runs, string? sha)
-        => runs.FirstOrDefault(r => r.IsCompleted && r.Conclusion == "success"
+        => runs.FirstOrDefault(r => r.IsCompleted && r.Conclusion == "success" && !r.Foreign
             && (sha is null || r.HeadSha.StartsWith(sha, StringComparison.OrdinalIgnoreCase)));
 
     internal static string Report(Repository repository, string defaultBranch, string workflow, ForgeWorkflowRun green, IReadOnlyList<ForgeWorkflowRun> runs,
@@ -304,7 +252,7 @@ public partial class ReleaseRecipient : IRecipient<ReleaseMessage>
             text.Append(CultureInfo.InvariantCulture, $"\n`{version.PackageId}@{version.Version}` was not placed: {version.Detail}\n");
         // P2: what was left out, the default branch's newer runs that have not passed (yet).
         // A named older sha leaves newer green commits out by choice; those are not "not passed".
-        var newer = runs.TakeWhile(r => r.Id != green.Id).GroupBy(r => r.HeadSha, StringComparer.Ordinal)
+        var newer = runs.TakeWhile(r => r.Id != green.Id).Where(r => !r.Foreign).GroupBy(r => r.HeadSha, StringComparer.Ordinal)
             .Count(g => g.Key != green.HeadSha && !g.Any(r => r.IsCompleted && r.Conclusion == "success"));
         if (newer > 0)
             text.Append(CultureInfo.InvariantCulture, $"\n{newer} newer commit{(newer == 1 ? "" : "s")} on {defaultBranch} {(newer == 1 ? "is" : "are")} left out: "

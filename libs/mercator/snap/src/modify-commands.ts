@@ -337,8 +337,8 @@ function extendCarrier(chain: readonly Segment[]) {
 /**
  * Extend, Pythagoras' Verleng lijn (docs/mercator_line_tools_PRD.md D4, D18 to D20): the object, then its end (a click elsewhere
  * on it takes the nearer end). The end then follows the cursor along its carrier (an arc's circle, a polyline's end segment); a
- * click holds it with the panel's boxes, Δ (the signed change) and L (the new total), and a number typed is Δ. Ctrl or Alt
- * keeps the end's node (`keepNode`). It repeats until Enter.
+ * click holds it with the panel's boxes, Δ (the signed change) and L (the new total), and a number typed is Δ. A line that
+ * shares the end's node stays where it is, as in Pythagoras. It repeats until Enter.
  */
 async function lengthenLine(io: CommandIo): Promise<void> {
   for (;;) {
@@ -377,10 +377,9 @@ async function lengthenLine(io: CommandIo): Promise<void> {
       },
     });
     if (!isPoint(to)) return;
-    const keepNode = io.ctrlHeld?.() === true || io.altHeld?.() === true;
     io.modify('lengthenLine', [entityOf(picked)], {
       kind: 'kernel',
-      op: { op: 'lengthen', mode: 'delta', value: carrier.deltaOf(to), angle: false, pick: end, to: null, keepNode },
+      op: { op: 'lengthen', mode: 'delta', value: carrier.deltaOf(to), angle: false, pick: end, to: null },
     });
   }
 }

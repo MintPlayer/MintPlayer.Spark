@@ -123,26 +123,83 @@ export const label = (
 const memberBlob = (members: readonly number[]): string => members.map((m) => String.fromCharCode(m & 255, (m >> 8) & 255, (m >> 16) & 255, (m >>> 24) & 255)).join('');
 const rgbOf = (rgb: readonly [number, number, number]): Bytes[] => rgb.flatMap((c, i): Bytes[] => (c === 0 ? [] : [v(i + 1, c)]));
 
+const xy = (id: number, at: readonly [number, number]): Bytes => g(id, d(1, at[0]), d(2, at[1]));
+
+/** A circle (group 7): its pen, its centre g6, and a point on it g7. */
+export const circle = (seq: number, center: readonly [number, number], on: readonly [number, number], options: { layer?: number; lineStyle?: number } = {}): Bytes =>
+  g(7, header(seq, seq + 1000, options.layer ?? null), pen(options.lineStyle ?? null, null, 10), xy(6, center), xy(7, on));
+
+/** A user coordinate system (group 5) on two points: their sequence numbers v5 and v6, their places g7 and g8. */
+export const system = (seq: number, from: number, to: number, origin: readonly [number, number], onAxis: readonly [number, number]): Bytes =>
+  g(5, header(seq, seq + 1000, 4094), v(5, from), v(6, to), xy(7, origin), xy(8, onAxis));
+
+/** A run of a text box: its text, its font's number, its size, and its flags (1 italic, 2 bold, 4 underlined). */
+export interface SyntheticRun {
+  readonly text: string;
+  readonly font?: number;
+  readonly size?: number;
+  readonly flags?: number;
+}
+
 /**
- * A plane of the second kind (group 3): its outline colour g7, a corner g8, its fill g16, and its members in g20, whose v1
+ * A text box (group 12): its place g2, its size on paper d3 and d4, its anchor v5 (0 left, left out) and v6 (2 top), and its
+ * text g13: the fonts by number, then a g7 per row of cells, each cell its row v4, its column v5 and its words.
+ */
+export const textBox = (
+  seq: number,
+  at: readonly [number, number],
+  rows: readonly (readonly (readonly SyntheticRun[])[])[],
+  options: { layer?: number; sheet?: boolean; width?: number; across?: number; down?: number; ascent?: number } = {},
+): Bytes =>
+  g(
+    12,
+    header(seq, seq + 1000, options.layer ?? null, null, options.sheet ?? false),
+    xy(2, at),
+    d(3, options.width ?? 0.05),
+    d(4, 0.01),
+    ...(options.across === undefined ? [] : [v(5, options.across)]),
+    v(6, options.down ?? 2),
+    v(12, 255),
+    g(
+      13,
+      g(4, g(1, s(3, 'Courier')), g(1, s(3, 'Arial')), g(1)),
+      ...rows.map((cells, row) =>
+        g(
+          7,
+          v(1, cells.length),
+          ...cells.map((runs, column) =>
+            g(
+              2,
+              v(4, row + 1),
+              v(5, column + 1),
+              g(8, v(1, 1), g(2, d(5, options.ascent ?? 0), g(8, ...runs.map((run) => g(1, g(2, v(1, run.font ?? 1), v(2, run.size ?? 10), s(3, String.fromCharCode(run.flags ?? 0))), s(3, run.text)))))),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+/**
+ * A plane of the second kind (group 3): its colour g7, a corner g8, its second colour g16, and its members in g20, whose v1
  * is 2 for a plane the DWG export outlines and 3 for one it does not (styles PRD S12).
  */
 export const plane3 = (
   seq: number,
   members: readonly number[],
-  options: { outlined: boolean; outline: readonly [number, number, number]; fill: readonly [number, number, number] },
+  options: { outlined: boolean; color: readonly [number, number, number]; second: readonly [number, number, number] },
 ): Bytes =>
   g(
     3,
     header(seq, seq + 1000),
     v(5, members.length),
     v(6, 11),
-    g(7, ...rgbOf(options.outline)),
+    g(7, ...rgbOf(options.color)),
     g(8, d(1, 0), d(2, 0)),
     d(9, 1),
     d(10, 1),
     g(14),
-    g(16, ...rgbOf(options.fill)),
+    g(16, ...rgbOf(options.second)),
     g(20, v(1, options.outlined ? 2 : 3), s(2, memberBlob(members))),
   );
 
@@ -177,25 +234,32 @@ export const definitionsStream = (items: readonly Bytes[]): { type: number; id: 
 
 /**
  * A symbol's steps: a move, a line to (x, y) (in its own red, with `red`), an arc round the current position from `from` to
- * `to`, a circle round it, or a fill of corners (written closed, as Pythagoras writes them).
+ * `to`, a circle round it, or a fill: of corners (written closed, as Pythagoras writes them), an arc round a centre from a
+ * start to an end among them, or of one circle.
  */
 export type SyntheticStep =
   | { move?: boolean; y: number; x: number; red?: boolean }
   | { arc: { from: readonly [number, number]; to: readonly [number, number] } }
   | { circle: number }
-  | { fill: readonly (readonly [number, number])[]; red?: boolean };
+  | { fill: readonly (readonly [number, number] | { arc: readonly (readonly [number, number])[] })[]; red?: boolean }
+  | { disc: readonly [number, number]; radius: number };
 
 const RED = (): Bytes => g(4, v(1, 255));
 
-const stepBytes = (st: SyntheticStep): Bytes[] => {
-  if ('arc' in st) return [g(5, v(2, 10), v(5, 3), g(10, d(1, st.arc.from[0]), d(2, st.arc.from[1])), g(11, d(1, st.arc.to[0]), d(2, st.arc.to[1])))];
-  if ('circle' in st) return [g(5, v(2, 15), v(5, 2), d(9, st.circle))];
+/** A step's elements: in a symbol in group 5, in a line style's line in group 9. */
+const stepBytes = (st: SyntheticStep, group = 5): Bytes[] => {
+  const pair = (f: number, [x, y]: readonly [number, number]): Bytes => g(f, d(1, x), d(2, y));
+  if ('arc' in st) return [g(group, v(2, 10), v(5, 3), pair(10, st.arc.from), pair(11, st.arc.to))];
+  if ('circle' in st) return [g(group, v(2, 15), v(5, 2), d(9, st.circle))];
+  // One entry: its count is left out.
+  if ('disc' in st) return [g(group, v(5, 4), v(13, 11)), g(group, v(1, 1), v(14, 2), pair(21, st.disc), d(22, st.radius))];
   if ('fill' in st) {
     const closed = [...st.fill, st.fill[0]];
-    return [g(5, ...(st.red ? [RED()] : []), v(5, 4), v(12, closed.length), v(13, 11)), ...closed.map(([x, y]) => g(5, v(1, 1), g(15, d(1, x), d(2, y))))];
+    const entry = (e: (typeof closed)[number]): Bytes => ('arc' in e ? g(group, v(1, 1), v(14, 1), ...e.arc.map((p, i) => pair(17 + i, p))) : g(group, v(1, 1), pair(15, e)));
+    return [g(group, ...(st.red ? [RED()] : []), v(5, 4), v(12, closed.length), v(13, 11)), ...closed.map(entry)];
   }
-  if (st.move) return [g(5, v(5, 0), d(6, st.y), d(7, st.x))];
-  return [g(5, v(2, 10), ...(st.red ? [RED()] : []), d(6, st.y), d(7, st.x))];
+  if (st.move) return [g(group, v(5, 0), d(6, st.y), d(7, st.x))];
+  return [g(group, v(2, 10), ...(st.red ? [RED()] : []), d(6, st.y), d(7, st.x))];
 };
 
 /** A stored symbol; it takes the point's colour (its head's v11 written as 0) unless `ownColors`. */
@@ -206,11 +270,16 @@ export const symbolDefinition = (id: number, name: string, steps: readonly Synth
     s(2, 'DXF'),
     s(3, name),
     g(4, v(1, 255), ...(options.ownColors ? [] : [v(11, 0)]), g(4, d(1, -1), d(2, -1)), d(8, 1), v(9, steps.length)),
-    ...steps.flatMap(stepBytes),
+    ...steps.flatMap((st) => stepBytes(st)),
   );
 
+/** A line style of one line of dashes and gaps, scale dependent. */
 export const lineStyleDefinition = (id: number, name: string, period: number, steps: readonly { to: number; draw: boolean }[]): Bytes =>
-  g(2, v(1, id), s(2, 'DXF'), s(3, name), v(10, 0), g(12, g(8, v(1, 2), d(8, period)), ...steps.map((st) => g(9, d(7, st.to), ...(st.draw ? [v(8, 255)] : [])))));
+  g(2, v(1, id), s(2, 'DXF'), s(3, name), v(10, 0), g(12, g(8, v(1, 2), v(6, 255), v(7, 255), d(8, period)), ...steps.map((st) => (st.draw ? g(9, d(7, st.to), v(8, 255)) : g(9, v(5, 0), d(7, st.to))))));
+
+/** A line style of several lines side by side, each with its period; on paper unless `scaled`. */
+export const complexLineStyle = (id: number, name: string, lines: readonly { period: number; height?: number; steps: readonly SyntheticStep[] }[], scaled = true): Bytes =>
+  g(2, v(1, id), s(2, 'DXF'), s(3, name), ...lines.map((line) => g(12, g(8, ...(scaled ? [v(6, 255), v(7, 255)] : []), d(8, line.period), d(9, line.height ?? 0)), ...line.steps.flatMap((st) => stepBytes(st, 9)))));
 
 /** A whole drawing: the container with its streams. */
 export function drawingBytes(streams: readonly { type: number; id: number; payload: Bytes }[]): Uint8Array {

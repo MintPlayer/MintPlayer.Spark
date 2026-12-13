@@ -323,19 +323,32 @@ everything above still applies unchanged.
 - **Workflows.** Run the versioning workflow on `release/**` pushes and pull requests too (MintPlayer.Spark's
   `dotnet-build-master.yml` and `pull-request.yml` do), and protect `release/**` with a ruleset ([backports.md](backports.md)).
 
-### Promoted lines: `/release` (segment P)
+### Promoted lines: automatic or `/release` (segment P)
 
 With `current: promote`, the **current** line of each ecosystem (the highest major among its line branches) no longer
-takes cherry-picked backports. A maintainer moves it to a green default-branch commit with a pull request or issue
-comment instead; older lines keep taking backports.
+takes cherry-picked backports. It moves to a green default-branch commit instead: by itself after every one
+(`trigger: each-commit`), or when a maintainer comments `/release`. Older lines keep taking backports.
 
 ```yaml
 versioning:
   lines:
     current: promote                    # backport (the default) cherry-picks onto every line
-    trigger: manual                     # the only trigger for now: a /release comment
+    trigger: each-commit                # every green commit releases; manual (the default) waits for /release
     workflow: dotnet-build-master.yml   # its successful run on the default branch marks a commit green
 ```
+
+- **`trigger: each-commit`** releases without anybody asking ([decisions](../automatic_releases_PRD.md)). When
+  `workflow` succeeds on the default branch, the App promotes every current line whose ecosystem changed, exactly as a
+  bare `/release` would, and the line's own run publishes. `/release` keeps working beside it.
+  - The answer goes on the merged pull request: what was promoted, or why not. When nothing changed for any line, the App
+    says nothing. If the line's release run fails, the pull request gets a comment with a link to it.
+  - When the git writer or GitHub is down, the App tries again every hour, and says so once.
+  - Nobody's release role is checked: whoever may merge the setting into the default branch has allowed it.
+  - Turning it on releases what has been waiting, once the commit that turned it on is green.
+  - The version a package gets cannot be taken back once it is published. Choose `manual` if somebody should look first.
+  - A workflow that publishes from `release/**` should not cancel a running release for a newer one:
+    `cancel-in-progress: ${{ !startsWith(github.ref, 'refs/heads/release/') }}`.
+  - A repository that pins an exact version of the versioning action needs one that knows the value; `versioning-v1` does.
 
 - **`/release`** promotes every current line whose ecosystem changed since the line's last promotion, to the newest
   default-branch commit whose `workflow` run succeeded. `/release <sha>` takes that green commit instead;
@@ -357,7 +370,7 @@ versioning:
 - **Tags pushed by hand for the current line.** A valid package tag (`<id>/v<version>`) of the current line's major
   is removed at once, recorded, and placed on the next promotion of its line. Left in place, it would become reachable
   from the line at that promotion and move every later version. The App comments on the tagged commit and names the
-  pusher. A recorded version that no longer fits by the time of the promotion (the line released past it) is reported
+  pusher. With `each-commit`, push the tag before the pull request merges: the release follows within minutes. A recorded version that no longer fits by the time of the promotion (the line released past it) is reported
   in the comment and forgotten. Tags of older lines follow the rules below and stay where they are.
 - **The release run checks.** With `current: promote`, the versioning step of a line's run asks
   `POST /api/versioning/tags/verify` about every hand tag on the commit, and fails on one the App did not place there,

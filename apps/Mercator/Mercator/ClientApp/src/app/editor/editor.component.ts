@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -7,8 +7,11 @@ import {
   BsDockManagerPaneDirective,
   closeDockPane,
   dockOpenPanes,
+  openDockPane,
+  showDockPane,
   type DockLabels,
   type DockLayoutInput,
+  type DockLayoutSnapshot,
 } from '@mintplayer/ng-bootstrap/dock';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
@@ -17,12 +20,27 @@ import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { map } from 'rxjs';
 import { menuHeight } from '../menu-height';
 import { DrawingViewerComponent } from '../viewer/drawing-viewer.component';
+import type { SketchView } from '../viewer/sketch-view';
 import type { ButtonBarChange, ButtonBarCommand } from '@mintplayer/ng-bootstrap/button-bar';
 import { mainPointerIsFinger } from '../finger';
 import { LayerListComponent } from '../viewer/layer-list.component';
 import { isStarterKey } from '../viewer/local-source';
 import { StylesPanelComponent } from '../viewer/styles-panel.component';
 import { CustomizePanelComponent } from './customize-panel.component';
+import {
+  foldSketches,
+  keepSketches,
+  keptSketches,
+  sketchesOf,
+  sketchPaneOptions,
+  sketchTree,
+  unfoldSketches,
+  withoutSketch,
+  withSketchBeside,
+  withSketchInPlace,
+  withWindowsKept,
+  type Sketch,
+} from './sketch-panes';
 import { barMessages } from './tool-bar-messages';
 import { ToolBarComponent } from './tool-bar.component';
 import { toolCommands, toolShown } from './tool-commands';
@@ -36,6 +54,7 @@ import {
   CUSTOMIZE_PANE,
   defaultToolLayout,
   DRAWING_PANE,
+  isSketchPane,
   keptLayout,
   LAYOUTS_PANE,
   snapshotOf,
@@ -61,6 +80,8 @@ export function drawingKeyOf(id: string | null): string | null {
 
 /** Where the browser keeps the windows' arrangement (§5.50): one for every drawing, as a CAD program keeps its own. */
 const LAYOUT_KEY = 'mercator.toolWindows';
+/** And where it keeps each drawing's sketches (§5.56, D88). */
+const SKETCHES_KEY = 'mercator.sketches';
 
 /** The Windows menu's items that are no window; no window's id has a colon. */
 const RESET = 'menu:reset';
@@ -76,6 +97,9 @@ const SIZE_TOOL = 'cycleSize';
  * from the Windows menu. The toolbar stands in the dock's top tray and the status bar in its bottom one; both move by
  * their thumbs. Which windows there are and what stands in them is the user's own (docs/mercator_tool_customization_PRD.md),
  * and they change it in the windows themselves.
+ *
+ * Each of the drawing's layouts can have a pane of its own, side by side (§5.56): the viewer is the session they share, and
+ * the dock shows its sketches.
  */
 @Component({
   selector: 'app-editor',
@@ -109,7 +133,7 @@ export default class EditorComponent {
     return key ? [{ key, id: `${key}#${this.reopened()}` }] : [];
   });
 
-  protected readonly drawingPane = DRAWING_PANE;
+  protected readonly isSketchPane = isSketchPane;
   protected readonly toolbarPane = TOOLBAR_PANE;
   protected readonly statusPane = STATUS_PANE;
   protected readonly layoutsPane = LAYOUTS_PANE;
@@ -134,17 +158,25 @@ export default class EditorComponent {
     return state !== undefined && modePressed(SIZE_TOOL, state) ? 'true' : 'false';
   });
   private readonly dock = viewChild.required(BsDockManagerComponent);
-  /** The viewer in the drawing's pane: the windows run its commands and show its tool, the bars' panes show its bars. */
+  /** The drawing's viewer: the windows run its commands and show its tool, the panes show its sketches and its bars. */
   protected readonly viewer = viewChild(DrawingViewerComponent);
 
   /** Whether the user is changing their tool windows: in every window at once, until Done (D17). */
   protected readonly customizing = signal(false);
 
-  /** What each pane is (§5.52), with its title in the page's language: the windows' captions and tabs. */
-  protected readonly paneOptions = computed(() => {
+  private readonly toolOptions = computed(() => {
     this.lang.language();
     return toolPaneOptions(this.windows(), this.customizing(), this.t);
   });
+  /** The drawing's sketches (§5.56), once it has opened. */
+  private readonly sketches = computed<readonly Sketch[]>(() => {
+    this.lang.language();
+    return sketchesOf(this.viewer()?.layouts() ?? [], this.lang.t('app.modelSpace'));
+  });
+  /** What each pane is (§5.52), with its title in the page's language: the windows' captions and tabs. */
+  protected readonly paneOptions = computed(() => ({ ...this.toolOptions(), ...sketchPaneOptions(this.sketches(), this.open()) }));
+  /** The sketches that have a pane, by their layouts' owners: their buttons are marked. */
+  protected readonly openSketches = computed<ReadonlySet<string>>(() => new Set(this.sketches().filter(({ pane }) => this.open().has(pane)).map(({ owner }) => owner)));
 
   private readonly finger = mainPointerIsFinger();
   protected readonly commands = computed<readonly ButtonBarCommand[]>(() => {
@@ -174,10 +206,11 @@ export default class EditorComponent {
   }));
 
   /**
-   * The dock's layout, two-way: the drawing and its bars until the dock's size and the user's windows are known, then the
-   * visit's (below).
+   * The dock's layout, both ways (`layoutChanged`): the drawing and its bars until the dock's size and the user's windows
+   * are known, then the visit's (below).
    */
   protected readonly layout = signal<DockLayoutInput>(BARE_LAYOUT);
+  private readonly injector = inject(Injector);
   /** The panes the layout shows, for the Windows menu's marks. */
   protected readonly open = computed<ReadonlySet<string>>(() => new Set(dockOpenPanes(this.layout())));
   /** Whether the dock stands on the page, and has a size. */
@@ -186,8 +219,12 @@ export default class EditorComponent {
   private readonly restored = signal(0);
   /** Whether the layout is kept as it changes. */
   private readonly keeping = signal(false);
-  /** The panes there are, as one text, so that only another window arranges them again. */
-  private readonly paneIds = computed(() => Object.keys(this.paneOptions()).join(' '));
+  /** The panes there are but for the sketches, as one text, so that only another window arranges them again. */
+  private readonly paneIds = computed(() => Object.keys(this.toolOptions()).join(' '));
+  /** The viewer whose sketches stand as the browser kept them (D88), by its id in `keys`; null while a drawing opens. */
+  private readonly unfolded = signal<string | null>(null);
+  /** Whether the sketches in the dock are the open drawing's. */
+  private readonly sketched = computed(() => this.unfolded() !== null && this.unfolded() === this.keys()[0]?.id);
   /** The Windows menu scrolls past the viewport's height (§5.53). */
   protected readonly menuHeight = menuHeight();
 
@@ -209,15 +246,37 @@ export default class EditorComponent {
         if (!this.open().has(STYLES_PANE)) this.windowChosen(STYLES_PANE);
       });
     });
+    // The drawing's sketches stand as they were left (§5.56, D88), once it has opened and the windows have their places.
+    // Until another drawing has opened, its pane stands alone.
+    effect(() => {
+      const id = this.keys()[0]?.id ?? null;
+      const opened = this.sketches().length > 0;
+      if (this.restored() === 0) return;
+      untracked(() => {
+        if (!opened) this.foldDrawing();
+        else if (this.unfolded() !== id) this.unfoldDrawing(id);
+      });
+    });
+    // The active sketch's pane closed (D83): another one that is open takes over.
+    effect(() => {
+      const viewer = this.viewer();
+      if (viewer === undefined || !this.sketched()) return;
+      const open = this.openSketches();
+      const active = viewer.activeOwner();
+      if (active === null || open.has(active)) return;
+      untracked(() => this.takeOver(viewer, active));
+    });
     // The arrangement is kept as it changes. It holds no titles: the panes' options give them (§5.52).
     effect(() => {
-      const layout = snapshotOf(this.layout());
-      if (!this.keeping()) return;
-      try {
-        localStorage.setItem(LAYOUT_KEY, JSON.stringify(keptLayout(layout, untracked(this.paneOptions))));
-      } catch {
-        // A browser that keeps nothing (a private window's quota): the next visit opens with the default.
-      }
+      const layout = foldSketches(snapshotOf(this.layout()));
+      if (this.keeping()) this.store(LAYOUT_KEY, keptLayout(layout, untracked(this.paneOptions)));
+    });
+    effect(() => {
+      const drawing = this.key();
+      const root = sketchTree(snapshotOf(this.layout()));
+      const active = this.sketches().find(({ owner }) => owner === this.viewer()?.activeOwner())?.pane;
+      if (!this.sketched() || !drawing || root === null || active === undefined) return;
+      this.store(SKETCHES_KEY, keepSketches(this.stored(SKETCHES_KEY), drawing, { root, active }));
     });
     // Whoever signs out, or loses the connection while signing in again, has nothing to change.
     effect(() => {
@@ -229,20 +288,120 @@ export default class EditorComponent {
 
   private arrange(loaded: boolean): void {
     const again = this.keeping();
-    const { layout, lost } = arrangedLayout(again ? snapshotOf(this.layout()) : this.kept(), this.toolDock());
-    this.layout.set(layout);
+    const { layout, lost } = arrangedLayout(again ? snapshotOf(this.layout()) : this.stored(LAYOUT_KEY), this.toolDock());
+    this.layout.set(again ? layout : this.withSketches(layout));
     if (!again) this.restored.update((n) => n + 1);
     // A visitor without the windows that stood here is most likely the user themselves, signed out or offline: what the
     // browser keeps stays theirs.
     this.keeping.set(loaded && (this.tools.canCustomize() || lost.length === 0));
   }
 
-  private kept(): unknown {
+  private stored(key: string): unknown {
     try {
-      return JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? 'null');
+      return JSON.parse(localStorage.getItem(key) ?? 'null');
     } catch {
       return null;
     }
+  }
+
+  private store(key: string, value: unknown): void {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // A browser that keeps nothing (a private window's quota): the next visit opens with the default.
+    }
+  }
+
+  private sketchPanes(): ReadonlySet<string> {
+    return new Set([DRAWING_PANE, ...this.sketches().map(({ pane }) => pane)]);
+  }
+
+  /** Another arrangement of the windows, with the sketches that are open now in the drawing's place. */
+  private withSketches(layout: DockLayoutSnapshot): DockLayoutSnapshot {
+    return unfoldSketches(layout, sketchTree(snapshotOf(this.layout())), this.sketchPanes());
+  }
+
+  private foldDrawing(): void {
+    if (this.unfolded() === null) return;
+    this.unfolded.set(null);
+    this.layout.set(foldSketches(snapshotOf(this.layout())));
+  }
+
+  private unfoldDrawing(id: string | null): void {
+    const viewer = this.viewer();
+    const drawing = this.key();
+    if (viewer === undefined || !drawing) return;
+    const kept = keptSketches(this.stored(SKETCHES_KEY), drawing);
+    const layout = unfoldSketches(foldSketches(snapshotOf(this.layout())), kept?.root ?? null, this.sketchPanes());
+    const open = dockOpenPanes(layout);
+    const active = this.sketches().find(({ pane }) => pane === kept?.active && open.includes(pane)) ?? this.sketches().find(({ pane }) => open.includes(pane));
+    this.layout.set(active === undefined ? layout : showDockPane(layout, active.pane, this.paneOptions()));
+    if (active !== undefined) viewer.openLayout(active.owner);
+    this.unfolded.set(id);
+  }
+
+  /** The active sketch is not in the dock any more: one that is takes its place, or with none left it opens again. */
+  private takeOver(viewer: DrawingViewerComponent, active: string): void {
+    const next = this.sketches().find(({ owner }) => this.openSketches().has(owner));
+    if (next !== undefined) {
+      viewer.openLayout(next.owner);
+      return;
+    }
+    const pane = this.sketches().find(({ owner }) => owner === active)?.pane;
+    if (pane !== undefined) this.layout.set(openDockPane(snapshotOf(this.layout()), pane, this.paneOptions()));
+  }
+
+  /** The viewer's sketch a pane shows: model space's from the start, so its pane shows the drawing opening. */
+  protected sketchIn(pane: string): SketchView | undefined {
+    const viewer = this.viewer();
+    if (pane === DRAWING_PANE) return viewer?.sketches()[0];
+    const owner = this.sketches().find((sketch) => sketch.pane === pane)?.owner;
+    return owner === undefined ? undefined : viewer?.sketchOf(owner);
+  }
+
+  /**
+   * A layout's button, or its item in "Side by side" (§5.56, D81). A button shows its sketch in the active one's pane, or
+   * goes to the pane it has. The menu, and Ctrl+click on a button, opens it beside the active one, which stays active, or
+   * closes its pane.
+   */
+  protected sketchAsked(owner: string, beside: boolean): void {
+    const viewer = this.viewer();
+    const asked = this.sketches().find((sketch) => sketch.owner === owner);
+    const active = this.sketches().find((sketch) => sketch.owner === viewer?.activeOwner());
+    if (viewer === undefined || asked === undefined || active === undefined) return;
+    const layout = snapshotOf(this.layout());
+    const open = this.openSketches();
+    if (!beside) {
+      this.layout.set(open.has(owner) ? showDockPane(layout, asked.pane, this.paneOptions()) : withSketchInPlace(layout, asked.pane, active.pane));
+      viewer.openLayout(owner);
+    } else if (!open.has(owner)) {
+      const host = viewer.activeSketch().elements?.host;
+      const wide = host === undefined || host.clientWidth >= host.clientHeight;
+      this.layout.set(withSketchBeside(layout, asked.pane, active.pane, wide ? 'horizontal' : 'vertical'));
+    } else if (open.size > 1) this.layout.set(withoutSketch(layout, asked.pane));
+  }
+
+  /**
+   * What the user did in the dock. A sketch they moved leaves the windows docked beside it as large as they were (D81).
+   *
+   * The dock tells of a drop while its drag still runs, and takes no layout until that has ended, a timer later. So the
+   * sizes go to it after the next render and a timer of our own, which stands behind the dock's.
+   */
+  protected layoutChanged(layout: DockLayoutInput): void {
+    const after = snapshotOf(layout);
+    const kept = withWindowsKept(snapshotOf(this.layout()), after);
+    this.layout.set(layout);
+    if (kept === after) return;
+    const resize = () => {
+      if (this.layout() === layout) this.layout.set(kept);
+    };
+    afterNextRender(() => setTimeout(resize), { injector: this.injector });
+  }
+
+  /** A sketch's tab makes it the active one (D83). */
+  protected paneActivated(pane: string): void {
+    const owner = this.sketches().find((sketch) => sketch.pane === pane)?.owner;
+    if (owner !== undefined) this.viewer()?.openLayout(owner);
   }
 
   private toolDock(): ToolDock {
@@ -259,7 +418,7 @@ export default class EditorComponent {
         this.viewer()?.runTool(SIZE_TOOL);
         return;
       case RESET:
-        this.layout.set(defaultToolLayout(this.toolDock()));
+        this.layout.set(this.withSketches(defaultToolLayout(this.toolDock())));
         // Asked for, so it is kept whatever stood there.
         this.keeping.set(this.tools.status() === 'loaded');
         return;

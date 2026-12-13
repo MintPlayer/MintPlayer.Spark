@@ -907,17 +907,17 @@ async function kernelCommand(
       const records = new PartEncoder().entity(source, 0);
       return view.builder.detached(records, new Map(records.map(([key]) => [key, view.seed.take()])))[0] as Entity;
     });
-  // Line tools PRD D18, SC8: Extend without Ctrl or Alt (`keepNode: false`; LENGTHEN sends none) and Connect's point carry
-  // their node along: each linked vertex's node and point before the kernel, which may change the copy in place.
-  const carries = (op.op === 'lengthen' && op.keepNode === false) || op.op === 'connect';
-  const before = new Map(carries ? copies.map((c) => [c.entity, linkedSlotsOf(c.entity, op.op === 'connect')] as const) : []);
+  // Line tools PRD SC8, D28: a POINT that Connect moves takes its node along. A line's end that a tool moves leaves its
+  // node, and the lines that share it stay (D18, as in Pythagoras). Read before the kernel, which may change the copy in place.
+  const before = new Map(op.op === 'connect' ? copies.map((c) => [c.entity, pointPlace(c.entity)] as const) : []);
   const outcome: KernelOutcome = runKernel(copies.map((c) => c.entity), op, contents);
   refused.push(...outcome.refused);
   said.push(...outcome.said);
   const moves: { node: NodeId; from: Vec2; to: Vec2 }[] = [];
   for (const { original, pieces } of outcome.replaced) {
-    const slots = before.get(original);
-    if (slots !== undefined && pieces.length === 1) moves.push(...carryNodes(slots, pieces[0]));
+    const was = before.get(original);
+    const now = pieces.length === 1 ? pointPlace(pieces[0]) : null;
+    if (was && now && distance(was.at, now.at) > GEOMETRY_TOLERANCE) moves.push({ node: was.node, from: was.at, to: now.at });
   }
   // A rebuilt entity keeps the links of the vertices that stayed at their point (§5.42); the rest are free.
   for (const { original, pieces } of outcome.replaced) {
@@ -969,51 +969,10 @@ async function kernelCommand(
   };
 }
 
-/** An entity's linked vertices before a kernel tool changes it: how many it has, and each linked one's index, point and node. */
-interface LinkedSlots {
-  readonly count: number;
-  readonly slots: readonly { readonly index: number; readonly at: Vec2; readonly node: NodeId }[];
-}
-
-/**
- * The linked vertices a kernel tool may carry (line tools PRD D18, SC8): a POINT's own node, which the lines on it name, and
- * a line's or polyline's links unless `pointsOnly` (Connect moves a line's end free, as TRIM and EXTEND do).
- */
-function linkedSlotsOf(entity: Entity, pointsOnly: boolean): LinkedSlots {
-  const all = vertexSlots(entity);
-  const copy = (at: Vec2): Vec2 => [at[0], at[1]];
-  if (isPointEntity(entity)) {
-    return { count: all.length, slots: entity.handle === 0 ? [] : all.map((slot) => ({ index: slot.index, at: copy(slot.at), node: pointNode(entity) })) };
-  }
-  if (pointsOnly) return { count: all.length, slots: [] };
-  const links = linksOf(entity);
-  return {
-    count: all.length,
-    slots: all.flatMap((slot) => {
-      const link = links.get(slot.index);
-      return link === undefined ? [] : [{ index: slot.index, at: copy(slot.at), node: link.node }];
-    }),
-  };
-}
-
-/**
- * Where the kernel moved a linked vertex, its node goes along (D18): the piece's vertex keeps naming the node, at its new point,
- * and the move is returned for the lines that share it. An end is found by being an end, should the piece have lost vertices;
- * an inner vertex only while the count is the same.
- */
-function carryNodes(before: LinkedSlots, piece: Entity): { node: NodeId; from: Vec2; to: Vec2 }[] {
-  const now = vertexSlots(piece);
-  const links = isPointEntity(piece) ? null : linksOf(piece);
-  const moves: { node: NodeId; from: Vec2; to: Vec2 }[] = [];
-  for (const slot of before.slots) {
-    const index = slot.index === 0 ? 0 : slot.index === before.count - 1 ? now.length - 1 : now.length === before.count ? slot.index : -1;
-    const to = index < 0 ? undefined : now[index]?.at;
-    if (to === undefined || distance(slot.at, to) <= GEOMETRY_TOLERANCE) continue;
-    moves.push({ node: slot.node, from: slot.at, to: [to[0], to[1]] });
-    links?.set(index, { node: slot.node, at: [to[0], to[1]] });
-  }
-  if (links !== null && moves.length > 0) setLinks(piece, links);
-  return moves;
+/** A POINT's own node, which the lines on it name, and where it is (line tools PRD SC8); null for what is no POINT. */
+function pointPlace(entity: Entity): { readonly node: NodeId; readonly at: Vec2 } | null {
+  const slot = isPointEntity(entity) ? vertexSlots(entity)[0] : undefined;
+  return slot === undefined ? null : { node: pointNode(entity), at: [slot.at[0], slot.at[1]] };
 }
 
 /** Gives the free vertices of the pieces at `at` one node (D8): Split's two new ends, in linked mode. */

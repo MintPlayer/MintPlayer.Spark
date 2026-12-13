@@ -68,10 +68,9 @@ export type MoreOp =
   | { readonly op: 'stretch'; readonly window: readonly Vec2[]; readonly by: Vec2 }
   /**
    * The end of the first entity nearest `pick`; `angle` makes `value` an arc's angle (delta, total); `to` is Dynamic's new end.
-   * `keepNode` is Extend's Ctrl or Alt (docs/mercator_line_tools_PRD.md D18, Pythagoras' "keep the original point"): the kernel changes
-   * the geometry alike either way, and the worker moves the end's linked node along with it unless this is set.
+   * The end leaves its node, which stays (docs/mercator_line_tools_PRD.md D18).
    */
-  | { readonly op: 'lengthen'; readonly mode: 'delta' | 'percent' | 'total' | 'dynamic'; readonly value: number; readonly angle: boolean; readonly pick: Vec2; readonly to: Vec2 | null; readonly keepNode?: boolean }
+  | { readonly op: 'lengthen'; readonly mode: 'delta' | 'percent' | 'total' | 'dynamic'; readonly value: number; readonly angle: boolean; readonly pick: Vec2; readonly to: Vec2 | null }
   /** Every entity (lines and arcs) extended, or trimmed, to the boundary's line or circle, extended (styles PRD D44). */
   | { readonly op: 'reach'; readonly mode: 'extend' | 'trim'; readonly boundary: TangentCurve }
   /**

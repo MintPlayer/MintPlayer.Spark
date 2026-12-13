@@ -23,13 +23,17 @@ import { isOwn, toolIcon, toolName, type Translate } from './tool-tree';
  * docs/mercator_tool_customization_PRD.md); here is where they stand.
  */
 
-/** The drawing's pane: the viewer, docked, under the windows. */
+/** The drawing's pane: model space, docked, under the windows. */
 export const DRAWING_PANE = 'drawing';
+/** A paper layout's pane (docs/mercator_PRD.md §5.56, `sketch-panes.ts`): this, and its block record's handle. */
+export const SKETCH_PREFIX = 'sketch:';
+/** Whether a pane shows a sketch: model space's, or a paper layout's. */
+export const isSketchPane = (pane: string): boolean => pane === DRAWING_PANE || pane.startsWith(SKETCH_PREFIX);
 /** The viewer's toolbar (owner, §5.51): a toolbar of the dock, in its top tray. */
 export const TOOLBAR_PANE = 'toolbar';
 /** The viewer's status bar (owner, §5.51): the CRS and the coordinates (§5.54), a toolbar of the dock's bottom tray. */
 export const STATUS_PANE = 'status';
-/** The layouts as pills (owner, §5.54): a toolbar of the dock's bottom tray. */
+/** The layouts' buttons (owner, §5.54): a toolbar of the dock's bottom tray. */
 export const LAYOUTS_PANE = 'layouts';
 /** The drafting aids, GRID to LINK (owner, §5.54): a toolbar of the dock's bottom tray. */
 export const AIDS_PANE = 'aids';
@@ -62,7 +66,7 @@ export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate)
 
 /**
  * The panes as the dock shows them (§5.52), by code and never in the layout, with their titles in the page's language:
- * - the drawing, without a frame or a tab, never moved, floated or closed;
+ * - the drawing, without a frame or a tab, never moved, floated or closed, until it has sketches beside it (§5.56);
  * - the toolbar and the status bar, toolbars of the dock that move by their thumbs but never close;
  * - the tool windows, each with a caption to move it by and a ×, as wide (docked beside the drawing) or as tall (above
  *   or below it) as its bar; and while the user customizes them, the Customize window.
@@ -216,8 +220,9 @@ const panesIn = (node: DockLayoutNode | null | undefined): string[] => (!node ? 
 function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): DockPaneAnchor {
   const { width, height } = dock;
   if (width < WIDE_DOCK) {
-    const beside = panesIn(layout.root).find((docked) => docked !== DRAWING_PANE);
-    return beside === undefined ? { kind: 'beside', pane: DRAWING_PANE, zone: 'bottom' } : { kind: 'stack', with: beside };
+    const docked = panesIn(layout.root);
+    const beside = docked.find((other) => !isSketchPane(other));
+    return beside === undefined ? { kind: 'beside', pane: docked.find(isSketchPane) ?? DRAWING_PANE, zone: 'bottom' } : { kind: 'stack', with: beside };
   }
   if (pane === CUSTOMIZE_PANE) return { kind: 'floating', bounds: { left: MARGIN, top: TOP } };
   const open = new Set(dockOpenPanes(layout));
@@ -293,13 +298,17 @@ export function arrangedLayout(kept: unknown, dock: ToolDock): ArrangedLayout {
     viewport: { width: dock.width, height: dock.height },
   });
   const lost = dropped.filter(isOwn);
-  if (added.includes(DRAWING_PANE)) return { layout: defaultToolLayout(dock), lost };
-  // The Styles window is opened by its drawing.
-  return { layout: withWindows(inside(layout, dock), added.filter((pane) => pane !== STYLES_PANE && !(pane in BAR_PLACES)), dock), lost };
+  if (added.includes(DRAWING_PANE) && !dockOpenPanes(layout).some((pane) => pane !== DRAWING_PANE && isSketchPane(pane))) return { layout: defaultToolLayout(dock), lost };
+  // The Styles window is opened by its drawing, and a sketch by its layout's button (§5.56).
+  return { layout: withWindows(inside(layout, dock), added.filter((pane) => pane !== STYLES_PANE && !isSketchPane(pane) && !(pane in BAR_PLACES)), dock), lost };
 }
 
-/** The arrangement as it is kept: the Customize window is only there while the user customizes (D18). */
+/**
+ * The arrangement as it is kept, for every drawing: the Customize window is only there while the user customizes (D18), and
+ * the sketches are the drawing's own (§5.56, D88): `layout` has the drawing's pane alone.
+ */
 export function keptLayout(layout: DockLayoutSnapshot, options: DockPanesOptions): DockLayoutSnapshot {
   if (!(CUSTOMIZE_PANE in options)) return layout;
-  return reconcileDockLayout(layout, { panes: Object.keys(options).filter((pane) => pane !== CUSTOMIZE_PANE), paneOptions: options }).layout;
+  const kept = Object.keys(options).filter((pane) => pane !== CUSTOMIZE_PANE && (pane === DRAWING_PANE || !isSketchPane(pane)));
+  return reconcileDockLayout(layout, { panes: kept, paneOptions: options }).layout;
 }

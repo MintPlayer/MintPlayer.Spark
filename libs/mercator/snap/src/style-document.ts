@@ -1,5 +1,5 @@
-import { AppId, draftEntity, Layer, layerNameRefusal, STYLE_APP, writeKeyValues, type CadDocument, type Entity, type LineWeightType } from '@mintplayer/mercator-cad';
-import { fillEntity, seedColor, styleSettingsPairs } from './style-item-command';
+import { AppId, Layer, layerNameRefusal, STYLE_APP, writeKeyValues, type CadDocument } from '@mintplayer/mercator-cad';
+import { seedEntity, styleSettingsPairs } from './style-item-command';
 import type { StyleItemSeed } from './style-files';
 
 // Seeds into a whole document (docs/mercator_styles_symbols_PRD.md D48): a Pythagoras library uploaded on My drawings
@@ -55,9 +55,7 @@ export function addStyleItems(document: CadDocument, seeds: readonly StyleItemSe
     writeKeyValues(layer, STYLE_APP, styleSettingsPairs({ kind: seed.kind, size: seed.size, display: seed.display, rotatable: seed.rotatable, north: seed.north }));
     document.layers.add(layer);
     for (const shape of seed.shapes) {
-      const entity: Entity = shape.draft.kind === 'fill' ? fillEntity(shape.draft) : draftEntity(shape.draft);
-      if (shape.color !== undefined) entity.color = seedColor(shape.color);
-      if (shape.weight !== undefined) entity.lineWeight = shape.weight as LineWeightType;
+      const entity = seedEntity(shape);
       if (shape.role !== null) writeKeyValues(entity, STYLE_APP, { role: shape.role });
       entity.handle = take();
       entity.owner = model;

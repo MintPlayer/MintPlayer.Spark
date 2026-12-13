@@ -38,10 +38,9 @@
   opacity: 0.8;
 }
 
+/* A message too long for its pane goes on on the next line: beside another sketch (§5.56) the end is what helps the user. */
 .command-line-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .prompt {

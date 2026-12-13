@@ -20,10 +20,13 @@ export class Bytes {
     return this.u16(Math.floor(value / 65536)).u16(value % 65536);
   }
 
-  f64(value: number): this {
+  f64(...values: number[]): this {
     const view = new DataView(new ArrayBuffer(8));
-    view.setFloat64(0, value);
-    return this.u8(...new Uint8Array(view.buffer));
+    for (const value of values) {
+      view.setFloat64(0, value);
+      this.u8(...new Uint8Array(view.buffer));
+    }
+    return this;
   }
 
   zeros(count: number): this {
@@ -38,51 +41,65 @@ export class Bytes {
   add(other: Bytes | readonly number[]): this {
     return this.u8(...(other instanceof Bytes ? other.out : other));
   }
-
-  get length(): number {
-    return this.out.length;
-  }
 }
 
-/** The 10 attribute bytes: 5 zeros, the pen width, a colour R G B, a zero. */
-export const gap = (width = 0, rgb: readonly [number, number, number] = [0, 0, 0]): Bytes => new Bytes().zeros(5).u8(width, ...rgb, 0);
+/** A place, (x, y). */
+export type Pair = readonly [number, number];
 
-// Elements, in full: the last one of an item is cut short by 8 bytes by `body` (unless a text follows).
-export const vertex = (tag: 0 | 1, y: number, x: number, after: Bytes = gap()): Bytes => new Bytes().u8(tag).f64(y).f64(x).add(after);
-export const circle = (radius: number, sweep = 0): Bytes => new Bytes().u8(2).f64(radius).f64(sweep);
-export const segment = (y1: number, x1: number, y2: number, x2: number): Bytes => new Bytes().u8(3).f64(y1).f64(x1).f64(y2).f64(x2).zeros(8);
-export const fill = (rings: readonly (readonly (readonly [number, number])[])[], after: Bytes = gap()): Bytes => {
-  const bytes = new Bytes().u8(4).u16(rings.length).u16(0x0b).u16(1).u16(0);
-  rings.forEach((ring, index) => {
-    if (index > 0) bytes.u8(0, 0, 0, 1, 0, 0);
-    for (const [y, x] of ring) bytes.f64(y).f64(x);
-  });
-  return bytes.add(after);
+/** What the file writes for a length without end: the largest double there is. */
+export const ENDLESS = Number.MAX_VALUE;
+
+/** A pen: its width, and its colour R G B (black: the item's own). */
+export interface Pen {
+  readonly width?: number;
+  readonly rgb?: readonly [number, number, number];
+}
+
+/** An element: the pen it starts with, its bytes from its tag on, and the drawing units it takes. */
+export interface Element {
+  readonly pen: Pen;
+  readonly body: Bytes;
+  readonly units: number;
+}
+
+const vertex = (tag: 0 | 1, x: number, y: number, pen: Pen): Element => ({ pen, units: 1, body: new Bytes().u8(tag).f64(y, x).u16(0) });
+export const move = (x: number, y: number, pen: Pen = {}): Element => vertex(0, x, y, pen);
+export const draw = (x: number, y: number, pen: Pen = {}): Element => vertex(1, x, y, pen);
+/** A circle round the current point. */
+export const circle = (radius: number, pen: Pen = {}): Element => ({ pen, units: 1, body: new Bytes().u8(2).f64(radius) });
+/** An arc round the current point, counter-clockwise from one place to another. */
+export const arc = (from: Pair, to: Pair, pen: Pen = {}): Element => ({ pen, units: 1, body: new Bytes().u8(3).f64(...from, ...to) });
+
+/** An entry of a filled area's outline: a corner, an arc (its centre, start and end), or a whole circle. */
+export type Entry = Pair | { readonly arc: readonly [Pair, Pair, Pair] } | { readonly circle: Pair; readonly radius: number };
+export const fill = (entries: readonly Entry[], pen: Pen = {}): Element => {
+  const body = new Bytes().u8(4).u16(entries.length).u16(0x0b);
+  for (const entry of entries) {
+    body.u16(1);
+    if ('arc' in entry) body.u16(1).f64(...entry.arc.flat()).u16(0);
+    else if ('circle' in entry) body.u16(2).f64(...entry.circle, entry.radius);
+    else body.u16(0).f64(...entry).u16(0);
+  }
+  return { pen, body, units: 1 + entries.length };
 };
 
-/** One text, as a byte array: 58 bytes, a one byte length and the characters. */
-export function textBytes(value: string, height: number, angle = 0): number[] {
-  const bytes = new Bytes().zeros(8).u16(2).u16(1).u16(1).f64(height).add(gap()).zeros(15).f64(angle).zeros(3).u8(value.length);
-  return [...bytes.out, ...[...value].map((c) => c.charCodeAt(0))];
-}
+const unitsOf = (elements: readonly Element[]): number => elements.reduce((sum, element) => sum + element.units, 0);
 
-export interface Units {
-  readonly elements: readonly Bytes[];
-  /** How many drawing units the elements make (a fill counts 1 + its points). */
-  readonly units: number;
-  readonly texts?: readonly number[][];
-}
-
-/** The element stream: the pre-gap, the elements and, unless texts follow, the last one cut short by 8 bytes. */
-export function stream(parts: Units): Bytes {
-  const bytes = new Bytes().add(gap());
-  for (const element of parts.elements) bytes.add(element);
-  if (parts.texts === undefined || parts.texts.length === 0) return new Bytes().add(bytes.out.slice(0, bytes.length - 8));
-  parts.texts.forEach((t, index) => {
-    if (index > 0) bytes.zeros(8);
-    bytes.add(t);
-  });
+function elementBytes(elements: readonly Element[]): Bytes {
+  const bytes = new Bytes();
+  for (const { pen, body } of elements) bytes.zeros(3).u8(pen.width ?? 0, ...(pen.rgb ?? [0, 0, 0]), 0).add(body);
   return bytes;
+}
+
+/** A text: where it sits, the height of its line, its angle, the point of it that sits there (the centre), its colour. */
+export interface TextSpec {
+  readonly text: string;
+  readonly at: Pair;
+  readonly line: number;
+  readonly angle?: number;
+  readonly across?: number;
+  readonly down?: number;
+  readonly rgb?: readonly [number, number, number];
 }
 
 export interface SymbolFlags {
@@ -91,46 +108,50 @@ export interface SymbolFlags {
   readonly north?: boolean;
 }
 
-export function symbolBody(parts: Units, flags: SymbolFlags = {}): Bytes {
+export function symbolBody(elements: readonly Element[], flags: SymbolFlags = {}, texts: readonly TextSpec[] = []): Bytes {
   const bytes = new Bytes().u16(flags.rotatable === false ? 0 : 1).u16(flags.size === false ? 0 : 1).u32(flags.north ? 1 : 0);
-  // The bounding box as 4 corners (x, y), the extent radius and the number of units.
-  for (const [x, y] of [[-1, -2], [-1, 2], [1, 2], [1, -2]]) bytes.f64(x).f64(y);
-  bytes.f64(2.5).u16(parts.units);
-  return bytes.add(stream(parts));
+  // The bounding box as 4 corners (x, y) and the extent radius.
+  bytes.f64(-1, -2, -1, 2, 1, 2, 1, -2, 2.5).u16(unitsOf(elements)).u16(texts.length).add(elementBytes(elements));
+  for (const t of texts) {
+    bytes.f64(...t.at).u16(2).u16(1).u16(1).f64(9).u8(...(t.rgb ?? [0, 0, 0])).u16(t.across ?? 1).u16(t.down ?? 1).zeros(5).u8(1);
+    bytes.f64(t.line).u16(1).u16(1).f64(t.angle ?? 0).zeros(3).u8(t.text.length, ...[...t.text].map((c) => c.charCodeAt(0)));
+  }
+  return bytes;
+}
+
+/** One of the lines a line style draws side by side. */
+export interface LineSpec {
+  readonly period: number;
+  readonly height?: number;
+  readonly elements: readonly Element[];
 }
 
 /** A line style; `size` is the scale-dependent flag (styles PRD D57), set by default. */
-export function lineStyleBody(parts: Units, period: number, height: number, lines = 1, size = true): Bytes {
-  const header = new Bytes().u16(0).f64(0).f64(0).u16(lines).u32(1).u16(parts.units).zeros(74 - 26);
-  const patched = header.out.slice();
-  // Scale dependent: the u16 at 46, and the u16 at 48 the library sets with it.
-  if (size) patched[47] = patched[49] = 1;
-  const view = new DataView(new ArrayBuffer(16));
-  view.setFloat64(0, period);
-  view.setFloat64(8, height);
-  new Uint8Array(view.buffer).forEach((byte, index) => (patched[50 + index] = byte));
-  return new Bytes().add(patched).add(stream(parts).out.slice(10));
+export function lineStyleBody(lines: readonly LineSpec[], size = true): Bytes {
+  const bytes = new Bytes().u16(0).f64(0, 0).u16(lines.length).u16(0).u16(1);
+  for (const line of lines) {
+    bytes.u16(unitsOf(line.elements)).zeros(20).u16(size ? 1 : 0).u16(size ? 1 : 0);
+    bytes.f64(line.period, line.height ?? 0).add(elementBytes(line.elements));
+  }
+  return bytes;
 }
 
 export interface FamilySpec {
+  /** In radians. */
   readonly angle: number;
-  readonly origin: readonly [number, number];
-  readonly steps: readonly [number, number, number];
-  /** The vertices (y, x), the first one a move. */
-  readonly path: readonly (readonly [number, number])[];
+  /** In the family's own frame: along its lines, and across them. */
+  readonly origin: Pair;
+  readonly shift: Pair;
+  readonly period: number;
+  /** Where each dash starts and ends, along the line. */
+  readonly dashes: readonly Pair[];
 }
 
 export function patternBody(families: readonly FamilySpec[]): Bytes {
-  const bytes = new Bytes().u16(1).u16(0).u16(families.length).u16(families.reduce((sum, f) => sum + f.path.length, 0));
+  const bytes = new Bytes().u16(1).u16(0).u16(families.length).u16(families.reduce((sum, f) => sum + 2 * f.dashes.length, 0));
   for (const family of families) {
-    bytes.f64(family.angle).f64(family.origin[0]).f64(family.origin[1]);
-    bytes.f64(family.steps[0]).f64(family.steps[1]).f64(family.steps[2]);
-    bytes.u16(family.path.length).zeros(8);
-    family.path.forEach(([y, x], index) => {
-      bytes.add(vertex(index === 0 ? 0 : 1, y, x, new Bytes()));
-      if (index < family.path.length - 1) bytes.add(gap());
-    });
-    bytes.u16(1);
+    const elements = family.dashes.flatMap(([from, to]) => [move(from, 0), draw(to, 0, { width: 10 })]);
+    bytes.f64(family.angle, ...family.origin, ...family.shift, family.period).u16(elements.length).add(elementBytes(elements));
   }
   return bytes;
 }
@@ -141,10 +162,10 @@ export interface ItemSpec {
   readonly body: Bytes;
 }
 
-/** A whole library: the header, then a count and the items of each of the three sections (ids from 32 on). */
+/** A whole library: the header, then a count and the items of each section (ids from 32 on), the fourth one empty. */
 export function library(symbols: readonly ItemSpec[], lineStyles: readonly ItemSpec[] = [], patterns: readonly ItemSpec[] = []): Uint8Array {
   const bytes = new Bytes().u8(...[...'STI FT3P'].map((c) => c.charCodeAt(0))).u16(0x00f0).u32(0);
-  for (const section of [symbols, lineStyles, patterns]) {
+  for (const section of [symbols, lineStyles, patterns, []]) {
     bytes.u16(section.length);
     section.forEach((item, index) => bytes.u16(32 + index).str(item.group).str(item.name).add(item.body));
   }

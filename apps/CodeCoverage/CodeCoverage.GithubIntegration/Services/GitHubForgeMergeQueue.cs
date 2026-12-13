@@ -750,8 +750,16 @@ public partial class GitHubForgeMergeQueue : IForgeMergeQueue
         return [.. runs.EnumerateArray()
             .Where(run => Num(run, "id") is not null)
             .Select(run => new ForgeWorkflowRun(Num(run, "id")!.Value, Str(run, "status") ?? "queued", Str(run, "conclusion"),
-                Str(run, "head_sha") ?? string.Empty, Str(run, "head_branch"), Str(run, "html_url")))];
+                Str(run, "head_sha") ?? string.Empty, Str(run, "head_branch"), Str(run, "html_url"), Foreign: IsForeign(run, repository.GitHubId)))];
     }
+
+    /// <summary>
+    /// Whether a run is not one of the repository's own branch: started by a pull request, or built from another
+    /// repository's commit. GitHub's <c>branch</c> filter compares names only.
+    /// </summary>
+    internal static bool IsForeign(JsonElement run, long repositoryId)
+        => Str(run, "event")?.StartsWith("pull_request", StringComparison.Ordinal) == true
+            || run.TryGetProperty("head_repository", out var head) && head.ValueKind == JsonValueKind.Object && Num(head, "id") is { } id && id != repositoryId;
 
     /// <summary>The runs read by <see cref="ListWorkflowRunsAsync"/>.</summary>
     private const int RunsPageSize = 20;

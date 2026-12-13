@@ -77,3 +77,13 @@ Run Python with `-I` (isolated), so a file next to the script or in the current 
    unattended, and the result lands in `window.__benchResult`. A Chrome worker has no `performance.memory`, so the page
    shows times and counts only. The heap comes from DevTools: attach to the worker, read `Runtime.getHeapUsage` while
    it reads, then again after `HeapProfiler.collectGarbage` for the document it holds.
+
+## S18: one WebGL context, several panes
+
+The results are in PRD §5.56. Serve `s18/index.html` from any static server and open it in a window that stays visible
+(a covered one gets no animation frames). In the console:
+
+- `await all()` runs every case and answers the times; `wholeMs` is a whole frame, the GPU's work included.
+- `await run({ mode: 'draw2d', panes: 2, width: 1920, height: 1080 })` runs one. The modes are `direct`, `draw2d` and
+  `bitmap`.
+- `contexts(40)` says how many WebGL contexts the browser keeps.

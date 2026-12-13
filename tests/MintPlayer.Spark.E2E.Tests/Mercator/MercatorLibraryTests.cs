@@ -105,7 +105,7 @@ public class MercatorLibraryTests : MercatorBrowserTest
         await UploadAsync(page, LibraryFile());
 
         // A style drawing per group (styles PRD D48), all in a new folder named after the file. It opens once the last group
-        // is imported (D7): 19 imports, one at a time.
+        // is imported (D7): 21 imports, one at a time.
         await page.WaitForURLAsync(new Regex("parentId=folders"), new() { Timeout = Timeout * 4 });
         var folderId = HttpUtility.ParseQueryString(new Uri(page.Url).Query)["parentId"]!;
         var folder = await Fixture.Host.LoadAsync<Stored>(folderId);
@@ -121,7 +121,7 @@ public class MercatorLibraryTests : MercatorBrowserTest
     }
 
     /// <summary>The groups of <see cref="LibraryFile"/>: a style drawing each.</summary>
-    private const int LibraryGroups = 19;
+    private const int LibraryGroups = 21;
 
     /// <summary>The owner's <c>PYTHAGOR.LIB</c>, the library the styles work was built on, copied beside the tests.</summary>
     private static FilePayload LibraryFile() => new()

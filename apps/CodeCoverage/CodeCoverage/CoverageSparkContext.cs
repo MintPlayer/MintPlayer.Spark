@@ -52,6 +52,7 @@ public partial class CoverageSparkContext : SparkContext
     // The documents the app keeps for itself, which are no persistent object (#756 M8j): [IgnoreProperty] keeps each out of
     // the model, and a store with a schema creates its table. What they hold nested is stored with them.
     [IgnoreProperty] public IQueryable<AuthorAvatar> AuthorAvatars => Session.Query<AuthorAvatar>();
+    [IgnoreProperty] public IQueryable<AutomaticRelease> AutomaticReleases => Session.Query<AutomaticRelease>();
     [IgnoreProperty] public IQueryable<BackportPullRequest> BackportPullRequests => Session.Query<BackportPullRequest>();
     [IgnoreProperty] public IQueryable<BackportRegenerations> BackportRegenerations => Session.Query<BackportRegenerations>();
     [IgnoreProperty] public IQueryable<BuildTreeSummary> BuildTreeSummaries => Session.Query<BuildTreeSummary>();

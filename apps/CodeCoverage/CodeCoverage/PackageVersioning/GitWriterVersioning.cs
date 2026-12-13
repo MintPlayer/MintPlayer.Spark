@@ -163,6 +163,9 @@ public sealed record GitWriterPromoteResult(string Outcome, string? Reason, IRea
     IReadOnlyList<GitWriterPromoteUnplaced>? Unplaced = null)
 {
     public const string Promoted = "promoted";
+
+    /// <summary>A <see cref="Reason"/> that does not pass by itself: the commit or its project files cannot be planned.</summary>
+    public const string Unplannable = "unplannable";
 }
 
 public sealed record GitWriterPromoteUnplaced(string PackageId, string Version, string Detail);

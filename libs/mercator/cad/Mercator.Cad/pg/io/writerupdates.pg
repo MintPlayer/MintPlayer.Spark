@@ -21,6 +21,9 @@
 // - updateImageReactors makes a reactor only for an image that has a definition and no reactor, with the header's next
 //   handle. ACadSharp makes every image's anew at each write, with new handles, and drops the old ones, so a drawing read
 //   and written back changes its handles.
+// - updateHandles, which ACadSharp has none of: its document numbers what is added to it, and ours does not. Without it a
+//   made block's BLOCK and ENDBLK were written with handle 0, and Pythagoras (ODA) refuses such a DWG
+//   (docs/mercator_pythagoras_PRD.md F1).
 import { List, Map, Set } from "std.collections"
 import "std.strings"
 import { ACadVersion } from "../types"
@@ -34,7 +37,7 @@ import { CadDocument } from "../document"
 import { DxfClass, DxfClassCollection, ProxyFlags } from "../classes/dxfclass"
 import { Entity } from "../entities/entity"
 import { RasterImage } from "../entities/image"
-import { Insert } from "../entities/insert"
+import { Insert, Seqend } from "../entities/insert"
 import { PolyfaceMesh, Polyline } from "../entities/polyline"
 import { TableContent, TableGeometry } from "../entities/tableentity"
 import { XRecord } from "../objects/xrecord"
@@ -341,6 +344,71 @@ class DocumentObjectWalk {
       this.visit(target)
     }
   }
+}
+
+// A handle, from the header's next one, for every block's BLOCK and ENDBLK and every entity that has none, with the
+// SEQENDs that are missing (numberEntities).
+fn updateHandles(document: CadDocument) {
+  let blockRecords = document.blockRecords
+  var next = document.header.handleSeed
+  for i in 0..blockRecords.count {
+    let blockRecord = blockRecords.at(i)
+    next = numbered(blockRecord.blockEntity, next)
+    next = numberEntities(blockRecord.entities, next)
+    next = numbered(blockRecord.blockEnd, next)
+  }
+  document.header.handleSeed = next
+}
+
+// Numbers the entities without a handle from `next` on, with the attributes, vertices and faces they own, and gives the
+// next free handle. An insert with attributes and a polyline get the SEQEND they lack, on their own layer.
+fn numberEntities(entities: List<Entity>, next: i53): i53 {
+  var free = next
+  for entity in entities {
+    free = numbered(entity, free)
+    if entity is Insert insert {
+      if insert.hasAttributes() {
+        for attribute in insert.attributes {
+          // One that has no handle was made for the insert, whatever owner its maker gave it.
+          if attribute.handle == 0 {
+            attribute.owner = insert
+          }
+          free = numbered(attribute, free)
+        }
+        let seqend = insert.seqend ?? seqendOf(insert)
+        insert.seqend = seqend
+        free = numbered(seqend, free)
+      }
+    } else if entity is Polyline polyline {
+      for vertex in polyline.vertices {
+        free = numbered(vertex, free)
+      }
+      if entity is PolyfaceMesh mesh {
+        for face in mesh.faces {
+          free = numbered(face, free)
+        }
+      }
+      let seqend = polyline.seqend ?? seqendOf(polyline)
+      polyline.seqend = seqend
+      free = numbered(seqend, free)
+    }
+  }
+  return free
+}
+
+fn numbered(item: CadObject, next: i53): i53 {
+  if item.handle != 0 {
+    return next
+  }
+  item.handle = next
+  return next + 1
+}
+
+fn seqendOf(owner: Entity): Seqend {
+  let seqend = Seqend()
+  seqend.owner = owner
+  seqend.layer = owner.layer
+  return seqend
 }
 
 // UpdateImageReactors: a reactor for each image of the block records that has a definition and none, with the header's

@@ -1,5 +1,6 @@
 import { closeDockPane, dockOpenPanes, type DockLayoutNode, type DockLayoutSnapshot } from '@mintplayer/ng-bootstrap/dock';
 import { describe, expect, it } from 'vitest';
+import { sketchPaneOptions } from './sketch-panes';
 import { toolSetOf, type ToolTree } from './tool-presets';
 import { withNewWindow, withoutWindow } from './tool-tree';
 import {
@@ -8,6 +9,7 @@ import {
   CUSTOMIZE_PANE,
   defaultToolLayout,
   DRAWING_PANE,
+  isSketchPane,
   keptLayout,
   LAYOUTS_PANE,
   STATUS_PANE,
@@ -50,6 +52,46 @@ describe('toolWindows', () => {
   it('has the Customize window only while customizing (D18)', () => {
     expect(dockOf().options[CUSTOMIZE_PANE]).toBeUndefined();
     expect(dockOf(ALL, { customizing: true }).options[CUSTOMIZE_PANE]?.title).toBe('app.windowCustomize');
+  });
+});
+
+describe('a drawing with sketches beside it (PRD §5.56)', () => {
+  const PAPER = 'sketch:1B';
+  const SKETCHES = [
+    { pane: DRAWING_PANE, owner: '17', title: 'Model' },
+    { pane: PAPER, owner: '1B', title: 'Layout1' },
+  ];
+  /** The dock's options once the drawing has opened, with these sketches open. */
+  const withPaper = (dock: ToolDock, ...open: string[]): ToolDock => ({ ...dock, options: { ...dock.options, ...sketchPaneOptions(SKETCHES, new Set(open)) } });
+  const only = (pane: string, floating: DockLayoutSnapshot['floating'] = []): DockLayoutSnapshot => ({ root: { kind: 'stack', panes: [pane], activePane: pane }, floating });
+
+  it('knows a sketch by its pane', () => {
+    expect([DRAWING_PANE, PAPER, STYLES_PANE, TOOLBAR_PANE].map(isSketchPane)).toEqual([true, true, false, false]);
+  });
+
+  it('keeps the windows where they are while a paper layout alone is shown, and opens none of the sketches itself', () => {
+    const dock = withPaper(dockOf(), PAPER);
+    const shown = { ...defaultToolLayout(dockOf()), root: only(PAPER).root };
+    const { layout } = arrangedLayout(shown, dock);
+    expect(panesIn(layout.root)).toEqual([PAPER]);
+    expect(stacks(layout)).toEqual(stacks(shown));
+
+    const { layout: first } = arrangedLayout(defaultToolLayout(dockOf()), withPaper(dockOf(), DRAWING_PANE));
+    expect(dockOpenPanes(first)).not.toContain(PAPER);
+  });
+
+  it('docks a window below the sketch that is shown on a narrow screen', () => {
+    const dock = withPaper(dockOf(ALL, { width: 390, height: 844 }), PAPER);
+    const pane = ALL[0].id;
+    const layout = withToolPaneShown(only(PAPER), pane, dock);
+    expect(panesIn(layout.root)).toEqual([PAPER, pane]);
+  });
+
+  it('keeps no sketch: they are the drawing’s own (D88)', () => {
+    const { options } = withPaper(dockOf(), DRAWING_PANE, PAPER);
+    const kept = keptLayout(only(DRAWING_PANE), options);
+    expect(panesIn(kept.root)).toEqual([DRAWING_PANE]);
+    expect([...dockOpenPanes(kept), ...closed(kept)]).not.toContain(PAPER);
   });
 });
 
