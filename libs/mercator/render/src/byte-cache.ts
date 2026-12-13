@@ -88,6 +88,9 @@ export async function opfsDirectory(path: string): Promise<CacheDirectory | null
 /**
  * Files by name within a budget. What was used longest ago goes first: this session's reads and writes in order, and
  * before them the files a past session wrote, oldest first.
+ *
+ * An empty file counts as not there: the browser makes a file empty and fills it when its write ends, so a tab that closes
+ * in between leaves an empty one, and another tab's write shows as one for a moment. Nothing that is kept here is empty.
  */
 export class ByteCache {
   private readonly files = new Map<string, number>();
@@ -117,12 +120,12 @@ export class ByteCache {
   }
 
   has(name: string): boolean {
-    return this.files.has(name);
+    return (this.files.get(name) ?? 0) > 0;
   }
 
   async get(name: string): Promise<ArrayBuffer | null> {
-    const size = this.files.get(name);
-    if (size === undefined) return null;
+    const size = this.files.get(name) ?? 0;
+    if (size === 0) return null;
     const bytes = await this.directory.read(name);
     this.files.delete(name);
     if (bytes === null) this.total -= size;

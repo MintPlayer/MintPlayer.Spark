@@ -249,6 +249,12 @@ public class MercatorPointOnShapeTests : MercatorBrowserTest
         await RunAsync(page, "PO");
         var spot = screen(152004, 168012);
 
+        // Point's options (its number, code and height) stand beside each other, and leave the drawing free for the tap.
+        // Until the command prompts, the list still holds the commands that match what was typed.
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
+        var options = (await page.Locator("[data-viewer-command-suggestions]").BoundingBoxAsync())!;
+        options.Height.Should().BeLessThan(60, "the options take one row");
+
         // A tap that snaps to a shape previews: a marker, the values, nothing held.
         await page.Touchscreen.TapAsync((float)spot.X, (float)spot.Y);
         var marker = page.Locator("[data-viewer-tap-preview]");

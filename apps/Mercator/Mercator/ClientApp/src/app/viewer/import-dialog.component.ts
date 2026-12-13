@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, model, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, type ElementRef, input, model, output, signal, viewChild } from '@angular/core';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -8,6 +8,8 @@ import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from
 import { BsRadioComponent } from '@mintplayer/ng-bootstrap/radio';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { DEFAULT_IMPORT_OPTIONS, type ImportIntoOptions } from '../import/import-into';
+import { showFile } from './file-field';
+import { HEAD_BYTES, isDrawingFile } from './points/points-file';
 
 /** What the dialog hands over: the file and Pythagoras' options. */
 export interface ImportChoice {
@@ -46,6 +48,11 @@ export class ImportDialogComponent {
   /** The last import's failure or notes, or null. */
   readonly message = input<string | null>(null);
   readonly start = output<ImportChoice>();
+  private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
+  /** A drawing that was dropped on the open one: the dialog opens with it. */
+  readonly dropped = input<File | null>(null);
+  /** The file that was picked is no drawing: it may hold survey points, whose import has a dialog of its own. */
+  readonly pointsPicked = output<File>();
 
   protected readonly colors = Color;
   protected readonly blocksChoices = ['symbols', 'points', 'exploded'] as const;
@@ -57,8 +64,22 @@ export class ImportDialogComponent {
   protected readonly unitScale = signal(String(DEFAULT_IMPORT_OPTIONS.unitScale));
   protected readonly sourceCrs = signal(DEFAULT_IMPORT_OPTIONS.sourceCrs);
 
-  protected pick(event: Event): void {
-    this.file.set((event.target as HTMLInputElement).files?.[0] ?? null);
+  constructor() {
+    effect(() => {
+      if (this.dropped() !== null) this.file.set(this.dropped());
+    });
+    effect(() => {
+      const field = this.field();
+      const dropped = this.dropped();
+      if (field !== undefined && dropped !== null) showFile(field.nativeElement, dropped);
+    });
+  }
+
+  protected async pick(event: Event): Promise<void> {
+    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+    const drawing = file === null || isDrawingFile(file.name, new TextDecoder('latin1').decode(await file.slice(0, HEAD_BYTES).arrayBuffer()));
+    this.file.set(drawing ? file : null);
+    if (!drawing) this.pointsPicked.emit(file);
   }
 
   protected go(): void {

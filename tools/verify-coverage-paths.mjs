@@ -159,6 +159,7 @@ export const EXPECTED_REPORTS = [
   { name: '@mintplayer/mercator-formats', glob: 'libs/mercator/formats/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/mercator-render', glob: 'libs/mercator/render/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/mercator-snap', glob: 'libs/mercator/snap/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/mercator-survey', glob: 'libs/mercator/survey/coverage/cobertura-coverage.xml' },
   { name: '@spark-apps/mercator (SPA)', glob: 'coverage/@spark-apps/mercator/cobertura-coverage.xml' },
   { name: '@mintplayer/ng-spark', glob: 'libs/node_packages/ng-spark/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/preset-diff', glob: 'libs/node_packages/preset-diff/coverage/cobertura-coverage.xml' },

@@ -1,3 +1,7 @@
+import type { PointLabelNames } from '../viewer/points/point-label-names';
+import type { Bd72Grid } from '@mintplayer/mercator-core';
+import type { ConvertJob } from './convert-records';
+
 // The messages between the import and its worker (docs/mercator_PRD.md D13, D32, D33), apart from both: the worker
 // compiles with the webworker lib, the page with the DOM.
 
@@ -8,9 +12,16 @@
  * otherwise the worker removes the directory.
  */
 export interface StreamImportRequest {
-  file: Blob;
+  /** The file to read, or null for a conversion, which reads the drawing that `writeStoredDrawing` left in `directory`. */
+  file: Blob | null;
+  /** Converts the stored drawing to another coordinate system instead (surveying PRD D26). */
+  convert?: ConvertJob;
+  /** NGI's grid, for a conversion that crosses BD72. The page reads it, because a worker can't (`loadBd72Grid`). */
+  grid?: Bd72Grid;
   directory: string;
   keep: boolean;
+  /** What the layers of a Pythagoras drawing's point labels are called (surveying PRD D7). */
+  pointLabels: PointLabelNames;
   /**
    * Draws the layouts' rasters after the cells (D33, S16) with T, R and B (PRD §5.16); left out or empty, none are
    * drawn. The first limits' rasters are kept; each further one is a candidate the spike measures on the same cells,
@@ -93,8 +104,22 @@ export interface StreamImportProgress {
   candidate?: number;
 }
 
-/** The formats an import reads: AutoCAD's two, and Pythagoras' drawing (styles PRD D49). */
-export type ImportFormat = 'dwg' | 'dxf' | 'pyt';
+/** The formats an import reads: AutoCAD's two, and Pythagoras' drawing (styles PRD D49). `stored` is a conversion's own. */
+export type ImportFormat = 'dwg' | 'dxf' | 'pyt' | 'stored';
+
+/** What a conversion did (surveying PRD D26): the window shows it before anything is replaced. */
+export interface ConversionReport {
+  /** The entities converted, those of converted blocks included. */
+  converted: number;
+  /** Of those in model space, how many lie outside NGI's grid, where only the seven-parameter shift is left. */
+  outside: number;
+  /** The entities in model space. */
+  model: number;
+  /** How far the worst shape is from the points it should go through, in drawing units, and what it is. */
+  largest: { deviation: number; typeName: string } | null;
+  /** The kinds that can't be converted, with how many there are: they are left out. */
+  refused: { typeName: string; count: number }[];
+}
 
 /**
  * The format of a file by its first bytes, as Latin-1 text: a DWG starts with its version, `AC1015` and on, and a
@@ -144,6 +169,8 @@ export type StreamImportResponse =
       totalMs: number;
       // Each of the request's raster limits, in order: the first kept, the rest measured.
       rasters: (RasterStats & { limits: RasterLimits })[] | null;
+      /** What a conversion did; null for an import. */
+      conversion: ConversionReport | null;
     }
   | { ok: false; error: string };
 

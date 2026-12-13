@@ -48,6 +48,19 @@ describe('the viewer\'s cache (D33, PRD §5.17)', () => {
     expect(cache.bytes).toBe(200);
   });
 
+  it('takes an empty file, which a tab that closed while it wrote leaves, as one that is not there', async () => {
+    const { dir, names } = directory([['cell~3', 0]]);
+    const cache = await ByteCache.open(dir, 250);
+    expect(cache.has('cell~3')).toBe(false);
+    expect(await cache.get('cell~3')).toBeNull();
+    await cache.put('cell~3', new ArrayBuffer(100));
+    expect((await cache.get('cell~3'))!.byteLength).toBe(100);
+    // One of an older version goes with the next one, as a whole file does.
+    await cache.put('cell~4', new ArrayBuffer(100));
+    expect(names()).toEqual(['cell~4']);
+    expect(cache.bytes).toBe(100);
+  });
+
   it('drops the older versions of an item when a newer one is stored (M12, §5.45)', async () => {
     const { dir, names } = directory();
     const cache = await ByteCache.open(dir, 1000);

@@ -577,7 +577,7 @@ gets only a marker.
 - group membership (pasted shapes are in no group);
 - an insert whose block the target lacks by name;
 - a dimension whose dimension style or anonymous block the target lacks. Without them its reference would be lost
-  rather than mapped (M5a's `remapHeadReferences` reports it as `unmapped`). No command creates a dimension style or a
+  rather than mapped. No command creates a dimension style or a
   block yet.
 
 The strip says "n of m shapes copied", and names what was left out. A layer copied into another drawing

@@ -213,7 +213,7 @@ test('the production apps, the Mercator libraries and the Mercator SPA are expec
     'apps/MintPlayer/MintPlayer.Tests/coverage/1a2b--apps/coverage.cobertura.xml',
     'apps/MintPlayer/MintPlayer.Migration.Tests/coverage/1a2b--libs/coverage.cobertura.xml',
     'apps/SeoTester/SeoTester.Tests/coverage/1a2b--seotester-1/coverage.cobertura.xml',
-    ...['cad', 'core', 'formats', 'render', 'snap'].map((lib) => `libs/mercator/${lib}/coverage/cobertura-coverage.xml`),
+    ...['cad', 'core', 'formats', 'render', 'snap', 'survey'].map((lib) => `libs/mercator/${lib}/coverage/cobertura-coverage.xml`),
     'coverage/@spark-apps/mercator/cobertura-coverage.xml',
   ];
   for (const report of reports) {

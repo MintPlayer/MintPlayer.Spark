@@ -1,0 +1,45 @@
+<!-- While it works, only Cancel closes it: a click beside the window would throw the work away. The last step can't be stopped. -->
+<bs-modal [open]="open()" (openChange)="$event || close()" [closeOnBackdrop]="step() === 'ask'" [closeOnEscape]="step() !== 'replacing'">
+  <ng-container *bsModalHeader>{{ 'app.cmdConvertCrs' | t }}</ng-container>
+  @if (open()) {
+    <bs-form data-convert-crs [attr.data-convert-step]="step()">
+      <p>{{ lead() }}</p>
+      @if (step() === 'ask') {
+        @if (doubt(); as text) {
+          <bs-alert color="warning" data-convert-doubt>{{ text }} {{ 'app.convertSetFirst' | t }}</bs-alert>
+        }
+        <p class="note">{{ 'app.convertNote' | t }}</p>
+      }
+      @if (report()) {
+        <div data-convert-report>
+          @for (line of lines(); track line) {
+            <p class="report">{{ line }}</p>
+          }
+          @if (outside(); as text) {
+            <bs-alert color="warning" data-convert-outside>{{ text }}</bs-alert>
+          }
+          @if (refused(); as text) {
+            <bs-alert color="warning" data-convert-refused>{{ text }}</bs-alert>
+          }
+        </div>
+        @if (step() === 'review') {
+          <p class="note">{{ 'app.convertReplaceNote' | t }}</p>
+        }
+      }
+      @if (step() !== 'review' && progress(); as phases) {
+        <spark-progress [progress]="phases" data-convert-progress />
+      }
+      @if (error(); as message) {
+        <bs-alert color="danger" data-convert-error>{{ message }}</bs-alert>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [disabled]="step() === 'replacing'" [title]="'app.convertCancelTitle' | t" (click)="close()" data-convert-cancel>{{ 'common.cancel' | t }}</button>
+    @if (step() === 'review') {
+      <button type="button" [color]="colors.primary" [title]="'app.convertReplaceTitle' | t" (click)="accept()" data-convert-replace>{{ 'app.convertReplace' | t }}</button>
+    } @else {
+      <button type="button" [color]="colors.primary" [disabled]="step() !== 'ask' || to() === null" [title]="'app.convertStartTitle' | t" (click)="start()" data-convert-start>{{ 'app.convertStart' | t }}</button>
+    }
+  </ng-container>
+</bs-modal>

@@ -27,6 +27,17 @@ test('the production build leaves the lab routes and pages out (D31)', () => {
   assert.deepEqual(found, []);
 });
 
+test('every script that a script imports is there', () => {
+  // Angular's chunk optimizer removes the page's chunks by name. A worker's chunk of the same name goes with them, and the worker's
+  // import fails in production only: geotiff.js, imported by the page and by the import's worker, lost two of its chunks (2026-12-13).
+  const all = scripts();
+  const there = new Set(all.map(({ file }) => file));
+  const missing = all.flatMap(({ file, text }) =>
+    [...text.matchAll(/(?:from|import)\s*\(?\s*["'`]\.\/([\w.-]+\.js)["'`]/g)].filter(([, wanted]) => !there.has(wanted)).map(([, wanted]) => `${wanted}, imported by ${file}`),
+  );
+  assert.deepEqual(missing, []);
+});
+
 test('the production build emits no script that nothing loads', () => {
   // The Angular compiler bundles the worker of every component in its program, imported or not: with the src glob, the
   // lab's DWG worker (660 kB) and the import's (1.46 MB, used by the lab alone until the drawing list's upload) went out

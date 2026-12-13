@@ -8,9 +8,12 @@ import { withAuth, withSparkAuth } from '@mintplayer/ng-spark/auth';
 import { withClientMethods, withClientOperations } from '@mintplayer/ng-spark/client-operations';
 import { withServiceWorker } from '@mintplayer/ng-spark/pwa';
 import { withQueryViews } from '@mintplayer/ng-spark/panels';
+import { withAttributeRenderers } from '@mintplayer/ng-spark/renderers';
 
 import { routes } from './app.routes';
 import { provideAppIcons } from './icons';
+import { codeRenderers } from './codes/code-renderers';
+import { importCodeLibraryMethod } from './codes/import-code-library';
 import { reportFileMethod } from './import/report-file';
 import { provideDrawingCacheScope } from './drawing-cache-scope';
 import { mercatorLibraryView } from './library/library-view';
@@ -31,7 +34,10 @@ export const appConfig: ApplicationConfig = {
       withAuth(),
       withClientOperations(),
       // Report a file (PRD §5.28): the browser asks for consent, a note and the file, and sends it.
-      withClientMethods({ ...reportFileMethod() }),
+      // Import on Code libraries (docs/mercator_surveying_PRD.md D14): the browser reads the file.
+      withClientMethods({ ...reportFileMethod(), ...importCodeLibraryMethod() }),
+      // A code's colour, line style and symbol, in its library's list and dialog (D13).
+      withAttributeRenderers(codeRenderers),
       // My drawings as a file manager, with folders and its Upload (docs/mercator_drawing_folders_PRD.md M4, D16).
       withQueryViews(mercatorLibraryView),
     ),

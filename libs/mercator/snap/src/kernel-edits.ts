@@ -5,6 +5,7 @@ import {
   AttributeFlags,
   Circle,
   Insert,
+  isSurveyPoint,
   Line,
   LwPolyline,
   LwPolylineVertex,
@@ -486,6 +487,11 @@ function join(entities: readonly Entity[]): KernelOutcome {
 function explode(entities: readonly Entity[], contents?: (insert: Insert) => Entity[]): KernelOutcome {
   const outcome = none();
   for (const entity of entities) {
+    // A survey point is a point, not a block: exploded, it would be loose texts without a number (surveying PRD D1).
+    if (isSurveyPoint(entity)) {
+      if (!outcome.said.includes('explodePoint')) outcome.said.push('explodePoint');
+      continue;
+    }
     if (entity instanceof Insert) {
       const parts = contents === undefined ? null : explodedInsert(entity, contents(entity));
       if (parts === null) outcome.refused.push(entity.objectName());
@@ -505,7 +511,7 @@ function explode(entities: readonly Entity[], contents?: (insert: Insert) => Ent
       });
     outcome.replaced.push({ original: entity, pieces });
   }
-  if (outcome.replaced.length === 0 && outcome.refused.length === 0) outcome.said.push('explodeNothing');
+  if (outcome.replaced.length === 0 && outcome.refused.length === 0 && outcome.said.length === 0) outcome.said.push('explodeNothing');
   return outcome;
 }
 

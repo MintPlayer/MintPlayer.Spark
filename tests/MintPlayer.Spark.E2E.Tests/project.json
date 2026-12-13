@@ -23,6 +23,7 @@
             "@mintplayer/mercator-formats",
             "@mintplayer/mercator-render",
             "@mintplayer/mercator-snap",
+            "@mintplayer/mercator-survey",
             "@mintplayer/preset-diff",
             "@mintplayer/keymap"
           ]

@@ -1,4 +1,4 @@
-import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
+import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
 import translations from '../../../../App_Data/translations.json';
 import { VIEWER_COMMANDS } from '../viewer/viewer-commands';
@@ -20,12 +20,15 @@ const SHIPPED: Readonly<Record<string, string>> = {
   'draw/shapes': 'rectangle polygon plane',
   'draw/points': 'point insertSymbol hotspot snapPoint',
   'annotate/main': 'text mtext',
+  'survey/main': 'points importPoints redrawCodes renumber arrangeLabels fitPoints',
+  'survey/constructions': 'surveyPolar surveyIntersectBearings surveyIntersectDistances surveyIntersectBearingDistance surveyPerpendicularFoot surveyStation surveyInverse',
+  'survey/parcels': 'divideParcel parcels',
   'modify/transform': 'move copy rotate scale mirror align stretch array arrayrect arraypolar arraypath',
   'modify/edges': 'offset trim extend extendSelected trimSelected connectTrim lengthen lengthenLine removeSlice split break join fillet chamfer divide measure',
   'modify/cleanup': 'erase explode overkill reverse',
   'organise/main': 'draworder texttofront group ungroup groupedit detach linkVertices detachAll checkNodes',
   'properties/main': 'layers properties matchProperties updateFromLibrary',
-  'ucs/main': 'ucs ucsObject ucsTemporary ucsWorld ucsPrevious ucsPanel',
+  'ucs/main': 'ucs ucsObject ucsTemporary ucsWorld ucsPrevious ucsPanel setCrs convertCrs',
 };
 
 const flat = (tree: ToolTree): ToolNode[] => tree.flatMap((node) => [node, ...flat(node.children ?? [])]);
@@ -60,11 +63,11 @@ describe('the tool sets', () => {
     const shown = commandsOf(treeOf('all'));
     expect(new Set(shown).size).toBe(shown.length);
     const own = [
-      'ucsPanel', 'planView', 'zoomIn', 'zoomOut', 'zoomWindow', 'zoomExtents', 'pan', 'select', 'lasso', 'selectAdd', 'selectRemove',
-      'toggleGroups', 'quickSelect', 'matchProperties', 'updateFromLibrary', 'layers', 'properties',
+      'ucsPanel', 'setCrs', 'convertCrs', 'planView', 'zoomIn', 'zoomOut', 'zoomWindow', 'zoomExtents', 'pan', 'select', 'lasso', 'selectAdd', 'selectRemove',
+      'toggleGroups', 'quickSelect', 'matchProperties', 'updateFromLibrary', 'layers', 'properties', 'points', 'importPoints', 'redrawCodes',
       'measureDistance', 'measureArea', 'measureAngle', 'measurePoint',
     ];
-    const libraries = [DRAFTING_COMMANDS, MODIFY_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS, UCS_COMMANDS].flatMap((commands) => commands.map((c) => c.id));
+    const libraries = [DRAFTING_COMMANDS, MODIFY_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, PARCEL_COMMANDS, UCS_COMMANDS].flatMap((commands) => commands.map((c) => c.id));
     expect([...shown].sort()).toEqual([...libraries, ...own].sort());
     // The size toggle and Import into live in the bars, not a window.
     expect(shown).not.toContain('cycleSize');

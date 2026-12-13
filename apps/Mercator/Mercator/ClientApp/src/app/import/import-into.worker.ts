@@ -12,13 +12,13 @@ import { newDrawingTemplate } from './new-drawing-template';
 const post = (message: ImportIntoResponse): void => postMessage(message);
 
 addEventListener('message', async (event: MessageEvent<ImportIntoRequest>) => {
-  const { file, options, id } = event.data;
+  const { file, options, id, pointLabels } = event.data;
   try {
     const started = performance.now();
     const bytes = new Uint8Array(await file.arrayBuffer());
     // A Pythagoras drawing is built into the new-drawing template, as an upload builds it (styles PRD D49).
     const pyt = new TextDecoder('latin1').decode(bytes.subarray(0, 8)) === 'SFS_ADW1';
-    const read = readCadFile(bytes, pyt ? { template: await newDrawingTemplate() } : {});
+    const read = readCadFile(bytes, pyt ? { template: await newDrawingTemplate(), labelLayers: pointLabels } : {});
     const { payload, notes } = buildImportPayload(read.document, options, id, file instanceof File ? file.name : '');
     const readMs = Math.round(performance.now() - started);
     if (payload.count > 0) await writeImport(payload);

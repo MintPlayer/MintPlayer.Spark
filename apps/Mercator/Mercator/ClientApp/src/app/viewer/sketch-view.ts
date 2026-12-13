@@ -1,5 +1,5 @@
 import { afterNextRender, contentChild, DestroyRef, Directive, ElementRef, inject, input, signal } from '@angular/core';
-import { TiledView, VIEW_BUDGETS, viewIndexOf, type View, type ViewEvictor, type ViewHolder, type ViewportView } from '@mintplayer/mercator-render';
+import { joinedBox, TiledView, VIEW_BUDGETS, viewIndexOf, type View, type ViewEvictor, type ViewHolder, type ViewportView } from '@mintplayer/mercator-render';
 import type { AxesOverlay } from './ucs-view';
 import type { OpenedLayout } from './view.protocol';
 
@@ -8,6 +8,8 @@ export interface SketchElements {
   readonly host: HTMLElement;
   readonly canvas: HTMLCanvasElement;
 }
+
+type Box = [minX: number, minY: number, maxX: number, maxY: number];
 
 /** A sketch on screen: what a frame draws. */
 export type ShownSketch = SketchView & { layout: OpenedLayout; tiled: TiledView; elements: SketchElements };
@@ -28,6 +30,8 @@ export class SketchView implements ViewHolder {
   layout: OpenedLayout | null = null;
   /** The layout's tiles: model space's from the opening on, a paper layout's while its pane is on screen (D90). */
   tiled: TiledView | null = null;
+  /** The box of what this session drew and changed in it (§5.33), which the layout's own extent, from the opening, may lack. */
+  edits: Box | null = null;
   /** A paper layout's viewports, once the worker has read them (§5.23), and whether it was asked. */
   viewports: ViewportView[] | null = null;
   asked = false;
@@ -78,6 +82,12 @@ export class SketchView implements ViewHolder {
   /** A view the viewer chose, as a fit is. */
   place(view: View): void {
     this.view = { ...view };
+  }
+
+  /** The box of everything in it, what this session drew too; null for an empty one. */
+  extent(): Box | null {
+    const opened = this.tiled?.index.extent ?? null;
+    return opened === null || this.edits === null ? (opened ?? this.edits) : joinedBox(opened, this.edits);
   }
 
   /** Its tiles, made when it comes on screen, with the keys the renderer knows them by (§5.23). */

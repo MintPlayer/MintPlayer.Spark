@@ -1,0 +1,139 @@
+import { numberSortKey } from '@mintplayer/mercator-cad';
+import type { PointRow } from './point-rows';
+
+// The survey points as the points window lists them (docs/mercator_surveying_PRD.md D4): found by a text, sorted, and with the
+// numbers that are used twice. It follows the worker's changes, so a drawing of 100,000 points is told once.
+
+/** A column of the window. */
+export type PointColumn = 'number' | 'code' | 'height' | 'x' | 'y' | 'quality';
+
+export interface PointSort {
+  readonly column: PointColumn;
+  readonly descending: boolean;
+}
+
+/** Which points the window shows, and in which order. */
+export interface PointQuery {
+  /** The sketch whose points they are, by its block record. */
+  readonly owner: string;
+  /** Part of a number or a code, whatever its case; empty for all. */
+  readonly text: string;
+  /** Only points whose number another one has too. */
+  readonly twice: boolean;
+  /** Only points measured without a fixed solution (D30). */
+  readonly notFixed: boolean;
+  readonly sort: PointSort;
+}
+
+interface Held {
+  readonly row: PointRow;
+  readonly numberKey: string;
+  readonly codeKey: string;
+}
+
+// By the column; equal ones by their number, and then as they were drawn.
+const ORDERS: Readonly<Record<PointColumn, (a: Held, b: Held) => number>> = {
+  number: () => 0,
+  code: (a, b) => compare(a.codeKey, b.codeKey),
+  height: (a, b) => (a.row.height ?? 0) - (b.row.height ?? 0),
+  x: (a, b) => a.row.x - b.row.x,
+  y: (a, b) => a.row.y - b.row.y,
+  quality: (a, b) => Number(isNotFixed(a.row)) - Number(isNotFixed(b.row)) || (a.row.quality?.horizontal ?? 0) - (b.row.quality?.horizontal ?? 0),
+};
+
+/** Whether the receiver had no fixed solution for this point. */
+const isNotFixed = (row: PointRow): boolean => row.quality?.fixed === false;
+
+// What a column has nothing for comes last, whichever way it is sorted.
+const EMPTY: Readonly<Partial<Record<PointColumn, (held: Held) => boolean>>> = {
+  number: ({ row }) => row.number === '',
+  code: ({ row }) => row.code === '',
+  height: ({ row }) => row.height === null,
+  quality: ({ row }) => row.quality === undefined,
+};
+
+const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+export class PointTable {
+  private readonly held = new Map<string, Held>();
+  private readonly uses = new Map<string, number>();
+
+  apply(put: readonly PointRow[], removed: readonly string[]): void {
+    for (const handle of removed) this.drop(handle);
+    for (const row of put) {
+      this.drop(row.handle);
+      this.held.set(row.handle, { row, numberKey: numberSortKey(row.number), codeKey: numberSortKey(row.code) });
+      this.count(row, 1);
+    }
+  }
+
+  clear(): void {
+    this.held.clear();
+    this.uses.clear();
+  }
+
+  get(handle: string): PointRow | undefined {
+    return this.held.get(handle)?.row;
+  }
+
+  /** A sketch's points in the order they were drawn, which is that of the measurement. */
+  inOrder(owner: string): PointRow[] {
+    return [...this.held.values()]
+      .filter(({ row }) => row.owner === owner)
+      .map(({ row }) => ({ row, place: parseInt(row.handle, 16) }))
+      .sort((a, b) => a.place - b.place)
+      .map(({ row }) => row);
+  }
+
+  /** Whether another point of the same sketch has this one's number. */
+  isTwice(row: PointRow): boolean {
+    return row.number !== '' && (this.uses.get(useOf(row)) ?? 0) > 1;
+  }
+
+  /** How many of a sketch's points there are, have a number another one has too, have a quality, and had no fixed solution. */
+  counts(owner: string): { readonly points: number; readonly twice: number; readonly measured: number; readonly notFixed: number } {
+    let [points, twice, measured, notFixed] = [0, 0, 0, 0];
+    for (const { row } of this.held.values()) {
+      if (row.owner !== owner) continue;
+      points++;
+      if (this.isTwice(row)) twice++;
+      if (row.quality !== undefined) measured++;
+      if (isNotFixed(row)) notFixed++;
+    }
+    return { points, twice, measured, notFixed };
+  }
+
+  rows({ owner, text, twice, notFixed, sort }: PointQuery): PointRow[] {
+    const sought = text.trim().toLowerCase();
+    const found = [...this.held.values()].filter(
+      ({ row }) => row.owner === owner && (!twice || this.isTwice(row)) && (!notFixed || isNotFixed(row)) && (sought === '' || row.number.toLowerCase().includes(sought) || row.code.toLowerCase().includes(sought)),
+    );
+    const order = ORDERS[sort.column];
+    const empty = EMPTY[sort.column];
+    const way = sort.descending ? -1 : 1;
+    found.sort(
+      (a, b) =>
+        (empty === undefined ? 0 : Number(empty(a)) - Number(empty(b))) ||
+        way * (order(a, b) || compare(a.numberKey, b.numberKey) || a.row.handle.length - b.row.handle.length || compare(a.row.handle, b.row.handle)),
+    );
+    return found.map(({ row }) => row);
+  }
+
+  private drop(handle: string): void {
+    const held = this.held.get(handle);
+    if (held === undefined) return;
+    this.held.delete(handle);
+    this.count(held.row, -1);
+  }
+
+  private count(row: PointRow, by: number): void {
+    if (row.number === '') return;
+    const use = useOf(row);
+    const uses = (this.uses.get(use) ?? 0) + by;
+    if (uses > 0) this.uses.set(use, uses);
+    else this.uses.delete(use);
+  }
+}
+
+// A sheet's points are numbered apart from the model's: a point shown on a sheet is no second one.
+const useOf = (row: PointRow): string => `${row.owner}:${row.number}`;

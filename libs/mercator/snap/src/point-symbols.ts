@@ -1,4 +1,20 @@
-import { Insert, Point, XYZ, type BlockRecord, type Entity } from '@mintplayer/mercator-cad';
+import {
+  COMMENT_APP,
+  Insert,
+  isSurveyPoint,
+  Point,
+  readText,
+  setSurveyPoint,
+  transformEntity,
+  TransformRefused,
+  translation,
+  writeText,
+  XYZ,
+  type BlockRecord,
+  type Entity,
+  type PointLabelStyle,
+  type SurveyPoint,
+} from '@mintplayer/mercator-cad';
 import { isSymbolBlock } from './primitives';
 
 // A point's symbol (docs/mercator_styles_symbols_PRD.md D28). Choosing a symbol for a POINT replaces it by an INSERT of
@@ -11,8 +27,11 @@ import { isSymbolBlock } from './primitives';
 // loads. Re-pointing those links would mean loading and rewriting them all; keeping the handle changes none of them.
 // The INSERT is the node from then on (`isPointEntity`), and back again.
 
-/** Whether an INSERT is of a symbol's block (styles PRD D24). */
-export const symbolInsert = (entity: Entity): entity is Insert => entity instanceof Insert && entity.block !== null && isSymbolBlock(entity.block);
+/**
+ * Whether an INSERT stands for a point: one of a symbol's block (styles PRD D24), or a survey point, whatever its block
+ * (docs/mercator_surveying_PRD.md D1): the points of a Pythagoras drawing have blocks that are no symbols of ours.
+ */
+export const symbolInsert = (entity: Entity): entity is Insert => entity instanceof Insert && (isSurveyPoint(entity) || (entity.block !== null && isSymbolBlock(entity.block)));
 
 /**
  * Whether the entity is a survey point as a node sees it: a POINT, or an INSERT of a symbol, which stands for one (D28).
@@ -45,6 +64,45 @@ function inherit(to: Entity, from: Entity): void {
  */
 export function pointToInsert(point: Point, block: BlockRecord, scale: number, rotation: number): Insert {
   if (!isSymbolBlock(block)) throw new Error(`The block ${block.name} is not a symbol.`);
+  return pointAs(point, block, scale, rotation);
+}
+
+/**
+ * The survey point that replaces a POINT (D1): an INSERT of `block` at its place, with its handle, layer and colour, and what
+ * `change` says. The POINT's Z is its height; at 0 it has none. Its comment becomes the code.
+ */
+export function pointToSurveyPoint(point: Point, block: BlockRecord, change: Partial<SurveyPoint>, style: PointLabelStyle): Insert {
+  const insert = pointAs(point, block, 1, 0);
+  const z = point.location.z;
+  const code = readText(insert, COMMENT_APP);
+  writeText(insert, COMMENT_APP, '');
+  setSurveyPoint(insert, { ...(z === 0 ? {} : { height: z }), ...(code === '' ? {} : { code }), ...change }, style);
+  return insert;
+}
+
+/**
+ * Gives a point another symbol, in place: its labels, number and height stay. With no turn of its own asked for, it keeps the
+ * one it had.
+ */
+export function withSymbol(insert: Insert, block: BlockRecord, scale: number, rotation: number = insert.rotation): void {
+  insert.block = block;
+  insert.rotation = rotation;
+  insert.xScale = scale;
+  insert.yScale = scale;
+  insert.zScale = scale;
+}
+
+/** Moves a point's INSERT to a place, its labels with it; its height stays. */
+export function movePointTo(insert: Insert, to: readonly [number, number]): void {
+  try {
+    transformEntity(insert, translation(to[0] - insert.insertPoint.x, to[1] - insert.insertPoint.y));
+  } catch (error) {
+    if (!(error instanceof TransformRefused)) throw error;
+    insert.insertPoint = new XYZ(to[0], to[1], insert.insertPoint.z);
+  }
+}
+
+function pointAs(point: Point, block: BlockRecord, scale: number, rotation: number): Insert {
   const insert = new Insert();
   inherit(insert, point);
   insert.block = block;

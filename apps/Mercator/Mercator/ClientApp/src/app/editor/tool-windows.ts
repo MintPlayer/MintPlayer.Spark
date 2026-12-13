@@ -45,6 +45,9 @@ export const AIDS_PANE = 'aids';
  */
 export const STYLES_PANE = 'styles';
 
+/** The survey points' window (docs/mercator_surveying_PRD.md D4): a list, so no tool set has it. */
+export const POINTS_PANE = 'points';
+
 /** The Customize window (docs/mercator_tool_customization_PRD.md D18): there while the user customizes, and never kept. */
 export const CUSTOMIZE_PANE = 'customize';
 
@@ -56,10 +59,11 @@ export interface ToolWindow {
   readonly icon: string;
 }
 
-/** The windows, in the Windows menu's order: the user's, then the Styles window (Layers in an ordinary drawing, D54). */
+/** The windows, in the Windows menu's order: the user's, then the points and the Styles window (Layers in an ordinary drawing, D54). */
 export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate): readonly ToolWindow[] {
   return [
     ...tree.map((window) => ({ pane: window.id, title: toolName(window.data, t), icon: toolIcon(window) })),
+    { pane: POINTS_PANE, title: t('app.windowPoints'), icon: 'tool-points' },
     { pane: STYLES_PANE, title: t(styleDrawing ? 'app.windowStyles' : 'app.layers'), icon: 'layers' },
   ];
 }
@@ -69,7 +73,8 @@ export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate)
  * - the drawing, without a frame or a tab, never moved, floated or closed, until it has sketches beside it (§5.56);
  * - the toolbar and the status bar, toolbars of the dock that move by their thumbs but never close;
  * - the tool windows, each with a caption to move it by and a ×, as wide (docked beside the drawing) or as tall (above
- *   or below it) as its bar; and while the user customizes them, the Customize window.
+ *   or below it) as its bar; and while the user customizes them, the Customize window. The points window holds a list, which
+ *   has no size of its own: it is as large as the user makes it.
  */
 export function toolPaneOptions(windows: readonly ToolWindow[], customizing: boolean, t: Translate): DockPanesOptions {
   const tool = (title: string) => ({ title, kind: 'tool' as const, size: 'auto' as const });
@@ -79,7 +84,7 @@ export function toolPaneOptions(windows: readonly ToolWindow[], customizing: boo
     [STATUS_PANE]: { title: t('app.windowStatus'), kind: 'toolbar', closable: false },
     [LAYOUTS_PANE]: { title: t('app.windowLayouts'), kind: 'toolbar', closable: false },
     [AIDS_PANE]: { title: t('app.windowAids'), kind: 'toolbar', closable: false },
-    ...Object.fromEntries(windows.map((window) => [window.pane, tool(window.title)])),
+    ...Object.fromEntries(windows.map((window) => [window.pane, window.pane === POINTS_PANE ? { title: window.title, kind: 'tool' as const, minSize: LIST_LEAST } : tool(window.title)])),
     ...(customizing ? { [CUSTOMIZE_PANE]: tool(t('app.windowCustomize')) } : {}),
   };
 }
@@ -93,7 +98,7 @@ export interface ToolDock {
 }
 
 /** The windows a wide screen opens with, top down along the drawing's right edge, as far as the user still has them. */
-const DEFAULT_WINDOWS: readonly (readonly string[])[] = [[SELECT_PANE, 'navigate', 'measure'], ['draw', 'annotate'], ['modify', 'organise'], ['properties', 'ucs']];
+const DEFAULT_WINDOWS: readonly (readonly string[])[] = [[SELECT_PANE, 'navigate', 'measure'], ['draw', 'annotate', 'survey'], ['modify', 'organise'], ['properties', 'ucs']];
 
 /**
  * A bar's measures (`tool-bar.component.scss`): six buttons of 34 by 32 a row, 6 from its edge, each over its neighbours'
@@ -118,6 +123,9 @@ const TRAY = 47;
 const WINDOW_WIDTH = COLUMNS * COLUMN - (COLUMNS - 1) * OVERLAP + 2 * PADDING + FRAME;
 /** The Styles window's (Layers in an ordinary drawing, D54), at its panel's least: 18rem. */
 const PANEL_WINDOW_WIDTH = 288 + FRAME;
+/** The points window's: its five columns and a scroll bar, and some ten points. Docked, it keeps its tools and a few rows. */
+const LIST_WINDOW = { width: 572, height: 440 };
+const LIST_LEAST = 180;
 
 /** From this width up, the windows float over the drawing; on a tablet's or a phone's, they are tabs below it (§5.53). */
 export const WIDE_DOCK = 992;
@@ -215,6 +223,7 @@ const panesIn = (node: DockLayoutNode | null | undefined): string[] => (!node ? 
  * - on a wide one with the windows it opens with by default, or else floating where its default window stands;
  * - the user's own, and the Styles window (D54), left of the default windows' columns, under the toolbar, so it covers none
  *   of their tools: in the corner, the Styles window covered the Layers command among others;
+ * - the points window there too, as large as its list needs (surveying PRD D4);
  * - the Customize window in the left corner, away from all of them.
  */
 function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): DockPaneAnchor {
@@ -232,6 +241,10 @@ function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): Dock
   const home = defaults.find((window) => panesIn(window.root).includes(pane));
   if (home !== undefined) return { kind: 'floating', bounds: home.bounds };
   const columns = Math.min(width, ...defaults.map((window) => window.bounds.left));
+  if (pane === POINTS_PANE) {
+    const size = { width: Math.min(LIST_WINDOW.width, width - 2 * MARGIN), height: Math.min(LIST_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
+    return { kind: 'floating', bounds: { left: Math.max(MARGIN, columns - MARGIN - size.width), top: TOP, ...size } };
+  }
   const left = columns - MARGIN - (pane === STYLES_PANE ? PANEL_WINDOW_WIDTH : WINDOW_WIDTH);
   // One under the other's caption, so each can be taken hold of.
   const above = isOwn(pane) ? [...open].filter(isOwn).length : 0;
@@ -299,8 +312,8 @@ export function arrangedLayout(kept: unknown, dock: ToolDock): ArrangedLayout {
   });
   const lost = dropped.filter(isOwn);
   if (added.includes(DRAWING_PANE) && !dockOpenPanes(layout).some((pane) => pane !== DRAWING_PANE && isSketchPane(pane))) return { layout: defaultToolLayout(dock), lost };
-  // The Styles window is opened by its drawing, and a sketch by its layout's button (§5.56).
-  return { layout: withWindows(inside(layout, dock), added.filter((pane) => pane !== STYLES_PANE && !isSketchPane(pane) && !(pane in BAR_PLACES)), dock), lost };
+  // The Styles window is opened by its drawing, the points window by its command, and a sketch by its layout's button (§5.56).
+  return { layout: withWindows(inside(layout, dock), added.filter((pane) => pane !== STYLES_PANE && pane !== POINTS_PANE && !isSketchPane(pane) && !(pane in BAR_PLACES)), dock), lost };
 }
 
 /**

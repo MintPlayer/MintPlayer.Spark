@@ -33,6 +33,14 @@ describe('commandOfKey', () => {
     expect(commandOfKey(pythagoras, key({ key: '1', code: 'Digit1', ctrlKey: true }), typing)).toBe('toggleProperties');
   });
 
+  it('undoes and redoes from the command line while nothing is typed in it, and leaves it its other keys', () => {
+    const line = { ...idle, typing: true, emptyLine: true };
+    expect(commandOfKey(pythagoras, key({ key: 'z', code: 'KeyZ', ctrlKey: true }), line)).toBe('undo');
+    expect(commandOfKey(pythagoras, key({ key: 'z', code: 'KeyZ', ctrlKey: true }), { ...line, emptyLine: false })).toBeNull();
+    expect(commandOfKey(pythagoras, key({ key: 'v', code: 'KeyV', ctrlKey: true }), line)).toBeNull();
+    expect(commandOfKey(pythagoras, key({ key: '-', code: 'Minus' }), line)).toBeNull();
+  });
+
   it('runs idle-only commands only when idle, and undo during a prompt', () => {
     const prompting = { ...idle, prompting: true };
     expect(commandOfKey(pythagoras, key({ key: 'a', code: 'KeyA', ctrlKey: true }), prompting)).toBeNull();

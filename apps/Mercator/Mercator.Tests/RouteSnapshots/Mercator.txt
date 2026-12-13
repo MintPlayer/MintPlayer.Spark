@@ -1,4 +1,7 @@
 GET /about
+GET /api/mercator/code-libraries
+POST /api/mercator/code-libraries | antiforgery=required | rate-limit=policy:mercator-save
+POST /api/mercator/code-libraries/features | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/drawings
 POST /api/mercator/drawings | antiforgery=required | rate-limit=policy:mercator-save
 DELETE /api/mercator/drawings/{key} | antiforgery=required | rate-limit=policy:mercator-save

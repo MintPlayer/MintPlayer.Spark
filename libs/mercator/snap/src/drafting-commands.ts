@@ -71,6 +71,9 @@ const TTR = option('ttr', 'T');
 const DIAMETER = option('diameter', 'D');
 const INSCRIBED = option('inscribed', 'I');
 const CIRCUMSCRIBED = option('circumscribed', 'C');
+const POINT_NUMBER = option('pointNumber', 'N');
+const POINT_CODE = option('pointCode', 'C');
+const POINT_HEIGHT = option('pointHeight', 'H');
 
 const same = (a: Vec2, b: Vec2): boolean => distance(a, b) <= GEOMETRY_TOLERANCE;
 const isPicked = (answer: unknown): answer is PickedObject => typeof answer === 'object' && answer !== null && 'curve' in answer;
@@ -547,13 +550,33 @@ const bisectorRun: CommandRun = async (io) => {
   if (isPoint(b) && !same(b, vertex)) io.draw('bisector', halving(b));
 };
 
-/** POINT (PO): a survey point at each point given, one undoable step each, until Enter. */
+/**
+ * POINT (PO): a survey point at each point given, one undoable step each, until Enter. Each gets the drawing's next number
+ * (surveying PRD D5), unless Number gives one, and the next ones count on from that. A code holds for the points that follow, as
+ * a surveyor names a row of them; a height is one point's. Where points have no numbers (a style drawing, a sheet) it is a
+ * plain POINT.
+ */
 const point: CommandRun = async (io) => {
+  const options = io.surveyPoints?.() === true ? [POINT_NUMBER, POINT_CODE, POINT_HEIGHT] : undefined;
+  let number: string | null = null;
+  let code = '';
+  let height: number | null = null;
   for (;;) {
     // POINT's panel splits the shape the point is held on (point-on-shape PRD D15): Ctrl+Enter, Split on touch.
-    const answer = await io.point({ prompt: 'point', enter: true, splits: true, preview: (at) => [{ kind: 'point', at }] });
-    if (!isPoint(answer)) return;
-    io.draw('point', [{ kind: 'point', at: answer }]);
+    const answer = await io.point({ prompt: 'point', enter: true, splits: true, options, preview: (at) => [{ kind: 'point', at }] });
+    if (isOption(answer, 'pointNumber')) {
+      const typed = await io.text({ prompt: 'pointNumber' });
+      number = typed === '' ? null : typed;
+    } else if (isOption(answer, 'pointCode')) {
+      code = await io.text({ prompt: 'pointCode' });
+    } else if (isOption(answer, 'pointHeight')) {
+      const typed = await io.length({ prompt: 'pointHeight', enter: true });
+      height = typeof typed === 'number' ? typed : null;
+    } else if (isPoint(answer)) {
+      io.draw('point', [options === undefined ? { kind: 'point', at: answer } : { kind: 'point', at: answer, survey: { number, code, height } }]);
+      number = null;
+      height = null;
+    } else return;
   }
 };
 

@@ -1,0 +1,124 @@
+@if (styleDrawing()) {
+  <p class="none" data-points-style-drawing>{{ 'app.pointsStyleDrawing' | t }}</p>
+} @else {
+  <bs-form class="points" data-points-panel>
+    <div class="tools">
+      @if (!codes().shown()) {
+        <input
+          type="search"
+          class="search"
+          autocomplete="off"
+          spellcheck="false"
+          [placeholder]="'app.pointsSearch' | t"
+          [attr.aria-label]="'app.pointsSearch' | t"
+          [title]="'app.pointsSearchTitle' | t"
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+          data-points-search
+        />
+        <button type="button" [color]="colors.secondary" [title]="'app.cmdImportPointsTitle' | t" (click)="run.emit('importPoints')" data-points-import>
+          <spark-icon name="tool-importPoints" />
+          {{ 'app.pointsImport' | t }}
+        </button>
+        <button type="button" [color]="colors.secondary" [title]="'app.cmdRenumberTitle' | t" (click)="run.emit('renumber')" data-points-renumber>
+          <spark-icon name="tool-renumber" />
+          {{ 'app.cmdRenumber' | t }}
+        </button>
+      }
+      <button type="button" [color]="codes().shown() ? colors.primary : colors.secondary" [attr.aria-pressed]="codes().shown()" [title]="'app.cmdRedrawCodesTitle' | t" (click)="codes().shown.set(!codes().shown())" data-points-codes>
+        <spark-icon name="tool-redrawCodes" />
+        {{ 'app.cmdRedrawCodes' | t }}
+        @if (open() > 0) {
+          <bs-badge color="warning" [unit]="'app.codesOpen' | t" data-points-codes-open>{{ open() }}</bs-badge>
+        }
+      </button>
+    </div>
+
+    @if (host().failed()) {
+      <bs-alert color="danger" data-points-failed>
+        {{ 'app.pointsFailed' | t }}
+        <button type="button" [color]="colors.secondary" (click)="retry()" data-points-retry>{{ 'app.toolsRetry' | t }}</button>
+      </bs-alert>
+    } @else {
+      @if (host().reading(); as reading) {
+        <bs-progress [height]="4" data-points-reading>
+          <bs-progress-bar [maximum]="reading.total" [value]="reading.done" [label]="'app.pointsReading' | t" />
+        </bs-progress>
+      }
+    }
+
+    @if (codes().shown()) {
+      <app-survey-codes-panel [host]="codes()" (picked)="show($event)" />
+    } @else {
+      <!-- A double click or F2 changes a cell in its place; the list draws only the rows in view. -->
+      <bs-datatable
+        class="list"
+        fill
+        virtualScroll
+        [itemSize]="rowHeight"
+        [columns]="columns()"
+        [data]="rows()"
+        [rowKey]="keyOfRow"
+        [labels]="labels()"
+        [pagination]="false"
+        [autoSort]="false"
+        [(sortColumns)]="sort"
+        selectionMode="multiple"
+        [selectedIds]="selected()"
+        (selectionChanged)="chosen($event)"
+        (rowClick)="clicked($event)"
+        [emptyMessage]="host().reading() ? ('app.pointsReading' | t) : emptyText()"
+        [attr.aria-label]="'app.windowPoints' | t"
+        (keydown.f2)="rowKeyDown($event)"
+        data-points-list
+      >
+        <ng-template bsDatatableCell let-row="row" let-column="column">
+          @let point = pointOf(row);
+          @if (isEdited(row, column.name)) {
+            <input
+              #field
+              type="text"
+              class="field"
+              autocomplete="off"
+              spellcheck="false"
+              [class.is-invalid]="editing()?.invalid"
+              [attr.aria-invalid]="editing()?.invalid ? 'true' : null"
+              [attr.aria-label]="column.label"
+              [value]="host().text(point, column.name)"
+              (keydown)="fieldKeyDown($event, point)"
+              (blur)="left($event, point)"
+              (click)="$event.stopPropagation()"
+              (dblclick)="$event.stopPropagation()"
+              [attr.data-point-field]="column.name"
+            />
+          } @else {
+            <span
+              class="cell"
+              [class.twice]="column.name === 'number' && host().table.isTwice(point)"
+              [class.not-fixed]="column.name === 'quality' && point.quality?.fixed === false"
+              [title]="column.name === 'number' && host().table.isTwice(point) ? ('app.pointsTwiceTitle' | t) : ''"
+              (dblclick)="edit(point, column.name)"
+              [attr.data-point]="point.handle"
+              [attr.data-point-column]="column.name"
+              >{{ textOf(point, column.name) }}</span
+            >
+          }
+        </ng-template>
+      </bs-datatable>
+
+      <div class="foot">
+        <span role="status" data-points-count>{{ countText() }}</span>
+        <!-- The list draws only the rows in view, so its own header has no box that selects them all. -->
+        <button type="button" [color]="colors.secondary" [disabled]="rows().length === 0" [title]="'app.pointsSelectAllTitle' | t" (click)="host().select(rows())" data-points-select-all>
+          {{ 'app.cmdSelectAll' | t }}
+        </button>
+        @if (counts().twice > 0) {
+          <bs-checkbox [checked]="twice()" (checkedChange)="twice.set($event)" [title]="'app.pointsTwiceTitle' | t" data-points-twice>{{ twiceText() }}</bs-checkbox>
+        }
+        @if (counts().notFixed > 0) {
+          <bs-checkbox [checked]="notFixed()" (checkedChange)="notFixed.set($event)" [title]="'app.pointsNotFixedTitle' | t" data-points-not-fixed>{{ notFixedText() }}</bs-checkbox>
+        }
+      </div>
+    }
+  </bs-form>
+}

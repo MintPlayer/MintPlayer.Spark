@@ -28,6 +28,7 @@
     "libs/mercator/core",
     "libs/mercator/render",
     "libs/mercator/snap",
+    "libs/mercator/survey",
     "libs/mercator/formats",
     "libs/mercator/cad",
     "apps/CodeCoverage/action",

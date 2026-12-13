@@ -1,7 +1,7 @@
 import { AppId, ExtendedData, Line, LwPolyline, Point, XY, XYZ, type Entity, type ExtendedDataRecord } from '@mintplayer/mercator-cad';
 import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
 import { FLOOR_LEVEL, ROOT_LEVEL } from '@mintplayer/mercator-render';
-import { isPointEntity, symbolInsert } from './point-symbols';
+import { isPointEntity, movePointTo, symbolInsert } from './point-symbols';
 
 // Nodes (docs/mercator_PRD.md D11, §5.42): a vertex keeps its own coordinate, always, and may name a node that other
 // vertices name too. The link lives on the entity, in the form a DWG or DXF carries it: `MERCATOR` xdata. There is no
@@ -61,7 +61,7 @@ export function vertexSlots(entity: Entity): VertexSlot[] {
   }
   // A symbol's INSERT stands for a survey point: its insertion point is the vertex (D28).
   if (symbolInsert(entity)) {
-    return [{ index: 0, at: [entity.insertPoint.x, entity.insertPoint.y], move: (to) => (entity.insertPoint = new XYZ(to[0], to[1], entity.insertPoint.z)) }];
+    return [{ index: 0, at: [entity.insertPoint.x, entity.insertPoint.y], move: (to) => movePointTo(entity, to) }];
   }
   return [];
 }

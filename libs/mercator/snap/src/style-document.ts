@@ -14,7 +14,12 @@ const INVALID_NAME = /[<>/\\":;?*|,=`]/g;
 export interface StyleItemsAdded {
   readonly added: number;
   readonly unnamed: readonly string[];
+  /** The name each seed got, in the seeds' order: a code library names its items by them. Null for one without. */
+  readonly names: readonly (string | null)[];
 }
+
+/** An item's name as a layer can hold it, before one that is taken gets its number. */
+export const styleItemName = (name: string): string => name.replace(INVALID_NAME, '_').trim().slice(0, 250);
 
 /**
  * Adds `seeds` to `document` as items of a style drawing: per seed, a layer with its MERCATOR_STYLE pairs and its
@@ -37,14 +42,16 @@ export function addStyleItems(document: CadDocument, seeds: readonly StyleItemSe
   }
   const names = document.layers.entries().map((layer: Layer) => layer.name);
   const unnamed: string[] = [];
+  const given: (string | null)[] = [];
   let added = 0;
   for (const seed of seeds) {
-    const base = seed.name.replace(INVALID_NAME, '_').trim().slice(0, 250);
+    const base = styleItemName(seed.name);
     let name: string | null = null;
     for (let n = 1; n <= 99 && name === null; n++) {
       const candidate = n === 1 ? base : `${base}_${n}`;
       if (layerNameRefusal(candidate, names) === null) name = candidate;
     }
+    given.push(name);
     if (name === null) {
       unnamed.push(seed.name);
       continue;
@@ -64,7 +71,7 @@ export function addStyleItems(document: CadDocument, seeds: readonly StyleItemSe
     }
     added++;
   }
-  return { added, unnamed };
+  return { added, unnamed, names: given };
 }
 
 /** Groups seeds by their `group`, in the order each group first appears; a seed without one goes under `fallback`. */

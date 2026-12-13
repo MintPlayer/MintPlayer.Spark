@@ -9,7 +9,10 @@ import {
   Renderer,
   attachViewGestures,
   attachZoomWindow,
+  boxInView,
   fitView,
+  joinedBox,
+  layerAcceptsShapes,
   planView,
   pointSizeInPixels,
   rasterMargin,
@@ -43,17 +46,20 @@ import {
   angleFromBearing,
   approximate,
   bearingFromAngle,
-  BD72_GRID_FILE,
+  bd72GridLoaded,
   CommandRegistry,
   coordinateRows,
   crsKnown,
   crsName,
+  crsOfPoints,
   drawingUnitOf,
   formatAngle,
+  formatDrawingArea,
   formatDrawingLength,
   insUnitsOf,
   LENGTH_UNITS,
   lengthScaleOf,
+  parseDrawingArea,
   parseDrawingLength,
   measureReadout,
   parseBearing,
@@ -66,11 +72,12 @@ import {
   type ReadoutAngleUnit,
   type ReadoutRow,
   type Segment,
+  type Ucs,
   type Vec2,
+  WORLD_UCS,
 } from '@mintplayer/mercator-core';
 import { label } from '@mintplayer/keymap';
-import { loadBd72Grid } from '@mintplayer/mercator-core/bd72-grid';
-import type { Draft, ExportOptions, GroupInfo } from '@mintplayer/mercator-cad';
+import { pointLabelHeight, type Draft, type ExportOptions, type GroupInfo, type Similarity } from '@mintplayer/mercator-cad';
 import {
   ACQUIRE_MS,
   acquiredAt,
@@ -90,12 +97,22 @@ import {
   previewOutlines,
   primitiveDrafts,
   QUICK_SELECT_DIALOG,
+  PARCELS_DIALOG,
+  RENUMBER_DIALOG,
+  FIT_DIALOG,
+  IDENTITY,
+  NO_CHANGE,
+  type PasteShape,
+  planOf,
+  type FitDialogData,
+  type PasteSpecialAnswer,
   selectionModeOf,
   SelectionSet,
   selectionOfGroups,
   SNAP_GLYPHS,
   SnapCellSet,
   type CommandOp,
+  type InverseOp,
   type CommandRequest,
   type InPlaceEdit,
   type CommandRun,
@@ -108,6 +125,7 @@ import {
   isPoint,
   type PropertyRow,
   type QuickSelectRequest,
+  type RenumberChoice,
   type SelectedEntity,
   type KindRows,
   type ShapeKind,
@@ -127,9 +145,11 @@ import { SPARK_AUTH_STATE } from '@mintplayer/ng-spark';
 import { SparkClientCustomActions } from '@mintplayer/ng-spark/client-objects';
 import { NotificationKind, type CustomActionDefinition } from '@mintplayer/ng-spark/models';
 import { ResolveTranslationPipe, TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { shapeName } from './shape-names';
 import { shapeActions, type PatternOption, type StyleCopyContext } from './shape-object';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { DrawingImportService } from '../import/drawing-import.service';
+import { mainPointerIsFinger } from '../finger';
 import { menuHeight } from '../menu-height';
 import { openReportDialog } from '../import/report-file';
 import { CommandHelpComponent } from './command-help.component';
@@ -156,8 +176,31 @@ import { ImportDialogComponent, type ImportChoice } from './import-dialog.compon
 import { TextEditorComponent, type EditorCanvas, type TextEditorTarget } from './text-editor.component';
 import { UcsController } from './ucs-controller';
 import { UcsPanelComponent } from './ucs-panel.component';
+import { loadHeightModel } from './points/height-model';
+import { loadLambertGrid } from './crs/lambert-grid';
 import { axesOverlay, arrowRotations, gridPath as ucsGridPath, isTurned, readoutPoint, windowPolygon } from './ucs-view';
-import type { ImportIntoRequest, ImportIntoResponse } from '../import/import-into.protocol';
+import type { ImportIntoRequest, ImportIntoResponse, ImportPlacedResponse } from '../import/import-into.protocol';
+import { pointLabelNames, type PointLabelNames } from './points/point-label-names';
+import type { PointRow } from './points/point-rows';
+import { freePart } from './points/free-part';
+import { PointsHost, typedPointNumber } from './points/points-host';
+import { ImportPointsDialogComponent } from './points/import-points-dialog.component';
+import { ImportPointsHost, type PointsImported } from './points/import-points-host';
+import { plannedPaths, plannedTransform } from './points/planned-lines';
+import { HEAD_BYTES, isDrawingFile } from './points/points-file';
+import { FitDialogComponent } from './fit/fit-dialog.component';
+import { FitHost } from './fit/fit-host';
+import { PasteSpecialDialogComponent } from './fit/paste-special-dialog.component';
+import { RenumberDialogComponent } from './points/renumber-dialog.component';
+import { ParcelsDialogComponent } from './parcels/parcels-dialog.component';
+import { ParcelsHost } from './parcels/parcels-host';
+import { ConvertCrsDialogComponent, type StoreDrawing } from './crs/convert-crs-dialog.component';
+import { fill } from './crs/crs-texts';
+import { GroundDistances, type GroundDistance } from './crs/ground-distance';
+import { SetCrsDialogComponent } from './crs/set-crs-dialog.component';
+import { SurveyCodesHost } from './points/survey-codes-host';
+import type { CodesDrawn } from './points/survey-codes.protocol';
+import { CodeLibrariesService } from '../codes/code-libraries.service';
 import type { TextOp } from './worker/text-ops';
 import type { UcsRefusal } from './worker/ucs-protocol';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
@@ -171,7 +214,7 @@ import { KeymapService } from '../keymap/keymap.service';
 import { DisplayPreferencesService } from '../preferences/display-preferences.service';
 import type { PointerTool, ToolState } from '../editor/tool-modes';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
-import { AID_COMMANDS, keyOf, UCS_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
+import { AID_COMMANDS, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import { printedHeight } from './text-defaults';
 // Styles PRD M1, M4, M5: using styles in drawings lives in ./styles; this file calls it at a few places.
 import { DrawingScaleComponent } from './styles/drawing-scale.component';
@@ -214,6 +257,14 @@ const SELECTED_COLOUR = '#6ea8fe';
 
 /** A lasso keeps a point of its path when it lies at least this many CSS pixels from the last kept one (lasso PRD D16). */
 const LASSO_STEP = 2;
+
+/** How high a survey point's labels are, in CSS pixels, when the view goes to it (surveying PRD D4). */
+const READABLE_LABEL = 12;
+/** The part of what is free, from its middle, where a point is in sight: nearer to the edge the view goes to it. */
+const IN_SIGHT = 0.9;
+/** Points with the same number that stand within this of each other, in drawing units, are one place. */
+const SAME_PLACE = 1e-4;
+const entityOf = ({ handle, cell }: PointRow): SelectedEntity => ({ handle, cell });
 
 /** A finger polygon's first vertex is a close target this many CSS pixels wide, and a tap within it closes the polygon (lasso PRD D19). */
 const LASSO_CLOSE = 24;
@@ -420,6 +471,8 @@ const EMPTY_OVERLAY: MeasureOverlay = {
 
 /** Failed batches in a row a view retries before it gives up: 0.5 to 16 s apart. */
 const MAX_RETRIES = 6;
+/** The commands that ask where a paste goes, with its shapes at the cursor. */
+const PASTE_POINT_IDS: ReadonlySet<string> = new Set(['pasteAtPoint', 'pasteSpecial']);
 
 /** A sketch's frame as it was planned (§5.56, D86). */
 interface SketchFrame {
@@ -469,12 +522,19 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     AxisIndicatorComponent,
     ExportDialogComponent,
     ImportDialogComponent,
+    ImportPointsDialogComponent,
     LayersPanelComponent,
+    FitDialogComponent,
+    PasteSpecialDialogComponent,
     TextEditorComponent,
     UcsPanelComponent,
     NgTemplateOutlet,
     PropertiesPanelComponent,
     QuickSelectComponent,
+    RenumberDialogComponent,
+    ParcelsDialogComponent,
+    ConvertCrsDialogComponent,
+    SetCrsDialogComponent,
     CommentDialogComponent,
     SketchPaneDirective,
     SnapshotsDialogComponent,
@@ -572,6 +632,8 @@ export class DrawingViewerComponent {
    */
   readonly layersWindow = input(false);
   readonly layersRequested = output<void>();
+  /** The Points command asks the host for the points window (surveying PRD D4). */
+  readonly pointsRequested = output<void>();
   private reopening = false;
   /** The layouts' tabs, model space first (§5.23). */
   readonly layouts = signal<readonly OpenedLayout[]>([]);
@@ -726,7 +788,16 @@ export class DrawingViewerComponent {
   private menuDispatching = false;
   /** The form the running command shows (QSELECT, §5.38), by its name, or null. */
   protected readonly dialog = signal<string | null>(null);
+  /** What the open form is about, as its command gave it. */
+  protected readonly dialogData = signal<unknown>(undefined);
+  protected readonly fitDialog = FIT_DIALOG;
+  /** Paste special's window (surveying PRD D31): a page command's form, not a command session's. */
+  protected readonly pasteSpecialOpen = signal(false);
   protected readonly quickSelectDialog = QUICK_SELECT_DIALOG;
+  protected readonly renumberDialog = RENUMBER_DIALOG;
+  protected readonly parcelsDialog = PARCELS_DIALOG;
+  /** Whether shapes are selected: a command then takes those instead of asking. */
+  protected readonly hasSelection = signal(false);
   /** Styles PRD D42: the comment under a resting mouse pointer, in CSS pixels from the canvas's corner. */
   protected readonly commentTip = signal<{ x: number; y: number; text: string } | null>(null);
   private commentTipTimer = 0;
@@ -793,6 +864,8 @@ export class DrawingViewerComponent {
   }
   /** Whether the page holds the snaps of every cell the last frame drew as vectors: what a click selects from (§5.37). */
   protected readonly snapsReady = signal(false);
+  /** Whether a finger is the main pointer: then the bar has no button for the keyboard shortcuts. */
+  protected readonly finger = mainPointerIsFinger();
   /** The command line (§5.34): its prompt, translated with its options, and its lines. */
   protected readonly commandPrompt = signal<string | null>(null);
   /** The running command's options as the strip suggests them (§5.54): typed by their aliases. */
@@ -907,6 +980,31 @@ export class DrawingViewerComponent {
   readonly crs = signal('');
   protected readonly crsName = computed(() => crsName(this.crs()));
   protected readonly crsKnown = computed(() => crsKnown(this.crs()));
+  /** The windows that set the drawing's system, and convert it to the other (surveying PRD D25). */
+  protected readonly setCrsOpen = signal(false);
+  protected readonly convertCrsOpen = signal(false);
+  /** The system whose area model space's shapes lie in, by its cells; null for none, undefined without shapes. */
+  protected readonly liesIn = computed(() => {
+    const k = this.lengthScale().metresPerDrawingUnit;
+    const centres = (this.layouts()[0]?.cells ?? []).flatMap(({ box }): Vec2[] => (box === null ? [] : [[((box[0] + box[2]) / 2) * k, ((box[1] + box[3]) / 2) * k]]));
+    return centres.length === 0 ? undefined : crsOfPoints(centres);
+  });
+  /** The distance on the ground beside a measured one (surveying PRD D28). */
+  protected readonly ground = new GroundDistances({
+    crs: () => this.crs(),
+    metresPerUnit: () => this.lengthScale().metresPerDrawingUnit,
+    owner: () => (this.inPaper() ? null : this.activeOwner()),
+    send: (request) => this.send(request),
+  });
+  /** Saves what waits, for a window that opens the drawing again or reads it from the server. */
+  protected readonly savedFirst = (): Promise<boolean> => this.editSession.whenSaved();
+  private storing: { resolve(version: number): void; reject(error: Error): void; progress(done: number, total: number): void } | null = null;
+  /** The worker writes the saved drawing where a conversion reads it, and answers its version (D26). */
+  protected readonly storeDrawing: StoreDrawing = (directory, progress) =>
+    new Promise((resolve, reject) => {
+      this.storing = { resolve, reject, progress };
+      this.send({ type: 'store', directory });
+    });
   /** The second CRSs the drawing's offers, and the one shown, or null for none. */
   protected readonly secondChoices = computed(() => secondCrsChoices(this.crs()).map((code) => ({ code, name: crsName(code) })));
   readonly secondCrs = signal<string | null>(null);
@@ -931,6 +1029,12 @@ export class DrawingViewerComponent {
   protected readonly importOpen = signal(false);
   protected readonly importRunning = signal(false);
   protected readonly importMessage = signal<string | null>(null);
+  /** The drawing that was dropped, for the Import dialog. */
+  protected readonly importFile = signal<File | null>(null);
+  protected readonly importPointsOpen = signal(false);
+  protected readonly importPointsFile = signal<File | null>(null);
+  /** The sketch a file is held over. */
+  protected readonly fileOver = signal<SketchView | null>(null);
   /** The name the readout shows with its coordinates: the active system's, none in the World system. */
   protected readonly readoutName = computed(() => this.ucs.active().name);
   /** Answers the in-place editor: the text written, or null for Escape. Set while the editor is open. */
@@ -980,6 +1084,156 @@ export class DrawingViewerComponent {
     say: (text) => this.log(text),
     t: (key) => this.lang.t(key),
   });
+
+  /** What the forms of FITPOINTS and paste special ask of the worker (surveying PRD D21, D31). */
+  protected readonly fitting = new FitHost({
+    send: (request) => this.send(request),
+    following: ({ count, skipped }) => {
+      const pasting = this.tool instanceof CommandSession && PASTE_POINT_IDS.has(this.drafting() ?? '');
+      if (!pasting) return;
+      if (count > 0) {
+        this.scheduleMeasure();
+        return;
+      }
+      // Nothing to put down: said now, not after a click that does nothing.
+      this.endMeasure();
+      this.clipSkipped(0, skipped, 'clipPastedSome');
+    },
+  });
+
+  /** The survey points: what the points window shows and changes, and the one a typed `#123` means (surveying PRD D4, D6). */
+  readonly points = new PointsHost({
+    send: (request) => this.send(request),
+    mayEdit: (layer) => this.mayEditLayer(layer),
+    change: (point, change) => this.modify('properties', [point], { kind: 'properties', changes: [change] }),
+    show: (point) => {
+      if (this.tool === undefined) this.showPoints([point]);
+      else this.givePoint(point);
+    },
+    select: (points) => {
+      // A running command has its own selection.
+      if (this.tool === undefined) this.selection.apply(points.map(entityOf), 'replace');
+    },
+    selection: () => this.selection.handles,
+    scale: () => this.lengthScale(),
+  });
+
+  /** The import of survey points (surveying PRD D8 to D12): always into the model, whichever sketch is in view. */
+  readonly importPoints = new ImportPointsHost({
+    send: (request) => this.send(request),
+    owner: () => this.model.layout?.owner ?? null,
+    crs: () => this.crs(),
+    ucs: () => this.ucs.active(),
+    scale: () => this.lengthScale(),
+    drawn: () => this.model.extent(),
+    currentStyle: () => this.currentStyleChanges() ?? [],
+    pointLabels: () => this.pointLabelNames(),
+    grid: async () => {
+      if (!bd72GridLoaded()) await this.loadGrid();
+      return bd72GridLoaded();
+    },
+    heights: loadHeightModel,
+  });
+
+  /** The parcels form: the areas and corners of closed shapes, the area report and the cadastral coordinate file (surveying PRD D23, D24). */
+  readonly parcels = new ParcelsHost({
+    send: (request) => this.send(request),
+    scale: () => this.lengthScale(),
+    crs: () => this.crs(),
+    language: () => this.lang.language(),
+    t: (key) => this.lang.t(key),
+    drawingName: () => this.name(),
+    today: () => {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    },
+  });
+
+  /** The lines that are drawn from the points' codes, and the redraw of them (surveying PRD D13 to D18). */
+  readonly surveyCodes = new SurveyCodesHost(
+    {
+      send: (request) => this.send(request),
+      owner: () => this.activeOwner(),
+      mayEdit: () => {
+        if (!this.editSession.editing) this.log(this.lang.t('app.editElsewhere'));
+        return this.editSession.editing;
+      },
+      currentStyle: () => this.currentStyleChanges() ?? [],
+      pointLabels: () => this.pointLabelNames(),
+      select: (lines) => {
+        if (this.tool === undefined) this.selection.apply(lines, 'replace');
+      },
+      redraw: () => this.scheduleMeasure(),
+      drawn: (done) => this.codesDrawn(done, 'codesRedrawn', done.added, done.changed, done.removed),
+    },
+    this.points,
+    inject(CodeLibrariesService),
+    inject(StyleLibraryService),
+  );
+  /** The lines a redraw would draw, take away or leave alone, and where they are in the view. */
+  protected readonly plannedLines = computed(() => {
+    const plan = this.surveyCodes.plan();
+    return plan === null ? null : plannedPaths(plan);
+  });
+  protected readonly plannedPlace = signal('');
+
+  private mayEditLayer(name: string): boolean {
+    if (!this.editSession.editing) this.log(this.lang.t('app.editElsewhere'));
+    else if (layerAcceptsShapes(this.layers().find((layer) => layer.name === name))) return true;
+    else this.log(this.clipText('pointLayerLocked', name));
+    return false;
+  }
+
+  /**
+   * Selects points and goes to the first, as near as its labels can be read, in the part of the drawing that the points window
+   * leaves free. A view that shows it so already stays.
+   */
+  private showPoints(points: readonly PointRow[]): void {
+    if (!this.renderer || points.length === 0) return;
+    this.selection.apply(points.map(entityOf), 'replace');
+    const [{ x, y }] = points;
+    const { canvas } = this;
+    const view = this.sketch.getView();
+    const drawing = canvas.getBoundingClientRect();
+    const free = freePart(drawing, this.points.window());
+    const middle: [number, number] = [(free.left + free.right) / 2 - drawing.left, (free.top + free.bottom) / 2 - drawing.top];
+    const at = cssAt(view, canvas, [x, y]);
+    const inSight = Math.abs(at[0] - middle[0]) <= ((free.right - free.left) / 2) * IN_SIGHT && Math.abs(at[1] - middle[1]) <= ((free.bottom - free.top) / 2) * IN_SIGHT;
+    const readable = Math.max(MIN_PIXEL, pointLabelHeight(this.stylesPage.scale()) / (READABLE_LABEL * devicePixelRatio));
+    if (inSight && view.pixel <= readable) return;
+    const centred = { ...view, x, y, pixel: Math.min(view.pixel, readable) };
+    const there = worldAt(centred, canvas, middle);
+    this.setView({ ...centred, x: 2 * x - there[0], y: 2 * y - there[1] });
+  }
+
+  /** Gives a survey point to the running tool, where that asks for one. */
+  private givePoint(point: PointRow): void {
+    const { tool } = this;
+    if (tool instanceof CommandSession) tool.givePoint([point.x, point.y], entityOf(point));
+    else tool?.give([point.x, point.y]);
+    this.updateMeasure();
+  }
+
+  /**
+   * A typed `#123` (surveying PRD D6): the survey point with that number answers the prompt, or is shown when no command runs.
+   * The worker may read the drawing's points first, so the prompt can be another one by then: the answer is not for that one.
+   */
+  private async typedPoint(number: string): Promise<void> {
+    const { tool } = this;
+    const prompt = tool instanceof CommandSession ? tool.request : null;
+    const owner = this.activeOwner();
+    const found = (await this.points.find(number)).filter((point) => point.owner === owner);
+    if (this.tool !== tool || this.activeOwner() !== owner || (tool instanceof CommandSession && tool.request !== prompt)) return;
+    const [point] = found;
+    if (point === undefined) {
+      this.log(this.clipText('pointNotFound', number));
+      return;
+    }
+    const places = found.some(({ x, y }) => Math.hypot(x - point.x, y - point.y) > SAME_PLACE);
+    if (places) this.log(this.clipText('pointNumberTwice', found.length, number));
+    if (tool === undefined) this.showPoints(found);
+    else if (!places) this.givePoint(point);
+  }
 
   /** Makes a layer the one new shapes go on: the user's current properties take its name (§4.4). */
   private setCurrentLayer(name: string): void {
@@ -1282,16 +1536,15 @@ export class DrawingViewerComponent {
 
   /** Shows the whole of the active sketch's layout. */
   zoomExtents(): void {
-    this.fitSketch(this.sketch);
+    this.fitSketch(this.sketch, this.sketch.extent());
   }
 
   /** Shows the whole of a sketch's layout; one whose pane has no size yet does so once it has. */
-  private fitSketch(sketch: SketchView): void {
+  private fitSketch(sketch: SketchView, extent = sketch.tiled?.index.extent): void {
     if (!sketch.isShown()) {
       sketch.fitting = true;
       return;
     }
-    const extent = sketch.tiled.index.extent;
     const { width, height } = sketch.elements.canvas;
     if (extent) sketch.place(fitView(extent, width, height, sketch.getView().rotation ?? 0));
     this.schedule(sketch);
@@ -1477,6 +1730,7 @@ export class DrawingViewerComponent {
       drafts: [...drafts],
       links: links.map((point): [number, number] => [point[0], point[1]]),
       current: this.currentStyleChanges(),
+      pointLabels: this.pointLabelNames(),
     });
   }
 
@@ -1507,6 +1761,12 @@ export class DrawingViewerComponent {
     return [...builtIn, ...library.map((option) => ({ key: option.key, label: { en: option.label, fr: option.label, nl: option.label } }))];
   });
 
+  /** What the layers of the survey points' labels are called when the drawing has none yet (surveying PRD D7). */
+  private readonly pointLabelNames = (): PointLabelNames => pointLabelNames((key) => this.lang.t(key));
+
+  /** Whether the points drawn now have numbers (surveying PRD D1): in model space, and not in a style drawing. */
+  private readonly surveyPoints = (): boolean => !this.styles.isStyleDrawing() && this.sketch.layout?.model === true;
+
   /** The user's current style (#761 §4.4), which new shapes take and the panel shows with nothing selected; none yet: undefined. */
   private currentStyleChanges(): PropertyChange[] | undefined {
     return this.currentStyle === null ? undefined : [...this.currentStyle.changes];
@@ -1535,7 +1795,7 @@ export class DrawingViewerComponent {
     const styles = this.stylesPage.usesOf(change);
     // A shape the change adds takes the user's current style, its layer first (#761 §4.4), as a drawn one does.
     const current = adds ? this.currentStyleChanges() : undefined;
-    this.send({ type: 'modify', owner: layout.owner, name, entities: [...entities], change, ...(styles === undefined ? {} : { styles }), ...(current === undefined ? {} : { current }) });
+    this.send({ type: 'modify', owner: layout.owner, name, entities: [...entities], change, ...(styles === undefined ? {} : { styles }), ...(current === undefined ? {} : { current }), pointLabels: this.pointLabelNames() });
   }
 
   /**
@@ -1568,18 +1828,57 @@ export class DrawingViewerComponent {
    */
   clipboardPaste(mode: ClipboardPasteMode | 'offset' = 'offset'): void {
     const layout = this.sketch.layout;
-    if (!layout) return;
-    if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
-      return;
-    }
-    const info = this.clipboard.available();
-    if (info === null) {
-      this.log(this.lang.t(keyOf('message', 'clipEmpty')));
-      return;
-    }
+    if (!layout || !this.pasteReady()) return;
     const offset = mode === 'offset' ? this.clipboard.nextOffset(this.key(), this.sketch.getView().pixel * devicePixelRatio) : ([0, 0] as [number, number]);
     this.send({ type: 'pasteShapes', seq: ++this.clipSeq, owner: layout.owner, name: 'paste', mode, offset });
+  }
+
+  /** Whether this tab can paste: it edits the drawing, and the clipboard holds something. The command line says why not. */
+  private pasteReady(): boolean {
+    if (!this.editSession.editing) this.log(this.lang.t('app.editElsewhere'));
+    else if (this.clipboard.available() === null) this.log(this.lang.t(keyOf('message', 'clipEmpty')));
+    else return true;
+    return false;
+  }
+
+  /** A paste at a point: the shapes hang on the cursor by their base point until the click puts them down (D31). */
+  private pasteFollowing(id: string, shape: PasteShape, ucs: Ucs, then: (point: Vec2) => void): void {
+    const layout = this.sketch.layout;
+    if (layout === null || !this.pasteReady()) return;
+    this.fitting.follow(layout.owner, shape, ucs);
+    this.startDrafting(id, async (io) => {
+      const point = await io.point({ prompt: 'pasteAt', preview: (cursor) => this.fitting.outlinesAt(cursor) });
+      if (isPoint(point)) then(point);
+    });
+  }
+
+  /** Paste special (surveying PRD D31, #759): the window, which asks the worker what the clipboard holds. */
+  private openPasteSpecial(): void {
+    if (this.sketch.layout === null || !this.pasteReady()) return;
+    this.fitting.askClipboard();
+    this.pasteSpecialOpen.set(true);
+  }
+
+  /** A paste by a plan: the changes, and then the place: a matrix, or the point the shapes' base point goes to. */
+  private sendSpecial(shape: PasteShape, ucs: Ucs, name: string, place: Similarity = IDENTITY, point?: Vec2): void {
+    const layout = this.sketch.layout;
+    if (layout === null) return;
+    const plan = planOf(shape, ucs, place);
+    this.send({ type: 'pasteSpecial', seq: ++this.clipSeq, owner: layout.owner, name, plan: point === undefined ? plan : { ...plan, at: { point, shape, ucs } } });
+  }
+
+  /**
+   * The window's answer: the changes and where the shapes go. At a point, the window closes and the shapes follow the cursor by
+   * their base point, as the changes leave it (the copy's own, else the corner of its extents), until the click.
+   */
+  protected pasteSpecialAnswered(answer: PasteSpecialAnswer | null): void {
+    this.pasteSpecialOpen.set(false);
+    if (answer === null) return;
+    const ucs = this.ucs.active();
+    const { shape } = answer;
+    if (answer.where.kind === 'own') this.sendSpecial(shape, ucs, 'pasteSpecial');
+    else if (answer.where.kind === 'numbers') this.sendSpecial(shape, ucs, 'pasteSpecial', answer.where.matrix);
+    else this.pasteFollowing('pasteSpecial', shape, ucs, (point) => this.sendSpecial(shape, ucs, 'pasteSpecial', IDENTITY, point));
   }
 
   /** DUPLICATE: the selection copied and pasted in one command, a step aside, the clipboard left alone (D10). */
@@ -1603,7 +1902,7 @@ export class DrawingViewerComponent {
   /** What a copy or a paste left out, as the strip names it (D32): "n of m shapes copied: Image 2, …". */
   private clipSkipped(done: number, skipped: readonly { typeName: string; n: number }[], key: 'clipCopiedSome' | 'clipPastedSome'): void {
     const left = skipped.reduce((sum, s) => sum + s.n, 0);
-    this.log(this.clipText(key, done, done + left, skipped.map((s) => `${s.typeName} ${s.n}`).join(', ')));
+    this.log(this.clipText(key, done, done + left, skipped.map((s) => `${shapeName(this.lang, s.typeName)}: ${s.n}`).join(', ')));
   }
 
   /**
@@ -1899,12 +2198,14 @@ export class DrawingViewerComponent {
   /** The selection changed: the grips and the rows are asked for again when the entities are other ones (§5.38). */
   private selectionChanged(): void {
     this.selectionRevision++;
+    this.hasSelection.set(this.selection.size > 0);
     this.scheduleMeasure();
     const key = [...this.selection.handles].sort().join(',');
     if (key === this.selectionKey) return;
     this.selectionKey = key;
     // Styles PRD D31: a selected symbol instance draws in the selection colour.
     this.stylesPage.selectionChanged();
+    this.points.selectionChanged();
     this.pendingHot = [];
     this.refreshSelectionData();
   }
@@ -2188,7 +2489,7 @@ export class DrawingViewerComponent {
   }
 
   /** The form of a command answered, or dismissed with null (§5.38). */
-  protected answerDialog(answer: QuickSelectRequest | null): void {
+  protected answerDialog(answer: unknown): void {
     const tool = this.tool;
     if (tool instanceof CommandSession) tool.submit(answer);
   }
@@ -2337,6 +2638,7 @@ export class DrawingViewerComponent {
     this.measureKind.set(null);
     this.overlay.set(null);
     this.readout.set([]);
+    this.ground.show(null);
     // The readout goes back to the cursor itself.
     this.updateCoordinates();
     this.scheduleMeasure();
@@ -2361,7 +2663,7 @@ export class DrawingViewerComponent {
     if (!quiet) this.lastCommand = command.id;
     if (!quiet) this.log(this.commandName(command));
     // An edit needs the lease (D4, §5.36): without it the drawing is open for editing elsewhere.
-    if ((command.run !== undefined || command.group === 'edit') && !this.editSession.editing && !UCS_COMMAND_IDS.has(command.id)) {
+    if ((command.run !== undefined || command.group === 'edit') && !this.editSession.editing && !READING_COMMAND_IDS.has(command.id)) {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
@@ -2446,7 +2748,10 @@ export class DrawingViewerComponent {
         this.clipboardPaste('original');
         return;
       case 'pasteAtPoint':
-        this.pointCommand(command.id, 'pasteAt', (point) => this.clipboardPaste({ at: [point[0], point[1]] }));
+        this.pasteFollowing(command.id, NO_CHANGE, WORLD_UCS, (point) => this.sendSpecial(NO_CHANGE, WORLD_UCS, 'paste', IDENTITY, point));
+        return;
+      case 'pasteSpecial':
+        this.openPasteSpecial();
         return;
       case 'duplicate':
         this.duplicateSelection();
@@ -2496,6 +2801,9 @@ export class DrawingViewerComponent {
         if (this.layersWindow() && !this.styles.isStyleDrawing()) this.layersRequested.emit();
         else this.layersOpen.set(true);
         return;
+      case 'points':
+        this.pointsRequested.emit();
+        return;
       case 'properties':
         // #811 D6: also Pythagoras' Mod+K and the gesture the Style dialog had, which open it on their shape.
         this.openProperties(this.gestureShape);
@@ -2506,9 +2814,23 @@ export class DrawingViewerComponent {
       case 'planView':
         this.ucs.plan();
         return;
+      case 'setCrs':
+        this.setCrsOpen.set(true);
+        return;
+      case 'convertCrs':
+        this.convertCrsOpen.set(true);
+        return;
       case 'importInto':
         this.importMessage.set(null);
+        this.importFile.set(null);
         this.importOpen.set(true);
+        return;
+      case 'importPoints':
+        this.openPointsImport(null);
+        return;
+      case 'redrawCodes':
+        this.surveyCodes.shown.set(true);
+        this.pointsRequested.emit();
         return;
       case 'measureDistance':
       case 'measureArea':
@@ -2560,6 +2882,12 @@ export class DrawingViewerComponent {
   protected submitCommand(text: string): void {
     const typed = text.trim();
     const tool = this.tool;
+    const number = typedPointNumber(typed);
+    if (number !== null && (!(tool instanceof CommandSession) || tool.takesPoint)) {
+      this.log(typed);
+      void this.typedPoint(number);
+      return;
+    }
     if (tool instanceof CommandSession && tool.request !== null) {
       // An empty line is Enter, which a prompt without an Enter ignores.
       if (typed === '') {
@@ -2612,19 +2940,28 @@ export class DrawingViewerComponent {
       set last(end) {
         lastDrawn.end = end;
       },
-      say: (message) => this.log(this.lang.t(keyOf('message', message))),
+      // A message may carry numbers after colons: `{0}`, `{1}` in the text take them (FITPOINTS' pairs and distance).
+      say: (message) => {
+        const [key, ...values] = message.split(':');
+        this.log(values.reduce((text, value, i) => text.replace(`{${i}}`, value), this.lang.t(keyOf('message', key))));
+      },
       apply: (op) => this.applyOp(op),
       // Styles PRD D27: the symbol Insert symbol places.
       get symbol() {
         return stylesPage.choice();
       },
+      surveyPoints: this.surveyPoints,
     });
+    // The first point needs the drawing's next number: its points are read while the user picks where it goes.
+    if (NUMBERING_COMMAND_IDS.has(id) && this.surveyPoints()) this.send({ type: 'readPoints' });
     session.ucs = this.ucs.active();
     session.snapping = this.snapping();
     session.linkMode = this.linkMode();
     // A command drops a finger's open polygon (lasso PRD D17).
     this.selection.cancelLasso();
     session.lengthEntry = (text) => parseDrawingLength(text, this.lengthScale());
+    // Surveying PRD D23: a number typed where a dividing line is asked for is an area, in the user's unit squared.
+    session.areaEntry = (text) => parseDrawingArea(text, this.lengthScale());
     this.tool = session;
     this.drafting.set(id);
     this.refreshLinkMarks();
@@ -2658,6 +2995,9 @@ export class DrawingViewerComponent {
     // A point, a distance or an angle may be typed with spaces ("N 45 E"); a count, a choice or an object may not.
     // A hot grip's prompts take Space as Enter, which cycles its modes (§5.38). A form is shown, not typed at (QSELECT).
     this.typingValue.set((request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle') && this.drafting() !== 'grip');
+    this.dialogData.set(request.kind === 'dialog' ? request.data : undefined);
+    // Surveying PRD D21: the form of FITPOINTS lists the pairs the numbers give, asked of the worker at each showing.
+    if (request.kind === 'dialog' && request.dialog === FIT_DIALOG) this.fitting.askCandidates((request.data as FitDialogData).shapes);
     this.dialog.set(request.kind === 'dialog' ? (request.dialog ?? null) : null);
     this.updateMeasure();
   }
@@ -2814,7 +3154,27 @@ export class DrawingViewerComponent {
   /** What a command asks beyond drafts and modifications: TEXT and MTEXT are put in the drawing, the UCS ops go to the systems (D37, D39). */
   private applyOp(op: CommandOp): void {
     if (op.kind === 'text' || op.kind === 'mtext') this.drawTexts('text', [op]);
+    else if (op.kind === 'inverse') this.sayInverse(op);
     else this.ucs.apply(op);
+  }
+
+  /** The bearing and distance between two points, on the command line in the units of the readout (surveying PRD D20). */
+  private sayInverse({ from, to, distance, dx, dy, bearing }: InverseOp): void {
+    const rows = measureReadout({ kind: 'distance', distance, dx, dy, bearing }, this.angleUnit(), this.lengthScale());
+    const nameOf = ({ name, translate }: { name: string; translate: boolean }): string => (translate ? this.lang.t(name) : name);
+    this.log(rows.map(({ label, value }) => `${nameOf(READOUT_NAMES[label])} ${value}`).join(', '));
+    void this.ground.between(from, to).then((ground) => {
+      if (ground !== null) this.log(`${this.lang.t('app.groundDistance')} ${this.groundText(ground)}, ${this.groundHeight(ground)}`);
+    });
+  }
+
+  /** The distance on the ground in the user's unit, and the height it was taken at (surveying PRD D28). */
+  protected groundText(ground: GroundDistance): string {
+    return formatDrawingLength(ground.metres, { unit: this.lengthUnit(), metresPerDrawingUnit: 1 }, { suffix: true });
+  }
+
+  protected groundHeight(ground: GroundDistance): string {
+    return fill(this.lang, ground.known ? 'app.groundHeight' : 'app.groundHeightUnknown', ground.height.toFixed(1));
   }
 
   /** TEXT's and MTEXT's entities, in the drawing's current text style, as one command (D39). */
@@ -2825,7 +3185,7 @@ export class DrawingViewerComponent {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
-    this.send({ type: 'draw', owner: layout.owner, name, drafts: [], texts, current: this.currentStyleChanges() });
+    this.send({ type: 'draw', owner: layout.owner, name, drafts: [], texts, current: this.currentStyleChanges(), pointLabels: this.pointLabelNames() });
   }
 
   /** Opens the in-place editor for the prompt that asks for text: what is written answers it, Escape ends the command (D39). */
@@ -2913,6 +3273,66 @@ export class DrawingViewerComponent {
     this.updateUcsOverlays(this.sketch);
   }
 
+  /** A file held over the drawing (surveying PRD D8): the browser lets it go here only when it is told so. */
+  protected dragFile(event: DragEvent, sketch: SketchView): void {
+    if (event.dataTransfer?.types.includes('Files') !== true) return;
+    event.preventDefault();
+    this.fileOver.set(sketch);
+  }
+
+  /** A file let go on the drawing: a drawing opens the Import dialog, any other file the one for survey points. */
+  protected async dropFile(event: DragEvent): Promise<void> {
+    const file = event.dataTransfer?.files[0];
+    this.fileOver.set(null);
+    if (file === undefined) return;
+    event.preventDefault();
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    if (!isDrawingFile(file.name, new TextDecoder('latin1').decode(await file.slice(0, HEAD_BYTES).arrayBuffer()))) {
+      this.openPointsImport(file);
+      return;
+    }
+    this.importMessage.set(null);
+    this.importFile.set(file);
+    this.importOpen.set(true);
+  }
+
+  /** The Import dialog was given a file that is no drawing. */
+  protected importPointsOf(file: File): void {
+    this.importOpen.set(false);
+    this.openPointsImport(file);
+  }
+
+  private openPointsImport(file: File | null): void {
+    // A style drawing has no survey points (surveying PRD D1).
+    if (this.styles.isStyleDrawing()) {
+      this.log(this.lang.t('app.pointsStyleDrawing'));
+      return;
+    }
+    this.importPointsFile.set(file);
+    this.importPointsOpen.set(true);
+  }
+
+  /** What the import did with the file's points, in the command strip; the drawing shows them when none was in view. */
+  protected pointsImported({ added, moved, renumbered, same, skipped, drawn, box }: PointsImported): void {
+    this.log(this.clipText(added === 1 ? 'pointsImportedOne' : 'pointsImported', added));
+    if (moved > 0) this.log(this.clipText('pointsMoved', moved));
+    const some = (texts: readonly string[]): string => texts.slice(0, 12).join(', ') + (texts.length > 12 ? ' …' : '');
+    if (renumbered.length > 0) this.log(this.clipText('pointsRenumbered', renumbered.length, some(renumbered.map(([from, to]) => `${from} → ${to}`))));
+    if (same > 0) this.log(this.clipText('pointsSame', same));
+    if (skipped.length > 0) this.log(this.clipText('pointsSkipped', skipped.length, some(skipped)));
+    if (drawn !== null) this.codesDrawn(drawn, 'codesDrawn', drawn.added + drawn.changed);
+    this.showImported(box);
+  }
+
+  /** What was drawn from the codes, in the command strip, and what a layer kept from being drawn. */
+  private codesDrawn({ locked }: CodesDrawn, key: string, ...counts: number[]): void {
+    this.log(this.clipText(key, ...counts));
+    if (locked.length > 0) this.log(this.clipText('codesLocked', locked.join(', ')));
+  }
+
   /** Reads a file with the import worker, then asks the viewer's worker to place it (D45). */
   protected startImport(choice: ImportChoice): void {
     const layout = this.model.layout;
@@ -2958,23 +3378,34 @@ export class DrawingViewerComponent {
       this.importRunning.set(false);
       this.importMessage.set(e.message);
     });
-    const request: ImportIntoRequest = { file: choice.file, options: choice.options, id };
+    const request: ImportIntoRequest = { file: choice.file, options: choice.options, id, pointLabels: this.pointLabelNames() };
     worker.postMessage(request);
   }
 
-  /** How the import was placed: the worker answers `importPlaced` before its `shapesPasted`, which closes the dialog (D45). */
-  private importPlaced(message: { seq: number; error: number | null; refused: 'crs' | 'empty' | null }): void {
+  /** The import is in the drawing, which closes the dialog (D45), or it was refused, which the dialog says. */
+  private importPlaced(message: ImportPlacedResponse): void {
     if (this.importPending?.seq !== message.seq) return;
-    if (message.refused === 'crs') {
+    if (message.refused !== null) {
       this.importRunning.set(false);
       this.importPending = null;
-      this.importMessage.set(this.lang.t(keyOf('message', 'importCrsRefused')));
+      this.importMessage.set(this.lang.t(keyOf('message', { crs: 'importCrsRefused', empty: 'importEmpty', failed: 'importFailed' }[message.refused])));
       return;
     }
     if (message.error !== null && message.error > 0.01) this.log(this.clipText('importPlacedApprox', formatDrawingLength(message.error, this.lengthScale(), { suffix: true })));
     this.importOpen.set(false);
     this.importRunning.set(false);
     this.importPending = null;
+    this.showImported(message.box);
+  }
+
+  /** Goes to what an import brought in when none of it is in view (surveying PRD F11): it would seem to have done nothing. */
+  private showImported(box: ImportPlacedResponse['box']): void {
+    const sketch = this.model;
+    if (box === null || !sketch.isShown()) return;
+    const { width, height } = sketch.elements.canvas;
+    if (boxInView(sketch.getView(), box, width, height)) return;
+    sketch.place(fitView(box, width, height, sketch.getView().rotation ?? 0));
+    this.schedule(sketch);
   }
 
   /** Shows angles in gon, degrees or DMS (D10), kept for the user (D24). */
@@ -3058,15 +3489,7 @@ export class DrawingViewerComponent {
   /** Loads NGI's grid once (D20): until it has, BD72's coordinates are approximate, and if it fails, they stay so. */
   private async loadGrid(): Promise<void> {
     this.grid.set('loading');
-    try {
-      const response = await fetch(`/grids/${BD72_GRID_FILE}`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      await loadBd72Grid(await response.arrayBuffer());
-      this.grid.set('loaded');
-    } catch (error) {
-      this.grid.set('failed');
-      console.warn('NGI grid not loaded; BD72 coordinates stay approximate:', error);
-    }
+    this.grid.set((await loadLambertGrid()) ? 'loaded' : 'failed');
     this.updateCoordinates();
   }
 
@@ -3174,7 +3597,7 @@ export class DrawingViewerComponent {
 
   private measureKey(e: KeyboardEvent): void {
     // The palette's Escape closes the palette, and nothing else; so does a tool window's menu's.
-    if (this.paletteOpen() || keepsKeys(e.target)) return;
+    if (this.paletteOpen() || keepsKeys(e.target, e.key)) return;
     if (e.key === 'Escape') {
       // A held point lets go first (point-on-shape PRD D17); a second Escape ends the command. Escape ends an armed zoom window first.
       if (this.tool instanceof CommandSession && this.tool.releaseHeld()) this.updateMeasure();
@@ -3194,7 +3617,7 @@ export class DrawingViewerComponent {
     } else if (e.key === 'Backspace' && this.tool instanceof CommandSession && !typesItself(e.target)) {
       // Styles PRD D7: Backspace takes back the last pick of a prompt that has an Undo option (PLANE); the key goes on otherwise.
       if (this.tool.backspace()) e.preventDefault();
-    } else if (e.key === ' ' && this.drafting() === 'grip' && !typesItself(e.target)) {
+    } else if (e.key === ' ' && this.drafting() === 'grip' && !typesItself(e.target, e.key)) {
       // Space cycles a hot grip's modes as Enter does (§5.38).
       e.preventDefault();
       if (this.tool instanceof CommandSession) this.tool.enter();
@@ -3208,7 +3631,7 @@ export class DrawingViewerComponent {
    * Escape stays fixed (D20): with no tool it lets go of the selection's window, then of the selection (§5.37).
    */
   private editKey(e: KeyboardEvent): void {
-    if (this.state() !== 'ready' || keepsKeys(e.target)) return;
+    if (this.state() !== 'ready' || keepsKeys(e.target, e.key)) return;
     // Escape cancels a lasso in progress, and ends nothing else (lasso PRD D17).
     if (e.key === 'Escape' && this.cancelLasso()) {
       e.stopPropagation();
@@ -3216,9 +3639,10 @@ export class DrawingViewerComponent {
     }
     const typing = typesItself(e.target);
     const prompting = this.tool !== undefined || this.windowArmed();
-    const modal = this.paletteOpen() || this.exportOpen() || this.snapshotsOpen() || this.commandHelpOpen() || this.dialog() !== null;
+    const modal = this.paletteOpen() || this.exportOpen() || this.snapshotsOpen() || this.setCrsOpen() || this.convertCrsOpen() || this.commandHelpOpen() || this.dialog() !== null;
     const keymap = this.keymap();
-    const command = commandOfKey(keymap, e, { typing, prompting, modal });
+    const emptyLine = e.target instanceof HTMLInputElement && e.target.hasAttribute('data-viewer-command-input') && e.target.value === '';
+    const command = commandOfKey(keymap, e, { typing, emptyLine, prompting, modal });
     if (command !== null) {
       // Delete with nothing selected starts no ERASE (as before).
       if (command === 'erase' && this.selection.size === 0) return;
@@ -3350,6 +3774,8 @@ export class DrawingViewerComponent {
     const canvas = this.canvas;
     const view = this.sketch.getView();
     const selected = this.selectionOverlay(view, canvas);
+    const planned = this.plannedLines();
+    if (planned !== null) this.plannedPlace.set(plannedTransform(planned.origin, cssMapper(view, canvas)));
     if (!tool) {
       this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.linkDots.length + selected.grips.length === 0 && selected.window === null && selected.lasso === null ? null : { ...EMPTY_OVERLAY, ...selected });
       return;
@@ -3391,6 +3817,8 @@ export class DrawingViewerComponent {
       marker,
     });
     const result = tool.result();
+    const [from, to] = tool.measurement.points;
+    this.ground.show(result?.kind === 'distance' && tool.measurement.done ? { from, to } : null);
     this.readout.set(result === null ? [] : measureReadout(result, this.angleUnit(), this.lengthScale()).map((row) => ({ ...row, ...READOUT_NAMES[row.label] })));
     // The coordinate readout shows the snapped point.
     this.updateCoordinates();
@@ -3430,6 +3858,13 @@ export class DrawingViewerComponent {
             ? `${this.lang.t(SNAP_LABELS[cursor!.snap.kind])}: ${label}`
             : label;
       tip = { x: at[0] + 14, y: at[1] + 28, text };
+    }
+    // Dividing a parcel (surveying PRD D23): the area of the part the line cuts off, in the user's unit, above the
+    // pointer: dynamic input's box is below it.
+    const live = at === null ? null : tool.liveArea();
+    if (live !== null && at !== null) {
+      const area = formatDrawingArea(live, this.lengthScale(), { suffix: true, decimals: 2 });
+      tip = { x: at[0] + 14, y: at[1] - 16, text: tip === null ? area : `${area} · ${tip.text}` };
     }
     // Dynamic input: the live distance and bearing from the base point, in the readout's unit.
     const from = request?.from;
@@ -3981,6 +4416,9 @@ export class DrawingViewerComponent {
         if (this.model.elements !== null) this.attachGestures(this.model, this.model.elements);
         this.progress.set(null);
         this.state.set('ready');
+        this.points.opened();
+        this.importPoints.opened();
+        this.surveyCodes.opened();
         this.sized(this.model);
         // The lease and the live channel (D4, §5.36), once the worker holds the drawing to apply another tab's saves to.
         if (this.editable()) {
@@ -4063,6 +4501,8 @@ export class DrawingViewerComponent {
           if (tiles.length === 0) this.renderer?.deleteTileSet(key);
           else this.renderer?.setTileSet(key, tiles);
           this.snaps.setEdits(owner, snaps.ids.length === 0 ? null : snaps);
+          const sketch = this.sketches().find(({ layout }) => layout?.owner === owner);
+          if (sketch !== undefined) sketch.edits = tiles.map((tile) => tile.bounds).reduce<SketchView['edits']>((box, bounds) => (box === null ? bounds : joinedBox(box, bounds)), null);
         }
         // Each cell the edit changed (§5.37), drawn again without what the edit layer now stands for.
         for (const { cell, tiles, snaps } of message.cells) {
@@ -4138,6 +4578,30 @@ export class DrawingViewerComponent {
           this.log(`${this.lang.t('app.styleCopied')} ${message.name}`);
         }
         return;
+      case 'heightsFound':
+        this.ground.receive(message);
+        return;
+      case 'points':
+      case 'pointsFound':
+        this.points.receive(message);
+        return;
+      case 'fitCandidates':
+      case 'pasteInfo':
+      case 'pastePreview':
+        this.fitting.receive(message);
+        return;
+      case 'pointsChecked':
+      case 'pointsImported':
+        this.importPoints.receive(message);
+        return;
+      case 'parcelsRead':
+        this.parcels.receive(message);
+        return;
+      case 'surveyCodes':
+      case 'codesPlanned':
+      case 'codesDrawn':
+        this.surveyCodes.receive(message);
+        return;
       case 'quickSelected': {
         const done = this.quickSelects.get(message.seq);
         this.quickSelects.delete(message.seq);
@@ -4159,6 +4623,8 @@ export class DrawingViewerComponent {
         return;
       }
       case 'shapesPasted': {
+        // Refused before its point was asked for: the shapes can't follow the cursor.
+        if (message.refused !== null && PASTE_POINT_IDS.has(this.drafting() ?? '')) this.endMeasure();
         if (message.refused === 'empty') {
           this.log(this.clipText('clipEmpty'));
           return;
@@ -4254,6 +4720,14 @@ export class DrawingViewerComponent {
       case 'exportProgress':
         this.exportProgress.set({ done: message.done, total: message.total });
         return;
+      case 'storing':
+        this.storing?.progress(message.done, message.total);
+        return;
+      case 'stored':
+        if (message.error === null) this.storing?.resolve(message.version);
+        else this.storing?.reject(new Error(message.error));
+        this.storing = null;
+        return;
       case 'exported': {
         this.exportProgress.set(null);
         this.exportOpen.set(false);
@@ -4277,6 +4751,10 @@ export class DrawingViewerComponent {
         return;
       case 'failed': {
         this.metrics.failures.push(message.message);
+        if (message.command) {
+          this.log(this.clipText('commandFailed', message.message));
+          return;
+        }
         // A refusal for too many requests is waited out, never given up on; another failure counts while in a row.
         const inARow = message.throttled ? ++this.throttledInARow : ++this.failuresInARow;
         if (message.fatal || (!message.throttled && inARow > MAX_RETRIES)) {

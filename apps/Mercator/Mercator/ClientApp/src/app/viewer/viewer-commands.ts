@@ -4,7 +4,10 @@ import {
   MODIFY_COMMANDS,
   NODE_COMMANDS,
   ORGANISE_COMMANDS,
+  PARCEL_COMMANDS,
+  POINT_COMMANDS,
   SELECTION_COMMANDS,
+  SURVEY_COMMANDS,
   UCS_COMMANDS,
   type CommandRun,
 } from '@mintplayer/mercator-snap';
@@ -23,8 +26,14 @@ export interface ViewerCommand extends CommandInfo {
   readonly touchOnly?: boolean;
 }
 
-/** The UCS commands' ids: they run without the lease, as a system the tab does not store is the page's own (D37). */
-export const UCS_COMMAND_IDS: ReadonlySet<string> = new Set(UCS_COMMANDS.map((command) => command.id));
+/**
+ * The commands that run without the lease: the UCS ones, as a system the tab does not store is the page's own (D37), and the
+ * bearing and distance between two points, which draws nothing (surveying PRD D20), and the parcels' form, which only reads (D24).
+ */
+export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([...UCS_COMMANDS.map((command) => command.id), 'surveyInverse', 'parcels']);
+
+/** The commands that make a numbered survey point: they need the drawing's next number (surveying PRD D5, D20). */
+export const NUMBERING_COMMAND_IDS: ReadonlySet<string> = new Set(['point', ...SURVEY_COMMANDS.map((command) => command.id).filter((id) => id !== 'surveyInverse')]);
 
 /**
  * The libraries' keys as translation keys (§5.35): a command's name is `app.cmd<Id>`, a prompt `app.prompt<Key>`, an
@@ -42,10 +51,20 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...NODE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...POINT_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...SURVEY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...PARCEL_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  { id: 'points', group: 'view', aliases: [], name: keyOf('cmd', 'points') },
+  { id: 'importPoints', group: 'edit', aliases: [], name: keyOf('cmd', 'importPoints') },
+  // In the 'view' group: it opens the points window on what the codes leave open, and a tab that only looks may look there too.
+  { id: 'redrawCodes', group: 'view', aliases: [], name: keyOf('cmd', 'redrawCodes') },
   // Styles PRD D37: the UCS commands, then the panel and Plan view; D45: import into the open drawing.
   ...UCS_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   { id: 'ucsPanel', group: 'view', aliases: [], name: keyOf('cmd', 'ucsPanel') },
   { id: 'planView', group: 'view', aliases: ['PLAN'], name: keyOf('cmd', 'planView') },
+  // Surveying PRD D25: which system the coordinates are in, and moving the drawing to the other. Never one command.
+  { id: 'setCrs', group: 'edit', aliases: [], name: keyOf('cmd', 'setCrs') },
+  { id: 'convertCrs', group: 'edit', aliases: [], name: keyOf('cmd', 'convertCrs') },
   { id: 'importInto', group: 'edit', aliases: ['IMPORT'], name: keyOf('cmd', 'importInto') },
   { id: 'properties', group: 'view', aliases: ['PR'], name: 'app.properties' },
   { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
@@ -83,6 +102,7 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'clipboardCopyBase', group: 'view', aliases: [], name: keyOf('cmd', 'clipboardCopyBase') },
   { id: 'pasteOriginal', group: 'edit', aliases: [], name: keyOf('cmd', 'pasteOriginal') },
   { id: 'pasteAtPoint', group: 'edit', aliases: [], name: keyOf('cmd', 'pasteAtPoint') },
+  { id: 'pasteSpecial', group: 'edit', aliases: [], name: keyOf('cmd', 'pasteSpecial') },
   { id: 'duplicate', group: 'edit', aliases: [], name: keyOf('cmd', 'duplicate') },
   { id: 'saveNow', group: 'edit', aliases: [], name: keyOf('cmd', 'saveNow') },
   { id: 'openLibrary', group: 'view', aliases: [], name: keyOf('cmd', 'openLibrary') },

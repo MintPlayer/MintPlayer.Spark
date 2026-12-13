@@ -1,6 +1,6 @@
 import { Color } from '@mintplayer/mercator-cad';
 import { areaFromUnit, areaToUnit, fromRadians, lengthFromUnit, lengthToUnit, METRIC_SCALE, toRadians, type LengthScale } from '@mintplayer/mercator-core';
-import { STYLE_MODE_GROUPS, styleModeGroupOf, type PropertyChange, type PropertyRow, type PropertyValue } from '@mintplayer/mercator-snap';
+import { EMPTY_ROWS, STYLE_MODE_GROUPS, styleModeGroupOf, type PropertyChange, type PropertyRow, type PropertyValue } from '@mintplayer/mercator-snap';
 import {
   attributeValue,
   scaffoldPersistentObject,
@@ -128,7 +128,7 @@ const PLANE_ROWS: ReadonlySet<string> = new Set(['fill', 'pattern', 'backgroundC
  */
 const LENGTH_ROWS: ReadonlySet<string> = new Set([
   'startX', 'startY', 'endX', 'endY', 'length', 'centerX', 'centerY', 'radius', 'diameter', 'circumference', 'arcLength',
-  'majorRadius', 'minorRadius', 'globalWidth', 'elevation', 'height', 'positionX', 'positionY', 'thickness',
+  'majorRadius', 'minorRadius', 'globalWidth', 'elevation', 'height', 'pointHeight', 'positionX', 'positionY', 'thickness',
 ]);
 
 /** The number rows that are areas, in drawing units squared. */
@@ -136,7 +136,8 @@ const AREA_ROWS: ReadonlySet<string> = new Set(['area']);
 
 /** A row's value as its attribute holds it: an angle in the readout's unit, a length in the length unit. */
 function shownValue(row: PropertyRow, unit: 'deg' | 'gon', scale: LengthScale): unknown {
-  if (row.value === null) return null;
+  // A number row with no number (a point without a height) is an empty field.
+  if (row.value === null || (row.kind === 'number' && row.value === '')) return null;
   if (PLANE_ROWS.has(row.key)) return planeShown(row.key, row.value);
   if (row.kind === 'angle') return shownNumber(fromRadians(row.value as number, unit));
   if (row.kind === 'number') {
@@ -216,7 +217,8 @@ export function referenceOptions(object: PersistentObject, layers: readonly stri
 function changeOf(raw: PropertyValue | null, row: PropertyRow | undefined, unit: 'deg' | 'gon', scale: LengthScale): PropertyChange | null {
   // An empty background is "none"; an empty fill or pattern is no value.
   if (row?.key === 'backgroundColor') return { key: row.key, value: planeStored(row.key, raw) as PropertyValue };
-  if (row === undefined || raw === null || raw === '') return null;
+  if (row === undefined) return null;
+  if (raw === null || raw === '') return EMPTY_ROWS.has(row.key) ? { key: row.key, value: '' } : null;
   if (PLANE_ROWS.has(row.key)) return { key: row.key, value: planeStored(row.key, raw) as PropertyValue };
   switch (row.kind) {
     case 'bool':

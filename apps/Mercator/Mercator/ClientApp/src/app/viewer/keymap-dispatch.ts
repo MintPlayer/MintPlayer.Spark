@@ -8,6 +8,8 @@ import { gestureTargetOf } from '@mintplayer/mercator-core';
 export interface DispatchState {
   /** The target takes typing itself: a field, or editable text. */
   readonly typing: boolean;
+  /** That field is the command line, with nothing typed in it: it has the focus after each typed command. */
+  readonly emptyLine?: boolean;
   /** A command waits for input: a tool is armed, or a zoom window. */
   readonly prompting: boolean;
   /** A dialog is open. */
@@ -19,7 +21,11 @@ export function commandOfKey(keymap: Keymap, event: KeyEventLike, state: Dispatc
   const stroke = strokeOf(event, keymap.platform);
   if (stroke === null) return null;
   const context: MatchContext = { typing: state.typing, prompting: state.prompting, modal: state.modal };
-  return keymap.match(stroke, context);
+  const command = keymap.match(stroke, context);
+  if (command !== null || state.emptyLine !== true) return command;
+  // An empty line has nothing to take back, so undo and redo are the drawing's there.
+  const drawings = keymap.match(stroke, { ...context, typing: false });
+  return drawings === 'undo' || drawings === 'redo' ? drawings : null;
 }
 
 /**

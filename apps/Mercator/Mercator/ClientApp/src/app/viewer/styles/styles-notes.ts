@@ -24,6 +24,29 @@ export function initStyles(head: CadRecords, document: CadDocument, rootHandle: 
   return { insUnits: document.header.insUnits, scale: drawingScaleOf(scaleRecords, rootHandle), scaleRecords, tables, appIds, blockTable, instances: new Map(), blocksSent: new Map() };
 }
 
+/**
+ * The tables after records that were put in the document ahead of their command (`StylesHost.prepare`): what the same command
+ * adds next goes into the tables as these records left them. The page hears of it when the command is applied.
+ */
+export function notePrepared(view: Opened, operations: readonly Operation[]): void {
+  const { styles } = view;
+  for (const operation of operations) {
+    if (operation.op === 'header') continue;
+    const { handle } = operation;
+    if (operation.op === 'remove') {
+      view.layerRecords.delete(handle);
+      view.styleRecords.delete(handle);
+      styles.appIds.delete(handle);
+      continue;
+    }
+    const { record } = operation;
+    if (handle === view.layersHandle || record.$t === 'Layer') view.layerRecords.set(handle, record);
+    if (handle === view.lineTypesHandle || handle === view.textStylesHandle || record.$t === 'LineType' || record.$t === 'TextStyle') view.styleRecords.set(handle, record);
+    if (styles.tables.has(handle)) styles.tables.set(handle, record);
+    if (record.$t === 'AppId' && typeof record['name'] === 'string') styles.appIds.set(handle, record['name']);
+  }
+}
+
 type Post = (message: ViewResponse) => void;
 
 /**

@@ -9,7 +9,7 @@ import type { RecordObject, RecordValue } from './records';
 // - A record refers to a head row (a layer, linetype, text style, dimension style, block, and the application id an extended
 //   data group names) by handle, {"$h": handle}, and a
 //   handle means nothing in another drawing. The payload therefore also holds those rows, and a paste maps each reference
-//   BY NAME to the target's handle (`remapHeadReferences`), case-insensitively as `layerNameRefusal` compares.
+//   BY NAME to the target's handle (`shapeRemapper`), case-insensitively as `layerNameRefusal` compares.
 // - "$k" (the entity's place in its block's list) and "$d" (its draw-order sorter, which names the source block's sort
 //   table) are the source's own and stay in the records, as stored. A paste does not use them: `newEntitiesCommand`
 //   encodes each pasted entity again at the place above everything (2^40 + its new handle), and the encoder writes a new
@@ -229,79 +229,61 @@ export function headTargetsOf(pairs: Iterable<readonly [string, string]>): Map<s
   return map;
 }
 
-/** A reference the target could not satisfy: its kind and the source's name for it. */
-export interface UnmappedReference {
-  readonly kind: HeadKind;
-  readonly name: string;
-}
-
 /**
- * The value with every head reference rewritten to the target's handle for the same name (D31): a layer, linetype, text
- * style, dimension style or block the payload's `heads` hold. Its `$t` stays. A reference to anything else (an entity of the
- * payload, another handle) is left alone, as is every `owner` member. A reference whose name the target lacks cannot be
- * kept: the member is removed (it decodes to its default, null), or an array item becomes null, and the reference is
- * reported in `unmapped`. Create what `missingHeads` lists first and put it in `targets`.
+ * Takes the shapes of another drawing to the target (D31, S7): a shape's records under the keys `keyOf` gives their handles,
+ * with the references among them following, and every reference to a head row of `heads` led to the target's row of the same
+ * name, all in one pass. The input is not changed, and a reference's `$t` stays.
  *
- * Apply it to the shapes' records and to a head row's record before it is added (a layer's linetype, a linetype segment's
- * text style). The input is not changed.
+ * Both drawings number their records from the same small numbers, so a shape that kept its own handles next to head
+ * references already led to the target would mix the two: a block reference led to the target's block 34 found the shape's own
+ * record 34, an insert's SEQEND, and the import of 5,000 numbered points into a new drawing failed on it (surveying PRD S2).
+ * So `keyOf` gives a handle from the target's seed, or a key that is no handle at all.
  *
- * With `inside` (a paste into another drawing, S7), a reference that is neither a head row nor one of the `inside` handles
- * (the shape's own records) is dropped too, the member removed and an array item left out, and not reported: in the
- * target it names nothing (a survey DWG's import failed on a proxy object an insert's reactor named, then on others), or
- * worse, another record that happens to have the same handle. A record of another pasted shape is not inside either: each
- * shape is decoded on its own.
+ * A reference whose name the target lacks cannot be kept: the member is removed (it decodes to its default, null), or an
+ * array item becomes null. Create what `missingHeads` lists first and put it in `targets`, which is read at each reference.
+ *
+ * A reference to anything else is dropped, an array item left out: in the target it names nothing (a survey DWG's import
+ * failed on a proxy object an insert's reactor named, then on others), or worse, another record that happens to have the same
+ * handle. A record of another pasted shape counts as such too: each shape is decoded on its own. The entity's `owner`, the
+ * source's block, goes the same way; the paste gives it its new one.
  */
-export function remapHeadReferences<T extends RecordValue>(
-  value: T,
-  heads: ClipboardHeads,
-  targets: HeadTargets,
-  inside?: ReadonlySet<string>,
-): { value: T; unmapped: UnmappedReference[] } {
+export function shapeRemapper(heads: ClipboardHeads, targets: HeadTargets, keyOf: (handle: string) => string): (shape: ClipboardShape) => [string, RecordObject][] {
   const sources = new Map<string, { kind: HeadKind; name: string }>();
   for (const kind of ['layers', 'lineTypes', 'textStyles', 'dimStyles', 'blocks', 'appIds'] as const) {
-    for (const row of heads[kind]) sources.set(row.handle, { kind, name: row.name });
+    for (const row of heads[kind]) sources.set(row.handle, { kind, name: upper(row.name) });
   }
-  const unmapped: UnmappedReference[] = [];
-  const seen = new Set<string>();
-  const NONE = Symbol('none');
-  const FOREIGN = Symbol('foreign');
-  const walk = (node: RecordValue): RecordValue | typeof NONE | typeof FOREIGN => {
-    if (Array.isArray(node)) {
-      const items: RecordValue[] = [];
-      for (const item of node) {
-        const mapped = walk(item);
-        if (mapped !== FOREIGN) items.push(mapped === NONE ? null : mapped);
-      }
-      return items;
-    }
-    if (!isObject(node)) return node;
-    if (typeof node['$h'] === 'string') {
-      const source = sources.get(node['$h']);
-      if (source === undefined) return inside === undefined || inside.has(node['$h']) ? node : FOREIGN;
-      const handle = targets[source.kind].get(upper(source.name));
-      if (handle === undefined) {
-        if (!seen.has(`${source.kind}\0${upper(source.name)}`)) {
-          seen.add(`${source.kind}\0${upper(source.name)}`);
-          unmapped.push({ kind: source.kind, name: source.name });
+  return (shape) => {
+    const own = new Map(shape.map(([handle]) => [handle, keyOf(handle)]));
+    const walk = (node: RecordValue): RecordValue | typeof NONE | typeof FOREIGN => {
+      if (Array.isArray(node)) {
+        const items: RecordValue[] = [];
+        for (const item of node) {
+          const mapped = walk(item);
+          if (mapped !== FOREIGN) items.push(mapped === NONE ? null : mapped);
         }
-        return NONE;
+        return items;
       }
-      return { ...node, $h: handle };
-    }
-    const copy: { [key: string]: RecordValue } = {};
-    for (const [key, member] of Object.entries(node)) {
-      if (key === 'owner') {
-        copy[key] = member;
-        continue;
+      if (!isObject(node)) return node;
+      if (typeof node['$h'] === 'string') {
+        const source = sources.get(node['$h']);
+        const handle = source === undefined ? own.get(node['$h']) : targets[source.kind].get(source.name);
+        if (handle === undefined) return source === undefined ? FOREIGN : NONE;
+        return { ...node, $h: handle };
       }
-      const mapped = walk(member);
-      if (mapped !== NONE && mapped !== FOREIGN) copy[key] = mapped;
-    }
-    return copy;
+      const copy: { [key: string]: RecordValue } = {};
+      for (const [key, member] of Object.entries(node)) {
+        const mapped = walk(member);
+        if (mapped !== NONE && mapped !== FOREIGN) copy[key] = mapped;
+      }
+      return copy;
+    };
+    return shape.map(([handle, record]): [string, RecordObject] => [own.get(handle)!, walk(record) as RecordObject]);
   };
-  const result = walk(value);
-  return { value: (result === NONE || result === FOREIGN ? null : result) as T, unmapped };
 }
+
+/** A reference to a head row the target lacks, and one that names nothing in the target. */
+const NONE = Symbol('none');
+const FOREIGN = Symbol('foreign');
 
 /** The shape's records without the source's place ("$k") and draw-order sorter ("$d"); see the header for why a paste does not need them. */
 export function withoutPlacement(shape: ClipboardShape): ClipboardShape {

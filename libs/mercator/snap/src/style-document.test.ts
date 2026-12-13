@@ -51,7 +51,7 @@ const FENCE: StyleItemSeed = {
 describe('style items added to a document', () => {
   it('writes them as a style drawing the Styles panel lists, a fill as a red solid hatch', () => {
     const document = template();
-    expect(addStyleItems(document, [FLAG, FENCE])).toEqual({ added: 2, unnamed: [] });
+    expect(addStyleItems(document, [FLAG, FENCE])).toEqual({ added: 2, unnamed: [], names: ['Flag', 'Fence'] });
     const back = readCadFile(writeDxf(document).data).document;
     const hex = (handle: number) => handle.toString(16).toUpperCase();
     const layers = back.layers.entries().map((layer: Layer) => ({ handle: hex(layer.handle), name: layer.name, settings: readKeyValues(layer, STYLE_APP) }));

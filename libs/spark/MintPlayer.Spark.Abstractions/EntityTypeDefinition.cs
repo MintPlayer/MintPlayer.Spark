@@ -522,8 +522,9 @@ public sealed class EntityAttributeDefinition
     /// </summary>
     public Guid? Group { get; set; }
     /// <summary>
-    /// Number of grid columns this attribute spans within a tab's column layout.
-    /// Defaults to 1 when not specified.
+    /// Number of grid columns this attribute spans. Defaults to 1 when not specified.
+    /// On a dashboard, 2 takes two columns and 3 or more the whole row. On an object page and its form,
+    /// 3 or more takes the whole row, with the label above: for a list with many columns.
     /// </summary>
     public int? ColumnSpan { get; set; }
     /// <summary>

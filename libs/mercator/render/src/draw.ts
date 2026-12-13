@@ -426,7 +426,9 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
   if (entity instanceof Insert) {
     // A table is an INSERT of its own anonymous block, so it draws here too.
     // A hidden attribute is data, not drawing: a symbol's comment (styles PRD D42) is one.
-    for (const attribute of entity.attributes) if ((attribute.flags & AttributeFlags.Hidden) === 0) draw(attribute, sink, context, parent);
+    // An attribute on a layer of its own (a survey point's label) goes with its INSERT: freezing that one's layer hides it.
+    const attached = entity.attributes.length === 0 ? parent : { ...parent, top: parent.top ?? layer };
+    for (const attribute of entity.attributes) if ((attribute.flags & AttributeFlags.Hidden) === 0) draw(attribute, sink, context, attached);
     if (entity.block !== null && !(context.options.instanceSymbols === true && parent.depth === 0 && isPrintSymbol(entity.block))) {
       insert(entity, entity.block, sink, context, parent, layer, style, linetypeOf);
     }

@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "6a11aa13-3e9c-4df2-86d2-ca65207352e5",
+    "name": "CodeWord",
+    "clrType": "Mercator.Entities.CodeWord",
+    "breadcrumb": "{Word}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "5319e766-555e-4ada-9b86-66f5d995b6dc",
+        "name": "Action",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "lookupReferenceType": "MercatorLineAction",
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "3734449f-d85e-4a0d-ad2d-a32ac4d9d581",
+        "name": "Word",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

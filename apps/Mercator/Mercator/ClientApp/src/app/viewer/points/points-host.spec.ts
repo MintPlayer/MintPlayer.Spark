@@ -1,0 +1,129 @@
+import { lengthScaleOf } from '@mintplayer/mercator-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PointRow } from './point-rows';
+import { PointsHost, typedPointNumber, type PointsPage } from './points-host';
+
+const row = (handle: string, number: string, more: Partial<PointRow> = {}): PointRow => ({ handle, cell: 0, owner: 'A', x: 1.5, y: 2, number, code: 'gb', height: 7.25, layer: '0', ...more });
+
+function setup(selection: string[] = []) {
+  const page = {
+    send: vi.fn<PointsPage['send']>(),
+    mayEdit: vi.fn<PointsPage['mayEdit']>(() => true),
+    change: vi.fn<PointsPage['change']>(),
+    show: vi.fn<PointsPage['show']>(),
+    select: vi.fn<PointsPage['select']>(),
+    selection: () => new Set(selection),
+    // A drawing in metres, a user who reads millimetres.
+    scale: () => lengthScaleOf('mm', 6),
+  };
+  return { page, host: new PointsHost(page), selection };
+}
+const points = (put: PointRow[], more: { removed?: string[]; reading?: { done: number; total: number } | null; failed?: boolean } = {}) => ({ type: 'points' as const, put, removed: [], reading: null, failed: false, ...more });
+
+describe('typedPointNumber (surveying PRD D6)', () => {
+  it.each([
+    ['#123', '123'],
+    [' # P12 ', 'P12'],
+    ['#12a', '12a'],
+    // AutoCAD's absolute coordinates.
+    ['#3,4', null],
+    ['#3<45', null],
+    ['#', null],
+    ['123', null],
+    ['', null],
+  ])('reads %j as %j', (text, number) => expect(typedPointNumber(text)).toBe(number));
+});
+
+describe('PointsHost (surveying PRD D4)', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('asks for the points once the drawing is open and the window too, and again for a drawing opened anew', () => {
+    const { page, host } = setup();
+    host.watch(true);
+    expect(page.send).not.toHaveBeenCalled();
+    host.opened();
+    expect(page.send).toHaveBeenLastCalledWith({ type: 'watchPoints', on: true });
+    host.receive(points([row('1', '1')]));
+    host.opened();
+    expect(host.table.get('1')).toBeUndefined();
+    expect(page.send).toHaveBeenCalledTimes(2);
+    host.watch(false);
+    expect(page.send).toHaveBeenLastCalledWith({ type: 'watchPoints', on: false });
+  });
+
+  it('follows now and then while the points are read, and at once when they are', () => {
+    const { host } = setup();
+    const before = host.revision();
+    host.receive(points([row('1', '1')], { reading: { done: 8, total: 20 } }));
+    host.receive(points([row('2', '2')], { reading: { done: 16, total: 20 } }));
+    expect(host.revision()).toBe(before);
+    expect(host.reading()).toEqual({ done: 16, total: 20 });
+    vi.runAllTimers();
+    expect(host.revision()).toBe(before + 1);
+    host.receive(points([row('3', '3')]));
+    expect(host.revision()).toBe(before + 2);
+    expect(host.reading()).toBeNull();
+  });
+
+  it('marks the selected points, and no other shapes', () => {
+    const { host, selection } = setup(['1', 'LINE']);
+    host.receive(points([row('1', '1'), row('2', '2')]));
+    expect(host.selected()).toEqual([]);
+    host.watch(true);
+    expect(host.selected()).toEqual(['1']);
+    selection.push('2');
+    host.selectionChanged();
+    expect(host.selected()).toEqual(['1', '2']);
+  });
+
+  it('finds a point by its number in the worker', async () => {
+    const { page, host } = setup();
+    const first = host.find('1');
+    const second = host.find('2');
+    expect(page.send.mock.calls.map(([request]) => request)).toEqual([{ type: 'findPoints', seq: 1, number: '1' }, { type: 'findPoints', seq: 2, number: '2' }]);
+    host.receive({ type: 'pointsFound', seq: 2, points: [row('2', '2')] });
+    host.receive({ type: 'pointsFound', seq: 1, points: [] });
+    expect((await second).map((point) => point.handle)).toEqual(['2']);
+    expect(await first).toEqual([]);
+  });
+
+  it('shows and takes heights in the user’s unit', () => {
+    const { page, host } = setup();
+    const point = row('1', '1');
+    expect([host.text(point, 'height'), host.text(point, 'x')].map(parseFloat)).toEqual([7250, 1500]);
+    expect(host.text(row('2', '', { height: null }), 'height')).toBe('');
+    expect(host.change(point, 'height', '8000')).toBe(true);
+    expect(page.change).toHaveBeenLastCalledWith(point, { key: 'pointHeight', value: 8 });
+    expect(host.change(point, 'height', '')).toBe(true);
+    expect(page.change).toHaveBeenLastCalledWith(point, { key: 'pointHeight', value: '' });
+    page.change.mockClear();
+    expect(host.change(point, 'height', 'high')).toBe(false);
+    expect(page.change).not.toHaveBeenCalled();
+  });
+
+  it('keeps the list in its order for a change made in it, and sorts it for any other', () => {
+    const { host } = setup();
+    const point = row('1', '1');
+    host.receive(points([point, row('2', '2')]));
+    const before = host.order();
+    host.change(point, 'number', '9');
+    host.receive(points([row('1', '9')]));
+    expect([host.order(), host.table.get('1')?.number]).toEqual([before, '9']);
+    // Taken back with undo: no change of the list's own.
+    host.receive(points([point]));
+    expect(host.order()).toBe(before + 1);
+    host.change(point, 'number', '9');
+    host.receive(points([row('1', '9'), row('2', '3')]));
+    expect(host.order()).toBe(before + 2);
+  });
+
+  it('changes the number and the code, and nothing when the text is the same', () => {
+    const { page, host } = setup();
+    const point = row('1', '1');
+    host.change(point, 'number', ' 12 ');
+    host.change(point, 'code', 'ml');
+    host.change(point, 'code', 'gb');
+    expect(page.change.mock.calls.map(([, change]) => change)).toEqual([{ key: 'pointNumber', value: '12' }, { key: 'comment', value: 'ml' }]);
+  });
+});

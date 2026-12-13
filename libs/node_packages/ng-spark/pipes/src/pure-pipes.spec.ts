@@ -85,6 +85,16 @@ describe('AsDetailCellValuePipe', () => {
     expect(pipe.transform({ City: null }, { name: 'addr' } as any, { name: 'City', dataType: 'string' } as any, {})).toBe('');
   });
 
+  it('shows the text of a lookup value, and the key itself when the lookup is not there or does not know it', () => {
+    const col = { name: 'Action', dataType: 'string', lookupReferenceType: 'Actions' } as any;
+    const lookups = { Actions: { name: 'Actions', values: [{ key: 'Start', values: { en: 'Begin a line' }, isActive: true }] } } as any;
+    const words = { name: 'Words' } as any;
+    expect(pipe.transform({ Action: 'Start' }, words, col, {}, null, lookups)).toBe('Begin a line');
+    expect(pipe.transform({ Action: 'Other' }, words, col, {}, null, lookups)).toBe('Other');
+    expect(pipe.transform({ Action: 'Start' }, words, col, {})).toBe('Start');
+    expect(pipe.transform({ Action: null }, words, col, {}, null, lookups)).toBe('');
+  });
+
   describe('a Reference cell on the edit form (D10)', () => {
     // The form's rows carry no breadcrumbs; the loaded labels sit beside them, keyed by row key.
     const refCol = { name: 'CompanyId', dataType: 'Reference', query: 'CompanyQuery' } as any;

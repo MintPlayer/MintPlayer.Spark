@@ -1,5 +1,5 @@
 import type { Operation, RecordObject } from '@mintplayer/mercator-cad';
-import { CellPlacement, type CellNode } from './cells';
+import { CellPlacement, ENTRY, type CellNode } from './cells';
 
 // Saving edits (docs/mercator_PRD.md §5.36, M4b): the session's operations go to the server as `PATCH …/content`
 // (§5.14), each record in its cell, with the numbers of every cell the save touches. The server never parses a record,
@@ -27,13 +27,15 @@ export interface CellNumbers {
 
 /**
  * Where a record the session made is saved: its cell (null for the head), whether it is an entity, what it draws, and
- * its box. A record that travels with an entity goes to the entity's cell and counts nothing.
+ * its box. A record that travels with an entity goes to the entity's cell and counts nothing; `with` names that entity, so
+ * that one save takes them both.
  */
 export interface RecordPlace {
   cell: string | null;
   entity: boolean;
   primitives: number;
   box: Box | null;
+  with?: string;
 }
 
 /** A save's operation on the wire. */
@@ -63,6 +65,12 @@ export interface SavedChange {
   version: number;
   cells: string[];
   boxes: Box[];
+}
+
+/** Two saves' changes as one, whose rasters are then drawn again once. */
+export function joinedChange(first: SavedChange | null, next: SavedChange): SavedChange {
+  if (first === null) return next;
+  return { version: Math.max(first.version, next.version), cells: [...new Set([...first.cells, ...next.cells])], boxes: [...first.boxes, ...next.boxes] };
 }
 
 interface Flight {
@@ -109,6 +117,8 @@ export class EditSaves {
   private readonly numbers = new Map<string, CellNumbers>();
   private readonly placements = new Map<string, CellPlacement>();
   private readonly places = new Map<string, RecordPlace>();
+  // The records that travel with an entity, by its handle.
+  private readonly companions = new Map<string, Set<string>>();
   private readonly onServer = new Set<string>();
   // The cells of the records other tabs saved, by handle (§5.37): where this tab finds them when a command changes one.
   private readonly serverCells = new Map<string, string | null>();
@@ -134,15 +144,26 @@ export class EditSaves {
 
   /** The cell a new entity of a layout (its block record's handle) goes to; the next one nearby joins it. */
   cellFor(owner: string, box: Box | null): string {
-    const placement = this.placementOf(owner);
-    const node = box === null ? placement.place(NaN, NaN, NaN, NaN) : placement.place(box[0], box[1], box[2], box[3]);
-    placement.add(node);
-    return `${owner}:${node.level}:${node.ix}:${node.iy}`;
+    return this.cellsFor(owner, [{ box, bytes: 0 }])[0];
+  }
+
+  /**
+   * The cells new entities of a layout go to, by their boxes and the bytes of their records: many at once are divided over
+   * cells as an import divides them (surveying PRD S2).
+   */
+  cellsFor(owner: string, added: readonly { box: Box | null; bytes: number }[]): string[] {
+    const entries = new Float64Array(added.length * ENTRY);
+    added.forEach(({ box, bytes }, i) => entries.set([...(box ?? [NaN, NaN, NaN, NaN]), 0, bytes], i * ENTRY));
+    return this.placementOf(owner).placeAll(entries).map((node) => `${owner}:${node.level}:${node.ix}:${node.iy}`);
   }
 
   /** Where a record the session made is saved. */
   placed(handle: string, place: RecordPlace): void {
     this.places.set(handle, place);
+    if (place.with === undefined) return;
+    const companions = this.companions.get(place.with);
+    if (companions === undefined) this.companions.set(place.with, new Set([handle]));
+    else companions.add(handle);
   }
 
   /**
@@ -151,7 +172,7 @@ export class EditSaves {
    */
   loaded(handle: string, place: RecordPlace): void {
     if (this.places.has(handle)) return;
-    this.places.set(handle, place);
+    this.placed(handle, place);
     this.onServer.add(handle);
   }
 
@@ -200,11 +221,49 @@ export class EditSaves {
   }
 
   /**
+   * The waiting operations in the groups a save may stop between, so the drawing on the server is whole after every save: a
+   * tab closed halfway a large edit leaves a drawing that opens. First the head's new and changed records, which the
+   * entities after them refer to; then each entity with the records that travel with it (an INSERT names its attributes,
+   * and each names the INSERT); last the head's removed records, when nothing refers to them any more.
+   */
+  private *groups(): Generator<[string, Operation][]> {
+    const added: [string, Operation][] = [];
+    const removed: [string, Operation][] = [];
+    for (const [handle, operation] of this.pending) {
+      const place = this.places.get(handle);
+      if (place === undefined) throw new Error(`The record ${handle} has no place to be saved in.`);
+      if (place.cell === null) (operation.op === 'put' ? added : removed).push([handle, operation]);
+    }
+    if (added.length > 0) yield added;
+    const given = new Set<string>();
+    for (const [handle, operation] of this.pending) {
+      const place = this.places.get(handle)!;
+      if (place.cell === null || given.has(handle)) continue;
+      const entity = place.with ?? handle;
+      const companions = this.companions.get(entity);
+      if (companions === undefined) {
+        yield [[handle, operation]];
+        continue;
+      }
+      const group: [string, Operation][] = [];
+      for (const member of [entity, ...companions]) {
+        const waiting = this.pending.get(member);
+        if (waiting === undefined) continue;
+        given.add(member);
+        group.push([member, waiting]);
+      }
+      yield group;
+    }
+    if (removed.length > 0) yield removed;
+  }
+
+  /**
    * The next save, or null when nothing waits or a save is on its way. `head` gives the head's own members with the
    * handle seed, sent when the seed moved. The edits are on their way until `saved` or `failed`.
    *
    * A save sends at most `max` operations (the server's `MaxOpsPerSave`, §5.37), the head among them: a larger edit
-   * goes in several saves, one after another, and the head goes with the first.
+   * goes in several saves, one after another, and the head goes with the first. A save stops between two `groups`, unless
+   * one alone is larger than a save.
    */
   take(head: (seed: number) => unknown, max = MAX_OPS_PER_SAVE, maxBytes = MAX_BYTES_PER_SAVE): SaveBatch | null {
     if (this.flight !== null || (this.pending.size === 0 && !this.headChanged)) return null;
@@ -240,16 +299,24 @@ export class EditSaves {
       this.former.delete(handle);
     };
     let bytes = 0;
-    for (const [handle, operation] of this.pending) {
+    let sent = 0;
+    const next: [string, Operation][] = [];
+    for (const group of this.groups()) {
+      // A record removed before it was ever saved sends nothing, so it takes no room.
+      const sends = group.filter(([handle, operation]) => operation.op === 'put' || this.onServer.has(handle));
       // A save also stops at about `maxBytes` of records (D34).
-      if (ops.length >= room || (ops.length > 0 && bytes >= maxBytes)) break;
+      if (sent > 0 && sends.length > 0 && (sent + sends.length > room || bytes >= maxBytes)) break;
+      const cut = new Set(sends.slice(room));
+      for (const waiting of group) if (!cut.has(waiting)) next.push(waiting);
+      sent += sends.length - cut.size;
+      for (const [, operation] of sends) if (operation.op === 'put') bytes += JSON.stringify(operation.record).length;
+    }
+    for (const [handle, operation] of next) {
       taken.set(handle, operation);
-      const place = this.places.get(handle);
-      if (place === undefined) throw new Error(`The record ${handle} has no place to be saved in.`);
+      const place = this.places.get(handle)!;
       const counted = place.cell !== null;
       if (operation.op === 'put') {
         ops.push({ op: 'upsert', handle, cell: place.cell, value: operation.record });
-        bytes += JSON.stringify(operation.record).length;
         changed(handle, place);
         if (!this.onServer.has(handle)) {
           added.push(handle);
@@ -348,7 +415,7 @@ export class EditSaves {
   private noteCell(cell: CellNumbers): void {
     this.numbers.set(cell.cell, { ...cell, box: cell.box === null ? null : [...cell.box] });
     const named = nodeOfName(cell.cell);
-    if (named !== null) this.placementOf(named.owner).add(named.node);
+    if (named !== null) this.placementOf(named.owner).add(named.node, cell.entities, cell.box);
   }
 
   private placementOf(owner: string): CellPlacement {

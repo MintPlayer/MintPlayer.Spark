@@ -1,0 +1,60 @@
+/* A field's name and its control, centred on one line (bs-grid, §5.54); on a phone the name stands above it. */
+.field {
+  align-items: center;
+  row-gap: 0.25rem;
+  margin-bottom: 0.75rem;
+
+  label,
+  .label {
+    font-size: 0.875rem;
+  }
+}
+
+/* The parcels' table scrolls by itself on a narrow screen, not the whole dialog. */
+.parcels,
+.corners {
+  overflow-x: auto;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+
+  th,
+  td {
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  .number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .total {
+    font-weight: 600;
+  }
+
+  input {
+    min-width: 6rem;
+  }
+}
+
+.corners summary {
+  cursor: pointer;
+  margin-bottom: 0.5rem;
+}
+
+.section {
+  font-size: 1rem;
+  margin: 1.25rem 0 0.75rem;
+}
+
+/* Not by its colour alone: the words say what is missing. */
+.problem {
+  display: block;
+  color: var(--bs-danger-text-emphasis);
+  font-size: 0.8125rem;
+  margin-top: 0.125rem;
+
+  &.wide {
+    flex-basis: 100%;
+  }
+}

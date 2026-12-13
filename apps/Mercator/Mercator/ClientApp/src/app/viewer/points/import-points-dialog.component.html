@@ -1,0 +1,267 @@
+<bs-modal [open]="open()" (openChange)="open.set($event)" size="lg" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdImportPoints' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form (dragover)="$event.preventDefault()" (drop)="drop($event)" data-import-points>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="import-points-file">{{ 'app.importFile' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <input #field id="import-points-file" type="file" accept=".csv,.txt,.asc,.pts,.xyz,.jxl,.xml,.job" [title]="'app.importPointsFileTitle' | t" [disabled]="running()" (change)="pick($event)" data-import-points-file />
+          </div>
+        </div>
+
+        @if (format(); as list) {
+          <div bsRow class="field">
+            <div [xxs]="6" [sm]="3">
+              <label for="import-points-separator">{{ 'app.importPointsSeparator' | t }}</label>
+              <bs-select id="import-points-separator" [title]="'app.importPointsSeparatorTitle' | t" [ngModel]="list.separator" (ngModelChange)="setSeparator($event)" data-import-points-separator>
+                @for (separator of separators; track separator) {
+                  <option [ngValue]="separator">{{ 'app.importPointsSeparator' + separatorNames[separator] | t }}</option>
+                }
+              </bs-select>
+            </div>
+            <div [xxs]="6" [sm]="3">
+              <label for="import-points-decimal">{{ 'app.importPointsDecimal' | t }}</label>
+              <bs-select id="import-points-decimal" [title]="'app.importPointsDecimalTitle' | t" [disabled]="list.separator === ','" [ngModel]="list.decimal" (ngModelChange)="setDecimal($event)" data-import-points-decimal>
+                <option ngValue=".">{{ 'app.importPointsDecimalPoint' | t }}</option>
+                <option ngValue=",">{{ 'app.importPointsDecimalComma' | t }}</option>
+              </bs-select>
+            </div>
+            <div [xxs]="6" [sm]="3">
+              <label for="import-points-encoding">{{ 'app.importPointsEncoding' | t }}</label>
+              <bs-select id="import-points-encoding" [title]="'app.importPointsEncodingTitle' | t" [ngModel]="encoding()" (ngModelChange)="setEncoding($event)" data-import-points-encoding>
+                @for (name of encodings; track name) {
+                  <option [ngValue]="name">{{ encodingNames[name] }}</option>
+                }
+              </bs-select>
+            </div>
+            <div [xxs]="6" [sm]="3">
+              <label for="import-points-header">{{ 'app.importPointsHeader' | t }}</label>
+              <input id="import-points-header" type="number" min="0" step="1" [title]="'app.importPointsHeaderTitle' | t" [value]="list.header" (change)="setHeader($any($event.target).value)" data-import-points-header />
+            </div>
+          </div>
+        }
+      </bs-grid>
+
+      @if (unreadable(); as reason) {
+        <bs-alert color="danger" data-import-points-unreadable>{{ unreadableText(reason) }}</bs-alert>
+      }
+
+      @if (format(); as list) {
+        <div class="preview" data-import-points-preview>
+          <bs-table>
+            <thead>
+              <tr>
+                <th scope="col" class="line">{{ 'app.importPointsLine' | t }}</th>
+                @for (column of list.columns; track $index) {
+                  <th scope="col">
+                    <bs-select
+                      [attr.aria-label]="say('app.importPointsColumn', $index + 1)"
+                      [title]="'app.importPointsColumnTitle' | t"
+                      [ngModel]="column"
+                      (ngModelChange)="setColumn($index, $event)"
+                      [attr.data-import-points-column]="$index"
+                    >
+                      @for (name of listColumns; track name) {
+                        <option [ngValue]="name">{{ columnName(name) | t }}</option>
+                      }
+                    </bs-select>
+                    <span class="heading">{{ headings()[$index] }}</span>
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of preview(); track row.line) {
+                <tr [class.bad]="row.problem !== null">
+                  <td class="line">{{ row.line }}</td>
+                  @for (column of list.columns; track $index) {
+                    <td [class.skipped]="column === 'skip'" [class.wrong]="row.problem !== null && column === row.problem">{{ row.fields[$index] }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </bs-table>
+        </div>
+        @if (unplaced()) {
+          <bs-alert color="warning" data-import-points-unplaced>{{ 'app.importPointsUnplaced' | t }}</bs-alert>
+        }
+      }
+
+      @if (job(); as job) {
+        <div class="preview" data-import-points-preview>
+          <bs-table>
+            <thead>
+              <tr>
+                <th scope="col">{{ 'app.propPointNumber' | t }}</th>
+                <th scope="col">{{ 'app.pointsX' | t }}</th>
+                <th scope="col">{{ 'app.pointsY' | t }}</th>
+                <th scope="col">{{ 'app.propPointHeight' | t }}</th>
+                <th scope="col">{{ 'app.pointsCode' | t }}</th>
+                <th scope="col">{{ 'app.pointsQuality' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (point of jobPreview(); track point.line) {
+                <tr>
+                  <td>{{ point.number }}</td>
+                  <td>{{ point.x.toFixed(3) }}</td>
+                  <td>{{ point.y.toFixed(3) }}</td>
+                  <td>{{ point.z?.toFixed(3) }}</td>
+                  <td>{{ point.code }}</td>
+                  <td [class.wrong]="point.quality?.fixed === false">{{ qualityText(point.quality) }}</td>
+                </tr>
+              }
+            </tbody>
+          </bs-table>
+        </div>
+        @if (job.references.length > 0) {
+          <bs-checkbox [checked]="references()" (checkedChange)="references.set($event)" [title]="'app.importPointsReferencesTitle' | t" data-import-points-references>
+            {{ named('app.importPointsReferences', numbersOf(job.references)) }}
+          </bs-checkbox>
+        }
+        @if (uncheckedStations().length > 0) {
+          <bs-alert color="warning" data-import-points-job-stations>{{ named('app.importPointsJobStations', uncheckedStations()) }}</bs-alert>
+        }
+        @if (uncertainCodes().length > 0) {
+          <bs-alert color="warning" data-import-points-job-codes>{{ named('app.importPointsJobCodes', uncertainCodes()) }}</bs-alert>
+        }
+        @if (job.without.length > 0) {
+          <bs-alert color="warning" data-import-points-without>{{ named('app.importPointsWithout', job.without) }}</bs-alert>
+        }
+      }
+
+      @if (points().length > 0) {
+        <p class="where" role="status" data-import-points-where>{{ whereText() }}</p>
+      }
+
+      @if (bad().length > 0) {
+        <section class="lines" data-import-points-bad>
+          <h3>{{ say(bad().length === 1 ? 'app.importPointsBadOne' : 'app.importPointsBad', bad().length) }}</h3>
+          @for (line of badShown(); track line.line) {
+            <div class="bad-line">
+              <label [attr.for]="'import-points-line-' + line.line">{{ say('app.importPointsBadLine', line.line) }} {{ reason(line) }}</label>
+              <input
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                class="is-invalid"
+                [id]="'import-points-line-' + line.line"
+                [title]="'app.importPointsCorrectTitle' | t"
+                [value]="line.text"
+                (change)="correct(line.line, $any($event.target).value)"
+                (keydown.enter)="$event.preventDefault(); correct(line.line, $any($event.target).value)"
+                [attr.data-import-points-line]="line.line"
+              />
+            </div>
+          }
+          @if (bad().length > badShown().length) {
+            <p>{{ say('app.importPointsBadMore', bad().length - badShown().length) }}</p>
+          }
+        </section>
+      }
+
+      @if (notFixed().length > 0) {
+        <bs-alert color="warning" data-import-points-not-fixed>{{ named('app.importPointsNotFixed', numbersOf(notFixed())) }}</bs-alert>
+      }
+      @if (zeros() > 0) {
+        <bs-checkbox [checked]="zeroIsNone()" (checkedChange)="zeroIsNone.set($event)" [title]="'app.importPointsZeroTitle' | t" data-import-points-zero>
+          {{ say(zeros() === 1 ? 'app.importPointsZeroOne' : 'app.importPointsZero', zeros()) }}
+        </bs-checkbox>
+      }
+
+      @if (points().length > 0) {
+        <bs-grid stopFullWidthAt="never">
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="import-points-placement">{{ 'app.importPointsPlacement' | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              <bs-select id="import-points-placement" [title]="'app.importPointsPlacementTitle' | t" [ngModel]="placement()" (ngModelChange)="setPlacement($event)" data-import-points-placement>
+                @for (choice of placements(); track choice) {
+                  <option [ngValue]="choice">{{ placementName(choice) }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+        </bs-grid>
+        @if (note(); as note) {
+          <bs-alert [color]="note === 'converted' ? 'info' : 'warning'" [attr.data-import-points-note]="note">{{ noteText() }}</bs-alert>
+        }
+        @if (placed()?.approximate; as count) {
+          <bs-alert color="warning" data-import-points-approximate>{{ say('app.importPointsApproximate', count) }}</bs-alert>
+        }
+        @if (strayed(); as far) {
+          <bs-alert color="warning" data-import-points-far>
+            {{ strayedText(far.metres) }}
+            @if (far.exchanged && format() !== null) {
+              {{ 'app.importPointsExchanged' | t }}
+              <button type="button" [color]="colors.secondary" [title]="'app.importPointsExchangeTitle' | t" (click)="exchange()" data-import-points-exchange>{{ 'app.importPointsExchange' | t }}</button>
+            }
+          </bs-alert>
+        }
+        @switch (trouble()) {
+          @case ('grid') {
+            <bs-alert color="danger" data-import-points-trouble>
+              {{ 'app.importPointsNoGrid' | t }}
+              <button type="button" [color]="colors.secondary" (click)="again()">{{ 'app.toolsRetry' | t }}</button>
+            </bs-alert>
+          }
+          @case ('numbers') {
+            <bs-alert color="warning" data-import-points-trouble>
+              {{ 'app.importPointsNoNumbers' | t }}
+              <button type="button" [color]="colors.secondary" (click)="again()">{{ 'app.toolsRetry' | t }}</button>
+            </bs-alert>
+          }
+        }
+
+        @if (conflicts(); as found) {
+          @if (found.same.length > 0) {
+            <p data-import-points-same>{{ named('app.importPointsSame', found.same) }}</p>
+          }
+          @if (found.drawn.length + found.twice.length > 0) {
+            <section class="lines" data-import-points-conflicts>
+              <h3 id="import-points-existing">{{ 'app.importPointsExisting' | t }}</h3>
+              @if (found.drawn.length > 0) {
+                <p data-import-points-drawn>{{ named('app.importPointsDrawn', found.drawn) }}</p>
+              }
+              @if (found.twice.length > 0) {
+                <p data-import-points-twice>{{ named('app.importPointsTwice', found.twice) }}</p>
+              }
+              <div role="radiogroup" aria-labelledby="import-points-existing">
+                @for (choice of choices; track choice) {
+                  <bs-radio name="import-points-existing" [title]="'app.importPointsExisting_' + choice + 'Title' | t" [value]="choice" [checked]="existing() === choice" [disabled]="running()" (checkedChange)="existing.set(choice)" [attr.data-import-points-existing]="choice">
+                    {{ 'app.importPointsExisting_' + choice | t }}
+                  </bs-radio>
+                }
+              </div>
+            </section>
+          }
+        }
+
+        @if (coded()) {
+          <!-- What the codes leave open needs no answer before the import: the points window lists it too. -->
+          <section class="lines" data-import-points-codes>
+            <h3>{{ 'app.importPointsCodes' | t }}</h3>
+            <app-code-library-choice name="import-points" [source]="codes().libraries" [points]="surveyPoints()" [chosen]="library()?.id ?? null" [codes]="libraryCodes()" [reading]="reading()" (chosenChange)="chooseLibrary($event)" (writingChange)="setWriting($event)" />
+            @if (refused(); as reason) {
+              <bs-alert color="danger" data-import-points-refused>{{ reason }}</bs-alert>
+            }
+            @if (reading(); as read) {
+              @if (read.problems > 0) {
+                <p data-import-points-problems>{{ 'app.importPointsProblems' | t }}</p>
+                <app-code-problems [groups]="read.groups" [target]="target()" [layers]="layers()" (corrected)="recode($event)" (right)="setRight($event)" (added)="addCode($event)" />
+              }
+            }
+          </section>
+        }
+      }
+      @if (failed(); as reason) {
+        <bs-alert color="danger" data-import-points-failed>{{ reason | t }}</bs-alert>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.importDialogCancelTitle' | t" (click)="open.set(false)" data-import-points-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!ready()" [title]="(checking() ? 'app.importPointsChecking' : 'app.importPointsStartTitle') | t" (click)="go()" data-import-points-start>{{ startText() }}</button>
+  </ng-container>
+</bs-modal>

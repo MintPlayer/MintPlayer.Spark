@@ -2,6 +2,7 @@
 import {
   addEntitiesCommand,
   appIdCommand,
+  arrangeLabels,
   BlockRecord,
   COMMENT_APP,
   STYLE_APP,
@@ -11,7 +12,7 @@ import {
   layerCopyCommand,
   lineTypeAddCommand,
   missingHeads,
-  remapHeadReferences,
+  shapeRemapper,
   skipUnsupported,
   textStyleAddCommand,
   translation,
@@ -22,6 +23,7 @@ import {
   type SkippedShapes,
   type BlockDefinition,
   type Similarity,
+  convertEntity,
   currentLayer,
   draftEntity,
   EditHistory,
@@ -32,10 +34,13 @@ import {
   firstGroupCommand,
   groupCommand,
   groupDictionary,
+  CODES_RECORD,
   groupsOf,
   HandleSeed,
   headWithSeed,
+  isSurveyPoint,
   layerAddCommand,
+  leaveSurvey,
   LINK_RECORD,
   linkModeCommand,
   linkModeOf,
@@ -44,6 +49,7 @@ import {
   ownersOf,
   PartEncoder,
   PartialDocument,
+  Point,
   referenceKey,
   reorderCommand,
   replaceCommand,
@@ -57,7 +63,9 @@ import {
   isEmptyContent,
   exportDrawing,
   type ExportOptions,
+  transformDraft,
   type CadDocument,
+  type Draft,
   type CadRecords,
   type Command,
   type ContentHead,
@@ -80,8 +88,10 @@ import {
   RasterDrawer,
   RasterEncoder,
   cellKey,
+  gzipText,
   importMeasure,
   layerStatesOf,
+  joinedChange,
   layoutTabsOf,
   namedViewsOf,
   opfsDirectory,
@@ -90,11 +100,13 @@ import {
   premultiply,
   rasterMargin,
   readCellRecords,
+  readCellText,
   redrawRasters,
   staleRasters,
   viewportViewOf,
   type CellNode,
   type CellRecords,
+  type KeyedCellRecords,
   type LayoutTab,
   type RasterCell,
   type RasterImages,
@@ -105,6 +117,7 @@ import {
 } from '@mintplayer/mercator-render';
 import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
 import {
+  becomesSurveyPoint,
   commentOf,
   detach,
   hatchFromDraft,
@@ -138,6 +151,7 @@ import {
   keepLinks,
   linkedVertices,
   isPointEntity,
+  labelShows,
   linkNew,
   linksOf,
   matchesQuery,
@@ -146,10 +160,16 @@ import {
   orderPlaces,
   packSnaps,
   pointNode,
+  pointToSurveyPoint,
   runKernel,
   setLinks,
+  SURVEY_ROWS,
   syncLinks,
   vertexSlots,
+  previewOutlines,
+  primitiveDrafts,
+  type Primitive,
+  wholePlan,
   type KernelOp,
   type NodeId,
   type KernelOutcome,
@@ -160,6 +180,7 @@ import {
   type PackedSnaps,
   type Placed,
   type PropertyChange,
+  type PropertyRow,
   type PropertyTables,
   type SelectedEntity,
   patternPlanLines,
@@ -181,12 +202,26 @@ import { VIEW_CACHE_DIRECTORY } from './view.protocol';
 // Styles PRD D21, D25, D27, D29, D31: the styles work lives in ./styles; this file calls it at a few places.
 import { scaleChange } from './styles/scale-change';
 import { styledChange } from './styles/styled-change';
-import type { StylesHost, StylesState } from './styles/styles-host';
-import { initStyles, noteStyles, scanInstances } from './styles/styles-notes';
+import { joined, type StylesHost, type StylesState } from './styles/styles-host';
+import { initStyles, notePrepared, noteStyles, scanInstances } from './styles/styles-notes';
 import { drawingUnitChange } from './styles/drawing-unit-change';
 import { symbolModify } from './styles/symbol-ops';
 import { staleStyles, updateStyles } from './styles/update-styles';
+// Surveying PRD D1, D3, D7: the survey points.
+import { DrawingPoints, surveyEntities } from './points/drawing-points';
+import { pointRow, postPoints } from './points/point-rows';
+import { changeCodes, drawCodes, keptCodes, planCodes } from './points/draw-codes';
+import { checkPoints, importPoints } from './points/import-points';
+import { writeStoredDrawing } from '../import/stored-drawing';
+import { heightsAt } from './crs/heights-at';
+import { fitCandidates, pasteInfo } from './fit/fit-worker';
+import { placeSpecial, specialPaste, specialShape, type SpecialPaste } from './fit/paste-special-worker';
+import { renumberPoints } from './points/renumber-points';
+import { divideParcel, readParcels } from './parcels/parcels-worker';
+import type { PointLabelNames } from './points/point-label-names';
+import { pointLabelStyle, surveySetup } from './points/survey-setup';
 // Styles PRD D37, D39, D45: the coordinate systems, TEXT and MTEXT, and import into the open drawing have files of their own.
+import { readImport } from '../import/import-store';
 import { handleImportInto } from './worker/import-into-worker';
 import { textEntities } from './worker/text-ops';
 import { handleUcs, noteUcs, openUcs, type UcsWorkerHost } from './worker/ucs-worker';
@@ -241,12 +276,16 @@ export interface Opened {
   layoutOwners: string[];
   /** Each cell's content version, by its server name: the index's, moved by the saves since (§5.36). */
   cellVersions: Map<string, number>;
-  /** The blocks' records: a raster drawn again after a save loads them, as the import's batches do. */
-  blockRecords: CellRecords;
-  /** The redraws after the saves, one after another. */
+  /** The redraws after the saves, one after another: what the saves since the last one changed, and whether one waits to start. */
   redraws: Promise<void>;
+  undrawn: SavedChange | null;
+  redrawWaits: boolean;
   /** The layouts' cells' numbers in `cells`, by server name. */
   cellNumbers: Map<string, number>;
+  /** The cells whose tiles the page was given, by number. An edit draws those again; the others are drawn when they are wanted. */
+  drawnCells: Set<number>;
+  /** The records of the drawn cells the running edit read, by name: it draws them again, and reads each once for both. */
+  editCells: Map<string, { version: number; records: CellRecords }>;
   /**
    * The cells, by number, of the loaded entities a modify command changed (§5.37), by handle: a command, an undo or a
    * redo that changes one draws its cell again.
@@ -274,6 +313,10 @@ export interface Opened {
   crs: string;
   /** Styles PRD D29, D31: the drawing's scale, the tables style commands change, the print-size symbols' instances. */
   styles: StylesState;
+  /** The survey points, read when something first needs them (surveying PRD D3). */
+  points: DrawingPoints;
+  /** Whether the page shows them, and so wants to know each change (surveying PRD D4). */
+  watchingPoints: boolean;
   /** Styles PRD D23: the drawing's name (the group of its items) and kind. */
   name: string;
   kind: DrawingKind;
@@ -283,6 +326,13 @@ export interface Opened {
 const stylesHost = (view: Opened): StylesHost => ({
   view,
   recorded: (command) => recorded(view, command),
+  prepare: (command) => {
+    view.builder.apply(command.operations);
+    // The tables as they now are, for what the same command still adds.
+    noteLinks(view, command.operations.filter((operation): operation is RecordOperation => operation.op !== 'header'));
+    notePrepared(view, command.operations);
+  },
+  associated: (owner, command) => withAssociates(view, owner, command),
   applyEdit: (operations, owners, started, refused, said) => applyEdit(view, operations, owners, started, refused, said),
   readShapes: (entities, track) => readShapes(view, entities, track),
   placeNew: (owner, document, entities, operations) => placeNew(view, owner, document, entities, operations),
@@ -327,6 +377,9 @@ async function fetchBytes(cache: ByteCache | null, name: string, url: string, ac
 /** A cache name: the drawing, its generation and the item, at its version, which the cache drops older ones by (§5.45). */
 const cacheName = (key: string, generation: string, item: string, version: number): string =>
   cacheFileName(`${key}~${generation}~${item.replace(/[:/]/g, '_')}`, version);
+
+/** A cell's survey points in the cache (surveying PRD D3). Another way to write them is another name: `points1` is the first. */
+const pointsName = (view: Opened, cell: string, version: number): string => cacheName(view.key, view.generation, `points2:${cell}`, version);
 
 async function inBatches<T>(items: readonly T[], size: number, each: (item: T) => Promise<void>): Promise<void> {
   for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(each));
@@ -445,7 +498,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   const layersHandle = document.layers.handle.toString(16).toUpperCase();
   const lineTypesHandle = document.lineTypes.handle.toString(16).toUpperCase();
   const textStylesHandle = document.textStyles.handle.toString(16).toUpperCase();
-  current = {
+  const opening: Opened = {
     key,
     generation,
     cells,
@@ -465,16 +518,19 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
     contentHead: index.head,
     layoutOwners: opened.map((layout) => layout.owner),
     cellVersions: new Map(index.cells.map((cell) => [cell.cell, cell.version])),
-    blockRecords,
     redraws: Promise.resolve(),
+    undrawn: null,
+    redrawWaits: false,
     cellNumbers: new Map(cells.map((cell, number) => [cell.name, number])),
+    drawnCells: new Set(),
+    editCells: new Map(),
     changedCells: new Map(),
     edits: Promise.resolve(),
     groupRecords: new Map([...head.records].filter(([, record]) => record.$t === 'Group' || record.$t === 'CadDictionary')),
     hidden: new HiddenObjects(),
     rootHandle,
     appIdsHandle,
-    linkRecords: new Map([...head.records].filter(([handle, record]) => handle === appIdsHandle || (record.$t === 'XRecord' && record['name'] === LINK_RECORD) || isMercatorAppId(record))),
+    linkRecords: new Map([...head.records].filter(([handle, record]) => handle === appIdsHandle || isKeptRecord(record) || isMercatorAppId(record))),
     layersHandle,
     layerRecords: new Map([...head.records].filter(([handle, record]) => handle === layersHandle || record.$t === 'Layer')),
     lineTypesHandle,
@@ -482,9 +538,27 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
     styleRecords: new Map([...head.records].filter(([handle, record]) => handle === lineTypesHandle || handle === textStylesHandle || record.$t === 'LineType' || record.$t === 'TextStyle')),
     crs: index.crs ?? '',
     styles: initStyles(head, document, rootHandle),
+    points: new DrawingPoints({
+      appIds: () => opening.styles.appIds,
+      cells: () => [...opening.cellVersions].filter(([cell]) => opening.layoutOwners.includes(cell.split(':')[0])),
+      text: (cell) => cellTextOf(opening, cell),
+      kept: async (cell, version) => {
+        const bytes = await opening.cache?.get(pointsName(opening, cell, version));
+        return bytes === null || bytes === undefined ? null : readCellText(bytes).catch(() => null);
+      },
+      keep: (cell, version, survey) => {
+        const { cache } = opening;
+        if (cache !== null) void gzipText(survey).then((bytes) => cache.put(pointsName(opening, cell, version), bytes)).catch(() => undefined);
+      },
+    }),
+    watchingPoints: false,
     name: index.name,
     kind: index.kind ?? 'Drawing',
   };
+  opening.points.progress = () => {
+    if (opening.watchingPoints) postPoints(opening, post);
+  };
+  current = opening;
   const hiddenObjects = current.hidden;
   current.builder.hidden = (handle) => hiddenObjects.isHidden(handle);
   // Styles PRD D37: the UCS table and the header's active system, posted after the page's `opened` (below) has reset what it holds.
@@ -520,6 +594,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   // Styles PRD D29: the drawing's scale, for the status bar and the renderer's print sizes.
   post({ type: 'scale', scale: current.styles.scale });
   post({ type: 'drawingUnit', insUnits: current.styles.insUnits });
+  post({ type: 'surveyCodes', codes: keptCodes(current) });
   openUcs(head, ucsTable, { post });
 }
 
@@ -590,6 +665,7 @@ async function loadCells(view: Opened, batch: number[]): Promise<void> {
     for (const scene of scenes) for (const tile of scene.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
     Object.assign(stats, view.builder.timings);
     for (const key of ['fetchMs', 'parseMs', 'sceneMs', 'openMs', 'blocksMs', 'cellsMs', 'drawMs'] as const) stats[key] = Math.round(stats[key]);
+    for (const cell of batch) view.drawnCells.add(cell);
     post({ type: 'cells', cells: batch.map((cell, i) => ({ cell, tiles: scenes[i].tiles })), stats }, [...transfer]);
     // Styles PRD D31: the INSERTs of print-size symbols in these cells are not in the tiles; they go to the GPU as instances.
     scanInstances(view, view.builder.entities(keyed).entities.flat().map(([, entity]) => entity), post);
@@ -603,19 +679,8 @@ async function loadCells(view: Opened, batch: number[]): Promise<void> {
  * viewport stands at its place in its paper space and knows its ID. A layout is a few cells (1 to 4 on the kept DWG).
  */
 async function viewportsOf(view: Opened, owner: string): Promise<ViewportView[]> {
-  const cells = view.cells.filter((cell) => cell.owner === owner);
-  const bodies = await Promise.all(
-    cells.map((cell) =>
-      fetchBytes(
-        view.cache,
-        cacheName(view.key, view.generation, cell.name, cell.version),
-        `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`,
-        'application/gzip',
-      ),
-    ),
-  );
-  const partial = PartialDocument.open(view.head);
-  const records = await Promise.all(bodies.map((body) => readCellRecords(body.bytes)));
+  const records = await Promise.all(view.saves.cellsOf(owner).map(({ cell }) => cellRecordsOf(view, cell)));
+  const partial = PartialDocument.open(savedHead(view).head);
   for (const cellRecords of records) partial.load(cellRecords);
   const viewports: ViewportView[] = [];
   for (const cellRecords of records) {
@@ -644,25 +709,35 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
   const started = performance.now();
   let command: Command | null;
   let operations: readonly Operation[] = [];
+  const said: string[] = [];
   if (request.type === 'draw') {
+    const surveyed = request.drafts.some((draft) => draft.kind === 'point' && draft.survey !== undefined);
+    // The next number is the whole drawing's to give (surveying PRD D5).
+    if (surveyed) await view.points.read();
     const { document } = view.builder.entities([]);
     const owner = document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === request.owner);
     if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
-    // Styles PRD D39: TEXT's and MTEXT's entities, in the current text style, join the drafts.
-    const entities = [...request.drafts.map(draftEntity), ...textEntities(document, request.texts ?? [], request.scale)];
-    // Linked mode (§5.42): a vertex at a snapped point shares a node; the entities there change in the same command.
-    const linked = await linkNewEntities(view, request.owner, entities, request.links ?? []);
     // The user's current style (#761 §4.4): its layer, colour, linetype and lineweight, else the header's current layer.
     const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
-    const chosen = inCurrentStyle(entities, request.current ?? [], tables, currentLayer(document));
-    // Styles PRD D43: new shapes go on Edit layers only; the first Edit layer takes them when the chosen one is not, and none refuses.
-    const layer = editLayerFor(chosen, new DrawContext(document).layers);
+    const current = request.current ?? [];
+    // Styles PRD D43: new shapes go on Edit layers only; the first Edit layer takes them when the chosen one is not, and none
+    // refuses, before anything is added to the drawing.
+    const layer = editLayerFor(inCurrentStyle([], current, tables, currentLayer(document)), new DrawContext(document).layers);
     if (layer === undefined) {
       post({ type: 'said', message: 'noEditLayer' });
       return;
     }
+    const setup = surveyed ? surveySetup(stylesHost(view), request.name, request.pointLabels) : null;
+    const drawn = setup === null ? { entities: request.drafts.map(draftEntity), taken: false } : surveyEntities(request.drafts, setup, view.points.index);
+    if (drawn.taken) said.push('pointNumberTaken');
+    // Styles PRD D39: TEXT's and MTEXT's entities, in the current text style, join the drafts.
+    const entities = [...drawn.entities, ...textEntities(document, request.texts ?? [], request.scale)];
+    // Linked mode (§5.42): a vertex at a snapped point shares a node; the entities there change in the same command.
+    const linked = await linkNewEntities(view, request.owner, entities, request.links ?? []);
+    inCurrentStyle(entities, current, tables, layer);
     command = addEntitiesCommand(request.name, entities, owner, layer, view.seed);
     placeNew(view, request.owner, document, entities, command.operations);
+    if (setup !== null) command = joined(setup.command, command);
     if (linked.length > 0) command = withReplaced(command, replaceCommand(request.name, linked));
     // The first link of a drawing registers its application id (§5.42): in the same command, so undo takes it back.
     if (linked.length > 0 || entities.some((entity) => linksOf(entity).size > 0)) command = withAppId(view, command);
@@ -675,7 +750,7 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     command = view.history.redo();
     operations = command?.operations ?? [];
   }
-  await applyEdit(view, operations, command === null ? [] : ownersOf(command), started);
+  await applyEdit(view, operations, command === null ? [] : ownersOf(command), started, [], said);
 }
 
 /**
@@ -684,23 +759,49 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
  * it, and its cell is drawn again afterwards; a copy only reads.
  */
 async function readShapes(view: Opened, entities: readonly SelectedEntity[], track: boolean): Promise<{ entity: Entity; records: [string, RecordObject][] }[]> {
-  const found: { entity: Entity; records: [string, RecordObject][] }[] = [];
-  for (const { handle, cell } of entities) {
-    // A new entity's cell, or a saved one's, is the saves' to know; the edit layer holds its records.
-    const name = cell !== null ? view.cells[cell]?.name : view.saves.cellOf(handle);
-    const stored = typeof name === 'string' && view.cellVersions.has(name);
-    const entity = view.builder.entityRecords(handle, stored ? { key: name, records: await cellRecordsOf(view, name) } : null);
-    if (entity === null) continue;
-    found.push(entity);
-    if (!track || typeof name !== 'string') continue;
-    const { document } = view.builder.entities([]);
-    const { box, primitives } = importMeasure(entity.entity, measureContextOf(document), new BlockBoxes(), []);
-    for (const [key] of entity.records) {
-      view.saves.loaded(key, key === handle ? { cell: name, entity: true, primitives, box } : { cell: name, entity: false, primitives: 0, box: null });
-    }
+  const found = await inCells(view, entities, ({ handle, cell }, name, records) => {
+    const entity = view.builder.entityRecords(handle, records);
+    if (entity === null || !track || name === null) return entity;
+    noteLoaded(view, handle, entity, name);
     if (cell !== null) view.changedCells.set(handle, cell);
+    return entity;
+  });
+  return found.filter((entity) => entity !== null);
+}
+
+/** An entity's records are its cell's: a change is saved there, measured as the import measured it. */
+function noteLoaded(view: Opened, handle: string, { entity, records }: { entity: Entity; records: [string, RecordObject][] }, cell: string): void {
+  const { document } = view.builder.entities([]);
+  const { box, primitives } = importMeasure(entity, measureContextOf(document), new BlockBoxes(), []);
+  for (const [key] of records) {
+    view.saves.loaded(key, key === handle ? { cell, entity: true, primitives, box } : { cell, entity: false, primitives: 0, box: null, with: handle });
   }
-  return found;
+}
+
+/**
+ * What `each` makes of the entities, in their order, with the cell each lies in: its name, and its records where the server has
+ * it. The entities are gone through cell by cell, so each cell is read once, and only the cells that the edit will draw again
+ * are held: thousands lie in a few.
+ */
+async function inCells<T>(
+  view: Opened,
+  entities: readonly SelectedEntity[],
+  each: (entity: SelectedEntity, cell: string | null, records: KeyedCellRecords | null) => T,
+): Promise<T[]> {
+  const groups = new Map<string | null, number[]>();
+  entities.forEach(({ handle, cell }, i) => {
+    // A new entity's cell, or a saved one's, is the saves' to know; the edit layer holds its records.
+    const name = (cell !== null ? view.cells[cell]?.name : view.saves.cellOf(handle)) ?? null;
+    const group = groups.get(name);
+    if (group === undefined) groups.set(name, [i]);
+    else group.push(i);
+  });
+  const made: T[] = new Array<T>(entities.length);
+  for (const [name, places] of groups) {
+    const records = name !== null && view.cellVersions.has(name) ? { key: name, records: await editedCellOf(view, name) } : null;
+    for (const place of places) made[place] = each(entities[place], name, records);
+  }
+  return made;
 }
 
 /**
@@ -712,7 +813,17 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   const started = performance.now();
   // Styles PRD D27, D28: Insert symbol, Hotspot, Snap point and a point's symbol, with copy on use in the same command.
   if (request.change.kind === 'symbol') {
-    await symbolModify(stylesHost(view), { name: request.name, owner: request.owner, entities: request.entities, op: request.change.op, uses: request.styles, scale: view.styles.scale, current: request.current });
+    await symbolModify(stylesHost(view), { name: request.name, owner: request.owner, entities: request.entities, op: request.change.op, uses: request.styles, scale: view.styles.scale, current: request.current, pointLabels: request.pointLabels });
+    return;
+  }
+  // Surveying PRD D5: each point gets a number of its own.
+  if (request.change.kind === 'renumber') {
+    await renumberPoints(stylesHost(view), request, request.change);
+    return;
+  }
+  // Surveying PRD D23: the parcel becomes a closed shape for every part.
+  if (request.change.kind === 'divide') {
+    await divideParcel(stylesHost(view), request, request.change);
     return;
   }
   const found = await readShapes(view, request.entities, true);
@@ -732,12 +843,14 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     command = await kernelCommand(view, request.name, request.owner, found, change.op, refused, said);
     // Split's shared node (D8) may be the drawing's first link, which registers its application id (§5.42).
     if (command !== null && change.op.op === 'split' && change.op.link === true) command = withAppId(view, command);
+  } else if (change.kind === 'labels') {
+    command = labelCommand(view, request.name, found, said);
   } else if (change.kind === 'node') {
     command = nodeCommand(view, request.name, found, change.op, said);
     // The first link of a drawing registers its application id (§5.42).
     if (command !== null && change.op.op === 'linkVertices') command = withAppId(view, command);
   } else if (change.kind === 'grip' || change.kind === 'properties' || change.kind === 'match' || change.kind === 'style') {
-    command = await changeEntities(view, request.name, found, change, refused, request.owner, styled.patterns);
+    command = await changeEntities(view, request.name, found, change, refused, request.owner, request.pointLabels, styled.patterns);
     // A comment, or a plane's fill, is MERCATOR xdata, which both file formats drop unless its application id is registered
     // (styles PRD D42, D34): the first one registers it in the same command.
     if (command !== null && change.kind === 'properties' && change.changes.some((c) => c.key === 'comment')) command = withAppId(view, command, COMMENT_APP);
@@ -754,7 +867,9 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
         const handles = copy ? new Map(records.map(([key]) => [key, view.seed.take()])) : undefined;
         const entity = view.builder.detached(records, handles)[0] as Entity;
         try {
-          transformEntity(entity, matrix);
+          // A fit onto points can stretch (surveying PRD D21): the matrix is then no similarity, and arcs stay arcs.
+          if (change.kind === 'transform' && change.affine === true) convertEntity(entity, ([x, y]) => [matrix[0] * x + matrix[2] * y + matrix[4], matrix[1] * x + matrix[3] * y + matrix[5]]);
+          else transformEntity(entity, matrix);
           changed.push({ records, entity });
         } catch (error) {
           if (!(error instanceof TransformRefused)) throw error;
@@ -763,7 +878,10 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
       }
     }
     // Nodes (§5.42): a copy has none; a move frees what it shares with geometry it leaves, and the rest goes along.
-    if (copy) changed.forEach((c) => detachVertices(c.entity, null));
+    if (copy) {
+      changed.forEach((c) => detachVertices(c.entity, null));
+      changed.forEach((c) => leaveSurvey(c.entity));
+    }
     // Styles PRD D35: a copied plane names the copies of its boundary, or is not associative.
     if (copy) remapCopies(changed.map((c) => ({ old: c.records[0][0], entity: c.entity })));
     else await nodesAfterMove(view, request.owner, changed.map((c) => c.entity), said);
@@ -1010,6 +1128,20 @@ async function liveEntity(view: Opened, { handle, cell }: SelectedEntity, loaded
   return view.builder.entityRecords(handle, { key: name, records: await records });
 }
 
+/** ARRANGELABELS (surveying PRD D7): the survey points among the selection whose labels find a better place, as one command. */
+function labelCommand(view: Opened, name: string, found: readonly Records[], said: string[]): Command | null {
+  const points = found.flatMap(({ records }) => {
+    const entity = view.builder.detached(records)[0] as Entity;
+    return isSurveyPoint(entity) ? [{ records, entity }] : [];
+  });
+  const moved = new Set(arrangeLabels(points.map((point) => point.entity), labelShows));
+  if (moved.size === 0) {
+    said.push(points.length === 0 ? 'labelsNoPoints' : 'labelsInPlace');
+    return null;
+  }
+  return replaceCommand(name, points.filter((point) => moved.has(point.entity)));
+}
+
 /**
  * A grip edit, the panel's rows or match properties (§5.38): each entity's records copied out of the document and changed
  * (with `copy`, a stretched copy under new handles), then put in place of the old ones as one command. An entity the
@@ -1023,8 +1155,13 @@ async function changeEntities(
   change: Extract<Modification, { kind: 'grip' | 'properties' | 'match' | 'style' }>,
   refused: string[],
   owner: string,
+  pointLabels: PointLabelNames,
   patterns: readonly PatternPlan[] = [],
 ): Promise<Command | null> {
+  // Surveying PRD D1: a POINT that gets a number becomes a survey point, whose labels have layers of their own.
+  const changesOf = (entity: Entity): readonly PropertyChange[] =>
+    change.kind === 'properties' ? change.changes : change.kind === 'style' ? (change.changes[shapeKindOf(entity)] ?? []) : [];
+  const survey = found.some((f) => becomesSurveyPoint(f.entity, changesOf(f.entity))) ? surveySetup(stylesHost(view), name, pointLabels) : null;
   const { document } = view.builder.entities([]);
   // Styles PRD D34: a style drawing's pattern the change names is drawn from its plan, already at the drawing's scale.
   const plans = new Map(patterns.map((plan) => [plan.name, plan]));
@@ -1035,6 +1172,7 @@ async function changeEntities(
       const plan = plans.get(name);
       return plan === undefined ? null : patternPlanLines(plan, scale, angle);
     },
+    labels: survey?.style ?? pointLabelStyle(view),
   };
   const printScale = view.styles.scale;
   let matched: PropertyChange[] = [];
@@ -1055,7 +1193,8 @@ async function changeEntities(
   const moves: { node: string; from: Vec2; to: Vec2 }[] = [];
   for (const { entity: live, records } of found) {
     const handles = copy ? new Map(records.map(([key]) => [key, view.seed.take()])) : undefined;
-    const entity = view.builder.detached(records, handles)[0] as Entity;
+    let entity = view.builder.detached(records, handles)[0] as Entity;
+    if (survey !== null && entity instanceof Point && becomesSurveyPoint(entity, changesOf(entity))) entity = pointToSurveyPoint(entity, survey.block, {}, survey.style);
     let done = false;
     if (change.kind === 'grip') {
       for (const move of change.grips) {
@@ -1067,7 +1206,10 @@ async function changeEntities(
           if (node !== null) moves.push({ node, from: move.at, to: move.to });
         }
       }
-      if (done && copy) detachVertices(entity, null);
+      if (done && copy) {
+        detachVertices(entity, null);
+        leaveSurvey(entity);
+      }
     } else if (change.kind === 'style') {
       // A tab of the Properties panel (#811 D2): each entity takes its own kind's changes, and a selected plane's
       // boundary entity the Border's too.
@@ -1101,7 +1243,7 @@ async function changeEntities(
   }
   if (changed.length === 0) return null;
   changed.push(...neighbours.values());
-  if (!copy) return replaceCommand(name, changed);
+  if (!copy) return survey === null ? replaceCommand(name, changed) : joined(survey.command, replaceCommand(name, changed));
   const copies = changed.map((c) => c.entity);
   const command = newEntitiesCommand(name, copies);
   for (const owner of new Set(copies.map((c) => handleKeyOf(c.owner)))) {
@@ -1141,14 +1283,18 @@ async function answerProperties(view: Opened, request: Extract<ViewRequest, { ty
   const planes = entities.filter((entity) => shapeKindOf(entity) === 'plane');
   const boundary = planes.length === 0 ? [] : await boundaryEntities(view, planes, new Set());
   const kinds = new Set(entities.map(shapeKindOf));
+  // The points of a style drawing mark places in a style: they have no number or height.
+  const own = (rows: PropertyRow[]): PropertyRow[] => (view.kind === 'Drawing' ? rows : rows.filter((row) => !SURVEY_ROWS.has(row.key)));
+  const groups = kindRows(entities);
+  if (groups?.point !== undefined) groups.point = { ...groups.point, rows: own([...groups.point.rows]) };
   post({
     type: 'properties',
     seq: request.seq,
-    rows: entities.length === 0 ? currentProperties(document.header, request.current) : shapeRows(entities),
+    rows: entities.length === 0 ? currentProperties(document.header, request.current) : own(shapeRows(entities)),
     selected: entities.length,
     layers: document.layers.entries().map((layer) => layer.name),
     linetypes: document.lineTypes.entries().map((lineType) => lineType.name),
-    kinds: kindRows(entities),
+    kinds: groups,
     kind: kinds.size === 1 ? [...kinds][0] : null,
     planes: planes.length,
     border: borderRows(boundary.map((b) => b.entity)),
@@ -1238,22 +1384,16 @@ async function organise(view: Opened, request: Extract<ViewRequest, { type: 'org
 
 /** A selected entity's records, taken as a modify command takes them (§5.37), with the cell they came from. */
 async function takeRecords(view: Opened, entities: readonly SelectedEntity[]): Promise<{ entity: Entity; records: [string, RecordObject][]; cell: number | null }[]> {
-  const found: { entity: Entity; records: [string, RecordObject][]; cell: number | null }[] = [];
-  for (const { handle, cell } of entities) {
-    const name = cell !== null ? view.cells[cell]?.name : view.saves.cellOf(handle);
-    const stored = typeof name === 'string' && view.cellVersions.has(name);
-    const entity = view.builder.entityRecords(handle, stored ? { key: name, records: await cellRecordsOf(view, name) } : null);
-    if (entity === null) continue;
-    found.push({ ...entity, cell });
-    if (typeof name !== 'string') continue;
-    const { document } = view.builder.entities([]);
-    const { box, primitives } = importMeasure(entity.entity, measureContextOf(document), new BlockBoxes(), []);
-    for (const [key] of entity.records) {
-      view.saves.loaded(key, key === handle ? { cell: name, entity: true, primitives, box } : { cell: name, entity: false, primitives: 0, box: null });
+  const found = await inCells(view, entities, ({ handle, cell }, name, records) => {
+    const entity = view.builder.entityRecords(handle, records);
+    if (entity === null) return null;
+    if (name !== null) {
+      noteLoaded(view, handle, entity, name);
+      if (cell !== null) view.changedCells.set(handle, cell);
     }
-    if (cell !== null) view.changedCells.set(handle, cell);
-  }
-  return found;
+    return { ...entity, cell };
+  });
+  return found.filter((entity) => entity !== null);
 }
 
 /**
@@ -1464,7 +1604,7 @@ async function collectEntities(
     if (own === null) return;
     if (cell !== null && document !== null) {
       const { box, primitives } = importMeasure(own.entity, measureContextOf(document), new BlockBoxes(), []);
-      for (const [key] of own.records) view.saves.loaded(key, key === handle ? { cell: cell.key, entity: true, primitives, box } : { cell: cell.key, entity: false, primitives: 0, box: null });
+      for (const [key] of own.records) view.saves.loaded(key, key === handle ? { cell: cell.key, entity: true, primitives, box } : { cell: cell.key, entity: false, primitives: 0, box: null, with: handle });
       const number = view.cells.findIndex((c) => c.name === cell.key);
       if (number >= 0) view.changedCells.set(handle, number);
     }
@@ -1493,6 +1633,9 @@ const withReplaced = (command: Command, other: Command): Command => ({
   operations: [...command.operations, ...other.operations],
   inverses: [...other.inverses, ...command.inverses],
 });
+
+/** What the drawing as a whole keeps of Mercator's, in its own dictionary: the link mode, and the codes of its surveys. */
+const isKeptRecord = (record: RecordObject): boolean => record.$t === 'XRecord' && (record['name'] === LINK_RECORD || record['name'] === CODES_RECORD);
 
 /** The head's records that hold the link mode and the application id: the root dictionary's, and the ones the mode adds. */
 const modeRecordsOf = (view: Opened): Map<string, RecordObject> => new Map([...view.groupRecords, ...view.linkRecords]);
@@ -1577,6 +1720,7 @@ function ucsHost(view: Opened): UcsWorkerHost {
 /** Styles PRD D45: an import's paste goes through the shape clipboard's, placed by a matrix. */
 function importHost(view: Opened): Parameters<typeof handleImportInto>[1] {
   return {
+    read: readImport,
     paste: (payload, request, matrix) => pastePayload(view, payload, request.seq, request.owner, request.name, [0, 0], [], matrix),
     post: (response) => post(response),
   };
@@ -1734,7 +1878,7 @@ async function copiedPayload(
     if (block === undefined) return undefined;
     const entities: ClipboardShape[] = [];
     for (const inner of block.entities) {
-      const read = view.builder.entityRecords(hexKey(inner.handle), { key: 'blocks', records: view.blockRecords });
+      const read = view.builder.definitionRecords(hexKey(inner.handle));
       if (read !== null) entities.push(read.records);
     }
     return { base: [block.blockEntity.basePoint.x, block.blockEntity.basePoint.y], entities };
@@ -1748,6 +1892,11 @@ async function copiedPayload(
   const extents = extentsOf(kept.map((f) => importMeasure(f.entity, context, new BlockBoxes(), []).box));
   const payload = skipped.length === 0 ? whole : buildClipboardPayload(id, source, null, shapes, heads, definitionOf);
   return { payload: { ...payload, extents, base }, skipped, kept };
+}
+
+/** A command the user gave stopped on an error: the page says so, where an answer would have been. */
+function commandFailed(error: unknown): void {
+  post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false, command: true });
 }
 
 /** COPY and CUT of the shape clipboard: the payload goes to IndexedDB, the page gets the metadata; a cut erases in one command. */
@@ -1770,7 +1919,24 @@ async function pasteShapes(view: Opened, request: Extract<ViewRequest, { type: '
     post({ type: 'shapesPasted', seq: request.seq, handles: [], count: 0, skipped: [], refused: 'empty', sourceCrs: '', targetCrs: view.crs, crsUnknown: false });
     return;
   }
-  await pastePayload(view, stored, request.seq, request.owner, request.name, pasteDelta(request.mode, request.offset, stored.base, stored.extents));
+  await pastePayload(view, stored, request.seq, request.owner, request.name, pasteDelta(request.mode, request.offset));
+}
+
+/**
+ * Paste special (surveying PRD D31): the clipboard under a plan. With the axes as they are, the plan is one matrix, which is a
+ * paste's placement; with them exchanged, each shape goes through the exchange (`fit/paste-special-worker.ts`). Its preview is the
+ * same paste, not recorded: what follows the cursor is what the click puts down.
+ */
+async function pasteSpecialShapes(view: Opened, request: Extract<ViewRequest, { type: 'pasteSpecial' | 'pastePreview' }>): Promise<void> {
+  const stored = await readClipboard();
+  if (stored === null || stored.count === 0) {
+    post({ type: 'shapesPasted', seq: request.seq, handles: [], count: 0, skipped: [], refused: 'empty', sourceCrs: '', targetCrs: view.crs, crsUnknown: false });
+    return;
+  }
+  const { plan } = request;
+  const special = specialPaste(stored.shapes, plan, stored.base);
+  const preview = request.type === 'pastePreview';
+  await pastePayload(view, stored, request.seq, request.owner, preview ? 'preview' : request.name, [0, 0], [], special === null ? wholePlan(plan) : null, special, preview ? 'preview' : 'special');
 }
 
 /** DUPLICATE: copy and paste in one command, the clipboard left alone. */
@@ -1795,6 +1961,11 @@ async function pastePayload(
   // Styles PRD D45: an import into the drawing places its shapes by a matrix (the CRS transformed, or the active system), and
   // is no paste from another drawing, so the CRS refusal does not apply.
   placement: Similarity | null = null,
+  // Surveying PRD D31: paste special with exchanged axes, shape by shape; its `placement` stays null then.
+  special: SpecialPaste | null = null,
+  // Paste special is a paste from the clipboard, not an import: another coordinate system still refuses it. A preview records
+  // nothing, and answers with the outlines.
+  purpose: 'paste' | 'special' | 'preview' = 'paste',
 ): Promise<void> {
   const started = performance.now();
   const answer = (handles: SelectedEntity[], skipped: SkippedShapes[], refused: 'crs' | 'empty' | null): void =>
@@ -1814,7 +1985,7 @@ async function pastePayload(
     answer([], [], 'empty');
     return;
   }
-  if (placement === null && crsRefusal(payload.source.crs, view.crs) !== null) {
+  if ((placement === null || purpose !== 'paste') && crsRefusal(payload.source.crs, view.crs) !== null) {
     answer([], [], 'crs');
     return;
   }
@@ -1866,6 +2037,8 @@ async function pastePayload(
       const table = view.layerRecords.get(handle) ?? view.styleRecords.get(handle);
       if (table !== undefined) tables.set(handle, table);
     }
+    // A row is a record on its own: what it refers to is another row, or nothing here.
+    const remapRow = shapeRemapper(payload.heads, targets as HeadTargets, (key) => `~${key}`);
     const add = (
       kind: 'lineTypes' | 'textStyles' | 'layers',
       tableHandle: string,
@@ -1874,7 +2047,7 @@ async function pastePayload(
     ): void => {
       const table = tables.get(tableHandle);
       if (table === undefined) return;
-      const source = remapHeadReferences(row.record, payload.heads, targets as HeadTargets, new Set()).value;
+      const [[, source]] = remapRow([[row.handle, row.record]]);
       const handle = view.seed.take();
       const added = make([tableHandle, table], source, handle);
       if ('refused' in added) return;
@@ -1907,7 +2080,8 @@ async function pastePayload(
         take: () => view.seed.take(),
         loadedHead: (handle) => view.saves.loaded(handle, HEAD_PLACE),
         placedHead: (handle) => view.saves.placed(handle, HEAD_PLACE),
-        placedEntity: (handle, blockHandle, isEntity) => view.saves.placed(handle, { cell: view.saves.cellFor(blockHandle, null), entity: isEntity, primitives: 0, box: null }),
+        placedEntity: (handle, blockHandle, entity) =>
+          view.saves.placed(handle, { cell: view.saves.cellFor(blockHandle, null), entity: entity === handle, primitives: 0, box: null, with: entity === handle ? undefined : entity }),
       });
       if (made !== null) command = withReplaced(command, made);
     }
@@ -1920,37 +2094,59 @@ async function pastePayload(
   const copies: Entity[] = [];
   const refused: string[] = [];
   const moved = dx !== 0 || dy !== 0;
+  let linked = false;
+  let added: Command | null = null;
+  let outlines: Draft[] = [];
+  // From another drawing, the shapes take their new handles as their references are led here: the two drawings' handles are
+  // never looked up side by side.
+  const remap = same ? null : shapeRemapper(payload.heads, targets as HeadTargets, (key) => hexKey(handles.get(key)!));
   try {
     for (const shape of shapes) {
-      // From another drawing, a reference out of the shape that is no head row names nothing here (S7): it is dropped.
-      const inside = new Set(shape.map(([key]) => key));
-      const records = same ? shape : shape.map(([key, record]): [string, RecordObject] => [key, remapHeadReferences(record, payload.heads, targets as HeadTargets, inside).value]);
-      const entity = view.builder.detached(records, handles)[0] as Entity;
+      let entity = (remap === null ? view.builder.detached(shape, handles) : view.builder.detached(remap(shape)))[0] as Entity;
       entity.owner = ownerRecord;
       try {
-        // A placement matrix (an import, D45) or a plain move.
-        if (placement !== null) transformEntity(entity, placement);
-        else if (moved) transformEntity(entity, translation(dx, dy));
+        if (special !== null) {
+          // D31: seen from the front or the side; what has no height, or no rule, is left out and counted.
+          const shown = specialShape(special, entity);
+          if ('left' in shown) {
+            refused.push(shown.left);
+            continue;
+          }
+          entity = shown.entity;
+          entity.owner = ownerRecord;
+        } else if (placement !== null) {
+          // A placement matrix (an import, D45) or a plain move.
+          transformEntity(entity, placement);
+        } else if (moved) transformEntity(entity, translation(dx, dy));
         copies.push(entity);
       } catch (error) {
         if (!(error instanceof TransformRefused)) throw error;
         refused.push(error.typeName);
       }
     }
+    // At a point, the shapes hang by their corner, which is that of their outlines as they are now.
+    const drawn = special?.plan.at === undefined ? [] : outlinesOf(document, copies);
+    const move = special === null ? null : placeSpecial(special, copies, previewOutlines(drawn, 0).flat());
+    if (purpose === 'preview') outlines = move === null ? drawn : simplified(drawn.map((draft) => transformDraft(draft, move)));
+    else if (copies.length > 0) {
+      const entityHandles = new Map(shapes.filter((shape) => shape[0] !== undefined).map((shape) => [parseInt(shape[0][0], 16), handles.get(shape[0][0])!] as const));
+      linked = relinkCopies(copies, entityHandles, [dx, dy], newJunction(view));
+      copies.forEach(leaveSurvey);
+      added = newEntitiesCommand(name, copies);
+      placeNew(view, owner, document, copies, added.operations);
+    }
   } catch (error) {
+    // The drawing is left as it was, without the rows put above.
     if (command.operations.length > 0) view.builder.apply(command.inverses);
     throw error;
   }
   const left = mergeSkipped(copySkipped, skipped, countByType(refused));
-  if (copies.length === 0) {
+  if (added === null) {
     if (command.operations.length > 0) view.builder.apply(command.inverses);
-    answer([], left, null);
+    if (purpose === 'preview') post({ type: 'pastePreview', seq, count: copies.length, drafts: outlines, skipped: left });
+    else answer([], left, null);
     return;
   }
-  const entityHandles = new Map(shapes.filter((shape) => shape[0] !== undefined).map((shape) => [parseInt(shape[0][0], 16), handles.get(shape[0][0])!] as const));
-  const linked = relinkCopies(copies, entityHandles, [dx, dy], newJunction(view));
-  const added = newEntitiesCommand(name, copies);
-  placeNew(view, owner, document, copies, added.operations);
   command = withReplaced(command, added);
   if (linked) command = withAppId(view, command);
   command = recorded(view, command);
@@ -1960,6 +2156,32 @@ async function pastePayload(
     left,
     null,
   );
+}
+
+/** Above this many outlines a preview is the box round them: it is drawn again at each move of the cursor. */
+const PREVIEW_OUTLINES = 20_000;
+
+/** The outlines of entities that are in no cell, as their snaps draw them. */
+function outlinesOf(document: CadDocument, entities: readonly Entity[]): Draft[] {
+  const geometry = new EntityGeometry(new DrawContext(document), 'all');
+  const primitives: Primitive[] = [];
+  for (const entity of entities) for (const { sub } of geometry.items(entity)) geometry.primitives(entity, sub, primitives);
+  return primitiveDrafts(primitives);
+}
+
+/** Outlines as a preview draws them: a great many become the box round them. */
+function simplified(drafts: Draft[]): Draft[] {
+  if (drafts.length <= PREVIEW_OUTLINES) return drafts;
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const outline of previewOutlines(drafts, 0)) {
+    for (const [x, y] of outline) {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  return [{ kind: 'polyline', vertices: [[minX, minY, 0], [maxX, minY, 0], [maxX, maxY, 0], [minX, maxY, 0]], closed: true }];
 }
 
 /** How many of each type name, in the order first met. */
@@ -1984,13 +2206,13 @@ function noteLayers(view: Opened, operations: readonly RecordOperation[]): void 
   if (changed) post({ type: 'layers', layers: layerStatesOf(new DrawContext(view.builder.entities([]).document)) });
 }
 
-/** The head's link records after operations (a command, an undo, a redo), and the page told when the mode changed. */
+/** The head's link records and codes after operations (a command, an undo, a redo), and the page told when they changed. */
 function noteLinks(view: Opened, operations: readonly RecordOperation[]): void {
   let changed = false;
   for (const operation of operations) {
     if (operation.op === 'put') {
       const record = operation.record;
-      if (record.$t === 'XRecord' && record['name'] === LINK_RECORD) {
+      if (isKeptRecord(record)) {
         view.linkRecords.set(operation.handle, record);
         changed = true;
       } else if (operation.handle === view.appIdsHandle || isMercatorAppId(record)) {
@@ -2005,7 +2227,9 @@ function noteLinks(view: Opened, operations: readonly RecordOperation[]): void {
       view.linkRecords.delete(operation.handle);
     }
   }
-  if (changed) post({ type: 'linkMode', linked: storedLinkMode(view) });
+  if (!changed) return;
+  post({ type: 'linkMode', linked: storedLinkMode(view) });
+  post({ type: 'surveyCodes', codes: keptCodes(view) });
 }
 
 /**
@@ -2113,6 +2337,7 @@ async function applyEdit(
   noteTables(view, recordOps);
   noteLayers(view, recordOps);
   noteStyles(view, operations, post);
+  if (view.points.index.note(recordOps) && view.watchingPoints) postPoints(view, post);
   // Each entity put is measured again: a transform, or its undo, moved it, and the save redraws the rasters over the
   // box it had and the new one (M5b). A new entity's or an erase's undo's box is the one its place has.
   let context: DrawContext | null = null;
@@ -2127,7 +2352,7 @@ async function applyEdit(
   const cells = new Set<number>();
   for (const operation of recordOps) {
     const cell = view.changedCells.get(operation.handle);
-    if (cell !== undefined) cells.add(cell);
+    if (cell !== undefined && view.drawnCells.has(cell)) cells.add(cell);
   }
   await postEdited(view, owners, started, [...cells], refused, said);
 }
@@ -2168,7 +2393,7 @@ async function postEdited(
  */
 async function redrawCells(view: Opened, cells: readonly number[]): Promise<{ cell: number; tiles: Tile[]; snaps: PackedSnaps }[]> {
   if (cells.length === 0) return [];
-  const keyed = await Promise.all(cells.map(async (cell) => ({ key: view.cells[cell].name, records: await cellRecordsOf(view, view.cells[cell].name) })));
+  const keyed = await Promise.all(cells.map(async (cell) => ({ key: view.cells[cell].name, records: await editedCellOf(view, view.cells[cell].name) })));
   const scenes = view.builder.build(keyed);
   const { document, entities } = view.builder.entities(keyed);
   const geometry = geometryOf(document);
@@ -2177,24 +2402,32 @@ async function redrawCells(view: Opened, cells: readonly number[]): Promise<{ ce
 
 /**
  * Where a command's new entities are saved (§5.36): each one's cell, placed by its box as the import's tree would, with
- * what it draws; the records that travel with it go to its cell. The measure is the import's (`importMeasure`).
+ * what it draws; the records that travel with it go to its cell. The measure is the import's (`importMeasure`), and so is
+ * the division over cells when there are many.
  */
 function placeNew(view: Opened, owner: string, document: CadDocument, entities: readonly Entity[], operations: readonly Operation[]): void {
   const context = measureContextOf(document);
   const byHandle = new Map(entities.map((entity) => [entity.handle.toString(16).toUpperCase(), entity]));
-  let cell: string | null = null;
+  const added: { handle: string; with: string[]; primitives: number; box: [number, number, number, number] | null; bytes: number }[] = [];
   for (const operation of operations) {
     if (operation.op === 'header') continue;
+    const bytes = operation.op === 'put' ? JSON.stringify(operation.record).length : 0;
     const entity = byHandle.get(operation.handle);
     if (entity !== undefined) {
       const { box, primitives } = importMeasure(entity, context, new BlockBoxes(), []);
-      cell = view.saves.cellFor(owner, box);
-      view.saves.placed(operation.handle, { cell, entity: true, primitives, box });
-    } else {
-      if (cell === null) throw new Error(`The record ${operation.handle} comes before its entity.`);
-      view.saves.placed(operation.handle, { cell, entity: false, primitives: 0, box: null });
+      added.push({ handle: operation.handle, with: [], primitives, box, bytes });
+      continue;
     }
+    const last = added.at(-1);
+    if (last === undefined) throw new Error(`The record ${operation.handle} comes before its entity.`);
+    last.with.push(operation.handle);
+    last.bytes += bytes;
   }
+  const cells = view.saves.cellsFor(owner, added);
+  added.forEach(({ handle, with: others, primitives, box }, i) => {
+    view.saves.placed(handle, { cell: cells[i], entity: true, primitives, box });
+    for (const other of others) view.saves.placed(other, { cell: cells[i], entity: false, primitives: 0, box: null, with: handle });
+  });
 }
 
 /** The context entities are measured in for a save: one per document the builder opens. */
@@ -2236,45 +2469,100 @@ async function applyRemote(view: Opened, save: RemoteSave): Promise<void> {
   view.saves.remote(save);
   for (const op of save.ops) if (op.op !== 'head' && op.cell !== null) view.cellVersions.set(op.cell, save.version);
   for (const cell of save.cells) view.cellVersions.set(cell.cell, save.version);
+  // The points it changed are known by its records, so its cells need no second read.
+  if (view.points.index.note(operations) && view.watchingPoints) postPoints(view, post);
+  for (const op of save.ops) if (op.op !== 'head' && op.cell !== null) view.points.index.saved(op.cell, save.version);
+  for (const cell of save.cells) view.points.index.saved(cell.cell, save.version);
   // A removal names no owner: with one, every layout's edit layer is drawn again (a drawing has a few).
   const owners = operations.some((op) => op.op === 'remove') ? view.layoutOwners : ownersOf({ name: '', operations, inverses: [] });
   // The cells it changed that this tab drew (§5.37): drawn again without the records the edit layer now stands for.
   const cells = new Set<number>();
   for (const op of save.ops) {
-    if (op.op === 'head' || op.cell === null || !view.builder.holds(op.cell)) continue;
+    if (op.op === 'head' || op.cell === null) continue;
     const cell = view.cellNumbers.get(op.cell);
-    if (cell !== undefined) cells.add(cell);
+    if (cell !== undefined && view.drawnCells.has(cell)) cells.add(cell);
   }
   await postEdited(view, owners, started, [...cells]);
 }
 
-/** A save went through (§5.36): its cells take its version, and the rasters over it are drawn again, after any before. */
+/**
+ * The head and the blocks' records a document of saved cells opens with: the session's edits in them, and the layouts'
+ * entities left to their cells.
+ */
+function savedHead(view: Opened): { head: CadRecords; blocks: CellRecords } {
+  const layouts = new Set(view.layoutOwners);
+  return view.builder.currentRecords((handle) => {
+    const cell = view.saves.cellOf(handle);
+    return typeof cell === 'string' && layouts.has(cell.split(':')[0]);
+  });
+}
+
+/**
+ * A save went through (§5.36): its cells take its version, and the rasters over it are drawn again, after any before. A
+ * large edit goes in many saves, and its rasters are drawn once, after the last: drawing them in between held up the next
+ * save by 6 s each time, for a raster that save made stale, and a layer the edit removes is gone here while the cells on the
+ * server still name it (surveying PRD S2). Until then this tab draws the edits themselves, over the older rasters.
+ */
 function savedChange(view: Opened, version: number, token: string | null): void {
   const change = view.saves.saved(version);
   if (change === null) return;
   for (const cell of change.cells) view.cellVersions.set(cell, change.version);
+  for (const cell of change.cells) view.points.index.saved(cell, change.version);
+  view.undrawn = joinedChange(view.undrawn, change);
+  if (view.redrawWaits || view.saves.unsaved) return;
+  view.redrawWaits = true;
   view.redraws = view.redraws
-    .then(() => redrawAfter(view, change, token))
+    .then(() => {
+      const waiting = view.undrawn;
+      view.undrawn = null;
+      view.redrawWaits = false;
+      return waiting === null ? undefined : redrawAfter(view, waiting, token);
+    })
     .catch((failure: unknown) => post({ type: 'rasters', owner: '', stored: [], removed: [], error: failure instanceof Error ? failure.message : String(failure) }));
 }
 
-/** A cell's records as the server has them now: its cache name carries its version, so a saved cell is fetched again. */
-async function cellRecordsOf(view: Opened, name: string): Promise<CellRecords> {
+/** A cell as the server has it now: its cache name carries its version, so a saved cell is fetched again. */
+async function cellBytesOf(view: Opened, name: string): Promise<ArrayBuffer> {
   const { bytes } = await fetchBytes(
     view.cache,
     cacheName(view.key, view.generation, name, view.cellVersions.get(name) ?? 0),
     `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(name)}`,
     'application/gzip',
   );
-  return readCellRecords(bytes);
+  return bytes;
+}
+
+/** A cell's records as the server has them now. */
+const cellRecordsOf = async (view: Opened, name: string): Promise<CellRecords> => readCellRecords(await cellBytesOf(view, name));
+
+/** A cell's records for an edit, which keeps those of a drawn cell until it ends: it draws that cell again. */
+async function editedCellOf(view: Opened, name: string): Promise<CellRecords> {
+  const version = view.cellVersions.get(name) ?? 0;
+  const held = view.editCells.get(name);
+  if (held?.version === version) return held.records;
+  const records = await cellRecordsOf(view, name);
+  const cell = view.cellNumbers.get(name);
+  if (cell !== undefined && view.drawnCells.has(cell)) view.editCells.set(name, { version, records });
+  return records;
+}
+
+/** A cell's text, for the survey points; empty for a cell that is gone, as everything in it was erased. */
+async function cellTextOf(view: Opened, name: string): Promise<string> {
+  try {
+    return await readCellText(await cellBytesOf(view, name));
+  } catch (error) {
+    if (error instanceof HttpStatusError && error.status === 404) return '';
+    throw error;
+  }
 }
 
 /**
  * Draws the rasters over a save again (D33, §5.36), layout by layout: the plan of its cells after the save, the rasters
  * it had, and the boxes of what the save added or removed (`redrawRasters`). A raster drawn from the vectors loads the
- * head, the blocks and its cells, as the import's batches do; a composed one takes its clean children as stored. Each is
- * uploaded at the save's version, and the page told what changed. A failure stops the layout's redraw: what it did not
- * store stays as it was, and the open's rule keeps a raster older than its cells from showing.
+ * head, the blocks and its cells, shared by those of one batch as the import's are; a composed one takes its clean children
+ * as stored. Each is uploaded at the save's version, and the page told what changed. A failure stops the layout's redraw: what it did not
+ * store stays as it was, the open's rule keeps a raster older than its cells from showing, and the next save's redraw takes
+ * the change again.
  */
 async function redrawAfter(view: Opened, change: SavedChange, token: string | null): Promise<void> {
   if (change.boxes.length === 0) return;
@@ -2298,14 +2586,15 @@ async function redrawAfter(view: Opened, change: SavedChange, token: string | nu
       let error: string | null = null;
       try {
         await redrawRasters(plan, before, change.boxes, limits, {
-          draw: async (node) => {
-            const partial = PartialDocument.open(view.head);
-            partial.load(view.blockRecords);
-            for (const records of await Promise.all(node.cells.map((i) => cellRecordsOf(view, numbers[i].cell)))) partial.load(records);
+          open: async (opened) => {
+            const { head, blocks } = savedHead(view);
+            const partial = PartialDocument.open(head);
+            partial.load(blocks);
+            for (const records of await Promise.all(opened.map((i) => cellRecordsOf(view, numbers[i].cell)))) partial.load(records);
             const record = partial.document.blockRecords.entries().find((r) => r.handle === parseInt(owner, 16));
             if (!(record instanceof BlockRecord)) throw new Error(`The layout ${owner} is not in the head.`);
             drawer.setEntities(partial.document, record.entities);
-            return drawer.draw(node.node);
+            return (node) => drawer.draw(node.node);
           },
           load: async (node) => {
             const raster = view.rasters.get(prefix + cellKey(node.node));
@@ -2358,6 +2647,7 @@ async function redrawAfter(view: Opened, change: SavedChange, token: string | nu
         });
       } catch (failure) {
         error = failure instanceof Error ? failure.message : String(failure);
+        view.undrawn = joinedChange(view.undrawn, change);
       }
       post({ type: 'rasters', owner, stored, removed, error });
     }
@@ -2443,6 +2733,24 @@ async function pump(): Promise<void> {
 
 let exporting: AbortController | null = null;
 
+/** The saved drawing, for a conversion's worker to read (surveying PRD D26): the page saved first, so nothing is missing from it. */
+async function storeDrawing(view: Opened, directory: string): Promise<void> {
+  const { head, blocks } = savedHead(view);
+  const { version } = view.saves;
+  const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(directory, { create: true });
+  await writeStoredDrawing(
+    folder,
+    {
+      head: { ...headWithSeed(head, view.seed.value), records: head.records },
+      blocks,
+      cells: view.layoutOwners.flatMap((owner) => view.saves.cellsOf(owner).map(({ cell, entities }) => ({ name: cell, entities }))),
+      bytes: (name) => cellBytesOf(view, name),
+    },
+    (done, total) => post({ type: 'storing', done, total }),
+  );
+  post({ type: 'stored', version, error: null });
+}
+
 /**
  * Exports the saved drawing (§5.43): the head, the block cells and each layout's cells, through the library's writers.
  * Unsaved edits are not in it. With a file handle the parts go to the file as they are written; without one they are
@@ -2451,19 +2759,18 @@ let exporting: AbortController | null = null;
 async function exportFile(view: Opened, options: ExportOptions, handle: FileSystemFileHandle | null): Promise<void> {
   if (exporting !== null) throw new Error('An export is already running.');
   const controller = (exporting = new AbortController());
+  // The cells the server has now, those the session's saves made among them.
   const layouts = new Map<string, string[]>();
-  for (const cell of view.cells) {
-    let names = layouts.get(cell.owner);
-    if (names === undefined) layouts.set(cell.owner, (names = []));
-    names.push(cell.name);
+  for (const owner of view.layoutOwners) {
+    const names = view.saves.cellsOf(owner).map(({ cell }) => cell);
+    if (names.length > 0) layouts.set(owner, names);
   }
   const writable = handle === null ? null : await handle.createWritable();
   const parts: Uint8Array<ArrayBuffer>[] = [];
   try {
     const result = await exportDrawing(
       {
-        head: view.head,
-        blocks: view.blockRecords,
+        ...savedHead(view),
         layouts,
         handleSeed: view.seed.value,
         cell: (name) => cellRecordsOf(view, name),
@@ -2503,6 +2810,15 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
+  if (data.type === 'store') {
+    if (current === null) return;
+    try {
+      await storeDrawing(current, data.directory);
+    } catch (error) {
+      post({ type: 'stored', version: 0, error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
   if (data.type === 'open') {
     try {
       await open(data.key, data.cache, data.local);
@@ -2522,15 +2838,105 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
+  if (data.type === 'readPoints') {
+    // Ahead of the first point, and beside the edits: an edit that needs them waits for this read, and reports a failure itself.
+    current?.points.read().catch(() => undefined);
+    return;
+  }
+  if (data.type === 'watchPoints') {
+    if (current === null) return;
+    const view = current;
+    view.watchingPoints = data.on;
+    if (!data.on) return;
+    // What is known at once, then each batch of cells as it is read, then the last one.
+    const told = (failed: boolean): void => {
+      if (view.watchingPoints) postPoints(view, post, failed);
+    };
+    const reading = view.points.read();
+    told(false);
+    reading.then(() => told(false), () => told(true));
+    return;
+  }
+  if (data.type === 'checkPoints') {
+    if (current === null) return;
+    const view = current;
+    // After the edits that came before it, as a search for a number.
+    view.edits
+      .then(() => checkPoints(stylesHost(view), data))
+      .catch((error: unknown) => {
+        post({ type: 'pointsChecked', seq: data.seq, conflicts: null });
+        post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false });
+      });
+    return;
+  }
+  if (data.type === 'planCodes') {
+    if (current === null) return;
+    const view = current;
+    view.edits
+      .then(() => planCodes(stylesHost(view), data))
+      .catch((error: unknown) => {
+        post({ type: 'codesPlanned', seq: data.seq, done: null, add: [], remove: [], byHand: [] });
+        post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false });
+      });
+    return;
+  }
+  if (data.type === 'fitCandidates' || data.type === 'pasteInfo') {
+    if (current === null) return;
+    const view = current;
+    // After the edits that came before it, and a read of the drawing's points (surveying PRD D21, D31).
+    view.edits
+      .then(() => (data.type === 'fitCandidates' ? fitCandidates(stylesHost(view), data) : pasteInfo(stylesHost(view), data)))
+      .catch((error: unknown) => {
+        post(data.type === 'fitCandidates' ? { type: 'fitCandidates', seq: data.seq, candidates: { pairs: [], ambiguous: [], points: 0 } } : { type: 'pasteInfo', seq: data.seq, info: null });
+        post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false });
+      });
+    return;
+  }
+  if (data.type === 'readParcels') {
+    if (current === null) return;
+    const view = current;
+    // After the edits that came before it: a parcel just divided is read as it now is.
+    view.edits
+      .then(() => readParcels(stylesHost(view), data))
+      .catch((error: unknown) => {
+        post({ type: 'parcelsRead', seq: data.seq, parcels: null, leftOut: { open: 0, circles: 0, other: 0 } });
+        post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false });
+      });
+    return;
+  }
+  if (data.type === 'heightsAt') {
+    if (current === null) return;
+    const view = current;
+    view.edits
+      .then(() => view.points.read())
+      .then(() => post({ type: 'heightsFound', seq: data.seq, heights: heightsAt(view.points.index.all(), data.owner, data.places) }))
+      // A measured distance stands without it: the ground's is then at sea level, and says so.
+      .catch(() => post({ type: 'heightsFound', seq: data.seq, heights: data.places.map(() => null) }));
+    return;
+  }
+  if (data.type === 'findPoints') {
+    if (current === null) return;
+    const view = current;
+    // After the edits that came before it: a point drawn just now has its number.
+    view.edits
+      .then(() => view.points.read())
+      .then(() => post({ type: 'pointsFound', seq: data.seq, points: view.points.index.byNumber(data.number).map((point) => pointRow(view, point)) }))
+      .catch((error: unknown) => {
+        post({ type: 'pointsFound', seq: data.seq, points: [] });
+        commandFailed(error);
+      });
+    return;
+  }
   if (data.type === 'drawingScale' || data.type === 'drawingUnit' || data.type === 'updateStyles' || data.type === 'staleStyles') {
     if (current === null) return;
     const view = current;
     view.edits = view.edits
       .then(() => (data.type === 'drawingScale' ? scaleChange(stylesHost(view), data) : data.type === 'drawingUnit' ? drawingUnitChange(stylesHost(view), data) : data.type === 'updateStyles' ? updateStyles(stylesHost(view), data) : staleStyles(stylesHost(view), data)))
-      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
+      .catch(commandFailed)
+      .finally(() => view.editCells.clear());
     return;
   }
-  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer' || data.type === 'copyShapes' || data.type === 'pasteShapes' || data.type === 'duplicateShapes' || data.type === 'ucs' || data.type === 'importInto' || data.type === 'layerMode' || data.type === 'plane') {
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer' || data.type === 'copyShapes' || data.type === 'pasteShapes' || data.type === 'pasteSpecial' || data.type === 'pastePreview' || data.type === 'duplicateShapes' || data.type === 'ucs' || data.type === 'importInto' || data.type === 'importPoints' || data.type === 'drawCodes' || data.type === 'changeCodes' || data.type === 'layerMode' || data.type === 'plane') {
     if (current === null) return;
     const view = current;
     // In the order they came: a modify command awaits its cells, and an undo after it undoes it.
@@ -2542,6 +2948,8 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
             ? copyShapes(view, data)
             : data.type === 'pasteShapes'
               ? pasteShapes(view, data)
+              : data.type === 'pasteSpecial' || data.type === 'pastePreview'
+                ? pasteSpecialShapes(view, data)
               : data.type === 'duplicateShapes'
                 ? duplicateShapes(view, data)
           : data.type === 'modify'
@@ -2556,13 +2964,20 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
                     ? handleUcs(data, ucsHost(view))
                     : data.type === 'importInto'
                       ? handleImportInto(data, importHost(view))
+                      : data.type === 'importPoints'
+                        ? importPoints(stylesHost(view), data)
+                  : data.type === 'drawCodes'
+                    ? drawCodes(stylesHost(view), data)
+                  : data.type === 'changeCodes'
+                    ? changeCodes(stylesHost(view), data)
                   : data.type === 'layerMode'
                     ? setLayerMode(view, data)
                     : data.type === 'plane'
                       ? addPlane(view, data)
                       : edit(view, data),
       )
-      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
+      .catch(commandFailed)
+      .finally(() => view.editCells.clear());
     return;
   }
   if (data.type === 'rasterStored') {

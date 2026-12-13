@@ -1526,7 +1526,10 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **Found beside it:** a narrower pane's copy was stretched (D85), and a moved sketch resized the docked windows (D81).
 - **NEXT:**
   - ~~**The sketch panes' build** (PRD §5.56, M1–M5).~~ Built.
-  - **Stage 3** (PR 4), from S9. S11 needs #699 on master; only the parametric constraints (D19) wait for it.
+  - ~~**Stage 3** (PR 4).~~ Built on 2026-12-13, all ten milestones: [mercator_surveying_PRD.md](mercator_surveying_PRD.md), on
+    `feat/mercator-surveying`; its milestones and log are there. Left for later: GSI, SDR33 and LandXML until there is a real
+    file of each (its D29), and the parametric constraints (D19, S11), which need #699 on master.
+  - The sketch panes' gaps in the dock are ng-bootstrap#490.
   - CI's model and security checks leave Mercator out (#814, #821 says the same). Its model check fails today (#813), so
     that fix comes first or in the same pull request.
   - ~~#804 (the owner, 2026-12-08): the line tools.~~ Built and merged (#823). #822, the tool windows' customisation, is
@@ -2059,7 +2062,10 @@ modify tools, then the rest.
 
 ## Stage 3: surveying and coordinates (PR 4; before annotation, grill Q10)
 
-- [ ] **S9** research: Belgian deliverables, field formats, angle unit.
+**Its milestones, spikes and log are in [mercator_surveying_PRD.md](mercator_surveying_PRD.md)** (§5, §7, §10). This list is
+the scope it started from; tick the work off there.
+
+- [x] **S9** research: Belgian deliverables, field formats, angle unit (2026-12-13, surveying PRD §2).
 - [ ] **S11** constraint solver at CAD scale (needs #699 on master; only the parametric constraints below wait for it).
 - [ ] Survey points, the points grid, renumbering, duplicate checks.
 - [ ] Point styles and labels (number, code, Z), label placement.

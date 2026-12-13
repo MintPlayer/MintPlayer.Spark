@@ -8,6 +8,8 @@ import { AppId, ExtendedData, type CadObject, type ExtendedDataRecord } from './
 //   north), a hotspot's or snap point's role on its POINT (D23), and a copied item's source on its BLOCK or LTYPE (D25).
 // - MERCATOR_LAYER: key/value pairs on a LAYER record: `noSnap` for the Frozen state (D43).
 // - MERCATOR_COMMENT: a shape's comment (D42), as strings of at most 255 bytes of UTF-8, joined when read.
+// - MERCATOR_SURVEY: key/value pairs on a survey point: how well it was measured, the survey it belongs to and the code its
+//   lines were drawn with; and on a line drawn from codes: its code and its form then (docs/mercator_surveying_PRD.md D17, D30).
 //
 // A key is a string record; its value is the next record: a string, a real for a number, or a 16-bit integer for a
 // boolean. The export registers each application id (§5.43 of docs/mercator_PRD.md).
@@ -18,6 +20,8 @@ export const STYLE_APP = 'MERCATOR_STYLE';
 export const LAYER_APP = 'MERCATOR_LAYER';
 /** A shape's comment (styles PRD D42). */
 export const COMMENT_APP = 'MERCATOR_COMMENT';
+/** Key/value pairs on a survey point and on a line drawn from codes (docs/mercator_surveying_PRD.md D17, D30). */
+export const SURVEY_APP = 'MERCATOR_SURVEY';
 
 /** A value of a key/value pair: a string, a number (a real) or a boolean (a 16-bit integer). */
 export type XDataValue = string | number | boolean;
@@ -48,6 +52,16 @@ export function readKeyValues(object: CadObject, app: string): Map<string, XData
     else if (value.tag === 'ExtendedDataInteger16') values.set(key.value, value.value !== 0);
   }
   return values;
+}
+
+/** Sets these pairs among those of the object's group of `app`; null takes a pair away. */
+export function changeKeyValues(object: CadObject, app: string, change: Readonly<Record<string, XDataValue | null>>): void {
+  const values = readKeyValues(object, app);
+  for (const [key, value] of Object.entries(change)) {
+    if (value === null) values.delete(key);
+    else values.set(key, value);
+  }
+  writeKeyValues(object, app, values);
 }
 
 /** Replaces the object's group of `app` by these pairs, in their order; none takes the group away. */
