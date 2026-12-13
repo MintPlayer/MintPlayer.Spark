@@ -44,11 +44,17 @@ public sealed class RelationalSparkStore : ISparkStore
 
         // D32: EF writes each view's SQL from a model without it (no connection is opened); the model with the SQL is
         // the one every context uses from here on, and the one synchronize compares with the snapshot.
-        if (setup.RenderedViews is null)
-        {
-            using var render = NewContext();
-            setup.RenderedViews = RelationalViewRenderer.RenderAll(render);
-        }
+        // A store with the same model has rendered them already in a test process. Context options of the app's own could
+        // change what EF writes, so such a store renders its own and shares nothing.
+        if (setup.RenderedViews is null && configure is null)
+            setup.RenderedViews = setup.Identity.RenderedViews ??= RenderViews();
+        setup.RenderedViews ??= RenderViews();
+    }
+
+    private Dictionary<string, SparkViewSql> RenderViews()
+    {
+        using var render = NewContext();
+        return RelationalViewRenderer.RenderAll(render);
     }
 
     public SparkContextSetup Setup { get; }

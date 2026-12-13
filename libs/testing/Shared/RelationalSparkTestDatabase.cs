@@ -154,6 +154,9 @@ internal sealed partial class RelationalSparkTestDatabase : ISparkTestDatabase
     {
         var model = app.GetService<IDesignTimeModel>().Model;
         var target = model.GetRelationalModel();
+        // The template's own model, or an earlier container's: stores with the same model share one.
+        if (ReferenceEquals(from, target))
+            return target;
         var sql = app.GetService<ISqlGenerationHelper>();
         var operations = app.GetService<IMigrationsModelDiffer>().GetDifferences(from, target);
 
