@@ -218,6 +218,7 @@ import { AID_COMMANDS, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER
 import { printedHeight } from './text-defaults';
 // Styles PRD M1, M4, M5: using styles in drawings lives in ./styles; this file calls it at a few places.
 import { DrawingScaleComponent } from './styles/drawing-scale.component';
+import { fillText } from '../fill-text';
 import { StyleLibraryService } from './styles/style-library.service';
 import { StylesDialogsComponent } from './styles/styles-dialogs.component';
 import { StylesPage } from './styles/styles-page';
@@ -1060,8 +1061,9 @@ export class DrawingViewerComponent {
         this.log(this.lang.t('app.editElsewhere'));
         return false;
       },
-      say: (key) => this.log(this.lang.t(key)),
+      say: (key, ...fills) => this.log(fillText(this.lang.t(key), ...fills)),
       translate: (key) => this.lang.t(key),
+      drawing: () => this.key(),
       modify: (name, entities, change) => this.modify(name, entities, change),
     },
     inject(StyleLibraryService),
@@ -1746,7 +1748,11 @@ export class DrawingViewerComponent {
       return;
     }
     const current = this.currentStyleChanges();
-    this.send({ type: 'plane', owner: layout.owner, name, draft, fill: planeFillOf(current), printScale: this.stylesPage.scale(), current });
+    const fill = planeFillOf(current);
+    // Styles PRD D34: a style drawing's pattern the drawing doesn't keep yet goes in the same command.
+    const change = { kind: 'properties', changes: [{ key: 'pattern', value: fill.pattern }] };
+    const styles = this.stylesPage.usesOf(change);
+    this.send({ type: 'plane', owner: layout.owner, name, draft, fill, printScale: this.stylesPage.scale(), current, ...(styles === undefined ? {} : { styles }) });
   }
 
   /**
@@ -1815,6 +1821,13 @@ export class DrawingViewerComponent {
     this.send({ type: 'copyShapes', seq: ++this.clipSeq, id, name: cut ? 'cut' : 'copy', entities, cut, ...(base === undefined ? {} : { base: [base[0], base[1]] as [number, number] }) });
     return entities.length;
   }
+
+  /** Library update PRD D17: how many of the drawing's symbols and styles changed in the user's libraries, in words. */
+  protected readonly libraryNotice = computed(() => {
+    const count = this.toolState().editing ? this.stylesPage.updates.notice() : 0;
+    if (count === 0) return null;
+    return count === 1 ? this.lang.t('app.libraryChangedOne') : fillText(this.lang.t('app.libraryChanged'), count);
+  });
 
   /** Whether the open layout has cells the view does not draw as vectors. */
   private partlyDrawn(): boolean {
@@ -4661,11 +4674,13 @@ export class DrawingViewerComponent {
         this.schedule();
         return;
       }
-      // Styles PRD D29, D31: the drawing's scale, the print-size symbols' instances, the copies older than their source.
+      // Styles PRD D29, D31: the drawing's scale, the print-size symbols' instances, and what it has of the libraries.
       case 'scale':
       case 'drawingUnit':
       case 'symbols':
-      case 'staleStyles':
+      case 'styleCopies':
+      case 'planeCopies':
+      case 'stylesUpdated':
         this.stylesPage.receive(message);
         return;
       case 'linetypes':

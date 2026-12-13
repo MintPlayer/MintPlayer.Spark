@@ -4138,6 +4138,11 @@
       "fr": "Ce qu'ils contiennent est supprimé aussi : {0} et {1}.",
       "nl": "Wat erin zit, wordt ook verwijderd: {0} en {1}."
     },
+    "libDeleteKeepsSymbols": {
+      "en": "Drawings keep the symbols they have. They can be updated again once a library with the same names is there.",
+      "fr": "Les dessins gardent les symboles qu'ils contiennent. Ils pourront être mis à jour dès qu'une bibliothèque portant les mêmes noms sera présente.",
+      "nl": "Tekeningen houden de symbolen die ze hebben. Ze kunnen opnieuw bijgewerkt worden zodra er een bibliotheek met dezelfde namen is."
+    },
     "libDeleteMany": {
       "en": "Delete {0} items?",
       "fr": "Supprimer {0} éléments ?",
@@ -4182,6 +4187,36 @@
       "en": "Shared with me",
       "fr": "Partagé avec moi",
       "nl": "Gedeeld met mij"
+    },
+    "libraryChanged": {
+      "en": "{0} symbols and styles in this drawing have changed in your libraries.",
+      "fr": "{0} symboles et styles de ce dessin ont changé dans vos bibliothèques.",
+      "nl": "{0} symbolen en stijlen in deze tekening zijn gewijzigd in je bibliotheken."
+    },
+    "libraryChangedLater": {
+      "en": "Not now",
+      "fr": "Plus tard",
+      "nl": "Niet nu"
+    },
+    "libraryChangedLaterTitle": {
+      "en": "Hide this message until one of these libraries changes again",
+      "fr": "Masquer ce message jusqu'à ce qu'une de ces bibliothèques change à nouveau",
+      "nl": "Deze melding verbergen tot een van deze bibliotheken opnieuw wijzigt"
+    },
+    "libraryChangedOne": {
+      "en": "A symbol or style in this drawing has changed in your libraries.",
+      "fr": "Un symbole ou un style de ce dessin a changé dans vos bibliothèques.",
+      "nl": "Een symbool of stijl in deze tekening is gewijzigd in je bibliotheken."
+    },
+    "libraryChangedShow": {
+      "en": "Show",
+      "fr": "Afficher",
+      "nl": "Tonen"
+    },
+    "libraryChangedShowTitle": {
+      "en": "See what changed, and choose what to update",
+      "fr": "Voir ce qui a changé et choisir ce qui doit être mis à jour",
+      "nl": "Bekijken wat er gewijzigd is, en kiezen wat bijgewerkt wordt"
     },
     "licenses": {
       "en": "Open-source licences",
@@ -9345,6 +9380,36 @@
       "fr": "Monde",
       "nl": "Wereld"
     },
+    "updateAfter": {
+      "en": "New",
+      "fr": "Nouveau",
+      "nl": "Nieuw"
+    },
+    "updateBefore": {
+      "en": "Now",
+      "fr": "Actuel",
+      "nl": "Nu"
+    },
+    "updateChoose": {
+      "en": "Choose…",
+      "fr": "Choisir…",
+      "nl": "Kiezen…"
+    },
+    "updateChooseLibrary": {
+      "en": "Choose the library…",
+      "fr": "Choisir la bibliothèque…",
+      "nl": "Kies de bibliotheek…"
+    },
+    "updateChooseLibraryTitle": {
+      "en": "The library to take the new shape from",
+      "fr": "La bibliothèque d'où vient la nouvelle forme",
+      "nl": "De bibliotheek waar de nieuwe vorm uit komt"
+    },
+    "updateChooseTitle": {
+      "en": "Choose the symbol that takes its place everywhere in the drawing",
+      "fr": "Choisir le symbole qui le remplace partout dans le dessin",
+      "nl": "Het symbool kiezen dat overal in de tekening in de plaats komt"
+    },
     "updateFromLibrary": {
       "en": "Update from library",
       "fr": "Mettre à jour depuis la bibliothèque",
@@ -9354,6 +9419,21 @@
       "en": "Close without updating the copies",
       "fr": "Fermer sans mettre à jour les copies",
       "nl": "Sluiten zonder de kopieën bij te werken"
+    },
+    "updateFromLibraryDone": {
+      "en": "{0} symbols and styles updated from the library.",
+      "fr": "{0} symboles et styles mis à jour depuis la bibliothèque.",
+      "nl": "{0} symbolen en stijlen bijgewerkt vanuit de bibliotheek."
+    },
+    "updateFromLibraryDoneOne": {
+      "en": "1 symbol or style updated from the library.",
+      "fr": "1 symbole ou style mis à jour depuis la bibliothèque.",
+      "nl": "1 symbool of stijl bijgewerkt vanuit de bibliotheek."
+    },
+    "updateFromLibraryLead": {
+      "en": "These look different in your libraries now. What is placed keeps its position, rotation, size and colour.",
+      "fr": "Ces éléments ont maintenant une autre forme dans vos bibliothèques. Ce qui est placé garde sa position, sa rotation, sa taille et sa couleur.",
+      "nl": "Deze zien er in je bibliotheken nu anders uit. Wat geplaatst is, houdt zijn plaats, rotatie, grootte en kleur."
     },
     "updateFromLibraryNone": {
       "en": "Every copy is current.",
@@ -9366,9 +9446,69 @@
       "nl": "Bijwerken"
     },
     "updateFromLibraryOkTitle": {
-      "en": "Replace the listed copies with the current versions from the library",
-      "fr": "Remplacer les copies listées par les versions actuelles de la bibliothèque",
-      "nl": "De vermelde kopieën vervangen door de actuele versies uit de bibliotheek"
+      "en": "Give the ticked ones the shape they have in the library",
+      "fr": "Donner aux éléments cochés la forme qu'ils ont dans la bibliothèque",
+      "nl": "De aangevinkte de vorm geven die ze in de bibliotheek hebben"
+    },
+    "updateFromLibrarySearching": {
+      "en": "Looking through the drawing for patterns that were drawn earlier…",
+      "fr": "Recherche dans le dessin des motifs tracés auparavant…",
+      "nl": "De tekening wordt doorzocht op patronen die eerder getekend zijn…"
+    },
+    "updateFromLibraryUnread": {
+      "en": "Not every library could be read, so this can't be checked completely now. Try again later.",
+      "fr": "Certaines bibliothèques n'ont pas pu être lues, la vérification est donc incomplète. Réessayez plus tard.",
+      "nl": "Niet elke bibliotheek kon gelezen worden, dus dit kan nu niet volledig nagekeken worden. Probeer later opnieuw."
+    },
+    "updateItem": {
+      "en": "Symbol or style",
+      "fr": "Symbole ou style",
+      "nl": "Symbool of stijl"
+    },
+    "updateReasonChosen": {
+      "en": "Becomes {0}.",
+      "fr": "Devient {0}.",
+      "nl": "Wordt {0}."
+    },
+    "updateReasonFound": {
+      "en": "Its own library is gone. Found in {0}.",
+      "fr": "Sa bibliothèque d'origine n'existe plus. Trouvé dans {0}.",
+      "nl": "De eigen bibliotheek is er niet meer. Gevonden in {0}."
+    },
+    "updateReasonNewer": {
+      "en": "Changed in {0}.",
+      "fr": "Modifié dans {0}.",
+      "nl": "Gewijzigd in {0}."
+    },
+    "updateReasonNone": {
+      "en": "Not in your libraries.",
+      "fr": "Absent de vos bibliothèques.",
+      "nl": "Niet in je bibliotheken."
+    },
+    "updateReasonSeveral": {
+      "en": "Its own library is gone, and more than one other has it.",
+      "fr": "Sa bibliothèque d'origine n'existe plus, et plusieurs autres le contiennent.",
+      "nl": "De eigen bibliotheek is er niet meer, en meer dan één andere heeft het."
+    },
+    "updateReasonUnknown": {
+      "en": "Can't be checked now: not every library could be read.",
+      "fr": "Vérification impossible pour l'instant : certaines bibliothèques n'ont pas pu être lues.",
+      "nl": "Kan nu niet nagekeken worden: niet elke bibliotheek kon gelezen worden."
+    },
+    "updateTickAllTitle": {
+      "en": "Update all of them, or none",
+      "fr": "Tout mettre à jour, ou rien",
+      "nl": "Alles bijwerken, of niets"
+    },
+    "updateTickTitle": {
+      "en": "Update this one",
+      "fr": "Mettre à jour cet élément",
+      "nl": "Dit bijwerken"
+    },
+    "uploadLibraryAdded": {
+      "en": "{0}: {1} symbols and styles added.",
+      "fr": "{0} : {1} symboles et styles ajoutés.",
+      "nl": "{0}: {1} symbolen en stijlen toegevoegd."
     },
     "uploadLibraryEmpty": {
       "en": "The library holds no symbol, line style or pattern Mercator can read.",
@@ -9379,6 +9519,111 @@
       "en": "Style drawings (one per group)",
       "fr": "Dessins de styles (un par groupe)",
       "nl": "Stijltekeningen (één per groep)"
+    },
+    "uploadLibraryNoSnapshot": {
+      "en": "{0} was not replaced: no snapshot of it could be made. {1}",
+      "fr": "{0} n'a pas été remplacée : aucun instantané n'a pu en être réalisé. {1}",
+      "nl": "{0} is niet vervangen: er kon geen momentopname van gemaakt worden. {1}"
+    },
+    "uploadLibraryOpen": {
+      "en": "The style drawing {0} is open for editing in another tab or on another device, so it is not replaced. Close it there, wait two minutes and upload again.",
+      "fr": "Le dessin de styles {0} est ouvert en modification dans un autre onglet ou sur un autre appareil, il n'est donc pas remplacé. Fermez-le à cet endroit, patientez deux minutes et réessayez.",
+      "nl": "De stijltekening {0} staat open om te bewerken in een ander tabblad of op een ander toestel, dus ze wordt niet vervangen. Sluit ze daar, wacht twee minuten en upload opnieuw."
+    },
+    "uploadLibraryPartial": {
+      "en": "{0} Already done, and left as it is: {1}.",
+      "fr": "{0} Déjà terminé et laissé tel quel : {1}.",
+      "nl": "{0} Al klaar en zo gelaten: {1}."
+    },
+    "uploadLibraryRefused": {
+      "en": "Mercator refused {0} items of the file: {1}.",
+      "fr": "Mercator a refusé {0} éléments du fichier : {1}.",
+      "nl": "Mercator weigerde {0} items uit het bestand: {1}."
+    },
+    "uploadLibraryResult": {
+      "en": "{0}: {1} renewed, {2} added, {3} kept as they were, {4} removed.",
+      "fr": "{0} : {1} renouvelés, {2} ajoutés, {3} conservés tels quels, {4} supprimés.",
+      "nl": "{0}: {1} vernieuwd, {2} toegevoegd, {3} ongewijzigd gelaten, {4} verwijderd."
+    },
+    "uploadLibrarySnapshot": {
+      "en": "Before replacing the library {0}",
+      "fr": "Avant le remplacement de la bibliothèque {0}",
+      "nl": "Voor het vervangen van de bibliotheek {0}"
+    },
+    "uploadReplaceBoth": {
+      "en": "Keep both",
+      "fr": "Garder les deux",
+      "nl": "Beide bewaren"
+    },
+    "uploadReplaceBothTitle": {
+      "en": "Add the new library beside the old one, under a free name",
+      "fr": "Ajouter la nouvelle bibliothèque à côté de l'ancienne, sous un nom libre",
+      "nl": "De nieuwe bibliotheek naast de oude zetten, onder een vrije naam"
+    },
+    "uploadReplaceCancelTitle": {
+      "en": "Upload nothing",
+      "fr": "Ne rien téléverser",
+      "nl": "Niets uploaden"
+    },
+    "uploadReplaceDuplicates": {
+      "en": "More than one style drawing has this name. The newest one is replaced: {0}.",
+      "fr": "Plusieurs dessins de styles portent ce nom. Le plus récent est remplacé : {0}.",
+      "nl": "Meer dan één stijltekening heeft deze naam. De nieuwste wordt vervangen: {0}."
+    },
+    "uploadReplaceLeadMany": {
+      "en": "These libraries are already in your style drawings: {0}.",
+      "fr": "Ces bibliothèques figurent déjà dans vos dessins de styles : {0}.",
+      "nl": "Deze bibliotheken staan al in je stijltekeningen: {0}."
+    },
+    "uploadReplaceLeadOne": {
+      "en": "The library {0} is already in your style drawings.",
+      "fr": "La bibliothèque {0} figure déjà dans vos dessins de styles.",
+      "nl": "De bibliotheek {0} staat al in je stijltekeningen."
+    },
+    "uploadReplaceNote": {
+      "en": "Replace keeps the style drawing and renews its symbols by their name, so drawings that use them can still be updated. A snapshot of the old one is made first.",
+      "fr": "Remplacer conserve le dessin de styles et renouvelle ses symboles selon leur nom, de sorte que les dessins qui les utilisent pourront encore être mis à jour. Un instantané de l'ancien est réalisé au préalable.",
+      "nl": "Vervangen behoudt de stijltekening en vernieuwt de symbolen op naam, zodat tekeningen die ze gebruiken nog bijgewerkt kunnen worden. Eerst wordt een momentopname van de oude gemaakt."
+    },
+    "uploadReplaceRemove": {
+      "en": "Also remove the {0} symbols that aren't in this file",
+      "fr": "Supprimer aussi les {0} symboles qui ne figurent pas dans ce fichier",
+      "nl": "Ook de {0} symbolen verwijderen die niet in dit bestand staan"
+    },
+    "uploadReplaceRemoveOne": {
+      "en": "Also remove the symbol that isn't in this file",
+      "fr": "Supprimer aussi le symbole qui ne figure pas dans ce fichier",
+      "nl": "Ook het symbool verwijderen dat niet in dit bestand staat"
+    },
+    "uploadReplaceRemoveTitle": {
+      "en": "Delete the items from the old library that this file does not hold",
+      "fr": "Supprimer de l'ancienne bibliothèque les éléments que ce fichier ne contient pas",
+      "nl": "De items uit de oude bibliotheek verwijderen die dit bestand niet bevat"
+    },
+    "uploadReplaceReplace": {
+      "en": "Replace",
+      "fr": "Remplacer",
+      "nl": "Vervangen"
+    },
+    "uploadReplaceReplaceTitle": {
+      "en": "Replace the old library by this file, after a snapshot",
+      "fr": "Remplacer l'ancienne bibliothèque par ce fichier, après un instantané",
+      "nl": "De oude bibliotheek vervangen door dit bestand, na een momentopname"
+    },
+    "uploadReplaceTitle": {
+      "en": "Library already there",
+      "fr": "Bibliothèque déjà présente",
+      "nl": "Bibliotheek bestaat al"
+    },
+    "uploadResultClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "uploadResultCloseTitle": {
+      "en": "Close this message",
+      "fr": "Fermer ce message",
+      "nl": "Dit bericht sluiten"
     },
     "uploadStorage": {
       "en": "Your drawings use",

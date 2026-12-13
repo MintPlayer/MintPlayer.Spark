@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { BlockRecord, blockModelSpaceName, CadDictionary, CadDocument, Layer, readCadFile, writeDxf } from '@mintplayer/mercator-cad';
-import type { StyleItemSeed } from '@mintplayer/mercator-snap';
+import { addStyleItems, type StyleItemSeed } from '@mintplayer/mercator-snap';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,15 +33,17 @@ describe('DrawingUploadService', () => {
     makeFolder: vi.fn(async () => 'folders/new'),
     ...overrides,
   });
-  const group = (name: string): LibraryGroup => ({ name, dxf: () => new Blob([name]) });
-  const bodies = (): unknown[] => http.post.mock.calls.map((call) => call[1]);
+  const group = (name: string): LibraryGroup => ({ name, seeds: [], build: () => ({ blob: new Blob([name]), added: 1, unnamed: [] }) });
+  /** The bodies of the drawings made: the lease and snapshot calls of a replacement are not among them. */
+  const bodies = (): unknown[] => http.post.mock.calls.filter((call) => call[0] === '/api/mercator/drawings').map((call) => call[1]);
+  const posted = (part: string): unknown[][] => http.post.mock.calls.filter((call) => String(call[0]).endsWith(part));
 
   beforeEach(() => {
     TestBed.resetTestingModule();
     made = 0;
     http = {
       get: vi.fn(() => of({ drawings: [{ name: 'office' }], starter: { name: 'Mercator' } })),
-      post: vi.fn(() => of({ key: `k${++made}`, version: 1 })),
+      post: vi.fn((url: string) => (url === '/api/mercator/drawings' ? of({ key: `k${++made}`, version: 1 }) : of({}))),
       delete: vi.fn(() => of(null)),
     };
     imports = { import: vi.fn(async () => ({})) };
@@ -67,32 +69,33 @@ describe('DrawingUploadService', () => {
   });
 
   it('files every group of a library into a new folder named after the file, made in the target', async () => {
-    vi.spyOn(service, 'libraryGroups').mockResolvedValue([group('Bomen'), group('Putten'), group('Palen')]);
+    vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [group('Bomen'), group('Putten'), group('Palen')], refused: [] });
     const makeFolder = vi.fn(async () => 'folders/new');
 
     const outcome = await service.upload(new File(['0'], 'PYTHAGOR.LIB'), 'folders/f1', options({ makeFolder }));
 
     expect(makeFolder).toHaveBeenCalledWith('PYTHAGOR', 'folders/f1');
     expect(bodies()).toEqual(['Bomen', 'Putten', 'Palen'].map((name) => ({ name, kind: 'StyleDrawing', folderId: 'folders/new' })));
-    expect(outcome).toEqual({ keys: ['k1', 'k2', 'k3'], folderId: 'folders/new' });
+    expect(outcome).toMatchObject({ keys: ['k1', 'k2', 'k3'], folderId: 'folders/new', library: { added: 3 } });
   });
 
   it('files a library of one group into the target itself', async () => {
-    vi.spyOn(service, 'libraryGroups').mockResolvedValue([group('Bomen')]);
+    vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [group('Bomen')], refused: [] });
     const makeFolder = vi.fn(async () => 'folders/new');
 
     const outcome = await service.upload(new File(['0'], 'BOMEN.LIB'), 'folders/f1', options({ makeFolder }));
 
     expect(makeFolder).not.toHaveBeenCalled();
     expect(bodies()).toEqual([{ name: 'Bomen', kind: 'StyleDrawing', folderId: 'folders/f1' }]);
-    expect(outcome).toEqual({ keys: ['k1'], folderId: null });
+    expect(outcome).toMatchObject({ keys: ['k1'], folderId: null });
   });
 
   it('deletes the drawing whose import failed, keeps the ones made before it, and fails with the reason', async () => {
-    vi.spyOn(service, 'libraryGroups').mockResolvedValue([group('Bomen'), group('Putten'), group('Palen')]);
+    vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [group('Bomen'), group('Putten'), group('Palen')], refused: [] });
     imports.import.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('The worker stopped.'));
+    (TestBed.inject(SparkLanguageService) as unknown as { t: (key: string) => string }).t = (key) => (key === 'app.uploadLibraryPartial' ? '{0} Done: {1}.' : key);
 
-    await expect(service.upload(new File(['0'], 'PYTHAGOR.LIB'), null, options())).rejects.toThrow('The worker stopped.');
+    await expect(service.upload(new File(['0'], 'PYTHAGOR.LIB'), null, options())).rejects.toThrow('The worker stopped. Done: Bomen.');
 
     expect(http.delete.mock.calls.map((call) => call[0])).toEqual(['/api/mercator/drawings/k2']);
     expect(bodies()).toHaveLength(2);
@@ -145,6 +148,160 @@ describe('DrawingUploadService', () => {
     it('counts on from the names that are taken, whatever their case', () => {
       expect(freeName('Office', ['Yard'])).toBe('Office');
       expect(freeName('Office', ['OFFICE', 'Office (2)'])).toBe('Office (3)');
+    });
+  });
+
+  // Library update PRD D8: a group named like a style drawing the user has asks once per file; Replace renews it in place.
+  describe('a library whose name a style drawing has', () => {
+    const seed = (name: string, radius = 1): StyleItemSeed => ({
+      name,
+      group: 'Bomen',
+      kind: 'symbol',
+      size: 'world',
+      display: 'printed',
+      rotatable: true,
+      north: false,
+      shapes: [
+        { draft: { kind: 'point', at: [0, 0] }, role: 'hotspot' },
+        { draft: { kind: 'circle', center: [0, 0], radius }, role: null },
+      ],
+    });
+    const named = (name: string, seeds: StyleItemSeed[]): LibraryGroup => ({ name, seeds, build: () => ({ blob: new Blob([name]), added: seeds.length, unnamed: [] }) });
+    const file = (): File => new File(['0'], 'trees.lib');
+    const texts = (map: Record<string, string>): void => {
+      (TestBed.inject(SparkLanguageService) as unknown as { t: (key: string) => string }).t = (key) => map[key] ?? key;
+    };
+    /** The items the import was given, read back from the DXF it was handed. */
+    const imported = async (call: number): Promise<string[]> => {
+      const { document } = readCadFile(new Uint8Array(await (imports.import.mock.calls[call][2] as Blob).arrayBuffer()));
+      return document.layers.entries().map((layer: Layer) => layer.name);
+    };
+    const refusal = (code: string) => throwError(() => new HttpErrorResponse({ status: 409, error: { code } }));
+    let base: CadDocument;
+
+    beforeEach(() => {
+      base = emptyDocument();
+      addStyleItems(base, [seed('Oak'), seed('Elm')]);
+      // The drawing as the server holds it now: read again at each call, as a fetch is.
+      vi.spyOn(service as unknown as { stored(): Promise<unknown> }, 'stored').mockImplementation(async () => ({
+        document: readCadFile(writeDxf(base).data).document,
+        version: 7,
+      }));
+      http.get.mockReturnValue(
+        of({
+          drawings: [
+            { key: 'kold', name: 'Bomen', modifiedAt: '2026-01-01' },
+            { key: 'knew', name: 'bomen', modifiedAt: '2026-02-01' },
+            { key: 'kputten', name: 'Putten', modifiedAt: '2026-01-01' },
+          ],
+          starter: { name: 'Mercator' },
+        }),
+      );
+    });
+
+    it('asks once for the whole file, naming the newest library of that name and the items the file lacks', async () => {
+      vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [named('Bomen', [seed('Oak', 2)]), named('Putten', [seed('Oak')]), named('Palen', [seed('Pole')])], refused: [] });
+      const ask = vi.fn(async () => ({ action: 'cancel' as const }));
+
+      await expect(service.upload(file(), null, options({ ask }))).rejects.toMatchObject({ name: 'AbortError' });
+
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(ask).toHaveBeenCalledWith({
+        file: 'trees.lib',
+        libraries: [
+          { key: 'knew', name: 'bomen', absent: ['Elm'], duplicates: true },
+          { key: 'kputten', name: 'Putten', absent: ['Elm'], duplicates: false },
+        ],
+      });
+      // Cancel: nothing happens.
+      expect(http.post).not.toHaveBeenCalled();
+      expect(imports.import).not.toHaveBeenCalled();
+    });
+
+    it('replaces the library in place at its current version, after a snapshot, and says what it did', async () => {
+      vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [named('Bomen', [seed('Oak', 2), seed('Pine')]), named('Palen', [seed('Pole')])], refused: ['Bomen/Bad'] });
+      const makeFolder = vi.fn(async () => 'folders/new');
+
+      const outcome = await service.upload(file(), 'folders/f1', options({ ask: async () => ({ action: 'replace', remove: false }), makeFolder }));
+
+      expect(posted('/snapshots')).toEqual([['/api/mercator/drawings/knew/snapshots', { name: 'app.uploadLibrarySnapshot', origin: expect.stringMatching(/^upload-/) }]]);
+      // The replacement, then the import of the new group.
+      expect(imports.import).toHaveBeenCalledTimes(2);
+      expect(imports.import).toHaveBeenNthCalledWith(1, 'knew', 7, expect.any(Blob), expect.anything());
+      expect(await imported(0)).toEqual(['0', 'Oak', 'Elm', 'Pine']);
+      // The group without a match is made, as today, in the open folder; the old drawing is not deleted.
+      expect(bodies()).toEqual([{ name: 'Palen', kind: 'StyleDrawing', folderId: 'folders/f1' }]);
+      expect(makeFolder).not.toHaveBeenCalled();
+      expect(http.delete).not.toHaveBeenCalled();
+      expect(outcome).toMatchObject({ keys: ['knew', 'k1'], library: { renewed: 1, added: 2, kept: 1, removed: 0, refused: ['Bomen/Bad'] } });
+      // The lease that kept other tabs out is let go again.
+      expect(posted('/lease').map((call) => call[0])).toEqual(['/api/mercator/drawings/knew/lease']);
+      expect(posted('/lease/release').map((call) => call[0])).toEqual(['/api/mercator/drawings/knew/lease/release']);
+    });
+
+    it('also removes the items the file lacks when the tick is on', async () => {
+      vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [named('Bomen', [seed('Oak')])], refused: [] });
+
+      const outcome = await service.upload(file(), null, options({ ask: async () => ({ action: 'replace', remove: true }) }));
+
+      expect(await imported(0)).toEqual(['0', 'Oak']);
+      expect(outcome.library).toMatchObject({ renewed: 1, added: 0, kept: 0, removed: 1 });
+    });
+
+    it('keeps both: every clashing group gets the first free name, the others keep theirs', async () => {
+      vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [named('Bomen', [seed('Oak')]), named('Putten', [seed('Oak')]), named('Palen', [seed('Pole')])], refused: [] });
+
+      await service.upload(file(), null, options({ ask: async () => ({ action: 'both' }) }));
+
+      expect(bodies()).toEqual([
+        { name: 'Bomen (2)', kind: 'StyleDrawing', folderId: 'folders/new' },
+        { name: 'Putten (2)', kind: 'StyleDrawing', folderId: 'folders/new' },
+        { name: 'Palen', kind: 'StyleDrawing', folderId: 'folders/new' },
+      ]);
+      expect(posted('/snapshots')).toEqual([]);
+    });
+
+    it('stops before anything of a drawing changes when no snapshot can be made', async () => {
+      texts({ 'app.uploadLibraryNoSnapshot': 'No snapshot of {0}: {1}', 'app.snapshotsErrorStorage': 'No room.' });
+      vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [named('Bomen', [seed('Oak')])], refused: [] });
+      http.post.mockImplementation((url: string) => (url.endsWith('/snapshots') ? refusal('quota.storage') : of({})));
+
+      await expect(service.upload(file(), null, options({ ask: async () => ({ action: 'replace', remove: false }) }))).rejects.toThrow('No snapshot of bomen: No room.');
+
+      expect(imports.import).not.toHaveBeenCalled();
+      expect(posted('/lease/release')).toHaveLength(1);
+    });
+
+    it('refuses while the drawing is open for editing elsewhere, before a snapshot or anything else', async () => {
+      texts({ 'app.uploadLibraryOpen': '{0} is open for editing.' });
+      vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [named('Bomen', [seed('Oak')]), named('Putten', [seed('Oak')])], refused: [] });
+      http.post.mockImplementation((url: string) => (url.endsWith('/drawings/kputten/lease') ? refusal('lease') : of({})));
+
+      await expect(service.upload(file(), null, options({ ask: async () => ({ action: 'replace', remove: false }) }))).rejects.toThrow('Putten is open for editing.');
+
+      expect(posted('/snapshots')).toEqual([]);
+      expect(imports.import).not.toHaveBeenCalled();
+      // The one it did take is let go again.
+      expect(posted('/lease/release').map((call) => call[0])).toEqual(['/api/mercator/drawings/knew/lease/release']);
+    });
+
+    it('leaves the groups finished as they are and says which, when one fails half way', async () => {
+      texts({ 'app.uploadLibraryPartial': '{0} Done: {1}.' });
+      vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [named('Bomen', [seed('Oak')]), named('Putten', [seed('Oak')])], refused: [] });
+      imports.import.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('The worker stopped.'));
+
+      await expect(service.upload(file(), null, options({ ask: async () => ({ action: 'replace', remove: false }) }))).rejects.toThrow('The worker stopped. Done: bomen.');
+
+      expect(imports.import).toHaveBeenCalledTimes(2);
+      expect(http.delete).not.toHaveBeenCalled();
+    });
+
+    it('asks nothing of a caller that cannot ask, and keeps both', async () => {
+      vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [named('Bomen', [seed('Oak')])], refused: [] });
+
+      await service.upload(file(), 'folders/f1', options());
+
+      expect(bodies()).toEqual([{ name: 'Bomen (2)', kind: 'StyleDrawing', folderId: 'folders/f1' }]);
     });
   });
 

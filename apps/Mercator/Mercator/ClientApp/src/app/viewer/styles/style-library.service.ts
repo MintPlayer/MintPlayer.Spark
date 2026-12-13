@@ -1,8 +1,7 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { fromRecords, readCadFile, recordsFromContent, type CadRecords } from '@mintplayer/mercator-cad';
-import { readCellRecords } from '@mintplayer/mercator-render';
-import { insertScale, styleItems, usableItems, type StyleItem, type SymbolChoice } from '@mintplayer/mercator-snap';
-import type { DrawingIndex } from '../view.protocol';
+import { fromRecords, readCadFile } from '@mintplayer/mercator-cad';
+import { insertScale, itemIdOf, styleItems, usableItems, type StyleItem, type StyleLibraryItems, type SymbolChoice } from '@mintplayer/mercator-snap';
+import { recordsOfDrawing } from '../../import/drawing-records';
 import { readStyleDrawing, type ReadStyleDrawing } from './style-reading';
 import type { LibraryUse, StyleUses } from './style-uses';
 
@@ -10,14 +9,20 @@ import type { LibraryUse, StyleUses } from './style-uses';
 // one's index and cells are fetched and read into a document, once per version. Insert symbol's picker, the linetype
 // list and the Plane tab's patterns (app-b) all read the items from here.
 
-/** A style drawing in the library: what was read, its items, and whether it is the read-only starter (D46). */
+/** A style drawing in the library: what was read, its usable items, and whether it is the read-only starter (D46). */
 export interface LibraryDrawing extends ReadStyleDrawing {
   readonly starter: boolean;
+  /** The folder the user put it in, which tells two libraries of the same name apart. */
+  readonly folder: string | null;
   readonly items: readonly StyleItem[];
 }
 
-/** One usable item with the drawing it is in. */
+/**
+ * One usable item with the drawing it is in. It is known by its `id` (library update PRD D9), since two libraries can have the same
+ * names; its `key`, `group$name`, is what a code library and the recent symbols keep.
+ */
 export interface LibraryEntry {
+  readonly id: string;
   readonly key: string;
   readonly drawing: LibraryDrawing;
   readonly item: StyleItem;
@@ -26,7 +31,17 @@ export interface LibraryEntry {
 interface ListedDrawing {
   readonly key: string;
   readonly name: string;
+  readonly folder: string | null;
   readonly modifiedAt: string;
+}
+
+/** A drawing to read, with what tells whether it was read already: its name and when it changed last, or the starter's version. */
+interface ToRead {
+  readonly key: string;
+  readonly name: string;
+  readonly stamp: string;
+  readonly starter: boolean;
+  readonly folder: string | null;
 }
 
 interface StarterInfo {
@@ -46,29 +61,17 @@ async function getJson<T>(url: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** The records of a style drawing of the user's: its head and every cell, whole. */
-async function recordsOfDrawing(key: string): Promise<{ records: CadRecords; version: string }> {
-  const index = await getJson<DrawingIndex>(api(`drawings/${encodeURIComponent(key)}`));
-  const records = recordsFromContent(index);
-  const cells = await Promise.all(
-    index.cells.map(async (cell) => {
-      const response = await fetch(api(`drawings/${encodeURIComponent(key)}/cells/${index.generation}/${encodeURIComponent(cell.cell)}`), { headers: { Accept: 'application/gzip' } });
-      if (!response.ok) throw new Error(`The cell ${cell.cell} answered ${response.status}.`);
-      return readCellRecords(await response.arrayBuffer());
-    }),
-  );
-  for (const cell of cells) for (const [handle, record] of cell) records.records.set(handle, record);
-  return { records, version: String(index.version) };
-}
-
 @Injectable({ providedIn: 'root' })
 export class StyleLibraryService {
-  private readonly all = signal<readonly LibraryDrawing[]>([]);
-  /** The style drawings read, the starter among them. */
+  private readonly all = signal<readonly LibraryDrawing[]>([], { equal: (a, b) => a.length === b.length && a.every((drawing, i) => drawing === b[i]) });
+  private readonly complete = signal(false);
+  /** The style drawings read: the user's own, the one changed last first, and then the starter (library update PRD D9). */
   readonly drawings = this.all.asReadonly();
+  /** The same for whoever looks for a placed symbol's item: with one that couldn't be read, none may be taken for gone (D4 there). */
+  readonly library = computed<StyleLibraryItems<LibraryDrawing>>(() => ({ drawings: this.all(), complete: this.complete() }));
   /** Every usable item of every drawing (D23: an invalid one is not offered anywhere). */
   readonly entries = computed<readonly LibraryEntry[]>(() =>
-    this.all().flatMap((drawing) => usableItems(drawing.items).map((item) => ({ key: item.key, drawing, item }))),
+    this.all().flatMap((drawing) => drawing.items.map((item) => ({ id: itemIdOf(drawing.data, item), key: item.key, drawing, item }))),
   );
   readonly symbols = computed(() => this.entries().filter((e) => e.item.kind === 'symbol'));
   readonly lineStyles = computed(() => this.entries().filter((e) => e.item.kind === 'lineStyle'));
@@ -78,7 +81,7 @@ export class StyleLibraryService {
   readonly recent = signal<readonly string[]>(this.loadRecent());
   readonly loaded = signal(false);
 
-  /** Drawings by their key and the version stamp they were read at (`modifiedAt`, or the starter's `sourceVersion`). */
+  /** Drawings by their key and the stamp they were read at (`ToRead`). */
   private readonly cache = new Map<string, { stamp: string; drawing: LibraryDrawing }>();
   private pending: Promise<void> | null = null;
 
@@ -89,45 +92,61 @@ export class StyleLibraryService {
   }
 
   private async load(): Promise<void> {
-    const drawings: LibraryDrawing[] = [];
+    let list: { drawings: ListedDrawing[]; starter: StarterInfo | null };
     try {
-      const list = await getJson<{ drawings: ListedDrawing[]; starter: StarterInfo | null }>(api('drawings?kind=StyleDrawing'));
-      if (list.starter !== null) await this.read(list.starter.key, list.starter.name, list.starter.sourceVersion, true, drawings);
-      for (const listed of list.drawings) await this.read(listed.key, listed.name, listed.modifiedAt, false, drawings);
+      list = await getJson(api('drawings?kind=StyleDrawing'));
     } catch (error) {
+      // What was read before stays: a request that failed doesn't mean the libraries are gone (library update PRD D4).
       console.error('[mercator] the style library could not be listed.', error);
+      this.complete.set(false);
+      this.loaded.set(true);
+      return;
+    }
+    // A new name doesn't change the drawing, and it is its items' group.
+    const listed: ToRead[] = list.drawings.map(({ key, name, modifiedAt, folder }) => ({ key, name, stamp: `${modifiedAt} ${name}`, starter: false, folder }));
+    if (list.starter !== null) listed.push({ key: list.starter.key, name: list.starter.name, stamp: list.starter.sourceVersion, starter: true, folder: null });
+    const drawings: LibraryDrawing[] = [];
+    let complete = true;
+    for (const one of listed) {
+      try {
+        drawings.push(await this.read(one));
+      } catch (error) {
+        console.error(`[mercator] the style drawing ${one.name} could not be read.`, error);
+        complete = false;
+        const before = this.cache.get(one.key);
+        if (before !== undefined) drawings.push(before.drawing);
+      }
     }
     this.all.set(drawings);
+    this.complete.set(complete);
     this.loaded.set(true);
   }
 
-  private async read(key: string, name: string, stamp: string, starter: boolean, into: LibraryDrawing[]): Promise<void> {
+  private async read({ key, name, stamp, starter, folder }: ToRead): Promise<LibraryDrawing> {
     const cached = this.cache.get(key);
     if (cached !== undefined && cached.stamp === stamp) {
-      into.push(cached.drawing);
-      return;
+      // Putting it in a folder doesn't change the drawing.
+      if (cached.drawing.folder !== folder) this.cache.set(key, { stamp, drawing: { ...cached.drawing, folder } });
+      return this.cache.get(key)!.drawing;
     }
-    try {
-      let read: ReadStyleDrawing;
-      if (starter) {
-        // The starter stores no records: its DXF is read here, as an import would (api-server).
-        const response = await fetch(api('starter/source'));
-        if (!response.ok) throw new Error(`The starter's source answered ${response.status}.`);
-        read = readStyleDrawing(key, name, stamp, readCadFile(new Uint8Array(await response.arrayBuffer())).document);
-      } else {
-        const { records, version } = await recordsOfDrawing(key);
-        read = readStyleDrawing(key, name, version, fromRecords(records));
-      }
-      const drawing: LibraryDrawing = { ...read, starter, items: styleItems(read.data) };
-      this.cache.set(key, { stamp, drawing });
-      into.push(drawing);
-    } catch (error) {
-      console.error(`[mercator] the style drawing ${name} could not be read.`, error);
+    let read: ReadStyleDrawing;
+    if (starter) {
+      // The starter stores no records: its DXF is read here, as an import would (api-server).
+      const response = await fetch(api('starter/source'));
+      if (!response.ok) throw new Error(`The starter's source answered ${response.status}.`);
+      read = readStyleDrawing(key, name, stamp, readCadFile(new Uint8Array(await response.arrayBuffer())).document);
+    } else {
+      const { records, version } = await recordsOfDrawing(key);
+      read = readStyleDrawing(key, name, version, fromRecords(records));
     }
+    const drawing: LibraryDrawing = { ...read, starter, folder, items: usableItems(styleItems(read.data)) };
+    this.cache.set(key, { stamp, drawing });
+    return drawing;
   }
 
-  entry(key: string): LibraryEntry | undefined {
-    return this.entries().find((e) => e.key === key);
+  /** An entry by its id, or the first one with this `group$name` key. */
+  entry(item: string): LibraryEntry | undefined {
+    return this.entries().find(({ id }) => id === item) ?? this.entries().find(({ key }) => key === item);
   }
 
   /** What Insert symbol needs of an item (D27): sizes and the outline in the block's own coordinates. */
@@ -135,7 +154,7 @@ export class StyleLibraryService {
     const { item } = entry;
     const base = item.hotspots[0];
     return {
-      item: item.key,
+      item: entry.id,
       size: item.size,
       rotatable: item.rotatable,
       north: item.north,
@@ -151,23 +170,15 @@ export class StyleLibraryService {
     return insertScale(choice, factor);
   }
 
-  /** The uses a command needs for these item keys and built-in linetype names. */
-  usesOf(keys: readonly string[], builtIn: readonly string[] = []): StyleUses {
-    const byDrawing = new Map<string, { drawing: LibraryDrawing; keys: string[] }>();
-    for (const key of keys) {
-      const entry = this.entry(key);
-      if (entry === undefined) continue;
-      const slot = byDrawing.get(entry.drawing.data.id) ?? { drawing: entry.drawing, keys: [] };
-      slot.keys.push(key);
-      byDrawing.set(entry.drawing.data.id, slot);
+  /** The uses a command needs for these items, each by its id or its key, and these built-in linetype names. */
+  usesOf(items: readonly string[], builtIn: readonly string[] = []): StyleUses {
+    const byDrawing = new Map<LibraryDrawing, string[]>();
+    for (const item of items) {
+      const drawing = this.entry(item)?.drawing;
+      if (drawing !== undefined) byDrawing.set(drawing, [...(byDrawing.get(drawing) ?? []), item]);
     }
-    const library: LibraryUse[] = [...byDrawing.values()].map(({ drawing, keys: items }) => ({ drawing: drawing.data, records: drawing.records, items }));
+    const library = [...byDrawing].map(([drawing, own]): LibraryUse => ({ drawing: drawing.data, records: drawing.records, items: own }));
     return { builtIn, library };
-  }
-
-  /** The drawings in full, for `staleItems` (update from library, D25). */
-  drawingData(): readonly LibraryDrawing[] {
-    return this.all();
   }
 
   /** Remembers a symbol as used last (D27). */

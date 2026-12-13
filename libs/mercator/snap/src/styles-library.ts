@@ -36,8 +36,18 @@ export interface StyleShapeData {
   readonly draft: Draft;
   /** Only a POINT has one: `hotspot` or `snap`. */
   readonly role: 'hotspot' | 'snap' | null;
-  /** True for a text, of which the draft is only the box: a symbol's block holds one, a line style or a pattern none. */
-  readonly text?: boolean;
+  /** A text, of which the draft is only the box: a symbol's block holds one, a line style or a pattern none. */
+  readonly text?: string;
+  /** The shape's own true colour, 0xRRGGBB, for the pictures (D18); absent when it takes its layer's or has an index colour. */
+  readonly color?: number;
+  /** Its own index colour. */
+  readonly index?: number;
+  /** Its own line weight; absent when it takes its layer's. */
+  readonly weight?: number;
+  /** True for a SOLID or a HATCH, which the pictures fill. */
+  readonly filled?: true;
+  /** A HATCH's other paths: `draft` is its first. */
+  readonly holes?: readonly Draft[];
   /** Which of colour, linetype and lineweight the shape leaves to its layer. */
   readonly byLayer: { readonly color: boolean; readonly lineType: boolean; readonly lineWeight: boolean };
 }
@@ -93,6 +103,18 @@ export interface StyleItem {
 const pick = <T extends string>(value: XDataValue | undefined, allowed: readonly T[], fallback: T): T =>
   typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
 
+/** A character the name of a layer, a block or a linetype cannot hold (`layer-add.ts`'s rule), replaced by `_`. */
+const INVALID_NAME = /[<>/\\":;?*|,=`]/g;
+
+/** A name as a layer, a block or a linetype can hold it, before one that is taken gets its number. */
+export const styleItemName = (name: string): string => name.replace(INVALID_NAME, '_').trim().slice(0, 250);
+
+/** The name an item's copy gets in a drawing: the library's own name can hold what a block's cannot (library update PRD D11). */
+export const copyNameOf = (item: Pick<StyleItem, 'group' | 'name'>): string => `${styleItemName(item.group)}$${item.name}`;
+
+/** An item as a choice names it: by its library and by what it is there (library update PRD D9). Its `key` is only a text. */
+export const itemIdOf = (drawing: Pick<StyleDrawingData, 'id'>, item: Pick<StyleItem, 'layer'>): string => `${drawing.id}/${item.layer}`;
+
 const at = (shape: StyleShapeData): Vec2 => (shape.draft.kind === 'point' ? [shape.draft.at[0], shape.draft.at[1]] : [0, 0]);
 
 /**
@@ -117,7 +139,7 @@ export function styleItems(drawing: StyleDrawingData): StyleItem[] {
       north: layer.settings.get('north') === true,
       hotspots: own.filter((shape) => shape.role === 'hotspot').map(at),
       snapPoints: own.filter((shape) => shape.role === 'snap').map(at),
-      shapes: own.filter((shape) => shape.role === null && (kind === 'symbol' || shape.text !== true)),
+      shapes: own.filter((shape) => shape.role === null && (kind === 'symbol' || shape.text === undefined)),
     };
     items.push({ ...base, invalid: invalidity(base) });
   }
@@ -160,12 +182,14 @@ export interface StyleSource {
   readonly version: string;
 }
 
-/** The STYLE_APP pairs of a copied item's record (D25): its source and its settings. */
+/** The STYLE_APP pairs of a copied item's record (D25): its source, the item it is there (library update PRD D3) and its settings. */
 function dataOf(item: StyleItem, drawing: StyleDrawingData): Record<string, XDataValue> {
   return {
     source: drawing.id,
     layer: item.layer,
     version: drawing.version,
+    group: item.group,
+    item: item.name,
     kind: item.kind,
     size: item.size,
     display: item.display,
@@ -223,6 +247,8 @@ export interface PatternLineFamily {
 /** A HATCH pattern to add, in drawing units. */
 export interface PatternPlan {
   readonly name: string;
+  readonly size: StyleSize;
+  readonly display: StyleDisplay;
   /** The tile's size. */
   readonly width: number;
   readonly height: number;
@@ -236,7 +262,6 @@ export interface PatternPlan {
    * is no ratio of the tile's sides repeats only approximately (styles PRD S2).
    */
   readonly approximate: boolean;
-  readonly data: Readonly<Record<string, XDataValue>>;
 }
 
 /**
@@ -349,7 +374,10 @@ function lineSplit(item: Pick<StyleItem, 'shapes'>, a: Vec2, b: Vec2): { element
 }
 
 /** The factor from an item's own units to drawing units: millimetres on paper times the scale, or 1 (D4, D29). */
-const unitsOf = (item: StyleItem, scale: number): number => (item.size === 'print' ? scale / 1000 : 1);
+export const styleUnits = (size: StyleSize, scale: number): number => (size === 'print' ? scale / 1000 : 1);
+
+/** The block with what is off a line style's line. */
+export const shapeBlockName = (lineType: string): string => `${lineType}$LT`;
 
 /**
  * The LTYPE of a line style (D24): dashes along the line between the two hotspots, gaps between them, a dot where a
@@ -359,14 +387,14 @@ const unitsOf = (item: StyleItem, scale: number): number => (item.size === 'prin
 export function lineTypePlan(item: StyleItem, drawing: StyleDrawingData, scale: number, name: string = item.key): LineTypePlan {
   const [a, b] = item.hotspots;
   const { elements, off } = lineSplit(item, a, b);
-  const k = unitsOf(item, scale);
+  const k = styleUnits(item.size, scale);
   const f = frameOf(a, b);
   let shape: BlockPlan | null = null;
   if (off.length > 0) {
     // A to the origin, B to (length, 0).
     const m: Similarity = [f.u[0], -f.u[1], f.u[1], f.u[0], -(a[0] * f.u[0] + a[1] * f.u[1]), a[0] * f.u[1] - a[1] * f.u[0]];
     shape = {
-      name: `${name}$LT`,
+      name: shapeBlockName(name),
       base: [0, 0],
       shapes: off.map((s) => ({ draft: transformDraft(s.draft, m), byBlock: { ...s.byLayer } })),
       snapPoints: [],
@@ -494,11 +522,11 @@ function familyOf(segment: Segment, corner: Vec2, w: number, h: number): { famil
  * The HATCH pattern of a pattern item (D24): each straight line of the tile is a family spaced by the tile's size, a
  * curve's chords are families too. The tile is the rectangle of the two hotspots, which sit on opposite corners.
  */
-export function patternPlan(item: StyleItem, drawing: StyleDrawingData, scale: number, name: string = item.key): PatternPlan {
+export function patternPlan(item: StyleItem, scale: number, name: string = item.key): PatternPlan {
   const [a, b] = item.hotspots;
   const corner: Vec2 = [Math.min(a[0], b[0]), Math.min(a[1], b[1])];
   const [w, h] = [Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])];
-  const k = unitsOf(item, scale);
+  const k = styleUnits(item.size, scale);
   const families: PatternLineFamily[] = [];
   let chords = 0;
   let skipped = 0;
@@ -514,19 +542,20 @@ export function patternPlan(item: StyleItem, drawing: StyleDrawingData, scale: n
       if (made === null) continue;
       if (segment.chord) chords++;
       if (!made.exact) approximate = true;
-      const { family } = made;
-      families.push({
-        angle: family.angle,
-        origin: [r12(family.origin[0] * k), r12(family.origin[1] * k)],
-        offset: [r12(family.offset[0] * k), r12(family.offset[1] * k)],
-        dashes: family.dashes.map((dash) => r12(dash * k)),
-      });
+      families.push(made.family);
     }
   }
-  const data: Record<string, XDataValue> = dataOf(item, drawing);
-  if (item.size === 'print') data['printScale'] = scale;
-  return { name, width: r12(w * k), height: r12(h * k), families, chords, skipped, approximate, data };
+  return { name, size: item.size, display: item.display, width: r12(w * k), height: r12(h * k), families: scaledFamilies(families, k), chords, skipped, approximate };
 }
+
+/** A pattern's families `k` times as large. */
+export const scaledFamilies = (families: readonly PatternLineFamily[], k: number): PatternLineFamily[] =>
+  families.map(({ angle, origin, offset, dashes }) => ({
+    angle,
+    origin: [r12(origin[0] * k), r12(origin[1] * k)],
+    offset: [r12(offset[0] * k), r12(offset[1] * k)],
+    dashes: dashes.map((dash) => r12(dash * k)),
+  }));
 
 /** What an item becomes (D24). `name` replaces `group$name`, where a suffix settled a clash. Throws for an invalid item. */
 export function planItem(item: StyleItem, drawing: StyleDrawingData, scale: number, name: string = item.key): ItemPlan {
@@ -537,78 +566,55 @@ export function planItem(item: StyleItem, drawing: StyleDrawingData, scale: numb
     case 'lineStyle':
       return { kind: 'lineStyle', lineType: lineTypePlan(item, drawing, scale, name) };
     case 'pattern':
-      return { kind: 'pattern', pattern: patternPlan(item, drawing, scale, name) };
+      return { kind: 'pattern', pattern: patternPlan(item, scale, name) };
   }
 }
 
-// ---- Copy on use, update from the library (D25) ----
+// ---- Copy on use (D25) ----
 
-/** A definition the target drawing has: its name, and its source when it is a copy of a style item. */
+/**
+ * A definition the target drawing has: its name, and what it is a copy of. `kind` is null for what is no item of its own: the
+ * drawing's own definitions, and the block with a line style's extra shapes, which carries the line style's source.
+ */
 export interface TargetDefinition {
   readonly name: string;
+  readonly kind: StyleItemKind | null;
   readonly source: StyleSource | null;
 }
 
-/** What the worker applies as one command: definitions to add, definitions to replace under their names. */
+/** What the worker applies as one command. */
 export interface ItemApplication {
-  /** The command's name. */
-  readonly name: string;
-  readonly add: readonly ItemPlan[];
-  /** Update from library: each replaces the definition of its own name. */
-  readonly replace: readonly ItemPlan[];
-  /** Each item's key to the name it has in the drawing, which an insert or a style names. */
+  /** The definitions to add, each with the item it copies. */
+  readonly add: readonly { readonly item: StyleItem; readonly plan: ItemPlan }[];
+  /** The name each item has in the drawing, which an insert or a style names, by the item's id (`itemIdOf`). */
   readonly names: ReadonlyMap<string, string>;
 }
 
-/** The name an item plan gives its definition. */
-export const itemPlanName = (plan: ItemPlan): string => (plan.kind === 'symbol' ? plan.block.name : plan.kind === 'lineStyle' ? plan.lineType.name : plan.pattern.name);
-
 /**
- * Copy on use, or update from the library (D25). For each item: the drawing's copy of it (the same source drawing and
- * layer) is used as it is, whatever its version, which copying never replaces by itself; with none, the item is added
- * as `group$name`, with a numeric suffix (`_2`, `_3`, ...) where that name is taken by a different definition. In
- * `update` mode a copy of another version is replaced under its own name, and nothing is added.
+ * Copy on use (D25). For each item: the drawing's copy of it (the same source drawing and layer) is used as it is, whatever its
+ * version, which copying never replaces; with none, the item is added as `group$name`, with a numeric suffix (`_2`, `_3`, ...)
+ * where that name is taken by a different definition.
  */
-export function applyItems(items: readonly StyleItem[], drawing: StyleDrawingData, target: readonly TargetDefinition[], scale: number, mode: 'use' | 'update' = 'use'): ItemApplication {
+export function applyItems(items: readonly StyleItem[], drawing: StyleDrawingData, target: readonly TargetDefinition[], scale: number): ItemApplication {
   const taken = new Set(target.map((definition) => definition.name.toUpperCase()));
-  const add: ItemPlan[] = [];
-  const replace: ItemPlan[] = [];
+  const add: { item: StyleItem; plan: ItemPlan }[] = [];
   const names = new Map<string, string>();
   for (const item of items) {
-    const copy = target.find((definition) => definition.source?.source === drawing.id && definition.source.layer === item.layer);
+    const copy = target.find(({ kind, source }) => kind === item.kind && source?.source === drawing.id && source.layer === item.layer);
     if (copy !== undefined) {
-      names.set(item.key, copy.name);
-      if (mode === 'update' && copy.source!.version !== drawing.version) replace.push(planItem(item, drawing, scale, copy.name));
+      names.set(itemIdOf(drawing, item), copy.name);
       continue;
     }
-    if (mode === 'update') continue;
-    let name = item.key;
-    for (let n = 2; taken.has(name.toUpperCase()); n++) name = `${item.key}_${n}`;
+    const wanted = copyNameOf(item);
+    // A line style can bring a block with its extra shapes, under the name of its own.
+    const isTaken = (name: string): boolean => taken.has(name.toUpperCase()) || (item.kind === 'lineStyle' && taken.has(shapeBlockName(name).toUpperCase()));
+    let name = wanted;
+    for (let n = 2; isTaken(name); n++) name = `${wanted}_${n}`;
     taken.add(name.toUpperCase());
-    names.set(item.key, name);
-    add.push(planItem(item, drawing, scale, name));
+    names.set(itemIdOf(drawing, item), name);
+    add.push({ item, plan: planItem(item, drawing, scale, name) });
   }
-  return { name: mode === 'update' ? 'updateStyleItems' : 'useStyleItems', add, replace, names };
-}
-
-/** A copy that is out of date: its name in the drawing, and the item it copies. */
-export interface StaleItem {
-  readonly name: string;
-  readonly item: string;
-  readonly kind: StyleItemKind;
-}
-
-/** The copies in a drawing whose source drawing is a newer version: what "update from library" offers (D25). */
-export function staleItems(target: readonly TargetDefinition[], drawings: readonly StyleDrawingData[]): StaleItem[] {
-  const stale: StaleItem[] = [];
-  for (const definition of target) {
-    const source = definition.source;
-    if (source === null) continue;
-    const drawing = drawings.find((d) => d.id === source.source);
-    const item = drawing === undefined ? undefined : styleItems(drawing).find((i) => i.layer === source.layer);
-    if (drawing !== undefined && item !== undefined && drawing.version !== source.version) stale.push({ name: definition.name, item: item.key, kind: item.kind });
-  }
-  return stale;
+  return { add, names };
 }
 
 // ---- Placing symbols (D27, D28) ----
@@ -619,7 +625,7 @@ export function staleItems(target: readonly TargetDefinition[], drawings: readon
  * (`applyItems`) and writes the INSERT.
  */
 export interface SymbolChoice {
-  /** The item's `group$name` key. */
+  /** The item's id (`itemIdOf`). */
   readonly item: string;
   readonly size: StyleSize;
   /** Asks a rotation (D27). */

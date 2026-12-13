@@ -275,6 +275,13 @@
         @if (editSession.save() === 'conflict') {
           <bs-alert color="danger" data-viewer-conflict>{{ 'app.saveConflictMessage' | t }}</bs-alert>
         }
+        @if (libraryNotice(); as text) {
+          <bs-alert color="info" data-viewer-library-changed>
+            {{ text }}
+            <button type="button" [color]="colors.primary" (click)="stylesPage.updates.ask()" [title]="'app.libraryChangedShowTitle' | t" data-viewer-library-show>{{ 'app.libraryChangedShow' | t }}</button>
+            <button type="button" [color]="colors.secondary" (click)="stylesPage.updates.later()" [title]="'app.libraryChangedLaterTitle' | t" data-viewer-library-later>{{ 'app.libraryChangedLater' | t }}</button>
+          </bs-alert>
+        }
       </div>
     }
     @if (measureKind(); as kind) {

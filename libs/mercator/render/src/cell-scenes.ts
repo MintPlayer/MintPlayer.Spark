@@ -1,5 +1,6 @@
 import {
   applyOperations,
+  BlockRecord,
   Entity,
   entityRecordHandles,
   headerWith,
@@ -46,6 +47,8 @@ export class CellSceneBuilder {
   /** The documents opened so far. */
   opened = 0;
   private partial: PartialDocument | null = null;
+  // Whether somebody keeps `partial` as it is (`hold`): the next command opens another document.
+  private held = false;
   private readonly loaded = new Set<string>();
   private records = 0;
   // The edit layer by handle: the record a command put, or null for one it removed.
@@ -213,14 +216,75 @@ export class CellSceneBuilder {
     return object instanceof Entity && this.partial!.isLoaded(handle) ? object : null;
   }
 
+  /**
+   * A record of the head or of a block's definition as it stands: the edit layer's where a command put one. Undefined for one
+   * that is gone, or that only a layout's cell holds.
+   */
+  record(handle: string): RecordObject | undefined {
+    const edited = this.edits.get(handle);
+    if (edited !== undefined) return edited ?? undefined;
+    return this.head.records.get(handle) ?? this.byHandle(this.blocks).get(handle);
+  }
+
+  /** Whether the edit layer stands for a record: a command put it, or removed it. */
+  isEdited(handle: string): boolean {
+    return this.edits.has(handle);
+  }
+
+  /** The entities of a block's definition with their records as they stand, in their places' order. */
+  blockEntities(block: string): { handle: string; records: [string, RecordObject][] }[] {
+    this.load([]);
+    const record = this.partial!.object(block);
+    if (!(record instanceof BlockRecord)) return [];
+    return record.entities.flatMap((entity) => {
+      const handle = entity.handle.toString(16).toUpperCase();
+      const found = this.recordsIn(handle, this.blocks);
+      return found === null ? [] : [{ handle, records: found.records }];
+    });
+  }
+
+  /**
+   * The document as it stands, which the next command leaves as it is and opens another one: who keeps this one can compare
+   * what a definition drew before that command with what it draws after it (library update PRD S4).
+   */
+  hold(): PartialDocument {
+    const partial = this.load([]);
+    this.held = true;
+    return partial;
+  }
+
   /** Applies a command's operations, or its inverses, to the edit layer and to the open document (D12). */
   apply(operations: readonly Operation[]): void {
+    const again = this.partial !== null && (this.held || operations.some((operation) => this.redefines(operation)));
+    // A block's record put ahead of its command (`StylesHost.prepare`) comes a second time with it: the document has it.
+    const news = this.partial === null || again ? operations : operations.filter((operation) => !this.hasBlock(operation));
     // A header operation (styles PRD D29, D37) has no record: the head's document takes it, and the open one below.
     for (const operation of operations) {
       if (operation.op === 'header') this.headDocument = headerWith(this.headDocument, operation);
       else this.edits.set(operation.handle, operation.op === 'put' ? operation.record : null);
     }
-    if (this.partial !== null) applyOperations(this.partial, operations);
+    if (this.partial === null) return;
+    if (!again) {
+      applyOperations(this.partial, news);
+      return;
+    }
+    // Every INSERT of a block holds the block record's object, and the record put again is another one: the document is
+    // opened again from the records, so each INSERT finds the new definition (library update PRD S4).
+    this.partial = null;
+    this.held = false;
+    this.load([]);
+  }
+
+  // Whether an operation puts a block's record that the open document has already, as the edit layer holds it.
+  private hasBlock(operation: Operation): boolean {
+    return operation.op === 'put' && operation.record.$t === 'BlockRecord' && this.edits.get(operation.handle) === operation.record && this.partial!.isLoaded(operation.handle);
+  }
+
+  // Whether an operation puts the record of a block again that is there: its definition is replaced. A layout's record is
+  // put for its draw order, and nothing inserts it.
+  private redefines(operation: Operation): boolean {
+    if (operation.op !== 'put' || operation.record.$t !== 'BlockRecord' || !this.partial!.isLoaded(operation.handle) || this.hasBlock(operation)) return false;
+    return !/^\*(model|paper)_space/i.test(String(operation.record['name']));
   }
 
   /**

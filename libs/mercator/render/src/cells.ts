@@ -383,6 +383,37 @@ export function importMeasure(entity: Entity, context: DrawContext, blocks: Bloc
   return { box, primitives: sink.primitives };
 }
 
+/**
+ * Measures entities of an open document as the import does (`importMeasure`). Such a document has all its blocks, so a block is
+ * measured when the first INSERT of it is, and kept: an INSERT's box and count are never left waiting. It goes with the document
+ * as it stands: one whose blocks changed needs another.
+ */
+export class EntityMeasurer {
+  private readonly blocks = new BlockBoxes();
+  private readonly measured = new Set<BlockRecord>();
+
+  constructor(readonly context: DrawContext) {}
+
+  measure(entity: Entity): ImportMeasure {
+    const pending: PendingBlock[] = [];
+    const measure = importMeasure(entity, this.context, this.blocks, pending);
+    const missing = pending.filter(({ record }) => !this.measured.has(record));
+    if (missing.length === 0) return measure;
+    for (const { record } of missing) this.add(record);
+    return importMeasure(entity, this.context, this.blocks, []);
+  }
+
+  private add(record: BlockRecord): void {
+    if (this.measured.has(record)) return;
+    // Before its entities, so that a block that holds itself ends.
+    this.measured.add(record);
+    for (const entity of record.entities) {
+      const { box, primitives } = this.measure(entity);
+      this.blocks.add(record, box, primitives);
+    }
+  }
+}
+
 /** Grows a box by another's, through a matrix: its four corners. */
 export function addBoxThrough(sink: BoundsSink, box: readonly [number, number, number, number], m: Matrix): void {
   for (const [x, y] of [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]] as const) {

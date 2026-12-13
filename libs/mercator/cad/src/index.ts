@@ -96,6 +96,7 @@ export * from './layer-add';
 export * from './table-add';
 export * from './clipboard';
 export * from './link-mode';
+export * from './root-records';
 export * from './mercator-xdata';
 export * from './record-xdata';
 export * from './style-records';

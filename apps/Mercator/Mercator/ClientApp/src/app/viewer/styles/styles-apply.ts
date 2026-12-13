@@ -4,12 +4,10 @@ import {
   draftEntity,
   lineTypeCreateCommand,
   PartEncoder,
-  readKeyValues,
   STYLE_APP,
   transformDraft,
   withRecordKeyValues,
   type BlockSpec,
-  type CadObject,
   type Command,
   type Draft,
   type LinType,
@@ -18,14 +16,23 @@ import {
 import { BUILT_IN_LINETYPES, builtInElements } from '@mintplayer/mercator-render';
 import {
   applyItems,
+  drawingPattern,
+  drawingPatterns,
+  drawingPatternsCommand,
+  itemIdOf,
+  patternPlanLines,
+  planePatternOf,
+  planOfDrawingPattern,
   styleItems,
+  styleTargets,
+  styleUnits,
   type BlockPlan,
-  type ItemApplication,
+  type DrawingPattern,
   type PatternPlan,
-  type StyleSource,
-  type TargetDefinition,
+  type PropertyTables,
 } from '@mintplayer/mercator-snap';
-import { emptyCommand, HEAD_PLACE, hexOf, joined, type StylesHost } from './styles-host';
+import { placeShapes } from './block-records';
+import { emptyCommand, HEAD_PLACE, hexOf, joined, rootCommand, rootRecords, type StylesHost } from './styles-host';
 import type { LibraryUse, StyleUses } from './style-uses';
 
 // Copy on use (styles PRD D21, D24, D25): what a command needs of the built-in linetypes and the library's items is
@@ -35,20 +42,43 @@ import type { LibraryUse, StyleUses } from './style-uses';
 /** What was added: the command (empty when nothing was lacking), the name each item key has in the drawing, the patterns. */
 export interface Applied {
   readonly command: Command;
-  /** Each item's `group$name` key and each built-in linetype's name, to the name it has in the drawing. */
+  /** Each item and each built-in linetype as it was asked for (`LibraryUse.items`), to the name it has in the drawing. */
   readonly names: ReadonlyMap<string, string>;
-  /** The pattern items asked for: a pattern lives inside a HATCH, so the Plane tab writes it (D36). */
+  /** The pattern items asked for, under their names in the drawing: their lines live inside a HATCH, so the Plane tab writes them (D36). */
   readonly patterns: readonly PatternPlan[];
+}
+
+/** The patterns of the user's libraries the drawing keeps (library update PRD D19). */
+export const keptPatterns = (view: StylesHost['view']): DrawingPattern[] => drawingPatterns(rootRecords(view), view.rootHandle);
+
+/**
+ * The patterns a plane can take that aren't built in (`PropertyTables.pattern`): those the command at hand `adds`, and those the
+ * drawing keeps, so a plane's scale and angle can be changed without its library.
+ */
+export function patternsFor(view: StylesHost['view'], adds: readonly PatternPlan[]): NonNullable<PropertyTables['pattern']> {
+  const kept = keptPatterns(view);
+  return (name, printScale, scale, angle) => {
+    const plan = adds.find((one) => one.name === name);
+    if (plan !== undefined) return { lines: patternPlanLines(plan, scale, angle), size: plan.size, display: plan.display };
+    const pattern = kept.find((one) => one.name === name);
+    return pattern === undefined ? null : planePatternOf(pattern, printScale, scale, angle);
+  };
+}
+
+/** What every block made here lies on: the layer 0, and the linetype ByBlock its shapes take. Null for a drawing without a layer 0. */
+export interface BlockBase {
+  readonly layer: string;
+  readonly byBlock: string | null;
+}
+
+export function blockBase(view: StylesHost['view']): BlockBase | null {
+  const layer = [...view.layerRecords].find(([, record]) => record.$t === 'Layer' && record['name'] === '0');
+  const byBlock = [...view.styleRecords].find(([, record]) => record.$t === 'LineType' && String(record['name']).toUpperCase() === 'BYBLOCK');
+  return layer === undefined ? null : { layer: layer[0], byBlock: byBlock?.[0] ?? null };
 }
 
 /** Handles the shapes of a block spec carry until the command gives them their own: far above any a drawing has. */
 export const TEMP_HANDLE = 0xf0000000;
-
-export const sourceOf = (object: CadObject): StyleSource | null => {
-  const values = readKeyValues(object, STYLE_APP);
-  const [source, layer, version] = [values.get('source'), values.get('layer'), values.get('version')];
-  return typeof source === 'string' && typeof layer === 'string' && typeof version === 'string' ? { source, layer, version } : null;
-};
 
 /** A draft as the records a block's shape is made of. */
 function draftRecords(draft: Draft, place: number): [string, RecordObject][] {
@@ -74,7 +104,7 @@ function cleaned(records: readonly (readonly [string, RecordObject])[]): [string
 }
 
 /** The BLOCK a symbol plan becomes: the shapes of the style drawing (its records where it has them), then its snap points. */
-export function symbolSpec(plan: BlockPlan, shapeRecords: readonly (readonly (readonly [string, RecordObject])[])[], layer: string, byBlockLineType: string | null, appIds: ReadonlyMap<string, string>): BlockSpec {
+export function symbolSpec(plan: BlockPlan, shapeRecords: readonly (readonly (readonly [string, RecordObject])[])[], { layer, byBlock }: BlockBase, appIds: ReadonlyMap<string, string>): BlockSpec {
   const shapes: [string, RecordObject][][] = [];
   plan.shapes.forEach((shape, i) => shapes.push(shapeRecords[i] === undefined ? draftRecords(shape.draft, i) : cleaned(shapeRecords[i])));
   plan.snapPoints.forEach((at, i) => {
@@ -82,13 +112,13 @@ export function symbolSpec(plan: BlockPlan, shapeRecords: readonly (readonly (re
     records[0] = [records[0][0], withRecordKeyValues(records[0][1], STYLE_APP, { role: 'snap' }, appIds)];
     shapes.push(records);
   });
-  return { name: plan.name, base: plan.base, shapes, layer, byBlock: { lineType: byBlockLineType } };
+  return { name: plan.name, base: plan.base, shapes, layer, byBlock: { lineType: byBlock } };
 }
 
 /** The line style's one period of off-line geometry, written at the drawing's scale (the renderer draws the block as it is). */
-export function shapeSpec(plan: BlockPlan, k: number, layer: string, byBlockLineType: string | null): BlockSpec {
+export function shapeSpec(plan: BlockPlan, k: number, { layer, byBlock }: BlockBase): BlockSpec {
   const shapes = plan.shapes.map((shape, i) => draftRecords(transformDraft(shape.draft, [k, 0, 0, k, 0, 0]), i));
-  return { name: plan.name, base: [0, 0], shapes, layer, byBlock: { lineType: byBlockLineType } };
+  return { name: plan.name, base: [0, 0], shapes, layer, byBlock: { lineType: byBlock } };
 }
 
 /** The command that registers MERCATOR_STYLE in the APPID table, with the handle it took; null when the drawing has it. */
@@ -117,14 +147,7 @@ export function placeBlock(view: StylesHost['view'], made: Command): void {
   // The block record, its BLOCK and ENDBLK are the head's; the shapes' records are saved in a cell of the block's own.
   const [, record, begin, end, ...shapes] = made.operations;
   for (const operation of [record, begin, end]) if (operation !== undefined) view.saves.placed(operation.handle as string, HEAD_PLACE);
-  const cell = view.saves.cellFor(record.handle as string, null);
-  let own = '';
-  for (const operation of shapes) {
-    const handle = operation.handle as string;
-    const entity = operation.op === 'put' && typeof operation.record['$k'] === 'number';
-    if (entity) own = handle;
-    view.saves.placed(handle, { cell, entity, primitives: entity ? 1 : 0, box: null, with: entity ? undefined : own });
-  }
+  placeShapes(view, record.handle as string, shapes);
 }
 
 /**
@@ -138,9 +161,8 @@ export function applyStyleUses(host: StylesHost, name: string, uses: StyleUses, 
   const names = new Map<string, string>();
   const patterns: PatternPlan[] = [];
   const appIds = new Map(view.styles.appIds);
-  const layer0 = [...view.layerRecords].find(([, record]) => record.$t === 'Layer' && record['name'] === '0');
-  const byBlock = [...view.styleRecords].find(([, record]) => record.$t === 'LineType' && String(record['name']).toUpperCase() === 'BYBLOCK');
-  if (layer0 === undefined) return { command, names, patterns };
+  const base = blockBase(view);
+  if (base === null) return { command, names, patterns };
 
   // The tables as they stand while this command grows: each builder returns the table's new record first.
   let lineTypes: [string, RecordObject] | undefined = view.styleRecords.get(view.lineTypesHandle) === undefined ? undefined : [view.lineTypesHandle, view.styleRecords.get(view.lineTypesHandle)!];
@@ -188,38 +210,36 @@ export function applyStyleUses(host: StylesHost, name: string, uses: StyleUses, 
     addLineType(spec, { size: 'print', printScale: scale, display: 'printed' });
   }
 
-  // The library's items (D24, D25): what each drawing's copies already are is found by source, the rest are added.
-  const targets: TargetDefinition[] = [...document.blockRecords.entries(), ...document.lineTypes.entries()].map((o) => ({ name: o.name, source: sourceOf(o) }));
-  for (const use of uses.library) addLibrary(use);
+  // The library's items (D24, D25): what each drawing's copies already are is found by source, the rest are added. A pattern
+  // the drawing keeps is drawn as it was kept: a plane drawn now looks as those before it do.
+  const kept = keptPatterns(view);
+  const added: DrawingPattern[] = [];
+  const targets = styleTargets(document, kept);
+  for (const use of uses.library) addLibrary(use, base);
+  if (added.length > 0) command = joined(command, rootCommand(view, name, (records, root, handle) => drawingPatternsCommand(name, records, root, handle, [...kept, ...added])));
 
-  function addLibrary(use: LibraryUse): void {
-    const items = styleItems(use.drawing).filter((item) => use.items.includes(item.key) && item.invalid === null);
-    const application: ItemApplication = applyItems(items, use.drawing, targets, scale);
-    for (const [key, itemName] of application.names) names.set(key, itemName);
-    for (const plan of application.add) {
+  function addLibrary({ drawing, records, items: asked }: LibraryUse, on: BlockBase): void {
+    const items = styleItems(drawing).filter((item) => item.invalid === null && (asked.includes(itemIdOf(drawing, item)) || asked.includes(item.key)));
+    const application = applyItems(items, drawing, targets, scale);
+    for (const { item, plan } of application.add) {
       if (plan.kind === 'symbol') {
-        const item = items.find((i) => application.names.get(i.key) === plan.block.name);
-        const records = item === undefined ? [] : item.shapes.map((shape) => use.records[shape.handle]);
-        addBlock(symbolSpec(plan.block, records, layer0![0], byBlock?.[0] ?? null, appIds), plan.block.data);
-        targets.push({ name: plan.block.name, source: sourceOfData(plan.block.data) });
+        addBlock(symbolSpec(plan.block, item.shapes.map((shape) => records[shape.handle]), on, appIds), plan.block.data);
       } else if (plan.kind === 'lineStyle') {
         const lt = plan.lineType;
-        if (lt.shape !== null) {
-          const k = typeof lt.data['printScale'] === 'number' ? scale / 1000 : 1;
-          addBlock(shapeSpec(lt.shape, k, layer0![0], byBlock?.[0] ?? null), lt.shape.data);
-        }
+        if (lt.shape !== null) addBlock(shapeSpec(lt.shape, styleUnits(item.size, scale), on), lt.shape.data);
         addLineType({ name: lt.name, description: lt.name, elements: lt.elements.map((length) => ({ kind: 'dash' as const, length })) }, lt.data);
-        targets.push({ name: lt.name, source: sourceOfData(lt.data) });
       } else {
-        patterns.push(plan.pattern);
+        added.push(drawingPattern(item, drawing, plan.pattern.name));
       }
+      targets.push({ name: application.names.get(itemIdOf(drawing, item))!, kind: item.kind, source: { source: drawing.id, layer: item.layer, version: drawing.version } });
+    }
+    for (const item of items) {
+      const own = application.names.get(itemIdOf(drawing, item))!;
+      for (const by of [itemIdOf(drawing, item), item.key]) if (asked.includes(by)) names.set(by, own);
+      const pattern = item.kind === 'pattern' ? [...kept, ...added].find((one) => one.name === own) : undefined;
+      if (pattern !== undefined) patterns.push(planOfDrawingPattern(pattern, scale));
     }
   }
 
   return { command, names, patterns };
 }
-
-export const sourceOfData = (data: Readonly<Record<string, string | number | boolean>>): StyleSource | null =>
-  typeof data['source'] === 'string' && typeof data['layer'] === 'string' && typeof data['version'] === 'string'
-    ? { source: data['source'], layer: data['layer'], version: data['version'] }
-    : null;

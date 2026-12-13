@@ -164,7 +164,7 @@ export type ViewRequest =
    */
   | { type: 'addLayer'; seq: number; name: string; command: string }
   /** Styles PRD D33: a plane, the associative hatch of a boundary the page found, in the fill style `fill` at `1:printScale`. */
-  | { type: 'plane'; owner: string; name: string; draft: PlaneDraft; fill: PlaneFill; printScale: number; current?: PropertyChange[] }
+  | { type: 'plane'; owner: string; name: string; draft: PlaneDraft; fill: PlaneFill; printScale: number; current?: PropertyChange[]; styles?: StyleUses }
   /** Styles PRD D43: a layer's state (the layer by its name) as an undoable, saved command of the head. */
   | { type: 'layerMode'; name: string; layer: string; mode: LayerStateMode }
   /**

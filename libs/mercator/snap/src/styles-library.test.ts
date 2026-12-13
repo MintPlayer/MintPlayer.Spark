@@ -2,12 +2,12 @@ import type { Draft } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import {
   applyItems,
+  copyNameOf,
   itemReasonKey,
   lineTypePlan,
   patternPlan,
   patternPlanLines,
   planItem,
-  staleItems,
   styleItems,
   symbolPlan,
   type StyleDrawingData,
@@ -127,7 +127,7 @@ describe('a symbol becomes a BLOCK (D24)', () => {
 
   it('carries its source on the BLOCK record (D25)', () => {
     const plan = symbolPlan(itemOf(data, 'Manhole'), data);
-    expect(plan.data).toEqual({ source: 'styles/1', layer: '3', version: 'v1', kind: 'symbol', size: 'print', display: 'printed', rotatable: true, north: false });
+    expect(plan.data).toEqual({ source: 'styles/1', layer: '3', version: 'v1', group: 'Survey', item: 'Manhole', kind: 'symbol', size: 'print', display: 'printed', rotatable: true, north: false });
   });
 });
 
@@ -206,7 +206,7 @@ describe('a pattern becomes a HATCH pattern (D24)', () => {
 
   it('makes a family of a line across the tile: spacing from the tile', () => {
     const { data, item } = tile([line('3', 2, 8, 12, 8)]);
-    const plan = patternPlan(item, data, 500);
+    const plan = patternPlan(item, 500);
     expect(plan.width).toBe(10);
     expect(plan.height).toBe(10);
     expect(plan.families).toHaveLength(1);
@@ -221,12 +221,12 @@ describe('a pattern becomes a HATCH pattern (D24)', () => {
 
   it('dashes a line shorter than the tile', () => {
     const { data, item } = tile([line('3', 2, 8, 6, 8)]);
-    expect(patternPlan(item, data, 500).families[0].dashes).toEqual([4, -6]);
+    expect(patternPlan(item, 500).families[0].dashes).toEqual([4, -6]);
   });
 
   it('gives a plane its lines, scaled and turned as the Plane tab says (D34)', () => {
     const { data, item } = tile([line('3', 2, 8, 6, 8)]);
-    const plan = patternPlan(item, data, 500);
+    const plan = patternPlan(item, 500);
     const [line0] = patternPlanLines(plan, 2, Math.PI / 2);
     expect(line0.angle).toBeCloseTo(Math.PI / 2);
     // The family's offset is along the line, then across it: turned with the line, it is a vector of the world.
@@ -241,7 +241,7 @@ describe('a pattern becomes a HATCH pattern (D24)', () => {
 
   it('runs a vertical line along the tile’s height', () => {
     const { data, item } = tile([line('3', 5, 3, 5, 7)]);
-    const [family] = patternPlan(item, data, 500).families;
+    const [family] = patternPlan(item, 500).families;
     expect(family.angle).toBeCloseTo(Math.PI / 2);
     expect(family.dashes).toEqual([4, -6]);
     expect(Math.abs(family.offset[1])).toBeCloseTo(10);
@@ -249,7 +249,7 @@ describe('a pattern becomes a HATCH pattern (D24)', () => {
 
   it('makes a diagonal from corner to corner a continuous line at 45°, spaced by the tile’s area over its length', () => {
     const { data, item } = tile([line('3', 2, 3, 12, 13)]);
-    const [family] = patternPlan(item, data, 500).families;
+    const [family] = patternPlan(item, 500).families;
     expect(family.angle).toBeCloseTo(Math.PI / 4);
     expect(family.dashes).toEqual([]);
     expect(Math.hypot(family.offset[0], family.offset[1])).toBeCloseTo(10, 6);
@@ -259,17 +259,17 @@ describe('a pattern becomes a HATCH pattern (D24)', () => {
   it('turns an arc into chords, as a pattern holds lines only, and says it approximated', () => {
     const arc = shape('3', { kind: 'arc', center: [2, 3], radius: 8, start: 0, end: Math.PI / 2 });
     const { data, item } = tile([arc]);
-    const plan = patternPlan(item, data, 500);
+    const plan = patternPlan(item, 500);
     expect(plan.families.length).toBeGreaterThanOrEqual(6);
     expect(plan.chords).toBe(plan.families.length);
     expect(plan.approximate).toBe(true);
   });
 
-  it('writes a print-size pattern at the drawing scale, with printScale', () => {
-    const { data, item } = tile([line('3', 2, 8, 12, 8)], { size: 'print' });
-    const plan = patternPlan(item, data, 500);
+  it('gives a print-size pattern at the drawing scale, and says it is one', () => {
+    const { item } = tile([line('3', 2, 8, 12, 8)], { size: 'print' });
+    const plan = patternPlan(item, 500);
     expect(plan.width).toBe(5);
-    expect(plan.data['printScale']).toBe(500);
+    expect([plan.size, plan.display]).toEqual(['print', 'printed']);
   });
 });
 
@@ -288,63 +288,83 @@ describe('planning an item', () => {
   });
 });
 
-describe('copy on use, and update from the library (D25)', () => {
-  const data = (version: string) =>
-    drawing([layer('3', 'Manhole', { kind: 'symbol' })], [hotspot('3', 0, 0), line('3', 0, 0, 1, 0)], version);
+describe('copy on use (D25)', () => {
+  const data = (version: string) => drawing([layer('3', 'Manhole', { kind: 'symbol' })], [hotspot('3', 0, 0), line('3', 0, 0, 1, 0)], version);
   const source = (version: string) => ({ source: 'styles/1', layer: '3', version });
+  const id = 'styles/1/3';
 
-  it('adds the item the drawing lacks, under the name group$name', () => {
+  it('adds the item the drawing lacks, under the name group$name, and answers by the item\'s own id', () => {
     const d = data('v1');
-    const result = applyItems([itemOf(d, 'Manhole')], d, [], 500);
-    expect(result.names.get('Survey$Manhole')).toBe('Survey$Manhole');
-    expect(result.add.map((plan) => plan.kind)).toEqual(['symbol']);
-    expect(result.replace).toEqual([]);
+    const { names, add } = applyItems([itemOf(d, 'Manhole')], d, [], 500);
+    expect([...names]).toEqual([[id, 'Survey$Manhole']]);
+    expect(add.map(({ plan }) => plan.kind)).toEqual(['symbol']);
+    expect(add[0].item.name).toBe('Manhole');
   });
 
   it('adds nothing when the drawing has the item from the same source and version', () => {
     const d = data('v1');
-    const target: TargetDefinition[] = [{ name: 'Survey$Manhole', source: source('v1') }];
-    const result = applyItems([itemOf(d, 'Manhole')], d, target, 500);
-    expect(result.add).toEqual([]);
-    expect(result.names.get('Survey$Manhole')).toBe('Survey$Manhole');
+    const target: TargetDefinition[] = [{ name: 'Survey$Manhole', kind: 'symbol', source: source('v1') }];
+    const { names, add } = applyItems([itemOf(d, 'Manhole')], d, target, 500);
+    expect(add).toEqual([]);
+    expect(names.get(id)).toBe('Survey$Manhole');
   });
 
   it('never replaces an older copy by itself: it uses it', () => {
     const d = data('v2');
-    const target: TargetDefinition[] = [{ name: 'Survey$Manhole', source: source('v1') }];
-    const result = applyItems([itemOf(d, 'Manhole')], d, target, 500);
-    expect(result.add).toEqual([]);
-    expect(result.replace).toEqual([]);
-    expect(result.names.get('Survey$Manhole')).toBe('Survey$Manhole');
+    const target: TargetDefinition[] = [{ name: 'Survey$Manhole', kind: 'symbol', source: source('v1') }];
+    const { names, add } = applyItems([itemOf(d, 'Manhole')], d, target, 500);
+    expect(add).toEqual([]);
+    expect(names.get(id)).toBe('Survey$Manhole');
   });
 
   it('gives a suffix to a name taken by a different definition', () => {
     const d = data('v1');
-    const target: TargetDefinition[] = [{ name: 'Survey$Manhole', source: null }, { name: 'Survey$Manhole_2', source: { source: 'styles/9', layer: '1', version: 'x' } }];
-    const result = applyItems([itemOf(d, 'Manhole')], d, target, 500);
-    expect(result.names.get('Survey$Manhole')).toBe('Survey$Manhole_3');
-    expect(result.add[0].kind === 'symbol' && result.add[0].block.name).toBe('Survey$Manhole_3');
+    const target: TargetDefinition[] = [
+      { name: 'Survey$Manhole', kind: null, source: null },
+      { name: 'Survey$Manhole_2', kind: 'symbol', source: { source: 'styles/9', layer: '1', version: 'x' } },
+    ];
+    const { names, add } = applyItems([itemOf(d, 'Manhole')], d, target, 500);
+    expect(names.get(id)).toBe('Survey$Manhole_3');
+    expect(add[0].plan.kind === 'symbol' && add[0].plan.block.name).toBe('Survey$Manhole_3');
   });
 
-  it('finds the copies that are out of date, and updates one under its own name', () => {
-    const d = data('v2');
-    const target: TargetDefinition[] = [{ name: 'Survey$Manhole_2', source: source('v1') }, { name: 'Other', source: null }];
-    const stale = staleItems(target, [d]);
-    expect(stale).toEqual([{ name: 'Survey$Manhole_2', item: 'Survey$Manhole', kind: 'symbol' }]);
-    const result = applyItems([itemOf(d, 'Manhole')], d, target, 500, 'update');
-    expect(result.add).toEqual([]);
-    expect(result.replace).toHaveLength(1);
-    const plan = result.replace[0];
-    expect(plan.kind === 'symbol' && plan.block.name).toBe('Survey$Manhole_2');
-    expect(plan.kind === 'symbol' && plan.block.data['version']).toBe('v2');
+  it('does not take the block with a line style\'s extra shapes for the line style, though it carries the same source', () => {
+    const d = drawing([layer('3', 'Fence', { kind: 'lineStyle' })], [hotspot('3', 0, 0), hotspot('3', 10, 0), line('3', 0, 0, 10, 0), line('3', 5, -1, 5, 1)]);
+    const target: TargetDefinition[] = [
+      { name: 'Survey$Fence$LT', kind: null, source: source('v1') },
+      { name: 'Survey$Fence', kind: 'lineStyle', source: source('v1') },
+    ];
+    expect(applyItems([itemOf(d, 'Fence')], d, target, 500).names.get(id)).toBe('Survey$Fence');
   });
 
   it('a line style brings its shape block along, named after the line style’s final name', () => {
     const d = drawing([layer('3', 'Fence', { kind: 'lineStyle' })], [hotspot('3', 0, 0), hotspot('3', 10, 0), line('3', 0, 0, 10, 0), line('3', 5, -1, 5, 1)]);
-    const target: TargetDefinition[] = [{ name: 'Survey$Fence', source: null }];
-    const result = applyItems([itemOf(d, 'Fence')], d, target, 500);
-    const plan = result.add[0];
+    const target: TargetDefinition[] = [{ name: 'Survey$Fence', kind: null, source: null }];
+    const { plan } = applyItems([itemOf(d, 'Fence')], d, target, 500).add[0];
     expect(plan.kind === 'lineStyle' && plan.lineType.name).toBe('Survey$Fence_2');
     expect(plan.kind === 'lineStyle' && plan.lineType.shape?.name).toBe('Survey$Fence_2$LT');
+  });
+
+  it('takes the next name too when only the name of the shape block is taken', () => {
+    const d = drawing([layer('3', 'Fence', { kind: 'lineStyle' })], [hotspot('3', 0, 0), hotspot('3', 10, 0), line('3', 0, 0, 10, 0), line('3', 5, -1, 5, 1)]);
+    const target: TargetDefinition[] = [{ name: 'Survey$Fence$LT', kind: null, source: null }];
+    expect(applyItems([itemOf(d, 'Fence')], d, target, 500).names.get(id)).toBe('Survey$Fence_2');
+  });
+
+  it('keeps the group and the name of the item with the copy, so a suffix or a rename leaves no doubt (library update PRD D3)', () => {
+    const d = data('v1');
+    const target: TargetDefinition[] = [{ name: 'Survey$Manhole', kind: null, source: null }];
+    const { plan } = applyItems([itemOf(d, 'Manhole')], d, target, 500).add[0];
+    expect(plan.kind === 'symbol' && plan.block.data).toMatchObject({ group: 'Survey', item: 'Manhole', source: 'styles/1', layer: '3', version: 'v1' });
+  });
+
+  it('cleans a library\'s name where it becomes part of a block\'s, and only there (library update PRD D11)', () => {
+    const d = { ...data('v1'), name: 'Roads: A/B *' };
+    const item = itemOf(d, 'Manhole');
+    const { names, add } = applyItems([item], d, [], 500);
+    expect(names.get(id)).toBe(copyNameOf(item));
+    expect(names.get(id)).not.toMatch(/[<>/\\":;?*|,=`]/);
+    expect(item.group).toBe('Roads: A/B *');
+    expect(add[0].plan.kind === 'symbol' && add[0].plan.block.data['group']).toBe('Roads: A/B *');
   });
 });

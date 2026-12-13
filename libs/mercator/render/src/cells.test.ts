@@ -1,6 +1,7 @@
 import { BlockRecord, blockModelSpaceName, CadDocument, Insert, Layer, Line, XYZ } from '@mintplayer/mercator-cad';
 import {
   BlockBoxes,
+  EntityMeasurer,
   CellPlacement,
   CELL_BYTES,
   CELL_ENTITIES,
@@ -334,5 +335,34 @@ describe('an import\'s boxes', () => {
     expect(pending.map((p) => p.record)).toEqual([d.block]);
     blocks.settled(d.block);
     expect(importMeasure(d.insert, d.context, blocks, []).primitives).toBe(1);
+  });
+
+  it('are known at once in an open document, where each block is measured with its first INSERT (library update PRD S4)', () => {
+    const d = drawing();
+    d.block.entities.push(d.line);
+    d.line.owner = d.block;
+    const outer = new BlockRecord('Outer');
+    d.document.blockRecords.add(outer);
+    outer.entities.push(d.insert, d.insert);
+    const around = new Insert();
+    around.block = outer;
+    around.insertPoint = new XYZ(10, 0, 0);
+    around.layer = d.insert.layer;
+
+    const measurer = new EntityMeasurer(d.context);
+    const { box, primitives } = measurer.measure(around);
+    expect(primitives).toBe(2);
+    [X - 2 + 10, Y, X + 10, Y + 4].forEach((value, i) => expect(box![i]).toBeCloseTo(value, 9));
+    expect(measurer.measure(d.insert).box![3]).toBeCloseTo(Y + 4, 9);
+    expect(measurer.measure(d.line).primitives).toBe(1);
+  });
+
+  it('end for a block that draws nothing, and for one that holds itself', () => {
+    const d = drawing();
+    const measurer = new EntityMeasurer(d.context);
+    expect(measurer.measure(d.insert)).toEqual({ box: null, primitives: 0 });
+    const own = drawing();
+    own.block.entities.push(own.line, own.insert);
+    expect(new EntityMeasurer(own.context).measure(own.insert).box).not.toBeNull();
   });
 });

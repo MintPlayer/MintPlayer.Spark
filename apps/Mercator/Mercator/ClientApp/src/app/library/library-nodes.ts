@@ -1,6 +1,7 @@
 import type { FileManagerColumn, FileManagerMessages, FileSystemNode, OperationFlags } from '@mintplayer/ng-bootstrap/file-manager';
 import type { SparkProgressPhase } from '@mintplayer/ng-spark/files';
 import { formatFileSize, type EntityPermissions, type PersistentObject, type QueryColumn, type QueryResultItem } from '@mintplayer/ng-spark/models';
+import { fillText } from '../fill-text';
 
 // The pure half of the file manager on My drawings (docs/mercator_drawing_folders_PRD.md M4): the nodes from Spark's
 // rows, the columns from the query's, the messages, and what a delete takes with it.
@@ -228,11 +229,6 @@ export function survivingFolder(nodes: readonly FileSystemNode[], folderId: stri
     id = byId.get(id)?.parentId ?? null;
   }
   return id;
-}
-
-/** `template` with `{0}`, `{1}`, … filled in. */
-export function fillText(template: string, ...args: unknown[]): string {
-  return args.reduce<string>((text, arg, i) => text.replace(`{${i}}`, String(arg)), template);
 }
 
 /** `po` with the attributes `values` names set to their values, for a create or an update. */

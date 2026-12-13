@@ -1,7 +1,7 @@
-import { BlockRecord, blockModelSpaceName, CadDictionary, CadDocument, Hatch, Layer, Line, LineWeightType, readCadFile, readKeyValues, STYLE_APP, writeDxf } from '@mintplayer/mercator-cad';
+import { BlockRecord, blockModelSpaceName, CadDictionary, Circle, CadDocument, Hatch, Layer, Line, LineWeightType, readCadFile, readKeyValues, STYLE_APP, writeDxf } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import type { StyleItemSeed } from './style-files';
-import { addStyleItems, seedsByGroup } from './style-document';
+import { addStyleItems, replaceStyleItems, seedsByGroup, styleReplacement } from './style-document';
 import { styleDrawingData } from './style-drawing-data';
 import { styleItems } from './styles-library';
 
@@ -85,6 +85,107 @@ describe('style items added to a document', () => {
     addStyleItems(document, [FLAG]);
     expect(document.layers.entries().map((layer: Layer) => layer.name)).toEqual(['0', 'Flag', 'Flag_2']);
     expect(document.appIds.entries().filter((app) => app.name === STYLE_APP)).toHaveLength(1);
+  });
+
+  describe('replaced by a new upload of the library (library update PRD D8)', () => {
+    /** The document as the server has it: written, and read again. */
+    const stored = (seeds: readonly StyleItemSeed[]): CadDocument => {
+      const document = template();
+      addStyleItems(document, seeds);
+      return readCadFile(writeDxf(document).data).document;
+    };
+    const layerOf = (document: CadDocument, name: string): Layer => document.layers.get(name)!;
+    const onLayer = (document: CadDocument, name: string) => document.modelSpace()!.entities.filter((entity) => entity.layer === layerOf(document, name));
+    const circle = (name: string, radius: number): StyleItemSeed => ({
+      ...FLAG,
+      name,
+      size: 'world',
+      shapes: [hotspot(0, 0), { draft: { kind: 'circle', center: [0, 0], radius }, role: null }],
+    });
+
+    it('renews an item by its name and kind and keeps its layer and handle; the file\'s new items are added', () => {
+      const document = stored([FLAG, FENCE]);
+      const handle = layerOf(document, 'Flag').handle;
+      const before = Math.max(...document.layers.entries().map((layer: Layer) => layer.handle));
+
+      const done = replaceStyleItems(document, [circle('Flag', 3), circle('Pole', 1)], { remove: false });
+
+      expect(done).toMatchObject({ renewed: 1, added: 1, kept: 1, removed: 0, unnamed: [], names: ['Flag', 'Pole'] });
+      expect(layerOf(document, 'Flag').handle).toBe(handle);
+      expect(readKeyValues(layerOf(document, 'Flag'), STYLE_APP).get('size')).toBe('world');
+      const flag = onLayer(document, 'Flag');
+      expect(flag).toHaveLength(2);
+      expect(flag.filter((entity) => entity instanceof Circle).map((entity) => (entity as Circle).radius)).toEqual([3]);
+      expect(onLayer(document, 'Fence')).toHaveLength(3);
+      expect(layerOf(document, 'Pole').handle).toBeGreaterThan(before);
+      const handles = document.modelSpace()!.entities.map((entity) => entity.handle);
+      expect(new Set(handles).size).toBe(handles.length);
+    });
+
+    it('lets the items the file does not hold stay, or go with their shapes when asked; layer 0, a layer without a kind and other entities stay', () => {
+      const keep = stored([FLAG, FENCE]);
+      const scratch = new Layer('Scratch');
+      scratch.handle = Number(keep.header.handleSeed);
+      keep.header.handleSeed = scratch.handle + 1;
+      keep.layers.add(scratch);
+      const line = new Line();
+      line.handle = Number(keep.header.handleSeed);
+      keep.header.handleSeed = line.handle + 1;
+      line.layer = scratch;
+      line.owner = keep.modelSpace()!;
+      keep.modelSpace()!.entities.push(line);
+      const copy = readCadFile(writeDxf(keep).data).document;
+
+      expect(replaceStyleItems(keep, [FLAG], { remove: false })).toMatchObject({ renewed: 1, kept: 1, removed: 0 });
+      expect(keep.layers.get('Fence')).not.toBeNull();
+
+      const handleOfFence = layerOf(copy, 'Fence').handle;
+      expect(replaceStyleItems(copy, [FLAG], { remove: true })).toMatchObject({ renewed: 1, added: 0, kept: 0, removed: 1 });
+      expect(copy.layers.entries().map((layer: Layer) => layer.name)).toEqual(['0', 'Flag', 'Scratch']);
+      expect(copy.layers.get('Fence')).toBeNull();
+      expect(onLayer(copy, 'Scratch')).toHaveLength(1);
+      expect(copy.modelSpace()!.entities.some((entity) => entity.layer?.name === 'Fence')).toBe(false);
+      // A removed handle is not given again.
+      expect(layerOf(copy, 'Flag').handle).not.toBe(handleOfFence);
+      replaceStyleItems(copy, [FLAG, FENCE], { remove: false });
+      expect(layerOf(copy, 'Fence').handle).not.toBe(handleOfFence);
+    });
+
+    it('matches the kind too: an item of another kind with the name is not renewed, and the new one gets a number', () => {
+      const document = stored([{ ...FENCE, name: 'Flag' }]);
+      const handle = layerOf(document, 'Flag').handle;
+
+      const done = replaceStyleItems(document, [FLAG], { remove: false });
+
+      expect(done).toMatchObject({ renewed: 0, added: 1, kept: 1, names: ['Flag_2'] });
+      expect(layerOf(document, 'Flag').handle).toBe(handle);
+      expect(readKeyValues(layerOf(document, 'Flag'), STYLE_APP).get('kind')).toBe('lineStyle');
+    });
+
+    it('names a name the file holds twice as the first upload did, so the same file matches itself', () => {
+      const seeds = [FLAG, { ...FLAG, name: 'Flag_2' }, FLAG];
+      const document = stored(seeds);
+      expect(document.layers.entries().map((layer: Layer) => layer.name)).toEqual(['0', 'Flag', 'Flag_2', 'Flag_3']);
+
+      expect(replaceStyleItems(document, seeds, { remove: true })).toMatchObject({ renewed: 3, added: 0, kept: 0, removed: 0, unnamed: [], names: ['Flag', 'Flag_2', 'Flag_3'] });
+    });
+
+    it('names what cannot be named, and matches the rest the second time too', () => {
+      const seeds = Array.from({ length: 100 }, () => ({ ...FLAG, name: 'X', shapes: [hotspot(0, 0)] }));
+      const document = stored(seeds);
+      expect(document.layers.count).toBe(100);
+
+      expect(replaceStyleItems(document, seeds, { remove: false })).toMatchObject({ renewed: 99, added: 0, unnamed: ['X'] });
+    });
+
+    it('says what it would do before it writes anything', () => {
+      const document = stored([FLAG, FENCE]);
+
+      const plan = styleReplacement(document, [circle('Flag', 3), circle('Pole', 1)]);
+
+      expect(plan).toEqual({ renewed: ['Flag'], added: ['Pole'], absent: [{ name: 'Fence', kind: 'lineStyle' }], unnamed: [] });
+      expect(document.layers.entries().map((layer: Layer) => layer.name)).toEqual(['0', 'Flag', 'Fence']);
+    });
   });
 
   it('groups seeds by their group, in order, those without one under the fallback', () => {

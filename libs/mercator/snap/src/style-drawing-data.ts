@@ -88,13 +88,14 @@ export function draftOfEntity(entity: Entity): Draft | null {
   return null;
 }
 
-/**
- * A hatch's first path as a closed polyline: a polyline edge's vertices with their bulges, every other edge's start (an
- * arc edge's by its angle), or null for a hatch with no path.
- */
-function hatchOutline(hatch: Hatch): Draft | null {
-  const path = hatch.paths[0];
-  if (path === undefined) return null;
+/** A hatch's first path as its outline, or null for a hatch with no path. */
+const hatchOutline = (hatch: Hatch): Draft | null => (hatch.paths[0] === undefined ? null : pathOutline(hatch.paths[0]));
+
+/** A fill's other paths, which cut holes in the first one or stand beside it. */
+const holesOf = (hatch: Hatch): Draft[] => hatch.paths.slice(1).flatMap((path) => pathOutline(path) ?? []);
+
+/** A path of a hatch as a closed polyline: a polyline edge's vertices with their bulges, every other edge's start (an arc edge's by its angle). */
+function pathOutline(path: Hatch['paths'][number]): Draft | null {
   const vertices: (readonly [number, number, number])[] = [];
   for (const edge of path.edges) {
     if (edge instanceof HatchPolylineEdge) vertices.push(...edge.vertices.map((v) => [v.x, v.y, v.z] as const));
@@ -111,17 +112,33 @@ function roleOf(entity: Entity): 'hotspot' | 'snap' | null {
   return role === 'hotspot' || role === 'snap' ? role : null;
 }
 
-/** An entity as a shape of its layer, or null when it has no layer or no geometry an item holds. */
+const FOLLOWS_LINE_TYPE: ReadonlySet<string> = new Set(['BYLAYER', 'BYBLOCK']);
+
+/**
+ * An entity as a shape of its layer, or null when it has no layer or no geometry an item holds. ByBlock counts as ByLayer: a
+ * shape of a placed symbol's block says ByBlock for what the style drawing says ByLayer.
+ */
 export function styleShapeOf(entity: Entity): StyleShapeData | null {
   const draft = draftOfEntity(entity);
   if (draft === null || entity.layer === null) return null;
+  const { color, lineWeight } = entity;
+  const byLayer = {
+    color: color.isByLayer || color.isByBlock,
+    lineType: entity.lineType === null || FOLLOWS_LINE_TYPE.has(entity.lineType.name.toUpperCase()),
+    lineWeight: lineWeight === LineWeightType.ByLayer || lineWeight === LineWeightType.ByBlock,
+  };
+  const holes = entity instanceof Hatch ? holesOf(entity) : [];
   return {
     handle: hex(entity.handle),
     layer: hex(entity.layer.handle),
     draft,
     role: roleOf(entity),
-    ...(entity instanceof MText || entity instanceof TextEntity ? { text: true } : {}),
-    byLayer: { color: entity.color.isByLayer, lineType: entity.lineType === null || entity.lineType.name.toUpperCase() === 'BYLAYER', lineWeight: entity.lineWeight === LineWeightType.ByLayer },
+    ...(entity instanceof MText || entity instanceof TextEntity ? { text: entity.value } : {}),
+    ...(byLayer.color ? {} : color.isTrueColor ? { color: (color.r << 16) | (color.g << 8) | color.b } : { index: color.index }),
+    ...(byLayer.lineWeight ? {} : { weight: lineWeight }),
+    ...(entity instanceof Solid || entity instanceof Hatch ? { filled: true as const } : {}),
+    ...(holes.length === 0 ? {} : { holes }),
+    byLayer,
   };
 }
 

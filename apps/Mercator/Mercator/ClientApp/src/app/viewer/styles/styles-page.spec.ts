@@ -2,7 +2,8 @@ import { signal } from '@angular/core';
 import type { Renderer } from '@mintplayer/mercator-render';
 import { describe, expect, it, vi } from 'vitest';
 import type { ViewRequest } from '../view.protocol';
-import type { LibraryEntry, StyleLibraryService } from './style-library.service';
+import { drawingOf, entriesOf, libraryOf, line, lineStyle, symbol } from './library.testing';
+import type { LibraryDrawing, LibraryEntry, StyleLibraryService } from './style-library.service';
 import { StylesPage, type StylesPageHost } from './styles-page';
 import type { SymbolBlockInfo, SymbolInstanceData } from './styles-protocol';
 
@@ -10,6 +11,9 @@ import type { SymbolBlockInfo, SymbolInstanceData } from './styles-protocol';
 
 const block = (id: string): SymbolBlockInfo => ({ id, geometry: { lines: [0, 0, 1, 1], triangles: [] }, style: { display: 'printed', rotatable: true, north: false } });
 const instance = (handle: string, blockId: string, x = 0): SymbolInstanceData => ({ handle, block: blockId, x, y: 0, rotation: 0, scale: 1, rgb: [255, 255, 255], byLayer: true, layer: 0 });
+
+const entries = (name: string, items: Parameters<typeof libraryOf>[1]): LibraryEntry[] => entriesOf(drawingOf(libraryOf({ id: `styles/${name}`, name }, items)));
+const FENCE = entries('Starter', { Fence: lineStyle([line(0, 0, 5, 0)]) });
 
 function setup(selected: string[] = []) {
   const renderer = {
@@ -23,19 +27,19 @@ function setup(selected: string[] = []) {
   const said: string[] = [];
   const modified: unknown[] = [];
   let editing = true;
-  const chosen = { key: 'Survey$Pole', item: { key: 'Survey$Pole', size: 'print', rotatable: true, north: false, hotspots: [[0, 0]], snapPoints: [], shapes: [] } } as unknown as LibraryEntry;
+  const [chosen] = entries('Survey', { Pole: symbol([line(0, 0, 0, 1)], { size: 'print', rotatable: true }) });
   // The library's lists are signals, as the service's are: the page's lists follow them (#811 D7).
-  const lineStyles = signal<{ key: string }[]>([{ key: 'Starter$Fence' }]);
-  const patterns = signal<{ key: string }[]>([]);
+  const lineStyles = signal<LibraryEntry[]>(FENCE);
+  const patterns = signal<LibraryEntry[]>([]);
   const refresh = vi.fn(() => Promise.resolve());
   const library = {
     lineStyles,
     patterns,
     symbols: () => [chosen],
-    drawingData: () => [],
+    library: signal({ drawings: [] as LibraryDrawing[], complete: true }),
     refresh,
     remember: vi.fn(),
-    symbolChoice: (entry: LibraryEntry, scale: number) => ({ item: entry.key, drawingScale: scale }),
+    symbolChoice: (entry: LibraryEntry, scale: number) => ({ item: entry.id, drawingScale: scale }),
     insertScaleOf: () => 0.5,
     usesOf: (keys: readonly string[], builtIn: readonly string[] = []) => ({ builtIn, library: keys.length === 0 ? [] : [{ items: keys }] }),
   } as unknown as StyleLibraryService;
@@ -47,6 +51,7 @@ function setup(selected: string[] = []) {
     mayEdit: () => editing,
     say: (key) => said.push(key),
     translate: (key) => key,
+    drawing: () => 'drawings/1',
     modify: (...args) => modified.push(args),
   };
   return { page: new StylesPage(host, library), renderer, sent, said, modified, chosen, library, lineStyles, patterns, refresh, noEdit: () => (editing = false) };
@@ -161,7 +166,7 @@ describe('the linetype list and what a change needs (D21)', () => {
     const { page, lineStyles } = setup();
     page.ownLinetypes.set(['ByLayer', 'Continuous']);
     expect(page.linetypeNames()).not.toContain('Survey$Hedge');
-    lineStyles.set([{ key: 'Starter$Fence' }, { key: 'Survey$Hedge' }]);
+    lineStyles.set([...FENCE, ...entries('Survey', { Hedge: lineStyle([line(0, 0, 5, 0)]) })]);
     expect(page.linetypeNames()).toContain('Survey$Hedge');
     // A change that picks it now asks for the library item.
     expect(page.usesOf({ kind: 'properties', changes: [{ key: 'linetype', value: 'Survey$Hedge' }] } as never)?.library).toHaveLength(1);
@@ -200,7 +205,7 @@ describe('Insert symbol and the Point tab\'s Symbol (D27, D28)', () => {
     page.choose(chosen);
     expect(start).toHaveBeenCalledTimes(1);
     expect(page.pickerOpen()).toBe(false);
-    expect(page.choice()).toEqual({ item: 'Survey$Pole', drawingScale: 500 });
+    expect(page.choice()).toEqual({ item: chosen.id, drawingScale: 500 });
     expect(library.remember).toHaveBeenCalledWith('Survey$Pole');
   });
 
@@ -220,7 +225,7 @@ describe('Insert symbol and the Point tab\'s Symbol (D27, D28)', () => {
     page.chooseForPoints(points);
     page.choose(null);
     expect(modified).toEqual([
-      ['app.pointSymbol', points, { kind: 'symbol', op: { op: 'toSymbol', item: 'Survey$Pole', rotation: 0, scale: 0.5 } }],
+      ['app.pointSymbol', points, { kind: 'symbol', op: { op: 'toSymbol', item: chosen.id, rotation: 0, scale: 0.5 } }],
       ['app.pointSymbol', points, { kind: 'symbol', op: { op: 'toPoint' } }],
     ]);
   });
@@ -230,25 +235,26 @@ describe('Insert symbol and the Point tab\'s Symbol (D27, D28)', () => {
   });
 });
 
+// What "Update from library" lists, ticks and sends has specs of its own (`library-updates.spec.ts`).
 describe('update from library (D25)', () => {
-  it('says so when no copy is older, and lists them when some are', async () => {
-    const { page, said, sent } = setup();
-    page.askUpdate();
-    await Promise.resolve();
-    await Promise.resolve();
-    const seq = (sent[0] as { seq: number }).seq;
-    page.receive({ type: 'staleStyles', seq, stale: [] });
-    expect(said).toEqual(['app.updateFromLibraryNone']);
-    page.receive({ type: 'staleStyles', seq, stale: [{ name: 'Survey$Pole', item: 'Survey$Pole', kind: 'symbol' }] });
-    expect(page.updateOpen()).toBe(true);
-    page.confirmUpdate();
-    expect(sent.at(-1)).toMatchObject({ type: 'updateStyles', name: 'app.cmdUpdateFromLibrary' });
-    expect(page.updateOpen()).toBe(false);
+  it('reads the library, asks the worker for the older planes, and says so when nothing changed', async () => {
+    const { page, said, sent, refresh } = setup();
+    expect(page.run('updateFromLibrary', () => undefined)).toBe(true);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    const { type, seq } = sent[0] as Extract<ViewRequest, { type: 'planeCopies' }>;
+    expect(type).toBe('planeCopies');
+    page.receive({ type: 'planeCopies', seq, copies: [] });
+    expect(said.at(-1)).toBe('app.updateFromLibraryNone');
   });
 
-  it('ignores an answer to an earlier question', () => {
-    const { page } = setup();
-    page.receive({ type: 'staleStyles', seq: 99, stale: [{ name: 'a', item: 'a', kind: 'symbol' }] });
-    expect(page.updateOpen()).toBe(false);
+  it('the picker gives a row its symbol, and starts no command', () => {
+    const { page, chosen, modified } = setup();
+    const choose = vi.spyOn(page.updates, 'choose');
+    page.chooseForUpdate('symbol:Survey$Lamp');
+    expect(page.pickerOpen()).toBe(true);
+    page.choose(chosen);
+    expect(choose).toHaveBeenCalledWith('symbol:Survey$Lamp', chosen.id);
+    expect([page.pickerOpen(), modified]).toEqual([false, []]);
   });
 });

@@ -122,13 +122,16 @@ internal sealed class DrawingContentResult(ISparkStore store, string key, Drawin
 /// A cell's records, as stored (D33): gzip'd lines, sent with <c>Content-Encoding: gzip</c> so the browser inflates them,
 /// and an ETag of the cell's generation and version. Response compression leaves an encoded body alone. Asked for as
 /// <c>application/gzip</c>, the gzip'd bytes are the body itself: the viewer's cache keeps them as stored and inflates
-/// them when it reads them (§5.17).
+/// them when it reads them (§5.17). Each of the two has its own ETag: with one for both, a 304 tells the browser to use
+/// the form it has, also when the other one was asked for.
 /// </summary>
-internal sealed class CellRecordsResult(IFileStore files, string cellId, string etag) : IResult
+internal sealed class CellRecordsResult(IFileStore files, string cellId, string version) : IResult
 {
     public async Task ExecuteAsync(HttpContext httpContext)
     {
         var ct = httpContext.RequestAborted;
+        var asStored = httpContext.Request.Headers.Accept.ToString().Contains("application/gzip", StringComparison.OrdinalIgnoreCase);
+        var etag = asStored ? $"\"{version}.gzip\"" : $"\"{version}\"";
         httpContext.Response.Headers.Vary = "Accept";
         if (httpContext.Request.Headers.IfNoneMatch == etag)
         {
@@ -142,7 +145,6 @@ internal sealed class CellRecordsResult(IFileStore files, string cellId, string 
             httpContext.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
         }
-        var asStored = httpContext.Request.Headers.Accept.ToString().Contains("application/gzip", StringComparison.OrdinalIgnoreCase);
         if (asStored) httpContext.Response.ContentType = "application/gzip";
         else
         {

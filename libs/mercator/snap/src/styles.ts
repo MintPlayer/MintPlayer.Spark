@@ -29,6 +29,7 @@ import {
   keyedRows,
   propertyValue,
   selectionProperties,
+  type PlanePattern,
   type PropertyChange,
   type PropertyRow,
   type PropertyTables,
@@ -152,22 +153,21 @@ export function fillOf(hatch: Hatch): PlaneFillKind {
  * pattern that is not built in, which leaves the hatch as it was.
  */
 export function applyPlaneFill(hatch: Hatch, fill: PlaneFill, printScale: number, tables?: Pick<PropertyTables, 'pattern'>): boolean {
-  const lines =
-    fill.kind === 'pattern'
-      ? (patternLines(fill.pattern, printScale, fill.patternScale, fill.patternAngle) ?? tables?.pattern?.(fill.pattern, printScale, fill.patternScale, fill.patternAngle) ?? null)
-      : null;
-  if (fill.kind === 'pattern' && lines === null) return false;
+  const pattern = fill.kind === 'pattern' ? patternOf(fill, printScale, tables) : null;
+  if (fill.kind === 'pattern' && pattern === null) return false;
   const marks = readKeyValues(hatch, STYLE_APP);
-  marks.delete('fill');
-  marks.delete('printScale');
+  for (const mark of ['fill', 'printScale', 'size', 'display']) marks.delete(mark);
   hatch.isSolid = fill.kind === 'solid' || fill.kind === 'shading';
   hatch.patternType = fill.kind === 'none' ? HatchPatternType.PatternFill : HatchPatternType.SolidFill;
-  if (fill.kind === 'pattern') {
+  if (pattern !== null) {
     hatch.pattern = new HatchPattern(fill.pattern);
-    hatch.pattern.lines.push(...lines!);
+    hatch.pattern.lines.push(...pattern.lines);
     hatch.patternScale = fill.patternScale;
     hatch.patternAngle = fill.patternAngle;
     marks.set('printScale', printScale);
+    // What a change of the drawing's scale and the size toggle go by (styles PRD D29, D30).
+    marks.set('size', pattern.size);
+    marks.set('display', pattern.display);
   } else {
     hatch.pattern = new HatchPattern(fill.kind === 'none' ? 'NONE' : 'SOLID');
     if (fill.kind === 'none') marks.set('fill', 'none');
@@ -178,6 +178,13 @@ export function applyPlaneFill(hatch: Hatch, fill: PlaneFill, printScale: number
   if (fill.kind === 'shading') hatch.transparency = Transparency.of(100 - fill.shading);
   else if (fill.transparency !== null) hatch.transparency = Transparency.of(fill.transparency);
   return true;
+}
+
+/** A fill's pattern: a built-in one, which is drawn in millimetres on paper, or one the tables give. */
+function patternOf(fill: PlaneFill, printScale: number, tables: Pick<PropertyTables, 'pattern'> | undefined): PlanePattern | null {
+  const lines = patternLines(fill.pattern, printScale, fill.patternScale, fill.patternAngle);
+  if (lines !== null) return { lines, size: 'print', display: 'printed' };
+  return tables?.pattern?.(fill.pattern, printScale, fill.patternScale, fill.patternAngle) ?? null;
 }
 
 /** The fill a hatch has now, as the Plane tab's state: what a change is applied to. */

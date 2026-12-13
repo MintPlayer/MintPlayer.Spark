@@ -34,6 +34,17 @@
   data-library
 />
 
+@if (libraryResult().length > 0) {
+  <bs-alert color="info" data-library-result>
+    @for (line of libraryResult(); track line) {
+      <p class="library-result">{{ line }}</p>
+    }
+    <button type="button" [color]="colors.secondary" [title]="'app.uploadResultCloseTitle' | t" (click)="closeResult()" data-library-result-close>{{ 'app.uploadResultClose' | t }}</button>
+  </bs-alert>
+}
+
+<app-library-replace-dialog [question]="replaceQuestion()" (answered)="answerLibrary($event)" />
+
 @if (storageText(); as storage) {
   <p class="library-storage" data-library-storage>{{ storage }}</p>
 }
