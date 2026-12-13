@@ -110,6 +110,11 @@ it would be worse: a copy could be moved to another library because its own was 
 - **The Styles window of a large library was cut off.** Of a library with 27 items, the last five couldn't be reached: the window
   became taller than the editor, and the dock cut it off instead of letting it scroll. That is a fault of the dock
   (MintPlayer/mintplayer-ng-bootstrap#492). One rule in `styles.scss` makes the window scroll until a version with the fix is used.
+- **A library made just before could be missing from the list.** RavenDB answers a query from an index that runs a little behind the
+  writes. The lists of folders, code libraries and reports wait for that index; the list of drawings didn't. An open drawing asks for the
+  list once, when it opens or its tab is shown again. A library missing from that one answer counts as gone, so no message says that its
+  symbols have changed. That is the usual way to work: change the library in one tab, then switch to the drawing. Shown by a test that
+  stops the index, makes a library and asks for the list (`DrawingServiceTests.cs`): it failed before D21 and passes with it.
 
 ### F6 — What refers to a library
 
@@ -149,6 +154,9 @@ Measured on a direct link, frame by frame (S3):
 - The dock pushes each window back inside its edge when it draws it, so the two columns end up in one place. The stored places stay
   wrong.
 - Nothing marks an arrangement the user never touched.
+- **A second cause of windows over each other: the titles on the tabs.** The places counted every window as wide as its tool bar, 213 px.
+  Properties and Coordinate systems share a window, and their two tabs need 219 px with Windows' font and 245 px with Linux', both in
+  English. That window then reaches into the column beside it. Found by M7's own test on Linux.
 - The slide itself is the shell's: its content has a transition of 0.3 s, which also runs on the first page load, in every Spark app.
 
 ### F9 — The deploys
@@ -260,10 +268,15 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
   the dock, for one second at most. Windows then appear up to 0.3 s later, and don't jump.
   - Not chosen: placing them again whenever the width changes. They would move each time the user opens the side menu.
   - The slide on the first page load is the shell's. That is an issue for ng-bootstrap, not a change here.
+  - A column is as wide as its widest window, and a window as wide as its tool bar or its tabs, whichever needs more. The titles are
+    measured in the page's own font and language (`text-width.ts`).
 - **D14 — An arrangement that is wrong because of #833 is recognised and put right:** all windows still on their default places for a
-  wider area than there is. Anything the user moved stays.
+  wider area than there is, or on the default places from before the tabs counted. Anything the user moved stays.
 - **D15 — A deploy waits for the database instead of giving up:** until it is healthy, for 180 s at most, as CodeCoverage's own deploy
   does. All three deploys get it.
+- **D21 — The list of drawings waits for the index** (F5), for 15 s at most, as the other lists do. Normally the index is up to date and
+  nothing waits.
+  - Not chosen: asking again after a while in the browser. It would only make the gap smaller.
 
 ## 4. The owner's answers
 
@@ -300,12 +313,12 @@ CI runs the rest.
 | # | Milestone | Needs | Tests | State |
 |---|---|---|---|---|
 | M1 | The command works: D1, D2, D6 | S4, S6 | New `update-styles.spec.ts`: owner, several copies, unsaved copy, undo, `$LT` made, replaced and removed, size changed. New `definition-change.spec.ts` and cases in `cell-scenes.test.ts`, `saves.test.ts` and `style-records.test.ts`: the cells that are drawn again, and the records | Built |
-| M2 | The right item: D3, D4, D7, D9, D10, D11, D16 | S7 | New `style-copies.test.ts`: library there, renamed, shifted, gone, one, several and no match, `_2`, no source, equal versions, only the changed item. New `style-library.service.spec.ts`: a failed list keeps the last one, equal names | Built |
+| M2 | The right item: D3, D4, D7, D9, D10, D11, D16 | S7 | New `style-copies.test.ts`: library there, renamed, shifted, gone, one, several and no match, `_2`, no source, equal versions, only the changed item. New `style-library.service.spec.ts`: a failed list keeps the last one, equal names. `DrawingServiceTests.cs`: the list has a library made just before (D21) | Built |
 | M3 | Pictures: D18 | – | A shape of each kind becomes a picture; the insertion point; nothing drawn out of view (`style-picture.test.ts`, `style-picture.component.spec.ts`) | Built |
 | M4 | The dialog and the message: D5, D17, D20 | M2, M3 | New `library-updates.spec.ts`: ticks, the choice, the reasons, choosing by hand, the count, "Not now" until the library changes, no message for an incomplete list | Built |
 | M5 | Uploading over a library: D8, D12 | S5 | `style-document.test.ts`: handles kept by name, added, left over, removed. `drawing-upload.service.spec.ts`: the three answers, the tick, the snapshot, no room for one, a library that is being edited. `DrawingServiceTests.cs`: the other tabs open it again | Built |
 | M6 | Patterns: D19 | S8, M2, M4 | A plane drawn now and one from before, its scale and angle kept, undo (`update-styles.spec.ts`), the record through DWG and DXF (`style-patterns.test.ts`) | Built |
-| M7 | The tool windows: D13, D14 | – | `tool-windows.spec.ts`: a default for 1520 px opened at 1280 px. E2E: a direct link in a fresh browser, and no two windows overlap | Built |
+| M7 | The tool windows: D13, D14 | – | `tool-windows.spec.ts`: a default for 1520 px opened at 1280 px, long titles on the tabs. E2E: a direct link in a fresh browser, and no two windows overlap | Built |
 | M8 | The deploys: D15 | – | The three scripts read side by side; proven by the next merge that deploys all apps | Built |
 | M9 | E2E of §1's "When is it done?", the texts in three languages, the documents | M1–M8 | New `MercatorLibraryUpdateTests.cs`: make a library, place its symbol, change the library, the message, update, undo, redo, reload; delete the library and make it again, "Not now", update. Replace on upload is covered by the specs and was tried by hand (§9), since a real library takes 21 imports | Built |
 
@@ -345,7 +358,8 @@ Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 s
 - 2026-12-13: M7 and M8 built and committed. S4 to S8 done (§5), and M1 to M6 built. What the spikes changed: D16 stores no fingerprint
   (S7), and Replace takes the editing lease first (S5).
 - 2026-12-13: the side menu that slides open on the first page load (F8) is MintPlayer/mintplayer-ng-bootstrap#491.
-- 2026-12-13: four more defects found while building and trying it, all fixed here: the last four of F5.
+- 2026-12-13: four more defects found while building and trying it, all fixed here (F5): the measured place, the renamed library, the
+  two forms of a cell, and the Styles window that was cut off.
 - 2026-12-13: tried in the browser, on a local copy of the app:
   - A symbol and a line style changed in their library. The message came when the drawing was opened, the dialog showed both shapes, and
     the drawing had the new one at once, in the same place, also after a reload. Undo brought back the old shape and the message, redo
@@ -355,3 +369,5 @@ Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 s
     708 items were renewed, and the report named the 5 items of the file that Mercator refuses.
   - Deleting that folder said what D12 says. "Update from library" then answered "Every copy is current": another library had the same
     line style, with the same look (D3).
+- 2026-12-14: the E2E tests found two more on a slower machine with other fonts: tabs wider than their tool bar (F8, D13), and no message
+  for a library made just before (F5, D21). The second one didn't come back in 13 local runs; the server test of D21 shows it every time.

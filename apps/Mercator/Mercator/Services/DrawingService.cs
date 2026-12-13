@@ -293,7 +293,8 @@ public sealed partial class DrawingService
                 return Problem(400, "drawing.kind", "The kind is Drawing or StyleDrawing.");
             only = parsed;
         }
-        var drawings = await session.ToListAsync(session.Query<Drawing>()
+        // With a drawing made just before: the editor asks once, and takes a library that isn't listed for gone (library update PRD D21).
+        var drawings = await session.ToListAsync(session.Query<Drawing>(IndexWait)
             .Where(d => d.CreatedBy == userId)
             .OrderByDescending(d => d.ModifiedAt)
             .Take(Q.MaxDrawings), ct);

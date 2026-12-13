@@ -95,7 +95,12 @@ export interface ToolDock {
   readonly options: DockPanesOptions;
   readonly width: number;
   readonly height: number;
+  /** How wide a tab's title is drawn, in pixels: at `TAB_FONT` times the page's font size. */
+  readonly textWidth: (title: string) => number;
 }
+
+/** The font size of a tool window's tab in the dock, in rem. */
+export const TAB_FONT = 0.8125;
 
 /** The windows a wide screen opens with, top down along the drawing's right edge, as far as the user still has them. */
 const DEFAULT_WINDOWS: readonly (readonly string[])[] = [[SELECT_PANE, 'navigate', 'measure'], ['draw', 'annotate', 'survey'], ['modify', 'organise'], ['properties', 'ucs']];
@@ -121,6 +126,10 @@ const CAPTION = 25;
 const TABS = 30;
 const TRAY = 47;
 const WINDOW_WIDTH = COLUMNS * COLUMN - (COLUMNS - 1) * OVERLAP + 2 * PADDING + FRAME;
+/** What the dock adds around a tab's title, between two tabs and beside all of them. */
+const TAB = 18;
+const TAB_GAP = 2;
+const TAB_STRIP = 8;
 /** The Styles window's (Layers in an ordinary drawing, D54), at its panel's least: 18rem. */
 const PANEL_WINDOW_WIDTH = 288 + FRAME;
 /** The points window's: its five columns and a scroll bar, and some ten points. Docked, it keeps its tools and a few rows. */
@@ -141,31 +150,47 @@ function barHeight(window: ToolNode | undefined): number {
   return Math.max(ROW, heights + Math.max(0, groups.length - 1) * SEPARATOR);
 }
 
+/** A window's width: its bar's, or its tabs' when their titles need more, as Dutch and French ones do. */
+function windowWidth(panes: readonly string[], { options, textWidth }: ToolDock): number {
+  if (panes.length < 2) return WINDOW_WIDTH;
+  const tabs = panes.reduce((sum, pane) => sum + textWidth(options[pane]?.title ?? '') + TAB, (panes.length - 1) * TAB_GAP);
+  return Math.max(WINDOW_WIDTH, Math.ceil(FRAME + TAB_STRIP + tabs));
+}
+
 /**
- * The default windows' places down the right edge: a column, and another to its left when the first is full. They give no
- * width or height: the dock sizes each window to its bar.
+ * The default windows' places down the right edge: a column, and another to its left when the first is full, each as wide as
+ * its widest window. They give no width or height: the dock sizes each window to its bar and its tabs.
  */
-function defaultWindows({ tree, width, height }: ToolDock): DockFloatingStackLayout[] {
-  let left = width - MARGIN - WINDOW_WIDTH;
+function defaultWindows(dock: ToolDock, widthOf: typeof windowWidth = windowWidth): DockFloatingStackLayout[] {
+  const { tree, width, height } = dock;
+  const columns: { width: number; windows: { panes: string[]; top: number }[] }[] = [];
   let top = TOP;
-  return DEFAULT_WINDOWS.map((panes) => panes.filter((pane) => tree.some((window) => window.id === pane)))
-    .filter((panes) => panes.length > 0)
-    .map((panes) => {
-      const bars = panes.map((pane) => barHeight(tree.find((window) => window.id === pane)));
-      const h = FRAME + CAPTION + (panes.length > 1 ? TABS : 0) + 2 * PADDING + Math.max(...bars);
-      if (top > TOP && top + h > height - BOTTOM) {
-        left -= WINDOW_WIDTH + MARGIN;
-        top = TOP;
-      }
-      const window: DockFloatingStackLayout = {
+  for (const defaults of DEFAULT_WINDOWS) {
+    const panes = defaults.filter((pane) => tree.some((window) => window.id === pane));
+    if (panes.length === 0) continue;
+    const bars = panes.map((pane) => barHeight(tree.find((window) => window.id === pane)));
+    const h = FRAME + CAPTION + (panes.length > 1 ? TABS : 0) + 2 * PADDING + Math.max(...bars);
+    if (columns.length === 0 || (top > TOP && top + h > height - BOTTOM)) {
+      columns.push({ width: WINDOW_WIDTH, windows: [] });
+      top = TOP;
+    }
+    const column = columns[columns.length - 1];
+    column.width = Math.max(column.width, widthOf(panes, dock));
+    column.windows.push({ panes, top });
+    top += h + MARGIN;
+  }
+  let left = width;
+  return columns.flatMap((column) => {
+    left -= MARGIN + column.width;
+    return column.windows.map(
+      ({ panes, top }): DockFloatingStackLayout => ({
         id: panes[0],
         bounds: { left: Math.max(0, left), top },
         root: { kind: 'stack', panes, activePane: panes[0] },
         activePane: panes[0],
-      };
-      top += h + MARGIN;
-      return window;
-    });
+      }),
+    );
+  });
 }
 
 /**
@@ -279,22 +304,22 @@ export function snapshotOf(input: DockLayoutInput): DockLayoutSnapshot {
   return { root: input.root, floating: input.floating ?? [], toolbars: input.toolbars, closed: input.closed };
 }
 
-/** The dock keeps a window without a width by its corner alone; its bar's is known here. */
-function inside(layout: DockLayoutSnapshot, { width }: ToolDock): DockLayoutSnapshot {
+/** The dock keeps a window without a width by its corner alone; its bar's and its tabs' is known here. */
+function inside(layout: DockLayoutSnapshot, dock: ToolDock): DockLayoutSnapshot {
   return {
     ...layout,
-    floating: layout.floating.map((window) =>
-      window.bounds.width !== undefined || window.bounds.left <= width - WINDOW_WIDTH
-        ? window
-        : { ...window, bounds: { ...window.bounds, left: Math.max(0, width - WINDOW_WIDTH) } },
-    ),
+    floating: layout.floating.map((window) => {
+      const most = Math.max(0, dock.width - windowWidth(panesIn(window.root), dock));
+      return window.bounds.width !== undefined || window.bounds.left <= most ? window : { ...window, bounds: { ...window.bounds, left: most } };
+    }),
   };
 }
 
 /**
  * Library update PRD D14 (#833): the default windows' places that were made for a dock wider than the one there is, because
- * they were placed while the side menu still slid open. Two shapes are stored:
- * - the untouched defaults for a wider dock: the rightmost column tells how wide, and every bound is the default's there;
+ * they were placed while the side menu still slid open, or for windows no wider than their bars. Two shapes are stored:
+ * - the untouched defaults for a wider dock, or for this one before the tabs counted: the rightmost column tells how wide, and
+ *   every bound is the default's there;
  * - the same after a later visit, where `inside` put every column at one left: the columns lie on each other, at the default
  *   tops.
  * Both are put to the defaults for this dock. Anything else is left as it is: a window the user moved, resized, closed or added
@@ -320,11 +345,16 @@ export function repairedLayout(layout: DockLayoutSnapshot, dock: ToolDock): Dock
       const other = at(windows, window.id);
       return other !== undefined && other.bounds.left === window.bounds.left && other.bounds.top === window.bounds.top;
     });
-  // The first shape: the rightmost column stood MARGIN from the right edge.
-  const wide = Math.max(...floating.map((window) => window.bounds.left)) + MARGIN + WINDOW_WIDTH;
-  const wider = wide > dock.width && stays(defaultWindows({ ...dock, width: wide }));
-  // The second: more than one column in the defaults, and all on one left, at the defaults' tops.
+  if (stays(now)) return layout;
+  // The first shape: the rightmost column, as wide as its windows or as their bars, stood MARGIN from the right edge.
   const lefts = new Set(floating.map((window) => window.bounds.left));
+  const first = dock.width - MARGIN - Math.max(...now.map((window) => window.bounds.left));
+  const madeFor = (column: number, widthOf: typeof windowWidth): boolean => {
+    const width = Math.max(...lefts) + MARGIN + column;
+    return width >= dock.width && stays(defaultWindows({ ...dock, width }, widthOf));
+  };
+  const wider = madeFor(first, windowWidth) || madeFor(WINDOW_WIDTH, () => WINDOW_WIDTH);
+  // The second: more than one column in the defaults, and all on one left, at the defaults' tops.
   // The cap is a dock's width less a window's, so it is not left of the defaults' first column: a user who stacked the columns
   // further left than that did it themselves.
   const capped =

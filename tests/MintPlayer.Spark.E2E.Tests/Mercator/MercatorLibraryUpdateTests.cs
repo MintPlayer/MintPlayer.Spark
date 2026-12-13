@@ -50,6 +50,16 @@ public class MercatorLibraryUpdateTests : MercatorBrowserTest
         await Pw.Expect(Prompt(page)).ToHaveTextAsync("›", new() { Timeout = Timeout });
     }
 
+    /// <summary>Adds a circle to the library's Tree, and waits for that very edit to be stored: "saved" alone can still be the state before it.</summary>
+    private async Task ChangeLibraryAsync(IPage page, string radius)
+    {
+        await page.RunAndWaitForResponseAsync(
+            () => CircleAsync(page, radius),
+            response => response.Request.Method == "PATCH" && response.Ok && new Uri(response.Url).AbsolutePath.EndsWith("/content", StringComparison.Ordinal),
+            new() { Timeout = Timeout });
+        await SavedAsync(page);
+    }
+
     /// <summary>A new style drawing with the symbol Tree, a circle of <paramref name="radius"/> millimetres on paper around its hotspot. Its page stays open.</summary>
     private async Task MakeLibraryAsync(IPage page, string radius)
     {
@@ -123,8 +133,7 @@ public class MercatorLibraryUpdateTests : MercatorBrowserTest
 
         // The library changes. The drawing says so when it opens again, and takes the new shape in one command.
         await library.BringToFrontAsync();
-        await CircleAsync(library, "2");
-        await SavedAsync(library);
+        await ChangeLibraryAsync(library, "2");
         await drawing.BringToFrontAsync();
         await drawing.ReloadAsync();
         await WaitForViewerAsync(drawing);
@@ -160,8 +169,7 @@ public class MercatorLibraryUpdateTests : MercatorBrowserTest
         await drawing.Locator("[data-viewer-library-later]").ClickAsync();
         await Pw.Expect(Notice(drawing)).ToHaveCountAsync(0);
         await library.BringToFrontAsync();
-        await CircleAsync(library, "4");
-        await SavedAsync(library);
+        await ChangeLibraryAsync(library, "4");
         await drawing.BringToFrontAsync();
         await drawing.ReloadAsync();
         await WaitForViewerAsync(drawing);

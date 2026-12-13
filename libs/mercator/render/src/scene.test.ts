@@ -344,8 +344,9 @@ describe('triangulateFill', () => {
       for (let round = 0; round < 200; round++) for (let i = 0; i < n; i++) sum += outer[2 * i] * 1e-9 - outer[2 * i + 1] * 1e-9;
     });
     expect(Number.isFinite(sum)).toBe(true);
-    let { coords, triangles } = triangulateFill(rings, [X, Y]);
-    const ms = fastest(() => ({ coords, triangles } = triangulateFill(rings, [X, Y])));
+    let filled: ReturnType<typeof triangulateFill> | null = null;
+    const ms = fastest(() => (filled = triangulateFill(rings, [X, Y])));
+    const { coords, triangles } = filled!;
     expect(coords.length / 2).toBe(n + 400);
     // The triangles cover the boundary's area less the islands' (earcut drops vertices that add no area).
     let boundary = 0;
@@ -356,7 +357,8 @@ describe('triangulateFill', () => {
     const covered = area(Float32Array.from(coords), 2, Uint32Array.from(triangles));
     expect(Math.abs(covered - (boundary - 100 * 100)) / boundary).toBeLessThan(1e-6);
     expect(ms / yardstick).toBeLessThan(60);
-  });
+    // A limit of its own, for the same reason: the runs took 2.7 to 3.0 s on CI, and once 6.7 (run 49174001041), past vitest's 5.
+  }, 30_000);
 });
 
 describe('layoutLine', () => {

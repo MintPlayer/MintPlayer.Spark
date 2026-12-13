@@ -63,6 +63,7 @@ import {
   STATUS_PANE,
   POINTS_PANE,
   STYLES_PANE,
+  TAB_FONT,
   TOOLBAR_PANE,
   toolPaneOptions,
   toolWindows,
@@ -70,6 +71,7 @@ import {
   withToolPaneShown,
   type ToolDock,
 } from './tool-windows';
+import { textWidthIn } from './text-width';
 
 /**
  * A drawing's key from the route's id (PRD §5.26). Spark's links name a drawing by its document id, `Drawings/{key}`
@@ -419,7 +421,7 @@ export default class EditorComponent {
   }
 
   private toolDock(): ToolDock {
-    return { tree: this.tools.tree(), options: this.paneOptions(), ...this.dockSize() };
+    return { tree: this.tools.tree(), options: this.paneOptions(), textWidth: textWidthIn(this.dock().elementRef.nativeElement, TAB_FONT), ...this.dockSize() };
   }
 
   /**

@@ -10,6 +10,7 @@ using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
@@ -22,6 +23,7 @@ using MintPlayer.Spark.EditorHosting;
 using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
+using Raven.Client.Documents.Operations.Indexes;
 
 namespace Mercator.Tests;
 
@@ -1031,6 +1033,30 @@ public sealed class DrawingServiceTests : MercatorTest
             .ToDictionary(d => d.GetProperty("name").GetString()!, d => d.GetProperty("folder").GetString());
         listed["Trees"].Should().Be("Symbols");
         listed["Wells"].Should().BeNull();
+    }
+
+    [SkippableFact]
+    public async Task The_list_has_a_library_made_just_before_also_while_the_index_lags_behind()
+    {
+        Skip.IfNot(Store.ProviderName == SparkStoreProviders.RavenDb, "An index that lags behind a write is RavenDB's.");
+        // docs/mercator_library_update_PRD.md D21: an open drawing asks for the list once, so a library missing from that
+        // answer is taken for gone, and no message says that its symbols have changed.
+        var sp = Container(new User("users/1"));
+        async Task MakeAsync(string name)
+            => Status(await Call(sp, s => s.CreateAsync(new CreateDrawingRequest(name, null, null, null, EMercatorDrawingKind.StyleDrawing), default))).Should().Be(200);
+        async Task<List<string?>> NamesAsync()
+            => [.. Body(await Call(sp, s => s.ListAsync("StyleDrawing", default))).GetProperty("drawings").EnumerateArray().Select(d => d.GetProperty("name").GetString())];
+
+        await MakeAsync("Trees");
+        (await NamesAsync()).Should().BeEquivalentTo(["Trees"]);
+
+        var maintenance = Store.AsRavenStore().Maintenance;
+        await maintenance.SendAsync(new StopIndexingOperation());
+        await MakeAsync("Wells");
+        var names = NamesAsync();
+        await Task.WhenAny(names, Task.Delay(TimeSpan.FromSeconds(1)));
+        await maintenance.SendAsync(new StartIndexingOperation());
+        (await names).Should().BeEquivalentTo(["Trees", "Wells"]);
     }
 
     [Fact]
