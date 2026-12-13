@@ -1,5 +1,5 @@
 import { Pipe, PipeTransform } from '@angular/core';
-import { AS_DETAIL_BREADCRUMBS_KEY, EntityAttributeDefinition, PersistentObject, QueryResultItem, selfBreadcrumb } from '@mintplayer/ng-spark/models';
+import { AS_DETAIL_BREADCRUMBS_KEY, EntityAttributeDefinition, LookupReference, PersistentObject, QueryResultItem, resolveTranslation, selfBreadcrumb } from '@mintplayer/ng-spark/models';
 import { LoadedRowReferences, loadedRowReference, referenceLabel } from './reference-label';
 
 /** What a cell can resolve to: the column's own type, or `null` when it has no value. */
@@ -48,8 +48,16 @@ export class AsDetailCellValuePipe implements PipeTransform {
     asDetailRefOptions: Record<string, Record<string, QueryResultItem[]>>,
     /** The edit form's loaded references of this collection's rows, by row key (see `LoadedRowReferences`). */
     loadedRows?: LoadedRowReferences | null,
+    /** The lookups the host loaded, by name. A lookup column then shows its value's text, as it does in a query grid. */
+    lookupRefOptions?: Record<string, LookupReference> | null,
   ): AsDetailCellValue {
     const value = row[col.name];
+
+    // Before the data type, as in the form: `[LookupReference]` leaves the property's own type on the column.
+    if (col.lookupReferenceType && value != null && value !== '') {
+      const option = lookupRefOptions?.[col.lookupReferenceType]?.values.find(v => v.key === String(value));
+      if (option) return resolveTranslation(option.values) || option.key;
+    }
 
     // Before the null short-circuit, because for these types "absent" is a value the consumer has
     // to be able to see: `null` is what makes a checkbox indeterminate rather than false, and it is

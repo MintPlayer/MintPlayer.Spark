@@ -325,17 +325,27 @@ describe('triangulateFill', () => {
       const cy = Y - 250 + Math.floor(i / 10) * 50;
       islands.push([cx, cy, cx + 10, cy, cx + 10, cy + 10, cx, cy + 10]);
     }
-    // The time is the fastest of three calls after a warm-up one. A single cold call measured 304, 634 and 1,062 ms on CI
-    // (runs 47398862985, 47433136215, 47439462289), the last beside two other suites: what it timed was the JIT and the
-    // runner, not the triangulation. A real slowdown still makes every call slow.
+    // The time is counted in a yardstick: two million steps of a plain sum over the same boundary, timed beside it. Each is the
+    // fastest of three after a warm-up. In milliseconds it was the runner that was measured, and the coverage run, which is ten
+    // times as slow: 15 ms here, 240 with coverage, and 1,000.3 on CI with a limit of 1,000 (run 49151673936).
     const rings = [outer, ...islands];
+    const fastest = (work: () => void): number => {
+      let ms = Infinity;
+      work();
+      for (let run = 0; run < 3; run++) {
+        const started = performance.now();
+        work();
+        ms = Math.min(ms, performance.now() - started);
+      }
+      return ms;
+    };
+    let sum = 0;
+    const yardstick = fastest(() => {
+      for (let round = 0; round < 200; round++) for (let i = 0; i < n; i++) sum += outer[2 * i] * 1e-9 - outer[2 * i + 1] * 1e-9;
+    });
+    expect(Number.isFinite(sum)).toBe(true);
     let { coords, triangles } = triangulateFill(rings, [X, Y]);
-    let ms = Infinity;
-    for (let run = 0; run < 3; run++) {
-      const started = performance.now();
-      ({ coords, triangles } = triangulateFill(rings, [X, Y]));
-      ms = Math.min(ms, performance.now() - started);
-    }
+    const ms = fastest(() => ({ coords, triangles } = triangulateFill(rings, [X, Y])));
     expect(coords.length / 2).toBe(n + 400);
     // The triangles cover the boundary's area less the islands' (earcut drops vertices that add no area).
     let boundary = 0;
@@ -345,7 +355,7 @@ describe('triangulateFill', () => {
     }
     const covered = area(Float32Array.from(coords), 2, Uint32Array.from(triangles));
     expect(Math.abs(covered - (boundary - 100 * 100)) / boundary).toBeLessThan(1e-6);
-    expect(ms).toBeLessThan(1000);
+    expect(ms / yardstick).toBeLessThan(60);
   });
 });
 

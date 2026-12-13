@@ -1,4 +1,4 @@
-import { DRAFTING_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
+import { DRAFTING_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
 import type { PresetNode } from '@mintplayer/preset-diff';
 
 /*
@@ -73,6 +73,13 @@ const ALL: ToolTree = [
     ['points', 'app.toolGroupPoints', ['point', 'insertSymbol', 'hotspot', 'snapPoint']],
   ]),
   single('annotate', 'app.windowAnnotate', 'tool-text', DRAFTING_COMMANDS.filter((c) => c.group === 'annotate').map((c) => c.id)),
+  // The survey points (docs/mercator_surveying_PRD.md); the Point tool itself draws, and stands with those.
+  grouped('survey', 'app.windowSurvey', 'tool-survey', [
+    ['main', 'app.toolGroupSurveyPoints', ['points', 'importPoints', 'redrawCodes', ...POINT_COMMANDS.map((c) => c.id)]],
+    ['constructions', 'app.toolGroupConstructions', SURVEY_COMMANDS.map((c) => c.id)],
+    // Dividing a parcel and the parcels' form (D23, D24).
+    ['parcels', 'app.toolGroupParcels', PARCEL_COMMANDS.map((c) => c.id)],
+  ]),
   grouped('modify', 'app.modify', 'tool-move', [
     ['transform', 'app.toolGroupTransform', ['move', 'copy', 'rotate', 'scale', 'mirror', 'align', 'stretch', 'array', 'arrayrect', 'arraypolar', 'arraypath']],
     [
@@ -87,7 +94,7 @@ const ALL: ToolTree = [
   ]),
   single('organise', 'app.windowOrganise', 'tool-group', [...organise(false), ...NODE_COMMANDS.map((c) => c.id)]),
   single('properties', 'app.windowProperties', 'tool-properties', ['layers', 'properties', 'matchProperties', 'updateFromLibrary']),
-  single('ucs', 'app.windowCoordinateSystems', 'tool-ucs', [...UCS_COMMANDS.map((c) => c.id), 'ucsPanel']),
+  single('ucs', 'app.windowCoordinateSystems', 'tool-ucs', [...UCS_COMMANDS.map((c) => c.id), 'ucsPanel', 'setCrs', 'convertCrs']),
 ];
 
 /** The line tools of one program that the other's set leaves out (D23; docs/mercator_line_tools_PRD.md D1, F5). */

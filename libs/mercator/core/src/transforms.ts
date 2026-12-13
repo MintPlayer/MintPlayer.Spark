@@ -11,6 +11,25 @@ export const ETRS89 = 'EPSG:4258';
 export const BD72_GRID = 'be_ign_bd72lb72_etrs89lb08';
 export const BD72_GRID_FILE = `${BD72_GRID}.tif`;
 
+/**
+ * NGI's grid as plain values: `loadBd72Grid` reads them from the file, and they can be posted to a worker, which then applies them
+ * without geotiff.js. An image's first node is its north-west one, its rows run eastwards, and its steps are in degrees.
+ */
+export interface Bd72Grid {
+  readonly images: readonly Bd72GridImage[];
+}
+export interface Bd72GridImage {
+  readonly columns: number;
+  readonly rows: number;
+  /** West, south, east and north, in degrees. */
+  readonly box: readonly number[];
+  /** The steps in longitude and latitude. */
+  readonly scale: readonly number[];
+  /** What a node's latitude and longitude shift by, in seconds. */
+  readonly latitude: ArrayLike<number>;
+  readonly longitude: ArrayLike<number>;
+}
+
 /** The key of a BD72 CRS's definition through the grid, beside its seven-parameter one under its own code. */
 const GRID_SUFFIX = '+grid';
 /**
@@ -22,6 +41,7 @@ const GRID_MARGIN = 0.003;
 let registered = false;
 /** The grid's area, ETRS89 longitude and latitude in degrees, once it has loaded: [west, south, east, north]. */
 let gridArea: [number, number, number, number] | null = null;
+let grid: Bd72Grid | null = null;
 const converters = new Map<string, Converter>();
 
 function register(): void {
@@ -104,18 +124,34 @@ export function bd72GridLoaded(): boolean {
   return gridArea !== null;
 }
 
+/** NGI's grid once it has loaded, to hand to a worker, which can't read the file itself (`loadBd72Grid`). */
+export function bd72Grid(): Bd72Grid | null {
+  return grid;
+}
+
+/** The grid as proj4 asks for it: the part of a geotiff.js file it reads. */
+function asTiff({ images }: Bd72Grid): Parameters<typeof proj4.nadgrid>[1] {
+  const opened = images.map((image) => ({
+    getWidth: () => image.columns,
+    getHeight: () => image.rows,
+    getBoundingBox: () => [...image.box],
+    readRasters: async () => [image.latitude, image.longitude],
+    fileDirectory: { getValue: () => image.scale },
+  }));
+  return { getImageCount: async () => opened.length, getImage: async (index: number) => opened[index] } as unknown as Parameters<typeof proj4.nadgrid>[1];
+}
+
 /**
- * Takes NGI's grid, already opened by geotiff.js; from then on BD72 ↔ ETRS89 goes through it within its area, as PROJ's
- * transformation does (S6: within 0.064 mm). `loadBd72Grid` (`@mintplayer/mercator-core/bd72-grid`) opens it from the
- * file's bytes.
+ * Takes NGI's grid; from then on BD72 ↔ ETRS89 goes through it within its area, as PROJ's transformation does (S6: within
+ * 0.064 mm). `loadBd72Grid` (`@mintplayer/mercator-core/bd72-grid`) reads it from the file's bytes.
  */
-export async function applyBd72Grid(tiff: Parameters<typeof proj4.nadgrid>[1]): Promise<void> {
+export async function applyBd72Grid(values: Bd72Grid): Promise<void> {
   register();
-  const grid = await proj4.nadgrid(BD72_GRID, tiff).ready;
+  const read = await proj4.nadgrid(BD72_GRID, asTiff(values)).ready;
   // proj4 holds a subgrid's corner in radians with longitude positive westward (its NTv2 convention).
   const toDegrees = 180 / Math.PI;
   let area: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const sub of grid.subgrids) {
+  for (const sub of read.subgrids) {
     const east = -sub.ll[0] * toDegrees;
     const west = -(sub.ll[0] + (sub.lim[0] - 1) * sub.del[0]) * toDegrees;
     const south = sub.ll[1] * toDegrees;
@@ -126,4 +162,5 @@ export async function applyBd72Grid(tiff: Parameters<typeof proj4.nadgrid>[1]): 
     if (crs.proj4Grid) proj4.defs(`${crs.code}${GRID_SUFFIX}`, crs.proj4Grid);
   }
   gridArea = area;
+  grid = values;
 }

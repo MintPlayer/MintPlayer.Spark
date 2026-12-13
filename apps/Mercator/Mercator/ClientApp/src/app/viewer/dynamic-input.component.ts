@@ -32,7 +32,7 @@ const TITLES: Readonly<Record<PanelField, string>> = {
  * beside it, its first box is focused, and the boxes type through the session (D17). Off a shape it is dynamic input
  * (PRD §5.39): the prompt and an input box, or a distance and an angle with Tab between them. A field that was typed is
  * locked while the cursor moves the other. Enter accepts, in the forms of §5.34: relative by default (as AutoCAD's
- * DYNPICOORDS 0), `#` for absolute. Anything that is no number (an option, `END`) goes to the page as typed.
+ * DYNPICOORDS 0), `#` for absolute. A `#` before a number alone is a survey point's. Anything that is no number (an option, `END`) goes to the page as typed.
  */
 @Component({
   selector: 'app-dynamic-input',
@@ -114,7 +114,7 @@ export class DynamicInputComponent {
     afterNextRender(() => {
       // Typing outside a field goes into the box, as the command line takes it otherwise.
       const steer = (e: KeyboardEvent): void => {
-        if (e.defaultPrevented || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || typesItself(e.target)) return;
+        if (e.defaultPrevented || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || typesItself(e.target, e.key)) return;
         this.first()?.nativeElement.focus();
       };
       document.addEventListener('keydown', steer);
@@ -204,7 +204,8 @@ export class DynamicInputComponent {
       return this.value().trim();
     }
     const v = this.value().trim();
-    if (v.startsWith('#')) return v.slice(1);
+    // `#3,4` and `#3<45` are absolute; `#12` is the survey point with that number (surveying PRD D6).
+    if (/^#.*[,<]/u.test(v)) return v.slice(1);
     // A relative pair is read from the previous point; a lone number or a word is left alone.
     return this.relative() && v.includes(',') && !v.startsWith('@') ? `@${v}` : v;
   }

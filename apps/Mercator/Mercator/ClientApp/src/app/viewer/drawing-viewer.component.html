@@ -7,6 +7,10 @@
   <div
     class="sketch"
     [class.framed]="sketch === activeSketch() && openSketches().size > 1"
+    [class.file-over]="fileOver() === sketch"
+    (dragover)="dragFile($event, sketch)"
+    (dragleave)="fileOver.set(null)"
+    (drop)="dropFile($event)"
     [appSketchPane]="sketch"
     [attr.data-sketch]="sketch.model ? 'model' : sketch.layout.owner"
     [attr.data-sketch-active]="sketch === activeSketch() ? '' : null"
@@ -68,6 +72,16 @@
   <canvas #stage class="stage" aria-hidden="true"></canvas>
   <!-- A selection of more shapes than the overlay draws an element each for (styles PRD S7): its outlines, drawn here. -->
   <canvas #selectionLayer class="selection-layer" data-viewer-selection-layer aria-hidden="true"></canvas>
+  @if (plannedLines(); as planned) {
+    <!-- What a redraw of the lines from codes would do (surveying PRD D17). -->
+    <svg class="measure-overlay" data-viewer-planned-lines aria-hidden="true">
+      <g class="planned" [attr.transform]="plannedPlace()">
+        <path class="by-hand" [attr.d]="planned.byHand" />
+        <path class="remove" [attr.d]="planned.remove" />
+        <path class="add" [attr.d]="planned.add" />
+      </g>
+    </svg>
+  }
   @if (overlay(); as o) {
     <!-- Measuring (§5.24): the rubber band, the points picked, and the object snap's marker with its name. A drafting
          command's preview too (§5.34). -->
@@ -277,6 +291,14 @@
               <span>{{ row.translate ? (row.name | t) : row.name }}</span>
               <span class="readout-value">{{ row.value }}</span>
             </div>
+          }
+          @if (ground.shown(); as g) {
+            <!-- Surveying PRD D28: the distance on the ground, beside the one in the drawing. -->
+            <div class="readout-row" data-readout="ground">
+              <span>{{ 'app.groundDistance' | t }}</span>
+              <span class="readout-value">{{ groundText(g) }}</span>
+            </div>
+            <div class="measure-hint" data-readout="groundHeight">{{ groundHeight(g) }}</div>
           }
         </bs-card-body>
       </bs-card>
@@ -530,9 +552,12 @@
     >
       <spark-icon name="search" />
     </button>
-    <button type="button" class="tool" [title]="'app.viewerShortcutsTitle' | t" [attr.aria-label]="'app.keyboardShortcuts' | t" (click)="openShortcuts()" data-viewer-shortcuts>
-      <spark-icon name="keyboard" />
-    </button>
+    <!-- Not for a finger, which has no keyboard: on a phone this button alone gave the toolbar a row more. -->
+    @if (!finger()) {
+      <button type="button" class="tool" [title]="'app.viewerShortcutsTitle' | t" [attr.aria-label]="'app.keyboardShortcuts' | t" (click)="openShortcuts()" data-viewer-shortcuts>
+        <spark-icon name="keyboard" />
+      </button>
+    }
   }
 </ng-template>
 <app-command-help [(open)]="commandHelpOpen" />
@@ -601,12 +626,17 @@
       @if (inPaper()) {
         <span class="crs" data-viewer-crs="paper">{{ 'app.paperSpace' | t }}</span>
       } @else {
-        <span class="crs" [title]="crs()" [attr.data-viewer-crs]="crs()">
+        <!-- Its menu sets the system, or converts the drawing to the other (surveying PRD D25). -->
+        <button type="button" class="crs" [color]="colors.secondary" [title]="crs() + ': ' + ('app.viewerCrsTitle' | t)" [attr.data-viewer-crs]="crs()">
           {{ crsName() }}
           @if (!crsKnown()) {
             <span class="unverified">({{ 'app.crsUnverified' | t }})</span>
           }
-        </span>
+          <bs-dropdown-menu *bsDropdown (itemSelect)="runCommand($event.value)">
+            <bs-dropdown-item value="setCrs" [disabled]="!toolState().editing" data-crs-menu="setCrs">{{ 'app.cmdSetCrs' | t }}</bs-dropdown-item>
+            <bs-dropdown-item value="convertCrs" [disabled]="!toolState().editing" data-crs-menu="convertCrs">{{ 'app.cmdConvertCrs' | t }}</bs-dropdown-item>
+          </bs-dropdown-menu>
+        </button>
       }
       @if (readoutName(); as system) {
         <span class="coordinate" data-coordinate-system>{{ system }}</span>
@@ -700,10 +730,23 @@
   (plan)="ucs.plan()"
   (planFollowsChange)="ucs.setPlanFollows($event)"
 />
-<app-import-dialog [(open)]="importOpen" [running]="importRunning()" [message]="importMessage()" (start)="startImport($event)" />
+<app-import-dialog [(open)]="importOpen" [running]="importRunning()" [message]="importMessage()" (start)="startImport($event)" [dropped]="importFile()" (pointsPicked)="importPointsOf($event)" />
+<app-import-points-dialog [(open)]="importPointsOpen" [host]="importPoints" [codes]="surveyCodes" [dropped]="importPointsFile()" (imported)="pointsImported($event)" />
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />
 @if (editable()) {
   <app-snapshots-dialog [(open)]="snapshotsOpen" [key]="key()" [origin]="editSession.origin" (restored)="reopenDrawing()" />
+  <app-set-crs-dialog [(open)]="setCrsOpen" [key]="key()" [crs]="crs()" [liesIn]="liesIn()" [saved]="savedFirst" (changed)="reopenDrawing()" />
+  <app-convert-crs-dialog
+    [(open)]="convertCrsOpen"
+    [key]="key()"
+    [origin]="editSession.origin"
+    [crs]="crs()"
+    [metresPerUnit]="lengthScale().metresPerDrawingUnit"
+    [liesIn]="liesIn()"
+    [saved]="savedFirst"
+    [store]="storeDrawing"
+    (converted)="reopenDrawing()"
+  />
 }
 <app-command-palette [(open)]="paletteOpen" [search]="paletteSearch" (chosen)="runCommand($event)" />
 <app-export-dialog
@@ -741,3 +784,7 @@
 <app-styles-dialogs [page]="stylesPage" />
 <app-comment-dialog [open]="commentOpen()" (submitted)="setComment($event)" (dismissed)="commentOpen.set(false)" />
 <app-quick-select [open]="dialog() === quickSelectDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-renumber-dialog [open]="dialog() === renumberDialog" [chosen]="hasSelection()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-parcels-dialog [open]="dialog() === parcelsDialog" [data]="dialogData()" [host]="parcels" (dismissed)="answerDialog(null)" />
+<app-fit-dialog [open]="dialog() === fitDialog" [data]="dialogData()" [candidates]="fitting.candidates()" [scale]="lengthScale()" [angleUnit]="angleUnit()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-paste-special-dialog [open]="pasteSpecialOpen()" [info]="fitting.clipboard()" [ucs]="ucs.active()" [scale]="lengthScale()" [angleUnit]="angleUnit()" (submitted)="pasteSpecialAnswered($event)" (dismissed)="pasteSpecialAnswered(null)" />

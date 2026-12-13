@@ -16,7 +16,8 @@ import { Layer } from '../generated/tables/layer';
 import { UnitsType } from '../generated/units';
 import { LineType, LineTypeSegment } from '../generated/tables/linetype';
 import { UCS } from '../generated/tables/views';
-import { STYLE_APP, writeKeyValues } from '../mercator-xdata';
+import { LAYER_APP, STYLE_APP, writeKeyValues } from '../mercator-xdata';
+import { heightText, labelLayersOf, markLabelLayer, POINT_LABELS, pointLabelOf, type PointLabel } from '../survey-points';
 import { pythagorasLineWeight, type PythagorasLib } from './lib-format';
 import { mtextOf } from './pyt-text';
 import type { PythagorasCorner, PythagorasPoint, PythagorasShape } from './shapes';
@@ -58,6 +59,11 @@ export interface PytReadOptions {
    * drawing needs; without it the drawing is built into a bare document, enough to read it but not to store it.
    */
   readonly document?: CadDocument;
+  /**
+   * The names of the layers the points' numbers, heights and codes go on (docs/mercator_surveying_PRD.md D7), so that each
+   * kind can be switched off. Without them a label stands on its point's layer, as in Pythagoras' DWG export.
+   */
+  readonly labelLayers?: Readonly<Record<PointLabel, string>>;
 }
 
 export interface PytReadResult {
@@ -229,6 +235,7 @@ class Builder {
   private readonly lineTypeNames = new Set<string>();
   private model!: BlockRecord;
   private zero!: Layer;
+  private labelLayers: { [label in PointLabel]?: Layer } = {};
   readonly pendingBlockEntities: { entity: Entity; owner: BlockRecord }[] = [];
 
   constructor(
@@ -271,6 +278,7 @@ class Builder {
       document.layers.add(made);
       this.layerByIndex.set(layer.index, made);
     }
+    if (this.options.labelLayers !== undefined) this.makeLabelLayers(this.options.labelLayers, seen);
     const stock: readonly (readonly [string, readonly number[]])[] = [['Continuous', []], ...STOCK_LINETYPES, ['ByBlock', []], ['ByLayer', []]];
     for (const type of document.lineTypes.entries()) this.lineTypeNames.add(type.name.toLowerCase());
     for (const [name, dashes] of stock) {
@@ -299,6 +307,23 @@ class Builder {
     for (const id of [...usedSymbols].sort((a, b) => a - b)) this.block(id);
     this.systems();
     document.header.handleSeed = this.handle;
+  }
+
+  // The points' label layers the document lacks, each under a name no layer of the drawing has.
+  private makeLabelLayers(names: Readonly<Record<PointLabel, string>>, seen: Set<string>): void {
+    this.existing(this.document.appIds.get(LAYER_APP), () => new AppId(LAYER_APP), (made) => this.document.appIds.add(made));
+    this.labelLayers = labelLayersOf(this.document);
+    for (const label of POINT_LABELS) {
+      if (this.labelLayers[label] !== undefined) continue;
+      let name = names[label].replace(UNNAMEABLE, '_');
+      while (seen.has(name.toLowerCase())) name += '_';
+      seen.add(name.toLowerCase());
+      const made = new Layer(name);
+      made.handle = this.next();
+      markLabelLayer(made, label);
+      this.document.layers.add(made);
+      this.labelLayers[label] = made;
+    }
   }
 
   /**
@@ -733,7 +758,9 @@ class Builder {
     if (Number.isFinite(p.scaleX) && p.scaleX !== 0) insert.xScale = p.scaleX;
     if (Number.isFinite(p.scaleY) && p.scaleY !== 0) insert.yScale = p.scaleY;
     const layer = this.layerOf(p.layer);
-    const values: Record<string, string | null> = { Pointnumber: p.number, Comment: p.code, Z: (p.z ?? 0).toFixed(3) };
+    // A point without a number has an empty one, which makes it a survey point all the same; one without a height has no `Z`
+    // (docs/mercator_surveying_PRD.md D1, D2).
+    const values: Record<string, string | null> = { Pointnumber: p.number ?? '', Comment: p.code, Z: p.z === null ? null : heightText(p.z) };
     ATTRIBUTE_TAGS.forEach((tag, i) => {
       const value = values[tag];
       if (value === null || value === undefined) return;
@@ -742,7 +769,8 @@ class Builder {
       attribute.value = value;
       attribute.height = ATTRIBUTE_HEIGHT;
       attribute.insertPoint = new XYZ(p.x, p.y - 0.6 - i * ATTRIBUTE_HEIGHT, 0);
-      attribute.layer = layer;
+      const label = pointLabelOf(tag);
+      attribute.layer = (label === null ? undefined : this.labelLayers[label]) ?? layer;
       attribute.handle = this.next();
       attribute.owner = insert;
       insert.attributes.push(attribute);

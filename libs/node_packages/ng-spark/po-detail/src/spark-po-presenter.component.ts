@@ -39,6 +39,7 @@ import {
   isDisplayableImageUrl,
   isPrimitiveArrayAttribute,
   sparkRevealedTab,
+  takesWholeRow,
 } from '@mintplayer/ng-spark/models';
 
 /**
@@ -130,7 +131,7 @@ export class SparkPoPresenterComponent {
     return summary.length ? summary : this.visibleAttributes();
   });
 
-  private static readonly DEFAULT_TAB: AttributeTab = { id: '__default__', name: 'Algemeen', label: { nl: 'Algemeen', en: 'General' }, order: 0 };
+  private static readonly DEFAULT_TAB: AttributeTab = { id: '__default__', name: 'Algemeen', label: { nl: 'Algemeen', en: 'General', fr: 'Général' }, order: 0 };
 
   readonly ungroupedAttributes = computed(() => {
     const attrs = this.visibleAttributes();
@@ -179,6 +180,9 @@ export class SparkPoPresenterComponent {
     if (!Array.isArray(value)) return [];
     return value.filter(v => v !== null && v !== undefined && String(v).trim() !== '').map(v => String(v));
   }
+
+  /** Whether the attribute takes the whole row, under its label (`columnSpan` 3 or more). */
+  readonly takesWholeRow = takesWholeRow;
 
   /** Whether the attribute's renderer asks for the whole row, without a label (`fullWidth`). */
   isFullWidthRenderer(attr: EntityAttributeDefinition): boolean {
@@ -239,11 +243,13 @@ export class SparkPoPresenterComponent {
     }
   }
 
+  /** Of the object's own attributes, and of the columns of its AsDetail lists: a cell shows a lookup's text too. */
   private async loadLookupReferenceOptions(stale: () => boolean): Promise<void> {
-    const lookupAttrs = this.visibleAttributes().filter(a => a.lookupReferenceType);
-    if (lookupAttrs.length === 0) return;
+    const attributes = this.visibleAttributes();
+    const columns = attributes.filter(a => a.dataType === 'AsDetail' && a.isArray).flatMap(a => this.rowTypeOf(a)?.attributes ?? []);
+    const lookupNames = [...new Set([...attributes, ...columns].map(a => a.lookupReferenceType).filter((name): name is string => !!name))];
+    if (lookupNames.length === 0) return;
 
-    const lookupNames = [...new Set(lookupAttrs.map(a => a.lookupReferenceType!))];
     // A lookup that fails to load only costs its labels: the attribute then shows its raw value
     // (attributeValue's fallback) instead of the whole page erroring over a secondary request (#453).
     const entries = await Promise.all(
@@ -267,23 +273,26 @@ export class SparkPoPresenterComponent {
     });
   }
 
+  /**
+   * The type of an AsDetail list's rows. Same fallback as the form: a row type is usually absent from the Query-gated
+   * catalogue, and the server now ships its definition alongside the parent (#385).
+   */
+  private rowTypeOf(attribute: EntityAttributeDefinition): EntityType | undefined {
+    const ofAttribute = (type: EntityType) => type.clrType === attribute.asDetailType;
+    return this.allEntityTypes().find(ofAttribute) ?? this.entityType().detailTypes?.find(ofAttribute);
+  }
+
   private async loadAsDetailTypes(stale: () => boolean): Promise<void> {
     const asDetailAttrs = this.visibleAttributes().filter(a => a.dataType === 'AsDetail' && a.isArray && a.asDetailType);
     if (asDetailAttrs.length === 0) return;
 
-    const types = this.allEntityTypes();
     const entityType = this.entityType();
     const parentId = this.item().id;
     const parentType = entityType.alias || entityType.name;
     const newAsDetailTypes: Record<string, EntityType> = {};
-    // Same fallback as the form: a row type is usually absent from the Query-gated catalogue, and
-    // the server now ships its definition alongside the parent (#385).
-    const embedded = entityType.detailTypes ?? [];
 
     for (const attr of asDetailAttrs) {
-      const asDetailType =
-        types.find(t => t.clrType === attr.asDetailType)
-        ?? embedded.find(t => t.clrType === attr.asDetailType);
+      const asDetailType = this.rowTypeOf(attr);
       if (asDetailType) {
         newAsDetailTypes[attr.name] = asDetailType;
         // A cell shows the breadcrumb the server resolved (#185); the reference query's options only label a

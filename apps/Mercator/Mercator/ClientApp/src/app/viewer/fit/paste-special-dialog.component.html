@@ -1,0 +1,97 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPasteSpecial' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-paste-special>
+      @if (info() === null) {
+        <bs-alert color="info" data-paste-special-empty>{{ 'app.messageClipEmpty' | t }}</bs-alert>
+      } @else {
+        <bs-grid stopFullWidthAt="never">
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="paste-special-percent">{{ 'app.pasteSpecialScale' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input
+                id="paste-special-percent"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                [title]="'app.pasteSpecialScaleTitle' | t"
+                [attr.aria-invalid]="percentWrong()"
+                [value]="percent()"
+                (input)="percent.set($any($event.target).value)"
+                (keydown.enter)="$event.preventDefault(); apply()"
+                data-paste-special-percent
+              />
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="paste-special-mirror">{{ 'app.pasteSpecialMirror' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="paste-special-mirror" [title]="'app.pasteSpecialMirrorTitle' | t" [ngModel]="mirror()" (ngModelChange)="mirror.set($event)" data-paste-special-mirror>
+                <option ngValue="none">{{ 'app.pasteSpecialMirrorNone' | t }}</option>
+                <option ngValue="x">{{ 'app.pasteSpecialMirrorX' | t }}</option>
+                <option ngValue="y">{{ 'app.pasteSpecialMirrorY' | t }}</option>
+              </bs-select>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="paste-special-axes">{{ 'app.pasteSpecialAxes' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="paste-special-axes" [title]="'app.pasteSpecialAxesTitle' | t" [ngModel]="axes()" (ngModelChange)="axes.set($event)" data-paste-special-axes>
+                <option ngValue="none">{{ 'app.pasteSpecialAxesNone' | t }}</option>
+                <option ngValue="front">{{ 'app.pasteSpecialAxesFront' | t }}</option>
+                <option ngValue="side">{{ 'app.pasteSpecialAxesSide' | t }}</option>
+              </bs-select>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="paste-special-place">{{ 'app.pasteSpecialPlace' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="paste-special-place" [title]="'app.pasteSpecialPlaceTitle' | t" [ngModel]="place()" (ngModelChange)="place.set($event)" data-paste-special-place>
+                <option ngValue="point">{{ 'app.pasteSpecialPlacePoint' | t }}</option>
+                <option ngValue="own">{{ 'app.pasteSpecialPlaceOwn' | t }}</option>
+                <option ngValue="numbers">{{ 'app.pasteSpecialPlaceNumbers' | t }}</option>
+              </bs-select>
+            </div>
+          </div>
+          @if (place() === 'numbers') {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="paste-special-fit">{{ 'app.pasteSpecialFit' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <bs-select id="paste-special-fit" [title]="'app.pasteSpecialFitTitle' | t" [ngModel]="keepScale()" (ngModelChange)="keepScale.set($event)" data-paste-special-fit>
+                  <option [ngValue]="true">{{ 'app.fitWayHelmert' | t }}</option>
+                  <option [ngValue]="false">{{ 'app.fitWayHelmertScale' | t }}</option>
+                </bs-select>
+              </div>
+            </div>
+          }
+        </bs-grid>
+        <!-- The axes are those of this system, whatever the drawing's own: a façade is set along first. -->
+        <p class="summary" data-paste-special-system>{{ 'app.pasteSpecialSystem' | t }} {{ systemName() }}</p>
+        @if (place() === 'numbers') {
+          @if (pairs().length === 0) {
+            <bs-alert color="info" data-paste-special-no-pairs>{{ 'app.pasteSpecialNoPairs' | t }}</bs-alert>
+          } @else {
+            <app-fit-pairs-table [rows]="rows()" [scale]="scale()" [(unused)]="unused" />
+          }
+          @if (ambiguous() !== '') {
+            <bs-alert color="warning" data-paste-special-ambiguous>{{ 'app.fitAmbiguous' | t }} {{ ambiguous() }}</bs-alert>
+          }
+          @if (summary() !== '') {
+            <p class="summary" data-paste-special-summary>{{ summary() }}</p>
+          }
+        }
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pasteSpecialCancelTitle' | t" (click)="dismissed.emit()" data-paste-special-cancel>{{ 'common.cancel' | t }}</button>
+    @if (place() === 'numbers') {
+      <button type="button" [color]="colors.secondary" [disabled]="!canPaste()" [title]="'app.fitReportTextTitle' | t" (click)="save('text')" data-paste-special-report-text>{{ 'app.fitReportText' | t }}</button>
+      <button type="button" [color]="colors.secondary" [disabled]="!canPaste()" [title]="'app.fitReportHtmlTitle' | t" (click)="save('html')" data-paste-special-report-html>{{ 'app.fitReportHtml' | t }}</button>
+    }
+    <button type="button" [color]="colors.primary" [disabled]="!canPaste()" [title]="(place() === 'point' ? 'app.pasteSpecialApplyPointTitle' : 'app.pasteSpecialApplyTitle') | t" (click)="apply()" data-paste-special-apply>
+      {{ (place() === 'point' ? 'app.pasteSpecialApplyPoint' : 'app.pasteSpecialApply') | t }}
+    </button>
+  </ng-container>
+</bs-modal>

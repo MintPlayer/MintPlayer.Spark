@@ -170,7 +170,7 @@ export function blockCreateCommand(
     { op: 'put', handle: begin, record: { $t: 'Block', owner: { $h: block }, layer: { $h: spec.layer }, basePoint: { $t: 'XYZ', x: spec.base[0], y: spec.base[1], z: 0 } } },
     { op: 'put', handle: end, record: { $t: 'BlockEnd', owner: { $h: block }, layer: { $h: spec.layer } } },
   ];
-  const inverses: Operation[] = [...added.inverses, { op: 'remove', handle: begin }, { op: 'remove', handle: end }];
+  const removals: Operation[] = [];
   spec.shapes.forEach((shape, place) => {
     shape.forEach(([old, original], index) => {
       const made = remapped(original, handles) as RecordObject;
@@ -188,8 +188,9 @@ export function blockCreateCommand(
         }
       }
       operations.push({ op: 'put', handle: handles.get(old)!, record: made });
-      inverses.unshift({ op: 'remove', handle: handles.get(old)! });
+      removals.push({ op: 'remove', handle: handles.get(old)! });
     });
   });
+  const inverses: Operation[] = [...removals.reverse(), ...added.inverses, { op: 'remove', handle: begin }, { op: 'remove', handle: end }];
   return { name: commandName, operations, inverses };
 }

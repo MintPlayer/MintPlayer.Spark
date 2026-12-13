@@ -159,6 +159,24 @@ public sealed class MercatorSnapshotContentTests : MercatorTest
     }
 
     [Fact]
+    public async Task Restore_gives_back_the_coordinate_system_the_snapshot_was_taken_in()
+    {
+        var sp = Container();
+        var key = await SeedAsync();
+        var capture = await Call(sp, p => p.GetRequiredService<MercatorSnapshotContent>().CaptureAsync(key, default));
+        using (var s = Store.OpenSession())
+        {
+            (await s.LoadAsync<Drawing>(DrawingService.DrawingId(key)))!.Crs = "EPSG:3812";
+            await s.SaveChangesAsync();
+        }
+
+        await Call(sp, async p => { await p.GetRequiredService<MercatorSnapshotContent>().RestoreAsync(key, capture.Reference, default); return 0; });
+
+        using var after = Store.OpenSession();
+        (await after.LoadAsync<Drawing>(DrawingService.DrawingId(key)))!.Crs.Should().Be("EPSG:31370");
+    }
+
+    [Fact]
     public async Task Delete_removes_the_frozen_generation_and_its_head()
     {
         var sp = Container();

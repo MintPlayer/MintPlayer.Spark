@@ -9,11 +9,15 @@ export type LayerNameRefusal = 'empty' | 'invalid' | 'duplicate';
 
 const invalidCharacters = /[<>/\\":;?*|,=`]/;
 const frozenAndLocked = 1 | 4;
+const LONGEST_NAME = 255;
+
+/** A layer's name from somewhere else, a code library for one, as a drawing can have it: what a name can't hold becomes `_`. */
+export const layerNameFrom = (text: string): string => text.trim().replace(new RegExp(invalidCharacters, 'g'), '_').slice(0, LONGEST_NAME);
 
 /** The refusal a name earns, or null when it can name a new layer. `existing` are the names the table has. */
 export function layerNameRefusal(name: string, existing: Iterable<string>): LayerNameRefusal | null {
   if (name.trim().length === 0) return 'empty';
-  if (name.length > 255 || invalidCharacters.test(name)) return 'invalid';
+  if (name.length > LONGEST_NAME || invalidCharacters.test(name)) return 'invalid';
   const upper = name.toUpperCase();
   for (const known of existing) if (known.toUpperCase() === upper) return 'duplicate';
   return null;

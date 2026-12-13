@@ -1,7 +1,7 @@
 import { CadDocument, View as CadView, XY, XYZ } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { attachZoomWindow, type GestureCanvas } from './gestures';
-import { fitView, namedViewsOf } from './navigation';
+import { boxInView, fitView, namedViewsOf } from './navigation';
 import type { View } from './renderer';
 
 function cadView(name: string, centre: [number, number], width: number, height: number, change: (view: CadView) => void = () => undefined): CadView {
@@ -43,6 +43,27 @@ describe('fitView', () => {
     const point = fitView([5, 5, 5, 5], 100, 100);
     expect([point.x, point.y]).toEqual([5, 5]);
     expect(point.pixel).toBeGreaterThan(0);
+  });
+});
+
+describe('boxInView', () => {
+  const view = { x: 100, y: 100, pixel: 1 } as View;
+
+  it('is true when any of the box is on the canvas, also one that holds the whole canvas', () => {
+    expect(boxInView(view, [140, 110, 500, 500], 100, 50)).toBe(true);
+    expect(boxInView(view, [-1000, -1000, 1000, 1000], 100, 50)).toBe(true);
+    expect(boxInView(view, [100, 100, 100, 100], 100, 50)).toBe(true);
+  });
+
+  it('is false beside the canvas and above it', () => {
+    expect(boxInView(view, [151, 90, 160, 110], 100, 50)).toBe(false);
+    expect(boxInView(view, [90, 126, 110, 140], 100, 50)).toBe(false);
+  });
+
+  it('looks along a turned view', () => {
+    const turned = { ...view, rotation: Math.PI / 2 } as View;
+    expect(boxInView(turned, [90, 126, 110, 140], 100, 50)).toBe(true);
+    expect(boxInView(turned, [140, 90, 160, 110], 100, 50)).toBe(false);
   });
 });
 

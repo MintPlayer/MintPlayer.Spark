@@ -19,6 +19,7 @@ import {
   XYZ,
   addEntitiesCommand,
   applyOperations,
+  type Operation,
   currentLayer,
   draftEntity,
   EditHistory,
@@ -143,6 +144,32 @@ describe('editing (D12, PRD §5.33)', () => {
     applyOperations(partial, [{ op: 'put', handle: '21', record: before }]);
     expect((partial.object('21') as Line).endPoint.x).toBe(150);
     expect(model.entities[1]).toBe(partial.object('21'));
+  });
+
+  it('replaces many records in one go, and the last put of a record counts', () => {
+    const records = toRecords(drawing());
+    const partial = PartialDocument.open(records);
+    const calls: string[] = [];
+    const { load, remove } = partial;
+    partial.load = (loaded) => void (calls.push('load'), load.call(partial, loaded));
+    partial.remove = (handles) => void (calls.push('remove'), remove.call(partial, handles));
+    const puts = ['20', '21', '22'].map((handle): Operation => ({ op: 'put', handle, record: records.records.get(handle)! }));
+    applyOperations(partial, puts);
+    expect(calls).toEqual(['remove', 'load']);
+    const model = partial.document.modelSpace()!;
+    expect(handlesOf(model.entities)).toEqual(['20', '21', '22']);
+
+    const before = records.records.get('21')!;
+    const at = (x: number): Operation => ({ op: 'put', handle: '21', record: { ...before, endPoint: { ...(before['endPoint'] as RecordObject), x } } });
+    applyOperations(partial, [at(1), at(2)]);
+    expect((partial.object('21') as Line).endPoint.x).toBe(2);
+
+    calls.length = 0;
+    applyOperations(partial, ['20', '21', '22'].map((handle): Operation => ({ op: 'remove', handle })));
+    expect(calls).toEqual(['remove']);
+    expect(model.entities).toEqual([]);
+    applyOperations(partial, [...puts, { op: 'remove', handle: '21' }]);
+    expect(handlesOf(model.entities)).toEqual(['20', '22']);
   });
 
   it('removes an entity from its block record\'s list and from its draw order', () => {

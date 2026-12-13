@@ -177,7 +177,7 @@ On `EntityAttributeDefinition`:
 /// <summary>References an AttributeGroup.Id. Null = ungrouped.</summary>
 public Guid? Group { get; set; }
 
-/// <summary>Number of grid columns this attribute spans within a tab's column layout.</summary>
+/// <summary>Number of grid columns this attribute spans. 3 or more takes the whole row.</summary>
 public int? ColumnSpan { get; set; }
 ```
 
@@ -216,6 +216,16 @@ export interface EntityAttributeDefinition {
   group?: string;      // references AttributeGroup.id
   columnSpan?: number;
 }
+```
+
+### A list across the whole row
+
+An object page shows a label beside its value. A list with many columns then has too little room, and the user has to scroll it
+sideways to reach its last columns and, on a form, its row buttons. With a `columnSpan` of 3 or more, the attribute takes the whole row and its label
+stands above it. This is the same value that makes a dashboard's part take the row ([dashboards](guide-dashboards.md)).
+
+```json
+{ "name": "Features", "dataType": "AsDetail", "isArray": true, "columnSpan": 3 }
 ```
 
 ## How the UI Renders Grouping

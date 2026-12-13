@@ -1,0 +1,66 @@
+<div class="surveys" data-survey-codes>
+  @for (survey of host().surveys(); track survey.key) {
+    <section class="survey" [attr.data-survey]="survey.key">
+      @if (host().surveys().length > 1) {
+        <h3>{{ nameOf(survey) }}</h3>
+      }
+      <app-code-library-choice
+        [name]="'survey-' + $index"
+        [source]="host().libraries"
+        [points]="survey.points"
+        [chosen]="survey.chosen"
+        [codes]="survey.codes"
+        [reading]="survey.reading"
+        [kept]="survey.kept?.name ?? null"
+        (chosenChange)="choose(survey, $event)"
+        (writingChange)="write(survey, $event)"
+      />
+      @if (survey.reading; as reading) {
+        @if (reading.problems === 0) {
+          <p class="none" data-codes-no-problems>{{ 'app.codesNoProblems' | t }}</p>
+        } @else {
+          <app-code-problems [groups]="reading.groups" [target]="targetOf(survey)" [layers]="layersOf(survey)" (corrected)="host().correct($event)" (right)="host().right($event)" (added)="add(survey, $event)" (picked)="picked.emit($event.id)" />
+        }
+      }
+    </section>
+  } @empty {
+    <p class="none" data-codes-no-points>{{ 'app.codesNoPoints' | t }}</p>
+  }
+</div>
+
+<div class="redraw" data-codes-redraw>
+  @if (refused(); as reason) {
+    <bs-alert color="danger" data-codes-refused>{{ reason }}</bs-alert>
+  }
+  @if (host().state() === 'failed') {
+    <bs-alert color="danger" data-codes-failed>{{ 'app.codesRedrawFailed' | t }}</bs-alert>
+  }
+  @if (host().previewing()) {
+    @if (host().plan() !== null) {
+      <ul class="plan" role="status" data-codes-plan>
+        @for (line of planned(); track line.kind) {
+          <li [class]="line.kind" [attr.data-codes-plan-line]="line.kind">
+            <span>{{ line.text }}</span>
+            @if (line.kind === 'by-hand') {
+              <button type="button" [color]="colors.secondary" [title]="'app.codesPlanSelectTitle' | t" (click)="host().selectByHand()" data-codes-by-hand>{{ 'app.codesPlanSelect' | t }}</button>
+            }
+          </li>
+        } @empty {
+          <li>{{ 'app.codesPlanNothing' | t }}</li>
+        }
+      </ul>
+    }
+    <bs-checkbox [checked]="host().all()" (checkedChange)="host().all.set($event)" [disabled]="host().state() === 'drawing'" [title]="'app.codesAllTitle' | t" data-codes-all>{{ 'app.codesAll' | t }}</bs-checkbox>
+    <div class="buttons">
+      <button type="button" [color]="colors.primary" [disabled]="host().plan() === null || host().state() !== 'ready'" [title]="'app.codesDrawTitle' | t" (click)="host().draw()" data-codes-draw>{{ 'app.codesDraw' | t }}</button>
+      <button type="button" [color]="colors.secondary" [disabled]="host().state() === 'drawing'" (click)="host().cancel()" data-codes-cancel>{{ 'common.cancel' | t }}</button>
+    </div>
+  } @else {
+    <div class="buttons">
+      <button type="button" [color]="colors.primary" [disabled]="!host().drawable()" [title]="'app.codesLookTitle' | t" (click)="look()" data-codes-look>{{ 'app.codesLook' | t }}</button>
+      @if (changedText(); as text) {
+        <span role="status" data-codes-changed>{{ text }}</span>
+      }
+    </div>
+  }
+</div>

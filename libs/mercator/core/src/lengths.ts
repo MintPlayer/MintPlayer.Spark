@@ -141,6 +141,22 @@ export function parseDrawingLength(text: string, scale: LengthScale): number | n
   return metres === null ? null : metres / scale.metresPerDrawingUnit;
 }
 
+const AREA_WITH_UNIT = new RegExp(String.raw`^(${NUMBER})\s*(?:(mm|cm|km|m|in|ft|yd|mi)\s*(?:²|2|\^2))?$`, 'i');
+
+/**
+ * A typed area, in drawing units squared (surveying PRD D23): a plain number is in the user's unit squared, a number with
+ * a unit and its square (`250 m²`, `250 m2`, `0.5 km2`) in that one. Null when it is none, and for an area that is not above zero.
+ */
+export function parseDrawingArea(text: string, scale: LengthScale): number | null {
+  const match = AREA_WITH_UNIT.exec(text.trim());
+  if (match === null) return null;
+  const value = Number(match[1].replace(',', '.'));
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const unit = match[2] === undefined ? scale.unit : (match[2].toLowerCase() as LengthUnit);
+  const metres = METRES_PER_UNIT[unit];
+  return (value * metres * metres) / (scale.metresPerDrawingUnit * scale.metresPerDrawingUnit);
+}
+
 /** A length in drawing units, as the number in the user's unit (D22), or with the unit after it. */
 export function formatDrawingLength(value: number, scale: LengthScale, options: { suffix?: boolean; decimals?: number } = {}): string {
   return formatLength(value * scale.metresPerDrawingUnit, scale.unit, options);

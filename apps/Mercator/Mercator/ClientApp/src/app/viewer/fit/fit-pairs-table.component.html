@@ -1,0 +1,38 @@
+<div class="pairs" data-fit-pairs>
+  <bs-table>
+    <thead>
+      <tr>
+        <th scope="col" class="tick">
+          <bs-checkbox [checked]="all()" [indeterminate]="some()" (checkedChange)="takeAll($event)" [title]="'app.fitTakeAllTitle' | t" [inputLabel]="'app.fitTakeAllTitle' | t" data-fit-take-all></bs-checkbox>
+        </th>
+        <th scope="col">{{ 'app.fitNumber' | t }}</th>
+        <th scope="col" class="right">dx</th>
+        <th scope="col" class="right">dy</th>
+        <th scope="col" class="right">{{ 'app.fitDistance' | t }}</th>
+        <th scope="col">{{ 'app.fitState' | t }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row.key) {
+        <tr [class.left-out]="!row.used" [attr.data-fit-pair]="row.key">
+          <td class="tick">
+            <bs-checkbox [checked]="row.used" (checkedChange)="take(row.key, $event)" [title]="'app.fitTakeTitle' | t" [attr.data-fit-take]="row.key"></bs-checkbox>
+          </td>
+          <td>{{ row.label }}</td>
+          <td class="right">{{ distance(row.dx) }}</td>
+          <td class="right">{{ distance(row.dy) }}</td>
+          <td class="right" [class.outside]="row.outside">{{ distance(row.length) }}</td>
+          <!-- Not by its colour alone. -->
+          <td>
+            @if (row.outside) {
+              <span class="outside" data-fit-outside>{{ 'app.fitOutside' | t }}</span>
+            }
+            @if (row.suggested) {
+              <span class="first" [title]="'app.fitLeaveOutFirstTitle' | t" data-fit-first>{{ 'app.fitLeaveOutFirst' | t }}</span>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </bs-table>
+</div>

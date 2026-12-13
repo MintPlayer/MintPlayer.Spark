@@ -172,11 +172,17 @@ export function buildCells(entries: Float64Array, items: Uint32Array, node: Cell
  * Where a new entity's records go in a layout's tree when it is saved (§5.36), given the tree's stored cells. The walk
  * is buildCells' own: from the root down along `childOf`, while a stored cell lies below. It ends at a stored leaf
  * (the entity joins it), at the node it straddles (the keeper there, stored or new), or at a node with nothing stored
- * under it (a new leaf). So an entity the import placed is placed in the same cell again. A save doesn't split a cell:
- * a cell grows past CELL_ENTITIES until the next import.
+ * under it (a new leaf). So an entity the import placed is placed in the same cell again.
+ *
+ * A save never moves an entity to another cell. Instead, several new entities at once are divided as the import divides
+ * them, and a leaf that is full keeps what it has and passes new entities on to the nodes under it (`placeAll`).
  */
 export class CellPlacement {
-  private readonly cells = new Set<string>();
+  /**
+   * The cells, by key: the most entities each held, and the box they reach (null for none). An entity removed or undone is
+   * not taken off: a cell counted too full is only divided sooner.
+   */
+  private readonly cells = new Map<string, { entities: number; box: [number, number, number, number] | null }>();
   /** The nodes strictly above a stored cell. */
   private readonly above = new Set<string>();
 
@@ -184,9 +190,14 @@ export class CellPlacement {
     for (const node of nodes) this.add(node);
   }
 
-  /** Notes a stored cell: one the tree had, or one a save made. */
-  add(node: CellNode): void {
-    this.cells.add(cellKey(node));
+  /** Notes a stored cell: one the tree had, or one a save made. `entities` is how many it holds at least. */
+  add(node: CellNode, entities = 0, box: readonly [number, number, number, number] | null = null): void {
+    const held = this.cells.get(cellKey(node));
+    if (held === undefined) this.cells.set(cellKey(node), { entities, box: box === null ? null : [...box] });
+    else {
+      held.entities = Math.max(held.entities, entities);
+      if (box !== null) held.box = held.box === null ? [...box] : joinedBox(held.box, box);
+    }
     let at = node;
     while (at.level < ROOT_LEVEL) {
       at = { level: at.level + 1, ix: Math.floor(at.ix / 2), iy: Math.floor(at.iy / 2) };
@@ -206,7 +217,78 @@ export class CellPlacement {
       at = childNode(at, child);
     }
   }
+
+  /**
+   * The cell nodes of new entities, each given by an entry as the import's index has them (ENTRY numbers), and noted as
+   * placed there. Those that come to the same new leaf are divided as the import divides a node. Those that come to a leaf
+   * they don't fit in any more go under it, from the node where they and what it holds part.
+   */
+  placeAll(entries: Float64Array): CellNode[] {
+    const count = entries.length / ENTRY;
+    const groups = new Map<string, { node: CellNode; items: number[] }>();
+    for (let i = 0; i < count; i++) {
+      const at = i * ENTRY;
+      const node = this.place(entries[at], entries[at + 1], entries[at + 2], entries[at + 3]);
+      const key = cellKey(node);
+      const group = groups.get(key);
+      if (group === undefined) groups.set(key, { node, items: [i] });
+      else group.items.push(i);
+    }
+    const nodes = new Array<CellNode>(count);
+    for (const { node, items } of groups.values()) {
+      this.divide(entries, Uint32Array.from(items), node, (cell, list) => {
+        let box: [number, number, number, number] | null = null;
+        for (const i of list) {
+          nodes[i] = cell;
+          const at = i * ENTRY;
+          if (!(entries[at + 2] >= entries[at] && entries[at + 3] >= entries[at + 1])) continue;
+          const own: [number, number, number, number] = [entries[at], entries[at + 1], entries[at + 2], entries[at + 3]];
+          box = box === null ? own : joinedBox(box, own);
+        }
+        this.add(cell, (this.cells.get(cellKey(cell))?.entities ?? 0) + list.length, box);
+      });
+    }
+    return nodes;
+  }
+
+  private divide(entries: Float64Array, items: Uint32Array, node: CellNode, emit: (node: CellNode, items: Uint32Array) => void): void {
+    const held = this.cells.get(cellKey(node));
+    if (held === undefined) {
+      buildCells(entries, items, node, emit);
+      return;
+    }
+    const stats = new EntryStats();
+    for (const i of items) {
+      const at = i * ENTRY;
+      stats.add(entries[at], entries[at + 1], entries[at + 2], entries[at + 3], entries[at + ENTRY_LENGTH]);
+    }
+    // What comes to a node above other cells stays there: it fits in no child. So does anything while there is room, or
+    // where what the leaf holds has no box to part from.
+    const room = stats.fits && held.entities + stats.count <= CELL_ENTITIES;
+    if (room || held.box === null || this.above.has(cellKey(node))) {
+      emit(node, items);
+      return;
+    }
+    // The held cell's corners count as two entries without a size: what it holds may lie anywhere between them.
+    const [minX, minY, maxX, maxY] = held.box;
+    stats.add(minX, minY, minX, minY, 0);
+    stats.add(maxX, maxY, maxX, maxY, 0);
+    const at = descend(node, stats);
+    const parts: number[][] = [[], [], [], [], []];
+    for (const i of items) {
+      const e = i * ENTRY;
+      parts[childOf(entries[e], entries[e + 1], entries[e + 2], entries[e + 3], at) + 1].push(i);
+    }
+    if (parts[0].length > 0) emit(at, Uint32Array.from(parts[0]));
+    for (let child = 0; child < 4; child++) {
+      if (parts[child + 1].length > 0) buildCells(entries, Uint32Array.from(parts[child + 1]), childNode(at, child), emit);
+    }
+  }
 }
+
+/** The smallest box that holds both. */
+export const joinedBox = (a: readonly [number, number, number, number], b: readonly [number, number, number, number]): [number, number, number, number] =>
+  [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 
 /** The packs of small blocks: each block's number, in definition order, grouped while a pack stays within PACK_BYTES. */
 export function packBlocks(blocks: readonly { block: number; bytes: number }[]): number[][] {

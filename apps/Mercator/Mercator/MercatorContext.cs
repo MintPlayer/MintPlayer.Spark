@@ -15,6 +15,9 @@ public partial class MercatorContext : SparkContext
     /// <summary>The folders of the users' drawing libraries (docs/mercator_drawing_folders_PRD.md D1).</summary>
     public IQueryable<Folder> Folders => Session.Query<Folder>();
 
+    /// <summary>What the codes of a survey mean, per user (docs/mercator_surveying_PRD.md D13).</summary>
+    public IQueryable<CodeLibrary> CodeLibraries => Session.Query<CodeLibrary>();
+
     /// <summary>"Didn't open right" reports (§5.28): the administrator's query page only.</summary>
     public IQueryable<ImportReport> ImportReports => Session.Query<ImportReport>();
 

@@ -17,13 +17,22 @@
           "order": 1
         },
         {
+          "id": "3e020000-0000-4000-8000-000000000103",
+          "name": "programUnits.codeLibraries",
+          "icon": "bi-tags",
+          "type": "query",
+          "queryId": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000003",
+          "alias": "my-code-libraries",
+          "order": 2
+        },
+        {
           "id": "3e020000-0000-4000-8000-000000000102",
           "name": "programUnits.reports",
           "icon": "bi-flag",
           "type": "query",
           "queryId": "018766fc-a31e-4d3f-a947-d682cd247ed8",
           "alias": "file-reports",
-          "order": 2
+          "order": 3
         }
       ]
     }

@@ -11,14 +11,25 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 const SHOWN_LINES = 3;
 
 /**
- * Whether a key event's target keeps every key to itself: a tool window being customized, or a menu of one
- * (docs/mercator_tool_customization_PRD.md D16). Delete there is meant for a button, and would erase the selected shapes.
+ * Whether a key event's target keeps the key to itself. A tool window being customized, or a menu of one
+ * (docs/mercator_tool_customization_PRD.md D16), keeps every key: Delete there is meant for a button, and would erase the
+ * selected shapes. The points window's list keeps only the keys it names (surveying PRD D4), a space as `Space`.
  */
-export const keepsKeys = (target: EventTarget | null): boolean => target instanceof Element && target.closest('[data-own-keys], .button-bar-panel') !== null;
+export function keepsKeys(target: EventTarget | null, key = ''): boolean {
+  const own = target instanceof Element ? target.closest('[data-own-keys], .button-bar-panel') : null;
+  if (own === null) return false;
+  const keys = own.getAttribute('data-own-keys') ?? '';
+  return keys === '' || keys.split(' ').includes(key === ' ' ? 'Space' : key);
+}
+
+// Whether the target is a field that takes this key. A checkbox takes a space only: after a click on one, Ctrl+Z and a typed
+// command are the drawing's, as they are after a click on a button.
+const isField = (target: HTMLElement, key: string): boolean =>
+  target instanceof HTMLInputElement && target.type === 'checkbox' ? key === ' ' : /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
 
 /** Whether a key event's target takes typing itself: a field, editable text, or what keeps every key. */
-export const typesItself = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || keepsKeys(target));
+export const typesItself = (target: EventTarget | null, key = ''): boolean =>
+  target instanceof HTMLElement && (target.isContentEditable || isField(target, key) || keepsKeys(target));
 
 /** A suggestion (§5.54): what choosing it submits, its name, and what to type for it (an alias). */
 export interface CommandSuggestion {
@@ -118,7 +129,7 @@ export class CommandLineComponent {
     afterNextRender(() => {
       // A printable key outside a field types into the command line, as in AutoCAD: focused now, the key lands there.
       const steer = (e: KeyboardEvent): void => {
-        if (!this.steer() || e.defaultPrevented || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || typesItself(e.target)) return;
+        if (!this.steer() || e.defaultPrevented || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || typesItself(e.target, e.key)) return;
         this.field().nativeElement.focus();
         this.opened.emit();
       };

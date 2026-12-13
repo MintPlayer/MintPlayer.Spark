@@ -439,7 +439,7 @@ export function transformDraft(draft: Draft, m: Similarity): Draft {
   const along = (v: readonly [number, number]): [number, number] => [m[0] * v[0] + m[2] * v[1], m[1] * v[0] + m[3] * v[1]];
   switch (draft.kind) {
     case 'point':
-      return { kind: 'point', at: at(draft.at) };
+      return { ...draft, at: at(draft.at) };
     case 'line':
       return { kind: 'line', from: at(draft.from), to: at(draft.to) };
     case 'circle':

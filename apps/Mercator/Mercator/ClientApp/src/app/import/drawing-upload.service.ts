@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { SparkProgress } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import type { StyleItemSeed } from '@mintplayer/mercator-snap';
 import { firstValueFrom } from 'rxjs';
 import { DrawingImportService, type ImportOptions } from './drawing-import.service';
 
@@ -36,6 +37,27 @@ export function drawingNameOf(fileName: string): string {
   const dot = fileName.lastIndexOf('.');
   const name = (dot > 0 ? fileName.slice(0, dot) : fileName).trim();
   return name === '' ? fileName : name;
+}
+
+/** A style drawing made of items: its key, the name it got, and the name each item got (null for one without). */
+export interface StyleDrawingMade {
+  key: string;
+  name: string;
+  itemNames: readonly (string | null)[];
+}
+
+/** `name`, or the first " (n)" after it that is not `taken`, ignoring case. */
+export function freeName(name: string, taken: readonly string[]): string {
+  const names = new Set(taken.map((other) => other.toLowerCase()));
+  let free = name;
+  for (let n = 2; names.has(free.toLowerCase()); n++) free = `${name} (${n})`;
+  return free;
+}
+
+/** The reason Mercator's API gives for a refusal (`{ code, message }`), else the error's own message. */
+export function apiRefusal(error: unknown): string {
+  const answer = error instanceof HttpErrorResponse ? (error.error as { message?: string } | null) : null;
+  return answer?.message ?? (error instanceof Error ? error.message : String(error));
 }
 
 /** Whether a file is a Pythagoras symbol library: by its name, as Upload's `accept` offers it. */
@@ -112,6 +134,31 @@ export class DrawingUploadService {
     return { keys, folderId: folder };
   }
 
+  /**
+   * A new style drawing of `seeds` at the top level, for a code library (docs/mercator_surveying_PRD.md D14). An item's key
+   * is its drawing's name with its own, so the drawing gets `name`, or the first free " (n)" after it.
+   */
+  async makeStyleDrawing(name: string, seeds: readonly StyleItemSeed[], { signal, progress }: ImportOptions): Promise<StyleDrawingMade> {
+    const [{ writeDxf }, { addStyleItems, layoutSeeds }, { newDrawingTemplate }, listed] = await Promise.all([
+      import('@mintplayer/mercator-cad'),
+      import('@mintplayer/mercator-snap'),
+      import('./new-drawing-template'),
+      firstValueFrom(this.http.get<{ drawings: { name: string }[]; starter: { name: string } | null }>('/api/mercator/drawings?kind=StyleDrawing')),
+    ]);
+    signal?.throwIfAborted();
+    const free = freeName(name, [...listed.drawings, ...(listed.starter === null ? [] : [listed.starter])].map((drawing) => drawing.name));
+    const document = await newDrawingTemplate();
+    const { names } = addStyleItems(document, layoutSeeds(seeds));
+    const created = await this.createDrawing({ name: free, kind: 'StyleDrawing', folderId: null });
+    await this.importOrDelete(created, new Blob([writeDxf(document).data as BlobPart]), { signal, progress });
+    return { key: created.key, name: free, itemNames: names };
+  }
+
+  /** Deletes a drawing this upload made, when what it was made for failed. */
+  async discard(key: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/mercator/drawings/${encodeURIComponent(key)}`)).catch(() => undefined);
+  }
+
   private async uploadDrawing(file: File, folderId: string | null, { signal, progress }: UploadOptions): Promise<UploadOutcome> {
     const created = await this.createDrawing({ name: drawingNameOf(file.name), folderId });
     await this.importOrDelete(created, file, { signal, progress });
@@ -122,7 +169,7 @@ export class DrawingUploadService {
     try {
       await this.imports.import(created.key, created.version, content, options);
     } catch (error) {
-      await firstValueFrom(this.http.delete(`/api/mercator/drawings/${encodeURIComponent(created.key)}`)).catch(() => undefined);
+      await this.discard(created.key);
       throw error;
     }
   }
@@ -132,8 +179,7 @@ export class DrawingUploadService {
     try {
       return await firstValueFrom(this.http.post<{ key: string; version: number }>('/api/mercator/drawings', body));
     } catch (error) {
-      const response = error instanceof HttpErrorResponse ? (error.error as { message?: string } | null) : null;
-      throw new Error(response?.message ?? (error instanceof Error ? error.message : String(error)));
+      throw new Error(apiRefusal(error));
     }
   }
 }

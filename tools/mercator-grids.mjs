@@ -14,6 +14,14 @@ const GRIDS = [
     url: 'https://cdn.proj.org/be_ign_bd72lb72_etrs89lb08.tif',
     sha256: 'eb5cb1823e66971189dfd20c65f3a2c507d600403772e9cc01c04f88d7e68cfa',
   },
+  {
+    // NGI's Belgian hybrid quasi-geoid hBG18 (D27, D34), as PROJ publishes it: ETRS89 ellipsoidal height to Ostend height.
+    // Credit: C. Slobbe, R. Klees, H.H. Farahani, L. Huisman, B. Alberts, P. Voet, F. De Doncker (2018), GFZ Data Services,
+    // http://doi.org/10.5880/isg.2018.003; CC BY 4.0 (PROJ-data's be_ign_README.txt).
+    file: 'be_ign_hBG18.tif',
+    url: 'https://cdn.proj.org/be_ign_hBG18.tif',
+    sha256: '882340af95eaf5dbd46f7988092fbb84cde8dcbb712ce9764c667e64ead6aa4c',
+  },
 ];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

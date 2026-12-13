@@ -1,12 +1,18 @@
 import {
   Arc,
+  AttributeFlags,
   Circle,
   Ellipse,
   Insert,
+  isSurveyPoint,
+  labelAnchor,
+  LayerFlags,
   Line,
   LwPolyline,
+  moveLabel,
   MText,
   Point,
+  pointLabelOf,
   Polyline2D,
   Polyline3D,
   Spline,
@@ -18,6 +24,7 @@ import {
   translation,
   XY,
   XYZ,
+  type AttributeEntity,
   type Entity,
 } from '@mintplayer/mercator-cad';
 import { arcThrough, bulgeOf, ccwSweep, distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
@@ -28,7 +35,7 @@ import { arcThrough, bulgeOf, ccwSweep, distance, GEOMETRY_TOLERANCE, type Vec2 
 /** AutoCAD's GRIPOBJLIMIT: a selection of more entities than this shows no grips. */
 export const GRIP_OBJECT_LIMIT = 100;
 
-export type GripKind = 'end' | 'mid' | 'center' | 'quadrant' | 'vertex' | 'insert' | 'alignment' | 'point' | 'fit' | 'control' | 'axis';
+export type GripKind = 'end' | 'mid' | 'center' | 'quadrant' | 'vertex' | 'insert' | 'alignment' | 'point' | 'fit' | 'control' | 'axis' | 'label';
 
 /** A grip: its kind, its number among the entity's grips of that kind, and where it is in world coordinates. */
 export interface Grip {
@@ -76,7 +83,8 @@ const hasAlignmentPoint = (text: TextEntity): boolean =>
  * The grips of an entity, in world coordinates (§5.38): a line's ends and midpoint; an arc's ends, midpoint and centre;
  * a circle's centre and quadrants; an ellipse's centre and axis ends; a polyline's vertices and, for a lightweight one,
  * each segment's midpoint; a spline's fit points, else its control points; the insertion point of a text, an mtext or
- * an insert (and a text's alignment point); a point. Anything else, a hatch among it, has none.
+ * an insert (and a text's alignment point); a point; each label of a survey point that shows (surveying PRD D7). Anything
+ * else, a hatch among it, has none.
  */
 export function entityGrips(entity: Entity): Grip[] {
   if (entity instanceof Line) {
@@ -133,9 +141,19 @@ export function entityGrips(entity: Entity): Grip[] {
     if (hasAlignmentPoint(entity)) grips.push(grip('alignment', 0, [flip * entity.alignmentPoint.x, entity.alignmentPoint.y]));
     return grips;
   }
-  if (entity instanceof Insert) return [grip('insert', 0, [flip * entity.insertPoint.x, entity.insertPoint.y])];
+  if (entity instanceof Insert) return [grip('insert', 0, [flip * entity.insertPoint.x, entity.insertPoint.y]), ...labelGrips(entity)];
   return [];
 }
+
+// A survey point's labels that show, by their place in its attributes: one moves alone, where the point takes them along.
+function labelGrips(insert: Insert): Grip[] {
+  if (!isSurveyPoint(insert)) return [];
+  return insert.attributes.flatMap((label, i) => (pointLabelOf(label.tagName) !== null && labelShows(label) ? [grip('label', i, labelAnchor(label))] : []));
+}
+
+/** Whether a label draws: it holds a text, it is not hidden, and its layer shows. */
+export const labelShows = (label: AttributeEntity): boolean =>
+  label.value !== '' && !label.isInvisible && (label.flags & AttributeFlags.Hidden) === 0 && (label.layer === null || (label.layer.isOn && (label.layer.layerFlags & LayerFlags.Frozen) === 0));
 
 /** The grip of an entity at a point (what the page sends back), or null. */
 export function findGrip(entity: Entity, at: Vec2): Grip | null {
@@ -209,7 +227,12 @@ export function gripEdit(entity: Entity, g: Grip, to: Vec2): boolean {
     return true;
   }
   if (entity instanceof TextEntity) return (g.kind === 'insert' || g.kind === 'alignment') && moveBy(entity, dx, dy);
-  if (entity instanceof Insert) return g.kind === 'insert' && moveBy(entity, dx, dy);
+  if (entity instanceof Insert) {
+    const label = g.kind === 'label' ? entity.attributes[g.index] : undefined;
+    if (label === undefined) return g.kind === 'insert' && moveBy(entity, dx, dy);
+    moveLabel(label, dx, dy);
+    return true;
+  }
   return false;
 }
 

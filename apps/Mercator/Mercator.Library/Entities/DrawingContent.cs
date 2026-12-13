@@ -59,6 +59,13 @@ public class DrawingContent
     /// chunks as JSON, the cells gzip'd, the rasters' images as encoded.
     /// </summary>
     public long Bytes { get; set; }
+
+    /// <summary>
+    /// The coordinate system the coordinates are in, kept on a snapshot's frozen head alone: a drawing that was converted since
+    /// has another one, and restoring old coordinates under the new system would move the drawing 500 km (surveying PRD D26). The
+    /// live content's system is its drawing's. Null for a snapshot from before this was kept.
+    /// </summary>
+    public string? Crs { get; set; }
 }
 
 /// <summary>

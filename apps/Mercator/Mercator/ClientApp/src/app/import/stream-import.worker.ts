@@ -3,11 +3,15 @@ import {
   BlockRecord,
   CadDocument,
   type CadRecords,
+  DrawingConversion,
+  type EncodedRecords,
   Entity,
   ImportStream,
   Notification,
   NotificationType,
   PartEncoder,
+  PartialDocument,
+  type RecordObject,
   streamDwg,
   streamDxf,
   streamPyt,
@@ -37,9 +41,11 @@ import {
   type CellNode,
   type PendingBlock,
 } from '@mintplayer/mercator-render';
-import { GEOMETRY_TOLERANCE } from '@mintplayer/mercator-core';
+import { applyBd72Grid, approximate, GEOMETRY_TOLERANCE, type Bd72Grid } from '@mintplayer/mercator-core';
 import { staleLinkCount } from '@mintplayer/mercator-snap';
+import { blockBoxesOf, entitiesOf, SystemMap, type ConvertJob } from './convert-records';
 import type {
+  ConversionReport,
   ImportManifest,
   ImportManifestCell,
   ImportManifestChunk,
@@ -53,6 +59,7 @@ import type {
 import { importFormatOfHead, type ImportFormat } from './import.protocol';
 import { newDrawingTemplate } from './new-drawing-template';
 import { RasterPass } from './raster-pass';
+import { StoredDrawing } from './stored-drawing';
 
 // The streaming import (docs/mercator_PRD.md D33, S14). The file is read in slices; the head is built in memory, and
 // each entity is encoded as the reader hands it on, into a spool in the browser's private file system (OPFS), with an
@@ -345,6 +352,14 @@ class CellWriter {
   }
 }
 
+/** What was read: the head, with the entities in the spool and the index. */
+interface ReadDrawing {
+  format: ImportFormat;
+  head: EncodedRecords;
+  notifications: Notification[];
+  conversion: ConversionReport | null;
+}
+
 class StreamingImport {
   private readonly owners: Owner[] = [];
   private readonly ownerOf = new Map<BlockRecord, Owner>();
@@ -392,53 +407,17 @@ class StreamingImport {
     this.opened.clear();
   }
 
-  async run(file: Blob, keep: boolean, limits: RasterLimits[] | undefined): Promise<Extract<StreamImportResponse, { ok: true }>> {
+  async run(request: StreamImportRequest): Promise<Extract<StreamImportResponse, { ok: true }>> {
+    const { keep, rasters: limits } = request;
     const started = performance.now();
-    const source = new BlobSource(file);
     this.spool = new Appender(await this.open('spool'), SPOOL_BUFFER);
     this.index = new EntryWriter(await this.open('index'));
-    const format = importFormatOfHead(new TextDecoder('latin1').decode(source.read(0, 32)));
-    // The reading's progress: a DXF's position in each pass, a DWG's or a Pythagoras drawing's entities.
-    const dwg = format !== 'dxf';
-    let pass: 'head' | 'entities' = 'head';
-    if (!dwg) source.onRead = () => this.reporter.report(pass, source.furthest, file.size);
-    const stream = new ImportStream({
-      begin: (document) => {
-        this.headPassEnded = performance.now();
-        this.context = new DrawContext(document);
-        if (!dwg) this.reporter.report('head', file.size, file.size, true);
-        pass = 'entities';
-        source.furthest = 0;
-      },
-      entity: (entity, record, place) => {
-        this.add(entity, record, place);
-        if (dwg && (this.index.count & 1023) === 0) this.reporter.report('entities', this.index.count, null);
-      },
-    });
-
-    let document: CadDocument;
-    let notifications: Notification[];
-    if (format === 'pyt') {
-      // A Pythagoras drawing is read whole (the largest of the corpus is 40 MB), into the new-drawing template: our documents
-      // start bare, and the template brings the standard tables and objects. What it cannot carry over is a warning.
-      const read = streamPyt(new Uint8Array(new FileReaderSync().readAsArrayBuffer(file)), stream, { document: await newDrawingTemplate() });
-      document = read.document;
-      notifications = read.notes.map((note) => new Notification(NotificationType.Warning, note));
-    } else if (format === 'dwg') {
-      // A DWG is read in slices too: its objects page by page, through a bounded cache.
-      ({ document, notifications } = streamDwg(source, stream));
-    } else {
-      ({ document, notifications } = streamDxf(source, WINDOW, stream));
-    }
-    this.spool.flush();
-    this.index.flush();
-    source.onRead = null;
-    if (dwg) this.reporter.report('entities', this.index.count, this.index.count, true);
-    else this.reporter.report('entities', file.size, file.size, true);
+    const read = request.convert !== undefined ? await this.convert(request.convert, request.grid) : await this.read(request);
+    const { format, notifications } = read;
     const readMs = Math.round(performance.now() - started);
 
     let at = performance.now();
-    const head = await this.writeHead(document, limits !== undefined && limits.length > 0);
+    const head = await this.writeHead(read.head, limits !== undefined && limits.length > 0);
     const headMs = Math.round(performance.now() - at);
 
     at = performance.now();
@@ -491,7 +470,120 @@ class StreamingImport {
       cellReadMs: Math.round(this.cells.readMs),
       totalMs: Math.round(performance.now() - started),
       rasters,
+      conversion: read.conversion,
     };
+  }
+
+  /** The stored drawing in another coordinate system (surveying PRD D26): its blocks first, then each layout's cells, then its head. */
+  private async convert(job: ConvertJob, grid: Bd72Grid | undefined): Promise<ReadDrawing> {
+    if (grid !== undefined) await applyBd72Grid(grid);
+    // Without the grid every point would be 10 to 30 cm off.
+    if (approximate(job.from, job.to)) throw new Error("The conversion needs NGI's grid.");
+    const stored = await StoredDrawing.open(this.directory);
+    const head = await stored.head();
+    const partial = PartialDocument.open(head);
+    const blocks = await stored.blocks();
+    partial.load(blocks);
+    const document = partial.document;
+    this.context = new DrawContext(document);
+    const records = new Map(document.blockRecords.entries().map((record) => [record.handle.toString(16).toUpperCase(), record]));
+    const model = document.blockRecords.entries().find((record) => /^\*model_space$/i.test(record.name));
+    const map = new SystemMap(job);
+    const conversion = new DrawingConversion(partial, map, blockBoxesOf(document, this.context));
+    const counts = { outside: 0, model: 0 };
+    const take = (cell: [string, RecordObject][]): void => {
+      for (const { owner, records: own } of entitiesOf(cell)) {
+        const record = records.get(owner);
+        if (record === undefined) throw new Error(`The block record ${owner} is missing.`);
+        map.outside = false;
+        const converted = conversion.entity(own);
+        if (record === model) {
+          counts.model++;
+          if (map.outside) counts.outside++;
+        }
+        if (converted.records.length === 0) continue;
+        // A symbol's shape or a sheet's was left as it is: it is built only to be measured.
+        this.put(converted.entity ?? (partial.detached(converted.records)[0] as Entity), record, converted.records);
+        if ((this.index.count & 1023) === 0) this.reporter.report('entities', this.index.count, stored.entities + blocks.length);
+      }
+    };
+    take(blocks);
+    for await (const cell of stored.cells()) take(cell);
+    this.spool.flush();
+    this.index.flush();
+    this.reporter.report('entities', this.index.count, this.index.count, true);
+    // The blocks' boxes are whole only once their own INSERTs are settled, and the model space's with them.
+    this.resolveFixups();
+    const { report } = conversion;
+    return {
+      format: 'stored',
+      head: conversion.head(head, model === undefined ? null : this.boxOfOwner(model)),
+      notifications: [],
+      conversion: {
+        converted: report.converted,
+        ...counts,
+        largest: report.largest === null ? null : { deviation: report.largest.deviation, typeName: report.largest.typeName },
+        refused: report.refused.map(({ typeName, count }) => ({ typeName, count })),
+      },
+    };
+  }
+
+  /** The box of a block record's entities, from the index. */
+  private boxOfOwner(record: BlockRecord): [number, number, number, number] | null {
+    const owner = this.ownerOf.get(record);
+    if (owner === undefined) return null;
+    const sink = new BoundsSink();
+    forEachEntry(this.index.file, this.index.count, (entries, at) => {
+      if (entries[at + ENTRY_OWNER] !== owner.number || Number.isNaN(entries[at])) return;
+      sink.add(entries[at], entries[at + 1]);
+      sink.add(entries[at + 2], entries[at + 3]);
+    });
+    return sink.bounds();
+  }
+
+  /** A file read into the spool and the index, and its head. */
+  private async read({ file, pointLabels }: StreamImportRequest): Promise<ReadDrawing> {
+    if (file === null) throw new Error('An import reads a file.');
+    const source = new BlobSource(file);
+    const format = importFormatOfHead(new TextDecoder('latin1').decode(source.read(0, 32)));
+    // The reading's progress: a DXF's position in each pass, a DWG's or a Pythagoras drawing's entities.
+    const dwg = format !== 'dxf';
+    let pass: 'head' | 'entities' = 'head';
+    if (!dwg) source.onRead = () => this.reporter.report(pass, source.furthest, file.size);
+    const stream = new ImportStream({
+      begin: (document) => {
+        this.headPassEnded = performance.now();
+        this.context = new DrawContext(document);
+        if (!dwg) this.reporter.report('head', file.size, file.size, true);
+        pass = 'entities';
+        source.furthest = 0;
+      },
+      entity: (entity, record, place) => {
+        this.add(entity, record, place);
+        if (dwg && (this.index.count & 1023) === 0) this.reporter.report('entities', this.index.count, null);
+      },
+    });
+
+    let document: CadDocument;
+    let notifications: Notification[];
+    if (format === 'pyt') {
+      // A Pythagoras drawing is read whole (the largest of the corpus is 40 MB), into the new-drawing template: our documents
+      // start bare, and the template brings the standard tables and objects. What it cannot carry over is a warning.
+      const read = streamPyt(new Uint8Array(new FileReaderSync().readAsArrayBuffer(file)), stream, { document: await newDrawingTemplate(), labelLayers: pointLabels });
+      document = read.document;
+      notifications = read.notes.map((note) => new Notification(NotificationType.Warning, note));
+    } else if (format === 'dwg') {
+      // A DWG is read in slices too: its objects page by page, through a bounded cache.
+      ({ document, notifications } = streamDwg(source, stream));
+    } else {
+      ({ document, notifications } = streamDxf(source, WINDOW, stream));
+    }
+    this.spool.flush();
+    this.index.flush();
+    source.onRead = null;
+    if (dwg) this.reporter.report('entities', this.index.count, this.index.count, true);
+    else this.reporter.report('entities', file.size, file.size, true);
+    return { format, head: this.encoder.head(document), notifications, conversion: null };
   }
 
   // The layouts' rasters (§5.16), from the cells file while it is open, into the rasters file. Each further limits are a
@@ -537,9 +629,14 @@ class StreamingImport {
 
   // An entity the reader handed on: its records into the spool, its box and owner into the index.
   private add(entity: Entity, record: BlockRecord, place: number): void {
+    this.put(entity, record, this.encoder.entity(entity, place));
+  }
+
+  // An entity with the records it is stored as.
+  private put(entity: Entity, record: BlockRecord, records: Iterable<readonly [string, RecordObject]>): void {
     this.staleLinks += staleLinkCount(entity, GEOMETRY_TOLERANCE);
     let text = '';
-    for (const [key, value] of this.encoder.entity(entity, place)) text += `${JSON.stringify([key, value])}\n`;
+    for (const [key, value] of records) text += `${JSON.stringify([key, value])}\n`;
     const [offset, length] = this.spool.appendText(text);
     const pending: PendingBlock[] = [];
     const { box, primitives } = importMeasure(entity, this.context!, this.blocks, pending);
@@ -578,8 +675,7 @@ class StreamingImport {
 
   // The head (§5.14): its own members, which the commit carries, and its records in chunks as the server stores them,
   // which the upload sends as parts.
-  private async writeHead(document: CadDocument, keepRecords: boolean): Promise<NonNullable<StreamingImport['head']>> {
-    const head = this.encoder.head(document);
+  private async writeHead(head: EncodedRecords, keepRecords: boolean): Promise<NonNullable<StreamingImport['head']>> {
     const encoder = new TextEncoder();
     const own = await this.open('head.json');
     writeFully(own.handle, encoder.encode(JSON.stringify({ schema: head.schema, document: head.document })), 0);
@@ -604,7 +700,7 @@ class StreamingImport {
   // block's own waiting entities are settled before its box and count are used; a block that reaches itself is cut where
   // it does.
   private resolveFixups(): void {
-    if (this.fixups.length === 0) return;
+    if (this.fixups.every((fixup) => fixup.done)) return;
     const byOwner = new Map<BlockRecord, Fixup[]>();
     for (const fixup of this.fixups) {
       const list = byOwner.get(fixup.owner.record);
@@ -789,7 +885,7 @@ addEventListener('message', async ({ data }: MessageEvent<StreamImportRequest>) 
   const importing = new StreamingImport(directory);
   let kept = false;
   try {
-    const result = await importing.run(data.file, data.keep, data.rasters);
+    const result = await importing.run(data);
     kept = data.keep;
     postMessage(result satisfies StreamImportResponse);
   } catch (error) {
