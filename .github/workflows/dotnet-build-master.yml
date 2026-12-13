@@ -12,9 +12,11 @@ on:
 # below: two runs deciding "the schemas changed, the next revision is v{n+1}" at the same time
 # would both try to create it. A run cancelled part-way is harmless there: the release is created
 # by one API call, and the next run compares against whatever exists.
+# A release line's run is never cancelled (docs/automatic_releases_PRD.md D11): every green master commit may promote the
+# line, and a newer promotion would stop the previous release between its tags and its publish. It waits instead.
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/heads/release/') }}
 
 permissions:
   contents: read
@@ -390,47 +392,18 @@ jobs:
         NUGET_AUTH_TOKEN: ${{ github.token }}
 
     # Every publishable package under the folder, skipping a version the registry already has (the npm
-    # counterpart of --skip-duplicate). The versioning step marked a never-tagged placeholder private.
+    # counterpart of --skip-duplicate). The versioning step marked a never-tagged placeholder private, and the action
+    # leaves those out. One step for all of them (docs/automatic_releases_PRD.md D16): a package without a framework is
+    # tagged on one line only, so on the other line its own folder holds nothing to publish, which the action calls an error.
     # npmjs: trusted publishing (#748). The npmjs entries carry no token, so npm exchanges the job's OIDC token
     # (id-token: write), which needs a trusted publisher per package on npmjs naming this repository and
-    # dotnet-build-master.yml. @mintplayer/ng-spark has one. npm offers one only for a package that exists, so the
-    # first publish of @mintplayer/webhooks-receiver, preset-diff and keymap is by hand; add their trusted publishers
-    # after that.
+    # dotnet-build-master.yml. Every package here has one. npm offers one only for a package that exists, so a new
+    # package's first publish is by hand, and its trusted publisher comes right after.
     # GitHub Packages has no trusted publishing: it keeps the job's token.
     - name: Push the npm packages
       uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
       with:
-        folder: libs/node_packages/ng-spark/dist
-        registries: |
-          [
-            { "url": "https://registry.npmjs.org", "provenance": true },
-            { "url": "https://npm.pkg.github.com", "token": "${{ github.token }}", "provenance": true }
-          ]
-
-    - name: Push @mintplayer/webhooks-receiver
-      uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
-      with:
-        folder: libs/node_packages/webhooks-receiver/dist
-        registries: |
-          [
-            { "url": "https://registry.npmjs.org", "provenance": true },
-            { "url": "https://npm.pkg.github.com", "token": "${{ github.token }}", "provenance": true }
-          ]
-
-    - name: Push @mintplayer/preset-diff
-      uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
-      with:
-        folder: libs/node_packages/preset-diff/dist
-        registries: |
-          [
-            { "url": "https://registry.npmjs.org", "provenance": true },
-            { "url": "https://npm.pkg.github.com", "token": "${{ github.token }}", "provenance": true }
-          ]
-
-    - name: Push @mintplayer/keymap
-      uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
-      with:
-        folder: libs/node_packages/keymap/dist
+        folder: libs/node_packages
         registries: |
           [
             { "url": "https://registry.npmjs.org", "provenance": true },

@@ -102,8 +102,8 @@ public partial class UpcomingChangelogRecipient : IRecipient<UpcomingChangelogMe
             Cache(cache, config);
             if (config.Lines?.PromotesCurrent == true)
             {
-                // Promote lines move only on /release: compose each current line as if /release promoted this commit now.
-                // The lines are the ones /release picks: the highest major of each ecosystem among the line branches.
+                // Promote lines move only with a release: compose each current line as if this commit were promoted now.
+                // The lines are the ones a release picks: the highest major of each ecosystem among the line branches.
                 var branches = await git.ListBranchesAsync(repository, SupportedLines.BranchPrefix(pattern), cancellationToken);
                 foreach (var line in pattern.CurrentLines(branches))
                 {

@@ -166,8 +166,10 @@ public sealed class VersioningConfig
 			errors.Add($"versioning.lines.current must be '{VersioningLinesConfig.Promote}' or '{VersioningLinesConfig.Backport}'.");
 		if (Lines?.Past is { } past && past != VersioningLinesConfig.Backport)
 			errors.Add($"versioning.lines.past must be '{VersioningLinesConfig.Backport}'.");
-		if (Lines?.Trigger is { } trigger && trigger != VersioningLinesConfig.Manual)
-			errors.Add($"versioning.lines.trigger must be '{VersioningLinesConfig.Manual}'.");
+		if (Lines?.Trigger is { } trigger && trigger is not (VersioningLinesConfig.Manual or VersioningLinesConfig.EachCommit))
+			errors.Add($"versioning.lines.trigger must be '{VersioningLinesConfig.Manual}' or '{VersioningLinesConfig.EachCommit}'.");
+		else if (Lines is { Trigger: VersioningLinesConfig.EachCommit, PromotesCurrent: false })
+			errors.Add($"versioning.lines.trigger: {VersioningLinesConfig.EachCommit} needs current: {VersioningLinesConfig.Promote}: a line that takes backports releases when one merges.");
 		if (Lines?.Workflow is { } workflow && !IsWorkflowFile(workflow))
 			errors.Add("versioning.lines.workflow must be a workflow file name under .github/workflows, such as publish.yml.");
 		else if (Lines is { Current: VersioningLinesConfig.Promote, Workflow: null })
@@ -321,7 +323,11 @@ public sealed class VersioningLinesConfig
 	/// <summary>How the older lines take changes; only <see cref="Backport"/> for now (null is the same).</summary>
 	public string? Past { get; set; }
 
-	/// <summary>What starts a promotion; only <see cref="Manual"/> (<c>/release</c>) for now (null is the same).</summary>
+	/// <summary>
+	/// What starts a promotion: <see cref="Manual"/> (also null), a <c>/release</c> comment, or <see cref="EachCommit"/>,
+	/// every default-branch commit <see cref="Workflow"/> passed on (docs/automatic_releases_PRD.md D1). <c>/release</c>
+	/// works with both.
+	/// </summary>
 	public string? Trigger { get; set; }
 
 	/// <summary>
@@ -333,7 +339,11 @@ public sealed class VersioningLinesConfig
 	public const string Promote = "promote";
 	public const string Backport = "backport";
 	public const string Manual = "manual";
+	public const string EachCommit = "each-commit";
 
 	/// <summary>Whether current lines are promoted (P0). Only for a section <see cref="VersioningConfig.Validate"/> accepted.</summary>
 	public bool PromotesCurrent => Current == Promote;
+
+	/// <summary>Whether a green default-branch commit promotes the current lines by itself (automatic releases, D1).</summary>
+	public bool PromotesAutomatically => PromotesCurrent && Trigger == EachCommit;
 }

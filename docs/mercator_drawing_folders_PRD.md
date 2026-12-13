@@ -846,7 +846,8 @@ The checks: one build and test run at the end, then the pull request, whose chec
       stopped, so the test waits for the store to lose it.
     - Two new tests in `MercatorLibraryTests`:
       - a drawing uploaded inside a new folder opens, and is stored in that folder;
-      - `PYTHAGOR.LIB` uploaded at Home makes one folder, `PYTHAGOR`, which opens holding the 19 style drawings.
+      - `PYTHAGOR.LIB` uploaded at Home makes one folder, `PYTHAGOR`, which opens holding the 19 style drawings
+        (21 since #802: two groups hold one item each, which the reader did not read then).
     - The owner's `PYTHAGOR.LIB` (1.18 MB, 19 groups) is in `tests/MintPlayer.Spark.E2E.Tests/Mercator/Fixtures`, on
       the owner's word (2026-12-10: "You can include the pythagoras .lib file we've used always for the e2e tests").
       It was read from its own folder until now (S4).

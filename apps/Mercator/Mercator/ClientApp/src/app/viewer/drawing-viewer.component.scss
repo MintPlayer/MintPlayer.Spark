@@ -6,7 +6,54 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+
+// In the editor the viewer's parts stand in panes of the dock (§5.51, §5.56), and it takes no place itself.
+:host(.bars-outside) {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+// A sketch's pane (§5.56): what stands over its drawing is placed in it, and cut off at its edge. Its own stacking context
+// keeps the renderer's canvas above its background and under everything else.
+.sketch {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
   background: #1e1e1e;
+
+  // The active one of several (D82), over the drawing and never in the way of its pointer.
+  &.framed::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 2px #6ea8fe;
+  }
+}
+
+// What there is one of (D85, D87): no box of its own, so each part is placed in the sketch it stands in, and not shown
+// until a frame has put it there.
+.layer {
+  display: none;
+
+  .sketch > & {
+    display: contents;
+  }
+}
+
+// The renderer's canvas (D85): as large as the largest sketch on screen, and this pane shows its bottom-left part. The
+// frame sets its width and height. The pane's own canvas, over it, takes the pointer.
+canvas.stage {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
 }
 
 canvas {
@@ -330,11 +377,6 @@ canvas.loupe {
 .side-notes {
   position: absolute;
   top: 3.25rem;
-
-  // Without the bar over the canvas (the editor docks it, §5.51), the notes start at the canvas's top.
-  :host(.bars-outside) & {
-    top: 0.5rem;
-  }
   left: 0.5rem;
   max-width: min(36rem, calc(100% - 1rem));
   display: flex;
@@ -346,6 +388,11 @@ canvas.loupe {
   > * {
     pointer-events: auto;
   }
+}
+
+// Without the bar over the canvas (the editor docks it, §5.51), the notes start at the canvas's top.
+.bars-outside > .side-notes {
+  top: 0.5rem;
 }
 
 // The readout is read, not touched (owner, 2026-12-08, styles PRD D54): a touch or click on it reaches the drawing under
@@ -572,13 +619,21 @@ canvas.loupe {
   @include tool-button;
 }
 
-/* The layouts as pills (§5.54): a toolbar in the editor, the bottom bar's first item in the lab. */
-.layout-pills {
-  max-width: 100%;
-  padding: 0.125rem;
-  font-size: 0.8125rem;
-  background: rgb(0 0 0 / 0.6);
+/*
+ * The layouts' buttons (§5.54, §5.56 D91): a toolbar in the editor, the bottom bar's first item in the lab. A drawing with
+ * many layouts scrolls them sideways: a group is one line, and the aids beside it keep their room.
+ */
+.layout-buttons {
+  // Not a percentage: the toolbar would then ask for the width of every button. The scrolling lets the row shrink it.
+  max-width: 40rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
   white-space: nowrap;
+
+  // A layout that stands beside the active one (§5.56, D81).
+  .open {
+    box-shadow: inset 0 0 0 1px #6ea8fe;
+  }
 }
 
 .name {

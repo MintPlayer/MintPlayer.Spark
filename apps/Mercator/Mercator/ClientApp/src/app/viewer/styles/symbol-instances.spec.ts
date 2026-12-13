@@ -1,4 +1,4 @@
-import { BlockRecord, blockModelSpaceName, CadDocument, Insert, Layer, Line, Solid, STYLE_APP, writeKeyValues, XYZ } from '@mintplayer/mercator-cad';
+import { Arc, BlockRecord, blockModelSpaceName, CadDocument, Hatch, HatchBoundaryPath, HatchPolylineEdge, Insert, Layer, Line, Solid, STYLE_APP, writeKeyValues, XYZ } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import { describe, expect, it } from 'vitest';
 import { blockInfoOf, blockSignature, instanceOf, symbolGeometryOf, symbolStyleOf } from './symbol-instances';
@@ -49,6 +49,35 @@ describe('symbolGeometryOf', () => {
     expect(geometry.lines).toEqual([-1, 0, 1, 0]);
     // A triangle SOLID repeats its third corner: one triangle, not two.
     expect(geometry.triangles).toEqual([-1, -1, 1, -1, -1, 1]);
+  });
+
+  it('draws an arc as its own part of the circle, and a solid hatch as triangles (#802)', () => {
+    const { symbol } = build();
+    const arc = new Arc();
+    arc.center = new XYZ(1, 1, 0);
+    arc.radius = 2;
+    arc.startAngle = 0;
+    arc.endAngle = Math.PI / 2;
+    const edge = new HatchPolylineEdge();
+    edge.isClosed = true;
+    edge.vertices = [new XYZ(1, 1, 0), new XYZ(3, 1, 0), new XYZ(3, 3, 0), new XYZ(1, 3, 0)];
+    const path = new HatchBoundaryPath();
+    path.edges.push(edge);
+    const hatch = new Hatch();
+    hatch.isSolid = true;
+    hatch.paths.push(path);
+    symbol.entities = [arc, hatch];
+
+    const { lines, triangles } = symbolGeometryOf(symbol);
+    expect(lines.slice(0, 2)).toEqual([2, 0]);
+    expect(lines.slice(-2).map((v) => +v.toFixed(9))).toEqual([0, 2]);
+    expect(Math.min(...lines)).toBeGreaterThan(-1e-9);
+    // Two triangles that fill the 2 by 2 square.
+    const area = [0, 6].reduce((sum, i) => {
+      const [ax, ay, bx, by, cx, cy] = triangles.slice(i, i + 6);
+      return sum + Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2;
+    }, 0);
+    expect([triangles.length, area]).toEqual([12, 4]);
   });
 });
 

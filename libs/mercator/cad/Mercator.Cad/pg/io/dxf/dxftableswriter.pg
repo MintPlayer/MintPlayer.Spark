@@ -59,8 +59,11 @@ let vPortFromR2007: List<i32> = [332, 348, 60, 61, 292, 282, 141, 142, 63, 361]
 // AutoCAD's order of a view's groups, and the ones from R2007.
 let viewOrder: List<i32> = [40, 10, 41, 11, 12, 42, 43, 44, 50, 71, 281, 72, 110, 111, 112, 79, 146, 73, 332, 348, 361]
 let viewFromR2007: List<i32> = [73, 332, 348, 361]
-// AutoCAD's order of a UCS's groups.
-let ucsOrder: List<i32> = [10, 11, 12, 79, 146, 71]
+// AutoCAD's order of a UCS's groups, and the ones left out: the common ones, and 71, which the DXF reference has only
+// before the origin of an orthographic view (13, 23, 33), which the model does not keep. Alone it made ODA's audit report
+// a garbage Z (docs/mercator_pythagoras_PRD.md F3).
+let ucsOrder: List<i32> = [10, 11, 12, 79, 146]
+let ucsLeftOut: List<i32> = [2, 70, 71]
 // AutoCAD's order of a text style's groups.
 let textStyleOrder: List<i32> = [40, 41, 50, 71, 42, 3, 4]
 
@@ -301,7 +304,7 @@ class DxfTablesSectionWriter : DxfSectionWriterBase {
   }
 
   private fn writeUcs(ucs: UCS, map: DxfClassMap<UCS>) {
-    this.writeMapInOrder(ucs, map, entryCommonCodes, ucsOrder, [])
+    this.writeMapInOrder(ucs, map, ucsLeftOut, ucsOrder, [])
   }
 
   private fn writeView(view: View, map: DxfClassMap<View>) {

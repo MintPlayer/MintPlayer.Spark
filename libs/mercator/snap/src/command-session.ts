@@ -373,8 +373,6 @@ export interface CommandIo {
   draw(name: string, drafts: readonly Draft[], end?: DraftEnd): void;
   /** Whether Alt was held at the point the last prompt was answered with (§5.42); false for a typed one. */
   altHeld?(): boolean;
-  /** Whether Ctrl was held at the point the last prompt was answered with (styles PRD D44); false for a typed one. */
-  ctrlHeld?(): boolean;
   /** How the last point was picked (PLANE's Ctrl and double-click), and the aperture then; null for a typed one. */
   picked(): PickedWith | null;
   /** The shape the last point was snapped to, held or clicked (S2); null for a typed one and for a spot on no shape. */
@@ -552,8 +550,6 @@ export class CommandSession {
   readonly linked: Vec2[] = [];
   /** Whether the last point was picked with Alt held: a grip's stretch detaches then (§5.42). Reset by each prompt. */
   private altAnswered = false;
-  /** Whether the last point was picked with Ctrl held (styles PRD D44: Verleng lijn keeps the original). Reset by each prompt. */
-  private ctrlAnswered = false;
   /** How the last point was picked, for a command that reads Ctrl or a double-click; null for a typed point. */
   private lastPick: PickedWith | null = null;
   /** The one-off object snap for the next point (§5.39), typed or chosen; cleared when a point is answered. */
@@ -591,6 +587,14 @@ export class CommandSession {
   done = false;
   /** Settles when the command ends; rejects only on an error of the command's own, not on Escape. */
   readonly ended: Promise<void>;
+  /**
+   * Whether the command was given anything: an answer, a held point, a selection begun or one it took from before. One that
+   * was not can start again elsewhere with nothing lost (§5.56, D84).
+   */
+  get given(): boolean {
+    return this.answered || this.held !== null || this.extending !== null || (this.request?.kind === 'select' && this.host.selection.size > 0);
+  }
+  private answered = false;
   private answer: ((value: unknown) => void) | null = null;
   private cancel: ((error: CommandCancelled) => void) | null = null;
 
@@ -611,7 +615,6 @@ export class CommandSession {
         this.lastSnap = null;
         this.hovering = null;
         this.altAnswered = false;
-        this.ctrlAnswered = false;
         this.lastPick = null;
         this.answer = resolve as (value: unknown) => void;
         this.cancel = reject;
@@ -633,6 +636,7 @@ export class CommandSession {
         else if (host.selection.size > 0 && !this.done) {
           const entities = host.selection.entities();
           host.selection.clear();
+          this.answered = true;
           return Promise.resolve(entities);
         }
         return ask({ ...request, kind: 'select', enter: true });
@@ -645,7 +649,6 @@ export class CommandSession {
         host.last = end ?? last ?? host.last;
       },
       altHeld: () => this.altAnswered,
-      ctrlHeld: () => this.ctrlAnswered,
       picked: () => this.lastPick,
       snapped: () => this.lastSnap,
       linkMode: () => this.linkMode,
@@ -736,7 +739,6 @@ export class CommandSession {
       default: {
         const cursor = this.locate(world, context);
         this.altAnswered = alt;
-        this.ctrlAnswered = keys.ctrl === true;
         this.lastPick = { ...keys, aperture: context.radius };
         // Extend's end (D19): a click holds it on its carrier, and the panel's boxes move it.
         const extend = request.kind === 'point' ? request.extend : undefined;
@@ -970,6 +972,7 @@ export class CommandSession {
   private respond(value: unknown): void {
     const answer = this.answer;
     if (answer === null) return;
+    this.answered = true;
     this.answer = null;
     this.cancel = null;
     this.request = null;

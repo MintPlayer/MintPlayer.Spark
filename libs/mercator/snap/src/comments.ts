@@ -3,13 +3,19 @@ import { AttributeEntity, AttributeFlags, COMMENT_APP, Insert, readText, writeTe
 // A shape's comment (styles PRD D13, D42): Pythagoras' "Commentaar". It is stored as MERCATOR_COMMENT extended data,
 // which a DWG and a DXF both carry and other programs keep. On a symbol's INSERT it is also an invisible ATTRIB, which
 // Pythagoras' import puts in the point's comment and AutoCAD shows.
+//
+// A survey point that came from Pythagoras has its comment, which surveyors call its code, in the ATTRIB `Comment` alone
+// (docs/mercator_pythagoras_PRD.md D2). It is the same comment, so the two tags are one.
 
 /** The tag of the ATTRIB that carries a symbol's comment. */
 export const COMMENT_TAG = 'COMMENT';
 
+const commentAttribute = (insert: Insert): AttributeEntity | undefined => insert.attributes.find((attribute) => attribute.tagName.toUpperCase() === COMMENT_TAG);
+
 /** The shape's comment; empty when it has none. */
 export function commentOf(entity: Entity): string {
-  return readText(entity, COMMENT_APP);
+  const text = readText(entity, COMMENT_APP);
+  return text === '' && entity instanceof Insert ? (commentAttribute(entity)?.value ?? '') : text;
 }
 
 /** Sets the shape's comment, in place; an empty one takes it away. Give it a copy, not a document's own entity. */
@@ -19,7 +25,7 @@ export function setComment(entity: Entity, text: string): void {
 }
 
 function setCommentAttribute(insert: Insert, text: string): void {
-  const existing = insert.attributes.find((attribute) => attribute.tagName === COMMENT_TAG);
+  const existing = commentAttribute(insert);
   if (text === '') {
     if (existing !== undefined) insert.attributes = insert.attributes.filter((attribute) => attribute !== existing);
     return;

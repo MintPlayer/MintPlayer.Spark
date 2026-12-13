@@ -113,7 +113,7 @@ public static partial class OnboardingPlanner
     internal static string PromoteLinesKey(string workflow) => $"""
         lines:                             # release lines, release/{"{ecosystem}"}-{"{major}"}.x: packages release only from them
           current: promote                 # a maintainer's `/release` moves each current line to the newest commit {workflow} passed
-          trigger: manual
+          trigger: manual                  # each-commit: every commit {workflow} passes on releases by itself
           workflow: {workflow}
         """;
 
@@ -260,7 +260,7 @@ public static partial class OnboardingPlanner
     {
         var text = new StringBuilder();
         text.AppendLine(promotes
-            ? $"`versioning.lines` turns release lines on. From then on, packages release only from their line (`release/<ecosystem>-<major>.x`), never from `{defaultBranch}`. The current line of each platform moves when a maintainer comments `/release`, to the newest `{defaultBranch}` commit whose workflow passed; older lines take backport pull requests. See the [backports guide]({Guides}/backports/setup)."
+            ? $"`versioning.lines` turns release lines on. From then on, packages release only from their line (`release/<ecosystem>-<major>.x`), never from `{defaultBranch}`. The current line of each platform moves when a maintainer comments `/release`, to the newest `{defaultBranch}` commit whose workflow passed; with `trigger: each-commit` it moves by itself, so every merge that changes a package is published. Older lines take backport pull requests. See the [backports guide]({Guides}/backports/setup)."
             : $"`versioning.lines` turns release lines on. From then on, packages release only from their line (`release/<ecosystem>-<major>.x`), never from `{defaultBranch}`, and changes reach a line by backport pull request. See the [backports guide]({Guides}/backports/setup).");
         if (triggers.Count > 0)
             text.AppendLine().AppendLine($"These workflows now run on the lines too, so the lines publish and their pull requests get checked: {string.Join(", ", triggers.Select(t => $"`{t}`"))}.");

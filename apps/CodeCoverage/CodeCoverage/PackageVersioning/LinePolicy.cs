@@ -28,6 +28,6 @@ public static class LinePolicy
         return new(CheckName, true, "failure", $"{line} takes only backports",
             $"`{branch}` is the current {line.Ecosystem} line: everything on it comes from `{defaultBranch}`, so a change of its own would "
             + $"be lost, or block the line, on the next backport. Open this pull request against `{defaultBranch}` instead; once it merges it "
-            + "reaches this line by backport (or `/release`, where the line is promoted).", null);
+            + "reaches this line by backport, or with the next release where the line is promoted.", null);
     }
 }

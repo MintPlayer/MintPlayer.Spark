@@ -56,6 +56,26 @@ public class ReleaseRecipientTests
         ReleaseRecipient.Green(runs, "dddd000").Should().BeNull("its run failed");
     }
 
+    /// <summary>
+    /// The forge lists runs by the name of their branch, so a fork's pull request from its own <c>master</c> is among them
+    /// (docs/automatic_releases_PRD.md D6). It is no commit of this repository: not green, and not left out either.
+    /// </summary>
+    [Fact]
+    public void A_run_that_is_not_the_repositorys_own_is_neither_green_nor_left_out()
+    {
+        IReadOnlyList<ForgeWorkflowRun> runs =
+        [
+            Run(4, "dddd000000000000000000000000000000000000", "success") with { Foreign = true },
+            Run(3, "eeee000000000000000000000000000000000000", "failure") with { Foreign = true },
+            Run(2, "bbbb000000000000000000000000000000000000", "success"),
+        ];
+
+        ReleaseRecipient.Green(runs, null)!.Id.Should().Be(2);
+        ReleaseRecipient.Green(runs, "dddd000").Should().BeNull();
+        ReleaseRecipient.Report(new Repository { FullName = "acme/widgets" }, "master", "release.yml", runs[2], runs,
+            new GitWriterPromoteResult(GitWriterPromoteResult.Promoted, null, [], null, 1)).Should().NotContain("left out");
+    }
+
     [Fact]
     public void The_report_lists_each_line_the_line_only_paths_and_the_newer_commits_left_out()
     {

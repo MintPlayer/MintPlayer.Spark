@@ -19,7 +19,11 @@ public sealed class SparkContextSetup
         Dialect = dialect;
         ConfigureModel = configureModel;
         AttributeId = attributeId ?? ((_, _) => null);
+        Identity = SparkModelIdentity.Of(model, dialect, configureModel, AttributeId);
     }
+
+    /// <summary>What EF caches this setup's model by: the same for every setup made of the same parts.</summary>
+    internal SparkModelIdentity Identity { get; }
 
     /// <summary>The app model's attribute id of a stored property (<see cref="Abstractions.Storage.ISparkStoredTypes.AttributeId"/>).</summary>
     public Func<Type, string, Guid?> AttributeId { get; }
@@ -464,9 +468,15 @@ public sealed class SparkDbContext : DbContext
     }
 }
 
-/// <summary>One EF model per Spark model: two stores (two test hosts) with different stored types get two models.</summary>
+/// <summary>
+/// One EF model per Spark model (<see cref="SparkModelIdentity"/>): two stores (two test hosts) with different stored types
+/// get two models, and two with the same get one.
+/// </summary>
 internal sealed class SparkModelCacheKeyFactory : IModelCacheKeyFactory
 {
     public object Create(DbContext context, bool designTime)
-        => (context.GetType(), ((SparkDbContext)context).Setup, ((SparkDbContext)context).Setup.RenderedViews is null, designTime);
+    {
+        var setup = ((SparkDbContext)context).Setup;
+        return (context.GetType(), setup.Identity, setup.RenderedViews is null, designTime);
+    }
 }

@@ -231,6 +231,52 @@ public class MergeQueueWebhookTests : CoverageTest
         other.Messages.Should().BeEmpty();
     }
 
+    /// <summary>
+    /// Automatic releases (docs/automatic_releases_PRD.md D4–D6): a finished run of the followed workflow wakes the check,
+    /// on the default branch or on a line whose release run is awaited, with the queue idle. Nothing else does.
+    /// </summary>
+    [Theory]
+    [InlineData("the default branch", true, "release.yml", "master", "push", null)]
+    [InlineData("a line whose release run is awaited", true, "release.yml", "release/dotnet-11.x", "push", null)]
+    [InlineData("a path with its ref", true, "release.yml@refs/heads/master", "master", "workflow_dispatch", null)]
+    [InlineData("a line nothing waits for", false, "release.yml", "release/angular-22.x", "push", null)]
+    [InlineData("another workflow", false, "ci.yml", "master", "push", null)]
+    [InlineData("another branch", false, "release.yml", "feature/x", "push", null)]
+    [InlineData("a pull request from the same branch name", false, "release.yml", "master", "pull_request", null)]
+    [InlineData("a fork's own master", false, "release.yml", "master", "push", 999L)]
+    public async Task A_finished_run_of_the_followed_workflow_wakes_an_automatic_release(string what, bool raised, string file, string branch, string cause, long? head)
+    {
+        var store = Store;
+        await SeedAsync(store, busy: false);
+        using (var session = store.OpenSession())
+        {
+            await session.StoreAsync(new Entities.AutomaticRelease
+            {
+                Repository = RepositoryId, Workflow = "release.yml", Promotions = [new Entities.AutomaticReleasePromotion { Branch = "release/dotnet-11.x", Commit = Sha, Source = Sha }],
+            }, Entities.AutomaticRelease.DocumentId(RepositoryId));
+            await session.SaveChangesAsync();
+        }
+
+        var bus = await DeliverAsync(Services, "workflow_run", ReleaseRun(file, branch, cause, head));
+
+        bus.Of<ForgeWebhookMessage<ReleaseWorkflowRunCompleted>>().Select(m => m.Event)
+            .Should().Equal(raised ? [new ReleaseWorkflowRunCompleted(RepositoryId, 9001, 2)] : [], what);
+    }
+
+    [Fact]
+    public async Task A_repository_that_does_not_release_by_itself_raises_nothing_for_its_runs()
+    {
+        await SeedAsync(Store, busy: false);
+
+        (await DeliverAsync(Services, "workflow_run", ReleaseRun("release.yml", "master", "push", null))).Messages.Should().BeEmpty();
+    }
+
+    private static string ReleaseRun(string file, string branch, string cause, long? head) => $$$"""
+        {"action":"completed","workflow_run":{"id":9001,"run_attempt":2,"head_sha":"{{{Sha}}}","head_branch":"{{{branch}}}","event":"{{{cause}}}",
+         "path":".github/workflows/{{{file}}}","conclusion":"success","head_repository":{"id":{{{head ?? MergeQueueHarness.RepoGitHubId}}}}},
+         "repository":{"id":{{{MergeQueueHarness.RepoGitHubId}}},"full_name":"acme/widget","default_branch":"master"}}
+        """;
+
     [Fact]
     public async Task A_finished_run_is_raised_while_a_backport_waits_for_its_regeneration()
     {

@@ -9,11 +9,14 @@ import {
   HatchPatternType,
   HatchPolylineEdge,
   Layer,
+  MText,
+  mtextOf,
   XYZ,
   layerAddCommand,
   newEntitiesCommand,
   STYLE_APP,
   withRecordKeyValues,
+  type AttachmentPointType,
   type BlockRecord,
   type Command,
   type Entity,
@@ -24,7 +27,7 @@ import {
   type XDataValue,
 } from '@mintplayer/mercator-cad';
 import type { StyleDisplay, StyleItemKind, StyleSize } from './styles-library';
-import type { SeedFill, StyleItemSeed } from './style-files';
+import type { SeedFill, SeedShape, SeedText, StyleItemSeed } from './style-files';
 
 // Adding an item to a style drawing (docs/mercator_styles_symbols_PRD.md D5, D23, M14): the layer with its MERCATOR_STYLE
 // pairs, the application id that makes a file keep them, and (for an imported file) the item's shapes, as ONE command, so
@@ -82,7 +85,7 @@ export function fillEntity(fill: SeedFill): Hatch {
     path.flags = index === 0 ? BoundaryPathFlags.External : BoundaryPathFlags.Default;
     const edge = new HatchPolylineEdge();
     edge.isClosed = true;
-    edge.vertices = ring.map(([x, y]) => new XYZ(x, y, 0));
+    edge.vertices = ring.map(([x, y, bulge]) => new XYZ(x, y, bulge ?? 0));
     path.edges.push(edge);
     hatch.paths.push(path);
   });
@@ -90,6 +93,26 @@ export function fillEntity(fill: SeedFill): Hatch {
   hatch.patternType = HatchPatternType.SolidFill;
   hatch.pattern = new HatchPattern('SOLID');
   return hatch;
+}
+
+/** A seed's text as an MTEXT. */
+function seedTextEntity(seed: SeedText): MText {
+  const text = new MText();
+  text.value = mtextOf(seed.text);
+  text.height = seed.height;
+  text.insertPoint = new XYZ(seed.at[0], seed.at[1], 0);
+  text.alignmentPoint = new XYZ(Math.cos(seed.angle), Math.sin(seed.angle), 0);
+  // 1 to 9: top left, centre and right, then the middle and the bottom row.
+  text.attachmentPoint = ((2 - seed.down) * 3 + seed.across + 1) as AttachmentPointType;
+  return text;
+}
+
+/** A seed's shape as an entity in its own colour and weight, without handle, owner or layer. */
+export function seedEntity({ draft, color, weight }: SeedShape): Entity {
+  const entity = draft.kind === 'fill' ? fillEntity(draft) : draft.kind === 'text' ? seedTextEntity(draft) : draftEntity(draft);
+  if (color !== undefined) entity.color = seedColor(color);
+  if (weight !== undefined) entity.lineWeight = weight as LineWeightType;
+  return entity;
 }
 
 /**
@@ -128,9 +151,7 @@ export function styleItemCommand(
     const layer = new Layer(name);
     layer.handle = layerHandle;
     const entities = shapes.map((shape) => {
-      const entity = shape.draft.kind === 'fill' ? fillEntity(shape.draft) : draftEntity(shape.draft);
-      if (shape.color !== undefined) entity.color = seedColor(shape.color);
-      if (shape.weight !== undefined) entity.lineWeight = shape.weight as LineWeightType;
+      const entity = seedEntity(shape);
       entity.handle = host.take();
       entity.owner = owner;
       entity.layer = layer;

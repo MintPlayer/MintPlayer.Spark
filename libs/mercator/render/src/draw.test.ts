@@ -1,5 +1,5 @@
 import {
-  Arc, BlockRecord, blockModelSpaceName, CadDocument, Circle, Color, DimensionLinear, Ellipse, Entity, Hatch, HatchArcEdge,
+  Arc, AttributeEntity, AttributeFlags, BlockRecord, blockModelSpaceName, CadDocument, Circle, Color, DimensionLinear, Ellipse, Entity, Hatch, HatchArcEdge,
   HatchBoundaryPath, HatchLineEdge, HatchPolylineEdge, Insert, Layer, LayerFlags, Leader, Line, LineType, LineTypeSegment, LineWeightType,
   LwPolyline, LwPolylineVertex, MText, Solid, Spline, TextEntity, TextHorizontalAlignment, TextVerticalAlignmentType, Wipeout, XY,
   HatchPatternLine, Point, STYLE_APP, Transparency, XYZ, writeKeyValues,
@@ -107,6 +107,19 @@ describe('INSERT', () => {
     expect(s.a[1]).toBeCloseTo(Y, 9);
     expect(s.b[0]).toBeCloseTo(X, 9);
     expect(s.b[1]).toBeCloseTo(Y + 2, 9);
+  });
+
+  it('draws its attributes, but not a hidden one', () => {
+    const d = drawing();
+    const insert = add(d.model, new Insert(), d.layer0);
+    for (const [value, flags] of [['12', AttributeFlags.None], ['hoek', AttributeFlags.Hidden]] as const) {
+      const attribute = new AttributeEntity();
+      attribute.value = value;
+      attribute.flags = flags;
+      attribute.layer = d.layer0;
+      insert.attributes.push(attribute);
+    }
+    expect(record(d, insert).glyphs).toHaveLength(2);
   });
 
   it('repeats its block over rows and columns', () => {
@@ -462,6 +475,8 @@ describe('text', () => {
 
   it('reads multiline text without its formatting, and stacks lines from the attachment point', () => {
     expect(mtextLines('{\\fArial|b1;Hello}\\PWorld \\S1/2;')).toEqual(['Hello', 'World 1/2']);
+    // An escaped backslash or brace is text: what follows the backslash is no code.
+    expect(mtextLines('C:\\\\Temp; \\{x\\}\\Pend')).toEqual(['C:\\Temp; {x}', 'end']);
     const d = drawing();
     const m = add(d.model, new MText(), d.layer0);
     m.value = 'A\\PBC';

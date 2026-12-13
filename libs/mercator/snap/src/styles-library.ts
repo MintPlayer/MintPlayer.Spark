@@ -36,6 +36,8 @@ export interface StyleShapeData {
   readonly draft: Draft;
   /** Only a POINT has one: `hotspot` or `snap`. */
   readonly role: 'hotspot' | 'snap' | null;
+  /** True for a text, of which the draft is only the box: a symbol's block holds one, a line style or a pattern none. */
+  readonly text?: boolean;
   /** Which of colour, linetype and lineweight the shape leaves to its layer. */
   readonly byLayer: { readonly color: boolean; readonly lineType: boolean; readonly lineWeight: boolean };
 }
@@ -82,7 +84,7 @@ export interface StyleItem {
   readonly north: boolean;
   readonly hotspots: readonly Vec2[];
   readonly snapPoints: readonly Vec2[];
-  /** Everything on the layer but the hotspots and snap points. */
+  /** Everything on the layer but the hotspots and snap points, and but the texts of a line style or a pattern. */
   readonly shapes: readonly StyleShapeData[];
   /** Null when the item is valid. */
   readonly invalid: ItemReason | null;
@@ -115,7 +117,7 @@ export function styleItems(drawing: StyleDrawingData): StyleItem[] {
       north: layer.settings.get('north') === true,
       hotspots: own.filter((shape) => shape.role === 'hotspot').map(at),
       snapPoints: own.filter((shape) => shape.role === 'snap').map(at),
-      shapes: own.filter((shape) => shape.role === null),
+      shapes: own.filter((shape) => shape.role === null && (kind === 'symbol' || shape.text !== true)),
     };
     items.push({ ...base, invalid: invalidity(base) });
   }

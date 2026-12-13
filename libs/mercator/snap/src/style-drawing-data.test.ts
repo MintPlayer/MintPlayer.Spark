@@ -1,7 +1,7 @@
-import { Circle, Hatch, Layer, Line, Point, Solid, STYLE_APP, writeKeyValues, XYZ } from '@mintplayer/mercator-cad';
+import { Circle, Hatch, Layer, Line, Point, Solid, STYLE_APP, TextEntity, writeKeyValues, XYZ, type Draft, type MText } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { draftOfEntity, styleDrawingData, styleShapeOf } from './style-drawing-data';
-import { fillEntity } from './style-item-command';
+import { fillEntity, seedEntity } from './style-item-command';
 import { styleItems } from './styles-library';
 
 // A style drawing read from its entities (styles PRD D23, M3).
@@ -79,11 +79,31 @@ describe('a style drawing from its entities', () => {
     expect(styleItems(filled)[0].invalid).toBeNull();
   });
 
+  it('reads a text as its box, for a symbol alone: a line style or a pattern holds none (#802, F18)', () => {
+    const text = seedEntity({ draft: { kind: 'text', text: 'ab', at: [10, 20], height: 1, angle: Math.PI / 2, across: 1, down: 1 }, role: null, color: 0xff0000 }) as MText;
+    expect([text.value, text.height, text.color.r, text.attachmentPoint]).toEqual(['ab', 1, 255, 5]);
+    // Two letters of 0.7, a quarter turned, round its middle.
+    const draft = draftOfEntity(text) as Extract<Draft, { kind: 'polyline' }>;
+    expect(draft.closed).toBe(true);
+    expect(draft.vertices.map((v) => v.map((n) => +n.toFixed(6)))).toEqual([[10.5, 19.3, 0], [10.5, 20.7, 0], [9.5, 20.7, 0], [9.5, 19.3, 0]]);
+    const line = new TextEntity();
+    line.value = 'abc';
+    line.height = 2;
+    expect((draftOfEntity(line) as typeof draft).vertices[2].map((n) => +n.toFixed(6))).toEqual([4.2, 2, 0]);
+
+    text.layer = tree;
+    text.handle = 7;
+    const shapesOf = (kind: string): number =>
+      styleItems(styleDrawingData('d', 'Survey', 'v1', [{ handle: '2A', name: 'Tree', settings: new Map([['kind', kind]]) }], [point(tree, 0, 0, 'hotspot'), point(tree, 1, 1, 'hotspot'), text]))[0].shapes.length;
+    expect([shapesOf('symbol'), shapesOf('lineStyle'), shapesOf('pattern')]).toEqual([1, 0, 0]);
+  });
+
   it("reads an imported fill's solid HATCH as its outer ring, closed, and gives it back from the seed it was made from", () => {
     const hatch = fillEntity({ kind: 'fill', rings: [[[0, 0], [3, 0], [3, 2]], [[1, 0.5], [2, 0.5], [2, 1]]] });
     expect(hatch.isSolid).toBe(true);
     expect(hatch.paths).toHaveLength(2);
     expect(draftOfEntity(hatch)).toEqual({ kind: 'polyline', vertices: [[0, 0, 0], [3, 0, 0], [3, 2, 0]], closed: true });
+    expect(draftOfEntity(fillEntity({ kind: 'fill', rings: [[[0, 0, 1], [2, 0, 1]]] }))).toMatchObject({ vertices: [[0, 0, 1], [2, 0, 1]] });
     expect(draftOfEntity(new Hatch())).toBeNull();
   });
 });

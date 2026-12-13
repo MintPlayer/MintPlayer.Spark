@@ -274,8 +274,11 @@ Asked for in MintPlayer/mintplayer-ng-bootstrap#483, and published in `@mintplay
     command line takes no letters.
   - **Delete and Backspace on a focused button remove it**, since that is what the user means. If the bar can't offer
     that, it is asked for in an ng-bootstrap issue, and until then the keys do nothing.
-  - **As built:** the bar can't (S3), so the two keys do nothing until ng-bootstrap#485 is done. The guard is `keepsKeys` (`viewer/command-line.component.ts`):
-    it holds in anything marked `data-own-keys`, which is a bar while it is customized, and in a bar's open menu.
+  - **As built:** the bar couldn't at first (S3), so the two keys did nothing. They remove the button since
+    `@mintplayer/ng-bootstrap` 22.40.0 (ng-bootstrap#485), and a group's name asks first when it has buttons. The bar's
+    instructions for screen readers name Delete (`barInstructions`).
+  - The guard is `keepsKeys` (`viewer/command-line.component.ts`): it holds in anything marked `data-own-keys`, which is a bar
+    while it is customized, and in a bar's open menu.
 - **D17 — Customizing happens in the windows themselves**, not on a settings page. The user sees the result at once, and it
   is the mode ng-bootstrap offers. The drawing stays visible, and running a tool waits until Done.
 - **D18 — A "Customize" window holds what belongs to no single window** (§5.3):
@@ -479,10 +482,19 @@ service too. This branch was then rebased onto master.
       The ways around it are a click on its name in the Customize window, and "Move to…".
     - The drag's ghost shows a cut-off label ("C…") instead of the icon, and the catalog doesn't show where a command
       already stands (D25). All three are in MintPlayer/mintplayer-ng-bootstrap#485, with D16's Delete key.
+    - **Since 22.40.0 (2026-12-13)** a button held over a tab for half a second brings that window forward, and the ghost
+      shows the icon. Mercator needed no change for either. Checked in Chromium: Move, dragged from Modify and held over
+      Annotate's tab, landed in Annotate's bar; its ghost was 34 by 32 px with the 18 px icon, as the button is.
+    - The catalog can show a `note` per command, which Mercator doesn't give yet.
+    - **One gap is left in ng-bootstrap:** for a second after a move with Alt and an arrow, the moved button takes the focus
+      back. Delete on another button within that second removes the right one, but the focus goes to the moved button
+      (`followFocus` in ui-core's sortable). 1.3 s after the move it went to the next button, as it should.
   - **S3 passes.** With a line selected and the focus on a customizing button, these left the selection, the undo list and
     the command line alone: Delete, Backspace, `l`, F3, Ctrl+Z, Ctrl+K, Alt with the arrows, Enter, Space and Escape.
   - **S4 passes.** No arrangement lost a window the user still has, and the bars stayed in their trays. A window without a
     kept width can land almost outside a smaller screen, so Mercator keeps it inside itself (ng-bootstrap#485).
+    Since 22.40.0 the dock draws such a window inside from its first frame, so Mercator's own correction (`inside` in
+    `tool-windows.ts`) can go once that has been looked at on a smaller screen.
 - **2026-12-12, found while building:**
   - **The keyboard page would have saved the preset over the user's changes** after a failed load (F4, read in the code and
     not seen in production). M4 fixes it, and its tests cover the three states.

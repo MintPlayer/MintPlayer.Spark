@@ -148,7 +148,7 @@ public class MercatorLineToolsTests : MercatorBrowserTest
     }
 
     [Fact]
-    public async Task Extend_takes_a_typed_change_and_its_node_carries_a_linked_line()
+    public async Task Extend_takes_a_typed_change_and_leaves_a_linked_line_where_it_is()
     {
         var (page, screen) = await OpenAsync("line-extend");
         const string line = "Click the line or arc to lengthen";
@@ -175,7 +175,7 @@ public class MercatorLineToolsTests : MercatorBrowserTest
         await page.Mouse.ClickAsync(shared.X + 3, shared.Y - 2);
         await RunAsync(page, "152010.5,168011", "");
 
-        // ... and Extend without a key moves the node: the second line's start goes along, so nothing ends at 152010.5 now.
+        // ... and Extend leaves the second line where it is, as Pythagoras does: the first line's end gets a new point.
         await CommandAsync(page, "LENGTHENLINE");
         await PickAsync(page, line, screen(152007, 168008));
         await TypeAtAsync(page, end, "152010.5,168008");
@@ -183,10 +183,8 @@ public class MercatorLineToolsTests : MercatorBrowserTest
         await PromptAsync(page, line);
         await EndAsync(page);
         await ExpectDistanceAsync(page, screen(152006, 168008), screen(152011.5, 168008), "5.500 m");
-        var stale = await MeasureAsync(page, screen(152010.5, 168008), screen(152006, 168008));
-        await Pw.Expect(stale).Not.ToContainTextAsync("4.500 m");
-        await page.Keyboard.PressAsync("Escape");
-        await Pw.Expect(page.Locator("[data-viewer-readout]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        // The second line's midpoint snaps at 152010.5, 1.5 m from its end. Had its start gone along, it would be at 152011.
+        await ExpectDistanceAsync(page, screen(152010.5, 168009.5), screen(152010.5, 168011), "1.500 m");
     }
 
     [Fact]

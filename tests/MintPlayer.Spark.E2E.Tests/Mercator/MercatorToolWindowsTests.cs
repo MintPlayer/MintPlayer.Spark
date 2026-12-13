@@ -184,7 +184,10 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await Pw.Expect(page.Locator("[data-tool-window-button^='u-']")).ToHaveCountAsync(0);
     }
 
-    /// <summary>D16: Delete on a focused button erased the selected shapes, and letters went to the command line.</summary>
+    /// <summary>
+    /// D16: Delete on a focused button erased the selected shapes, and letters went to the command line. It removes the
+    /// button now.
+    /// </summary>
     [Fact]
     public async Task While_customizing_the_keys_belong_to_the_window_and_not_to_the_drawing()
     {
@@ -197,7 +200,7 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
 
         var scale = Movable(page, "modify", "scale");
         await scale.FocusAsync();
-        foreach (var key in new[] { "Delete", "Backspace", "l", "Control+z", "Control+Shift+k" })
+        foreach (var key in new[] { "l", "Control+z", "Control+Shift+k" })
         {
             await page.Keyboard.PressAsync(key);
             await Pw.Expect(scale).ToBeFocusedAsync();
@@ -207,9 +210,20 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await Pw.Expect(page.Locator("[data-viewer-command-input]")).ToHaveValueAsync("");
         await Pw.Expect(page.Locator("[data-palette-search]")).ToHaveCountAsync(0);
 
+        // Delete and Backspace remove the focused button and go on to the next one; the selected shape stays.
+        await Movable(page, "modify", "copy").FocusAsync();
+        await page.Keyboard.PressAsync("Delete");
+        await ExpectFirstToolsAsync(page, "modify", "move", "rotate", "scale", "mirror");
+        await Pw.Expect(Movable(page, "modify", "rotate")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Backspace");
+        await ExpectFirstToolsAsync(page, "modify", "move", "scale", "mirror");
+        await Pw.Expect(scale).ToBeFocusedAsync();
+        await Pw.Expect(selected).ToHaveCountAsync(1);
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeDisabledAsync();
+
         // Without a mouse (SC16): Alt and an arrow move it within its group, and its menu into another window.
         await page.Keyboard.PressAsync("Alt+ArrowRight");
-        await ExpectFirstToolsAsync(page, "modify", "move", "copy", "rotate", "mirror", "scale");
+        await ExpectFirstToolsAsync(page, "modify", "move", "mirror", "scale");
         await Pw.Expect(scale).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Enter");
         var target = page.Locator(".button-bar-panel [role='menuitem']").Filter(new() { HasText = "Lines (Draw)" });

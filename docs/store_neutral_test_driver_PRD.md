@@ -374,6 +374,31 @@ The owner also said:
     again, three times at most. Past that the owner retries, as for any passing failure.
   - **The proof:** A7 commits the edit at the worst moment, from a decorator of `IOpenMessages` on the consumer. Without
     the fix it was red on both store pairs: the copy held the edit for one sample and the owner's value 0.1 s later.
+- **D16. Stores with the same model share one EF model** (Claude, 2026-12-13; the owner: "20 minutes is too long").
+  - **Why:** CodeCoverage's two PostgreSQL jobs ran into their 20-minute step timeout on a run without the Nx cache (run
+    49061560670). Nothing hung: one job was stopped at 16 minutes of tests, and the other passed in 12.9.
+  - **The cause:** EF's model cache went by the store's `SparkContextSetup`, and each case has a store of its own. So each
+    case built the model of 79 tables again, rendered its views, wrote its create script to find its template, and
+    compiled its own queries.
+  - **How:** the cache goes by `SparkModelIdentity`: the dialect, the tables with their keys and stored types, the
+    attribute ids and the views. A store with `ConfigureModel` hooks shares no model, since hooks can't be compared, and
+    one with context options of its own renders its own views. An app has one store, so nothing changes for it. The
+    script's hash is kept per EF model (`RelationalSchemaKey`), on SQL Server too.
+  - **Measured** on 77 of CodeCoverage's cases (`VersioningControllerTests`, `AutomaticReleaseTests`) on a local
+    PostgreSQL, medians per case:
+
+    | Step | Before | After |
+    |---|---|---|
+    | The store, with its model and views | 770 ms | 99 ms |
+    | The template's key | 697 ms | 0 ms |
+    | The difference with the template | 88 ms | 0 ms |
+    | Waiting for another copy | 0 ms | 492 ms |
+    | The copy | 1,437 ms | 1,195 ms |
+    | The whole case | 3.98 s | 2.10 s |
+    | All 77, by the clock | 235 s | 117 s |
+
+  - **What is left is the copy,** made one at a time (D14). A trial without that gate also worked, with eight copies of
+    one template at once, and took 108 s instead of 117 s. The gate stays until the owner decides.
 
 ## 4. Per project: what changes
 

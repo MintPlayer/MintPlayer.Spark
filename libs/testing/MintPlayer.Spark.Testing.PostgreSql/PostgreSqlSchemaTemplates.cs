@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using MintPlayer.Spark.Relational.Storage;
 using Npgsql;
@@ -45,9 +42,7 @@ internal sealed class PostgreSqlSchemaTemplates : IRelationalSchemaTemplates
         Func<RelationalSparkStore, CancellationToken, Task<IRelationalModel>> build,
         CancellationToken cancellationToken)
     {
-        string key;
-        await using (var context = store.NewContext())
-            key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(serverConnectionString + "\n" + context.Database.GenerateCreateScript())));
+        var key = RelationalSchemaKey.Of(store, serverConnectionString);
         var target = new NpgsqlConnectionStringBuilder(store.ConnectionString).Database
             ?? throw new InvalidOperationException("The test database's connection string names no database.");
 
