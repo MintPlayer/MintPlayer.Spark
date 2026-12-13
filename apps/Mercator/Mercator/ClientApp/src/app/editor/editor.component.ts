@@ -42,6 +42,7 @@ import {
   withWindowsKept,
   type Sketch,
 } from './sketch-panes';
+import { OverCornerDirective } from './over-corner.directive';
 import { barMessages } from './tool-bar-messages';
 import { ToolBarComponent } from './tool-bar.component';
 import { toolCommands, toolShown } from './tool-commands';
@@ -118,6 +119,7 @@ const SIZE_TOOL = 'cycleSize';
     DrawingViewerComponent,
     LayerListComponent,
     NgTemplateOutlet,
+    OverCornerDirective,
     PointsPanelComponent,
     SparkIconComponent,
     StylesPanelComponent,

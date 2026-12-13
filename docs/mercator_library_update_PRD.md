@@ -157,6 +157,10 @@ Measured on a direct link, frame by frame (S3):
 - **A second cause of windows over each other: the titles on the tabs.** The places counted every window as wide as its tool bar, 213 px.
   Properties and Coordinate systems share a window, and their two tabs need 219 px with Windows' font and 245 px with Linux', both in
   English. That window then reaches into the column beside it. Found by M7's own test on Linux.
+- **A window could cover the drawing's messages.** They stood in the drawing, at the top left, up to 576 px wide. The Layers window opens
+  left of the tool windows, at about 510 px on a screen of 1520 px, so it lay over the end of the message of D17 and over its buttons. The
+  other messages had the same fault: who edits the drawing, the question to hand it over, and a conflict. The dock draws its
+  windows above everything that is docked, so nothing inside the drawing can come on top of them.
 - The slide itself is the shell's: its content has a transition of 0.3 s, which also runs on the first page load, in every Spark app.
 
 ### F9 — The deploys
@@ -277,6 +281,10 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
 - **D21 — The list of drawings waits for the index** (F5), for 15 s at most, as the other lists do. Normally the index is up to date and
   nothing waits.
   - Not chosen: asking again after a while in the browser. It would only make the gap smaller.
+- **D22 — The messages about a drawing stand above the windows** (F8), in the same place at the top left. The editor shows them over its
+  dock (`appOverCorner`); the measuring readout stays in the drawing and moves down below them.
+  - Not chosen: keeping them in the room left of the windows. On a laptop with the Layers window open there is none.
+  - Not chosen: a strip above the dock. The drawing and its windows would jump each time a message comes or goes.
 
 ## 4. The owner's answers
 
@@ -318,7 +326,7 @@ CI runs the rest.
 | M4 | The dialog and the message: D5, D17, D20 | M2, M3 | New `library-updates.spec.ts`: ticks, the choice, the reasons, choosing by hand, the count, "Not now" until the library changes, no message for an incomplete list | Built |
 | M5 | Uploading over a library: D8, D12 | S5 | `style-document.test.ts`: handles kept by name, added, left over, removed. `drawing-upload.service.spec.ts`: the three answers, the tick, the snapshot, no room for one, a library that is being edited. `DrawingServiceTests.cs`: the other tabs open it again | Built |
 | M6 | Patterns: D19 | S8, M2, M4 | A plane drawn now and one from before, its scale and angle kept, undo (`update-styles.spec.ts`), the record through DWG and DXF (`style-patterns.test.ts`) | Built |
-| M7 | The tool windows: D13, D14 | – | `tool-windows.spec.ts`: a default for 1520 px opened at 1280 px, long titles on the tabs. E2E: a direct link in a fresh browser, and no two windows overlap | Built |
+| M7 | The tool windows: D13, D14 | – | `tool-windows.spec.ts`: a default for 1520 px opened at 1280 px, long titles on the tabs. `over-corner.directive.spec.ts`: the messages' place (D22). E2E: a direct link in a fresh browser, and no two windows overlap | Built |
 | M8 | The deploys: D15 | – | The three scripts read side by side; proven by the next merge that deploys all apps | Built |
 | M9 | E2E of §1's "When is it done?", the texts in three languages, the documents | M1–M8 | New `MercatorLibraryUpdateTests.cs`: make a library, place its symbol, change the library, the message, update, undo, redo, reload; delete the library and make it again, "Not now", update. Replace on upload is covered by the specs and was tried by hand (§9), since a real library takes 21 imports | Built |
 
@@ -371,3 +379,5 @@ Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 s
     line style, with the same look (D3).
 - 2026-12-14: the E2E tests found two more on a slower machine with other fonts: tabs wider than their tool bar (F8, D13), and no message
   for a library made just before (F5, D21). The second one didn't come back in 13 local runs; the server test of D21 shows it every time.
+- 2026-12-14: with the windows in their right places, the Layers window covered the buttons of the message (F8, D22). Looked at in the
+  browser with a font as wide as Linux': at 1520 px the message lies over that window, and at 390 px the readout stands below the message.

@@ -161,3 +161,9 @@
     }
   </ng-container>
 </bs-dock-manager>
+<!-- The viewer's messages, above the dock's windows: in the drawing itself, a window would cover them. -->
+@if (viewer(); as v) {
+  <div class="messages" [appOverCorner]="v.activePane()">
+    <ng-container [ngTemplateOutlet]="v.messages() ?? null" />
+  </div>
+}

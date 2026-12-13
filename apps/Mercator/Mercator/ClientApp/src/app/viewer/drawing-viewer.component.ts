@@ -588,6 +588,10 @@ export class DrawingViewerComponent {
   readonly aidsBar = viewChild<TemplateRef<unknown>>('aidsBar');
   /** The status bar under the drawing: the CRS and the coordinates (§5.54). */
   readonly statusBar = viewChild<TemplateRef<unknown>>('statusBar');
+  /** The messages about the drawing: who edits it, a conflict, libraries that changed. The editor shows them over its dock. */
+  readonly messages = viewChild<TemplateRef<unknown>>('messages');
+  /** The pane of the active sketch, where the messages belong. */
+  readonly activePane = signal<HTMLElement | null>(null);
   /** Whether the worker keeps what it fetches (§5.17); the lab turns it off for a cold open. */
   readonly cache = input(true);
   /** Whether this page edits: the lab's viewers only look, and take no lease (§5.36). */
@@ -4938,6 +4942,7 @@ export class DrawingViewerComponent {
       const { host, canvas } = active.sketch.elements;
       const layer = this.layer().nativeElement;
       if (layer.parentElement !== host) host.append(layer);
+      this.activePane.set(host);
       Object.assign(stage.style, stageStyle(stage, canvas));
       draw(active);
       active.sketch.uncover();

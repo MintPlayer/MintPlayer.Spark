@@ -104,6 +104,14 @@ public class MercatorLibraryUpdateTests : MercatorBrowserTest
     private async Task UpdateFromNoticeAsync(IPage page, string reason)
     {
         await Pw.Expect(Notice(page)).ToContainTextAsync(OneChanged, new() { Timeout = Timeout });
+        // No window covers the message, also not the Layers window, which stands in its place on a narrower screen (D22).
+        (await Notice(page).EvaluateAsync<bool>("""
+            (notice) => {
+              const { left, top, right, bottom } = notice.getBoundingClientRect();
+              return [[left + 4, top + 4], [right - 4, top + 4], [left + 4, bottom - 4], [right - 4, bottom - 4]]
+                .every(([x, y]) => notice.contains(document.elementFromPoint(x, y)));
+            }
+            """)).Should().BeTrue("the message stands above the windows");
         await page.Locator("[data-viewer-library-show]").ClickAsync();
         await Pw.Expect(Row(page)).ToHaveAttributeAsync("data-update-reason", reason, new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-update-item]")).ToHaveCountAsync(1);
