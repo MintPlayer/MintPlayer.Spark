@@ -103,7 +103,10 @@ export interface EntityAttributeDefinition {
   rules: ValidationRule[];
   /** References an AttributeGroup.id to assign this attribute to a group */
   group?: string;
-  /** Number of grid columns this attribute spans within a tab's column layout */
+  /**
+   * Number of grid columns this attribute spans. On a dashboard, 2 takes two columns and 3 or more the whole row. An object
+   * page and its form have one column: 3 or more takes the whole row there too, with the label above ({@link takesWholeRow}).
+   */
   columnSpan?: number;
   /** Renderer component name for custom display in detail/list views */
   renderer?: string;
@@ -116,6 +119,12 @@ export interface EntityAttributeDefinition {
    */
   differsInBulkEditMode?: boolean;
 }
+
+/**
+ * Whether the attribute takes the whole row of its page or form, with its label above instead of beside it. For a list with
+ * many columns, which beside a label has to be scrolled sideways.
+ */
+export const takesWholeRow = (attribute: Pick<EntityAttributeDefinition, 'columnSpan'>): boolean => (attribute.columnSpan ?? 1) >= 3;
 
 export interface AttributeTab {
   id: string;

@@ -45,6 +45,7 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
         {
             await CopyAsync(documentKey, content.Generation, frozen, cancellationToken);
             using var s = store.OpenSession();
+            var drawing = await s.LoadAsync<Drawing>(DrawingService.DrawingId(documentKey), cancellationToken);
             var head = new DrawingContent
             {
                 Id = FrozenId(documentKey, frozen),
@@ -57,6 +58,7 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
                 Cells = content.Cells,
                 Rasters = content.Rasters,
                 Bytes = content.Bytes,
+                Crs = drawing?.Crs,
             };
             await s.StoreAsync(head, head.Id, cancellationToken);
             await s.SaveChangesAsync(cancellationToken);
@@ -115,6 +117,8 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
             content.Rasters = frozen.Rasters;
             content.Bytes = frozen.Bytes;
             version = content.Version;
+            // The system goes with the coordinates, in the same write.
+            if (frozen.Crs is { } crs && await s.LoadAsync<Drawing>(DrawingService.DrawingId(documentKey), cancellationToken) is { } restored) restored.Crs = crs;
             try
             {
                 await s.SaveChangesAsync(cancellationToken);
@@ -130,6 +134,7 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
             }
         }
 
+        if (frozen.Crs is not null) drawing = await drawings.ReloadAsync(drawing, cancellationToken) ?? throw new InvalidOperationException("The drawing is gone.");
         drawing.EntityCount = entities;
         drawing.ContentBytes = frozen.Bytes;
         drawings.Touch(drawing);

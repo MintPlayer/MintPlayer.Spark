@@ -1329,7 +1329,8 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
       head kind (`appIds`), and a paste registers the missing ones, mapped by name like a layer.
     - A copy kept reactors that point outside the shape, as AutoCAD's COPY does not (`withoutOutsideReactors`).
     - A paste into another drawing kept every reference out of the shape that is no head row. Such a reference names
-      nothing in the target, or another record with the same handle. `remapHeadReferences(…, inside)` drops them.
+      nothing in the target, or another record with the same handle. They are dropped (`shapeRemapper`, since the
+      surveying PRD's F11).
 
     The clipboard format is version 2; a paste refuses another version as an empty clipboard. Pastes between drawings
     had the same defects since the shortcuts PRD.

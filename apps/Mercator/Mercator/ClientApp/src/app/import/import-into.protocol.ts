@@ -1,5 +1,6 @@
 import type { ClipboardExtents } from '@mintplayer/mercator-cad';
 import type { Ucs } from '@mintplayer/mercator-core';
+import type { PointLabelNames } from '../viewer/points/point-label-names';
 import type { ImportIntoOptions, ImportNote } from './import-into';
 
 // The messages of import into an open drawing (styles PRD D45, S7): the file is read in a worker of its own (a DWG of the
@@ -11,6 +12,8 @@ export interface ImportIntoRequest {
   readonly options: ImportIntoOptions;
   /** The payload's id: the key the viewer's worker reads it by. */
   readonly id: string;
+  /** What the layers of a Pythagoras drawing's point labels are called (surveying PRD D7). */
+  readonly pointLabels: PointLabelNames;
 }
 
 export type ImportIntoResponse =
@@ -35,7 +38,8 @@ export type ImportPlacement = { readonly kind: 'crs'; readonly to: string } | { 
 
 /**
  * The viewer's worker's request to paste what an import left in IndexedDB, as one undoable command (the viewer protocol's
- * `importInto`). It is answered by `importPlaced`, then by `shapesPasted` with the same `seq` (the shapes, what was left out).
+ * `importInto`). It is answered by `importPlaced` once the shapes are in the drawing, or with the reason they are not. A
+ * `shapesPasted` with the same `seq` (the shapes, what was left out) comes before it.
  */
 export interface ImportIntoViewRequest {
   readonly type: 'importInto';
@@ -49,11 +53,14 @@ export interface ImportIntoViewRequest {
 
 /**
  * How the import was placed: `error` is how far (in drawing units) the fitted similarity strays from proj4 over the file's
- * extents, null when placed by system; `refused` is 'crs' when proj4 had no answer, 'empty' when the payload was gone.
+ * extents, null when placed by system; `refused` is 'crs' when proj4 had no answer, 'empty' when the payload was gone or held nothing,
+ * 'failed' when the shapes could not be written (the drawing is as it was).
  */
 export interface ImportPlacedResponse {
   readonly type: 'importPlaced';
   readonly seq: number;
   readonly error: number | null;
-  readonly refused: 'crs' | 'empty' | null;
+  readonly refused: 'crs' | 'empty' | 'failed' | null;
+  /** Where it is in the drawing; null when it was refused or has no extents. The page shows it when none of it is in view. */
+  readonly box: readonly [minX: number, minY: number, maxX: number, maxY: number] | null;
 }

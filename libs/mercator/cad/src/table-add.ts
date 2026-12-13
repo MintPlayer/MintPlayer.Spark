@@ -10,7 +10,7 @@ import type { RecordObject, RecordValue } from './records';
 // The source record is taken as the clipboard holds it, except for what is the source drawing's own: its extension
 // dictionary, reactors and extended data (handles of objects the target lacks), and the owner, which becomes the target's
 // table. A reference inside it to another head row (a layer's linetype, a linetype segment's text style) has to be
-// remapped to the target's handle first (`remapHeadReferences` in clipboard.ts).
+// remapped to the target's handle first (`shapeRemapper` in clipboard.ts).
 
 /** Why a name is no table entry name: the refusals of `layerNameRefusal` (a DXF name is a DXF name in every table). */
 export type TableNameRefusal = LayerNameRefusal;

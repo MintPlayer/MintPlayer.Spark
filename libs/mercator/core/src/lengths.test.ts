@@ -15,6 +15,7 @@ import {
   lengthToUnit,
   LENGTH_UNITS,
   METRIC_SCALE,
+  parseDrawingArea,
   parseDrawingLength,
   parseLength,
 } from './lengths';
@@ -115,5 +116,22 @@ describe('the drawing unit', () => {
     near(parsePointEntry('500,2000', context), 0.5, 2);
     near(parsePointEntry('@250,0.5m', context), 10.25, 10.5);
     near(parsePointEntry('1m<0', context), 1, 0);
+  });
+});
+
+describe('parseDrawingArea (surveying PRD D23)', () => {
+  it('reads a plain number in the unit squared, and a number with its own unit', () => {
+    expect(parseDrawingArea('250', METRIC_SCALE)).toBe(250);
+    expect(parseDrawingArea('250,5', METRIC_SCALE)).toBe(250.5);
+    expect(parseDrawingArea('250 m²', METRIC_SCALE)).toBe(250);
+    expect(parseDrawingArea('250m2', METRIC_SCALE)).toBe(250);
+    expect(parseDrawingArea('0.5 km2', METRIC_SCALE)).toBeCloseTo(500_000, 6);
+    // Feet: a plain number is square feet; a drawing in millimetres counts square millimetres.
+    expect(parseDrawingArea('100', { unit: 'ft', metresPerDrawingUnit: 1 })).toBeCloseTo(9.290304, 9);
+    expect(parseDrawingArea('1', { unit: 'm', metresPerDrawingUnit: 0.001 })).toBeCloseTo(1_000_000, 3);
+  });
+
+  it('refuses what is no area, and an area of nothing', () => {
+    for (const text of ['', 'abc', '0', '-5', '12 m', '3;4']) expect(parseDrawingArea(text, METRIC_SCALE), text).toBeNull();
   });
 });

@@ -3,6 +3,7 @@
   "persistentObject": {
     "id": "48d1ff78-b40e-4b9c-ba45-4725a97e69af",
     "name": "MercatorLinetype",
+    "runsOn": "client",
     "breadcrumb": "{Name}",
     "tabs": [],
     "groups": [],

@@ -89,11 +89,13 @@ async function updateBlock(host: StylesHost, name: string, existing: { handle: n
     if (operation.op !== 'put') continue;
     map.set(operation.handle, hexOf(view.seed.take()));
   }
+  let own = '';
   for (const operation of shapes) {
     if (operation.op !== 'put') continue;
     const real = map.get(operation.handle)!;
     const entity = typeof operation.record['$k'] === 'number';
-    view.saves.placed(real, { cell, entity, primitives: entity ? 1 : 0, box: null });
+    if (entity) own = real;
+    view.saves.placed(real, { cell, entity, primitives: entity ? 1 : 0, box: null, with: entity ? undefined : own });
     operations.push({ op: 'put', handle: real, record: remap(operation.record, map) as RecordObject });
     inverses.unshift({ op: 'remove', handle: real });
   }

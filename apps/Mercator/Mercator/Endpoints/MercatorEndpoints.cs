@@ -337,6 +337,46 @@ internal sealed partial class CopyStarterEndpoint : IEndpoint
     public Task<IResult> HandleAsync(HttpContext httpContext) => drawings.CopyStarterAsync(httpContext.RequestAborted);
 }
 
+/// <summary>The code libraries, as the import of points reads them (docs/mercator_surveying_PRD.md D13, D32).</summary>
+internal sealed class MercatorCodeLibrariesGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/code-libraries";
+}
+
+/// <summary><c>GET /api/mercator/code-libraries</c>: the caller's, then the starters; a visitor reads the starters.</summary>
+[MemberOf<MercatorCodeLibrariesGroup>]
+internal sealed partial class ListCodeLibrariesEndpoint : IGetEndpoint
+{
+    public static string Path => "";
+    [Inject] private readonly CodeLibraryService libraries;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => libraries.ListAsync(httpContext.RequestAborted);
+}
+
+/// <summary><c>POST /api/mercator/code-libraries</c>: a library read from a <c>.fxl</c> or <c>.CDF</c> becomes the caller's (D14).</summary>
+[MemberOf<MercatorCodeLibrariesGroup>]
+internal sealed partial class CreateCodeLibraryEndpoint : IPostEndpoint<CodeLibraryRequest>
+{
+    public static string Path => "";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly CodeLibraryService libraries;
+
+    public override Task<IResult> HandleAsync(CodeLibraryRequest request, CancellationToken cancellationToken)
+        => libraries.CreateAsync(request, cancellationToken);
+}
+
+/// <summary><c>POST /api/mercator/code-libraries/features</c>: adds codes to a library of the caller's (D18).</summary>
+[MemberOf<MercatorCodeLibrariesGroup>]
+internal sealed partial class AddCodeFeaturesEndpoint : IPostEndpoint<CodeFeaturesRequest>
+{
+    public static string Path => "/features";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly CodeLibraryService libraries;
+
+    public override Task<IResult> HandleAsync(CodeFeaturesRequest request, CancellationToken cancellationToken)
+        => libraries.AddFeaturesAsync(request, cancellationToken);
+}
+
 /// <summary>The caller's settings (docs/mercator_PRD.md D11, §5.42).</summary>
 internal sealed class MercatorSettingsGroup : IEndpointGroup
 {

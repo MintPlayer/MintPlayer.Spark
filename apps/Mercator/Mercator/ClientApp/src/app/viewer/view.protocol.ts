@@ -36,6 +36,13 @@ export interface PropertiesAnswer {
   readonly pointMode: number;
 }
 import type { ImportIntoViewRequest, ImportPlacedResponse } from '../import/import-into.protocol';
+import type { PointReading } from './points/drawing-points';
+import type { ImportPointsViewRequest, ImportPointsViewResponse } from './points/import-points.protocol';
+import type { PointLabelNames } from './points/point-label-names';
+import type { PointRow } from './points/point-rows';
+import type { FitViewRequest, FitViewResponse } from './fit/fit.protocol';
+import type { ParcelsViewRequest, ParcelsViewResponse } from './parcels/parcels.protocol';
+import type { SurveyCodesViewRequest, SurveyCodesViewResponse } from './points/survey-codes.protocol';
 import type { TextOp } from './worker/text-ops';
 import type { UcsAckResponse, UcsRequest, UcsStateResponse } from './worker/ucs-protocol';
 import type { StyleUses } from './styles/style-uses';
@@ -82,7 +89,7 @@ export interface OpenedLayout extends LayoutTab {
 }
 
 /** Where a paste puts the copy (D10): 'offset' moves it by the request's offset, 'original' keeps its coordinates. */
-export type ClipboardPasteMode = 'offset' | 'original' | { at: [number, number] };
+export type ClipboardPasteMode = 'offset' | 'original';
 
 export type ViewRequest =
   // `local` (styles PRD D46): the OPFS directory of a converted import the worker serves instead of the server (the starter).
@@ -101,7 +108,23 @@ export type ViewRequest =
    * user's current style, which the new entities take (#761 §4.4).
    */
   // Styles PRD D39: `texts` are TEXT's and MTEXT's ops, made into entities with the current text style; `scale` is the drawing's 1:n.
-  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; texts?: TextOp[]; scale?: number; links?: [number, number][]; current?: PropertyChange[] }
+  // `pointLabels`: what the layers of the survey points' labels are called when the drawing has none yet (surveying PRD D7).
+  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; texts?: TextOp[]; scale?: number; links?: [number, number][]; current?: PropertyChange[]; pointLabels: PointLabelNames }
+  /** Reads the drawing's survey points ahead of the first one drawn, which needs the next number (surveying PRD D3). */
+  | { type: 'readPoints' }
+  /** Whether the page shows the survey points: while it does, it is told every one, and each change (surveying PRD D4). */
+  | { type: 'watchPoints'; on: boolean }
+  /** The survey points with a number (surveying PRD D6): reads the drawing's points first when that was not done. */
+  | { type: 'findPoints'; seq: number; number: string }
+  /** The heights of the survey points at these places of a layout, for the distance on the ground (surveying PRD D28). */
+  | { type: 'heightsAt'; seq: number; owner: string; places: readonly (readonly [number, number])[] }
+  // Surveying PRD D8, D12: the import of survey points.
+  | ImportPointsViewRequest
+  | SurveyCodesViewRequest
+  // Surveying PRD D21, D31: fitting onto points, and paste special.
+  | FitViewRequest
+  // Surveying PRD D23, D24: the parcels form.
+  | ParcelsViewRequest
   // Styles PRD D37: the coordinate systems; D45: import into the open drawing.
   | UcsRequest
   | ImportIntoViewRequest
@@ -111,7 +134,7 @@ export type ViewRequest =
    */
   // Styles PRD D21, D25: `styles` are the linetypes and library items the change needs the drawing to gain, in the same command.
   // `current`: the user's current style, which a change that adds a shape (Insert symbol, Hotspot, Snap point) gives it, as `draw` does.
-  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange>; styles?: StyleUses; current?: PropertyChange[] }
+  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange>; styles?: StyleUses; current?: PropertyChange[]; pointLabels: PointLabelNames }
   // Styles PRD D25, D29: the drawing's scale, update from library, which copies are stale.
   | StylesRequest
   /** The grips of the selected entities, by their handles (§5.38); the worker answers with none past 100 entities. */
@@ -154,13 +177,13 @@ export type ViewRequest =
   /**
    * The shape clipboard's copy (docs/mercator_shortcuts_PRD.md D29-D34): the worker reads the entities' records and the head
    * rows they name, writes the payload to IndexedDB itself and answers `shapesCopied` with the metadata only. With `cut` it
-   * also erases them in the same command (one undo). `base` is the point `pasteShapes` mode `{ at }` places at.
+   * also erases them in the same command (one undo). `base` is the point a paste at a point hangs them by.
    */
   | { type: 'copyShapes'; seq: number; id: string; name: string; entities: SelectedEntity[]; cut?: boolean; base?: [number, number] }
   /**
    * The shape clipboard's paste into the layout `owner`: `offset` is added to every shape in mode 'offset' (the page
-   * decides it, D10), 'original' pastes at the source's coordinates, `{ at }` puts the copy's base point (or the corner of
-   * its extents) there. Answered by `edited` and `shapesPasted`.
+   * decides it, D10), 'original' pastes at the source's coordinates. At a point it is `pasteSpecial` with a plan that changes
+   * nothing. Answered by `edited` and `shapesPasted`.
    */
   | { type: 'pasteShapes'; seq: number; owner: string; name: string; mode: ClipboardPasteMode; offset: [number, number] }
   /** Copy and paste in one command, without touching IndexedDB (DUPLICATE). Answered like `pasteShapes`. */
@@ -189,7 +212,9 @@ export type ViewRequest =
    */
   | { type: 'export'; options: ExportOptions; handle: FileSystemFileHandle | null }
   /** Stops the export that is running; its file is closed with what was written. */
-  | { type: 'exportCancel' };
+  | { type: 'exportCancel' }
+  /** Writes the saved drawing into an OPFS directory, for a conversion to another coordinate system (surveying PRD D26). */
+  | { type: 'store'; directory: string };
 
 /** A grip, and the entity it belongs to (§5.38). */
 export interface GripPoint extends Grip {
@@ -291,6 +316,15 @@ export type ViewResponse =
   | { type: 'groups'; groups: GroupInfo[] }
   /** The LINK mode the drawing stores after a command, an undo or a redo changed it; null when it stores none (§5.42). */
   | { type: 'linkMode'; linked: boolean | null }
+  /** What changed in the survey points since the last time; `reading` while there are more to come (surveying PRD D4). */
+  | { type: 'points'; put: PointRow[]; removed: readonly string[]; reading: PointReading | null; failed: boolean }
+  | { type: 'pointsFound'; seq: number; points: PointRow[] }
+  /** A height per place asked for, in drawing units; null where no survey point with a height stands. */
+  | { type: 'heightsFound'; seq: number; heights: (number | null)[] }
+  | ImportPointsViewResponse
+  | SurveyCodesViewResponse
+  | FitViewResponse
+  | ParcelsViewResponse
   /** The answer to an `addLayer`: why the name was refused, or null when the layer was added. */
   | { type: 'layerAdded'; seq: number; refused: 'empty' | 'invalid' | 'duplicate' | null }
   /** A copy or cut done (D29): the payload is in IndexedDB; this is only its metadata. `skipped` are the shapes left out (D32). */
@@ -334,9 +368,10 @@ export type ViewResponse =
   | { type: 'rasters'; owner: string; stored: string[]; removed: string[]; error: string | null }
   /**
    * `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. `throttled` when the
-   * server answered 429: the page waits, and does not count it as a failure.
+   * server answered 429: the page waits, and does not count it as a failure. `command` when it was a command the user gave: the
+   * page says it stopped, and asks nothing again.
    */
-  | { type: 'failed'; message: string; fatal: boolean; throttled: boolean }
+  | { type: 'failed'; message: string; fatal: boolean; throttled: boolean; command?: true }
   /**
    * The drawing has no content yet: it was made with New. The page imports the new-drawing template into it at `version`
    * and opens it again.
@@ -348,6 +383,9 @@ export type ViewResponse =
   | { type: 'exported'; bytes: number; blob: Blob | null; notes: number }
   /** The export stopped: `cancelled` when the user did it, else with the reason. */
   | { type: 'exportFailed'; message: string; cancelled: boolean }
+  /** How many of the drawing's cells a conversion's copy holds, and that it is whole, at which version, or why it isn't. */
+  | { type: 'storing'; done: number; total: number }
+  | { type: 'stored'; version: number; error: string | null }
   // Styles PRD D29, D31: the drawing's scale, the print-size symbols' instances, the stale copies.
   | StylesResponse
   // Styles PRD D37: the drawing's coordinate systems and the active one; D45: how an import into the drawing was placed.

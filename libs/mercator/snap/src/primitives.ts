@@ -1,5 +1,5 @@
 import { ccwSweep, type Vec2 } from '@mintplayer/mercator-core';
-import { Ellipse, Insert, MText, Point, readKeyValues, STYLE_APP, TextEntity, type BlockRecord, type Entity, type Layer } from '@mintplayer/mercator-cad';
+import { Ellipse, Insert, isSurveyPoint, MText, Point, readKeyValues, STYLE_APP, TextEntity, type BlockRecord, type Entity, type Layer } from '@mintplayer/mercator-cad';
 import { BoundsSink, drawEntity, type DrawContext, type DrawSink, type DrawStyle, type LayerMode, type Matrix } from '@mintplayer/mercator-render';
 
 /**
@@ -96,13 +96,15 @@ export class EntityGeometry {
   }
 
   private collect(entity: Entity): { primitives: Primitive[]; extra: BoundsSink } {
-    const sink = new PrimitiveSink(this.layers === 'all', { context: this.context, mode: this.layers, layer: entity.layer });
+    // A survey point snaps as a symbol does, at the point, whatever its block draws (surveying PRD D1).
+    const survey = isSurveyPoint(entity);
+    const sink = new PrimitiveSink(this.layers === 'all', { context: this.context, mode: this.layers, layer: entity.layer, survey });
     sink.ellipse = entity instanceof Ellipse;
     drawEntity(entity, sink, this.context, this.layers);
     sink.endChain();
     // The insertion point of what has one, where it stands itself (not inside an INSERT's block): on its top-level layer.
     // A symbol's INSERT has its own, which the sink took for each cell of an array (D26).
-    const symbol = entity instanceof Insert && entity.block !== null && isSymbolBlock(entity.block);
+    const symbol = entity instanceof Insert && entity.block !== null && (survey || isSymbolBlock(entity.block));
     const at = !symbol && (entity instanceof Insert || entity instanceof TextEntity || entity instanceof MText) ? entity.insertPoint : null;
     if (at !== null && sink.drew) sink.primitives.push({ k: 'point', p: [at.x, at.y], kind: 'insertion', ...sink.topLayers() });
     return { primitives: sink.primitives, extra: sink.extra };
@@ -130,7 +132,7 @@ class PrimitiveSink implements DrawSink {
    */
   constructor(
     private readonly keepLayers = false,
-    private readonly where?: { readonly context: DrawContext; readonly mode: LayerMode; readonly layer: Layer | null },
+    private readonly where?: { readonly context: DrawContext; readonly mode: LayerMode; readonly layer: Layer | null; readonly survey?: boolean },
   ) {}
 
   /**
@@ -139,7 +141,7 @@ class PrimitiveSink implements DrawSink {
    * Everything on the INSERT's own layer, nested or not: the layer state hides it as it hides the INSERT.
    */
   block(record: BlockRecord, matrix: Matrix): boolean {
-    if (!isSymbolBlock(record)) return false;
+    if (this.where?.survey !== true && !isSymbolBlock(record)) return false;
     const where = this.where;
     // The layer filter (`drawEntity`'s mode) hides what the drawing's own layer state hides.
     if (where !== undefined && where.mode !== 'all') {
@@ -156,7 +158,8 @@ class PrimitiveSink implements DrawSink {
     }
     const place = (x: number, y: number): Vec2 => [matrix[0] * x + matrix[2] * y + matrix[4], matrix[1] * x + matrix[3] * y + matrix[5]];
     const base = record.begin.basePoint;
-    this.primitives.push({ k: 'point', p: place(base.x, base.y), kind: 'insertion', ...layers });
+    // A survey point is a node, as the POINT it would be without a number; a symbol has an insertion point.
+    this.primitives.push({ k: 'point', p: place(base.x, base.y), kind: where?.survey === true ? 'node' : 'insertion', ...layers });
     for (const [x, y] of snapPointsOf(record)) this.primitives.push({ k: 'point', p: place(x, y), kind: 'node', ...layers });
     return true;
   }

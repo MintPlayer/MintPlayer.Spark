@@ -39,6 +39,14 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
             await folders.SaveChangesAsync(cancellationToken);
         }
 
+        // And the user's code libraries (docs/mercator_surveying_PRD.md D13).
+        using (var libraries = store.OpenSession())
+        {
+            foreach (var library in await CodeLibraryService.OfAsync(libraries, account.Id, cancellationToken))
+                libraries.Delete(library);
+            await libraries.SaveChangesAsync(cancellationToken);
+        }
+
         var ids = await MercatorAccountData.DrawingIdsAsync(store, account.Id, cancellationToken);
         foreach (var id in ids)
             await drawings.DeleteContentAsync(id, cancellationToken);
@@ -105,6 +113,37 @@ public sealed partial class MercatorFoldersPersonalData : ISparkPersonalDataCont
         return folders.Values
             .Select(f => new { path = MercatorAccountData.PathOf(f.Id, folders), createdAt = f.CreatedAt, modifiedAt = f.ModifiedAt })
             .OrderBy(f => string.Join('\u0000', f.path), StringComparer.Ordinal)
+            .ToList();
+    }
+}
+
+/// <summary>The account's code libraries in "Download my data" (docs/mercator_surveying_PRD.md D13), with every row.</summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class MercatorCodeLibrariesPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+
+    public string Name => "codeLibraries";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        using var session = store.OpenSession();
+        return (await CodeLibraryService.OfAsync(session, account.Id, cancellationToken))
+            .OrderBy(l => l.Name, StringComparer.Ordinal)
+            .Select(l =>
+            {
+                var rows = CodeLibraryService.Answer(l);
+                return new
+                {
+                    name = l.Name,
+                    writing = l.Writing.ToString(),
+                    notes = l.Notes,
+                    features = rows.Features,
+                    words = rows.Words,
+                    createdAt = l.CreatedAt,
+                    modifiedAt = l.ModifiedAt,
+                };
+            })
             .ToList();
     }
 }

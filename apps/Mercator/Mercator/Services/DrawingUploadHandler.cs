@@ -285,7 +285,8 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
     /// <summary>
     /// Makes the generation the content (D33's swap): its parts summed exactly, the quota and the base version checked,
     /// then one guarded write of the content document. The old generation goes afterwards. A commit retried after it
-    /// succeeded finds its generation current and answers the same.
+    /// succeeded finds its generation current and answers the same. With `crs` the drawing was converted to that system
+    /// (surveying PRD D26): the same write sets it, so the coordinates and their system never part.
     /// </summary>
     public async Task<SparkUploadResult> CommitAsync(SparkUploadSessionInfo upload, JsonElement data, CancellationToken cancellationToken)
     {
@@ -305,6 +306,12 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         if (content.Version != import.BaseVersion) return Conflict(content.Version);
         if (!data.TryGetProperty("head", out var head) || head.ValueKind != JsonValueKind.Object)
             return Invalid("A commit carries the head's own members as an object.");
+        string? crs = null;
+        if (data.TryGetProperty("crs", out var system))
+        {
+            crs = system.ValueKind == JsonValueKind.String ? system.GetString() : "";
+            if (!DrawingService.EpsgCode().IsMatch(crs!)) return Invalid("The coordinate system is an EPSG code, such as EPSG:31370.");
+        }
 
         // The parts, summed exactly: they stream without their files.
         long headRecords = 0, chunkBytes = 0, cellCount = 0, cellBytes = 0, entities = 0, rasterCount = 0, rasterBytes = 0;
@@ -343,6 +350,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         content.Cells = cellCount;
         content.Rasters = rasterCount;
         content.Bytes = bytes;
+        if (crs is not null && await s.LoadAsync<Drawing>(drawing.Id!, cancellationToken) is { } converted) converted.Crs = crs;
         s.Delete(import);
         try
         {
@@ -357,13 +365,15 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
             return Conflict(current?.Version ?? content.Version - 1);
         }
 
+        if (crs is not null && (drawing = await drawings.ReloadAsync(drawing, cancellationToken)) is null) return Missing();
         drawing.EntityCount = entities;
         drawing.ContentBytes = bytes;
         drawings.Touch(drawing);
         await session.SaveChangesAsync(cancellationToken);
         if (old != generation) await drawings.DeleteGenerationAsync(key, old, cancellationToken);
-        // Another tab of this drawing loads it again.
-        channels.Publish(key, content.Version, null, """[{"op":"replace"}]""");
+        // Another tab of this drawing loads it again; a converted one opens anew everywhere, as a restored one does.
+        if (crs is null) channels.Publish(key, content.Version, null, """[{"op":"replace"}]""");
+        else channels.PublishRestored(key, content.Version);
         return Committed(drawing, content, others + bytes);
     }
 

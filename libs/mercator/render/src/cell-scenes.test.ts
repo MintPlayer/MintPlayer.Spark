@@ -5,12 +5,16 @@ import {
   CadDocument,
   currentLayer,
   draftEntity,
+  Entity,
   HandleSeed,
   Layer,
   Line,
+  PartialDocument,
   toRecords,
   travelsWith,
   XYZ,
+  type CadRecords,
+  type Operation,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import { CellSceneBuilder, readCellRecords, type CellRecords } from './cell-scenes';
@@ -172,6 +176,61 @@ describe('the edit layer (PRD §5.33)', () => {
   });
 });
 
+describe('the head as the session left it (surveying PRD S2)', () => {
+  /** The head's record of the one layer table, with a layer put beside the ones it has. */
+  const withLayer = (head: CadRecords, name: string, handle: string): Operation[] => {
+    const [table, record] = [...head.records].find(([, r]) => r.$t === 'Table' && JSON.stringify(r['byName'] ?? null).includes('"0"'))!;
+    const layer = [...head.records].find(([, r]) => r.$t === 'Layer')!;
+    const items = record['items'] as RecordObject[];
+    const pairs = (record['byName'] as unknown as { $m: [string, number][] }).$m;
+    return [
+      { op: 'put', handle: table, record: { ...record, items: [...items, { $h: handle }], byName: { $m: [...pairs, [name.toUpperCase(), items.length]] } } as unknown as RecordObject },
+      { op: 'put', handle, record: { ...layer[1], name } },
+    ];
+  };
+
+  it('opens a document beside the builder\'s with the layer a command made, where the head as opened has none', () => {
+    const { head, cells } = stored(drawing());
+    const builder = new CellSceneBuilder(head, []);
+    const [handle, record] = cells[0][0];
+    const onNew: RecordObject = { ...record, layer: { $h: '200' } };
+    builder.apply([...withLayer(head, 'Survey', '200'), { op: 'put', handle, record: onNew }]);
+
+    const current = builder.currentRecords((key) => key === handle);
+    expect(current.head.records.has(handle)).toBe(false);
+    const partial = PartialDocument.open(current.head);
+    partial.load([[handle, onNew]]);
+    expect((partial.object(handle) as Entity).layer?.name).toBe('Survey');
+    expect(partial.document.layers.get('Survey')?.handle).toBe(0x200);
+    // The head as the drawing was opened is not changed, and has no such layer.
+    expect(() => PartialDocument.open(head).load([[handle, onNew]])).toThrow('Record 200 is referred to, but missing.');
+  });
+
+  it('keeps a new layer, and a changed header, in the next document it opens itself', () => {
+    const { head, cells } = stored(drawing());
+    const builder = new CellSceneBuilder(head, [], {}, 4);
+    builder.entities([]);
+    builder.apply([...withLayer(head, 'Survey', '200'), { op: 'header', set: { lineTypeScale: 7 }, unset: [] }]);
+    builder.build([keyed(cells[0], 0)]);
+    builder.build([keyed(cells[1], 1)]);
+    builder.build([keyed(cells[0], 0)]);
+    expect(builder.opened).toBe(2);
+    const { document } = builder.entities([]);
+    expect(document.layers.get('Survey')?.handle).toBe(0x200);
+    expect(document.header.lineTypeScale).toBe(7);
+  });
+
+  it('leaves out a block\'s shape a command erased, and takes the one it made', () => {
+    const { head, cells } = stored(drawing());
+    const [[first, shape], [second]] = cells[0];
+    const builder = new CellSceneBuilder(head, cells[0]);
+    builder.apply([{ op: 'remove', handle: second }, { op: 'put', handle: first, record: { ...shape, lineTypeScale: 3 } }]);
+    const blocks = new Map(builder.currentRecords().blocks);
+    expect(blocks.has(second)).toBe(false);
+    expect(blocks.get(first)!['lineTypeScale']).toBe(3);
+  });
+});
+
 describe('a loaded entity\'s records (PRD §5.37)', () => {
   it('gives an entity\'s records from its cell, or the edit layer\'s where a command changed one', () => {
     const { head, cells } = stored(drawing());
@@ -193,6 +252,19 @@ describe('a loaded entity\'s records (PRD §5.37)', () => {
     expect(builder.entityRecords(handle, keyed(cells[1], 1))).toBeNull();
     // Not in the cell given: none.
     expect(builder.entityRecords(cells[0][0][0], keyed(cells[1], 1))).toBeNull();
+  });
+
+  it('gives the records of a block definition\'s entity, which came with the head and is in no cell', () => {
+    const { head, cells } = stored(drawing());
+    const [[handle, record], [second]] = cells[0];
+    const builder = new CellSceneBuilder(head, cells[0]);
+    expect(builder.definitionRecords(handle)?.records).toEqual([[handle, record]]);
+    // Again, and beside a cell: nothing is loaded twice.
+    expect(builder.entityRecords(cells[1][0][0], keyed(cells[1], 1))).not.toBeNull();
+    const thick = { ...record, lineTypeScale: 3 };
+    builder.apply([{ op: 'put', handle, record: thick }, { op: 'remove', handle: second }]);
+    expect(builder.definitionRecords(handle)?.records).toEqual([[handle, thick]]);
+    expect(builder.definitionRecords(second)).toBeNull();
   });
 
   it('draws a cell again without an entity a command erased, and with it after the undo, in the edit layer', () => {

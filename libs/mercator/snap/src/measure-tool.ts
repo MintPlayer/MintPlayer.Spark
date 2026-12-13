@@ -58,6 +58,13 @@ export class MeasureTool {
     this.cursor = this.measurement.done ? null : cursor;
   }
 
+  /** A point given by its number (surveying PRD D6), where a pick would look for a snap. */
+  give(point: Vec2): void {
+    if (this.measurement.done) this.measurement = new Measurement(this.kind);
+    this.measurement.add(point);
+    this.cursor = null;
+  }
+
   /** Ends an area (Enter): true when it has its three points. */
   finish(): boolean {
     const done = this.measurement.finish();

@@ -308,8 +308,11 @@ function contains(a: CellNode, b: CellNode): boolean {
 
 /** What the redraw after a save asks of its host (§5.36). */
 export interface RedrawHost {
-  /** Draws a node from the vectors: the cells its plan names. */
-  draw(node: RasterPlan): Promise<RasterImages>;
+  /**
+   * Loads cells (as indices of the planner's input) and returns what draws a node whose cells are among them. They are let
+   * go when the next ones are opened.
+   */
+  open(cells: readonly number[]): Promise<(node: RasterPlan) => RasterImages>;
   /** A stored raster's images as they are, for a parent composed again; null when they can't be had. */
   load(node: RasterPlan): Promise<RasterImages | null>;
   store(node: RasterPlan, images: RasterImages): Promise<void>;
@@ -330,6 +333,9 @@ export interface RedrawCounts {
  * rasters stored before it (by `cellKey`), `changed` the boxes of what the save added or removed. A stored raster whose
  * square comes within the margin of a changed box is drawn again, its ancestors with it; one that rose over T is drawn;
  * one that fell to T or under is removed. A composed raster takes its clean children as stored.
+ *
+ * Nodes drawn one after another share one loading of their cells, up to B primitives together (`limits.b`): a large
+ * import into an open drawing draws all of its rasters here, and reading the cells takes far longer than drawing.
  */
 export async function redrawRasters(
   plan: RasterPlan | null,
@@ -355,12 +361,45 @@ export async function redrawRasters(
   };
   const clean = (node: RasterPlan): boolean => before.has(cellKey(node.node)) && !dirty(node);
 
+  // What is drawn from the vectors, in the order below, when every clean child can be loaded; and the cells each is drawn
+  // with. A node whose cells are all there already costs nothing: one under a node drawn before it.
+  const order: RasterPlan[] = [];
+  const foresee = (node: RasterPlan): void => {
+    if (node.fromVectors) order.push(node);
+    for (const child of node.children) {
+      if (child === null || (child.stored ? clean(child) : node.fromVectors)) continue;
+      foresee(child);
+    }
+  };
+  if (plan.stored && !clean(plan)) foresee(plan);
+  const cellsFor = new Map<RasterPlan, Set<number>>();
+  let batch = new Set<number>();
+  let loaded = 0;
+  for (const node of order) {
+    if (node.cells.some((cell) => !batch.has(cell))) {
+      if (batch.size > 0 && loaded + node.loaded > (limits.b ?? Infinity)) {
+        batch = new Set();
+        loaded = 0;
+      }
+      loaded += node.loaded;
+      for (const cell of node.cells) batch.add(cell);
+    }
+    cellsFor.set(node, batch);
+  }
+  let opened: { cells: Set<number>; draw: (node: RasterPlan) => RasterImages } | null = null;
+  const drawn = async (node: RasterPlan): Promise<RasterImages> => {
+    // One not foreseen stands in for a raster that could not be loaded.
+    const cells = cellsFor.get(node) ?? new Set(node.cells);
+    if (opened?.cells !== cells) opened = { cells, draw: await host.open([...cells].sort((a, b) => a - b)) };
+    return opened.draw(node);
+  };
+
   // Draws a node (and keeps it if stored), then the stored children a node drawn from the vectors leaves to themselves.
   const redraw = async (node: RasterPlan): Promise<RasterImages> => {
     let images: RasterImages;
     if (node.fromVectors) {
       counts.drawn++;
-      images = await host.draw(node);
+      images = await drawn(node);
     } else {
       const children: (RasterImages | null)[] = [];
       for (const child of node.children) children.push(child === null ? null : await childImages(child));

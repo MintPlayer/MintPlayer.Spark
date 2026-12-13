@@ -45,6 +45,16 @@ export function fitPoints(points: readonly (readonly [number, number])[], width:
   return rotation === 0 ? view : { ...view, rotation };
 }
 
+/** Whether any of a box is on screen: the canvas of `width` × `height` device pixels, as the view shows the drawing on it. */
+export function boxInView(view: View, box: readonly number[], width: number, height: number): boolean {
+  const c = Math.cos(view.rotation ?? 0);
+  const s = Math.sin(view.rotation ?? 0);
+  const corners = [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]].map(([x, y]) => [x - view.x, y - view.y]);
+  const across = corners.map(([x, y]) => (x * c + y * s) / view.pixel);
+  const up = corners.map(([x, y]) => (-x * s + y * c) / view.pixel);
+  return Math.min(...across) <= width / 2 && Math.max(...across) >= -width / 2 && Math.min(...up) <= height / 2 && Math.max(...up) >= -height / 2;
+}
+
 /** A named view of model space (the VIEW table, §5.22): its name and the box it shows. */
 export interface NamedView {
   name: string;

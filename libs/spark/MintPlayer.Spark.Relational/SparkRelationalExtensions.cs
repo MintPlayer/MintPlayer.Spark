@@ -84,7 +84,8 @@ public static class SparkRelationalExtensions
             var storedTypes = sp.GetRequiredService<ISparkStoredTypes>();
             var model = SparkRelationalModel.Build(storedTypes.Types, type => KindOf(type, idOptions), views);
             var setup = new SparkContextSetup(model, dialect, options.ModelConfigurations, storedTypes.AttributeId);
-            return new RelationalSparkStore(setup, connectionString, b => options.ContextConfigurations.ForEach(c => c(b)),
+            return new RelationalSparkStore(setup, connectionString,
+                options.ContextConfigurations.Count == 0 ? null : b => options.ContextConfigurations.ForEach(c => c(b)),
                 options.MigrationsAssembly ?? Assembly.GetEntryAssembly()?.GetName().Name);
         });
         services.AddSingleton<ISparkSchemaMigrator>(sp => new RelationalSchemaMigrator(sp.GetRequiredService<RelationalSparkStore>()));

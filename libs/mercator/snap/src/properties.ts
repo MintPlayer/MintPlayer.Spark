@@ -9,6 +9,7 @@ import {
   Hatch,
   indexedLineWeights,
   Insert,
+  isSurveyPoint,
   Layer,
   Line,
   LineType,
@@ -16,6 +17,10 @@ import {
   MText,
   Point,
   Polyline2D,
+  readKeyValues,
+  setSurveyPoint,
+  STYLE_APP,
+  surveyPointOf,
   TextEntity,
   TextHorizontalAlignment,
   TextVerticalAlignmentType,
@@ -24,13 +29,16 @@ import {
   translation,
   Transparency,
   XY,
+  XYZ,
   type Entity,
   type HatchPatternLine,
   type LineWeightType,
+  type PointLabelStyle,
 } from '@mintplayer/mercator-cad';
 import { ccwSweep, GEOMETRY_TOLERANCE, polylineArea, polylineLength, toRadians, type PolylineVertex } from '@mintplayer/mercator-core';
 import { commentOf, setComment } from './comments';
 import { hasStaleLinks, STALE_NODES_PROPERTY } from './nodes';
+import { symbolInsert } from './point-symbols';
 
 // The properties panel's rows, their edits, quick select's query and match properties (docs/mercator_PRD.md §5.38,
 // M6). The worker holds the entities and answers from them; the page shows the rows. Angles are radians here.
@@ -67,6 +75,8 @@ export interface PropertyTables {
    * the drawing's scale `1:printScale`, times `scale`, turned by `angle`; null when there is none by that name.
    */
   pattern?(name: string, printScale: number, scale: number, angle: number): HatchPatternLine[] | null;
+  /** How a survey point's new label looks (surveying PRD D7); without it, as the labels the point has. */
+  readonly labels?: PointLabelStyle;
 }
 
 interface Def {
@@ -80,6 +90,12 @@ interface Def {
 }
 
 const finite = (v: PropertyValue): v is number => typeof v === 'number' && Number.isFinite(v);
+/** The rows an empty value is an answer for, not a missing one: a point without a number, a height or a code. */
+export const EMPTY_ROWS: ReadonlySet<string> = new Set(['pointNumber', 'pointHeight', 'comment']);
+/** The row that makes a POINT a survey point (surveying PRD D1): whoever sets it replaces the POINT first (`becomesSurveyPoint`). */
+export const POINT_NUMBER_ROW = 'pointNumber';
+/** The rows of a survey point, which the shapes of a style drawing don't have: its points mark places in a style. */
+export const SURVEY_ROWS: ReadonlySet<string> = new Set([POINT_NUMBER_ROW, 'pointHeight']);
 const positive = (v: PropertyValue): v is number => finite(v) && v > 0;
 
 // A number row: set by a function that gets a finite number (or one above 0), and says whether it took it.
@@ -181,9 +197,9 @@ const GENERAL: readonly Def[] = [
     key: 'comment',
     kind: 'text',
     get: (e: Entity) => commentOf(e),
-    set: (e: Entity, v) => {
+    set: (e: Entity, v, tables) => {
       if (typeof v !== 'string') return false;
-      setComment(e, v);
+      setComment(e, v, tables.labels);
       return true;
     },
   },
@@ -244,6 +260,33 @@ function setPatternAngle(hatch: Hatch, angle: number): void {
     line.offset = turn(line.offset);
   }
   hatch.patternAngle = angle;
+}
+
+// A survey point's number and height (surveying PRD D1, D2); empty without one. An INSERT that stands for a point takes them,
+// a symbol without a number too. A POINT that marks a place in a style drawing is no survey point.
+const surveyRow = (key: 'pointNumber' | 'pointHeight', get: (e: Insert) => PropertyValue, change: (v: PropertyValue) => Parameters<typeof setSurveyPoint>[1] | null): Def => ({
+  key,
+  kind: key === 'pointNumber' ? 'text' : 'number',
+  applies: (e) => symbolInsert(e),
+  get,
+  set: (e: Insert, v, tables) => {
+    const wanted = change(v);
+    // A symbol without a number stays a symbol when none is given.
+    if (wanted === null || (v === '' && !isSurveyPoint(e))) return false;
+    setSurveyPoint(e, wanted, tables.labels);
+    return true;
+  },
+});
+const plainPoint = (e: Entity): e is Point => e instanceof Point && !readKeyValues(e, STYLE_APP).has('role');
+
+/**
+ * Whether the changes make the entity a survey point, which it is not yet: a POINT that gets a number, or a symbol that gets a
+ * number or a height. Its labels then need their layers, and a POINT the block that replaces it (`pointToSurveyPoint`).
+ */
+export function becomesSurveyPoint(entity: Entity, changes: readonly PropertyChange[]): boolean {
+  const given = (key: string): boolean => changes.some((change) => change.key === key && String(change.value).trim() !== '');
+  if (plainPoint(entity)) return given(POINT_NUMBER_ROW);
+  return symbolInsert(entity) && !isSurveyPoint(entity) && [...SURVEY_ROWS].some(given);
 }
 
 const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity) => boolean; readonly defs: readonly Def[] }[] = [
@@ -348,6 +391,8 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
     name: 'INSERT',
     test: (e) => e instanceof Insert,
     defs: [
+      surveyRow('pointNumber', (e) => (isSurveyPoint(e) ? surveyPointOf(e).number : ''), (v) => (typeof v === 'string' ? { number: v.trim() } : null)),
+      surveyRow('pointHeight', (e) => surveyPointOf(e).height ?? '', (v) => (v === '' ? { height: null } : finite(v) ? { height: v } : null)),
       { key: 'block', kind: 'text', readOnly: true, get: (e: Insert) => e.block?.name ?? '' },
       positionRow('positionX', 0, (e: Insert) => e.insertPoint),
       positionRow('positionY', 1, (e: Insert) => e.insertPoint),
@@ -360,7 +405,23 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
   {
     name: 'POINT',
     test: (e) => e instanceof Point,
-    defs: [positionRow('positionX', 0, (e: Point) => e.location), positionRow('positionY', 1, (e: Point) => e.location)],
+    defs: [
+      // The number is set on the INSERT that replaces the POINT (POINT_NUMBER_ROW); it keeps its height in its Z, at 0 it has none.
+      { key: POINT_NUMBER_ROW, kind: 'text', applies: plainPoint, get: () => '', set: () => false },
+      {
+        key: 'pointHeight',
+        kind: 'number',
+        applies: plainPoint,
+        get: (e: Point) => (e.location.z === 0 ? '' : e.location.z),
+        set: (e: Point, v) => {
+          if (v !== '' && !finite(v)) return false;
+          e.location = new XYZ(e.location.x, e.location.y, v === '' ? 0 : v);
+          return true;
+        },
+      },
+      positionRow('positionX', 0, (e: Point) => e.location),
+      positionRow('positionY', 1, (e: Point) => e.location),
+    ],
   },
   {
     name: 'HATCH',
@@ -600,6 +661,8 @@ function compare(kind: PropertyKind, actual: PropertyValue, operator: QueryOpera
     const shown = kind === 'color' ? formatColor(actual as number) : kind === 'lineweight' ? formatLineWeight(actual as number) : kind === 'transparency' ? formatTransparency(actual as number) : String(actual);
     return wildcard(typed).test(shown);
   }
+  // A number there is none of (a point without a height) is found by typing nothing, and is neither less nor more.
+  if (kind === 'number' && actual === '') return operator === 'equals' ? typed.trim() === '' : operator === 'notEquals' && typed.trim() !== '';
   let order: number;
   if (typeof actual === 'boolean') {
     const flag = parseFlag(typed);

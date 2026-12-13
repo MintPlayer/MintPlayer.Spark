@@ -8,6 +8,7 @@ import { LwPolyline, LwPolylineVertex } from './generated/entities/lwpolyline';
 import { XY, XYZ } from './generated/math/points';
 import { Layer } from './generated/tables/layer';
 import { PartEncoder, PartialDocument, referenceKey, type RecordObject, type RecordValue } from './records';
+import type { SurveyPointDraft } from './survey-points';
 
 // Editing (D12, PRD §5.33): a command is a list of operations on records, with their inverses, so one command is one
 // undoable step. The same operations are what a save sends (M4).
@@ -45,15 +46,20 @@ export const newPlace = (handle: number): number => NEW_PLACE_BASE + handle;
 /**
  * Applies operations to a partial document, in order. A put of a record already loaded replaces it (its object is
  * made again); consecutive puts load together, so an entity and the records that travel with it resolve each other.
+ *
+ * What consecutive operations take away goes together too, ahead of what they load: taking a record away, and loading one,
+ * goes through all shapes of its sketch, so one at a time 4,000 points given a number among 100,000 took 4 s.
  */
 export function applyOperations(partial: PartialDocument, operations: readonly Operation[]): void {
+  let leaving: string[] = [];
   let puts: [string, RecordObject][] = [];
   // The batch's handles, so a second put of one is found without a scan: with `puts.some` a paste of 177,000 entities
   // compared every put with every earlier one and ran for minutes (styles PRD S7).
   let pending = new Set<string>();
   const flush = () => {
-    if (puts.length === 0) return;
-    partial.load(puts);
+    if (leaving.length > 0) partial.remove(leaving);
+    if (puts.length > 0) partial.load(puts);
+    leaving = [];
     puts = [];
     pending = new Set();
   };
@@ -64,14 +70,13 @@ export function applyOperations(partial: PartialDocument, operations: readonly O
       continue;
     }
     if (operation.op === 'remove') {
-      flush();
-      partial.remove([operation.handle]);
+      // After what was put before it: that may refer to it.
+      if (puts.length > 0) flush();
+      leaving.push(operation.handle);
       continue;
     }
-    if (partial.isLoaded(operation.handle) || pending.has(operation.handle)) {
-      flush();
-      partial.remove([operation.handle]);
-    }
+    if (pending.has(operation.handle)) flush();
+    if (partial.isLoaded(operation.handle)) leaving.push(operation.handle);
     puts.push([operation.handle, operation.record]);
     pending.add(operation.handle);
   }
@@ -159,7 +164,9 @@ export class HandleSeed {
  * of the segment that starts there.
  */
 export type Draft =
-  | { readonly kind: 'point'; readonly at: readonly [number, number] }
+  // With `survey`, a survey point (docs/mercator_surveying_PRD.md D1): whoever draws it has the block and the labels' layers,
+  // and makes the INSERT. `draftEntity` alone gives the POINT both are drawn as.
+  | { readonly kind: 'point'; readonly at: readonly [number, number]; readonly survey?: SurveyPointDraft }
   | { readonly kind: 'line'; readonly from: readonly [number, number]; readonly to: readonly [number, number] }
   | { readonly kind: 'circle'; readonly center: readonly [number, number]; readonly radius: number }
   | { readonly kind: 'arc'; readonly center: readonly [number, number]; readonly radius: number; readonly start: number; readonly end: number }
@@ -348,10 +355,12 @@ export function newEntitiesCommand(name: string, entities: readonly Entity[]): C
   for (const entity of entities) {
     for (const [handle, record] of encoder.entity(entity, newPlace(entity.handle))) {
       operations.push({ op: 'put', handle, record });
-      inverses.unshift({ op: 'remove', handle });
+      inverses.push({ op: 'remove', handle });
     }
   }
-  return { name, operations, inverses };
+  // The last record goes first. Turned around once: `unshift` for each would move the whole list for every record, which
+  // took minutes for the 400,000 records of 100,000 points (surveying PRD S2).
+  return { name, operations, inverses: inverses.reverse() };
 }
 
 /**

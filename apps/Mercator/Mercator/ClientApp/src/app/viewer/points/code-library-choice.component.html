@@ -1,0 +1,30 @@
+<div class="choice">
+  <label [attr.for]="name() + '-library'">{{ 'app.codesLibrary' | t }}</label>
+  <bs-select [id]="name() + '-library'" [title]="'app.codesLibraryTitle' | t" [ngModel]="chosen()" (ngModelChange)="chosenChange.emit($event)" data-codes-library>
+    @if (kept(); as keptName) {
+      <option [ngValue]="keptId">{{ say('app.codesLibraryKept', keptName) }}</option>
+    } @else {
+      <option [ngValue]="null">{{ 'app.codesLibraryNone' | t }}</option>
+    }
+    @for (library of source().libraries(); track library.id) {
+      <option [ngValue]="library.id">{{ library.name }}</option>
+    }
+  </bs-select>
+  @if (codes(); as read) {
+    <label [attr.for]="name() + '-writing'">{{ 'app.codesWriting' | t }}</label>
+    <bs-select [id]="name() + '-writing'" [title]="'app.codesWritingTitle' | t" [ngModel]="read.writing" (ngModelChange)="writingChange.emit($event)" data-codes-writing>
+      @for (way of writings(); track way.writing) {
+        <option [ngValue]="way.writing">{{ way.text }}</option>
+      }
+    </bs-select>
+  }
+</div>
+@if (reading(); as found) {
+  <p class="known" role="status" data-codes-known>{{ say('app.codesKnown', found.known, found.coded) }}</p>
+}
+@if (source().state() === 'failed') {
+  <bs-alert color="warning" data-codes-failed>
+    {{ 'app.codesLibrariesFailed' | t }}
+    <button type="button" [color]="colors.secondary" (click)="source().load()">{{ 'app.toolsRetry' | t }}</button>
+  </bs-alert>
+}

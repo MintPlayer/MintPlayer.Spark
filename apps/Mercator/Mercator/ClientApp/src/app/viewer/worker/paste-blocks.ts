@@ -1,7 +1,7 @@
 import {
   blockCreateCommand,
   blocksInCreationOrder,
-  remapHeadReferences,
+  shapeRemapper,
   type BlockSpec,
   type ClipboardBlock,
   type ClipboardPayload,
@@ -29,10 +29,13 @@ export interface BlockCreation {
   /** The handle of layer 0, which a block's own BLOCK and ENDBLK sit on. */
   readonly layerZero: string;
   take(): number;
-  /** The saves' bookkeeping: the table changed (it came from the server), and a head record, or a block's entity record, was made. */
+  /**
+   * The saves' bookkeeping: the table changed (it came from the server), and a head record, or a block's entity record, was
+   * made: `entity` is the entity it travels with, or its own handle for the entity itself.
+   */
   loadedHead(handle: string): void;
   placedHead(handle: string): void;
-  placedEntity(handle: string, blockHandle: string, isEntity: boolean): void;
+  placedEntity(handle: string, blockHandle: string, entity: string): void;
 }
 
 const compose = (name: string, first: Command, second: Command): Command => ({
@@ -55,12 +58,10 @@ export function blockTableRecord(original: RecordObject, entries: readonly { rea
 export function createBlocks(context: BlockCreation): Command | null {
   let command: Command | null = null;
   let table = context.table;
+  // `blockCreateCommand` gives the records their handles; until then their keys are ones no handle of this drawing can be.
+  const remap = shapeRemapper(context.payload.heads, context.targets, (handle) => `~${handle}`);
   for (const block of blocksInCreationOrder(context.missing)) {
-    // A reference out of the shape that is no head row names nothing in this drawing (S7): it is dropped.
-    const shapes = (block.entities ?? []).map((shape) => {
-      const inside = new Set(shape.map(([key]) => key));
-      return shape.map(([key, record]) => [key, remapHeadReferences(record, context.payload.heads, context.targets, inside).value] as const);
-    });
+    const shapes = (block.entities ?? []).map(remap);
     const spec: BlockSpec = { name: block.name, base: block.base, shapes, layer: context.layerZero, keepLayers: true };
     const made = blockCreateCommand(context.commandName, table, spec, context.take, {});
     if ('refused' in made) continue;
@@ -71,11 +72,17 @@ export function createBlocks(context: BlockCreation): Command | null {
     const blockHandle = blockOperation.handle;
     context.targets.blocks.set(block.name.toUpperCase(), blockHandle);
     context.loadedHead(context.table[0]);
-    // The table, the block record, BLOCK and ENDBLK are the head's; each shape's records are the block's entity cell's.
+    // The table, the block record, BLOCK and ENDBLK are the head's; each shape's records, the entity's first, are the block's
+    // entity cell's.
+    let entity = '';
     made.operations.forEach((operation: Operation, index: number) => {
       if (operation.op !== 'put' || index === 0) return;
-      if (index < 4) context.placedHead(operation.handle);
-      else context.placedEntity(operation.handle, blockHandle, operation.record['$k'] !== undefined);
+      if (index < 4) {
+        context.placedHead(operation.handle);
+        return;
+      }
+      if (operation.record['$k'] !== undefined) entity = operation.handle;
+      context.placedEntity(operation.handle, blockHandle, entity);
     });
     command = command === null ? made : compose(context.commandName, command, made);
   }

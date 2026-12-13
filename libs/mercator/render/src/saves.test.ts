@@ -1,5 +1,5 @@
 import type { Operation, RecordObject } from '@mintplayer/mercator-cad';
-import { EditSaves, type CellNumbers } from './saves';
+import { EditSaves, joinedChange, type CellNumbers } from './saves';
 
 // Saving edits (docs/mercator_PRD.md §5.36, M4b): what goes in a save, its cells' numbers, and the save that failed.
 
@@ -112,7 +112,7 @@ describe('a save (§5.36)', () => {
   });
 
   // A split tree: one cell of 2^20 units from the origin (it covers [0, 1048576) twice), nothing elsewhere.
-  const deep: CellNumbers = { cell: '1F:20:524288:524288', entities: 5000, primitives: 5000, box: [0, 0, 100, 100] };
+  const deep: CellNumbers = { cell: '1F:20:524288:524288', entities: 3000, primitives: 3000, box: [0, 0, 100, 100] };
   const far: [number, number, number, number] = [5e6, 5e6, 5e6 + 1, 5e6 + 1];
 
   it('puts a new entity where the tree has no cell in a new cell, which starts from nothing', () => {
@@ -125,7 +125,7 @@ describe('a save (§5.36)', () => {
     s.note([put('64'), put('65')], 102);
     const batch = s.take(head)!;
     expect(batch.cells).toEqual([{ cell, entities: 1, primitives: 2, box: far }]);
-    expect(batch.entityCount).toBe(5001);
+    expect(batch.entityCount).toBe(3001);
     // The next one nearby joins it.
     expect(s.cellFor('1F', [5e6 + 2, 5e6 + 2, 5e6 + 3, 5e6 + 3])).toBe(cell);
   });
@@ -156,7 +156,7 @@ describe('a save (§5.36)', () => {
       version: 4,
       ops: [{ op: 'upsert', handle: '64', cell: made, value: record(1) }],
       cells: [{ cell: made, entities: 1, primitives: 3, box: far }],
-      entityCount: 5001,
+      entityCount: 3001,
     });
     expect(s.version).toBe(4);
     expect(s.unsaved).toBe(false);
@@ -170,7 +170,7 @@ describe('a save (§5.36)', () => {
     const batch = s.take(head)!;
     expect(batch.version).toBe(4);
     expect(batch.cells).toEqual([{ cell, entities: 2, primitives: 4, box: [5e6, 5e6, 5e6 + 3, 5e6 + 3] }]);
-    expect(batch.entityCount).toBe(5002);
+    expect(batch.entityCount).toBe(3002);
     // Another tab's record is on the server, in the cell its save named.
     expect(s.cellOf('64')).toBe(made);
   });
@@ -250,6 +250,81 @@ describe('a save of loaded records (§5.37)', () => {
     expect(second.cells).toEqual([{ cell: '1F:40:0:0', entities: 7, primitives: 15, box: [0, 0, 10, 10] }]);
     s.saved(5);
     expect(s.unsaved).toBe(false);
+  });
+
+  const handles = (batch: { ops: { op: string; handle?: string }[] }) => batch.ops.map((op) => op.handle ?? op.op);
+
+  it('never parts an entity from the records that travel with it (surveying PRD S2)', () => {
+    const s = saves();
+    const cell = '1F:40:0:0';
+    for (const n of [0, 1]) {
+      s.placed(`7${n}`, { cell, entity: true, primitives: 1, box: [0, 0, 1, 1] });
+      for (const part of ['A', 'B']) s.placed(`7${n}${part}`, { cell, entity: false, primitives: 0, box: null, with: `7${n}` });
+    }
+    const points = ['70', '70A', '70B', '71', '71A', '71B'];
+    s.note(points.map(put), 100);
+    // Room for five: the second point waits whole.
+    expect(handles(s.take(head, 5)!)).toEqual(['70', '70A', '70B']);
+    s.saved(4);
+    expect(handles(s.take(head, 5)!)).toEqual(['71', '71A', '71B']);
+    s.saved(5);
+    // Its undo removes the attributes before their point.
+    s.note([...points].reverse().map(remove), 100);
+    expect(handles(s.take(head, 5)!)).toEqual(['71', '71A', '71B']);
+    s.saved(6);
+    expect(handles(s.take(head, 5)!)).toEqual(['70', '70A', '70B']);
+    s.saved(7);
+    // A change of the point alone moves it behind its attributes, and they still go together.
+    s.note([put('70'), put('70A'), put('71'), put('71A'), put('70')], 100);
+    expect(handles(s.take(head, 3)!)).toEqual(['70', '70A']);
+    s.saved(8);
+    expect(handles(s.take(head, 3)!)).toEqual(['71', '71A']);
+  });
+
+  it('drops a large edit undone before it was saved at once, and sends what comes after it', () => {
+    const s = saves();
+    for (const n of [0, 1, 2, 3, 4]) s.placed(`7${n}`, { cell: '1F:40:0:0', entity: true, primitives: 1, box: [0, 0, 1, 1] });
+    s.note(['70', '71', '72', '73'].map(put), 100);
+    s.note([...['70', '71', '72', '73'].map(remove), put('74')], 100);
+    expect(handles(s.take(head, 2)!)).toEqual(['74']);
+    s.saved(4);
+    expect(s.unsaved).toBe(false);
+  });
+
+  it('parts one that is larger than a save', () => {
+    const s = saves();
+    s.placed('70', { cell: '1F:40:0:0', entity: true, primitives: 1, box: [0, 0, 1, 1] });
+    for (const n of [1, 2, 3]) s.placed(`7${n}`, { cell: '1F:40:0:0', entity: false, primitives: 0, box: null, with: '70' });
+    s.note(['70', '71', '72', '73'].map(put), 100);
+    expect(handles(s.take(head, 3)!)).toEqual(['70', '71', '72']);
+    s.saved(4);
+    expect(handles(s.take(head, 3)!)).toEqual(['73']);
+  });
+
+  it('sends the head\'s new records before what refers to them, and removes them after it', () => {
+    const s = saves();
+    const layer = { cell: null, entity: false, primitives: 0, box: null };
+    s.placed('80', layer);
+    s.loaded('5', layer);
+    for (const n of [0, 1, 2]) s.placed(`7${n}`, { cell: '1F:40:0:0', entity: true, primitives: 1, box: [0, 0, 1, 1] });
+    s.note([put('70'), put('71'), put('72'), put('80'), put('5')], 100);
+    expect(handles(s.take(head, 3)!)).toEqual(['80', '5', '70']);
+    s.saved(4);
+    expect(handles(s.take(head, 3)!)).toEqual(['71', '72']);
+    s.saved(5);
+    s.note([remove('80'), put('5'), remove('70'), remove('71'), remove('72')], 100);
+    expect(handles(s.take(head, 3)!)).toEqual(['5', '70', '71']);
+    s.saved(6);
+    expect(s.unsaved).toBe(true);
+    expect(handles(s.take(head, 3)!)).toEqual(['72', '80']);
+    s.saved(7);
+    expect(s.unsaved).toBe(false);
+  });
+
+  it('joins the changes of saves whose rasters are drawn again at once', () => {
+    const first = { version: 4, cells: ['a', 'b'], boxes: [[0, 0, 1, 1]] as [number, number, number, number][] };
+    expect(joinedChange(null, first)).toBe(first);
+    expect(joinedChange(first, { version: 5, cells: ['b', 'c'], boxes: [[2, 2, 3, 3]] })).toEqual({ version: 5, cells: ['a', 'b', 'c'], boxes: [[0, 0, 1, 1], [2, 2, 3, 3]] });
   });
 
   it('stops a save at `maxBytes` of records (D34), and sends a record larger than that alone', () => {

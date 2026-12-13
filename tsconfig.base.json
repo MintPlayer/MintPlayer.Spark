@@ -8,8 +8,10 @@
       "@mintplayer/keymap": ["./libs/node_packages/keymap/src/index.ts"],
       "@mintplayer/mercator-core": ["./libs/mercator/core/src/index.ts"],
       "@mintplayer/mercator-core/bd72-grid": ["./libs/mercator/core/src/bd72-grid.ts"],
+      "@mintplayer/mercator-core/hbg18-grid": ["./libs/mercator/core/src/hbg18-grid.ts"],
       "@mintplayer/mercator-render": ["./libs/mercator/render/src/index.ts"],
       "@mintplayer/mercator-snap": ["./libs/mercator/snap/src/index.ts"],
+      "@mintplayer/mercator-survey": ["./libs/mercator/survey/src/index.ts"],
       "@mintplayer/mercator-formats": ["./libs/mercator/formats/src/index.ts"],
       "@mintplayer/mercator-cad": ["./libs/mercator/cad/src/index.ts"]
     }

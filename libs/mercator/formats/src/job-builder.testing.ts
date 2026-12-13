@@ -1,0 +1,173 @@
+import { BELGIAN_LAMBERT_72_RECORDS, CORRECTIONS_RECORD, PLAIN_RECORDS } from './job-system';
+
+// Builds a `.job` out of invented values for the tests (docs/mercator_surveying_PRD.md D34): the header, frames with their CRC, and
+// the records of a small Belgian GPS survey. Nothing of a real survey is in it.
+
+const MAGIC = 'Trimble General Survey Journal';
+
+export interface BuiltFrame {
+  readonly type: number;
+  readonly seq: number;
+  readonly owner?: number;
+  readonly body: readonly number[];
+}
+
+function crc16(bytes: readonly number[]): number {
+  let c = 0;
+  for (const byte of bytes) {
+    c ^= byte;
+    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xa001 : c >>> 1;
+  }
+  return c;
+}
+
+const u16 = (value: number): number[] => [value & 0xff, value >>> 8];
+const u32 = (value: number): number[] => [...u16(value & 0xffff), ...u16(value >>> 16)];
+export const f64 = (value: number): number[] => [...new Uint8Array(new Float64Array([value]).buffer)];
+export const text = (value: string): number[] => [...value].map((c) => c.charCodeAt(0));
+const hex = (value: string): number[] => (value.match(/../gu) ?? []).map((pair) => parseInt(pair, 16));
+
+/** The bytes of a job from its frames. `version` and `damage` are for the tests of the refusals. */
+export function buildJob(frames: readonly BuiltFrame[], version: readonly [number, number, number] = [4, 19, 7], damage?: { readonly frame: number; readonly byte: number }): Uint8Array {
+  const out: number[] = [...text(MAGIC)];
+  while (out.length < 43) out.push(0);
+  out.push(...u16(version[0]), ...u16(version[1]), version[2], 0, 0, 0, 0);
+  frames.forEach((frame, index) => {
+    // pre, mid, 0x2a, owner, type, record id, flags, time (seconds since 1980), time zone, body, then the CRC of all that.
+    const head = [0, 0x31, 0x2a, ...u32(frame.owner ?? 0), ...u16(frame.type), ...u16(frame.seq), 0, 0, ...f64(1.5e9), ...u16(0xffc4)];
+    const body = [...frame.body];
+    const whole = [...head, ...body];
+    const checksum = u16(crc16(whole));
+    // A damaged frame keeps the checksum it was written with.
+    if (damage?.frame === index) whole[head.length + damage.byte] ^= 0xff;
+    out.push(...whole, ...checksum);
+    if (index + 1 < frames.length) out.push(0x11, 0x22, 0, 0);
+  });
+  return Uint8Array.from(out);
+}
+
+/** The body of a system record: three bytes of its own tag, then the bytes every real Belgian job holds. */
+const systemBody = (type: number): number[] => [0, 0x4b, 0x49, ...hex(BELGIAN_LAMBERT_72_RECORDS[type])];
+
+/** The records of the job's own plain system, as every real total station job in coordinates of its own begins, with the corrections. */
+export const plainFrames = (): BuiltFrame[] =>
+  [...[0x24, 0x25, 0x26, 0x27, 0x28, 0x55].map((type, i) => ({ type, seq: 10 + i, body: [0, 0x4b, 0x49, ...hex(PLAIN_RECORDS[type])] })), correctionsFrame()];
+
+/** The corrections record every real total station job has. */
+export const correctionsFrame = (): BuiltFrame => ({ type: 0x29, seq: 20, body: [0, 0x4b, 0x49, ...hex(CORRECTIONS_RECORD)] });
+
+/** Belgian Lambert 72 as a total station job holds it: the GPS job's records and the corrections. */
+export const lambertTotalStationFrames = (): BuiltFrame[] => [...systemFrames(), correctionsFrame()];
+
+/** The records of Belgian Lambert 72 with hBG18, as every real GPS job begins. */
+export const systemFrames = (): BuiltFrame[] => [0x24, 0x25, 0x26, 0x27, 0x28, 0x57].map((type, i) => ({ type, seq: 10 + i, body: systemBody(type) }));
+
+/** The record of a point: its feature code as words, its name, and the tag after them. */
+export function pointRecord(seq: number, name: string, words: readonly string[], tag: readonly number[]): BuiltFrame {
+  const body = [0, words.length, 0, 0, 0, 0];
+  for (const word of words) body.push(...text(word), 0, 0, 0, 0, 0, 0);
+  body.push(0, 0, 0, ...text(name), 0, ...tag, 0, 0, 0, 0);
+  return { type: 2, seq, body };
+}
+
+/** A base station typed in: its record, its position in radians and metres, and the record that names it. */
+export function baseFrames(seq: number, name: string, latitude: number, longitude: number, height: number): BuiltFrame[] {
+  return [
+    pointRecord(seq, name, [], [0x53, 0x49, 0x3c, 0, 0, 0, 4]),
+    { type: 0x0f, seq: seq + 1, body: [0, ...f64(latitude), ...f64(longitude), ...f64(height)] },
+    { type: 0x46, seq: seq + 5, body: [0, ...text(name), 0] },
+  ];
+}
+
+/** The equipment and the antenna a rover measured with: a height to the bottom of the mount, and the offset from there. */
+export function antennaFrames(equipment: number, antenna: number, measured: number, offset: number, way: readonly number[] = [0x00, 0x04, 0x02]): BuiltFrame[] {
+  const body = new Array<number>(100).fill(0);
+  body[56] = 0x58;
+  way.forEach((byte, i) => (body[58 + i] = byte));
+  body.splice(79, 8, ...f64(offset));
+  return [
+    { type: 0x2d, seq: equipment, body },
+    { type: 0x2e, seq: antenna, body: [0, ...f64(measured), way[2] === 0x02 ? 2 : 0, 0, ...u32(equipment), 0, 0] },
+  ];
+}
+
+/** A point measured with GPS: its record, its vector from a base (in metres, ECEF), and its precision in plan and in height. */
+export function gpsFrames(seq: number, name: string, words: readonly string[], delta: readonly [number, number, number], reference: number, antenna: number, precision: readonly [number, number]): BuiltFrame[] {
+  return [
+    pointRecord(seq, name, words, [0x54, 0x50, 0x0b, 0, 0x09, 0, 4]),
+    { type: 0x08, seq: seq + 1, body: [0, ...f64(delta[0]), ...f64(delta[1]), ...f64(delta[2]), ...u32(reference), ...u32(antenna), 0, 0] },
+    { type: 0x23, seq: seq + 2, body: [0, ...f64(precision[0]), ...f64(precision[1])] },
+  ];
+}
+
+/** The class a point has in the field: the last byte of its tag. */
+export const POINT_CLASS = { normal: 4, backSight: 1, check: 0 } as const;
+
+/** A point whose coordinates were keyed in: its record, and the north, east and height. */
+export function keyedFrames(seq: number, name: string, north: number, east: number, height: number, klass: number = POINT_CLASS.normal): BuiltFrame[] {
+  return [
+    pointRecord(seq, name, ['cp'], [0x46, 0x31, 0x27, 0, 0x03, 0, klass]),
+    { type: 0x11, seq: seq + 1, body: [0, ...f64(north), ...f64(east), ...f64(height)] },
+    { type: 0xd1, seq: seq + 2, owner: seq, body: [0, 1] },
+  ];
+}
+
+/** The weather record: parts per million, and the coefficient of refraction. */
+export const weatherFrame = (seq: number, ppm: number, refraction: number): BuiltFrame => {
+  const body = new Array<number>(37).fill(0);
+  body.splice(17, 8, ...f64(ppm));
+  body.splice(27, 8, ...f64(refraction));
+  return { type: 0x1a, seq, body };
+};
+
+/** The target: the height of the prism and its constant, after two names. */
+export const targetFrame = (seq: number, height: number, prismConstant: number): BuiltFrame => {
+  const body = [0, ...text('T1'), 0, ...text('P'), 0, 0];
+  const second = body.lastIndexOf(0, body.length - 2);
+  while (body.length < second + 60) body.push(0);
+  body.splice(second + 2, 8, ...f64(height));
+  body.splice(second + 32, 8, ...f64(prismConstant));
+  return { type: 0x87, seq, body };
+};
+
+/** The instrument's record: 224 bytes with the model at its place. */
+export const instrumentFrame = (seq: number, model = 'SX10'): BuiltFrame => {
+  const body = new Array<number>(224).fill(0);
+  body.splice(119, model.length + 1, ...text(model), 0);
+  return { type: 0x1c, seq, body };
+};
+
+/** A station record: the instrument's measured height and offsets, the ids of its instrument and weather, and its kind (1, 3 or 8). */
+export function stationFrame(seq: number, name: string, measured: number, kind: number, instrument: number, weather: number, scale = 1): BuiltFrame {
+  const length = name.length;
+  const body = new Array<number>(length + 64).fill(0);
+  body.splice(1, length, ...text(name));
+  body.splice(2 + length, 8, ...f64(measured));
+  body.splice(12 + length, 8, ...f64(0));
+  body.splice(20 + length, 8, ...f64(0));
+  body.splice(28 + length, 4, ...u32(instrument));
+  body.splice(32 + length, 4, ...u32(weather));
+  body.splice(46 + length, 8, ...f64(scale));
+  body[body.length - 2] = kind;
+  return { type: 0x1d, seq, body };
+}
+
+/** A reading's point: its record, the reading (circle, zenith, distance, face) and the ids of its station, target and back bearing. */
+export function readingFrames(seq: number, name: string, circle: number, zenith: number, distance: number, ids: { readonly station: number; readonly target: number; readonly backBearing: number }, klass: number = POINT_CLASS.normal, face = 1): BuiltFrame[] {
+  const body = new Array<number>(67).fill(0);
+  body.splice(1, 8, ...f64(circle));
+  body.splice(9, 8, ...f64(zenith));
+  body.splice(17, 8, ...f64(distance));
+  body[25] = face;
+  body.splice(53, 4, ...u32(ids.station));
+  body.splice(57, 4, ...u32(ids.target));
+  body.splice(61, 4, ...u32(ids.backBearing));
+  return [
+    pointRecord(seq, name, ['tp'], [0x46, 0x31, 0x27, 0, 0x03, 0, klass]),
+    { type: 0x15, seq: seq + 1, body },
+    { type: 0xd1, seq: seq + 3, owner: seq, body: [0, 1] },
+  ];
+}
+
+/** The instrument's own residual of a shot back to a known point (record 0x5c): the azimuth, the horizontal distance and the height. */
+export const residualFrame = (seq: number, distance: number, height: number): BuiltFrame => ({ type: 0x5c, seq, body: [0, ...f64(1e308), ...f64(distance), ...f64(height)] });

@@ -2,6 +2,7 @@ import {
   addEntitiesCommand,
   currentLayer,
   Insert,
+  isSurveyPoint,
   ownersOf,
   Point,
   replaceCommand,
@@ -14,8 +15,20 @@ import {
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
-import { inCurrentStyle, insertToPoint, pointToInsert, symbolInsert, type PropertyChange, type PropertyTables, type SelectedEntity, type SymbolOp } from '@mintplayer/mercator-snap';
+import {
+  inCurrentStyle,
+  insertToPoint,
+  pointToInsert,
+  symbolInsert,
+  withSymbol,
+  type PropertyChange,
+  type PropertyTables,
+  type SelectedEntity,
+  type SymbolOp,
+} from '@mintplayer/mercator-snap';
 import { editLayerFor } from '../layer-mode-edit';
+import type { PointLabelNames } from '../points/point-label-names';
+import { surveySetup } from '../points/survey-setup';
 import { applyStyleUses, styleAppIdCommand } from './styles-apply';
 import { emptyCommand, joined, type StylesHost } from './styles-host';
 import { hasUses, type StyleUses } from './style-uses';
@@ -42,6 +55,7 @@ export async function symbolModify(
     uses: StyleUses | undefined;
     scale: number;
     current?: readonly PropertyChange[];
+    pointLabels: PointLabelNames;
   },
 ): Promise<void> {
   const started = performance.now();
@@ -114,11 +128,23 @@ export async function symbolModify(
     host.post({ type: 'said', message: 'noSymbolChosen' });
     return;
   }
+  // A survey point without a symbol keeps its number (surveying PRD D1): it is an INSERT of the points' own block.
+  const survey = op.op === 'toPoint' && found.some((f) => isSurveyPoint(f.entity)) ? surveySetup(host, name, request.pointLabels) : null;
+  if (survey !== null) command = joined(command, survey.command);
   const pairs: { records: [string, RecordObject][]; entity: Entity }[] = [];
   for (const { records } of found) {
     const copy = view.builder.detached(records)[0] as Entity;
-    if (op.op === 'toSymbol' && block !== null && copy instanceof Point) pairs.push({ records, entity: pointToInsert(copy, block, op.scale, op.rotation) });
-    else if (op.op === 'toPoint' && symbolInsert(copy)) pairs.push({ records, entity: insertToPoint(copy) });
+    if (op.op === 'toSymbol' && block !== null && copy instanceof Point) {
+      pairs.push({ records, entity: pointToInsert(copy, block, op.scale, op.rotation) });
+    } else if (op.op === 'toSymbol' && block !== null && symbolInsert(copy)) {
+      withSymbol(copy, block, op.scale);
+      pairs.push({ records, entity: copy });
+    } else if (op.op === 'toPoint' && survey !== null && isSurveyPoint(copy)) {
+      withSymbol(copy, survey.block, 1, 0);
+      pairs.push({ records, entity: copy });
+    } else if (op.op === 'toPoint' && symbolInsert(copy)) {
+      pairs.push({ records, entity: insertToPoint(copy) });
+    }
   }
   if (pairs.length > 0) command = joined(command, replaceCommand(name, pairs));
   if (command.operations.length === 0) {

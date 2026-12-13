@@ -12,6 +12,7 @@ import {
   isSketchPane,
   keptLayout,
   LAYOUTS_PANE,
+  POINTS_PANE,
   STATUS_PANE,
   STYLES_PANE,
   TOOLBAR_PANE,
@@ -41,17 +42,42 @@ const tray = (layout: DockLayoutSnapshot): string[] => [...(layout.toolbars?.top
 const closed = (layout: DockLayoutSnapshot): string[] => (layout.closed ?? []).map((window) => window.pane);
 
 describe('toolWindows', () => {
-  it('lists the user’s windows, then the Styles window, which is the Layers window in an ordinary drawing (styles PRD D54)', () => {
+  it('lists the user’s windows, the points, then the Styles window, which is the Layers window in an ordinary drawing (styles PRD D54)', () => {
     const { tree, pane } = own();
-    expect(toolWindows(tree, false, t).map((window) => window.pane)).toEqual([...ALL.map((window) => window.id), pane, STYLES_PANE]);
+    expect(toolWindows(tree, false, t).map((window) => window.pane)).toEqual([...ALL.map((window) => window.id), pane, POINTS_PANE, STYLES_PANE]);
     expect(toolWindows(tree, false, t).at(-1)?.title).toBe('app.layers');
     expect(toolWindows(tree, true, t).at(-1)?.title).toBe('app.windowStyles');
-    expect(toolWindows(tree, false, t).at(-2)?.title).toBe('Mine');
+    expect(toolWindows(tree, false, t).at(-2)?.title).toBe('app.windowPoints');
+    expect(toolWindows(tree, false, t).at(-3)?.title).toBe('Mine');
   });
 
   it('has the Customize window only while customizing (D18)', () => {
     expect(dockOf().options[CUSTOMIZE_PANE]).toBeUndefined();
     expect(dockOf(ALL, { customizing: true }).options[CUSTOMIZE_PANE]?.title).toBe('app.windowCustomize');
+  });
+});
+
+describe('the points window (surveying PRD D4)', () => {
+  it('opens with room for its columns, left of the tools and inside the dock', () => {
+    const shown = withToolPaneShown(defaultToolLayout(dockOf()), POINTS_PANE, dockOf());
+    const { bounds } = windowOf(shown, POINTS_PANE)!;
+    expect(bounds).toMatchObject({ width: 572, height: 440 });
+    expect(bounds.left + bounds.width!).toBeLessThan(windowOf(shown, 'draw')!.bounds.left);
+    const small = dockOf(ALL, { width: 1000, height: 500 });
+    const { bounds: fitted } = windowOf(withToolPaneShown(defaultToolLayout(small), POINTS_PANE, small), POINTS_PANE)!;
+    expect(fitted.left).toBeGreaterThanOrEqual(0);
+    expect(fitted.top + fitted.height!).toBeLessThanOrEqual(500);
+  });
+
+  it('is a tab below the drawing on a narrow screen', () => {
+    const phone = dockOf(ALL, { width: 400, height: 800 });
+    const shown = withToolPaneShown(defaultToolLayout(phone), POINTS_PANE, phone);
+    expect(shown.floating).toEqual([]);
+    expect(panesIn(shown.root)).toContain(POINTS_PANE);
+  });
+
+  it('has no size of its own when it is docked: it holds a list', () => {
+    expect(dockOf().options[POINTS_PANE]).toEqual({ title: 'app.windowPoints', kind: 'tool', minSize: 180 });
   });
 });
 
@@ -97,11 +123,11 @@ describe('a drawing with sketches beside it (PRD §5.56)', () => {
 
 describe('defaultToolLayout', () => {
   it('stacks the windows as the map says (owner, 2026-12-08)', () => {
-    expect(stacks(defaultToolLayout(dockOf()))).toEqual([['select', 'navigate', 'measure'], ['draw', 'annotate'], ['modify', 'organise'], ['properties', 'ucs']]);
+    expect(stacks(defaultToolLayout(dockOf()))).toEqual([['select', 'navigate', 'measure'], ['draw', 'annotate', 'survey'], ['modify', 'organise'], ['properties', 'ucs']]);
   });
 
   it('leaves out a window the user removed, and gives one of their own a place', () => {
-    const { tree, pane } = own(withoutWindow(withoutWindow(ALL, 'draw'), 'annotate'));
+    const { tree, pane } = own(['draw', 'annotate', 'survey'].reduce(withoutWindow, ALL));
     const layout = defaultToolLayout(dockOf(tree));
     expect(stacks(layout)).toEqual([['select', 'navigate', 'measure'], ['modify', 'organise'], ['properties', 'ucs'], [pane]]);
   });
@@ -192,7 +218,7 @@ describe('arrangedLayout (tool windows PRD D14)', () => {
     const { tree, pane } = own();
     const { layout } = arrangedLayout(kept, dockOf(tree));
     expect(windowOf(layout, pane)).toBeDefined();
-    expect(closed(layout)).toEqual(expect.arrayContaining(['ucs', STYLES_PANE]));
+    expect(closed(layout)).toEqual(expect.arrayContaining(['ucs', POINTS_PANE, STYLES_PANE]));
     expect(dockOpenPanes(layout)).not.toContain('ucs');
   });
 
@@ -202,7 +228,7 @@ describe('arrangedLayout (tool windows PRD D14)', () => {
     const { layout, lost } = arrangedLayout(kept, dockOf(withoutWindow(ALL, 'draw')));
     expect(lost).toEqual([pane]);
     expect(dockOpenPanes(layout)).not.toContain(pane);
-    expect(stacks(layout)).toContainEqual(['annotate']);
+    expect(stacks(layout)).toContainEqual(['annotate', 'survey']);
   });
 
   it('gives an arrangement from before §5.54 and the re-group its new bars and windows', () => {
@@ -217,7 +243,7 @@ describe('arrangedLayout (tool windows PRD D14)', () => {
     };
     const { layout } = arrangedLayout(old, dockOf());
     expect(tray(layout).sort()).toEqual([...BARS].sort());
-    expect([...dockOpenPanes(layout), STYLES_PANE].sort()).toEqual(Object.keys(dockOf().options).sort());
+    expect([...dockOpenPanes(layout), POINTS_PANE, STYLES_PANE].sort()).toEqual(Object.keys(dockOf().options).sort());
     expect(windowOf(layout, 'navigate')!.bounds).toMatchObject({ left: 100, top: 60 });
   });
 

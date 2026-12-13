@@ -1,0 +1,66 @@
+<ul class="problems" data-code-problems>
+  @for (group of listed(); track group.id) {
+    <li class="problem" [attr.data-code-problem]="group.id">
+      <p class="what">
+        <span>{{ whatText(group) }}</span>
+        <bs-badge color="secondary" data-code-count>{{ countText(group) }}</bs-badge>
+      </p>
+      <!-- A choice is for all of them, or for the one that is picked here. -->
+      <div class="numbers" role="group" [attr.aria-label]="'app.codesPoints' | t">
+        @for (point of numbers(group); track point.id) {
+          <button type="button" class="number" [color]="isPicked(group, point) ? colors.primary : colors.secondary" [attr.aria-pressed]="isPicked(group, point)" [title]="'app.codesPointTitle' | t" (click)="pick(group, point)" [attr.data-code-point]="point.id">
+            {{ point.number === '' ? '–' : point.number }}
+          </button>
+        }
+        @if (group.points.length > numbers(group).length) {
+          <button type="button" class="number" [color]="colors.secondary" [title]="'app.codesPointsMoreTitle' | t" (click)="nameMore(group)" data-code-points-more>{{ say('app.codesPointsMore', group.points.length - numbers(group).length) }}</button>
+        }
+      </div>
+      <div class="ways">
+        @for (fix of group.fixes; track fix.code) {
+          @if (fixText(group, fix); as text) {
+            <button type="button" [color]="colors.primary" [title]="'app.codesFixTitle' | t" (click)="take(group, fix)" data-code-fix>{{ text }}</button>
+          }
+        }
+        @for (found of group.elsewhere; track found.library.id) {
+          <button type="button" [color]="colors.secondary" [title]="(target() === null ? 'app.codesCopyHereTitle' : 'app.codesCopyTitle') | t" (click)="added.emit(found.row)" data-code-copy>{{ say('app.codesCopy', found.library.name) }}</button>
+        }
+        <button type="button" [color]="colors.secondary" [title]="'app.codesOtherTitle' | t" [attr.aria-expanded]="isOpen(group, 'code')" (click)="toggle(group, 'code')" data-code-other>{{ 'app.codesOther' | t }}</button>
+        @if (group.proposed !== null) {
+          <button type="button" [color]="colors.secondary" [title]="(target() === null ? 'app.codesAddHereTitle' : 'app.codesAddTitle') | t" [attr.aria-expanded]="isOpen(group, 'row')" (click)="toggle(group, 'row')" data-code-add>
+            {{ target() === null ? ('app.codesAddHere' | t) : say('app.codesAdd', target()!) }}
+          </button>
+          <button type="button" [color]="colors.secondary" [title]="'app.codesJustPointTitle' | t" (click)="right.emit(meant(group))" data-code-right>{{ 'app.codesJustPoint' | t }}</button>
+        } @else {
+          <button type="button" [color]="colors.secondary" [title]="'app.codesRightTitle' | t" (click)="right.emit(meant(group))" data-code-right>{{ 'app.codesRight' | t }}</button>
+        }
+      </div>
+      @if (isOpen(group, 'code')) {
+        <div class="typed">
+          <input #field type="text" autocomplete="off" spellcheck="false" [attr.aria-label]="'app.codesNewCode' | t" [value]="group.code" (keydown.enter)="$event.preventDefault(); retype(group, field.value)" (keydown.escape)="$event.stopPropagation(); form.set(null)" data-code-typed />
+          <button type="button" [color]="colors.primary" (click)="retype(group, field.value)" data-code-typed-ok>{{ 'app.codesChange' | t }}</button>
+        </div>
+      }
+      @if (isOpen(group, 'row') && group.proposed; as row) {
+        <div class="typed">
+          <input #field type="text" class="code" autocomplete="off" spellcheck="false" [maxLength]="maxCode" [attr.aria-label]="'app.pointsCode' | t" [value]="row.code" (keydown.enter)="$event.preventDefault(); addRow(field.value, layer.value)" (keydown.escape)="$event.stopPropagation(); form.set(null)" data-code-row-code />
+          <bs-select class="kind" [attr.aria-label]="'app.codesKind' | t" [title]="'app.codesKind' | t" [ngModel]="kind()" (ngModelChange)="kind.set($event)" data-code-row-kind>
+            @for (one of kinds; track one) {
+              <option [ngValue]="one">{{ 'app.codesKind_' + one | t }}</option>
+            }
+          </bs-select>
+          <input #layer type="text" autocomplete="off" spellcheck="false" [attr.list]="layerList" [placeholder]="'app.codesLayer' | t" [attr.aria-label]="'app.codesLayer' | t" [title]="'app.codesLayerTitle' | t" (keydown.enter)="$event.preventDefault(); addRow(field.value, layer.value)" (keydown.escape)="$event.stopPropagation(); form.set(null)" data-code-row-layer />
+          <button type="button" [color]="colors.primary" (click)="addRow(field.value, layer.value)" data-code-row-ok>{{ 'app.codesAddOk' | t }}</button>
+        </div>
+      }
+    </li>
+  }
+</ul>
+@if (unlisted() > 0) {
+  <p data-code-problems-more>{{ say('app.codesProblemsMore', unlisted()) }}</p>
+}
+<datalist [id]="layerList">
+  @for (layer of layers(); track layer) {
+    <option [value]="layer"></option>
+  }
+</datalist>

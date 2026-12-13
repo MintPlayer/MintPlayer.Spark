@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import reference from './fixtures/bd72-etrs89-grid.json';
 import type { Vec2 } from './geometry';
 import { loadBd72Grid } from './bd72-grid';
-import { approximate, BD72_GRID_FILE, bd72GridLoaded, crossesBd72, ETRS89, transform, transformPoint } from './transforms';
+import { approximate, bd72Grid, BD72_GRID_FILE, bd72GridLoaded, crossesBd72, ETRS89, transform, transformPoint } from './transforms';
 
 /**
  * D20 with NGI's grid (PRD §5.25): Lambert 72 to Lambert 2008 through `be_ign_bd72lb72_etrs89lb08.tif`, read by
@@ -15,6 +15,7 @@ describe('BD72 to ETRS89 through NGI\'s grid (D20)', () => {
 
   it('is decimetres off until the grid loads, then within a millimetre of PROJ both ways', async () => {
     expect(bd72GridLoaded()).toBe(false);
+    expect(bd72Grid()).toBeNull();
     // Lambert 72's (0, 0) is west of the grid's area (2.46° to 6.54° E, 49.45° to 51.57° N).
     const [outside] = transform('EPSG:31370', 'EPSG:3812', [[0, 0]]);
     expect(transformPoint('EPSG:31370', 'EPSG:3812', [150000, 160000]).approximate).toBe(true);
@@ -27,6 +28,16 @@ describe('BD72 to ETRS89 through NGI\'s grid (D20)', () => {
     await loadBd72Grid(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     expect(bd72GridLoaded()).toBe(true);
     expect(approximate('EPSG:31370', 'EPSG:3812')).toBe(false);
+
+    // What goes to a worker: plain values that can be cloned, a shift for every node.
+    const grid = bd72Grid()!;
+    const posted = structuredClone(grid);
+    expect(posted.images.map(({ columns, rows, box, scale }) => ({ columns, rows, box, scale }))).toEqual(grid.images.map(({ columns, rows, box, scale }) => ({ columns, rows, box, scale })));
+    // Compared by hand: toEqual takes seconds over the hundred thousand shifts.
+    const sameShifts = posted.images.every((image, i) =>
+      (['latitude', 'longitude'] as const).every((axis) => image[axis].length === image.columns * image.rows && Array.from(image[axis]).every((shift, node) => shift === grid.images[i][axis][node])),
+    );
+    expect(sameShifts).toBe(true);
 
     const l72: Vec2[] = points.map((p) => [p[0], p[1]]);
     const forward = transform('EPSG:31370', 'EPSG:3812', l72);

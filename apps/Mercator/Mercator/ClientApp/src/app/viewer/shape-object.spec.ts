@@ -339,6 +339,17 @@ describe('rowChanges', () => {
     );
   });
 
+  it('takes an empty number, height and comment as none, and shows no height as an empty field (surveying PRD D1)', () => {
+    const rows = [row('comment', 'text', 'gb'), row('pointNumber', 'text', '12', { section: 'geometry' }), row('pointHeight', 'number', '', { section: 'geometry' })];
+    const object = load(context(rows));
+    expect(attribute(object, 'PointHeight').value).toBeNull();
+    expect(attribute(object, 'PointNumber').value).toBe('12');
+    const emptied = posted(object, { Comment: '', PointNumber: null, PointHeight: '' });
+    expect(rowChanges(emptied, ['Comment', 'PointNumber', 'PointHeight'], () => rows, 'deg')).toEqual(
+      new Map([['', [{ key: 'comment', value: '' }, { key: 'pointNumber', value: '' }, { key: 'pointHeight', value: '' }]]]),
+    );
+  });
+
   it('refuses an attribute whose row the shapes do not have', () => {
     const object = posted(load(context()), { Radius: 3 });
     const refused = rowChanges(object, ['Radius'], () => LINE_ROWS, 'deg') as SparkClientRefusal;

@@ -1,6 +1,6 @@
 import type { ButtonBarCommand } from '@mintplayer/ng-bootstrap/button-bar';
 import { STYLE_DRAWING_COMMANDS } from '../viewer/style-protocol';
-import { VIEWER_COMMANDS, type ViewerCommand } from '../viewer/viewer-commands';
+import { READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from '../viewer/viewer-commands';
 import { TOOL_ICONS } from './tool-icons';
 import { isMode, modeDisabled, modePressed, type ToolState } from './tool-modes';
 import type { Translate } from './tool-tree';
@@ -9,7 +9,7 @@ import type { Translate } from './tool-tree';
 const TOOLS: ReadonlyMap<string, ViewerCommand> = new Map(VIEWER_COMMANDS.filter((command) => TOOL_ICONS[command.id] !== undefined).map((command) => [command.id, command]));
 
 /** Whether a command needs the lease (§5.36), as `runCommand` decides: a drafting command, or one of the edit group. */
-const needsEditing = (command: ViewerCommand): boolean => command.run !== undefined || command.group === 'edit';
+const needsEditing = (command: ViewerCommand): boolean => (command.run !== undefined || command.group === 'edit') && !READING_COMMAND_IDS.has(command.id);
 
 /** A tool that edits waits for the lease (§5.36); every tool waits for the drawing. */
 const enabled = (command: ViewerCommand, state: ToolState | undefined): boolean =>

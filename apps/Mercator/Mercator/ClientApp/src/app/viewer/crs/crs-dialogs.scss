@@ -1,0 +1,17 @@
+/* The windows for a drawing's coordinate system (surveying PRD M9): what they say stands in paragraphs with even room. */
+.systems {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.note {
+  margin: 0.75rem 0 0;
+  opacity: 0.7;
+}
+
+.report {
+  margin: 0 0 0.75rem;
+  font-variant-numeric: tabular-nums;
+}

@@ -193,7 +193,7 @@ describe('redrawRasters, after a save (§5.36)', () => {
     const plan = planRasters(cells, { t: 4096, r: 16_384 });
     const log: string[] = [];
     const counts = await redrawRasters(plan, new Set(before), changed, { t: 4096, r: 16_384 }, {
-      draw: async (node) => {
+      open: async () => (node) => {
         log.push(`draw ${cellKey(node.node)}`);
         return image(20);
       },
@@ -247,7 +247,8 @@ describe('redrawRasters, after a save (§5.36)', () => {
     const plan = planRasters(grid(), { t: 4096, r: 16_384 })!;
     const missing: string[] = [];
     await redrawRasters(plan, new Set(all), [[100, 100, 200, 100]], { t: 4096, r: 16_384 }, {
-      draw: async (node) => {
+      open: async (cells) => (node) => {
+        expect(node.cells.every((cell) => cells.includes(cell))).toBe(true);
         missing.push(cellKey(node.node));
         return image(20);
       },
@@ -256,6 +257,38 @@ describe('redrawRasters, after a save (§5.36)', () => {
       remove: async () => undefined,
     });
     expect(missing).toHaveLength(4);
+  });
+
+  // Surveying PRD S2: 100,000 points drawn into an open drawing had 70 rasters, and each read its cells again.
+  it('loads the cells of rasters drawn one after another once, as many as B allows', async () => {
+    const opened = async (b: number | undefined): Promise<number[]> => {
+      const limits = { t: 4096, r: 16_384, b };
+      const sizes: number[] = [];
+      let open: readonly number[] = [];
+      const drawn: string[] = [];
+      const plan = planRasters(grid(), limits)!;
+      await redrawRasters(plan, new Set(), [[0, 0, 4000, 4000]], limits, {
+        open: async (cells) => {
+          open = cells;
+          sizes.push(cells.length);
+          return (node) => {
+            expect(node.cells.every((cell) => open.includes(cell))).toBe(true);
+            drawn.push(cellKey(node.node));
+            return image(20);
+          };
+        },
+        load: async () => null,
+        store: async () => undefined,
+        remove: async () => undefined,
+      });
+      expect(drawn).toEqual(plan.children.map((child) => cellKey(child!.node)));
+      return sizes;
+    };
+    const all = await opened(undefined);
+    expect(all).toEqual([16]);
+    const each = planRasters(grid(), { t: 4096, r: 16_384 })!.children.map((child) => child!.loaded);
+    expect(await opened(each[0] + each[1])).toHaveLength(2);
+    expect(await opened(each[0])).toHaveLength(4);
   });
 });
 

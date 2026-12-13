@@ -13,15 +13,11 @@ export function crsRefusal(source: string, target: string): 'crs' | null {
 export const crsUnknown = (source: string, target: string): boolean => source === '' || target === '';
 
 /**
- * The translation a paste applies (D10): 'offset' moves by the page's offset, 'original' not at all, `{ at }` puts the copy's
- * base point, or the lower-left corner of its extents without one, there. The offset is the page's, so the worker
- * never needs the zoom.
+ * The translation a paste applies (D10): 'offset' moves by the page's offset, 'original' not at all. The offset is the page's, so
+ * the worker never needs the zoom.
  */
-export function pasteDelta(mode: ClipboardPasteMode, offset: readonly [number, number], base: readonly [number, number] | null, extents: ClipboardExtents | null): [number, number] {
-  if (mode === 'original') return [0, 0];
-  if (mode === 'offset') return [offset[0], offset[1]];
-  const from = base ?? extents?.min ?? [0, 0];
-  return [mode.at[0] - from[0], mode.at[1] - from[1]];
+export function pasteDelta(mode: ClipboardPasteMode, offset: readonly [number, number]): [number, number] {
+  return mode === 'original' ? [0, 0] : [offset[0], offset[1]];
 }
 
 /** Skipped counts by type name, the lists merged in the order first met. */

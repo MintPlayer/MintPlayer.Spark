@@ -2,7 +2,7 @@ import { CadDocument } from './generated/document';
 import { readDwg } from './generated/io/dwg/dwgreader';
 import { readDxf } from './generated/io/dxf/dxfreader';
 import { Notification, NotificationType } from './generated/io/notification';
-import { readPythagorasDrawing } from './pythagoras/pyt-document';
+import { readPythagorasDrawing, type PytReadOptions } from './pythagoras/pyt-document';
 import { CadRecords, RecordObject } from './records';
 
 // The Mercator content on the wire (docs/mercator_PRD.md D13, D32, D33): an import goes up as the parts of an upload
@@ -20,9 +20,9 @@ export interface CadFileRead {
  * Reads a DWG, a DXF (ASCII or binary) or a Pythagoras drawing by its first bytes, not by its name: a DWG starts with its
  * version (`AC1015`, …), a Pythagoras drawing with `SFS_ADW1`, a binary DXF with its sentinel, an ASCII DXF with a group
  * code. Anything else is refused. What a Pythagoras drawing cannot carry over is a warning; it is built into `template`, the
- * new-drawing template read (`PytReadOptions.document`), when given.
+ * new-drawing template read (`PytReadOptions.document`), when given, with its point labels on `labelLayers`.
  */
-export function readCadFile(bytes: Uint8Array, options: { template?: CadDocument } = {}): CadFileRead {
+export function readCadFile(bytes: Uint8Array, options: { template?: CadDocument; labelLayers?: PytReadOptions['labelLayers'] } = {}): CadFileRead {
   let start = '';
   for (let i = 0; i < Math.min(bytes.length, 32); i++) start += String.fromCharCode(bytes[i]);
   if (/^AC\d{4}/.test(start)) {
@@ -30,7 +30,7 @@ export function readCadFile(bytes: Uint8Array, options: { template?: CadDocument
     return { format: 'dwg', document, notifications };
   }
   if (start.startsWith('SFS_ADW1')) {
-    const { document, notes } = readPythagorasDrawing(bytes, { document: options.template });
+    const { document, notes } = readPythagorasDrawing(bytes, { document: options.template, labelLayers: options.labelLayers });
     return { format: 'pyt', document, notifications: notes.map((note) => new Notification(NotificationType.Warning, note)) };
   }
   if (start.startsWith('AutoCAD Binary DXF') || /^(\xEF\xBB\xBF)?\s*\d+[ \t]*\r?\n/.test(start)) {

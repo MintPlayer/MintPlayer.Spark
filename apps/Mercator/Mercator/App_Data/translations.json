@@ -1,6 +1,18 @@
 {
   "$schema": "../../../../schemas/translations.schema.json",
   "actions": {
+    "CopyCodeLibrary": {
+      "description": {
+        "en": "Copy this library into one of your own, to change it",
+        "fr": "Copier cette bibliothèque dans une bibliothèque à vous, pour la modifier",
+        "nl": "Deze bibliotheek kopiëren naar een eigen bibliotheek, om die aan te passen"
+      },
+      "label": {
+        "en": "Make my own copy",
+        "fr": "Créer ma copie",
+        "nl": "Eigen kopie maken"
+      }
+    },
     "CopyStyle": {
       "description": {
         "en": "Copy this shape's style, to paste it onto other shapes",
@@ -25,6 +37,18 @@
         "en": "Change the name and settings of the selected item",
         "fr": "Modifier le nom et les réglages de l'élément sélectionné",
         "nl": "De naam en instellingen van het geselecteerde item wijzigen"
+      }
+    },
+    "ImportCodeLibrary": {
+      "description": {
+        "en": "Make a library of a Trimble (.fxl) or Pythagoras (.CDF) code file",
+        "fr": "Créer une bibliothèque à partir d'un fichier de codes Trimble (.fxl) ou Pythagoras (.CDF)",
+        "nl": "Een bibliotheek maken van een codebestand van Trimble (.fxl) of Pythagoras (.CDF)"
+      },
+      "label": {
+        "en": "Import",
+        "fr": "Importer",
+        "nl": "Importeren"
       }
     },
     "New": {
@@ -237,15 +261,15 @@
       "fr": "Ajouter un outil à {0}",
       "nl": "Een gereedschap toevoegen aan {0}"
     },
-    "barAdded": {
-      "en": "{0} added to {1}.",
-      "fr": "{0} ajouté à {1}.",
-      "nl": "{0} toegevoegd aan {1}."
-    },
     "barAddGroup": {
       "en": "Add group",
       "fr": "Ajouter un groupe",
       "nl": "Groep toevoegen"
+    },
+    "barAdded": {
+      "en": "{0} added to {1}.",
+      "fr": "{0} ajouté à {1}.",
+      "nl": "{0} toegevoegd aan {1}."
     },
     "barConfirmEmpty": {
       "en": "Take everything out of this window?",
@@ -307,11 +331,6 @@
       "fr": "{0} reste à sa place.",
       "nl": "{0} blijft staan waar het stond."
     },
-    "barMoved": {
-      "en": "{0} moved to position {1} of {2} in {3}.",
-      "fr": "{0} déplacé en position {1} sur {2} dans {3}.",
-      "nl": "{0} verplaatst naar positie {1} van {2} in {3}."
-    },
     "barMovePickedUp": {
       "en": "{0}, picked up, position {1} of {2} in {3}. The arrow keys move it, Enter drops it, Escape puts it back.",
       "fr": "{0}, saisi, position {1} sur {2} dans {3}. Les flèches le déplacent, Entrée le dépose, Échap le remet à sa place.",
@@ -337,6 +356,11 @@
       "fr": "Déplacer avec les flèches",
       "nl": "Verplaatsen met de pijltoetsen"
     },
+    "barMoved": {
+      "en": "{0} moved to position {1} of {2} in {3}.",
+      "fr": "{0} déplacé en position {1} sur {2} dans {3}.",
+      "nl": "{0} verplaatst naar positie {1} van {2} in {3}."
+    },
     "barMoving": {
       "en": "{0}, position {1} of {2} in {3}.",
       "fr": "{0}, position {1} sur {2} dans {3}.",
@@ -347,15 +371,15 @@
       "fr": "Aucun outil ne correspond.",
       "nl": "Geen gereedschap komt overeen."
     },
-    "barRemoved": {
-      "en": "{0} removed from {1}.",
-      "fr": "{0} retiré de {1}.",
-      "nl": "{0} verwijderd uit {1}."
-    },
     "barRemoveGroup": {
       "en": "Remove group",
       "fr": "Retirer le groupe",
       "nl": "Groep verwijderen"
+    },
+    "barRemoved": {
+      "en": "{0} removed from {1}.",
+      "fr": "{0} retiré de {1}.",
+      "nl": "{0} verwijderd uit {1}."
     },
     "barReset": {
       "en": "Reset",
@@ -426,6 +450,16 @@
       "en": "Draw an arc through three points",
       "fr": "Tracer un arc passant par trois points",
       "nl": "Een boog tekenen door drie punten"
+    },
+    "cmdArrangeLabels": {
+      "en": "Arrange labels",
+      "fr": "Disposer les étiquettes",
+      "nl": "Labels schikken"
+    },
+    "cmdArrangeLabelsTitle": {
+      "en": "Put the labels of the selected points where they cover each other the least",
+      "fr": "Placer les étiquettes des points sélectionnés là où elles se recouvrent le moins",
+      "nl": "De labels van de geselecteerde punten zetten waar ze elkaar het minst bedekken"
     },
     "cmdArray": {
       "en": "Array",
@@ -597,6 +631,16 @@
       "fr": "Amener une ligne au point où elle rencontre un autre objet",
       "nl": "Een lijn tot het punt brengen waar ze een ander object ontmoet"
     },
+    "cmdConvertCrs": {
+      "en": "Convert coordinates",
+      "fr": "Convertir les coordonnées",
+      "nl": "Coördinaten omzetten"
+    },
+    "cmdConvertCrsTitle": {
+      "en": "Move the whole drawing to the other Belgian system",
+      "fr": "Déplacer tout le dessin vers l'autre système belge",
+      "nl": "Zet de hele tekening over naar het andere Belgische stelsel"
+    },
     "cmdCopy": {
       "en": "Copy",
       "fr": "Copier",
@@ -646,6 +690,16 @@
       "en": "Divide",
       "fr": "Diviser",
       "nl": "Verdelen"
+    },
+    "cmdDivideParcel": {
+      "en": "Divide a parcel",
+      "fr": "Diviser une parcelle",
+      "nl": "Perceel verdelen"
+    },
+    "cmdDivideParcelTitle": {
+      "en": "Divide a closed shape: move a side parallel to itself, or turn a line around a point, until the part cut off has the area you want",
+      "fr": "Diviser une forme fermée : déplacer un côté parallèlement à lui-même, ou tourner une ligne autour d'un point, jusqu'à ce que la partie coupée ait la surface voulue",
+      "nl": "Een gesloten vorm verdelen: een zijde evenwijdig met zichzelf verschuiven, of een lijn om een punt draaien, tot het afgesneden deel de gewenste oppervlakte heeft"
     },
     "cmdDivideTitle": {
       "en": "Place points that divide an object into equal parts",
@@ -757,6 +811,16 @@
       "fr": "Arrondir l'angle entre deux lignes avec un arc",
       "nl": "De hoek tussen twee lijnen afronden met een boog"
     },
+    "cmdFitPoints": {
+      "en": "Fit onto points",
+      "fr": "Ajuster sur des points",
+      "nl": "Inpassen op punten"
+    },
+    "cmdFitPointsTitle": {
+      "en": "Move, turn and scale the chosen shapes so that their points fall onto other points with the same numbers",
+      "fr": "Déplacer, tourner et mettre à l’échelle les formes choisies pour que leurs points tombent sur d’autres points de même numéro",
+      "nl": "De gekozen vormen verplaatsen, draaien en schalen zodat hun punten op andere punten met hetzelfde nummer vallen"
+    },
     "cmdGroup": {
       "en": "Group",
       "fr": "Groupe",
@@ -806,6 +870,16 @@
       "en": "Import a file into the open drawing",
       "fr": "Importer un fichier dans le dessin ouvert",
       "nl": "Een bestand importeren in de geopende tekening"
+    },
+    "cmdImportPoints": {
+      "en": "Import points",
+      "fr": "Importer des points",
+      "nl": "Punten importeren"
+    },
+    "cmdImportPointsTitle": {
+      "en": "Import survey points from a coordinate list (CSV, TXT) or a JobXML",
+      "fr": "Importer des points de levé depuis une liste de coordonnées (CSV, TXT) ou un JobXML",
+      "nl": "Meetpunten importeren uit een coördinatenlijst (CSV, TXT) of een JobXML"
     },
     "cmdInsertSymbol": {
       "en": "Insert symbol",
@@ -992,6 +1066,16 @@
       "fr": "Tracer une ligne parallèle à une ligne existante ou tangente à un arc",
       "nl": "Een lijn tekenen evenwijdig aan een bestaande lijn of rakend aan een boog"
     },
+    "cmdParcels": {
+      "en": "Parcels: areas and coordinates",
+      "fr": "Parcelles : surfaces et coordonnées",
+      "nl": "Percelen: oppervlaktes en coördinaten"
+    },
+    "cmdParcelsTitle": {
+      "en": "Areas, perimeters and corners of closed shapes, the area report, and the coordinate file for a cadastral plan",
+      "fr": "Surfaces, périmètres et sommets de formes fermées, le rapport des surfaces et le fichier de coordonnées d'un plan cadastral",
+      "nl": "Oppervlaktes, omtrekken en hoekpunten van gesloten vormen, het oppervlakterapport en het coördinatenbestand voor een kadastraal plan"
+    },
     "cmdPasteAtPoint": {
       "en": "Paste at point",
       "fr": "Coller au point",
@@ -1001,6 +1085,11 @@
       "en": "Paste at original coordinates",
       "fr": "Coller aux coordonnées d'origine",
       "nl": "Plakken op de oorspronkelijke coördinaten"
+    },
+    "cmdPasteSpecial": {
+      "en": "Paste special",
+      "fr": "Collage spécial",
+      "nl": "Plakken speciaal"
     },
     "cmdPasteStyle": {
       "en": "Paste style",
@@ -1046,6 +1135,16 @@
       "en": "Place a point",
       "fr": "Placer un point",
       "nl": "Een punt plaatsen"
+    },
+    "cmdPoints": {
+      "en": "Points list",
+      "fr": "Liste des points",
+      "nl": "Puntenlijst"
+    },
+    "cmdPointsTitle": {
+      "en": "Show the survey points in a list to search, sort and change them",
+      "fr": "Afficher les points de levé dans une liste pour les rechercher, les trier et les modifier",
+      "nl": "De meetpunten in een lijst tonen om ze te zoeken, te sorteren en te wijzigen"
     },
     "cmdPolygon": {
       "en": "Polygon",
@@ -1102,6 +1201,16 @@
       "fr": "Rétablir",
       "nl": "Opnieuw"
     },
+    "cmdRedrawCodes": {
+      "en": "Lines from codes",
+      "fr": "Lignes à partir des codes",
+      "nl": "Lijnen uit codes"
+    },
+    "cmdRedrawCodesTitle": {
+      "en": "What the points' codes leave open, and a redraw of their lines and symbols",
+      "fr": "Ce que les codes des points laissent ouvert, et un nouveau tracé de leurs lignes et symboles",
+      "nl": "Wat de codes van de punten openlaten, en hun lijnen en symbolen opnieuw tekenen"
+    },
     "cmdRemoveSlice": {
       "en": "Remove slice",
       "fr": "Retirer un tronçon",
@@ -1111,6 +1220,16 @@
       "en": "Cut the stretch of an object between two places out of it",
       "fr": "Retirer d'un objet le tronçon entre deux endroits",
       "nl": "Het stuk van een object tussen twee plaatsen wegknippen"
+    },
+    "cmdRenumber": {
+      "en": "Renumber points",
+      "fr": "Renuméroter les points",
+      "nl": "Punten hernummeren"
+    },
+    "cmdRenumberTitle": {
+      "en": "Give survey points other numbers: count on from a number, around a shape, or add an amount",
+      "fr": "Donner d'autres numéros aux points de levé : compter à partir d'un numéro, autour d'une forme, ou ajouter un nombre",
+      "nl": "Meetpunten andere nummers geven: doortellen vanaf een nummer, rond een vorm, of een getal optellen"
     },
     "cmdRepeat": {
       "en": "Repeat last command",
@@ -1187,6 +1306,16 @@
       "fr": "Sélectionner des objets en traçant un rectangle",
       "nl": "Objecten selecteren met een sleeprechthoek"
     },
+    "cmdSetCrs": {
+      "en": "Set the coordinate system",
+      "fr": "Définir le système de coordonnées",
+      "nl": "Coördinatenstelsel instellen"
+    },
+    "cmdSetCrsTitle": {
+      "en": "Say which system the coordinates are in; nothing moves",
+      "fr": "Indiquer dans quel système sont les coordonnées ; rien ne bouge",
+      "nl": "Zeg in welk stelsel de coördinaten staan; er beweegt niets"
+    },
     "cmdSnapPoint": {
       "en": "Mark snap point",
       "fr": "Marquer le point d'accrochage",
@@ -1226,6 +1355,76 @@
       "en": "Move the points inside a crossing window, stretching the objects attached to them",
       "fr": "Déplacer les points d'une fenêtre de capture en étirant les objets qui y sont attachés",
       "nl": "De punten binnen een kruisvenster verplaatsen en de eraan vastzittende objecten rekken"
+    },
+    "cmdSurveyIntersectBearingDistance": {
+      "en": "Intersection of a bearing and a distance",
+      "fr": "Intersection d'un gisement et d'une distance",
+      "nl": "Snijpunt van een richting en een afstand"
+    },
+    "cmdSurveyIntersectBearingDistanceTitle": {
+      "en": "A survey point on the bearing from one known point, at a distance from another",
+      "fr": "Un point de levé sur le gisement d'un point connu, à une distance d'un autre",
+      "nl": "Een meetpunt op de richting vanaf een gekend punt, op een afstand van een ander"
+    },
+    "cmdSurveyIntersectBearings": {
+      "en": "Intersection of two bearings",
+      "fr": "Intersection de deux gisements",
+      "nl": "Snijpunt van twee richtingen"
+    },
+    "cmdSurveyIntersectBearingsTitle": {
+      "en": "A survey point where the bearings from two known points meet",
+      "fr": "Un point de levé là où les gisements depuis deux points connus se coupent",
+      "nl": "Een meetpunt waar de richtingen vanaf twee gekende punten elkaar snijden"
+    },
+    "cmdSurveyIntersectDistances": {
+      "en": "Intersection of two distances",
+      "fr": "Intersection de deux distances",
+      "nl": "Snijpunt van twee afstanden"
+    },
+    "cmdSurveyIntersectDistancesTitle": {
+      "en": "A survey point at a measured distance from each of two known points",
+      "fr": "Un point de levé à une distance mesurée de chacun de deux points connus",
+      "nl": "Een meetpunt op een gemeten afstand van elk van twee gekende punten"
+    },
+    "cmdSurveyInverse": {
+      "en": "Bearing and distance",
+      "fr": "Gisement et distance",
+      "nl": "Richtingshoek en afstand"
+    },
+    "cmdSurveyInverseTitle": {
+      "en": "The bearing and the distance from one point to another, on the command line",
+      "fr": "Le gisement et la distance d'un point à un autre, sur la ligne de commande",
+      "nl": "De richtingshoek en de afstand van een punt naar een ander, op de opdrachtregel"
+    },
+    "cmdSurveyPerpendicularFoot": {
+      "en": "Foot of a perpendicular",
+      "fr": "Pied d'une perpendiculaire",
+      "nl": "Voetpunt van een loodlijn"
+    },
+    "cmdSurveyPerpendicularFootTitle": {
+      "en": "Survey points on a line, straight across from the points you pick",
+      "fr": "Des points de levé sur une ligne, à la perpendiculaire des points choisis",
+      "nl": "Meetpunten op een lijn, loodrecht tegenover de punten die je kiest"
+    },
+    "cmdSurveyPolar": {
+      "en": "Polar point",
+      "fr": "Point polaire",
+      "nl": "Polair punt"
+    },
+    "cmdSurveyPolarTitle": {
+      "en": "A survey point from a known point, by a bearing or an angle, and a distance",
+      "fr": "Un point de levé à partir d'un point connu, par un gisement ou un angle, et une distance",
+      "nl": "Een meetpunt vanaf een gekend punt, met een richtingshoek of een hoek, en een afstand"
+    },
+    "cmdSurveyStation": {
+      "en": "Points along a line",
+      "fr": "Points le long d'une ligne",
+      "nl": "Punten langs een lijn"
+    },
+    "cmdSurveyStationTitle": {
+      "en": "Survey points by their distance along a line and beside it, several in a row",
+      "fr": "Des points de levé par leur distance le long d'une ligne et à côté, plusieurs de suite",
+      "nl": "Meetpunten met hun afstand langs een lijn en ernaast, meerdere na elkaar"
     },
     "cmdTakeCurrentProperties": {
       "en": "Take current properties",
@@ -1432,6 +1631,478 @@
       "fr": "Tracer une droite de construction qui se prolonge à l'infini dans les deux sens",
       "nl": "Een constructielijn tekenen die in beide richtingen oneindig doorloopt"
     },
+    "codeColorOwn": {
+      "en": "A colour of its own",
+      "fr": "Sa propre couleur",
+      "nl": "Een eigen kleur"
+    },
+    "codeColorOwnTitle": {
+      "en": "Without a colour of its own the code is drawn in its layer's",
+      "fr": "Sans couleur propre, le code est dessiné dans celle de son calque",
+      "nl": "Zonder eigen kleur wordt de code getekend in die van zijn laag"
+    },
+    "codeStyleMissing": {
+      "en": "not in your style drawings",
+      "fr": "absent de vos dessins de styles",
+      "nl": "niet in je stijltekeningen"
+    },
+    "codeStyleNone": {
+      "en": "None",
+      "fr": "Aucun",
+      "nl": "Geen"
+    },
+    "codesAdd": {
+      "en": "Add to {0}…",
+      "fr": "Ajouter à {0}…",
+      "nl": "Toevoegen aan {0}…"
+    },
+    "codesAddHere": {
+      "en": "Add for this drawing…",
+      "fr": "Ajouter pour ce dessin…",
+      "nl": "Toevoegen voor deze tekening…"
+    },
+    "codesAddHereTitle": {
+      "en": "Use it as a code in this drawing. This library isn’t yours to change: copy it first if every drawing needs the code.",
+      "fr": "L'utiliser comme code dans ce dessin. Cette bibliothèque n'est pas à toi : copie-la d'abord si chaque dessin a besoin du code.",
+      "nl": "Het als code gebruiken in deze tekening. Deze bibliotheek is niet van jou: kopieer ze eerst als elke tekening de code nodig heeft."
+    },
+    "codesAddOk": {
+      "en": "Add",
+      "fr": "Ajouter",
+      "nl": "Toevoegen"
+    },
+    "codesAddTitle": {
+      "en": "Make it a code of your library. Its colour, style and symbol are set on the library itself.",
+      "fr": "En faire un code de ta bibliothèque. Sa couleur, son style et son symbole se règlent dans la bibliothèque.",
+      "nl": "Er een code van je bibliotheek van maken. Zijn kleur, stijl en symbool stel je in de bibliotheek zelf in."
+    },
+    "codesAll": {
+      "en": "Also redo what was changed or erased by hand",
+      "fr": "Refaire aussi ce qui a été modifié ou effacé à la main",
+      "nl": "Ook opnieuw doen wat met de hand gewijzigd of gewist is"
+    },
+    "codesAllTitle": {
+      "en": "Every line becomes what its codes say, whatever was done to it since",
+      "fr": "Chaque ligne devient ce que disent ses codes, quoi que tu en aies fait depuis",
+      "nl": "Elke lijn wordt wat haar codes zeggen, wat je er intussen ook mee deed"
+    },
+    "codesChange": {
+      "en": "Change",
+      "fr": "Changer",
+      "nl": "Wijzigen"
+    },
+    "codesChanged": {
+      "en": "{0} codes changed since their lines were drawn.",
+      "fr": "{0} codes ont changé depuis que leurs lignes ont été dessinées.",
+      "nl": "{0} codes zijn gewijzigd sinds hun lijnen getekend zijn."
+    },
+    "codesChangedOne": {
+      "en": "1 code changed since its line was drawn.",
+      "fr": "1 code a changé depuis que sa ligne a été dessinée.",
+      "nl": "1 code is gewijzigd sinds zijn lijn getekend is."
+    },
+    "codesCopy": {
+      "en": "Copy from {0}",
+      "fr": "Copier de {0}",
+      "nl": "Kopiëren uit {0}"
+    },
+    "codesCopyHereTitle": {
+      "en": "Use the code for this drawing, as the other library has it",
+      "fr": "Utiliser le code pour ce dessin, tel qu'il est dans l'autre bibliothèque",
+      "nl": "De code voor deze tekening gebruiken, zoals de andere bibliotheek hem heeft"
+    },
+    "codesCopyTitle": {
+      "en": "Add the code to your library, as the other one has it",
+      "fr": "Ajouter le code à ta bibliothèque, tel qu'il est dans l'autre",
+      "nl": "De code aan je bibliotheek toevoegen, zoals de andere hem heeft"
+    },
+    "codesDraw": {
+      "en": "Redraw",
+      "fr": "Redessiner",
+      "nl": "Opnieuw tekenen"
+    },
+    "codesDrawTitle": {
+      "en": "Do this, as one step that you can undo",
+      "fr": "Faire cela, en une étape que tu peux annuler",
+      "nl": "Dit doen, in één stap die je ongedaan kunt maken"
+    },
+    "codesEmpty": {
+      "en": "This file holds no codes.",
+      "fr": "Ce fichier ne contient aucun code.",
+      "nl": "Dit bestand bevat geen codes."
+    },
+    "codesFix": {
+      "en": "Change into {0}",
+      "fr": "Changer en {0}",
+      "nl": "Wijzigen in {0}"
+    },
+    "codesFixEnd": {
+      "en": "End the line at point {1}: {0}",
+      "fr": "Terminer la ligne au point {1} : {0}",
+      "nl": "Lijn beëindigen bij punt {1}: {0}"
+    },
+    "codesFixEnds": {
+      "en": "End each line before it: {0}",
+      "fr": "Terminer chaque ligne précédente : {0}",
+      "nl": "Elke vorige lijn beëindigen: {0}"
+    },
+    "codesFixTitle": {
+      "en": "Change the points' codes so",
+      "fr": "Changer ainsi les codes des points",
+      "nl": "De codes van de punten zo wijzigen"
+    },
+    "codesImportMessage": {
+      "en": "Choose a code file of Trimble (.fxl) or Pythagoras (.CDF). Symbols and line styles the file holds go into a new style drawing.",
+      "fr": "Choisissez un fichier de codes Trimble (.fxl) ou Pythagoras (.CDF). Les symboles et styles de ligne du fichier vont dans un nouveau dessin de styles.",
+      "nl": "Kies een codebestand van Trimble (.fxl) of Pythagoras (.CDF). Symbolen en lijnstijlen uit het bestand komen in een nieuwe stijltekening."
+    },
+    "codesImportTitle": {
+      "en": "Import a code library",
+      "fr": "Importer une bibliothèque de codes",
+      "nl": "Codebibliotheek importeren"
+    },
+    "codesJustPoint": {
+      "en": "Just a point",
+      "fr": "Juste un point",
+      "nl": "Gewoon een punt"
+    },
+    "codesJustPointTitle": {
+      "en": "Leave the code as it is, and draw nothing from it",
+      "fr": "Laisser le code tel quel, et ne rien dessiner à partir de lui",
+      "nl": "De code zo laten, en er niets uit tekenen"
+    },
+    "codesKind": {
+      "en": "What it draws",
+      "fr": "Ce qu'il dessine",
+      "nl": "Wat hij tekent"
+    },
+    "codesKind_Area": {
+      "en": "Area",
+      "fr": "Surface",
+      "nl": "Vlak"
+    },
+    "codesKind_Line": {
+      "en": "Line",
+      "fr": "Ligne",
+      "nl": "Lijn"
+    },
+    "codesKind_Point": {
+      "en": "Point",
+      "fr": "Point",
+      "nl": "Punt"
+    },
+    "codesKnown": {
+      "en": "{0} of {1} coded points are in the library.",
+      "fr": "{0} points codés sur {1} sont dans la bibliothèque.",
+      "nl": "{0} van {1} punten met een code staan in de bibliotheek."
+    },
+    "codesLayer": {
+      "en": "Layer",
+      "fr": "Calque",
+      "nl": "Laag"
+    },
+    "codesLayerTitle": {
+      "en": "The layer it is drawn on. Without one, the current layer.",
+      "fr": "Le calque sur lequel il est dessiné. Sans calque, le calque courant.",
+      "nl": "De laag waarop hij getekend wordt. Zonder laag is dat de huidige laag."
+    },
+    "codesLibrariesFailed": {
+      "en": "Your code libraries could not be read. Without one, the points' lines aren't drawn.",
+      "fr": "Tes bibliothèques de codes n'ont pas pu être lues. Sans elles, les lignes des points ne sont pas dessinées.",
+      "nl": "Je codebibliotheken konden niet gelezen worden. Zonder bibliotheek worden de lijnen van de punten niet getekend."
+    },
+    "codesLibrary": {
+      "en": "Code library",
+      "fr": "Bibliothèque de codes",
+      "nl": "Codebibliotheek"
+    },
+    "codesLibraryKept": {
+      "en": "{0}, as it was drawn",
+      "fr": "{0}, comme dessiné",
+      "nl": "{0}, zoals getekend"
+    },
+    "codesLibraryNone": {
+      "en": "None: only the points",
+      "fr": "Aucune : seulement les points",
+      "nl": "Geen: alleen de punten"
+    },
+    "codesLibraryTitle": {
+      "en": "What the codes mean: which are lines, and the layer, colour and symbol of each",
+      "fr": "Ce que les codes signifient : lesquels sont des lignes, et le calque, la couleur et le symbole de chacun",
+      "nl": "Wat de codes betekenen: welke lijnen zijn, en de laag, kleur en het symbool van elk"
+    },
+    "codesLook": {
+      "en": "Redraw lines…",
+      "fr": "Redessiner les lignes…",
+      "nl": "Lijnen opnieuw tekenen…"
+    },
+    "codesLookTitle": {
+      "en": "Show in the drawing what would change, before anything does",
+      "fr": "Montrer dans le dessin ce qui changerait, avant de changer quoi que ce soit",
+      "nl": "In de tekening tonen wat er zou wijzigen, voor er iets wijzigt"
+    },
+    "codesNewCode": {
+      "en": "The new code",
+      "fr": "Le nouveau code",
+      "nl": "De nieuwe code"
+    },
+    "codesNoPoints": {
+      "en": "No point here has a code.",
+      "fr": "Aucun point ici n'a de code.",
+      "nl": "Geen enkel punt hier heeft een code."
+    },
+    "codesNoProblems": {
+      "en": "The codes leave nothing open.",
+      "fr": "Les codes ne laissent rien ouvert.",
+      "nl": "De codes laten niets open."
+    },
+    "codesNote": {
+      "asPoint": {
+        "en": "Rectangles, texts and points inside a line came in as points:",
+        "fr": "Rectangles, textes et points dans une ligne, repris comme points :",
+        "nl": "Rechthoeken, teksten en punten in een lijn kwamen binnen als punten:"
+      },
+      "attributes": {
+        "en": "Extra questions to the surveyor were not taken over:",
+        "fr": "Les questions supplémentaires au géomètre n'ont pas été reprises :",
+        "nl": "Extra vragen aan de landmeter zijn niet overgenomen:"
+      },
+      "colour": {
+        "en": "Unknown colours:",
+        "fr": "Couleurs inconnues :",
+        "nl": "Onbekende kleuren:"
+      },
+      "duplicate": {
+        "en": "Twice in the file, so only the first was kept:",
+        "fr": "En double dans le fichier, seul le premier a été gardé :",
+        "nl": "Dubbel in het bestand, dus alleen de eerste bleef:"
+      },
+      "fill": {
+        "en": "The filling was not taken over:",
+        "fr": "Le remplissage n'a pas été repris :",
+        "nl": "De vulling is niet overgenomen:"
+      },
+      "labels": {
+        "en": "Texts beside these were not taken over:",
+        "fr": "Les textes à côté n'ont pas été repris :",
+        "nl": "De teksten ernaast zijn niet overgenomen:"
+      },
+      "missingItem": {
+        "en": "Symbols and line styles the file names but does not hold:",
+        "fr": "Symboles et styles de ligne cités mais absents du fichier :",
+        "nl": "Symbolen en lijnstijlen die het bestand noemt maar niet bevat:"
+      },
+      "nothingDrawn": {
+        "en": "Left out, because they draw nothing:",
+        "fr": "Omis, car ils ne dessinent rien :",
+        "nl": "Weggelaten, want ze tekenen niets:"
+      },
+      "ownStyle": {
+        "en": "Drawn with a numbered style of the program. Choose a symbol or line style:",
+        "fr": "Dessinés avec un style numéroté du programme. Choisissez un symbole ou un style de ligne :",
+        "nl": "Getekend met een genummerde stijl van het programma. Kies een symbool of lijnstijl:"
+      },
+      "strayed": {
+        "en": "These symbols were drawn far from their insertion point. Here they are centred on it:",
+        "fr": "Ces symboles étaient dessinés loin de leur point d'insertion. Ici, ils y sont centrés :",
+        "nl": "Deze symbolen waren ver van hun invoegpunt getekend. Hier staan ze er midden op:"
+      },
+      "stretched": {
+        "en": "The program draws these line styles once along the whole line. Here they repeat:",
+        "fr": "Le programme dessine ces styles une seule fois sur toute la ligne. Ici, ils se répètent :",
+        "nl": "Het programma tekent deze lijnstijlen één keer over de hele lijn. Hier herhalen ze zich:"
+      },
+      "symbolSize": {
+        "en": "The surveyor types the symbol’s size, which is 1 here:",
+        "fr": "Le géomètre tape la taille du symbole, ici 1 :",
+        "nl": "De landmeter typt de grootte van het symbool, die hier 1 is:"
+      },
+      "unreadable": {
+        "en": "Left out, because a code has no spaces:",
+        "fr": "Omis, car un code n'a pas d'espaces :",
+        "nl": "Weggelaten, want een code heeft geen spaties:"
+      },
+      "words": {
+        "en": "Words without a counterpart here:",
+        "fr": "Mots sans équivalent ici :",
+        "nl": "Woorden zonder tegenhanger hier:"
+      }
+    },
+    "codesNoteGroups": {
+      "en": "Symbols and line styles come from these style drawings. Import the Pythagoras library (.LIB) on My drawings if you don’t have them yet:",
+      "fr": "Les symboles et styles de ligne viennent de ces dessins de styles. Importez la bibliothèque Pythagoras (.LIB) dans Mes dessins si vous ne les avez pas encore :",
+      "nl": "Symbolen en lijnstijlen komen uit deze stijltekeningen. Importeer de Pythagoras-bibliotheek (.LIB) bij Mijn tekeningen als je ze nog niet hebt:"
+    },
+    "codesOpen": {
+      "en": "open in the codes",
+      "fr": "à voir dans les codes",
+      "nl": "open in de codes"
+    },
+    "codesOther": {
+      "en": "Another code…",
+      "fr": "Un autre code…",
+      "nl": "Andere code…"
+    },
+    "codesOtherTitle": {
+      "en": "Type the code these points should have",
+      "fr": "Taper le code que ces points devraient avoir",
+      "nl": "Typ de code die deze punten moeten hebben"
+    },
+    "codesPlanAdded": {
+      "en": "New lines: {0}",
+      "fr": "Nouvelles lignes : {0}",
+      "nl": "Nieuwe lijnen: {0}"
+    },
+    "codesPlanByHand": {
+      "en": "Changed by hand, and left alone: {0}",
+      "fr": "Modifiées à la main, laissées telles quelles : {0}",
+      "nl": "Met de hand gewijzigd, en zo gelaten: {0}"
+    },
+    "codesPlanChanged": {
+      "en": "Lines that change: {0}",
+      "fr": "Lignes modifiées : {0}",
+      "nl": "Lijnen die wijzigen: {0}"
+    },
+    "codesPlanErased": {
+      "en": "Erased by hand, and left out: {0}",
+      "fr": "Effacées à la main, laissées de côté : {0}",
+      "nl": "Met de hand gewist, en weggelaten: {0}"
+    },
+    "codesPlanLocked": {
+      "en": "Left as they are, on layers that aren't in the Edit state: {0}",
+      "fr": "Laissés tels quels, sur des calques qui ne sont pas en état Modifier : {0}",
+      "nl": "Zo gelaten, op lagen die niet op Bewerken staan: {0}"
+    },
+    "codesPlanNothing": {
+      "en": "The lines are as the codes say.",
+      "fr": "Les lignes sont comme le disent les codes.",
+      "nl": "De lijnen zijn zoals de codes zeggen."
+    },
+    "codesPlanPoints": {
+      "en": "Points that look different: {0}",
+      "fr": "Points dont l'aspect change : {0}",
+      "nl": "Punten die er anders uitzien: {0}"
+    },
+    "codesPlanRemoved": {
+      "en": "Lines that go: {0}",
+      "fr": "Lignes supprimées : {0}",
+      "nl": "Lijnen die verdwijnen: {0}"
+    },
+    "codesPlanSelect": {
+      "en": "Select",
+      "fr": "Sélectionner",
+      "nl": "Selecteren"
+    },
+    "codesPlanSelectTitle": {
+      "en": "Select these lines in the drawing",
+      "fr": "Sélectionner ces lignes dans le dessin",
+      "nl": "Deze lijnen selecteren in de tekening"
+    },
+    "codesPointTitle": {
+      "en": "Choose for this point only. A second click chooses for all of them again.",
+      "fr": "Choisir pour ce point seulement. Un second clic choisit à nouveau pour tous.",
+      "nl": "Kies alleen voor dit punt. Met een tweede klik kies je weer voor allemaal."
+    },
+    "codesPoints": {
+      "en": "The points",
+      "fr": "Les points",
+      "nl": "De punten"
+    },
+    "codesPointsMore": {
+      "en": "{0} more",
+      "fr": "{0} de plus",
+      "nl": "nog {0}"
+    },
+    "codesPointsMoreTitle": {
+      "en": "Show more of the points",
+      "fr": "Afficher plus de points",
+      "nl": "Meer van de punten tonen"
+    },
+    "codesProblem_arc": {
+      "en": "The arc points from “{0}” on make no arc: that takes three of them, or six. Straight lines join them.",
+      "fr": "Les points d'arc à partir de « {0} » ne forment pas d'arc : il en faut trois, ou six. Des droites les relient.",
+      "nl": "De boogpunten vanaf “{0}” vormen geen boog: daarvoor zijn er drie nodig, of zes. Rechte lijnen verbinden ze."
+    },
+    "codesProblem_endAlone": {
+      "en": "“{0}” ends a line that was never started.",
+      "fr": "« {0} » termine une ligne qui n'a jamais commencé.",
+      "nl": "“{0}” beëindigt een lijn die nooit gestart is."
+    },
+    "codesProblem_neverEnded": {
+      "en": "The line that ends at “{0}” has no end in the codes. It is drawn up to there.",
+      "fr": "La ligne qui s'arrête à « {0} » n'a pas de fin dans les codes. Elle est dessinée jusque-là.",
+      "nl": "De lijn die bij “{0}” ophoudt, heeft geen einde in de codes. Ze wordt tot daar getekend."
+    },
+    "codesProblem_startAgain": {
+      "en": "“{0}” starts a line right after another start: is it one line, or are there two?",
+      "fr": "« {0} » commence une ligne juste après un autre début : une seule ligne, ou deux ?",
+      "nl": "“{0}” start een lijn vlak na een andere start: is het één lijn, of zijn het er twee?"
+    },
+    "codesProblem_startLater": {
+      "en": "“{0}” starts a new line, and the one before it was never ended.",
+      "fr": "« {0} » commence une nouvelle ligne, et la précédente n'a jamais été terminée.",
+      "nl": "“{0}” start een nieuwe lijn, en de vorige is nooit beëindigd."
+    },
+    "codesProblem_unknown": {
+      "en": "“{0}” is not in the library.",
+      "fr": "« {0} » ne figure pas dans la bibliothèque.",
+      "nl": "“{0}” staat niet in de bibliotheek."
+    },
+    "codesProblemsMore": {
+      "en": "And {0} more.",
+      "fr": "Et {0} autres.",
+      "nl": "En nog {0}."
+    },
+    "codesRedrawFailed": {
+      "en": "The lines could not be worked out. The drawing is as it was.",
+      "fr": "Les lignes n'ont pas pu être calculées. Le dessin est resté tel quel.",
+      "nl": "De lijnen konden niet bepaald worden. De tekening is zoals ze was."
+    },
+    "codesRight": {
+      "en": "It is right so",
+      "fr": "C'est juste ainsi",
+      "nl": "Het klopt zo"
+    },
+    "codesRightTitle": {
+      "en": "Take this off the list, and leave the codes as they are",
+      "fr": "Retirer ceci de la liste, et laisser les codes tels quels",
+      "nl": "Dit van de lijst halen, en de codes zo laten"
+    },
+    "codesSurvey": {
+      "en": "Survey {0}: {1} points",
+      "fr": "Levé {0} : {1} points",
+      "nl": "Opmeting {0}: {1} punten"
+    },
+    "codesSurveyNone": {
+      "en": "Points of no survey: {0}",
+      "fr": "Points sans levé : {0}",
+      "nl": "Punten zonder opmeting: {0}"
+    },
+    "codesUnreadable": {
+      "en": "This is no code file of Trimble or Pythagoras that Mercator can read.",
+      "fr": "Ce n'est pas un fichier de codes Trimble ou Pythagoras que Mercator sait lire.",
+      "nl": "Dit is geen codebestand van Trimble of Pythagoras dat Mercator kan lezen."
+    },
+    "codesWriting": {
+      "en": "Written as",
+      "fr": "Écriture",
+      "nl": "Schrijfwijze"
+    },
+    "codesWritingGlued": {
+      "en": "In one word, as gbs: {0} lines",
+      "fr": "En un mot, comme gbs : {0} lignes",
+      "nl": "In één woord, zoals gbs: {0} lijnen"
+    },
+    "codesWritingSpaced": {
+      "en": "With a space, as gb s: {0} lines",
+      "fr": "Avec un espace, comme gb s : {0} lignes",
+      "nl": "Met een spatie, zoals gb s: {0} lijnen"
+    },
+    "codesWritingTitle": {
+      "en": "Whether a start or an end stands against the code, or behind a space",
+      "fr": "Si un début ou une fin est collé au code, ou derrière un espace",
+      "nl": "Of een start of een einde aan de code vast staat, of achter een spatie"
+    },
     "commandCancelled": {
       "en": "*Cancelled*",
       "fr": "*Annulé*",
@@ -1577,10 +2248,165 @@
       "fr": "Commentaire",
       "nl": "Opmerking"
     },
+    "convertCancelTitle": {
+      "en": "Stop; the drawing stays as it is",
+      "fr": "Arrêter ; le dessin reste tel quel",
+      "nl": "Stoppen; de tekening blijft zoals ze is"
+    },
+    "convertDone": {
+      "en": "Shapes converted: {0}.",
+      "fr": "Formes converties : {0}.",
+      "nl": "Omgezette vormen: {0}."
+    },
+    "convertEntities": {
+      "en": "Converting the shapes",
+      "fr": "Conversion des formes",
+      "nl": "De vormen omzetten"
+    },
+    "convertExact": {
+      "en": "Every shape is right to within 0.1 mm.",
+      "fr": "Chaque forme est exacte à 0,1 mm près.",
+      "nl": "Elke vorm klopt tot op 0,1 mm."
+    },
+    "convertLargest": {
+      "en": "The largest difference is {0} mm ({1}). Corners and points are exact; a large arc or a long line bends a little.",
+      "fr": "La plus grande différence est de {0} mm ({1}). Les sommets et les points sont exacts ; un grand arc ou une longue ligne se courbe un peu.",
+      "nl": "Het grootste verschil is {0} mm ({1}). Hoeken en punten kloppen exact; een grote boog of een lange lijn buigt een beetje."
+    },
+    "convertLead": {
+      "en": "This moves the whole drawing from {0} to {1}, point by point through NGI's grid.",
+      "fr": "Ceci déplace tout le dessin de {0} vers {1}, point par point à travers la grille de l'IGN.",
+      "nl": "Dit zet de hele tekening over van {0} naar {1}, punt per punt via het raster van het NGI."
+    },
+    "convertNoGrid": {
+      "en": "NGI's grid could not be loaded. Without it the drawing would end up 10 to 30 cm off, so nothing was converted. Try again in a moment.",
+      "fr": "La grille de l'IGN n'a pas pu être chargée. Sans elle, le dessin serait décalé de 10 à 30 cm ; rien n'a donc été converti. Réessayez dans un instant.",
+      "nl": "Het grid van het NGI kon niet geladen worden. Zonder dat grid zou de tekening 10 tot 30 cm afwijken, dus er is niets omgezet. Probeer het zo dadelijk opnieuw."
+    },
+    "convertNoSnapshot": {
+      "en": "The snapshot couldn't be taken, so nothing was replaced.",
+      "fr": "L'instantané n'a pas pu être pris, donc rien n'a été remplacé.",
+      "nl": "De momentopname kon niet gemaakt worden, dus er is niets vervangen."
+    },
+    "convertNote": {
+      "en": "Heights stay as they are. You see what the conversion does before anything is replaced.",
+      "fr": "Les altitudes restent telles quelles. Vous voyez ce que fait la conversion avant tout remplacement.",
+      "nl": "Hoogtes blijven zoals ze zijn. Je ziet wat de omzetting doet voor er iets vervangen wordt."
+    },
+    "convertNowhere": {
+      "en": "No shape lies where {0} has its coordinates, so there is nothing to convert. Set the drawing's system first.",
+      "fr": "Aucune forme ne se trouve là où {0} a ses coordonnées : il n'y a rien à convertir. Définissez d'abord le système du dessin.",
+      "nl": "Geen enkele vorm ligt waar {0} zijn coördinaten heeft, dus er valt niets om te zetten. Stel eerst het stelsel van de tekening in."
+    },
+    "convertOutside": {
+      "en": "{0} shapes lie outside the area of NGI's grid. They are 11 to 30 cm off.",
+      "fr": "{0} formes se trouvent en dehors de la zone de la grille de l'IGN. Elles sont décalées de 11 à 30 cm.",
+      "nl": "{0} vormen liggen buiten het gebied van het NGI-raster. Ze zitten er 11 tot 30 cm naast."
+    },
+    "convertOutsideOne": {
+      "en": "One shape lies outside the area of NGI's grid. It is 11 to 30 cm off.",
+      "fr": "Une forme se trouve en dehors de la zone de la grille de l'IGN. Elle est décalée de 11 à 30 cm.",
+      "nl": "Eén vorm ligt buiten het gebied van het NGI-raster. Ze zit er 11 tot 30 cm naast."
+    },
+    "convertRead": {
+      "en": "Reading the drawing",
+      "fr": "Lecture du dessin",
+      "nl": "De tekening lezen"
+    },
+    "convertRefused": {
+      "en": "These can't be converted and would be left out: {0}.",
+      "fr": "Ceux-ci ne peuvent pas être convertis et seraient omis : {0}.",
+      "nl": "Deze kunnen niet omgezet worden en zouden wegvallen: {0}."
+    },
+    "convertReplace": {
+      "en": "Replace the drawing",
+      "fr": "Remplacer le dessin",
+      "nl": "De tekening vervangen"
+    },
+    "convertReplaceNote": {
+      "en": "A snapshot keeps the drawing as it is now. To go back, restore it under Snapshots: Undo doesn't reach that far.",
+      "fr": "Un instantané conserve le dessin tel qu'il est maintenant. Pour revenir en arrière, restaurez-le sous Instantanés : Annuler ne remonte pas jusque-là.",
+      "nl": "Een momentopname bewaart de tekening zoals ze nu is. Wil je terug, zet die dan terug onder Momentopnamen: Ongedaan maken gaat niet zo ver."
+    },
+    "convertReplaceTitle": {
+      "en": "Take a snapshot, then put the converted drawing in its place",
+      "fr": "Prendre un instantané, puis mettre le dessin converti à sa place",
+      "nl": "Een momentopname maken en dan de omgezette tekening in de plaats zetten"
+    },
+    "convertSetFirst": {
+      "en": "Set the right system first.",
+      "fr": "Définissez d'abord le bon système.",
+      "nl": "Stel eerst het juiste stelsel in."
+    },
+    "convertSnapshot": {
+      "en": "Before converting to {0}",
+      "fr": "Avant la conversion vers {0}",
+      "nl": "Voor het omzetten naar {0}"
+    },
+    "convertStart": {
+      "en": "Convert",
+      "fr": "Convertir",
+      "nl": "Omzetten"
+    },
+    "convertStartTitle": {
+      "en": "Convert the drawing, and show the result before anything is replaced",
+      "fr": "Convertir le dessin et montrer le résultat avant tout remplacement",
+      "nl": "De tekening omzetten, en het resultaat tonen voor er iets vervangen wordt"
+    },
+    "convertUnknown": {
+      "en": "Mercator doesn't know {0}, so it can't convert this drawing.",
+      "fr": "Mercator ne connaît pas {0} et ne peut donc pas convertir ce dessin.",
+      "nl": "Mercator kent {0} niet en kan deze tekening dus niet omzetten."
+    },
+    "convertUnsaved": {
+      "en": "The last changes couldn't be saved, so nothing was done. Try again once they are.",
+      "fr": "Les dernières modifications n'ont pas pu être enregistrées, donc rien n'a été fait. Réessayez quand elles le seront.",
+      "nl": "De laatste wijzigingen konden niet bewaard worden, dus er is niets gedaan. Probeer het opnieuw zodra dat wel lukt."
+    },
     "coordinateApproximate": {
       "en": "Approximate: without NGI's grid, Lambert 72 is 10 to 30 cm off",
       "fr": "Approximatif : sans la grille de l'IGN, Lambert 72 s'écarte de 10 à 30 cm",
       "nl": "Benaderd: zonder het grid van het NGI wijkt Lambert 72 10 tot 30 cm af"
+    },
+    "crsCancelTitle": {
+      "en": "Close without changing the system",
+      "fr": "Fermer sans changer le système",
+      "nl": "Sluiten zonder het stelsel te wijzigen"
+    },
+    "crsLiesElsewhere": {
+      "en": "The shapes lie where {0} has its coordinates, not {1}.",
+      "fr": "Les formes se trouvent là où {0} a ses coordonnées, pas {1}.",
+      "nl": "De vormen liggen waar {0} zijn coördinaten heeft, niet {1}."
+    },
+    "crsLiesNowhere": {
+      "en": "The shapes don't lie where {0} has its coordinates. The drawing may have coordinates of its own.",
+      "fr": "Les formes ne se trouvent pas là où {0} a ses coordonnées. Le dessin a peut-être ses propres coordonnées.",
+      "nl": "De vormen liggen niet waar {0} zijn coördinaten heeft. Misschien heeft de tekening eigen coördinaten."
+    },
+    "crsSetApply": {
+      "en": "Set",
+      "fr": "Définir",
+      "nl": "Instellen"
+    },
+    "crsSetApplyTitle": {
+      "en": "Set the chosen system; nothing moves",
+      "fr": "Définir le système choisi ; rien ne bouge",
+      "nl": "Het gekozen stelsel instellen; er beweegt niets"
+    },
+    "crsSetLead": {
+      "en": "Which system are this drawing's coordinates in?",
+      "fr": "Dans quel système sont les coordonnées de ce dessin ?",
+      "nl": "In welk stelsel staan de coördinaten van deze tekening?"
+    },
+    "crsSetNote": {
+      "en": "This moves nothing. To move the drawing to another system, use \"Convert coordinates\".",
+      "fr": "Rien ne bouge. Pour déplacer le dessin vers un autre système, utilisez « Convertir les coordonnées ».",
+      "nl": "Er beweegt niets. Wil je de tekening naar een ander stelsel verplaatsen, gebruik dan \"Coördinaten omzetten\"."
+    },
+    "crsSystemTitle": {
+      "en": "The system of the drawing's coordinates",
+      "fr": "Le système des coordonnées du dessin",
+      "nl": "Het stelsel van de coördinaten van de tekening"
     },
     "crsUnverified": {
       "en": "unverified",
@@ -1791,6 +2617,326 @@
       "en": "Reading cells",
       "fr": "Lecture des cellules",
       "nl": "Cellen lezen"
+    },
+    "fitAmbiguous": {
+      "en": "These numbers occur more than once and are not paired:",
+      "fr": "Ces numéros apparaissent plusieurs fois et ne sont pas associés :",
+      "nl": "Deze nummers komen meer dan eens voor en worden niet gepaard:"
+    },
+    "fitAmbiguousClipboard": {
+      "en": "on the clipboard",
+      "fr": "dans le presse-papiers",
+      "nl": "op het klembord"
+    },
+    "fitAmbiguousDrawing": {
+      "en": "in the drawing",
+      "fr": "dans le dessin",
+      "nl": "in de tekening"
+    },
+    "fitAmbiguousShapes": {
+      "en": "on the shapes",
+      "fr": "sur les formes",
+      "nl": "op de vormen"
+    },
+    "fitApply": {
+      "en": "Fit",
+      "fr": "Ajuster",
+      "nl": "Inpassen"
+    },
+    "fitApplyTitle": {
+      "en": "Move the shapes. This is one step that can be undone.",
+      "fr": "Déplacer les formes. C’est une seule étape annulable.",
+      "nl": "De vormen verplaatsen. Dit is één stap die ongedaan gemaakt kan worden."
+    },
+    "fitCancelTitle": {
+      "en": "Close without changing anything",
+      "fr": "Fermer sans rien changer",
+      "nl": "Sluiten zonder iets te wijzigen"
+    },
+    "fitDistance": {
+      "en": "Distance",
+      "fr": "Distance",
+      "nl": "Afstand"
+    },
+    "fitLeaveOutFirst": {
+      "en": "leave out first",
+      "fr": "à exclure en premier",
+      "nl": "eerst weglaten"
+    },
+    "fitLeaveOutFirstTitle": {
+      "en": "The pair with the largest distance left. Nothing is left out by itself.",
+      "fr": "La paire avec la plus grande distance restante. Rien n’est exclu automatiquement.",
+      "nl": "Het paar met de grootste resterende afstand. Er wordt niets vanzelf weggelaten."
+    },
+    "fitMirrored": {
+      "en": "This fit would turn the drawing over. Shapes can’t be mirrored here: leave out the pair that causes it, or check the numbers.",
+      "fr": "Cet ajustement retournerait le dessin. Les formes ne peuvent pas être inversées ici : excluez la paire en cause, ou vérifiez les numéros.",
+      "nl": "Deze inpassing zou de tekening omkeren. Vormen kunnen hier niet gespiegeld worden: laat het paar weg dat het veroorzaakt, of controleer de nummers."
+    },
+    "fitNo": {
+      "en": "no",
+      "fr": "non",
+      "nl": "nee"
+    },
+    "fitNoPairs": {
+      "en": "No pairs yet. A pair needs a survey point on the shapes and another point with the same number elsewhere in the drawing. Pick points to add pairs by hand.",
+      "fr": "Pas encore de paires. Une paire demande un point de levé sur les formes et un autre point de même numéro ailleurs dans le dessin. Choisissez des points pour ajouter des paires à la main.",
+      "nl": "Nog geen paren. Een paar heeft een meetpunt op de vormen nodig en een ander punt met hetzelfde nummer elders in de tekening. Kies punten om paren met de hand toe te voegen."
+    },
+    "fitNone": {
+      "en": "none",
+      "fr": "aucun",
+      "nl": "geen"
+    },
+    "fitNumber": {
+      "en": "Number",
+      "fr": "Numéro",
+      "nl": "Nummer"
+    },
+    "fitOutside": {
+      "en": "Outside the tolerance",
+      "fr": "Hors tolérance",
+      "nl": "Buiten de tolerantie"
+    },
+    "fitPick": {
+      "en": "Pick points",
+      "fr": "Choisir des points",
+      "nl": "Punten kiezen"
+    },
+    "fitPickTitle": {
+      "en": "Click or type pairs of points in the drawing; this form comes back with everything as it is",
+      "fr": "Cliquer ou saisir des paires de points dans le dessin ; ce formulaire revient avec tout tel quel",
+      "nl": "Paren punten in de tekening klikken of typen; dit formulier komt terug met alles zoals het was"
+    },
+    "fitPicked": {
+      "en": "Picked",
+      "fr": "Choisi",
+      "nl": "Gekozen"
+    },
+    "fitReading": {
+      "en": "The points are being read…",
+      "fr": "Lecture des points…",
+      "nl": "De punten worden gelezen…"
+    },
+    "fitRefused_coincident-points": {
+      "en": "The points lie on one spot.",
+      "fr": "Les points sont au même endroit.",
+      "nl": "De punten liggen op één plek."
+    },
+    "fitRefused_collinear-points": {
+      "en": "The points lie on one line: an affine fit needs points that spread.",
+      "fr": "Les points sont alignés : un ajustement affine demande des points répartis.",
+      "nl": "De punten liggen op één lijn: een affiene inpassing heeft verspreide punten nodig."
+    },
+    "fitRefused_invalid-scale": {
+      "en": "The scale must be a number above zero.",
+      "fr": "L’échelle doit être un nombre supérieur à zéro.",
+      "nl": "De schaal moet een getal boven nul zijn."
+    },
+    "fitRefused_not-finite": {
+      "en": "A coordinate is no number.",
+      "fr": "Une coordonnée n’est pas un nombre.",
+      "nl": "Een coördinaat is geen getal."
+    },
+    "fitRefused_too-few-points": {
+      "en": "Not enough pairs: {0} are needed, {1} take part.",
+      "fr": "Pas assez de paires : {0} sont nécessaires, {1} participent.",
+      "nl": "Te weinig paren: er zijn er {0} nodig, {1} doen mee."
+    },
+    "fitReportAffine": {
+      "en": "Fit onto points: affine",
+      "fr": "Ajustement sur des points : affine",
+      "nl": "Inpassing op punten: affien"
+    },
+    "fitReportHelmert": {
+      "en": "Fit onto points: move and turn",
+      "fr": "Ajustement sur des points : déplacer et tourner",
+      "nl": "Inpassing op punten: verplaatsen en draaien"
+    },
+    "fitReportHelmertScale": {
+      "en": "Fit onto points: move, turn and scale",
+      "fr": "Ajustement sur des points : déplacer, tourner et mettre à l’échelle",
+      "nl": "Inpassing op punten: verplaatsen, draaien en schalen"
+    },
+    "fitReportHtml": {
+      "en": "Report (HTML)",
+      "fr": "Rapport (HTML)",
+      "nl": "Verslag (HTML)"
+    },
+    "fitReportHtmlTitle": {
+      "en": "Save the computation as a page that opens in a browser or Word",
+      "fr": "Enregistrer le calcul en page qui s’ouvre dans un navigateur ou Word",
+      "nl": "De berekening bewaren als pagina die opent in een browser of Word"
+    },
+    "fitReportLeaveOutFirst": {
+      "en": "The pair to leave out first: {0}.",
+      "fr": "La paire à exclure en premier : {0}.",
+      "nl": "Het paar om eerst weg te laten: {0}."
+    },
+    "fitReportLeftOut": {
+      "en": "Pairs left out",
+      "fr": "Paires exclues",
+      "nl": "Paren weggelaten"
+    },
+    "fitReportMirrored": {
+      "en": "Turned over",
+      "fr": "Retourné",
+      "nl": "Omgekeerd"
+    },
+    "fitReportNotTaken": {
+      "en": "left out",
+      "fr": "exclue",
+      "nl": "weggelaten"
+    },
+    "fitReportPairs": {
+      "en": "Pairs",
+      "fr": "Paires",
+      "nl": "Paren"
+    },
+    "fitReportRedundancy": {
+      "en": "Redundancy",
+      "fr": "Redondance",
+      "nl": "Overbepaling"
+    },
+    "fitReportRotation": {
+      "en": "Rotation",
+      "fr": "Rotation",
+      "nl": "Rotatie"
+    },
+    "fitReportScale": {
+      "en": "Scale",
+      "fr": "Échelle",
+      "nl": "Schaal"
+    },
+    "fitReportScaleX": {
+      "en": "Scale along x",
+      "fr": "Échelle selon x",
+      "nl": "Schaal langs x"
+    },
+    "fitReportScaleY": {
+      "en": "Scale along y",
+      "fr": "Échelle selon y",
+      "nl": "Schaal langs y"
+    },
+    "fitReportShiftX": {
+      "en": "Shift in x",
+      "fr": "Décalage en x",
+      "nl": "Verschuiving in x"
+    },
+    "fitReportShiftY": {
+      "en": "Shift in y",
+      "fr": "Décalage en y",
+      "nl": "Verschuiving in y"
+    },
+    "fitReportSigma": {
+      "en": "Standard deviation of unit weight",
+      "fr": "Écart type de poids unitaire",
+      "nl": "Standaardafwijking van het eenheidsgewicht"
+    },
+    "fitReportSkew": {
+      "en": "Skew",
+      "fr": "Obliquité",
+      "nl": "Scheefheid"
+    },
+    "fitReportTaken": {
+      "en": "took part",
+      "fr": "utilisée",
+      "nl": "deed mee"
+    },
+    "fitReportText": {
+      "en": "Report (text)",
+      "fr": "Rapport (texte)",
+      "nl": "Verslag (tekst)"
+    },
+    "fitReportTextTitle": {
+      "en": "Save the computation as a text file",
+      "fr": "Enregistrer le calcul en fichier texte",
+      "nl": "De berekening bewaren als tekstbestand"
+    },
+    "fitReportUsed": {
+      "en": "Pairs that took part",
+      "fr": "Paires utilisées",
+      "nl": "Paren die meededen"
+    },
+    "fitScale": {
+      "en": "Scale",
+      "fr": "Échelle",
+      "nl": "Schaal"
+    },
+    "fitScaleTitle": {
+      "en": "The scale the shapes get, as a factor: 1 leaves the size",
+      "fr": "L’échelle que reçoivent les formes, en facteur : 1 garde la taille",
+      "nl": "De schaal die de vormen krijgen, als factor: 1 laat de grootte"
+    },
+    "fitState": {
+      "en": "Remark",
+      "fr": "Remarque",
+      "nl": "Opmerking"
+    },
+    "fitSummary": {
+      "en": "{0} pairs. Largest distance left: {1}.",
+      "fr": "{0} paires. Plus grande distance restante : {1}.",
+      "nl": "{0} paren. Grootste resterende afstand: {1}."
+    },
+    "fitTake": {
+      "en": "Take part",
+      "fr": "Participe",
+      "nl": "Doet mee"
+    },
+    "fitTakeAllTitle": {
+      "en": "Take all pairs, or none",
+      "fr": "Prendre toutes les paires, ou aucune",
+      "nl": "Alle paren laten meedoen, of geen enkel"
+    },
+    "fitTakeTitle": {
+      "en": "Leave this pair out of the fit, or take it part again",
+      "fr": "Exclure cette paire de l’ajustement, ou la reprendre",
+      "nl": "Dit paar buiten de inpassing laten, of weer laten meedoen"
+    },
+    "fitTolerance": {
+      "en": "Tolerance",
+      "fr": "Tolérance",
+      "nl": "Tolerantie"
+    },
+    "fitToleranceTitle": {
+      "en": "The distance a pair may keep, in your length unit. Pairs beyond it are marked. Empty for none.",
+      "fr": "La distance qu’une paire peut garder, dans votre unité de longueur. Les paires au-delà sont marquées. Vide pour aucune.",
+      "nl": "De afstand die een paar mag overhouden, in je lengte-eenheid. Paren erboven worden gemarkeerd. Leeg voor geen."
+    },
+    "fitWay": {
+      "en": "Fit",
+      "fr": "Ajustement",
+      "nl": "Inpassing"
+    },
+    "fitWayAffine": {
+      "en": "Affine (stretch)",
+      "fr": "Affine (étirement)",
+      "nl": "Affien (rekken)"
+    },
+    "fitWayHelmert": {
+      "en": "Move and turn",
+      "fr": "Déplacer et tourner",
+      "nl": "Verplaatsen en draaien"
+    },
+    "fitWayHelmertGiven": {
+      "en": "Move, turn, given scale",
+      "fr": "Déplacer, tourner, échelle fixée",
+      "nl": "Verplaatsen, draaien, vaste schaal"
+    },
+    "fitWayHelmertScale": {
+      "en": "Move, turn and scale",
+      "fr": "Déplacer, tourner, échelle",
+      "nl": "Verplaatsen, draaien, schalen"
+    },
+    "fitWayTitle": {
+      "en": "What may change: only place and angle, also the scale, or a stretch in two directions",
+      "fr": "Ce qui peut changer : seulement la place et l’angle, aussi l’échelle, ou un étirement dans deux directions",
+      "nl": "Wat mag veranderen: alleen plaats en hoek, ook de schaal, of een rek in twee richtingen"
+    },
+    "fitYes": {
+      "en": "yes",
+      "fr": "oui",
+      "nl": "ja"
     },
     "fmBreadcrumb": {
       "en": "Breadcrumb",
@@ -2082,6 +3228,21 @@
       "fr": "Grille © 2014-2016 Nicolas SIMON, IGN",
       "nl": "Grid © 2014-2016 Nicolas SIMON, NGI"
     },
+    "groundDistance": {
+      "en": "On the ground",
+      "fr": "Sur le terrain",
+      "nl": "Op het terrein"
+    },
+    "groundHeight": {
+      "en": "at a height of {0} m",
+      "fr": "à une altitude de {0} m",
+      "nl": "op een hoogte van {0} m"
+    },
+    "groundHeightUnknown": {
+      "en": "at sea level, as no height is known here",
+      "fr": "au niveau de la mer, car aucune altitude n'est connue ici",
+      "nl": "op zeeniveau, want hier is geen hoogte bekend"
+    },
     "groupSelection": {
       "en": "Group selection",
       "fr": "Sélection de groupe",
@@ -2188,9 +3349,9 @@
       "nl": "De EPSG-code van het coördinatenstelsel van het bestand, zodat het naar dat van de tekening omgezet kan worden"
     },
     "importDialogFileTitle": {
-      "en": "Choose the DWG, DXF or Pythagoras file to import",
-      "fr": "Choisir le fichier DWG, DXF ou Pythagoras à importer",
-      "nl": "Het DWG-, DXF- of Pythagoras-bestand kiezen om te importeren"
+      "en": "Choose the DWG, DXF or Pythagoras file to import. A coordinate list or a JobXML opens the import of points.",
+      "fr": "Choisir le fichier DWG, DXF ou Pythagoras à importer. Une liste de coordonnées ou un JobXML ouvre l'importation de points.",
+      "nl": "Het DWG-, DXF- of Pythagoras-bestand kiezen om te importeren. Een coördinatenlijst of een JobXML opent het importeren van punten."
     },
     "importDialogStartTitle": {
       "en": "Import the chosen file into this drawing",
@@ -2267,6 +3428,536 @@
       "fr": "Quand les deux systèmes de coordonnées sont connus, le fichier est converti vers celui du dessin ; sinon ses coordonnées sont prises dans le système actif.",
       "nl": "Als beide coördinatenstelsels bekend zijn, wordt het bestand naar dat van de tekening omgezet; anders worden de coördinaten in het actieve systeem genomen."
     },
+    "importPointsApproximate": {
+      "en": "Outside NGI's grid: {0}. Converted, those points can be up to 30 cm off.",
+      "fr": "Hors de la grille de l'IGN : {0}. Convertis, ces points peuvent être décalés de 30 cm.",
+      "nl": "Buiten het grid van het NGI: {0}. Omgerekend kunnen die punten tot 30 cm afwijken."
+    },
+    "importPointsAsTheyAre": {
+      "en": "Those of this drawing",
+      "fr": "Celles de ce dessin",
+      "nl": "Die van deze tekening"
+    },
+    "importPointsBad": {
+      "en": "{0} lines can't be read. Correct them here, or they are left out.",
+      "fr": "{0} lignes sont illisibles. Corrigez-les ici, sinon elles ne sont pas importées.",
+      "nl": "{0} regels zijn onleesbaar. Verbeter ze hier, anders worden ze weggelaten."
+    },
+    "importPointsBadLine": {
+      "en": "Line {0}:",
+      "fr": "Ligne {0} :",
+      "nl": "Regel {0}:"
+    },
+    "importPointsBadMore": {
+      "en": "And {0} more.",
+      "fr": "Et {0} autres.",
+      "nl": "En nog {0}."
+    },
+    "importPointsBadOne": {
+      "en": "1 line can't be read. Correct it here, or it is left out.",
+      "fr": "1 ligne est illisible. Corrigez-la ici, sinon elle n'est pas importée.",
+      "nl": "1 regel is onleesbaar. Verbeter hem hier, anders wordt hij weggelaten."
+    },
+    "importPointsBad_short": {
+      "en": "there are too few columns.",
+      "fr": "il y a trop peu de colonnes.",
+      "nl": "er zijn te weinig kolommen."
+    },
+    "importPointsBad_x": {
+      "en": "X is '{0}', which is no number.",
+      "fr": "X est '{0}', ce qui n'est pas un nombre.",
+      "nl": "X is '{0}', en dat is geen getal."
+    },
+    "importPointsBad_y": {
+      "en": "Y is '{0}', which is no number.",
+      "fr": "Y est '{0}', ce qui n'est pas un nombre.",
+      "nl": "Y is '{0}', en dat is geen getal."
+    },
+    "importPointsBad_z": {
+      "en": "the height is '{0}', which is no number.",
+      "fr": "l'altitude est '{0}', ce qui n'est pas un nombre.",
+      "nl": "de hoogte is '{0}', en dat is geen getal."
+    },
+    "importPointsBrokenXml": {
+      "en": "This JobXML is damaged or incomplete.",
+      "fr": "Ce JobXML est endommagé ou incomplet.",
+      "nl": "Deze JobXML is beschadigd of onvolledig."
+    },
+    "importPointsChecking": {
+      "en": "The numbers are being compared with those in the drawing",
+      "fr": "Les numéros sont comparés à ceux du dessin",
+      "nl": "De nummers worden vergeleken met die in de tekening"
+    },
+    "importPointsCodes": {
+      "en": "Lines from the codes",
+      "fr": "Lignes à partir des codes",
+      "nl": "Lijnen uit de codes"
+    },
+    "importPointsColumn": {
+      "en": "Column {0}",
+      "fr": "Colonne {0}",
+      "nl": "Kolom {0}"
+    },
+    "importPointsColumnCode": {
+      "en": "Code",
+      "fr": "Code",
+      "nl": "Code"
+    },
+    "importPointsColumnHorizontal": {
+      "en": "Precision in plan",
+      "fr": "Précision en plan",
+      "nl": "Precisie in het vlak"
+    },
+    "importPointsColumnNumber": {
+      "en": "Number",
+      "fr": "Numéro",
+      "nl": "Nummer"
+    },
+    "importPointsColumnSkip": {
+      "en": "Not used",
+      "fr": "Non utilisée",
+      "nl": "Niet gebruikt"
+    },
+    "importPointsColumnSolution": {
+      "en": "GPS solution",
+      "fr": "Solution GPS",
+      "nl": "GPS-oplossing"
+    },
+    "importPointsColumnTitle": {
+      "en": "What this column holds. Any column can go to X, Y or the height: put the height in Y to draw a facade.",
+      "fr": "Ce que contient cette colonne. Toute colonne peut aller en X, en Y ou en altitude : mettez l'altitude en Y pour dessiner une façade.",
+      "nl": "Wat er in deze kolom staat. Elke kolom kan naar X, Y of de hoogte: zet de hoogte in Y om een gevel te tekenen."
+    },
+    "importPointsColumnVertical": {
+      "en": "Precision in height",
+      "fr": "Précision en altitude",
+      "nl": "Precisie in hoogte"
+    },
+    "importPointsColumnX": {
+      "en": "X (east)",
+      "fr": "X (est)",
+      "nl": "X (oost)"
+    },
+    "importPointsColumnY": {
+      "en": "Y (north)",
+      "fr": "Y (nord)",
+      "nl": "Y (noord)"
+    },
+    "importPointsColumnZ": {
+      "en": "Height",
+      "fr": "Altitude",
+      "nl": "Hoogte"
+    },
+    "importPointsConvert": {
+      "en": "{0}, to be converted",
+      "fr": "{0}, à convertir",
+      "nl": "{0}, om te rekenen"
+    },
+    "importPointsConverted": {
+      "en": "The points are converted from {0} to {1}.",
+      "fr": "Les points sont convertis de {0} en {1}.",
+      "nl": "De punten worden omgerekend van {0} naar {1}."
+    },
+    "importPointsCorrectTitle": {
+      "en": "Correct the line as it should stand in the file, then press Enter",
+      "fr": "Corrigez la ligne telle qu'elle devrait être dans le fichier, puis appuyez sur Entrée",
+      "nl": "Verbeter de regel zoals hij in het bestand hoort te staan en druk op Enter"
+    },
+    "importPointsDecimal": {
+      "en": "Decimal sign",
+      "fr": "Signe décimal",
+      "nl": "Decimaalteken"
+    },
+    "importPointsDecimalComma": {
+      "en": "Comma (1,5)",
+      "fr": "Virgule (1,5)",
+      "nl": "Komma (1,5)"
+    },
+    "importPointsDecimalPoint": {
+      "en": "Point (1.5)",
+      "fr": "Point (1.5)",
+      "nl": "Punt (1.5)"
+    },
+    "importPointsDecimalTitle": {
+      "en": "What stands before the decimals of a number",
+      "fr": "Ce qui précède les décimales d'un nombre",
+      "nl": "Wat er voor de decimalen van een getal staat"
+    },
+    "importPointsDrawn": {
+      "en": "In the drawing, at another place ({0}): {1}",
+      "fr": "Dans le dessin, à un autre endroit ({0}) : {1}",
+      "nl": "In de tekening, op een andere plaats ({0}): {1}"
+    },
+    "importPointsEmpty_x": {
+      "en": "X is empty.",
+      "fr": "X est vide.",
+      "nl": "X is leeg."
+    },
+    "importPointsEmpty_y": {
+      "en": "Y is empty.",
+      "fr": "Y est vide.",
+      "nl": "Y is leeg."
+    },
+    "importPointsEncoding": {
+      "en": "Characters",
+      "fr": "Caractères",
+      "nl": "Tekenset"
+    },
+    "importPointsEncodingTitle": {
+      "en": "Choose another set when accented letters look wrong",
+      "fr": "Choisissez un autre jeu si les lettres accentuées sont fausses",
+      "nl": "Kies een andere tekenset als letters met accenten er verkeerd uitzien"
+    },
+    "importPointsExchange": {
+      "en": "Exchange X and Y",
+      "fr": "Échanger X et Y",
+      "nl": "X en Y verwisselen"
+    },
+    "importPointsExchangeTitle": {
+      "en": "Some lists start with the north",
+      "fr": "Certaines listes commencent par le nord",
+      "nl": "Sommige lijsten beginnen met het noorden"
+    },
+    "importPointsExchanged": {
+      "en": "With X and Y exchanged they lie close to it.",
+      "fr": "Avec X et Y échangés, ils en sont proches.",
+      "nl": "Met X en Y verwisseld liggen ze er dichtbij."
+    },
+    "importPointsExisting": {
+      "en": "Numbers that exist already",
+      "fr": "Numéros déjà utilisés",
+      "nl": "Nummers die al bestaan"
+    },
+    "importPointsExisting_move": {
+      "en": "Move the existing point to the new place",
+      "fr": "Déplacer le point existant au nouvel endroit",
+      "nl": "Verplaats het bestaande punt naar de nieuwe plaats"
+    },
+    "importPointsExisting_moveTitle": {
+      "en": "The existing point takes the place, height and code of the file. Of two points in the file, the last one counts.",
+      "fr": "Le point existant reprend la position, l'altitude et le code du fichier. De deux points dans le fichier, le dernier compte.",
+      "nl": "Het bestaande punt krijgt de plaats, hoogte en code van het bestand. Van twee punten in het bestand telt het laatste."
+    },
+    "importPointsExisting_renumber": {
+      "en": "Give the new point another number",
+      "fr": "Donner un autre numéro au nouveau point",
+      "nl": "Geef het nieuwe punt een ander nummer"
+    },
+    "importPointsExisting_renumberTitle": {
+      "en": "The new points get the drawing's next free numbers; nothing is lost",
+      "fr": "Les nouveaux points reçoivent les prochains numéros libres du dessin ; rien ne se perd",
+      "nl": "De nieuwe punten krijgen de volgende vrije nummers van de tekening; er gaat niets verloren"
+    },
+    "importPointsExisting_skip": {
+      "en": "Leave the new point out",
+      "fr": "Ne pas importer le nouveau point",
+      "nl": "Laat het nieuwe punt weg"
+    },
+    "importPointsExisting_skipTitle": {
+      "en": "The point that has the number already stays as it is",
+      "fr": "Le point qui porte déjà ce numéro reste tel quel",
+      "nl": "Het punt dat het nummer al heeft, blijft zoals het is"
+    },
+    "importPointsFailed": {
+      "en": "The points could not be imported. The drawing is as it was.",
+      "fr": "Les points n'ont pas pu être importés. Le dessin est resté tel quel.",
+      "nl": "De punten konden niet geïmporteerd worden. De tekening is zoals ze was."
+    },
+    "importPointsFar": {
+      "en": "The points lie {0} km from what is drawn.",
+      "fr": "Les points se trouvent à {0} km de ce qui est dessiné.",
+      "nl": "De punten liggen {0} km van wat er getekend is."
+    },
+    "importPointsFileTitle": {
+      "en": "A coordinate list (CSV, TXT) or a JobXML of Trimble. You can also drop the file on the drawing.",
+      "fr": "Une liste de coordonnées (CSV, TXT) ou un JobXML de Trimble. Vous pouvez aussi déposer le fichier sur le dessin.",
+      "nl": "Een coördinatenlijst (CSV, TXT) of een JobXML van Trimble. Je kunt het bestand ook op de tekening loslaten."
+    },
+    "importPointsHeader": {
+      "en": "Lines above",
+      "fr": "Lignes au-dessus",
+      "nl": "Regels erboven"
+    },
+    "importPointsHeaderTitle": {
+      "en": "How many lines stand above the first point",
+      "fr": "Combien de lignes précèdent le premier point",
+      "nl": "Hoeveel regels er boven het eerste punt staan"
+    },
+    "importPointsInDrawing": {
+      "en": "Those of this drawing ({0})",
+      "fr": "Celles de ce dessin ({0})",
+      "nl": "Die van deze tekening ({0})"
+    },
+    "importPointsInUcs": {
+      "en": "Those of the active system ({0})",
+      "fr": "Celles du système actif ({0})",
+      "nl": "Die van het actieve stelsel ({0})"
+    },
+    "importPointsJobCodes": {
+      "en": "The code was changed in the field, so check it ({0}): {1}. Mercator shows the code as it was first typed. The JobXML has the right one.",
+      "fr": "Le code a été modifié sur le terrain ; vérifiez-le ({0}) : {1}. Mercator affiche le code tel qu'il a été saisi au départ. Le JobXML contient le bon.",
+      "nl": "De code is in het veld gewijzigd, dus kijk die na ({0}): {1}. Mercator toont de code zoals ze eerst is ingetikt. De JobXML heeft de juiste."
+    },
+    "importPointsJobFile": {
+      "en": "This .job file is not a Trimble job that Mercator reads. Export the job as JobXML and open that file instead.",
+      "fr": "Ce fichier .job n'est pas un job Trimble que Mercator lit. Exportez le job en JobXML et ouvrez ce fichier à la place.",
+      "nl": "Dit .job-bestand is geen Trimble-job die Mercator leest. Exporteer de job als JobXML en open dat bestand."
+    },
+    "importPointsJobNoGrids": {
+      "en": "NGI's grids could not be loaded (the Lambert 72 grid and the height model hBG18). Without them a GPS job has no coordinates and heights, so it is not read.",
+      "fr": "Les grilles de l'IGN n'ont pas pu être chargées (la grille Lambert 72 et le modèle de hauteur hBG18). Sans elles, un job GPS n'a ni coordonnées ni hauteurs ; il n'est donc pas lu.",
+      "nl": "De grids van het NGI konden niet geladen worden (het Lambert 72-grid en het hoogtemodel hBG18). Zonder die grids heeft een GPS-job geen coördinaten en hoogten, dus wordt hij niet gelezen."
+    },
+    "importPointsJobRefused_ambiguous": {
+      "en": "The point {0} was measured more than once, and only the JobXML says which measurement counts. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "Le point {0} a été mesuré plusieurs fois, et seul le JobXML dit quelle mesure compte. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Het punt {0} is meer dan één keer gemeten, en alleen de JobXML zegt welke meting telt. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_antenna": {
+      "en": "The antenna height of the point {0} was measured in a way that Mercator does not know. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "La hauteur d'antenne du point {0} a été mesurée d'une manière que Mercator ne connaît pas. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "De antennehoogte van het punt {0} is gemeten op een manier die Mercator niet kent. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_broken": {
+      "en": "This job is damaged, or built differently from the jobs Mercator was checked with ({0}), so it is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "Ce job est endommagé ou construit autrement que les jobs avec lesquels Mercator a été vérifié ({0}) ; il n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Deze job is beschadigd of anders opgebouwd dan de jobs waarmee Mercator is gecontroleerd ({0}), dus wordt hij niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_freeStation": {
+      "en": "The total station stood at a free station ({0}): its position and direction come from a computation on several points, which Mercator does not repeat, so this job is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "La station totale était en station libre ({0}) : sa position et sa direction viennent d'un calcul sur plusieurs points que Mercator ne répète pas ; ce job n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Het totaalstation stond op een vrije standplaats ({0}): de positie en de richting komen uit een berekening op meerdere punten, die Mercator niet herhaalt, dus wordt deze job niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_instrument": {
+      "en": "The total station readings from the station {0} come from an instrument other than the Trimble SX10, whose corrections Mercator does not know. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "Les mesures de station totale depuis la station {0} viennent d'un autre instrument que le Trimble SX10, dont Mercator ne connaît pas les corrections. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "De totaalstation-metingen vanaf standplaats {0} komen van een ander instrument dan de Trimble SX10, waarvan Mercator de correcties niet kent. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_noBase": {
+      "en": "A measurement in this job comes from a base station ({0}) that has no position in the job. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "Une mesure de ce job provient d'une station de base ({0}) qui n'a pas de position dans le job. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Een meting in deze job komt van een basisstation ({0}) dat geen positie heeft in de job. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_noPosition": {
+      "en": "This job holds a point ({0}) that was not measured with GPS and has no position of its own. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "Ce job contient un point ({0}) qui n'a pas été mesuré en GPS et n'a pas de position propre. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Deze job bevat een punt ({0}) dat niet met GPS is gemeten en geen eigen positie heeft. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_remoteObject": {
+      "en": "The point {0} was measured as a remote object, made from a base point and an offset, which Mercator does not compute from a .job. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "Le point {0} a été mesuré comme objet distant, construit à partir d'un point de base et d'un décalage, ce que Mercator ne calcule pas depuis un .job. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Het punt {0} is gemeten als extern object, gemaakt uit een basispunt en een afstand ernaast, wat Mercator niet uit een .job berekent. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_renamed": {
+      "en": "A point of this total station job was renamed afterwards (to {0}), and the job does not say which point, so no name in it can be trusted. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "Un point de ce job de station totale a été renommé après coup (en {0}) et le job ne dit pas lequel ; aucun nom n'y est donc fiable. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Een punt van deze totaalstation-job is achteraf hernoemd (naar {0}) en de job zegt niet welk punt, dus geen enkele naam erin is betrouwbaar. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_scanStation": {
+      "en": "The total station scanned from the station {0}, and Mercator does not read the measurements of a scan from a .job, so this job is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "La station totale a scanné depuis la station {0}, et Mercator ne lit pas les mesures d'un scan depuis un .job ; ce job n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Het totaalstation heeft gescand vanaf standplaats {0}, en Mercator leest de metingen van een scan niet uit een .job, dus wordt deze job niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_stationAmbiguous": {
+      "en": "The total station stood at {0}, and the job has more than one point of that name in places that differ by a millimetre or more, so it is not clear which place the station was on. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "La station totale était en {0}, et le job a plusieurs points de ce nom à des endroits qui diffèrent d'un millimètre ou plus ; on ne sait donc pas sur lequel se trouvait la station. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Het totaalstation stond op {0}, en de job heeft meer dan één punt met die naam op plaatsen die een millimeter of meer verschillen, dus het is niet duidelijk op welke plaats het station stond. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_stationCheck": {
+      "en": "The shot back from the total station at {0} to a known point does not land on that point, to within 2 mm across the line and a few centimetres along it, or differs from the instrument's own result. The station or the point may be wrong, so this job is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "Le tir arrière de la station totale en {0} vers un point connu n'atterrit pas sur ce point, à 2 mm près en travers de la ligne et quelques centimètres le long de celle-ci, ou diffère du résultat de l'instrument. La station ou le point est peut-être faux ; ce job n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "De achterwaartse meting van het totaalstation op {0} naar een bekend punt komt niet op dat punt uit, tot op 2 mm dwars op de lijn en enkele centimeters langs de lijn, of verschilt van het eigen resultaat van het instrument. Het station of het punt kan fout zijn, dus wordt deze job niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_stationNoPoint": {
+      "en": "The total station stood at {0}, and the job has no point of that name with a position from before the station was set up, so it cannot say where the station was. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "La station totale était en {0}, et le job n'a aucun point de ce nom avec une position antérieure à la mise en station ; il ne peut donc pas dire où se trouvait la station. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Het totaalstation stond op {0}, en de job heeft geen punt met die naam en een positie van vóór de opstelling, dus kan hij niet zeggen waar het station stond. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_system": {
+      "en": "This job uses another coordinate system or height model than Belgian Lambert 72 with NGI's grid and hBG18, or than the plain coordinates of a total station job without a projection ({0}). Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "Ce job utilise un autre système de coordonnées ou un autre modèle de hauteur que le Lambert belge 72 avec la grille de l'IGN et hBG18, ou que les coordonnées simples d'un job de station totale sans projection ({0}). Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Deze job gebruikt een ander coördinatenstelsel of hoogtemodel dan Belgisch Lambert 72 met het grid van het NGI en hBG18, of dan de gewone coördinaten van een totaalstation-job zonder projectie ({0}). Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_unknownRecord": {
+      "en": "This job holds a kind of record that Mercator does not know ({0}), so it is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "Ce job contient un type d'enregistrement que Mercator ne connaît pas ({0}) ; il n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Deze job bevat een soort record dat Mercator niet kent ({0}), dus wordt hij niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_unresolved": {
+      "en": "The total station reading of the point {0} refers to a station, target, weather record or back bearing that is not in the job, or that is not built like those of the jobs Mercator was checked with. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "La mesure de station totale du point {0} renvoie à une station, une cible, un enregistrement météo ou un relèvement arrière qui n'est pas dans le job ou qui n'est pas construit comme dans les jobs avec lesquels Mercator a été vérifié. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "De totaalstation-meting van het punt {0} verwijst naar een standplaats, een prisma, een weerrecord of een achterwaartse richting die niet in de job staat of niet is opgebouwd zoals in de jobs waarmee Mercator is gecontroleerd. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobRefused_version": {
+      "en": "This job was written by another version of Trimble's software ({0}) than the one Mercator was checked with. A job that is read wrongly gives numbers that look right, so it is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
+      "fr": "Ce job a été écrit par une autre version du logiciel Trimble ({0}) que celle avec laquelle Mercator a été vérifié. Un job mal lu donne des chiffres qui paraissent justes ; il n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
+      "nl": "Deze job is geschreven door een andere versie van Trimble's software ({0}) dan die waarmee Mercator is gecontroleerd. Een verkeerd gelezen job geeft getallen die lijken te kloppen, dus wordt hij niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    },
+    "importPointsJobStations": {
+      "en": "No known point was measured from these stations, so nothing in the job confirms their direction ({0}): {1}. Compare their points with something you know.",
+      "fr": "Aucun point connu n'a été mesuré depuis ces stations ; rien dans le job ne confirme donc leur direction ({0}) : {1}. Comparez leurs points avec quelque chose que vous connaissez.",
+      "nl": "Vanaf deze standplaatsen is geen bekend punt gemeten, dus niets in de job bevestigt hun richting ({0}): {1}. Vergelijk hun punten met iets wat je kent."
+    },
+    "importPointsLine": {
+      "en": "Line",
+      "fr": "Ligne",
+      "nl": "Regel"
+    },
+    "importPointsNoGrid": {
+      "en": "NGI's grid could not be loaded. Without it the converted points would be 10 to 30 cm off, so they are not imported.",
+      "fr": "La grille de l'IGN n'a pas pu être chargée. Sans elle, les points convertis seraient décalés de 10 à 30 cm ; ils ne sont donc pas importés.",
+      "nl": "Het grid van het NGI kon niet geladen worden. Zonder dat grid zouden de omgerekende punten 10 tot 30 cm afwijken, dus worden ze niet geïmporteerd."
+    },
+    "importPointsNoNumbers": {
+      "en": "The drawing's points could not be read, so existing numbers can't be shown here. They are still checked when you import.",
+      "fr": "Les points du dessin n'ont pas pu être lus : les numéros existants ne peuvent pas être montrés ici. Ils sont tout de même vérifiés à l'importation.",
+      "nl": "De punten van de tekening konden niet gelezen worden, dus bestaande nummers kunnen hier niet getoond worden. Bij het importeren worden ze wel gecontroleerd."
+    },
+    "importPointsNoSystem": {
+      "en": "These points don't lie in {0}. They keep the coordinates of the file.",
+      "fr": "Ces points ne se trouvent pas en {0}. Ils gardent les coordonnées du fichier.",
+      "nl": "Deze punten liggen niet in {0}. Ze houden de coördinaten van het bestand."
+    },
+    "importPointsNoText": {
+      "en": "This file is no coordinate list: it holds no text.",
+      "fr": "Ce fichier n'est pas une liste de coordonnées : il ne contient pas de texte.",
+      "nl": "Dit bestand is geen coördinatenlijst: er staat geen tekst in."
+    },
+    "importPointsNotFixed": {
+      "en": "No fixed solution ({0}): {1}",
+      "fr": "Sans solution fixe ({0}) : {1}",
+      "nl": "Geen fixed oplossing ({0}): {1}"
+    },
+    "importPointsNothing": {
+      "en": "This file is empty.",
+      "fr": "Ce fichier est vide.",
+      "nl": "Dit bestand is leeg."
+    },
+    "importPointsOtherSystem": {
+      "en": "These look like {0} coordinates, and this drawing is in {1}. Without converting them, the points end up hundreds of kilometres away.",
+      "fr": "Ce sont apparemment des coordonnées {0}, et ce dessin est en {1}. Sans conversion, les points se retrouvent à des centaines de kilomètres.",
+      "nl": "Dit lijken coördinaten in {0}, en deze tekening staat in {1}. Zonder omrekenen komen de punten honderden kilometers verder te liggen."
+    },
+    "importPointsPlacement": {
+      "en": "The coordinates are",
+      "fr": "Les coordonnées sont",
+      "nl": "De coördinaten zijn"
+    },
+    "importPointsPlacementTitle": {
+      "en": "Which system the coordinates in the file are in",
+      "fr": "Dans quel système sont les coordonnées du fichier",
+      "nl": "In welk stelsel de coördinaten in het bestand staan"
+    },
+    "importPointsProblems": {
+      "en": "The codes leave this open. You can solve it here, or after the import in the points window. Your file stays as it is.",
+      "fr": "Les codes laissent ceci ouvert. Tu peux le régler ici, ou après l'importation dans la fenêtre des points. Ton fichier reste tel quel.",
+      "nl": "De codes laten dit open. Je kunt het hier oplossen, of na het importeren in het puntenvenster. Je bestand blijft zoals het is."
+    },
+    "importPointsReferences": {
+      "en": "Also import the base station's position ({1})",
+      "fr": "Importer aussi la position de la station de base ({1})",
+      "nl": "Ook de positie van het basisstation importeren ({1})"
+    },
+    "importPointsReferencesTitle": {
+      "en": "The position the GPS corrections came from. It was typed in or sent by the network, and is seldom a point of the survey.",
+      "fr": "La position d'où venaient les corrections GPS. Elle a été saisie ou envoyée par le réseau, et fait rarement partie du levé.",
+      "nl": "De positie waar de GPS-correcties vandaan kwamen. Ze is ingetypt of door het netwerk gestuurd, en is zelden een punt van de opmeting."
+    },
+    "importPointsSame": {
+      "en": "In the drawing already, at the same place, so not added again ({0}): {1}",
+      "fr": "Déjà dans le dessin, au même endroit, donc non ajoutés ({0}) : {1}",
+      "nl": "Al in de tekening, op dezelfde plaats, dus niet opnieuw toegevoegd ({0}): {1}"
+    },
+    "importPointsSeparator": {
+      "en": "Between columns",
+      "fr": "Entre les colonnes",
+      "nl": "Tussen de kolommen"
+    },
+    "importPointsSeparatorComma": {
+      "en": "Comma",
+      "fr": "Virgule",
+      "nl": "Komma"
+    },
+    "importPointsSeparatorSemicolon": {
+      "en": "Semicolon",
+      "fr": "Point-virgule",
+      "nl": "Puntkomma"
+    },
+    "importPointsSeparatorSpace": {
+      "en": "Spaces",
+      "fr": "Espaces",
+      "nl": "Spaties"
+    },
+    "importPointsSeparatorTab": {
+      "en": "Tab",
+      "fr": "Tabulation",
+      "nl": "Tab"
+    },
+    "importPointsSeparatorTitle": {
+      "en": "What stands between two columns",
+      "fr": "Ce qui sépare deux colonnes",
+      "nl": "Wat er tussen twee kolommen staat"
+    },
+    "importPointsStart": {
+      "en": "Import {0} points",
+      "fr": "Importer {0} points",
+      "nl": "{0} punten importeren"
+    },
+    "importPointsStartOne": {
+      "en": "Import 1 point",
+      "fr": "Importer 1 point",
+      "nl": "1 punt importeren"
+    },
+    "importPointsStartTitle": {
+      "en": "Add the points to the drawing; one undo takes them all back",
+      "fr": "Ajouter les points au dessin ; une seule annulation les reprend tous",
+      "nl": "De punten aan de tekening toevoegen; één keer ongedaan maken neemt ze allemaal terug"
+    },
+    "importPointsTwice": {
+      "en": "More than once in the file ({0}): {1}",
+      "fr": "Plusieurs fois dans le fichier ({0}) : {1}",
+      "nl": "Meer dan eens in het bestand ({0}): {1}"
+    },
+    "importPointsUcsUnnamed": {
+      "en": "unnamed",
+      "fr": "sans nom",
+      "nl": "naamloos"
+    },
+    "importPointsUnplaced": {
+      "en": "Choose which columns hold X and Y.",
+      "fr": "Choisissez les colonnes qui contiennent X et Y.",
+      "nl": "Kies in welke kolommen X en Y staan."
+    },
+    "importPointsWhere": {
+      "en": "{0} points, {1} × {2} m, around X {3}, Y {4}",
+      "fr": "{0} points, {1} × {2} m, autour de X {3}, Y {4}",
+      "nl": "{0} punten, {1} × {2} m, rond X {3}, Y {4}"
+    },
+    "importPointsWhereOne": {
+      "en": "1 point, at X {3}, Y {4}",
+      "fr": "1 point, en X {3}, Y {4}",
+      "nl": "1 punt, op X {3}, Y {4}"
+    },
+    "importPointsWithout": {
+      "en": "No position in the file, so left out ({0}): {1}",
+      "fr": "Sans position dans le fichier, donc non importés ({0}) : {1}",
+      "nl": "Geen positie in het bestand, dus weggelaten ({0}): {1}"
+    },
+    "importPointsZero": {
+      "en": "{0} points have height 0: import them without a height",
+      "fr": "{0} points ont l'altitude 0 : les importer sans altitude",
+      "nl": "{0} punten hebben hoogte 0: zonder hoogte importeren"
+    },
+    "importPointsZeroOne": {
+      "en": "1 point has height 0: import it without a height",
+      "fr": "1 point a l'altitude 0 : l'importer sans altitude",
+      "nl": "1 punt heeft hoogte 0: zonder hoogte importeren"
+    },
+    "importPointsZeroTitle": {
+      "en": "Some programs write 0 for a point whose height was not measured",
+      "fr": "Certains programmes écrivent 0 pour un point dont l'altitude n'a pas été mesurée",
+      "nl": "Sommige programma's schrijven 0 voor een punt waarvan de hoogte niet gemeten is"
+    },
     "importRasters": {
       "en": "Drawing the overview",
       "fr": "Dessin de la vue d'ensemble",
@@ -2281,6 +3972,11 @@
       "en": "Import",
       "fr": "Importer",
       "nl": "Importeren"
+    },
+    "importStopped": {
+      "en": "The import stopped. Reload this page and try again. A very large file can need more memory than the browser has.",
+      "fr": "L'importation s'est arrêtée. Rechargez cette page et réessayez. Un très grand fichier peut demander plus de mémoire que le navigateur n'en a.",
+      "nl": "De import is gestopt. Herlaad deze pagina en probeer het opnieuw. Een heel groot bestand kan meer geheugen vragen dan de browser heeft."
     },
     "importTextScale": {
       "en": "Scale of texts and symbols",
@@ -2792,6 +4488,31 @@
       "fr": "Tout sélectionner ne copie que ce qui est dessiné.",
       "nl": "Alles selecteren kopieert alleen wat getekend is."
     },
+    "messageCodesDrawn": {
+      "en": "Lines drawn from the codes: {0}.",
+      "fr": "Lignes dessinées à partir des codes : {0}.",
+      "nl": "Lijnen uit de codes getekend: {0}."
+    },
+    "messageCodesKept": {
+      "en": "Points on a layer that isn't in the Edit state, whose code stayed: {0}.",
+      "fr": "Points sur un calque qui n'est pas en état Modifier, dont le code est resté : {0}.",
+      "nl": "Punten op een laag die niet op Bewerken staat, waarvan de code bleef: {0}."
+    },
+    "messageCodesLocked": {
+      "en": "Left as it was on layers that aren't in the Edit state: {0}.",
+      "fr": "Laissé tel quel sur les calques qui ne sont pas en état Modifier : {0}.",
+      "nl": "Zo gelaten op lagen die niet op Bewerken staan: {0}."
+    },
+    "messageCodesRedrawn": {
+      "en": "Lines redrawn from the codes: {0} new, {1} changed, {2} gone.",
+      "fr": "Lignes redessinées à partir des codes : {0} nouvelles, {1} modifiées, {2} supprimées.",
+      "nl": "Lijnen opnieuw uit de codes getekend: {0} nieuw, {1} gewijzigd, {2} verdwenen."
+    },
+    "messageCommandFailed": {
+      "en": "The command stopped on an error: {0}",
+      "fr": "La commande s'est arrêtée sur une erreur : {0}",
+      "nl": "De opdracht is gestopt door een fout: {0}"
+    },
     "messageConnectClosed": {
       "en": "A closed object has no end to bring. Remove slice opens it.",
       "fr": "Un objet fermé n'a pas d'extrémité à amener. Retirer un tronçon l'ouvre.",
@@ -2807,15 +4528,50 @@
       "fr": "Choisissez un autre objet.",
       "nl": "Kies een ander object."
     },
+    "messageDivideAreaTooLarge": {
+      "en": "The area is not less than the whole parcel.",
+      "fr": "La surface n'est pas inférieure à la parcelle entière.",
+      "nl": "De oppervlakte is niet kleiner dan het hele perceel."
+    },
+    "messageDivideLocked": {
+      "en": "That shape is on a layer that cannot be changed.",
+      "fr": "Cette forme est sur un calque qui ne peut pas être modifié.",
+      "nl": "Die vorm staat op een laag die niet gewijzigd kan worden."
+    },
+    "messageDivideNoSolution": {
+      "en": "No line gives that area.",
+      "fr": "Aucune ligne ne donne cette surface.",
+      "nl": "Geen enkele lijn geeft die oppervlakte."
+    },
+    "messageDivideNotPolyline": {
+      "en": "Only a closed polyline can be divided.",
+      "fr": "Seule une polyligne fermée peut être divisée.",
+      "nl": "Alleen een gesloten polylijn kan verdeeld worden."
+    },
     "messageDivideNothing": {
-      "en": "The object cannot be divided.",
-      "fr": "L'objet ne peut pas être divisé.",
-      "nl": "Het object kan niet worden verdeeld."
+      "en": "That line cuts nothing off the parcel.",
+      "fr": "Cette ligne ne coupe rien de la parcelle.",
+      "nl": "Die lijn snijdt niets van het perceel af."
+    },
+    "messageDivideParcelOpen": {
+      "en": "That shape is not closed, so it is no parcel.",
+      "fr": "Cette forme n'est pas fermée : ce n'est pas une parcelle.",
+      "nl": "Die vorm is niet gesloten, dus het is geen perceel."
+    },
+    "messageDivided": {
+      "en": "Parcels made: {0}.",
+      "fr": "Parcelles obtenues : {0}.",
+      "nl": "Percelen gemaakt: {0}."
     },
     "messageExplodeNothing": {
       "en": "Nothing to explode.",
       "fr": "Rien à décomposer.",
       "nl": "Niets om te ontbinden."
+    },
+    "messageExplodePoint": {
+      "en": "A survey point is one object with its number: it was left as it is.",
+      "fr": "Un point de levé est un seul objet avec son numéro : il est resté tel quel.",
+      "nl": "Een meetpunt is één object met zijn nummer: het bleef zoals het was."
     },
     "messageExtendClosed": {
       "en": "A closed object has no end to extend.",
@@ -2851,6 +4607,11 @@
       "en": "Fillet needs two different objects.",
       "fr": "Le raccord demande deux objets différents.",
       "nl": "Afronden vraagt twee verschillende objecten."
+    },
+    "messageFitDone": {
+      "en": "Fitted onto {0} pairs. Largest distance left: {1}.",
+      "fr": "Ajusté sur {0} paires. Plus grande distance restante : {1}.",
+      "nl": "Ingepast op {0} paren. Grootste resterende afstand: {1}."
     },
     "messageGripMirror": {
       "en": "** MIRROR **",
@@ -2902,6 +4663,11 @@
       "fr": "Le fichier ne contient rien à importer.",
       "nl": "Het bestand bevat niets om te importeren."
     },
+    "messageImportFailed": {
+      "en": "The file could not be placed in the drawing. The drawing is unchanged.",
+      "fr": "Le fichier n'a pas pu être placé dans le dessin. Le dessin est inchangé.",
+      "nl": "Het bestand kon niet in de tekening geplaatst worden. De tekening is ongewijzigd."
+    },
     "messageImportPlacedApprox": {
       "en": "Placed with an error of {0} against the exact conversion.",
       "fr": "Placé avec une erreur de {0} par rapport à la conversion exacte.",
@@ -2911,6 +4677,16 @@
       "en": "Nothing joins: the objects do not meet end to end.",
       "fr": "Rien à joindre : les objets ne se rejoignent pas bout à bout.",
       "nl": "Niets om samen te voegen: de objecten sluiten niet op elkaar aan."
+    },
+    "messageLabelsInPlace": {
+      "en": "The labels are in their best place already.",
+      "fr": "Les étiquettes sont déjà à leur meilleure place.",
+      "nl": "De labels staan al op hun beste plaats."
+    },
+    "messageLabelsNoPoints": {
+      "en": "No survey points were selected.",
+      "fr": "Aucun point de levé n'a été sélectionné.",
+      "nl": "Er zijn geen meetpunten geselecteerd."
     },
     "messageLengthenClosed": {
       "en": "A closed object has no end to lengthen.",
@@ -3082,6 +4858,56 @@
       "fr": "Cette ligne fait déjà partie du plan.",
       "nl": "Die lijn zit al in het vlak."
     },
+    "messagePointLayerLocked": {
+      "en": "The point is on the layer '{0}', which is not in the Edit state.",
+      "fr": "Le point se trouve sur le calque '{0}', qui n'est pas en état Modifier.",
+      "nl": "Het punt staat op de laag '{0}', die niet op Bewerken staat."
+    },
+    "messagePointNotFound": {
+      "en": "No point has number {0}.",
+      "fr": "Aucun point ne porte le numéro {0}.",
+      "nl": "Geen enkel punt heeft nummer {0}."
+    },
+    "messagePointNumberTaken": {
+      "en": "Another point has that number too.",
+      "fr": "Un autre point porte aussi ce numéro.",
+      "nl": "Een ander punt heeft dat nummer ook."
+    },
+    "messagePointNumberTwice": {
+      "en": "{0} points at different places have number {1}.",
+      "fr": "{0} points à des endroits différents portent le numéro {1}.",
+      "nl": "{0} punten op verschillende plaatsen hebben nummer {1}."
+    },
+    "messagePointsImported": {
+      "en": "{0} points imported.",
+      "fr": "{0} points importés.",
+      "nl": "{0} punten geïmporteerd."
+    },
+    "messagePointsImportedOne": {
+      "en": "1 point imported.",
+      "fr": "1 point importé.",
+      "nl": "1 punt geïmporteerd."
+    },
+    "messagePointsMoved": {
+      "en": "Existing points moved: {0}.",
+      "fr": "Points existants déplacés : {0}.",
+      "nl": "Bestaande punten verplaatst: {0}."
+    },
+    "messagePointsRenumbered": {
+      "en": "Given another number ({0}): {1}",
+      "fr": "Ont reçu un autre numéro ({0}) : {1}",
+      "nl": "Kregen een ander nummer ({0}): {1}"
+    },
+    "messagePointsSame": {
+      "en": "Already in the drawing: {0}.",
+      "fr": "Déjà dans le dessin : {0}.",
+      "nl": "Stonden al in de tekening: {0}."
+    },
+    "messagePointsSkipped": {
+      "en": "Left out ({0}): {1}",
+      "fr": "Non importés ({0}) : {1}",
+      "nl": "Weggelaten ({0}): {1}"
+    },
     "messageQuickSelectFound": {
       "en": "objects selected.",
       "fr": "objets sélectionnés.",
@@ -3106,6 +4932,31 @@
       "en": "Nothing lies between those two places.",
       "fr": "Il n'y a rien entre ces deux endroits.",
       "nl": "Er ligt niets tussen die twee plaatsen."
+    },
+    "messageRenumberEmpty": {
+      "en": "Corners without a point: {0}.",
+      "fr": "Sommets sans point : {0}.",
+      "nl": "Hoeken zonder punt: {0}."
+    },
+    "messageRenumberKept": {
+      "en": "Points that kept their number: {0}.",
+      "fr": "Points qui ont gardé leur numéro : {0}.",
+      "nl": "Punten die hun nummer hielden: {0}."
+    },
+    "messageRenumberNoCorners": {
+      "en": "No survey point stands on that shape's corners.",
+      "fr": "Aucun point de levé ne se trouve sur les sommets de cette forme.",
+      "nl": "Er staat geen meetpunt op de hoeken van die vorm."
+    },
+    "messageRenumberSame": {
+      "en": "The points have those numbers already.",
+      "fr": "Les points portent déjà ces numéros.",
+      "nl": "De punten hebben die nummers al."
+    },
+    "messageRenumbered": {
+      "en": "Points with a new number: {0}.",
+      "fr": "Points avec un nouveau numéro : {0}.",
+      "nl": "Punten met een nieuw nummer: {0}."
     },
     "messageSamePoints": {
       "en": "The two points are the same.",
@@ -3136,6 +4987,26 @@
       "en": "Stretch needs a window of three corners or more.",
       "fr": "Étirer demande une fenêtre d'au moins trois coins.",
       "nl": "Rekken vraagt een venster van minstens drie hoeken."
+    },
+    "messageSurveyLineEmpty": {
+      "en": "These are the same point. A line needs two.",
+      "fr": "C'est le même point. Une ligne en demande deux.",
+      "nl": "Dit is hetzelfde punt. Een lijn heeft er twee nodig."
+    },
+    "messageSurveyNoMeeting": {
+      "en": "No point lies at that distance. Give another one.",
+      "fr": "Aucun point ne se trouve à cette distance. Donnes-en une autre.",
+      "nl": "Geen enkel punt ligt op die afstand. Geef een andere."
+    },
+    "messageSurveyNoReference": {
+      "en": "The reference is the point itself. Pick another one.",
+      "fr": "La référence est le point lui-même. Choisis-en une autre.",
+      "nl": "De referentie is het punt zelf. Kies een andere."
+    },
+    "messageSurveyParallel": {
+      "en": "These bearings are parallel and don't meet.",
+      "fr": "Ces gisements sont parallèles et ne se coupent pas.",
+      "nl": "Deze richtingen lopen evenwijdig en snijden elkaar niet."
     },
     "messageSymbolScaleInvalid": {
       "en": "The scale must be above zero.",
@@ -3297,6 +5168,21 @@
       "fr": "Distance",
       "nl": "Afstand"
     },
+    "optionDivideEqual": {
+      "en": "Equal parts",
+      "fr": "Parties égales",
+      "nl": "Gelijke delen"
+    },
+    "optionDivideParallel": {
+      "en": "Parallel to the side",
+      "fr": "Parallèle au côté",
+      "nl": "Evenwijdig met de zijde"
+    },
+    "optionDivideTurn": {
+      "en": "Turn around a point",
+      "fr": "Tourner autour d'un point",
+      "nl": "Draaien om een punt"
+    },
     "optionDynamic": {
       "en": "DYnamic",
       "fr": "DYnamique",
@@ -3407,6 +5293,21 @@
       "fr": "Pourcentage",
       "nl": "Percentage"
     },
+    "optionPointCode": {
+      "en": "Code",
+      "fr": "Code",
+      "nl": "Code"
+    },
+    "optionPointHeight": {
+      "en": "Height",
+      "fr": "Altitude",
+      "nl": "Hoogte"
+    },
+    "optionPointNumber": {
+      "en": "Number",
+      "fr": "Numéro",
+      "nl": "Nummer"
+    },
     "optionPolar": {
       "en": "POlar",
       "fr": "POlaire",
@@ -3476,6 +5377,26 @@
       "en": "Style",
       "fr": "Style",
       "nl": "Stijl"
+    },
+    "optionSurveyLeft": {
+      "en": "Left",
+      "fr": "Gauche",
+      "nl": "Links"
+    },
+    "optionSurveyOther": {
+      "en": "Other",
+      "fr": "Autre",
+      "nl": "Andere"
+    },
+    "optionSurveyReference": {
+      "en": "Reference",
+      "fr": "Référence",
+      "nl": "Referentie"
+    },
+    "optionSurveyRight": {
+      "en": "Right",
+      "fr": "Droite",
+      "nl": "Rechts"
     },
     "optionText": {
       "en": "Text",
@@ -3612,10 +5533,440 @@
       "fr": "Papier",
       "nl": "Papier"
     },
+    "parcelsArea": {
+      "en": "Area",
+      "fr": "Surface",
+      "nl": "Oppervlakte"
+    },
+    "parcelsAuthor": {
+      "en": "Author of the plan",
+      "fr": "Auteur du plan",
+      "nl": "Opsteller van het plan"
+    },
+    "parcelsAuthorTitle": {
+      "en": "Kept in this browser for the next plan, and nowhere else",
+      "fr": "Conservé dans ce navigateur pour le prochain plan, et nulle part ailleurs",
+      "nl": "Bewaard in deze browser voor het volgende plan, en nergens anders"
+    },
+    "parcelsClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "parcelsCloseTitle": {
+      "en": "Close the form",
+      "fr": "Fermer le formulaire",
+      "nl": "Het formulier sluiten"
+    },
+    "parcelsCornerCount": {
+      "en": "{0} corners",
+      "fr": "{0} sommets",
+      "nl": "{0} hoekpunten"
+    },
+    "parcelsCornersTitle": {
+      "en": "Show or hide the corners of this parcel",
+      "fr": "Afficher ou masquer les sommets de cette parcelle",
+      "nl": "De hoekpunten van dit perceel tonen of verbergen"
+    },
+    "parcelsDate": {
+      "en": "Date of the plan",
+      "fr": "Date du plan",
+      "nl": "Datum van het plan"
+    },
+    "parcelsDateTitle": {
+      "en": "The date of the plan",
+      "fr": "La date du plan",
+      "nl": "De datum van het plan"
+    },
+    "parcelsFailed": {
+      "en": "The parcels could not be read.",
+      "fr": "Les parcelles n'ont pas pu être lues.",
+      "nl": "De percelen konden niet gelezen worden."
+    },
+    "parcelsFewCorners": {
+      "en": "A parcel has at least three corners.",
+      "fr": "Une parcelle a au moins trois sommets.",
+      "nl": "Een perceel heeft minstens drie hoekpunten."
+    },
+    "parcelsFileSection": {
+      "en": "Coordinate file for a cadastral plan",
+      "fr": "Fichier de coordonnées pour un plan cadastral",
+      "nl": "Coördinatenbestand voor een kadastraal plan"
+    },
+    "parcelsFormat": {
+      "en": "Save as",
+      "fr": "Enregistrer en",
+      "nl": "Opslaan als"
+    },
+    "parcelsFormatHtml": {
+      "en": "Web page (HTML)",
+      "fr": "Page web (HTML)",
+      "nl": "Webpagina (HTML)"
+    },
+    "parcelsFormatText": {
+      "en": "Text",
+      "fr": "Texte",
+      "nl": "Tekst"
+    },
+    "parcelsFormatTitle": {
+      "en": "The kind of file the area report is saved as",
+      "fr": "Le type de fichier du rapport des surfaces",
+      "nl": "Het soort bestand waarin het oppervlakterapport wordt opgeslagen"
+    },
+    "parcelsLeftOut": {
+      "en": "Left out, as they are no parcels: {0}.",
+      "fr": "Ignorés, car ce ne sont pas des parcelles : {0}.",
+      "nl": "Weggelaten, want het zijn geen percelen: {0}."
+    },
+    "parcelsLeftOutCircles": {
+      "en": "circles",
+      "fr": "cercles",
+      "nl": "cirkels"
+    },
+    "parcelsLeftOutOpen": {
+      "en": "polylines that are not closed",
+      "fr": "polylignes non fermées",
+      "nl": "polylijnen die niet gesloten zijn"
+    },
+    "parcelsLeftOutOther": {
+      "en": "other shapes",
+      "fr": "autres formes",
+      "nl": "andere vormen"
+    },
+    "parcelsLot": {
+      "en": "Lot number",
+      "fr": "Numéro du lot",
+      "nl": "Kavelnummer"
+    },
+    "parcelsLotTitle": {
+      "en": "The lot number, if the plan has one",
+      "fr": "Le numéro du lot, si le plan en a un",
+      "nl": "Het kavelnummer, als het plan er een heeft"
+    },
+    "parcelsMissing": {
+      "en": "Fill this in.",
+      "fr": "À remplir.",
+      "nl": "Vul dit in."
+    },
+    "parcelsName": {
+      "en": "Parcel",
+      "fr": "Parcelle",
+      "nl": "Perceel"
+    },
+    "parcelsNameTitle": {
+      "en": "The name of the parcel, as the report and the file call it",
+      "fr": "Le nom de la parcelle, tel que le rapport et le fichier l'appellent",
+      "nl": "De naam van het perceel, zoals het rapport en het bestand het noemen"
+    },
+    "parcelsNoSystem": {
+      "en": "None",
+      "fr": "Aucun",
+      "nl": "Geen"
+    },
+    "parcelsPerimeter": {
+      "en": "Perimeter",
+      "fr": "Périmètre",
+      "nl": "Omtrek"
+    },
+    "parcelsReading": {
+      "en": "Reading the parcels…",
+      "fr": "Lecture des parcelles…",
+      "nl": "De percelen worden gelezen…"
+    },
+    "parcelsReportArcLength": {
+      "en": "Arc length",
+      "fr": "Longueur de l'arc",
+      "nl": "Booglengte"
+    },
+    "parcelsReportArea": {
+      "en": "area",
+      "fr": "surface",
+      "nl": "oppervlakte"
+    },
+    "parcelsReportCorner": {
+      "en": "Corner",
+      "fr": "Sommet",
+      "nl": "Hoekpunt"
+    },
+    "parcelsReportCorners": {
+      "en": "corners",
+      "fr": "sommets",
+      "nl": "hoekpunten"
+    },
+    "parcelsReportFrom": {
+      "en": "From",
+      "fr": "De",
+      "nl": "Van"
+    },
+    "parcelsReportLength": {
+      "en": "Length",
+      "fr": "Longueur",
+      "nl": "Lengte"
+    },
+    "parcelsReportParcels": {
+      "en": "Number of parcels",
+      "fr": "Nombre de parcelles",
+      "nl": "Aantal percelen"
+    },
+    "parcelsReportPerimeter": {
+      "en": "perimeter",
+      "fr": "périmètre",
+      "nl": "omtrek"
+    },
+    "parcelsReportRadius": {
+      "en": "Radius",
+      "fr": "Rayon",
+      "nl": "Straal"
+    },
+    "parcelsReportSection": {
+      "en": "Area report",
+      "fr": "Rapport des surfaces",
+      "nl": "Oppervlakterapport"
+    },
+    "parcelsReportSides": {
+      "en": "sides",
+      "fr": "côtés",
+      "nl": "zijden"
+    },
+    "parcelsReportSystem": {
+      "en": "Coordinate system",
+      "fr": "Système de coordonnées",
+      "nl": "Coördinatenstelsel"
+    },
+    "parcelsReportTitle": {
+      "en": "Parcels: areas and coordinates",
+      "fr": "Parcelles : surfaces et coordonnées",
+      "nl": "Percelen: oppervlaktes en coördinaten"
+    },
+    "parcelsReportTo": {
+      "en": "To",
+      "fr": "À",
+      "nl": "Naar"
+    },
+    "parcelsReportTotal": {
+      "en": "Total",
+      "fr": "Total",
+      "nl": "Totaal"
+    },
+    "parcelsReportX": {
+      "en": "X",
+      "fr": "X",
+      "nl": "X"
+    },
+    "parcelsReportY": {
+      "en": "Y",
+      "fr": "Y",
+      "nl": "Y"
+    },
+    "parcelsSave": {
+      "en": "Save",
+      "fr": "Enregistrer",
+      "nl": "Opslaan"
+    },
+    "parcelsSaveFile": {
+      "en": "Save the coordinate file",
+      "fr": "Enregistrer le fichier de coordonnées",
+      "nl": "Coördinatenbestand opslaan"
+    },
+    "parcelsSaveFileTitle": {
+      "en": "Save the coordinates of all corners, in metres, as the decree of 18 November 2013 asks",
+      "fr": "Enregistrer les coordonnées de tous les sommets, en mètres, comme le demande l'arrêté du 18 novembre 2013",
+      "nl": "De coördinaten van alle hoekpunten opslaan, in meter, zoals het besluit van 18 november 2013 vraagt"
+    },
+    "parcelsSaveReportTitle": {
+      "en": "Save the area report, in your language and unit",
+      "fr": "Enregistrer le rapport des surfaces, dans votre langue et votre unité",
+      "nl": "Het oppervlakterapport opslaan, in je taal en eenheid"
+    },
+    "parcelsSurveyor": {
+      "en": "Surveyor-expert number",
+      "fr": "Numéro du géomètre-expert",
+      "nl": "Nummer van de landmeter-expert"
+    },
+    "parcelsSurveyorTitle": {
+      "en": "Your number at the Federal Council of Surveyors-Experts. Kept in this browser for the next plan, and nowhere else",
+      "fr": "Votre numéro au Conseil fédéral des géomètres-experts. Conservé dans ce navigateur pour le prochain plan, et nulle part ailleurs",
+      "nl": "Je nummer bij de Federale Raad van landmeters-experten. Bewaard in deze browser voor het volgende plan, en nergens anders"
+    },
+    "parcelsSystem": {
+      "en": "Coordinate system",
+      "fr": "Système de coordonnées",
+      "nl": "Coördinatenstelsel"
+    },
+    "parcelsSystemMissing": {
+      "en": "The file needs a drawing in Lambert 72 or Lambert 2008. Set the system of this drawing first.",
+      "fr": "Le fichier demande un dessin en Lambert 72 ou Lambert 2008. Définissez d'abord le système de ce dessin.",
+      "nl": "Het bestand vraagt een tekening in Lambert 72 of Lambert 2008. Stel eerst het stelsel van deze tekening in."
+    },
+    "parcelsToday": {
+      "en": "Today",
+      "fr": "Aujourd'hui",
+      "nl": "Vandaag"
+    },
+    "parcelsTodayTitle": {
+      "en": "Fill in today's date",
+      "fr": "Remplir la date d'aujourd'hui",
+      "nl": "De datum van vandaag invullen"
+    },
+    "pasteSpecialApply": {
+      "en": "Paste",
+      "fr": "Coller",
+      "nl": "Plakken"
+    },
+    "pasteSpecialApplyPoint": {
+      "en": "Pick the point",
+      "fr": "Choisir le point",
+      "nl": "Punt kiezen"
+    },
+    "pasteSpecialApplyPointTitle": {
+      "en": "Close this window and click where the shapes go",
+      "fr": "Fermer cette fenêtre et cliquer où vont les formes",
+      "nl": "Dit venster sluiten en klikken waar de vormen komen"
+    },
+    "pasteSpecialApplyTitle": {
+      "en": "Paste the shapes. This is one step that can be undone.",
+      "fr": "Coller les formes. C’est une seule étape annulable.",
+      "nl": "De vormen plakken. Dit is één stap die ongedaan gemaakt kan worden."
+    },
+    "pasteSpecialAxes": {
+      "en": "Axes",
+      "fr": "Axes",
+      "nl": "Assen"
+    },
+    "pasteSpecialAxesFront": {
+      "en": "From the front (height up)",
+      "fr": "De face (altitude vers le haut)",
+      "nl": "Vooraanzicht (hoogte omhoog)"
+    },
+    "pasteSpecialAxesNone": {
+      "en": "As they are",
+      "fr": "Comme ils sont",
+      "nl": "Zoals ze zijn"
+    },
+    "pasteSpecialAxesSide": {
+      "en": "From the side (height up)",
+      "fr": "De côté (altitude vers le haut)",
+      "nl": "Zijaanzicht (hoogte omhoog)"
+    },
+    "pasteSpecialAxesTitle": {
+      "en": "Show a plan with heights as an elevation. Corners take their height from the survey point they stand on; what has no height is left out and counted.",
+      "fr": "Montrer un plan avec altitudes comme une élévation. Les coins prennent leur altitude du point de levé où ils se trouvent ; ce qui n’a pas d’altitude est exclu et compté.",
+      "nl": "Een plan met hoogtes tonen als opstand. Hoekpunten nemen hun hoogte van het meetpunt waar ze op staan; wat geen hoogte heeft wordt weggelaten en geteld."
+    },
+    "pasteSpecialCancelTitle": {
+      "en": "Close without pasting",
+      "fr": "Fermer sans coller",
+      "nl": "Sluiten zonder te plakken"
+    },
+    "pasteSpecialFit": {
+      "en": "Fit",
+      "fr": "Ajustement",
+      "nl": "Inpassing"
+    },
+    "pasteSpecialFitTitle": {
+      "en": "Only move and turn, or also scale to fit the points",
+      "fr": "Seulement déplacer et tourner, ou aussi mettre à l’échelle pour s’ajuster aux points",
+      "nl": "Alleen verplaatsen en draaien, of ook schalen om op de punten te passen"
+    },
+    "pasteSpecialMirror": {
+      "en": "Mirror",
+      "fr": "Miroir",
+      "nl": "Spiegelen"
+    },
+    "pasteSpecialMirrorNone": {
+      "en": "No",
+      "fr": "Non",
+      "nl": "Nee"
+    },
+    "pasteSpecialMirrorTitle": {
+      "en": "Mirror over an axis of the coordinate system, through its origin",
+      "fr": "Inverser selon un axe du système de coordonnées, par son origine",
+      "nl": "Spiegelen over een as van het coördinatenstelsel, door de oorsprong"
+    },
+    "pasteSpecialMirrorX": {
+      "en": "Over the X axis",
+      "fr": "Selon l’axe X",
+      "nl": "Over de X-as"
+    },
+    "pasteSpecialMirrorY": {
+      "en": "Over the Y axis",
+      "fr": "Selon l’axe Y",
+      "nl": "Over de Y-as"
+    },
+    "pasteSpecialNoPairs": {
+      "en": "No pairs. A pair needs a survey point on the copied shapes and one point with the same number in the drawing. To pick pairs yourself, paste at a point first, and then use Fit onto points.",
+      "fr": "Pas de paires. Une paire demande un point de levé sur les formes copiées et un seul point de même numéro dans le dessin. Pour choisir les paires vous-même, collez d’abord à un point, puis utilisez Ajuster sur des points.",
+      "nl": "Geen paren. Een paar heeft een meetpunt op de gekopieerde vormen nodig en één punt met hetzelfde nummer in de tekening. Wil je de paren zelf kiezen, plak dan eerst op een punt en gebruik daarna Inpassen op punten."
+    },
+    "pasteSpecialPlace": {
+      "en": "Place",
+      "fr": "Emplacement",
+      "nl": "Plaats"
+    },
+    "pasteSpecialPlaceNumbers": {
+      "en": "Onto the same numbers",
+      "fr": "Sur les mêmes numéros",
+      "nl": "Op dezelfde nummers"
+    },
+    "pasteSpecialPlaceOwn": {
+      "en": "At their own coordinates",
+      "fr": "À leurs propres coordonnées",
+      "nl": "Op hun eigen coördinaten"
+    },
+    "pasteSpecialPlacePoint": {
+      "en": "At a point",
+      "fr": "À un point",
+      "nl": "Op een punt"
+    },
+    "pasteSpecialPlaceTitle": {
+      "en": "Where the shapes go",
+      "fr": "Où vont les formes",
+      "nl": "Waar de vormen komen"
+    },
+    "pasteSpecialScale": {
+      "en": "Scale (%)",
+      "fr": "Échelle (%)",
+      "nl": "Schaal (%)"
+    },
+    "pasteSpecialScaleTitle": {
+      "en": "The size of the pasted shapes in percent: 100 leaves it",
+      "fr": "La taille des formes collées en pourcent : 100 la garde",
+      "nl": "De grootte van de geplakte vormen in procent: 100 laat ze zoals ze zijn"
+    },
+    "pasteSpecialSystem": {
+      "en": "The axes are those of the coordinate system:",
+      "fr": "Les axes sont ceux du système de coordonnées :",
+      "nl": "De assen zijn die van het coördinatenstelsel:"
+    },
+    "pasteSpecialTemporary": {
+      "en": "Temporary system",
+      "fr": "Système temporaire",
+      "nl": "Tijdelijk stelsel"
+    },
+    "pasteSpecialWorld": {
+      "en": "World",
+      "fr": "Monde",
+      "nl": "Wereld"
+    },
     "perimeter": {
       "en": "Perimeter",
       "fr": "Périmètre",
       "nl": "Omtrek"
+    },
+    "pointLayerCode": {
+      "en": "Point codes",
+      "fr": "Codes de points",
+      "nl": "Puntcodes"
+    },
+    "pointLayerHeight": {
+      "en": "Point heights",
+      "fr": "Altitudes de points",
+      "nl": "Punthoogtes"
+    },
+    "pointLayerNumber": {
+      "en": "Point numbers",
+      "fr": "Numéros de points",
+      "nl": "Puntnummers"
     },
     "pointSymbol": {
       "en": "Symbol",
@@ -3626,6 +5977,111 @@
       "en": "The drawing's point symbol (PDMODE)",
       "fr": "Le symbole de point du dessin (PDMODE)",
       "nl": "Het puntsymbool van de tekening (PDMODE)"
+    },
+    "pointsCode": {
+      "en": "Code",
+      "fr": "Code",
+      "nl": "Code"
+    },
+    "pointsCount": {
+      "en": "{0} points",
+      "fr": "{0} points",
+      "nl": "{0} punten"
+    },
+    "pointsCountOne": {
+      "en": "1 point",
+      "fr": "1 point",
+      "nl": "1 punt"
+    },
+    "pointsCountSome": {
+      "en": "{0} of {1} points",
+      "fr": "{0} points sur {1}",
+      "nl": "{0} van {1} punten"
+    },
+    "pointsEmpty": {
+      "en": "No survey points here yet. Draw them with the Point tool.",
+      "fr": "Pas encore de points de levé ici. Dessinez-les avec l'outil Point.",
+      "nl": "Hier zijn nog geen meetpunten. Teken ze met het gereedschap Punt."
+    },
+    "pointsFailed": {
+      "en": "The drawing's points could not be read.",
+      "fr": "Les points du dessin n'ont pas pu être lus.",
+      "nl": "De punten van de tekening konden niet gelezen worden."
+    },
+    "pointsImport": {
+      "en": "Import",
+      "fr": "Importer",
+      "nl": "Importeren"
+    },
+    "pointsNoneFound": {
+      "en": "No point matches.",
+      "fr": "Aucun point ne correspond.",
+      "nl": "Geen enkel punt komt overeen."
+    },
+    "pointsNotFixed": {
+      "en": "not fixed",
+      "fr": "non fixe",
+      "nl": "niet fixed"
+    },
+    "pointsNotFixedCount": {
+      "en": "No fixed solution ({0})",
+      "fr": "Sans solution fixe ({0})",
+      "nl": "Geen fixed oplossing ({0})"
+    },
+    "pointsNotFixedTitle": {
+      "en": "Show only the points the GPS receiver measured without a fixed solution",
+      "fr": "Afficher uniquement les points mesurés par le récepteur GPS sans solution fixe",
+      "nl": "Alleen de punten tonen die de GPS-ontvanger zonder fixed oplossing gemeten heeft"
+    },
+    "pointsQuality": {
+      "en": "Precision (plan / height)",
+      "fr": "Précision (plan / altitude)",
+      "nl": "Precisie (vlak / hoogte)"
+    },
+    "pointsReading": {
+      "en": "Reading the drawing's points…",
+      "fr": "Lecture des points du dessin…",
+      "nl": "De punten van de tekening worden gelezen…"
+    },
+    "pointsSearch": {
+      "en": "Search number or code",
+      "fr": "Chercher un numéro ou un code",
+      "nl": "Zoek nummer of code"
+    },
+    "pointsSearchTitle": {
+      "en": "Show only the points with this in their number or code",
+      "fr": "Afficher seulement les points dont le numéro ou le code contient ce texte",
+      "nl": "Alleen de punten tonen met dit in hun nummer of code"
+    },
+    "pointsSelectAllTitle": {
+      "en": "Select every point this list shows",
+      "fr": "Sélectionner tous les points que cette liste affiche",
+      "nl": "Alle punten selecteren die deze lijst toont"
+    },
+    "pointsStyleDrawing": {
+      "en": "A style drawing has no survey points.",
+      "fr": "Un dessin de styles n'a pas de points de levé.",
+      "nl": "Een stijltekening heeft geen meetpunten."
+    },
+    "pointsTwice": {
+      "en": "Number used twice ({0})",
+      "fr": "Numéro utilisé deux fois ({0})",
+      "nl": "Nummer dubbel gebruikt ({0})"
+    },
+    "pointsTwiceTitle": {
+      "en": "Another point has the same number",
+      "fr": "Un autre point porte le même numéro",
+      "nl": "Een ander punt heeft hetzelfde nummer"
+    },
+    "pointsX": {
+      "en": "X",
+      "fr": "X",
+      "nl": "X"
+    },
+    "pointsY": {
+      "en": "Y",
+      "fr": "Y",
+      "nl": "Y"
     },
     "privacy": {
       "en": "Privacy policy",
@@ -3892,10 +6348,35 @@
       "fr": "Nombre de parties",
       "nl": "Aantal delen"
     },
+    "promptDivideLine": {
+      "en": "Dividing line, or the area it cuts off",
+      "fr": "Ligne de division, ou surface coupée",
+      "nl": "Deellijn, of de afgesneden oppervlakte"
+    },
+    "promptDivideLineAround": {
+      "en": "Direction of the line, or the area it cuts off",
+      "fr": "Direction de la ligne, ou surface coupée",
+      "nl": "Richting van de lijn, of de afgesneden oppervlakte"
+    },
     "promptDivideObject": {
       "en": "Object to divide",
       "fr": "Objet à diviser",
       "nl": "Te verdelen object"
+    },
+    "promptDivideParcelShape": {
+      "en": "Closed shape, near the side that moves",
+      "fr": "Forme fermée, près du côté qui se déplace",
+      "nl": "Gesloten vorm, bij de zijde die verschuift"
+    },
+    "promptDivideParts": {
+      "en": "Number of equal parts",
+      "fr": "Nombre de parties égales",
+      "nl": "Aantal gelijke delen"
+    },
+    "promptDivideTurnPoint": {
+      "en": "Point to turn the line around",
+      "fr": "Point autour duquel tourner la ligne",
+      "nl": "Punt waar de lijn omheen draait"
     },
     "promptDrawParallelWhat": {
       "en": "Draw [Line/PLine] <Line>",
@@ -3991,6 +6472,21 @@
       "en": "First point",
       "fr": "Premier point",
       "nl": "Eerste punt"
+    },
+    "promptFitFrom": {
+      "en": "Point on the shapes [Enter to finish]",
+      "fr": "Point sur les formes [Entrée pour terminer]",
+      "nl": "Punt op de vormen [Enter om te stoppen]"
+    },
+    "promptFitPoints": {
+      "en": "How to fit the shapes",
+      "fr": "Comment ajuster les formes",
+      "nl": "Hoe de vormen inpassen"
+    },
+    "promptFitTo": {
+      "en": "Point it must fall onto",
+      "fr": "Point sur lequel il doit tomber",
+      "nl": "Punt waar het op moet vallen"
     },
     "promptGripBase": {
       "en": "Specify base point",
@@ -4187,6 +6683,11 @@
       "fr": "Ignorer les propriétés générales des objets (calque, couleur, type de ligne, ...) ?",
       "nl": "De algemene eigenschappen van de objecten negeren (laag, kleur, lijntype, ...)?"
     },
+    "promptParcels": {
+      "en": "Parcels",
+      "fr": "Parcelles",
+      "nl": "Percelen"
+    },
     "promptPasteAt": {
       "en": "Paste at point",
       "fr": "Coller au point",
@@ -4206,6 +6707,21 @@
       "en": "Point",
       "fr": "Point",
       "nl": "Punt"
+    },
+    "promptPointCode": {
+      "en": "Code of the points that follow (empty: none)",
+      "fr": "Code des points suivants (vide : aucun)",
+      "nl": "Code van de volgende punten (leeg: geen)"
+    },
+    "promptPointHeight": {
+      "en": "Height of the next point (empty: none)",
+      "fr": "Altitude du prochain point (vide : aucune)",
+      "nl": "Hoogte van het volgende punt (leeg: geen)"
+    },
+    "promptPointNumber": {
+      "en": "Number of the next point (empty: counts on)",
+      "fr": "Numéro du prochain point (vide : numérotation suivante)",
+      "nl": "Nummer van het volgende punt (leeg: telt verder)"
     },
     "promptPolygonCenter": {
       "en": "Center of polygon",
@@ -4267,6 +6783,16 @@
       "fr": "Second endroit",
       "nl": "Tweede plaats"
     },
+    "promptRenumber": {
+      "en": "How to renumber the points",
+      "fr": "Comment renuméroter les points",
+      "nl": "Hoe de punten hernummeren"
+    },
+    "promptRenumberShape": {
+      "en": "Pick the shape, near the corner to start at",
+      "fr": "Choisissez la forme, près du sommet où commencer",
+      "nl": "Kies de vorm, bij de hoek waar het tellen begint"
+    },
     "promptRotationAngle": {
       "en": "Rotation angle",
       "fr": "Angle de rotation",
@@ -4297,6 +6823,11 @@
       "fr": "Sélectionnez les objets de destination",
       "nl": "Selecteer de doelobjecten"
     },
+    "promptSelectFitShapes": {
+      "en": "Select the shapes to fit",
+      "fr": "Choix des formes à ajuster",
+      "nl": "Selecteer de vormen om in te passen"
+    },
     "promptSelectGroupMember": {
       "en": "Select an object of the group",
       "fr": "Sélectionnez un objet du groupe",
@@ -4326,6 +6857,16 @@
       "en": "Select objects to remove",
       "fr": "Sélectionnez les objets à retirer",
       "nl": "Selecteer te verwijderen objecten"
+    },
+    "promptSelectParcels": {
+      "en": "Select the closed shapes",
+      "fr": "Sélectionnez les formes fermées",
+      "nl": "Selecteer de gesloten vormen"
+    },
+    "promptSelectPoints": {
+      "en": "Select points",
+      "fr": "Choix des points",
+      "nl": "Selecteer punten"
     },
     "promptSelectReference": {
       "en": "Select reference objects",
@@ -4381,6 +6922,106 @@
       "en": "Opposite corner",
       "fr": "Coin opposé",
       "nl": "Tegenoverliggende hoek"
+    },
+    "promptSurveyBearing": {
+      "en": "Bearing",
+      "fr": "Gisement",
+      "nl": "Richtingshoek"
+    },
+    "promptSurveyCentre": {
+      "en": "Point the distance was measured from",
+      "fr": "Point depuis lequel la distance a été mesurée",
+      "nl": "Punt vanwaar de afstand gemeten is"
+    },
+    "promptSurveyDistance": {
+      "en": "Distance",
+      "fr": "Distance",
+      "nl": "Afstand"
+    },
+    "promptSurveyFirstBearing": {
+      "en": "Bearing from the first point",
+      "fr": "Gisement depuis le premier point",
+      "nl": "Richtingshoek vanaf het eerste punt"
+    },
+    "promptSurveyFirstDistance": {
+      "en": "Distance from the first point",
+      "fr": "Distance depuis le premier point",
+      "nl": "Afstand vanaf het eerste punt"
+    },
+    "promptSurveyFirstPoint": {
+      "en": "First known point",
+      "fr": "Premier point connu",
+      "nl": "Eerste gekende punt"
+    },
+    "promptSurveyFootFrom": {
+      "en": "Point across from the line",
+      "fr": "Point en face de la ligne",
+      "nl": "Punt tegenover de lijn"
+    },
+    "promptSurveyFrom": {
+      "en": "From point",
+      "fr": "Depuis le point",
+      "nl": "Vanaf punt"
+    },
+    "promptSurveyLineEnd": {
+      "en": "End of the line",
+      "fr": "Fin de la ligne",
+      "nl": "Einde van de lijn"
+    },
+    "promptSurveyLineStart": {
+      "en": "Start of the line",
+      "fr": "Début de la ligne",
+      "nl": "Begin van de lijn"
+    },
+    "promptSurveyOffset": {
+      "en": "Distance beside the line, to the right",
+      "fr": "Distance à côté de la ligne, à droite",
+      "nl": "Afstand naast de lijn, naar rechts"
+    },
+    "promptSurveyOffsetLeft": {
+      "en": "Distance beside the line, to the left",
+      "fr": "Distance à côté de la ligne, à gauche",
+      "nl": "Afstand naast de lijn, naar links"
+    },
+    "promptSurveyReferenceAngle": {
+      "en": "Angle from the reference, clockwise",
+      "fr": "Angle depuis la référence, dans le sens horaire",
+      "nl": "Hoek vanaf de referentie, met de klok mee"
+    },
+    "promptSurveyReferencePoint": {
+      "en": "Reference point",
+      "fr": "Point de référence",
+      "nl": "Referentiepunt"
+    },
+    "promptSurveySecondBearing": {
+      "en": "Bearing from the second point",
+      "fr": "Gisement depuis le deuxième point",
+      "nl": "Richtingshoek vanaf het tweede punt"
+    },
+    "promptSurveySecondDistance": {
+      "en": "Distance from the second point",
+      "fr": "Distance depuis le deuxième point",
+      "nl": "Afstand vanaf het tweede punt"
+    },
+    "promptSurveySecondPoint": {
+      "en": "Second known point",
+      "fr": "Deuxième point connu",
+      "nl": "Tweede gekende punt"
+    },
+    "promptSurveySolution": {
+      "en": "Click near the point you want",
+      "fr": "Clique près du point voulu",
+      "nl": "Klik dicht bij het punt dat je wilt"
+    },
+    "promptSurveyStation": {
+      "en": "Distance along the line",
+      "fr": "Distance le long de la ligne",
+      "nl": "Afstand langs de lijn"
+    },
+    "promptSurveyTo": {
+      "en": "To point",
+      "fr": "Vers le point",
+      "nl": "Naar punt"
     },
     "promptSymbolInsertion": {
       "en": "Specify insertion point (Ctrl cycles)",
@@ -4637,6 +7278,16 @@
       "fr": "Échelle du motif",
       "nl": "Patroonschaal"
     },
+    "propPointHeight": {
+      "en": "Height",
+      "fr": "Altitude",
+      "nl": "Hoogte"
+    },
+    "propPointNumber": {
+      "en": "Number",
+      "fr": "Numéro",
+      "nl": "Nummer"
+    },
     "propPositionX": {
       "en": "Position X",
       "fr": "Position X",
@@ -4882,6 +7533,156 @@
       "fr": "La valeur à laquelle la propriété est comparée",
       "nl": "De waarde waarmee de eigenschap vergeleken wordt"
     },
+    "renumberApply": {
+      "en": "Renumber",
+      "fr": "Renuméroter",
+      "nl": "Hernummeren"
+    },
+    "renumberApplyTitle": {
+      "en": "Go on to choose what is renumbered",
+      "fr": "Continuer et choisir ce qui est renuméroté",
+      "nl": "Verder gaan en kiezen wat hernummerd wordt"
+    },
+    "renumberAsDrawn": {
+      "en": "As they were drawn",
+      "fr": "Dans l'ordre du dessin",
+      "nl": "Zoals ze getekend zijn"
+    },
+    "renumberByNumber": {
+      "en": "By their number now",
+      "fr": "Par numéro actuel",
+      "nl": "Op huidig nummer"
+    },
+    "renumberCancelTitle": {
+      "en": "Close without renumbering",
+      "fr": "Fermer sans renuméroter",
+      "nl": "Sluiten zonder te hernummeren"
+    },
+    "renumberClockwise": {
+      "en": "Clockwise",
+      "fr": "Dans le sens horaire",
+      "nl": "Met de klok mee"
+    },
+    "renumberCounterclockwise": {
+      "en": "Counterclockwise",
+      "fr": "Dans le sens antihoraire",
+      "nl": "Tegen de klok in"
+    },
+    "renumberDirection": {
+      "en": "Direction",
+      "fr": "Sens",
+      "nl": "Richting"
+    },
+    "renumberDirectionTitle": {
+      "en": "Which way to go around a closed shape; an open one is followed from the end you pick",
+      "fr": "Dans quel sens parcourir une forme fermée ; une forme ouverte est suivie depuis l'extrémité choisie",
+      "nl": "In welke richting een gesloten vorm rondgegaan wordt; een open vorm wordt gevolgd vanaf het gekozen einde"
+    },
+    "renumberExisting": {
+      "en": "When a number exists",
+      "fr": "Si un numéro existe",
+      "nl": "Als een nummer bestaat"
+    },
+    "renumberExistingTitle": {
+      "en": "What to do when a point that is not renumbered has the new number already",
+      "fr": "Que faire quand un point qui n'est pas renuméroté porte déjà le nouveau numéro",
+      "nl": "Wat te doen als een punt dat niet hernummerd wordt het nieuwe nummer al heeft"
+    },
+    "renumberFirst": {
+      "en": "First number",
+      "fr": "Premier numéro",
+      "nl": "Eerste nummer"
+    },
+    "renumberFirstTitle": {
+      "en": "The number of the first point, with letters if you want: 101, P1",
+      "fr": "Le numéro du premier point, avec des lettres si vous voulez : 101, P1",
+      "nl": "Het nummer van het eerste punt, met letters als je wilt: 101, P1"
+    },
+    "renumberHow": {
+      "en": "How",
+      "fr": "Comment",
+      "nl": "Hoe"
+    },
+    "renumberHowAround": {
+      "en": "Count around a shape",
+      "fr": "Autour d'une forme",
+      "nl": "Tellen rond een vorm"
+    },
+    "renumberHowCount": {
+      "en": "Count from a number",
+      "fr": "Compter depuis un numéro",
+      "nl": "Tellen vanaf een nummer"
+    },
+    "renumberHowOffset": {
+      "en": "Add an amount",
+      "fr": "Ajouter un nombre",
+      "nl": "Een getal optellen"
+    },
+    "renumberHowTitle": {
+      "en": "What the new numbers are made from",
+      "fr": "À partir de quoi les nouveaux numéros sont faits",
+      "nl": "Waaruit de nieuwe nummers gemaakt worden"
+    },
+    "renumberKeepOld": {
+      "en": "Keep the old number",
+      "fr": "Garder l'ancien numéro",
+      "nl": "Het oude nummer houden"
+    },
+    "renumberOffset": {
+      "en": "Add",
+      "fr": "Ajouter",
+      "nl": "Optellen"
+    },
+    "renumberOffsetTitle": {
+      "en": "Added to each number; a negative amount takes it off",
+      "fr": "Ajouté à chaque numéro ; un nombre négatif est soustrait",
+      "nl": "Opgeteld bij elk nummer; een negatief getal wordt afgetrokken"
+    },
+    "renumberOrder": {
+      "en": "Order",
+      "fr": "Ordre",
+      "nl": "Volgorde"
+    },
+    "renumberOrderTitle": {
+      "en": "In which order the points are counted",
+      "fr": "Dans quel ordre les points sont comptés",
+      "nl": "In welke volgorde de punten geteld worden"
+    },
+    "renumberPickPoints": {
+      "en": "Choose the points",
+      "fr": "Choisir les points",
+      "nl": "Punten kiezen"
+    },
+    "renumberPickShape": {
+      "en": "Pick the shape",
+      "fr": "Choisir la forme",
+      "nl": "Vorm kiezen"
+    },
+    "renumberSelectedTitle": {
+      "en": "Renumber the selected points",
+      "fr": "Renuméroter les points sélectionnés",
+      "nl": "De geselecteerde punten hernummeren"
+    },
+    "renumberSkip": {
+      "en": "Skip that number",
+      "fr": "Sauter ce numéro",
+      "nl": "Dat nummer overslaan"
+    },
+    "renumberStep": {
+      "en": "Step",
+      "fr": "Pas",
+      "nl": "Stap"
+    },
+    "renumberStepTitle": {
+      "en": "From one point's number to the next",
+      "fr": "D'un numéro de point au suivant",
+      "nl": "Van het ene puntnummer naar het volgende"
+    },
+    "renumberUse": {
+      "en": "Use it twice",
+      "fr": "L'utiliser deux fois",
+      "nl": "Het dubbel gebruiken"
+    },
     "reportConsent": {
       "en": "I agree to send this file, and I may share it: it may hold personal data of others, such as parcel owners' names.",
       "fr": "J'accepte d'envoyer ce fichier, et j'ai le droit de le partager : il peut contenir des données personnelles de tiers, comme les noms de propriétaires de parcelles.",
@@ -4971,6 +7772,171 @@
       "en": "Shape",
       "fr": "Forme",
       "nl": "Vorm"
+    },
+    "shapeNoHeight": {
+      "en": "no height",
+      "fr": "sans altitude",
+      "nl": "geen hoogte"
+    },
+    "shape_3DFACE": {
+      "en": "3D face",
+      "fr": "Face 3D",
+      "nl": "3D-vlak"
+    },
+    "shape_3DSOLID": {
+      "en": "3D solid",
+      "fr": "Solide 3D",
+      "nl": "3D-lichaam"
+    },
+    "shape_ACAD_TABLE": {
+      "en": "Table",
+      "fr": "Tableau",
+      "nl": "Tabel"
+    },
+    "shape_ARC": {
+      "en": "Arc",
+      "fr": "Arc",
+      "nl": "Boog"
+    },
+    "shape_ARC_DIMENSION": {
+      "en": "Arc length dimension",
+      "fr": "Cote de longueur d’arc",
+      "nl": "Booglengtemaat"
+    },
+    "shape_ATTDEF": {
+      "en": "Attribute definition",
+      "fr": "Définition d’attribut",
+      "nl": "Attribuutdefinitie"
+    },
+    "shape_BODY": {
+      "en": "Body",
+      "fr": "Corps",
+      "nl": "Lichaam"
+    },
+    "shape_CIRCLE": {
+      "en": "Circle",
+      "fr": "Cercle",
+      "nl": "Cirkel"
+    },
+    "shape_DIMENSION": {
+      "en": "Dimension",
+      "fr": "Cote",
+      "nl": "Maat"
+    },
+    "shape_ELLIPSE": {
+      "en": "Ellipse",
+      "fr": "Ellipse",
+      "nl": "Ellips"
+    },
+    "shape_HATCH": {
+      "en": "Hatch",
+      "fr": "Hachure",
+      "nl": "Arcering"
+    },
+    "shape_IMAGE": {
+      "en": "Image",
+      "fr": "Image",
+      "nl": "Afbeelding"
+    },
+    "shape_INSERT": {
+      "en": "Symbol or survey point",
+      "fr": "Symbole ou point de levé",
+      "nl": "Symbool of meetpunt"
+    },
+    "shape_LEADER": {
+      "en": "Leader",
+      "fr": "Ligne de repère",
+      "nl": "Verwijslijn"
+    },
+    "shape_LINE": {
+      "en": "Line",
+      "fr": "Ligne",
+      "nl": "Lijn"
+    },
+    "shape_LWPOLYLINE": {
+      "en": "Polyline",
+      "fr": "Polyligne",
+      "nl": "Polylijn"
+    },
+    "shape_MESH": {
+      "en": "Mesh",
+      "fr": "Maillage",
+      "nl": "Net"
+    },
+    "shape_MLINE": {
+      "en": "Multiline",
+      "fr": "Multiligne",
+      "nl": "Multilijn"
+    },
+    "shape_MTEXT": {
+      "en": "Paragraph text",
+      "fr": "Texte multiligne",
+      "nl": "Tekstblok"
+    },
+    "shape_MULTILEADER": {
+      "en": "Leader",
+      "fr": "Ligne de repère",
+      "nl": "Verwijslijn"
+    },
+    "shape_POINT": {
+      "en": "Point",
+      "fr": "Point",
+      "nl": "Punt"
+    },
+    "shape_POLYLINE": {
+      "en": "Polyline",
+      "fr": "Polyligne",
+      "nl": "Polylijn"
+    },
+    "shape_RAY": {
+      "en": "Ray",
+      "fr": "Demi-droite",
+      "nl": "Halve rechte"
+    },
+    "shape_REGION": {
+      "en": "Region",
+      "fr": "Région",
+      "nl": "Regio"
+    },
+    "shape_SOLID": {
+      "en": "Filled area",
+      "fr": "Surface pleine",
+      "nl": "Gevuld vlak"
+    },
+    "shape_SPLINE": {
+      "en": "Spline",
+      "fr": "Spline",
+      "nl": "Spline"
+    },
+    "shape_TEXT": {
+      "en": "Text",
+      "fr": "Texte",
+      "nl": "Tekst"
+    },
+    "shape_TOLERANCE": {
+      "en": "Tolerance",
+      "fr": "Tolérance",
+      "nl": "Tolerantie"
+    },
+    "shape_UNDERLAY": {
+      "en": "Underlay",
+      "fr": "Calque sous-jacent",
+      "nl": "Onderlegger"
+    },
+    "shape_VIEWPORT": {
+      "en": "Viewport",
+      "fr": "Fenêtre",
+      "nl": "Viewport"
+    },
+    "shape_WIPEOUT": {
+      "en": "Wipeout",
+      "fr": "Masque",
+      "nl": "Maskering"
+    },
+    "shape_XLINE": {
+      "en": "Construction line",
+      "fr": "Droite de construction",
+      "nl": "Constructielijn"
     },
     "shellAboutTitle": {
       "en": "Read what Mercator is",
@@ -6087,6 +9053,11 @@
       "fr": "Lignes",
       "nl": "Lijnen"
     },
+    "toolGroupParcels": {
+      "en": "Parcels",
+      "fr": "Parcelles",
+      "nl": "Percelen"
+    },
     "toolGroupPoints": {
       "en": "Points and symbols",
       "fr": "Points et symboles",
@@ -6096,6 +9067,11 @@
       "en": "Shapes",
       "fr": "Formes",
       "nl": "Vormen"
+    },
+    "toolGroupSurveyPoints": {
+      "en": "Survey points",
+      "fr": "Points de levé",
+      "nl": "Meetpunten"
     },
     "toolGroupTransform": {
       "en": "Move and copy",
@@ -6111,26 +9087,6 @@
       "en": "Pan",
       "fr": "Déplacer la vue",
       "nl": "Pannen"
-    },
-    "toolsCustomize": {
-      "en": "Customize…",
-      "fr": "Personnaliser…",
-      "nl": "Aanpassen…"
-    },
-    "toolsCustomizeHint": {
-      "en": "Drag a button to move it, or click it for its options. A tool you take away keeps its shortcut, and you can still search for it.",
-      "fr": "Faites glisser un bouton pour le déplacer, ou cliquez dessus pour ses options. Un outil retiré garde son raccourci, et vous pouvez toujours le chercher.",
-      "nl": "Sleep een knop om hem te verplaatsen, of klik erop voor zijn opties. Een gereedschap dat je weghaalt, houdt zijn sneltoets, en je kunt het nog altijd opzoeken."
-    },
-    "toolsCustomizeTitle": {
-      "en": "Choose which tools you see, and where",
-      "fr": "Choisir les outils affichés et leur place",
-      "nl": "Kiezen welke gereedschappen je ziet, en waar"
-    },
-    "toolsDoneTitle": {
-      "en": "Use the tools again",
-      "fr": "Utiliser à nouveau les outils",
-      "nl": "De gereedschappen weer gebruiken"
     },
     "toolSelect": {
       "en": "Select (rectangle)",
@@ -6171,6 +9127,26 @@
       "en": "The tools the windows hold before you change them",
       "fr": "Les outils que contiennent les fenêtres avant vos modifications",
       "nl": "De gereedschappen die de vensters bevatten voor je ze wijzigt"
+    },
+    "toolsCustomize": {
+      "en": "Customize…",
+      "fr": "Personnaliser…",
+      "nl": "Aanpassen…"
+    },
+    "toolsCustomizeHint": {
+      "en": "Drag a button to move it, or click it for its options. A tool you take away keeps its shortcut, and you can still search for it.",
+      "fr": "Faites glisser un bouton pour le déplacer, ou cliquez dessus pour ses options. Un outil retiré garde son raccourci, et vous pouvez toujours le chercher.",
+      "nl": "Sleep een knop om hem te verplaatsen, of klik erop voor zijn opties. Een gereedschap dat je weghaalt, houdt zijn sneltoets, en je kunt het nog altijd opzoeken."
+    },
+    "toolsCustomizeTitle": {
+      "en": "Choose which tools you see, and where",
+      "fr": "Choisir les outils affichés et leur place",
+      "nl": "Kiezen welke gereedschappen je ziet, en waar"
+    },
+    "toolsDoneTitle": {
+      "en": "Use the tools again",
+      "fr": "Utiliser à nouveau les outils",
+      "nl": "De gereedschappen weer gebruiken"
     },
     "toolsLoadFailed": {
       "en": "Your own tool windows could not be loaded. These are the standard ones.",
@@ -6232,11 +9208,6 @@
       "fr": "Charger à nouveau vos paramètres",
       "nl": "Je instellingen opnieuw laden"
     },
-    "toolsSaved": {
-      "en": "Saved",
-      "fr": "Enregistré",
-      "nl": "Opgeslagen"
-    },
     "toolsSaveFailed": {
       "en": "Your changes could not be saved. They are kept on this screen, and saved with your next change.",
       "fr": "Vos modifications n’ont pas pu être enregistrées. Elles restent à l'écran, et seront enregistrées avec la prochaine.",
@@ -6246,6 +9217,11 @@
       "en": "Save your changes again",
       "fr": "Enregistrer à nouveau vos modifications",
       "nl": "Je wijzigingen opnieuw opslaan"
+    },
+    "toolsSaved": {
+      "en": "Saved",
+      "fr": "Enregistré",
+      "nl": "Opgeslagen"
     },
     "toolsShowTitle": {
       "en": "Show this window in front of the others",
@@ -6414,30 +9390,25 @@
       "fr": "Choisir l'unité d'affichage des angles",
       "nl": "De eenheid kiezen waarin de hoeken getoond worden"
     },
-    "viewerLayoutBesideTitle": {
-      "en": "Show this layout of the drawing (Ctrl/⌘+click: beside the active one)",
-      "fr": "Afficher cette mise en page du dessin (Ctrl/⌘+clic : à côté de l’active)",
-      "nl": "Deze indeling van de tekening tonen (Ctrl/⌘+klik: naast de actieve)"
-    },
-    "viewerLengthUnitTitle": {
-      "en": "Choose the unit the lengths and coordinates are typed and shown in",
-      "fr": "Choisir l'unité des longueurs et des coordonnées saisies et affichées",
-      "nl": "De eenheid kiezen waarin lengtes en coördinaten ingevoerd en getoond worden"
-    },
-    "viewerDrawingUnitTitle": {
-      "en": "Set the drawing's own unit (the file's $INSUNITS); the geometry does not change",
-      "fr": "Définir l'unité propre du dessin ($INSUNITS du fichier) ; la géométrie ne change pas",
-      "nl": "De eigen eenheid van de tekening instellen ($INSUNITS van het bestand); de geometrie verandert niet"
-    },
     "viewerCommandLineTitle": {
       "en": "Show or hide the command line",
       "fr": "Afficher ou masquer la ligne de commande",
       "nl": "De opdrachtregel tonen of verbergen"
     },
+    "viewerCrsTitle": {
+      "en": "the drawing's coordinate system; click to set or convert it",
+      "fr": "le système de coordonnées du dessin ; cliquez pour le définir ou le convertir",
+      "nl": "het coördinatenstelsel van de tekening; klik om het in te stellen of om te zetten"
+    },
     "viewerDrawTitle": {
       "en": "Draw a new object",
       "fr": "Dessiner un nouvel objet",
       "nl": "Een nieuw object tekenen"
+    },
+    "viewerDrawingUnitTitle": {
+      "en": "Set the drawing's own unit (the file's $INSUNITS); the geometry does not change",
+      "fr": "Définir l'unité propre du dessin ($INSUNITS du fichier) ; la géométrie ne change pas",
+      "nl": "De eigen eenheid van de tekening instellen ($INSUNITS van het bestand); de geometrie verandert niet"
     },
     "viewerEditHereTitle": {
       "en": "Ask the other tab or device to hand the drawing over, so you can edit it here",
@@ -6474,10 +9445,20 @@
       "fr": "Ouvrir les couches pour les afficher, les masquer ou les verrouiller",
       "nl": "De lagen openen om ze te tonen, te verbergen of te vergrendelen"
     },
+    "viewerLayoutBesideTitle": {
+      "en": "Show this layout of the drawing (Ctrl/⌘+click: beside the active one)",
+      "fr": "Afficher cette mise en page du dessin (Ctrl/⌘+clic : à côté de l’active)",
+      "nl": "Deze indeling van de tekening tonen (Ctrl/⌘+klik: naast de actieve)"
+    },
     "viewerLayoutTitle": {
       "en": "Show this layout of the drawing",
       "fr": "Afficher cette mise en page du dessin",
       "nl": "Deze indeling van de tekening tonen"
+    },
+    "viewerLengthUnitTitle": {
+      "en": "Choose the unit the lengths and coordinates are typed and shown in",
+      "fr": "Choisir l'unité des longueurs et des coordonnées saisies et affichées",
+      "nl": "De eenheid kiezen waarin lengtes en coördinaten ingevoerd en getoond worden"
     },
     "viewerMeasureEndTitle": {
       "en": "Stop measuring",
@@ -6609,6 +9590,11 @@
       "fr": "Organiser",
       "nl": "Ordenen"
     },
+    "windowPoints": {
+      "en": "Points",
+      "fr": "Points",
+      "nl": "Punten"
+    },
     "windowProperties": {
       "en": "Properties",
       "fr": "Propriétés",
@@ -6628,6 +9614,11 @@
       "en": "Styles",
       "fr": "Styles",
       "nl": "Stijlen"
+    },
+    "windowSurvey": {
+      "en": "Survey",
+      "fr": "Levé",
+      "nl": "Opmeting"
     },
     "windowToolbar": {
       "en": "Toolbar",
@@ -6691,6 +9682,228 @@
     }
   },
   "model": {
+    "CodeFeature": {
+      "attributes": {
+        "Code": {
+          "description": {
+            "en": "As the surveyor types it, in capitals or not. A # stands for any digit.",
+            "fr": "Comme le géomètre le tape, en majuscules ou non. Un # remplace un chiffre.",
+            "nl": "Zoals de landmeter hem typt, met of zonder hoofdletters. Een # staat voor een cijfer."
+          },
+          "label": {
+            "en": "Code",
+            "fr": "Code",
+            "nl": "Code"
+          }
+        },
+        "Color": {
+          "description": {
+            "en": "Without a colour, the layer's.",
+            "fr": "Sans couleur, celle du calque.",
+            "nl": "Zonder kleur die van de laag."
+          },
+          "label": {
+            "en": "Colour",
+            "fr": "Couleur",
+            "nl": "Kleur"
+          }
+        },
+        "Kind": {
+          "label": {
+            "en": "Draws",
+            "fr": "Dessine",
+            "nl": "Tekent"
+          }
+        },
+        "Layer": {
+          "description": {
+            "en": "The layer it is drawn on. Without one, the current layer.",
+            "fr": "Le calque où il est dessiné. Sans calque, le calque courant.",
+            "nl": "De laag waarop getekend wordt. Zonder laag de huidige laag."
+          },
+          "label": {
+            "en": "Layer",
+            "fr": "Calque",
+            "nl": "Laag"
+          }
+        },
+        "LineStyle": {
+          "description": {
+            "en": "For a line or an area: one of your style drawings’, or a linetype of the program.",
+            "fr": "Pour une ligne ou une surface : un style de vos dessins de styles, ou un type de ligne du programme.",
+            "nl": "Voor een lijn of een vlak: een lijnstijl uit je stijltekeningen, of een lijntype van het programma."
+          },
+          "label": {
+            "en": "Line style",
+            "fr": "Style de ligne",
+            "nl": "Lijnstijl"
+          }
+        },
+        "LineWeight": {
+          "description": {
+            "en": "On paper. Without a width, the layer's.",
+            "fr": "Sur papier. Sans épaisseur, celle du calque.",
+            "nl": "Op papier. Zonder dikte die van de laag."
+          },
+          "label": {
+            "en": "Line width (mm)",
+            "fr": "Épaisseur de ligne (mm)",
+            "nl": "Lijndikte (mm)"
+          }
+        },
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Symbol": {
+          "description": {
+            "en": "For a point: a symbol of one of your style drawings.",
+            "fr": "Pour un point : un symbole d'un de vos dessins de styles.",
+            "nl": "Voor een punt: een symbool uit een van je stijltekeningen."
+          },
+          "label": {
+            "en": "Symbol",
+            "fr": "Symbole",
+            "nl": "Symbool"
+          }
+        },
+        "SymbolSize": {
+          "description": {
+            "en": "How many times its own size the symbol is drawn. Empty is once.",
+            "fr": "Combien de fois sa propre taille le symbole est dessiné. Vide : une fois.",
+            "nl": "Hoeveel keer zijn eigen grootte het symbool getekend wordt. Leeg is één keer."
+          },
+          "label": {
+            "en": "Size",
+            "fr": "Taille",
+            "nl": "Grootte"
+          }
+        }
+      },
+      "label": {
+        "en": "Code",
+        "fr": "Code",
+        "nl": "Code"
+      }
+    },
+    "CodeLibrary": {
+      "attributes": {
+        "CreatedAt": {
+          "label": {
+            "en": "Created",
+            "fr": "Créé",
+            "nl": "Aangemaakt"
+          }
+        },
+        "CreatedBy": {
+          "label": {
+            "en": "Created by",
+            "fr": "Créé par",
+            "nl": "Aangemaakt door"
+          }
+        },
+        "Features": {
+          "description": {
+            "en": "What each code stands for, and how it is drawn.",
+            "fr": "Ce que chaque code représente, et comment il est dessiné.",
+            "nl": "Waar elke code voor staat, en hoe die getekend wordt."
+          },
+          "label": {
+            "en": "Codes",
+            "fr": "Codes",
+            "nl": "Codes"
+          }
+        },
+        "ModifiedAt": {
+          "label": {
+            "en": "Modified",
+            "fr": "Modifié",
+            "nl": "Gewijzigd"
+          }
+        },
+        "ModifiedBy": {
+          "label": {
+            "en": "Modified by",
+            "fr": "Modifié par",
+            "nl": "Gewijzigd door"
+          }
+        },
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Notes": {
+          "description": {
+            "en": "Your own notes. An import writes here what it could not take over.",
+            "fr": "Vos remarques. Une importation note ici ce qu'elle n'a pas pu reprendre.",
+            "nl": "Je eigen opmerkingen. Een import schrijft hier wat niet overgenomen kon worden."
+          },
+          "label": {
+            "en": "Notes",
+            "fr": "Remarques",
+            "nl": "Opmerkingen"
+          }
+        },
+        "Words": {
+          "description": {
+            "en": "The words that start, end or close a line, or bend it into an arc.",
+            "fr": "Les mots qui commencent, terminent ou ferment une ligne, ou en font un arc.",
+            "nl": "De woorden die een lijn beginnen, beëindigen of sluiten, of er een boog van maken."
+          },
+          "label": {
+            "en": "What the words do",
+            "fr": "Ce que font les mots",
+            "nl": "Wat de woorden doen"
+          }
+        },
+        "Writing": {
+          "description": {
+            "en": "Where the surveyor types a word: against the code (mls) or after a space (ml s).",
+            "fr": "Où le géomètre tape un mot : collé au code (mls) ou après une espace (ml s).",
+            "nl": "Waar de landmeter een woord typt: tegen de code (mls) of na een spatie (ml s)."
+          },
+          "label": {
+            "en": "Words",
+            "fr": "Mots",
+            "nl": "Woorden"
+          }
+        }
+      },
+      "label": {
+        "en": "Code library",
+        "fr": "Bibliothèque de codes",
+        "nl": "Codebibliotheek"
+      }
+    },
+    "CodeWord": {
+      "attributes": {
+        "Action": {
+          "label": {
+            "en": "What it does",
+            "fr": "Ce qu'il fait",
+            "nl": "Wat het doet"
+          }
+        },
+        "Word": {
+          "label": {
+            "en": "Word",
+            "fr": "Mot",
+            "nl": "Woord"
+          }
+        }
+      },
+      "label": {
+        "en": "Word",
+        "fr": "Mot",
+        "nl": "Woord"
+      }
+    },
     "Drawing": {
       "attributes": {
         "ContentBytes": {
@@ -7137,9 +10350,9 @@
         },
         "Comment": {
           "label": {
-            "en": "Comment",
-            "fr": "Commentaire",
-            "nl": "Commentaar"
+            "en": "Comment (code)",
+            "fr": "Commentaire (code)",
+            "nl": "Commentaar (code)"
           }
         },
         "Contents": {
@@ -7310,6 +10523,20 @@
             "nl": "Patroonschaal"
           }
         },
+        "PointHeight": {
+          "label": {
+            "en": "Height",
+            "fr": "Altitude",
+            "nl": "Hoogte"
+          }
+        },
+        "PointNumber": {
+          "label": {
+            "en": "Number",
+            "fr": "Numéro",
+            "nl": "Nummer"
+          }
+        },
         "PositionX": {
           "label": {
             "en": "Position X",
@@ -7468,6 +10695,11 @@
     }
   },
   "programUnits": {
+    "codeLibraries": {
+      "en": "Code libraries",
+      "fr": "Bibliothèques de codes",
+      "nl": "Codebibliotheken"
+    },
     "groups": {
       "drawings": {
         "en": "Drawings",
@@ -7487,6 +10719,13 @@
     }
   },
   "queries": {
+    "GetCodeLibraries": {
+      "label": {
+        "en": "Code libraries",
+        "fr": "Bibliothèques de codes",
+        "nl": "Codebibliotheken"
+      }
+    },
     "GetDrawings": {
       "label": {
         "en": "Drawings",
@@ -7506,6 +10745,13 @@
         "en": "Files that didn't open right",
         "fr": "Fichiers qui ne se sont pas bien ouverts",
         "nl": "Bestanden die niet goed openden"
+      }
+    },
+    "My_CodeLibraries": {
+      "label": {
+        "en": "Code libraries",
+        "fr": "Bibliothèques de codes",
+        "nl": "Codebibliotheken"
       }
     },
     "My_Drawings": {

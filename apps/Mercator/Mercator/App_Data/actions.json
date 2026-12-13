@@ -12,6 +12,17 @@
     "refreshOnCompleted": false,
     "requiresClient": "mercator.reportFile"
   },
+  "ImportCodeLibrary": {
+    "icon": "upload",
+    "showedOn": "query",
+    "refreshOnCompleted": false,
+    "requiresClient": "mercator.importCodeLibrary"
+  },
+  "CopyCodeLibrary": {
+    "icon": "copy",
+    "showedOn": "detail",
+    "refreshOnCompleted": false
+  },
   "CopyStyle": {
     "icon": "copy",
     "showedOn": "detail",

@@ -8,6 +8,7 @@ import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
 import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
 import collection from 'bootstrap-icons/icons/collection.svg';
+import copy from 'bootstrap-icons/icons/copy.svg';
 import cursor from 'bootstrap-icons/icons/cursor.svg';
 import dashSquare from 'bootstrap-icons/icons/dash-square.svg';
 import download from 'bootstrap-icons/icons/download.svg';
@@ -28,6 +29,7 @@ import rulers from 'bootstrap-icons/icons/rulers.svg';
 import sliders from 'bootstrap-icons/icons/sliders.svg';
 import snow from 'bootstrap-icons/icons/snow.svg';
 import sun from 'bootstrap-icons/icons/sun.svg';
+import tags from 'bootstrap-icons/icons/tags.svg';
 import trash from 'bootstrap-icons/icons/trash.svg';
 import unlock from 'bootstrap-icons/icons/unlock.svg';
 import upload from 'bootstrap-icons/icons/upload.svg';
@@ -87,11 +89,13 @@ const APP_ICONS: Record<string, string> = {
   // Groups and hidden objects (§5.41): the group selection toggle, and showing what was hidden again.
   'collection': collection,
   'eye-slash': eyeSlash,
-  // The library (§5.26): Upload on My drawings.
+  // The library (§5.26): Upload on My drawings; Import and Copy on the code libraries (surveying PRD D13).
   'upload': upload,
-  // The menu (programUnits.json): its group, My drawings, and the administrator's file reports (§5.28).
+  'copy': copy,
+  // The menu (programUnits.json): its group, My drawings, Code libraries, and the administrator's file reports (§5.28).
   'map': map,
   'folder': folder,
+  'tags': tags,
   'download': download,
   'flag': flag,
   // The tool windows (§5.50): the Windows menu, and whether a window is open.

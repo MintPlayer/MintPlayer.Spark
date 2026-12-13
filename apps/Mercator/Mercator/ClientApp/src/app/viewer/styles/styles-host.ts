@@ -35,6 +35,10 @@ export interface StylesState {
 export interface StylesHost {
   readonly view: Opened;
   recorded(command: Command): Command;
+  /** Puts a command's records in the open document ahead of the command they are part of, which looks them up there. */
+  prepare(command: Command): void;
+  /** The command with the planes that name what it changed following it (styles PRD D35), in the same command. */
+  associated(owner: string, command: Command): Promise<Command>;
   applyEdit(operations: readonly Operation[], owners: readonly string[], started: number, refused?: readonly string[], said?: readonly string[]): Promise<void>;
   readShapes(entities: readonly SelectedEntity[], track: boolean): Promise<{ entity: Entity; records: [string, RecordObject][] }[]>;
   placeNew(owner: string, document: CadDocument, entities: readonly Entity[], operations: readonly Operation[]): void;

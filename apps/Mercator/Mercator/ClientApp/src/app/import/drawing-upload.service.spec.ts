@@ -1,14 +1,28 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { BlockRecord, blockModelSpaceName, CadDictionary, CadDocument, Layer, readCadFile, writeDxf } from '@mintplayer/mercator-cad';
+import type { StyleItemSeed } from '@mintplayer/mercator-snap';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { of, throwError } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DrawingImportService } from './drawing-import.service';
-import { drawingNameOf, DrawingUploadService, type LibraryGroup, type UploadOptions } from './drawing-upload.service';
+import { drawingNameOf, DrawingUploadService, freeName, type LibraryGroup, type UploadOptions } from './drawing-upload.service';
+
+/** What the new-drawing template has that a style drawing needs: the tables, layer 0 and the model space. */
+function emptyDocument(): CadDocument {
+  const document = new CadDocument();
+  document.header.handleSeed = 0x1000;
+  const tables = [document.appIds, document.blockRecords, document.layers, document.lineTypes, document.textStyles, document.dimensionStyles, document.ucss, document.views, document.vports];
+  tables.forEach((table, i) => (table.handle = 1 + i));
+  document.rootDictionary = Object.assign(new CadDictionary(), { handle: 0x50 });
+  document.layers.add(Object.assign(new Layer('0'), { handle: 0x10 }));
+  document.blockRecords.add(Object.assign(new BlockRecord(blockModelSpaceName), { handle: 0x11 }));
+  return document;
+}
 
 /** Upload on My drawings (docs/mercator_drawing_folders_PRD.md D16, D7), over a stubbed API and import. */
 describe('DrawingUploadService', () => {
-  let http: { post: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
+  let http: { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
   let imports: { import: ReturnType<typeof vi.fn> };
   let service: DrawingUploadService;
   let made: number;
@@ -26,6 +40,7 @@ describe('DrawingUploadService', () => {
     TestBed.resetTestingModule();
     made = 0;
     http = {
+      get: vi.fn(() => of({ drawings: [{ name: 'office' }], starter: { name: 'Mercator' } })),
       post: vi.fn(() => of({ key: `k${++made}`, version: 1 })),
       delete: vi.fn(() => of(null)),
     };
@@ -89,6 +104,48 @@ describe('DrawingUploadService', () => {
 
     await expect(service.upload(new File(['0'], 'Gent 1.dxf'), 'folders/gone', options())).rejects.toThrow('That folder does not exist.');
     expect(imports.import).not.toHaveBeenCalled();
+  });
+
+  describe('a style drawing of items', () => {
+    const seed = (name: string): StyleItemSeed => ({
+      name,
+      kind: 'symbol',
+      size: 'world',
+      display: 'printed',
+      rotatable: true,
+      north: false,
+      shapes: [
+        { draft: { kind: 'point', at: [0, 0] }, role: 'hotspot' },
+        { draft: { kind: 'circle', center: [0, 0], radius: 0.5 }, role: null, color: 0xff0000 },
+      ],
+    });
+
+    beforeEach(() => {
+      const template = writeDxf(emptyDocument()).data;
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(template as BodyInit)));
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('gets a name none of the others has, at the top level, and answers the name of each item', async () => {
+      const made = await service.makeStyleDrawing('Office', [seed('Well'), seed('Tree/big'), seed('Well')], {});
+
+      expect(bodies()).toEqual([{ name: 'Office (2)', kind: 'StyleDrawing', folderId: null }]);
+      expect(made).toEqual({ key: 'k1', name: 'Office (2)', itemNames: ['Well', 'Tree_big', 'Well_2'] });
+      const { document } = readCadFile(new Uint8Array(await (imports.import.mock.calls[0][2] as Blob).arrayBuffer()));
+      expect(document.layers.entries().map((layer) => layer.name)).toEqual(expect.arrayContaining(['Well', 'Tree_big', 'Well_2']));
+    });
+
+    it('is deleted again when its import fails', async () => {
+      imports.import.mockRejectedValueOnce(new Error('The worker stopped.'));
+
+      await expect(service.makeStyleDrawing('Yard', [seed('Well')], {})).rejects.toThrow('The worker stopped.');
+      expect(http.delete.mock.calls.map((call) => call[0])).toEqual(['/api/mercator/drawings/k1']);
+    });
+
+    it('counts on from the names that are taken, whatever their case', () => {
+      expect(freeName('Office', ['Yard'])).toBe('Office');
+      expect(freeName('Office', ['OFFICE', 'Office (2)'])).toBe('Office (3)');
+    });
   });
 
   it("names a drawing after its file, without the extension, or the whole name when that leaves nothing", () => {

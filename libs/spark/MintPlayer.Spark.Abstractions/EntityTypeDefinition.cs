@@ -29,6 +29,13 @@ public sealed class EntityTypeDefinition
     /// </summary>
     public string? ClrType { get; set; }
     /// <summary>
+    /// Where the type's lifecycle runs: <c>server</c> (the default, by its <c>{Name}Actions</c> class) or <c>client</c> (in
+    /// the browser, by the client actions the app registers). Only a JSON-only virtual type can run on the client. It
+    /// tells <c>--spark-verify-model</c> that the type's refresh triggers are the client actions' <c>onRefresh</c>, which
+    /// it cannot read (#813).
+    /// </summary>
+    public ETypeRunsOn? RunsOn { get; set; }
+    /// <summary>
     /// Optional URL-friendly alias for this entity type.
     /// Used as an alternative to the GUID in URLs (e.g., /po/car instead of /po/{guid}).
     /// If not set, auto-generated from Name by lowercasing.
@@ -515,8 +522,9 @@ public sealed class EntityAttributeDefinition
     /// </summary>
     public Guid? Group { get; set; }
     /// <summary>
-    /// Number of grid columns this attribute spans within a tab's column layout.
-    /// Defaults to 1 when not specified.
+    /// Number of grid columns this attribute spans. Defaults to 1 when not specified.
+    /// On a dashboard, 2 takes two columns and 3 or more the whole row. On an object page and its form,
+    /// 3 or more takes the whole row, with the label above: for a list with many columns.
     /// </summary>
     public int? ColumnSpan { get; set; }
     /// <summary>

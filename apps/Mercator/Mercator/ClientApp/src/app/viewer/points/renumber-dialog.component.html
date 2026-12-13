@@ -1,0 +1,107 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdRenumber' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-renumber>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="renumber-how">{{ 'app.renumberHow' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="renumber-how" [title]="'app.renumberHowTitle' | t" [ngModel]="how()" (ngModelChange)="how.set($event)" data-renumber-how>
+              @for (h of hows; track h.how) {
+                <option [ngValue]="h.how">{{ h.name | t }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+        @if (how() === 'offset') {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="renumber-offset">{{ 'app.renumberOffset' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input
+                id="renumber-offset"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                [title]="'app.renumberOffsetTitle' | t"
+                [value]="offset()"
+                (input)="offset.set($any($event.target).value)"
+                (keydown.enter)="$event.preventDefault(); apply()"
+                data-renumber-offset
+              />
+            </div>
+          </div>
+        } @else {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="renumber-first">{{ 'app.renumberFirst' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input
+                id="renumber-first"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                [title]="'app.renumberFirstTitle' | t"
+                [value]="first()"
+                (input)="first.set($any($event.target).value)"
+                (keydown.enter)="$event.preventDefault(); apply()"
+                data-renumber-first
+              />
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="renumber-step">{{ 'app.renumberStep' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input
+                id="renumber-step"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                [title]="'app.renumberStepTitle' | t"
+                [value]="step()"
+                (input)="step.set($any($event.target).value)"
+                (keydown.enter)="$event.preventDefault(); apply()"
+                data-renumber-step
+              />
+            </div>
+          </div>
+          @if (how() === 'around') {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="renumber-direction">{{ 'app.renumberDirection' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <bs-select id="renumber-direction" [title]="'app.renumberDirectionTitle' | t" [ngModel]="direction()" (ngModelChange)="direction.set($event)" data-renumber-direction>
+                  <option ngValue="clockwise">{{ 'app.renumberClockwise' | t }}</option>
+                  <option ngValue="counterclockwise">{{ 'app.renumberCounterclockwise' | t }}</option>
+                </bs-select>
+              </div>
+            </div>
+          } @else {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="renumber-order">{{ 'app.renumberOrder' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <bs-select id="renumber-order" [title]="'app.renumberOrderTitle' | t" [ngModel]="order()" (ngModelChange)="order.set($event)" data-renumber-order>
+                  <option ngValue="number">{{ 'app.renumberByNumber' | t }}</option>
+                  <option ngValue="drawn">{{ 'app.renumberAsDrawn' | t }}</option>
+                </bs-select>
+              </div>
+            </div>
+          }
+        }
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="renumber-existing">{{ 'app.renumberExisting' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="renumber-existing" [title]="'app.renumberExistingTitle' | t" [ngModel]="existing()" (ngModelChange)="existing.set($event)" data-renumber-existing>
+              <option ngValue="skip">{{ (how() === 'offset' ? 'app.renumberKeepOld' : 'app.renumberSkip') | t }}</option>
+              <option ngValue="use">{{ 'app.renumberUse' | t }}</option>
+            </bs-select>
+          </div>
+        </div>
+      </bs-grid>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.renumberCancelTitle' | t" (click)="dismissed.emit()" data-renumber-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="choice() === null" [title]="(next() === 'app.renumberApply' ? 'app.renumberSelectedTitle' : 'app.renumberApplyTitle') | t" (click)="apply()" data-renumber-apply>
+      {{ next() | t }}
+    </button>
+  </ng-container>
+</bs-modal>

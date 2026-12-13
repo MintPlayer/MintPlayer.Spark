@@ -25,6 +25,7 @@ import type { ButtonBarChange, ButtonBarCommand } from '@mintplayer/ng-bootstrap
 import { mainPointerIsFinger } from '../finger';
 import { LayerListComponent } from '../viewer/layer-list.component';
 import { isStarterKey } from '../viewer/local-source';
+import { PointsPanelComponent } from '../viewer/points/points-panel.component';
 import { StylesPanelComponent } from '../viewer/styles-panel.component';
 import { CustomizePanelComponent } from './customize-panel.component';
 import {
@@ -59,6 +60,7 @@ import {
   LAYOUTS_PANE,
   snapshotOf,
   STATUS_PANE,
+  POINTS_PANE,
   STYLES_PANE,
   TOOLBAR_PANE,
   toolPaneOptions,
@@ -113,6 +115,7 @@ const SIZE_TOOL = 'cycleSize';
     DrawingViewerComponent,
     LayerListComponent,
     NgTemplateOutlet,
+    PointsPanelComponent,
     SparkIconComponent,
     StylesPanelComponent,
     ToolBarComponent,
@@ -139,6 +142,7 @@ export default class EditorComponent {
   protected readonly layoutsPane = LAYOUTS_PANE;
   protected readonly aidsPane = AIDS_PANE;
   protected readonly stylesPane = STYLES_PANE;
+  protected readonly pointsPane = POINTS_PANE;
   protected readonly customizePane = CUSTOMIZE_PANE;
   protected readonly isStarter = isStarterKey;
   /** Styles PRD D23: whether the open drawing is a style drawing, which has the Styles panel and the Hotspot tools. */

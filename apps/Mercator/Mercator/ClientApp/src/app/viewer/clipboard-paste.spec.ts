@@ -17,16 +17,9 @@ describe('crsRefusal', () => {
 });
 
 describe('pasteDelta', () => {
-  const extents = { min: [10, 20] as const, max: [30, 40] as const };
   it('moves by the page\'s offset, or not at all at the original coordinates', () => {
-    expect(pasteDelta('offset', [2, 2], null, extents)).toEqual([2, 2]);
-    expect(pasteDelta('original', [2, 2], null, extents)).toEqual([0, 0]);
-  });
-
-  it('puts the base point, or the extents\' lower-left corner, at a point', () => {
-    expect(pasteDelta({ at: [15, 25] }, [0, 0], [1, 1], extents)).toEqual([14, 24]);
-    expect(pasteDelta({ at: [15, 25] }, [0, 0], null, extents)).toEqual([5, 5]);
-    expect(pasteDelta({ at: [15, 25] }, [0, 0], null, null)).toEqual([15, 25]);
+    expect(pasteDelta('offset', [2, 2])).toEqual([2, 2]);
+    expect(pasteDelta('original', [2, 2])).toEqual([0, 0]);
   });
 });
 

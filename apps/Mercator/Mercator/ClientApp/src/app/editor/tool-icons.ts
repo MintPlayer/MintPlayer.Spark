@@ -51,6 +51,9 @@ const dashed = (d: string, colour = ACCENT): string => `<path d="${d}" stroke="$
 
 const path = (d: string): string => `<path d="${d}"/>`;
 
+/** A point a tool makes. */
+const made = (x: number, y: number): string => path(`M${x} ${y - 2.5}V${y + 2.5}M${x - 2.5} ${y}H${x + 2.5}`);
+
 /** The drawing tools (DRAFTING_COMMANDS). */
 const DRAW_ICONS: Readonly<Record<string, string>> = {
   line: icon(path('M3 13L13 3') + dot(3, 13) + dot(13, 3)),
@@ -152,6 +155,27 @@ const ORGANISE_ICONS: Readonly<Record<string, string>> = {
   checkNodes: icon(path('M2 12L6 8L10 11') + `<circle cx="6" cy="8" r="1.8" fill="${ACCENT}" stroke="none"/>` + ref('M9.5 4.5L11.5 6.5L14.5 2.5')),
 };
 
+/** The survey points' window and its tools (POINT_COMMANDS, SURVEY_COMMANDS): a point with the labels beside it, and the points that are computed. */
+const SURVEY_ICONS: Readonly<Record<string, string>> = {
+  survey: icon(path('M5 4.5V11.5M1.5 8H8.5') + ref('M10 5H14.5M10 8H13M10 11H14')),
+  points: icon(path('M1.5 2.5H14.5V13.5H1.5ZM1.5 6H14.5M6 6V13.5') + ref('M3 8.5H4.5M3 11H4.5M8 8.5H12.5M8 11H11.5')),
+  importPoints: icon(path('M8 1.5V7M5.5 4.8L8 7.2L10.5 4.8') + ref('M1.5 9.5H14.5V14.5H1.5ZM6 9.5V14.5M8.5 12H12.5')),
+  redrawCodes: icon(path('M2 10L5.5 3.5L10 7L14 2') + dot(2, 10) + dot(5.5, 3.5) + dot(10, 7) + dot(14, 2) + ref('M2 14H6M8.5 14H11M13 14H14')),
+  renumber: icon(path('M3 3.5L4.5 2.5V7M2.5 13.5H5.5L5 9.5L3 10.5') + ref('M8 4.5H14M12 2.5L14 4.5L12 6.5M8 11.5H14M12 9.5L14 11.5L12 13.5')),
+  arrangeLabels: icon(path('M4 2.5V6.5M2 4.5H6M4 9.5V13.5M2 11.5H6') + ref('M8 3.5H12M8 5.5H11M8 10.5H12M8 12.5H11') + ref('M14.5 5V11M13.3 6.3L14.5 5L15.5 6.3')),
+  surveyPolar: icon(dashed('M3 13V2') + ref('M3 13L12 5M3 7A6 6 0 0 1 7.5 9') + dot(3, 13) + made(12, 5)),
+  surveyIntersectBearings: icon(ref('M2.5 13.5L8 5.5L13.5 13.5') + dashed('M2.5 13.5V7M13.5 13.5V7') + dot(2.5, 13.5) + dot(13.5, 13.5) + made(8, 5)),
+  surveyIntersectDistances: icon(ref('M4.5 4.6A7.5 7.5 0 0 1 10.5 12M11.5 4.6A7.5 7.5 0 0 0 5.5 12') + dot(3, 12) + dot(13, 12) + made(8, 6.4)),
+  surveyIntersectBearingDistance: icon(ref('M2 13L12 5.5M6 13A7 7 0 0 1 13 6') + dot(2, 13) + dot(13, 13) + made(7.8, 8.6)),
+  surveyPerpendicularFoot: icon(ref('M1.5 12H14.5') + dashed('M9 3V12') + dot(9, 3) + made(9, 12)),
+  surveyStation: icon(ref('M1.5 12.5H14.5M5 11V14M10.5 11V14') + dashed('M10.5 12.5V5.5') + dot(1.5, 12.5) + made(10.5, 5)),
+  fitPoints: icon(path('M9 3H13V7') + dashed('M3 13L13 3') + dot(3, 13) + dot(13, 3) + ref('M2.5 8.5V2.5H8.5')),
+  // A parcel cut by a line parallel to its side, the part cut off drawn solid; and a parcel with its corners listed.
+  divideParcel: icon(path('M2 2.5H14V13.5H2Z') + ref('M2 7.5H14M2 2.5V7.5') + dashed('M2 9.5H14') + dot(2, 7.5) + dot(14, 7.5)),
+  parcels: icon(path('M2 2.5H9V9H2Z M7 7H14V13.5H7Z') + dot(2, 2.5) + dot(9, 2.5) + dot(2, 9) + dot(7, 13.5) + dot(14, 13.5) + dot(14, 7)),
+  surveyInverse: icon(path('M3 13L13 3') + dashed('M3 13V3') + ref('M3 7.5A5.5 5.5 0 0 1 6.9 9.1') + dot(3, 13) + dot(13, 3)),
+};
+
 /**
  * A Lucide icon at the house's weight (docs/mercator_lasso_select_PRD.md S2, D8): 16 px instead of 24, and a stroke of 1.8
  * on its 24 px grid, which renders 1.2 px wide, as ours do. Its `class` goes, so nothing styles it from outside. Its shapes
@@ -207,6 +231,9 @@ const TEXT_UCS_ICONS: Readonly<Record<string, string>> = {
   ucsTemporary: icon(dashed('M3 13H13M3 13V3', ACCENT) + dot(3, 13)),
   ucsWorld: icon(path('M3 13H13M3 13V3') + '<circle cx="3" cy="13" r="2.2"/>'),
   ucsPrevious: icon(path('M3 13H13M3 13V3') + ref('M8 6L5.5 8.5L8 11')),
+  // A globe with a tag, and a globe with an arrow to the next.
+  setCrs: icon(ref('M6.5 1.5A5 5 0 1 0 6.5 11.5A5 5 0 1 0 6.5 1.5M1.5 6.5H11.5M6.5 1.5C3.8 4.5 3.8 8.5 6.5 11.5C9.2 8.5 9.2 4.5 6.5 1.5') + path('M9 12.5L11 14.5L14.5 10.5')),
+  convertCrs: icon(ref('M6.5 1.5A5 5 0 1 0 6.5 11.5A5 5 0 1 0 6.5 1.5M1.5 6.5H11.5M6.5 1.5C3.8 4.5 3.8 8.5 6.5 11.5C9.2 8.5 9.2 4.5 6.5 1.5') + path('M8 13.5H14.5M12.2 11.2L14.5 13.5L12.2 15.8')),
   ucsPanel: icon(path('M3 13H13M3 13V3') + ref('M6 3H13M6 6H13M6 9H10')),
   // Plan view: the axes turned level.
   planView: icon(path('M2.5 8H13.5M11 5.5L13.5 8L11 10.5') + ref('M4 12.5L7 9.5')),
@@ -225,6 +252,7 @@ export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...DRAW_ICONS,
   ...MODIFY_ICONS,
   ...ORGANISE_ICONS,
+  ...SURVEY_ICONS,
   ...POINTER_ICONS,
   ...NAVIGATE_ICONS,
   ...MEASURE_ICONS,
