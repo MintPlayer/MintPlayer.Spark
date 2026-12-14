@@ -1,9 +1,10 @@
 # PRD and plan: Mercator's leftovers
 
-**Status (2026-12-14):** planned, nothing built yet. Branch `feat/mercator-leftovers`, one pull request. §4 holds the owner's answers.
+**Status (2026-12-14):** M1 to M12 are built, on `feat/mercator-leftovers`, in one pull request (#845). Open: three tests in Pythagoras itself (S1). §4 holds the owner's answers, and §2 describes the code
+as it was before.
 
 This file is both the PRD and the plan. Five investigators and the main session went over the open issues, the Mercator documents and the code of
-today. The main claims were checked again in the code. F2's counts are an investigator's and were not repeated; M6 repeats them on all files.
+today. The main claims were checked again in the code. F2's counts are an investigator's; M6 counted again, on another sample.
 "Measured" means a probe counted it, "read" means it was only seen in the code.
 
 ## 1. Goal
@@ -330,11 +331,13 @@ All code and tests first, then build and test once. The pull request's checks ar
   - A browser test: draw over a point, over two points at one place (pick the second), and on an empty place; then correct the point's height and see the line follow.
 - [x] **M6 — Heights from a `.pyt`** (D6, D7, D8). Both readers keep the numbers of a line's points, and the document fills in the heights once everything is read.
   - Tests with synthetic files: a line before its points, a point without a height, a level and a sloped polyline.
-  - On all real files: counts only, before and after. No other difference may appear.
+  - On real files, counts only. The plan said all of them; **132 of the 1,620 different drawings were read** (every tenth, until a time limit), 106 of them in the old format:
+    - Of 117,216 lines, 37,755 are sloped now and 19,900 are level above 0. Before, every one of them was at 0. No line moved in the plan, and none is missing.
+    - Of 17,188 polylines, 4,699 became 3D ones and 2,144 are flat above 0. All corners are in the same place in the plan.
 - [x] **M7 — What can't be typed** (D9, D10, D11). `properties.ts`, the two models through the synchronizer, the panel's input. `docs/mercator_PRD.md` §5.38 changes with it.
 - [x] **M8 — Surveys** (D12–D17).
   - The builder's sample job gets a free station that is stored twice.
-  - On the 246 real jobs: 80 names fewer, and the same points.
+  - On the 246 real jobs: the same 33,739 points. The messages name 79 stations fewer that had been placed after all; 4 are left, in one job.
 - [x] **M9 — The editor and its pages** (D18–D21, D31). The count before a library upload, the quota texts, picking by box and kind, the 14 descriptions without our numbers in them, the legal texts, the bell.
 - [x] **M10 — Spark** (D22–D25). A delete-many test that reads the answer through a compressed response. A page that is destroyed while it loads. The messages in the failing tests' reports. `NX_DAEMON=false` in
   four images, with one test over all of them.

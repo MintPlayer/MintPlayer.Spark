@@ -28,6 +28,7 @@ on:
       - 'libs/messaging/MintPlayer.Spark.Messaging.Abstractions/**'
       - 'libs/migrations/MintPlayer.Spark.Migrations/**'
       - 'libs/model/MintPlayer.Spark.Model/**'
+      - 'libs/notifications/MintPlayer.Spark.Notifications/**'
       - 'libs/source_generators/MintPlayer.Spark.LibraryGenerators/**'
       - 'libs/source_generators/MintPlayer.Spark.SourceGenerators/**'
       - 'libs/spark/MintPlayer.Spark/**'
@@ -35,6 +36,7 @@ on:
       - 'libs/spark/MintPlayer.Spark.RavenDB/**'
       - 'libs/spark/MintPlayer.Spark.SafeHttp/**'
       - 'libs/subscription_worker/MintPlayer.Spark.SubscriptionWorker.Abstractions/**'
+      - 'libs/webpush/MintPlayer.Spark.WebPush/**'
       # Angular and TypeScript libraries baked into the image via `nx run @spark-apps/mercator:build`: ng-spark, the
       # preset and keymap packages, and Mercator's own (the DWG/DXF library's Polyglot sources in
       # libs/mercator/cad/Mercator.Cad among them).

@@ -165,7 +165,7 @@ Design: issue #482, section "Interceptor interfaces". Lands in this PR (owner de
 
       `IPersistentObjectInterceptor` is deleted. `spark.AddInterceptor<T>()` registers an interceptor, and a `InterceptorRegistrationGenerator`
       emits `AddInterceptors`, which `AddSparkFull` calls.
-- [x] `SparkCancelException`: write nothing, evict, no after-interceptors. Answers: delete/delete-many 204, update 200 (as stored),
+- [x] `SparkCancelException`: write nothing, evict, no after-interceptors. Answers: delete 204, delete-many 200 with its envelope (204 until #803, 2026-12-14), update 200 (as stored),
       create 204. One cancel cancels a whole bulk delete. A `Retry.Action` from an interceptor during a bulk delete is refused.
 - [x] The Actions class loses `OnSaveAsync`, `OnDeleteAsync`, `OnBeforeSaveAsync`, `OnAfterSaveAsync` and `OnBeforeDeleteAsync`;
       `IPersistentObjectActions<T>` loses them too. `MapAsync(obj, existing?)` is new.

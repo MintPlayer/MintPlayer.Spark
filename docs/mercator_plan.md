@@ -1538,11 +1538,13 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **Heights.** Every tool keeps them (#842), and takes 3D polylines. A corner takes the height of the point it is drawn on and follows it, and
     heights are shown and typed for every shape, corner by corner for a polyline. The lines of a `.pyt` have the heights that are in the file.
   - **Picking** by the kind of shape, and a symbol anywhere inside its box.
+  - **Connect:** a double-click brings both lines, in one undo step. With a mouse it never had (D40).
   - **Surveys:** the messages after an upload name only what matters (#840).
   - **The editor:** what is calculated can't be typed, refusals are in the user's language, the legal texts are at version 2, and the notification
     bell announces them.
   - **Spark:** #803, #755, #723 and #825, and more evidence for #839, #808 and #745.
-  - **Coverage** of what runs in the browser.
+  - **Coverage** of what runs in the browser, in one of the two browser test jobs.
+  - **Open:** three tests in Pythagoras itself, on the heights its DXF export writes and on joining different slopes (S1).
 - **NEXT:**
   - The Spark issues #726, #742, #734, #774, #772 and #297, in a pull request of their own (owner, 2026-12-14), and then Stage 4.
   - ~~**Survey files in Upload, and the `.job` files Mercator refuses**~~ Built and merged (#838) (#836; the owner, 2026-12-14, before #831):
