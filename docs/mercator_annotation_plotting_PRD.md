@@ -222,11 +222,16 @@ own (#848, owner, 2026-12-14), because it is live today.
 
 ### The sheet
 
-- **D9 — A sheet is the file's own layout,** so AutoCAD shows the same. A new sheet asks for the paper and the scale, and puts down the view, the title block, the north arrow, the
-  scale bar and the legend. Views can be added, turned, locked and given their own hidden layers.
+- **D9 — A sheet is the file's own layout,** so AutoCAD shows the same. A new one starts from a template (D24). Views can be added, turned, locked and given their own hidden layers.
 - **D10 — Paper is an A size, or an A size's height with any length.** More than a third of the real plans are not an A size (F2). The length can follow from the drawing.
-- **D11 — A title block is a block with attributes, kept in the library as a drawing.** What Mercator knows fills itself in: scale, date, coordinate system, sheet number. Other
+- **D11 — A title block is a block with attributes,** and part of a template (D24). What Mercator knows fills itself in: scale, date, coordinate system, sheet number. Other
   programs see plain text.
+- **D24 — A new sheet starts from a template in the library** (owner, grill 6, 2026-12-14). A template is a whole sheet: the paper, the title block with its logo, the place of the views, the
+  legend, the north arrow, the scale bar and the pen table. "New sheet" asks for a template and a scale.
+  - Any sheet of any drawing can be saved as a template, so an office's own sheet comes in by uploading its DWG. The title block's fields are emptied then, so no client's data comes along.
+  - Mercator brings a few plain ones: A4, A3, A1 and a long one.
+  - A template that changes later leaves the sheets made from it as they are. Mercator offers the update, as it does for placed symbols (library update PRD D5), and the user chooses.
+  - *Rejected:* only the title block from the library (the rest would be placed by hand on every plan), and copying a sheet from another drawing (its client's data comes along).
 - **D12 — A check before plotting a boundary plan.** It goes through the decree's list (F3) and says what is missing. It never stops the plot.
 
 ### Plotting
@@ -277,7 +282,7 @@ S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 
 
 ## 6. Scenarios
 
-1. **From survey to plan.** Choose "New sheet", A3 and 1:250. The view, title block, north arrow and scale bar are there. Fill in the client, plot, and the PDF looks like the screen.
+1. **From survey to plan.** Choose "New sheet", the office's A3 and 1:250. The view, title block, north arrow and scale bar are there. Fill in the client, plot, and the PDF looks like the screen.
 2. **A long plan.** A road of 600 m at 1:250 goes on a sheet as high as A1 and 2.6 m long.
 3. **A boundary plan.** One command writes the length of every segment and the name of every corner. The table of coordinates is placed. The check says that the north arrow is missing.
 4. **A correction.** A corner moves 4 cm. Its dimensions, its label and the table change with it.
@@ -301,7 +306,7 @@ S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 
 **Part 3: the sheet**
 
 - [ ] **M7** Sheets and views: D9, D10, D22.
-- [ ] **M8** Blocks with attributes, title block, north arrow, scale bar and legend: D8, D9, D11.
+- [ ] **M8** Blocks with attributes, title block, north arrow, scale bar, legend, and templates of sheets: D8, D9, D11, D24.
 - [ ] **M9** Images: D17.
 
 **Part 4: the plot**
@@ -339,3 +344,4 @@ local script that prints counts only.
 - 2026-12-14: the owner asked to be grilled. Grill 1: sharing apart (D20). Grill 2: external references and PDF underlays with it (D21). Grill 3: a view's own
   correction for texts and line weights (D22). Grill 4: the fonts that Mercator ships (D2). Grill 5: typed numbers
   are marked and listed in a panel (D23). The count of typed texts was split for it: most of them keep the measured value.
+  Grill 6: a new sheet starts from a template in the library (D24).
