@@ -1,0 +1,33 @@
+name: Cached container image
+description: >
+  Puts a container image on the runner from GitHub's cache, or from its registry when the cache has none
+  (tools/ci/pull-image.sh, which also says why). For images on mcr.microsoft.com, which stalls now and then.
+  Run after the checkout. Name the image with a fixed tag: the cache keeps the first copy of a tag.
+
+inputs:
+  image:
+    description: The image with its tag, as `docker pull` takes it.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Name the archive
+      id: archive
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: echo "path=$RUNNER_TEMP/images/${IMAGE//[\/:]/_}.tar.zst" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the image
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.archive.outputs.path }}
+        key: container-image-${{ inputs.image }}
+
+    - name: Load or download the image
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        ARCHIVE: ${{ steps.archive.outputs.path }}
+      run: bash tools/ci/pull-image.sh "$IMAGE" "$ARCHIVE"

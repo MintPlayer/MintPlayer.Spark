@@ -7,6 +7,8 @@ export const CLIPBOARD_DATABASE = 'mercator-clipboard';
 export const CLIPBOARD_STORE = 'clip';
 export const CLIPBOARD_KEY = 'current';
 export const CLIPBOARD_META_KEY = 'meta';
+/** The `BroadcastChannel` that says what the clipboard holds now; null: nothing any more. */
+export const CLIPBOARD_CHANNEL = 'mercator-clipboard';
 
 /** What the page needs to know of the clipboard: its id, how many shapes, and the drawing they came from. */
 export interface ClipboardInfo {
@@ -52,6 +54,26 @@ export const readClipboardInfo = (): Promise<ClipboardInfo | null> => read<Clipb
 export const readClipboard = (): Promise<StoredClipboard | null> => read<StoredClipboard>(CLIPBOARD_KEY);
 
 /** Replaces the clipboard: the payload and its metadata in one transaction. */
+/**
+ * Empties the database: the clipboard, and an import on its way into an open drawing (`import-store.ts`). It empties the
+ * store and keeps the database, because deleting one waits for every tab that has it open.
+ */
+export async function clearClipboard(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const database = await open();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(CLIPBOARD_STORE, 'readwrite');
+      transaction.objectStore(CLIPBOARD_STORE).clear();
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    database.close();
+  }
+}
+
 export async function writeClipboard(payload: StoredClipboard): Promise<void> {
   const database = await open();
   try {

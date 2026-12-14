@@ -10,7 +10,7 @@ namespace MintPlayer.Spark.E2E.Tests.Mercator;
 /// What Mercator keeps for an account, end to end (<c>docs/mercator_PRD.md</c> §5.26, §5.27):
 /// <list type="bullet">
 ///   <item>an upload cancelled mid-import leaves no drawing;</item>
-///   <item>the drawing caches are emptied when the account signs out;</item>
+///   <item>the drawing caches and the copied shapes are emptied when the account signs out;</item>
 ///   <item>the legal pages are the server's, linked from the footer;</item>
 ///   <item>deleting an account deletes its drawings.</item>
 /// </list>
@@ -38,6 +38,21 @@ public class MercatorAccountTests : MercatorBrowserTest
             throw error;
           }
         }
+        """;
+
+    /// <summary>How many records the shape clipboard holds (<c>clipboard-store.ts</c>): the copied shapes and their metadata.</summary>
+    private const string ClipboardRecords = """
+        () => new Promise((resolve, reject) => {
+          const opened = indexedDB.open('mercator-clipboard', 1);
+          opened.onupgradeneeded = () => opened.result.createObjectStore('clip');
+          opened.onerror = () => reject(opened.error);
+          opened.onsuccess = () => {
+            const database = opened.result;
+            const count = database.transaction('clip', 'readonly').objectStore('clip').count();
+            count.onsuccess = () => { database.close(); resolve(count.result); };
+            count.onerror = () => { database.close(); reject(count.error); };
+          };
+        })
         """;
 
     /// <summary>Whose the caches are: a hash of the user name, or of "anonymous" (<c>drawing-cache-scope.ts</c>).</summary>
@@ -100,6 +115,11 @@ public class MercatorAccountTests : MercatorBrowserTest
         var owner = await page.EvaluateAsync<string?>(CacheOwner);
         owner.Should().NotBeNull("the cache records whose it is");
 
+        // The second control: copied shapes are kept for a paste in another drawing.
+        await CommandAsync(page, "selectAll");
+        await CommandAsync(page, "clipboardCopy");
+        await WaitUntilAsync(page, $"async () => (await ({ClipboardRecords})()) > 0", null, "the copied shapes to be kept");
+
         // Away from the drawing, so its viewer lets go of the cache; the shell's auth bar signs out.
         await page.GotoAsync("/home");
         await page.Locator(".spark-auth-bar-logout").ClickAsync();
@@ -109,7 +129,7 @@ public class MercatorAccountTests : MercatorBrowserTest
         // in between).
         await WaitUntilAsync(
             page,
-            $"async (owner) => (await ({CachedFiles})()) === 0 && ({CacheOwner})() !== owner",
+            $"async (owner) => (await ({CachedFiles})()) === 0 && (await ({ClipboardRecords})()) === 0 && ({CacheOwner})() !== owner",
             owner,
             "the caches to be emptied and given to nobody signed in");
         (await page.EvaluateAsync<string?>(CacheOwner)).Should().NotBe(owner, "the caches now belong to nobody signed in");
