@@ -7,6 +7,9 @@ Branch `feat/802-pythagoras`, one pull request.
 heights, F20; a library's filled areas and texts, F17) comes back only with a new import. The owner (2026-12-12): "The data
 in the database isn't important", so there is no migration.
 
+The drawings of before Pythagoras 15 have a PRD of their own: [mercator_old_pythagoras_PRD.md](mercator_old_pythagoras_PRD.md) (#831). Its
+F8 to F11 also correct how the newer drawings are read: left-out values, the program's own line styles, and kind 9, which is a path.
+
 This file is both the PRD and the plan. It picks up the Pythagoras part of #802, and it amends:
 - `docs/mercator_styles_symbols_PRD.md` S8 and D6 (a survey point's attributes), D31, D37, D42, D43, D48, D49, S11, S12;
 - `docs/mercator_line_tools_PRD.md` S1 (watching Pythagoras' four line tools);
@@ -80,8 +83,9 @@ parser. So the values below are read from bytes, not from a screen.
 
 A drawing with known coordinates. The results were read back from the saved `.pyt`.
 
-- **F10 — Mercator's tools match Pythagoras.** The neighbour in Extend was the one difference, and Q1 closed it. The decisions
-  named are `docs/mercator_line_tools_PRD.md`'s.
+- **F10 — Mercator's tools match Pythagoras in the plan.** The neighbour in Extend was the one difference on 2026-12-12, and
+  Q1 closed it. Two more were found on 2026-12-14: the heights of a sloped line (#842), and which part of a closed polyline
+  Knip takes. The decisions named are `docs/mercator_line_tools_PRD.md`'s.
 
   | Asked | Seen in Pythagoras | Mercator |
   |---|---|---|
@@ -93,11 +97,32 @@ A drawing with known coordinates. The results were read back from the saved `.py
   | Ctrl at Verleng's last click | an old end that nothing else uses stays too, as a loose point | the keys do nothing: the node always stays (D18) |
   | Knip on a line | the part between the two boundaries goes | same (D5) |
   | Knip on a circle | the **clicked** part goes, whichever boundary comes first | same (D5) |
+  | Knip on a closed polyline (2026-12-14) | the click does **not** count, and neither does the order of the boundaries: the part without the polyline's first point goes | the clicked part goes (D5), as on a circle |
+  | Knip on a polygon, a filled area (2026-12-14) | refused: a click inside it or on its edge does nothing, and the tool keeps asking for the line to cut | refused too, with a message |
   | Verdeel at a crossing | two lines that share one new point; the crossing line stays whole | same (D8) |
+  | Verbind or Verleng onto another line: the new end's height (2026-12-14) | the **other line's** height at that place; none when that line has none | **the height of the line's start, at both ends (#842)** |
+  | The same with Shift, "behoud helling" (2026-12-14) | the line's **own slope** goes on | as above (#842) |
+  | Verleng to a free place: the new end's height (2026-12-14) | the line's own slope, without Shift | as above (#842) |
 
   - The shared point was one Pythagoras made for an imported DXF: no number, no symbol. A numbered survey point was not tried.
   - Verleng's prompt names "lijn, boog of **polylijn**", so Pythagoras 2025 has polylines (line tools F1 says it has none).
-  - **Not checked:** Knip on a polygon, and what "Shift = behoud helling" does.
+  - **The second look (2026-12-14, with the owner's go)** closed what was left open: Knip on a polygon, and "Shift = behoud
+    helling". Again a drawing with known coordinates, read back from the saved `.pyt`.
+    - **The heights.** A line from (0, 0, 100) to (10, 0, 105) was brought to a line at x = 25 that has height 53 there. Its
+      new end got 53, and 112.5 with Shift, which is its own slope. Verbind and Verleng gave the same. Against a line without
+      heights, the new end had no height; with Shift it had its slope's. Verleng to a free place at x = 20.291 gave 110.145,
+      the slope's.
+    - **The closed polyline.** Two rectangles that start at their lower left corner. One was cut twice across its top edge:
+      the stretch between the cuts went, whether that edge or the left one was clicked. The other was cut at its top and at
+      its bottom, with the left edge clicked: the **right** part went. Swapping the two boundaries changed nothing. The rule
+      in the table is what these five cuts have in common; a polyline that starts elsewhere was not tried.
+    - **Mercator keeps D5 there** ("click what you cut"). It is Pythagoras' own rule on a circle, and it lets the user choose;
+      the first point of a polyline is not visible on the screen. Rejected: following Pythagoras on closed polylines only.
+      (Claude's call, 2026-12-14; the owner can still turn it.)
+    - **The heights are a defect of Mercator's own.** Ten tools give both ends the height of the start: Connect, Remove slice,
+      Split, Break, Join, Trim, Extend, Offset, Fillet and Lengthen, each run on the line above. In a sample of 99 real DWG and
+      DXF drawings, 6,737 of the 23,439 lines (29 %) slope by more than 1 mm. Issue #842 has the table and a proposal. Lines
+      from a `.pyt` are not touched by it, because the import puts them at height 0.
 
 ### S2 — The kinds our `.pyt` reader passes over (2026-12-12)
 

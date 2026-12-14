@@ -1529,8 +1529,12 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
      [mercator_library_update_PRD.md](mercator_library_update_PRD.md), on `feat/mercator-library-update`;
   2. #831, the older Pythagoras drawings, in a pull request of its own;
   3. Stage 4, below.
+- **2026-12-14, the older Pythagoras drawings (#831),** on `feat/mercator-old-pythagoras`:
+  [mercator_old_pythagoras_PRD.md](mercator_old_pythagoras_PRD.md). Built: all 1,428 older drawings of the office are read. Comparing them with
+  Pythagoras' own conversion also showed mistakes in how the newer ones were read (paths drawn as filled areas, dashed lines drawn solid); they are
+  corrected with it. After it comes Stage 4, below.
 - **NEXT:**
-  - **Survey files in Upload, and the `.job` files Mercator refuses** (#836; the owner, 2026-12-14, before #831):
+  - ~~**Survey files in Upload, and the `.job` files Mercator refuses**~~ Built and merged (#838) (#836; the owner, 2026-12-14, before #831):
     [mercator_survey_upload_PRD.md](mercator_survey_upload_PRD.md), on `feat/mercator-survey-upload`. Built on 2026-12-14,
     M2 to M8: all 246 real jobs are read. Left for later: the 19 `.job` files of Trimble's older Survey Controller.
   - ~~**Placed symbols that follow their library.**~~ Built and merged (#835).
