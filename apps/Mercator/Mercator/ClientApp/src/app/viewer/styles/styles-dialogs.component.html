@@ -30,7 +30,7 @@
                 <td colspan="2">{{ 'app.pointSymbolPdmode' | t }}</td>
               </tr>
             }
-            @for (entry of matches(); track entry.key; let i = $index) {
+            @for (entry of matches(); track entry.id; let i = $index) {
               @if (i === 0 && recentCount() > 0) {
                 <tr class="picker-heading"><th colspan="2">{{ 'app.symbolPickerRecent' | t }}</th></tr>
               }
@@ -38,7 +38,17 @@
                 <tr class="picker-heading"><th colspan="2">{{ 'app.symbolPickerAll' | t }}</th></tr>
               }
               <tr class="picker-row" (click)="page().choose(entry)" [attr.data-symbol-item]="entry.key">
-                <td>{{ nameOf(entry) }}</td>
+                <td>
+                  <div class="picker-cell">
+                    <app-style-picture [picture]="pictureOf(entry)" />
+                    <div class="picker-name">
+                      <span>{{ nameOf(entry) }}</span>
+                      @if (entry.drawing.folder && sharesName(entry)) {
+                        <small class="picker-folder" data-symbol-folder>{{ entry.drawing.folder }}</small>
+                      }
+                    </div>
+                  </div>
+                </td>
                 <td class="meta">{{ entry.item.rotatable ? '↻' : '' }}</td>
               </tr>
             } @empty {
@@ -56,18 +66,4 @@
   </ng-container>
 </bs-modal>
 
-<!-- Styles PRD D25: update from library lists the copies that are older than their source, and replaces them on OK. -->
-<bs-modal [open]="page().updateOpen()" (openChange)="$event ? null : page().updateOpen.set(false)">
-  <ng-container *bsModalHeader>{{ 'app.updateFromLibrary' | t }}</ng-container>
-  @if (page().updateOpen()) {
-    <ul data-update-styles>
-      @for (item of page().stale(); track item.name) {
-        <li [attr.data-update-item]="item.name">{{ item.name }}</li>
-      }
-    </ul>
-  }
-  <ng-container *bsModalFooter>
-    <button type="button" [color]="colors.secondary" [title]="'app.updateFromLibraryCancelTitle' | t" (click)="page().updateOpen.set(false)">{{ 'common.cancel' | t }}</button>
-    <button type="button" [color]="colors.primary" [title]="'app.updateFromLibraryOkTitle' | t" (click)="page().confirmUpdate()" data-update-ok>{{ 'app.updateFromLibraryOk' | t }}</button>
-  </ng-container>
-</bs-modal>
+<app-library-update-dialog [page]="page()" />

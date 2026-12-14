@@ -9,6 +9,7 @@ export type {
   PytLineStyle,
   PytObject,
   PytPen,
+  PytPath,
   PytPlane,
   PytPoint,
   PytPolyline,
@@ -19,5 +20,6 @@ export type {
   PytText,
   PytVertex,
 } from './pyt-format';
+export { isOldPythagorasDrawing, parseOldPythagorasDrawing } from './pyt-old-format';
 export { PYT_BUILTIN_SYMBOLS, readPythagorasDrawing, streamPyt } from './pyt-document';
 export type { PytReadOptions, PytReadResult } from './pyt-document';

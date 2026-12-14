@@ -83,7 +83,7 @@
         "name": "Kind",
         "dataType": "string",
         "isRequired": true,
-        "isReadOnly": false,
+        "isReadOnly": true,
         "order": 12,
         "isArray": false,
         "lookupReferenceType": "MercatorDrawingKind",

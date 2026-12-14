@@ -375,7 +375,7 @@ export function exportLin(drawing: StyleDrawingData): { text: string; count: num
 export function exportPat(drawing: StyleDrawingData): { text: string; count: number } {
   const patterns: PatPattern[] = [];
   for (const item of usableItems(styleItems(drawing)).filter((i) => i.kind === 'pattern')) {
-    const plan = patternPlan(item, drawing, 1000, item.name);
+    const plan = patternPlan(item, 1000, item.name);
     const families: PatFamily[] = plan.families.map((f) => ({
       angle: (f.angle * 180) / Math.PI,
       x: f.origin[0],

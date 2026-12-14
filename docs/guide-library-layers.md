@@ -100,7 +100,7 @@ states only what differs. QnA's whole `SparkUser.json`:
   and never a removal, and no file at all when nothing differs. It seeds no description of a library
   type into your `translations.json`.
 - `model.schema.json` does not require `id`, so a delta validates.
-- Remove an inherited attribute with `{ "name": "X", "$remove": true }`. The synchronizer never writes
+- Remove an inherited attribute with `{ "name": "X", "$remove": true }`; a tab, a group and a query go out the same way. The synchronizer never writes
   one: removal is always your decision (#253).
 
 ### Rights

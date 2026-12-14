@@ -9,6 +9,7 @@ using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
+using MintPlayer.Spark.Services;
 
 namespace Mercator.Actions;
 
@@ -22,6 +23,7 @@ public partial class FolderActions : DefaultPersistentObjectActions<Folder>, IBe
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly FolderService folders;
     [Inject] private readonly DrawingService drawings;
+    [Inject] private readonly ITranslationsLoader? translations;
 
     /// <summary>
     /// The drawings a delete took with it, from its before-delete to its after-delete. Spark passes the same context to
@@ -76,7 +78,7 @@ public partial class FolderActions : DefaultPersistentObjectActions<Folder>, IBe
 
         target.DisableActions("New");
         if (context.Phase == DisableActionsPhase.Load)
-            target.AddNotification(refusal, NotificationKind.Warning);
+            target.AddNotification(refusal.Say(translations), NotificationKind.Warning);
     }
 
     /// <summary>The owner's folders, every action alike (D2). WITH CHECK holds a create to the same rule.</summary>
@@ -100,22 +102,24 @@ public partial class FolderActions : DefaultPersistentObjectActions<Folder>, IBe
 
         entity.Name = entity.Name.Trim();
         if (entity.Name.Length is 0 or > FolderService.MaxNameLength)
-            throw new SparkValidationException($"A folder's name has 1 to {FolderService.MaxNameLength} characters.", nameof(Folder.Name));
+            throw new MercatorRefusal(400, "folder.nameLength", $"A folder's name has 1 to {FolderService.MaxNameLength} characters.", FolderService.MaxNameLength)
+                .ToException(translations, nameof(Folder.Name));
 
         if (context.IsNew)
         {
             if (await folders.NewFolderRefusalAsync(owner, ct) is { } full)
-                throw new SparkValidationException(full);
+                throw full.ToException(translations);
             if (!await folders.IsOwnersFolderAsync(entity.ParentId, owner, ct))
-                throw new SparkValidationException(FolderService.NoSuchFolder, nameof(Folder.ParentId));
+                throw FolderService.NoSuchFolder.ToException(translations, nameof(Folder.ParentId));
         }
         else if (entity.ParentId != (context.Before as Folder)?.ParentId)
         {
             // A move is the move endpoint's, which also refuses a move into the folder itself or below it (D5, S5).
-            throw new SparkValidationException("A folder is moved with Cut and Paste, not by editing it.", nameof(Folder.ParentId));
+            throw new MercatorRefusal(400, "folder.moveByEdit", "A folder is moved with Cut and Paste, not by editing it.")
+                .ToException(translations, nameof(Folder.ParentId));
         }
 
         if (await folders.NameRefusalAsync(entity, owner, context.Id ?? entity.Id, ct) is { } taken)
-            throw new SparkValidationException(taken, nameof(Folder.Name));
+            throw taken.ToException(translations, nameof(Folder.Name));
     }
 }

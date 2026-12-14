@@ -70,7 +70,7 @@ public partial class CopyCodeLibraryAction : SparkCustomAction
         if (access.UserId is not { } userId || args.Parent?.Id is not { } id) return;
         if (await libraries.NewLibraryRefusalAsync(userId, cancellationToken) is { } refusal)
         {
-            manager.Client.Notify(refusal, NotificationKind.Warning);
+            manager.Client.Notify(refusal.Say(manager), NotificationKind.Warning);
             return;
         }
         if (await libraries.CopyAsync(id, userId, cancellationToken) is { } copy

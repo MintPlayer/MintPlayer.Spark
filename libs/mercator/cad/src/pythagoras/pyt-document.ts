@@ -4,7 +4,8 @@ import { Color, colorByBlock } from '../generated/color';
 import { CadDocument } from '../generated/document';
 import type { Entity } from '../generated/entities/entity';
 import { BoundaryPathFlags, Hatch, HatchArcEdge, HatchBoundaryPath, HatchLineEdge, HatchPattern, HatchPatternType, HatchPolylineEdge } from '../generated/entities/hatch';
-import { Insert } from '../generated/entities/insert';
+import { Insert, Seqend } from '../generated/entities/insert';
+import { Polyline3D, PolylineFlags, Vertex3D } from '../generated/entities/polyline';
 import { Arc, Circle, Line } from '../generated/entities/line';
 import { LwPolyline, LwPolylineVertex } from '../generated/entities/lwpolyline';
 import { AttributeDefinition, AttributeEntity, MText } from '../generated/entities/text';
@@ -29,6 +30,7 @@ import {
   type PytLabel,
   type PytLine,
   type PytPen,
+  type PytPath,
   type PytPlane,
   type PytPoint,
   type PytPolyline,
@@ -36,19 +38,21 @@ import {
   type PytSymbol,
   type PytText,
   type PytTextBox,
+  type PytVertex,
   type PythagorasDrawing,
 } from './pyt-format';
+import { isOldPythagorasDrawing, parseOldPythagorasDrawing } from './pyt-old-format';
 
 // A Pythagoras drawing as the library's own model, built as Pythagoras' DWG export builds it (its help,
 // "export_autocad_drawing"): a layer per Pythagoras layer, one block per symbol the drawing uses, a point as an INSERT of
 // its symbol's block with ATTRIBs (the point number, the height Z, the code), lines, polylines, arcs and circles as LINE,
-// LWPOLYLINE, ARC and CIRCLE, texts, text boxes and automatic labels as MTEXT (styles PRD D51), planes as solid HATCHes with
-// the outline the export draws (D52), and a line style as an LTYPE of its dashes, with a block of what it draws beside the
-// line (D32, docs/mercator_pythagoras_PRD.md D7). A user coordinate system, which the export leaves out, is a named UCS, as
-// Mercator keeps its own (D5 there).
+// LWPOLYLINE, ARC and CIRCLE, a path as an open LWPOLYLINE, texts, text boxes and automatic labels as MTEXT (styles PRD D51),
+// planes as solid HATCHes with the outline the export draws (D52), and a line style as an LTYPE of its dashes, with a block of
+// what it draws beside the line (D32, docs/mercator_pythagoras_PRD.md D7). A user coordinate system, which the export leaves
+// out, is a named UCS, as Mercator keeps its own (D5 there).
 //
-// What is not carried over, and said so in `notes`: a plane whose boundary is not resolved, raster images, the objects of the sheet layout, and the layers' own colours (the file's objects carry their
-// own).
+// What is not carried over, and said so in `notes`: a plane or a path whose members are not found, raster images, the objects
+// of the sheet layout, and the layers' own colours (the file's objects carry their own).
 
 export interface PytReadOptions {
   /** PYTHAGOR.LIB, parsed: the symbols the drawing uses by id (32 and up) but does not store. */
@@ -201,27 +205,77 @@ function scaled(shape: PythagorasShape, scale: number): PythagorasShape {
 }
 
 const ARC_SAMPLES = 8;
+/** How many pieces the fill of a plane that is bounded by a circle has for its edge. */
+const CIRCLE_SAMPLES = 64;
+/** Two heights closer than this are one. */
+const LEVEL = 1e-9;
+
+/**
+ * The height of every vertex. One with no height has 0; a vertex a curve added has none of its own, so it takes one along the
+ * length between its neighbours, and a curve alone never makes a polyline slope.
+ */
+function vertexHeights(vertices: readonly PytVertex[]): number[] {
+  const out = vertices.map((v) => (v.curve ? NaN : (v.z ?? 0)));
+  let i = 0;
+  while (i < out.length) {
+    if (!Number.isNaN(out[i])) {
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end < out.length && Number.isNaN(out[end])) end++;
+    const a = i - 1;
+    const b = end < out.length ? end : -1;
+    const lengths = [0];
+    for (let k = Math.max(a, 0) + 1; k <= (b < 0 ? out.length - 1 : b); k++) lengths.push(lengths[lengths.length - 1] + Math.hypot(vertices[k].x - vertices[k - 1].x, vertices[k].y - vertices[k - 1].y));
+    const total = lengths[lengths.length - 1];
+    for (let k = i; k < end; k++) {
+      const low = a < 0 ? out[b] : out[a];
+      const high = b < 0 ? low : out[b];
+      const t = a < 0 || b < 0 || total === 0 ? 0 : lengths[k - a] / total;
+      out[k] = low + (high - low) * t;
+    }
+    i = end;
+  }
+  return out.map((h) => (Number.isNaN(h) ? 0 : h));
+}
 /** The kinds the decoder counts but does not read, by what they are (docs/mercator_pythagoras_PRD.md F14, F15): one, many. */
 const UNREAD_KINDS: Readonly<Record<string, readonly [string, string]>> = {
   '10': ['raster image', 'raster images'],
+  '13': ['surface model', 'surface models'],
   '18': ['mesh', 'meshes'],
+  '14': ['group', 'groups'],
 };
 /**
  * A point's attributes, named as Pythagoras' own DWG export names them: its import puts `Comment` back in the point's
  * comment, and leaves any other name beside the point as a loose text (docs/mercator_pythagoras_PRD.md F4, D2).
  */
 const ATTRIBUTE_TAGS = ['Pointnumber', 'Comment', 'Z'] as const;
-/** The dashes of the stock line types the DWG export always has (after the standard AutoCAD ones). */
-const STOCK_LINETYPES: readonly (readonly [string, readonly number[]])[] = [
-  ['INVISIBLE', [0, -1.25]],
-  ['DASHED', [2, -0.25]],
-  ['DOT', [0, -0.25]],
-  ['DASHDOT', [2, -0.25, 0, -0.25]],
-  ['DASHDOTDOT', [2, -0.25, 0, -0.25, 0, -0.25]],
+/**
+ * Pythagoras' own line styles, which a drawing names by number without storing them, as its DWG export writes them: it
+ * always writes all five, with dashes as long as the current sheet draws them. The lengths here are on paper, in metres
+ * (docs/mercator_old_pythagoras_PRD.md F9).
+ */
+const STOCK_LINETYPES: readonly (readonly [style: number, name: string, dashes: readonly number[]])[] = [
+  [5, 'INVISIBLE', [0, -0.0025]],
+  [1, 'DASHED', [0.004, -0.0005]],
+  [2, 'DOT', [0, -0.0005]],
+  [3, 'DASHDOT', [0.004, -0.0005, 0, -0.0005]],
+  [4, 'DASHDOTDOT', [0.004, -0.0005, 0, -0.0005, 0, -0.0005]],
 ];
 const ATTRIBUTE_HEIGHT = 0.4;
 /** What a table entry's name may not hold in a DXF. */
-const UNNAMEABLE = /[<>/\\":;,?*|=`]/g;
+const UNNAMEABLE = /[<>/\\":;,?*|=`]|\p{Cc}/gu;
+
+/** What a plane's boundary and a path can name. */
+type Anchor = PytPoint | PytArc | PytLine | PytPolyline | PytCircle;
+
+/** A corner of a polyline, with the bulge of the side that starts there. */
+interface Corner {
+  readonly x: number;
+  readonly y: number;
+  bulge: number;
+}
 
 /** Builds the model; `emit` receives every entity with the block that owns it. */
 class Builder {
@@ -279,19 +333,20 @@ class Builder {
       this.layerByIndex.set(layer.index, made);
     }
     if (this.options.labelLayers !== undefined) this.makeLabelLayers(this.options.labelLayers, seen);
-    const stock: readonly (readonly [string, readonly number[]])[] = [['Continuous', []], ...STOCK_LINETYPES, ['ByBlock', []], ['ByLayer', []]];
+    const stock: readonly (readonly [number | null, string, readonly number[]])[] = [[null, 'Continuous', []], ...STOCK_LINETYPES, [null, 'ByBlock', []], [null, 'ByLayer', []]];
     for (const type of document.lineTypes.entries()) this.lineTypeNames.add(type.name.toLowerCase());
-    for (const [name, dashes] of stock) {
-      if (this.lineTypeNames.has(name.toLowerCase())) continue;
-      const type = new LineType(name);
-      type.handle = this.next();
-      for (const length of dashes) {
-        const s = new LineTypeSegment();
-        s.length = length;
-        type.segments.push(s);
-      }
-      document.lineTypes.add(type);
+    for (const [style, name, dashes] of stock) {
+      // A document that has one of that name keeps its own, as an import does with every other table entry.
+      const type = this.existing(document.lineTypes.get(name), () => new LineType(name), (made) => {
+        for (const length of dashes) {
+          const s = new LineTypeSegment();
+          s.length = length * this.paper();
+          made.segments.push(s);
+        }
+        document.lineTypes.add(made);
+      });
       this.lineTypeNames.add(name.toLowerCase());
+      if (style !== null && !drawing.lineStyles.some((own) => own.id === style)) this.lineTypeByStyle.set(style, type);
     }
     this.model = this.existing(document.blockRecord(blockModelSpaceName), () => new BlockRecord(blockModelSpaceName), (made) => document.blockRecords.add(made));
     this.existing(document.blockRecord(blockPaperSpaceName), () => new BlockRecord(blockPaperSpaceName), (made) => document.blockRecords.add(made));
@@ -301,7 +356,7 @@ class Builder {
     const usedStyles = new Set<number>();
     for (const o of drawing.objects) {
       if (o.kind === 'point') usedSymbols.add(o.symbol);
-      if (o.kind === 'line' || o.kind === 'polyline' || o.kind === 'arc' || o.kind === 'circle') if (o.pen.lineStyle !== null) usedStyles.add(o.pen.lineStyle);
+      if (o.kind === 'line' || o.kind === 'polyline' || o.kind === 'arc' || o.kind === 'circle' || o.kind === 'path') if (o.pen.lineStyle !== null) usedStyles.add(o.pen.lineStyle);
     }
     for (const id of [...usedStyles].sort((a, b) => a - b)) this.lineType(id);
     for (const id of [...usedSymbols].sort((a, b) => a - b)) this.block(id);
@@ -599,11 +654,15 @@ class Builder {
   model_(): void {
     let sheetObjects = 0;
     let planes = 0;
-    // The objects a plane's boundary names: its points and arcs, by sequence number.
+    let paths = 0;
+    // The objects that a plane's boundary and a path name, by sequence number.
     const wanted = new Set<number>();
-    for (const o of this.drawing.objects) if (o.kind === 'plane') for (const m of o.boundary) wanted.add(m);
-    const anchors = new Map<number, PytPoint | PytArc | PytLine | PytPolyline>();
-    if (wanted.size > 0) for (const o of this.drawing.objects) if ((o.kind === 'point' || o.kind === 'arc' || o.kind === 'line' || o.kind === 'polyline') && wanted.has(o.seq)) anchors.set(o.seq, o);
+    for (const o of this.drawing.objects) if (o.kind === 'plane' || o.kind === 'path') for (const m of o.kind === 'plane' ? o.boundary : o.members) wanted.add(m);
+    const anchors = new Map<number, Anchor>();
+    if (wanted.size > 0) for (const o of this.drawing.objects) if ((o.kind === 'point' || o.kind === 'arc' || o.kind === 'line' || o.kind === 'polyline' || o.kind === 'circle') && wanted.has(o.seq)) anchors.set(o.seq, o);
+    // A line's heights are those of its two points. Lines often come before their points, so they are looked up here, once all is read.
+    const heights = new Map<number, number>();
+    for (const o of this.drawing.objects) if (o.kind === 'point') heights.set(o.seq, o.z ?? 0);
     for (const o of this.drawing.objects) {
       // The sheet layout is drawn in the sheet's own metres: carried into the survey, it would sit near the origin.
       if (o.onSheet) {
@@ -617,8 +676,9 @@ class Builder {
         case 'line': {
           const line = new Line();
           const l: PytLine = o;
-          line.startPoint = new XYZ(l.x1, l.y1, 0);
-          line.endPoint = new XYZ(l.x2, l.y2, 0);
+          // A point that is missing, or has no height, gives 0.
+          line.startPoint = new XYZ(l.x1, l.y1, heights.get(l.fromPoint) ?? 0);
+          line.endPoint = new XYZ(l.x2, l.y2, heights.get(l.toPoint) ?? 0);
           this.put(line, this.layerOf(l.layer), l.pen, null);
           break;
         }
@@ -646,10 +706,14 @@ class Builder {
         case 'plane':
           if (!this.plane(o, anchors)) planes++;
           break;
+        case 'path':
+          if (!this.path(o, anchors)) paths++;
+          break;
       }
     }
     if (sheetObjects > 0) this.notes.push(`${sheetObjects} objects of the sheet layout (frames, legend, scale box) are not carried over`);
     if (planes > 0) this.notes.push(`${planes} planes are not carried over: their boundaries could not be resolved`);
+    if (paths > 0) this.notes.push(paths === 1 ? '1 path is not carried over: its points could not be found' : `${paths} paths are not carried over: their points could not be found`);
     for (const [group, count] of Object.entries(this.drawing.unread)) {
       const named = UNREAD_KINDS[group];
       const what = named === undefined ? `${count === 1 ? 'object' : 'objects'} of kind ${group}` : count === 1 ? named[0] : named[1];
@@ -658,11 +722,13 @@ class Builder {
     this.document.header.handleSeed = this.handle;
   }
 
-  /** A plane as a solid HATCH over its boundary: the member points in order, an arc member sampled between its ends. */
-  private plane(plane: PytPlane, anchors: ReadonlyMap<number, PytPoint | PytArc | PytLine | PytPolyline>): boolean {
-    // The fill's ring, an arc sampled; and the outline's corners, an arc a bulge on the corner it starts from.
+  /**
+   * The line that runs along the objects that `members` names, in their order: as points, an arc sampled between its ends, and
+   * as corners, an arc a bulge on the corner it starts from.
+   */
+  private along(members: readonly number[], anchors: ReadonlyMap<number, Anchor>): { ring: [number, number][]; corners: Corner[] } {
     const ring: [number, number][] = [];
-    const corners: { x: number; y: number; bulge: number }[] = [];
+    const corners: Corner[] = [];
     const add = (x: number, y: number): void => {
       const last = ring[ring.length - 1];
       if (last === undefined || Math.hypot(last[0] - x, last[1] - y) > 1e-9) ring.push([x, y]);
@@ -674,12 +740,23 @@ class Builder {
       corners.push(made);
       return made;
     };
-    for (const member of plane.boundary) {
+    for (const member of members) {
       const a = anchors.get(member);
       if (a === undefined) continue;
       if (a.kind === 'point') {
         add(a.x, a.y);
         corner(a.x, a.y);
+        continue;
+      }
+      if (a.kind === 'circle') {
+        // All of a boundary, as two halves.
+        for (const side of [1, -1]) {
+          corner(a.x + side * a.radius, a.y).bulge = 1;
+          for (let i = 0; i < CIRCLE_SAMPLES / 2; i++) {
+            const t = (2 * Math.PI * i) / CIRCLE_SAMPLES;
+            add(a.x + side * a.radius * Math.cos(t), a.y + side * a.radius * Math.sin(t));
+          }
+        }
         continue;
       }
       let pieces: [number, number][];
@@ -707,6 +784,12 @@ class Builder {
         corner(tail[0], tail[1]);
       } else for (const [x, y] of pieces) corner(x, y);
     }
+    return { ring, corners };
+  }
+
+  /** A plane as a solid HATCH over its boundary. */
+  private plane(plane: PytPlane, anchors: ReadonlyMap<number, Anchor>): boolean {
+    const { ring, corners } = this.along(plane.boundary, anchors);
     if (ring.length < 3) return false;
     const hatch = new Hatch();
     const path = new HatchBoundaryPath();
@@ -721,29 +804,39 @@ class Builder {
     hatch.isSolid = true;
     hatch.patternType = HatchPatternType.SolidFill;
     this.put(hatch, this.layerOf(plane.layer), null, plane.pen.color);
-    if (plane.outline !== null) this.outline(corners, plane.layer, plane.outline);
+    // Its outline, drawn over its fill as the DWG export draws it (styles PRD D52).
+    if (plane.outline !== null) this.chain(corners, true, plane.layer, plane.outline);
     return true;
   }
 
+  /** A path as the DWG export draws it: an open polyline, without a fill (docs/mercator_old_pythagoras_PRD.md F10). */
+  private path(path: PytPath, anchors: ReadonlyMap<number, Anchor>): boolean {
+    const { corners } = this.along(path.members, anchors);
+    return this.chain(corners, false, path.layer, path.pen);
+  }
+
   /**
-   * A plane's outline, drawn over its fill as the DWG export draws it (styles PRD D52): a closed polyline over the corners,
-   * in the outline's colour, as heavy as its width (a width of 10 is 0.09 mm here, not ByLayer as a line's).
+   * A polyline over corners, in the pen's colour and as heavy as its width (a width of 10 is 0.09 mm here, not ByLayer as a
+   * line's). One that comes back to its start closes on it.
    */
-  private outline(corners: readonly { x: number; y: number; bulge: number }[], layer: number, pen: PytPen): void {
+  private chain(corners: readonly Corner[], closed: boolean, layer: number, pen: PytPen): boolean {
     const first = corners[0];
     const last = corners[corners.length - 1];
-    // A boundary that comes back to its start (a plane of the first kind names its first member again) closes on it.
-    const kept = corners.length > 1 && Math.hypot(first.x - last.x, first.y - last.y) <= 1e-9 ? corners.slice(0, -1) : corners;
-    if (kept.length < 2) return;
+    const back = corners.length > 2 && Math.hypot(first.x - last.x, first.y - last.y) <= 1e-9;
+    const kept = back ? corners.slice(0, -1) : corners;
+    if (kept.length < 2) return false;
     const polyline = new LwPolyline();
     for (const c of kept) {
       const vertex = new LwPolylineVertex(new XY(c.x, c.y));
       vertex.bulge = c.bulge;
       polyline.vertices.push(vertex);
     }
-    polyline.isClosed = true;
+    polyline.isClosed = closed || back;
     polyline.lineWeight = weightOf(pen.width);
+    const type = pen.lineStyle === null ? undefined : this.lineTypeByStyle.get(pen.lineStyle);
+    if (type) polyline.lineType = type;
     this.put(polyline, this.layerOf(layer), null, pen.color);
+    return true;
   }
 
   private insert(p: PytPoint): void {
@@ -784,13 +877,37 @@ class Builder {
    * of the 1,230 rings of a survey (S12).
    */
   private polyline(p: PytPolyline): void {
-    const polyline = new LwPolyline();
     const first = p.vertices[0];
     const last = p.vertices[p.vertices.length - 1];
     const ring = p.vertices.length >= 4 && Math.hypot(first.x - last.x, first.y - last.y) < 1e-9;
-    for (const v of ring ? p.vertices.slice(0, -1) : p.vertices) polyline.vertices.push(new LwPolylineVertex(new XY(v.x, v.y)));
-    polyline.isClosed = ring;
-    this.put(polyline, this.layerOf(p.layer), p.pen, null);
+    const kept = ring ? p.vertices.slice(0, -1) : p.vertices;
+    const heights = vertexHeights(p.vertices).slice(0, kept.length);
+    const layer = this.layerOf(p.layer);
+    // Level corners make a flat polyline at their height, other corners a 3D one (docs/mercator_leftovers_PRD.md D7).
+    if (heights.every((h) => Math.abs(h - heights[0]) < LEVEL)) {
+      const flat = new LwPolyline();
+      for (const v of kept) flat.vertices.push(new LwPolylineVertex(new XY(v.x, v.y)));
+      flat.isClosed = ring;
+      flat.elevation = heights[0];
+      this.put(flat, layer, p.pen, null);
+      return;
+    }
+    const solid = new Polyline3D();
+    kept.forEach((v, i) => {
+      const vertex = new Vertex3D();
+      vertex.location = new XYZ(v.x, v.y, heights[i]);
+      vertex.layer = layer;
+      vertex.handle = this.next();
+      vertex.owner = solid;
+      solid.vertices.push(vertex);
+    });
+    if (ring) solid.setFlags(PolylineFlags.ClosedPolylineOrClosedPolygonMeshInM);
+    const seqend = new Seqend();
+    seqend.layer = layer;
+    seqend.handle = this.next();
+    seqend.owner = solid;
+    solid.seqend = seqend;
+    this.put(solid, layer, p.pen, null);
   }
 
   private arc(a: PytArc): void {
@@ -885,12 +1002,15 @@ function problemNotes(drawing: PythagorasDrawing, notes: string[]): void {
   notes.push(`${drawing.problems.length} problems while reading: ${drawing.problems.slice(0, 5).map((p) => p.message).join('; ')}`);
 }
 
+/** The drawing in a file of either format: the one of Pythagoras 15 and later, or the older one. */
+const parse = (bytes: Uint8Array): PythagorasDrawing => (isOldPythagorasDrawing(bytes) ? parseOldPythagorasDrawing(bytes) : parsePythagorasDrawing(bytes));
+
 /**
  * Reads a Pythagoras drawing into a document, as its DWG export would build it. Every entity has an owner, a layer and a
  * handle (from 0x100; the header's handle seed is the next free one). Whatever does not carry over is listed in `notes`.
  */
 export function readPythagorasDrawing(bytes: Uint8Array, options: PytReadOptions = {}): PytReadResult {
-  const drawing = parsePythagorasDrawing(bytes);
+  const drawing = parse(bytes);
   const builder = new Builder(drawing, options, (entity, owner) => {
     owner.entities.push(entity);
   });
@@ -907,7 +1027,7 @@ export function readPythagorasDrawing(bytes: Uint8Array, options: PytReadOptions
  * kept in the document.
  */
 export function streamPyt(bytes: Uint8Array, stream: EntityStream, options: PytReadOptions = {}): PytReadResult {
-  const drawing = parsePythagorasDrawing(bytes);
+  const drawing = parse(bytes);
   const builder = new Builder(drawing, options, (entity, owner, place) => {
     stream.entity(entity, owner, place);
   });

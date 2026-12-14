@@ -1,27 +1,45 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
+import type { CadDocument } from '@mintplayer/mercator-cad';
 import { SparkProgress } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { StyleItemSeed } from '@mintplayer/mercator-snap';
 import { firstValueFrom } from 'rxjs';
 import { DrawingImportService, type ImportOptions } from './drawing-import.service';
+import { fillText } from '../fill-text';
+import { describeRefusal, type Say } from './refusal';
+import { pointLabelNames } from '../viewer/points/point-label-names';
+import { headOf, isDrawingContent, isDrawingFile, latin1 } from './file-kind';
+import { drawingNamed, sumSummaries, type LibraryChoice, type LibraryQuestion, type LibrarySummary, type ListedStyleDrawing, type ReplacedLibrary } from './library-replace';
 
-/** What Upload takes: a drawing, or a Pythagoras library. */
-export const UPLOAD_ACCEPT = '.dwg,.dxf,.pyt,.lib';
-
-/** What one file's upload made: its drawings' keys, and the folder a library of several groups made (D7), else null. */
+/**
+ * What one file's upload made: its drawings' keys, and the folder a library of several groups made (D7), else null. A library
+ * also says what it did to the items (`library`), also when it replaced style drawings (library update PRD D8): their keys are
+ * among `keys`. A survey says what the surveyor has to know of it (survey upload PRD D7), a line each: none when all is well.
+ */
 export interface UploadOutcome {
   keys: string[];
   folderId: string | null;
+  library?: LibrarySummary;
+  notes?: readonly string[];
 }
 
 /** Makes a folder named `name`, or the first free " (n)" after it, in `parentId`, and answers its id (D7). */
 export type MakeFolder = (name: string, parentId: string | null) => Promise<string>;
 
-/** One style drawing of a library: its group's name, and the DXF of its items, written when it is made. */
+/** One style drawing of a library: its group's name, its items, and the DXF of them, written when it is made. */
 export interface LibraryGroup {
   name: string;
-  dxf(): Blob;
+  /** The items as the file holds them, not laid out yet: a replacement lays them out itself. */
+  seeds: readonly StyleItemSeed[];
+  /** The new-drawing template with the items added: the DXF, how many items it got, and those it could not name. */
+  build(): { blob: Blob; added: number; unnamed: readonly string[] };
+}
+
+/** A library file read: its groups, and the items Mercator refused (`group/name`). */
+export interface LibraryFile {
+  groups: LibraryGroup[];
+  refused: string[];
 }
 
 export interface UploadOptions {
@@ -30,7 +48,18 @@ export interface UploadOptions {
   /** Called with each new set of phases: the import's, or a library's groups. */
   progress(progress: SparkProgress): void;
   makeFolder: MakeFolder;
+  /**
+   * Asked once per library file when a group has the name of a style drawing the user has (D8). Without it nothing is
+   * asked, and such a group gets a free name beside the old one.
+   */
+  ask?(question: LibraryQuestion): Promise<LibraryChoice>;
 }
+
+/** The error a cancelled upload fails with: the view shows it as cancelled, not as a failure. */
+export const uploadCancelled = (): DOMException => new DOMException('The upload was cancelled.', 'AbortError');
+
+/** How often a replacement renews the editing lease it holds on a drawing, as the editor does (D4). */
+const LEASE_RENEW_MS = 30_000;
 
 /** A drawing's name from its file's: without the extension, or the whole name when that leaves nothing. */
 export function drawingNameOf(fileName: string): string {
@@ -54,18 +83,22 @@ export function freeName(name: string, taken: readonly string[]): string {
   return free;
 }
 
-/** The reason Mercator's API gives for a refusal (`{ code, message }`), else the error's own message. */
-export function apiRefusal(error: unknown): string {
-  const answer = error instanceof HttpErrorResponse ? (error.error as { message?: string } | null) : null;
-  return answer?.message ?? (error instanceof Error ? error.message : String(error));
+/**
+ * The reason Mercator's API gives for a refusal (`{ code, args, message }`), in the user's language (D19): the page has the
+ * text of the code, and the numbers come from the server. Without a text for the code, the server's English message, else
+ * the error's own message.
+ */
+export function apiRefusal(error: unknown, say: Say): string {
+  return describeRefusal(error, say);
 }
 
-/** Whether a file is a Pythagoras symbol library: by its name, as Upload's `accept` offers it. */
+/** Whether a file is a Pythagoras symbol library: by its name, because its content has nothing to tell it by. */
 export const isLibrary = (fileName: string): boolean => /\.lib$/i.test(fileName);
 
 /**
  * Upload on My drawings (docs/mercator_drawing_folders_PRD.md D16; it was a dialog, docs/mercator_PRD.md §5.26). A DWG,
- * DXF or PYT becomes a drawing named after the file; a Pythagoras library a style drawing per group (styles PRD D48). The
+ * DXF or PYT becomes a drawing named after the file, and so does a survey, a `.job` or a JobXML, with its points
+ * (docs/mercator_survey_upload_PRD.md); a Pythagoras library becomes a style drawing per group (styles PRD D48). The
  * browser does the work: the API's create makes each drawing under the quotas, in the open folder, then the import fills
  * it. A failed or cancelled import deletes its drawing again. The import needs workers and OPFS.
  */
@@ -80,34 +113,51 @@ export class DrawingUploadService {
     return typeof Worker !== 'undefined' && typeof navigator !== 'undefined' && !!navigator.storage?.getDirectory;
   }
 
-  /** Uploads `file` into `folderId`, or at the top level when it is null. */
-  upload(file: File, folderId: string | null, options: UploadOptions): Promise<UploadOutcome> {
-    return isLibrary(file.name) ? this.uploadLibrary(file, folderId, options) : this.uploadDrawing(file, folderId, options);
+  /**
+   * Uploads `file` into `folderId`, or at the top level when it is null. What it is, its content says before its name does (survey
+   * upload PRD D3), and a file Mercator doesn't read is refused before a drawing is made for it.
+   */
+  async upload(file: File, folderId: string | null, options: UploadOptions): Promise<UploadOutcome> {
+    if (isLibrary(file.name)) return this.uploadLibrary(file, folderId, options);
+    const head = await headOf(file);
+    if (isDrawingContent(latin1(head))) return this.uploadDrawing(file, folderId, options);
+    // Loaded on demand: the readers of surveys are not in the app's first bundle.
+    const [{ isSurveyFile }, surveys] = await Promise.all([import('../viewer/points/survey-file'), import('./survey-upload')]);
+    if (isSurveyFile(head)) return this.uploadSurvey(file, folderId, options, surveys);
+    if (isDrawingFile(file.name, '')) return this.uploadDrawing(file, folderId, options);
+    throw new Error(await surveys.whyNoUpload(file.name, head, this.say));
   }
+
+  private readonly say = (key: string, ...values: (string | number)[]): string => fillText(this.lang.t(key), ...values);
+
+  /** The text of a refusal's key in the user's language (D19). */
+  private readonly refusalText: Say = (key, fallback) => this.lang.t(key, fallback);
 
   /**
    * The groups of a Pythagoras library, items without a group under the file's name: each the new-drawing template with
    * the group's items (D23: a style drawing's name is its group).
    */
-  async libraryGroups(file: File): Promise<LibraryGroup[]> {
+  async readLibrary(file: File): Promise<LibraryFile> {
     // Loaded on demand: the CAD libraries are not in the app's first bundle.
     const [{ readCadFile, writeDxf }, { addStyleItems, importPythagorasLib, layoutSeeds, seedsByGroup }] = await Promise.all([
       import('@mintplayer/mercator-cad'),
       import('@mintplayer/mercator-snap'),
     ]);
-    const { seeds } = importPythagorasLib(new Uint8Array(await file.arrayBuffer()));
-    if (seeds.length === 0) return [];
+    const { seeds, refused } = importPythagorasLib(new Uint8Array(await file.arrayBuffer()));
+    if (seeds.length === 0) return { groups: [], refused: refused.map((item) => item.name) };
     const response = await fetch('/templates/new-drawing.dxf');
     if (!response.ok) throw new Error(`The new-drawing template answered ${response.status}.`);
     const template = new Uint8Array(await response.arrayBuffer());
-    return [...seedsByGroup(seeds, drawingNameOf(file.name))].map(([name, items]) => ({
+    const groups = [...seedsByGroup(seeds, drawingNameOf(file.name))].map(([name, items]) => ({
       name,
-      dxf: () => {
+      seeds: items,
+      build: () => {
         const document = readCadFile(template).document;
-        addStyleItems(document, layoutSeeds(items));
-        return new Blob([writeDxf(document).data as BlobPart]);
+        const { added, unnamed } = addStyleItems(document, layoutSeeds(items));
+        return { blob: new Blob([writeDxf(document).data as BlobPart]), added, unnamed };
       },
     }));
+    return { groups, refused: refused.map((item) => item.name) };
   }
 
   /**
@@ -115,23 +165,140 @@ export class DrawingUploadService {
    * made in `folderId`; one group goes into `folderId` itself (D7). A group whose import fails is deleted again; the
    * groups made before it stay, together.
    */
-  private async uploadLibrary(file: File, folderId: string | null, { signal, progress, makeFolder }: UploadOptions): Promise<UploadOutcome> {
-    const groups = await this.libraryGroups(file);
+  private async uploadLibrary(file: File, folderId: string | null, { signal, progress, makeFolder, ask }: UploadOptions): Promise<UploadOutcome> {
+    const { groups, refused } = await this.readLibrary(file);
     if (groups.length === 0) throw new Error(this.lang.t('app.uploadLibraryEmpty'));
     signal.throwIfAborted();
-    const folder = groups.length > 1 ? await makeFolder(drawingNameOf(file.name), folderId) : null;
-    const shown = new SparkProgress([{ key: 'groups', label: this.lang.t('app.uploadLibraryGroups'), unit: 'items', total: groups.length }]);
-    progress(shown);
-    const keys: string[] = [];
-    for (const group of groups) {
+
+    // D8: a group named like a style drawing of the user's (never the starter) asks, once for the whole file.
+    const listed = await firstValueFrom(this.http.get<{ drawings: ListedStyleDrawing[]; drawingCount?: number; maxDrawings?: number }>('/api/mercator/drawings?kind=StyleDrawing'));
+    const found = groups.map((group) => drawingNamed(group.name, listed.drawings));
+    let choice: LibraryChoice = { action: 'both' };
+    if (found.some((match) => match !== null) && ask !== undefined) {
+      const libraries: ReplacedLibrary[] = [];
+      for (const [i, match] of found.entries()) {
+        if (match === null) continue;
+        const { document } = await this.stored(match.drawing.key);
+        const { styleReplacement, layoutSeeds } = await import('@mintplayer/mercator-snap');
+        const absent = styleReplacement(document, layoutSeeds(groups[i].seeds)).absent.map((item) => item.name);
+        libraries.push({ key: match.drawing.key, name: match.drawing.name, absent, duplicates: match.duplicates });
+      }
+      choice = await ask({ file: file.name, libraries });
       signal.throwIfAborted();
-      const created = await this.createDrawing({ name: group.name, kind: 'StyleDrawing', folderId: folder ?? folderId });
-      await this.importOrDelete(created, group.dxf(), { signal });
-      keys.push(created.key);
-      shown.report('groups', keys.length, groups.length);
     }
-    shown.finish('groups');
-    return { keys, folderId: folder };
+    if (choice.action === 'cancel') throw uploadCancelled();
+
+    const replacing = choice.action === 'replace';
+    const plan = groups.map((group, i) => ({ group, existing: replacing ? (found[i]?.drawing ?? null) : null, clash: found[i] !== null }));
+    // D18: every group that makes a drawing must fit the quota before the first is made, so a file is made whole or not at all.
+    const needed = plan.filter((item) => item.existing === null).length;
+    if (listed.drawingCount !== undefined && listed.maxDrawings !== undefined) {
+      const free = Math.max(0, listed.maxDrawings - listed.drawingCount);
+      if (needed > free) throw new Error(fillText(this.lang.t('app.uploadLibraryNoRoom'), needed, free));
+    }
+    const origin = `upload-${crypto.randomUUID()}`;
+    const held: string[] = [];
+    const renewing = setInterval(() => held.forEach((key) => void this.lease(key, origin, 'lease').catch(() => undefined)), LEASE_RENEW_MS);
+    try {
+      // Every drawing to be replaced is taken first, so one that is open for editing stops the upload before anything changed.
+      for (const { existing } of plan) {
+        if (existing !== null) await this.hold(existing, origin, held);
+      }
+      const fresh = plan.filter((item) => item.existing === null).length;
+      const folder = fresh > 1 ? await makeFolder(drawingNameOf(file.name), folderId) : null;
+      const shown = new SparkProgress([{ key: 'groups', label: this.lang.t('app.uploadLibraryGroups'), unit: 'items', total: groups.length }]);
+      progress(shown);
+      const taken = listed.drawings.map((drawing) => drawing.name);
+      const keys: string[] = [];
+      const done: string[] = [];
+      const summaries: LibrarySummary[] = [];
+      for (const { group, existing, clash } of plan) {
+        signal.throwIfAborted();
+        try {
+          if (existing !== null) {
+            summaries.push(await this.replaceGroup(existing, group, choice.action === 'replace' && choice.remove, origin, signal));
+            keys.push(existing.key);
+          } else {
+            // Keep both: a clashing name gets the first free " (n)".
+            const name = clash ? freeName(group.name, taken) : group.name;
+            taken.push(name);
+            const { blob, added, unnamed } = group.build();
+            const created = await this.createDrawing({ name, kind: 'StyleDrawing', folderId: folder ?? folderId });
+            await this.importOrDelete(created, blob, { signal });
+            summaries.push({ renewed: 0, added, kept: 0, removed: 0, refused: unnamed });
+            keys.push(created.key);
+          }
+        } catch (error) {
+          throw this.partly(error, done);
+        }
+        done.push(existing?.name ?? group.name);
+        shown.report('groups', done.length, groups.length);
+      }
+      shown.finish('groups');
+      const library = sumSummaries(summaries);
+      return { keys, folderId: folder, library: { ...library, refused: [...refused, ...library.refused] } };
+    } finally {
+      clearInterval(renewing);
+      await Promise.all(held.map((key) => this.lease(key, origin, 'lease/release').catch(() => undefined)));
+    }
+  }
+
+  /** A style drawing of the user's as it is stored now: its records read into a document, and the version they stand at. */
+  private async stored(key: string): Promise<{ document: CadDocument; version: number }> {
+    const [{ fromRecords }, { recordsOfDrawing }] = await Promise.all([import('@mintplayer/mercator-cad'), import('./drawing-records')]);
+    const { records, version } = await recordsOfDrawing(key);
+    return { document: fromRecords(records), version: Number(version) };
+  }
+
+  /**
+   * Replaces what a library file holds in the style drawing it is named like (D8): a snapshot first, as Convert coordinates
+   * makes one; then the items are matched by name and kind in the drawing as it is stored, and imported at its current version.
+   * Nothing of the drawing is changed before the snapshot is there.
+   */
+  private async replaceGroup(existing: ListedStyleDrawing, group: LibraryGroup, remove: boolean, origin: string, signal: AbortSignal): Promise<LibrarySummary> {
+    await this.snapshot(existing, origin);
+    signal.throwIfAborted();
+    const [{ writeDxf }, { layoutSeeds, replaceStyleItems }] = await Promise.all([import('@mintplayer/mercator-cad'), import('@mintplayer/mercator-snap')]);
+    const { document, version } = await this.stored(existing.key);
+    const done = replaceStyleItems(document, layoutSeeds(group.seeds), { remove });
+    await this.imports.import(existing.key, version, new Blob([writeDxf(document).data as BlobPart]), { signal });
+    return { renewed: done.renewed, added: done.added, kept: done.kept, removed: done.removed, refused: done.unnamed };
+  }
+
+  /** The snapshot a replacement keeps the drawing's old content in; the refusal is said as Convert coordinates says it. */
+  private async snapshot(existing: ListedStyleDrawing, origin: string): Promise<void> {
+    const name = fillText(this.lang.t('app.uploadLibrarySnapshot'), existing.name);
+    try {
+      await firstValueFrom(this.http.post(`/api/mercator/drawings/${encodeURIComponent(existing.key)}/snapshots`, { name, origin }));
+    } catch (error) {
+      const code = error instanceof HttpErrorResponse ? (error.error as { code?: string } | null)?.code : undefined;
+      const reason = this.lang.t(code === 'quota.snapshots' ? 'app.snapshotsErrorCap' : code === 'quota.storage' ? 'app.snapshotsErrorStorage' : code === 'lease' ? 'app.snapshotsErrorLease' : 'app.convertNoSnapshot');
+      throw new Error(fillText(this.lang.t('app.uploadLibraryNoSnapshot'), existing.name, reason));
+    }
+  }
+
+  /**
+   * Takes the editing lease of a drawing for this upload. While another tab or device edits it, a replacement would swap the
+   * content under that tab's unsaved work; the lease also keeps any other tab from saving into the drawing meanwhile.
+   */
+  private async hold(existing: ListedStyleDrawing, origin: string, held: string[]): Promise<void> {
+    try {
+      await this.lease(existing.key, origin, 'lease');
+      held.push(existing.key);
+    } catch (error) {
+      const code = error instanceof HttpErrorResponse ? (error.error as { code?: string } | null)?.code : undefined;
+      throw new Error(code === 'lease' ? fillText(this.lang.t('app.uploadLibraryOpen'), existing.name) : apiRefusal(error, this.refusalText));
+    }
+  }
+
+  private lease(key: string, origin: string, action: 'lease' | 'lease/release'): Promise<unknown> {
+    return firstValueFrom(this.http.post(`/api/mercator/drawings/${encodeURIComponent(key)}/${action}`, { origin }));
+  }
+
+  /** A failure half way: the groups finished stay as they are, and the message says which. A cancel stays a cancel. */
+  private partly(error: unknown, done: readonly string[]): unknown {
+    if (done.length === 0 || (error instanceof DOMException && error.name === 'AbortError')) return error;
+    return new Error(fillText(this.lang.t('app.uploadLibraryPartial'), error instanceof Error ? error.message : String(error), done.join(', ')));
   }
 
   /**
@@ -165,6 +332,15 @@ export class DrawingUploadService {
     return { keys: [created.key], folderId: null };
   }
 
+  /** A survey: its points are read here and put into a new drawing, so one that can't be read leaves no drawing behind (D1). */
+  private async uploadSurvey(file: File, folderId: string | null, { signal, progress }: UploadOptions, { surveyDrawing }: typeof import('./survey-upload')): Promise<UploadOutcome> {
+    const { blob, crs, notes } = await surveyDrawing(file, pointLabelNames((key) => this.lang.t(key)), this.say);
+    signal.throwIfAborted();
+    const created = await this.createDrawing({ name: drawingNameOf(file.name), crs, folderId });
+    await this.importOrDelete(created, blob, { signal, progress });
+    return { keys: [created.key], folderId: null, notes };
+  }
+
   private async importOrDelete(created: { key: string; version: number }, content: Blob, options: ImportOptions): Promise<void> {
     try {
       await this.imports.import(created.key, created.version, content, options);
@@ -175,11 +351,11 @@ export class DrawingUploadService {
   }
 
   /** A new drawing of the caller's, or the API's refusal (a quota, a folder that is gone) as the error's message. */
-  private async createDrawing(body: { name: string; kind?: 'StyleDrawing'; folderId?: string | null }): Promise<{ key: string; version: number }> {
+  private async createDrawing(body: { name: string; crs?: string; kind?: 'StyleDrawing'; folderId?: string | null }): Promise<{ key: string; version: number }> {
     try {
       return await firstValueFrom(this.http.post<{ key: string; version: number }>('/api/mercator/drawings', body));
     } catch (error) {
-      throw new Error(apiRefusal(error));
+      throw new Error(apiRefusal(error, this.refusalText));
     }
   }
 }

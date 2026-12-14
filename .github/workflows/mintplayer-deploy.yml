@@ -194,6 +194,9 @@ jobs:
         port: ${{ secrets.VPS_PORT }}
         passphrase: ${{ secrets.VPS_SSH_KEY_PASSPHRASE }}
         envs: GITHUB_TOKEN
+        # The action's default is 10m. The script can now wait 180s for the database, then pull (up to 120s for the lock plus the
+        # pull itself) and wait up to 360s for the app: 15m, inside the job's 20.
+        command_timeout: 15m
         script: |
           # Fail on the FIRST failing command (code-coverage-deploy.yml learned this the hard way).
           set -e
@@ -219,12 +222,22 @@ jobs:
           # The database is CodeCoverage's. Its compose file joins it to the shared network, but only once CodeCoverage is
           # redeployed with it; until then it is attached here, under its service name, so the order of the two deploys does
           # not matter. Idempotent; CodeCoverage's next up attaches it the same way. Refused (before touching the running
-          # stack) when CodeCoverage is not running at all. (The mail relay, apps/MailRelay, joins mintplayer-mail from its own
-          # compose file; until it runs, mail waits in the app's queue.)
+          # stack) when CodeCoverage is not running healthy for 180 s. (The mail relay, apps/MailRelay, joins mintplayer-mail from
+          # its own compose file; until it runs, mail waits in the app's queue.)
+          # Waits, as code-coverage-deploy.yml does (36 tries, 5 s apart): CodeCoverage's own deploy, started by the same merge,
+          # takes the database down for some seconds (mintplayer-deploy run 49158299667, 2026-12-13: "is not running" at 20:20:27,
+          # down 20:20:24 to 20:20:32). It gets a new container id then, so the id is looked up on every try. `set -e` is on:
+          # a failing probe must not end the script, hence the `|| id=`.
           for pair in coverage-raven:mintplayer-raven; do
             svc=${pair%%:*}; net=${pair#*:}
-            id=$(docker ps -q --filter label=com.docker.compose.project=code-coverage --filter "label=com.docker.compose.service=$svc" | head -n 1)
-            [ -n "$id" ] || { echo "::error::CodeCoverage's $svc is not running"; exit 1; }
+            id=
+            for i in $(seq 1 36); do
+              id=$(docker ps -q --filter label=com.docker.compose.project=code-coverage --filter "label=com.docker.compose.service=$svc" --filter health=healthy | head -n 1) || id=
+              [ -n "$id" ] && break
+              [ "$i" = 1 ] && echo "CodeCoverage's $svc is not healthy yet (CodeCoverage is probably deploying): waiting up to 180s"
+              sleep 5
+            done
+            [ -n "$id" ] || { echo "::error::CodeCoverage's $svc is not running and healthy after 180s"; exit 1; }
             docker network inspect "$net" --format '{{range .Containers}}{{.Name}} {{end}}' | grep -q "$svc" || docker network connect --alias "$svc" "$net" "$id"
           done
           docker network inspect mintplayer-mail --format '{{range .Containers}}{{.Name}} {{end}}' | grep -qw 'mail-relay' || echo "::warning::mail-relay is not on the network mintplayer-mail yet: mail is queued until it is (deploy apps/MailRelay)"

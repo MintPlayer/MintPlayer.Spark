@@ -235,7 +235,22 @@ export function setPointQuality(insert: Insert, quality: PointQuality | null): v
   changeKeyValues(insert, SURVEY_APP, { fixed: quality?.fixed ?? null, horizontal: quality?.horizontal ?? null, vertical: quality?.vertical ?? null });
 }
 
-/** What Mercator remembers of a point for the lines its code asks for (D17, D18). */
+/**
+ * Why the surveyor has to look at a point (docs/mercator_survey_upload_PRD.md D10, D11). The same three words as the survey
+ * files' reader has: the two libraries don't depend on each other.
+ * - `station`: its station stood on a name that two nails have, or it was measured from such a station;
+ * - `code`: its code was changed in the field, and the file has only the first one;
+ * - `kind`: it was measured in a way no other real file has.
+ */
+export type PointDoubt = 'station' | 'code' | 'kind';
+
+/** Every doubt, in the order they are written and shown. */
+export const POINT_DOUBTS: readonly PointDoubt[] = ['station', 'code', 'kind'];
+
+/** The doubts a point's text of words holds: unknown words are ignored (a newer version may have more), and each is kept once. */
+export const doubtsOf = (text: string): readonly PointDoubt[] => POINT_DOUBTS.filter((doubt) => text.split(' ').includes(doubt));
+
+/** What Mercator remembers of a point for the lines its code asks for (D17, D18), and what it is in doubt of (D11). */
 export interface PointMarks {
   /** The survey it belongs to, a number of the drawing's: a line never goes from one into another. */
   readonly run?: number;
@@ -243,19 +258,34 @@ export interface PointMarks {
   readonly drawn?: string;
   /** The code whose problem the surveyor said is none. */
   readonly checked?: string;
+  /** Why the surveyor has to look at the point; absent when there is no reason. "Checked" takes it away. */
+  readonly doubts?: readonly PointDoubt[];
 }
 
 /** A code as a mark holds it: as much of it as one string of extended data takes. */
 export const codeMark = (code: string): string => splitText(code)[0] ?? '';
 
 export function pointMarksOf(values: ReadonlyMap<string, XDataValue>): PointMarks {
-  const [run, drawn, checked] = [values.get('run'), values.get('drawn'), values.get('checked')];
-  return { ...(typeof run === 'number' ? { run } : {}), ...(typeof drawn === 'string' ? { drawn } : {}), ...(typeof checked === 'string' ? { checked } : {}) };
+  const [run, drawn, checked, doubt] = [values.get('run'), values.get('drawn'), values.get('checked'), values.get('doubts')];
+  const doubts = typeof doubt === 'string' ? doubtsOf(doubt) : [];
+  return {
+    ...(typeof run === 'number' ? { run } : {}),
+    ...(typeof drawn === 'string' ? { drawn } : {}),
+    ...(typeof checked === 'string' ? { checked } : {}),
+    ...(doubts.length === 0 ? {} : { doubts }),
+  };
 }
 
-/** Sets these marks of a point, in place, or takes one away with null, and leaves its others. The drawing has to register SURVEY_APP. */
-export const setPointMarks = (insert: Insert, marks: { readonly [mark in keyof PointMarks]: PointMarks[mark] | null }): void =>
-  changeKeyValues(insert, SURVEY_APP, Object.fromEntries(Object.entries(marks).filter(([, value]) => value !== undefined)) as Record<string, XDataValue | null>);
+/**
+ * Sets these marks of a point, in place, or takes one away with null, and leaves its others. The drawing has to register SURVEY_APP.
+ * The doubts are one string of words; none (an empty list too) takes them away.
+ */
+export const setPointMarks = (insert: Insert, marks: { readonly [mark in keyof PointMarks]: PointMarks[mark] | null }): void => {
+  const { doubts, ...others } = marks;
+  const change: Record<string, XDataValue | null> = Object.fromEntries(Object.entries(others).filter(([, value]) => value !== undefined)) as Record<string, XDataValue | null>;
+  if (doubts !== undefined) change['doubts'] = doubts === null || doubts.length === 0 ? null : POINT_DOUBTS.filter((doubt) => doubts.includes(doubt)).join(' ');
+  changeKeyValues(insert, SURVEY_APP, change);
+};
 
 /** A new survey point of a block, without handle, owner or layer (`addEntitiesCommand` gives those). */
 export function surveyPointInsert(data: SurveyPoint, at: readonly [number, number], block: BlockRecord, style: PointLabelStyle): Insert {

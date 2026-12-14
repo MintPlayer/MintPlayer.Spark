@@ -3,6 +3,7 @@ import { NotificationType, readCadFile } from '@mintplayer/mercator-cad';
 import { writeImport } from './import-store';
 import { buildImportPayload } from './import-into';
 import type { ImportIntoRequest, ImportIntoResponse } from './import-into.protocol';
+import { importFormatOfHead } from './import.protocol';
 import { newDrawingTemplate } from './new-drawing-template';
 
 // Reads a DWG, DXF or Pythagoras drawing whole and leaves it as a payload for the viewer's worker to paste (styles PRD D45). The file is in
@@ -17,7 +18,7 @@ addEventListener('message', async (event: MessageEvent<ImportIntoRequest>) => {
     const started = performance.now();
     const bytes = new Uint8Array(await file.arrayBuffer());
     // A Pythagoras drawing is built into the new-drawing template, as an upload builds it (styles PRD D49).
-    const pyt = new TextDecoder('latin1').decode(bytes.subarray(0, 8)) === 'SFS_ADW1';
+    const pyt = importFormatOfHead(new TextDecoder('latin1').decode(bytes.subarray(0, 8))) === 'pyt';
     const read = readCadFile(bytes, pyt ? { template: await newDrawingTemplate(), labelLayers: pointLabels } : {});
     const { payload, notes } = buildImportPayload(read.document, options, id, file instanceof File ? file.name : '');
     const readMs = Math.round(performance.now() - started);

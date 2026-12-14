@@ -9,7 +9,13 @@ bs-file-manager {
   min-height: 24rem;
 }
 
-// The storage the drawings take (D16), as the upload dialog showed it.
+// What a library upload did to the items (library update PRD D8), and what there is to know of a survey (survey upload PRD D7).
+.upload-result {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+// What Upload takes, and the storage the drawings take (D16), as the upload dialog showed it.
 .library-storage {
   margin: 0.5rem 0 0;
   color: var(--bs-secondary-color);

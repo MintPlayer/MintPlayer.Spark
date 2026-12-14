@@ -5,6 +5,7 @@ import {
   ownersOf,
   readKeyValues,
   recordKeyValues,
+  referenceKey,
   replaceCommand,
   scalingAbout,
   STYLE_APP,
@@ -18,6 +19,8 @@ import {
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import { isPrintSymbol } from '@mintplayer/mercator-render';
+import { currentBlocks } from './block-records';
+import { placedCopies, type PlacedCopy } from './placed-copies';
 import { emptyCommand, HEAD_PLACE, hexOf, joined, type StylesHost } from './styles-host';
 
 // The drawing's scale (styles PRD D29, D31): 1:n, kept where AutoCAD keeps it (`drawingScaleCommand`, records of the
@@ -120,55 +123,17 @@ export async function scaleChange(host: StylesHost, request: { name: string; sca
       })
       .map((block) => hexKey(block.handle)),
   );
-  const pairs: { records: [string, RecordObject][]; entity: Entity }[] = [];
-  const done = new Set<string>();
   const wanted = (record: RecordObject): boolean => {
-    if (record.$t === 'Insert') {
-      const block = record['block'] as { $h?: string } | undefined;
-      return block?.$h !== undefined && printBlocks.has(block.$h);
-    }
+    if (record.$t === 'Insert') return printBlocks.has(referenceKey(record['block']) ?? '');
     return record.$t === 'Hatch' && recordKeyValues(record, STYLE_APP, appIds).get('size') === 'print';
   };
-  if (printBlocks.size > 0 || document.lineTypes.entries().length > 0) {
-    for (const [index, cell] of view.cells.entries()) {
-      const records = await host.cellRecords(cell.name);
-      const handles = records.filter(([, record]) => typeof record['$k'] === 'number' && wanted(record)).map(([handle]) => ({ handle, cell: index }));
-      for (const { records: own } of await host.readShapes(handles, true)) {
-        const copy = view.builder.detached(own)[0] as Entity;
-        if (!done.has(own[0][0]) && rescaleEntity(copy, ratio, scale)) {
-          done.add(own[0][0]);
-          pairs.push({ records: own, entity: copy });
-        }
-      }
-    }
-    // The edit layer's own: new this session, or changed.
-    for (const owner of view.layoutOwners) {
-      for (const [handle] of view.builder.editEntities(owner).entities) {
-        if (done.has(handle)) continue;
-        const [found] = await host.readShapes([{ handle, cell: null }], true);
-        if (found === undefined) continue;
-        const copy = view.builder.detached(found.records)[0] as Entity;
-        if (rescaleEntity(copy, ratio, scale)) {
-          done.add(handle);
-          pairs.push({ records: found.records, entity: copy });
-        }
-      }
-    }
-  }
-  if (lineStyleBlocks.size > 0) {
-    const layouts = new Set(view.layoutOwners);
-    for (const cellName of view.cellVersions.keys()) {
-      if (layouts.has(cellName.split(':')[0])) continue;
-      const records = await host.cellRecords(cellName);
-      for (const [handle, record] of records) {
-        const owner = record['owner'] as { $h?: string } | undefined;
-        if (typeof record['$k'] !== 'number' || owner?.$h === undefined || !lineStyleBlocks.has(owner.$h)) continue;
-        const own: [string, RecordObject][] = [[handle, record]];
-        const copy = view.builder.detached(own)[0] as Entity;
-        transformEntity(copy, scalingAbout([0, 0], ratio));
-        view.saves.loaded(handle, { cell: cellName, entity: true, primitives: 1, box: null });
-        pairs.push({ records: own, entity: copy });
-      }
+  const pairs: PlacedCopy[] = (await placedCopies(host, ['"Hatch"', ...[...printBlocks].map((handle) => `"${handle}"`)], wanted)).filter(({ entity }) => rescaleEntity(entity, ratio, scale));
+  for (const { shapes } of (await currentBlocks(host, lineStyleBlocks)).values()) {
+    for (const own of shapes) {
+      const records = own.map(([handle, record]): [string, RecordObject] => [handle, record]);
+      const entity = view.builder.detached(records)[0] as Entity;
+      transformEntity(entity, scalingAbout([0, 0], ratio));
+      pairs.push({ records, entity });
     }
   }
   if (pairs.length > 0) command = joined(command, replaceCommand(name, pairs));

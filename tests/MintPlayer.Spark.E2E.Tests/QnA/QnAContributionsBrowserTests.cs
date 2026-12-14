@@ -126,8 +126,7 @@ public class QnAContributionsBrowserTests
             await page.ReloadAsync();
             await Attribution(page).WaitForAsync(new() { Timeout = Timeout });
             (await Attribution(page).InnerTextAsync()).Should().Contain(other.UserName).And.Contain("History (2)");
-            await Attribution(page).Locator("a").ClickAsync();
-            await page.WaitForURLAsync(url => url.Contains("/query/questiontranslationscontributions", StringComparison.Ordinal), new() { Timeout = Timeout });
+            await page.ClickAndWaitForUrlAsync(Attribution(page).Locator("a"), url => url.Contains("/query/questiontranslationscontributions", StringComparison.Ordinal), Timeout);
             await page.Locator(".badge").Filter(new() { HasTextString = "Language: nl" }).WaitForAsync(new() { Timeout = Timeout });
             await page.Locator(".badge").Filter(new() { HasTextString = "Script: Latn" }).WaitForAsync(new() { Timeout = Timeout });
             var historyRows = page.Locator("spark-query-grid tbody tr, tbody tr").Filter(new() { HasTextString = "nl" });

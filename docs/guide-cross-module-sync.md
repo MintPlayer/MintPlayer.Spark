@@ -16,7 +16,7 @@ The design, its decisions (D1–D19) and the measurements behind them are in
 | **The registry** | A small store every module shares. Each module registers there at startup: its name, URL, certificate thumbprint, and the copies it keeps. The owner reads its consumers there; nobody configures a peer. |
 | **The feed** (owner → consumer) | Through RavenDB ETL when both modules run on RavenDB and the owner's licence has ETL, otherwise as JSON deltas over HTTP. The owner chooses per consumer, and switches when one stops working (below). |
 | **The write-back** (consumer → owner) | An edit of the copy is saved locally at once and sent to the owner afterwards. The user never waits for the owner. |
-| **Reconciliation** | The owner compares digests of its rows with the copy's, and re-sends what differs: at first sight of an HTTP consumer, after a restart, every hour, and on demand. |
+| **Reconciliation** | The owner compares digests of its rows with the copy's, and re-sends what differs: at first sight of an HTTP consumer, after a restart, every hour, and on demand. It sends a row as it is at that moment, so an edit made during the comparison is never undone. |
 
 Both directions travel through [Messaging](../libs/messaging/MintPlayer.Spark.Messaging/README.md), in the module's own store: a change is enqueued in the
 same commit as the write that made it, so a crash never loses one, and changes to one row that wait together are merged

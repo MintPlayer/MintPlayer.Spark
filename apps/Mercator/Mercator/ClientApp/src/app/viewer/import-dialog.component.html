@@ -6,7 +6,8 @@
         <div bsRow class="import-row">
           <span [xxs]="12" [sm]="4" class="import-heading">{{ 'app.importFile' | t }}</span>
           <div [xxs]="12" [sm]="8">
-            <input #field type="file" accept=".dwg,.dxf,.pyt,.csv,.txt,.jxl" [title]="'app.importDialogFileTitle' | t" [disabled]="running()" (change)="pick($event)" data-import-file />
+            <!-- No `accept` (survey upload PRD D4): a JobXML out of Trimble Business Center has no extension. -->
+            <input #field type="file" [title]="'app.importDialogFileTitle' | t" [disabled]="running()" (change)="pick($event)" data-import-file />
           </div>
         </div>
         <div bsRow class="import-row">

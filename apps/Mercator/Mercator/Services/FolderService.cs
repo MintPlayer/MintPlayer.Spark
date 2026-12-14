@@ -31,7 +31,7 @@ public sealed partial class FolderService
     /// Why a folder id is refused, the same for a folder that does not exist and another user's (D2), so that a refusal
     /// never tells whether someone else's folder exists.
     /// </summary>
-    public const string NoSuchFolder = "That folder does not exist.";
+    public static readonly MercatorRefusal NoSuchFolder = new(404, "folder.missing", "That folder does not exist.");
 
     /// <summary>
     /// Whether two folder names are the same name (D3): ignoring case but not accents, as the file manager's
@@ -41,12 +41,12 @@ public sealed partial class FolderService
         => CultureInfo.InvariantCulture.CompareInfo.Compare(a, b, CompareOptions.IgnoreCase) == 0;
 
     /// <summary>Why <paramref name="userId"/> may not make another folder, or null while one more fits the quota (D4).</summary>
-    public async Task<string?> NewFolderRefusalAsync(string userId, CancellationToken ct)
+    public async Task<MercatorRefusal?> NewFolderRefusalAsync(string userId, CancellationToken ct)
     {
         // Not stale: a folder made a moment ago must count, as for the drawing quota.
         var count = await session.CountAsync(session.Query<Folder>(DrawingService.IndexWait).Where(f => f.CreatedBy == userId), ct);
         var max = quotas.Value.MaxFolders;
-        return count >= max ? $"You have {count} folders, the most allowed is {max}. Delete one first." : null;
+        return count >= max ? new MercatorRefusal(409, "quota.folders", $"You have {count} folders, the most allowed is {max}. Delete one first.", count, max) : null;
     }
 
     /// <summary>
@@ -66,13 +66,13 @@ public sealed partial class FolderService
     /// Why <paramref name="folder"/>'s name is refused among its sibling folders (D3), or null. The folder's own id is
     /// <paramref name="id"/> (null for a new one): its own name in another case is a rename.
     /// </summary>
-    public async Task<string?> NameRefusalAsync(Folder folder, string ownerId, string? id, CancellationToken ct)
+    public async Task<MercatorRefusal?> NameRefusalAsync(Folder folder, string ownerId, string? id, CancellationToken ct)
     {
         var parentId = folder.ParentId;
         var siblings = await session.ToListAsync(
             session.Query<Folder>(DrawingService.IndexWait).Where(f => f.CreatedBy == ownerId && f.ParentId == parentId), ct);
         return siblings.Any(s => s.Id != id && SameName(s.Name, folder.Name))
-            ? $"A folder named \"{folder.Name}\" already exists here."
+            ? new MercatorRefusal(409, "folder.name", $"A folder named \"{folder.Name}\" already exists here.", folder.Name)
             : null;
     }
 
@@ -110,7 +110,7 @@ public sealed partial class FolderService
         var sources = (request.SourceIds ?? []).Where(id => !string.IsNullOrEmpty(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var max = quotas.Value.MaxDrawings + quotas.Value.MaxFolders;
         if (sources.Count == 0 || sources.Count > max)
-            return DrawingService.Problem(400, "move.sources", $"Move 1 to {max} items at a time.");
+            return new MercatorRefusal(400, "move.sources", $"Move 1 to {max} items at a time.", max).ToResult();
 
         var folders = await FoldersOfAsync(userId, ct);
         // A target or an item that is not the caller's answers 404, as for a drawing (D26), so ids of other users' folders
@@ -124,7 +124,7 @@ public sealed partial class FolderService
 
         var moved = sources.Where(folders.ContainsKey).Select(id => folders[id]).ToList();
         if (moved.Find(folder => IsAtOrBelow(target, folder.Id!, folders)) is { } cycle)
-            return DrawingService.Problem(400, "folder.cycle", $"\"{cycle.Name}\" can't be moved into itself or a folder inside it.");
+            return new MercatorRefusal(400, "folder.cycle", $"\"{cycle.Name}\" can't be moved into itself or a folder inside it.", cycle.Name).ToResult();
 
         // D3 among the target's folders after the move: each moved folder against the folders that stay there and against
         // the other moved folders. Names that already clash among the staying ones are not this move's to refuse.
@@ -132,7 +132,7 @@ public sealed partial class FolderService
         for (var i = 0; i < moved.Count; i++)
         {
             if (staying.Concat(moved.Skip(i + 1)).FirstOrDefault(other => SameName(other.Name, moved[i].Name)) is not null)
-                return DrawingService.Problem(409, "folder.name", $"A folder named \"{moved[i].Name}\" already exists there.");
+                return new MercatorRefusal(409, "folder.name", $"A folder named \"{moved[i].Name}\" already exists there.", moved[i].Name).ToResult();
         }
 
         var drawingIds = sources.Where(id => !folders.ContainsKey(id)).ToList();

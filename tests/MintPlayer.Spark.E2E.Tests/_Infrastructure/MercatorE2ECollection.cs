@@ -35,5 +35,6 @@ public sealed class MercatorE2ECollectionFixture : IAsyncLifetime
         if (Browser is not null) await Browser.CloseAsync();
         Playwright?.Dispose();
         await Host.DisposeAsync();
+        await BrowserCoverage.WriteReportAsync(MercatorTestHost.RepositoryRoot, MercatorTestHost.BundleDirectory, "mercator");
     }
 }

@@ -5,7 +5,7 @@ import { withRecordKeyValues } from './record-xdata';
 import type { RecordObject, RecordValue } from './records';
 import type { XDataValue } from './mercator-xdata';
 import { STYLE_APP } from './mercator-xdata';
-import { entryCommand, type TableNameRefusal } from './table-add';
+import { entryCommand, entryDeleteCommand, type TableNameRefusal } from './table-add';
 
 // What a style item becomes in a drawing that uses it (docs/mercator_styles_symbols_PRD.md D24, D25), as commands: a NEW
 // linetype from a line style's elements, and a NEW block from a symbol's shapes and hotspot. `lineTypeAddCommand` and
@@ -38,9 +38,35 @@ export function lineTypeCreateCommand(
   source: Readonly<Record<string, XDataValue>>,
   appIds?: ReadonlyMap<string, string>,
 ): LineTypeCreated | { refused: TableNameRefusal } {
+  const { segments, dropped } = segmentsOf(spec.elements, textStyles);
+  let record: RecordObject = { $t: 'LineType', owner: { $h: table[0] }, name: spec.name, segments };
+  if (spec.description !== '') record['description'] = spec.description;
+  record = withRecordKeyValues(record, STYLE_APP, source, appIds);
+  const command = entryCommand(commandName, table, record, handle);
+  return 'refused' in command ? command : { ...command, dropped };
+}
+
+/**
+ * The command that gives a linetype other elements (library update PRD D1): its record keeps its handle, its name and
+ * everything else it holds, so what names it keeps working; `source` takes the place of its MERCATOR_STYLE data.
+ */
+export function lineTypeReplaceCommand(
+  commandName: string,
+  current: readonly [string, RecordObject],
+  elements: readonly LinElement[],
+  source: Readonly<Record<string, XDataValue>>,
+  appIds?: ReadonlyMap<string, string>,
+): Command {
+  const [handle, old] = current;
+  const record = withRecordKeyValues({ ...old, segments: segmentsOf(elements, new Map()).segments }, STYLE_APP, source, appIds);
+  return { name: commandName, operations: [{ op: 'put', handle, record }], inverses: [{ op: 'put', handle, record: old }] };
+}
+
+/** A linetype's elements as its record's segments, and how many it cannot hold. */
+function segmentsOf(elements: readonly LinElement[], textStyles: ReadonlyMap<string, string>): { segments: { [key: string]: RecordValue }[]; dropped: number } {
   const segments: { [key: string]: RecordValue }[] = [];
   let dropped = 0;
-  for (const element of spec.elements) {
+  for (const element of elements) {
     if (element.kind === 'dash') {
       segments.push(element.length === 0 ? { $t: 'LineTypeSegment' } : { $t: 'LineTypeSegment', length: element.length });
       continue;
@@ -62,11 +88,7 @@ export function lineTypeCreateCommand(
       segment['offset'] = { $t: 'XY', x: element.x ?? 0, y: element.y ?? 0 };
     }
   }
-  let record: RecordObject = { $t: 'LineType', owner: { $h: table[0] }, name: spec.name, segments };
-  if (spec.description !== '') record['description'] = spec.description;
-  record = withRecordKeyValues(record, STYLE_APP, source, appIds);
-  const command = entryCommand(commandName, table, record, handle);
-  return 'refused' in command ? command : { ...command, dropped };
+  return { segments, dropped };
 }
 
 const round = (value: number): number => Math.round(value * 1e9) / 1e9;
@@ -163,13 +185,79 @@ export function blockCreateCommand(
   const added = entryCommand(commandName, table, record, parseInt(block, 16));
   if ('refused' in added) return added;
 
-  const handles = new Map<string, string>();
-  for (const shape of spec.shapes) for (const [old] of shape) handles.set(old, hex(take()));
+  const shapes = shapeOperations(spec, block, take);
   const operations: Operation[] = [
     ...added.operations,
-    { op: 'put', handle: begin, record: { $t: 'Block', owner: { $h: block }, layer: { $h: spec.layer }, basePoint: { $t: 'XYZ', x: spec.base[0], y: spec.base[1], z: 0 } } },
+    { op: 'put', handle: begin, record: { $t: 'Block', owner: { $h: block }, layer: { $h: spec.layer }, basePoint: basePointOf(spec) } },
     { op: 'put', handle: end, record: { $t: 'BlockEnd', owner: { $h: block }, layer: { $h: spec.layer } } },
+    ...shapes.operations,
   ];
+  const inverses: Operation[] = [...shapes.removals, ...added.inverses, { op: 'remove', handle: begin }, { op: 'remove', handle: end }];
+  return { name: commandName, operations, inverses };
+}
+
+/** A block as it stands: its record, its BLOCK and ENDBLK, and its shapes with the records that travel with them. */
+export interface CurrentBlock {
+  readonly record: readonly [string, RecordObject];
+  readonly begin: readonly [string, RecordObject];
+  readonly end: readonly [string, RecordObject];
+  readonly shapes: readonly ClipboardShape[];
+}
+
+/**
+ * The command that gives a block other shapes and another base point (library update PRD D1): its record and its BLOCK keep
+ * their handles and everything else they hold, so every INSERT of it keeps working and shows the new shapes; the old ones go
+ * and the new ones take handles from `take`. The first operation is the block's record, the second its BLOCK's, then the old
+ * shapes' removals and the new ones. `source` takes the place of its MERCATOR_STYLE data. `spec.name` is not looked at: a block
+ * keeps its name.
+ */
+export function blockReplaceCommand(
+  commandName: string,
+  current: CurrentBlock,
+  spec: BlockSpec,
+  take: () => number,
+  source: Readonly<Record<string, XDataValue>>,
+  appIds?: ReadonlyMap<string, string>,
+): Command {
+  const [block, old] = current.record;
+  const [begin, oldBegin] = current.begin;
+  const shapes = shapeOperations(spec, block, take);
+  const before = current.shapes.flat();
+  return {
+    name: commandName,
+    operations: [
+      { op: 'put', handle: block, record: withRecordKeyValues(old, STYLE_APP, source, appIds) },
+      { op: 'put', handle: begin, record: { ...oldBegin, basePoint: basePointOf(spec) } },
+      ...before.map(([handle]): Operation => ({ op: 'remove', handle })),
+      ...shapes.operations,
+    ],
+    inverses: [
+      ...shapes.removals,
+      { op: 'put', handle: block, record: old },
+      { op: 'put', handle: begin, record: oldBegin },
+      ...before.map(([handle, record]): Operation => ({ op: 'put', handle, record })),
+    ],
+  };
+}
+
+/** The command that takes a block out of the drawing, with everything in it. Nothing may insert it any more. */
+export function blockDeleteCommand(commandName: string, table: readonly [string, RecordObject], { record, begin, end, shapes }: CurrentBlock): Command {
+  const entry = entryDeleteCommand(commandName, table, record[0], record[1]);
+  const before = shapes.flat();
+  return {
+    name: commandName,
+    operations: [...before.map(([handle]): Operation => ({ op: 'remove', handle })), ...entry.operations, { op: 'remove', handle: begin[0] }, { op: 'remove', handle: end[0] }],
+    inverses: [...entry.inverses, ...[begin, end, ...before].map(([handle, old]): Operation => ({ op: 'put', handle, record: old }))],
+  };
+}
+
+const basePointOf = (spec: BlockSpec): RecordValue => ({ $t: 'XYZ', x: spec.base[0], y: spec.base[1], z: 0 });
+
+/** The shapes of a spec as the records of the block `block`, each under a handle `take` gives, and what takes them away again. */
+function shapeOperations(spec: BlockSpec, block: string, take: () => number): { operations: Operation[]; removals: Operation[] } {
+  const handles = new Map<string, string>();
+  for (const shape of spec.shapes) for (const [old] of shape) handles.set(old, hex(take()));
+  const operations: Operation[] = [];
   const removals: Operation[] = [];
   spec.shapes.forEach((shape, place) => {
     shape.forEach(([old, original], index) => {
@@ -191,6 +279,5 @@ export function blockCreateCommand(
       removals.push({ op: 'remove', handle: handles.get(old)! });
     });
   });
-  const inverses: Operation[] = [...removals.reverse(), ...added.inverses, { op: 'remove', handle: begin }, { op: 'remove', handle: end }];
-  return { name: commandName, operations, inverses };
+  return { operations, removals: removals.reverse() };
 }

@@ -62,6 +62,32 @@ export function entryCommand(commandName: string, table: readonly [string, Recor
 }
 
 /**
+ * The command that takes an entry out of its table: its record leaves, and the table loses the entry, the later entries'
+ * indexes closing the gap. Nothing may refer to the record any more.
+ */
+export function entryDeleteCommand(commandName: string, table: readonly [string, RecordObject], handle: string, record: RecordObject): Command {
+  const items = Array.isArray(table[1]['items']) ? (table[1]['items'] as RecordValue[]) : [];
+  const index = items.findIndex((item) => item !== null && typeof item === 'object' && !Array.isArray(item) && item['$h'] === handle);
+  const pairs = pairsOf(table[1])
+    .filter(([, at]) => at !== index)
+    .map(([key, at]): [string, RecordValue] => [key, typeof at === 'number' && at > index ? at - 1 : at]);
+  const changed: RecordObject = { ...table[1], items: items.filter((_, at) => at !== index) };
+  if (pairs.length === 0) delete changed['byName'];
+  else changed['byName'] = { $m: pairs };
+  return {
+    name: commandName,
+    operations: [
+      { op: 'put', handle: table[0], record: changed },
+      { op: 'remove', handle },
+    ],
+    inverses: [
+      { op: 'put', handle, record },
+      { op: 'put', handle: table[0], record: table[1] },
+    ],
+  };
+}
+
+/**
  * The command that adds a layer copied from another drawing: the source layer's record, with its name, colour, lineweight,
  * plot flags and the rest kept, where `layerAddCommand` copies layer 0's. `lineType` is the target's handle for the
  * source layer's linetype, found by name (null leaves the layer on the default); a `lineType` in the source record is never

@@ -70,6 +70,12 @@ internal sealed partial class PushRecipient : IRecipient<ReplicaPush>
             logger.LogWarning("Dropping a change of {Collection}/{Id} for {Consumer}: the module is no longer registered", change.Collection, change.Id, message.Consumer);
             return;
         }
+        if (message.WholeRow)
+        {
+            if (await pusher.ReadRowAsync(message, cancellationToken) is not { } row)
+                return;
+            change = row;
+        }
 
         var response = await client.PostAsync<PushRequest, ReplicaResults>(
             message.Consumer, "/spark/replication/apply",

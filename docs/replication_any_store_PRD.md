@@ -160,6 +160,7 @@ They exist on RavenDB today, independent of this issue. Each gets a red test fir
   - A change travels as the attributes it changed, with their new values. The receiving side patches only those.
   - A create, or a re-create after a delete, travels as the full projection, and a delete as a delete.
   - Order is kept by coalescing (D7), not by reading values at send time. Reading at send time was rejected (§4).
+    A push that no write made, such as a repair, is not a delta and is read when it is sent (D20).
 - **D6. The delta is computed by the server, not taken from the browser** (Q3).
   - History's Before/After diff moves into core and runs for every replication source type and every copy type.
     `IsValueChanged` no longer decides what replicates. A tampered request still can't write more than the user's
@@ -306,6 +307,37 @@ The owner asked two things:
   replaces the copy with the same values. Only an owner edit to the same row during the pending window reverts the
   consumer's edit briefly, until the write-back lands. That is accepted; restricting ETL to read-only copies was
   rejected (§4).
+- **D20. A push of the whole row is read when it is sent** (#808, Claude's, 2026-12-14; the owner had the fix made in
+  PR #845 the same day). It holds for the three pushes that no write captured: reconciliation's repairs (D8), the revert
+  after a refusal (D12), and the row a consumer is missing. Their message only names the row
+  (`ReplicaPush.WholeRow`). The sender then loads it, and sends a delete when the row is gone.
+  - **What was wrong.** These pushes read the row first and published it in a session of their own afterwards.
+    Reconciliation even read every row of the collection, and then made up to two HTTP calls. An owner's edit that
+    committed in between had its own push, created earlier than the repair but with newer values. Merging goes by the
+    time a message was queued and created (D7), so the old values won. Sent one after the other, the copy got the new
+    value and then the old one back. A row created in between was deleted on the copy, because the owner "lacked" it.
+  - **Outside the tests too:** the copy kept the old value, or missed the row, until the next edit of it or the next
+    reconciliation.
+  - **Evidence.** CI run 49343650512 (A2): everything was handled within 30 ms, and the message that won was one that
+    only `ReplicaPusher` publishes. The details are in #808. The messages' contents were not in the report, so the order
+    of the two reads follows from the code. Each new pair reconciles right at its start, beside a test's first edits. That
+    fits all failures in #808: the old Email (A2), and the copy that stayed away (A1, A6).
+  - **Why it is right.** A consumer's queue is serial, and messages of one row never run beside each other (D7). So
+    the row that is read is never older than what was sent before, and an edit that commits after the read has its own
+    message behind this one.
+  - **Merged with a captured change it stays a whole-row push,** before or after it, a delete included. The row that is
+    read already holds what the other one carries.
+  - **D5 stands.** An edit still travels as its attributes, with the values of the write. What §4 rejected is reading
+    those at send time, because a write-back must carry the user's edit. A repair carries nobody's edit.
+  - **The cost:** one read of the row per push that is sent. The messages are smaller, and reconciliation no longer
+    holds all rows in memory while it compares.
+  - **After a restart** such a push waits up to 10 s for the first look at the registry, and is sent again later if
+    that takes longer. A revert published at that moment used to be dropped.
+  - **Rejected:**
+    - reading the row again right before publishing: it makes the gap smaller but doesn't close it;
+    - comparing again after publishing: the copy would still show the old value for a moment;
+    - letting a captured change always win from a repair when they merge: it does nothing for two that are sent one
+      after the other.
 
 ## 4. Rejected
 

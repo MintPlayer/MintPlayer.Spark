@@ -1,4 +1,4 @@
-import { Line, XYZ, type Command, type Entity, type RecordObject } from '@mintplayer/mercator-cad';
+import { Line, polyline3D, XYZ, type Command, type Entity, type RecordObject } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { boundaryChange } from './associative-change';
 
@@ -44,6 +44,87 @@ describe('boundaryChange', () => {
       decode,
     );
     expect([...change.removed]).toEqual(['A']);
+  });
+
+  // A 3D polyline's corners are records of their own (D32 of the leftovers PRD): the decode gets the ones each state holds.
+  const solid = (handle: string, record: RecordObject, parts: readonly (readonly [string, RecordObject])[]): Entity | null => {
+    if (record.$t === 'Line') return line(Number(record['x']));
+    if (record.$t !== 'Polyline3D') return null;
+    const entity = polyline3D(
+      parts.map(([, part]) => new XYZ(Number(part['x']), 0, Number(part['z']))).concat(new XYZ(10, 5, 0)),
+      false,
+    );
+    entity.handle = parseInt(handle, 16);
+    return entity;
+  };
+  const corner = (x: number, z = 0): RecordObject => ({ $t: 'Vertex3D', x, z });
+
+  it('finds a 3D polyline whose corner moved, by the corners of each state', () => {
+    const change = boundaryChange(
+      command(
+        [
+          { op: 'put', handle: '30', record: record('Polyline3D', 1) },
+          { op: 'put', handle: '31', record: corner(6) },
+        ],
+        [
+          { op: 'put', handle: '30', record: record('Polyline3D', 1) },
+          { op: 'put', handle: '31', record: corner(3) },
+        ],
+      ),
+      solid,
+    );
+    expect([...change.changed.keys()]).toEqual(['30']);
+    expect(change.before).toHaveLength(1);
+  });
+
+  it('leaves a 3D polyline alone whose corners only changed their height, and finds one that was erased', () => {
+    const heights = boundaryChange(
+      command(
+        [
+          { op: 'put', handle: '30', record: record('Polyline3D', 1) },
+          { op: 'put', handle: '31', record: corner(3, 9) },
+        ],
+        [
+          { op: 'put', handle: '30', record: record('Polyline3D', 1) },
+          { op: 'put', handle: '31', record: corner(3, 2) },
+        ],
+      ),
+      solid,
+    );
+    expect(heights.changed.size + heights.removed.size).toBe(0);
+    const erased = boundaryChange(
+      command(
+        [
+          { op: 'remove', handle: '30' },
+          { op: 'remove', handle: '31' },
+        ],
+        [
+          { op: 'put', handle: '30', record: record('Polyline3D', 1) },
+          { op: 'put', handle: '31', record: corner(3) },
+        ],
+      ),
+      solid,
+    );
+    expect([...erased.removed]).toEqual(['30']);
+  });
+
+  it('follows a flat polyline that became 3D under its handle, and the way back', () => {
+    const flat = (handle: string, r: RecordObject, parts: readonly (readonly [string, RecordObject])[]): Entity | null => {
+      if (r.$t === 'LwPolyline') {
+        const entity = polyline3D([new XYZ(3, 0, 0), new XYZ(10, 5, 0)], false);
+        entity.handle = parseInt(handle, 16);
+        return entity;
+      }
+      return solid(handle, r, parts);
+    };
+    // Same plan, so a plane has nothing to follow; a moved corner does.
+    const same = boundaryChange(command([{ op: 'put', handle: '30', record: record('Polyline3D', 1) }, { op: 'put', handle: '31', record: corner(3, 4) }], [{ op: 'put', handle: '30', record: record('LwPolyline', 1) }]), flat);
+    expect(same.changed.size).toBe(0);
+    const moved = boundaryChange(command([{ op: 'put', handle: '30', record: record('Polyline3D', 1) }, { op: 'put', handle: '31', record: corner(5, 4) }], [{ op: 'put', handle: '30', record: record('LwPolyline', 1) }]), flat);
+    expect([...moved.changed.keys()]).toEqual(['30']);
+    // Undo: the flat records come back, the corners go.
+    const back = boundaryChange(command([{ op: 'put', handle: '30', record: record('LwPolyline', 1) }, { op: 'remove', handle: '31' }], [{ op: 'put', handle: '30', record: record('Polyline3D', 1) }, { op: 'put', handle: '31', record: corner(5, 4) }]), flat);
+    expect([...back.changed.keys()]).toEqual(['30']);
   });
 
   it('ignores an added line', () => {

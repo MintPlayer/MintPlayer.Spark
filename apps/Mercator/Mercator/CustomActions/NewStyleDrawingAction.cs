@@ -33,7 +33,7 @@ public partial class NewStyleDrawingAction : SparkCustomAction
 
         if (await drawings.NewDrawingRefusalAsync(userId, cancellationToken) is { } refusal)
         {
-            manager.Client.Notify(refusal, NotificationKind.Warning);
+            manager.Client.Notify(refusal.Say(manager), NotificationKind.Warning);
             return;
         }
 

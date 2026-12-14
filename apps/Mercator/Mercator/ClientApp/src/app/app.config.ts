@@ -1,4 +1,4 @@
-import { ApplicationConfig, provideBrowserGlobalErrorListeners, provideZonelessChangeDetection } from '@angular/core';
+import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners, provideZonelessChangeDetection } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideAnimations } from '@angular/platform-browser/animations';
@@ -9,6 +9,7 @@ import { withClientMethods, withClientOperations } from '@mintplayer/ng-spark/cl
 import { withServiceWorker } from '@mintplayer/ng-spark/pwa';
 import { withQueryViews } from '@mintplayer/ng-spark/panels';
 import { withAttributeRenderers } from '@mintplayer/ng-spark/renderers';
+import { withNotifications } from '@mintplayer/ng-spark/notifications';
 
 import { routes } from './app.routes';
 import { provideAppIcons } from './icons';
@@ -17,6 +18,7 @@ import { importCodeLibraryMethod } from './codes/import-code-library';
 import { reportFileMethod } from './import/report-file';
 import { provideDrawingCacheScope } from './drawing-cache-scope';
 import { mercatorLibraryView } from './library/library-view';
+import { LegalNoticeService } from './shell/legal-notice.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -33,6 +35,9 @@ export const appConfig: ApplicationConfig = {
       // Own accounts plus the external logins (D15).
       withAuth(),
       withClientOperations(),
+      // The bell shows the notifications the server stores as well as an action's message: a new version of the legal texts
+      // (docs/mercator_leftovers_PRD.md D31). Its "see all" list is Spark's `notifications` query.
+      withNotifications({ push: false }),
       // Report a file (PRD §5.28): the browser asks for consent, a note and the file, and sends it.
       // Import on Code libraries (docs/mercator_surveying_PRD.md D14): the browser reads the file.
       withClientMethods({ ...reportFileMethod(), ...importCodeLibraryMethod() }),
@@ -42,6 +47,8 @@ export const appConfig: ApplicationConfig = {
       withQueryViews(mercatorLibraryView),
     ),
     provideZonelessChangeDetection(),
+    // A new version of the terms and privacy policy reaches the bell once per account (D31).
+    provideAppInitializer(() => inject(LegalNoticeService).start()),
     provideAppIcons(),
     // The drawing caches belong to the signed-in account (PRD §5.26).
     provideDrawingCacheScope(),

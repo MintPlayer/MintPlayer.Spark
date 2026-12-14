@@ -35,6 +35,7 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
     protected sealed record SignedIn(IPage Page, string UserId, string Email, string Password);
 
     private readonly List<IBrowserContext> _contexts = [];
+    private readonly List<BrowserCoverage.Recorder> _recorders = [];
 
     // Each page's console errors and uncaught errors, its workers' included: what a failed wait for the viewer reports.
     private readonly Dictionary<IPage, List<string>> _errors = [];
@@ -47,6 +48,8 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        // The coverage is read while the pages and their workers are still there (SPARK_E2E_BROWSER_COVERAGE).
+        foreach (var recorder in _recorders) await recorder.StopAsync();
         foreach (var context in _contexts) await context.CloseAsync();
     }
 
@@ -177,7 +180,10 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
             ServiceWorkers = serviceWorkers,
         });
         _contexts.Add(context);
+        var recorder = BrowserCoverage.Enabled ? new BrowserCoverage.Recorder(context) : null;
+        if (recorder is not null) _recorders.Add(recorder);
         var page = await context.NewPageAsync();
+        if (recorder is not null) await recorder.AttachAsync(page);
         var errors = new List<string>();
         _errors[page] = errors;
         // A web worker's console messages come through the page too.
@@ -237,6 +243,36 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
     }
 
     protected async Task<IPage> SignedInPageAsync(Device device, string name) => (await SignInNewUserAsync(device, name)).Page;
+
+    /// <summary>
+    /// Types a line into the command line and presses Enter. The strip is hidden while no command prompts (owner, §5.54):
+    /// the toolbar's button shows it first, as a user would.
+    /// </summary>
+    protected static async Task CommandAsync(IPage page, string text)
+    {
+        var shown = page.Locator("[data-viewer-command-shown]");
+        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
+        await Pw.Expect(shown).ToHaveCountAsync(1);
+        var input = page.Locator("[data-viewer-command-input]");
+        await input.FillAsync(text);
+        await input.PressAsync("Enter");
+    }
+
+    /// <summary>A command started, and each line typed once its prompt is up (not the idle "›").</summary>
+    protected static async Task RunAsync(IPage page, string command, params string[] lines)
+    {
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        await CommandAsync(page, command);
+        foreach (var line in lines)
+        {
+            await Pw.Expect(prompt).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
+            await CommandAsync(page, line);
+        }
+    }
+
+    /// <summary>The drawing's changes are stored.</summary>
+    protected static Task SavedAsync(IPage page)
+        => Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
 
     /// <summary>
     /// The properties panel of the shape at a canvas position, the one place to edit a shape's style

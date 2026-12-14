@@ -422,9 +422,10 @@ canvas.loupe {
   }
 }
 
-// Without the bar over the canvas (the editor docks it, §5.51), the notes start at the canvas's top.
+// Without the bar over the canvas (the editor docks it, §5.51), the notes start at the canvas's top, or under the messages
+// the editor shows over it.
 .bars-outside > .side-notes {
-  top: 0.5rem;
+  top: calc(0.5rem + var(--covered-top, 0px));
 }
 
 // The readout is read, not touched (owner, 2026-12-08, styles PRD D54): a touch or click on it reaches the drawing under

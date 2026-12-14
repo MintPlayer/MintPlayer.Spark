@@ -79,6 +79,12 @@
   text-overflow: ellipsis;
 }
 
+// The mark in front of a number: the warning colour, as the library notice's alert has.
+.doubt {
+  margin-inline-end: 0.25rem;
+  color: var(--bs-warning-text-emphasis);
+}
+
 .twice,
 .not-fixed {
   color: var(--bs-danger-text-emphasis);

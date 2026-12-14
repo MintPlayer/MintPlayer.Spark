@@ -312,13 +312,15 @@ public partial class BrowseController : ControllerBase
             .Where(c => visible.TryGetValue(c.Repository!, out var repo)
                         && (repo.DefaultBranch is null
                             || string.Equals(c.Branch, repo.DefaultBranch, StringComparison.Ordinal)))
-            .GroupBy(c => c.Repository!)
+            // One account can spell a repository in two ways; the lookup above ignores case, so the grouping does too (#723).
+            .GroupBy(c => visible[c.Repository!].FullName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
-                g => visible[g.Key].FullName,
+                g => g.Key,
                 g => g.Take(20)
                       .Reverse()
                       .Select(c => Math.Round(c.Coverage!.LinesCovered * 100.0 / c.Coverage.LinesCoverable, 1))
-                      .ToArray());
+                      .ToArray(),
+            StringComparer.OrdinalIgnoreCase);
 
         return Ok(result);
     }

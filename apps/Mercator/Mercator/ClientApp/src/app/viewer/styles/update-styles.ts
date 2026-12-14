@@ -1,155 +1,273 @@
 import {
   blockCreateCommand,
-  lineTypeCreateCommand,
+  blockDeleteCommand,
+  blockReplaceCommand,
+  Hatch,
+  Insert,
+  lineTypeReplaceCommand,
   ownersOf,
-  type BlockSpec,
+  recordKeyValues,
+  referenceKey,
+  replaceCommand,
+  STYLE_APP,
+  type CadDocument,
   type Command,
-  type Operation,
+  type CurrentBlock,
   type RecordObject,
-  type RecordValue,
 } from '@mintplayer/mercator-cad';
-import { applyItems, staleItems, styleItems, type StyleDrawingData, type TargetDefinition } from '@mintplayer/mercator-snap';
-import { shapeSpec, sourceOf, symbolSpec } from './styles-apply';
-import { emptyCommand, HEAD_PLACE, hexOf, joined, type StylesHost } from './styles-host';
+import {
+  copyOfPlane,
+  drawingPattern,
+  drawingPatternsCommand,
+  lineTypePlan,
+  redrawPlane,
+  sameLook,
+  shapeBlockName,
+  styleItems,
+  styleUnits,
+  symbolPlan,
+  type DrawingPattern,
+  type StyleCopy,
+  type StyleItem,
+  type StyleItemKind,
+} from '@mintplayer/mercator-snap';
+import { currentBlocks, placeShapes } from './block-records';
+import { placedCopies } from './placed-copies';
+import { blockBase, keptPatterns, placeBlock, shapeSpec, symbolSpec, type BlockBase } from './styles-apply';
+import { emptyCommand, HEAD_PLACE, hexOf, joined, rootCommand, type StylesHost } from './styles-host';
 import type { LibraryUse } from './style-uses';
 
-// Update from library (styles PRD D25): the copies in the drawing are older than their source; the user asks, and each is
-// replaced under its own name, IN PLACE: its handle stays, so INSERTs and the linetype references keep working. It never
-// happens by itself.
+// Update from library (docs/mercator_library_update_PRD.md D1, D2, D6, D7, D19): the symbols, line styles and patterns the user
+// ticked get the shapes their library has now. A definition is replaced in place: its handle, its name and its owner stay, so
+// what uses it keeps working and looks different at once. One command, so one undo takes all of it back. It never runs by itself.
 
-const targetsOf = (host: StylesHost): TargetDefinition[] => {
-  const { document } = host.view.builder.entities([]);
-  return [...document.blockRecords.entries(), ...document.lineTypes.entries()].map((o) => ({ name: o.name, source: sourceOf(o) }));
+/** One copy to update: its name in the drawing, and the item it becomes. */
+export interface StyleUpdateOf {
+  readonly copy: string;
+  readonly kind: StyleItemKind;
+  /** The style drawing's id, and the item's layer in it. */
+  readonly drawing: string;
+  readonly layer: string;
+}
+
+interface Planned {
+  readonly copy: string;
+  readonly item: StyleItem;
+  readonly use: LibraryUse;
+}
+
+const plannedOf = (updates: readonly StyleUpdateOf[], library: readonly LibraryUse[]): Planned[] =>
+  updates.flatMap(({ copy, kind, drawing, layer }): Planned[] => {
+    const use = library.find((own) => own.drawing.id === drawing);
+    const item = use === undefined ? undefined : styleItems(use.drawing).find((own) => own.layer === layer);
+    return use === undefined || item === undefined || item.kind !== kind || item.invalid !== null ? [] : [{ copy, item, use }];
+  });
+
+/** The block a linetype draws its extra shapes from, by the name on its record. */
+const shapeOf = (document: CadDocument, record: RecordObject, appIds: ReadonlyMap<string, string>): string | null => {
+  const name = recordKeyValues(record, STYLE_APP, appIds).get('shape');
+  const block = typeof name === 'string' ? document.blockRecords.get(name) : null;
+  return block === null ? null : hexOf(block.handle);
 };
 
-/** Which copies in the drawing are out of date: answered to the page, which offers "update from library" (D25). */
-export function staleStyles(host: StylesHost, request: { seq: number; drawings: StyleDrawingData[] }): void {
-  host.post({ type: 'staleStyles', seq: request.seq, stale: staleItems(targetsOf(host), request.drawings) });
-}
+/** The command as it grows: what each copy needs goes into the tables as the one before it left them. */
+class Updating {
+  command: Command;
+  updated = 0;
+  /** The blocks whose item went from real size to print size or back, and the factor their INSERTs' scale takes (D6). */
+  readonly rescaled = new Map<string, number>();
+  private readonly document: CadDocument;
+  private blockTable: [string, RecordObject];
 
-// The records of a scratch table, so a builder can be asked for a record without adding it to a real table.
-const SCRATCH: [string, RecordObject] = ['SCRATCH', { $t: 'Table', byName: { $m: [] }, items: [] } as unknown as RecordObject];
+  constructor(
+    private readonly host: StylesHost,
+    private readonly name: string,
+    private readonly base: BlockBase,
+    private readonly blocks: ReadonlyMap<string, CurrentBlock>,
+    table: RecordObject,
+  ) {
+    this.command = emptyCommand(name);
+    this.document = host.view.builder.entities([]).document;
+    this.blockTable = [host.view.styles.blockTable, table];
+  }
 
-/** A value with the `$h` references in `map` rewritten. */
-function remap(value: RecordValue, map: ReadonlyMap<string, string>): RecordValue {
-  if (Array.isArray(value)) return value.map((item) => remap(item, map));
-  if (value === null || typeof value !== 'object') return value;
-  const copy: { [key: string]: RecordValue } = {};
-  for (const [key, member] of Object.entries(value)) copy[key] = key === '$h' && typeof member === 'string' && map.has(member) ? map.get(member)! : remap(member, map);
-  return copy;
-}
+  add(command: Command): void {
+    this.command = joined(this.command, command);
+  }
 
-/** The block's shape records in the block cells: the entity records and what travels with them, by owner. */
-async function shapesOf(host: StylesHost, block: string): Promise<{ handle: string; record: RecordObject; cell: string }[]> {
-  const view = host.view;
-  const layouts = new Set(view.layoutOwners);
-  const found: { handle: string; record: RecordObject; cell: string }[] = [];
-  for (const cell of view.cellVersions.keys()) {
-    if (layouts.has(cell.split(':')[0])) continue;
-    for (const [handle, record] of await host.cellRecords(cell)) {
-      const owner = record['owner'] as { $h?: string } | undefined;
-      if (owner?.$h === block && typeof record['$k'] === 'number') found.push({ handle, record, cell });
-    }
+  symbol({ copy, item, use }: Planned): void {
+    const { view } = this.host;
+    const block = this.document.blockRecords.get(copy);
+    const current = block === null ? undefined : this.blocks.get(hexOf(block.handle));
+    if (current === undefined) return;
+    const plan = symbolPlan(item, use.drawing, copy);
+    const spec = symbolSpec(plan, item.shapes.map((shape) => use.records[shape.handle]), this.base, view.styles.appIds);
+    this.replaceBlock(current, spec, plan.data);
+    const sizeBefore = recordKeyValues(current.record[1], STYLE_APP, view.styles.appIds).get('size') === 'print' ? 'print' : 'world';
+    const factor = styleUnits(item.size, view.styles.scale) / styleUnits(sizeBefore, view.styles.scale);
+    if (factor !== 1) this.rescaled.set(current.record[0], factor);
+    this.updated++;
   }
-  return found;
-}
 
-/** Replaces a block's definition by a spec, keeping the block's, BLOCK's and ENDBLK's handles. */
-async function updateBlock(host: StylesHost, name: string, existing: { handle: number; begin: number; end: number }, spec: BlockSpec, source: Readonly<Record<string, string | number | boolean>>): Promise<Command> {
-  const view = host.view;
-  let fake = 0x7fff0000;
-  const made = blockCreateCommand(name, SCRATCH, spec, () => fake++, source, view.styles.appIds);
-  if ('refused' in made) return emptyCommand(name);
-  const block = hexOf(existing.handle);
-  const map = new Map<string, string>([
-    [hexOf(0x7fff0000), block],
-    [hexOf(0x7fff0001), hexOf(existing.begin)],
-    [hexOf(0x7fff0002), hexOf(existing.end)],
-  ]);
-  const [, record, begin, end, ...shapes] = made.operations;
-  const operations: Operation[] = [];
-  const inverses: Operation[] = [];
-  // The head's three records keep their handles: only what they say changes.
-  for (const operation of [record, begin, end]) {
-    if (operation.op !== 'put') continue;
-    const real = map.get(operation.handle)!;
-    const old = view.head.records.get(real);
-    view.saves.loaded(real, HEAD_PLACE);
-    operations.push({ op: 'put', handle: real, record: remap(operation.record, map) as RecordObject });
-    if (old !== undefined) inverses.unshift({ op: 'put', handle: real, record: old });
-  }
-  // The old shapes go, and the new ones take their handles from the seed.
-  for (const old of await shapesOf(host, block)) {
-    view.saves.loaded(old.handle, { cell: old.cell, entity: typeof old.record['$k'] === 'number', primitives: 1, box: null });
-    operations.push({ op: 'remove', handle: old.handle });
-    inverses.unshift({ op: 'put', handle: old.handle, record: old.record });
-  }
-  const cell = view.saves.cellFor(block, null);
-  for (const operation of shapes) {
-    if (operation.op !== 'put') continue;
-    map.set(operation.handle, hexOf(view.seed.take()));
-  }
-  let own = '';
-  for (const operation of shapes) {
-    if (operation.op !== 'put') continue;
-    const real = map.get(operation.handle)!;
-    const entity = typeof operation.record['$k'] === 'number';
-    if (entity) own = real;
-    view.saves.placed(real, { cell, entity, primitives: entity ? 1 : 0, box: null, with: entity ? undefined : own });
-    operations.push({ op: 'put', handle: real, record: remap(operation.record, map) as RecordObject });
-    inverses.unshift({ op: 'remove', handle: real });
-  }
-  return { name, operations, inverses };
-}
-
-/** Replaces the out-of-date copies of the library's items, as one command. */
-export async function updateStyles(host: StylesHost, request: { name: string; library: LibraryUse[] }): Promise<void> {
-  const started = performance.now();
-  const view = host.view;
-  const { name } = request;
-  const { document } = view.builder.entities([]);
-  const scale = view.styles.scale;
-  const layer0 = [...view.layerRecords].find(([, record]) => record.$t === 'Layer' && record['name'] === '0');
-  const byBlock = [...view.styleRecords].find(([, record]) => record.$t === 'LineType' && String(record['name']).toUpperCase() === 'BYBLOCK');
-  if (layer0 === undefined) {
-    await host.applyEdit([], [], started);
-    return;
-  }
-  let command = emptyCommand(name);
-  const targets = targetsOf(host);
-  for (const use of request.library) {
-    const items = styleItems(use.drawing).filter((item) => item.invalid === null);
-    const { replace } = applyItems(items, use.drawing, targets, scale, 'update');
-    for (const plan of replace) {
-      if (plan.kind === 'symbol') {
-        const block = document.blockRecords.get(plan.block.name);
-        if (block === null) continue;
-        const item = items.find((i) => i.layer === plan.block.data['layer']);
-        const records = item === undefined ? [] : item.shapes.map((shape) => use.records[shape.handle]);
-        command = joined(command, await updateBlock(host, name, { handle: block.handle, begin: block.begin.handle, end: block.end.handle }, symbolSpec(plan.block, records, layer0[0], byBlock?.[0] ?? null, view.styles.appIds), plan.block.data));
-      } else if (plan.kind === 'lineStyle') {
-        const lt = plan.lineType;
-        const existing = document.lineTypes.get(lt.name);
-        if (existing === null) continue;
-        const made = lineTypeCreateCommand(name, SCRATCH, { name: lt.name, description: lt.name, elements: lt.elements.map((length) => ({ kind: 'dash' as const, length })) }, 0x7ffffffe, new Map(), lt.data, view.styles.appIds);
-        const put = 'refused' in made ? undefined : made.operations[1];
-        if (put === undefined || put.op !== 'put') continue;
-        const real = hexOf(existing.handle);
-        const old = view.styleRecords.get(real);
-        view.saves.loaded(real, HEAD_PLACE);
-        command = joined(command, { name, operations: [{ op: 'put', handle: real, record: { ...put.record, owner: old?.['owner'] ?? put.record['owner'] } as RecordObject }], inverses: old === undefined ? [] : [{ op: 'put', handle: real, record: old }] });
-        if (lt.shape !== null) {
-          const shape = document.blockRecords.get(lt.shape.name);
-          const k = typeof lt.data['printScale'] === 'number' ? scale / 1000 : 1;
-          if (shape !== null) command = joined(command, await updateBlock(host, name, { handle: shape.handle, begin: shape.begin.handle, end: shape.end.handle }, shapeSpec(lt.shape, k, layer0[0], byBlock?.[0] ?? null), lt.shape.data));
-        }
+  lineStyle({ copy, item, use }: Planned): void {
+    const { view } = this.host;
+    const lineType = this.document.lineTypes.get(copy);
+    const handle = lineType === null ? '' : hexOf(lineType.handle);
+    const record = view.styleRecords.get(handle);
+    if (record === undefined) return;
+    const { scale, appIds } = view.styles;
+    const plan = lineTypePlan(item, use.drawing, scale, copy);
+    const shape = shapeOf(this.document, record, appIds);
+    const old = shape === null ? undefined : this.blocks.get(shape);
+    let shapeName: string | null = null;
+    if (plan.shape !== null) {
+      const spec = shapeSpec(plan.shape, styleUnits(item.size, scale), this.base);
+      if (old === undefined) {
+        shapeName = this.freeBlockName(plan.shape.name);
+        this.makeBlock({ ...spec, name: shapeName }, plan.shape.data);
+      } else {
+        shapeName = String(old.record[1]['name']);
+        this.replaceBlock(old, spec, plan.shape.data);
       }
     }
+    view.saves.loaded(handle, HEAD_PLACE);
+    const { shape: _, ...data } = plan.data;
+    const elements = plan.elements.map((length) => ({ kind: 'dash' as const, length }));
+    this.add(lineTypeReplaceCommand(this.name, [handle, record], elements, shapeName === null ? data : { ...data, shape: shapeName }, appIds));
+    // The line is all there is of it now.
+    if (plan.shape === null && old !== undefined) this.removeBlock(old);
+    this.updated++;
   }
-  if (command.operations.length === 0) {
-    await host.applyEdit([], [], started);
+
+  private replaceBlock(current: CurrentBlock, spec: ReturnType<typeof symbolSpec>, data: Parameters<typeof blockReplaceCommand>[4]): void {
+    const { view } = this.host;
+    const made = blockReplaceCommand(this.name, current, spec, () => view.seed.take(), data, view.styles.appIds);
+    // After the block's record and its BLOCK.
+    placeShapes(view, current.record[0], made.operations.slice(2));
+    this.add(made);
+  }
+
+  private makeBlock(spec: ReturnType<typeof symbolSpec>, data: Parameters<typeof blockCreateCommand>[4]): void {
+    const { view } = this.host;
+    const made = blockCreateCommand(this.name, this.blockTable, spec, () => view.seed.take(), data, view.styles.appIds);
+    if ('refused' in made) throw new Error(`A block can't be called ${spec.name}: ${made.refused}.`);
+    placeBlock(view, made);
+    this.add(made);
+    this.tableOf(made);
+  }
+
+  private removeBlock(current: CurrentBlock): void {
+    this.host.view.saves.loaded(this.blockTable[0], HEAD_PLACE);
+    const gone = blockDeleteCommand(this.name, this.blockTable, current);
+    this.add(gone);
+    this.tableOf(gone);
+  }
+
+  /** The block table as a command leaves it, for the next one. */
+  private tableOf({ operations }: Command): void {
+    for (const operation of operations) if (operation.op === 'put' && operation.handle === this.blockTable[0]) this.blockTable = [operation.handle, operation.record];
+  }
+
+  private freeBlockName(wanted: string): string {
+    let name = wanted;
+    for (let n = 2; this.document.blockRecords.get(name) !== null; n++) name = `${wanted}_${n}`;
+    return name;
+  }
+}
+
+/** The INSERTs of symbols that changed their size keep the size they were placed at: only their scale follows (D6). */
+async function rescaledInserts(host: StylesHost, name: string, factors: ReadonlyMap<string, number>): Promise<Command> {
+  if (factors.size === 0) return emptyCommand(name);
+  const factorOf = (record: RecordObject): number | undefined => (record.$t === 'Insert' ? factors.get(referenceKey(record['block']) ?? '') : undefined);
+  const placed = await placedCopies(host, [...factors.keys()].map((handle) => `"${handle}"`), (record) => factorOf(record) !== undefined);
+  for (const { records, entity } of placed) {
+    const factor = factorOf(records[0][1]);
+    if (!(entity instanceof Insert) || factor === undefined) continue;
+    entity.xScale *= factor;
+    entity.yScale *= factor;
+    entity.zScale *= factor;
+  }
+  return placed.length === 0 ? emptyCommand(name) : replaceCommand(name, placed);
+}
+
+const PLANE = '"Hatch"';
+
+const patternNameOf = (record: RecordObject): string | null => {
+  const pattern = record.$t === 'Hatch' ? record['pattern'] : null;
+  const name = pattern !== null && typeof pattern === 'object' && !Array.isArray(pattern) ? pattern['name'] : undefined;
+  return typeof name === 'string' ? name : null;
+};
+
+/** The patterns, and every plane that names one: each keeps its own scale and angle (D19). */
+async function updatedPatterns(host: StylesHost, name: string, planned: readonly Planned[]): Promise<Command> {
+  const { view } = host;
+  if (planned.length === 0) return emptyCommand(name);
+  const kept = keptPatterns(view);
+  const made = new Map(planned.map(({ copy, item, use }) => [copy, drawingPattern(item, use.drawing, copy)]));
+  const before = new Map(kept.map((pattern): [string, DrawingPattern] => [pattern.name, pattern]));
+  const planes = await placedCopies(host, [PLANE], (record) => made.has(patternNameOf(record) ?? ''));
+  for (const { entity } of planes) {
+    const pattern = entity instanceof Hatch ? made.get(entity.pattern.name) : undefined;
+    if (entity instanceof Hatch && pattern !== undefined) redrawPlane(entity, pattern, before.get(pattern.name) ?? null, view.styles.scale);
+  }
+  const patterns = [...kept.map((pattern) => made.get(pattern.name) ?? pattern), ...[...made.values()].filter((pattern) => !before.has(pattern.name))];
+  const record = rootCommand(view, name, (records, root, handle) => drawingPatternsCommand(name, records, root, handle, patterns));
+  return planes.length === 0 ? record : joined(record, replaceCommand(name, planes));
+}
+
+/** Gives the copies the user ticked the shapes of their items, and answers how many it updated. */
+export async function updateStyles(host: StylesHost, request: { name: string; updates: readonly StyleUpdateOf[]; library: readonly LibraryUse[] }): Promise<void> {
+  const started = performance.now();
+  const { view } = host;
+  const { name } = request;
+  const planned = plannedOf(request.updates, request.library);
+  const of = (kind: StyleItemKind): Planned[] => planned.filter(({ item }) => item.kind === kind);
+  const base = blockBase(view);
+  const table = view.styles.tables.get(view.styles.blockTable);
+  if (base === null || table === undefined) {
+    host.post({ type: 'stylesUpdated', updated: 0 });
     return;
   }
-  command = host.recorded(command);
-  await host.applyEdit(command.operations, ownersOf(command), started);
+
+  const { document } = view.builder.entities([]);
+  const blocks = of('symbol').flatMap(({ copy }) => {
+    const block = document.blockRecords.get(copy);
+    return block === null ? [] : [hexOf(block.handle)];
+  });
+  const shapes = of('lineStyle').flatMap(({ copy }) => {
+    const lineType = document.lineTypes.get(copy);
+    const record = lineType === null ? undefined : view.styleRecords.get(hexOf(lineType.handle));
+    return record === undefined ? [] : (shapeOf(document, record, view.styles.appIds) ?? []);
+  });
+  const updating = new Updating(host, name, base, await currentBlocks(host, new Set([...blocks, ...shapes])), table);
+  for (const one of of('symbol')) updating.symbol(one);
+  for (const one of of('lineStyle')) updating.lineStyle(one);
+  updating.add(await rescaledInserts(host, name, updating.rescaled));
+  updating.add(await updatedPatterns(host, name, of('pattern')));
+  const updated = updating.updated + of('pattern').length;
+  if (updating.command.operations.length > 0) {
+    const command = host.recorded(updating.command);
+    await host.applyEdit(command.operations, ownersOf(command), started);
+  }
+  host.post({ type: 'stylesUpdated', updated });
+}
+
+/**
+ * The patterns of planes that say nothing of a library: drawn before the drawing kept its patterns, or another program's. The page
+ * looks for their names in the user's libraries (D19). One per name and look.
+ */
+export async function planeCopies(host: StylesHost, request: { seq: number }): Promise<void> {
+  const kept = new Set(keptPatterns(host.view).map(({ name }) => name));
+  // A copy's name has the library's and the item's, with a $ between them: a pattern of AutoCAD's or Pythagoras' own has none.
+  const planes = await placedCopies(host, [PLANE], (record) => {
+    const name = patternNameOf(record);
+    return name !== null && name.includes('$') && !kept.has(name);
+  });
+  const copies: StyleCopy[] = [];
+  for (const { entity } of planes) {
+    if (!(entity instanceof Hatch)) continue;
+    const copy = copyOfPlane(entity);
+    if (!copies.some((other) => other.name === copy.name && sameLook(other.shown[0].look, copy.shown[0].look))) copies.push(copy);
+  }
+  host.post({ type: 'planeCopies', seq: request.seq, copies });
 }

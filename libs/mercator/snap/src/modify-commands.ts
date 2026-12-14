@@ -17,6 +17,7 @@ import {
   type Segment,
   type Vec2,
 } from '@mintplayer/mercator-core';
+import type { KernelOp } from './kernel-edits';
 import { alignSimilarity, polarMatrices, rectangularMatrices, type Place } from './more-modify';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun, type PickedObject } from './command-session';
 import type { SelectedEntity } from './selection';
@@ -39,6 +40,8 @@ const THROUGH = option('through', 'T');
 const RADIUS = option('radius', 'R');
 /** Connect's Both (line tools PRD S3): the next object comes to the meeting point too, as a double-click on it does. */
 const BOTH = option('both', 'B');
+/** Each line keeps its own slope (docs/mercator_leftovers_PRD.md D2): Shift at the click, or this option on a touch screen. */
+const OWN_SLOPES = option('ownSlopes', 'O');
 const FIRST = option('first', 'F');
 
 /** ERASE: the selection goes. */
@@ -386,15 +389,30 @@ async function lengthenLine(io: CommandIo): Promise<void> {
 
 /**
  * Verleng and Verkort geselecteerde lijnen (D44): the selection, then the boundary; each line or arc is carried to the
- * boundary's line or circle, extended (`extend`), or cut back to it (`trim`).
+ * boundary's line or circle, extended (`extend`), or cut back to it (`trim`). An extended end takes the boundary's height there,
+ * or with Shift the one of its own slope (docs/mercator_leftovers_PRD.md D2); a cut never changes a slope.
  */
 function reachSelected(mode: 'extend' | 'trim'): CommandRun {
   return async (io) => {
     const entities = await io.select({ prompt: 'selectObjects' });
     if (entities.length === 0) return;
-    const boundary = await io.object({ prompt: 'reachBoundary' });
+    if (mode === 'trim') {
+      const boundary = await io.object({ prompt: 'reachBoundary' });
+      if (isPicked(boundary)) io.modify('trimSelected', entities, { kind: 'kernel', op: { op: 'reach', mode, boundary: boundary.curve } });
+      return;
+    }
+    let boundary = await io.object({ prompt: 'reachBoundaryHeight', options: [OWN_SLOPES] });
+    const own = isOption(boundary, 'ownSlopes');
+    if (own) boundary = await io.object({ prompt: 'reachBoundary' });
     if (!isPicked(boundary)) return;
-    io.modify(mode === 'extend' ? 'extendSelected' : 'trimSelected', entities, { kind: 'kernel', op: { op: 'reach', mode, boundary: boundary.curve } });
+    const { id, curve, point, shift } = boundary;
+    if (own || shift) {
+      io.modify('extendSelected', entities, { kind: 'kernel', op: { op: 'reach', mode, boundary: curve } });
+      return;
+    }
+    // The boundary goes along for its heights, which only the worker has.
+    const among = entities.some((entity) => entity.handle === id) ? entities : [...entities, entityOf(boundary)];
+    io.modify('extendSelected', among, { kind: 'kernel', op: { op: 'reach', mode, boundary: curve, pick: point, onto: id } });
   };
 }
 
@@ -402,30 +420,56 @@ function reachSelected(mode: 'extend' | 'trim'): CommandRun {
  * Connect, Pythagoras' Verbind/Verkort/Projecteer (docs/mercator_line_tools_PRD.md D2, D26): an object (or a POINT, which is
  * projected), then the object it meets. A comes to where the two meet, nearest the click on B: extended, or cut back with the
  * part that was clicked staying. A double-click on B brings B to the meeting too. A closed A is refused: Remove slice is its
- * tool. It repeats until Enter.
+ * tool. The corner gets B's height there, and with Shift each line keeps its own slope (docs/mercator_leftovers_PRD.md D2). It
+ * repeats until Enter.
+ *
+ * A mouse's double-click comes as a click, a second click, and then the same place once more, marked double (styles PRD D7). The
+ * first one has connected A by then, and the second took B for the next first object. So a marked pick on the B of the last
+ * connection means that one: it is done again, with both (D40).
  */
 async function connectTrim(io: CommandIo): Promise<void> {
+  let last: { readonly entities: readonly [SelectedEntity, SelectedEntity]; readonly op: Extract<KernelOp, { op: 'connect' }> } | null = null;
   for (;;) {
     const first = await io.object({ prompt: 'connectFirst', enter: true, points: true });
     if (!isPicked(first)) return;
+    // The second click found a B that can't be a first object, so the marked one comes here. B can't come along then.
+    if (first.double === true && first.id === last?.entities[1].handle) continue;
     if (first.onPoint !== true && first.shape?.closed === true) {
       io.say('connectClosed');
       continue;
     }
-    // S3: a double tap cannot mean "both" on touch (its first tap previews), so Both is an option too, then the object.
-    let second = await io.object({ prompt: 'connectSecond', options: [BOTH] });
-    const bothChosen = isOption(second, 'both');
-    if (bothChosen) second = await io.object({ prompt: 'connectSecond' });
+    // S3: a double tap cannot mean "both" on touch (its first tap previews), so Both is an option too, and so is Shift's meaning.
+    let bothChosen = false;
+    let ownChosen = false;
+    let second: Awaited<ReturnType<CommandIo['object']>>;
+    for (;;) {
+      second = await io.object({ prompt: 'connectSecond', options: [...(bothChosen ? [] : [BOTH]), ...(ownChosen ? [] : [OWN_SLOPES])] });
+      if (isOption(second, 'both')) bothChosen = true;
+      else if (isOption(second, 'ownSlopes')) ownChosen = true;
+      else break;
+    }
     if (!isPicked(second)) return;
+    if (second.double === true && last !== null && second.id === last.entities[1].handle) {
+      if (!last.op.both) io.modify('connectTrim', last.entities, { kind: 'kernel', op: { ...last.op, both: true, again: true } });
+      last = null;
+      continue;
+    }
     if (second.id === first.id) {
       io.say('connectSame');
       continue;
     }
     // B is always given: a polyline's true crossings are read from it. Only `both` changes it.
-    io.modify('connectTrim', [entityOf(first), entityOf(second)], {
-      kind: 'kernel',
-      op: { op: 'connect', picks: [first.point, second.point], boundary: second.curve, both: bothChosen || second.double === true },
-    });
+    last = {
+      entities: [entityOf(first), entityOf(second)],
+      op: {
+        op: 'connect',
+        picks: [first.point, second.point],
+        boundary: second.curve,
+        both: bothChosen || second.double === true,
+        ...(ownChosen || second.shift ? { ownSlopes: true } : {}),
+      },
+    };
+    io.modify('connectTrim', last.entities, { kind: 'kernel', op: last.op });
   }
 }
 

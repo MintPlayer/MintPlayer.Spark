@@ -13,6 +13,7 @@ import {
   keptLayout,
   LAYOUTS_PANE,
   POINTS_PANE,
+  repairedLayout,
   STATUS_PANE,
   STYLES_PANE,
   TOOLBAR_PANE,
@@ -27,8 +28,9 @@ const t = (key: string) => key;
 const ALL = toolSetOf('all').tree;
 const BARS = [TOOLBAR_PANE, STATUS_PANE, LAYOUTS_PANE, AIDS_PANE];
 
-function dockOf(tree: ToolTree = ALL, { width = 1600, height = 900, customizing = false } = {}): ToolDock {
-  return { tree, options: toolPaneOptions(toolWindows(tree, false, t), customizing, t), width, height };
+/** A letter's width in a tab: 0 gives windows as wide as their bars. */
+function dockOf(tree: ToolTree = ALL, { width = 1600, height = 900, customizing = false, letter = 0 } = {}): ToolDock {
+  return { tree, options: toolPaneOptions(toolWindows(tree, false, t), customizing, t), width, height, textWidth: (title) => title.length * letter };
 }
 /** A window of the user's own beside the default ones. */
 function own(tree: ToolTree = ALL): { readonly tree: ToolTree; readonly pane: string } {
@@ -256,6 +258,96 @@ describe('arrangedLayout (tool windows PRD D14)', () => {
     for (const kept of [null, 'x', 7, {}, { root: null, floating: 'x' }, { root: { kind: 'stack', panes: ['x'] }, floating: [] }]) {
       expect(arrangedLayout(kept, dockOf()).layout).toEqual(defaultToolLayout(dockOf()));
     }
+  });
+});
+
+describe('default windows with long titles (#833)', () => {
+  /** As wide as the dock draws a window: its titles, each with 18 px around it and 2 between two, and 10 around all. */
+  const drawn = (dock: ToolDock, panes: string[]): number =>
+    panes.length < 2 ? 0 : panes.reduce((sum, pane) => sum + dock.textWidth(dock.options[pane]?.title ?? '') + 18, 10 + (panes.length - 1) * 2);
+
+  it('gives each column the room its widest tabs need, so no window reaches into the next or past the edge', () => {
+    const dock = dockOf(ALL, { width: 1280, height: 560, letter: 7 });
+    const windows = defaultToolLayout(dock).floating;
+    const columns = [...new Set(windows.map((window) => window.bounds.left))].sort((a, b) => b - a);
+    expect(columns.length).toBeGreaterThan(1);
+    for (const window of windows) {
+      const right = columns[columns.indexOf(window.bounds.left) - 1] ?? dock.width;
+      expect(window.bounds.left + Math.max(213, drawn(dock, panesIn(window.root)))).toBeLessThan(right);
+    }
+    // Wider than a bar, or this says nothing.
+    expect(Math.max(...windows.map((window) => drawn(dock, panesIn(window.root))))).toBeGreaterThan(213);
+  });
+});
+
+describe('repairedLayout: defaults made while the side menu slid open (library update PRD D14, #833)', () => {
+  const lefts = (layout: DockLayoutSnapshot) => layout.floating.map((window) => window.bounds.left);
+  const roundTrip = (layout: DockLayoutSnapshot): DockLayoutSnapshot => JSON.parse(JSON.stringify(layout));
+
+  it('puts the defaults right that were made before the tabs counted, for this dock or a wider one', () => {
+    const now = dockOf(ALL, { width: 1280, height: 560, letter: 7 });
+    for (const width of [1280, 1520]) {
+      const { layout } = arrangedLayout(roundTrip(defaultToolLayout(dockOf(ALL, { width, height: 560 }))), now);
+      expect(layout.floating.map((window) => window.bounds)).toEqual(defaultToolLayout(now).floating.map((window) => window.bounds));
+    }
+    const wider = roundTrip(defaultToolLayout(dockOf(ALL, { width: 1520, height: 560, letter: 7 })));
+    expect(arrangedLayout(wider, now).layout.floating.map((window) => window.bounds)).toEqual(defaultToolLayout(now).floating.map((window) => window.bounds));
+    const here = defaultToolLayout(now);
+    expect(repairedLayout(here, now)).toBe(here);
+  });
+
+  it('puts the defaults for 1520 px right at 1280 px: two distinct columns, as made for 1280', () => {
+    const kept = roundTrip(defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 })));
+    expect(new Set(lefts(kept)).size).toBeGreaterThan(1);
+    const { layout } = arrangedLayout(kept, dockOf(ALL, { width: 1280, height: 560 }));
+    expect(new Set(lefts(layout)).size).toBeGreaterThan(1);
+    expect(layout.floating.map((window) => window.bounds)).toEqual(defaultToolLayout(dockOf(ALL, { width: 1280, height: 560 })).floating.map((window) => window.bounds));
+  });
+
+  it('puts the capped variant right: the columns lie on each other at the default tops', () => {
+    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
+    const capped = roundTrip({ ...wide, floating: wide.floating.map((window) => ({ ...window, bounds: { ...window.bounds, left: 1280 - 200 } })) });
+    expect(new Set(lefts(capped)).size).toBe(1);
+    const { layout } = arrangedLayout(capped, dockOf(ALL, { width: 1280, height: 560 }));
+    expect(new Set(lefts(layout)).size).toBeGreaterThan(1);
+  });
+
+  it('ignores the z order and the active panes', () => {
+    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
+    const kept = roundTrip({ ...wide, floating: wide.floating.map((window, i) => ({ ...window, zIndex: 9 - i, activePane: window.activePane })).reverse() });
+    const { layout } = arrangedLayout(kept, dockOf(ALL, { width: 1280, height: 560 }));
+    expect(new Set(lefts(layout)).size).toBeGreaterThan(1);
+  });
+
+  it('touches nothing when one window was moved', () => {
+    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
+    const kept = roundTrip({ ...wide, floating: wide.floating.map((window, i) => (i === 0 ? { ...window, bounds: { ...window.bounds, top: window.bounds.top + 5 } } : window)) });
+    expect(repairedLayout(kept, dockOf(ALL, { width: 1280, height: 560 }))).toBe(kept);
+  });
+
+  it('touches nothing when a window was resized, closed or added', () => {
+    const dock = dockOf(ALL, { width: 1280, height: 560 });
+    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
+    const resized = { ...wide, floating: wide.floating.map((window, i) => (i === 0 ? { ...window, bounds: { ...window.bounds, width: 300 } } : window)) };
+    expect(repairedLayout(resized, dock)).toBe(resized);
+    const shut = closeDockPane(wide, 'ucs', dockOf(ALL, { width: 1520, height: 560 }).options);
+    expect(repairedLayout(shut, dock)).toBe(shut);
+    const { tree } = own();
+    const added = defaultToolLayout(dockOf(tree, { width: 1520, height: 560 }));
+    expect(repairedLayout(added, dockOf(tree, { width: 1280, height: 560 }))).toBe(added);
+  });
+
+  it('touches nothing when the defaults are for this dock, or a narrower one, or a narrow dock', () => {
+    const here = defaultToolLayout(dockOf(ALL, { width: 1280, height: 560 }));
+    expect(repairedLayout(here, dockOf(ALL, { width: 1280, height: 560 }))).toBe(here);
+    expect(repairedLayout(here, dockOf(ALL, { width: 1600, height: 560 }))).toBe(here);
+    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
+    expect(repairedLayout(wide, dockOf(ALL, { width: 800, height: 560 }))).toBe(wide);
+  });
+
+  it('does not repair the arrangement on the screen', () => {
+    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
+    expect(arrangedLayout(wide, dockOf(ALL, { width: 1280, height: 560 }), false).layout.floating.map((window) => window.bounds.left).every((left) => left <= 1280 - 200)).toBe(true);
   });
 });
 

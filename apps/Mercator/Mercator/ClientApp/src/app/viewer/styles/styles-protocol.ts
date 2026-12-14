@@ -1,6 +1,7 @@
 import type { SymbolGeometry, SymbolStyle } from '@mintplayer/mercator-render';
-import type { StaleItem, StyleDrawingData } from '@mintplayer/mercator-snap';
+import type { StyleCopy } from '@mintplayer/mercator-snap';
 import type { LibraryUse } from './style-uses';
+import type { StyleUpdateOf } from './update-styles';
 
 // The page-worker messages of the styles work (docs/mercator_styles_symbols_PRD.md D25, D29, D31), as members of
 // `ViewRequest` and `ViewResponse` (view.protocol.ts).
@@ -10,10 +11,10 @@ export type StylesRequest =
   | { type: 'drawingScale'; name: string; scale: number }
   /** The drawing's own unit (line tools PRD D23): one command that sets the header's `$INSUNITS` and nothing else. */
   | { type: 'drawingUnit'; name: string; insUnits: number }
-  /** Update from library (D25): the copies of these style drawings' items are replaced by the drawing's current ones. */
-  | { type: 'updateStyles'; name: string; library: LibraryUse[] }
-  /** Which copies in the drawing are older than their source, given the library's drawings (D25). */
-  | { type: 'staleStyles'; seq: number; drawings: StyleDrawingData[] };
+  /** Update from library (library update PRD D1): each of these copies gets the shapes of the item it names; `stylesUpdated` answers. */
+  | { type: 'updateStyles'; name: string; updates: StyleUpdateOf[]; library: LibraryUse[] }
+  /** The patterns of planes that the drawing keeps no source of, which only the dialog asks for: every cell is read (library update PRD D19). */
+  | { type: 'planeCopies'; seq: number };
 
 /** A print-size symbol block, for the GPU: its geometry in millimetres around the hotspot, and how it is shown (D31). */
 export interface SymbolBlockInfo {
@@ -46,4 +47,7 @@ export type StylesResponse =
   | { type: 'drawingUnit'; insUnits: number }
   /** Print-size symbols: blocks that are new or changed, instances put (new or moved) and removed, by INSERT handle. */
   | { type: 'symbols'; blocks: SymbolBlockInfo[]; put: SymbolInstanceData[]; removed: string[] }
-  | { type: 'staleStyles'; seq: number; stale: StaleItem[] };
+  /** The libraries' symbols, line styles and patterns the drawing has, after open and whenever one comes, changes or goes. */
+  | { type: 'styleCopies'; copies: StyleCopy[] }
+  | { type: 'planeCopies'; seq: number; copies: StyleCopy[] }
+  | { type: 'stylesUpdated'; updated: number };

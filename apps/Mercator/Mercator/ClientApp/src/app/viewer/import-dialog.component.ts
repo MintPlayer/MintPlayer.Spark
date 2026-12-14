@@ -7,9 +7,9 @@ import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@min
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsRadioComponent } from '@mintplayer/ng-bootstrap/radio';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { headOf, isDrawingFile, latin1 } from '../import/file-kind';
 import { DEFAULT_IMPORT_OPTIONS, type ImportIntoOptions } from '../import/import-into';
 import { showFile } from './file-field';
-import { HEAD_BYTES, isDrawingFile } from './points/points-file';
 
 /** What the dialog hands over: the file and Pythagoras' options. */
 export interface ImportChoice {
@@ -77,7 +77,7 @@ export class ImportDialogComponent {
 
   protected async pick(event: Event): Promise<void> {
     const file = (event.target as HTMLInputElement).files?.[0] ?? null;
-    const drawing = file === null || isDrawingFile(file.name, new TextDecoder('latin1').decode(await file.slice(0, HEAD_BYTES).arrayBuffer()));
+    const drawing = file === null || isDrawingFile(file.name, latin1(await headOf(file)));
     this.file.set(drawing ? file : null);
     if (!drawing) this.pointsPicked.emit(file);
   }

@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, inject, Injector, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -42,11 +42,13 @@ import {
   withWindowsKept,
   type Sketch,
 } from './sketch-panes';
+import { OverCornerDirective } from './over-corner.directive';
 import { barMessages } from './tool-bar-messages';
 import { ToolBarComponent } from './tool-bar.component';
 import { toolCommands, toolShown } from './tool-commands';
 import { modePressed } from './tool-modes';
 import { ToolSetService } from './tool-set.service';
+import { whenStill } from './when-still';
 import { barGroups, isOwn, withBarChange, type ToolBarGroup } from './tool-tree';
 import {
   AIDS_PANE,
@@ -62,6 +64,7 @@ import {
   STATUS_PANE,
   POINTS_PANE,
   STYLES_PANE,
+  TAB_FONT,
   TOOLBAR_PANE,
   toolPaneOptions,
   toolWindows,
@@ -69,6 +72,7 @@ import {
   withToolPaneShown,
   type ToolDock,
 } from './tool-windows';
+import { textWidthIn } from './text-width';
 
 /**
  * A drawing's key from the route's id (PRD §5.26). Spark's links name a drawing by its document id, `Drawings/{key}`
@@ -115,6 +119,7 @@ const SIZE_TOOL = 'cycleSize';
     DrawingViewerComponent,
     LayerListComponent,
     NgTemplateOutlet,
+    OverCornerDirective,
     PointsPanelComponent,
     SparkIconComponent,
     StylesPanelComponent,
@@ -162,6 +167,7 @@ export default class EditorComponent {
     return state !== undefined && modePressed(SIZE_TOOL, state) ? 'true' : 'false';
   });
   private readonly dock = viewChild.required(BsDockManagerComponent);
+  private readonly dockHost = viewChild.required(BsDockManagerComponent, { read: ElementRef });
   /** The drawing's viewer: the windows run its commands and show its tool, the panes show its sketches and its bars. */
   protected readonly viewer = viewChild(DrawingViewerComponent);
 
@@ -233,7 +239,15 @@ export default class EditorComponent {
   protected readonly menuHeight = menuHeight();
 
   constructor() {
-    afterNextRender(() => this.measured.set(true));
+    // The dock has its size once the shell's content stands still (library update PRD D13): on a direct link it still slides
+    // open at the first render, and the windows were placed for the wider area. The wait ends when the component does.
+    const leaving = new AbortController();
+    inject(DestroyRef).onDestroy(() => leaving.abort());
+    afterNextRender(() => {
+      void whenStill(this.dockHost().nativeElement, { signal: leaving.signal }).then(() => {
+        if (!leaving.signal.aborted) this.measured.set(true);
+      });
+    });
     // The windows' places: the kept arrangement with the user's windows, and from then on the one on the screen each time a
     // window comes or goes (D14). Nothing is arranged before the settings are there, and nothing kept when they could not
     // be loaded (D15): the next try starts from the kept arrangement again.
@@ -292,7 +306,7 @@ export default class EditorComponent {
 
   private arrange(loaded: boolean): void {
     const again = this.keeping();
-    const { layout, lost } = arrangedLayout(again ? snapshotOf(this.layout()) : this.stored(LAYOUT_KEY), this.toolDock());
+    const { layout, lost } = arrangedLayout(again ? snapshotOf(this.layout()) : this.stored(LAYOUT_KEY), this.toolDock(), !again);
     this.layout.set(again ? layout : this.withSketches(layout));
     if (!again) this.restored.update((n) => n + 1);
     // A visitor without the windows that stood here is most likely the user themselves, signed out or offline: what the
@@ -409,7 +423,7 @@ export default class EditorComponent {
   }
 
   private toolDock(): ToolDock {
-    return { tree: this.tools.tree(), options: this.paneOptions(), ...this.dockSize() };
+    return { tree: this.tools.tree(), options: this.paneOptions(), textWidth: textWidthIn(this.dock().elementRef.nativeElement, TAB_FONT), ...this.dockSize() };
   }
 
   /**

@@ -84,6 +84,30 @@ describe('shapeActions.onLoad', () => {
     expect(attribute(load(context(LINE_ROWS, { angleUnit: 'gon' })), 'Angle').value).toBe(100);
   });
 
+  it('makes every field read-only while the drawing can not be edited (leftovers PRD D11), also the mode fields', () => {
+    const shape = load(context(LINE_ROWS, { readOnly: true }));
+    const shown = shape.attributes.filter((a) => a.showedOn !== 'None');
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.filter((a) => !a.isReadOnly).map((a) => a.name)).toEqual([]);
+    expect(load(context()).attributes.some((a) => a.showedOn !== 'None' && !a.isReadOnly)).toBe(true);
+  });
+
+  it('shows a height of 0 as empty, and a typed height in the length unit (leftovers PRD D27)', () => {
+    const rows = [
+      ...LINE_ROWS,
+      row('startHeight', 'number', 12.5, { section: 'geometry' }),
+      row('endHeight', 'number', '', { section: 'geometry' }),
+      row('slope', 'number', '', { section: 'geometry', readOnly: true }),
+    ];
+    const shape = load(context(rows));
+    expect([attribute(shape, 'StartHeight').value, attribute(shape, 'EndHeight').value, attribute(shape, 'Slope').value]).toEqual([12.5, null, null]);
+    expect([attribute(shape, 'StartHeight').isReadOnly, attribute(shape, 'Slope').isReadOnly]).toEqual([false, true]);
+    // An empty field is "no height", sent as an empty value; a number goes out as typed.
+    expect(rowChanges(posted(shape, { StartHeight: 3, EndHeight: null }), ['StartHeight', 'EndHeight'], () => rows, 'deg')).toEqual(
+      new Map([['', [{ key: 'startHeight', value: 3 }, { key: 'endHeight', value: '' }]]]),
+    );
+  });
+
   it('shows a ByLayer property as its mode, without the field', () => {
     const shape = load(context());
     expect(attribute(shape, 'ColorMode').value).toBe('ByLayer');

@@ -1,12 +1,13 @@
 import { qualityOf, type MeasuredQuality } from './file-points';
 import { readJobFrames, type JobFrame, type JobRefusal } from './job-frames';
 import { JobRecords } from './job-records';
-import { BELGIAN_LAMBERT_72_ORIGIN, BELGIAN_LAMBERT_72_RECORDS } from './job-system';
+import { BELGIAN_LAMBERT_72_ORIGIN, BELGIAN_LAMBERT_72_RECORDS, withOlderHeights } from './job-system';
 
 // The GPS points of a Trimble `.job` (docs/mercator_surveying_PRD.md F9, D34). A job holds measurements, not coordinates: for each
 // point the vector from a base station, the base's position, and the height of the antenna. This repeats the instrument's computation
 // as far as the receiver goes: the position of the point on the ellipsoid, and its height above it. The grid coordinates and the
-// Ostend height are the caller's, from NGI's grids (core). Where the job is not fully understood it is refused, never read in part.
+// Ostend height are the caller's, from NGI's grids (core). A point that can't be computed is named, and the others are read
+// (docs/mercator_survey_upload_PRD.md D10).
 
 /** A point measured with GPS, in ETRS89 (GRS80), as the receiver sees it. */
 export interface JobGpsPoint {
@@ -20,6 +21,8 @@ export interface JobGpsPoint {
    * are the code as it was first typed, and in 4 % of the real ones that is not the code the JobXML has.
    */
   readonly codeCertain: boolean;
+  /** Whether its record is of a kind no job with a JobXML has: three points of one real job. */
+  readonly isUnknownKind: boolean;
   /** Degrees, north. */
   readonly latitude: number;
   /** Degrees, east. */
@@ -35,8 +38,8 @@ export interface JobGps {
   readonly points: readonly JobGpsPoint[];
   /** The positions of the base stations, typed in: no points of the survey. */
   readonly references: readonly JobGpsPoint[];
-  /** The numbers of the points whose code is not certain: the surveyor has to look at those. */
-  readonly uncertainCodes: readonly string[];
+  /** The points that can't be computed: no known base, a vector that is no vector, or an antenna measured in a way that isn't known. */
+  readonly withoutPosition: readonly { readonly record: number; readonly number: string }[];
   /** How many points were deleted in the field, and are left out. */
   readonly deleted: number;
   /** The system the job names, which is always Belgian Lambert 72: any other is refused. */
@@ -52,18 +55,13 @@ const A = 6378137;
 const F = 1 / 298.257222101;
 const E2 = F * (2 - F);
 
-/** The GPS points of a `.job`, or why it is not read. A refusal never comes with part of the points. */
+/** The GPS points of a `.job`, or why it is not read. */
 export function readJobGps(bytes: Uint8Array): JobGpsResult {
   const read = readJobFrames(bytes);
   if (read.refusal !== undefined) return { refusal: read.refusal };
   const system = checkSystem(read.frames);
   if (system !== null) return refuse('system', system);
   return gpsOfRecords(new JobRecords(read.frames));
-}
-
-/** Whether a point's record is a total station's: its reading, keyed coordinates, or angles only. These are not GPS, and not an error. */
-export function isTotalStationPoint(records: JobRecords, seq: number): boolean {
-  return records.at(seq + 1, 0x15) !== undefined || records.at(seq + 1, 0x11) !== undefined || records.at(seq + 1, 0x16) !== undefined;
 }
 
 /** The GPS points among the records of a job whose system was checked. The total station's points are passed. */
@@ -79,38 +77,42 @@ export function gpsOfRecords(frames: JobRecords): JobGpsResult {
   const bases: { readonly seq: number; readonly name: string }[] = [];
   const points: JobGpsPoint[] = [];
   const references: JobGpsPoint[] = [];
-  const seen = new Set<string>();
+  const withoutPosition: { record: number; number: string }[] = [];
   let deleted = 0;
 
   for (const record of records) {
     const vector = frameOf(record.seq + 1, 0x08);
     const position = frameOf(record.seq + 1, 0x0f);
-    if (vector === undefined && position === undefined) {
-      if (isTotalStationPoint(frames, record.seq)) continue;
-      return refuse('noPosition', nameAndCode(record.body)?.name ?? '');
-    }
+    // The total station's, and a point without any measurement, are job-total-station.ts's.
+    if (vector === undefined && position === undefined) continue;
     const named = nameAndCode(record.body);
-    // No real GPS point is classified as a check.
-    if (named === null || named.klass === 'check') return refuse('broken', 'name');
-    const { name, code } = named;
+    const name = frames.renames.get(record.seq)?.at(-1) ?? named?.name ?? '';
+    const code = named?.code ?? '';
     const gone = deletedOwners.has(record.seq);
+    const isUnplaced = (): void => {
+      if (!gone) withoutPosition.push({ record: record.seq, number: name });
+    };
 
     if (position !== undefined) {
       // A base station's position, typed in: latitude and longitude in radians, then the height.
       const place = placeOf(position.body, 1);
-      if (place === null) return refuse('noBase', name);
-      bases.push({ seq: record.seq, name });
-      if (!gone) references.push({ record: record.seq, number: name, code, codeCertain: true, latitude: place[0], longitude: place[1], height: place[2], quality: null });
+      if (place === null) {
+        isUnplaced();
+        continue;
+      }
+      // A vector names its base as it was called then.
+      if (named !== null) bases.push({ seq: record.seq, name: named.name });
+      if (!gone) references.push({ record: record.seq, number: name, code, codeCertain: true, isUnknownKind: false, latitude: place[0], longitude: place[1], height: place[2], quality: null });
       continue;
     }
-    if (vector === undefined || vector.body.length < 33) return refuse('broken', name);
     if (gone) {
       deleted++;
       continue;
     }
-    // Two live measurements of one name: the JobXML says which of them counts, and the job doesn't.
-    if (seen.has(name)) return refuse('ambiguous', name);
-    seen.add(name);
+    if (vector === undefined || vector.body.length < 33) {
+      isUnplaced();
+      continue;
+    }
 
     const view = new DataView(vector.body.buffer, vector.body.byteOffset, vector.body.byteLength);
     const reference = frameOf(view.getUint32(25, true), 0x46);
@@ -119,20 +121,21 @@ export function gpsOfRecords(frames: JobRecords): JobGpsResult {
     const base = baseName === null ? undefined : bases.filter((b) => b.name === baseName && b.seq < record.seq).at(-1);
     const basePosition = base === undefined ? undefined : frameOf(base.seq + 1, 0x0f);
     const origin = basePosition === undefined ? null : placeOf(basePosition.body, 1);
-    if (origin === null) return refuse('noBase', baseName ?? name);
-
     const antenna = antennaHeight(frameOf, antennaChanges.get(record.seq) ?? view.getUint32(29, true));
-    if (antenna === null) return refuse('antenna', name);
-
     const delta: Vec3 = [view.getFloat64(1, true), view.getFloat64(9, true), view.getFloat64(17, true)];
-    if (!delta.every(Number.isFinite)) return refuse('broken', name);
+    // A vector goes a few tens of kilometres at the most: the job's "not given" is a huge number.
+    if (origin === null || antenna === null || !delta.every((value) => Math.abs(value) < 1e6)) {
+      isUnplaced();
+      continue;
+    }
     const [latitude, longitude, height] = geodetic(add(ecef(origin[0], origin[1], origin[2]), delta));
     const precision = frameOf(record.seq + 2, 0x23);
     points.push({
       record: record.seq,
       number: name,
       code,
-      codeCertain: named.certain && (featureRecords.get(record.seq) ?? 0) <= 2,
+      codeCertain: named !== null && named.certain && (featureRecords.get(record.seq) ?? 0) <= 2,
+      isUnknownKind: named === null || !named.isKnownKind,
       latitude: (latitude * 180) / Math.PI,
       longitude: (longitude * 180) / Math.PI,
       height: height - antenna,
@@ -140,7 +143,7 @@ export function gpsOfRecords(frames: JobRecords): JobGpsResult {
     });
   }
   const toDegrees = (point: JobGpsPoint): JobGpsPoint => ({ ...point, latitude: (point.latitude * 180) / Math.PI, longitude: (point.longitude * 180) / Math.PI });
-  return { job: { points, references: references.map(toDegrees), uncertainCodes: points.filter((point) => !point.codeCertain).map((point) => point.number), deleted, projection: BELGIAN_LAMBERT_72_ORIGIN } };
+  return { job: { points, references: references.map(toDegrees), withoutPosition, deleted, projection: BELGIAN_LAMBERT_72_ORIGIN } };
 }
 
 type Vec3 = readonly [number, number, number];
@@ -221,16 +224,28 @@ const latin1 = (body: Uint8Array, from: number, to: number): string => {
 
 // A point's record: a zero, the number of words of its feature code and four more bytes; then each word as a string with its zero and
 // five bytes; three bytes; the name as a string with its zero; and a tag of two letters or digits, a byte and a zero, which differs
-// with the way the point was measured, then a byte of 0, 3 or 9, a zero and a 1 or a 4. The JobXML joins the words with a space.
+// with the way the point was measured, then a byte of 0, 3, 4 or 9, a zero and its class. The JobXML joins the words with a space.
 // Where the layout is not met, the record is not read.
 const isTagLetter = (byte: number): boolean => (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5a);
-const TAG_THIRD: ReadonlySet<number> = new Set([0x00, 0x03, 0x09]);
+const TAG_THIRD: ReadonlySet<number> = new Set([0x00, 0x03, 0x04, 0x09]);
 const isTagAt = (body: Uint8Array, i: number): boolean =>
-  i + 7 <= body.length && isTagLetter(body[i]) && isTagLetter(body[i + 1]) && body[i + 3] === 0 && TAG_THIRD.has(body[i + 4]) && body[i + 5] === 0 && (body[i + 6] === 0x04 || body[i + 6] === 0x01 || body[i + 6] === 0x00);
+  i + 7 <= body.length && isTagLetter(body[i]) && isTagLetter(body[i + 1]) && body[i + 3] === 0 && TAG_THIRD.has(body[i + 4]) && body[i + 5] === 0 && CLASSES.has(body[i + 6]);
 
 /** How a point was classified in the field (S11): the last byte of the tag. A shot back to a known point is a back sight or a check. */
 export type PointClass = 'normal' | 'backSight' | 'check';
-const classOf = (byte: number): PointClass => (byte === 0x04 ? 'normal' : byte === 0x01 ? 'backSight' : 'check');
+/**
+ * 2 is the class of three GPS points of one real job, and 9 of seven typed points. No job with a JobXML has them, so what they say is not
+ * known: they are read as points of their own, and the import says so of a measured one.
+ */
+const CLASSES: ReadonlyMap<number, PointClass> = new Map([
+  [0x04, 'normal'],
+  [0x01, 'backSight'],
+  [0x00, 'check'],
+  [0x02, 'normal'],
+  [0x09, 'normal'],
+]);
+const KNOWN_CLASSES: ReadonlySet<number> = new Set([0x00, 0x01, 0x04]);
+const classAt = (byte: number): Pick<PointNaming, 'klass' | 'isKnownKind'> => ({ klass: CLASSES.get(byte) ?? 'normal', isKnownKind: KNOWN_CLASSES.has(byte) });
 
 export interface PointNaming {
   readonly name: string;
@@ -238,6 +253,8 @@ export interface PointNaming {
   /** False when the code is only the first word that was typed (a word with attributes, or a tag found by searching). */
   readonly certain: boolean;
   readonly klass: PointClass;
+  /** Whether a job with a JobXML has points of its class. */
+  readonly isKnownKind: boolean;
 }
 
 // A word with attributes has more than five bytes behind it. Then the name is the last string before the tag, wherever that is, and
@@ -251,12 +268,12 @@ export function nameAndCode(body: Uint8Array): PointNaming | null {
     if (body[tag - 1] !== 0 || !isTagAt(body, tag)) continue;
     const strings = latin1(body, 6, tag).split('\0').filter((part) => part.length > 0);
     const name = strings.at(-1);
-    return name === undefined ? null : { name, code: strings.length > 1 ? strings[0] : '', certain: false, klass: classOf(body[tag + 6]) };
+    return name === undefined ? null : { name, code: strings.length > 1 ? strings[0] : '', certain: false, ...classAt(body[tag + 6]) };
   }
   return null;
 }
 
-function plainNameAndCode(body: Uint8Array): { readonly name: string; readonly code: string; readonly klass: PointClass } | null {
+function plainNameAndCode(body: Uint8Array): Omit<PointNaming, 'certain'> | null {
   if (body.length < 12 || body[0] !== 0) return null;
   let at = 6;
   const words: string[] = [];
@@ -269,15 +286,16 @@ function plainNameAndCode(body: Uint8Array): { readonly name: string; readonly c
   at += 3;
   const end = at < body.length ? body.indexOf(0, at) : -1;
   if (end <= at || !isTagAt(body, end + 1)) return null;
-  return { name: latin1(body, at, end), code: words.join(' '), klass: classOf(body[end + 1 + 6]) };
+  return { name: latin1(body, at, end), code: words.join(' '), ...classAt(body[end + 1 + 6]) };
 }
 
-/** Null when the job's system is the checked one; else what it names, to say in the refusal. */
+/** Null when the job's system is the checked one, with either height model; else what it names, to say in the refusal. */
 export function checkSystem(frames: readonly JobFrame[]): string | null {
   const last = (type: number): JobFrame | undefined => frames.filter((frame) => frame.type === type).at(-1);
   for (const [key, expected] of Object.entries(BELGIAN_LAMBERT_72_RECORDS)) {
     const frame = last(Number(key));
-    if (frame === undefined || toHex(frame.body, 3) !== expected) return namesOf(last(0x57)) || `0x${Number(key).toString(16)}`;
+    const found = frame === undefined ? null : toHex(frame.body, 3);
+    if (found !== expected && found !== withOlderHeights(expected)) return namesOf(last(0x57)) || `0x${Number(key).toString(16)}`;
   }
   return null;
 }

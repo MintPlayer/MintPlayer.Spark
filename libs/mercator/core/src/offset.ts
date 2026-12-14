@@ -20,8 +20,8 @@ import { meetOnlyAtJoint } from './joint';
 /**
  * How OFFSET fills the gap at an outside corner: `round` with an arc around the corner (Clipper2's round join, and
  * AutoCAD's OFFSETGAPTYPE 1); `sharp` by extending two lines to meet (OFFSETGAPTYPE 0). A corner where an arc meets
- * is always round. A round join that would depart from the sharp corner by no more than the tolerance is that corner
- * (PRD §5.47).
+ * is always round, and so is one sharper than {@link SHARP_LIMIT} allows: a hairpin's lines meet kilometres away.
+ * A round join that would depart from the sharp corner by no more than the tolerance is that corner (PRD §5.47).
  */
 export type OffsetJoin = 'round' | 'sharp';
 
@@ -36,6 +36,8 @@ export interface OffsetOptions {
 }
 
 const BOX_INDEX_FROM = 64;
+/** How far a sharp corner may lie from the polyline's own, in offsets: 4, as SVG's miter limit, which is a corner of 29°. */
+const SHARP_LIMIT = 4;
 
 /** A stretch of the offset path, and where it came from: raw segment `source` from `t0` to `t1`, or -1 for a join. */
 interface Piece {
@@ -126,7 +128,7 @@ function joined(source: Segment[], raw: Segment[], closed: boolean, offset: numb
     }
     if (join === 'sharp' && !arcOf(p) && !arcOf(q)) {
       const x = lineIntersection(p.a, p.b, q.a, q.b);
-      if (x && dot(sub(x, p.b), sub(p.b, p.a)) >= 0 && dot(sub(q.a, x), sub(q.b, q.a)) >= 0) {
+      if (x && distance(x, source[j].b) <= SHARP_LIMIT * Math.abs(offset) && dot(sub(x, p.b), sub(p.b, p.a)) >= 0 && dot(sub(q.a, x), sub(q.b, q.a)) >= 0) {
         end[j] = parameterOf(p, x);
         start[k] = parameterOf(q, x);
         continue;

@@ -223,7 +223,7 @@ public class UnbindableCoreBodiesTests : SparkTestDriver
         load people/2: 200
         delete: 204
         load people/3: 200
-        delete-many: 204
+        delete-many: 200
         delete-row: 404
         queries/get: 200
         queries/execute: 200

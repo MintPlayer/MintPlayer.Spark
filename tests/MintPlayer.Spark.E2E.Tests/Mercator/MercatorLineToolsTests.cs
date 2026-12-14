@@ -21,6 +21,8 @@ public class MercatorLineToolsTests : MercatorBrowserTest
     private async Task<(IPage Page, Func<double, double, (float X, float Y)> Screen)> OpenAsync(string name, string device = "desktop")
     {
         var page = await SignedInPageAsync(Devices[device], name);
+        // The points reach to 152012.5, which is where the tool windows begin on the usual desktop with Linux' wider font.
+        if (device == "desktop") await page.SetViewportSizeAsync(Devices[device].Width + 160, Devices[device].Height);
         await page.GotoAsync("/query/my-drawings");
         await UploadAsync(page, LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
@@ -33,28 +35,11 @@ public class MercatorLineToolsTests : MercatorBrowserTest
         return (page, (x, y) => ((float)(box.X + box.Width / 2.0 + (x - 152005) / unitsPerPixel), (float)(box.Y + box.Height / 2.0 - (y - 168012.5) / unitsPerPixel)));
     }
 
-    /// <summary>Types a line into the command line and presses Enter (the strip shows first, as a user would).</summary>
-    private static async Task CommandAsync(IPage page, string text)
-    {
-        var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
-        var input = page.Locator("[data-viewer-command-input]");
-        await input.FillAsync(text);
-        await input.PressAsync("Enter");
-    }
-
     /// <summary>A command run to its end: each line is typed once its prompt is up, and the prompt is back to idle after.</summary>
-    private static async Task RunAsync(IPage page, string command, params string[] lines)
+    private static new async Task RunAsync(IPage page, string command, params string[] lines)
     {
-        var prompt = page.Locator("[data-viewer-command-prompt]");
-        await CommandAsync(page, command);
-        foreach (var line in lines)
-        {
-            await Pw.Expect(prompt).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
-            await CommandAsync(page, line);
-        }
-        await Pw.Expect(prompt).ToHaveTextAsync("›", new() { Timeout = Timeout });
+        await MercatorBrowserTest.RunAsync(page, command, lines);
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToHaveTextAsync("›", new() { Timeout = Timeout });
     }
 
     /// <summary>LINE from a point to another, as absolute points.</summary>
@@ -134,10 +119,12 @@ public class MercatorLineToolsTests : MercatorBrowserTest
         // SC2 (F8): a line past the wall, clicked past it, keeps the part clicked.
         await PickAsync(page, ConnectFirst, screen(152012.2, 168009.5));
         await PickAsync(page, ConnectSecond, screen(152011.5, 168011));
-        // SC3 by the Both option (S3, D30): both come to the corner, each keeping the part clicked.
+        // SC3 by a real double-click: both come to the corner, each keeping the part clicked. The browser sends it as two clicks
+        // and then the double one (leftovers PRD D40). On_a_phone_Connect_takes_Both_from_its_suggestion has the Both option.
         await PickAsync(page, ConnectFirst, screen(152007, 168018));
-        await TypeAtAsync(page, ConnectSecond, "B");
-        await PickAsync(page, ConnectSecond, screen(152011.5, 168021));
+        await PromptAsync(page, ConnectSecond);
+        var wall = screen(152011.5, 168021);
+        await page.Mouse.DblClickAsync(wall.X, wall.Y, new() { Delay = 40 });
         await PromptAsync(page, ConnectFirst);
         await EndAsync(page);
 
@@ -145,6 +132,11 @@ public class MercatorLineToolsTests : MercatorBrowserTest
         await ExpectDistanceAsync(page, screen(152011.5, 168009.5), screen(152012.5, 168009.5), "1.000 m");
         await ExpectDistanceAsync(page, screen(152006, 168018), screen(152011.5, 168018), "5.500 m");
         await ExpectDistanceAsync(page, screen(152011.5, 168018), screen(152011.5, 168021.5), "3.500 m");
+
+        // The double-click is one step: a single undo takes both lines back to where they were drawn.
+        await page.Locator("[data-viewer-undo]").ClickAsync();
+        await ExpectDistanceAsync(page, screen(152006, 168018), screen(152008, 168018), "2.000 m");
+        await ExpectDistanceAsync(page, screen(152011.5, 168019.5), screen(152011.5, 168021.5), "2.000 m");
     }
 
     [Fact]

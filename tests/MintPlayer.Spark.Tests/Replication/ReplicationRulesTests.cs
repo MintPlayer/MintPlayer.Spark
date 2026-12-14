@@ -73,6 +73,47 @@ public class ReplicationRulesTests
         Flat(merged.Values).Should().Be("Email=\"a\" Phone=\"1\"");
     }
 
+    /// <summary>
+    /// D20: a push of the whole row names the row, and its values are read when it is sent. Merged with a captured change,
+    /// before or after it, it stays one: kept values would be those of one moment, and the newer message may hold the older.
+    /// </summary>
+    [Theory]
+    [InlineData(nameof(ReplicaChangeKind.Update), true)]
+    [InlineData(nameof(ReplicaChangeKind.Update), false)]
+    [InlineData(nameof(ReplicaChangeKind.Upsert), true)]
+    [InlineData(nameof(ReplicaChangeKind.Delete), true)]
+    [InlineData(nameof(ReplicaChangeKind.Delete), false)]
+    public void A_whole_row_push_merged_with_a_captured_change_stays_a_whole_row_push(string kind, bool wholeRowIsNewer)
+    {
+        var captured = Enum.Parse<ReplicaChangeKind>(kind);
+        var edit = new ReplicaPush
+        {
+            Consumer = "Consumer",
+            Change = Change(captured, captured == ReplicaChangeKind.Delete ? null : new() { ["Email"] = "\"a\"" }),
+        };
+        var row = ReplicaPush.Row("Consumer", "Contacts", "contacts/1", reverts: true);
+
+        var merged = wholeRowIsNewer ? new ReplicaPushCoalescer().Merge(edit, row) : new ReplicaPushCoalescer().Merge(row, edit);
+
+        merged.WholeRow.Should().BeTrue();
+        merged.Consumer.Should().Be("Consumer");
+        merged.Change.Collection.Should().Be("Contacts");
+        merged.Change.Id.Should().Be("contacts/1");
+        merged.Change.Values.Should().BeEmpty();
+        merged.Change.Reverts.Should().BeTrue("one of the two answers a refused write-back");
+    }
+
+    [Fact]
+    public void Two_captured_pushes_merge_by_their_values()
+    {
+        var merged = new ReplicaPushCoalescer().Merge(
+            new ReplicaPush { Consumer = "Consumer", Change = Change(ReplicaChangeKind.Update, new() { ["Email"] = "\"a\"" }) },
+            new ReplicaPush { Consumer = "Consumer", Change = Change(ReplicaChangeKind.Update, new() { ["Phone"] = "\"1\"" }) });
+
+        merged.WholeRow.Should().BeFalse();
+        Flat(merged.Change.Values).Should().Be("Email=\"a\" Phone=\"1\"");
+    }
+
     [Fact]
     public void A_row_digest_ignores_the_order_of_its_attributes_and_sees_every_value()
     {

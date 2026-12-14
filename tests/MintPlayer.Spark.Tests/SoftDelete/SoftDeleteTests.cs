@@ -494,7 +494,7 @@ public class SoftDeleteTests : SparkTestDriver
         var (liveDelete, _) = await host.SendAsync("/spark/po/delete-many", await DeleteMany(live.Id!, smuggleDeleted: false));
 
         liveAction.Should().Be(HttpStatusCode.OK);
-        liveDelete.Should().Be(HttpStatusCode.NoContent);
+        liveDelete.Should().Be(HttpStatusCode.OK);
         await host.DrainAsync();
         host.Recorder.Events.Should().Equal($"Touched:{live.Id}", $"Deleted:{live.Id}");
     }

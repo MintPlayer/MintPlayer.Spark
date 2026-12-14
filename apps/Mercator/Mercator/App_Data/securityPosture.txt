@@ -4,6 +4,7 @@
 
 ## Layers: libraries that ship rights (alias | assembly | hash)
 authorization | MintPlayer.Spark.Authorization | c6fc3af07823
+notifications | MintPlayer.Spark.Notifications | 0da69183be2b
 
 ## Reachable without signing in (expanded)
 CopyStyle/MercatorShape
@@ -62,6 +63,11 @@ Signed-in users (@authenticated) | grant | Query/PasskeyRow | authorization:pass
 Signed-in users (@authenticated) | grant | Read/Passkeys | authorization:passkeys-read | authorization
 Signed-in users (@authenticated) | grant | RemovePasskey/PasskeyRow | authorization:passkey-rows-remove | authorization
 Signed-in users (@authenticated) | grant | RenamePasskey/PasskeyRow | authorization:passkey-rows-rename | authorization
+Signed-in users (notifications:users) | grant | Delete/Notification | notifications:notifications-delete | notifications
+Signed-in users (notifications:users) | grant | Delete/PushSubscription | notifications:devices-delete | notifications
+Signed-in users (notifications:users) | grant | QueryRead/Notification | notifications:notifications | notifications
+Signed-in users (notifications:users) | grant | QueryRead/PushSubscription | notifications:devices | notifications
+Signed-in users (notifications:users) | grant | QueryReadEditNewDelete/NotificationPreference | notifications:preferences | notifications
 
 ## Inert: libraries switched off in "libraries"
 (nothing)

@@ -18,7 +18,18 @@ export interface JobXml {
   readonly without: readonly string[];
   /** Null for a job in a system of its own. */
   readonly projection: JobProjection | null;
+  /** Whether the job logged in to a correction service. Only that it did: what the login says is never read. */
+  readonly hasLogin: boolean;
 }
+
+/** The names of the base stations that correction networks send. */
+const NETWORK_BASE = /^PRS/u;
+
+/**
+ * Whether a base station is the correction network's: named `PRS…` in a job with a login. Another base is a station the surveyor set
+ * up (docs/mercator_leftovers_PRD.md D14).
+ */
+export const isNetworkBase = (job: Pick<JobXml, 'hasLogin'>, point: Pick<FilePoint, 'number'>): boolean => job.hasLogin && NETWORK_BASE.test(point.number);
 
 export const isJobXml = (text: string): boolean => /<JOBFile[\s>]/u.test(text.slice(0, 4096));
 
@@ -48,7 +59,8 @@ export function readJobXml(text: string): JobXml | null {
     const read: FilePoint = { line: i + 1, number, x, y, z: numberOf(grid, 'Elevation'), code: textOf(point, 'Code'), quality: measured(record) };
     (textOf(record, 'Method') === 'FromBase' && textOf(record, 'SurveyMethod') === 'KeyedIn' ? references : points).push(read);
   });
-  return { points, references, without, projection: projectionOf(document) };
+  // Presence only: the element's content is never looked at.
+  return { points, references, without, projection: projectionOf(document), hasLogin: document.getElementsByTagName('MountPoint').length > 0 };
 }
 
 // A total station's point is `Fix` too, which says nothing of a solution: only a receiver's point has one.

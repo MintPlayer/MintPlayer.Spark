@@ -104,7 +104,30 @@ internal sealed class ReplicaWriteBack
 internal sealed class ReplicaPush
 {
     public required string Consumer { get; set; }
+
+    /// <summary>The change. With <see cref="WholeRow"/>, only the row it names and <see cref="ReplicaChange.Reverts"/> count.</summary>
     public required ReplicaChange Change { get; set; }
+
+    /// <summary>
+    /// Sends the row as the owner holds it when this push is sent, or a delete when it holds none (D20). For the pushes no
+    /// write captured: a row read before its message was published could be older than an edit sent in between, and
+    /// brought the old value back (#808).
+    /// </summary>
+    public bool WholeRow { get; set; }
+
+    /// <summary>A push of the whole row, read when it is sent (<see cref="WholeRow"/>).</summary>
+    public static ReplicaPush Row(string consumer, string collection, string id, bool reverts) => new()
+    {
+        Consumer = consumer,
+        Change = new ReplicaChange
+        {
+            Kind = ReplicaChangeKind.Update,
+            Collection = collection,
+            Id = id,
+            Reverts = reverts,
+        },
+        WholeRow = true,
+    };
 
     public static string Queue(string consumer) => ReplicationQueues.Name("push", consumer);
     public static string Key(string consumer, string collection, string id) => $"push|{consumer.ToLowerInvariant()}|{collection.ToLowerInvariant()}|{id}";
@@ -117,11 +140,17 @@ internal sealed class ReplicaWriteBackCoalescer : IMessageCoalescer<ReplicaWrite
         => new() { Owner = newer.Owner, Change = ReplicaChange.Merge(older.Change, newer.Change) };
 }
 
+/// <summary>
+/// Merges two pushes of one row. With a whole-row push on either side the result is one too: the row read when it is sent
+/// already holds what the other push carries, a delete included (D20).
+/// </summary>
 [Register(typeof(IMessageCoalescer<ReplicaPush>), ServiceLifetime.Singleton)]
 internal sealed class ReplicaPushCoalescer : IMessageCoalescer<ReplicaPush>
 {
     public ReplicaPush Merge(ReplicaPush older, ReplicaPush newer)
-        => new() { Consumer = newer.Consumer, Change = ReplicaChange.Merge(older.Change, newer.Change) };
+        => older.WholeRow || newer.WholeRow
+            ? ReplicaPush.Row(newer.Consumer, newer.Change.Collection, newer.Change.Id, older.Change.Reverts || newer.Change.Reverts)
+            : new() { Consumer = newer.Consumer, Change = ReplicaChange.Merge(older.Change, newer.Change) };
 }
 
 /// <summary>The queues: one per peer, created on demand in the single subscription (no declaration needed).</summary>

@@ -80,13 +80,13 @@ async function placed(host: StylesHost, request: Import): Promise<Partial<Import
   const work =
     draw === null || run === undefined
       ? null
-      : codeWork(view, request.owner, { ...draw, codes: codesOfRun(view, draw, run) }, [...standing(view, request.owner, run, plan), ...added.map(({ point, handle }): SurveyedPoint => ({ handle: hexOf(handle), x: point.x, y: point.y, code: point.code, run, stands: null }))], layer, false);
+      : codeWork(view, request.owner, { ...draw, codes: codesOfRun(view, draw, run) }, [...standing(view, request.owner, run, plan), ...added.map(({ point, handle }): SurveyedPoint => ({ handle: hexOf(handle), x: point.x, y: point.y, code: point.code, height: point.height, run, stands: null }))], layer, false);
 
   const command = await inOneGo(host, name, async (add) => {
     const setup = surveySetup(host, name, request.pointLabels);
     add(setup.command);
     const drawer = work === null ? null : codeDrawer(host, name, owner, work, { block: setup.block, layer }, add);
-    const isMarked = (point: ImportedPoint): boolean => point.quality !== undefined || point.checked === true;
+    const isMarked = (point: ImportedPoint): boolean => point.quality !== undefined || point.checked === true || point.doubts !== undefined;
     if (run !== undefined || plan.add.some(isMarked) || plan.move.some(({ to }) => isMarked(to))) {
       // Both file formats drop the data of an application id the drawing doesn't register.
       const registered = appIdAdd(host, name, SURVEY_APP);
@@ -98,8 +98,10 @@ async function placed(host: StylesHost, request: Import): Promise<Partial<Import
     // The document as all of that left it: an entity refers to its tables' own records.
     const { document } = view.builder.entities([]);
     const tables: PropertyTables = { layer: (name) => document.layers.get(name), lineType: (lineType) => document.lineTypes.get(lineType) };
-    const finish = (insert: Insert, handle: string, { quality, checked, code }: ImportedPoint): void => {
+    const finish = (insert: Insert, handle: string, { quality, checked, code, doubts }: ImportedPoint): void => {
       setPointQuality(insert, quality ?? null);
+      // A point that moves gets the new doubts, and none takes the old ones away.
+      setPointMarks(insert, { doubts: doubts ?? null });
       if (checked === true) setPointMarks(insert, { checked: codeMark(code) });
       const own = work?.points.get(handle);
       if (own !== undefined) drawer!.dress(insert, own);
@@ -181,7 +183,7 @@ function standing({ points: { index } }: Opened, owner: string, run: number, { m
   const moved = new Map(move.map(({ point, to }) => [point.handle, to]));
   return index.all().filter((point) => point.owner === owner && point.run === run).map((point: IndexedPoint) => {
     const to = moved.get(point.handle);
-    return surveyedPoint(to === undefined ? point : { ...point, x: to.x, y: to.y, code: to.code === '' ? point.code : to.code });
+    return surveyedPoint(to === undefined ? point : { ...point, x: to.x, y: to.y, height: to.height, code: to.code === '' ? point.code : to.code });
   });
 }
 

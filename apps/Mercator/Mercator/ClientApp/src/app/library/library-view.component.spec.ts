@@ -40,6 +40,9 @@ interface View {
   navigateTo(folderId: string | null): void;
   open(event: NodeOpenEventDetail): void;
   uploads: WritableSignal<readonly UploadEntry[]>;
+  uploadResults: Signal<readonly { lines: readonly string[]; warns: boolean; drawingId: string | null }[]>;
+  closeResult(result: { lines: readonly string[]; warns: boolean; drawingId: string | null }): void;
+  openResult(result: { lines: readonly string[]; warns: boolean; drawingId: string | null }): void;
   uploadable: Signal<boolean>;
   storageText: Signal<string | null>;
   upload(event: UploadRequestEventDetail): Promise<void>;
@@ -73,6 +76,9 @@ describe('LibraryViewComponent', () => {
     'app.libDrawingCountOne': '1 drawing',
     'app.libDrawingCount': '{0} drawings',
     'app.uploadStorage': 'Storage:',
+    'app.uploadLibraryAdded': '{0}: {1} added',
+    'app.uploadLibraryResult': '{0}: {1} renewed, {2} added, {3} kept, {4} removed',
+    'app.uploadLibraryRefused': 'refused {0}: {1}',
   };
   const MB = 1024 * 1024;
 
@@ -508,6 +514,50 @@ describe('LibraryViewComponent', () => {
     expect(view.folderId()).toBe('folders/new');
     expect(view.selectedIds()).toEqual(['drawings/k1', 'drawings/k2']);
     expect(context.openRow).not.toHaveBeenCalled();
+  });
+
+  it('says what a library brought: how many when it is all new, else also what was there before and what was refused', async () => {
+    await mount();
+    const brought = (library: NonNullable<UploadOutcome['library']>) => uploader.upload.mockImplementation(async (_file: File, folderId: string | null) => ({ ...makes('kl', folderId, 'StyleDrawing'), library }));
+
+    brought({ renewed: 0, added: 12, kept: 0, removed: 0, refused: [] });
+    await view.upload(request(null, 'Two.lib'));
+    expect(view.uploadResults()).toEqual([{ lines: ['Two.lib: 12 added'], warns: false, drawingId: null }]);
+
+    brought({ renewed: 11, added: 2, kept: 1, removed: 0, refused: ['One/Tree'] });
+    await view.upload(request(null, 'Two.lib'));
+    expect(view.uploadResults().map(({ lines }) => lines)).toEqual([['Two.lib: 12 added'], ['Two.lib: 11 renewed, 2 added, 1 kept, 0 removed', 'refused 1: One/Tree']]);
+
+    view.closeResult(view.uploadResults()[0]);
+    expect(view.uploadResults()).toHaveLength(1);
+    view.closeResult(view.uploadResults()[0]);
+    expect(view.uploadResults()).toEqual([]);
+    await afterwards();
+  });
+
+  it('stays here with a single survey that has something to tell, and opens its drawing from there (survey upload PRD D7)', async () => {
+    await mount();
+    uploader.upload.mockImplementation(async (_file: File, folderId: string | null) => ({ ...makes('ks', folderId), notes: ['a.job: 3 points', 'near 1: S1 (14 mm)'] }));
+
+    await view.upload(request(null, 'a.job'));
+    await afterwards();
+
+    expect(context.openRow).not.toHaveBeenCalled();
+    expect(view.selectedIds()).toEqual(['drawings/ks']);
+    expect(view.uploadResults()).toEqual([{ lines: ['a.job: 3 points', 'near 1: S1 (14 mm)'], warns: true, drawingId: 'drawings/ks' }]);
+    view.openResult(view.uploadResults()[0]);
+    expect(context.openRow).toHaveBeenCalledWith(expect.objectContaining({ id: 'drawings/ks' }));
+  });
+
+  it('opens the drawing of a single survey with nothing to tell, as it does any drawing', async () => {
+    await mount();
+    uploader.upload.mockImplementation(async (_file: File, folderId: string | null) => ({ ...makes('ks', folderId), notes: [] }));
+
+    await view.upload(request(null, 'a.job'));
+    await afterwards();
+
+    expect(view.uploadResults()).toEqual([]);
+    expect(context.openRow).toHaveBeenCalledWith(expect.objectContaining({ id: 'drawings/ks' }));
   });
 
   it("shows why a file failed, and goes on with the next", async () => {

@@ -4,8 +4,12 @@ import {
   COMMENT_APP,
   Insert,
   isSurveyPoint,
+  pointMarksOf,
+  readKeyValues,
   readText,
+  setPointMarks,
   setSurveyPoint,
+  SURVEY_APP,
   surveyPointOf,
   writeText,
   type Entity,
@@ -38,6 +42,11 @@ export function commentOf(entity: Entity): string {
  */
 export function setComment(entity: Entity, text: string, labels?: PointLabelStyle): void {
   if (isSurveyPoint(entity)) {
+    // A code that is corrected is no longer the one the file had, so the doubt about it goes (leftovers PRD D17), as in the points window.
+    if (text !== surveyPointOf(entity).code) {
+      const doubts = pointMarksOf(readKeyValues(entity, SURVEY_APP)).doubts ?? [];
+      if (doubts.includes('code')) setPointMarks(entity, { doubts: doubts.filter((doubt) => doubt !== 'code') });
+    }
     writeText(entity, COMMENT_APP, '');
     setSurveyPoint(entity, { code: text }, labels);
     return;

@@ -8,8 +8,7 @@ import type { ViewRequest } from '../view.protocol';
 import { ImportPointsDialogComponent } from './import-points-dialog.component';
 import { ImportPointsHost, type PointsImported } from './import-points-host';
 import { codeLibrary, codesHost } from './survey-codes.testing';
-// The jobs of the tests are built from invented values: the library's builder, which is for tests only.
-import { buildJob, instrumentFrame, keyedFrames, plainFrames, POINT_CLASS, readingFrames, stationFrame, targetFrame, weatherFrame, type BuiltFrame } from '../../../../../../../../libs/mercator/formats/src/job-builder.testing';
+import { totalStationJob } from './survey-file.testing';
 
 // The import of survey points (docs/mercator_surveying_PRD.md D8 to D12), with a worker that answers at once.
 
@@ -118,27 +117,9 @@ describe('ImportPointsDialogComponent', () => {
   });
 
   describe('a Trimble .job with total station readings', () => {
-    const ids = { station: 34, target: 32, backBearing: 33 };
-    // A station on a known point, a back sight to another, and a point 50 m east of the station.
-    const job = (miss: number): Uint8Array => {
-      const frames: BuiltFrame[] = [
-        ...plainFrames(),
-        ...keyedFrames(100, 'S1', 170000, 150000, 20),
-        ...keyedFrames(110, 'B1', 170100, 150100, 21),
-        weatherFrame(30, 0, 0.13),
-        instrumentFrame(31),
-        targetFrame(32, 1.5, 0),
-        { type: 0x1b, seq: 33, body: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] },
-        stationFrame(34, 'S1', 1.6, 1, 31, 30),
-        ...readingFrames(120, 'B1', Math.PI / 4 + miss, Math.PI / 2, Math.hypot(100, 100), ids, POINT_CLASS.backSight),
-        ...readingFrames(130, 'P1', Math.PI / 2, Math.PI / 2, 50, ids),
-      ];
-      return buildJob(frames);
-    };
-
     it('offers the points it computed, in the job\'s own coordinates, without asking for NGI\'s grid', async () => {
       grid = false;
-      await give('survey.job', job(0));
+      await give('survey.job', totalStationJob());
       expect(text('unreadable')).toBe('');
       expect(checked().points.map((point) => [point.number, point.x, point.y])).toEqual([
         ['S1', 150000, 170000],
@@ -148,11 +129,22 @@ describe('ImportPointsDialogComponent', () => {
       expect(start().disabled).toBe(false);
     });
 
-    it('refuses a job whose shot back misses its known point, naming the station', async () => {
-      await give('survey.job', job(0.0005));
-      expect(text('unreadable')).toBe('app.importPointsJobRefused_stationCheck S1|{1}');
-      expect(find('preview')).toBeNull();
-      expect(start().disabled).toBe(true);
+    it('reads a job whose shot back misses its known point, and names the station with how far (survey upload PRD D10)', async () => {
+      await give('survey.job', totalStationJob(0.0001));
+      expect(text('notes')).toBe('app.surveyStations_near 1|S1 → B1 (14 mm)');
+      expect(checked().points).toHaveLength(3);
+      expect(start().disabled).toBe(false);
+    });
+
+    it('names the points of a station that stood somewhere else, which have no position', async () => {
+      await give('survey.job', totalStationJob(0.01));
+      expect([...find('notes')!.querySelectorAll('p')].map((note) => note.textContent)).toEqual([expect.stringMatching(/^app\.surveyStations_far 1\|S1 → B1 \(\d+ mm\)$/u), 'app.importPointsWithout 1|P1']);
+      expect(checked().points.map((point) => point.number)).toEqual(['S1', 'B1']);
+    });
+
+    it('is the same job whatever the name of the file says', async () => {
+      await give('survey', totalStationJob());
+      expect(checked().points).toHaveLength(3);
     });
   });
 
@@ -226,7 +218,10 @@ describe('ImportPointsDialogComponent', () => {
 
   it('says what is wrong with a file that holds no list', async () => {
     await give('survey.job', new Uint8Array([1, 2, 0, 0, 0, 3, 4, 0, 0, 9]));
-    expect(text('unreadable')).toContain('app.importPointsJobFile');
+    expect(text('unreadable')).toContain('app.importPointsJobOther');
+    // A job of the older Trimble Survey Controller is named for what it is.
+    await give('old.job', Uint8Array.from([...[...'Trimble Survey Controller Journal'].map((c) => c.charCodeAt(0)), 0, 1, 2]));
+    expect(text('unreadable')).toContain('app.importPointsJobController');
     await give('empty.csv', '\n\n');
     expect(text('unreadable')).toContain('app.importPointsNothing');
     expect(start().disabled).toBe(true);

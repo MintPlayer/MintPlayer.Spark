@@ -1,9 +1,30 @@
-import { antennaFrames, baseFrames, buildJob, correctionsFrame, gpsFrames, instrumentFrame, keyedFrames, lambertTotalStationFrames, plainFrames, POINT_CLASS, readingFrames, residualFrame, stationFrame, targetFrame, text, weatherFrame, type BuiltFrame } from './job-builder.testing';
+import {
+  antennaFrames,
+  baseFrames,
+  buildJob,
+  correctionsFrame,
+  freeStationResult,
+  gpsFrames,
+  instrumentFrame,
+  keyedFrames,
+  lambertTotalStationFrames,
+  plainFrames,
+  POINT_CLASS,
+  readingFrames,
+  renamingFrame,
+  stationFrame,
+  targetFrame,
+  text,
+  VERSION_2019,
+  weatherFrame,
+  type BuiltFrame,
+} from './job-builder.testing';
 import { openJob, type JobPointsResult, type PlaceOnGrid } from './job-points';
 import { readJobGps } from './job-gps';
+import { withOlderHeights } from './job-system';
 
-// docs/mercator_surveying_PRD.md D33, D34, F15: a total station's points are computed from its readings, and a job whose stations
-// can't be shown to be right is refused whole. The jobs are built from invented values; the expected places are worked out here by the
+// docs/mercator_surveying_PRD.md D33, D34, F15 and docs/mercator_survey_upload_PRD.md D8-D17: a total station's points are computed from
+// its readings, and a station or a point that isn't sure is named. The jobs are built from invented values; the expected places are worked out here by the
 // plain formulas, not by the code under test. The proof against real files is a local script that prints counts only.
 
 const EARTH = 6371000;
@@ -82,16 +103,34 @@ describe('a total station job in the job\'s own coordinates', () => {
     expect(job!.points.map((p) => p.number)).toEqual(['S1', 'B1']);
   });
 
+  it('does not name a record without coordinates when a record of that name has a place (a free station is stored twice)', () => {
+    const twice = plain([...keyedFrames(140, 'K1', 1e308, 1e308, 1e308), ...keyedFrames(160, 'K1', 170010, 150010, 20)]);
+    const { job } = read(twice);
+    expect([job!.without, job!.points.map((p) => p.number)]).toEqual([[], ['S1', 'B1', 'K1']]);
+    // Placed first and without coordinates after it is the same.
+    expect(read(plain([...keyedFrames(140, 'K1', 170010, 150010, 20), ...keyedFrames(160, 'K1', 1e308, 1e308, 1e308)])).job!.without).toEqual([]);
+  });
+
+  it('still names a measurement without a position, also when a point of that name was placed', () => {
+    const { job } = read(plain(readingFrames(130, 'S1', 1, Math.PI / 2, 20, { ...IDS, target: 99 })));
+    expect(job!.without).toEqual(['S1']);
+  });
+
+  it('says that the job has a login to a correction service by its record, and never keeps what it holds', () => {
+    const login: BuiltFrame = { type: 0x97, seq: 180, body: [0, ...text('LOGIN-SECRET')] };
+    expect([read(plain()).job!.hasLogin, read(plain([login])).job!.hasLogin]).toEqual([false, true]);
+  });
+
   it('takes a shot back to a name with no earlier point as a new point', () => {
     const unknown = plain([], { backSight: false }).concat(readingFrames(120, 'N1', Math.PI / 4, Math.PI / 2, 50, IDS, POINT_CLASS.backSight));
     expect(read(unknown).job!.points.map((p) => p.number)).toEqual(['S1', 'B1', 'N1']);
   });
 
-  it('takes a check of a point as no point, and refuses one of a name that has no point', () => {
+  it('takes a check of a point as no point, and names one of a name that has no point', () => {
     const check = (seq: number, name: string): BuiltFrame[] => readingFrames(seq, name, 1, Math.PI / 2, 20, IDS, POINT_CLASS.check);
     const p1 = readingFrames(130, 'P1', 1, Math.PI / 2, 20, IDS);
     expect(read(plain([...p1, ...check(140, 'P1')])).job!.points.map((p) => p.number)).toEqual(['S1', 'B1', 'P1']);
-    expect(read(plain([...p1, ...check(140, 'P2')])).refusal).toEqual({ reason: 'unresolved', found: 'P2' });
+    expect(read(plain([...p1, ...check(140, 'P2')])).job!.without).toEqual(['P2']);
   });
 
   it("reads the name behind a code's attribute, also when that looks like the mark that follows a name", () => {
@@ -99,17 +138,16 @@ describe('a total station job in the job\'s own coordinates', () => {
     // One word, its attribute 'E51' and zeros, the name, and the tag: the attribute's end has the shape of a tag.
     const body = [0, 1, 0, 0, 0, 0, ...text('TP'), 0, 1, 0, 0, 0, 2, 0, ...text('KLEUR'), 0, 0, 0, ...text('E51'), 0, 0, 0, 0, 0, ...text('812'), 0, 0x46, 0x31, 0x27, 0, 0x03, 0, 0x04, 0, 0, 0, 0];
     const { job } = read(plain([{ ...p1[0], body }, ...p1.slice(1)]));
-    expect(job!.points.map((p) => p.number)).toEqual(['S1', 'B1', '812']);
-    expect(job!.uncertainCodes).toEqual(['812']);
+    expect(job!.points.map((p) => [p.number, p.doubts])).toEqual([['S1', undefined], ['B1', undefined], ['812', ['code']]]);
   });
 
   it('names a station without a shot back to a known point, but not the first one, which sets the direction itself', () => {
     const second = [stationFrame(35, 'B1', 1.6, 1, 31, 30), ...readingFrames(130, 'P1', 1, Math.PI / 2, 20, { ...IDS, station: 35 })];
     const first = readingFrames(120, 'P0', 1, Math.PI / 2, 20, IDS);
-    expect(read(plain(first, { backSight: false })).job!.uncheckedStations).toEqual([]);
-    expect(read(plain([...first, ...second], { backSight: false })).job!.uncheckedStations).toEqual(['B1']);
+    expect(read(plain(first, { backSight: false })).job!.stations).toEqual([]);
+    expect(read(plain([...first, ...second], { backSight: false })).job!.stations).toEqual([{ name: 'B1', kind: 'unchecked', miss: null, nail: null, points: 1 }]);
     const back = readingFrames(140, 'S1', (5 * Math.PI) / 4, Math.PI / 2, Math.hypot(100, 100), { ...IDS, station: 35 }, POINT_CLASS.backSight);
-    expect(read(plain([...first, ...second, ...back], { backSight: false })).job!.uncheckedStations).toEqual([]);
+    expect(read(plain([...first, ...second, ...back], { backSight: false })).job!.stations).toEqual([]);
   });
 
   it('counts the angles-only point with a vertical angle among the points the job has no position for', () => {
@@ -122,77 +160,147 @@ describe('a total station job in the job\'s own coordinates', () => {
   it('does not trust a code whose feature was edited', () => {
     const edited: BuiltFrame = { type: 0xd1, seq: 133, owner: 130, body: [0, 1] };
     const { job } = read(plain([...readingFrames(130, 'P1', 1, Math.PI / 2, 20, IDS), edited]));
-    expect(job!.uncertainCodes).toEqual(['P1']);
+    expect(job!.points.map((p) => p.doubts)).toEqual([undefined, undefined, ['code']]);
+  });
+});
+
+describe('the stations of a job', () => {
+  const p1 = (ids = IDS): BuiltFrame[] => readingFrames(130, 'P1', 1, Math.PI / 2, 20, ids);
+  const numbers = (frames: readonly BuiltFrame[]): string[] => read(frames).job!.points.map((p) => p.number);
+  const sight = (turn: number, extra = 0): BuiltFrame[] => readingFrames(120, 'B1', Math.PI / 4 + turn, Math.PI / 2, Math.hypot(100, 100) + extra, IDS, POINT_CLASS.backSight);
+
+  it('is confirmed by a shot back within 5 mm, named with its difference up to 10 cm, and has no points beyond that', () => {
+    const stations = (turn: number, extra = 0) => read(plain([...sight(turn, extra), ...p1()], { backSight: false })).job!;
+    // At 141 m, 0.00003 rad is 4 mm and 0.0001 rad is 14 mm.
+    expect(stations(0.00003).stations).toEqual([]);
+    expect(stations(0.0001).stations).toEqual([{ name: 'S1', kind: 'near', miss: expect.closeTo(0.0141, 4), nail: 'B1', points: 1 }]);
+    expect(stations(0, 0.02).stations).toEqual([{ name: 'S1', kind: 'near', miss: expect.closeTo(0.02, 4), nail: 'B1', points: 1 }]);
+    expect(stations(0.0001).points.map((p) => [p.number, p.doubts])).toEqual([['S1', undefined], ['B1', undefined], ['P1', undefined]]);
+    const far = stations(0.002);
+    expect([far.points.map((p) => p.number), far.without, far.stations]).toEqual([['S1', 'B1'], ['P1'], [{ name: 'S1', kind: 'far', miss: expect.closeTo(0.283, 2), nail: 'B1', points: 1 }]]);
+  });
+
+  it('marks the points of a station on a name that two nails have, when no shot says which', () => {
+    const two = { before: keyedFrames(105, 'S1', 170030, 150000, 20) };
+    const unsure = read(plain(p1(), { ...two, backSight: false })).job!;
+    expect(unsure.stations).toEqual([{ name: 'S1', kind: 'twoNails', miss: null, nail: null, points: 1 }]);
+    expect(unsure.points.map((p) => [p.number, p.doubts])).toEqual([['S1', undefined], ['S1', undefined], ['B1', undefined], ['P1', ['station']]]);
+    // With the shot back it stood on the first one.
+    const sure = read(plain(p1(), two)).job!;
+    expect([sure.stations, sure.points.at(-1)!.doubts]).toEqual([[], undefined]);
+    expect(sure.points.at(-1)!.y).toBeCloseTo(expected(1, Math.PI / 2, 20).y, 6);
+  });
+
+  it('names a station whose name no point has, and places it all the same when its shots show the nail', () => {
+    const nowhere = read(plain(p1(), { station: 'Z9', backSight: false })).job!;
+    expect([nowhere.without, nowhere.stations]).toEqual([['P1'], [{ name: 'Z9', kind: 'nowhere', miss: null, nail: null, points: 1 }]]);
+    const shown = read(plain(p1(), { station: 'Z9' })).job!;
+    expect([shown.without, shown.stations]).toEqual([[], []]);
+    expect(shown.points.at(-1)!.x).toBeCloseTo(expected(1, Math.PI / 2, 20).x, 6);
+  });
+
+  it('stands on the nail that was there when it was set up, also when its record was stored again later', () => {
+    // The instrument's height typed in again: the whole station is stored again, after a second S1 was measured.
+    const again = [...p1(), ...keyedFrames(150, 'S1', 170500, 150500, 20), stationFrame(34, 'S1', 1.7, 1, 31, 30)];
+    const { job } = read(plain(again));
+    const point = job!.points.find((p) => p.number === 'P1')!;
+    expect(point.x).toBeCloseTo(expected(1, Math.PI / 2, 20).x, 6);
+    expect(point.z).toBeCloseTo(expected(1, Math.PI / 2, 20).z + 0.1, 6);
+  });
+
+  it('reads a station record that has more between its name and the rest', () => {
+    const { job } = read(plain(p1()).map((f) => (f.type === 0x1d ? stationFrame(34, 'S1', 1.6, 1, 31, 30, 1, [0, 7, 7, 7]) : f)));
+    expect(job!.points.at(-1)!.x).toBeCloseTo(expected(1, Math.PI / 2, 20).x, 6);
+  });
+
+  describe('a free station', () => {
+    const FREE = { ...IDS, station: 35 };
+    const at = { east: 150030, north: 170050 };
+    const shot = (seq: number, name: string, east: number, north: number, klass: number = POINT_CLASS.backSight): BuiltFrame[] =>
+      readingFrames(seq, name, Math.atan2(east - at.east, north - at.north), Math.PI / 2, Math.hypot(east - at.east, north - at.north), FREE, klass);
+    const free = (...shots: readonly (readonly BuiltFrame[])[]): BuiltFrame[] =>
+      plain([stationFrame(35, 'F1', 1.6, 3, 31, 30), ...shots.flat(), ...freeStationResult(300, 'F1', at.north, at.east, 20), ...shot(310, 'P9', 150040, 170060, POINT_CLASS.normal)]);
+
+    it('stands where the instrument found it, which is a point of the job too', () => {
+      const { job } = read(free(shot(200, 'S1', 150000, 170000), shot(210, 'B1', 150100, 170100)));
+      expect(job!.stations).toEqual([]);
+      expect(job!.points.slice(-2).map((p) => [p.number, p.x, p.y])).toEqual([
+        ['F1', at.east, at.north],
+        ['P9', expect.closeTo(150040, 6), expect.closeTo(170060, 6)],
+      ]);
+    });
+
+    it('is named when a single nail was shot', () => {
+      const { job } = read(free(shot(200, 'S1', 150000, 170000)));
+      expect(job!.stations).toEqual([{ name: 'F1', kind: 'unchecked', miss: expect.closeTo(0, 6), nail: 'S1', points: 1 }]);
+      expect(job!.points.at(-1)!.number).toBe('P9');
+    });
+
+    it('has no points when the job has no place for it, nor has a station that scanned', () => {
+      for (const kind of [3, 8]) {
+        const { job } = read(plain([stationFrame(35, 'F1', 1.6, kind, 31, 30), ...shot(310, 'P9', 150040, 170060, POINT_CLASS.normal)]));
+        expect([job!.without, job!.stations]).toEqual([['P9'], [{ name: 'F1', kind: 'nowhere', miss: null, nail: null, points: 1 }]]);
+      }
+    });
+  });
+
+  it('gives a renamed point its last name, and knows a station on it by the name it had', () => {
+    const renamed = [renamingFrame(400, 100, 'N8'), renamingFrame(401, 100, 'N9')];
+    const { job } = read(plain([...p1(), ...renamed]));
+    expect([job!.points.map((p) => p.number), job!.stations]).toEqual([['N9', 'B1', 'P1'], []]);
+    // The other kind of that record is a note on a point, and is not read.
+    expect(numbers(plain([{ ...renamed[0], body: [0, 2, ...text('note'), 0] }]))).toEqual(['S1', 'B1']);
+    expect(read(plain([{ ...renamed[0], body: [0, 7, 0] }])).refusal).toEqual({ reason: 'unknownRecord', found: '0xd0' });
+    expect(read(plain([renamingFrame(400, 999, 'N8')])).refusal).toEqual({ reason: 'broken', found: 'renamed' });
+  });
+});
+
+describe('a point that can not be computed', () => {
+  const without = (frames: readonly BuiltFrame[]): readonly (readonly string[])[] => {
+    const { job } = read(frames);
+    return [job!.points.map((p) => p.number), job!.without];
+  };
+  const p1 = (ids = IDS, distance = 20): BuiltFrame[] => readingFrames(130, 'P1', 1, Math.PI / 2, distance, ids);
+
+  it('is named when its target, station or back bearing is not in the job, and the others are read', () => {
+    for (const ids of [{ ...IDS, target: 99 }, { ...IDS, station: 99 }, { ...IDS, backBearing: 99 }]) {
+      expect(without(plain([...p1(ids), ...readingFrames(140, 'P2', 1, Math.PI / 2, 20, IDS)]))).toEqual([['S1', 'B1', 'P2'], ['P1']]);
+    }
+    expect(without(plain(p1(IDS, 7000)))).toEqual([['S1', 'B1'], ['P1']]);
+    expect(without(plain(readingFrames(130, 'P1', 1, 1e308, 20, IDS)))).toEqual([['S1', 'B1'], ['P1']]);
+    expect(without(plain(p1()).map((f) => (f.type === 0x1d ? stationFrame(34, 'S1', 1.6, 1, 31, 30, 1.0001) : f)))).toEqual([['S1', 'B1'], ['P1']]);
+  });
+
+  it('is named when it is a point on an object, made from a base point and an offset', () => {
+    expect(without(plain([...p1(), { type: 0x89, seq: 132, body: [0, 1, 2, 3] }]))).toEqual([['S1', 'B1'], ['P1']]);
+  });
+
+  it('has its place but no height when the height of the prism was not filled in', () => {
+    const { job } = read(plain(p1()).map((f) => (f.type === 0x87 ? targetFrame(32, 1e308, 0) : f)));
+    const point = job!.points.at(-1)!;
+    expect([point.number, point.z]).toEqual(['P1', null]);
+    expect(point.x).toBeCloseTo(expected(1, Math.PI / 2, 20).x, 6);
+  });
+
+  it('finds the height of the prism whatever the target says of itself and whatever its number is', () => {
+    // 33 real records have text before the name, or a number with other bytes: the height stands four bytes after the name all the same.
+    for (const target of [targetFrame(32, 1.5, 0, 'Scanned 10:15\r\n'), targetFrame(32, 1.5, 0, '', [0, 0, 1]), targetFrame(32, 1.5, 0, '', [4, 0, 0])]) {
+      const { job } = read(plain(p1()).map((f) => (f.type === 0x87 ? target : f)));
+      expect(job!.points.at(-1)!.z).toBeCloseTo(expected(1, Math.PI / 2, 20).z, 6);
+    }
+  });
+
+  it('is computed without a correction for the weather when the job does not give one, as the instrument does', () => {
+    const { job } = read(plain(p1()).map((f) => (f.type === 0x1a ? weatherFrame(30, 1e308, 0.13) : f)));
+    expect(job!.points.at(-1)!.x).toBeCloseTo(expected(1, Math.PI / 2, 20).x, 6);
   });
 });
 
 describe('what a total station job is refused for', () => {
   const refusal = (frames: readonly BuiltFrame[]) => read(frames).refusal;
 
-  it('refuses a station whose shot back does not land on its known point, across the line by 2 mm', () => {
-    // A circle 0.00001 rad (2 arc seconds) off is 1.4 mm at 141 m: it passes. 0.00003 is 4 mm: it doesn't.
-    const near = plain([], { backSight: false }).concat(readingFrames(120, 'B1', Math.PI / 4 + 0.00001, Math.PI / 2, Math.hypot(100, 100), IDS, POINT_CLASS.backSight));
-    expect(refusal(near)).toBeUndefined();
-    const off = plain([], { backSight: false }).concat(readingFrames(120, 'B1', Math.PI / 4 + 0.00003, Math.PI / 2, Math.hypot(100, 100), IDS, POINT_CLASS.backSight));
-    expect(refusal(off)).toEqual({ reason: 'stationCheck', found: 'S1' });
-  });
-
-  it('refuses a shot back whose distance is 15 mm off along the line, and takes 10 mm', () => {
-    const shot = (extra: number): BuiltFrame[] => plain([], { backSight: false }).concat(readingFrames(120, 'B1', Math.PI / 4, Math.PI / 2, Math.hypot(100, 100) + extra, IDS, POINT_CLASS.backSight));
-    expect(refusal(shot(0.01))).toBeUndefined();
-    expect(refusal(shot(0.02))?.reason).toBe('stationCheck');
-  });
-
-  it("refuses a station whose instrument's own residual of the shot back is not ours", () => {
-    const withResidual = (distance: number): BuiltFrame[] => plain([residualFrame(122, distance, 0)]);
-    expect(refusal(withResidual(0.001))).toBeUndefined();
-    expect(refusal(withResidual(0.01))).toEqual({ reason: 'stationCheck', found: 'S1' });
-  });
-
-  it('refuses a free station and a scan station, naming the station', () => {
-    expect(refusal(plain(readingFrames(130, 'P1', 1, Math.PI / 2, 20, IDS), { backSight: false }).map((f) => (f.type === 0x1d ? stationFrame(34, 'S1', 1.6, 3, 31, 30) : f)))).toEqual({ reason: 'freeStation', found: 'S1' });
-    expect(refusal(plain(readingFrames(130, 'P1', 1, Math.PI / 2, 20, IDS), { backSight: false }).map((f) => (f.type === 0x1d ? stationFrame(34, 'S1', 1.6, 8, 31, 30) : f)))).toEqual({ reason: 'scanStation', found: 'S1' });
-  });
-
-  it('refuses a free station\'s result, which has its errors stored after it', () => {
-    const result: BuiltFrame[] = [...keyedFrames(300, 'R1', 170000, 150000, 20), { type: 0x78, seq: 302, body: [0, ...new Array<number>(24).fill(0)] }];
-    expect(refusal(plain(result))).toEqual({ reason: 'freeStation', found: 'R1' });
-  });
-
-  it('refuses a job in which a point was renamed afterwards, naming the new name', () => {
-    const renamed: BuiltFrame = { type: 0xd0, seq: 400, body: [0, 0, ...text('N9'), 0] };
-    expect(refusal(plain([renamed]))).toEqual({ reason: 'renamed', found: 'N9' });
-    // The other kind of that record is a note on a point, and is not read.
-    expect(refusal(plain([{ ...renamed, body: [0, 2, ...text('note'), 0] }]))).toBeUndefined();
-    expect(refusal(plain([{ ...renamed, body: [0, 7, 0] }]))).toEqual({ reason: 'unknownRecord', found: '0xd0' });
-  });
-
-  it('refuses a station on a name that has no point with a position before it', () => {
-    expect(refusal(plain([], { station: 'Z9' }))).toEqual({ reason: 'stationNoPoint', found: 'Z9' });
-  });
-
-  it('refuses a station whose name matches points in different places', () => {
-    const second = keyedFrames(105, 'S1', 170000.005, 150000, 20);
-    expect(refusal(plain([], { before: second }))).toEqual({ reason: 'stationAmbiguous', found: 'S1' });
-    expect(refusal(plain([], { before: keyedFrames(105, 'S1', 170000.0004, 150000, 20) }))).toBeUndefined();
-  });
-
-  it('refuses a reading whose target, station or back bearing is not in the job, or has not the layout of every real one', () => {
-    const lost = (ids: typeof IDS): BuiltFrame[] => plain(readingFrames(130, 'P1', 1, Math.PI / 2, 20, ids));
-    expect(refusal(lost({ ...IDS, target: 99 }))).toEqual({ reason: 'unresolved', found: 'P1' });
-    expect(refusal(lost({ ...IDS, station: 99 }))).toEqual({ reason: 'unresolved', found: 'P1' });
-    expect(refusal(lost({ ...IDS, backBearing: 99 }))).toEqual({ reason: 'unresolved', found: 'P1' });
-    expect(refusal(plain(readingFrames(130, 'P1', 1, Math.PI / 2, 20, IDS)).map((f) => (f.type === 0x1d ? stationFrame(34, 'S1', 1.6, 1, 31, 30, 1.0001) : f)))).toEqual({ reason: 'unresolved', found: 'B1' });
-    expect(refusal(plain(readingFrames(130, 'P1', 1, Math.PI / 2, 7000, IDS)))).toEqual({ reason: 'unresolved', found: 'P1' });
-  });
-
   it('refuses readings of an instrument other than the SX10, whose corrections are known', () => {
-    expect(refusal(plain().map((f) => (f.type === 0x1c ? instrumentFrame(31, 'S9') : f)))).toEqual({ reason: 'instrument', found: 'S1' });
-  });
-
-  it('refuses a remote object, which is a point made from a base point and an offset', () => {
-    const remote = readingFrames(130, 'R1', 1, Math.PI / 2, 20, IDS);
-    expect(refusal(plain([...remote, { type: 0x89, seq: 132, body: [0, 1, 2, 3] }]))).toEqual({ reason: 'remoteObject', found: 'R1' });
+    expect(refusal(plain().map((f) => (f.type === 0x1c ? instrumentFrame(31, 'S9') : f)))).toEqual({ reason: 'instrument', found: 'B1' });
   });
 
   it('refuses a system that is not exactly the plain one or Lambert 72, and one that has no corrections record', () => {
@@ -205,6 +313,18 @@ describe('what a total station job is refused for', () => {
     expect(refusal(plain([{ type: 0x5d, seq: 410, body: [0, 1] }]))).toEqual({ reason: 'unknownRecord', found: '0x5d' });
   });
 });
+
+describe('a job of the version of 2019', () => {
+  it('is the same job with lower numbers for its later records: a deletion, a renaming and a feature', () => {
+    const frames = plain([...readingFrames(130, 'P1', 1, Math.PI / 2, 20, IDS), ...readingFrames(140, 'P2', 2, Math.PI / 2, 20, IDS), { type: 0xcd, seq: 150, owner: 130, body: [0, 0] }, renamingFrame(151, 140, 'N2')]);
+    const { job } = openJob(buildJob(frames, VERSION_2019)).job!.read(place);
+    expect(job).toEqual(read(frames).job);
+    expect(job!.points.map((p) => [p.number, p.doubts])).toEqual([['S1', undefined], ['B1', undefined], ['N2', undefined]]);
+  });
+});
+
+const hexOf = (bytes: readonly number[]): string => bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('');
+const bytesOf = (hex: string): number[] => (hex.match(/../gu) ?? []).map((pair) => parseInt(pair, 16));
 
 describe('a total station job on Lambert 72', () => {
   const RAD = Math.PI / 180;
@@ -237,19 +357,32 @@ describe('a total station job on Lambert 72', () => {
     expect(ground / 80).not.toBeCloseTo(1, 7);
     expect(Math.atan2(shot.x - station!.x, shot.y - station!.y)).toBeCloseTo(azimuth, 9);
     expect(shot.z).toBeCloseTo(station!.z! + 1.6 - 1.5 + (0.87 * 80 * 80) / (2 * EARTH), 6);
-    expect(job!.uncheckedStations).toEqual([]);
+    expect(job!.stations).toEqual([]);
     // Without the shot back the point is the same, but nothing confirms the direction, not even for the first station.
     const alone = read(survey(reading)).job!;
-    expect([alone.uncheckedStations, alone.points[2].x, alone.points[2].y]).toEqual([['1'], shot.x, shot.y]);
+    expect([alone.stations, alone.points[2].x, alone.points[2].y]).toEqual([[{ name: '1', kind: 'unchecked', miss: null, nail: null, points: 1 }], shot.x, shot.y]);
   });
 
-  it('refuses a station on a GPS point that is outside the grid, which has no place', () => {
-    const outside: PlaceOnGrid = (longitude, latitude, height) => (longitude > 4.349 && longitude < 4.3501 ? null : place(longitude, latitude, height));
-    expect(read(survey(readingFrames(130, 'P1', 1, Math.PI / 2, 20, IDS)), outside).refusal).toEqual({ reason: 'stationNoPoint', found: '1' });
+  it('gives no place to the points of a station on a GPS point that is outside the grid', () => {
+    const outside: PlaceOnGrid = (longitude, latitude, height) => (Math.abs(latitude - 50.8) < 1e-5 ? null : place(longitude, latitude, height));
+    const { job } = read(survey(readingFrames(130, 'P1', 1, Math.PI / 2, 20, IDS)), outside);
+    expect([job!.points.map((p) => p.number), job!.without]).toEqual([['2'], ['B1', '1', 'P1']]);
+    expect(job!.stations).toEqual([{ name: '1', kind: 'nowhere', miss: null, nail: null, points: 1 }]);
   });
 
-  it('refuses a plain job that has GPS points, which have no grid in it', () => {
-    const mixed = [...plainFrames(), ...antennaFrames(80, 81, 1.5, 0.112), ...baseFrames(100, 'B1', 50.8 * RAD, 4.35 * RAD, 60), ...gpsFrames(110, '1', ['ml'], [0, 0, 0], 105, 81, [0.012, 0.02]), ...tools('1')];
-    expect(read(mixed).refusal).toEqual({ reason: 'system', found: 'GPS' });
+  it('names the GPS points of a job in coordinates of its own, which have no place in it, and needs no grid', () => {
+    const mixed = plain([...antennaFrames(80, 81, 1.5, 0.112), ...baseFrames(200, 'G1', 50.8 * RAD, 4.35 * RAD, 60), ...gpsFrames(210, 'G2', ['ml'], [0, 0, 0], 205, 81, [0.012, 0.02])]);
+    const opened = openJob(buildJob(mixed)).job!;
+    expect(opened.needsGrid).toBe(false);
+    const { job } = opened.read(place);
+    expect([job!.points.map((p) => p.number), job!.without, job!.projection]).toEqual([['S1', 'B1'], ['G1', 'G2'], null]);
+  });
+
+  it('reads a job with the older height model, and says so', () => {
+    const older = survey().map((frame) => (frame.type === 0x28 || frame.type === 0x57 ? { ...frame, body: [...frame.body.slice(0, 3), ...bytesOf(withOlderHeights(hexOf(frame.body.slice(3))))] } : frame));
+    expect(older.filter((frame, i) => hexOf(frame.body) !== hexOf(survey()[i].body))).toHaveLength(2);
+    const { job } = read(older);
+    expect([job!.hasOlderHeights, read(survey()).job!.hasOlderHeights]).toEqual([true, false]);
+    expect(job!.points).toEqual(read(survey()).job!.points);
   });
 });

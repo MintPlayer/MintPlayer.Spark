@@ -76,6 +76,9 @@ export class SparkObjectPage {
   type = '';
   id = '';
 
+  /** Set when the page is left. A load that ends after that publishes nothing, and writes no address (#755). */
+  private destroyed = false;
+
   constructor(private readonly options: SparkObjectPageOptions) {
     // The query map too: Restore navigates from `?deleted=only` to the same path without it, and the object must
     // then be re-read as a live row. The first emission is synchronous, before a host's inputs are set, so an
@@ -90,6 +93,7 @@ export class SparkObjectPage {
       });
 
     inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
       if (!this.embedded()) this.seo.reset();
     });
   }
@@ -120,9 +124,9 @@ export class SparkObjectPage {
   /** (Re)loads the object and its type. */
   async load(): Promise<void> {
     this.errorMessage.set(null);
-    // A load overtaken by a move to another object publishes nothing.
+    // A load overtaken by a move to another object, or by leaving the page, publishes nothing.
     const type = this.type, id = this.id;
-    const stale = () => type !== this.type || id !== this.id;
+    const stale = () => this.destroyed || type !== this.type || id !== this.id;
     // The app is not stable until the load is done. Angular turns its transfer cache off at the first stable moment
     // after hydration (docs/spark_ssr_PRD.md SP3). Publishing schedules a change detection, which holds the app
     // unstable until it ran, so the attribute presenter's own reads start before this task ends.

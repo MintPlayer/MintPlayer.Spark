@@ -1,8 +1,9 @@
-import { Hatch, HatchLineEdge, Line, XYZ, type Entity } from '@mintplayer/mercator-cad';
+import { HandleSeed, Hatch, HatchLineEdge, Line, LwPolyline, LwPolylineVertex, numberParts, polyline3D, XY, XYZ, type Entity } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { BoundaryIndex, updateAssociative } from './associativity';
 import { DEFAULT_PLANE_FILL } from './fill-patterns';
 import { chainLoop, hatchFromDraft, planeSourceOf } from './plane';
+import { findRegion } from './plane-region';
 
 // An associative hatch follows its boundary (styles PRD D35, S4): regenerated in the command that moved it, and
 // non-associative, in place, when the boundary is broken open, erased or exploded, or the hatch itself is edited.
@@ -127,6 +128,69 @@ describe('updateAssociative', () => {
     expect(edge.start.y).toBeGreaterThan(Y + 2.5);
     expect(areaOf(withIsland, 1)).toBeCloseTo(4, 6);
     expect(withIsland.seedPoints[1].y).toBeCloseTo(Y + 4, 6);
+  });
+});
+
+describe('a 3D polyline as the boundary of a plane (D32 of the leftovers PRD)', () => {
+  /** A closed 3D polyline 10 by 6 with corners at different heights, handle 0x30, and the plane (0x31) made over it. */
+  function solidRectangle() {
+    const outline = polyline3D(
+      [[0, 0, 5], [10, 0, 6], [10, 6, 7], [0, 6, 8]].map(([x, y, z]) => new XYZ(X + x, Y + y, z)),
+      true,
+    );
+    outline.handle = 0x30;
+    numberParts(outline, new HandleSeed(0x500));
+    const draft = findRegion([planeSourceOf(outline, '30')!], [X + 5, Y + 3], false)!;
+    const hatch = hatchFromDraft(draft, DEFAULT_PLANE_FILL, () => outline);
+    hatch.handle = 0x31;
+    return { outline, hatch };
+  }
+
+  it('is a source, and the plane stays flat at its own height', () => {
+    const { outline, hatch } = solidRectangle();
+    expect(planeSourceOf(outline, '30')).toMatchObject({ closed: true });
+    expect(areaOf(hatch)).toBeCloseTo(60, 6);
+    expect(hatch.elevation).toBe(0);
+    expect(hatch.paths[0].entities.map(key)).toEqual(['30']);
+  });
+
+  it('is followed by the plane when a corner moves', () => {
+    const { outline, hatch } = solidRectangle();
+    outline.vertices[1].location = new XYZ(X + 12, Y, 6);
+    outline.vertices[2].location = new XYZ(X + 12, Y + 6, 7);
+    const result = updateAssociative([hatch], { changed: new Map([['30', outline]]), removed: new Set() }, () => null);
+    expect(result.regenerated).toEqual([hatch]);
+    expect(hatch.isAssociative).toBe(true);
+    expect(areaOf(hatch)).toBeCloseTo(72, 6);
+    expect(hatch.elevation).toBe(0);
+  });
+
+  it('is followed by the plane when a flat polyline that is its boundary becomes a 3D one under the same handle, and back', () => {
+    const flat = new LwPolyline();
+    flat.handle = 0x30;
+    flat.isClosed = true;
+    flat.vertices = [[0, 0], [10, 0], [10, 6], [0, 6]].map(([x, y]) => new LwPolylineVertex(new XY(X + x, Y + y)));
+    const draft = findRegion([planeSourceOf(flat, '30')!], [X + 5, Y + 3], false)!;
+    const hatch = hatchFromDraft(draft, DEFAULT_PLANE_FILL, () => flat);
+    hatch.handle = 0x31;
+    const { outline } = solidRectangle();
+    // The same plan with heights: the plane has nothing to follow, and stays as it is.
+    const raised = updateAssociative([hatch], { changed: new Map([['30', outline]]), removed: new Set() }, () => null);
+    expect(raised.regenerated).toEqual([hatch]);
+    expect(hatch.isAssociative).toBe(true);
+    expect(areaOf(hatch)).toBeCloseTo(60, 6);
+    // And the way back.
+    const back = updateAssociative([hatch], { changed: new Map([['30', flat]]), removed: new Set() }, () => null);
+    expect(back.regenerated).toEqual([hatch]);
+    expect(areaOf(hatch)).toBeCloseTo(60, 6);
+  });
+
+  it('makes the plane stand alone when the polyline is deleted', () => {
+    const { hatch } = solidRectangle();
+    const result = updateAssociative([hatch], { changed: new Map(), removed: new Set(['30']) }, () => null);
+    expect(result.detached).toEqual([hatch]);
+    expect(hatch.isAssociative).toBe(false);
+    expect(areaOf(hatch)).toBeCloseTo(60, 6);
   });
 });
 

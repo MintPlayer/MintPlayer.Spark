@@ -1,6 +1,19 @@
 <!-- Past the folder quota (D4): why New folder is off. The drawing list's own notices are the grid's, above this view. -->
 <spark-page-notifications [notifications]="folderNotices()" />
 
+<!-- What a library did to the items, and what there is to know of a survey: above the list, where it is seen (survey upload PRD D7). -->
+@for (result of uploadResults(); track result) {
+  <bs-alert [color]="result.warns ? 'warning' : 'info'" data-upload-result>
+    @for (line of result.lines; track $index) {
+      <p class="upload-result">{{ line }}</p>
+    }
+    @if (result.drawingId !== null) {
+      <button type="button" [color]="colors.primary" [title]="'app.uploadResultOpenTitle' | t" (click)="openResult(result)" data-upload-result-open>{{ 'app.uploadResultOpen' | t }}</button>
+    }
+    <button type="button" [color]="colors.secondary" [title]="'app.uploadResultCloseTitle' | t" (click)="closeResult(result)" data-upload-result-close>{{ 'app.uploadResultClose' | t }}</button>
+  </bs-alert>
+}
+
 <bs-file-manager
   [nodes]="nodes()"
   [(currentFolderId)]="folderId"
@@ -18,7 +31,6 @@
   [timeZone]="timeZone"
   [allowOperations]="allowOperations()"
   [allowUpload]="uploadable()"
-  [accept]="accept"
   [uploadNameOf]="uploadName"
   [(uploads)]="uploads"
   [hrefFor]="hrefFor()"
@@ -34,6 +46,11 @@
   data-library
 />
 
+<app-library-replace-dialog [question]="replaceQuestion()" (answered)="answerLibrary($event)" />
+
+@if (uploadable()) {
+  <p class="library-storage" data-library-upload-kinds>{{ 'app.uploadKinds' | t }}</p>
+}
 @if (storageText(); as storage) {
   <p class="library-storage" data-library-storage>{{ storage }}</p>
 }

@@ -1,6 +1,8 @@
-import { AppId, ExtendedData, Line, LwPolyline, Point, XY, XYZ, type Entity, type ExtendedDataRecord } from '@mintplayer/mercator-cad';
+import { AppId, ExtendedData, Line, LwPolyline, Point, Polyline3D, XY, XYZ, type Entity, type ExtendedDataRecord } from '@mintplayer/mercator-cad';
 import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
 import { FLOOR_LEVEL, ROOT_LEVEL } from '@mintplayer/mercator-render';
+import { cornerHeights, sameHeight, withCornerHeights } from './corner-heights';
+import { entityPolyline, flipsX } from './entity-polyline';
 import { isPointEntity, movePointTo, symbolInsert } from './point-symbols';
 
 // Nodes (docs/mercator_PRD.md D11, §5.42): a vertex keeps its own coordinate, always, and may name a node that other
@@ -32,15 +34,26 @@ export type NodeOp =
   | { readonly op: 'linkVertices'; readonly tolerance: number }
   | { readonly op: 'detachAll'; /** With no selection: every entity of the drawing, after a confirmation (D11). */ readonly drawing?: true };
 
-/** One vertex of an entity that can be linked: where it is, and how to move it. */
+/**
+ * One vertex of an entity that can be linked: where it is, how high (null for no height), and how to move it in the plan. Its
+ * height changes through `withCornerHeights`, because a flat polyline may have to become a 3D one for it.
+ */
 export interface VertexSlot {
   readonly index: number;
   readonly at: Vec2;
+  readonly height: number | null;
   move(to: Vec2): void;
 }
 
-/** The vertices an entity can link: a line's two ends, a polyline's vertices, a point's location. Others have none. */
+/** The vertices an entity can link: a line's two ends, a polyline's vertices, flat or 3D, a point's location. Others have none. */
 export function vertexSlots(entity: Entity): VertexSlot[] {
+  const slots = planSlots(entity);
+  if (slots.length === 0) return [];
+  const heights = cornerHeights(entity);
+  return slots.map((slot) => ({ ...slot, height: heights[slot.index] ?? null }));
+}
+
+function planSlots(entity: Entity): Omit<VertexSlot, 'height'>[] {
   if (entity instanceof Line) {
     return [
       { index: 0, at: [entity.startPoint.x, entity.startPoint.y], move: (to) => (entity.startPoint = new XYZ(to[0], to[1], entity.startPoint.z)) },
@@ -48,11 +61,23 @@ export function vertexSlots(entity: Entity): VertexSlot[] {
     ];
   }
   if (entity instanceof LwPolyline) {
+    // A polyline whose normal is turned down holds its x mirrored.
+    const side = flipsX(entity.normal) ? -1 : 1;
+    return entity.vertices.map((vertex, index) => ({
+      index,
+      at: [side * vertex.location.x, vertex.location.y] as Vec2,
+      move: (to: Vec2) => {
+        vertex.location = new XY(side * to[0], to[1]);
+      },
+    }));
+  }
+  // One drawn as a curve beside its corners has none to link.
+  if (entity instanceof Polyline3D && entityPolyline(entity) !== null) {
     return entity.vertices.map((vertex, index) => ({
       index,
       at: [vertex.location.x, vertex.location.y] as Vec2,
       move: (to: Vec2) => {
-        vertex.location = new XY(to[0], to[1]);
+        vertex.location = new XYZ(to[0], to[1], vertex.location.z);
       },
     }));
   }
@@ -212,15 +237,30 @@ export function connectVertices(entities: readonly Entity[], tolerance: number, 
 }
 
 /**
- * The links a drawing tool makes (linked mode, §5.42): a vertex of a new entity at a point the tool snapped to shares
- * a node with the vertices there, in `existing` (which then change, and are returned) and in the new entities.
+ * A place a drawing tool snapped to, and the height chosen there (docs/mercator_leftovers_PRD.md D28); null or absent when nothing
+ * there has one.
  */
-export function linkNew(added: readonly Entity[], existing: readonly Entity[], snapped: readonly Vec2[], tolerance: number, junction: () => NodeId): Set<Entity> {
+export type SnappedPlace = readonly [x: number, y: number, height?: number | null];
+
+/**
+ * The links a drawing tool makes (linked mode, §5.42): a vertex of a new entity at a point the tool snapped to shares
+ * a node with the vertices there, in `existing` (which then change, and are returned) and in the new entities. Where vertices
+ * lie above each other, it shares the node of those at the height that was chosen, and of none when that height is nobody's (D28).
+ */
+export function linkNew(added: readonly Entity[], existing: readonly Entity[], snapped: readonly SnappedPlace[], tolerance: number, junction: () => NodeId): Set<Entity> {
   if (snapped.length === 0) return new Set();
   const news = new Set(added);
-  const groups = coincident(slotsOfAll([...added, ...existing]), tolerance).filter(
-    (group) => group.some((slot) => news.has(slot.entity)) && snapped.some((point) => distance(point, group[0].vertex.at) <= tolerance),
-  );
+  const groups = coincident(slotsOfAll([...added, ...existing]), tolerance).flatMap((group) => {
+    if (!group.some((slot) => news.has(slot.entity))) return [];
+    const places = snapped.filter((place) => distance([place[0], place[1]], group[0].vertex.at) <= tolerance);
+    if (places.length === 0) return [];
+    const height = places[places.length - 1][2] ?? null;
+    const there = group.filter((slot) => !news.has(slot.entity));
+    const level = height === null ? there : there.filter((slot) => slot.vertex.height !== null && sameHeight(slot.vertex.height, height));
+    const kept = new Set(level.length > 0 ? level : there.filter((slot) => slot.vertex.height === null));
+    const sharing = group.filter((slot) => news.has(slot.entity) || kept.has(slot));
+    return sharing.length > 1 ? [sharing] : [];
+  });
   const { changed } = share(groups, junction);
   for (const entity of news) changed.delete(entity);
   return changed;
@@ -233,30 +273,68 @@ export function nodeMembers(entities: readonly Entity[], node: NodeId): { entity
   return members;
 }
 
-/** Moves a node: every vertex that names it, and the point entity when it is the node. Returns the entities it changed. */
-export function moveNode(entities: readonly Entity[], node: NodeId, to: Vec2): Set<Entity> {
-  const changed = new Set<Entity>();
+/**
+ * A node's height, before and after (docs/mercator_leftovers_PRD.md D28). Only the vertices that were at the height before follow:
+ * one that was given no height, or another, keeps what it has.
+ */
+export interface HeightMove {
+  readonly was: number | null;
+  readonly now: number | null;
+}
+
+/** A node that moves: where to, and to which height when that changes. */
+export interface NodeMove {
+  readonly node: NodeId;
+  readonly to: Vec2;
+  readonly height?: HeightMove;
+}
+
+/**
+ * Moves a node: every vertex that names it, and the point entity when it is the node. Returns the entities it changed, each with
+ * what it is now: itself, or the 3D polyline a flat one became because its corners are no longer at one height. A polyline with an
+ * arc keeps its one height.
+ */
+export function moveNode(entities: readonly Entity[], node: NodeId, to: Vec2, height?: HeightMove): Map<Entity, Entity> {
+  const changed = new Map<Entity, Entity>();
+  const raised = new Map<Entity, Map<number, number | null>>();
   for (const { entity, vertex } of nodeMembers(entities, node)) {
     vertex.move(to);
-    changed.add(entity);
+    changed.set(entity, entity);
+    if (height === undefined || !sameHeight(vertex.height, height.was)) continue;
+    const corners = raised.get(entity) ?? new Map<number, number | null>();
+    raised.set(entity, corners.set(vertex.index, height.now));
   }
-  for (const entity of changed) {
-    if (isPointEntity(entity)) continue;
-    const links = linksOf(entity);
+  for (const entity of changed.keys()) {
+    const now = withCornerHeights(entity, raised.get(entity) ?? new Map()) ?? entity;
+    changed.set(entity, now);
+    if (isPointEntity(now)) continue;
+    const links = linksOf(now);
     for (const [index, link] of links) if (link.node === node) links.set(index, { node, at: [to[0], to[1]] });
-    setLinks(entity, links);
+    setLinks(now, links);
   }
   return changed;
 }
 
 /**
- * A grip edit moved nodes (§5.42): every vertex that names one moves, in every entity given. The selected entities
- * are among them, whether they hold a hot grip or not, so a selected neighbour of the grip's entity does not keep a
- * vertex at the node's old point. Returns the entities that changed.
+ * Nodes moved (§5.42), by a grip or because their point was corrected: every vertex that names one moves, in every entity
+ * given. The selected entities are among them, whether they hold a hot grip or not, so a selected neighbour of the grip's entity
+ * does not keep a vertex at the node's old point. Returns the entities that changed, each with what it is now (`moveNode`).
  */
-export function followNodes(entities: readonly Entity[], moves: readonly { readonly node: NodeId; readonly to: Vec2 }[]): Set<Entity> {
-  const changed = new Set<Entity>();
-  for (const { node, to } of moves) for (const entity of moveNode(entities, node, to)) changed.add(entity);
+export function followNodes(entities: readonly Entity[], moves: readonly NodeMove[]): Map<Entity, Entity> {
+  const changed = new Map<Entity, Entity>();
+  let now = [...entities];
+  // Which entity each one started as: a flat polyline can become a 3D one at its first node, and move again at its second.
+  const first = new Map<Entity, Entity>(now.map((entity) => [entity, entity]));
+  for (const { node, to, height } of moves) {
+    const moved = moveNode(now, node, to, height);
+    if (moved.size === 0) continue;
+    for (const [before, after] of moved) {
+      const original = first.get(before)!;
+      first.set(after, original);
+      changed.set(original, after);
+    }
+    now = now.map((entity) => moved.get(entity) ?? entity);
+  }
   return changed;
 }
 
@@ -318,6 +396,21 @@ export function syncLinks(entity: Entity): void {
     if (slot !== undefined) links.set(index, { node: link.node, at: [slot.at[0], slot.at[1]] });
   }
   setLinks(entity, links);
+}
+
+/**
+ * Frees the links of the corners whose height was typed (docs/mercator_leftovers_PRD.md D30), as a typed X or Y frees them:
+ * `before` are the corners' heights as they were (`cornerHeights`). The count freed.
+ */
+export function detachRaised(entity: Entity, before: readonly (number | null)[]): number {
+  if (isPointEntity(entity)) return 0;
+  const links = linksOf(entity);
+  let freed = 0;
+  cornerHeights(entity).forEach((height, index) => {
+    if (index < before.length && !sameHeight(height, before[index]) && links.delete(index)) freed++;
+  });
+  if (freed > 0) setLinks(entity, links);
+  return freed;
 }
 
 /** Frees the links whose vertex a change moved away from its node (a grip that moves a whole line, say). The count freed. */

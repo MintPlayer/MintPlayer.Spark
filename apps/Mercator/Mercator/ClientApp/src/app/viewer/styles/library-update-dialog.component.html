@@ -1,0 +1,81 @@
+<!-- Always mounted and opened through the page's signal, so its modal animates. -->
+<bs-modal [open]="open()" (openChange)="$event || !open() ? null : updates().close()">
+  <ng-container *bsModalHeader>{{ 'app.updateFromLibrary' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the choices need their own <bs-form> for their styles. -->
+    <bs-form data-update-styles>
+      <p class="lead-in">{{ 'app.updateFromLibraryLead' | t }}</p>
+      @if (!page().library.library().complete) {
+        <bs-alert color="warning" data-update-unread>{{ 'app.updateFromLibraryUnread' | t }}</bs-alert>
+      }
+      <bs-table>
+        <thead>
+          <tr>
+            <th scope="col" class="tick">
+              <bs-checkbox
+                [checked]="all()"
+                [indeterminate]="some()"
+                (checkedChange)="updates().tickAll($event)"
+                [disabled]="updates().tickable().length === 0"
+                [title]="'app.updateTickAllTitle' | t"
+                [inputLabel]="'app.updateTickAllTitle' | t"
+                data-update-all
+              ></bs-checkbox>
+            </th>
+            <th scope="col">{{ 'app.updateBefore' | t }}</th>
+            <th scope="col">{{ 'app.updateAfter' | t }}</th>
+            <th scope="col">{{ 'app.updateItem' | t }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of updates().rows(); track row.id) {
+            <tr [class.left-out]="!row.ticked" [attr.data-update-item]="row.copy.name" [attr.data-update-reason]="row.reason">
+              <td class="tick">
+                <bs-checkbox
+                  [checked]="row.ticked"
+                  (checkedChange)="updates().tick(row.id, $event)"
+                  [disabled]="row.chosen === null"
+                  [title]="'app.updateTickTitle' | t"
+                  [inputLabel]="nameOf(row)"
+                  data-update-tick
+                ></bs-checkbox>
+              </td>
+              <td class="shape"><app-style-picture [picture]="row.before" [box]="row.box" [label]="'app.updateBefore' | t" data-update-before /></td>
+              <td class="shape">
+                @if (row.after) {
+                  <app-style-picture [picture]="row.after" [box]="row.box" [label]="'app.updateAfter' | t" data-update-after />
+                }
+              </td>
+              <td>
+                <div class="about">
+                  <strong>{{ nameOf(row) }}</strong>
+                  <small>{{ kinds[row.copy.kind] | t }}. {{ reasonOf(row) }}</small>
+                  @if (row.matches.length > 1) {
+                    <bs-select [title]="'app.updateChooseLibraryTitle' | t" [ngModel]="row.chosen?.id ?? ''" (ngModelChange)="updates().choose(row.id, $event)" data-update-library>
+                      <option [ngValue]="''" disabled>{{ 'app.updateChooseLibrary' | t }}</option>
+                      @for (match of row.matches; track match.id) {
+                        <option [ngValue]="match.id">{{ optionOf(match) }}</option>
+                      }
+                    </bs-select>
+                  }
+                  @if (choosable(row)) {
+                    <button type="button" [color]="colors.secondary" [title]="'app.updateChooseTitle' | t" (click)="page().chooseForUpdate(row.id)" data-update-choose>{{ 'app.updateChoose' | t }}</button>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </bs-table>
+      @if (updates().searching()) {
+        <p class="lead-in" role="status" data-update-searching>{{ 'app.updateFromLibrarySearching' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.updateFromLibraryCancelTitle' | t" (click)="updates().close()" data-update-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [title]="'app.updateFromLibraryOkTitle' | t" [disabled]="updates().ticked().length === 0" (click)="updates().confirm()" data-update-ok>
+      {{ 'app.updateFromLibraryOk' | t }}
+    </button>
+  </ng-container>
+</bs-modal>

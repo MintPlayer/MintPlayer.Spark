@@ -1,13 +1,14 @@
 // Trimble's binary `.job` (docs/mercator_surveying_PRD.md F9, D34): the container, and the rule that a file Mercator doesn't fully
 // understand is refused. The format is undocumented and its records carry no length, so a misread file gives numbers that look
-// right. Everything here is therefore as strict as the real files allow: one known version, a list of the record types seen in real
-// files, a frame only where the bytes around it look like the ones of every real frame, and the checksum at the end of each.
+// right. Everything here is therefore as strict as the real files allow: the two known versions, a list of the record types seen in
+// real files, a frame only where the bytes around it look like the ones of every real frame, and the checksum at the end of each.
+// What concerns one point or one station refuses no job (docs/mercator_survey_upload_PRD.md D10): the readers of the points say so.
 
 /** Why a `.job` is not read (D34). The text for each is the app's; `found` says what was found, to fill in. */
 export type JobRefusalReason =
   /** Not a Trimble job at all, or cut off. */
   | 'notJob'
-  /** Another version of the file format than the one that was checked. */
+  /** Another version of the file format than the ones that were checked. */
   | 'version'
   /** The records don't form the rows of a real file. */
   | 'broken'
@@ -15,33 +16,8 @@ export type JobRefusalReason =
   | 'unknownRecord'
   /** A coordinate system or height model other than Belgian Lambert 72 with NGI's grid and hBG18, or the job's own plain one (scale 1). */
   | 'system'
-  // The total station's (S11, D34). Each says what was found: the name of the station or of the point.
-  /** A station set up on no known point: its position and orientation come from a computation that is not repeated. */
-  | 'freeStation'
-  /** A station that scanned. */
-  | 'scanStation'
-  /** A point that was given another name afterwards, so that the names of its readings can't be trusted. */
-  | 'renamed'
-  /** A point made from a base point and an offset on an object. */
-  | 'remoteObject'
-  /** Readings made with an instrument whose corrections are not known. */
-  | 'instrument'
-  /** A reading whose station, target, weather or back bearing is not in the job, or has not the layout of every real one. */
-  | 'unresolved'
-  /** A station on a name that has no point with a position before it. */
-  | 'stationNoPoint'
-  /** A station on a name whose points disagree, and whose check does not tell which is meant. */
-  | 'stationAmbiguous'
-  /** A station whose shot back to a known point does not land on it. */
-  | 'stationCheck'
-  /** A baseline whose base station has no position in the job. */
-  | 'noBase'
-  /** A point that is neither measured with GPS nor a base station. */
-  | 'noPosition'
-  /** Two live measurements of one name: only the JobXML says which counts. */
-  | 'ambiguous'
-  /** An antenna height measured in a way that isn't known. */
-  | 'antenna';
+  /** Readings made with an instrument whose corrections are not known: every point would be a little wrong, and nothing would show it. */
+  | 'instrument';
 
 export interface JobRefusal {
   readonly reason: JobRefusalReason;
@@ -61,8 +37,15 @@ export interface JobFrame {
   readonly body: Uint8Array;
 }
 
-/** The version of the file format that was checked against real files: format, software and database version. */
-const KNOWN_VERSION = [4, 19, 7] as const;
+/**
+ * The versions of the file format that were checked against real files: format, software and database version. The one of 2019 is the
+ * same format, but the numbers of its records are 2 lower from 0xcb on (docs/mercator_survey_upload_PRD.md F8): its deletion is 0xcb,
+ * for instance, and not 0xcd. Their owners, lengths and first bytes are the same in all 35 real files.
+ */
+const KNOWN_VERSIONS: readonly { readonly version: readonly [number, number, number]; readonly typeOf: (type: number) => number }[] = [
+  { version: [4, 19, 7], typeOf: (type) => type },
+  { version: [4, 5138, 10], typeOf: (type) => (type >= 0xcb ? type + 2 : type) },
+];
 const MAGIC = 'Trimble General Survey Journal';
 /** The header is 50 bytes, and the first frame follows two bytes of zeros. */
 const HEADER = 50;
@@ -81,7 +64,8 @@ const NEVER_READ: ReadonlySet<number> = new Set([0x97, 0x80]);
 const KNOWN_RECORDS: ReadonlySet<number> = new Set([
   0x00, 0x01, 0x02, 0x08, 0x0f, 0x1f, 0x20, 0x21, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2d, 0x2e, 0x2f, 0x31, 0x32, 0x33, 0x36, 0x37, 0x39, 0x3b,
   0x42, 0x44, 0x46, 0x48, 0x49, 0x4b, 0x4d, 0x4e, 0x4f, 0x50, 0x52, 0x55, 0x57, 0x58, 0x5e, 0x60, 0x75, 0x7d, 0x7e, 0x7f, 0x80, 0x92, 0x97, 0x9c, 0xa4,
-  0xbb, 0xc4, 0xcd, 0xce, 0xd0, 0xd1, 0xd3,
+  // 0xc8 belongs to the job or to another of its kind, never to a point, a reading or a station (5 real files).
+  0xbb, 0xc4, 0xc8, 0xcd, 0xce, 0xd0, 0xd1, 0xd3,
   // The total station's: points with keyed coordinates (0x11) and angles only (0x16), readings (0x15), the weather (0x1a), the back
   // bearing (0x1b), the instrument (0x1c), the station (0x1d), the target (0x87), the residuals of a back sight (0x5c) and of a free
   // station (0x76, 0x78), a remote object (0x89), and the records of a scan and of the photographs.
@@ -97,7 +81,8 @@ export function readJobFrames(bytes: Uint8Array): JobFramesResult {
   if (bytes.length < HEADER + 2 || !startsWith(bytes, MAGIC)) return refuse('notJob', '');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const version = [view.getUint16(43, true), view.getUint16(45, true), bytes[47]];
-  if (version.some((part, i) => part !== KNOWN_VERSION[i])) return refuse('version', version.join('.'));
+  const known = KNOWN_VERSIONS.find((one) => one.version.every((part, i) => part === version[i]));
+  if (known === undefined) return refuse('version', version.join('.'));
   // The two bytes before the first frame are zero, as the two bytes before every frame are.
   if (bytes[HEADER] !== 0 || bytes[HEADER + 1] !== 0) return refuse('broken', 'header');
 
@@ -120,7 +105,7 @@ export function readJobFrames(bytes: Uint8Array): JobFramesResult {
   const frames: JobFrame[] = [];
   let damaged: string | null = null;
   starts.forEach((at, index) => {
-    const type = view.getUint16(at + 5, true);
+    const type = known.typeOf(view.getUint16(at + 5, true));
     const seq = view.getUint16(at + 7, true);
     const end = index + 1 < starts.length ? starts[index + 1] - 2 - 4 : bytes.length;
     const kept = !NEVER_READ.has(type);
@@ -158,6 +143,9 @@ function startsWith(bytes: Uint8Array, text: string): boolean {
   for (let i = 0; i < text.length; i++) if (bytes[i] !== text.charCodeAt(i)) return false;
   return true;
 }
+
+/** Whether bytes are the start of a job of Trimble Survey Controller, the older software of Trimble Access. Mercator does not read it. */
+export const isControllerJob = (bytes: Uint8Array): boolean => startsWith(bytes, 'Trimble Survey Controller') && bytes.length >= 'Trimble Survey Controller'.length;
 
 /** Whether bytes are the start of a Trimble `.job`, whatever its version. */
 export const isJobFile = (bytes: Uint8Array): boolean => bytes.length >= HEADER && startsWith(bytes, MAGIC);

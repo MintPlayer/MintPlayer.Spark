@@ -103,7 +103,7 @@ describe('selectionProperties (§5.38)', () => {
     expect(row(rows, 'radius').value).toBe(2);
     expect(row(rows, 'diameter')).toMatchObject({ value: 4, readOnly: false });
     expect(row(rows, 'circumference')).toMatchObject({ readOnly: true });
-    expect(row(rows, 'area')).toMatchObject({ readOnly: false });
+    expect(row(rows, 'area')).toMatchObject({ readOnly: true });
     expect(row(rows, 'area').value as number).toBeCloseTo(4 * Math.PI);
   });
 
@@ -254,14 +254,14 @@ describe('applyProperties (§5.38)', () => {
     expect(l.lineTypeScale).toBe(1);
   });
 
-  it("sets a circle's radius by its diameter or its area", () => {
+  it("sets a circle's radius by its diameter, and refuses its area, which is calculated (leftovers PRD D9)", () => {
     const c = circle(1);
     applyProperties(c, [{ key: 'diameter', value: 10 }], tables);
     expect(c.radius).toBe(5);
-    applyProperties(c, [{ key: 'area', value: Math.PI * 9 }], tables);
-    expect(c.radius).toBeCloseTo(3);
+    expect(applyProperties(c, [{ key: 'area', value: Math.PI * 9 }], tables)).toEqual(['area']);
+    expect(c.radius).toBe(5);
     expect(applyProperties(c, [{ key: 'diameter', value: 0 }], tables)).toEqual(['diameter']);
-    expect(c.radius).toBeCloseTo(3);
+    expect(c.radius).toBe(5);
   });
 
   it('sets a text, a polyline flag and an insert scale', () => {

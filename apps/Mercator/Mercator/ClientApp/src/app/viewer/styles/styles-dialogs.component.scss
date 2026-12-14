@@ -11,6 +11,23 @@
   font-size: 0.8125rem;
 }
 
+.picker-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.picker-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.picker-folder {
+  opacity: 0.7;
+}
+
 .meta {
   text-align: right;
   opacity: 0.7;

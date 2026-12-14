@@ -5,10 +5,12 @@ using System.Text.Json;
 using Mercator.Actions;
 using Mercator.CustomActions;
 using Mercator.Entities;
+using Mercator.LookupReferences;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
@@ -21,6 +23,7 @@ using MintPlayer.Spark.EditorHosting;
 using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
+using Raven.Client.Documents.Operations.Indexes;
 
 namespace Mercator.Tests;
 
@@ -215,6 +218,20 @@ public sealed class DrawingServiceTests : MercatorTest
         return records;
     }
 
+    /// <summary>How a cell is answered to a browser that accepts <paramref name="accept"/> and has the one with <paramref name="etag"/>.</summary>
+    private static async Task<(int Status, string ETag)> CellAnswerAsync(ServiceProvider sp, string key, string generation, string cell, string accept, string? etag = null)
+    {
+        using var scope = sp.CreateScope();
+        var result = await scope.ServiceProvider.GetRequiredService<DrawingService>().GetCellAsync(key, generation, cell, default);
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        context.Request.Headers.Accept = accept;
+        if (etag is not null) context.Request.Headers.IfNoneMatch = etag;
+        using var body = new AsyncOnlyStream();
+        context.Response.Body = body;
+        await result.ExecuteAsync(context);
+        return (context.Response.StatusCode, context.Response.Headers.ETag.ToString());
+    }
+
     /// <summary>The drawing as the editor receives it: the content result written into a response body.</summary>
     private static async Task<JsonElement> ReadAsync(ServiceProvider sp, string key)
     {
@@ -350,17 +367,19 @@ public sealed class DrawingServiceTests : MercatorTest
         await CreateAsync(sp);
 
         var refusal = await DrawingQuotaRefusalAsync(sp);
-        refusal.Should().Be("You have 1 drawings, the most allowed is 1. Delete one first.");
+        refusal!.English.Should().Be("You have 1 drawings, the most allowed is 1. Delete one first.");
         var result = await Call(sp, s => s.CreateAsync(new CreateDrawingRequest("Second", null, null, null), default));
         Status(result).Should().Be(409);
         Body(result).GetProperty("code").GetString().Should().Be("quota.drawings");
+        // D19: the numbers go with the code, and the page has the text.
+        Body(result).GetProperty("args").EnumerateArray().Select(a => a.GetInt32()).Should().Equal(1, 1);
 
         using var session = Store.OpenSession();
         (await session.CountAsync(session.Query<Drawing>())).Should().Be(1);
         (await session.CountAsync(session.Query<DrawingContent>())).Should().Be(0);
     }
 
-    private static Task<string?> DrawingQuotaRefusalAsync(ServiceProvider sp)
+    private static Task<MercatorRefusal?> DrawingQuotaRefusalAsync(ServiceProvider sp)
         => Call(sp, s => s.DrawingQuotaRefusalAsync("users/1", default));
 
     /// <summary>A dependency the code under test must not call.</summary>
@@ -468,6 +487,7 @@ public sealed class DrawingServiceTests : MercatorTest
         {
             "get_Retry" => retry,
             "get_Client" => client,
+            "GetTranslatedMessage" => args?[0],
             _ => throw new NotSupportedException($"{targetMethod?.Name} was not expected to be called."),
         };
     }
@@ -941,6 +961,14 @@ public sealed class DrawingServiceTests : MercatorTest
         (await CellRecordsAsync(sp, key, import.State!, "1F:0:0:0")).Keys.Should().BeEquivalentTo(["A1", "A2"]);
         // The viewer's cache takes the bytes as stored, and inflates them itself (§5.17).
         (await CellRecordsAsync(sp, key, import.State!, "1F:0:0:0", asStored: true)).Keys.Should().BeEquivalentTo(["A1", "A2"]);
+        // Each form has its own ETag: a 304 for the other one would make the browser use the form it has.
+        var (_, inflated) = await CellAnswerAsync(sp, key, import.State!, "1F:0:0:0", "*/*");
+        var (_, stored) = await CellAnswerAsync(sp, key, import.State!, "1F:0:0:0", "application/gzip");
+        stored.Should().NotBe(inflated);
+        (await CellAnswerAsync(sp, key, import.State!, "1F:0:0:0", "application/gzip", inflated)).Should().Be((200, stored));
+        (await CellAnswerAsync(sp, key, import.State!, "1F:0:0:0", "*/*", stored)).Should().Be((200, inflated));
+        (await CellAnswerAsync(sp, key, import.State!, "1F:0:0:0", "application/gzip", stored)).Should().Be((304, stored));
+        (await CellAnswerAsync(sp, key, import.State!, "1F:0:0:0", "*/*", inflated)).Should().Be((304, inflated));
         // The old generation is gone, and the totals match what is stored.
         (await ChunkKeysAsync(key)).Should().BeEquivalentTo(["b", "c"]);
         using (var session = Store.OpenSession())
@@ -968,6 +996,70 @@ public sealed class DrawingServiceTests : MercatorTest
         using var session = Store.OpenSession();
         (await session.LoadAsync<Drawing>(DrawingService.DrawingId(key)))!.Crs.Should().Be("EPSG:3812");
         (await session.LoadAsync<DrawingContent>(DrawingService.ContentId(key)))!.Version.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task A_replaced_drawing_has_every_tab_open_it_again()
+    {
+        // docs/mercator_library_update_PRD.md S5: a tab that kept the old records would save them into the new content.
+        var sp = Container(new User("users/1"));
+        var key = await CreateAsync(sp);
+        Status(await ApplyAsync(sp, key, 1, UpsertIn("pack:0", "B1"))).Should().Be(200);
+        var tab = new LiveSocket();
+        var run = sp.GetRequiredService<DrawingChannels>().RunAsync(key, tab, default);
+
+        (await CommitImportAsync(sp, await ImportAsync(sp, "users/1", key, 2))).Succeeded.Should().BeTrue();
+        using (var message = JsonDocument.Parse(await tab.NextAsync()))
+        {
+            message.RootElement.GetProperty("type").GetString().Should().Be("restored");
+            message.RootElement.GetProperty("version").GetInt64().Should().Be(3);
+        }
+
+        tab.Close();
+        await run;
+    }
+
+    [Fact]
+    public async Task The_list_names_the_folder_each_drawing_is_in()
+    {
+        // docs/mercator_library_update_PRD.md D9: two libraries of one name are told apart by their folders.
+        var sp = Container(new User("users/1"));
+        using (var session = Store.OpenSession())
+        {
+            await session.StoreAsync(new Folder { Id = "folders/symbols", Name = "Symbols", CreatedBy = "users/1" });
+            await session.SaveChangesAsync();
+        }
+        Status(await Call(sp, s => s.CreateAsync(new CreateDrawingRequest("Trees", null, null, null, EMercatorDrawingKind.StyleDrawing, "folders/symbols"), default))).Should().Be(200);
+        Status(await Call(sp, s => s.CreateAsync(new CreateDrawingRequest("Wells", null, null, null, EMercatorDrawingKind.StyleDrawing), default))).Should().Be(200);
+
+        var listed = Body(await Call(sp, s => s.ListAsync("StyleDrawing", default))).GetProperty("drawings").EnumerateArray()
+            .ToDictionary(d => d.GetProperty("name").GetString()!, d => d.GetProperty("folder").GetString());
+        listed["Trees"].Should().Be("Symbols");
+        listed["Wells"].Should().BeNull();
+    }
+
+    [SkippableFact]
+    public async Task The_list_has_a_library_made_just_before_also_while_the_index_lags_behind()
+    {
+        Skip.IfNot(Store.ProviderName == SparkStoreProviders.RavenDb, "An index that lags behind a write is RavenDB's.");
+        // docs/mercator_library_update_PRD.md D21: an open drawing asks for the list once, so a library missing from that
+        // answer is taken for gone, and no message says that its symbols have changed.
+        var sp = Container(new User("users/1"));
+        async Task MakeAsync(string name)
+            => Status(await Call(sp, s => s.CreateAsync(new CreateDrawingRequest(name, null, null, null, EMercatorDrawingKind.StyleDrawing), default))).Should().Be(200);
+        async Task<List<string?>> NamesAsync()
+            => [.. Body(await Call(sp, s => s.ListAsync("StyleDrawing", default))).GetProperty("drawings").EnumerateArray().Select(d => d.GetProperty("name").GetString())];
+
+        await MakeAsync("Trees");
+        (await NamesAsync()).Should().BeEquivalentTo(["Trees"]);
+
+        var maintenance = Store.AsRavenStore().Maintenance;
+        await maintenance.SendAsync(new StopIndexingOperation());
+        await MakeAsync("Wells");
+        var names = NamesAsync();
+        await Task.WhenAny(names, Task.Delay(TimeSpan.FromSeconds(1)));
+        await maintenance.SendAsync(new StartIndexingOperation());
+        (await names).Should().BeEquivalentTo(["Trees", "Wells"]);
     }
 
     [Fact]

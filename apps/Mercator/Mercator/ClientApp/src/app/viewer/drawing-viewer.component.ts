@@ -87,9 +87,13 @@ import {
   GRIP_OBJECT_LIMIT,
   gripCommand,
   guideSnapKind,
+  type HeightBox,
+  type HeightChoice,
   HiddenObjects,
   isOrganiseChange,
   layerFilter,
+  type PlacedCorner,
+  type PlaceHeight,
   type PlaneDraft,
   type PanelField,
   type PointPanel,
@@ -109,8 +113,10 @@ import {
   selectionModeOf,
   SelectionSet,
   selectionOfGroups,
+  SAME_HEIGHT,
   SNAP_GLYPHS,
   SnapCellSet,
+  type SnappedPlace,
   type CommandOp,
   type InverseOp,
   type CommandRequest,
@@ -169,6 +175,7 @@ import { firstValueFrom } from 'rxjs';
 import { AID_KINDS, AID_TOGGLES, LINK_TOGGLE, inputSettings, loadAids, saveAids, type AidToggle, type DraftingAids } from './drafting-aids';
 import { DraftingTogglesComponent } from './drafting-toggles.component';
 import { DynamicInputComponent } from './dynamic-input.component';
+import { HeightChoiceComponent } from './height-choice.component';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
 import { EXPORT_EXTENSIONS, ExportDialogComponent } from './export-dialog.component';
 import { AxisIndicatorComponent } from './axis-indicator.component';
@@ -177,6 +184,7 @@ import { TextEditorComponent, type EditorCanvas, type TextEditorTarget } from '.
 import { UcsController } from './ucs-controller';
 import { UcsPanelComponent } from './ucs-panel.component';
 import { loadHeightModel } from './points/height-model';
+import { headOf, isDrawingFile, latin1 } from '../import/file-kind';
 import { loadLambertGrid } from './crs/lambert-grid';
 import { axesOverlay, arrowRotations, gridPath as ucsGridPath, isTurned, readoutPoint, windowPolygon } from './ucs-view';
 import type { ImportIntoRequest, ImportIntoResponse, ImportPlacedResponse } from '../import/import-into.protocol';
@@ -187,7 +195,6 @@ import { PointsHost, typedPointNumber } from './points/points-host';
 import { ImportPointsDialogComponent } from './points/import-points-dialog.component';
 import { ImportPointsHost, type PointsImported } from './points/import-points-host';
 import { plannedPaths, plannedTransform } from './points/planned-lines';
-import { HEAD_BYTES, isDrawingFile } from './points/points-file';
 import { FitDialogComponent } from './fit/fit-dialog.component';
 import { FitHost } from './fit/fit-host';
 import { PasteSpecialDialogComponent } from './fit/paste-special-dialog.component';
@@ -205,7 +212,7 @@ import type { TextOp } from './worker/text-ops';
 import type { UcsRefusal } from './worker/ucs-protocol';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
 import { planeFillOf, planeSourcesNear } from './plane-host';
-import { PropertiesPanelComponent, type PanelEdit } from './properties-panel.component';
+import { PropertiesPanelComponent, type CornerEdit, type PanelEdit } from './properties-panel.component';
 import { QuickSelectComponent } from './quick-select.component';
 import { CommentDialogComponent } from './comment-dialog.component';
 import { SnapshotsDialogComponent } from './snapshots-dialog.component';
@@ -218,11 +225,12 @@ import { AID_COMMANDS, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER
 import { printedHeight } from './text-defaults';
 // Styles PRD M1, M4, M5: using styles in drawings lives in ./styles; this file calls it at a few places.
 import { DrawingScaleComponent } from './styles/drawing-scale.component';
+import { fillText } from '../fill-text';
 import { StyleLibraryService } from './styles/style-library.service';
 import { StylesDialogsComponent } from './styles/styles-dialogs.component';
 import { StylesPage } from './styles/styles-page';
 import { SketchPaneDirective, SketchView, stageSize, stageStyle, type ShownSketch, type SketchElements } from './sketch-view';
-import type { EditHistoryState, GripPoint, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
+import type { EditHistoryState, GripPoint, OpenedLayout, PropertyCorner, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** A layout's edit layer's tile set (§5.33), by its block record's handle. */
 const editLayerKey = (owner: string): string => `edits:${owner}`;
@@ -519,6 +527,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     DraftingTogglesComponent,
     DrawingScaleComponent,
     DynamicInputComponent,
+    HeightChoiceComponent,
     AxisIndicatorComponent,
     ExportDialogComponent,
     ImportDialogComponent,
@@ -587,6 +596,10 @@ export class DrawingViewerComponent {
   readonly aidsBar = viewChild<TemplateRef<unknown>>('aidsBar');
   /** The status bar under the drawing: the CRS and the coordinates (§5.54). */
   readonly statusBar = viewChild<TemplateRef<unknown>>('statusBar');
+  /** The messages about the drawing: who edits it, a conflict, libraries that changed. The editor shows them over its dock. */
+  readonly messages = viewChild<TemplateRef<unknown>>('messages');
+  /** The pane of the active sketch, where the messages belong. */
+  readonly activePane = signal<HTMLElement | null>(null);
   /** Whether the worker keeps what it fetches (§5.17); the lab turns it off for a cold open. */
   readonly cache = input(true);
   /** Whether this page edits: the lab's viewers only look, and take no lease (§5.36). */
@@ -701,7 +714,11 @@ export class DrawingViewerComponent {
     panel: PointPanel | null;
     /** Whether dynamic input's own fields show (DYN on, no point held). */
     showDyn: boolean;
+    /** The Z box (docs/mercator_leftovers_PRD.md D29), where the point that is asked for has a height; null without it. */
+    height: HeightBox | null;
   } | null>(null);
+  /** The heights to choose from at a click where shapes lie above each other (docs/mercator_leftovers_PRD.md D28), beside the click. */
+  protected readonly heightMenu = signal<{ x: number; y: number; choice: HeightChoice } | null>(null);
   /** A touch tap's preview (D13, D20): the snapped point it stands on, until `until` (performance.now()). */
   private tapPreview: { world: Vec2; until: number } | null = null;
   private tapPreviewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -759,6 +776,8 @@ export class DrawingViewerComponent {
   protected readonly propertyPlanes = signal(0);
   protected readonly propertyBorder = signal<readonly PropertyRow[]>([]);
   protected readonly propertyBorderless = signal(0);
+  /** The corners of the one selected polyline (leftovers PRD D30); null for any other selection. */
+  protected readonly propertyCorners = signal<readonly PropertyCorner[] | null>(null);
   protected readonly propertyPointMode = signal(0);
   protected readonly propertyLayers = signal<readonly string[]>([]);
   /** Styles PRD D43: the layers that take no new shapes; the Layer pickers mark them. */
@@ -1060,8 +1079,9 @@ export class DrawingViewerComponent {
         this.log(this.lang.t('app.editElsewhere'));
         return false;
       },
-      say: (key) => this.log(this.lang.t(key)),
+      say: (key, ...fills) => this.log(fillText(this.lang.t(key), ...fills)),
       translate: (key) => this.lang.t(key),
+      drawing: () => this.key(),
       modify: (name, entities, change) => this.modify(name, entities, change),
     },
     inject(StyleLibraryService),
@@ -1116,6 +1136,7 @@ export class DrawingViewerComponent {
     },
     selection: () => this.selection.handles,
     scale: () => this.lengthScale(),
+    pointLabels: () => this.pointLabelNames(),
   });
 
   /** The import of survey points (surveying PRD D8 to D12): always into the model, whichever sketch is in view. */
@@ -1209,7 +1230,7 @@ export class DrawingViewerComponent {
   /** Gives a survey point to the running tool, where that asks for one. */
   private givePoint(point: PointRow): void {
     const { tool } = this;
-    if (tool instanceof CommandSession) tool.givePoint([point.x, point.y], entityOf(point));
+    if (tool instanceof CommandSession) tool.givePoint([point.x, point.y], entityOf(point), point.height);
     else tool?.give([point.x, point.y]);
     this.updateMeasure();
   }
@@ -1715,7 +1736,7 @@ export class DrawingViewerComponent {
    * Adds a drawing tool's entities to the open layout as one command (D12, §5.33): the worker draws them into the
    * layout's edit layer, over its cells and rasters, until the page is closed (saving is M4).
    */
-  draw(name: string, drafts: readonly Draft[], links: readonly Vec2[] = []): void {
+  draw(name: string, drafts: readonly Draft[], links: readonly SnappedPlace[] = [], corners: readonly PlacedCorner[] = []): void {
     const layout = this.sketch.layout;
     if (!layout || drafts.length === 0) return;
     // A command still running when the lease went draws nothing (§5.36).
@@ -1728,7 +1749,8 @@ export class DrawingViewerComponent {
       owner: layout.owner,
       name,
       drafts: [...drafts],
-      links: links.map((point): [number, number] => [point[0], point[1]]),
+      links: [...links],
+      ...(corners.length === 0 ? {} : { corners: [...corners] }),
       current: this.currentStyleChanges(),
       pointLabels: this.pointLabelNames(),
     });
@@ -1746,7 +1768,11 @@ export class DrawingViewerComponent {
       return;
     }
     const current = this.currentStyleChanges();
-    this.send({ type: 'plane', owner: layout.owner, name, draft, fill: planeFillOf(current), printScale: this.stylesPage.scale(), current });
+    const fill = planeFillOf(current);
+    // Styles PRD D34: a style drawing's pattern the drawing doesn't keep yet goes in the same command.
+    const change = { kind: 'properties', changes: [{ key: 'pattern', value: fill.pattern }] };
+    const styles = this.stylesPage.usesOf(change);
+    this.send({ type: 'plane', owner: layout.owner, name, draft, fill, printScale: this.stylesPage.scale(), current, ...(styles === undefined ? {} : { styles }) });
   }
 
   /**
@@ -1814,6 +1840,26 @@ export class DrawingViewerComponent {
     if (this.selectedAll === entities.length && this.partlyDrawn()) this.log(this.lang.t(keyOf('message', 'clipSelectAll')));
     this.send({ type: 'copyShapes', seq: ++this.clipSeq, id, name: cut ? 'cut' : 'copy', entities, cut, ...(base === undefined ? {} : { base: [base[0], base[1]] as [number, number] }) });
     return entities.length;
+  }
+
+  /** Library update PRD D17: how many of the drawing's symbols and styles changed in the user's libraries, in words. */
+  protected readonly libraryNotice = computed(() => {
+    const count = this.toolState().editing ? this.stylesPage.updates.notice() : 0;
+    if (count === 0) return null;
+    return count === 1 ? this.lang.t('app.libraryChangedOne') : fillText(this.lang.t('app.libraryChanged'), count);
+  });
+
+  /** Survey upload PRD D11: how many marked points the drawing had at its opening, in words; null for none, and for a tab that can't change points. */
+  protected readonly doubtNotice = computed(() => {
+    const count = this.toolState().editing ? this.points.doubtNotice() : 0;
+    if (count === 0) return null;
+    return count === 1 ? this.lang.t('app.pointsDoubtNoticeOne') : fillText(this.lang.t('app.pointsDoubtNotice'), count);
+  });
+
+  /** The notice's "Show": the points window, with the marked points alone. */
+  protected showDoubtful(): void {
+    this.points.showDoubtful();
+    this.pointsRequested.emit();
   }
 
   /** Whether the open layout has cells the view does not draw as vectors. */
@@ -2152,7 +2198,10 @@ export class DrawingViewerComponent {
     const context = this.measureContext();
     const entity = context.snaps.pickEntity(node, context.radius, context.drawn, context.hidden, context.edits);
     if (entity === null) return false;
-    this.startDrafting('grip', gripCommand([{ entity, at: node }], [entity]));
+    // A corner has a height (docs/mercator_leftovers_PRD.md D30); a survey point keeps the one it was measured at.
+    const heights = this.heightsAt(node);
+    const height = heights.length === 1 && heights[0].number === undefined ? { height: heights[0].height } : {};
+    this.startDrafting('grip', gripCommand([{ entity, at: node, ...height }], [entity]));
     return true;
   }
 
@@ -2270,6 +2319,13 @@ export class DrawingViewerComponent {
     if (entities.length === 0 || edit.changes.length === 0) return;
     if (edit.target === 'all') this.modify('properties', entities, { kind: 'properties', changes: [...edit.changes] });
     else this.modify('properties', entities, { kind: 'style', changes: { [edit.target]: edit.changes } });
+  }
+
+  /** A corner's height was typed in the panel's list (leftovers PRD D30): one command for the one selected polyline. */
+  protected editCorner(edit: CornerEdit): void {
+    const entities = this.selection.entities();
+    if (entities.length !== 1) return;
+    this.modify('properties', entities, { kind: 'corners', heights: [{ index: edit.index, height: edit.height }] });
   }
 
   /** The panel's Symbol button (styles PRD D28, #811 D4): the picker for the selected points. */
@@ -2527,7 +2583,7 @@ export class DrawingViewerComponent {
     const grips: HotGrip[] = [];
     for (const g of hot) {
       const entity = entities.find((e) => e.handle === g.handle);
-      if (entity !== undefined) grips.push({ entity, at: g.at });
+      if (entity !== undefined) grips.push({ entity, at: g.at, ...(g.height === undefined ? {} : { height: g.height }) });
     }
     if (grips.length === 0) return false;
     this.startDrafting('grip', gripCommand(grips, entities));
@@ -2626,6 +2682,7 @@ export class DrawingViewerComponent {
     this.acquisition.clear();
     clearTimeout(this.acquireTimer);
     this.dyn.set(null);
+    this.heightMenu.set(null);
     this.snapMenu.set(null);
     this.dialog.set(null);
     this.activeHot = [];
@@ -2865,6 +2922,15 @@ export class DrawingViewerComponent {
     this.commandFlash.cancel();
   }
 
+  private heightsAt(at: Vec2): PlaceHeight[] {
+    return this.snaps.heightsAt(at, SAME_HEIGHT, this.measuredCells, this.snapHiddenLayers(), this.sketch.layout?.owner);
+  }
+
+  /** One of the heights at the click chosen (docs/mercator_leftovers_PRD.md D28): the command goes on with it. */
+  protected heightChosen(index: number): void {
+    if (this.tool instanceof CommandSession && this.tool.chooseHeight(index)) this.updateMeasure();
+  }
+
   /** What the panel at the cursor types into (point-on-shape PRD D17): the running command's session. */
   protected panelSession(): CommandSession | null {
     return this.tool instanceof CommandSession ? this.tool : null;
@@ -2922,7 +2988,9 @@ export class DrawingViewerComponent {
     const stylesPage = this.stylesPage;
     // Every typed length is in the user's unit, a suffix winning (D22); the model stays in drawing units.
     const session: CommandSession = new CommandSession(id, run, {
-      draw: (name, drafts, links) => this.draw(name, drafts, links),
+      draw: (name, drafts, links, corners) => this.draw(name, drafts, links, corners),
+      // The heights of what lies under a point (docs/mercator_leftovers_PRD.md D28), among what the snaps see.
+      heightsAt: (at) => this.heightsAt(at),
       modify: (name, entities, change) => this.modify(name, entities, change),
       outlines: (entities) => this.outlines(entities),
       edgesNear: (entity) => this.edgesNear(entity),
@@ -3290,7 +3358,7 @@ export class DrawingViewerComponent {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
-    if (!isDrawingFile(file.name, new TextDecoder('latin1').decode(await file.slice(0, HEAD_BYTES).arrayBuffer()))) {
+    if (!isDrawingFile(file.name, latin1(await headOf(file)))) {
       this.openPointsImport(file);
       return;
     }
@@ -3872,11 +3940,23 @@ export class DrawingViewerComponent {
     // Point-on-shape PRD D11, D18: one panel, DYN on or off. Hovering it follows the cursor; held, it stays beside its point.
     const panel = tool.panel();
     const anchor = panel === null ? null : panel.held ? css(panel.point) : this.hoverCss;
-    if (panel !== null && anchor !== null) {
+    // Leftovers PRD D28: while a height is chosen, its list is at the click and nothing else.
+    const choice = tool.heightChoice();
+    if (choice !== null) {
+      const [x, y] = css(choice.point);
+      const open = this.heightMenu();
+      if (open === null || open.choice !== choice || open.x !== x || open.y !== y) this.heightMenu.set({ x, y, choice });
+    } else if (this.heightMenu() !== null) this.heightMenu.set(null);
+    // Leftovers PRD D29: the Z box, with DYN off only where there is a height to see.
+    const box = tool.heightBox();
+    const height = box !== null && (aids.dyn || box.typed || box.several || box.height !== null) ? box : null;
+    if (choice !== null) {
+      this.dyn.set(null);
+    } else if (panel !== null && anchor !== null) {
       const { x, flipX, flipY } = this.panelPlace(anchor, canvas);
-      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x, y: anchor[1], flipX, flipY, panel, showDyn: dynWanted && !panel.held });
-    } else if (dynWanted && cursor !== null && this.hoverCss !== null) {
-      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x: this.hoverCss[0], y: this.hoverCss[1], flipX: false, flipY: false, panel: null, showDyn: true });
+      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x, y: anchor[1], flipX, flipY, panel, showDyn: dynWanted && !panel.held, height });
+    } else if ((dynWanted || height !== null) && cursor !== null && this.hoverCss !== null) {
+      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x: this.hoverCss[0], y: this.hoverCss[1], flipX: false, flipY: false, panel: null, showDyn: dynWanted, height });
     } else if (this.dyn() !== null) {
       this.dyn.set(null);
     }
@@ -4417,6 +4497,9 @@ export class DrawingViewerComponent {
         this.progress.set(null);
         this.state.set('ready');
         this.points.opened();
+        // Only a tab that can change points hears of the marked ones: the points window has no use for them otherwise (survey upload PRD D11).
+        const modelOwner = this.model.layout?.owner;
+        if (this.editable() && !this.styles.isStyleDrawing() && modelOwner !== undefined) this.points.countDoubts(modelOwner);
         this.importPoints.opened();
         this.surveyCodes.opened();
         this.sized(this.model);
@@ -4556,6 +4639,7 @@ export class DrawingViewerComponent {
           this.propertyPlanes.set(message.planes);
           this.propertyBorder.set(message.border);
           this.propertyBorderless.set(message.borderless);
+          this.propertyCorners.set(message.corners);
           this.propertyPointMode.set(message.pointMode);
           this.propertyLayers.set(message.layers);
           // #811 D7: the drawing's own linetypes; the style library's line styles join them as it is read.
@@ -4583,6 +4667,7 @@ export class DrawingViewerComponent {
         return;
       case 'points':
       case 'pointsFound':
+      case 'doubtsCounted':
         this.points.receive(message);
         return;
       case 'fitCandidates':
@@ -4661,11 +4746,13 @@ export class DrawingViewerComponent {
         this.schedule();
         return;
       }
-      // Styles PRD D29, D31: the drawing's scale, the print-size symbols' instances, the copies older than their source.
+      // Styles PRD D29, D31: the drawing's scale, the print-size symbols' instances, and what it has of the libraries.
       case 'scale':
       case 'drawingUnit':
       case 'symbols':
-      case 'staleStyles':
+      case 'styleCopies':
+      case 'planeCopies':
+      case 'stylesUpdated':
         this.stylesPage.receive(message);
         return;
       case 'linetypes':
@@ -4923,6 +5010,7 @@ export class DrawingViewerComponent {
       const { host, canvas } = active.sketch.elements;
       const layer = this.layer().nativeElement;
       if (layer.parentElement !== host) host.append(layer);
+      this.activePane.set(host);
       Object.assign(stage.style, stageStyle(stage, canvas));
       draw(active);
       active.sketch.uncover();

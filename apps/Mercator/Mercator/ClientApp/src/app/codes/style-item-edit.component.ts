@@ -61,17 +61,18 @@ export class StyleItemEditComponent implements SparkAttributeEditRenderer {
   }
 
   private async load(kind: 'symbol' | 'lineStyle'): Promise<void> {
-    const [{ StyleLibraryService }, { linetypeChoices }] = await Promise.all([
+    const [{ StyleLibraryService }, { namedOptions, linetypeChoices }] = await Promise.all([
       import('../viewer/styles/style-library.service'),
       import('../viewer/styles/linetype-choices'),
     ]);
     const library = this.injector.get(StyleLibraryService);
     await library.refresh();
+    const named = namedOptions(kind === 'symbol' ? library.symbols() : library.lineStyles());
     if (kind === 'symbol') {
-      this.found.set(library.symbols().map(({ key }) => ({ key, label: shown(key) })));
+      this.found.set(named.map(({ value, label }) => ({ key: value, label })));
       return;
     }
-    const { names, labels } = linetypeChoices([], library.lineStyles().map(({ key }) => key), (key) => this.lang.t(key));
+    const { names, labels } = linetypeChoices([], named, (key) => this.lang.t(key));
     this.found.set(names.map((key) => ({ key, label: labels.get(key) ?? key })));
   }
 }

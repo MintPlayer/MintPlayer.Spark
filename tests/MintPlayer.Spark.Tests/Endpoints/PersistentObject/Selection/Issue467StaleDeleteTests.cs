@@ -163,7 +163,7 @@ public class Issue467StaleDeleteTests : SparkTestDriver
             queryId = I467Models.ItemsQueryId.ToString(),
         }));
 
-        status.Should().Be(HttpStatusCode.NoContent, body);
+        status.Should().Be(HttpStatusCode.OK, body);
         (await LoadStoredAsync()).Should().BeNull();
     }
 
