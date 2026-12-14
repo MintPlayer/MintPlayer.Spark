@@ -453,7 +453,8 @@ Hence D15: both families stay.
 - **D2 — Connect follows Pythagoras' rules** (F1), widened to polylines (D9):
   - **Which crossing:** the meeting point nearest the click on B, as the owner wrote ("nearest the cursor") and as today.
     This differs from Pythagoras' line-against-arc rule (nearest one of the line's ends, Shift for the other). With the
-    cursor rule, Shift is not needed.
+    cursor rule, Shift is not needed for this. In Pythagoras 2025 it also keeps the line's slope (F10 of
+    `docs/mercator_pythagoras_PRD.md`, 2026-12-14); what Mercator does with the heights is #842.
   - **Which end moves:** the end of A nearest the first click.
   - **When the crossing lies on A, the clicked part stays** (F1). This fixes F8, and the pinning test changes.
   - **An arc changes as little as possible.**
@@ -480,7 +481,8 @@ Hence D15: both families stay.
     - a typed coordinate.
   - **The stretch between the two places goes.**
   - **On a closed shape** two stretches lie between them. The one that holds the click on the object goes: "click
-    what you cut". BREAK keeps its own rule, counter-clockwise from the first point (D15).
+    what you cut". BREAK keeps its own rule, counter-clockwise from the first point (D15). Pythagoras does so on a circle,
+    but on a closed polyline the part without its first point goes, wherever one clicks (watched 2026-12-14). D5 stays.
 - **~~D6 — Remove slice: a double-click on the object~~** (TRIM's one click): withdrawn by D17.
 - **D7 — One crossing function for the four.**
   - Today two paths exist (F7). The four use the polyline path: `intersectSegments` over the object's segments.
@@ -573,8 +575,9 @@ Hence D15: both families stay.
 
 - **S1 — Watch Pythagoras do the four** (needs the owner's go and a free PC; it joins point-on-shape's S1). Blocked on
   2026-12-11 by the missing HASP key, so the build followed the help and the owner's answers. **Done 2026-12-12**
-  (`docs/mercator_pythagoras_PRD.md` F10). What was built matched, but for D18, since revised: the neighbour stays. Knip on a polygon was
-  not tried.
+  (`docs/mercator_pythagoras_PRD.md` F10). What was built matched, but for D18, since revised: the neighbour stays.
+  **A second look on 2026-12-14** added Knip on a polygon (refused; a closed polyline is cut) and the heights of a moved end,
+  which Mercator gets wrong (#842).
   Checked:
   - Verleng's control-panel fields: a change or a total, and units;
   - what Ctrl or Alt does to a shared point;
