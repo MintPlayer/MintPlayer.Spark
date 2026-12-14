@@ -186,7 +186,11 @@ own (#848, owner, 2026-12-14), because it is live today.
 - **D1 — Texts, dimensions and tables have a size on paper.** A new one is given in mm and drawn at that size × the drawing's scale, as a print-size symbol is
   (styles PRD D4, D29). When the drawing's scale changes, they change with it. A text with a height in metres stays possible.
   - *Rejected:* making AutoCAD's "annotative" shapes. They disappear in a view at another scale (F3), and 1.1 % of the real drawings use them. A file that has them keeps them.
-  - What happens in a view at another scale is Q3.
+- **D22 — In a view at another scale, texts and line weights grow with it, unless the view has a correction** (owner, grill 3, 2026-12-14). A text of 2 mm on a 1:500 plan is 4 mm in its 1:250
+  detail, as the file says and AutoCAD shows. A view can have a factor that corrects it, as Pythagoras' "Scale Factor" does (its manual: a 1:500 drawing in a 1:250 view
+  doubles them).
+  - The factor is kept in Mercator's own data in the file, because a DWG has no place for it. AutoCAD then shows that view otherwise than our PDF, and the view's settings say so.
+  - *Rejected:* growing only (the texts of a detail would have to be written again on the paper), and always the same size (every DWG would differ from its PDF without anyone having chosen it).
 - **D2 — A font is found in three steps:** one the user loaded, then a free font with the same widths (F5, Q2), then a stroke font. The drawing says which fonts were
   replaced. The file keeps the name it had. SHX files are read by our own reader (S3); Autodesk's are never shipped (main PRD D16).
 - **D3 — Formatted text is drawn and edited as it is:** font, height, colour, underline, paragraphs. The editor keeps what it can't show, where it now drops stacked text and columns (F1).
@@ -241,7 +245,7 @@ own (#848, owner, 2026-12-14), because it is live today.
 |---|---|---|
 | Q1 | *Answered on 2026-12-14 (grill 1): yes, sharing gets a pull request of its own after this one, #849.* | |
 | Q2 | **May Mercator ship fonts under the SIL OFL?** It is not on the list of permissive licences (MIT, Apache, BSD). This is the app, not a Spark package. | **Yes.** The licence covers the font files only. Without them an Arial text gets other widths, and a title block no longer fits. |
-| Q3 | **A 1:250 detail on a 1:500 plan: do its texts print twice as large?** | **Yes,** because that is what the file says and what AutoCAD will show. At the same size, only Mercator would show it that way. A text that must not grow goes on the paper itself. |
+| Q3 | *Answered on 2026-12-14 (grill 3): yes, unless the view has a correction, as in Pythagoras (D22).* | |
 | Q4 | *Answered on 2026-12-14 (grill 2): external references and PDF underlays come along with sharing (#849).* | |
 | Q5 | **Can you give me an empty sheet of the office, with its title block, and its pen tables (`.ctb`)?** | Half of the real sheets use a pen table of their own, and none of those files is among the surveys. Needed for M8 and M11, not to start. |
 
@@ -281,7 +285,7 @@ S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 
 
 **Part 3: the sheet**
 
-- [ ] **M7** Sheets and views: D9, D10.
+- [ ] **M7** Sheets and views: D9, D10, D22.
 - [ ] **M8** Blocks with attributes, title block, north arrow, scale bar and legend: D8, D9, D11.
 - [ ] **M9** Images: D17.
 
@@ -317,4 +321,5 @@ local script that prints counts only.
 - 2026-12-14: what real drawings use (F2) is in. The investigator's averages called dimensions rare and said that 80 % of the drawings use a sheet. Split by what is on the paper, 61 % have an empty
   sheet with one view, and of the 19 % with a real sheet 56 % have dimensions. The PDFs were counted afterwards: they brought the long sheets (D10) and the sizes for S1.
 - 2026-12-14: decisions D1–D19, the plan, and the questions Q1–Q5 for the owner.
-- 2026-12-14: the owner asked to be grilled. Grill 1: sharing apart (D20). Grill 2: external references and PDF underlays with it (D21).
+- 2026-12-14: the owner asked to be grilled. Grill 1: sharing apart (D20). Grill 2: external references and PDF underlays with it (D21). Grill 3: a view's own
+  correction for texts and line weights (D22).
