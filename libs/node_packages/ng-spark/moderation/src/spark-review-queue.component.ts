@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Color } from '@mintplayer/ng-bootstrap';
@@ -134,8 +134,14 @@ export class SparkReviewQueueComponent implements OnInit {
   /** Per case id: the target post's title and route, once resolved. */
   protected readonly targets = signal<Record<string, { title: string | null; link: string[] | null }>>({});
   protected readonly selected = signal<ModerationCaseDetail | null>(null);
+  private destroyed = false;
+
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+  }
 
   async ngOnInit(): Promise<void> {
     await this.load();
@@ -145,7 +151,10 @@ export class SparkReviewQueueComponent implements OnInit {
 
   async open(caseId: string): Promise<void> {
     await this.run(async () => {
-      this.selected.set(await this.moderation.case(caseId));
+      const detail = await this.moderation.case(caseId);
+      // Left while the case loaded: a navigation now would put this page's address back (#755).
+      if (this.destroyed) return;
+      this.selected.set(detail);
       await this.router.navigate([], { relativeTo: this.route, queryParams: { case: caseId }, replaceUrl: true });
     });
   }

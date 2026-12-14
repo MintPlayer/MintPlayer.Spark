@@ -67,6 +67,9 @@ COPY . .
 # --skip-nx-cache: this image is what ships to production, so it is built hermetically from the sources above,
 # never from a cached entry (docs/guide-nx-remote-cache.md).
 WORKDIR /src
+# NX_DAEMON=false: Nx leaves its daemon off in Docker, but does not recognise an image build. The daemon can stop
+# itself halfway and take the build down with it (#825).
+ENV NX_DAEMON=false
 RUN npm ci
 RUN npx nx run @spark-apps/mint-player:build --configuration=production --skip-nx-cache
 

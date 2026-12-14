@@ -197,12 +197,15 @@ public class BrowseControllerTests : CoverageTest
             : throw new InvalidOperationException("unexpected payload");
     }
 
-    private static Task StoreCoveredCommit(ISparkSession session, long repoId, string sha, string branch, int covered, int days)
+    private static Task StoreCoveredCommit(ISparkSession session, long repoId, string sha, string branch, int covered, int days, bool upperCaseRepository = false)
         => session.StoreAsync(new Commit
         {
             Sha = sha,
             Branch = branch,
-            Repository = Repository.DocumentId(EForgeProvider.GitHub, repoId),
+            // An account can hold the repository in two spellings (#723).
+            Repository = upperCaseRepository
+                ? Repository.DocumentId(EForgeProvider.GitHub, repoId).ToUpperInvariant()
+                : Repository.DocumentId(EForgeProvider.GitHub, repoId),
             AuthoredAt = DateTimeOffset.UtcNow.AddDays(days),
             Coverage = new CoverageSummary { LinesCovered = covered, LinesCoverable = 100, FilesCount = 1 },
         }, Commit.DocumentId(EForgeProvider.GitHub, repoId, sha));
@@ -270,5 +273,59 @@ public class BrowseControllerTests : CoverageTest
 
         series["sparks/repo81"].Should().Equal([80.0], "the feature branch is not part of this repo's trend");
         series["sparks/repo82"].Should().HaveCount(2, "a repo with no known default branch keeps every branch");
+    }
+    /// <summary>
+    /// #723: commits that name one repository in two spellings made the sparklines answer 500: the lookup of the
+    /// repository ignores case, the grouping did not, and two groups gave the same key.
+    /// </summary>
+    [Fact]
+    public async Task GetSparklines_merges_commits_that_spell_a_repository_in_two_ways()
+    {
+        await SeedTwoSpellingsAsync(repoId: 91, defaultBranch: "master");
+
+        using var session = Store.OpenSession();
+        var result = await CreateController(session).GetSparklines("github", "sparks", CancellationToken.None);
+        var series = (Dictionary<string, double[]>)((OkObjectResult)result.Result!).Value!;
+
+        series.Keys.Should().Equal(["sparks/repo91"]);
+        series["sparks/repo91"].Should().Equal([60.0, 70.0], "both spellings are one repository, oldest first");
+    }
+
+    /// <summary>The default branch still scopes a repository whose commits come in two spellings.</summary>
+    [Fact]
+    public async Task GetSparklines_scopes_both_spellings_of_a_repository_to_its_default_branch()
+    {
+        await SeedTwoSpellingsAsync(repoId: 92, defaultBranch: "master", withFeatureBranch: true);
+
+        using var session = Store.OpenSession();
+        var result = await CreateController(session).GetSparklines("github", "sparks", CancellationToken.None);
+        var series = (Dictionary<string, double[]>)((OkObjectResult)result.Result!).Value!;
+
+        series["sparks/repo92"].Should().Equal([60.0, 70.0], "the feature branch is no part of the trend, in either spelling");
+    }
+
+    private async Task SeedTwoSpellingsAsync(long repoId, string? defaultBranch, bool withFeatureBranch = false)
+    {
+        using (var seed = Store.OpenSession())
+        {
+            await seed.StoreAsync(new Repository
+            {
+                GitHubId = repoId,
+                Name = $"repo{repoId}",
+                FullName = $"sparks/repo{repoId}",
+                OwnerLogin = "sparks",
+                IsPrivate = false,
+                DefaultBranch = defaultBranch,
+            }, Repository.DocumentId(EForgeProvider.GitHub, repoId));
+            await StoreCoveredCommit(seed, repoId, "a", "master", 60, days: -2);
+            await StoreCoveredCommit(seed, repoId, "b", "master", 70, days: -1, upperCaseRepository: true);
+            if (withFeatureBranch)
+            {
+                await StoreCoveredCommit(seed, repoId, "c", "feature/x", 10, days: -1);
+                await StoreCoveredCommit(seed, repoId, "d", "feature/x", 20, days: -1, upperCaseRepository: true);
+            }
+            await seed.SaveChangesAsync();
+        }
+        await WaitForConsistencyAsync();
     }
 }

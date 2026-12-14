@@ -15,6 +15,7 @@ using MintPlayer.Spark.Replication.Messages;
 using MintPlayer.Spark.Replication.Registry;
 using MintPlayer.Spark.Replication.Services;
 using MintPlayer.Spark.Testing;
+using MintPlayer.Spark.Tests._Infrastructure;
 
 namespace MintPlayer.Spark.Tests.Replication.Acceptance.Owner
 {
@@ -246,6 +247,11 @@ namespace MintPlayer.Spark.Tests.Replication.Acceptance
         /// <summary>The consumer's write-backs of row <paramref name="id"/> that have not been answered yet.</summary>
         public Task<IReadOnlyList<SparkOpenMessage<ReplicaWriteBack>>> OpenWriteBacksAsync(string id)
             => Consumer.GetService<IOpenMessages>().GetAsync<ReplicaWriteBack>(ReplicaWriteBack.Key(OwnerModule, "Contacts", id));
+
+        /// <summary>Both modules' messages, for a failing wait to print (#808).</summary>
+        public async Task<string> DescribeMessagesAsync()
+            => await MessageReport.DescribeAsync("owner messages", Owner.GetService<ISparkStore>())
+               + Environment.NewLine + await MessageReport.DescribeAsync("consumer messages", Consumer.GetService<ISparkStore>());
 
         /// <summary>An <see cref="HttpClient"/> to the owner, as the consumer module with its certificate.</summary>
         public HttpClient ConsumerToOwner() => network.Client(ConsumerModule, OwnerModule);

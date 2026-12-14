@@ -97,4 +97,20 @@ describe('sparkObjectPage', () => {
 
     expect(c.page.item()?.id).toBe('songs/2');
   });
+  it('writes no address for a load that ends after the page was left (#755)', async () => {
+    let answer!: (po: PersistentObject) => void;
+    const get = vi.fn().mockImplementation(() => new Promise<PersistentObject>(resolve => { answer = resolve; }));
+    const { harness, objectUrl, seo } = await setup(get);
+    void harness.navigateByUrl('/po/song/songs%2F1');
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    const c = harness.routeDebugElement!.componentInstance as SongPage;
+
+    await harness.navigateByUrl('/');
+    answer(song);
+    await new Promise(resolve => setTimeout(resolve));
+
+    expect(objectUrl.apply).not.toHaveBeenCalled();
+    expect(seo.forObject).not.toHaveBeenCalled();
+    expect(c.page.item()).toBeNull();
+  });
 });

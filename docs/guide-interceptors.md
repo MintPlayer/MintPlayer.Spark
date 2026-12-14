@@ -110,6 +110,8 @@ interceptor must read where the entity was loaded.
 ## 4. What a before-interceptor may do
 
 - **Validate**: throw `SparkValidationException` (400) or `SparkRowLevelAccessDeniedException` (404).
+  `SparkValidationException` takes a plain text, or a `TranslatedString` that each user reads in their
+  own language.
 - **Mutate the entity.** What it stamps is what WITH CHECK judges and what is written. It cannot swap
   the entity for another instance.
 - **Store side documents** in the injected `ISparkSession`. They commit with the write, and are taken
@@ -119,7 +121,7 @@ interceptor must read where the entity was loaded.
   refused: that row is named in the refusal ("asks for a confirmation; delete it on its own").
 - **Cancel**: `throw new SparkCancelException()`. This is not an error. Nothing is written, nothing the
   interceptors stored is kept, and no after-interceptor or replication runs. The client gets a no-op success: 204 for
-  a delete or a delete-many, 200 with the object as stored for an update, 204 for a create.
+  a delete, 200 with the envelope for a delete-many, 200 with the object as stored for an update, 204 for a create.
   In a bulk delete, one row's cancel cancels the batch.
 
 A refusal is safe in any order: everything any interceptor put in the session is evicted.

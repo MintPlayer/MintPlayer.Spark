@@ -90,6 +90,11 @@ export interface SparkNotificationsOptions {
    * bell for its client operations (`notify`) needs neither the server package nor this feature (#710 G6).
    */
   server: boolean;
+  /**
+   * Whether the server may send Web Push. The client then asks it for the push key when someone signs in, and a server
+   * without keys answers 404, which every browser writes in its console. `false` never asks. Default `true`.
+   */
+  push?: boolean;
 }
 
 export const SPARK_NOTIFICATIONS_OPTIONS = new InjectionToken<SparkNotificationsOptions>('SPARK_NOTIFICATIONS_OPTIONS', {

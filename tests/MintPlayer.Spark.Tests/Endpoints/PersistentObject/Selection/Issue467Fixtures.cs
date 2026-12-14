@@ -2,6 +2,9 @@ using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Actions;
@@ -164,7 +167,7 @@ public static class I467Models
 /// <summary>A started host plus an antiforgery pair, sending raw JSON so the body shape is explicit.</summary>
 public sealed record I467Host(SparkEndpointFactory<I467Context> Factory, HttpClient Client, string Cookie, string Xsrf) : IAsyncDisposable
 {
-    public static async Task<I467Host> StartAsync(ISparkTestDatabase database)
+    public static async Task<I467Host> StartAsync(ISparkTestDatabase database, bool compress = false)
     {
         var factory = new SparkEndpointFactory<I467Context>(database, I467Models.All(),
             configureServices: services =>
@@ -173,6 +176,11 @@ public sealed record I467Host(SparkEndpointFactory<I467Context> Factory, HttpCli
                 services.AddScoped<I467TouchAction>();
                 services.AddSingleton(_Infrastructure.TestActions.LoaderWithCustom(I467TouchAction.Name));
                 services.AddScoped<ICustomActionResolver, I467ActionResolver>();
+                if (compress)
+                {
+                    services.AddResponseCompression(o => o.Providers.Add<BrotliCompressionProvider>());
+                    services.AddSingleton<IStartupFilter, I467CompressionFilter>();
+                }
             },
             security: SparkTestSecurity.Permissive);
         var (cookie, xsrf) = await factory.MintAntiforgeryAsync();
@@ -203,4 +211,15 @@ public sealed record I467Host(SparkEndpointFactory<I467Context> Factory, HttpCli
         Client.Dispose();
         await Factory.DisposeAsync();
     }
+}
+
+/// <summary>Puts response compression outside the whole pipeline, as an app does (#803).</summary>
+internal sealed class I467CompressionFilter : IStartupFilter
+{
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
+        => app =>
+        {
+            app.UseResponseCompression();
+            next(app);
+        };
 }

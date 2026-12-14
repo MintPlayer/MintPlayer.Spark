@@ -17,16 +17,30 @@ public sealed class SparkValidationException : Exception
     /// <summary>The attribute the message belongs to, or null when it concerns the whole object.</summary>
     public string? AttributeName { get; }
 
+    /// <summary>The message in every language the application has it in, or null when it is only the plain <see cref="Exception.Message"/>.</summary>
+    public TranslatedString? Translated { get; }
+
     public SparkValidationException(string message, string? attributeName = null)
         : base(message)
     {
         AttributeName = attributeName;
     }
 
+    /// <summary>
+    /// A refusal the user reads in their own language: <paramref name="message"/> carries each language, and the plain
+    /// <see cref="Exception.Message"/> is its first (for a log).
+    /// </summary>
+    public SparkValidationException(TranslatedString message, string? attributeName = null)
+        : base(message.GetDefaultValue())
+    {
+        AttributeName = attributeName;
+        Translated = message;
+    }
+
     public ValidationError ToError() => new()
     {
         AttributeName = AttributeName ?? string.Empty,
-        ErrorMessage = TranslatedString.Create(Message),
+        ErrorMessage = Translated ?? TranslatedString.Create(Message),
         RuleType = "custom",
     };
 }
