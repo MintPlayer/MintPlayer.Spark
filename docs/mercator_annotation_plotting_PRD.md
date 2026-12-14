@@ -330,7 +330,15 @@ own (#848, owner, 2026-12-14), because it is live today.
   - *Mine:* what isn't compressed yet is stored as PNG. The tiles for the screen are made from the original, with loss. They can be made again at any time, and the plot and the download use the original.
   - A download as DWG or DXF is a ZIP with the images beside the drawing, since a drawing holds only their names. An upload that names an image asks for the file, and it can be skipped. None of
     the 94 real drawings with an image has its file beside it.
-  - *Rejected:* the uploaded file plus pieces of it (stored twice), compressing photos with loss (my proposal), and only what the plot needs (tracing an old plan needs more than the paper shows).
+  - *Rejected:* the uploaded file plus pieces of it (stored twice; since revised for large scans by D27), compressing photos with loss (my proposal), and only what the plot needs (tracing an old plan needs more than the paper shows).
+- **D27 — The server cuts a large scan into tiles and keeps them beside the file** (owner, 2026-12-14: "Yes you may store sliced images. I'll leave it all up to you"). A phone can't show a large
+  scan without them (S5). The owner left the details to me. *Mine:*
+  - They are a temporary copy, made after the upload, row by row, in WebP with loss. The file itself stays as it is (D25), and the plot and the download use the file.
+  - They don't count in the account's 500 MB: they can be made again at any time, and counting them would make a scan cost about twice its size.
+  - They are deleted when the drawing hasn't been opened for 30 days, and together with the scan or its drawing. Opening the drawing makes them again.
+  - Whoever may read the drawing may read its tiles, and nobody else (D18).
+  - The server makes none when its disk runs low. The scan is then shown at a reduced size, and Mercator says so. No such check was found in Mercator today.
+  - *Rejected:* keeping them for good and counting them, and no tiles at all.
 - **D26 — PDF underlays are in this stage after all,** scans and drawn lines both (owner, grill 8, 2026-12-14). This revises D21, which had moved them to sharing a few questions earlier.
   - *Why it came back:* I had said that a scanned plan can go in as an image. The real scans are PDF files: 216 of the 1,004 hold exactly one large picture. *Rejected:* taking only the picture out
     of a scanned PDF (my advice), and images only.
@@ -361,8 +369,8 @@ own (#848, owner, 2026-12-14), because it is live today.
 | Q2 | *Answered on 2026-12-14 (grill 4): yes, in the app (D2).* | |
 | Q3 | *Answered on 2026-12-14 (grill 3): yes, unless the view has a correction, as in Pythagoras (D22).* | |
 | Q4 | *Answered on 2026-12-14: external references come along with sharing (grill 2, D21). PDF underlays are in this stage (grill 8, D26).* | |
-| Q6 | **May the server keep tiles of a large scan beside the file itself?** A phone needs them (S5), and they take about as much room as the scan. Grill 7 didn't choose "the uploaded file plus pieces of it" (D25). | Yes, as a temporary copy: made after the upload, not counted in the account's 500 MB, deleted when the drawing hasn't been opened for 30 days, and made again when it is opened. The file itself stays as it is. Without tiles, a phone shows a large scan at a reduced size only, if at all. |
 | Q5 | *Not needed any more (2026-12-14): none of the office's own sheets names a pen table, and its title block is on plans that can be read here (F2).* | |
+| Q6 | *Answered on 2026-12-14: yes, the server may keep tiles of a large scan (D27).* | |
 
 ## 5. Spikes
 
@@ -406,7 +414,7 @@ S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 
 - [ ] **M7** Sheets and views: D9, D10, D22.
 - [ ] **M8** Blocks with attributes, title block, north arrow, scale bar, legend, and templates of sheets: D8, D9, D11, D24.
 - [x] S5, S6 on a computer (2026-12-14). A real phone is tried in M9a.
-- [ ] **M9a** Images, in tiles: D17, D25, Q6.
+- [ ] **M9a** Images, in tiles: D17, D25, D27.
 - [ ] **M9b** PDF underlays: drawn plans first, then scans, then their layers: D26.
 
 **Part 4: the plot**
@@ -454,3 +462,4 @@ local script that prints counts only.
 - 2026-12-14: S5 and S6 are done on a laptop (F6). The report's sizes of the tiles leave out the full size, which it wanted to cut from the stored file. Its own measurement shows that such a cut decodes
   the whole picture, so that part went back to the investigator. Q5 is dropped.
 - 2026-12-14: the answer on the tiles is in (F6): the server can make them row by row, with little memory. Storing them is for the owner to decide (Q6), because it comes close to what grill 7 didn't choose.
+- 2026-12-14: the owner allowed the tiles and left the details to me (D27).
