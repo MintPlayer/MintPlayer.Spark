@@ -5,9 +5,8 @@ import { PRIMITIVE_BYTES, type LayerState, type Tile } from '@mintplayer/mercato
 // layout's own cells and the model through its views are therefore shown through a copy whose white is black: the colour
 // bytes of each primitive are the first three of its PRIMITIVE_BYTES, and a layer's colour is a texel of the layer state.
 //
-// A colour that is exactly white on the dark screen is the colour 7 (or a true colour that is pure white, which AutoCAD
-// would keep white on a sheet: the one case where this differs, and a white that is meant to show on white paper is
-// invisible anyway).
+// Only the colour 7 is exactly 255,255,255 in a tile: the draw context gives a true white 254 on the dark screen
+// (`DrawContext.trueColor`), so a true white stays white on the paper, as AutoCAD plots it (D9).
 
 const WHITE = 255;
 

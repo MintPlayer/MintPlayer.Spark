@@ -16,6 +16,7 @@ import {
   type Layout,
 } from '@mintplayer/mercator-cad';
 import { paperUnitOfDocument } from './drawing-units';
+import { mmPerUnitOf } from './view-geometry';
 import { editDocument, isRefusal, type PlanRefusal } from './document-edit';
 import type { SheetTemplate } from './sheet-template';
 
@@ -275,7 +276,7 @@ export function sheetFromTemplatePlan(document: CadDocument, template: SheetTemp
     applySetup(made, template.setup);
     for (const view of template.views) {
       const n = scale ?? view.scale;
-      const added = addViewport(document, made, new XY(view.center[0], view.center[1]), view.width, view.height, new XY(0, 0), view.height * n * perMm);
+      const added = addViewport(document, made, new XY(view.center[0], view.center[1]), view.width, view.height, new XY(0, 0), view.height * mmPerUnitOf(made) * n * perMm);
       if (added !== null) added.twistAngle = view.twist;
     }
     return null;

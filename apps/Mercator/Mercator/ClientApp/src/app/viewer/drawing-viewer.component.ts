@@ -4822,6 +4822,7 @@ export class DrawingViewerComponent {
           const key = target.tiled.rasterKey(target.local);
           this.renderer!.setRaster(key, message.image, message.layer);
           target.tiled.rasterLoaded(target.local, this.renderer!.rasterBytesOf(key));
+          this.light.rasterLoaded(target.local, message.image, message.layer);
         }
         message.image.close();
         message.layer.close();
@@ -5095,10 +5096,12 @@ export class DrawingViewerComponent {
         const tiled = this.sketchOf(message.owner)?.tiled;
         for (const key of message.stored) {
           tiled?.rasterChanged(key, true);
+          this.light.rasterChanged(key, true);
           if (!layout.rasters.includes(key)) layout.rasters.push(key);
         }
         for (const key of message.removed) {
           tiled?.rasterChanged(key, false);
+          this.light.rasterChanged(key, false);
           const at = layout.rasters.indexOf(key);
           if (at >= 0) layout.rasters.splice(at, 1);
         }

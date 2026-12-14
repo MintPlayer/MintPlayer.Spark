@@ -19,6 +19,8 @@ export const lightEditKey = (owner: string): string => `${editKey(owner)}:light`
 export interface TileSets extends ViewEvictor {
   setTileSet(key: string, tiles: readonly Tile[]): void;
   tileSetBytes(key: string): number;
+  setRaster(key: string, image: TexImageSource & { width: number; height: number }, layer?: TexImageSource & { width: number; height: number }): void;
+  rasterBytesOf(key: string): number;
 }
 
 export class LightModel {
@@ -26,6 +28,8 @@ export class LightModel {
   private owner = '';
   // The cells, by their number in the layout, that the light frames lacked and that the page has asked the worker for.
   private readonly wanted = new Set<number>();
+  // The same for the rasters, by `cellKey`.
+  private readonly wantedRasters = new Set<string>();
   // Model space's edit layer as the worker last sent it, by owner: a light copy is made of it when a sheet needs one.
   private readonly edits = new Map<string, readonly Tile[]>();
 
@@ -44,8 +48,9 @@ export class LightModel {
     if (this.tiled !== null && this.owner !== model.owner) this.release();
     if (this.tiled === null) {
       this.owner = model.owner;
-      // Not a raster of it: those are drawn for the dark screen, so every node is drawn from its vectors.
-      this.tiled = new TiledView(viewIndexOf(model.cells, []), renderer, { vertexBytes: VIEW_BUDGETS.vertexBytes / 2, rasterBytes: 0 }, `light/${model.owner}/`);
+      // The coarse levels are the layout's own rasters, drawn for the dark screen: the raster shader turns their white (a colour of its own) black
+      // and gives the layer's colour from the light layer state, so a sheet over a big model draws a few tiles, not every shape.
+      this.tiled = new TiledView(viewIndexOf(model.cells, model.rasters), renderer, { vertexBytes: VIEW_BUDGETS.vertexBytes / 2, rasterBytes: VIEW_BUDGETS.rasterBytes / 2 }, `light/${model.owner}/`);
       for (const [owner, tiles] of this.edits) renderer.setTileSet(lightEditKey(owner), lightTiles(tiles));
     }
     return this.tiled;
@@ -56,6 +61,7 @@ export class LightModel {
     this.tiled?.release();
     this.tiled = null;
     this.wanted.clear();
+    this.wantedRasters.clear();
     for (const group of this.corrected.values()) group.tiled.release();
     this.corrected.clear();
     const renderer = this.renderer();
@@ -91,6 +97,7 @@ export class LightModel {
       const frames = own.frames(indices.map((i) => planView(own.index, views[i].rect, margin)));
       const lacking = new Set<number>();
       frames.forEach((frame, k) => {
+        if (group === null) for (const key of frame.missingRasters) this.wantedRasters.add(key);
         for (const cell of frame.missingCells) {
           if (group === null) this.wanted.add(cell);
           else if (!group.asked.has(cell)) lacking.add(cell);
@@ -116,6 +123,22 @@ export class LightModel {
       group.tiled.cellLoaded(cell, renderer.tileSetBytes(key));
       group.asked.delete(cell);
     }
+  }
+
+  /** A stored raster arrived (`cellKey`): the light copy holds it too, for a sheet draws it under its own key, from the same image. */
+  rasterLoaded(key: string, image: TexImageSource & { width: number; height: number }, layer: TexImageSource & { width: number; height: number }): void {
+    const renderer = this.renderer();
+    if (renderer === null || this.tiled === null) return;
+    if (!this.wantedRasters.has(key) && !this.tiled.hasRaster(key)) return;
+    const name = this.tiled.rasterKey(key);
+    renderer.setRaster(name, image, layer);
+    this.tiled.rasterLoaded(key, renderer.rasterBytesOf(name));
+    this.wantedRasters.delete(key);
+  }
+
+  /** A save drew a raster again, or removed it (annotation PRD D9): as for the dark view. */
+  rasterChanged(key: string, stored: boolean): void {
+    this.tiled?.rasterChanged(key, stored);
   }
 
   /** A model cell arrived: its light copy is made when a view shows it, or already held it (the cell was drawn again). */

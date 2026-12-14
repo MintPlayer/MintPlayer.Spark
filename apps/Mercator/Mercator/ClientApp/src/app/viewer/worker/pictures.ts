@@ -1,6 +1,6 @@
-import { ImageDisplayFlags, PdfUnderlay, RasterImage, UnderlayDisplayFlags, type CadDocument, type Entity } from '@mintplayer/mercator-cad';
+import { ImageDisplayFlags, PdfUnderlay, RasterImage, readKeyValues, UnderlayDisplayFlags, type CadDocument, type Entity } from '@mintplayer/mercator-cad';
 import { DrawContext, drawEntity, type DrawSink, type DrawStyle } from '@mintplayer/mercator-render';
-import { fileOf, layersOffOf, pageSizeOf } from '@mintplayer/mercator-snap';
+import { FILE_APP, fileOf, layersOffOf, pageSizeOf } from '@mintplayer/mercator-snap';
 import { textOptions } from '../fonts/drawing-fonts';
 import type { PictureItem, PicturesResponse } from '../pictures/picture-types';
 
@@ -32,7 +32,7 @@ export function collectPictureItems(entities: Iterable<readonly [string, Entity]
         if (item !== null) items.push(item);
       },
     };
-    drawEntity(entity, { ...sink }, drawing, 'all');
+    drawEntity(entity, sink, drawing, 'all');
   }
   return items;
 }
@@ -65,6 +65,9 @@ function imageItem(handle: string, cell: number | null, order: number, matrix: P
   };
 }
 
+/** The id Mercator wrote on a definition, when it is one. */
+const idOf = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+
 function underlayItem(handle: string, cell: number | null, order: number, matrix: PictureItem['matrix'], underlay: PdfUnderlay, clip: number[] | null, style: DrawStyle): PictureItem | null {
   const definition = underlay.definition;
   if (definition === null || (underlay.flags & UnderlayDisplayFlags.ShowUnderlay) === 0) return null;
@@ -83,7 +86,7 @@ function underlayItem(handle: string, cell: number | null, order: number, matrix
     contrast: underlay.contrast,
     fade: underlay.fade,
     fileName: (definition as { file?: string }).file ?? '',
-    fileId: fileOf(definition as never)?.id ?? null,
+    fileId: idOf(readKeyValues(definition, FILE_APP).get('fileId')),
     page: Number.isInteger(page) && page >= 1 ? page : 1,
     pixelsWide: 0,
     pixelsHigh: 0,

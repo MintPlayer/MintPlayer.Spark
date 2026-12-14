@@ -10,7 +10,7 @@ import {
   type CoordinateRow,
   type LegendItem,
 } from '@mintplayer/mercator-annotate';
-import { addEntitiesCommand, currentLayer, Insert, MText, ownersOf, readKeyValues, recordKeyValues, replaceCommand, XYZ, type Command, type Entity, type Layer, type RecordObject } from '@mintplayer/mercator-cad';
+import { addEntitiesCommand, currentLayer, eraseCommand, Insert, MText, ownersOf, readKeyValues, recordKeyValues, replaceCommand, XYZ, type Command, type Entity, type Layer, type RecordObject } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import {
   inCurrentStyle,

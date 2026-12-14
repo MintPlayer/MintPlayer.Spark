@@ -25,6 +25,7 @@ import { keyOf, setKeyValues, type PlanRefusal } from './document-edit';
 import { mtextPlain } from './mtext-codes';
 import { copySheetPlan, pageSetupOf, sheetByName, type PageSetup } from './sheet-plans';
 import { fieldKindOf, sheetTexts, tagFromText, titleBlockCandidates } from './title-block';
+import { mmPerUnitOf } from './view-geometry';
 import { viewsOf } from './view-plans';
 import { viewportScaleOf } from './viewport-scale';
 
@@ -191,7 +192,7 @@ export function sheetTemplateOf(document: CadDocument, name: string, label: stri
   if (paper === null) return { refused: 'unknown' };
   const setup = pageSetupOf(layout);
   const unit = paperUnitOfDocument(work);
-  const views: TemplateView[] = viewsOf(layout).map((v) => ({ center: [v.center.x, v.center.y] as const, width: v.width, height: v.height, scale: viewportScaleOf(v, unit) ?? 0, twist: v.twistAngle })).filter((v) => v.scale > 0);
+  const views: TemplateView[] = viewsOf(layout).map((v) => ({ center: [v.center.x, v.center.y] as const, width: v.width, height: v.height, scale: viewportScaleOf(v, unit, mmPerUnitOf(layout)) ?? 0, twist: v.twistAngle })).filter((v) => v.scale > 0);
 
   const names = new Map(ticked.map((t) => [t.handle, t.name]));
   const clearedTags = new Set<string>();

@@ -1,4 +1,4 @@
-import { addEntitiesCommand, LwPolyline, LwPolylineVertex, MText, readKeyValues, XY, type Command } from '@mintplayer/mercator-cad';
+import { addEntitiesCommand, Insert, LwPolyline, LwPolylineVertex, MText, readKeyValues, XY, type Command } from '@mintplayer/mercator-cad';
 import type { BoundaryLine } from '@mintplayer/mercator-annotate';
 import { describe, expect, it } from 'vitest';
 import { fakeContext } from '../../../../../../../../../libs/mercator/annotate/src/test-support';
@@ -45,6 +45,10 @@ const options = { scale: 500, unitsPerMetre: 1, textHeightMm: 2.5, decimals: 2, 
 /** What the drawing holds now that carries this key of Mercator's xdata. */
 const holding = (host: SurveyHost, key: string) =>
   [...host.view.builder.entities([]).document.blockRecords.entries().flatMap((block) => block.entities)].filter((entity) => readKeyValues(entity, 'MERCATOR_ANNOT').has(key));
+
+/** The shapes inside the blocks a table made: a table, a legend, a north arrow and a scale bar are one INSERT each. */
+const inBlocks = (host: SurveyHost) =>
+  host.view.builder.entities([]).document.blockRecords.entries().filter((block) => block.name.startsWith('*U')).flatMap((block) => block.entities);
 
 const context = (host: SurveyHost, extra: Partial<AnnotateContext> = {}): AnnotateContext => ({ ...contextOf(host, fakeContext(), null), scale: 500, ...extra });
 
@@ -104,13 +108,18 @@ describe('tables, north arrow, scale bar and legend (D8), as one command', () =>
     const host = surveyHost();
     await applyAnnotate(host, request('Table'), { kind: 'table', op: { op: 'coordinates', rows, options: { ...tableOptions, columns: ['name', 'x', 'y'] }, source: { kind: 'points', handles: [] } } }, context(host));
     const first = holding(host, TABLE_ID);
-    expect(first.length).toBeGreaterThan(3);
+    // One object: an INSERT of its own block, with the kept options on it.
+    expect(first).toHaveLength(1);
+    expect(first[0]).toBeInstanceOf(Insert);
+    const shapes = inBlocks(host).length;
+    expect(shapes).toBeGreaterThan(3);
     const sources = { rows: () => [...rows, { name: '3', x: 1, y: 2 }], legend: [], view: () => null };
     await applyAnnotate(host, request('Refresh'), { kind: 'table', op: { op: 'refresh', ids: [] } }, context(host, { sources }));
     const second = holding(host, TABLE_ID);
-    expect(second.length).toBeGreaterThan(first.length);
-    // The old shapes are gone, not stacked under the new ones.
-    expect(second.every((entity) => readKeyValues(entity, 'MERCATOR_ANNOT').get(TABLE_ID) === 't1')).toBe(true);
+    // The same insert (a move by hand would stay), with more rows in its block, and none of the old shapes stacked under them.
+    expect(second).toHaveLength(1);
+    expect(second[0].handle).toBe(first[0].handle);
+    expect(inBlocks(host).length).toBeGreaterThan(shapes);
   });
 
   it('makes a north arrow and a scale bar in a drawing in millimetres, the scale bar still saying metres', async () => {
@@ -119,7 +128,8 @@ describe('tables, north arrow, scale bar and legend (D8), as one command', () =>
     const ctx = context(host);
     await applyAnnotate(host, request('North'), { kind: 'table', op: { op: 'north', options: { at: [0, 0, 0], sizeMm: 20, scale: 500, unitsPerMetre: ctx.unitsPerMetre }, followView: null } }, ctx);
     await applyAnnotate(host, request('Bar'), { kind: 'table', op: { op: 'scaleBar', options: { at: [0, -5000, 0], scale: 500, unitsPerMetre: ctx.unitsPerMetre, paperLengthMm: 40 }, followView: null } }, ctx);
-    const texts = holding(host, TABLE_ID).filter((entity): entity is MText => entity instanceof MText).map((entity) => entity.value);
+    expect(holding(host, TABLE_ID)).toHaveLength(2);
+    const texts = inBlocks(host).filter((entity): entity is MText => entity instanceof MText).map((entity) => entity.value);
     expect(ctx.unitsPerMetre).toBe(1000);
     expect(texts).toContain('20 m');
     expect(texts).toContain('N');
@@ -129,8 +139,10 @@ describe('tables, north arrow, scale bar and legend (D8), as one command', () =>
     const host = surveyHost();
     const op = (title: string) => ({ kind: 'table' as const, op: { op: 'legend' as const, items: [{ kind: 'symbol' as const, name: 'Pole', ref: 'POLE' }], at: [0, 0] as [number, number], id: 'legend', textHeightMm: 2.5, title } });
     await applyAnnotate(host, request('Legend'), op('One'), context(host));
-    const count = holding(host, TABLE_ID).length;
+    const count = inBlocks(host).length;
     await applyAnnotate(host, request('Legend'), op('Two'), context(host));
-    expect(holding(host, TABLE_ID)).toHaveLength(count);
+    expect(holding(host, TABLE_ID)).toHaveLength(1);
+    expect(inBlocks(host)).toHaveLength(count);
+    expect(inBlocks(host).some((entity) => entity instanceof MText && entity.value === 'Two')).toBe(true);
   });
 });

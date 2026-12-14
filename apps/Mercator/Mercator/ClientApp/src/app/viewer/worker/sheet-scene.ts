@@ -1,7 +1,7 @@
 import { AttributeBase, MText, TextEntity, Viewport, type CadDocument, type Command, type Layout } from '@mintplayer/mercator-cad';
 import { buildScene, sheetOf, viewportViewOf, type Tile } from '@mintplayer/mercator-render';
 import { editDocument, entityByKey, sheetsOf, unitsPerMetreOfDocument, viewportScaleOf } from '@mintplayer/mercator-snap';
-import type { SheetInfo, SheetViewInfo, ViewEdit } from '../sheets/sheet-info';
+import { mmPerUnitOf, type SheetInfo, type SheetViewInfo, type ViewEdit } from '../sheets/sheet-info';
 import { placeOperations } from './sheet-modify';
 import { applyViewEdit } from './view-edit';
 import type { StylesHost } from '../styles/styles-host';
@@ -32,7 +32,7 @@ export async function sheetInfoOf(host: StylesHost, owner: string): Promise<Shee
   const layout = layoutOfOwner(document, owner);
   const unitsPerMetre = unitsPerMetreOfDocument(document);
   const sheet = layout === null ? null : sheetOf(layout);
-  const mmPerUnit = sheet?.mmPerUnit ?? 1;
+  const mmPerUnit = sheet === null ? 1 : mmPerUnitOf(sheet);
   const views = viewportsOf(document, owner).map((viewport): SheetViewInfo => {
     const view = viewportViewOf(viewport);
     return {
@@ -46,7 +46,7 @@ export async function sheetInfoOf(host: StylesHost, owner: string): Promise<Shee
     };
   });
   return {
-    sheet: sheet === null ? null : { paper: sheet.paper, printable: sheet.printable, shadow: sheet.shadow, rotation: sheet.rotation, mmPerUnit },
+    sheet,
     views,
     unitsPerMetre,
   };

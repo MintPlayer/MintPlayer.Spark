@@ -20,7 +20,10 @@ import {
   type GripId,
   type Pt,
 } from './sheet-geometry';
-import type { SheetInfo, SheetViewInfo } from './sheet-info';
+import { mmPerUnitOf, type SheetInfo, type SheetViewInfo } from './sheet-info';
+
+/** The millimetres a paper unit is on a sheet; 1 when there is none. */
+const mmPerUnitOfSheet = (info: SheetInfo | null): number => (info?.sheet == null ? 1 : mmPerUnitOf(info.sheet));
 
 // The views of a sheet by hand (annotation PRD D9, D10, D22; M5): select a view by its frame, move and resize it with grips, turn it,
 // give it a scale, lock it; go into it to pan and zoom what it shows. A gesture shows its result at once on a copy of the sheet's data
@@ -307,7 +310,7 @@ export class SheetViews {
     if (drag.kind === 'through') next = pannedView(base, by);
     else if (drag.kind === 'move') next = movedView(base, by);
     else {
-      const min = MIN_VIEW_MM / (drag.sketch.sheet?.sheet?.mmPerUnit ?? 1);
+      const min = MIN_VIEW_MM / (mmPerUnitOfSheet(drag.sketch.sheet));
       const grip = drag.grip as Exclude<GripId, 'move'>;
       next = resizedView(base, resizedBox(base.box, grip, paper, min), anchorOf(base.box, grip));
     }
@@ -435,7 +438,7 @@ export class SheetViews {
   /** Gives a view the scale 1:n, whatever its sheet's units are. */
   setScale(sketch: SketchView, handle: string, n: number): void {
     const info = this.infoOf(sketch, handle);
-    const mmPerUnit = sketch.sheet?.sheet?.mmPerUnit ?? 1;
+    const mmPerUnit = mmPerUnitOfSheet(sketch.sheet);
     if (info === undefined || !qualified(info) || !(n > 0) || !Number.isFinite(n)) return;
     if (info.locked) return this.deps.say('app.messageViewLocked');
     const next: ViewportView = { ...info.view, scale: n * 0.001 * (sketch.sheet?.unitsPerMetre ?? 1) * mmPerUnit };

@@ -285,7 +285,7 @@ const VIEWPORT: RowGeometry = {
       key: 'viewportScale',
       kind: 'number',
       get: (e: Viewport) => viewportScaleOf(e) ?? '',
-      set: (e: Viewport, v, tables) => finite(v) && setViewportScale(e, v, tables.paperUnit ?? METRES_PER_MM),
+      set: (e: Viewport, v, tables) => finite(v) && setViewportScale(e, v, tables.paperUnit ?? METRES_PER_MM, tables.paperMmPerUnit ?? 1),
     },
     number('positionX', (e: Viewport) => e.center.x, (e: Viewport, v) => (e.center = new XYZ(v, e.center.y, e.center.z))),
     number('positionY', (e: Viewport) => e.center.y, (e: Viewport, v) => (e.center = new XYZ(e.center.x, v, e.center.z))),

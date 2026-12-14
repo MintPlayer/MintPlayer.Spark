@@ -1,16 +1,16 @@
-import type { ViewportView } from '@mintplayer/mercator-render';
+import type { Sheet, ViewportView } from '@mintplayer/mercator-render';
 import type { Box } from './sheet-geometry';
 
 // What the page and the worker say to each other about a sheet (annotation PRD D9, D10, D22; M5): the paper and its views as the
 // worker read them from the sheet's cells, and the one edit the user makes by hand on a view.
 
-/** The paper of a sheet in paper units, as `sheetOf` of the render library has it. `mmPerUnit` is the millimetres one paper unit is. */
-export interface SheetPaper {
-  paper: Box;
-  printable: Box;
-  shadow: number;
-  rotation: number;
-  mmPerUnit: number;
+/**
+ * The millimetres one paper unit is, from the render library's sheet. The field is the library's own (`sheetOf`); read here, so a library
+ * without it gives 1 and the code is right either way (annotation PRD D9).
+ */
+export function mmPerUnitOf(sheet: Sheet): number {
+  const { mmPerUnit } = sheet as Sheet & { mmPerUnit?: number };
+  return mmPerUnit !== undefined && mmPerUnit > 0 ? mmPerUnit : 1;
 }
 
 /** One view of a sheet. */
@@ -31,7 +31,7 @@ export interface SheetViewInfo {
 }
 
 export interface SheetInfo {
-  sheet: SheetPaper | null;
+  sheet: Sheet | null;
   views: SheetViewInfo[];
   /** The drawing's units to a metre, for a scale given as 1:n. */
   unitsPerMetre: number;

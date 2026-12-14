@@ -90,3 +90,4 @@ export * from './table-commands';
 export * from './table-plans';
 export * from './typed-number-rows';
 export * from './sheet-dialogs';
+export * from './view-geometry';

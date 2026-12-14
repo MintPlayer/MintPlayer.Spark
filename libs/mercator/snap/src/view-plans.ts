@@ -20,6 +20,7 @@ import { editDocument, entityByKey, keyOf, setKeyValues, type PlanRefusal } from
 import { sheetByName } from './sheet-plans';
 import { paperUnitOfDocument } from './drawing-units';
 import { METRES_PER_MM, setViewportScale, viewportScaleOf } from './viewport-scale';
+import { carryBoundary, mmPerUnitOf, moveBoundary, paperToModel, paperVectorToModel, setViewCentre, viewCentreOf } from './view-geometry';
 
 // Views on a sheet (annotation PRD D9, D10, D22): a viewport added by two points or over the whole sheet, what it shows, its scale,
 // its turn, its lock, its own frozen layers, on and off, its boundary, and its correction factor; pan and zoom inside it.
@@ -62,15 +63,15 @@ export function twistOf(turn: ViewTurn, north = Math.PI / 2): number {
 }
 
 /** The place a view's centre in model space and its model height, for a way of showing, in a frame `width` by `height` of paper millimetres; null when it shows nothing. */
-export function viewFit(shows: ViewShows, width: number, height: number, unit = METRES_PER_MM): { center: [number, number]; viewHeight: number } | null {
+export function viewFit(shows: ViewShows, width: number, height: number, unit = METRES_PER_MM, mmPerUnit = 1): { center: [number, number]; viewHeight: number } | null {
   if (!(width > 0) || !(height > 0)) return null;
   if (shows.kind === 'current') {
-    const viewHeight = shows.scale === null ? shows.height : height * shows.scale * unit;
+    const viewHeight = shows.scale === null ? shows.height : height * mmPerUnit * shows.scale * unit;
     return viewHeight > 0 ? { center: [shows.center[0], shows.center[1]], viewHeight } : null;
   }
   const [w, h] = [shows.max[0] - shows.min[0], shows.max[1] - shows.min[1]];
   const center: [number, number] = [(shows.min[0] + shows.max[0]) / 2, (shows.min[1] + shows.max[1]) / 2];
-  if (shows.scale !== null) return shows.scale > 0 ? { center, viewHeight: height * shows.scale * unit } : null;
+  if (shows.scale !== null) return shows.scale > 0 ? { center, viewHeight: height * mmPerUnit * shows.scale * unit } : null;
   // The window fits when both its sides fit: the larger of the heights it needs.
   const viewHeight = Math.max(h, (w * height) / width);
   return viewHeight > 0 ? { center, viewHeight } : null;
@@ -114,7 +115,7 @@ export function addViewPlan(document: CadDocument, sheet: string, place: ViewPla
   }
   const [width, height] = [frame[2] - frame[0], frame[3] - frame[1]];
   if (!(width > 0.01) || !(height > 0.01)) return { refused: 'small' };
-  const fit = viewFit(shows, width, height, unit);
+  const fit = viewFit(shows, width, height, unit, mmPerUnitOf(layout));
   if (fit === null) return { refused: 'nothingToShow' };
   return editDocument('AddView', document, () => {
     const added = addViewport(document, layout, new XY(frame[0] + width / 2, frame[1] + height / 2), width, height, new XY(fit.center[0], fit.center[1]), fit.viewHeight);
@@ -149,10 +150,10 @@ export interface ViewState {
   readonly clipped: boolean;
 }
 
-export function viewStateOf(view: Viewport): ViewState {
+export function viewStateOf(view: Viewport, unit = METRES_PER_MM, mmPerUnit = 1): ViewState {
   return {
     handle: keyOf(view),
-    scale: viewportScaleOf(view),
+    scale: viewportScaleOf(view, unit, mmPerUnit),
     twist: view.twistAngle,
     locked: (view.status & ViewportStatusFlags.ViewportZoomLocking) !== 0,
     on: (view.status & ViewportStatusFlags.ViewportOff) === 0,
@@ -189,10 +190,14 @@ export function changeViewPlan(document: CadDocument, sheet: string, handle: str
   return editDocument('ChangeView', document, () => {
     switch (change.kind) {
       case 'scale':
-        return setViewportScale(view, change.scale, unit) ? null : { refused: 'scale' };
-      case 'turn':
+        return setViewportScale(view, change.scale, unit, mmPerUnitOf(layout)) ? null : { refused: 'scale' };
+      case 'turn': {
+        // The middle of the view stays on the same spot of the drawing: the centre is counted in the turned system.
+        const middle = viewCentreOf(view);
         view.twistAngle = twistOf(change.turn);
+        setViewCentre(view, middle);
         return null;
+      }
       case 'lock':
         view.status = flag(view.status, ViewportStatusFlags.ViewportZoomLocking, change.locked);
         return null;
@@ -214,10 +219,10 @@ export function changeViewPlan(document: CadDocument, sheet: string, handle: str
         setKeyValues(document, view, VIEW_APP, { correction: change.factor });
         return null;
       case 'show': {
-        const fit = viewFit(change.shows, view.width, view.height, unit);
+        const fit = viewFit(change.shows, view.width, view.height, unit, mmPerUnitOf(layout));
         if (fit === null) return { refused: 'nothingToShow' };
         // Keeping the scale unless the way of showing gives one: a window fits, a scale sets it.
-        view.viewCenter = new XY(fit.center[0] - view.viewTarget.x, fit.center[1] - view.viewTarget.y);
+        setViewCentre(view, fit.center);
         view.viewHeight = fit.viewHeight;
         return null;
       }
@@ -263,6 +268,8 @@ export function moveViewPlan(document: CadDocument, sheet: string, handle: strin
   return editDocument('MoveView', document, () => {
     const { view } = found;
     view.center = new XYZ(view.center.x + by[0], view.center.y + by[1], view.center.z);
+    // The clip shape goes with the frame (D9).
+    if (view.boundary !== null) moveBoundary(view.boundary, by);
     return null;
   });
 }
@@ -278,21 +285,19 @@ export function resizeView(view: Viewport, box: readonly [number, number, number
   const [width, height] = [box[2] - box[0], box[3] - box[1]];
   if (!(width > 1e-6) || !(height > 1e-6) || !(view.height > 0) || !(view.viewHeight > 0)) return false;
   const scale = view.viewHeight / view.height;
-  const [c, s] = [Math.cos(view.twistAngle), Math.sin(view.twistAngle)];
-  const toModel = (paper: readonly [number, number], center: readonly [number, number], viewCentre: readonly [number, number]): [number, number] => {
-    const [du, dv] = [(paper[0] - center[0]) * scale, (paper[1] - center[1]) * scale];
-    return [viewCentre[0] + c * du - s * dv, viewCentre[1] + s * du + c * dv];
-  };
-  const was = toModel(anchor, [view.center.x, view.center.y], [view.viewTarget.x + view.viewCenter.x, view.viewTarget.y + view.viewCenter.y]);
+  const was = paperToModel(view, anchor);
+  const from: [number, number, number, number] = [view.center.x - view.width / 2, view.center.y - view.height / 2, view.center.x + view.width / 2, view.center.y + view.height / 2];
   const centre: [number, number] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
-  const [du, dv] = [(anchor[0] - centre[0]) * scale, (anchor[1] - centre[1]) * scale];
+  const [mx, my] = paperVectorToModel(view.twistAngle, scale, anchor[0] - centre[0], anchor[1] - centre[1]);
   // The new view centre puts `was` under the anchor again.
-  const viewCentre: [number, number] = [was[0] - (c * du - s * dv), was[1] - (s * du + c * dv)];
+  const viewCentre: [number, number] = [was[0] - mx, was[1] - my];
+  // The clip shape is scaled with the frame.
+  if (view.boundary !== null) carryBoundary(view.boundary, from, [box[0], box[1], box[2], box[3]]);
   view.width = width;
   view.height = height;
   view.center = new XYZ(centre[0], centre[1], view.center.z);
   view.viewHeight = height * scale;
-  view.viewCenter = new XY(viewCentre[0] - view.viewTarget.x, viewCentre[1] - view.viewTarget.y);
+  setViewCentre(view, viewCentre);
   return true;
 }
 
@@ -308,22 +313,20 @@ export function resizeViewPlan(document: CadDocument, sheet: string, handle: str
 /** Pans what a view shows by a vector on the paper (the way the cursor moves); false for a locked view. */
 export function panThroughView(view: Viewport, dx: number, dy: number): boolean {
   if ((view.status & ViewportStatusFlags.ViewportZoomLocking) !== 0 || !(view.height > 0)) return false;
-  const scale = view.viewHeight / view.height;
-  const [c, s] = [Math.cos(view.twistAngle), Math.sin(view.twistAngle)];
   // Dragging the drawing one way moves the part shown the other way.
-  view.viewCenter = new XY(view.viewCenter.x - (c * dx - s * dy) * scale, view.viewCenter.y - (s * dx + c * dy) * scale);
+  const [mx, my] = paperVectorToModel(view.twistAngle, view.viewHeight / view.height, dx, dy);
+  const [cx, cy] = viewCentreOf(view);
+  setViewCentre(view, [cx - mx, cy - my]);
   return true;
 }
 
 /** Zooms what a view shows by a factor (above 1 shows less) about a point of the paper that stays where it is; false for a locked view. */
 export function zoomThroughView(view: Viewport, factor: number, about: readonly [number, number]): boolean {
   if ((view.status & ViewportStatusFlags.ViewportZoomLocking) !== 0 || !(factor > 0) || !Number.isFinite(factor) || !(view.height > 0)) return false;
-  const scale = view.viewHeight / view.height;
-  const [c, s] = [Math.cos(view.twistAngle), Math.sin(view.twistAngle)];
-  const [du, dv] = [(about[0] - view.center.x) * scale, (about[1] - view.center.y) * scale];
   // The model point under `about` stays: the centre moves by what the change of scale shifts it.
-  const [mx, my] = [c * du - s * dv, s * du + c * dv];
-  view.viewCenter = new XY(view.viewCenter.x + mx * (1 - 1 / factor), view.viewCenter.y + my * (1 - 1 / factor));
+  const [mx, my] = paperVectorToModel(view.twistAngle, view.viewHeight / view.height, about[0] - view.center.x, about[1] - view.center.y);
+  const [cx, cy] = viewCentreOf(view);
+  setViewCentre(view, [cx + mx * (1 - 1 / factor), cy + my * (1 - 1 / factor)]);
   view.viewHeight /= factor;
   return true;
 }

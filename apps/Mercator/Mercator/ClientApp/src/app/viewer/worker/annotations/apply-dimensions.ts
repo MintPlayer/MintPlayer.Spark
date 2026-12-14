@@ -230,3 +230,17 @@ export async function followedBy(host: StylesHost, request: ModifyRequest, chang
   return { command: work.command, looksDifferent };
 }
 
+/**
+ * A leader (LEADER, MLEADER) as the drawing's own shapes: its line, arrow and text, with the arrow blocks it needs, tied together by
+ * one `leaderId` in Mercator's xdata. The other ops (text, arrows, style) are not here yet and return false.
+ */
+export async function applyLeader(host: StylesHost, request: ModifyRequest, op: LeaderOp, context: DimensionContext): Promise<boolean> {
+  if (op.op !== 'create' && op.op !== 'createMulti') return false;
+  const work = new Work(host, request, context);
+  const built = op.op === 'create' ? buildLeader(op.input, context.annot) : buildMultiLeader(op.input, context.annot);
+  ensureBlocks(work, built.blocks);
+  const id = `leader:${host.view.seed.take().toString(16).toUpperCase()}`;
+  work.add(built.entities, () => ({ leaderId: id }));
+  await work.finish();
+  return true;
+}
