@@ -168,7 +168,7 @@ the direction of the station it was measured from.
 | 35 | **The version of 2019** | Other numbers for five records (F8) |
 | 7 | **A few points with a missing or unknown part:** a remote object, a record with a missing part | Import the rest and name those points |
 | 4 | **A job without a coordinate system that holds a GPS position** | Read it. Such a point has no place in the job's own coordinates, and Trimble's JobXML gives it none either |
-| 1 | **An older Belgian height model** (HBG03) | Ours (hBG18) gives heights 21.6 mm higher in that job, the same for all 62 points, to within 0.3 mm. Read it and say so |
+| 1 | **An older Belgian height model** (HBG03) | Ours (hBG18) gives heights 21.6 mm lower than the instrument in that job, the same for all 62 points, to within 0.3 mm. Read it and say so |
 | 1 | **Three GPS points of a kind that occurs nowhere else** | Read and name them. They lie 17 to 18 m from their neighbours, inside the survey. *Not proven:* there is no JobXML |
 | 1 | **An old name that was used again after a renaming** | Solved by F7 |
 
@@ -219,7 +219,7 @@ points, and not one of those compared was wrong.
 
 **One thing does lead to wrong points: a name that was given to two nails.** When a station stands on such a name and shoots no known nail, nothing in
 the file says on which of the two it stood. Mercator takes the one measured last. In a survey of 2019, two nails 33.755 m apart have one name, and a
-list of the office has everything from that station 33.752 m further. Two more surveys differ by a few points.
+list of the office has everything from that station 33.752 m further.
 
 So the mark was tried on exactly that: a station on a name with two places more than 10 cm apart, without a shot that decides, and every station that
 stands on a point measured from it. Against the office's drawings and lists:
@@ -231,7 +231,9 @@ stands on a point measured from it. Against the office's drawings and lists:
 | Known version, marked | 7 | 70 | 70 | 0 |
 | Version of 2019, marked | 26 | 897 | 514 | **327** |
 
-- **Every point that lies elsewhere has the mark, and no other point does.** It stands on 978 points, in 10 of the 246 jobs.
+- **Every point that lies elsewhere has the mark.** It stands on 978 points, in 10 of the 246 jobs.
+- **The 327 points are one survey, which the files hold three times** (109 points each). So this cause is seen once, not often. What the mark rests on is
+  that the file can't say which nail it was, and that the points without it show no such difference at all.
 - "Not on the spot" only means that the drawing doesn't show that point: nobody draws every point. "At another place" is what would be an error.
 - **It also proves the version of 2019,** as far as it can be: 19 of the 35 jobs have a drawing in the same coordinates.
 - Where a shot does decide between the two places (44 stations), none of the 504 points compared is wrong.
