@@ -1536,7 +1536,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 - **NEXT:**
   - **The leftovers, before Stage 4** (the owner, 2026-12-14): [mercator_leftovers_PRD.md](mercator_leftovers_PRD.md), on
     `feat/mercator-leftovers`. Heights that tools and the `.pyt` import lose (#842), wrong upload messages (#840), fields that should be
-    read-only, and Spark's small defects that Mercator meets. Planned; its §4 has four questions for the owner.
+    read-only, and Spark's small defects that Mercator meets. Its §4 holds the owner's answers. After it is merged: the Spark issues
+    #726, #742, #734, #774, #772 and #297, in a pull request of their own (owner, 2026-12-14), and then Stage 4.
   - ~~**Survey files in Upload, and the `.job` files Mercator refuses**~~ Built and merged (#838) (#836; the owner, 2026-12-14, before #831):
     [mercator_survey_upload_PRD.md](mercator_survey_upload_PRD.md), on `feat/mercator-survey-upload`. Built on 2026-12-14,
     M2 to M8: all 246 real jobs are read. Left for later: the 19 `.job` files of Trimble's older Survey Controller.
