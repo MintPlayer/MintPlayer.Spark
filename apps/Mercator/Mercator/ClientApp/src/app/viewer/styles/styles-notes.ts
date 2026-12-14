@@ -5,6 +5,7 @@ import type { Opened } from '../view.worker';
 import type { ViewResponse } from '../view.protocol';
 import { hexOf, type StylesState } from './styles-host';
 import { SCALE_RECORD_TYPES } from './scale-change';
+import { textOptions } from '../fonts/drawing-fonts';
 import { insUnitsOfHeader } from './drawing-unit-change';
 import { keptPatterns } from './styles-apply';
 import { blockInfoOf, blockSignature, instanceOf } from './symbol-instances';
@@ -122,7 +123,7 @@ function syncInstances(view: Opened, entities: readonly Entity[], gone: readonly
   const state = view.styles;
   if (entities.length === 0 && gone.length === 0) return;
   const document = view.builder.entities([]).document;
-  const context = new DrawContext(document);
+  const context = new DrawContext(document, textOptions());
   const put: SymbolInstanceData[] = [];
   const blocks: SymbolBlockInfo[] = [];
   const removed = new Set(gone.filter((handle) => state.instances.delete(handle)));

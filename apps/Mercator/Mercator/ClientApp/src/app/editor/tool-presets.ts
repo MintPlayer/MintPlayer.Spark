@@ -1,4 +1,4 @@
-import { DRAFTING_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
+import { BLOCK_COMMANDS, DRAFTING_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, TEXT_STYLE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
 import type { PresetNode } from '@mintplayer/preset-diff';
 
 /*
@@ -72,7 +72,12 @@ const ALL: ToolTree = [
     ['shapes', 'app.toolGroupShapes', ['rectangle', 'polygon', 'plane']],
     ['points', 'app.toolGroupPoints', ['point', 'insertSymbol', 'hotspot', 'snapPoint']],
   ]),
-  single('annotate', 'app.windowAnnotate', 'tool-text', DRAFTING_COMMANDS.filter((c) => c.group === 'annotate').map((c) => c.id)),
+  // Annotation PRD M2, M6: the texts keep the window's first group (its id stays); blocks with attributes and text styles join it.
+  grouped('annotate', 'app.windowAnnotate', 'tool-text', [
+    ['main', 'app.windowAnnotate', DRAFTING_COMMANDS.filter((c) => c.group === 'annotate').map((c) => c.id)],
+    ['blocks', 'app.toolGroupBlocks', [...BLOCK_COMMANDS.map((c) => c.id), 'replacedFonts']],
+    ['textStyles', 'app.toolGroupTextStyles', TEXT_STYLE_COMMANDS.map((c) => c.id)],
+  ]),
   // The survey points (docs/mercator_surveying_PRD.md); the Point tool itself draws, and stands with those.
   grouped('survey', 'app.windowSurvey', 'tool-survey', [
     ['main', 'app.toolGroupSurveyPoints', ['points', 'importPoints', 'redrawCodes', ...POINT_COMMANDS.map((c) => c.id)]],

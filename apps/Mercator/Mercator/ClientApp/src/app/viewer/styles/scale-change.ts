@@ -20,6 +20,7 @@ import {
 } from '@mintplayer/mercator-cad';
 import { isPrintSymbol } from '@mintplayer/mercator-render';
 import { currentBlocks } from './block-records';
+import { rescaledTexts } from '../worker/annotation-modify';
 import { placedCopies, type PlacedCopy } from './placed-copies';
 import { emptyCommand, HEAD_PLACE, hexOf, joined, type StylesHost } from './styles-host';
 
@@ -136,6 +137,8 @@ export async function scaleChange(host: StylesHost, request: { name: string; sca
       pairs.push({ records, entity });
     }
   }
+  // Annotation PRD D1: the texts kept at a size on paper take the height that size has at the new scale.
+  pairs.push(...(await rescaledTexts(host, scale)));
   if (pairs.length > 0) command = joined(command, replaceCommand(name, pairs));
 
   command = host.recorded(command);

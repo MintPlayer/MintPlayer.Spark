@@ -60,6 +60,8 @@ import type { ParcelsViewRequest, ParcelsViewResponse } from './parcels/parcels.
 import type { SurveyCodesViewRequest, SurveyCodesViewResponse } from './points/survey-codes.protocol';
 import type { TextOp } from './worker/text-ops';
 import type { UcsAckResponse, UcsRequest, UcsStateResponse } from './worker/ucs-protocol';
+import type { AtlasUpdate } from './fonts/atlas-pages';
+import type { AnnotationRequest, AnnotationResponse } from './annotate/annotation.protocol';
 import type { StyleUses } from './styles/style-uses';
 import type { StylesRequest, StylesResponse } from './styles/styles-protocol';
 
@@ -141,6 +143,8 @@ export type ViewRequest =
   | SurveyCodesViewRequest
   // Surveying PRD D21, D31: fitting onto points, and paste special.
   | FitViewRequest
+  // Annotation PRD M2, M6: the questions of the blocks, attributes and text styles dialogs.
+  | AnnotationRequest
   // Surveying PRD D23, D24: the parcels form.
   | ParcelsViewRequest
   // Styles PRD D37: the coordinate systems; D45: import into the open drawing.
@@ -299,7 +303,8 @@ export type ViewResponse =
     }
   // Styles PRD D5, D23, M3, M14: the answer to a `styles` request (style-protocol.ts).
   | { type: 'styles'; seq: number; result: StyleResult }
-  | { type: 'atlas'; pixels: Uint8Array; version: number }
+  // Annotation PRD D2: the atlas in pages; only the pages that changed.
+  | ({ type: 'atlas' } & AtlasUpdate)
   | { type: 'cells'; cells: { cell: number; tiles: Tile[] }[]; stats: ViewBatchStats }
   /** A raster's images, by `owner/cellKey`: its colours, and its layer ids (§5.21). */
   | { type: 'raster'; key: string; image: ImageBitmap; layer: ImageBitmap; cached: boolean; ms: number }
@@ -346,6 +351,7 @@ export type ViewResponse =
   | ImportPointsViewResponse
   | SurveyCodesViewResponse
   | FitViewResponse
+  | AnnotationResponse
   | ParcelsViewResponse
   /** The answer to an `addLayer`: why the name was refused, or null when the layer was added. */
   | { type: 'layerAdded'; seq: number; refused: 'empty' | 'invalid' | 'duplicate' | null }

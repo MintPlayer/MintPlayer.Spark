@@ -1,0 +1,560 @@
+import {
+  AttributeDefinition,
+  addEntitiesCommand,
+  currentLayer,
+  Insert,
+  newEntitiesCommand,
+  ownersOf,
+  recordKeyValues,
+  referenceKey,
+  replaceCommand,
+  STYLE_APP,
+  type BlockRecord,
+  type Command,
+  type Entity,
+  type RecordObject,
+} from '@mintplayer/mercator-cad';
+import { DrawContext } from '@mintplayer/mercator-render';
+import {
+  attributeDefinitionsOf,
+  attributeSpecOf,
+  attributeTable,
+  baseShift,
+  blockBaseCommand,
+  blockInfoOf,
+  blockRemovePlan,
+  blockRenameCommand,
+  buildInsert,
+  changeAttributeDefinition,
+  currentTextStyleCommand,
+  defineAttribute,
+  fieldOf,
+  fieldValues,
+  FIELD_APP,
+  fillValues,
+  holders,
+  inCurrentStyle,
+  insertSpec,
+  makeBlockPlan,
+  rescalePaperText,
+  shiftShapes,
+  sheetTexts,
+  syncInsert,
+  textStyleChangeCommand,
+  textStyleCreateCommand,
+  textStyleRemovePlan,
+  textStyleRenameCommand,
+  textStyleSpecOf,
+  titleBlockCandidates,
+  titleBlockShapes,
+  type AnnotationChange,
+  type AttributeSpec,
+  type BlockOp,
+  type Modification,
+  type PropertyTables,
+  type SelectedEntity,
+  type StyleLookup,
+  type TextStyleOp,
+} from '@mintplayer/mercator-snap';
+import { isAnnotationChange } from '../annotate/annotation-kinds';
+import { editLayerFor } from '../layer-mode-edit';
+import { currentBlocks } from '../styles/block-records';
+import { placedCopies, type PlacedCopy } from '../styles/placed-copies';
+import { appIdAdd, placeBlock } from '../styles/styles-apply';
+import { HEAD_PLACE, joined, emptyCommand, type StylesHost } from '../styles/styles-host';
+import type { AnnotationAnswer, AnnotationFacts, AnnotationRequest, InsertValue } from '../annotate/annotation.protocol';
+import type { Opened } from '../view.worker';
+import type { ViewRequest } from '../view.protocol';
+
+// The worker's handling of the blocks, attributes and text styles (annotation PRD D17, M2, M6). The planners are in the snap library
+// (`block-plans.ts`, `attributes.ts`, `text-styles.ts`, `title-block.ts`); this file reads the records they need, over all the cells
+// where a drawing is only partly in memory, and applies what they plan as one undoable command each.
+
+type ModifyRequest = Extract<ViewRequest, { type: 'modify' }>;
+
+const hex = (handle: number): string => handle.toString(16).toUpperCase();
+const capital = (word: string): string => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+
+const documentOf = (view: Opened) => view.builder.entities([]).document;
+
+const stylesOf =
+  (view: Opened): StyleLookup =>
+  (name) =>
+    documentOf(view).textStyles.get(name) ?? null;
+
+/** The blocks a user inserts: no anonymous one (`*`), as AutoCAD's own list. */
+const userBlocks = (view: Opened): BlockRecord[] => documentOf(view).blockRecords.entries().filter((block) => !block.name.startsWith('*'));
+
+export { isAnnotationChange };
+
+// ---- What the page knows ----
+
+/** The blocks and text styles for the commands and the dialogs; the worker posts them when they change. */
+export function annotationFacts(view: Opened): AnnotationFacts {
+  const document = documentOf(view);
+  const textStyles = [...view.styleRecords.values()].filter((record) => record.$t === 'TextStyle').map((record) => textStyleSpecOf(record, view.styles.appIds));
+  return {
+    blocks: userBlocks(view).map((block) => blockInfoOf(block)),
+    textStyles,
+    currentTextStyle: document.header.currentTextStyleName || null,
+  };
+}
+
+// ---- The questions of the dialogs ----
+
+export async function answerAnnotation(host: StylesHost, request: AnnotationRequest): Promise<void> {
+  const view = host.view;
+  const { query } = request;
+  const answer = async (): Promise<AnnotationAnswer> => {
+    if (query.kind === 'definition') {
+      const [found] = await host.readShapes(await locate(host, query.handle), false);
+      const entity = found?.entity;
+      return { kind: 'definition', spec: entity instanceof AttributeDefinition ? attributeSpecOf(entity) : null };
+    }
+    if (query.kind === 'insertValues') {
+      const [found] = await host.readShapes(await locate(host, query.handle), false);
+      const insert = found?.entity;
+      if (!(insert instanceof Insert) || insert.block === null) return { kind: 'insertValues', block: null, values: [] };
+      const definitions = attributeDefinitionsOf(insert.block);
+      const values: InsertValue[] = insert.attributes.map((attribute) => ({
+        tag: attribute.tagName,
+        prompt: definitions.find((definition) => definition.tagName.toUpperCase() === attribute.tagName.toUpperCase())?.prompt ?? '',
+        value: attribute.value,
+      }));
+      return { kind: 'insertValues', block: insert.block.name, values };
+    }
+    if (query.kind === 'attributeTable') {
+      const block = userBlocks(view).find((candidate) => candidate.name.toUpperCase() === query.block.toUpperCase());
+      if (block === undefined) return { kind: 'attributeTable', table: null };
+      const handle = hex(block.handle);
+      const copies = await insertsOf(host, handle);
+      return { kind: 'attributeTable', table: attributeTable(block, copies.map((copy) => copy.entity as Insert)) };
+    }
+    const found = await host.readShapes(query.entities, false);
+    const texts = sheetTexts(found.map(({ entity, records }) => ({ handle: records[0][0], entity })));
+    return { kind: 'sheetTexts', candidates: titleBlockCandidates(texts) };
+  };
+  host.post({ type: 'annotationAnswer', seq: request.seq, answer: await answer() });
+}
+
+/**
+ * The entity of a handle the page only knows by name (a command's dialog opens after its pick let go of the selection): where this
+ * session saved it, else the cell whose lines hold it, else the edit layer.
+ */
+async function locate(host: StylesHost, handle: string): Promise<SelectedEntity[]> {
+  const { view } = host;
+  const saved = view.saves.cellOf(handle);
+  const known = saved === undefined || saved === null ? undefined : view.cellNumbers.get(saved);
+  if (known !== undefined) return [{ handle, cell: known }];
+  for (const [cell, { name }] of view.cells.entries()) {
+    if ((await host.cellText(name)).includes(`["${handle}"`)) return [{ handle, cell }];
+  }
+  return view.builder.record(handle) === undefined ? [] : [{ handle, cell: null }];
+}
+
+/** The INSERTs of a block in every cell and in what this session changed. */
+function insertsOf(host: StylesHost, blockHandle: string): Promise<PlacedCopy[]> {
+  return placedCopies(host, [`"${blockHandle}"`], (record) => record.$t === 'Insert' && referenceKey(record['block']) === blockHandle);
+}
+
+/** Every INSERT of the drawing (a title block's fields are in the sheets' own inserts). */
+const allInserts = (host: StylesHost): Promise<PlacedCopy[]> => placedCopies(host, ['"Insert"'], (record) => record.$t === 'Insert');
+
+// ---- Applying ----
+
+interface Context {
+  readonly host: StylesHost;
+  readonly request: ModifyRequest;
+  readonly started: number;
+  readonly said: string[];
+}
+
+/** Handles for what a changed or new insert has no handle for yet: its attributes and the end of them. */
+function numberInsert(insert: Insert, take: () => number): void {
+  for (const attribute of insert.attributes) {
+    if (attribute.handle === 0) attribute.handle = take();
+    if (attribute.layer === null) attribute.layer = insert.layer;
+    if (attribute.owner === null) attribute.owner = insert.owner;
+  }
+  if (insert.seqend !== null && insert.seqend.handle === 0) {
+    insert.seqend.handle = take();
+    insert.seqend.layer = insert.layer;
+  }
+}
+
+/** Records a replaced insert made new: the saves need to know in which cell they are saved, beside their entity. */
+function placeAdded(host: StylesHost, pairs: readonly PlacedCopy[], command: Command): void {
+  const { view } = host;
+  for (const { records } of pairs) {
+    const [parent] = records[0];
+    const cell = view.saves.cellOf(parent);
+    if (cell === undefined) continue;
+    for (const operation of command.operations) {
+      if (operation.op !== 'put' || view.saves.cellOf(operation.handle) !== undefined) continue;
+      if (typeof operation.record['owner'] !== 'object' || referenceKey(operation.record['owner']) !== parent) continue;
+      view.saves.placed(operation.handle, { cell, entity: false, primitives: 0, box: null, with: parent });
+    }
+  }
+}
+
+async function finish(context: Context, command: Command): Promise<void> {
+  const { host, started, said } = context;
+  const recorded = host.recorded(await host.associated(context.request.owner, command));
+  await host.applyEdit(recorded.operations, ownersOf(recorded), started, [], said);
+}
+
+/** Texts are laid out with the style's font: a change of a style draws the cells that hold texts again. */
+async function afterStyleChange(host: StylesHost): Promise<void> {
+  await host.relayout?.();
+}
+
+export async function annotationModify(host: StylesHost, request: ModifyRequest, change: AnnotationChange): Promise<void> {
+  const context: Context = { host, request, started: performance.now(), said: [] };
+  if (change.kind === 'textStyle') await textStyleModify(context, change.ops);
+  else if (change.kind === 'block') await blockModify(context, change.op);
+  else await attributeModify(context, change.op);
+}
+
+// ---- Text styles ----
+
+const NO_APP_IDS: ReadonlyMap<string, string> = new Map();
+
+async function textStyleModify(context: Context, ops: readonly TextStyleOp[]): Promise<void> {
+  const { host, request, said } = context;
+  const { view } = host;
+  const name = request.name;
+  const appIds = view.styles.appIds ?? NO_APP_IDS;
+  // The head's records as the ops before this one left them.
+  const local = new Map(view.styleRecords);
+  let command: Command = emptyCommand(name);
+  let current = documentOf(view).header.currentTextStyleName;
+  const table = (): [string, RecordObject] => [view.textStylesHandle, local.get(view.textStylesHandle) as RecordObject];
+  const entryOf = (styleName: string): [string, RecordObject] | undefined => {
+    const found = [...local].find(([, record]) => record.$t === 'TextStyle' && String(record['name'] ?? '').toUpperCase() === styleName.toUpperCase());
+    return found === undefined ? undefined : [found[0], found[1]];
+  };
+  const take = (made: Command): void => {
+    for (const operation of made.operations) {
+      if (operation.op === 'put') local.set(operation.handle, operation.record);
+      else if (operation.op === 'remove') local.delete(operation.handle);
+      if (operation.op !== 'header') view.saves.loaded(operation.handle, HEAD_PLACE);
+    }
+    command = joined(command, made);
+  };
+  const refuse = (reason: string): void => {
+    said.push(`textStyle${capital(reason)}`);
+  };
+
+  for (const op of ops) {
+    if (op.op === 'create') {
+      const template = entryOf('Standard') ?? [...local].find(([, record]) => record.$t === 'TextStyle');
+      const handle = view.seed.take();
+      const made = textStyleCreateCommand(name, table(), op.spec, handle, template?.[1] ?? null, appIds);
+      if ('refused' in made) {
+        refuse(`name${capital(made.refused)}`);
+        continue;
+      }
+      take(made);
+      view.saves.placed(hex(handle), HEAD_PLACE);
+    } else if (op.op === 'change') {
+      const entry = entryOf(op.name);
+      if (entry === undefined) refuse('unknown');
+      else take(textStyleChangeCommand(name, entry, op.changes, appIds));
+    } else if (op.op === 'rename') {
+      const entry = entryOf(op.name);
+      if (entry === undefined) {
+        refuse('unknown');
+        continue;
+      }
+      const made = textStyleRenameCommand(name, table(), entry, op.to);
+      if ('refused' in made) refuse(made.refused === 'standard' ? 'standard' : `name${capital(made.refused)}`);
+      else {
+        take(made);
+        if (current.toUpperCase() === op.name.toUpperCase()) current = op.to;
+      }
+    } else if (op.op === 'remove') {
+      const entry = entryOf(op.name);
+      if (entry === undefined) {
+        refuse('unknown');
+        continue;
+      }
+      const uses = await styleUses(host, entry[0]);
+      const made = textStyleRemovePlan(name, table(), entry, current, uses);
+      if ('refused' in made) refuse(made.refused);
+      else take(made);
+    } else {
+      const entry = entryOf(op.name);
+      if (entry === undefined) {
+        refuse('unknown');
+        continue;
+      }
+      const header = view.contentHead.document['header'] as RecordObject | undefined;
+      take(currentTextStyleCommand(name, header, String(entry[1]['name'])));
+      current = String(entry[1]['name']);
+    }
+  }
+  if (command.operations.length === 0) {
+    await host.applyEdit([], [], context.started, [], said);
+    return;
+  }
+  await finish(context, command);
+  await afterStyleChange(host);
+}
+
+/** How many texts, attributes and dimension styles name a text style: over every cell, as a drawing is only partly in memory. */
+async function styleUses(host: StylesHost, handle: string): Promise<number> {
+  let uses = 0;
+  for (const record of host.view.head.records.values()) if (record.$t === 'DimensionStyle' && referenceKey(record['textStyle']) === handle) uses++;
+  const copies = await placedCopies(host, [`"${handle}"`], (record) => referenceKey(record['style']) === handle);
+  uses += copies.length;
+  // The attribute definitions of blocks have the style too: blocks are all in memory.
+  for (const block of documentOf(host.view).blockRecords.entries()) for (const definition of attributeDefinitionsOf(block)) if (definition.style !== null && hex(definition.style.handle) === handle) uses++;
+  return uses;
+}
+
+// ---- Blocks ----
+
+const blockNamed = (view: Opened, name: string): BlockRecord | undefined => userBlocks(view).find((block) => block.name.toUpperCase() === name.toUpperCase());
+
+async function blockModify(context: Context, op: BlockOp): Promise<void> {
+  const { host, request, said } = context;
+  const { view } = host;
+  const name = request.name;
+  const document = documentOf(view);
+  const blockTable = (): [string, RecordObject] => [view.styles.blockTable, view.styles.tables.get(view.styles.blockTable) as RecordObject];
+  const layerZero = [...view.layerRecords].find(([, record]) => record.$t === 'Layer' && record['name'] === '0')?.[0] ?? currentLayerHandle(view);
+
+  if (op.op === 'make' || op.op === 'titleBlock') {
+    const found = await host.readShapes(request.entities, true);
+    if (found.length === 0) return host.applyEdit([], [], context.started, [], said);
+    let shapes = found.map((item) => item.records);
+    if (op.op === 'titleBlock') {
+      const entities = titleBlockShapes(found.map(({ entity, records }) => ({ handle: records[0][0], entity })), op.fields, stylesOf(view));
+      shapes = recordsOfShapes(name, entities);
+    }
+    const registered = op.op === 'titleBlock' && op.fields.some((field) => field.field !== null) ? appIdAdd(host, name, FIELD_APP) : null;
+    if (registered !== null) host.prepare(registered.command);
+    const plan = makeBlockPlan({
+      name: op.name,
+      base: op.base,
+      shapes,
+      mode: op.mode,
+      table: blockTable(),
+      existing: document.blockRecords.entries().map((block) => block.name),
+      layer: layerZero,
+      take: () => view.seed.take(),
+    });
+    if ('refused' in plan) {
+      said.push(`blockName${capital(plan.refused)}`);
+      return host.applyEdit([], [], context.started, [], said);
+    }
+    placeBlock(view, plan.command);
+    let command = registered === null ? plan.command : joined(registered.command, plan.command);
+    host.prepare(plan.command);
+    if (plan.insert) {
+      const block = blockNamed(view, op.name);
+      const added = block === undefined ? null : addInsert(context, name, buildInsert(block, insertSpec(op.base), stylesOf(view)));
+      if (added !== null) command = joined(command, added);
+    }
+    return finish(context, command);
+  }
+
+  if (op.op === 'insert') {
+    const block = blockNamed(view, op.name);
+    if (block === undefined) {
+      said.push('blockUnknown');
+      return host.applyEdit([], [], context.started, [], said);
+    }
+    const added = addInsert(context, name, buildInsert(block, op.spec, stylesOf(view)));
+    if (added === null) return host.applyEdit([], [], context.started, [], said);
+    return finish(context, added);
+  }
+
+  const record = blockNamed(view, op.name);
+  if (record === undefined) {
+    said.push('blockUnknown');
+    return host.applyEdit([], [], context.started, [], said);
+  }
+  const handle = hex(record.handle);
+  const blocks = await currentBlocks(host, [handle]);
+  const current = blocks.get(handle);
+  if (current === undefined) {
+    said.push('blockUnknown');
+    return host.applyEdit([], [], context.started, [], said);
+  }
+
+  if (op.op === 'rename') {
+    const made = blockRenameCommand(name, blockTable(), current, op.to);
+    if ('refused' in made) said.push(`blockName${capital(made.refused)}`);
+    else return finish(context, made);
+    return host.applyEdit([], [], context.started, [], said);
+  }
+
+  if (op.op === 'base') {
+    const old = record.blockEntity.basePoint;
+    let command = blockBaseCommand(name, current, op.base);
+    if (op.keepLook) {
+      const by = baseShift([old.x, old.y], op.base);
+      const pairs: PlacedCopy[] = current.shapes.map((shape) => {
+        const records = shape.map(([handle, own]): [string, RecordObject] => [handle, own]);
+        return { records, entity: view.builder.detached(records)[0] as Entity };
+      });
+      const refused = shiftShapes(
+        pairs.map((pair) => pair.entity),
+        by,
+      );
+      if (refused.length > 0) said.push(`blockShiftRefused:${[...new Set(refused)].length}`);
+      if (pairs.length > 0) command = joined(command, replaceCommand(name, pairs));
+    }
+    return finish(context, command);
+  }
+
+  // Remove: refused while an insert in any cell, or another block, holds it.
+  const uses = (await insertsOf(host, handle)).length;
+  const infos = userBlocks(view).map((block) => blockInfoOf(block));
+  const made = blockRemovePlan(name, blockTable(), current, { uses }, holders(op.name, infos));
+  if ('refused' in made) {
+    said.push(`block${capital(made.refused)}`);
+    return host.applyEdit([], [], context.started, [], said);
+  }
+  return finish(context, made);
+}
+
+const currentLayerHandle = (view: Opened): string => {
+  const layer = currentLayer(documentOf(view));
+  return layer === null ? '' : hex(layer.handle);
+};
+
+/** The records of detached shapes as a block takes them: each shape's records, its own first. */
+function recordsOfShapes(name: string, entities: readonly Entity[]): [string, RecordObject][][] {
+  const shapes: [string, RecordObject][][] = [];
+  for (const [handle, record] of newEntitiesCommand(name, entities).operations.flatMap((operation) => (operation.op === 'put' ? [[operation.handle, operation.record] as [string, RecordObject]] : []))) {
+    if (typeof record['$k'] === 'number' || shapes.length === 0) shapes.push([[handle, record]]);
+    else shapes[shapes.length - 1].push([handle, record]);
+  }
+  return shapes;
+}
+
+/** A new INSERT on the layout's current layer, or on the first Edit layer; null with a message when there is none. */
+function addInsert(context: Context, name: string, insert: Insert): Command | null {
+  const { host, request, said } = context;
+  const { view } = host;
+  const document = documentOf(view);
+  const owner = document.blockRecords.entries().find((record) => hex(record.handle) === request.owner);
+  if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
+  const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
+  const layer = editLayerFor(inCurrentStyle([], request.current ?? [], tables, currentLayer(document)), new DrawContext(document).layers);
+  if (layer === undefined) {
+    said.push('noEditLayer');
+    return null;
+  }
+  inCurrentStyle([insert], request.current ?? [], tables, layer);
+  addEntitiesCommand(name, [insert], owner, layer, view.seed);
+  numberInsert(insert, () => view.seed.take());
+  // Numbered after the entity took its handle: the command is made again with the attributes' handles in it.
+  const command = newEntitiesCommand(name, [insert]);
+  host.placeNew(request.owner, document, [insert], command.operations);
+  return command;
+}
+
+// ---- Attributes ----
+
+async function attributeModify(context: Context, op: Extract<AnnotationChange, { kind: 'attribute' }>['op']): Promise<void> {
+  const { host, request, said } = context;
+  const { view } = host;
+  const name = request.name;
+  const document = documentOf(view);
+  const styles = stylesOf(view);
+  const none = (): Promise<void> => host.applyEdit([], [], context.started, [], said);
+
+  // MERCATOR_FIELD is registered in the same command, or a file drops the field.
+  const fieldApp = (command: Command, wanted: boolean): Command => {
+    if (!wanted) return command;
+    const registered = appIdAdd(host, name, FIELD_APP);
+    if (registered === null) return command;
+    host.prepare(registered.command);
+    return joined(registered.command, command);
+  };
+
+  if (op.op === 'define') {
+    const definition = defineAttribute(op.spec, styles);
+    const owner = document.blockRecords.entries().find((record) => hex(record.handle) === request.owner);
+    if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
+    const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
+    const layer = editLayerFor(inCurrentStyle([], request.current ?? [], tables, currentLayer(document)), new DrawContext(document).layers);
+    if (layer === undefined) {
+      said.push('noEditLayer');
+      return none();
+    }
+    inCurrentStyle([definition], request.current ?? [], tables, layer);
+    const added = addEntitiesCommand(name, [definition], owner, layer, view.seed);
+    host.placeNew(request.owner, document, [definition], added.operations);
+    return finish(context, fieldApp(added, op.spec.field !== null));
+  }
+
+  if (op.op === 'change') {
+    const found = await host.readShapes(request.entities, true);
+    const pairs: PlacedCopy[] = [];
+    for (const { records } of found) {
+      const entity = view.builder.detached(records)[0] as Entity;
+      if (!(entity instanceof AttributeDefinition)) continue;
+      const block = document.blockRecords.entries().find((record) => record.entities.some((own) => own.handle === entity.handle));
+      const others = block === undefined ? [] : attributeDefinitionsOf(block).filter((own) => own.handle !== entity.handle).map((own) => own.tagName);
+      const problems = changeAttributeDefinition(entity, op.changes as Partial<AttributeSpec>, styles, others);
+      if (problems.length > 0) said.push(`attribute${capital(problems[0])}`);
+      else pairs.push({ records, entity });
+    }
+    if (pairs.length === 0) return none();
+    return finish(context, fieldApp(replaceCommand(name, pairs), op.changes.field !== undefined && op.changes.field !== null));
+  }
+
+  // Sync, fill and the fields work on inserts, which are anywhere in the drawing.
+  let inserts: PlacedCopy[];
+  if (op.op === 'sync') {
+    let block: string | null = op.block;
+    if (block === null) {
+      const [first] = await host.readShapes(request.entities.slice(0, 1), false);
+      block = first?.entity instanceof Insert && first.entity.block !== null ? first.entity.block.name : null;
+    }
+    const record = block === null ? undefined : blockNamed(view, block);
+    inserts = record === undefined ? [] : await insertsOf(host, hex(record.handle));
+  } else if (request.entities.length > 0) {
+    const found = await host.readShapes(request.entities, true);
+    inserts = found.filter((item) => item.entity instanceof Insert).map((item) => ({ records: item.records, entity: view.builder.detached(item.records)[0] as Entity }));
+  } else {
+    // Without a selection, the fields of every insert on the sheet.
+    inserts = (await allInserts(host)).filter((copy) => hex((copy.entity.owner?.handle ?? 0) as number) === request.owner);
+  }
+  const pairs: PlacedCopy[] = [];
+  for (const copy of inserts) {
+    const insert = copy.entity as Insert;
+    if (insert.block === null) continue;
+    if (op.op === 'sync') syncInsert(insert, styles);
+    else if (op.op === 'fill') fillValues(insert, op.values);
+    else {
+      const fields = attributeDefinitionsOf(insert.block).map((definition) => ({ tag: definition.tagName, field: fieldOf(definition) }));
+      fillValues(insert, fieldValues(fields, op.context));
+    }
+    numberInsert(insert, () => view.seed.take());
+    pairs.push(copy);
+  }
+  if (pairs.length === 0) return none();
+  const command = replaceCommand(name, pairs);
+  placeAdded(host, pairs, command);
+  return finish(context, command);
+}
+
+// ---- The scale ----
+
+/**
+ * The drawing's scale became 1:`scale` (D1): the texts kept on paper take the height their size has there. Called by the scale
+ * change, which joins what it returns to its own command.
+ */
+export async function rescaledTexts(host: StylesHost, scale: number): Promise<PlacedCopy[]> {
+  const { appIds } = host.view.styles;
+  const kept = (record: RecordObject): boolean => (record.$t === 'TextEntity' || record.$t === 'MText') && recordKeepsPaperHeight(record, appIds);
+  const copies = await placedCopies(host, ['"TextEntity"', '"MText"'], kept);
+  return copies.filter(({ entity }) => rescalePaperText(entity as Parameters<typeof rescalePaperText>[0], scale));
+}
+
+const recordKeepsPaperHeight = (record: RecordObject, appIds: ReadonlyMap<string, string>): boolean => recordKeyValues(record, STYLE_APP, appIds).get('size') === 'print';

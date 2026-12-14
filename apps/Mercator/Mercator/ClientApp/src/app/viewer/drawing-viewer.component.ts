@@ -4,7 +4,6 @@ import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
 import { ColorIndexRendererComponent } from './color-index-renderer.component';
 import { TrueColorRendererComponent } from './true-color-renderer.component';
 import {
-  ATLAS_SIZE,
   GpuTimer,
   Renderer,
   attachViewGestures,
@@ -37,7 +36,6 @@ import {
   type TiledView,
   type TiledViewFrame,
   type ZoomWindowRectangle,
-  type GlyphPixels,
   type View,
   type ViewIndex,
   type ViewportView,
@@ -223,6 +221,16 @@ import type { PointerTool, ToolState } from '../editor/tool-modes';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
 import { AID_COMMANDS, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import { printedHeight } from './text-defaults';
+// Annotation PRD D2, M2, M3, M6: fonts, blocks, attributes and text styles live in ./fonts and ./annotate; this file calls them at a few places.
+import { AtlasMirror } from './fonts/atlas-pages';
+import { AnnotationHost } from './annotate/annotation-host';
+import { AttributeDefinitionDialogComponent } from './annotate/attribute-definition-dialog.component';
+import { AttributeTableDialogComponent } from './annotate/attribute-table-dialog.component';
+import { AttributeValuesDialogComponent } from './annotate/attribute-values-dialog.component';
+import { TextStylesDialogComponent } from './annotate/text-styles-dialog.component';
+import { TitleBlockDialogComponent } from './annotate/title-block-dialog.component';
+import { addsWithoutShapes } from './annotate/annotation-kinds';
+import { editorFontChoices } from './annotate/editor-fonts';
 // Styles PRD M1, M4, M5: using styles in drawings lives in ./styles; this file calls it at a few places.
 import { DrawingScaleComponent } from './styles/drawing-scale.component';
 import { fillText } from '../fill-text';
@@ -512,6 +520,11 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
 @Component({
   selector: 'app-drawing-viewer',
   imports: [
+    AttributeDefinitionDialogComponent,
+    AttributeTableDialogComponent,
+    AttributeValuesDialogComponent,
+    TextStylesDialogComponent,
+    TitleBlockDialogComponent,
     BsAlertComponent,
     BsButtonGroupComponent,
     BsButtonTypeDirective,
@@ -809,6 +822,25 @@ export class DrawingViewerComponent {
   protected readonly dialog = signal<string | null>(null);
   /** What the open form is about, as its command gave it. */
   protected readonly dialogData = signal<unknown>(undefined);
+  /** Annotation PRD M2, M3, M6: what the worker says of blocks, text styles and fonts, and the questions of their dialogs. */
+  protected readonly annotation = new AnnotationHost({
+    send: (request) => this.send(request),
+    scale: () => this.stylesPage.scale(),
+    drawingName: () => this.name(),
+    coordinateSystem: () => this.crs() || null,
+    // The sheets' own numbers and names come with the sheets (annotation PRD M5): until then the model has none.
+    sheet: () => null,
+    // A block's definition has no editor yet, so an INSERT or an ATTDEF always goes in the layout.
+    blockOwner: () => null,
+    now: () => new Date(),
+  });
+  /** The fonts of the text editor: the shipped ones, then the typefaces the drawing's text styles name. */
+  protected readonly editorFonts = computed(() => editorFontChoices(this.annotation.facts().textStyles));
+  protected readonly attributeDefinitionDialog = 'attributeDefinition';
+  protected readonly attributeValuesDialog = 'attributeValues';
+  protected readonly attributeTableDialog = 'attributeTable';
+  protected readonly titleBlockDialog = 'titleBlockTexts';
+  protected readonly textStylesDialog = 'textStyles';
   protected readonly fitDialog = FIT_DIALOG;
   /** Paste special's window (surveying PRD D31): a page command's form, not a command session's. */
   protected readonly pasteSpecialOpen = signal(false);
@@ -1387,7 +1419,7 @@ export class DrawingViewerComponent {
   private renderer?: Renderer;
   /** Whether the viewer is gone: the panes go after it. */
   private gone = false;
-  private atlas?: GlyphPixels & { version: number };
+  private atlas?: AtlasMirror;
   private frameHandle = 0;
   private cancelWindow?: () => void;
   private wanted = '';
@@ -1811,8 +1843,10 @@ export class DrawingViewerComponent {
     // DETACHALL with nothing selected names no entity: the worker looks through every cell (D11).
     const wholeDrawing = change.kind === 'node' && change.op.op === 'detachAll' && change.op.drawing === true;
     // Styles PRD D27: Insert symbol and Hotspot name no entity either: they add one.
-    const adds = change.kind === 'symbol' && (change.op.op === 'insert' || change.op.op === 'mark');
-    if (!layout || (entities.length === 0 && !wholeDrawing && !adds)) return;
+    // Annotation PRD M2, M6: a new INSERT or ATTDEF adds one too, and text styles, ATTSYNC and the fields name no shape.
+    const adds = (change.kind === 'symbol' && (change.op.op === 'insert' || change.op.op === 'mark')) || (change.kind === 'block' && change.op.op === 'insert') || (change.kind === 'attribute' && change.op.op === 'define');
+    const withoutShapes = adds || addsWithoutShapes(change);
+    if (!layout || (entities.length === 0 && !wholeDrawing && !withoutShapes)) return;
     if (!this.editSession.editing) {
       this.log(this.lang.t('app.editElsewhere'));
       return;
@@ -2877,6 +2911,9 @@ export class DrawingViewerComponent {
       case 'convertCrs':
         this.convertCrsOpen.set(true);
         return;
+      case 'replacedFonts':
+        this.sayReplacedFonts();
+        return;
       case 'importInto':
         this.importMessage.set(null);
         this.importFile.set(null);
@@ -3019,6 +3056,13 @@ export class DrawingViewerComponent {
         return stylesPage.choice();
       },
       surveyPoints: this.surveyPoints,
+      // Annotation PRD D17, D1, D11: the drawing's blocks and text styles, its scale, and what a sheet's fields fill in with.
+      blocks: this.annotation.blocks,
+      blockOwner: this.annotation.blockOwner,
+      textStyles: this.annotation.textStyles,
+      currentTextStyle: this.annotation.currentTextStyle,
+      drawingScale: this.annotation.drawingScale,
+      fieldContext: this.annotation.fieldContext,
     });
     // The first point needs the drawing's next number: its points are read while the user picks where it goes.
     if (NUMBERING_COMMAND_IDS.has(id) && this.surveyPoints()) this.send({ type: 'readPoints' });
@@ -3089,6 +3133,17 @@ export class DrawingViewerComponent {
         ? ''
         : ` <${typeof fallback === 'number' ? String(fallback) : (request.options?.find((option) => option.key === fallback)?.alias ?? fallback)}>`;
     return `${prompt}${options.length === 0 ? '' : ` [${options.join(' / ')}]`}${shown}:`;
+  }
+
+  /** Annotation PRD D2: which fonts stand in for others, and whether the letters keep their widths, in the command line's own way. */
+  private sayReplacedFonts(): void {
+    const lines = this.annotation.replaced();
+    if (lines.length === 0) {
+      this.log(this.lang.t('app.fontsReplacedNone'));
+      return;
+    }
+    this.log(fillText(this.lang.t('app.fontsReplaced'), lines.length));
+    for (const line of lines) this.log(fillText(this.lang.t(line.key), ...line.values));
   }
 
   private log(line: string): void {
@@ -3260,8 +3315,8 @@ export class DrawingViewerComponent {
   private openInPlace(session: CommandSession, edit: InPlaceEdit): void {
     const target: TextEditorTarget =
       edit.kind === 'text'
-        ? { kind: 'text', at: edit.at, rotation: edit.rotation, height: edit.height > 0 ? edit.height : this.defaultTextHeight(), value: '' }
-        : { kind: 'mtext', at: edit.at, rotation: edit.rotation, height: this.defaultTextHeight(), width: edit.width, value: '' };
+        ? { kind: 'text', at: edit.at, rotation: edit.rotation, height: edit.height > 0 ? edit.height : this.defaultTextHeight(), value: '', font: this.annotation.typefaceOf(null) }
+        : { kind: 'mtext', at: edit.at, rotation: edit.rotation, height: this.defaultTextHeight(), width: edit.width, value: '', font: this.annotation.typefaceOf(null) };
     this.textAnswer = (value) => {
       this.closeEditor();
       if (this.tool !== session) return;
@@ -3332,6 +3387,7 @@ export class DrawingViewerComponent {
       rotation: typeof rotation === 'number' ? rotation : 0,
       height: typeof height === 'number' && height > 0 ? height : this.defaultTextHeight(),
       value: contents.value,
+      font: this.annotation.typefaceOf(typeof row('style')?.value === 'string' ? (row('style')?.value as string) : null),
     };
     this.textAnswer = (value) => {
       this.closeEditor();
@@ -4468,7 +4524,8 @@ export class DrawingViewerComponent {
         this.name.set(message.name);
         this.crs.set(message.crs);
         this.secondCrs.set(secondCrsChoices(message.crs)[0] ?? null);
-        this.atlas = { pixels: new Uint8Array(ATLAS_SIZE * ATLAS_SIZE), version: 0, capPx: message.capPx };
+        this.atlas = new AtlasMirror(message.capPx);
+        this.annotation.reset();
         const renderer = new Renderer(this.stage().nativeElement, this.atlas, { pointSize: this.pointSize });
         renderer.setLineWeights(this.displayPreferences.lineWeights());
         renderer.setLinetypes({ data: message.linetypes });
@@ -4516,10 +4573,32 @@ export class DrawingViewerComponent {
         return;
       }
       case 'atlas':
-        if (this.atlas) {
-          this.atlas.pixels.set(message.pixels);
-          this.atlas.version = message.version;
+        // Annotation PRD D2: only the pages whose version moved.
+        this.atlas?.apply(message);
+        return;
+      case 'annotationFacts':
+        this.annotation.factsArrived(message.facts);
+        return;
+      case 'annotationAnswer':
+        this.annotation.answerArrived(message.seq, message.answer);
+        return;
+      case 'fonts':
+        // Once per drawing (D2); the command "Replaced fonts" reads it again.
+        if (this.annotation.fontsArrived(message.replaced)) this.sayReplacedFonts();
+        return;
+      case 'relaid':
+        // Cells whose texts got their own fonts (D2): their tiles are swapped in the same way an edit's are, the view stays as it is.
+        for (const { owner, tiles } of message.layers) {
+          const key = editLayerKey(owner);
+          if (tiles.length === 0) this.renderer?.deleteTileSet(key);
+          else this.renderer?.setTileSet(key, tiles);
         }
+        for (const { cell, tiles, snaps } of message.cells) {
+          this.uploads.push({ cell, tiles }, tiles.reduce((bytes, tile) => bytes + tileBytes(tile), 0));
+          this.queuedCells.add(cell);
+          this.snaps.add(cell, snaps);
+        }
+        this.schedule();
         return;
       case 'cells': {
         this.failuresInARow = 0;

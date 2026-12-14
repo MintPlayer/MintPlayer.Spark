@@ -247,6 +247,25 @@ const STYLE_ICONS: Readonly<Record<string, string>> = {
   updateFromLibrary: arrowRepeat,
 };
 
+/** Annotation PRD M2, M6: blocks with attributes, fields, and text styles. */
+const ANNOTATION_ICONS: Readonly<Record<string, string>> = {
+  makeBlock: icon(path('M2.5 5.5H9.5V12.5H2.5Z') + ref('M9.5 8H13.5M11.8 6.3L13.5 8L11.8 9.7')),
+  insertBlock: icon(path('M5 5.5H12V12.5H5Z') + ref('M2 3V8M2 8H4.5M3.2 6.8L4.5 8L3.2 9.2')),
+  blockBase: icon(path('M3 5H13V13H3Z') + dot(3, 13)),
+  blockRename: icon(path('M3 5H13V13H3Z') + ref('M5.5 9H10.5')),
+  blockPurge: icon(path('M3 5H13V13H3Z') + ref('M5.5 7.5L10.5 10.5M10.5 7.5L5.5 10.5')),
+  attdef: icon(path('M3 3.5H13V12.5H3Z') + ref('M5.5 10.5L8 5.5L10.5 10.5M6.3 9H9.7')),
+  attdefEdit: icon(path('M3 3.5H11V12.5H3Z') + ref('M5 10L7 6L9 10M11.5 11.5L14 9')),
+  attedit: icon(path('M3 3.5H13V12.5H3Z') + ref('M5.5 8H10.5M8 5.5V10.5')),
+  attsync: icon(path('M3 3.5H11V12.5H3Z') + ref('M10.5 8H14M12.3 6.3L14 8L12.3 9.7')),
+  attributeTable: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M2.5 6.5H13.5M2.5 9.5H13.5M7 3.5V12.5')),
+  titleBlock: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M8 9.5H13.5M8 9.5V12.5M9.5 11H12')),
+  updateField: icon(path('M2.5 5H13.5V11H2.5Z') + ref('M5 8H11M9.3 6.5L11 8L9.3 9.5')),
+  textStyle: icon(path('M3 3.5H10M6.5 3.5V12.5M9 8.5H13M11 8.5V12.5')),
+  textStyleCurrent: icon(path('M3 3.5H10M6.5 3.5V12.5') + ref('M9.5 11L11.3 12.8L14 9.5')),
+  replacedFonts: icon(path('M3 12.5L6.5 3.5L10 12.5M4.3 9.5H8.7') + ref('M11 6H14M12.5 4.5L14 6L12.5 7.5')),
+};
+
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */
 export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...DRAW_ICONS,
@@ -258,4 +277,5 @@ export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...MEASURE_ICONS,
   ...TEXT_UCS_ICONS,
   ...STYLE_ICONS,
+  ...ANNOTATION_ICONS,
 };

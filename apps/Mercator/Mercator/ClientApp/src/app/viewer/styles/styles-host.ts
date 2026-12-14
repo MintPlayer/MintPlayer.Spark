@@ -49,6 +49,8 @@ export interface StylesHost {
   /** The cell's lines as text, for who needs only a few of its records. */
   cellText(name: string): Promise<string>;
   post(message: ViewResponse, transfer?: Transferable[]): void;
+  /** Draws the cells that hold texts again (annotation PRD D2): a text style changed, or a font arrived. */
+  relayout?(): Promise<void>;
 }
 
 /** One command after another: the second's operations follow the first's, the inverses run in reverse. */

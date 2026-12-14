@@ -1,0 +1,23 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.attributeValuesTitle' | t }}@if (block(); as name) { - {{ name }} }</ng-container>
+  @if (open()) {
+    <bs-form data-attribute-values>
+      <bs-grid stopFullWidthAt="never">
+        @for (item of items(); track item.tag) {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" [for]="'attvalue-' + item.tag">{{ item.prompt === '' ? item.tag : item.prompt }}</label>
+            <div [xxs]="12" [sm]="8">
+              <input [id]="'attvalue-' + item.tag" type="text" autocomplete="off" [value]="valueOf(item)" (input)="type(item.tag, $any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" [attr.data-attvalue]="item.tag" />
+            </div>
+          </div>
+        } @empty {
+          <p>{{ (items() === null ? 'app.attributeValuesReading' : 'app.attributeValuesNone') | t }}</p>
+        }
+      </bs-grid>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-attvalues-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="(items()?.length ?? 0) === 0" (click)="apply()" data-attvalues-apply>{{ 'app.attributeApply' | t }}</button>
+  </ng-container>
+</bs-modal>

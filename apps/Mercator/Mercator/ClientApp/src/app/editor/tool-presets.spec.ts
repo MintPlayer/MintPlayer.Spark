@@ -1,4 +1,4 @@
-import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
+import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
 import translations from '../../../../App_Data/translations.json';
 import { VIEWER_COMMANDS } from '../viewer/viewer-commands';
@@ -20,6 +20,8 @@ const SHIPPED: Readonly<Record<string, string>> = {
   'draw/shapes': 'rectangle polygon plane',
   'draw/points': 'point insertSymbol hotspot snapPoint',
   'annotate/main': 'text mtext',
+  'annotate/blocks': 'makeBlock insertBlock blockBase blockRename blockPurge attdef attdefEdit attedit attsync attributeTable titleBlock updateField replacedFonts',
+  'annotate/textStyles': 'textStyle textStyleCurrent',
   'survey/main': 'points importPoints redrawCodes renumber arrangeLabels fitPoints',
   'survey/constructions': 'surveyPolar surveyIntersectBearings surveyIntersectDistances surveyIntersectBearingDistance surveyPerpendicularFoot surveyStation surveyInverse',
   'survey/parcels': 'divideParcel parcels',
@@ -65,9 +67,9 @@ describe('the tool sets', () => {
     const own = [
       'ucsPanel', 'setCrs', 'convertCrs', 'planView', 'zoomIn', 'zoomOut', 'zoomWindow', 'zoomExtents', 'pan', 'select', 'lasso', 'selectAdd', 'selectRemove',
       'toggleGroups', 'quickSelect', 'matchProperties', 'updateFromLibrary', 'layers', 'properties', 'points', 'importPoints', 'redrawCodes',
-      'measureDistance', 'measureArea', 'measureAngle', 'measurePoint',
+      'measureDistance', 'measureArea', 'measureAngle', 'measurePoint', 'replacedFonts',
     ];
-    const libraries = [DRAFTING_COMMANDS, MODIFY_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, PARCEL_COMMANDS, UCS_COMMANDS].flatMap((commands) => commands.map((c) => c.id));
+    const libraries = [DRAFTING_COMMANDS, MODIFY_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, PARCEL_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS].flatMap((commands) => commands.map((c) => c.id));
     expect([...shown].sort()).toEqual([...libraries, ...own].sort());
     // The size toggle and Import into live in the bars, not a window.
     expect(shown).not.toContain('cycleSize');

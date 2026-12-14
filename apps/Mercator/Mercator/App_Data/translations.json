@@ -251,6 +251,231 @@
       "fr": "Faire sauter le curseur par pas ; clic droit pour ses paramètres",
       "nl": "De cursor in stappen laten springen; rechtsklik voor de instellingen"
     },
+    "attributeApply": {
+      "en": "OK",
+      "fr": "OK",
+      "nl": "OK"
+    },
+    "attributeConstant": {
+      "en": "Fixed",
+      "fr": "Fixe",
+      "nl": "Vast"
+    },
+    "attributeConstantTitle": {
+      "en": "The same in every insert, never asked",
+      "fr": "Identique dans chaque insertion, jamais demandée",
+      "nl": "Gelijk in elke invoeging, wordt nooit gevraagd"
+    },
+    "attributeDefinitionTitle": {
+      "en": "Attribute definition",
+      "fr": "Définition d'attribut",
+      "nl": "Attribuutdefinitie"
+    },
+    "attributeField": {
+      "en": "Fills itself in with",
+      "fr": "Se remplit avec",
+      "nl": "Vult zichzelf in met"
+    },
+    "attributeFieldTitle": {
+      "en": "A value Mercator keeps up to date",
+      "fr": "Une valeur que Mercator tient à jour",
+      "nl": "Een waarde die Mercator bijhoudt"
+    },
+    "attributeField_coordinateSystem": {
+      "en": "The coordinate system",
+      "fr": "Le système de coordonnées",
+      "nl": "Het coördinatenstelsel"
+    },
+    "attributeField_date": {
+      "en": "Today's date",
+      "fr": "La date du jour",
+      "nl": "De datum van vandaag"
+    },
+    "attributeField_drawingName": {
+      "en": "The drawing's name",
+      "fr": "Le nom du dessin",
+      "nl": "De naam van de tekening"
+    },
+    "attributeField_none": {
+      "en": "Nothing: plain text",
+      "fr": "Rien : texte simple",
+      "nl": "Niets: gewone tekst"
+    },
+    "attributeField_scale": {
+      "en": "The drawing's scale",
+      "fr": "L'échelle du dessin",
+      "nl": "De schaal van de tekening"
+    },
+    "attributeField_sheetCount": {
+      "en": "The number of sheets",
+      "fr": "Le nombre de feuilles",
+      "nl": "Het aantal bladen"
+    },
+    "attributeField_sheetName": {
+      "en": "The sheet name",
+      "fr": "Le nom de la feuille",
+      "nl": "De bladnaam"
+    },
+    "attributeField_sheetNumber": {
+      "en": "The sheet number",
+      "fr": "Le numéro de feuille",
+      "nl": "Het bladnummer"
+    },
+    "attributeHeight": {
+      "en": "Height",
+      "fr": "Hauteur",
+      "nl": "Hoogte"
+    },
+    "attributeHeightTitle": {
+      "en": "The height of the letters, in drawing units",
+      "fr": "La hauteur des lettres, en unités du dessin",
+      "nl": "De hoogte van de letters, in tekeneenheden"
+    },
+    "attributeInvisible": {
+      "en": "Hidden",
+      "fr": "Masqué",
+      "nl": "Verborgen"
+    },
+    "attributeInvisibleTitle": {
+      "en": "The value is kept but not shown",
+      "fr": "La valeur est gardée mais pas affichée",
+      "nl": "De waarde wordt bewaard maar niet getoond"
+    },
+    "attributeModes": {
+      "en": "Modes",
+      "fr": "Modes",
+      "nl": "Modi"
+    },
+    "attributeMultiline": {
+      "en": "Several lines",
+      "fr": "Plusieurs lignes",
+      "nl": "Meerdere regels"
+    },
+    "attributeMultilineTitle": {
+      "en": "The value can have more than one line",
+      "fr": "La valeur peut avoir plusieurs lignes",
+      "nl": "De waarde mag meer dan één regel hebben"
+    },
+    "attributePreset": {
+      "en": "Do not ask",
+      "fr": "Ne pas demander",
+      "nl": "Niet vragen"
+    },
+    "attributePresetTitle": {
+      "en": "Inserts get the default value without a question",
+      "fr": "Les insertions reçoivent la valeur par défaut sans question",
+      "nl": "Invoegingen krijgen de standaardwaarde zonder vraag"
+    },
+    "attributeProblem_height": {
+      "en": "The height must be above 0.",
+      "fr": "La hauteur doit être supérieure à 0.",
+      "nl": "De hoogte moet groter zijn dan 0."
+    },
+    "attributeProblem_tag": {
+      "en": "Give a tag without spaces.",
+      "fr": "Donnez une balise sans espaces.",
+      "nl": "Geef een tag zonder spaties."
+    },
+    "attributePrompt": {
+      "en": "Question",
+      "fr": "Question",
+      "nl": "Vraag"
+    },
+    "attributePromptTitle": {
+      "en": "What is asked when the block is inserted",
+      "fr": "Ce qui est demandé à l'insertion du bloc",
+      "nl": "Wat gevraagd wordt bij het invoegen van het blok"
+    },
+    "attributeStyle": {
+      "en": "Text style",
+      "fr": "Style de texte",
+      "nl": "Tekststijl"
+    },
+    "attributeStyleCurrent": {
+      "en": "Current style",
+      "fr": "Style courant",
+      "nl": "Huidige stijl"
+    },
+    "attributeStyleTitle": {
+      "en": "The text style of the attribute",
+      "fr": "Le style de texte de l'attribut",
+      "nl": "De tekststijl van het attribuut"
+    },
+    "attributeTableClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "attributeTableCsv": {
+      "en": "Save as CSV",
+      "fr": "Enregistrer en CSV",
+      "nl": "Opslaan als CSV"
+    },
+    "attributeTableCsvTitle": {
+      "en": "A file that opens in a spreadsheet",
+      "fr": "Un fichier qui s'ouvre dans un tableur",
+      "nl": "Een bestand dat in een rekenblad opent"
+    },
+    "attributeTableNone": {
+      "en": "No inserts of this block.",
+      "fr": "Aucune insertion de ce bloc.",
+      "nl": "Geen invoegingen van dit blok."
+    },
+    "attributeTableReading": {
+      "en": "Reading the drawing...",
+      "fr": "Lecture du dessin...",
+      "nl": "Tekening lezen..."
+    },
+    "attributeTableTitle": {
+      "en": "Attribute table",
+      "fr": "Tableau des attributs",
+      "nl": "Attribuuttabel"
+    },
+    "attributeTag": {
+      "en": "Tag",
+      "fr": "Balise",
+      "nl": "Tag"
+    },
+    "attributeTagTitle": {
+      "en": "The name of the attribute, without spaces",
+      "fr": "Le nom de l'attribut, sans espaces",
+      "nl": "De naam van het attribuut, zonder spaties"
+    },
+    "attributeValue": {
+      "en": "Default value",
+      "fr": "Valeur par défaut",
+      "nl": "Standaardwaarde"
+    },
+    "attributeValueTitle": {
+      "en": "The value an insert gets when nothing else is typed",
+      "fr": "La valeur d'une insertion si rien d'autre n'est tapé",
+      "nl": "De waarde van een invoeging als niets anders getypt wordt"
+    },
+    "attributeValuesNone": {
+      "en": "This insert has no attributes.",
+      "fr": "Cette insertion n'a pas d'attributs.",
+      "nl": "Deze invoeging heeft geen attributen."
+    },
+    "attributeValuesReading": {
+      "en": "Reading the attributes...",
+      "fr": "Lecture des attributs...",
+      "nl": "Attributen lezen..."
+    },
+    "attributeValuesTitle": {
+      "en": "Attribute values",
+      "fr": "Valeurs des attributs",
+      "nl": "Attribuutwaarden"
+    },
+    "attributeVerify": {
+      "en": "Ask twice",
+      "fr": "Demander deux fois",
+      "nl": "Twee keer vragen"
+    },
+    "attributeVerifyTitle": {
+      "en": "The value is typed twice to check it",
+      "fr": "La valeur est tapée deux fois pour vérifier",
+      "nl": "De waarde wordt twee keer getypt ter controle"
+    },
     "axesToggle": {
       "en": "Show or hide the axes",
       "fr": "Afficher ou masquer les axes",
@@ -501,6 +726,31 @@
       "fr": "Répéter les objets sélectionnés en lignes et en colonnes",
       "nl": "De geselecteerde objecten herhalen in rijen en kolommen"
     },
+    "cmdAttdef": {
+      "en": "Define attribute",
+      "fr": "Définir un attribut",
+      "nl": "Attribuut definiëren"
+    },
+    "cmdAttdefEdit": {
+      "en": "Edit attribute definition",
+      "fr": "Modifier la définition d'attribut",
+      "nl": "Attribuutdefinitie bewerken"
+    },
+    "cmdAttedit": {
+      "en": "Edit attribute values",
+      "fr": "Modifier les valeurs d'attribut",
+      "nl": "Attribuutwaarden bewerken"
+    },
+    "cmdAttributeTable": {
+      "en": "Attribute table",
+      "fr": "Tableau des attributs",
+      "nl": "Attribuuttabel"
+    },
+    "cmdAttsync": {
+      "en": "Update inserts",
+      "fr": "Mettre à jour les insertions",
+      "nl": "Invoegingen bijwerken"
+    },
     "cmdBisector": {
       "en": "Bisector",
       "fr": "Bissectrice",
@@ -510,6 +760,21 @@
       "en": "Draw a construction line that halves an angle",
       "fr": "Tracer une droite de construction qui divise un angle en deux",
       "nl": "Een constructielijn tekenen die een hoek middendoor deelt"
+    },
+    "cmdBlockBase": {
+      "en": "Block base point",
+      "fr": "Point de base du bloc",
+      "nl": "Basispunt van blok"
+    },
+    "cmdBlockPurge": {
+      "en": "Remove block",
+      "fr": "Supprimer un bloc",
+      "nl": "Blok verwijderen"
+    },
+    "cmdBlockRename": {
+      "en": "Rename block",
+      "fr": "Renommer un bloc",
+      "nl": "Blok hernoemen"
     },
     "cmdBreak": {
       "en": "Break",
@@ -881,6 +1146,11 @@
       "fr": "Importer des points de levé depuis une liste de coordonnées (CSV, TXT) ou un JobXML",
       "nl": "Meetpunten importeren uit een coördinatenlijst (CSV, TXT) of een JobXML"
     },
+    "cmdInsertBlock": {
+      "en": "Insert block",
+      "fr": "Insérer un bloc",
+      "nl": "Blok invoegen"
+    },
     "cmdInsertSymbol": {
       "en": "Insert symbol",
       "fr": "Insérer un symbole",
@@ -965,6 +1235,11 @@
       "en": "Link the selected vertices that lie at the same point to one node",
       "fr": "Lier à un même nœud les sommets sélectionnés situés au même point",
       "nl": "De geselecteerde hoekpunten die op hetzelfde punt liggen koppelen aan één knooppunt"
+    },
+    "cmdMakeBlock": {
+      "en": "Make block",
+      "fr": "Créer un bloc",
+      "nl": "Blok maken"
     },
     "cmdMatchProperties": {
       "en": "Match properties",
@@ -1236,6 +1511,11 @@
       "fr": "Répéter la dernière commande",
       "nl": "Laatste opdracht herhalen"
     },
+    "cmdReplacedFonts": {
+      "en": "Replaced fonts",
+      "fr": "Polices remplacées",
+      "nl": "Vervangen lettertypen"
+    },
     "cmdReverse": {
       "en": "Reverse",
       "fr": "Inverser",
@@ -1436,6 +1716,16 @@
       "fr": "Texte",
       "nl": "Tekst"
     },
+    "cmdTextStyle": {
+      "en": "Text styles",
+      "fr": "Styles de texte",
+      "nl": "Tekststijlen"
+    },
+    "cmdTextStyleCurrent": {
+      "en": "Current text style",
+      "fr": "Style de texte courant",
+      "nl": "Huidige tekststijl"
+    },
     "cmdTextTitle": {
       "en": "Place a single line of text",
       "fr": "Placer une ligne de texte",
@@ -1450,6 +1740,11 @@
       "en": "Bring all text in front of the other objects",
       "fr": "Placer tous les textes devant les autres objets",
       "nl": "Alle tekst vóór de andere objecten brengen"
+    },
+    "cmdTitleBlock": {
+      "en": "Make title block",
+      "fr": "Créer un cartouche",
+      "nl": "Titelblok maken"
     },
     "cmdToggleDyn": {
       "en": "Dynamic input on/off",
@@ -1610,6 +1905,11 @@
       "en": "Show all hidden objects again",
       "fr": "Afficher à nouveau tous les objets masqués",
       "nl": "Alle verborgen objecten weer tonen"
+    },
+    "cmdUpdateField": {
+      "en": "Update fields",
+      "fr": "Mettre à jour les champs",
+      "nl": "Velden bijwerken"
     },
     "cmdUpdateFromLibrary": {
       "en": "Update from library",
@@ -3248,6 +3548,26 @@
       "fr": "Mode d'affichage",
       "nl": "Weergave"
     },
+    "fontsReplaced": {
+      "en": "{0} fonts of this drawing are not available here and are replaced:",
+      "fr": "{0} polices de ce dessin ne sont pas disponibles ici et sont remplacées :",
+      "nl": "{0} lettertypen van deze tekening zijn hier niet beschikbaar en worden vervangen:"
+    },
+    "fontsReplacedNone": {
+      "en": "No fonts are replaced.",
+      "fr": "Aucune police n'est remplacée.",
+      "nl": "Er zijn geen lettertypen vervangen."
+    },
+    "fontsReplacedOther": {
+      "en": "{0} is shown as {1}. The letter widths differ a little.",
+      "fr": "{0} est affichée en {1}. Les largeurs des lettres diffèrent un peu.",
+      "nl": "{0} wordt getoond als {1}. De letterbreedtes verschillen een beetje."
+    },
+    "fontsReplacedSame": {
+      "en": "{0} is shown as {1}. The letters have the same widths.",
+      "fr": "{0} est affichée en {1}. Les lettres ont les mêmes largeurs.",
+      "nl": "{0} wordt getoond als {1}. De letters hebben dezelfde breedtes."
+    },
     "gridCredit": {
       "en": "Grid © 2014-2016 Nicolas SIMON, NGI",
       "fr": "Grille © 2014-2016 Nicolas SIMON, IGN",
@@ -4383,6 +4703,91 @@
       "fr": "Une ligne et une colonne ne font aucune copie.",
       "nl": "Eén rij en één kolom maken geen kopieën."
     },
+    "messageAttributeHeight": {
+      "en": "The height must be above 0.",
+      "fr": "La hauteur doit être supérieure à 0.",
+      "nl": "De hoogte moet groter zijn dan 0."
+    },
+    "messageAttributeStyle": {
+      "en": "That text style does not exist.",
+      "fr": "Ce style de texte n'existe pas.",
+      "nl": "Die tekststijl bestaat niet."
+    },
+    "messageAttributeTag": {
+      "en": "That tag is not allowed.",
+      "fr": "Cette balise n'est pas autorisée.",
+      "nl": "Die tag is niet toegestaan."
+    },
+    "messageAttributeTagDuplicate": {
+      "en": "This block has that tag already.",
+      "fr": "Ce bloc a déjà cette balise.",
+      "nl": "Dit blok heeft die tag al."
+    },
+    "messageAttributeTagEmpty": {
+      "en": "The attribute needs a tag.",
+      "fr": "L'attribut doit avoir une balise.",
+      "nl": "Het attribuut heeft een tag nodig."
+    },
+    "messageAttributeTagSpace": {
+      "en": "A tag cannot have spaces.",
+      "fr": "Une balise ne peut pas contenir d'espaces.",
+      "nl": "Een tag mag geen spaties bevatten."
+    },
+    "messageBlockHeld": {
+      "en": "Another block still contains this block.",
+      "fr": "Un autre bloc contient encore ce bloc.",
+      "nl": "Een ander blok bevat dit blok nog."
+    },
+    "messageBlockInUse": {
+      "en": "The block is still placed in the drawing.",
+      "fr": "Le bloc est encore placé dans le dessin.",
+      "nl": "Het blok staat nog in de tekening."
+    },
+    "messageBlockInsideItself": {
+      "en": "A block cannot contain itself.",
+      "fr": "Un bloc ne peut pas se contenir lui-même.",
+      "nl": "Een blok kan zichzelf niet bevatten."
+    },
+    "messageBlockNameAnonymous": {
+      "en": "A name that starts with * is for the program's own blocks.",
+      "fr": "Un nom commençant par * est réservé aux blocs du programme.",
+      "nl": "Een naam die met * begint is voor de eigen blokken van het programma."
+    },
+    "messageBlockNameDuplicate": {
+      "en": "A block with that name exists already.",
+      "fr": "Un bloc de ce nom existe déjà.",
+      "nl": "Er bestaat al een blok met die naam."
+    },
+    "messageBlockNameEmpty": {
+      "en": "The block needs a name.",
+      "fr": "Le bloc doit avoir un nom.",
+      "nl": "Het blok heeft een naam nodig."
+    },
+    "messageBlockNameInvalid": {
+      "en": "That name has characters a block cannot have.",
+      "fr": "Ce nom contient des caractères interdits pour un bloc.",
+      "nl": "Die naam bevat tekens die een blok niet mag hebben."
+    },
+    "messageBlockNameReserved": {
+      "en": "That name is reserved.",
+      "fr": "Ce nom est réservé.",
+      "nl": "Die naam is gereserveerd."
+    },
+    "messageBlockNested": {
+      "en": "Another block still contains this block.",
+      "fr": "Un autre bloc contient encore ce bloc.",
+      "nl": "Een ander blok bevat dit blok nog."
+    },
+    "messageBlockShiftRefused": {
+      "en": "{0} shapes could not be moved.",
+      "fr": "{0} formes n'ont pas pu être déplacées.",
+      "nl": "{0} vormen konden niet verplaatst worden."
+    },
+    "messageBlockUnknown": {
+      "en": "There is no block with that name.",
+      "fr": "Aucun bloc ne porte ce nom.",
+      "nl": "Er is geen blok met die naam."
+    },
     "messageBreakNothing": {
       "en": "Nothing to break there.",
       "fr": "Rien à couper ici.",
@@ -4592,6 +4997,11 @@
       "en": "Nothing to extend to: no boundary lies ahead of that end.",
       "fr": "Rien à atteindre : aucune limite devant cette extrémité.",
       "nl": "Niets om tot te verlengen: geen grens voor dit uiteinde."
+    },
+    "messageFieldsNoContext": {
+      "en": "Set the drawing's scale first: the fields take it from there.",
+      "fr": "Définissez d'abord l'échelle du dessin : les champs la prennent de là.",
+      "nl": "Stel eerst de schaal van de tekening in: de velden nemen die over."
     },
     "messageFilletNoSolution": {
       "en": "No fillet fits these objects.",
@@ -5038,6 +5448,56 @@
       "fr": "L'échelle doit être supérieure à zéro.",
       "nl": "De schaal moet groter zijn dan nul."
     },
+    "messageTextStyleCurrent": {
+      "en": "The current text style cannot be removed.",
+      "fr": "Le style de texte courant ne peut pas être supprimé.",
+      "nl": "De huidige tekststijl kan niet verwijderd worden."
+    },
+    "messageTextStyleDuplicate": {
+      "en": "A text style with that name exists already.",
+      "fr": "Un style de texte de ce nom existe déjà.",
+      "nl": "Er bestaat al een tekststijl met die naam."
+    },
+    "messageTextStyleEmpty": {
+      "en": "The text style needs a name.",
+      "fr": "Le style de texte doit avoir un nom.",
+      "nl": "De tekststijl heeft een naam nodig."
+    },
+    "messageTextStyleInUse": {
+      "en": "Texts still use this style.",
+      "fr": "Des textes utilisent encore ce style.",
+      "nl": "Er zijn nog teksten die deze stijl gebruiken."
+    },
+    "messageTextStyleInvalid": {
+      "en": "That name has characters a text style cannot have.",
+      "fr": "Ce nom contient des caractères interdits pour un style.",
+      "nl": "Die naam bevat tekens die een tekststijl niet mag hebben."
+    },
+    "messageTextStyleNameDuplicate": {
+      "en": "A text style with that name exists already.",
+      "fr": "Un style de texte de ce nom existe déjà.",
+      "nl": "Er bestaat al een tekststijl met die naam."
+    },
+    "messageTextStyleNameEmpty": {
+      "en": "The text style needs a name.",
+      "fr": "Le style de texte doit avoir un nom.",
+      "nl": "De tekststijl heeft een naam nodig."
+    },
+    "messageTextStyleNameInvalid": {
+      "en": "That name has characters a text style cannot have.",
+      "fr": "Ce nom contient des caractères interdits pour un style.",
+      "nl": "Die naam bevat tekens die een tekststijl niet mag hebben."
+    },
+    "messageTextStyleStandard": {
+      "en": "The Standard text style cannot be removed or renamed.",
+      "fr": "Le style Standard ne peut être ni supprimé ni renommé.",
+      "nl": "De stijl Standard kan niet verwijderd of hernoemd worden."
+    },
+    "messageTextStyleUnknown": {
+      "en": "There is no text style with that name.",
+      "fr": "Aucun style de texte ne porte ce nom.",
+      "nl": "Er is geen tekststijl met die naam."
+    },
     "messageTrimNothing": {
       "en": "Nothing to trim there: no edge cuts that stretch.",
       "fr": "Rien à ajuster ici : aucun bord ne coupe ce tronçon.",
@@ -5103,6 +5563,11 @@
       "fr": "Arc",
       "nl": "Boog"
     },
+    "optionArray": {
+      "en": "Array",
+      "fr": "Réseau",
+      "nl": "Reeks"
+    },
     "optionBack": {
       "en": "Back",
       "fr": "Arrière-plan",
@@ -5147,6 +5612,11 @@
       "en": "Close",
       "fr": "Clore",
       "nl": "Sluiten"
+    },
+    "optionConvert": {
+      "en": "Convert to block",
+      "fr": "Convertir en bloc",
+      "nl": "Omzetten naar blok"
     },
     "optionCopy": {
       "en": "Copy",
@@ -5253,6 +5723,11 @@
       "fr": "Justification",
       "nl": "Uitlijning"
     },
+    "optionKeep": {
+      "en": "Keep",
+      "fr": "Garder",
+      "nl": "Behouden"
+    },
     "optionLeaders": {
       "en": "Leaders",
       "fr": "Lignes de repère",
@@ -5287,6 +5762,11 @@
       "en": "Middle right",
       "fr": "Milieu droite",
       "nl": "Midden rechts"
+    },
+    "optionName": {
+      "en": "By name",
+      "fr": "Par nom",
+      "nl": "Op naam"
     },
     "optionNamed": {
       "en": "Named",
@@ -5388,10 +5868,25 @@
       "fr": "Droite",
       "nl": "Rechts"
     },
+    "optionRotate": {
+      "en": "Rotate",
+      "fr": "Rotation",
+      "nl": "Roteren"
+    },
     "optionSave": {
       "en": "Save",
       "fr": "Enregistrer",
       "nl": "Opslaan"
+    },
+    "optionScale": {
+      "en": "Scale",
+      "fr": "Échelle",
+      "nl": "Schaal"
+    },
+    "optionSelect": {
+      "en": "Select",
+      "fr": "Sélectionner",
+      "nl": "Selecteren"
     },
     "optionSelectable": {
       "en": "Selectable",
@@ -6323,10 +6818,115 @@
       "fr": "Type de réseau [Rectangulaire/CHemin/POlaire] <Rectangulaire>",
       "nl": "Type matrix [Rechthoekig/PAd/POlair] <Rechthoekig>"
     },
+    "promptAttributeDefinition": {
+      "en": "Attribute definition",
+      "fr": "Définition d'attribut",
+      "nl": "Attribuutdefinitie"
+    },
+    "promptAttributePoint": {
+      "en": "Where does the attribute go?",
+      "fr": "Où placer l'attribut ?",
+      "nl": "Waar komt het attribuut?"
+    },
+    "promptAttributeSyncOption": {
+      "en": "Update which inserts?",
+      "fr": "Mettre à jour quelles insertions ?",
+      "nl": "Welke invoegingen bijwerken?"
+    },
+    "promptAttributeTable": {
+      "en": "Attribute table",
+      "fr": "Tableau des attributs",
+      "nl": "Attribuuttabel"
+    },
+    "promptAttributeValue": {
+      "en": "Value for {0}",
+      "fr": "Valeur pour {0}",
+      "nl": "Waarde voor {0}"
+    },
+    "promptAttributeValues": {
+      "en": "Values of the attributes",
+      "fr": "Valeurs des attributs",
+      "nl": "Waarden van de attributen"
+    },
+    "promptAttributeVerify": {
+      "en": "Type {0} again to verify",
+      "fr": "Retapez {0} pour vérifier",
+      "nl": "Typ {0} nogmaals ter controle"
+    },
     "promptBasePoint": {
       "en": "Base point",
       "fr": "Point de base",
       "nl": "Basispunt"
+    },
+    "promptBlockBase": {
+      "en": "Base point",
+      "fr": "Point de base",
+      "nl": "Basispunt"
+    },
+    "promptBlockChoose": {
+      "en": "Block name (type ? for the list)",
+      "fr": "Nom du bloc (? pour la liste)",
+      "nl": "Naam van het blok (? voor de lijst)"
+    },
+    "promptBlockColumnSpacing": {
+      "en": "Distance between columns",
+      "fr": "Distance entre les colonnes",
+      "nl": "Afstand tussen de kolommen"
+    },
+    "promptBlockColumns": {
+      "en": "Number of columns",
+      "fr": "Nombre de colonnes",
+      "nl": "Aantal kolommen"
+    },
+    "promptBlockInsertPoint": {
+      "en": "Insertion point",
+      "fr": "Point d'insertion",
+      "nl": "Invoegpunt"
+    },
+    "promptBlockKeepLook": {
+      "en": "Keep the shapes where they are?",
+      "fr": "Garder les formes où elles sont ?",
+      "nl": "De vormen laten staan waar ze staan?"
+    },
+    "promptBlockMode": {
+      "en": "Objects after making the block",
+      "fr": "Objets après création du bloc",
+      "nl": "Objecten na het maken van het blok"
+    },
+    "promptBlockName": {
+      "en": "Block name",
+      "fr": "Nom du bloc",
+      "nl": "Naam van het blok"
+    },
+    "promptBlockNewBase": {
+      "en": "New base point",
+      "fr": "Nouveau point de base",
+      "nl": "Nieuw basispunt"
+    },
+    "promptBlockNewName": {
+      "en": "New block name",
+      "fr": "Nouveau nom du bloc",
+      "nl": "Nieuwe naam van het blok"
+    },
+    "promptBlockRotation": {
+      "en": "Rotation",
+      "fr": "Rotation",
+      "nl": "Rotatie"
+    },
+    "promptBlockRowSpacing": {
+      "en": "Distance between rows",
+      "fr": "Distance entre les lignes",
+      "nl": "Afstand tussen de rijen"
+    },
+    "promptBlockRows": {
+      "en": "Number of rows",
+      "fr": "Nombre de lignes",
+      "nl": "Aantal rijen"
+    },
+    "promptBlockScale": {
+      "en": "Scale",
+      "fr": "Échelle",
+      "nl": "Schaal"
     },
     "promptBreakFirst": {
       "en": "First break point",
@@ -6918,6 +7518,11 @@
       "fr": "Deuxième point ou <quitter>",
       "nl": "Tweede punt of <stoppen>"
     },
+    "promptSelectAttributeDefinition": {
+      "en": "Select an attribute definition",
+      "fr": "Sélectionnez une définition d'attribut",
+      "nl": "Selecteer een attribuutdefinitie"
+    },
     "promptSelectDestination": {
       "en": "Select destination objects",
       "fr": "Sélectionnez les objets de destination",
@@ -6932,6 +7537,16 @@
       "en": "Select an object of the group",
       "fr": "Sélectionnez un objet du groupe",
       "nl": "Selecteer een object van de groep"
+    },
+    "promptSelectInsert": {
+      "en": "Select a block insert",
+      "fr": "Sélectionnez une insertion de bloc",
+      "nl": "Selecteer een bloc-invoeging"
+    },
+    "promptSelectInsertsOrEnter": {
+      "en": "Select inserts, or Enter for all",
+      "fr": "Sélectionnez des insertions, ou Entrée pour toutes",
+      "nl": "Selecteer invoegingen, of Enter voor alle"
     },
     "promptSelectLine": {
       "en": "Select a line",
@@ -6972,6 +7587,11 @@
       "en": "Select reference objects",
       "fr": "Sélectionnez les objets de référence",
       "nl": "Selecteer referentieobjecten"
+    },
+    "promptSelectSheetObjects": {
+      "en": "Select the objects of the sheet",
+      "fr": "Sélectionnez les objets de la feuille",
+      "nl": "Selecteer de objecten van het blad"
     },
     "promptSelectSource": {
       "en": "Select source object",
@@ -7183,6 +7803,16 @@
       "fr": "Nom du style de texte (Entrée : actuel)",
       "nl": "Naam van de tekststijl (Enter: huidige)"
     },
+    "promptTextStyleName": {
+      "en": "Text style name",
+      "fr": "Nom du style de texte",
+      "nl": "Naam van de tekststijl"
+    },
+    "promptTextStyles": {
+      "en": "Text styles",
+      "fr": "Styles de texte",
+      "nl": "Tekststijlen"
+    },
     "promptTextToFrontOption": {
       "en": "Bring to front",
       "fr": "Mettre au premier plan",
@@ -7202,6 +7832,11 @@
       "en": "Through point",
       "fr": "Point de passage",
       "nl": "Doorgangspunt"
+    },
+    "promptTitleBlockTexts": {
+      "en": "Choose the texts that fill themselves in",
+      "fr": "Choisissez les textes à remplir",
+      "nl": "Kies de teksten die je invult"
     },
     "promptTrimObject": {
       "en": "Object to trim (Shift extends) or <exit>",
@@ -7377,6 +8012,11 @@
       "en": "Minor radius",
       "fr": "Rayon mineur",
       "nl": "Kleine straal"
+    },
+    "propPaperHeight": {
+      "en": "Height on paper (mm)",
+      "fr": "Hauteur sur papier (mm)",
+      "nl": "Hoogte op papier (mm)"
     },
     "propPatternAngle": {
       "en": "Pattern angle",
@@ -9333,6 +9973,26 @@
       "fr": "Conditions d'utilisation",
       "nl": "Gebruiksvoorwaarden"
     },
+    "textAlignCenter": {
+      "en": "Centre",
+      "fr": "Centrer",
+      "nl": "Centreren"
+    },
+    "textAlignJustify": {
+      "en": "Justify",
+      "fr": "Justifier",
+      "nl": "Uitvullen"
+    },
+    "textAlignLeft": {
+      "en": "Align left",
+      "fr": "Aligner à gauche",
+      "nl": "Links uitlijnen"
+    },
+    "textAlignRight": {
+      "en": "Align right",
+      "fr": "Aligner à droite",
+      "nl": "Rechts uitlijnen"
+    },
     "textBold": {
       "en": "Bold",
       "fr": "Gras",
@@ -9352,6 +10012,11 @@
       "en": "Text",
       "fr": "Texte",
       "nl": "Tekst"
+    },
+    "textEditorBar": {
+      "en": "Text formatting",
+      "fr": "Mise en forme",
+      "nl": "Tekstopmaak"
     },
     "textEditorBoldTitle": {
       "en": "Make the selected text bold",
@@ -9398,6 +10063,31 @@
       "fr": "Souligner le texte sélectionné",
       "nl": "De geselecteerde tekst onderstrepen"
     },
+    "textFont": {
+      "en": "Font",
+      "fr": "Police",
+      "nl": "Lettertype"
+    },
+    "textFontDefault": {
+      "en": "Style's font",
+      "fr": "Police du style",
+      "nl": "Lettertype van de stijl"
+    },
+    "textFontDrawing": {
+      "en": "In this drawing",
+      "fr": "Dans ce dessin",
+      "nl": "In deze tekening"
+    },
+    "textFontOwn": {
+      "en": "My fonts",
+      "fr": "Mes polices",
+      "nl": "Mijn lettertypen"
+    },
+    "textFontShipped": {
+      "en": "Shipped fonts",
+      "fr": "Polices fournies",
+      "nl": "Meegeleverde lettertypen"
+    },
     "textHeight": {
       "en": "Text height",
       "fr": "Hauteur du texte",
@@ -9413,6 +10103,166 @@
       "fr": "Italique",
       "nl": "Cursief"
     },
+    "textOverline": {
+      "en": "Overline",
+      "fr": "Ligne au-dessus",
+      "nl": "Lijn erboven"
+    },
+    "textPieceCode": {
+      "en": "Formatting code",
+      "fr": "Code de mise en forme",
+      "nl": "Opmaakcode"
+    },
+    "textPieceColumn": {
+      "en": "Column break",
+      "fr": "Saut de colonne",
+      "nl": "Kolomeinde"
+    },
+    "textPieceLine": {
+      "en": "Line break",
+      "fr": "Saut de ligne",
+      "nl": "Regeleinde"
+    },
+    "textPieceParagraph": {
+      "en": "Paragraph settings",
+      "fr": "Réglages du paragraphe",
+      "nl": "Alinea-instellingen"
+    },
+    "textPieceStack": {
+      "en": "Stacked fraction",
+      "fr": "Fraction empilée",
+      "nl": "Gestapelde breuk"
+    },
+    "textStack": {
+      "en": "Stacked fraction",
+      "fr": "Fraction empilée",
+      "nl": "Gestapelde breuk"
+    },
+    "textStackTitle": {
+      "en": "Make the selected 1/2 a stacked fraction",
+      "fr": "Transformer le 1/2 sélectionné en fraction empilée",
+      "nl": "Van de geselecteerde 1/2 een gestapelde breuk maken"
+    },
+    "textStrike": {
+      "en": "Strikethrough",
+      "fr": "Barré",
+      "nl": "Doorhalen"
+    },
+    "textStylesAdd": {
+      "en": "New style",
+      "fr": "Nouveau style",
+      "nl": "Nieuwe stijl"
+    },
+    "textStylesApply": {
+      "en": "OK",
+      "fr": "OK",
+      "nl": "OK"
+    },
+    "textStylesBold": {
+      "en": "Bold",
+      "fr": "Gras",
+      "nl": "Vet"
+    },
+    "textStylesFont": {
+      "en": "Font",
+      "fr": "Police",
+      "nl": "Lettertype"
+    },
+    "textStylesFontTitle": {
+      "en": "A typeface such as Arial, or a font file",
+      "fr": "Une police comme Arial, ou un fichier de police",
+      "nl": "Een lettertype zoals Arial, of een lettertypebestand"
+    },
+    "textStylesHeight": {
+      "en": "Fixed height",
+      "fr": "Hauteur fixe",
+      "nl": "Vaste hoogte"
+    },
+    "textStylesHeightTitle": {
+      "en": "0 means the height is asked for every text",
+      "fr": "0 : la hauteur est demandée pour chaque texte",
+      "nl": "0 betekent dat de hoogte per tekst gevraagd wordt"
+    },
+    "textStylesItalic": {
+      "en": "Italic",
+      "fr": "Italique",
+      "nl": "Cursief"
+    },
+    "textStylesLook": {
+      "en": "Look",
+      "fr": "Apparence",
+      "nl": "Uiterlijk"
+    },
+    "textStylesMakeCurrent": {
+      "en": "Make current",
+      "fr": "Rendre courant",
+      "nl": "Huidig maken"
+    },
+    "textStylesName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "textStylesOblique": {
+      "en": "Slant (degrees)",
+      "fr": "Inclinaison (degrés)",
+      "nl": "Hellingshoek (graden)"
+    },
+    "textStylesRemove": {
+      "en": "Remove",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "textStylesRemoveTitle": {
+      "en": "Standard and the current style stay",
+      "fr": "Standard et le style courant restent",
+      "nl": "Standard en de huidige stijl blijven"
+    },
+    "textStylesStyle": {
+      "en": "Style",
+      "fr": "Style",
+      "nl": "Stijl"
+    },
+    "textStylesStyleTitle": {
+      "en": "The style marked * is the current one",
+      "fr": "Le style marqué * est le style courant",
+      "nl": "De stijl met * is de huidige"
+    },
+    "textStylesTitle": {
+      "en": "Text styles",
+      "fr": "Styles de texte",
+      "nl": "Tekststijlen"
+    },
+    "textStylesWidth": {
+      "en": "Width factor",
+      "fr": "Facteur de largeur",
+      "nl": "Breedtefactor"
+    },
+    "textSymbolCubed": {
+      "en": "Cubed",
+      "fr": "Au cube",
+      "nl": "Derde macht"
+    },
+    "textSymbolDegree": {
+      "en": "Degree sign",
+      "fr": "Signe degré",
+      "nl": "Graadteken"
+    },
+    "textSymbolDiameter": {
+      "en": "Diameter sign",
+      "fr": "Symbole diamètre",
+      "nl": "Diameterteken"
+    },
+    "textSymbolPlusMinus": {
+      "en": "Plus-minus sign",
+      "fr": "Signe plus ou moins",
+      "nl": "Plus-minteken"
+    },
+    "textSymbolSquared": {
+      "en": "Squared",
+      "fr": "Au carré",
+      "nl": "Kwadraat"
+    },
     "textUnderline": {
       "en": "Underline",
       "fr": "Souligné",
@@ -9422,6 +10272,51 @@
       "en": "Mercator",
       "fr": "Mercator",
       "nl": "Mercator"
+    },
+    "titleBlockApply": {
+      "en": "Make block",
+      "fr": "Créer le bloc",
+      "nl": "Blok maken"
+    },
+    "titleBlockApplyTitle": {
+      "en": "Tick at least one text and give every name once",
+      "fr": "Cochez au moins un texte et donnez chaque nom une fois",
+      "nl": "Vink minstens één tekst aan en geef elke naam één keer"
+    },
+    "titleBlockLead": {
+      "en": "Tick the texts that change per sheet. Each gets a name.",
+      "fr": "Cochez les textes qui changent par feuille. Chacun reçoit un nom.",
+      "nl": "Vink de teksten aan die per blad veranderen. Elk krijgt een naam."
+    },
+    "titleBlockName": {
+      "en": "Name of the block",
+      "fr": "Nom du bloc",
+      "nl": "Naam van het blok"
+    },
+    "titleBlockNoTexts": {
+      "en": "No texts in the selection.",
+      "fr": "Aucun texte dans la sélection.",
+      "nl": "Geen teksten in de selectie."
+    },
+    "titleBlockReading": {
+      "en": "Reading the texts...",
+      "fr": "Lecture des textes...",
+      "nl": "Teksten lezen..."
+    },
+    "titleBlockTickTitle": {
+      "en": "Make this text an attribute",
+      "fr": "Faire de ce texte un attribut",
+      "nl": "Van deze tekst een attribuut maken"
+    },
+    "titleBlockTitle": {
+      "en": "Make title block",
+      "fr": "Créer un cartouche",
+      "nl": "Titelblok maken"
+    },
+    "toolGroupBlocks": {
+      "en": "Blocks",
+      "fr": "Blocs",
+      "nl": "Blokken"
     },
     "toolGroupCircles": {
       "en": "Circles and curves",
@@ -9467,6 +10362,11 @@
       "en": "Survey points",
       "fr": "Points de levé",
       "nl": "Meetpunten"
+    },
+    "toolGroupTextStyles": {
+      "en": "Text styles",
+      "fr": "Styles de texte",
+      "nl": "Tekststijlen"
     },
     "toolGroupTransform": {
       "en": "Move and copy",

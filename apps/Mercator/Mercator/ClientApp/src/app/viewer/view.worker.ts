@@ -238,6 +238,12 @@ import { textEntities } from './worker/text-ops';
 import { handleUcs, noteUcs, openUcs, type UcsWorkerHost } from './worker/ucs-worker';
 import { blockTableRecord, createBlocks } from './worker/paste-blocks';
 import { redefined, replacedDefinitions } from './worker/definition-change';
+// Annotation PRD D2, M2, M3, M6: fonts, the atlas in pages, and the blocks, attributes and text styles have files of their own.
+import { NO_USER_FONTS, openDrawingFonts, textOptions, type DrawingFonts } from './fonts/drawing-fonts';
+import { AtlasPoster } from './fonts/atlas-pages';
+import { setEntitiesWithFonts } from './fonts/raster-fonts';
+import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
+import type { RelaidCell } from './annotate/annotation.protocol';
 
 // The viewer's worker (D33, PRD §5.17, S17): see view.protocol.ts.
 
@@ -277,6 +283,13 @@ export interface Opened {
   head: CadRecords;
   builder: CellSceneBuilder;
   atlas: GlyphAtlas;
+  /** The drawing's fonts (annotation PRD D2), and the cells whose tiles hold texts: those are drawn again when a font arrives. */
+  fonts: DrawingFonts;
+  textCells: Set<number>;
+  /** The facts the page last heard (blocks, text styles), as a signature, so a change that leaves them posts nothing. */
+  factsSent: string;
+  /** How many replaced fonts the page was told of. */
+  replacedSent: number;
   cache: ByteCache | null;
   /** The session's commands (D12), and the handles new objects take, from the header's HANDSEED (§5.33). */
   history: EditHistory;
@@ -353,6 +366,7 @@ const stylesHost = (view: Opened): StylesHost => ({
   cellRecords: (name) => cellRecordsOf(view, name),
   cellText: (name) => cellTextOf(view, name),
   post,
+  relayout: () => relayout(view),
 });
 
 let current: Opened | null = null;
@@ -361,7 +375,7 @@ let wantRasters: string[] = [];
 const cellsInFlight = new Set<number>();
 const rastersInFlight = new Set<string>();
 let pumping = false;
-let atlasPosted = 0;
+const atlasPoster = new AtlasPoster();
 
 /** The OPFS directory the open drawing is served from instead of the server (styles PRD D46), or null. */
 let localDirectory: string | null = null;
@@ -508,7 +522,9 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   const blockMs = performance.now() - at;
 
   const atlas = new GlyphAtlas();
-  const rootHandle = document.rootDictionary === null ? '' : document.rootDictionary.handle.toString(16).toUpperCase();
+  // Annotation PRD D2: a font is fetched when a text first asks for it, never before.
+  const fonts = openDrawingFonts(await NO_USER_FONTS.list().catch(() => []));
+  const rootHandle =document.rootDictionary === null ? '' : document.rootDictionary.handle.toString(16).toUpperCase();
   const appIdsHandle = document.appIds.handle.toString(16).toUpperCase();
   const layersHandle = document.layers.handle.toString(16).toUpperCase();
   const lineTypesHandle = document.lineTypes.handle.toString(16).toUpperCase();
@@ -521,8 +537,12 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
     head,
     // Every layer, the hidden ones too: the page's layer state hides them on the GPU, and shows them again (§5.21).
     // Styles PRD D31: the INSERTs of print-size symbols are GPU instances, not tile geometry.
-    builder: new CellSceneBuilder(head, blockRecords, { glyphs: atlas, layers: 'all', instanceSymbols: true }),
+    builder: new CellSceneBuilder(head, blockRecords, { glyphs: atlas, text: fonts.engine, layers: 'all', instanceSymbols: true }),
     atlas,
+    fonts,
+    textCells: new Set(),
+    factsSent: '',
+    replacedSent: 0,
     cache,
     history: new EditHistory(),
     connected: null,
@@ -579,7 +599,8 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   current.builder.hidden = (handle) => hiddenObjects.isHidden(handle);
   // Styles PRD D37: the UCS table and the header's active system, posted after the page's `opened` (below) has reset what it holds.
   const ucsTable = document.ucss.handle.toString(16).toUpperCase();
-  atlasPosted = 0;
+  atlasPoster.reset();
+  fonts.onArrived(() => scheduleRelayout(opening));
   post(
     {
       type: 'opened',
@@ -613,6 +634,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   post({ type: 'surveyCodes', codes: keptCodes(current) });
   postCopies(current, post);
   openUcs(head, ucsTable, { post });
+  postFacts(current);
 }
 
 async function loadRaster(view: Opened, key: string): Promise<void> {
@@ -645,10 +667,62 @@ async function loadRaster(view: Opened, key: string): Promise<void> {
 
 /** The glyphs a scene drew first, before its tiles: they name their cells in the atlas. */
 function postAtlas(view: Opened): void {
-  if (view.atlas.version === atlasPosted) return;
-  atlasPosted = view.atlas.version;
-  const pixels = view.atlas.pixels.slice();
-  post({ type: 'atlas', pixels, version: atlasPosted }, [pixels.buffer]);
+  // Annotation PRD D2: each page whose version moved, and nothing else.
+  const update = atlasPoster.update(view.atlas);
+  if (update === null) return;
+  post({ type: 'atlas', ...update }, update.pages.map((page) => page.pixels.buffer as ArrayBuffer));
+  postReplaced(view);
+}
+
+/** Whether a cell drawn now holds texts: only those are drawn again when a font arrives. */
+function noteTextCell(view: Opened, cell: number, tiles: readonly Tile[]): void {
+  if (tiles.some((tile) => tile.glyphs.length > 0)) view.textCells.add(cell);
+  else view.textCells.delete(cell);
+}
+
+/** The fonts that stand in for others, when the list grew since the page was told. */
+function postReplaced(view: Opened): void {
+  const replaced = view.fonts.replaced();
+  if (replaced.length === view.replacedSent) return;
+  view.replacedSent = replaced.length;
+  post({ type: 'fonts', replaced: [...replaced] });
+}
+
+/** What the page's dialogs and commands know of the drawing: posted when it changed. */
+function postFacts(view: Opened): void {
+  const facts = annotationFacts(view);
+  const signature = JSON.stringify(facts);
+  if (signature === view.factsSent) return;
+  view.factsSent = signature;
+  post({ type: 'annotationFacts', facts });
+}
+
+let relayoutTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * A font arrived (D2): after a short wait for the fonts that come together, the cells whose texts were laid out with a
+ * stand-in are drawn again, and nothing else. The page swaps their tiles in place, so the view neither flashes nor moves.
+ */
+function scheduleRelayout(view: Opened): void {
+  clearTimeout(relayoutTimer);
+  relayoutTimer = setTimeout(() => {
+    if (current !== view) return;
+    view.edits = view.edits.then(() => relayout(view)).catch(commandFailed);
+  }, 120);
+}
+
+async function relayout(view: Opened): Promise<void> {
+  const cells = [...view.textCells].filter((cell) => view.drawnCells.has(cell));
+  const redrawn: RelaidCell[] = cells.length === 0 ? [] : await redrawCells(view, cells);
+  const layers = view.layoutOwners.map((owner) => {
+    const { tiles } = view.builder.buildEdits(owner);
+    return { owner, tiles };
+  });
+  postAtlas(view);
+  const transfer = new Set<ArrayBuffer>();
+  for (const item of [...layers, ...redrawn]) for (const tile of item.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
+  for (const item of redrawn) for (const buffer of buffersOfSnaps(item.snaps)) transfer.add(buffer);
+  post({ type: 'relaid', cells: redrawn, layers }, [...transfer]);
 }
 
 async function loadCells(view: Opened, batch: number[]): Promise<void> {
@@ -683,6 +757,7 @@ async function loadCells(view: Opened, batch: number[]): Promise<void> {
     Object.assign(stats, view.builder.timings);
     for (const key of ['fetchMs', 'parseMs', 'sceneMs', 'openMs', 'blocksMs', 'cellsMs', 'drawMs'] as const) stats[key] = Math.round(stats[key]);
     for (const cell of batch) view.drawnCells.add(cell);
+    batch.forEach((cell, i) => noteTextCell(view, cell, scenes[i].tiles));
     post({ type: 'cells', cells: batch.map((cell, i) => ({ cell, tiles: scenes[i].tiles })), stats }, [...transfer]);
     // Styles PRD D31: the INSERTs of print-size symbols in these cells are not in the tiles; they go to the GPU as instances.
     scanInstances(view, view.builder.entities(keyed).entities.flat().map(([, entity]) => entity), post);
@@ -714,7 +789,7 @@ async function viewportsOf(view: Opened, owner: string): Promise<ViewportView[]>
 let snapGeometry: { document: unknown; geometry: EntityGeometry } | null = null;
 
 function geometryOf(document: CadDocument): EntityGeometry {
-  if (snapGeometry === null || snapGeometry.document !== document) snapGeometry = { document, geometry: new EntityGeometry(new DrawContext(document), 'all') };
+  if (snapGeometry === null || snapGeometry.document !== document) snapGeometry = { document, geometry: new EntityGeometry(new DrawContext(document, textOptions()), 'all') };
   return snapGeometry.geometry;
 }
 
@@ -849,6 +924,11 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     await divideParcel(stylesHost(view), request, request.change);
     return;
   }
+  // Annotation PRD D17, M2, M6: blocks, attributes and text styles (./worker/annotation-modify.ts).
+  if (isAnnotationChange(request.change)) {
+    await annotationModify(stylesHost(view), request, request.change);
+    return;
+  }
   const connect = request.change.kind === 'kernel' && request.change.op.op === 'connect' ? request.change.op : null;
   if (connect?.again === true) {
     // The first click of this double-click connected the first object alone. Only that very step is taken back, never another one:
@@ -888,7 +968,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     // A comment, or a plane's fill, is MERCATOR xdata, which both file formats drop unless its application id is registered
     // (styles PRD D42, D34): the first one registers it in the same command.
     if (command !== null && change.kind === 'properties' && change.changes.some((c) => c.key === 'comment')) command = withAppId(view, command, COMMENT_APP);
-    else if (command !== null && (change.kind === 'style' || change.kind === 'match' || (change.kind === 'properties' && change.changes.some((c) => ['fill', 'pattern', 'shading', 'backgroundColor'].includes(c.key))))) command = withAppId(view, command, STYLE_APP);
+    else if (command !== null && (change.kind === 'style' || change.kind === 'match' || (change.kind === 'properties' && change.changes.some((c) => ['fill', 'pattern', 'shading', 'backgroundColor', 'paperHeight'].includes(c.key))))) command = withAppId(view, command, STYLE_APP);
   } else {
     // A transform (M5b), or an array (M5e: one copy of the entities under each matrix, the array path's own path left
     // out): each entity's records copied out of the document and changed; a type without rules is left as it was, and
@@ -1214,6 +1294,9 @@ async function changeEntities(
     lineType: (lineType) => document.lineTypes.get(lineType),
     pattern: patternsFor(view, patterns),
     labels: survey?.style ?? pointLabelStyle(view),
+    // Annotation PRD D1, D2: the style row chooses among the drawing's styles, and a height on paper is set at its scale.
+    textStyle: (style) => document.textStyles.get(style),
+    printScale: view.styles.scale,
   };
   const printScale = view.styles.scale;
   let matched: PropertyChange[] = [];
@@ -2258,7 +2341,7 @@ const PREVIEW_OUTLINES = 20_000;
 
 /** The outlines of entities that are in no cell, as their snaps draw them. */
 function outlinesOf(document: CadDocument, entities: readonly Entity[]): Draft[] {
-  const geometry = new EntityGeometry(new DrawContext(document), 'all');
+  const geometry = new EntityGeometry(new DrawContext(document, textOptions()), 'all');
   const primitives: Primitive[] = [];
   for (const entity of entities) for (const { sub } of geometry.items(entity)) geometry.primitives(entity, sub, primitives);
   return primitiveDrafts(primitives);
@@ -2488,6 +2571,7 @@ async function postEdited(
     return { owner, tiles, snaps: packSnaps(geometryOf(document), entities) };
   });
   postAtlas(view);
+  postFacts(view);
   const transfer = new Set<ArrayBuffer>();
   for (const item of [...layers, ...redrawn]) {
     for (const tile of item.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
@@ -2510,6 +2594,7 @@ async function redrawCells(view: Opened, cells: readonly number[], instances = f
   const { document, entities } = view.builder.entities(keyed);
   if (instances) scanInstances(view, entities.flat().map(([, entity]) => entity), post);
   const geometry = geometryOf(document);
+  cells.forEach((cell, i) => noteTextCell(view, cell, scenes[i].tiles));
   return cells.map((cell, i) => ({ cell, tiles: scenes[i].tiles, snaps: packSnaps(geometry, entities[i]) }));
 }
 
@@ -2547,7 +2632,7 @@ function placeNew(view: Opened, owner: string, document: CadDocument, entities: 
 let measurerOfDocument: { document: unknown; measurer: EntityMeasurer } | null = null;
 
 function measurerOf(document: CadDocument): EntityMeasurer {
-  if (measurerOfDocument === null || measurerOfDocument.document !== document) measurerOfDocument = { document, measurer: new EntityMeasurer(new DrawContext(document)) };
+  if (measurerOfDocument === null || measurerOfDocument.document !== document) measurerOfDocument = { document, measurer: new EntityMeasurer(new DrawContext(document, textOptions())) };
   return measurerOfDocument.measurer;
 }
 
@@ -2713,7 +2798,8 @@ async function redrawAfter(view: Opened, change: SavedChange, token: string | nu
             for (const records of await Promise.all(opened.map((i) => cellRecordsOf(view, numbers[i].cell)))) partial.load(records);
             const record = partial.document.blockRecords.entries().find((r) => r.handle === parseInt(owner, 16));
             if (!(record instanceof BlockRecord)) throw new Error(`The layout ${owner} is not in the head.`);
-            drawer.setEntities(partial.document, record.entities);
+            // Annotation PRD D2: a stored raster is drawn with the real fonts, so the entities wait for them.
+            await setEntitiesWithFonts(drawer, view.fonts, partial.document, record.entities);
             return (node) => drawer.draw(node.node);
           },
           load: async (node) => {
@@ -3130,6 +3216,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     data.type === 'linkMarks' ||
     data.type === 'commentOf' ||
     data.type === 'styleOf' ||
+    data.type === 'annotation' ||
     // Styles PRD D5, D23, M14: a style drawing's request.
     data.type === 'styles'
   ) {
@@ -3150,7 +3237,9 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
                   ? answerStyleOf(view, data)
                   : data.type === 'styles'
                     ? styles(view, data)
-                    : answerQuickSelect(view, data),
+                    : data.type === 'annotation'
+                      ? answerAnnotation(stylesHost(view), data)
+                      : answerQuickSelect(view, data),
       )
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
