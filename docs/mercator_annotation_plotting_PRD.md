@@ -68,7 +68,10 @@ counts stay outside the repository.
 
 - The first group looks like what a program writes by itself at an export. That it is Pythagoras is likely, since it documents no dimensions (F3), but [U].
 - **The second group is what this stage must be able to make.** Judged by the average, dimensions are rare (15 %). In a finished plan they are not.
-- **Dimensions** are linear or aligned in 143 of the 145 drawings that have any. 5 % of all drawings have one whose text was typed over the measured value.
+- **Dimensions** are linear or aligned in 143 of the 145 drawings that have any. Of all 16,641 dimensions, those in blocks included, 857 have a typed text:
+  - 493 keep the measured value and add something to it, and 124 are words;
+  - **240 have a typed number in its place,** in 37 drawings. 78 of those are the measured value, 110 are within 2 % of it, and 52, in 21 drawings, are further off. The comparison allows for
+    another unit, but not for every setting of a style, so the 52 are an estimate.
 - **Text** is nearly always MTEXT (71 % of the drawings; TEXT 11 %). Its codes, as a share of all drawings with their blocks: font 77 %, underline 39 %, new
   paragraph 29 %, colour 15 %, height 9 %, stacked fractions 0.8 %.
 - **Fonts:** the standard `txt` is used in 67 % of the drawings and TrueType in 13 %, mostly Arial.
@@ -206,8 +209,14 @@ own (#848, owner, 2026-12-14), because it is live today.
 - **D4 — One builder makes the block of a dimension, a leader and a table,** for the screen, the plot and the file. It is a library of its own in `libs/mercator`, without the app or
   Angular. It is checked against the blocks in the 145 real drawings with dimensions (S4).
 - **D5 — Linear and aligned dimensions come first,** one by one, in a chain and from a base line. Radius, diameter, angle, ordinate and arc length follow.
-- **D6 — A dimension follows its shapes.** The link is written as AutoCAD writes it, which today is dropped (F1). A text typed over the measured value is kept, and Mercator shows
-  that it differs from what is measured.
+- **D6 — A dimension follows its shapes.** The link is written as AutoCAD writes it, which today is dropped (F1).
+- **D23 — A typed number is kept, and a panel lists them all** (owner, grill 5, 2026-12-14: "A - maybe we can provide a panel that lists all typed numbers").
+  - A typed number that differs from the measured length by more than its own rounding gets a mark on the screen, never on the plot: 12.35 for 12.347 gets none.
+  - **The panel** lists every dimension with a typed number: the number, the measured length and the difference, with those that differ first. A click zooms to it. For one or for several
+    rows: "it is meant this way", which takes the mark away and is kept in the drawing, or "use the measured length". A typed text that keeps the measured value is not in the list.
+  - The check before plotting (D12) counts those that are not settled.
+  - *Why:* a number typed on purpose exists, such as a length from a deed. One that nobody corrected after a change looks the same on paper, and may have legal weight.
+  - *Rejected:* keeping it silently, as AutoCAD does, and not allowing it (people would write a loose text instead, which nothing can check).
 - **D7 — One command labels a boundary:** the length of every segment, and the name of every corner. The law asks for both (F3), and Pythagoras works this way instead of with dimensions.
 - **D8 — The table of coordinates and the legend follow the drawing.** In Pythagoras they stay as they were when made (F3). A plan whose table differs from its drawing is wrong.
 
@@ -285,7 +294,7 @@ S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 
 
 **Part 2: dimensions, leaders and tables**
 
-- [ ] **M4** The builder, linear and aligned dimensions, their styles, and the link to the shapes: D4, D5, D6.
+- [ ] **M4** The builder, linear and aligned dimensions, their styles, the link to the shapes, and the panel of typed numbers: D4, D5, D6, D23.
 - [ ] **M5** The other dimensions, and leaders: D5.
 - [ ] **M6** Labels on a boundary, and the table of coordinates: D7, D8.
 
@@ -328,4 +337,5 @@ local script that prints counts only.
   sheet with one view, and of the 19 % with a real sheet 56 % have dimensions. The PDFs were counted afterwards: they brought the long sheets (D10) and the sizes for S1.
 - 2026-12-14: decisions D1–D19, the plan, and the questions Q1–Q5 for the owner.
 - 2026-12-14: the owner asked to be grilled. Grill 1: sharing apart (D20). Grill 2: external references and PDF underlays with it (D21). Grill 3: a view's own
-  correction for texts and line weights (D22). Grill 4: the fonts that Mercator ships (D2).
+  correction for texts and line weights (D22). Grill 4: the fonts that Mercator ships (D2). Grill 5: typed numbers
+  are marked and listed in a panel (D23). The count of typed texts was split for it: most of them keep the measured value.
