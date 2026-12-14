@@ -1,4 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
+import { SheetTemplateService } from '../sheets/templates/sheet-template.service';
+import { TemplateListComponent, templateId } from '../sheets/templates/template-list.component';
+import type { TemplateListing } from '../sheets/templates/template-graft';
 import { FormsModule } from '@angular/forms';
 import {
   pageSetup,
@@ -14,7 +18,6 @@ import {
   type SheetSaveTemplateAnswer,
   type SheetSaveTemplateData,
   type SheetSetupAnswer,
-  type SheetTemplate,
   type TemplateText,
 } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
@@ -54,6 +57,8 @@ export function saveTemplateAnswer(sheet: string, templateName: string, texts: r
 @Component({
   selector: 'app-sheet-dialogs',
   imports: [
+    BsAlertComponent,
+    TemplateListComponent,
     BsButtonTypeDirective,
     BsCheckboxComponent,
     BsFormComponent,
@@ -79,8 +84,17 @@ export class SheetDialogsComponent {
   /** The drawing's sheets in tab order, and the one the user is on. */
   readonly sheets = input<readonly string[]>([]);
   readonly current = input<string | null>(null);
-  readonly templates = input<readonly SheetTemplate[]>([]);
+  /** The key of the open drawing: the pictures of a template are copied into it (annotation PRD D24). */
+  readonly drawing = input<string | null>(null);
   readonly submitted = output<SheetAnswer>();
+  private readonly library = inject(SheetTemplateService);
+  /** The templates of all the user's style drawings, with their pictures. */
+  protected readonly templates = this.library.listings;
+  protected readonly styleChoices = computed(() => (this.dialog() === 'sheetSaveTemplate' ? this.library.choices() : []));
+  protected readonly targetKey = signal<string | null>(null);
+  protected readonly working = signal(false);
+  protected readonly notice = signal<string | null>(null);
+  protected readonly templateId = templateId;
   readonly dismissed = output<void>();
 
   protected readonly colors = Color;
@@ -108,7 +122,10 @@ export class SheetDialogsComponent {
         this.sheet.set(own);
         this.name.set(dialog === 'sheetCopy' ? freeSheetName(sheets, own) : dialog === 'sheetNew' || dialog === 'sheetFromTemplate' ? freeSheetName(sheets, 'Sheet') : own);
         this.place.set(String(Math.max(sheets.indexOf(own), 0) + 1));
-        this.template.set(this.templates()[0]?.name ?? null);
+        this.notice.set(null);
+        this.template.set(null);
+        this.targetKey.set(this.library.choices()[0]?.key ?? null);
+        if (dialog === 'sheetFromTemplate' || dialog === 'sheetSaveTemplate') void this.library.refresh().then(() => this.template.set(this.templates()[0] === undefined ? null : templateId(this.templates()[0])));
         this.scale.set('');
         this.templateName.set(own);
         this.ticked.set(new Set(this.texts().filter((text) => text.field !== null).map((text) => text.handle)));
@@ -132,12 +149,9 @@ export class SheetDialogsComponent {
     switch (this.dialog()) {
       case 'sheetNew':
         return name === '' ? null : { name, setup: pageSetup({ paper: spec }) as PageSetup };
-      case 'sheetFromTemplate': {
-        const chosen = this.templates().find((own) => own.name === this.template());
-        const scale = this.scale().trim() === '' ? null : typedNumber(this.scale());
-        if (chosen === undefined || name === '' || (this.scale().trim() !== '' && (scale === null || scale <= 0))) return null;
-        return { template: chosen, name, scale };
-      }
+      case 'sheetFromTemplate':
+        // The template itself is read when the form is applied (`apply`): its drawing is read as it is then.
+        return this.fromTemplate() === null ? null : ({ template: null, name, scale: null } as unknown as SheetAnswer);
       case 'sheetRename':
         return sheet === '' || name === '' ? null : { name: sheet, to: name };
       case 'sheetCopy':
@@ -157,8 +171,48 @@ export class SheetDialogsComponent {
     }
   });
 
-  protected apply(): void {
+  /** The chosen template, the sheet's name and the scale typed (null for each view's own), or null while the form cannot be answered. */
+  private fromTemplate(): { listing: TemplateListing; name: string; scale: number | null } | null {
+    const listing = this.templates().find((own) => templateId(own) === this.template());
+    const scale = this.scale().trim() === '' ? null : typedNumber(this.scale());
+    const name = this.name().trim();
+    if (listing === undefined || name === '' || (this.scale().trim() !== '' && (scale === null || scale <= 0))) return null;
+    return { listing, name, scale };
+  }
+
+  protected async apply(): Promise<void> {
+    if (this.working()) return;
+    if (this.dialog() === 'sheetFromTemplate') {
+      const own = this.fromTemplate();
+      const into = this.drawing();
+      if (own === null || into === null) return;
+      this.working.set(true);
+      this.notice.set(null);
+      // The template is read from its drawing now, and its logo copied into this one.
+      const read = await this.library.resolve(own.listing, into);
+      this.working.set(false);
+      if ('message' in read) {
+        this.notice.set(read.message);
+        return;
+      }
+      this.submitted.emit({ template: read.template, name: own.name, scale: own.scale });
+      return;
+    }
     const answer = this.answer();
-    if (answer !== null) this.submitted.emit(answer);
+    if (answer === null) return;
+    // The style drawing the template goes to is the last one used first (D24): the choice is kept as the last.
+    if (this.dialog() === 'sheetSaveTemplate' && this.targetKey() !== null) this.library.setLast(this.targetKey()!);
+    this.submitted.emit(answer);
+  }
+
+  protected async renameTemplate(event: { listing: TemplateListing; to: string }): Promise<void> {
+    const outcome = await this.library.rename(event.listing, event.to);
+    this.notice.set(outcome.message);
+  }
+
+  protected async removeTemplate(listing: TemplateListing): Promise<void> {
+    const outcome = await this.library.delete(listing);
+    this.notice.set(outcome.message);
+    if (this.template() === templateId(listing)) this.template.set(null);
   }
 }

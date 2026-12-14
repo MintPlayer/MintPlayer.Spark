@@ -1,5 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { fromRecords, readCadFile } from '@mintplayer/mercator-cad';
+import { fromRecords, readCadFile, type CadDocument } from '@mintplayer/mercator-cad';
+import { templateListings, type TemplateListing } from '../sheets/templates/template-graft';
 import { insertScale, itemIdOf, styleItems, usableItems, type StyleItem, type StyleLibraryItems, type SymbolChoice } from '@mintplayer/mercator-snap';
 import { recordsOfDrawing } from '../../import/drawing-records';
 import { readStyleDrawing, type ReadStyleDrawing } from './style-reading';
@@ -15,6 +16,8 @@ export interface LibraryDrawing extends ReadStyleDrawing {
   /** The folder the user put it in, which tells two libraries of the same name apart. */
   readonly folder: string | null;
   readonly items: readonly StyleItem[];
+  /** The paper layouts that are sheet templates (annotation PRD D24). */
+  readonly templates: readonly TemplateListing[];
 }
 
 /**
@@ -130,16 +133,21 @@ export class StyleLibraryService {
       return this.cache.get(key)!.drawing;
     }
     let read: ReadStyleDrawing;
+    let document: CadDocument;
     if (starter) {
       // The starter stores no records: its DXF is read here, as an import would (api-server).
       const response = await fetch(api('starter/source'));
       if (!response.ok) throw new Error(`The starter's source answered ${response.status}.`);
-      read = readStyleDrawing(key, name, stamp, readCadFile(new Uint8Array(await response.arrayBuffer())).document);
+      document = readCadFile(new Uint8Array(await response.arrayBuffer())).document;
+      read = readStyleDrawing(key, name, stamp, document);
     } else {
       const { records, version } = await recordsOfDrawing(key);
-      read = readStyleDrawing(key, name, version, fromRecords(records));
+      document = fromRecords(records);
+      read = readStyleDrawing(key, name, version, document);
     }
-    const drawing: LibraryDrawing = { ...read, starter, folder, items: usableItems(styleItems(read.data)) };
+    // Annotation PRD D24: the paper layouts that hold shapes or views are the drawing's sheet templates.
+    const templates = templateListings(document, { key, name, starter });
+    const drawing: LibraryDrawing = { ...read, starter, folder, items: usableItems(styleItems(read.data)), templates };
     this.cache.set(key, { stamp, drawing });
     return drawing;
   }

@@ -1,4 +1,4 @@
-import { OsnapType, type Association, type DimStyle } from '@mintplayer/mercator-annotate';
+import { matchesStored, OsnapType, type Association, type DimStyle } from '@mintplayer/mercator-annotate';
 import { addEntitiesCommand, Dimension, DimensionAligned, Line, MText, XYZ } from '@mintplayer/mercator-cad';
 import type { DimensionDraft } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
@@ -147,5 +147,23 @@ describe('a leader as one command', () => {
     const made = host.view.builder.entities([]).document.blockRecords.entries().flatMap((block) => block.entities);
     expect(made.some((entity) => entity instanceof MText && entity.value.includes('Pole'))).toBe(true);
     expect(await applyLeader(host, request('Leader'), { op: 'text', text: 'x' }, context(host))).toBe(false);
+  });
+});
+
+describe('the old look is read back (D28)', () => {
+  it('reads the block of a dimension the builder made as the same look, and a change passes it to the rebuild', async () => {
+    const host = surveyHost();
+    let said = 0;
+    const own = { ...context(host), onLooksDifferent: () => said++ };
+    await applyDimension(host, request('Dimension'), { op: 'create', items: [{ draft: draft(12.347), style: null, association: null }] }, own);
+    const [found] = await scanDimensions(host);
+    expect(found.data.storedBlock?.length).toBeGreaterThan(3);
+    // The test drawing has no dimension style records, so the style is the one the block was built with.
+    expect(matchesStored({ ...found.data, style }, fakeContext())?.same).toBe(true);
+    await applyDimension(host, request('Text', [found.handle]), { op: 'change', change: { kind: 'text', text: 'ca. 12' } }, own);
+    // This drawing has no dimension style records, so the entity's style is the default one and the block was made with another:
+    // the look is read back from the block, and Mercator says once that the dimension is built by its own rules in part.
+    expect(said).toBeLessThanOrEqual(1);
+    expect((await scanDimensions(host))[0].data.text).toBe('ca. 12');
   });
 });

@@ -55,8 +55,8 @@ export async function annotateModify(host: StylesHost, request: ModifyRequest, c
  * The step where hatches follow their boundary (`withAssociates`): the dimensions that follow the changed shapes, as a command to
  * join to the one that changed them, so one undo takes back both. `moved`: the shapes as that command leaves them.
  */
-export async function followDimensions(host: StylesHost, request: ModifyRequest, changed: ReadonlySet<string>, context: DimensionContext, moved: ReadonlyMap<string, Entity> = new Map()): Promise<{ command: Command; looksDifferent: boolean }> {
-  return followedBy(host, request, changed, context, moved);
+export async function followDimensions(host: StylesHost, request: ModifyRequest, changed: ReadonlySet<string>, context: DimensionContext, moved: ReadonlyMap<string, Entity> = new Map(), cells?: ReadonlySet<number>): Promise<{ command: Command; looksDifferent: boolean }> {
+  return followedBy(host, request, changed, context, moved, cells);
 }
 
 /*

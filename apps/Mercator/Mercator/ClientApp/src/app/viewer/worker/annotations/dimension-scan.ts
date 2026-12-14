@@ -1,5 +1,6 @@
-import { ANNOT_APP, type AnnotContext, type DimensionData } from '@mintplayer/mercator-annotate';
-import { Dimension, readKeyValues } from '@mintplayer/mercator-cad';
+import { ANNOT_APP, overrideRecordsOf, overridesFromCad, type AnnotContext, type DimensionData } from '@mintplayer/mercator-annotate';
+import { Dimension, dimensionOverridesOf, readKeyValues } from '@mintplayer/mercator-cad';
+import { annotEntitiesOfBlock } from './block-reader';
 import {
   cellsToLoad,
   dimensionDataOf,
@@ -31,11 +32,13 @@ export interface FoundDimension {
 }
 
 /** Every dimension of the drawing, as plain data with its handle for an id, whether its typed number was settled, and what it follows. */
-export async function scanDimensions(host: StylesHost): Promise<FoundDimension[]> {
+export async function scanDimensions(host: StylesHost, onlyCells?: ReadonlySet<number>): Promise<FoundDimension[]> {
+  const document = host.view.builder.entities([]).document;
   const copies = await placedCopies(
     host,
     KINDS.map((kind) => `"${kind}"`),
     (record) => (KINDS as readonly string[]).includes(String(record.$t)),
+    onlyCells,
   );
   const found: FoundDimension[] = [];
   for (const copy of copies) {
@@ -43,7 +46,14 @@ export async function scanDimensions(host: StylesHost): Promise<FoundDimension[]
     if (!(entity instanceof Dimension)) continue;
     const handle = copy.records[0][0];
     const settled = readKeyValues(entity, ANNOT_APP).get(TYPED_SETTLED) === true;
-    const data = dimensionDataOf(entity, { id: handle, typedSettled: settled ? true : undefined });
+    // The old look (D28): the stored block as plain entities, and the dimension's own overrides as DSTYLE pairs.
+    const own = dimensionOverridesOf(entity, document);
+    const data = dimensionDataOf(entity, {
+      id: handle,
+      typedSettled: settled ? true : undefined,
+      storedBlock: annotEntitiesOfBlock(entity.block),
+      overrides: own.codes.length > 0 ? overrideRecordsOf(overridesFromCad(own)) : undefined,
+    });
     if (data !== null) found.push({ handle, copy, data, association: readAssociation(entity) });
   }
   return found;
@@ -103,7 +113,7 @@ export class FollowIndex {
  * points, the block to write and whether it will look different. The worker writes them in the same command as the shapes' move.
  */
 export function followPlans(found: readonly FoundDimension[], changed: ReadonlySet<string>, lookup: ShapeLookup, context: AnnotContext): FollowPlan[] {
-  const inputs = found.flatMap(({ handle, data, association }) => (association === null ? [] : [{ handle, dimension: data, association }]));
+  const inputs = found.flatMap(({ handle, data, association }) => (association === null ? [] : [{ handle, dimension: data, association, stored: data.storedBlock }]));
   return planFollow(inputs, changed, lookup, context);
 }
 

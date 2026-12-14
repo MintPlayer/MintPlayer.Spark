@@ -2,6 +2,8 @@ import { afterNextRender, contentChild, DestroyRef, Directive, ElementRef, injec
 import { joinedBox, TiledView, VIEW_BUDGETS, viewIndexOf, type View, type ViewEvictor, type ViewHolder, type ViewportView } from '@mintplayer/mercator-render';
 import type { AxesOverlay } from './ucs-view';
 import type { OpenedLayout } from './view.protocol';
+import type { SheetInfo } from './sheets/sheet-info';
+import type { SheetOverlay } from './sheets/sheet-views';
 
 /** What a sketch's pane holds: the element its presses come through, and the canvas the pointer is over. */
 export interface SketchElements {
@@ -35,6 +37,10 @@ export class SketchView implements ViewHolder {
   /** A paper layout's viewports, once the worker has read them (§5.23), and whether it was asked. */
   viewports: ViewportView[] | null = null;
   asked = false;
+  /** A paper layout's sheet: its paper and its views, as the worker read them and as a gesture of the user has them now (annotation PRD D9). */
+  sheet: SheetInfo | null = null;
+  /** The views' frames and grips on screen, in this view's CSS pixels (annotation PRD M5). */
+  readonly sheetOverlay = signal<SheetOverlay | null>(null);
   elements: SketchElements | null = null;
   /** Whether its pane is on screen: not closed, and not behind another tab. */
   visible = false;
@@ -86,6 +92,9 @@ export class SketchView implements ViewHolder {
 
   /** The box of everything in it, what this session drew too; null for an empty one. */
   extent(): Box | null {
+    // A sheet shows its paper whole, whatever its cells hold (annotation PRD D9).
+    const paper = this.sheet?.sheet?.paper;
+    if (paper !== undefined) return [paper[0], paper[1], paper[2], paper[3]];
     const opened = this.tiled?.index.extent ?? null;
     return opened === null || this.edits === null ? (opened ?? this.edits) : joinedBox(opened, this.edits);
   }
@@ -93,7 +102,7 @@ export class SketchView implements ViewHolder {
   /** Its tiles, made when it comes on screen, with the keys the renderer knows them by (§5.23). */
   open(evictor: ViewEvictor): void {
     const layout = this.layout;
-    if (layout !== null) this.tiled ??= new TiledView(viewIndexOf(layout.cells, layout.rasters), evictor, VIEW_BUDGETS, `${layout.owner}/`);
+    if (layout !== null) this.tiled ??= new TiledView(viewIndexOf(layout.cells, this.model ? layout.rasters : []), evictor, VIEW_BUDGETS, `${layout.owner}/`);
   }
 
   /** A paper layout off the screen holds no tiles (D90); its camera stays. Model space's are the viewports' too. */
@@ -102,6 +111,7 @@ export class SketchView implements ViewHolder {
     this.tiled?.release();
     this.tiled = null;
     this.viewports = null;
+    this.sheet = null;
     this.asked = false;
   }
 

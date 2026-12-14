@@ -56,6 +56,10 @@
         <path [attr.d]="sketch.grid()" />
       </svg>
     }
+    @if (!sketch.model) {
+      <!-- A sheet's views (annotation PRD D9, M5): frames, grips and the bar to select, move, resize, turn, scale, lock and enter them. -->
+      <app-sheet-overlay [sketch]="sketch" [views]="sheetViews" />
+    }
   </div>
 </ng-template>
 @if (!barsOutside()) {
@@ -820,6 +824,8 @@
 <app-attribute-values-dialog [open]="dialog() === attributeValuesDialog" [data]="$any(dialogData())" [host]="annotation" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <app-attribute-table-dialog [open]="dialog() === attributeTableDialog" [data]="$any(dialogData())" [host]="annotation" (dismissed)="answerDialog(null)" />
 <app-title-block-dialog [open]="dialog() === titleBlockDialog" [data]="$any(dialogData())" [host]="annotation" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
-<app-sheet-dialogs [dialog]="dialog()" [data]="dialogData()" [sheets]="sheetNames()" [current]="activeSheet()" [templates]="sheetTemplates()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-sheet-dialogs [dialog]="dialog()" [data]="dialogData()" [sheets]="sheetNames()" [current]="activeSheet()" [drawing]="key()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <app-text-styles-dialog [open]="dialog() === textStylesDialog" [data]="$any(dialogData())" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-file-dialogs [dialog]="dialog()" [data]="dialogData()" [drawingKey]="key()" [uses]="pictureUses()" (submitted)="answerDialog($event)" (filesChanged)="pictures.filesChanged()" />
+<app-picture-notes [layer]="pictures" [drawingKey]="key()" [editable]="editable()" [modify]="modifyPicture" />
 <app-paste-special-dialog [open]="pasteSpecialOpen()" [info]="fitting.clipboard()" [ucs]="ucs.active()" [scale]="lengthScale()" [angleUnit]="angleUnit()" (submitted)="pasteSpecialAnswered($event)" (dismissed)="pasteSpecialAnswered(null)" />

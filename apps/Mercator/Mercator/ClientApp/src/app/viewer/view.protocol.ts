@@ -65,6 +65,8 @@ import type { AtlasUpdate } from './fonts/atlas-pages';
 import type { AnnotationRequest, AnnotationResponse } from './annotate/annotation.protocol';
 import type { StyleUses } from './styles/style-uses';
 import type { StylesRequest, StylesResponse } from './styles/styles-protocol';
+import type { PicturesResponse } from './pictures/picture-types';
+import type { SheetInfo, ViewEdit } from './sheets/sheet-info';
 
 import type { DrawingKind, StyleOp, StyleResult } from './style-protocol';
 
@@ -118,6 +120,10 @@ export type ViewRequest =
   | { type: 'want'; cells: number[]; rasters: string[] }
   /** A layout's viewports, from all of its cells (§5.23). */
   | { type: 'viewports'; owner: string }
+  // Annotation PRD D9, D2 (M5): a sheet's paper and views; a view edited by hand (one command); the vector texts of large-letter tiles.
+  | { type: 'sheetInfo'; owner: string }
+  | { type: 'viewEdit'; owner: string; name: string; handle: string; edit: ViewEdit }
+  | { type: 'textTwins'; seq: number; cells: number[]; tiles: string[] }
   /** The object snaps of cells the view draws as vectors, while a measuring tool is armed (§5.24). */
   | { type: 'snaps'; cells: number[] }
   /**
@@ -311,6 +317,8 @@ export type ViewResponse =
   | { type: 'raster'; key: string; image: ImageBitmap; layer: ImageBitmap; cached: boolean; ms: number }
   /** A layout's viewports that show model space (§5.23). */
   | { type: 'viewports'; owner: string; viewports: ViewportView[] }
+  | { type: 'sheetInfo'; owner: string; info: SheetInfo }
+  | { type: 'textTwins'; seq: number; tiles: Tile[] }
   /** Cells' object snaps, packed in doubles (§5.24), and what drawing them took. */
   | { type: 'snaps'; cells: { cell: number; snaps: PackedSnaps }[]; ms: number }
   /**
@@ -353,8 +361,8 @@ export type ViewResponse =
   | SurveyCodesViewResponse
   | FitViewResponse
   | AnnotationResponse
-  /** A sheet was made, copied, renamed, moved or deleted (annotation PRD D9): the tabs are read again once it is saved. */
-  | { type: 'sheetsChanged' }
+  /** The layout tabs changed (annotation PRD D9): a sheet was made, copied, renamed, moved or deleted, by a command, an undo or a redo. */
+  | { type: 'layouts'; tabs: LayoutTab[] }
   /** A sheet kept as a template (D24), for the page to put in the style library. */
   | { type: 'sheetTemplate'; template: SheetTemplate }
   | ParcelsViewResponse
@@ -421,6 +429,8 @@ export type ViewResponse =
   | { type: 'stored'; version: number; error: string | null }
   // Styles PRD D29, D31: the drawing's scale, the print-size symbols' instances, the stale copies.
   | StylesResponse
+  // Annotation PRD D17, D26: where the pictures and PDF underlays of a cell or an edit layer lie (the page draws them).
+  | PicturesResponse
   // Styles PRD D37: the drawing's coordinate systems and the active one; D45: how an import into the drawing was placed.
   | UcsStateResponse
   | UcsAckResponse

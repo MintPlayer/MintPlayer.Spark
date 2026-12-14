@@ -240,10 +240,13 @@ import { handleUcs, noteUcs, openUcs, type UcsWorkerHost } from './worker/ucs-wo
 import { blockTableRecord, createBlocks } from './worker/paste-blocks';
 import { redefined, replacedDefinitions } from './worker/definition-change';
 // Annotation PRD D2, M2, M3, M6: fonts, the atlas in pages, and the blocks, attributes and text styles have files of their own.
-import { NO_USER_FONTS, openDrawingFonts, textOptions, type DrawingFonts } from './fonts/drawing-fonts';
+import { openDrawingFonts, textOptions, type DrawingFonts } from './fonts/drawing-fonts';
+import { accountUserFonts } from './files/user-fonts';
+import { postCellPictures, postEditPictures } from './worker/pictures';
 import { AtlasPoster } from './fonts/atlas-pages';
 import { setEntitiesWithFonts } from './fonts/raster-fonts';
 import { isSheetChange, sheetModify } from './worker/sheet-modify';
+import { sheetScene } from './worker/sheet-scene';
 import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
 import type { RelaidCell } from './annotate/annotation.protocol';
 
@@ -290,6 +293,8 @@ export interface Opened {
   textCells: Set<number>;
   /** The facts the page last heard (blocks, text styles), as a signature, so a change that leaves them posts nothing. */
   factsSent: string;
+  /** The layout tabs the page was last told (annotation PRD D9): a sheet made, renamed, moved or deleted sends them again. */
+  tabsSent: string;
   /** How many replaced fonts the page was told of. */
   replacedSent: number;
   cache: ByteCache | null;
@@ -527,7 +532,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
 
   const atlas = new GlyphAtlas();
   // Annotation PRD D2: a font is fetched when a text first asks for it, never before.
-  const fonts = openDrawingFonts(await NO_USER_FONTS.list().catch(() => []));
+  const fonts = openDrawingFonts(await accountUserFonts().list().catch(() => []));
   const rootHandle =document.rootDictionary === null ? '' : document.rootDictionary.handle.toString(16).toUpperCase();
   const appIdsHandle = document.appIds.handle.toString(16).toUpperCase();
   const layersHandle = document.layers.handle.toString(16).toUpperCase();
@@ -546,6 +551,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
     fonts,
     textCells: new Set(),
     factsSent: '',
+    tabsSent: JSON.stringify(opened.map((layout) => [layout.name, layout.owner, layout.model])),
     replacedSent: 0,
     cache,
     history: new EditHistory(),
@@ -639,6 +645,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   postCopies(current, post);
   openUcs(head, ucsTable, { post });
   postFacts(current);
+  postExternalReferences(document);
 }
 
 async function loadRaster(view: Opened, key: string): Promise<void> {
@@ -693,6 +700,31 @@ function postReplaced(view: Opened): void {
 }
 
 /** What the page's dialogs and commands know of the drawing: posted when it changed. */
+/**
+ * The layout tabs as the document has them now (annotation PRD D9): after a command, an undo or a redo that made, renamed, moved or
+ * deleted a sheet, the page is told, with the layouts' owners the worker draws edit layers for. A new paper block has no stored cells.
+ */
+function postLayouts(view: Opened): void {
+  const document = view.builder.entities([]).document;
+  const tabs: LayoutTab[] = layoutTabsOf(document.layouts(), document.blockRecords.entries());
+  if (!tabs.some((tab) => tab.model)) tabs.unshift({ name: 'Model', owner: view.layoutOwners[0], model: true });
+  const signature = JSON.stringify(tabs.map((tab) => [tab.name, tab.owner, tab.model]));
+  if (signature === view.tabsSent) return;
+  view.tabsSent = signature;
+  view.layoutOwners = tabs.map((tab) => tab.owner);
+  post({ type: 'layouts', tabs });
+}
+
+/**
+ * Annotation PRD D21: a file that refers to other files keeps its references as they were, and does not show them (they come with
+ * sharing). Once on opening, the page says how many there are.
+ */
+function postExternalReferences(document: CadDocument): void {
+  // BlockTypeFlags.XRef (4) and XRefOverlay (8); the dependents (16) are what those bring in.
+  const count = document.blockRecords.entries().filter((block) => (block.blockFlags & 12) !== 0).length;
+  if (count > 0) post({ type: 'said', message: `xrefsNotShown:${count}` });
+}
+
 function postFacts(view: Opened): void {
   const facts = annotationFacts(view);
   const signature = JSON.stringify(facts);
@@ -766,7 +798,10 @@ async function loadCells(view: Opened, batch: number[]): Promise<void> {
     batch.forEach((cell, i) => noteTextCell(view, cell, scenes[i].tiles));
     post({ type: 'cells', cells: batch.map((cell, i) => ({ cell, tiles: scenes[i].tiles })), stats }, [...transfer]);
     // Styles PRD D31: the INSERTs of print-size symbols in these cells are not in the tiles; they go to the GPU as instances.
-    scanInstances(view, view.builder.entities(keyed).entities.flat().map(([, entity]) => entity), post);
+    const placed = view.builder.entities(keyed);
+    scanInstances(view, placed.entities.flat().map(([, entity]) => entity), post);
+    // Annotation PRD D17, D26: the pictures of these cells go to the page, which owns their files and draws them.
+    postCellPictures(view, batch, placed.document, placed.entities, post);
   } finally {
     for (const cell of batch) cellsInFlight.delete(cell);
   }
@@ -805,7 +840,26 @@ async function freshDocument(view: Opened, owner: string | null, handles: readon
     const cell = view.saves.cellOf(handle);
     if (typeof cell === 'string') names.add(cell);
   }
-  for (const name of names) partial.load(await editedCellOf(view, name));
+  // The edit layer stands for the records it holds (annotation PRD D24): a cell's older copy of one is left out, and the unsaved ones
+  // of these layouts are loaded from the edit layer itself, so that a sheet with shapes not saved yet is read whole.
+  const owners = new Set<string>(owner === null ? [] : [owner]);
+  for (const name of names) owners.add(name.split(':')[0]);
+  for (const name of names) {
+    try {
+      partial.load((await editedCellOf(view, name)).filter(([handle]) => !view.builder.isEdited(handle)));
+    } catch (error) {
+      // A cell the server doesn't have yet holds unsaved records only.
+      if (!(error instanceof HttpStatusError && error.status === 404)) throw error;
+    }
+  }
+  const everything = view.builder.currentRecords().head.records;
+  const unsaved: [string, RecordObject][] = [];
+  for (const [handle, record] of everything) {
+    if (saved.head.records.has(handle) || !view.builder.isEdited(handle)) continue;
+    const cell = view.saves.cellOf(handle);
+    if (typeof cell === 'string' && owners.has(cell.split(':')[0])) unsaved.push([handle, record]);
+  }
+  if (unsaved.length > 0) partial.load(unsaved);
   return partial.document;
 }
 
@@ -2598,10 +2652,13 @@ async function postEdited(
     const { tiles } = view.builder.buildEdits(owner);
     const { document, entities } = view.builder.editEntities(owner);
     if (instances) scanInstances(view, entities.map(([, entity]) => entity), post);
+    postEditPictures(view, owner, document, entities, post);
     return { owner, tiles, snaps: packSnaps(geometryOf(document), entities) };
   });
   postAtlas(view);
   postFacts(view);
+  // Before the edit layers: a sheet that is new has its tab by then.
+  postLayouts(view);
   const transfer = new Set<ArrayBuffer>();
   for (const item of [...layers, ...redrawn]) {
     for (const tile of item.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
@@ -2623,6 +2680,7 @@ async function redrawCells(view: Opened, cells: readonly number[], instances = f
   const scenes = view.builder.build(keyed);
   const { document, entities } = view.builder.entities(keyed);
   if (instances) scanInstances(view, entities.flat().map(([, entity]) => entity), post);
+  postCellPictures(view, cells, document, entities, post);
   const geometry = geometryOf(document);
   cells.forEach((cell, i) => noteTextCell(view, cell, scenes[i].tiles));
   return cells.map((cell, i) => ({ cell, tiles: scenes[i].tiles, snaps: packSnaps(geometry, entities[i]) }));
@@ -3295,6 +3353,16 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       // The page asks again, with its next list.
       post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: error instanceof HttpStatusError && error.status === 429 });
     }
+    return;
+  }
+  // Annotation PRD D9, D2 (M5): a sheet's paper and views, a view edited by hand, the vector texts of large letters (./worker/sheet-scene.ts).
+  if (data.type === 'sheetInfo' || data.type === 'viewEdit' || data.type === 'textTwins') {
+    if (current === null) return;
+    const view = current;
+    // After the edits that came before it: the sheet is read as they left it.
+    view.edits = view.edits
+      .then(() => sheetScene(stylesHost(view), data))
+      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
   }
   // The page's list replaces the last one: what it no longer wants is not fetched.

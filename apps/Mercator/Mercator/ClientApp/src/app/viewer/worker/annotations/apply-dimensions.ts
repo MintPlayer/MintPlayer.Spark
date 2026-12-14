@@ -60,6 +60,8 @@ type ModifyRequest = Extract<ViewRequest, { type: 'modify' }>;
 export interface DimensionContext extends AnnotateContext {
   /** The DimStyle of a dimension style's name (null: the current style). */
   readonly dimStyle?: (name: string | null) => DimStyle;
+  /** Called when a block was built by our rules because its old look could not be read back (D28): the worker says so once per drawing. */
+  readonly onLooksDifferent?: () => void;
 }
 
 /** The dimension style of the drawing by name, from its table; the drawing's current one for null. */
@@ -219,7 +221,8 @@ async function change(work: Work, context: DimensionContext, op: Extract<Dimensi
     const after = applyDimensionChange(before, op.change);
     if (after === before) continue;
     const next = withMeasurement(after);
-    const result = rebuildAfterChange(before, next, op.change, undefined, context.annot);
+    const result = rebuildAfterChange(before, next, op.change, before.storedBlock, context.annot);
+    if (result.looksDifferent) context.onLooksDifferent?.();
     await rewrite(work, found, next, result.result);
   }
 }
@@ -256,7 +259,8 @@ export async function applyDimension(host: StylesHost, request: ModifyRequest, o
   else if (op.op === 'typed') await typed(work, context, op.mode);
   else {
     for (const found of await scanDimensions(host)) {
-      const result = rebuildAfterChange(found.data, found.data, { kind: 'resetText' }, undefined, context.annot);
+      const result = rebuildAfterChange(found.data, found.data, { kind: 'resetText' }, found.data.storedBlock, context.annot);
+      if (result.looksDifferent) context.onLooksDifferent?.();
       await rewrite(work, found, found.data, result.result);
     }
   }
@@ -275,9 +279,9 @@ export async function applyDimension(host: StylesHost, request: ModifyRequest, o
  * dimension class), the shapes given in `moved` need no search, and only the dimensions that follow one of them are built again.
  * So N = 1,000 is one scan, not 1,000, and as many rebuilds as there are dimensions on those shapes.
  */
-export async function followedBy(host: StylesHost, request: ModifyRequest, changed: ReadonlySet<string>, context: DimensionContext, moved: ReadonlyMap<string, Entity> = new Map()): Promise<{ command: Command; looksDifferent: boolean }> {
+export async function followedBy(host: StylesHost, request: ModifyRequest, changed: ReadonlySet<string>, context: DimensionContext, moved: ReadonlyMap<string, Entity> = new Map(), cells?: ReadonlySet<number>): Promise<{ command: Command; looksDifferent: boolean }> {
   const work = new Work(host, request, context);
-  const found = (await scanDimensions(host)).filter(({ association }) => association !== null && referencedShapes(association).some((id) => changed.has(id)));
+  const found = (await scanDimensions(host, cells)).filter(({ association }) => association !== null && referencedShapes(association).some((id) => changed.has(id)));
   if (found.length === 0) return { command: work.command, looksDifferent: false };
   const ids = found.flatMap(({ association }) => referencedShapes(association as Association));
   const lookup = await shapeLookupOf(host, ids, moved);

@@ -6543,6 +6543,31 @@
       "fr": "Cette limite ne convient pas pour une image.",
       "nl": "Die grens werkt niet voor een afbeelding."
     },
+    "messageImageFitcoincident-points": {
+      "en": "Two of the points are on the same place, so the picture cannot be placed.",
+      "fr": "Deux des points sont au même endroit : l'image ne peut pas être placée.",
+      "nl": "Twee van de punten liggen op dezelfde plaats, dus de afbeelding kan niet geplaatst worden."
+    },
+    "messageImageFitcollinear-points": {
+      "en": "The points lie on one line, so the picture cannot be placed. Pick a point beside that line.",
+      "fr": "Les points sont alignés : l'image ne peut pas être placée. Choisissez un point à côté de cette ligne.",
+      "nl": "De punten liggen op één lijn, dus de afbeelding kan niet geplaatst worden. Kies een punt naast die lijn."
+    },
+    "messageImageFitinvalid-scale": {
+      "en": "The points give a scale that is not possible, so the picture cannot be placed. Check the pairs of points.",
+      "fr": "Les points donnent une échelle impossible : l'image ne peut pas être placée. Vérifiez les paires de points.",
+      "nl": "De punten geven een onmogelijke schaal, dus de afbeelding kan niet geplaatst worden. Controleer de puntenparen."
+    },
+    "messageImageFitnot-finite": {
+      "en": "A point has no usable number, so the picture cannot be placed.",
+      "fr": "Un point n'a pas de valeur utilisable : l'image ne peut pas être placée.",
+      "nl": "Een punt heeft geen bruikbaar getal, dus de afbeelding kan niet geplaatst worden."
+    },
+    "messageImageFittoo-few-points": {
+      "en": "A placement needs at least two points.",
+      "fr": "Un placement demande au moins deux points.",
+      "nl": "Voor een plaatsing zijn minstens twee punten nodig."
+    },
     "messageImageManagerReplace": {
       "en": "Choose the picture file that replaces it.",
       "fr": "Choisissez le fichier d'image qui la remplace.",
@@ -7823,6 +7848,56 @@
       "fr": "Papier",
       "nl": "Papier"
     },
+    "paperViewBar": {
+      "en": "Views of the sheet",
+      "fr": "Vues de la feuille",
+      "nl": "Vensters van het blad"
+    },
+    "paperViewEnter": {
+      "en": "Work inside this view",
+      "fr": "Travailler dans cette vue",
+      "nl": "In dit venster werken"
+    },
+    "paperViewLeave": {
+      "en": "Leave the view",
+      "fr": "Quitter la vue",
+      "nl": "Venster verlaten"
+    },
+    "paperViewLock": {
+      "en": "Lock the view",
+      "fr": "Verrouiller la vue",
+      "nl": "Venster vergrendelen"
+    },
+    "paperViewScale": {
+      "en": "Scale of the view",
+      "fr": "Échelle de la vue",
+      "nl": "Schaal van het venster"
+    },
+    "paperViewTurnLeft": {
+      "en": "Turn the view a quarter turn to the left",
+      "fr": "Tourner la vue d'un quart de tour vers la gauche",
+      "nl": "Venster een kwartslag naar links draaien"
+    },
+    "paperViewTurnRight": {
+      "en": "Turn the view a quarter turn to the right",
+      "fr": "Tourner la vue d'un quart de tour vers la droite",
+      "nl": "Venster een kwartslag naar rechts draaien"
+    },
+    "paperViewUnlock": {
+      "en": "Unlock the view",
+      "fr": "Déverrouiller la vue",
+      "nl": "Venster ontgrendelen"
+    },
+    "paperViewZoomIn": {
+      "en": "Zoom in on this view",
+      "fr": "Agrandir dans cette vue",
+      "nl": "Inzoomen in dit venster"
+    },
+    "paperViewZoomOut": {
+      "en": "Zoom out of this view",
+      "fr": "Réduire dans cette vue",
+      "nl": "Uitzoomen in dit venster"
+    },
     "parcelsArea": {
       "en": "Area",
       "fr": "Surface",
@@ -8448,10 +8523,40 @@
       "fr": "Périmètre",
       "nl": "Omtrek"
     },
+    "pictureNoteAdd": {
+      "en": "Add the file",
+      "fr": "Ajouter le fichier",
+      "nl": "Bestand toevoegen"
+    },
+    "pictureNoteAddTitle": {
+      "en": "Choose the file, and the shapes that name it will show it",
+      "fr": "Choisir le fichier : les formes qui le citent l'afficheront",
+      "nl": "Kies het bestand: de vormen die ernaar verwijzen tonen het dan"
+    },
+    "pictureNotePasswordSkip": {
+      "en": "Leave it",
+      "fr": "Laisser",
+      "nl": "Overslaan"
+    },
+    "pictureNotePasswordSkipTitle": {
+      "en": "Do not open this PDF now; its page is not shown",
+      "fr": "Ne pas ouvrir ce PDF maintenant : sa page n'est pas affichée",
+      "nl": "Dit pdf-bestand nu niet openen; de pagina wordt niet getoond"
+    },
     "pictureNote_making": {
       "en": "Preparing the picture: {0} %",
       "fr": "Préparation de l'image : {0} %",
       "nl": "De afbeelding wordt voorbereid: {0} %"
+    },
+    "pictureNote_missing": {
+      "en": "is not among the files of this drawing. A drawing from a DWG often names pictures that Mercator does not have. Add the file to see the picture.",
+      "fr": "ne se trouve pas parmi les fichiers de ce dessin. Un dessin issu d'un DWG cite souvent des images que Mercator n'a pas. Ajoutez le fichier pour voir l'image.",
+      "nl": "staat niet bij de bestanden van deze tekening. Een tekening uit een DWG noemt vaak afbeeldingen die Mercator niet heeft. Voeg het bestand toe om de afbeelding te zien."
+    },
+    "pictureNote_missingPdf": {
+      "en": "is not among the files of this drawing. A drawing from a DWG often names PDF files that Mercator does not have. Add the file to see the page.",
+      "fr": "ne se trouve pas parmi les fichiers de ce dessin. Un dessin issu d'un DWG cite souvent des fichiers PDF que Mercator n'a pas. Ajoutez le fichier pour voir la page.",
+      "nl": "staat niet bij de bestanden van deze tekening. Een tekening uit een DWG noemt vaak pdf-bestanden die Mercator niet heeft. Voeg het bestand toe om de pagina te zien."
     },
     "pictureNote_ready": {
       "en": "The picture is ready.",
@@ -13252,6 +13357,96 @@
       "en": "Windows",
       "fr": "Fenêtres",
       "nl": "Vensters"
+    },
+    "tplChanged": {
+      "en": "{0} changed in the meantime. Nothing was saved; try again.",
+      "fr": "{0} a changé entre-temps. Rien n'a été enregistré ; réessayez.",
+      "nl": "{0} is ondertussen gewijzigd. Er is niets bewaard; probeer opnieuw."
+    },
+    "tplDelete": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "tplDeleteAsk": {
+      "en": "Delete this template? Sheets already made from it stay as they are.",
+      "fr": "Supprimer ce modèle ? Les feuilles déjà faites avec lui restent telles quelles.",
+      "nl": "Dit sjabloon verwijderen? Bladen die er al mee gemaakt zijn blijven zoals ze zijn."
+    },
+    "tplDeleteTitle": {
+      "en": "Delete the template for good",
+      "fr": "Supprimer définitivement le modèle",
+      "nl": "Het sjabloon definitief verwijderen"
+    },
+    "tplDeleted": {
+      "en": "Template {0} deleted.",
+      "fr": "Modèle {0} supprimé.",
+      "nl": "Sjabloon {0} verwijderd."
+    },
+    "tplDrawingName": {
+      "en": "Sheet templates",
+      "fr": "Modèles de feuille",
+      "nl": "Sjablonen voor bladen"
+    },
+    "tplFailed": {
+      "en": "The template could not be saved or read. Try again.",
+      "fr": "Le modèle n'a pas pu être enregistré ou lu. Réessayez.",
+      "nl": "Het sjabloon kon niet bewaard of gelezen worden. Probeer opnieuw."
+    },
+    "tplKeep": {
+      "en": "Keep",
+      "fr": "Garder",
+      "nl": "Bewaren"
+    },
+    "tplNameTaken": {
+      "en": "A sheet with this name exists already.",
+      "fr": "Une feuille de ce nom existe déjà.",
+      "nl": "Er bestaat al een blad met deze naam."
+    },
+    "tplOpen": {
+      "en": "{0} is open for editing elsewhere. Close it there or choose another style drawing.",
+      "fr": "{0} est ouvert pour modification ailleurs. Fermez-le là-bas ou choisissez un autre dessin de styles.",
+      "nl": "{0} staat elders open om te bewerken. Sluit het daar of kies een andere stijltekening."
+    },
+    "tplQuota": {
+      "en": "There is no room left in your account for this.",
+      "fr": "Il n'y a plus de place dans votre compte pour cela.",
+      "nl": "Er is geen plaats meer in uw account hiervoor."
+    },
+    "tplRename": {
+      "en": "Rename",
+      "fr": "Renommer",
+      "nl": "Hernoemen"
+    },
+    "tplRenameApply": {
+      "en": "Save the new name",
+      "fr": "Enregistrer le nouveau nom",
+      "nl": "De nieuwe naam bewaren"
+    },
+    "tplRenamed": {
+      "en": "Template renamed to {0}.",
+      "fr": "Modèle renommé en {0}.",
+      "nl": "Sjabloon hernoemd naar {0}."
+    },
+    "tplSameDrawing": {
+      "en": "This drawing is the style drawing itself: its sheets are templates already.",
+      "fr": "Ce dessin est le dessin de styles lui-même : ses feuilles sont déjà des modèles.",
+      "nl": "Deze tekening is zelf de stijltekening: haar bladen zijn al sjablonen."
+    },
+    "tplSaveIn": {
+      "en": "Save in style drawing",
+      "fr": "Enregistrer dans le dessin de styles",
+      "nl": "Bewaren in stijltekening"
+    },
+    "tplSaved": {
+      "en": "Template {0} saved in {1}.",
+      "fr": "Modèle {0} enregistré dans {1}.",
+      "nl": "Sjabloon {0} bewaard in {1}."
+    },
+    "tplStarter": {
+      "en": "Mercator's own",
+      "fr": "Fourni par Mercator",
+      "nl": "Van Mercator zelf"
     },
     "trueColorPickerTitle": {
       "en": "Pick the colour by dragging in the picker",

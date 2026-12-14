@@ -1,0 +1,18 @@
+<app-image-file-dialog [open]="dialog() === 'imageFile'" [drawingKey]="drawingKey()" [replacing]="imageFile().replacing ?? null" (answered)="answer($event, true)" />
+<app-image-residuals-dialog
+  [open]="dialog() === 'imageResiduals'"
+  [residuals]="residuals()?.residuals ?? []"
+  [sigma0]="residuals()?.sigma0 ?? null"
+  [suggestion]="residuals()?.suggestion ?? null"
+  (answered)="answer($event, false)"
+/>
+<app-image-manager-dialog
+  [open]="dialog() === 'imageManager'"
+  [drawingKey]="drawingKey()"
+  [images]="uses().images"
+  [pdfUses]="uses().pdfUses"
+  (deleted)="filesChanged.emit()"
+  (answered)="answer($event, true)"
+/>
+<app-pdf-file-dialog [open]="dialog() === 'pdfFile'" [drawingKey]="drawingKey()" [replacing]="pdfFile().replacing ?? null" (answered)="answer($event, true)" />
+<app-pdf-layers-dialog [open]="dialog() === 'pdfLayers'" [layers]="layers().layers" [off]="layers().off" (answered)="answer($event, false)" />

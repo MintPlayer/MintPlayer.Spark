@@ -23,6 +23,7 @@ import {
   cssMapper,
   loupeBox,
   viewportPass,
+  TEXT_TWIN_SET,
   viewWorldBox,
   worldAt,
   worldToDevice,
@@ -135,7 +136,6 @@ import {
   type ShapeKind,
   type SnapKind,
   unitsPerMetreOf,
-  type SheetTemplate,
 } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
@@ -231,6 +231,12 @@ import { AttributeTableDialogComponent } from './annotate/attribute-table-dialog
 import { AttributeValuesDialogComponent } from './annotate/attribute-values-dialog.component';
 import { TextStylesDialogComponent } from './annotate/text-styles-dialog.component';
 import { SheetDialogsComponent } from './annotate/sheet-dialogs.component';
+// Annotation PRD D17, D26, M8, M9: pictures and PDF underlays in the drawing, their forms and their notices.
+import { DrawingFilesService } from './files/drawing-files.service';
+import { FileDialogsComponent } from './pictures/file-dialogs.component';
+import { isPhone, PictureLayer, textureBudget } from './pictures/picture-layer';
+import { PictureNotesComponent } from './pictures/picture-notes.component';
+import { PictureSnapCellSet } from './pictures/picture-snaps';
 import { TitleBlockDialogComponent } from './annotate/title-block-dialog.component';
 import { addsWithoutShapes } from './annotate/annotation-kinds';
 import { sheetChangeWithoutShapes } from './worker/sheet-modify';
@@ -239,9 +245,15 @@ import { editorFontChoices } from './annotate/editor-fonts';
 import { DrawingScaleComponent } from './styles/drawing-scale.component';
 import { fillText } from '../fill-text';
 import { StyleLibraryService } from './styles/style-library.service';
+import { SheetTemplateService } from './sheets/templates/sheet-template.service';
 import { StylesDialogsComponent } from './styles/styles-dialogs.component';
 import { StylesPage } from './styles/styles-page';
 import { SketchPaneDirective, SketchView, stageSize, stageStyle, type ShownSketch, type SketchElements } from './sketch-view';
+import { LightModel, lightEditKey } from './sheets/light-model';
+import { lightLayers, lightTiles } from './sheets/light-tiles';
+import { SheetOverlayComponent } from './sheets/sheet-overlay.component';
+import { SheetViews } from './sheets/sheet-views';
+import type { LayoutTab } from '@mintplayer/mercator-render';
 import type { EditHistoryState, GripPoint, OpenedLayout, PropertyCorner, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** A layout's edit layer's tile set (§5.33), by its block record's handle. */
@@ -526,6 +538,9 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
   imports: [
     AttributeDefinitionDialogComponent,
     SheetDialogsComponent,
+    FileDialogsComponent,
+    PictureNotesComponent,
+    SheetOverlayComponent,
     AttributeTableDialogComponent,
     AttributeValuesDialogComponent,
     TextStylesDialogComponent,
@@ -833,8 +848,12 @@ export class DrawingViewerComponent {
     scale: () => this.stylesPage.scale(),
     drawingName: () => this.name(),
     coordinateSystem: () => this.crs() || null,
-    // The sheets' own numbers and names come with the sheets (annotation PRD M5): until then the model has none.
-    sheet: () => null,
+    // Annotation PRD D9, M5: the number is the sheet's place among the sheets (1 is first), its name the tab's.
+    sheet: () => {
+      const paper = this.layouts().filter((tab) => !tab.model);
+      const index = paper.findIndex((tab) => tab.owner === this.activeOwner());
+      return { number: index < 0 ? null : index + 1, name: index < 0 ? null : paper[index].name, count: paper.length };
+    },
     // A block's definition has no editor yet, so an INSERT or an ATTDEF always goes in the layout.
     blockOwner: () => null,
     now: () => new Date(),
@@ -842,7 +861,8 @@ export class DrawingViewerComponent {
   /** The fonts of the text editor: the shipped ones, then the typefaces the drawing's text styles name. */
   protected readonly editorFonts = computed(() => editorFontChoices(this.annotation.facts().textStyles));
   /** The sheets kept as templates in this session (annotation PRD D24); the style library keeps them from there. */
-  protected readonly sheetTemplates = signal<readonly SheetTemplate[]>([]);
+  /** The user's sheet templates live in their style drawings (annotation PRD D24). */
+  private readonly sheetTemplates = inject(SheetTemplateService);
   /** The sheets in tab order (the model tab is not one), for the forms of the sheet commands. */
   protected readonly sheetNames = computed(() => this.layouts().filter((tab) => !tab.model).map((tab) => tab.name));
   protected readonly activeSheet = computed(() => {
@@ -1389,7 +1409,25 @@ export class DrawingViewerComponent {
   };
   /** The armed tool, a measuring one or a drafting command (§5.34), and the snaps of the cells it picks among (§5.24). */
   private tool?: MeasureTool | CommandSession;
-  private readonly snaps = new SnapCellSet();
+  private readonly snaps: SnapCellSet = new PictureSnapCellSet((world, radius) => this.pictures.linesNear(world, radius));
+  /**
+   * Annotation PRD D17, D26: the pictures and PDF underlays of the drawing, found among its files and drawn under the shapes
+   * (`pictures/picture-layer.ts`). `pictures.placementsOf(owner)` is what a view of one layout's block draws: a sheet's viewport that
+   * shows model space asks for model space's owner, a sheet's own pictures for its paper block's.
+   */
+  protected readonly pictures = new PictureLayer(
+    {
+      drawingKey: () => this.key(),
+      layerMode: (index) => this.layers()[index]?.mode,
+      repaint: () => this.schedule(),
+      forget: (id) => this.renderer?.forgetImage(id),
+    },
+    inject(DrawingFilesService),
+  );
+  /** What the image manager lists, made when the form opens. */
+  protected readonly pictureUses = computed(() => (this.dialog() === 'imageManager' ? this.pictures.uses() : { images: [], pdfUses: {} }));
+  /** A notice of a missing file links the file it gets to the shapes: the same change a command makes. */
+  protected readonly modifyPicture = (name: string, entities: readonly SelectedEntity[], change: Modification): void => this.modify(name, entities, change);
   /** The cells the last frame drew as vectors in the measured layout, by their number in the worker's list. */
   private measuredCells: number[] = [];
   /** Moves with each change of the selection: the outlines below are kept while it, the snaps and the view stay. */
@@ -1430,6 +1468,22 @@ export class DrawingViewerComponent {
   private readonly selectionLayer = viewChild.required<ElementRef<HTMLCanvasElement>>('selectionLayer');
   private worker?: Worker;
   private renderer?: Renderer;
+  /** Annotation PRD D9 (M5): model space for a sheet's white paper, kept as a light copy beside the dark one. */
+  private readonly light = new LightModel(() => this.renderer ?? null);
+  /** The views of a sheet by hand: select, move, resize, turn, scale, lock, and work inside one (annotation PRD D9, D10). */
+  protected readonly sheetViews = new SheetViews({
+    isActive: (sketch) => sketch === this.sketch,
+    idle: () => this.tool === undefined && this.drafting() === null && !this.windowArmed(),
+    canEdit: () => this.editSession.editing,
+    send: (request) => this.send(request),
+    schedule: (sketch) => this.schedule(sketch),
+    modify: (entities, change) => this.modify('viewChange', entities, change),
+    say: (key) => this.log(this.lang.t(key)),
+  });
+  /** The tiles whose letters are too large for the atlas, as last asked for, and the question's number (annotation PRD D2). */
+  private twinKeys = '';
+  private twinSeq = 0;
+  private twinTimer: ReturnType<typeof setTimeout> | undefined;
   /** Whether the viewer is gone: the panes go after it. */
   private gone = false;
   private atlas?: AtlasMirror;
@@ -1606,7 +1660,7 @@ export class DrawingViewerComponent {
   }
 
   /** Shows the whole of a sketch's layout; one whose pane has no size yet does so once it has. */
-  private fitSketch(sketch: SketchView, extent = sketch.tiled?.index.extent): void {
+  private fitSketch(sketch: SketchView, extent = sketch.sheet === null ? sketch.tiled?.index.extent : sketch.extent()): void {
     if (!sketch.isShown()) {
       sketch.fitting = true;
       return;
@@ -1633,6 +1687,41 @@ export class DrawingViewerComponent {
     // A tool measures the layout it was armed in: model space, or a paper space (§5.24).
     this.endMeasure();
     this.activate(index);
+  }
+
+  /**
+   * The worker's layout tabs changed (annotation PRD D9): a sheet was made, renamed, moved or deleted, by a command, an undo or a redo.
+   * A tab that stays keeps its sketch and its view; a new one starts empty, and when the active one is gone the model tab opens.
+   */
+  private applyLayouts(tabs: readonly LayoutTab[]): void {
+    const was = this.layouts();
+    const active = was[this.activeLayout()]?.owner ?? null;
+    const sketchOf = new Map(was.map((layout, i) => [layout.owner, this.sketches()[i]]));
+    const layouts = tabs.map((tab): OpenedLayout => {
+      const own = was.find((layout) => layout.owner === tab.owner);
+      return own === undefined ? { ...tab, firstCell: 0, cells: [], rasters: [], views: [] } : { ...own, name: tab.name };
+    });
+    const sketches = layouts.map((layout) => {
+      const kept = sketchOf.get(layout.owner);
+      const sketch = kept ?? (layout.model ? this.model : new SketchView(false, (shown, elements) => this.paneShown(shown, elements)));
+      sketch.layout = layout;
+      return sketch;
+    });
+    for (const [owner, sketch] of sketchOf) if (!layouts.some((layout) => layout.owner === owner) && sketch !== this.model) sketch.release();
+    const index = layouts.findIndex((layout) => layout.owner === active);
+    this.layouts.set(layouts);
+    this.sketches.set(sketches);
+    if (index >= 0) this.activeLayout.set(index);
+    else {
+      // The sheet that was open is gone: the model tab, as a first opening has it.
+      this.endMeasure();
+      this.selection.clear();
+      this.activeLayout.set(0);
+      this.complete = false;
+      this.sized(this.sketch);
+      this.updateCoordinates();
+      this.schedule();
+    }
   }
 
   /** The active sketch changes: the selection, the cursor and a window half drawn were the other one's. */
@@ -1706,6 +1795,8 @@ export class DrawingViewerComponent {
     const { signal } = stop;
     const observer = new ResizeObserver(() => this.sized(sketch));
     observer.observe(canvas);
+    // Annotation PRD D9 (M5): a sheet's views take the presses that are theirs, before the listeners below see them.
+    const detachSheet = sketch.model ? undefined : this.sheetViews.attach(sketch, elements);
     // In the capture phase, before the gestures ask what the press does.
     host.addEventListener(
       'pointerdown',
@@ -1766,6 +1857,7 @@ export class DrawingViewerComponent {
     this.sized(sketch);
     return () => {
       stop.abort();
+      detachSheet?.();
       observer.disconnect();
       if (this.gone) return;
       if (active()) this.cancelWindow?.();
@@ -3097,15 +3189,60 @@ export class DrawingViewerComponent {
     this.schedule();
   }
 
+  /** The sheet a new view's command left for model space, to come back to (annotation PRD D9). */
+  private sheetToReturnTo: number | null = null;
+
+  /**
+   * The prompts of a new view that are about the drawing, not the sheet (annotation PRD D9, M5): the two corners of the window are picked
+   * in model space, so the command goes there for them and comes back for the rest; the extents and the current view are known to the
+   * page, which answers for the user. True when the page answered the request itself.
+   */
+  private followViewPrompt(request: CommandRequest): boolean {
+    if (request.kind === 'dialog' && request.dialog === 'viewModelBox') {
+      const answer = this.modelBoxFor((request.data as { kind: string }).kind);
+      queueMicrotask(() => this.answerDialog(answer));
+      return true;
+    }
+    const aboutModel = request.kind === 'point' && (request.prompt === 'viewWindowFirst' || request.prompt === 'viewWindowSecond');
+    if (aboutModel && this.inPaper()) {
+      const model = this.layouts().findIndex((layout) => layout.model);
+      if (model >= 0) {
+        this.sheetToReturnTo = this.activeLayout();
+        this.activate(model);
+      }
+    } else if (!aboutModel) this.returnToSheet();
+    return false;
+  }
+
+  private returnToSheet(): void {
+    const back = this.sheetToReturnTo;
+    this.sheetToReturnTo = null;
+    if (back !== null) this.activate(back);
+  }
+
+  /** What the extents or the current view of model space is, for a new view: a box, or a centre with the height the pane shows. */
+  private modelBoxFor(kind: string): { min: [number, number]; max: [number, number] } | { center: [number, number]; height: number } | null {
+    const extent = this.model.extent();
+    const canvas = this.model.elements?.canvas;
+    if (kind === 'current' && canvas !== undefined) {
+      const view = this.model.getView();
+      return { center: [view.x, view.y], height: view.pixel * canvas.height };
+    }
+    return extent === null ? null : { min: [extent[0], extent[1]], max: [extent[2], extent[3]] };
+  }
+
   /** A drafting command asks anew, or has ended (§5.34). */
   private commandChanged(session: CommandSession): void {
     if (this.tool !== session) return;
     if (session.done) {
+      this.returnToSheet();
       this.endMeasure();
       return;
     }
     const request = session.request;
     if (request === null) return;
+    // Annotation PRD D9 (M5): a new view asks for its part of the drawing in model space, then comes back to the sheet.
+    if (this.followViewPrompt(request)) return;
     if (request.kind === 'text' && request.inPlace !== undefined) this.openInPlace(session, request.inPlace);
     else if (this.textAnswer !== null) this.closeEditor();
     this.commandPrompt.set(this.promptOf(request));
@@ -4425,6 +4562,7 @@ export class DrawingViewerComponent {
     const layers =this.layers().map((layer, i) => (i === index ? { ...layer, ...change } : layer));
     this.layers.set(layers);
     this.renderer?.setLayers(layers);
+    this.pictures.layersChanged();
     this.schedule();
   }
 
@@ -4525,6 +4663,38 @@ export class DrawingViewerComponent {
     return tiled === null ? null : { tiled, local: key.slice(slash + 1) };
   }
 
+  /**
+   * Letters taller than the glyph atlas holds sharp (annotation PRD D2): the tiles of the active pane that have some are drawn from
+   * vector texts the worker makes of their cells. The question is asked once the view rests, and a view that shows none lets the set go.
+   */
+  private wantTextTwins(renderer: Renderer, { sketch, own }: SketchFrame): void {
+    const keys = renderer.largeTextTiles(own.frame.vectors.sets);
+    const wanted = `${sketch.layout.owner}|${keys.join(',')}`;
+    if (wanted === this.twinKeys) return;
+    this.twinKeys = wanted;
+    clearTimeout(this.twinTimer);
+    const seq = ++this.twinSeq;
+    if (keys.length === 0) {
+      renderer.deleteTileSet(TEXT_TWIN_SET);
+      return;
+    }
+    const first = sketch.layout.firstCell;
+    this.twinTimer = setTimeout(() => {
+      if (seq === this.twinSeq) this.send({ type: 'textTwins', seq, cells: own.drawnCells.map((cell) => first + cell), tiles: keys });
+    }, 150);
+  }
+
+  /** An edit layer's tiles to the renderer (annotation PRD D9, M5): dark for model space, a light copy too when a sheet shows it, light only for a sheet's own. */
+  private setEditLayer(owner: string, tiles: Tile[]): void {
+    if (this.renderer === undefined) return;
+    this.light.editLayer(this.renderer, owner, tiles, this.layouts().find((layout) => layout.owner === owner)?.model !== false);
+  }
+
+  /** The sheets on screen are read again: a command, an undo or a redo may have changed their views (annotation PRD D9). */
+  private refreshSheets(): void {
+    for (const sketch of this.sketches()) if (!sketch.model && sketch.asked) this.sheetViews.request(sketch);
+  }
+
   /** A layout's sketch, by its owner. */
   sketchOf(owner: string): SketchView | undefined {
     return this.sketches()[this.layouts().findIndex((layout) => layout.owner === owner)];
@@ -4550,6 +4720,9 @@ export class DrawingViewerComponent {
         renderer.setPointSymbol(message.pointSymbol);
         renderer.setLayers(message.layers);
         this.layers.set(message.layers);
+        // Annotation PRD D17, D26: the pictures of the drawing before this one are not this one's; the GPU asks the layer for each tile.
+        this.pictures.reset();
+        renderer.setImages(this.pictures.tiles, { budget: textureBudget(isPhone()), onLoaded: () => this.schedule() });
         this.groups = message.groups;
         this.storedLink.set(message.linkMode);
         // Styles PRD D23: a style drawing has its Styles panel and its Hotspot and Snap point commands.
@@ -4590,6 +4763,9 @@ export class DrawingViewerComponent {
         }
         return;
       }
+      case 'pictures':
+        this.pictures.receive(message);
+        return;
       case 'atlas':
         // Annotation PRD D2: only the pages whose version moved.
         this.atlas?.apply(message);
@@ -4604,20 +4780,16 @@ export class DrawingViewerComponent {
         // Once per drawing (D2); the command "Replaced fonts" reads it again.
         if (this.annotation.fontsArrived(message.replaced)) this.sayReplacedFonts();
         return;
-      case 'sheetsChanged':
-        // Annotation PRD D9: the tabs follow the stored drawing, so it is saved first and then opened again.
-        void this.editSession.whenSaved().then((saved) => saved && this.reopenDrawing());
+      case 'layouts':
+        this.applyLayouts(message.tabs);
         return;
       case 'sheetTemplate':
-        this.sheetTemplates.update((list) => [...list.filter((own) => own.name !== message.template.name), message.template]);
+        // Saved as a paper layout of the user's style drawing; what came of it is said in the command line.
+        void this.sheetTemplates.save(message.template, this.key(), null).then((outcome) => this.log(outcome.message));
         return;
       case 'relaid':
         // Cells whose texts got their own fonts (D2): their tiles are swapped in the same way an edit's are, the view stays as it is.
-        for (const { owner, tiles } of message.layers) {
-          const key = editLayerKey(owner);
-          if (tiles.length === 0) this.renderer?.deleteTileSet(key);
-          else this.renderer?.setTileSet(key, tiles);
-        }
+        for (const { owner, tiles } of message.layers) this.setEditLayer(owner, tiles);
         for (const { cell, tiles, snaps } of message.cells) {
           this.uploads.push({ cell, tiles }, tiles.reduce((bytes, tile) => bytes + tileBytes(tile), 0));
           this.queuedCells.add(cell);
@@ -4667,6 +4839,21 @@ export class DrawingViewerComponent {
         this.schedule(sketch);
         return;
       }
+      case 'sheetInfo': {
+        // Annotation PRD D9 (M5): a paper layout's sheet and views. One let go of meanwhile asks again when it comes back.
+        const sketch = this.sketchOf(message.owner);
+        if (sketch === undefined || !sketch.asked) return;
+        this.sheetViews.receive(sketch, message.info);
+        if (sketch.fitting) this.fitSketch(sketch);
+        return;
+      }
+      case 'textTwins':
+        // Annotation PRD D2: the vector texts of the tiles whose letters are too large for the atlas; the answer to the last question counts.
+        if (message.seq !== this.twinSeq) return;
+        if (message.tiles.length === 0) this.renderer?.deleteTileSet(TEXT_TWIN_SET);
+        else this.renderer?.setTileSet(TEXT_TWIN_SET, message.tiles);
+        this.schedule();
+        return;
       case 'snaps':
         this.metrics.snaps.ms.push(message.ms);
         // The snaps of a tool ended meanwhile are not kept, unless the tab selects from them (§5.37).
@@ -4682,11 +4869,10 @@ export class DrawingViewerComponent {
       case 'edited':
         // Styles PRD D23: the Styles panel's items follow the edit.
         this.styles.changed();
+        this.refreshSheets();
         // Each layout the edit changed: its edit layer, drawn over its cells and rasters, and its snaps (§5.33).
         for (const { owner, tiles, snaps } of message.layers) {
-          const key = editLayerKey(owner);
-          if (tiles.length === 0) this.renderer?.deleteTileSet(key);
-          else this.renderer?.setTileSet(key, tiles);
+          this.setEditLayer(owner, tiles);
           this.snaps.setEdits(owner, snaps.ids.length === 0 ? null : snaps);
           const sketch = this.sketches().find(({ layout }) => layout?.owner === owner);
           if (sketch !== undefined) sketch.edits = tiles.map((tile) => tile.bounds).reduce<SketchView['edits']>((box, bounds) => (box === null ? bounds : joinedBox(box, bounds)), null);
@@ -4847,6 +5033,7 @@ export class DrawingViewerComponent {
         this.layers.set(layers);
         this.propertyLayers.set(layers.map((layer) => layer.name));
         this.renderer?.setLayers(layers);
+        this.pictures.layersChanged();
         this.schedule();
         return;
       }
@@ -4882,9 +5069,12 @@ export class DrawingViewerComponent {
       case 'hidden':
         this.hiding.set(HiddenObjects.from(message.state).active);
         return;
-      case 'said':
-        this.log(this.lang.t(keyOf('message', message.message)));
+      case 'said': {
+        // A message may carry numbers after colons, as the edited ones do (`xrefsNotShown:2`).
+        const [key, ...fills] = message.message.split(':');
+        this.log(fills.reduce((text, value, i) => text.replace(`{${i}}`, value), this.lang.t(keyOf('message', key))));
         return;
+      }
       case 'save':
         void this.editSession.send(message.batch, message.unsaved);
         return;
@@ -4994,8 +5184,11 @@ export class DrawingViewerComponent {
         const target = this.viewOfCell(cell);
         if (target === null) continue;
         const key = target.tiled.setKey(target.local);
-        renderer.setTileSet(key, tiles);
+        // Annotation PRD D9 (M5): a sheet's own cells are drawn for its white paper; model space's go as they are, and as a light copy
+        // when a view of a sheet shows them.
+        renderer.setTileSet(key, target.tiled === model.tiled ? tiles : lightTiles(tiles));
         target.tiled.cellLoaded(target.local, renderer.tileSetBytes(key));
+        if (target.tiled === model.tiled) this.light.modelCell(target.local, tiles);
       }
       const uploadMs = performance.now() - at;
       this.busyMs += uploadMs;
@@ -5009,6 +5202,7 @@ export class DrawingViewerComponent {
     this.gpuTimer?.begin();
     const stats = this.drawSketches(renderer, frames, first);
     this.gpuTimer?.end();
+    if (first !== undefined) this.wantTextTwins(renderer, first);
     if (first !== undefined) {
       // The cells it draws as vectors are where a measuring tool snaps (§5.24). A tab that edits holds the snaps without a
       // tool too: they are what it selects from (§5.37).
@@ -5021,6 +5215,7 @@ export class DrawingViewerComponent {
       if (!sketch.dirty) continue;
       this.updateGrid(sketch);
       this.updateUcsOverlays(sketch);
+      this.sheetViews.updateOverlay(sketch);
       sketch.dirty = false;
     }
     // In the frame that drew the canvas, after the tool's snap (§5.29).
@@ -5066,7 +5261,7 @@ export class DrawingViewerComponent {
       if (sketch.model) return { sketch, view, passes: [], plans: [view] };
       if (sketch.viewports === null && !sketch.asked) {
         sketch.asked = true;
-        this.send({ type: 'viewports', owner: sketch.layout.owner });
+        this.sheetViews.request(sketch);
       }
       const passes = (sketch.viewports ?? []).flatMap((viewport) => {
         const pass = viewportPass(viewport, view, width, height);
@@ -5074,10 +5269,13 @@ export class DrawingViewerComponent {
       });
       return { sketch, view, passes, plans: passes.map(({ plan }) => plan) };
     });
-    const frames = model.frames(planned.flatMap(({ plans }) => plans).map((plan) => planView(model.index, plan, this.margin)));
-    let at = 0;
+    // Annotation PRD D9 (M5): model space's own pane is drawn from the dark cells, a sheet's views from the light copy.
+    const plansOf = (wanted: boolean) => planned.filter(({ sketch }) => sketch.model === wanted).flatMap(({ plans }) => plans);
+    const darkFrames = model.frames(plansOf(true).map((plan) => planView(model.index, plan, this.margin)));
+    const lightFrames = this.model.layout === null ? [] : this.light.frames(this.model.layout, plansOf(false), this.margin);
+    let [darkAt, lightAt] = [0, 0];
     return planned.map(({ sketch, view, passes, plans }) => {
-      const own = frames.slice(at, (at += plans.length));
+      const own = sketch.model ? darkFrames.slice(darkAt, (darkAt += plans.length)) : lightFrames.slice(lightAt, (lightAt += plans.length));
       if (sketch.model) return { sketch, own: own[0], passes: [] };
       return {
         sketch,
@@ -5124,7 +5322,7 @@ export class DrawingViewerComponent {
 
   /** Model space's frame, with its edit layer over it (§5.33). */
   private drawModel(renderer: Renderer, { sketch, own }: SketchFrame): FrameStats {
-    return renderer.renderTiles({ ...own.frame, overlay: [editLayerKey(sketch.layout.owner)] });
+    return renderer.renderTiles({ ...own.frame, images: this.pictures.placementsOf(sketch.layout.owner), overlay: [editLayerKey(sketch.layout.owner)] });
   }
 
   /**
@@ -5133,22 +5331,30 @@ export class DrawingViewerComponent {
    */
   private drawPaper(renderer: Renderer, { sketch, own, passes }: SketchFrame, width: number, height: number): FrameStats {
     const stats = noStats();
-    const overlay = this.model.layout === null ? [] : [editLayerKey(this.model.layout.owner)];
+    // Annotation PRD D9 (M5): a sheet is white paper on the dark screen, and all that is drawn on it is drawn for a light background:
+    // the layers' colours here, the tiles' in the light copies (sheets/light-tiles.ts, light-model.ts).
+    const overlay = this.model.layout === null ? [] : [lightEditKey(this.model.layout.owner)];
+    const light = lightLayers(this.layers());
     renderer.clearFrame();
+    renderer.setLayers(light);
+    const paper = sketch.sheet?.sheet;
+    if (paper != null) renderer.drawSheet(paper, sketch.getView());
     // A viewport that freezes layers (VPFREEZE) draws under its own layer state, one upload; the next goes back.
     let layersChanged = false;
     passes.forEach(({ viewport, pass, frame }) => {
       const frozen = viewport.frozenLayers;
       if (frozen.length > 0 || layersChanged) {
-        renderer.setLayers(frozen.length === 0 ? this.layers() : this.layers().map((layer) => (frozen.includes(layer.name) ? { ...layer, mode: 'hidden' as const } : layer)));
+        renderer.setLayers(frozen.length === 0 ? light : light.map((layer) => (frozen.includes(layer.name) ? { ...layer, mode: 'hidden' as const } : layer)));
         layersChanged = frozen.length > 0;
       }
       // Model space's edit layer shows through each viewport too (§5.33).
       addStats(stats, renderer.renderTiles({ ...frame.frame, overlay }, pass));
     });
-    if (layersChanged) renderer.setLayers(this.layers());
-    const ownFrame = { ...own.frame, overlay: [editLayerKey(sketch.layout.owner)] };
+    if (layersChanged) renderer.setLayers(light);
+    const ownFrame = { ...own.frame, overlay: [editLayerKey(sketch.layout.owner)], background: 'light' as const };
     addStats(stats, renderer.renderTiles(ownFrame, { view: sketch.getView(), scissor: [0, 0, width, height] }));
+    // The dark screen's layer colours again, for the panes that draw model space.
+    renderer.setLayers(this.layers());
     return stats;
   }
 }

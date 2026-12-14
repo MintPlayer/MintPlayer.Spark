@@ -18,16 +18,16 @@
         @if (dialog() === 'sheetFromTemplate') {
           <div bsRow class="field">
             <label [xxs]="12" [sm]="4" for="sheet-template">{{ 'app.sheetTemplate' | t }}</label>
-            <div [xxs]="12" [sm]="8">
-              @if (templates().length === 0) {
-                <p>{{ 'app.sheetNoTemplates' | t }}</p>
-              } @else {
-                <bs-select id="sheet-template" [ngModel]="template()" (ngModelChange)="template.set($event)" data-sheet-template>
-                  @for (own of templates(); track own.name) {
-                    <option [ngValue]="own.name">{{ own.name }}</option>
-                  }
-                </bs-select>
-              }
+            <div [xxs]="12" [sm]="8" id="sheet-template">
+              <app-template-list
+                [listings]="templates()"
+                [selected]="template()"
+                [disabled]="working()"
+                (chosen)="template.set(templateId($event))"
+                (renamed)="renameTemplate($event)"
+                (removed)="removeTemplate($event)"
+                data-sheet-template
+              />
             </div>
           </div>
         }
@@ -78,6 +78,18 @@
               <input id="sheet-template-name" type="text" autocomplete="off" [value]="templateName()" (input)="templateName.set($any($event.target).value)" data-sheet-template-name />
             </div>
           </div>
+          @if (styleChoices().length > 1) {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="4" for="sheet-template-drawing">{{ 'app.tplSaveIn' | t }}</label>
+              <div [xxs]="12" [sm]="8">
+                <bs-select id="sheet-template-drawing" [ngModel]="targetKey()" (ngModelChange)="targetKey.set($event)" data-sheet-template-drawing>
+                  @for (own of styleChoices(); track own.key) {
+                    <option [ngValue]="own.key">{{ own.name }}</option>
+                  }
+                </bs-select>
+              </div>
+            </div>
+          }
           <p>{{ 'app.sheetTemplateLead' | t }}</p>
           @for (text of texts(); track text.handle) {
             <div bsRow class="field">
@@ -92,11 +104,14 @@
           }
         }
       </bs-grid>
+      @if (notice(); as text) {
+        <bs-alert color="info" data-sheet-notice>{{ text }}</bs-alert>
+      }
     </bs-form>
   }
   <ng-container *bsModalFooter>
     <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-sheet-cancel>{{ 'common.cancel' | t }}</button>
-    <button type="button" [color]="dialog() === 'sheetDelete' ? colors.danger : colors.primary" [disabled]="answer() === null" (click)="apply()" data-sheet-apply>
+    <button type="button" [color]="dialog() === 'sheetDelete' ? colors.danger : colors.primary" [disabled]="answer() === null || working()" (click)="apply()" data-sheet-apply>
       {{ (dialog() === 'sheetDelete' ? 'app.sheetDeleteApply' : 'app.attributeApply') | t }}
     </button>
   </ng-container>

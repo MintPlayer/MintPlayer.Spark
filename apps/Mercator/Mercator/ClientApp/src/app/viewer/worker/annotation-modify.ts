@@ -167,7 +167,7 @@ function insertsOf(host: StylesHost, blockHandle: string): Promise<PlacedCopy[]>
 }
 
 /** Every INSERT of the drawing (a title block's fields are in the sheets' own inserts). */
-const allInserts = (host: StylesHost): Promise<PlacedCopy[]> => placedCopies(host, ['"Insert"'], (record) => record.$t === 'Insert');
+export const allInserts = (host: StylesHost): Promise<PlacedCopy[]> => placedCopies(host, ['"Insert"'], (record) => record.$t === 'Insert');
 
 // ---- Applying ----
 
@@ -179,7 +179,7 @@ interface Context {
 }
 
 /** Handles for what a changed or new insert has no handle for yet: its attributes and the end of them. */
-function numberInsert(insert: Insert, take: () => number): void {
+export function numberInsert(insert: Insert, take: () => number): void {
   for (const attribute of insert.attributes) {
     if (attribute.handle === 0) attribute.handle = take();
     if (attribute.layer === null) attribute.layer = insert.layer;
@@ -192,7 +192,7 @@ function numberInsert(insert: Insert, take: () => number): void {
 }
 
 /** Records a replaced insert made new: the saves need to know in which cell they are saved, beside their entity. */
-function placeAdded(host: StylesHost, pairs: readonly PlacedCopy[], command: Command): void {
+export function placeAdded(host: StylesHost, pairs: readonly PlacedCopy[], command: Command): void {
   const { view } = host;
   for (const { records } of pairs) {
     const [parent] = records[0];

@@ -23,7 +23,9 @@ import {
   type Modification,
   type SheetTemplate,
   type SheetChange,
+  type TemplateImage,
 } from '@mintplayer/mercator-snap';
+import { sheetFieldsCommand, sheetPlaces } from './sheet-fields';
 import { HEAD_PLACE, joined, emptyCommand, type StylesHost } from '../styles/styles-host';
 import type { ViewRequest } from '../view.protocol';
 
@@ -45,9 +47,6 @@ export function sheetChangeWithoutShapes(change: Modification): boolean {
   return false;
 }
 
-/** Sheets that were made, copied, renamed, moved or deleted change the list of tabs, which the page reads again after the save. */
-const changesTabs = (change: SheetChange): boolean => change.kind === 'sheet' && change.op.op !== 'setup' && change.op.op !== 'saveTemplate';
-
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 const refused = (plan: Command | { readonly refused: string }): plan is { readonly refused: string } => 'refused' in plan;
 
@@ -63,12 +62,14 @@ function sheetOfOwner(document: CadDocument, owner: string): string | null {
  * Where the records of a command are saved: a new entity goes to the cell of the block it is in, what travels with it goes with it, and
  * every other new record is the head's. A record that exists is where it was (`seed` is the handle seed before the plan).
  */
-function placeOperations(host: StylesHost, operations: readonly Operation[], seed: number): void {
+export function placeOperations(host: StylesHost, operations: readonly Operation[], seed: number): void {
   const { view } = host;
   let own = '';
   for (const operation of operations) {
     if (operation.op !== 'put') continue;
     const { handle, record } = operation;
+    // Placed already (by what the plan was joined with, the fields of the inserts): it stays where it is.
+    if (view.saves.cellOf(handle) !== undefined) continue;
     const fresh = Number.parseInt(handle, 16) >= seed;
     const entity = typeof record['$k'] === 'number';
     if (!fresh) {
@@ -119,6 +120,51 @@ async function documentFor(context: Context, owner: string | null, handles: read
   return { document, seed: document.header.handleSeed };
 }
 
+/** The fields of every sheet's inserts for the sheets as the plan left them, in the plan's own undo step (annotation PRD D9, D11). */
+async function withSheetFields(context: Context, document: CadDocument, command: Command): Promise<Command> {
+  const { host } = context;
+  // The plan numbered its new objects from the document's seed: what the fields take after them must not repeat a handle.
+  host.view.seed.raise(document.header.handleSeed);
+  const fields = await sheetFieldsCommand(host, command.name, sheetPlaces(document));
+  document.header.handleSeed = Math.max(document.header.handleSeed, host.view.seed.value);
+  return fields.operations.length === 0 ? command : joined(command, fields);
+}
+
+/**
+ * What follows a paste into a new sheet's paper (annotation PRD D9, D11, D24): its pictures, which the paste leaves out, and the fields of
+ * the title block that came with it (sheet number, name, count). Each is stored as a command of its own; `oneStep` joins them.
+ */
+async function afterPaste(context: Context, paperBlock: string, images: readonly TemplateImage[]): Promise<void> {
+  const { host } = context;
+  if (images.length > 0) {
+    const { document, seed } = await documentFor(context, null, []);
+    const block = blockOf(document, paperBlock);
+    let command: Command = emptyCommand(context.request.name);
+    if (block !== null) {
+      for (const image of images) {
+        const plan = placeImagePlan(document, image.file, { matrix: image.matrix }, block);
+        if (!refused(plan)) command = joined(command, plan);
+      }
+    }
+    if (command.operations.length > 0) await store(context, document, seed, command);
+  }
+  const { document, seed } = await documentFor(context, null, []);
+  const fields = await sheetFieldsCommand(host, context.request.name, sheetPlaces(document));
+  if (fields.operations.length > 0) await store(context, document, seed, fields);
+}
+
+/**
+ * The commands stored since `mark` become one command, so that one undo takes a whole new sheet back (annotation PRD D24). The history
+ * only knows undo and record: the steps are taken off one by one and put back as the one they make.
+ */
+export function oneStep(host: StylesHost, mark: Command | null): void {
+  const { history } = host.view;
+  const taken: Command[] = [];
+  while (history.canUndo && history.last !== mark) taken.unshift(history.undo()!);
+  if (taken.length === 0) return;
+  history.record(taken.reduce((first, next) => joined(first, next)));
+}
+
 /** What a refusal says: `sheet<Reason>`, `view<Reason>`, ... */
 const capital = (word: string): string => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
 
@@ -154,9 +200,11 @@ export async function sheetModify(host: StylesHost, request: ModifyRequest, chan
       const copy = copySheetWithContents(document, op.name, op.to, label, crs);
       if (refused(copy as never)) return refuse('sheet', (copy as { refused: string }).refused);
       const made = copy as Exclude<typeof copy, { refused: string }>;
-      await store(context, document, seed, made.command);
+      const mark = host.view.history.last;
+      await store(context, document, seed, await withSheetFields(context, document, made.command));
       if (made.payload !== null) await host.pasteInto?.(made.payload, made.paperBlock, request.name);
-      host.post({ type: 'sheetsChanged' });
+      await afterPaste(context, made.paperBlock, made.images);
+      oneStep(host, mark);
       return;
     }
     let command: Command | { readonly refused: string };
@@ -183,12 +231,17 @@ export async function sheetModify(host: StylesHost, request: ModifyRequest, chan
         return refuse('sheet', 'unknown');
     }
     if (refused(command)) return refuse('sheet', command.refused);
-    await store(context, document, seed, command);
-    if (op.op === 'fromTemplate' && op.template.payload !== null) {
+    const mark = host.view.history.last;
+    await store(context, document, seed, op.op === 'setup' ? command : await withSheetFields(context, document, command));
+    if (op.op === 'fromTemplate') {
+      // Sheet, shapes, pictures and fields are one undo step (annotation PRD D24).
       const made = sheetByName(document, op.name)?.associatedBlock;
-      if (made !== null && made !== undefined) await host.pasteInto?.(op.template.payload, hex(made.handle), request.name);
+      if (made !== null && made !== undefined) {
+        if (op.template.payload !== null) await host.pasteInto?.(op.template.payload, hex(made.handle), request.name);
+        await afterPaste(context, hex(made.handle), op.template.images ?? []);
+      }
+      oneStep(host, mark);
     }
-    if (changesTabs(change)) host.post({ type: 'sheetsChanged' });
     return;
   }
 
