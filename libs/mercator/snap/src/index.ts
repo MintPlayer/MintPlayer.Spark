@@ -2,6 +2,7 @@ export * from './annotation-ops';
 export * from './document-edit';
 export * from './image-commands';
 export * from './image-plans';
+export * from './picture-clipboard';
 export * from './sheet-commands';
 export * from './sheet-ops';
 export * from './sheet-plans';

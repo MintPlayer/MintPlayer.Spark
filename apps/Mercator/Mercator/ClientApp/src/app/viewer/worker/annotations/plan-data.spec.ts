@@ -1,5 +1,6 @@
 import { addEntitiesCommand, LwPolyline, LwPolylineVertex, XY } from '@mintplayer/mercator-cad';
-import { checkBoundaryPlan, type BoundaryLine } from '@mintplayer/mercator-snap';
+import type { BoundaryLine } from '@mintplayer/mercator-annotate';
+import { checkBoundaryPlan } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
 import { fakeContext } from '../../../../../../../../../libs/mercator/annotate/src/test-support';
 import { MODEL_SPACE, surveyHost } from '../../points/survey-host.testing';
@@ -30,7 +31,7 @@ describe('PlanData from the drawing (D12)', () => {
     await applyAnnotate(host, request('Labels'), { kind: 'label', op: { op: 'make', line, options: { scale: 500, unitsPerMetre: 1, textHeightMm: 2.5, decimals: 2, decimalSeparator: '.', side: 'outside', corners: true, lengths: true } } }, context);
     await applyAnnotate(host, request('North'), { kind: 'table', op: { op: 'north', options: { at: [0, 0, 0], sizeMm: 20, scale: 500 }, followView: null } }, context);
 
-    const reads = [{ handle, corners: line.vertices.map((v, i) => ({ x: v.at[0], y: v.at[1], bulge: 0, name: v.name ?? String(i) })) }];
+    const reads = [{ handle, corners: line.vertices.map((v: BoundaryLine['vertices'][number], i: number) => ({ x: v.at[0], y: v.at[1], bulge: 0, name: v.name ?? String(i) })) }];
     const data = await planDataOf(host, { parcels: reads, coordinateSystem: null, sources: null, drawingUnitMeters: 1 });
     expect(data.facts.north).toBe('present');
     expect(data.facts.scale).toBe('present');
