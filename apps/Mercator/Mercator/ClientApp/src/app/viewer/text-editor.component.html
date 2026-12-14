@@ -1,4 +1,4 @@
-<!-- The in-place editor (D39, S6): over the canvas, at the text's start point or the box's corner, turned as the text stands on screen. -->
+<!-- The in-place editor (D39, S6; annotation D3, M3): over the canvas, at the text's start point or the box's corner, turned as the text stands on screen. -->
 @if (placement(); as p) {
   <div
     class="editor"
@@ -11,19 +11,31 @@
     (focusout)="leaving($event)"
   >
     @if (target()?.kind === 'mtext') {
-      <!-- The bar turns with the text; a click on it keeps the field's selection (mousedown is not let to move the focus). -->
+      <!-- The bar turns with the text and wraps on a narrow screen. A click on a button keeps the field's selection (mousedown is not let to move the focus). -->
       <!-- Done and Cancel come first, by the box's corner: on a phone the end of the bar can lie under the tool windows (S6). -->
-      <div class="bar" (mousedown)="$event.target === $event.currentTarget && $event.preventDefault()">
+      <div class="bar" role="toolbar" [attr.aria-label]="'app.textEditorBar' | t" (keydown)="barKey($event)" (mousedown)="$event.target === $event.currentTarget && $event.preventDefault()">
         <button type="button" class="mark" [title]="'app.textEditorDoneTitle' | t" [attr.aria-label]="'app.textDone' | t" (mousedown)="$event.preventDefault()" (click)="commit()" data-text-done>
           <spark-icon name="check-lg" />
         </button>
         <button type="button" class="mark" [title]="'app.textEditorCancelTitle' | t" [attr.aria-label]="'common.cancel' | t" (mousedown)="$event.preventDefault()" (click)="cancel()" data-text-cancel>
           <spark-icon name="x-lg" />
         </button>
-        <button type="button" class="mark bold" [attr.aria-label]="'app.textBold' | t" [title]="'app.textEditorBoldTitle' | t" (mousedown)="$event.preventDefault()" (click)="toggle('bold')" data-text-bold>B</button>
-        <button type="button" class="mark italic" [attr.aria-label]="'app.textItalic' | t" [title]="'app.textEditorItalicTitle' | t" (mousedown)="$event.preventDefault()" (click)="toggle('italic')" data-text-italic>I</button>
-        <button type="button" class="mark underline" [attr.aria-label]="'app.textUnderline' | t" [title]="'app.textEditorUnderlineTitle' | t" (mousedown)="$event.preventDefault()" (click)="toggle('underline')" data-text-underline>U</button>
-        <input type="color" class="swatch" [attr.aria-label]="'app.textColour' | t" [title]="'app.textEditorColourTitle' | t" (input)="colour($any($event.target).value)" data-text-colour />
+        <select class="font no-form-control" [attr.aria-label]="'app.textFont' | t" [title]="'app.textFont' | t" [disabled]="!selected()" (change)="font($any($event.target).value)" data-text-font>
+          <option value="" [selected]="current()?.font === undefined || current()?.font === null">{{ 'app.textFontDefault' | t }}</option>
+          @for (entry of fontGroups(); track entry.group) {
+            <optgroup [label]="entry.key | t">
+              @for (item of entry.items; track item.name) {
+                <option [value]="item.name" [selected]="current()?.font === item.name">{{ item.name }}</option>
+              }
+            </optgroup>
+          }
+        </select>
+        <button type="button" class="mark bold" [class.on]="current()?.bold" [attr.aria-pressed]="current()?.bold === true" [disabled]="!selected()" [attr.aria-label]="'app.textBold' | t" [title]="'app.textEditorBoldTitle' | t" (mousedown)="$event.preventDefault()" (click)="toggle('bold')" data-text-bold>B</button>
+        <button type="button" class="mark italic" [class.on]="current()?.italic" [attr.aria-pressed]="current()?.italic === true" [disabled]="!selected()" [attr.aria-label]="'app.textItalic' | t" [title]="'app.textEditorItalicTitle' | t" (mousedown)="$event.preventDefault()" (click)="toggle('italic')" data-text-italic>I</button>
+        <button type="button" class="mark underline" [class.on]="current()?.underline" [attr.aria-pressed]="current()?.underline === true" [disabled]="!selected()" [attr.aria-label]="'app.textUnderline' | t" [title]="'app.textEditorUnderlineTitle' | t" (mousedown)="$event.preventDefault()" (click)="toggle('underline')" data-text-underline>U</button>
+        <button type="button" class="mark overline" [class.on]="current()?.overline" [attr.aria-pressed]="current()?.overline === true" [disabled]="!selected()" [attr.aria-label]="'app.textOverline' | t" [title]="'app.textOverline' | t" (mousedown)="$event.preventDefault()" (click)="toggle('overline')" data-text-overline>O</button>
+        <button type="button" class="mark strike" [class.on]="current()?.strike" [attr.aria-pressed]="current()?.strike === true" [disabled]="!selected()" [attr.aria-label]="'app.textStrike' | t" [title]="'app.textStrike' | t" (mousedown)="$event.preventDefault()" (click)="toggle('strike')" data-text-strike>S</button>
+        <input type="color" class="swatch" [disabled]="!selected()" [attr.aria-label]="'app.textColour' | t" [title]="'app.textEditorColourTitle' | t" (input)="colour($any($event.target).value)" data-text-colour />
         <input
           type="number"
           class="height no-form-control"
@@ -36,7 +48,25 @@
           (keydown.enter)="$event.preventDefault(); applyHeight()"
           data-text-height
         />
-        <button type="button" class="mark" [title]="'app.textEditorHeightApplyTitle' | t" [attr.aria-label]="'app.textHeightApply' | t" (mousedown)="$event.preventDefault()" (click)="applyHeight()" data-text-height-apply>H</button>
+        <button type="button" class="mark" [disabled]="!selected()" [title]="'app.textEditorHeightApplyTitle' | t" [attr.aria-label]="'app.textHeightApply' | t" (mousedown)="$event.preventDefault()" (click)="applyHeight()" data-text-height-apply>H</button>
+        <button type="button" class="mark" [class.on]="alignNow() === 'left'" [attr.aria-pressed]="alignNow() === 'left'" [attr.aria-label]="'app.textAlignLeft' | t" [title]="'app.textAlignLeft' | t" (mousedown)="$event.preventDefault()" (click)="align('left')" data-text-align-left>
+          <spark-icon name="text-left" />
+        </button>
+        <button type="button" class="mark" [class.on]="alignNow() === 'center'" [attr.aria-pressed]="alignNow() === 'center'" [attr.aria-label]="'app.textAlignCenter' | t" [title]="'app.textAlignCenter' | t" (mousedown)="$event.preventDefault()" (click)="align('center')" data-text-align-center>
+          <spark-icon name="text-center" />
+        </button>
+        <button type="button" class="mark" [class.on]="alignNow() === 'right'" [attr.aria-pressed]="alignNow() === 'right'" [attr.aria-label]="'app.textAlignRight' | t" [title]="'app.textAlignRight' | t" (mousedown)="$event.preventDefault()" (click)="align('right')" data-text-align-right>
+          <spark-icon name="text-right" />
+        </button>
+        <button type="button" class="mark" [class.on]="alignNow() === 'justify'" [attr.aria-pressed]="alignNow() === 'justify'" [attr.aria-label]="'app.textAlignJustify' | t" [title]="'app.textAlignJustify' | t" (mousedown)="$event.preventDefault()" (click)="align('justify')" data-text-align-justify>
+          <spark-icon name="justify" />
+        </button>
+        <button type="button" class="mark" [attr.aria-label]="'app.textSymbolDegree' | t" [title]="'app.textSymbolDegree' | t" (mousedown)="$event.preventDefault()" (click)="symbol('degree')" data-text-degree>&deg;</button>
+        <button type="button" class="mark" [attr.aria-label]="'app.textSymbolPlusMinus' | t" [title]="'app.textSymbolPlusMinus' | t" (mousedown)="$event.preventDefault()" (click)="symbol('plusMinus')" data-text-plusminus>&plusmn;</button>
+        <button type="button" class="mark" [attr.aria-label]="'app.textSymbolDiameter' | t" [title]="'app.textSymbolDiameter' | t" (mousedown)="$event.preventDefault()" (click)="symbol('diameter')" data-text-diameter>&#x2300;</button>
+        <button type="button" class="mark" [attr.aria-label]="'app.textSymbolSquared' | t" [title]="'app.textSymbolSquared' | t" (mousedown)="$event.preventDefault()" (click)="symbol('squared')" data-text-squared>&sup2;</button>
+        <button type="button" class="mark" [attr.aria-label]="'app.textSymbolCubed' | t" [title]="'app.textSymbolCubed' | t" (mousedown)="$event.preventDefault()" (click)="symbol('cubed')" data-text-cubed>&sup3;</button>
+        <button type="button" class="mark" [disabled]="!canStack()" [attr.aria-label]="'app.textStack' | t" [title]="'app.textStackTitle' | t" (mousedown)="$event.preventDefault()" (click)="stack()" data-text-stack>&frac12;</button>
       </div>
       <div
         #field
@@ -50,6 +80,9 @@
         (keydown)="fieldKey($event)"
         (keyup)="remember()"
         (mouseup)="remember()"
+        (paste)="paste($event)"
+        (copy)="copy($event, false)"
+        (cut)="copy($event, true)"
         data-text-field
       ></div>
     } @else {
