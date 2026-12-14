@@ -1,29 +1,20 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { SparkUploadSessionsService, type SparkUploadPart, type SparkUploadSession } from '@mintplayer/ng-spark/files';
+import { SparkUploadSessionsService, type SparkUploadSession } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom } from 'rxjs';
 import { describeRefusal, refusalCode } from '../../import/refusal';
+import { uploadParts } from './upload-parts';
 import { FileError, filesUrl, type DrawingFileInfo, type DrawingFileList, type TileManifest } from './file-types';
 
 /** The upload session's kind: Mercator's file handler (`DrawingFileUploadHandler`). */
 export const FILE_UPLOAD_KIND = 'mercator.file';
-
-/** A part of an upload is this big; the session sends them in batches of 8 MB, three at once, and retries a batch that failed. */
-export const UPLOAD_PART_BYTES = 4 * 1024 * 1024;
 
 export interface FileUploadOptions {
   /** Aborting it stops the upload and the server drops what it received. */
   signal?: AbortSignal;
   /** What the server acknowledged so far, in bytes. */
   onProgress?: (done: number, total: number) => void;
-}
-
-/** A file cut in the parts the server names `1`, `2`, ... in order (a slice is read only when its batch is sent). */
-export function uploadParts(file: Blob, partBytes = UPLOAD_PART_BYTES): SparkUploadPart[] {
-  const parts: SparkUploadPart[] = [];
-  for (let at = 0, n = 1; at < file.size || n === 1; at += partBytes, n++) parts.push({ name: String(n), blob: file.slice(at, at + partBytes) });
-  return parts;
 }
 
 /**

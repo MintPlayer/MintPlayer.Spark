@@ -3248,6 +3248,51 @@
       "fr": "Lecture des cellules",
       "nl": "Cellen lezen"
     },
+    "fileListActions": {
+      "en": "Actions",
+      "fr": "Actions",
+      "nl": "Acties"
+    },
+    "fileListDelete": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "fileListDeleteTitle": {
+      "en": "Delete this file from the drawing",
+      "fr": "Supprimer ce fichier du dessin",
+      "nl": "Dit bestand uit de tekening verwijderen"
+    },
+    "fileListEmpty": {
+      "en": "The drawing has no files.",
+      "fr": "Le dessin n'a pas de fichiers.",
+      "nl": "De tekening heeft geen bestanden."
+    },
+    "fileListName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "fileListSize": {
+      "en": "Size",
+      "fr": "Taille",
+      "nl": "Grootte"
+    },
+    "fileListUse": {
+      "en": "Use",
+      "fr": "Utiliser",
+      "nl": "Gebruiken"
+    },
+    "fileListUseTitle": {
+      "en": "Use this file that the drawing has already",
+      "fr": "Utiliser ce fichier que le dessin contient déjà",
+      "nl": "Dit bestand gebruiken dat de tekening al heeft"
+    },
+    "fileListUses": {
+      "en": "Used",
+      "fr": "Utilisé",
+      "nl": "Gebruikt"
+    },
     "fitAmbiguous": {
       "en": "These numbers occur more than once and are not paired:",
       "fr": "Ces numéros apparaissent plusieurs fois et ne sont pas associés :",
@@ -3853,6 +3898,136 @@
       "fr": "Mode d'affichage",
       "nl": "Weergave"
     },
+    "fontsAdded": {
+      "en": "The files are added.",
+      "fr": "Les fichiers sont ajoutés.",
+      "nl": "De bestanden zijn toegevoegd."
+    },
+    "fontsBack": {
+      "en": "Account",
+      "fr": "Compte",
+      "nl": "Account"
+    },
+    "fontsBackTitle": {
+      "en": "Back to your account",
+      "fr": "Retour à votre compte",
+      "nl": "Terug naar je account"
+    },
+    "fontsChoose": {
+      "en": "Files to add",
+      "fr": "Fichiers à ajouter",
+      "nl": "Bestanden om toe te voegen"
+    },
+    "fontsChooseTitle": {
+      "en": "Choose one or more font or pen table files",
+      "fr": "Choisissez un ou plusieurs fichiers de police ou de table de plumes",
+      "nl": "Kies een of meer bestanden met lettertypen of pentabellen"
+    },
+    "fontsColumnKind": {
+      "en": "Kind",
+      "fr": "Type",
+      "nl": "Soort"
+    },
+    "fontsColumnName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "fontsColumnSample": {
+      "en": "Sample",
+      "fr": "Aperçu",
+      "nl": "Voorbeeld"
+    },
+    "fontsColumnSize": {
+      "en": "Size",
+      "fr": "Taille",
+      "nl": "Grootte"
+    },
+    "fontsDelete": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "fontsDeleteAsk": {
+      "en": "Delete {0}? Texts that use it are shown with another font.",
+      "fr": "Supprimer {0} ? Les textes qui l'utilisent s'affichent avec une autre police.",
+      "nl": "{0} verwijderen? Teksten die het gebruiken worden met een ander lettertype getoond."
+    },
+    "fontsDeleteConfirm": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "fontsDeleteConfirmTitle": {
+      "en": "Delete the file for good",
+      "fr": "Supprimer le fichier définitivement",
+      "nl": "Het bestand definitief verwijderen"
+    },
+    "fontsDeleteKeep": {
+      "en": "Keep",
+      "fr": "Conserver",
+      "nl": "Bewaren"
+    },
+    "fontsDeleteKeepTitle": {
+      "en": "Keep the file",
+      "fr": "Conserver le fichier",
+      "nl": "Het bestand bewaren"
+    },
+    "fontsDeleteTitle": {
+      "en": "Delete this file",
+      "fr": "Supprimer ce fichier",
+      "nl": "Dit bestand verwijderen"
+    },
+    "fontsDownload": {
+      "en": "Download",
+      "fr": "Télécharger",
+      "nl": "Downloaden"
+    },
+    "fontsDownloadTitle": {
+      "en": "Download the file as you sent it",
+      "fr": "Télécharger le fichier tel que vous l'avez envoyé",
+      "nl": "Het bestand downloaden zoals je het verstuurde"
+    },
+    "fontsEmpty": {
+      "en": "You have not added any files yet.",
+      "fr": "Vous n'avez pas encore ajouté de fichiers.",
+      "nl": "Je hebt nog geen bestanden toegevoegd."
+    },
+    "fontsKind_ctb": {
+      "en": "Pen table (CTB)",
+      "fr": "Table de plumes (CTB)",
+      "nl": "Pentabel (CTB)"
+    },
+    "fontsKind_font": {
+      "en": "Font",
+      "fr": "Police",
+      "nl": "Lettertype"
+    },
+    "fontsKind_shx": {
+      "en": "SHX font",
+      "fr": "Police SHX",
+      "nl": "SHX-lettertype"
+    },
+    "fontsKind_stb": {
+      "en": "Pen table (STB)",
+      "fr": "Table de plumes (STB)",
+      "nl": "Pentabel (STB)"
+    },
+    "fontsLead": {
+      "en": "Add your own fonts (TrueType, OpenType or SHX) and pen tables (CTB or STB). A drawing uses a font of yours when it asks for that file name. A pen table is chosen when you plot a sheet.",
+      "fr": "Ajoutez vos propres polices (TrueType, OpenType ou SHX) et tables de plumes (CTB ou STB). Un dessin utilise votre police quand il demande ce nom de fichier. Une table de plumes se choisit au traçage d'une feuille.",
+      "nl": "Voeg je eigen lettertypen (TrueType, OpenType of SHX) en pentabellen (CTB of STB) toe. Een tekening gebruikt jouw lettertype als ze die bestandsnaam vraagt. Een pentabel kies je bij het plotten van een blad."
+    },
+    "fontsLoadFailed": {
+      "en": "The list could not be loaded.",
+      "fr": "La liste n'a pas pu être chargée.",
+      "nl": "De lijst kon niet worden geladen."
+    },
+    "fontsLoading": {
+      "en": "Loading the list",
+      "fr": "Chargement de la liste",
+      "nl": "De lijst wordt geladen"
+    },
     "fontsReplaced": {
       "en": "{0} fonts of this drawing are not available here and are replaced:",
       "fr": "{0} polices de ce dessin ne sont pas disponibles ici et sont remplacées :",
@@ -3872,6 +4047,51 @@
       "en": "{0} is shown as {1}. The letters have the same widths.",
       "fr": "{0} est affichée en {1}. Les lettres ont les mêmes largeurs.",
       "nl": "{0} wordt getoond als {1}. De letters hebben dezelfde breedtes."
+    },
+    "fontsRight": {
+      "en": "Only add fonts that you have the right to use.",
+      "fr": "N'ajoutez que des polices que vous avez le droit d'utiliser.",
+      "nl": "Voeg alleen lettertypen toe die je mag gebruiken."
+    },
+    "fontsSample": {
+      "en": "Letters drawn with this font",
+      "fr": "Lettres dessinées avec cette police",
+      "nl": "Letters getekend met dit lettertype"
+    },
+    "fontsSampleLoading": {
+      "en": "Drawing the letters",
+      "fr": "Dessin des lettres",
+      "nl": "De letters worden getekend"
+    },
+    "fontsSampleNone": {
+      "en": "This file cannot be read as a font.",
+      "fr": "Ce fichier ne peut pas être lu comme police.",
+      "nl": "Dit bestand kan niet als lettertype worden gelezen."
+    },
+    "fontsSampleShow": {
+      "en": "Show",
+      "fr": "Afficher",
+      "nl": "Tonen"
+    },
+    "fontsSampleShowTitle": {
+      "en": "Draw a sample of the letters. A large font takes a while.",
+      "fr": "Dessiner un aperçu des lettres. Une grande police prend un moment.",
+      "nl": "Een voorbeeld van de letters tekenen. Een groot lettertype duurt even."
+    },
+    "fontsStorage": {
+      "en": "{0} of {1} used. Fonts and pen tables count in your storage.",
+      "fr": "{0} sur {1} utilisés. Les polices et les tables de plumes comptent dans votre stockage.",
+      "nl": "{0} van {1} gebruikt. Lettertypen en pentabellen tellen mee in je opslag."
+    },
+    "fontsTitle": {
+      "en": "Fonts and pen tables",
+      "fr": "Polices et tables de plumes",
+      "nl": "Lettertypen en pentabellen"
+    },
+    "fontsWorking": {
+      "en": "Working",
+      "fr": "En cours",
+      "nl": "Bezig"
     },
     "gridCredit": {
       "en": "Grid © 2014-2016 Nicolas SIMON, NGI",
@@ -3942,6 +4162,291 @@
       "en": "Open the list of your drawings",
       "fr": "Ouvrir la liste de vos dessins",
       "nl": "De lijst met je tekeningen openen"
+    },
+    "imageFileAdd": {
+      "en": "Add",
+      "fr": "Ajouter",
+      "nl": "Toevoegen"
+    },
+    "imageFileAddTitle": {
+      "en": "Add the picture to the drawing",
+      "fr": "Ajouter l'image au dessin",
+      "nl": "De afbeelding aan de tekening toevoegen"
+    },
+    "imageFileCancelTitle": {
+      "en": "Close without adding a picture",
+      "fr": "Fermer sans ajouter d'image",
+      "nl": "Sluiten zonder afbeelding toe te voegen"
+    },
+    "imageFileChoose": {
+      "en": "Picture",
+      "fr": "Image",
+      "nl": "Afbeelding"
+    },
+    "imageFileChooseTitle": {
+      "en": "Choose the picture and, if you have it, its world file (.tfw, .jgw, .pgw, .wld)",
+      "fr": "Choisissez l'image et, si vous l'avez, son world file (.tfw, .jgw, .pgw, .wld)",
+      "nl": "Kies de afbeelding en, als je die hebt, het world file (.tfw, .jgw, .pgw, .wld)"
+    },
+    "imageFileConvert": {
+      "en": "The pixels are not compressed. They are saved as PNG without any loss; the file takes less space.",
+      "fr": "Les pixels ne sont pas compressés. Ils sont enregistrés en PNG sans aucune perte; le fichier prend moins de place.",
+      "nl": "De pixels zijn niet gecomprimeerd. Ze worden zonder enig verlies als PNG bewaard; het bestand neemt minder plaats in."
+    },
+    "imageFileConvertLabel": {
+      "en": "Format",
+      "fr": "Format",
+      "nl": "Formaat"
+    },
+    "imageFileConverting": {
+      "en": "Writing PNG",
+      "fr": "Écriture du PNG",
+      "nl": "PNG schrijven"
+    },
+    "imageFileCutBrowser": {
+      "en": "Your device cuts it into tiles.",
+      "fr": "Votre appareil la découpe en tuiles.",
+      "nl": "Je toestel snijdt de afbeelding in tegels."
+    },
+    "imageFileCutLabel": {
+      "en": "Shown",
+      "fr": "Affichage",
+      "nl": "Weergave"
+    },
+    "imageFileCutServer": {
+      "en": "Mercator cuts it into tiles after it is added; a large scan takes a while.",
+      "fr": "Mercator la découpe en tuiles après l'ajout; un grand scan prend un moment.",
+      "nl": "Mercator snijdt de afbeelding na het toevoegen in tegels; een grote scan duurt even."
+    },
+    "imageFileLead": {
+      "en": "Choose a picture (JPEG, PNG, TIFF, BMP, GIF or WebP). A world file or a GeoTIFF gives its place.",
+      "fr": "Choisissez une image (JPEG, PNG, TIFF, BMP, GIF ou WebP). Un world file ou un GeoTIFF donne sa position.",
+      "nl": "Kies een afbeelding (JPEG, PNG, TIFF, BMP, GIF of WebP). Een world file of een GeoTIFF geeft de ligging."
+    },
+    "imageFileNotPicture": {
+      "en": "This is not a picture Mercator keeps. Choose a JPEG, PNG, TIFF, BMP, GIF or WebP file.",
+      "fr": "Ce n'est pas une image que Mercator conserve. Choisissez un fichier JPEG, PNG, TIFF, BMP, GIF ou WebP.",
+      "nl": "Dit is geen afbeelding die Mercator bewaart. Kies een JPEG-, PNG-, TIFF-, BMP-, GIF- of WebP-bestand."
+    },
+    "imageFileOver": {
+      "en": "This does not fit in your storage. Delete something first.",
+      "fr": "Cela ne rentre pas dans votre stockage. Supprimez d'abord quelque chose.",
+      "nl": "Dit past niet in je opslag. Verwijder eerst iets."
+    },
+    "imageFileOwn": {
+      "en": "Or use a picture the drawing has",
+      "fr": "Ou utilisez une image que le dessin contient",
+      "nl": "Of gebruik een afbeelding die de tekening heeft"
+    },
+    "imageFilePlaceGeoTiff": {
+      "en": "The GeoTIFF gives its place.",
+      "fr": "Le GeoTIFF donne sa position.",
+      "nl": "De GeoTIFF geeft de ligging."
+    },
+    "imageFilePlaceLabel": {
+      "en": "Place",
+      "fr": "Position",
+      "nl": "Ligging"
+    },
+    "imageFilePlaceWorld": {
+      "en": "The world file {0} gives its place.",
+      "fr": "Le world file {0} donne sa position.",
+      "nl": "Het world file {0} geeft de ligging."
+    },
+    "imageFileReplaceTitle": {
+      "en": "Replace the picture",
+      "fr": "Remplacer l'image",
+      "nl": "Afbeelding vervangen"
+    },
+    "imageFileRetry": {
+      "en": "Try again",
+      "fr": "Réessayer",
+      "nl": "Opnieuw proberen"
+    },
+    "imageFileSize": {
+      "en": "{0} x {1} pixels ({2} megapixels), {3}",
+      "fr": "{0} x {1} pixels ({2} mégapixels), {3}",
+      "nl": "{0} x {1} pixels ({2} megapixels), {3}"
+    },
+    "imageFileSizeLabel": {
+      "en": "Size",
+      "fr": "Taille",
+      "nl": "Grootte"
+    },
+    "imageFileStopTitle": {
+      "en": "Stop sending",
+      "fr": "Arrêter l'envoi",
+      "nl": "Het verzenden stoppen"
+    },
+    "imageFileStorage": {
+      "en": "{0} of {1} used after adding. A picture counts in your storage.",
+      "fr": "{0} sur {1} utilisés après l'ajout. Une image compte dans votre stockage.",
+      "nl": "{0} van {1} gebruikt na het toevoegen. Een afbeelding telt mee in je opslag."
+    },
+    "imageFileStorageLabel": {
+      "en": "Storage",
+      "fr": "Stockage",
+      "nl": "Opslag"
+    },
+    "imageFileTitle": {
+      "en": "Add a picture",
+      "fr": "Ajouter une image",
+      "nl": "Afbeelding toevoegen"
+    },
+    "imageFileUnreadable": {
+      "en": "The file could not be read.",
+      "fr": "Le fichier n'a pas pu être lu.",
+      "nl": "Het bestand kon niet worden gelezen."
+    },
+    "imageFileUploading": {
+      "en": "Sending",
+      "fr": "Envoi",
+      "nl": "Verzenden"
+    },
+    "imageFileWarning_animated": {
+      "en": "A picture with more than one frame cannot be added. Choose a still picture.",
+      "fr": "Une image à plusieurs images ne peut pas être ajoutée. Choisissez une image fixe.",
+      "nl": "Een afbeelding met meer dan één beeld kan niet worden toegevoegd. Kies een stilstaande afbeelding."
+    },
+    "imageFileWarning_cannotConvert": {
+      "en": "This file cannot be written as PNG. It is kept as it is.",
+      "fr": "Ce fichier ne peut pas être écrit en PNG. Il est conservé tel quel.",
+      "nl": "Dit bestand kan niet als PNG worden geschreven. Het wordt bewaard zoals het is."
+    },
+    "imageFileWarning_morePages": {
+      "en": "This TIFF has more than one page. Only the first is shown.",
+      "fr": "Ce TIFF a plusieurs pages. Seule la première est affichée.",
+      "nl": "Deze TIFF heeft meer dan één pagina. Alleen de eerste wordt getoond."
+    },
+    "imageFileWarning_tooManyPixels": {
+      "en": "This picture has more than 1,000 megapixels, which is too many.",
+      "fr": "Cette image a plus de 1 000 mégapixels, ce qui est trop.",
+      "nl": "Deze afbeelding heeft meer dan 1.000 megapixels, en dat is te veel."
+    },
+    "imageFileWarning_worldFileUnreadable": {
+      "en": "The world file could not be read. Place the picture by points or by a point and a width.",
+      "fr": "Le world file n'a pas pu être lu. Placez l'image par des points ou par un point et une largeur.",
+      "nl": "Het world file kon niet worden gelezen. Plaats de afbeelding met punten of met een punt en een breedte."
+    },
+    "imageManagerClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "imageManagerCloseTitle": {
+      "en": "Close this window",
+      "fr": "Fermer cette fenêtre",
+      "nl": "Dit venster sluiten"
+    },
+    "imageManagerDelete": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "imageManagerDeleteAsk": {
+      "en": "Delete {0}? Older versions of this drawing lose the file too.",
+      "fr": "Supprimer {0} ? Les anciennes versions de ce dessin perdent aussi le fichier.",
+      "nl": "{0} verwijderen? Oudere versies van deze tekening verliezen het bestand ook."
+    },
+    "imageManagerDeleteTitle": {
+      "en": "Delete the file for good",
+      "fr": "Supprimer le fichier définitivement",
+      "nl": "Het bestand definitief verwijderen"
+    },
+    "imageManagerDeleteUsed": {
+      "en": "It is used {0} times: those places stay empty.",
+      "fr": "Il est utilisé {0} fois : ces emplacements restent vides.",
+      "nl": "Het wordt {0} keer gebruikt: die plaatsen blijven leeg."
+    },
+    "imageManagerFiles": {
+      "en": "Files of the drawing",
+      "fr": "Fichiers du dessin",
+      "nl": "Bestanden van de tekening"
+    },
+    "imageManagerKeep": {
+      "en": "Keep",
+      "fr": "Conserver",
+      "nl": "Bewaren"
+    },
+    "imageManagerKeepTitle": {
+      "en": "Keep the file",
+      "fr": "Conserver le fichier",
+      "nl": "Het bestand bewaren"
+    },
+    "imageManagerPictures": {
+      "en": "Pictures in the drawing",
+      "fr": "Images du dessin",
+      "nl": "Afbeeldingen in de tekening"
+    },
+    "imageManagerPixels": {
+      "en": "Pixels",
+      "fr": "Pixels",
+      "nl": "Pixels"
+    },
+    "imageManagerReplace": {
+      "en": "Replace",
+      "fr": "Remplacer",
+      "nl": "Vervangen"
+    },
+    "imageManagerReplaceTitle": {
+      "en": "Replace the file of this picture by another one",
+      "fr": "Remplacer le fichier de cette image par un autre",
+      "nl": "Het bestand van deze afbeelding door een ander vervangen"
+    },
+    "imageManagerStorage": {
+      "en": "{0} of {1} used.",
+      "fr": "{0} sur {1} utilisés.",
+      "nl": "{0} van {1} gebruikt."
+    },
+    "imageManagerTitle": {
+      "en": "Pictures and files",
+      "fr": "Images et fichiers",
+      "nl": "Afbeeldingen en bestanden"
+    },
+    "imageResidualsAccept": {
+      "en": "Accept",
+      "fr": "Accepter",
+      "nl": "Aanvaarden"
+    },
+    "imageResidualsAcceptTitle": {
+      "en": "Place the picture with this fit",
+      "fr": "Placer l'image avec cet ajustement",
+      "nl": "De afbeelding met deze aanpassing plaatsen"
+    },
+    "imageResidualsCancelTitle": {
+      "en": "Do not place the picture",
+      "fr": "Ne pas placer l'image",
+      "nl": "De afbeelding niet plaatsen"
+    },
+    "imageResidualsLead": {
+      "en": "Each point is shown with how far the picture leaves it from the place you gave, in drawing units.",
+      "fr": "Chaque point est montré avec l'écart entre l'image et la position donnée, en unités du dessin.",
+      "nl": "Elk punt wordt getoond met de afwijking tussen de afbeelding en de opgegeven plaats, in tekeneenheden."
+    },
+    "imageResidualsLength": {
+      "en": "Distance",
+      "fr": "Écart",
+      "nl": "Afwijking"
+    },
+    "imageResidualsPoint": {
+      "en": "Point",
+      "fr": "Point",
+      "nl": "Punt"
+    },
+    "imageResidualsSigma": {
+      "en": "Standard deviation of one point: {0}",
+      "fr": "Écart type d'un point : {0}",
+      "nl": "Standaardafwijking van één punt: {0}"
+    },
+    "imageResidualsSuggestion": {
+      "en": "Look at point {0} first.",
+      "fr": "Regardez d'abord le point {0}.",
+      "nl": "Kijk eerst naar punt {0}."
+    },
+    "imageResidualsTitle": {
+      "en": "How well the picture fits",
+      "fr": "Qualité de l'ajustement de l'image",
+      "nl": "Hoe goed de afbeelding past"
     },
     "importBlocks": {
       "en": "Blocks",
@@ -6033,6 +6538,11 @@
       "fr": "La vue n'existe plus.",
       "nl": "De weergave bestaat niet meer."
     },
+    "messageXrefsNotShown": {
+      "en": "This drawing refers to {0} other file(s) that Mercator does not show. They stay in the file as they were.",
+      "fr": "Ce dessin fait référence à {0} autre(s) fichier(s) que Mercator n'affiche pas. Ils restent dans le fichier tels quels.",
+      "nl": "Deze tekening verwijst naar {0} ander(e) bestand(en) die Mercator niet toont. Ze blijven in het bestand zoals ze waren."
+    },
     "modelSpace": {
       "en": "Model",
       "fr": "Objet",
@@ -7093,10 +7603,270 @@
       "fr": "Monde",
       "nl": "Wereld"
     },
+    "pdfFileAdd": {
+      "en": "Use this page",
+      "fr": "Utiliser cette page",
+      "nl": "Deze pagina gebruiken"
+    },
+    "pdfFileAddTitle": {
+      "en": "Add the page to the drawing",
+      "fr": "Ajouter la page au dessin",
+      "nl": "De pagina aan de tekening toevoegen"
+    },
+    "pdfFileCancelTitle": {
+      "en": "Close without adding a PDF",
+      "fr": "Fermer sans ajouter de PDF",
+      "nl": "Sluiten zonder PDF toe te voegen"
+    },
+    "pdfFileChoose": {
+      "en": "PDF file",
+      "fr": "Fichier PDF",
+      "nl": "PDF-bestand"
+    },
+    "pdfFileChooseTitle": {
+      "en": "Choose the PDF file",
+      "fr": "Choisissez le fichier PDF",
+      "nl": "Kies het PDF-bestand"
+    },
+    "pdfFileLandscape": {
+      "en": "landscape",
+      "fr": "paysage",
+      "nl": "liggend"
+    },
+    "pdfFileLayerTitle": {
+      "en": "Show or hide this layer",
+      "fr": "Afficher ou masquer ce calque",
+      "nl": "Deze laag tonen of verbergen"
+    },
+    "pdfFileLayers": {
+      "en": "Layers to show",
+      "fr": "Calques à afficher",
+      "nl": "Lagen om te tonen"
+    },
+    "pdfFileLead": {
+      "en": "Choose a PDF and the page to put under your drawing. The file is kept as it is.",
+      "fr": "Choisissez un PDF et la page à placer sous votre dessin. Le fichier est conservé tel quel.",
+      "nl": "Kies een PDF en de pagina die onder je tekening komt. Het bestand wordt bewaard zoals het is."
+    },
+    "pdfFileLoading": {
+      "en": "Reading the PDF",
+      "fr": "Lecture du PDF",
+      "nl": "De PDF wordt gelezen"
+    },
+    "pdfFileNoPreview": {
+      "en": "The page cannot be shown here.",
+      "fr": "La page ne peut pas être affichée ici.",
+      "nl": "De pagina kan hier niet worden getoond."
+    },
+    "pdfFileNoPreviewLarge": {
+      "en": "This file is large, so it has no preview. It is probably a scan.",
+      "fr": "Ce fichier est grand : pas d'aperçu. C'est probablement un scan.",
+      "nl": "Dit bestand is groot, dus er is geen voorbeeld. Het is waarschijnlijk een scan."
+    },
+    "pdfFileOwn": {
+      "en": "Or use a PDF the drawing has",
+      "fr": "Ou utilisez un PDF que le dessin contient",
+      "nl": "Of gebruik een PDF die de tekening heeft"
+    },
+    "pdfFilePage": {
+      "en": "Page",
+      "fr": "Page",
+      "nl": "Pagina"
+    },
+    "pdfFilePageOf": {
+      "en": "of",
+      "fr": "sur",
+      "nl": "van"
+    },
+    "pdfFilePageTitle": {
+      "en": "The page of the PDF to place",
+      "fr": "La page du PDF à placer",
+      "nl": "De pagina van de PDF die wordt geplaatst"
+    },
+    "pdfFilePasswordNeeded": {
+      "en": "This PDF needs a password.",
+      "fr": "Ce PDF demande un mot de passe.",
+      "nl": "Deze PDF vraagt een wachtwoord."
+    },
+    "pdfFilePasswordOpen": {
+      "en": "Open",
+      "fr": "Ouvrir",
+      "nl": "Openen"
+    },
+    "pdfFilePasswordOpenTitle": {
+      "en": "Open the PDF with this password",
+      "fr": "Ouvrir le PDF avec ce mot de passe",
+      "nl": "De PDF met dit wachtwoord openen"
+    },
+    "pdfFilePasswordTitle": {
+      "en": "The password of the PDF",
+      "fr": "Le mot de passe du PDF",
+      "nl": "Het wachtwoord van de PDF"
+    },
+    "pdfFilePasswordWrong": {
+      "en": "That password is wrong. Try again.",
+      "fr": "Ce mot de passe est incorrect. Réessayez.",
+      "nl": "Dat wachtwoord is fout. Probeer opnieuw."
+    },
+    "pdfFilePreview": {
+      "en": "The page",
+      "fr": "La page",
+      "nl": "De pagina"
+    },
+    "pdfFileReplaceTitle": {
+      "en": "Replace the PDF",
+      "fr": "Remplacer le PDF",
+      "nl": "PDF vervangen"
+    },
+    "pdfFileScale": {
+      "en": "Scale of the plan",
+      "fr": "Échelle du plan",
+      "nl": "Schaal van het plan"
+    },
+    "pdfFileScaleHint": {
+      "en": "For a plan drawn at 1:500, type 500.",
+      "fr": "Pour un plan au 1/500, tapez 500.",
+      "nl": "Voor een plan op schaal 1/500, typ 500."
+    },
+    "pdfFileScaleTitle": {
+      "en": "The plan is drawn at 1 : n. Type n.",
+      "fr": "Le plan est dessiné à 1 : n. Tapez n.",
+      "nl": "Het plan is getekend op 1 : n. Typ n."
+    },
+    "pdfFileSize": {
+      "en": "{0} x {1} mm",
+      "fr": "{0} x {1} mm",
+      "nl": "{0} x {1} mm"
+    },
+    "pdfFileStorage": {
+      "en": "The PDF takes {0}. {1} of {2} used after adding.",
+      "fr": "Le PDF prend {0}. {1} sur {2} utilisés après l'ajout.",
+      "nl": "De PDF neemt {0} in. {1} van {2} gebruikt na het toevoegen."
+    },
+    "pdfFileTitle": {
+      "en": "Add a PDF",
+      "fr": "Ajouter un PDF",
+      "nl": "PDF toevoegen"
+    },
+    "pdfFileUnreadable": {
+      "en": "This PDF could not be read.",
+      "fr": "Ce PDF n'a pas pu être lu.",
+      "nl": "Deze PDF kon niet worden gelezen."
+    },
+    "pdfFileUploading": {
+      "en": "Sending",
+      "fr": "Envoi",
+      "nl": "Verzenden"
+    },
+    "pdfLayersAllOff": {
+      "en": "All off",
+      "fr": "Tout désactiver",
+      "nl": "Alles uit"
+    },
+    "pdfLayersAllOffTitle": {
+      "en": "Hide all layers",
+      "fr": "Masquer tous les calques",
+      "nl": "Alle lagen verbergen"
+    },
+    "pdfLayersAllOn": {
+      "en": "All on",
+      "fr": "Tout activer",
+      "nl": "Alles aan"
+    },
+    "pdfLayersAllOnTitle": {
+      "en": "Show all layers",
+      "fr": "Afficher tous les calques",
+      "nl": "Alle lagen tonen"
+    },
+    "pdfLayersApply": {
+      "en": "Apply",
+      "fr": "Appliquer",
+      "nl": "Toepassen"
+    },
+    "pdfLayersApplyTitle": {
+      "en": "Use these layers",
+      "fr": "Utiliser ces calques",
+      "nl": "Deze lagen gebruiken"
+    },
+    "pdfLayersCancelTitle": {
+      "en": "Close without changing the layers",
+      "fr": "Fermer sans changer les calques",
+      "nl": "Sluiten zonder de lagen te wijzigen"
+    },
+    "pdfLayersLead": {
+      "en": "A layer that is off is not drawn and gives nothing to snap to.",
+      "fr": "Un calque désactivé n'est pas dessiné et n'offre aucun point d'accrochage.",
+      "nl": "Een uitgeschakelde laag wordt niet getekend en geeft niets om op te snappen."
+    },
+    "pdfLayersNone": {
+      "en": "This PDF has no layers.",
+      "fr": "Ce PDF n'a pas de calques.",
+      "nl": "Deze PDF heeft geen lagen."
+    },
+    "pdfLayersTitle": {
+      "en": "Layers of the PDF",
+      "fr": "Calques du PDF",
+      "nl": "Lagen van de PDF"
+    },
     "perimeter": {
       "en": "Perimeter",
       "fr": "Périmètre",
       "nl": "Omtrek"
+    },
+    "pictureNote_making": {
+      "en": "Preparing the picture: {0} %",
+      "fr": "Préparation de l'image : {0} %",
+      "nl": "De afbeelding wordt voorbereid: {0} %"
+    },
+    "pictureNote_ready": {
+      "en": "The picture is ready.",
+      "fr": "L'image est prête.",
+      "nl": "De afbeelding is klaar."
+    },
+    "pictureNote_reduced_disk": {
+      "en": "The server has too little room to prepare this picture, so it is shown smaller.",
+      "fr": "Le serveur manque de place pour préparer cette image : elle est affichée en plus petit.",
+      "nl": "De server heeft te weinig plaats om deze afbeelding voor te bereiden, dus ze wordt kleiner getoond."
+    },
+    "pictureNote_reduced_failed": {
+      "en": "The tiles of this picture could not be made, so it is shown smaller.",
+      "fr": "Les tuiles de cette image n'ont pas pu être créées : elle est affichée en plus petit.",
+      "nl": "De tegels van deze afbeelding konden niet worden gemaakt, dus ze wordt kleiner getoond."
+    },
+    "pictureNote_reduced_nospace": {
+      "en": "The server has too little room to prepare this picture, so it is shown smaller.",
+      "fr": "Le serveur manque de place pour préparer cette image : elle est affichée en plus petit.",
+      "nl": "De server heeft te weinig plaats om deze afbeelding voor te bereiden, dus ze wordt kleiner getoond."
+    },
+    "pictureNote_reduced_notapicture": {
+      "en": "This file is not a picture that can be cut into tiles, so it is shown smaller.",
+      "fr": "Ce fichier n'est pas une image qui peut être découpée en tuiles : elle est affichée en plus petit.",
+      "nl": "Dit bestand is geen afbeelding die in tegels kan worden gesneden, dus ze wordt kleiner getoond."
+    },
+    "pictureNote_reduced_toolarge": {
+      "en": "This picture is too large to cut into tiles, so it is shown smaller.",
+      "fr": "Cette image est trop grande pour être découpée en tuiles : elle est affichée en plus petit.",
+      "nl": "Deze afbeelding is te groot om in tegels te snijden, dus ze wordt kleiner getoond."
+    },
+    "pictureNote_reduced_unsupported": {
+      "en": "This kind of picture cannot be cut into tiles, so it is shown smaller.",
+      "fr": "Ce type d'image ne peut pas être découpé en tuiles : elle est affichée en plus petit.",
+      "nl": "Dit soort afbeelding kan niet in tegels worden gesneden, dus ze wordt kleiner getoond."
+    },
+    "pictureNote_unavailable_failed": {
+      "en": "This picture could not be loaded.",
+      "fr": "Cette image n'a pas pu être chargée.",
+      "nl": "Deze afbeelding kon niet worden geladen."
+    },
+    "pictureNote_unavailable_toolarge": {
+      "en": "This picture is too large to show on this device.",
+      "fr": "Cette image est trop grande pour être affichée sur cet appareil.",
+      "nl": "Deze afbeelding is te groot om op dit toestel te tonen."
+    },
+    "pictureNote_unavailable_undecodable": {
+      "en": "This picture cannot be shown on this device.",
+      "fr": "Cette image ne peut pas être affichée sur cet appareil.",
+      "nl": "Deze afbeelding kan op dit toestel niet worden getoond."
     },
     "plotCheckAreaDiffers": {
       "en": "The area shown is not the area of the corners",

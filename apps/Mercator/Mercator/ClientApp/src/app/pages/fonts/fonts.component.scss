@@ -1,0 +1,64 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.right {
+  margin: 0 0 1rem;
+  opacity: 0.8;
+}
+
+.working,
+.storage,
+.empty {
+  opacity: 0.8;
+}
+
+.actions {
+  margin-left: 0.75rem;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.size {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sample {
+  min-width: 8rem;
+}
+
+.glyphs {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.hint {
+  opacity: 0.7;
+}
+
+.actions-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  justify-content: flex-end;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

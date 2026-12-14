@@ -11,6 +11,7 @@ import {
   type ImageHeader,
   type WorldFile,
 } from '@mintplayer/mercator-underlay';
+import type { GeoTIFFImage } from 'geotiff';
 import { LOCAL_CUT_PIXELS } from './file-types';
 
 // What the page does with a picture before it is added to a drawing (annotation PRD D17, D25): it reads the header (the size is shown
@@ -69,13 +70,35 @@ export function pngName(name: string): string {
   return `${dot > 0 ? name.slice(0, dot) : name}.png`;
 }
 
+type GeoTag = 'ModelPixelScale' | 'ModelTiepoint' | 'ModelTransformation';
+
+/**
+ * The tags of a GeoTIFF's first image, read the way geotiff 3 keeps them: a tag with many numbers is deferred, so it is loaded with
+ * `loadValue` (`geoTiffTagsOf` of the underlay library reads plain properties, which geotiff 3 no longer has).
+ */
+async function tagsOfImage(image: GeoTIFFImage): Promise<GeoTiffTags> {
+  const directory = image.getFileDirectory();
+  const load = async (name: GeoTag): Promise<unknown> => (directory.hasTag(name) ? await directory.loadValue(name) : null);
+  const record: Record<string, unknown> = {
+    ModelPixelScale: await load('ModelPixelScale'),
+    ModelTiepoint: await load('ModelTiepoint'),
+    ModelTransformation: await load('ModelTransformation'),
+  };
+  return geoTiffTagsOf({
+    getWidth: () => image.getWidth(),
+    getHeight: () => image.getHeight(),
+    getFileDirectory: () => record,
+    getGeoKeys: () => image.getGeoKeys() as Record<string, unknown> | null,
+  });
+}
+
 /** The tags of a GeoTIFF's first image; null for a TIFF that has none, or for another kind of file. */
 export async function readGeoTiffTags(file: Blob): Promise<GeoTiffTags | null> {
   try {
     const { fromBlob } = await import('geotiff');
     const tiff = await fromBlob(file);
     const image = await tiff.getImage(0);
-    const tags = geoTiffTagsOf(image);
+    const tags = await tagsOfImage(image);
     return tags.modelTransformation != null || (tags.modelPixelScale != null && tags.modelTiepoint != null) ? tags : null;
   } catch {
     return null;
