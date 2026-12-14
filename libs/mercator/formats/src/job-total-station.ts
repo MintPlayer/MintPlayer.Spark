@@ -1,13 +1,14 @@
 import type { JobFrame, JobRefusal } from './job-frames';
-import { nameAndCode, type PointClass } from './job-gps';
+import { nameAndCode, type PointNaming } from './job-gps';
+import { solveNetwork, type NetworkPoint, type NetworkStation, type PlacedStation } from './job-network';
 import { JobRecords, viewOf } from './job-records';
 import { correctedReading, lambert72Scale, placeOf, type GridPlace, type GridScale, type RawReading, type ReadingSetup } from './job-station';
 
-// The points of a Trimble `.job`'s total station (docs/mercator_surveying_PRD.md D33, D34, F15). The job holds the readings: the
-// angles and the distance from a station, which stands on a known point. The points come out of the instrument's own computation,
-// repeated (job-station.ts). It is only right when the station is right, and a wrong station gives every point measured from it a
-// wrong place that looks as good as a right one. So each station has to stand the checks below, and a job that doesn't is refused whole.
-// A station that the field gave nothing to check with is named instead.
+// The points of a Trimble `.job`'s total station (docs/mercator_surveying_PRD.md D33, D34, F15; docs/mercator_survey_upload_PRD.md
+// D8-D17). The job holds the readings: the angles and the distance from a station. The points come out of the instrument's own
+// computation, repeated (job-station.ts), from where the network of nails has the station (job-network.ts). A wrong station would give
+// every point measured from it a wrong place that looks as good as a right one. So a station that nothing confirms is named, and a
+// point that can't be placed is named too: neither refuses the job.
 
 export interface TotalStationPoint {
   /** The id of its record, which is its id in a JobXML. */
@@ -15,59 +16,55 @@ export interface TotalStationPoint {
   readonly number: string;
   readonly code: string;
   readonly codeCertain: boolean;
+  /** Whether its station's place is a guess between two nails of one name, or hangs on such a guess. */
+  readonly isDoubtful: boolean;
   readonly x: number;
   readonly y: number;
-  readonly z: number;
+  readonly z: number | null;
+}
+
+/** A station that nothing in the job confirms, with the points that were measured from it. */
+export interface StationDoubt {
+  readonly name: string;
+  /**
+   * - `near`: the nails it shot lie 5 mm to 10 cm off (`miss`);
+   * - `unchecked`: it shot no nail with a known place;
+   * - `twoNails`: two nails have its name, and no shot says which it was. Its points are doubtful;
+   * - `far`: its nails lie more than 10 cm off, so its points have no position;
+   * - `nowhere`: the job doesn't say where it stood, so its points have no position.
+   */
+  readonly kind: 'near' | 'unchecked' | 'twoNails' | 'far' | 'nowhere';
+  /** In metres. */
+  readonly miss: number | null;
+  readonly points: number;
 }
 
 export interface TotalStation {
   /** The points that count: measured with the total station, or keyed in, in the order they were made. */
   readonly points: readonly TotalStationPoint[];
-  /** The numbers of the keyed points that have no coordinates. */
+  /** The numbers of the points that have no place. */
   readonly withoutPosition: readonly string[];
-  /**
-   * The names of the stations without a shot back to a known point, so that nothing in the job confirms their direction. The first
-   * station of a job in coordinates of its own is not one: it sets the direction those coordinates have.
-   */
-  readonly unchecked: readonly string[];
+  /** Each name and kind once. The first station of a job in coordinates of its own isn't here: it sets the direction they have. */
+  readonly stations: readonly StationDoubt[];
 }
 
 export type TotalStationResult = { readonly station: TotalStation; readonly refusal?: undefined } | { readonly refusal: JobRefusal; readonly station?: undefined };
 
-const refuse = (reason: JobRefusal['reason'], found: string): { readonly refusal: JobRefusal } => ({ refusal: { reason, found } });
+/** Coordinates beyond this are no place: the record's "not given" is a huge number, and a computation with one is another. */
+const FURTHEST = 1e7;
+const isGiven = (value: number): boolean => Number.isFinite(value) && Math.abs(value) < 1e8;
+const isPlace = (place: GridPlace | null): place is GridPlace => place !== null && Number.isFinite(place.x) && Number.isFinite(place.y) && Math.abs(place.x) < FURTHEST && Math.abs(place.y) < FURTHEST;
 
-/**
- * How far a station's shot back to its known point may miss it, in metres. Across the line it must be exact, because the circle was
- * set to that very direction. Along the line it is a measured distance: 15 mm in the job's own coordinates, and 60 mm on Lambert, whose
- * known points come from GPS and are centimetres apart from one another (S11, round 3: at 15 mm, 7,700 right points were refused).
- */
-const ACROSS = 0.002;
-const ALONG_PLAIN = 0.015;
-const ALONG_LAMBERT = 0.06;
-/** How far the instrument's own residual of the shot back (record 0x5c) may differ from ours: it checks the station's place (round 4). */
-const RESIDUAL = 0.002;
-/** The positions that two ways of finding a station's point may differ by before the name is called ambiguous. */
-const SAME_PLACE = 0.001;
-
-interface Entry {
-  readonly seq: number;
-  readonly index: number;
-  readonly name: string;
-  readonly klass: PointClass;
-  readonly deleted: boolean;
-  position: GridPlace | null;
+/** A point of the job on its way through: what the network needs, and what the point itself says. */
+interface Entry extends NetworkPoint {
+  readonly record: number;
+  readonly naming: PointNaming | null;
   /** A point as the JobXML counts it: a shot back to a name that has a point is not one. */
-  counts: boolean;
+  readonly counts: boolean;
 }
 
-interface Station {
-  readonly frame: JobFrame;
-  readonly name: string;
-  position: GridPlace;
-  /** Whether every way of finding its point gives the same place. */
-  certain: boolean;
-  /** Its shots back to a known point, to be checked once every place is known. */
-  readonly backSights: Entry[];
+interface Station extends NetworkStation {
+  readonly shots: Entry[];
 }
 
 /**
@@ -76,141 +73,185 @@ interface Station {
  */
 export function readTotalStation(records: JobRecords, lambert: boolean, places: ReadonlyMap<number, GridPlace | null>): TotalStationResult {
   const grid: GridScale | null = lambert ? lambert72Scale() : null;
-  const byName = new Map<string, Entry[]>();
+  const entries: Entry[] = [];
+  const named = new Map<string, Entry[]>();
   const stations = new Map<number, Station>();
-  const points: TotalStationPoint[] = [];
-  const withoutPosition: string[] = [];
+  const withoutReading: Entry[] = [];
+  const free = freeStations(records);
   const features = new Map<number, number>();
   for (const frame of records.frames) if (frame.type === 0xd1) features.set(frame.owner, (features.get(frame.owner) ?? 0) + 1);
-  const made = (entry: Entry, naming: { readonly code: string; readonly certain: boolean }, place: GridPlace): void => {
-    points.push({ record: entry.seq, number: entry.name, code: naming.code, codeCertain: naming.certain && (features.get(entry.seq) ?? 0) === 1, x: place.x, y: place.y, z: place.z });
-  };
 
   for (const record of records.points()) {
-    const deleted = records.deleted.has(record.seq);
     const naming = nameAndCode(record.body);
-    if (naming === null) {
-      if (deleted) continue;
-      return refuse('broken', 'name');
-    }
-    const entry: Entry = { seq: record.seq, index: record.index, name: naming.name, klass: naming.klass, deleted, position: null, counts: false };
-    const list = byName.get(entry.name);
-    if (list === undefined) byName.set(entry.name, [entry]);
-    else list.push(entry);
+    const names = naming === null ? [] : [naming.name, ...(records.renames.get(record.seq) ?? [])];
+    const isDeleted = records.deleted.has(record.seq);
+    const klass = naming?.klass ?? 'normal';
+    const keep = (more: Pick<Entry, 'given' | 'seen' | 'counts'>): Entry => {
+      const entry: Entry = { record: record.seq, order: records.orderOf(record), names, naming, isDeleted, isNormal: klass === 'normal', ...more };
+      entries.push(entry);
+      for (const name of new Set(names)) named.set(name, [...(named.get(name) ?? []), entry]);
+      return entry;
+    };
 
+    // The GPS points are job-gps.ts's: here they are only nails.
     if (records.at(record.seq + 1, 0x08) !== undefined || records.at(record.seq + 1, 0x0f) !== undefined) {
-      entry.position = places.get(record.seq) ?? null;
-      entry.counts = !deleted;
+      keep({ given: places.get(record.seq) ?? null, seen: null, counts: false });
       continue;
     }
     const keyed = records.at(record.seq + 1, 0x11);
     if (keyed !== undefined) {
-      // Coordinates typed in or copied: north, east and height. A free station's result is stored the same way, with its errors after.
-      if (records.at(record.seq + 2, 0x78) !== undefined) {
-        if (deleted) continue;
-        return refuse('freeStation', entry.name);
-      }
-      if (keyed.body.length !== 25) return refuse('broken', entry.name);
-      const view = viewOf(keyed);
-      const [north, east, height] = [view.getFloat64(1, true), view.getFloat64(9, true), view.getFloat64(17, true)];
-      if (deleted) continue;
-      entry.counts = true;
-      // The record's "not given" is a huge number.
-      if (![north, east, height].every((value) => Number.isFinite(value) && Math.abs(value) < 1e8)) {
-        withoutPosition.push(entry.name);
-        continue;
-      }
-      entry.position = { x: east, y: north, z: height };
-      made(entry, naming, entry.position);
+      keep({ given: placeTypedIn(keyed), seen: null, counts: !isDeleted });
       continue;
     }
+    // Angles only, which make no point.
     if (records.at(record.seq + 1, 0x16) !== undefined) continue;
+    // A check or a shot back of a name that has a point is no point itself. A shot back of a name that has none is a new one.
+    const hasPoint = names.some((name) => named.get(name)?.some((other) => other.counts || (other.given !== null && !other.isDeleted)));
+    const counts = !isDeleted && (klass === 'normal' || !hasPoint);
     const reading = records.at(record.seq + 1, 0x15);
-    if (reading === undefined) return refuse('noPosition', entry.name);
-    if (deleted) continue;
-    // A check or a shot back of a name that has a point is no point itself. A shot back of a name that has none is a new one; of a check
-    // of such a name there is no real example (both real ones have a point), so that job is not read.
-    const known = list !== undefined && list.some((other) => other !== entry && other.counts && !other.deleted);
-    if (naming.klass === 'check') {
-      if (known) continue;
-      return refuse('unresolved', entry.name);
-    }
-
-    if (records.at(record.seq + 2, 0x89) !== undefined) return refuse('remoteObject', entry.name);
-    const read = readingOf(records, record, reading, entry.name);
-    if (read.refusal !== undefined) return { refusal: read.refusal };
-    if (read.angleOnly) {
+    // A point made from a base point and an offset on an object has a record of its own after the reading.
+    const isOnObject = records.at(record.seq + 2, 0x89) !== undefined;
+    const read = reading === undefined || isOnObject || klass === 'check' ? null : readingOf(records, record, reading);
+    if (read === 'instrument') return { refusal: { reason: 'instrument', found: names.at(-1) ?? '' } };
+    if (read === 'anglesOnly') {
       // With a vertical angle it is a point the job has no position for; with a horizontal angle alone it is no point (38 of the 44).
-      if (Number.isFinite(read.raw.zenith) && Math.abs(read.raw.zenith) < 1e300 && (naming.klass === 'normal' || !known)) withoutPosition.push(entry.name);
+      if (counts && reading !== undefined && Math.abs(viewOf(reading).getFloat64(9, true)) < 1e300) withoutReading.push(keep({ given: null, seen: null, counts: false }));
       continue;
     }
-    const station = stationOf(records, read.stationFrame, byName, stations, entry);
-    if (station.refusal !== undefined) return { refusal: station.refusal };
-    const st = station.station;
-    const reduced = correctedReading(read.raw, read.setup, read.isSx10);
-    entry.position = placeOf(st.position, reduced, reduced.azimuthOffset, read.setup, grid);
-    if (naming.klass === 'backSight') st.backSights.push(entry);
-    entry.counts = naming.klass === 'normal' || !known;
-    if (entry.counts) made(entry, naming, entry.position);
+    if (read === null) {
+      if (counts) withoutReading.push(keep({ given: null, seen: null, counts: false }));
+      continue;
+    }
+    let station = stations.get(read.station.seq);
+    if (station === undefined) {
+      const { name, kind } = read.details;
+      // 1 is a station on a known point and 3 a free station (a resection). Of another kind, such as a scan's, the place is not known.
+      const order = records.orderOf(read.station);
+      station = { order, name, free: kind === 1 ? null : { place: kind === 3 ? free(name, order) : null }, shots: [] };
+      stations.set(read.station.seq, station);
+    }
+    const reduced = correctedReading(read.raw, read.setup, true);
+    const entry = keep({ given: null, seen: { from: station, at: (from) => placeOf(from, reduced, reduced.azimuthOffset, read.setup, grid) }, counts });
+    if (klass === 'backSight') station.shots.push(entry);
   }
 
-  const all = [...stations.values()];
-  const unchecked: string[] = [];
-  for (const station of all) {
-    const check = checkStation(records, station, byName, grid !== null ? ALONG_LAMBERT : ALONG_PLAIN);
-    if (check === 'ambiguous') return refuse('stationAmbiguous', station.name);
-    if (check === 'misses') return refuse('stationCheck', station.name);
-    if (check === 'unchecked' && (lambert || station !== all[0]) && !unchecked.includes(station.name)) unchecked.push(station.name);
+  const network = solveNetwork(entries, [...stations.values()]);
+  const points: TotalStationPoint[] = [];
+  const without = withoutReading.map(({ record, names }) => ({ record, number: names.at(-1) ?? '' }));
+  const measured = new Map<NetworkStation, number>();
+  for (const entry of entries) {
+    if (!entry.counts) continue;
+    const number = entry.names.at(-1) ?? '';
+    const place = network.placeOf(entry);
+    if (entry.seen !== null) measured.set(entry.seen.from, (measured.get(entry.seen.from) ?? 0) + 1);
+    if (!isPlace(place)) {
+      without.push({ record: entry.record, number });
+      continue;
+    }
+    // A reading has one feature record, and a second one when its code was changed. A point without a reading can have none.
+    const featured = features.get(entry.record) ?? 0;
+    points.push({
+      record: entry.record,
+      number,
+      code: entry.naming?.code ?? '',
+      codeCertain: entry.naming !== null && entry.naming.certain && (featured === 1 || (featured === 0 && entry.seen === null)),
+      isDoubtful: entry.seen !== null && network.stations.get(entry.seen.from)!.isDoubtful,
+      x: place.x,
+      y: place.y,
+      z: place.z,
+    });
   }
   points.sort((a, b) => a.record - b.record);
-  return { station: { points, withoutPosition, unchecked } };
+  without.sort((a, b) => a.record - b.record);
+  return { station: { points, withoutPosition: without.map(({ number }) => number), stations: doubtsOf([...stations.values()], network.stations, measured, lambert) } };
+}
+
+/** The stations to name, each name and kind once. One that no point was measured from has nothing to say. */
+function doubtsOf(stations: readonly Station[], placed: ReadonlyMap<NetworkStation, PlacedStation>, measured: ReadonlyMap<NetworkStation, number>, lambert: boolean): StationDoubt[] {
+  const doubts = new Map<string, StationDoubt>();
+  stations.forEach((station, i) => {
+    const { state, miss, hasTwoNails } = placed.get(station)!;
+    const points = measured.get(station) ?? 0;
+    const isFirst = i === 0 && !lambert;
+    if (points === 0 || state === 'confirmed' || (isFirst && state === 'unchecked' && !hasTwoNails)) return;
+    const kind = hasTwoNails ? 'twoNails' : state;
+    const before = doubts.get(`${kind} ${station.name}`);
+    doubts.set(`${kind} ${station.name}`, { name: station.name, kind, miss: before?.miss != null && miss !== null ? Math.max(before.miss, miss) : miss, points: points + (before?.points ?? 0) });
+  });
+  return [...doubts.values()];
+}
+
+/** Coordinates that were typed in or copied: north, east and height. Null when the job has none, or not as every real one has them. */
+function placeTypedIn(keyed: JobFrame): GridPlace | null {
+  if (keyed.body.length !== 25) return null;
+  const view = viewOf(keyed);
+  const [north, east, height] = [view.getFloat64(1, true), view.getFloat64(9, true), view.getFloat64(17, true)];
+  return isGiven(north) && isGiven(east) ? { x: east, y: north, z: isGiven(height) ? height : null } : null;
+}
+
+/**
+ * Where the instrument found its free stations: coordinates as typed ones, with their errors in the record after (0x78). They are stored
+ * once the shots to the nails are done, so a station's place is the first of its name after it. The circle was turned to the grid with
+ * the same computation, so the readings have their directions as they are.
+ */
+function freeStations(records: JobRecords): (name: string, after: number) => GridPlace | null {
+  const results = records.points().flatMap((record) => {
+    const keyed = records.at(record.seq + 1, 0x11);
+    const naming = keyed === undefined || records.at(record.seq + 2, 0x78) === undefined ? null : nameAndCode(record.body);
+    return keyed === undefined || naming === null ? [] : [{ names: [naming.name, ...(records.renames.get(record.seq) ?? [])], order: records.orderOf(record), place: placeTypedIn(keyed) }];
+  });
+  return (name, after) => results.find((result) => result.order > after && result.names.includes(name))?.place ?? null;
 }
 
 interface ReadingOf {
   readonly raw: RawReading;
   readonly setup: ReadingSetup;
-  readonly stationFrame: JobFrame;
-  readonly isSx10: boolean;
-  readonly angleOnly: boolean;
-  readonly refusal?: undefined;
+  readonly station: JobFrame;
+  readonly details: StationDetails;
 }
 
-/** A reading's numbers and the records it refers to. Anything that is not where and what every real one is, is not read. */
-function readingOf(records: JobRecords, point: JobFrame, reading: JobFrame, name: string): ReadingOf | { readonly refusal: JobRefusal; readonly angleOnly?: undefined } {
-  const unresolved = { refusal: { reason: 'unresolved', found: name } } as const;
-  if (reading.body.length !== 67) return unresolved;
+/**
+ * A reading's numbers and the records it refers to. Null when anything is not where and what every real one is: the point has no place
+ * then. An instrument whose corrections are not known refuses the job, because every point would be a little wrong.
+ */
+function readingOf(records: JobRecords, point: JobFrame, reading: JobFrame): ReadingOf | 'anglesOnly' | 'instrument' | null {
+  if (reading.body.length !== 67) return null;
   const view = viewOf(reading);
   const [circle, zenith, distance] = [view.getFloat64(1, true), view.getFloat64(9, true), view.getFloat64(17, true)];
+  if (!Number.isFinite(distance) || distance <= 0 || distance >= 1e300) return 'anglesOnly';
   const face = reading.body[25];
-  const stationId = view.getUint32(53, true);
-  const targetId = records.retargets.get(point.seq) ?? view.getUint32(57, true);
-  const backBearingId = view.getUint32(61, true);
-  const station = records.at(stationId, 0x1d);
-  const target = records.at(targetId, 0x87);
-  if (station === undefined || target === undefined || records.at(backBearingId, 0x1b) === undefined || (face !== 1 && face !== 2)) return unresolved;
-  const filler = { raw: { circle, zenith, distance, face } as RawReading };
-  // A reading with no distance is angles only: it makes no point.
-  if (!Number.isFinite(distance) || distance <= 0 || distance >= 1e300) {
-    return { ...filler, setup: { instrumentHeight: 0, targetHeight: 0, prismConstant: 0, ppm: 0, refraction: 0 }, stationFrame: station, isSx10: false, angleOnly: true };
-  }
+  const station = records.at(view.getUint32(53, true), 0x1d);
+  const target = records.at(records.retargets.get(point.seq) ?? view.getUint32(57, true), 0x87);
+  const hasBackBearing = records.at(view.getUint32(61, true), 0x1b) !== undefined;
+  if (station === undefined || target === undefined || !hasBackBearing || (face !== 1 && face !== 2)) return null;
   const details = stationDetails(records, station);
-  const targetBody = target.body;
-  let second = 1;
-  let zeros = 0;
-  while (zeros < 2 && second < targetBody.length) {
-    if (targetBody[second] === 0) zeros++;
-    if (zeros < 2) second++;
-  }
-  if (details === null || zeros < 2 || targetBody.length < second + 40) return unresolved;
-  const targetView = viewOf(target);
-  const targetHeight = targetView.getFloat64(second + 2, true);
-  const prismConstant = targetView.getFloat64(second + 32, true);
-  const setup: ReadingSetup = { instrumentHeight: details.instrumentHeight, targetHeight, prismConstant, ppm: details.ppm, refraction: details.refraction };
-  const values = [circle, zenith, distance, targetHeight, prismConstant, setup.instrumentHeight, setup.ppm, setup.refraction];
-  // Plausible: a prism's height and the instrument's are metres, and the SX10 measures a few kilometres at the most.
-  if (!values.every(Number.isFinite) || Math.abs(targetHeight) > 50 || Math.abs(setup.instrumentHeight) > 50 || distance > 5000) return unresolved;
-  if (details.model !== 'SX10') return { refusal: { reason: 'instrument', found: details.name } };
-  return { raw: filler.raw, setup, stationFrame: station, isSx10: true, angleOnly: false };
+  const prism = prismOf(target);
+  if (details === null || prism === null) return null;
+  // Plausible: angles are at most a turn or two, the instrument stands a few metres high, and the SX10 measures a few kilometres.
+  if (!(Math.abs(circle) < 4 * Math.PI) || !(Math.abs(zenith) < 4 * Math.PI) || !(Math.abs(details.instrumentHeight) <= 50) || distance > 5000) return null;
+  if (details.model !== 'SX10') return 'instrument';
+  return {
+    raw: { circle, zenith, distance, face },
+    setup: { instrumentHeight: details.instrumentHeight, targetHeight: prism.height, prismConstant: prism.constant, ppm: details.ppm, refraction: details.refraction },
+    station,
+    details,
+  };
+}
+
+/**
+ * A target's record: what the instrument says of itself, which is empty for a prism, and the target's name, each with its zero. Then
+ * three bytes and the height of the prism, which is null when it wasn't filled in, and 22 bytes after that its constant.
+ */
+function prismOf(target: JobFrame): { readonly height: number | null; readonly constant: number } | null {
+  const { body } = target;
+  const first = body.indexOf(0);
+  const end = first < 0 ? -1 : body.indexOf(0, first + 1);
+  if (end < 0 || body.length < end + 42) return null;
+  const view = viewOf(target);
+  const height = view.getFloat64(end + 4, true);
+  const constant = view.getFloat64(end + 34, true);
+  if (!isGiven(constant)) return null;
+  return { height: Number.isFinite(height) && Math.abs(height) <= 50 ? height : null, constant };
 }
 
 interface StationDetails {
@@ -223,100 +264,38 @@ interface StationDetails {
   readonly model: string;
 }
 
-/** A station record: its name, the instrument's height, and the records of the instrument and the weather it names. Null when it is not as every real one is. */
+/** How many bytes a station's record has after its name, in every real job. */
+const STATION_TAIL = 64;
+
+/**
+ * A station record: its name, the instrument's height, and the records of the instrument and the weather it names. Everything after the
+ * name stands at a fixed distance from the end: three real records have more before it. Null when it is not as every real one is.
+ */
 function stationDetails(records: JobRecords, station: JobFrame): StationDetails | null {
   const body = station.body;
   const end = body.indexOf(0, 1);
-  if (body[0] !== 0 || end < 2) return null;
-  const length = end - 1;
-  if (body.length !== length + 64) return null;
+  const from = body[0] === 0 ? 1 : 0;
+  const tail = body.length - STATION_TAIL;
+  if (end <= from || tail < 1) return null;
   const view = viewOf(station);
-  const name = String.fromCharCode(...body.subarray(1, end));
-  const measured = view.getFloat64(2 + length, true);
-  const horizontalOffset = view.getFloat64(12 + length, true);
-  const verticalOffset = view.getFloat64(20 + length, true);
+  const name = String.fromCharCode(...body.subarray(from, end));
+  const measured = view.getFloat64(2 + tail, true);
+  const horizontalOffset = view.getFloat64(12 + tail, true);
+  const verticalOffset = view.getFloat64(20 + tail, true);
   // The station's scale factor is 1 in every real job: another is not repeated.
-  if (view.getFloat64(46 + length, true) !== 1) return null;
-  const weather = records.at(view.getUint32(32 + length, true), 0x1a);
-  const instrument = records.at(view.getUint32(28 + length, true), 0x1c);
+  if (view.getFloat64(46 + tail, true) !== 1) return null;
+  const weather = records.at(view.getUint32(32 + tail, true), 0x1a);
+  const instrument = records.at(view.getUint32(28 + tail, true), 0x1c);
   if (weather === undefined || weather.body.length !== 37 || instrument === undefined) return null;
   if (!(measured >= Math.abs(horizontalOffset))) return null;
   const weatherView = viewOf(weather);
-  const model = instrument.body.length >= 124 && instrument.body[123] === 0 ? String.fromCharCode(...instrument.body.subarray(119, 123)) : '';
+  const [ppm, refraction] = [weatherView.getFloat64(17, true), weatherView.getFloat64(27, true)];
   return {
     name,
     kind: body[body.length - 2],
     instrumentHeight: Math.sqrt(measured * measured - horizontalOffset * horizontalOffset) + verticalOffset,
-    ppm: weatherView.getFloat64(17, true),
-    refraction: weatherView.getFloat64(27, true),
-    model,
+    ppm: isGiven(ppm) ? ppm : 0,
+    refraction: isGiven(refraction) ? refraction : 0,
+    model: instrument.body.length >= 124 && instrument.body[123] === 0 ? String.fromCharCode(...instrument.body.subarray(119, 123)) : '',
   };
-}
-
-/** The station of a reading: where it stands, which is the position of the point of its name, or a refusal. */
-function stationOf(
-  records: JobRecords,
-  frame: JobFrame,
-  byName: ReadonlyMap<string, Entry[]>,
-  stations: Map<number, Station>,
-  reading: Entry,
-): { readonly station: Station; readonly refusal?: undefined } | { readonly refusal: JobRefusal; readonly station?: undefined } {
-  const known = stations.get(frame.seq);
-  if (known !== undefined) return { station: known };
-  const details = stationDetails(records, frame);
-  if (details === null) return refuse('unresolved', reading.name);
-  // 1 is a station on a known point, 3 a free station (resection) and 8 a scan station: the type byte of every real station.
-  if (details.kind === 3) return refuse('freeStation', details.name);
-  if (details.kind === 8) return refuse('scanStation', details.name);
-  if (details.kind !== 1) return refuse('unresolved', reading.name);
-  // The point of that name made before the station record: a point that is not a shot back wins over one that is. The latest counts.
-  const candidates = (byName.get(details.name) ?? []).filter((c) => c.index < frame.index && c.position !== null && c !== reading && !c.deleted);
-  const normal = candidates.filter((c) => c.klass === 'normal');
-  const picked = (normal.length > 0 ? normal : candidates).at(-1);
-  if (picked === undefined || picked.position === null) return refuse('stationNoPoint', details.name);
-  const place = picked.position;
-  const others = [candidates.at(-1), candidates[0], normal[0], normal.at(-1)];
-  const certain = others.every((c) => c === undefined || c.position === null || Math.hypot(c.position.x - place.x, c.position.y - place.y) < SAME_PLACE);
-  const station: Station = { frame, name: details.name, position: place, certain, backSights: [] };
-  stations.set(frame.seq, station);
-  return { station };
-}
-
-/**
- * The check of a station (S11), which is what makes its points trustworthy:
- * - its shot back to the known point must land on it, 2 mm across the line and 15 mm (60 on Lambert) along it. That proves the
- *   orientation, which the back bearing record does not hold in 29 of 512 real setups;
- * - the instrument's own residual of that shot (0x5c) must be ours to 2 mm, which proves the station's place: a station on a shot back
- *   that was measured from 110 m was 24 mm off, with an orientation that was right;
- * - a station whose name matches points in different places is not trusted, not even when its shot back lands: that says little where
- *   the places are a few millimetres apart.
- *
- * Without a shot back there is no correction to the circle either, so the points are the instrument's own: 2,176 of them are in the
- * office's drawings at the same place and height, and no such station was found turned away from a drawing (S11, round 5). But nothing
- * in the job confirms the direction, so the station is named.
- */
-function checkStation(records: JobRecords, station: Station, byName: ReadonlyMap<string, Entry[]>, along: number): 'right' | 'unchecked' | 'misses' | 'ambiguous' {
-  if (!station.certain) return 'ambiguous';
-  let passed = 0;
-  for (const shot of station.backSights) {
-    if (shot.position === null) continue;
-    const known = (byName.get(shot.name) ?? []).filter((c) => c !== shot && c.position !== null && !c.deleted && c.index < station.frame.index).at(-1);
-    if (known === undefined || known.position === null) continue;
-    const from = station.position;
-    const toKnown = [known.position.x - from.x, known.position.y - from.y];
-    const length = Math.hypot(toKnown[0], toKnown[1]) || 1;
-    const miss = [shot.position.x - known.position.x, shot.position.y - known.position.y];
-    const radial = (miss[0] * toKnown[0] + miss[1] * toKnown[1]) / length;
-    const lateral = (-miss[0] * toKnown[1] + miss[1] * toKnown[0]) / length;
-    if (Math.abs(lateral) >= ACROSS || Math.abs(radial) >= along) return 'misses';
-    passed++;
-    const stored = records.at(shot.seq + 2, 0x5c);
-    if (stored !== undefined && stored.body.length >= 25) {
-      // The instrument stores the known point's distance minus the measured one: ours is the shot's grid distance and the known point's.
-      const distance = viewOf(stored).getFloat64(9, true);
-      const ours = Math.hypot(shot.position.x - from.x, shot.position.y - from.y) - length;
-      if (Math.abs(distance + ours) >= RESIDUAL) return 'misses';
-    }
-  }
-  return passed > 0 ? 'right' : 'unchecked';
 }

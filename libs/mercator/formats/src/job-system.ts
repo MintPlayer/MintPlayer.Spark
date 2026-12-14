@@ -15,6 +15,17 @@ export const BELGIAN_LAMBERT_72_RECORDS: Readonly<Record<number, string>> = {
   0x57: '6c6769756d2f4c616d62657274004c616d626572742037322028636f7272656374696567726964290042656c6769756d20323030350001004842473138202842656c6769756d29000000000000000000000000000000f03fa0c8eb85f3cce17fa0c8eb85f3cce17f00000000000024400000000000000000000000000000000000000000000000000000000000000000',
 };
 
+/**
+ * The older height model of Belgium, as one real job names it in two of those records (0x28 and 0x57). Its coordinates are the same. Its
+ * heights are 21.6 mm above ours in that job, by the same amount for all 62 points (docs/mercator_survey_upload_PRD.md F10): they are
+ * read with hBG18, and the import says so.
+ */
+export const OLDER_HEIGHT_MODEL = 'HBG03';
+const HEIGHT_MODEL = 'HBG18';
+const hexOf = (text: string): string => [...text].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+/** A record of the system as it would be with the older height model. */
+export const withOlderHeights = (record: string): string => record.replace(hexOf(HEIGHT_MODEL), hexOf(OLDER_HEIGHT_MODEL));
+
 /** The easting and northing of the projection's false origin in that system, which is what a JobXML names it by. */
 export const BELGIAN_LAMBERT_72_ORIGIN = { falseEasting: 150000.013, falseNorthing: 5400088.438 } as const;
 
