@@ -40,7 +40,6 @@ export * from './kernel-edits';
 export * from './lasso';
 export * from './measure-tool';
 export * from './modify-commands';
-export * from './mtext-codes';
 export * from './more-modify';
 export * from './node-commands';
 export * from './nodes';

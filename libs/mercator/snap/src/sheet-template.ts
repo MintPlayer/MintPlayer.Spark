@@ -22,7 +22,7 @@ import type { Matrix } from '@mintplayer/mercator-underlay';
 import { paperUnitOfDocument } from './drawing-units';
 import { fileOf, matrixOfImage, type UploadedFile } from './image-plans';
 import { keyOf, setKeyValues, type PlanRefusal } from './document-edit';
-import { mtextPlain } from './mtext-codes';
+import { mtextPlain } from '@mintplayer/mercator-text';
 import { copySheetPlan, pageSetupOf, sheetByName, type PageSetup } from './sheet-plans';
 import { fieldKindOf, sheetTexts, tagFromText, titleBlockCandidates } from './title-block';
 import { mmPerUnitOf } from './view-geometry';

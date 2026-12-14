@@ -2,7 +2,7 @@ import { AttributeDefinition, MText, TextEntity, Viewport, XYZ, type Entity } fr
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
 import { setField, type AttributeField, type FieldKind } from './attribute-fields';
-import { mtextPlain } from './mtext-codes';
+import { mtextPlain } from '@mintplayer/mercator-text';
 
 // From a loose-text title block to a block with attributes (annotation PRD D11, D24). The office's title block is texts, never
 // attributes (F2). When a sheet is saved as a template, Mercator lists the texts on the paper; the user ticks those that differ

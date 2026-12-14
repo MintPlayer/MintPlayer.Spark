@@ -219,7 +219,7 @@ export type CommandOp =
       readonly width: number;
       readonly rotation: number;
       readonly style: string | null;
-      /** MTEXT codes (`mtext-codes.ts`). */
+      /** MTEXT codes (the text library's `mtext-codes.ts`). */
       readonly value: string;
       /** The text's height when the user gave one (the Height option); without it the style's. */
       readonly height?: number;

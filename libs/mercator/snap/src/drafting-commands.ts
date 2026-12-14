@@ -583,7 +583,7 @@ async function askHeight(io: CommandIo, from: Vec2): Promise<{ height: number; p
 
 /**
  * MTEXT (MT, D39): the box's two corners, along the active system's axes, then the text written in the page's in-place
- * editor, as MTEXT codes (`mtext-codes.ts`); typed on the command line, `\P` is a paragraph. Empty text draws nothing.
+ * editor, as MTEXT codes (the text library's `mtext-codes.ts`); typed on the command line, `\P` is a paragraph. Empty text draws nothing.
  */
 const mtext: CommandRun = async (io) => {
   const ucs = ucsOf(io);
