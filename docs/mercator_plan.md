@@ -2125,7 +2125,7 @@ that file says what is done in which order, and which parts the owner is asked a
       - [x] Drafting TEXT and MTEXT (#801, styles PRD D11, D39). Text styles, dimensions and leaders stay here.
 - [ ] Tables and the coordinate table.
 - [ ] Blocks with attributes. External references: with sharing (#849).
-- [ ] Raster images. PDF underlays: with sharing (#849).
+- [ ] Raster images and PDF underlays.
 - [ ] Layouts, viewports, plot styles, title blocks, north arrow, scale bar, legend.
 - [ ] PDF plot (D21), batch plot, SVG/PNG export.
 - [ ] Sharing (D26): organisations with roles, share links with Remix, report and takedown, live viewers. In a pull request of its own, #849 (owner,

@@ -244,6 +244,20 @@ own (#848, owner, 2026-12-14), because it is live today.
 ### Pictures
 
 - **D17 — An image is stored with the drawing and counts in its storage.** It is placed by its GeoTIFF or world file, or by points picked on it, with the fit that Stage 3 has (surveying PRD D21).
+  Its size is shown before it is added.
+- **D25 — Images are stored without any loss** (owner, grill 7, 2026-12-14: "Can we do a form of lossless compression"). What is compressed already, such as a JPEG, is kept byte for byte, so it
+  can be downloaded again as it was. What isn't, such as most TIFF files, is compressed without loss.
+  - *Evidence:* the 1,419 large images in the real PDFs are compressed already, all but one. A JPEG scan takes 0.46 MB at the median and 23 MB at most. Compressing a JPEG again without loss makes it
+    larger. What an aerial photo takes without loss was not measured; there is none among the files.
+  - A download as DWG or DXF is a ZIP with the images beside the drawing, since a drawing holds only their names. An upload that names an image asks for the file, and it can be skipped. None of
+    the 94 real drawings with an image has its file beside it.
+  - *Rejected:* the uploaded file plus pieces of it (stored twice), compressing photos with loss (my proposal), and only what the plot needs (tracing an old plan needs more than the paper shows).
+- **D26 — PDF underlays are in this stage after all,** scans and drawn lines both (owner, grill 8, 2026-12-14). This revises D21, which had moved them to sharing a few questions earlier.
+  - *Why it came back:* I had said that a scanned plan can go in as an image. The real scans are PDF files: 216 of the 1,004 hold exactly one large picture. *Rejected:* taking only the picture out
+    of a scanned PDF (my advice), and images only.
+  - The PDF is kept as it is, and counts in the storage. A page is chosen, placed as an image is (D17), and written into the DWG as AutoCAD's own underlay, with the file in the ZIP.
+  - It is drawn by pdf.js (Apache-2.0), in a library of its own that is loaded only when a drawing has one.
+  - *Mine, if S6 allows it:* drawing tools snap to its lines, and the plot keeps them as lines.
 
 ### How it is built
 
@@ -253,11 +267,10 @@ own (#848, owner, 2026-12-14), because it is live today.
   drawings users already have and needs new legal texts. D18 prepares it. This revises the main PRD's Stage 4 (D15, D26).
   - *Rejected:* both in one (plotting would wait for the legal texts), sharing first (a finished plan is what people share), and only a link now (it needs most of the same parts).
   - *Accepted:* until then, colleagues get a file. D18 is built before the rules of sharing are known, so a part of it may be redone.
-- **D21 — External references and PDF underlays come with sharing** (owner, grill 2, 2026-12-14: "Along with the sharing feature"), so in #849. 3 % of the real sheets have a
-  reference, and three of the 947 drawings a PDF underlay (F2). A reference points to a file on somebody's computer, so in Mercator it becomes another drawing of the account, and who may
-  read that one is a question of sharing.
+- **D21 — External references come with sharing** (owner, grill 2, 2026-12-14: "Along with the sharing feature"), so in #849. 3 % of the real sheets have one (F2). A reference points to a
+  file on somebody's computer, so in Mercator it becomes another drawing of the account, and who may read that one is a question of sharing.
   - A file that has them keeps them, in the same format and version (F1). *Mine:* on opening, Mercator says that the drawing has one that it doesn't show.
-  - *Rejected:* both in this stage, and only the PDF underlay (a scanned plan can go in as an image, D17).
+  - PDF underlays were part of this answer, and came back with grill 8 (D26).
 
 ## 4. Questions for the owner
 
@@ -266,7 +279,7 @@ own (#848, owner, 2026-12-14), because it is live today.
 | Q1 | *Answered on 2026-12-14 (grill 1): yes, sharing gets a pull request of its own after this one, #849.* | |
 | Q2 | *Answered on 2026-12-14 (grill 4): yes, in the app (D2).* | |
 | Q3 | *Answered on 2026-12-14 (grill 3): yes, unless the view has a correction, as in Pythagoras (D22).* | |
-| Q4 | *Answered on 2026-12-14 (grill 2): external references and PDF underlays come along with sharing (#849).* | |
+| Q4 | *Answered on 2026-12-14: external references come along with sharing (grill 2, D21). PDF underlays are in this stage (grill 8, D26).* | |
 | Q5 | **Can you give me an empty sheet of the office, with its title block, and its pen tables (`.ctb`)?** | Half of the real sheets use a pen table of their own, and none of those files is among the surveys. Needed for M8 and M11, not to start. |
 
 ## 5. Spikes
@@ -277,8 +290,10 @@ own (#848, owner, 2026-12-14), because it is live today.
 | S2 | Text as text or as outlines? | A Liberation TTF and an OTF, subset by fontkit and by harfbuzzjs: size, selecting and searching text, PDF/A-2b by veraPDF. |
 | S3 | Can we read real SHX fonts? | Our reader over the 71 SHX files found beside the real drawings, compared with how DWG TrueView draws them. |
 | S4 | Can our builder make the block of a dimension as other programs do? | Build it again from the dimension and its style, for the 145 real drawings that have any, and compare with the stored block: the share that is the same within 0.1 mm on paper. Also whether AutoCAD's link to the shapes can be read and written. |
+| S5 | Can a phone show the largest real scans? | A JPEG of 267 megapixels (23 MB), the largest found, and one of 70: memory, time to the first picture, and zooming in. If not: which smaller pieces are needed, and whether the browser can keep them instead of the server. |
+| S6 | How good is a PDF underlay through pdf.js? | The scans and the plans with up to 1.1 million lines among the real PDFs: time and memory per zoom step, whether its lines come out for snapping, and whether a page can go into our own PDF as lines. |
 
-S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 500,000 and 1.1 million lines.
+S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 500,000 and 1.1 million lines. S5 and S6 come before M9.
 
 ## 6. Scenarios
 
@@ -307,7 +322,8 @@ S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 
 
 - [ ] **M7** Sheets and views: D9, D10, D22.
 - [ ] **M8** Blocks with attributes, title block, north arrow, scale bar, legend, and templates of sheets: D8, D9, D11, D24.
-- [ ] **M9** Images: D17.
+- [ ] S5, S6.
+- [ ] **M9** Images and PDF underlays: D17, D25, D26.
 
 **Part 4: the plot**
 
@@ -320,10 +336,10 @@ local script that prints counts only.
 
 ## 8. Out of scope
 
-- Sharing, external references and PDF underlays (D20, D21, #849).
+- Sharing and external references (D20, D21, #849).
 - ECW and MrSID images (F6), DWF and DGN underlays, OLE objects, PDF/A, and changing dynamic blocks. A file that has them keeps them.
 - Making annotative shapes (D1).
-- WMS and WMTS backgrounds, and the import of a vector PDF (Stage 5).
+- WMS and WMTS backgrounds, and turning the lines of a PDF into shapes (Stage 5).
 
 ## 9. Risks
 
@@ -344,4 +360,5 @@ local script that prints counts only.
 - 2026-12-14: the owner asked to be grilled. Grill 1: sharing apart (D20). Grill 2: external references and PDF underlays with it (D21). Grill 3: a view's own
   correction for texts and line weights (D22). Grill 4: the fonts that Mercator ships (D2). Grill 5: typed numbers
   are marked and listed in a panel (D23). The count of typed texts was split for it: most of them keep the measured value.
-  Grill 6: a new sheet starts from a template in the library (D24).
+  Grill 6: a new sheet starts from a template in the library (D24). Grill 7: images without loss (D25). Grill 8: PDF underlays back in this stage (D26), after the PDFs showed that
+  the office's scans are PDF files.
